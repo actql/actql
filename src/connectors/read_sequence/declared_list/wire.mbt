@@ -1,0 +1,120 @@
+///|
+pub fn[B] schema_wire(
+  spec : ListSpec[B],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, ListIssue] {
+  if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
+    return Err(InvalidLimits)
+  }
+  guard @contract.object_contract(
+      spec.columns.map(column => (column.name, column.contract)),
+      nullable=false,
+      max_fields=spec.columns.length(),
+      max_name_bytes=max_bytes,
+    )
+    is Ok({ shape: @contract.Object(fields), .. }) else {
+    return Err(InvalidResponse)
+  }
+  let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
+    _ => return Err(BudgetExceeded)
+  }
+  try {
+    @encode.begin_ordered_object(writer)
+    for index in 0..<@contract.field_count(fields) {
+      let field = @contract.field_at(fields, index).unwrap()
+      @encode.ordered_key(writer, field.name)
+      @contract.emit_checked(field.contract, writer)
+    }
+    @encode.end_object(writer)
+    Ok(@encode.finish(writer))
+  } catch {
+    _ => {
+      @encode.cancel_writer(writer)
+      Err(BudgetExceeded)
+    }
+  }
+}
+
+///|
+pub fn rows_wire(
+  page : Page,
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, ListIssue] {
+  if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
+    return Err(InvalidLimits)
+  }
+  let selected = []
+  let seen : Map[String, Bool] = Map([])
+  for name in names {
+    guard !seen.contains(name) && page.columns.search(name) is Some(index) else {
+      return Err(InvalidSelection(name))
+    }
+    seen[name] = true
+    selected.push((name, index))
+  }
+  let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
+    _ => return Err(BudgetExceeded)
+  }
+  try {
+    @encode.begin_array(writer)
+    for row in page.rows {
+      @encode.begin_object(writer)
+      for (name, index) in selected {
+        @encode.key(writer, name)
+        @admitted.emit_checked_wire_value(row[index], writer)
+      }
+      @encode.end_object(writer)
+    }
+    @encode.end_array(writer)
+    Ok(@encode.finish(writer))
+  } catch {
+    _ => {
+      @encode.cancel_writer(writer)
+      Err(BudgetExceeded)
+    }
+  }
+}
+
+///|
+pub fn[B] facts_wire(spec : ListSpec[B]) -> String {
+  match spec.unique_key {
+    Some(key) =>
+      ({ "relation_keys": { "candidate_keys": [[Json(key)]] } } : Json).stringify()
+    None => "{}"
+  }
+}
+
+///|
+pub fn request_query(
+  request : RequestSpec,
+  size : Int32,
+  cursor : String?,
+) -> Array[(String, String)] {
+  let query = request.fixed.map(pair => {
+    match pair {
+      (name, Text(value)) => (name, value)
+    }
+  })
+  query.push((request.size_arg, size.to_string()))
+  if cursor is Some(cursor) {
+    query.push((request.cursor_arg, cursor))
+  }
+  query
+}
+
+///|
+pub fn[B] public_error(
+  spec : ListSpec[B],
+  issue : ListIssue,
+  fallback : String,
+) -> String {
+  match issue {
+    ProviderError(code) => spec.errors.get(code).unwrap_or(fallback)
+    _ => fallback
+  }
+}

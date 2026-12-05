@@ -286,12 +286,17 @@ async function sourceConstruction(){
     sourceReaderImplementation(value: ImplementationInput){assert.equal(this,services);input=value;throw stop;},
     openRowSite(){assert.fail('No physical Site in this Source constructor scope');},
     createSourceReader(){assert.fail('No reader beyond implementation boundary');}};
-  const declarationProvider=Object.fromEntries(['slackUserListSchemaWire','slackUserListRelationFactsWire',
-    'slackChannelListSchemaWire','slackChannelListRelationFactsWire','slackMessageSchemaWire','slackMessageRelationFactsWire',
-    'slackConversationListSchemaWire','slackUserListColumnNames','slackChannelListColumnNames',
-    'slackConversationListColumnNames','slackMessageColumnNames'].map(name=>[name,function(this: object){
-    assert.equal(this,declarationProvider);assert(name.endsWith('ColumnNames'));
-    return Array(name==='slackMessageColumnNames'?11:name==='slackUserListColumnNames'?8:10).fill('original');}]));
+  const declarationProvider={
+    slackListDeclarations(){assert.equal(this,declarationProvider);return provider.slackListDeclarations();},
+    slackListColumnNames(resource: string){
+      assert.equal(this,declarationProvider);return provider.slackListColumnNames(resource);
+    },
+    slackMessageColumnNames(){assert.equal(this,declarationProvider);return Array(11).fill('original');},
+    slackListSchemaWire(){assert.fail('No schema before implementation');},
+    slackListRelationFactsWire(){assert.fail('No facts before implementation');},
+    slackMessageSchemaWire(){assert.fail('No schema before implementation');},
+    slackMessageRelationFactsWire(){assert.fail('No facts before implementation');},
+  };
   const configurationReader={readJson(path: string){assert.equal(this,configurationReader);assert.equal(path,profile.siteProfilePath);return site;},
     readText(){assert.fail('No CA selected');}};
   await assert.rejects(loadInstalledSlackSource(profile,{moon: moon as unknown as SourceMoon,providerMoon:declarationProvider,installation,sourceInitialization,

@@ -15,7 +15,7 @@ priv enum SlackMessageHistoryPhase {
 // complete Source capture, custody acknowledgement or Resource capacity.
 pub struct SlackMessageHistory {
   priv channel : String
-  priv mut channel_origin : (SlackChannelListPage, Int32)?
+  priv mut channel_origin : (SlackListPage, Int32)?
   priv limits : SlackMessagePageLimits
   priv max_pages : Int32
   priv mut phase : SlackMessageHistoryPhase
@@ -267,14 +267,12 @@ pub fn close_slack_message_history(history : SlackMessageHistory) -> Unit {
 // physical caller still owes the original list request/response prefix,
 // current workspace, operation-specific authority and whole reader capacity.
 pub fn prepare_slack_message_history_from_channel(
-  page : SlackChannelListPage,
+  page : SlackListPage,
   index : Int32,
   limits : SlackMessagePageLimits,
   max_pages : Int32,
 ) -> Result[SlackMessageHistory, SlackMessagePageIssue] {
-  guard index >= 0 &&
-    index < page.rows.length() &&
-    page.rows[index][0].value is @admitted.Text(channel) else {
+  guard channel_list_key(page, index) is Some(channel) else {
     return Err(InvalidSelection("original channel row"))
   }
   match prepare_slack_message_history(channel, limits, max_pages) {
@@ -289,7 +287,7 @@ pub fn prepare_slack_message_history_from_channel(
 ///|
 pub fn slack_message_history_matches_channel(
   history : SlackMessageHistory,
-  page : SlackChannelListPage,
+  page : SlackListPage,
   index : Int32,
 ) -> Bool {
   match history.channel_origin {

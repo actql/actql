@@ -1,5 +1,5 @@
 ///|
-fn limits() -> SlackUserListLimits {
+fn limits() -> @list.DecodeLimits {
   {
     max_bytes: 8192,
     max_nodes: 512,
@@ -12,8 +12,8 @@ fn limits() -> SlackUserListLimits {
 }
 
 ///|
-fn project(text : String) -> Result[SlackUserListPage, SlackUserListIssue] {
-  project_slack_user_list(@utf8.encode(text), limits())
+fn project(text : String) -> Result[SlackListPage, @list.ListIssue] {
+  project_slack_list(users_definition(), @utf8.encode(text), limits())
 }
 
 ///|
@@ -25,11 +25,8 @@ fn rejected(text : String) -> Unit raise {
 }
 
 ///|
-fn issue(
-  bytes : Bytes,
-  bound : SlackUserListLimits,
-) -> SlackUserListIssue raise {
-  match project_slack_user_list(bytes, bound) {
+fn issue(bytes : Bytes, bound : @list.DecodeLimits) -> @list.ListIssue raise {
+  match project_slack_list(users_definition(), bytes, bound) {
     Err(value) => value
     Ok(_) => fail("Expected exact Slack refusal")
   }
@@ -40,13 +37,13 @@ test "Slack user page retains exact identity profile values nullable absence and
   let body =
     #|{"ok":true,"members":[{"id":"U1","name":"original","real_name":"legacy copy","profile":{"real_name":"観測 é","display_name":"","email":null,"title":"bounded vendor extra"},"tz":"Asia/Tokyo","is_bot":false,"deleted":true},{"id":"U2","profile":null}],"response_metadata":{"next_cursor":"a+/= é"},"cache_ts":123}
   let page = project(body).unwrap()
-  assert_eq(page.response_sha256, @sha.hex(@utf8.encode(body)))
-  assert_eq(page.next_cursor, Some("a+/= é"))
-  assert_eq(slack_user_list_ids(page), ["U1", "U2"])
+  assert_eq(page.data.response_sha256, @sha.hex(@utf8.encode(body)))
+  assert_eq(page.data.next_cursor, Some("a+/= é"))
+  assert_eq(@list.page_keys(page.data).to_owned(), ["U1", "U2"])
   assert_eq(
-    slack_user_list_rows_wire(
-      page,
-      slack_user_list_column_names(),
+    @list.rows_wire(
+      page.data,
+      @list.column_names(users_definition().spec)[:],
       8192,
       100,
       8,
@@ -66,18 +63,18 @@ test "Slack user terminal empty page is distinct from a page with an opaque next
       "{\"ok\":true,\"members\":[],\"response_metadata\":{\"next_cursor\":null}}",
     ] {
     let page = project(body).unwrap()
-    assert_eq(page.next_cursor, None)
-    assert_eq(slack_user_list_ids(page), [])
+    assert_eq(page.data.next_cursor, None)
+    assert_eq(@list.page_keys(page.data).to_owned(), [])
   }
   let page = project(
     "{\"ok\":true,\"members\":[],\"response_metadata\":{\"next_cursor\":\"original\"}}",
   ).unwrap()
-  assert_eq(page.next_cursor, Some("original"))
+  assert_eq(page.data.next_cursor, Some("original"))
   let terminal = project(
     "{\"ok\":true,\"members\":[{\"id\":\"U1\",\"name\":\"original\"}],\"response_metadata\":{\"next_cursor\":null}}",
   ).unwrap()
-  assert_eq(terminal.next_cursor, None)
-  assert_eq(slack_user_list_ids(terminal), ["U1"])
+  assert_eq(terminal.data.next_cursor, None)
+  assert_eq(@list.page_keys(terminal.data).to_owned(), ["U1"])
 }
 
 ///|
@@ -110,15 +107,15 @@ test "Slack user every declared cell and same page key is checked before project
   }
   let page = project("{\"ok\":true,\"members\":[{\"id\":\"U1\"}]}").unwrap()
   assert_eq(
-    slack_user_list_rows_wire(page, ["id"], 100, 20, 8).unwrap(),
+    @list.rows_wire(page.data, ["id"][:], 100, 20, 8).unwrap(),
     "[{\"id\":\"U1\"}]",
   )
   assert_eq(
-    slack_user_list_rows_wire(page, ["email", "email"], 100, 20, 8),
+    @list.rows_wire(page.data, ["email", "email"][:], 100, 20, 8),
     Err(InvalidSelection("email")),
   )
   assert_eq(
-    slack_user_list_rows_wire(page, ["unknown"], 100, 20, 8),
+    @list.rows_wire(page.data, ["unknown"][:], 100, 20, 8),
     Err(InvalidSelection("unknown")),
   )
 }
@@ -129,9 +126,9 @@ test "Slack nullable fields never infer scope permission or fabricate booleans a
     "{\"ok\":true,\"members\":[{\"id\":\"U1\",\"real_name\":\"not profile\",\"deleted\":null}]}",
   ).unwrap()
   assert_eq(
-    slack_user_list_rows_wire(
-      page,
-      ["real_name", "email", "is_bot", "deleted"],
+    @list.rows_wire(
+      page.data,
+      ["real_name", "email", "is_bot", "deleted"][:],
       200,
       20,
       8,
@@ -139,13 +136,13 @@ test "Slack nullable fields never infer scope permission or fabricate booleans a
     "[{\"real_name\":null,\"email\":null,\"is_bot\":null,\"deleted\":null}]",
   )
   assert_eq(
-    slack_user_list_schema_wire(2048, 100, 8).unwrap(),
+    @list.schema_wire(users_definition().spec, 2048, 100, 8).unwrap(),
     (
       #|{"deleted":{"nullable":true,"type":"boolean"},"display_name":{"nullable":true,"type":"string"},"email":{"nullable":true,"type":"string"},"id":{"nullable":false,"type":"string"},"is_bot":{"nullable":true,"type":"boolean"},"name":{"nullable":true,"type":"string"},"real_name":{"nullable":true,"type":"string"},"tz":{"nullable":true,"type":"string"}}
     ),
   )
   assert_eq(
-    slack_user_list_facts_wire(),
+    @list.facts_wire(users_definition().spec),
     "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}",
   )
 }
@@ -165,9 +162,9 @@ test "Slack user original raw cursor value and output budgets fail before partia
     "{\"ok\":true,\"members\":[],\"response_metadata\":{\"next_cursor\":\"é\"}}",
   )
   assert_eq(issue(cursor, { ..limits(), max_cursor_bytes: 1, }), BudgetExceeded)
-  let page = project_slack_user_list(body, limits()).unwrap()
+  let page = project_slack_list(users_definition(), body, limits()).unwrap()
   assert_eq(
-    slack_user_list_rows_wire(page, ["id"], 1, 100, 8),
+    @list.rows_wire(page.data, ["id"][:], 1, 100, 8),
     Err(BudgetExceeded),
   )
 }

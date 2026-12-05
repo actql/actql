@@ -1,6 +1,6 @@
 ///|
-fn history_channel_page(raw : String) -> SlackChannelListPage {
-  project_slack_channel_list(@utf8.encode(raw), {
+fn history_channel_page(raw : String) -> SlackListPage {
+  project_slack_list(channels_definition(), @utf8.encode(raw), {
     max_bytes: 8192,
     max_nodes: 512,
     max_depth: 16,

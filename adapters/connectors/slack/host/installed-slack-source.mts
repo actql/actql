@@ -10,9 +10,7 @@ import {retainInstalledHostInitializationFailure} from '../../../host-node/insta
 import {createInstalledRowSource} from '../../../host-node/installed-row-source.mjs';
 import {installedJsonSourceReaderLimitNames} from '../../../host-node/installed-credential-source-reader.mjs';
 import {captureInstalledSourceServices} from '../../../host-node/installed-host-services.mjs';
-import {prepareSlackSourceReadSequence} from '../site/slack-source-read.mjs';
-import {SLACK_USER_LIST_OPERATION} from '../site/user-list-read.mjs';
-import {SLACK_CHANNEL_LIST_OPERATION} from '../site/channel-list-read.mjs';
+import {prepareSlackSourceReadSequence,SLACK_WORKSPACE_IDENTITY_OPERATION} from '../site/slack-source-read.mjs';
 import {SLACK_MESSAGE_HISTORY_OPERATION} from '../site/message-history-read.mjs';
 import type {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
 
@@ -42,11 +40,16 @@ type LoadOptions = Readonly<{moon?: RowSourceInput['moon']; providerMoon?: unkno
   resolveSecret?: unknown; configurationReader?: unknown; sourceInitialization?: unknown;
   installationServices?: unknown; installation?: unknown}>;
 type Selection = Readonly<{resource: Resource; columns: readonly string[]}>;
-type DeclarationFamily = 'UserList' | 'ChannelList' | 'ConversationList' | 'Message';
-type DeclarationPorts =
-  Readonly<Record<`slack${DeclarationFamily}SchemaWire`, (bytes: number, nodes: number, depth: number) => unknown>> &
-  Readonly<Record<`slack${Exclude<DeclarationFamily, 'ConversationList'>}RelationFactsWire`, () => string>> &
-  Readonly<Record<`slack${DeclarationFamily}ColumnNames`, () => readonly string[]>>;
+type ListDeclaration = readonly [resource: string, resourceKind: string, operation: string, targetVersion: string];
+type DeclarationPorts = Readonly<{
+  slackListDeclarations(): readonly ListDeclaration[];
+  slackListColumnNames(resource: string): unknown;
+  slackListSchemaWire(resource: string, bytes: number, nodes: number, depth: number): unknown;
+  slackListRelationFactsWire(resource: string): unknown;
+  slackMessageColumnNames(): readonly string[];
+  slackMessageSchemaWire(bytes: number, nodes: number, depth: number): unknown;
+  slackMessageRelationFactsWire(): string;
+}>;
 
 export const INSTALLED_SLACK_SOURCE_VERSION='actql-installed-slack-source/0.1';
 export const INSTALLED_SLACK_SITE_VERSION='actql-installed-slack-site/0.1';
@@ -128,25 +131,26 @@ export async function installedSlackSourceIdentityParts(profile: Readonly<{accou
 
 // Original Source profile and operation occurrences select the existing Core
 // composition once. The shared Host keeps this exact result through cleanup.
-function slackReaderSelection(original: Limits, columns: number, profile: ReaderProfile) {
+function slackReaderSelection(original: Limits, columns: number, profile: ReaderProfile, lists: readonly ListDeclaration[]) {
   if (original.maxPages === 2147483647 || original.pageSize >= 1000 ||
       columns > profile.maxColumns || original.maxDeclarationBytes > profile.maxDeclarationBytes ||
       original.maxDeclarationNodes > profile.maxDeclarationNodes) fail('InstalledSourceReaderImplementationBoundsExceeded');
   const children = (entries: readonly (readonly [string, number])[]) => Object.freeze(entries.map(([operation,maxUses]) => Object.freeze({operation,maxUses})));
   const sequence = (operation: string, maxUses: number, entries: Parameters<typeof children>[0]) => Object.freeze({operation,maxUses,children:children(entries)});
-  const channelList=sequence(SLACK_CHANNEL_LIST_OPERATION,original.maxPages,[['slack:workspace:identity',1]]);
+  const channelOperation=lists.find(([resource])=>resource==='channels')?.[2];
+  if(channelOperation===undefined)fail('InvalidInstalledSlackProvider');
   return Object.freeze({original,limits:Object.freeze({...Object.fromEntries(
     installedJsonSourceReaderLimitNames.map(name => [name,original[name]])),
     maxPages:original.maxPages+1,maxSecretBytes:original.maxSecretBytes}) as SourceSequence[0]['limits'] & Readonly<{maxSecretBytes: number}>,
     sequences:Object.freeze({
-      users:sequence('slack:users:list',original.maxPages,[['slack:workspace:identity',1]]),
-      channels:channelList,
-      conversations:channelList,
-      messages:sequence('slack:messages:history',original.maxPages,[
-        ['slack:workspace:identity',original.maxPages],['slack:channels:list',original.maxPages],
+      ...Object.fromEntries(lists.map(([resource,,operation])=>
+        [resource,sequence(operation,original.maxPages,[[SLACK_WORKSPACE_IDENTITY_OPERATION,1]])])),
+      messages:sequence(SLACK_MESSAGE_HISTORY_OPERATION,original.maxPages,[
+        [SLACK_WORKSPACE_IDENTITY_OPERATION,original.maxPages],[channelOperation,original.maxPages],
         ['slack:messages:replies',original.maxPages]]),
     })});
 }
+
 
 export async function loadInstalledSlackSource(profile: unknown,{moon,providerMoon:provider,
   runtimeBundleCid,resolveSecret,configurationReader,sourceInitialization,installationServices,installation}: LoadOptions={}){
@@ -164,11 +168,9 @@ export async function loadInstalledSlackSource(profile: unknown,{moon,providerMo
   const{installed,site:siteProfile,ca,binding}=await readInputs(profile,configurationReader);
   const{limits}=installed;
   if(provider===null||typeof provider!=='object'||types.isProxy(provider))fail('InvalidInstalledSlackProvider');
-  const declarationPorts=Object.freeze(Object.fromEntries(['slackUserListSchemaWire',
-    'slackUserListRelationFactsWire','slackChannelListSchemaWire','slackChannelListRelationFactsWire',
-    'slackConversationListSchemaWire','slackConversationListColumnNames',
-    'slackMessageSchemaWire','slackMessageRelationFactsWire','slackUserListColumnNames',
-    'slackChannelListColumnNames','slackMessageColumnNames'].map(name=>{
+  const declarationPorts=Object.freeze(Object.fromEntries(['slackListDeclarations','slackListColumnNames',
+    'slackListSchemaWire','slackListRelationFactsWire','slackMessageSchemaWire','slackMessageRelationFactsWire',
+    'slackMessageColumnNames'].map(name=>{
     const descriptor=Object.getOwnPropertyDescriptor(provider,name);
     if(!descriptor||!Object.hasOwn(descriptor,'value')||typeof descriptor.value!=='function')fail('InvalidInstalledSlackProvider');
     return [name,descriptor.value];
@@ -178,34 +180,37 @@ export async function loadInstalledSlackSource(profile: unknown,{moon,providerMo
   if(limits.maxDeclarationBytes>policy.maxDeclarationBytes||limits.maxDeclarationNodes>policy.maxDeclarationNodes){
     fail('InstalledSlackImplementationBoundsExceeded');
   }
-  const columnCount=Math.max(...(['slackUserListColumnNames','slackChannelListColumnNames',
-    'slackConversationListColumnNames','slackMessageColumnNames'] as const)
-    .map(name=>Reflect.apply(declarationPorts[name],provider,[]).length));
-  const selected=slackReaderSelection(limits,columnCount,policy);
+  const listDeclarations=Reflect.apply(declarationPorts.slackListDeclarations,provider,[]);
+  const columnCount=Math.max(...listDeclarations.map(([resource])=>
+    (checked(Reflect.apply(declarationPorts.slackListColumnNames,provider,[resource])) as readonly string[]).length),
+    Reflect.apply(declarationPorts.slackMessageColumnNames,provider,[]).length);
+  const selected=slackReaderSelection(limits,columnCount,policy,listDeclarations);
   const capacity=Reflect.apply(capacityPort,moon,[
     installedJsonSourceReaderLimitNames.map(name=>selected.limits[name]),columnCount,limits.maxSecretBytes,limits.maxPages]);
   if(capacity===undefined||capacity===null)fail('InstalledSourceReaderCapacityUnavailable');
   const readSequenceConstruction=Object.freeze({capacity,originalLimits:limits,sequences:selected.sequences,maxRequestBytes:2});
   const implementation=services('sourceReaderImplementation',{installation,sourceInitialization,
     limits:selected.limits,columnCount,readSequenceConstruction});
-  const views=([['users','slack_users','slackUserListSchemaWire','slackUserListRelationFactsWire'],
-    ['channels','slack_channels','slackChannelListSchemaWire','slackChannelListRelationFactsWire'],
-    ['conversations','slack_conversations','slackConversationListSchemaWire','slackChannelListRelationFactsWire'],
-    ['messages','slack_messages','slackMessageSchemaWire','slackMessageRelationFactsWire']] as const).map(
-    ([resource,resource_kind,schema,facts])=>{
-      const wire=checked(Reflect.apply(declarationPorts[schema],provider,[limits.maxDeclarationBytes,
-        limits.maxDeclarationNodes,limits.maxDepth])) as string;
-      return {resource,resource_kind,schema_wire:wire,schema_cid:sha(wire),
-        facts_wire:Reflect.apply(declarationPorts[facts],provider,[])};
-    });
+  const schemaLimits=[limits.maxDeclarationBytes,limits.maxDeclarationNodes,limits.maxDepth] as const;
+  const view=(resource: string, resource_kind: string, schema_wire: string, facts_wire: string)=>
+    ({resource,resource_kind,schema_wire,schema_cid:sha(schema_wire),facts_wire});
+  const views=listDeclarations.map(([resource,resourceKind])=>view(resource,resourceKind,
+    checked(Reflect.apply(declarationPorts.slackListSchemaWire,provider,[resource,...schemaLimits])) as string,
+    checked(Reflect.apply(declarationPorts.slackListRelationFactsWire,provider,[resource])) as string));
+  views.push(view('messages','slack_messages',
+    checked(Reflect.apply(declarationPorts.slackMessageSchemaWire,provider,schemaLimits)) as string,
+    Reflect.apply(declarationPorts.slackMessageRelationFactsWire,provider,[])));
   const{declaration,declared,environment}=Reflect.apply(prepareDeclaration,sourceInitialization,[views,undefined]);
   const connection=`slack:${installed.connectorId}`;
-  const target=(selected: string, fields: readonly string[])=>Object.freeze({version:selected==='users'
-    ?'actql-installed-slack-users-target/0.1':selected==='channels'
-      ?'actql-installed-slack-channels-target/0.1':selected==='conversations'
-        ?'actql-installed-slack-conversations-target/0.1':'actql-installed-slack-messages-target/0.1',
-    apiOrigin:siteProfile.apiOrigin,workspaceId:installed.workspaceId,workspaceBytesCid:binding.workspaceBytesCid,
-    resource:selected,fields:Object.freeze([...fields])});
+  const declarations=new Map([...listDeclarations,
+    ['messages','slack_messages',SLACK_MESSAGE_HISTORY_OPERATION,'actql-installed-slack-messages-target/0.1'] as const]
+    .map(entry=>[entry[0],entry]));
+  const target=(selected: string, fields: readonly string[])=>{
+    const definition=declarations.get(selected);
+    if(definition===undefined)fail('InvalidInstalledSlackRead');
+    return Object.freeze({version:definition[3],apiOrigin:siteProfile.apiOrigin,workspaceId:installed.workspaceId,
+      workspaceBytesCid:binding.workspaceBytesCid,resource:selected,fields:Object.freeze([...fields])});
+  };
   const admitsApprovalTarget=(value: Readonly<{workspaceId?: unknown; fields?: unknown}> | null | undefined, selected: string)=>declared.views.some(view=>view.resource===selected)&&value?.workspaceId===installed.workspaceId&&
     Array.isArray(value?.fields)&&new Set(value.fields).size===value.fields.length&&
     value.fields.every(name=>declared.views.find(view=>view.resource===selected)!.fields.includes(name))&&
@@ -225,8 +230,8 @@ export async function loadInstalledSlackSource(profile: unknown,{moon,providerMo
     if(providerReader.capacity!==implementation.capacity)fail('InstalledSlackReaderImplementationMismatch');
     return await createInstalledRowSource({moon:moon!,declaration,declared,environment,environmentWire:environment.wire,
       sourceInitialization,connectorId:installed.connectorId,connectorRegistration:registration,connectorRevision:revision,
-      authorization,site,readOperation:{users:SLACK_USER_LIST_OPERATION,channels:SLACK_CHANNEL_LIST_OPERATION,
-        conversations:SLACK_CHANNEL_LIST_OPERATION,messages:SLACK_MESSAGE_HISTORY_OPERATION},physicalTarget:target,
+      authorization,site,readOperation:Object.fromEntries([...declarations.values()].map(([resource,,operation])=>
+        [resource,operation])),physicalTarget:target,
       bindingCid:cid({version:'actql-installed-slack-source-binding/0.1',connectorId:installed.connectorId,
         connectorRegistration:registration,connectorRevision:revision,contextCid:authorization.context.contextCid,
         runtimeBundleCid,workspaceId:installed.workspaceId,...binding,site:siteProfile}),

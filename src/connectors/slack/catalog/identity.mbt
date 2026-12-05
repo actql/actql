@@ -12,7 +12,7 @@ fn workspace_identity_text(
   root : @decode.ObjectView,
   name : String,
   max_text_bytes : Int32,
-) -> Result[String, SlackUserListIssue] {
+) -> Result[String, @list.ListIssue] {
   guard @decode.lookup(root, name) is Some(cursor) &&
     @decode.text(cursor) is Ok(text) &&
     !text.is_empty() else {
@@ -36,52 +36,16 @@ pub fn project_slack_workspace_identity(
   max_nodes : Int32,
   max_depth : Int32,
   max_identity_bytes : Int32,
-) -> Result[SlackWorkspaceIdentity, SlackUserListIssue] {
-  if max_bytes <= 0 ||
-    max_nodes <= 0 ||
-    max_depth <= 0 ||
-    max_identity_bytes <= 0 {
+) -> Result[SlackWorkspaceIdentity, @list.ListIssue] {
+  if max_identity_bytes <= 0 {
     return Err(InvalidLimits)
   }
-  if bytes.length() > max_bytes {
-    return Err(BudgetExceeded)
+  let root = match
+    @list.admit_response(bytes, max_bytes, max_nodes, max_depth) {
+    Ok(input) => input.root
+    Err(issue) => return Err(issue)
   }
-  let node = match
-    @source.parse_json_bytes(bytes, {
-      max_input_bytes: max_bytes,
-      max_nodes,
-      max_depth,
-    }) {
-    Ok(node) => node
-    Err(issue) =>
-      return Err(
-        match issue.issue {
-          InputLimit | NodeLimit | DepthLimit => BudgetExceeded
-          _ => InvalidResponse
-        },
-      )
-  }
-  let cursor = match
-    @decode.admit(node, {
-      max_nodes,
-      max_depth,
-      max_string_bytes: max_bytes,
-      max_total_string_bytes: max_bytes,
-    }) {
-    Ok(cursor) => cursor
-    Err(issue) =>
-      return Err(
-        if issue.kind == @decode.BudgetExceeded {
-          BudgetExceeded
-        } else {
-          InvalidResponse
-        },
-      )
-  }
-  guard @decode.open_object(cursor) is Ok(root) &&
-    @decode.lookup(root, "ok") is Some(ok) &&
-    @decode.boolean(ok) is Ok(true) &&
-    @decode.lookup(root, "error") is None else {
+  if slack_response_envelope(root) is Err(_) {
     return Err(InvalidResponse)
   }
   let team_id = match
