@@ -5076,6 +5076,7 @@ class InstalledLocalHost:
         with self._core._lock:
             if self._pending_binding_write is not None:
                 raise LocalStorageError('Original publication binding requires lookup; replay is unavailable')
+            self._check_original_stop_interest(run)
             for original, output in self._publication_bindings:
                 if original is run:
                     installation.binding.inspect(lambda current:
