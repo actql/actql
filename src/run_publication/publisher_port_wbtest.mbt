@@ -43,6 +43,15 @@ test "publication commit consults the original attempt only after a lost respons
       ) : Result[Int32, String]),
     Err("lost"),
   )
+  assert_eq(
+    (
+      confirm_publication_store_commit(
+        Unknown("lost"),
+        confirm_attempt=Some(() => Err("close failed")),
+        retain_failure=(primary, cleanup) => primary + ": " + cleanup,
+      ) : Result[Int32, String]),
+    Err("lost: close failed"),
+  )
 }
 
 ///|

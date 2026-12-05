@@ -410,7 +410,7 @@ pub fn completed_effect_preview_retained_inventory(EffectPreviewIdentity, String
 
 pub fn computation_evidence_check_fixture_phase(ComputationEvidenceCheck) -> String
 
-pub fn[T, E] confirm_publication_store_commit(PublicationPublisherPhysicalCommit[T, E], confirm_attempt? : (() -> Result[T, E])?) -> Result[T, E]
+pub fn[T, E] confirm_publication_store_commit(PublicationPublisherPhysicalCommit[T, E], confirm_attempt? : (() -> Result[T, E])?, retain_failure? : (E, E) -> E) -> Result[T, E]
 
 pub fn confirm_saved_effect_file_outcome(EffectFileOperationReceipt, String, String, Int32, Int32, Int32) -> Bool
 

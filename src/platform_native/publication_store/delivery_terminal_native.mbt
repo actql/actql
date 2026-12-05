@@ -131,21 +131,30 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
     // After any possibly issued COMMIT, only current physical observation is
     // allowed, including when the retained head still contains Streaming.
     if original.commit_failure is Some(failure) {
+      let primary = DeliveryTerminalCommit(failure)
       if failure.outcome is @sqlite.CommitNotApplied ||
         !original.proposal.matches(terminal, receipt) {
-        return Err(DeliveryTerminalCommit(failure))
+        return Err(primary)
       }
-      return match self.observe_canonical_terminal_delivery(original) {
-        Ok(value) => Ok(value)
-        Err(OperationCleanup(_, cleanup)) =>
-          Err(OperationCleanup(Some(DeliveryTerminalCommit(failure)), cleanup))
-        Err(_) => Err(DeliveryTerminalCommit(failure))
-      }
+      return @publication.confirm_publication_store_commit(
+        @publication.Unknown(primary),
+        confirm_attempt=Some(() => {
+          self.observe_canonical_terminal_delivery(original)
+        }),
+        retain_failure=(primary, observation) => {
+          match observation {
+            OperationCleanup(_, cleanup) =>
+              OperationCleanup(Some(primary), cleanup)
+            _ => primary
+          }
+        },
+      )
     }
-    if !original.proposal.matches(terminal, receipt) {
-      return Err(StateCollision)
+    return if original.proposal.matches(terminal, receipt) {
+      self.observe_canonical_terminal_delivery(original)
+    } else {
+      Err(StateCollision)
     }
-    return self.observe_canonical_terminal_delivery(original)
   }
   match store.require_original_publication_database_file() {
     Ok(_) => ()
