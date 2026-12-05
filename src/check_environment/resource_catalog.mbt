@@ -23,12 +23,13 @@ pub struct ResourceCatalogMetadata {
 }
 
 ///|
+/// The caller transfers ownership of the column map to this metadata.
 pub fn resource_catalog_metadata(
   carrier : @carrier.Carrier,
   queryable~ : Bool,
   columns~ : Map[String, ResourceCatalogColumnCapabilities],
 ) -> ResourceCatalogMetadata {
-  { carrier, queryable, columns: columns.copy(), }
+  { carrier, queryable, columns, }
 }
 
 ///|
@@ -57,6 +58,7 @@ pub struct ResourceCatalogSnapshot[B] {
 }
 
 ///|
+/// The caller transfers ownership of the resource map to this snapshot.
 pub fn[B] resource_catalog_snapshot(
   catalog : Catalog,
   binding~ : B,
@@ -64,7 +66,7 @@ pub fn[B] resource_catalog_snapshot(
   coverage~ : ResourceCatalogCoverage,
   resources~ : Map[String, ResourceCatalogDescribe],
 ) -> ResourceCatalogSnapshot[B] {
-  { catalog, binding, observation_cid, coverage, resources: resources.copy(), }
+  { catalog, binding, observation_cid, coverage, resources, }
 }
 
 ///|

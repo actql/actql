@@ -860,6 +860,14 @@ pub fn resolved_model_provider_defaults_model(ResolvedModelProviderDefaults) -> 
 
 pub fn resolved_model_provider_defaults_work(ResolvedModelProviderDefaults) -> Int32
 
+pub fn resource_catalog_column(ResourceCatalogMetadata, String) -> ResourceCatalogColumnCapabilities?
+
+pub fn[B : Eq] resource_catalog_lookup(ResourceCatalogSnapshot[B], catalog~ : Catalog, binding~ : B, current_observation_cid~ : String, name~ : String, required_fields~ : ArrayView[String]) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue]
+
+pub fn resource_catalog_metadata(@carrier_contract.Carrier, queryable~ : Bool, columns~ : Map[String, ResourceCatalogColumnCapabilities]) -> ResourceCatalogMetadata
+
+pub fn[B] resource_catalog_snapshot(Catalog, binding~ : B, observation_cid~ : String, coverage~ : ResourceCatalogCoverage, resources~ : Map[String, ResourceCatalogDescribe]) -> ResourceCatalogSnapshot[B]
+
 pub fn retire_model_mock_profile(ModelMockProfile) -> Bool
 
 pub fn select_command_target(CatalogContents, String, Int32) -> Result[CommandTarget, CommandTargetIssue]
@@ -1872,6 +1880,51 @@ pub(all) struct RegistryConstructionGeometry {
 }
 
 type ResolvedModelProviderDefaults
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResourceCatalogColumnCapabilities {
+  filterable : Bool?
+  sortable : Bool?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResourceCatalogCoverage {
+  CompleteListing
+  TruncatedListing
+  NamedResources
+}
+
+pub(all) enum ResourceCatalogDescribe {
+  Described(ResourceCatalogMetadata)
+  DescribeUnavailable
+  DescribeNotFound
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResourceCatalogLookupIssue {
+  ForeignCatalog
+  ForeignBinding
+  SupersededObservation
+  NotVisible
+  ListingTruncated
+  NotObserved
+  DescribeUnavailable
+  DescribeNotFound
+  FieldUnconfirmed(String)
+}
+
+pub struct ResourceCatalogMetadata {
+  carrier : @carrier_contract.Carrier
+  queryable : Bool
+  // private fields
+}
+
+pub struct ResourceCatalogSnapshot[B] {
+  catalog : Catalog
+  observation_cid : String
+  coverage : ResourceCatalogCoverage
+  // private fields
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Section {

@@ -57,32 +57,29 @@ fn resource_catalog_issue(
 }
 
 ///|
-test "Resource refresh preserves the static Catalog and the original column observations" {
+test "Resource refresh preserves the static Catalog and each observation's column capabilities" {
   let catalog = resource_catalog_fixture("salesforce")
   let identity = catalog_identity(catalog)
   let binding = DirectLocal(scope="account-A", connection_revision="rev-1")
-  let columns : Map[String, ResourceCatalogColumnCapabilities] = {
+  let prior_metadata = resource_catalog_account({
     "Name": { filterable: Some(true), sortable: None, },
-  }
-  let metadata = resource_catalog_account(columns)
-  let resources : Map[String, ResourceCatalogDescribe] = {
-    "Account": Described(metadata),
-  }
+  })
   let prior = resource_catalog_snapshot(
     catalog,
     binding~,
     observation_cid="observation-1",
     coverage=TruncatedListing,
-    resources~,
+    resources={ "Account": Described(prior_metadata) },
   )
-  columns["Name"] = { filterable: Some(false), sortable: Some(true), }
-  resources["Account"] = Described(resource_catalog_account(columns))
+  let refreshed_metadata = resource_catalog_account({
+    "Name": { filterable: Some(false), sortable: Some(true), },
+  })
   let refreshed = resource_catalog_snapshot(
     catalog,
     binding~,
     observation_cid="observation-2",
     coverage=TruncatedListing,
-    resources~,
+    resources={ "Account": Described(refreshed_metadata) },
   )
   assert_eq(catalog_identity(prior.catalog), identity)
   assert_eq(catalog_identity(refreshed.catalog), identity)
