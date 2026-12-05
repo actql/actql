@@ -22,7 +22,7 @@ type OriginalDeliveryPreparation = object & Readonly<{then?: never}>;
 type Runtime = Readonly<{
   clientStageNodeValuesSdkFirstDelivery(saved: object, account: unknown, owner: object, view: object,
     clock: object, requestedAt: string, resultName: string, format: string, principal: string,
-    purpose: string, attemptId: string, maxBytes: number, maxResults: number, maxReservations: number,
+    purpose: string, attemptId: string, maxBytes: bigint, maxResults: number, maxReservations: number,
     read: PublicationRead, rows: WriteRows, write: NodeSqliteRecordWriteLoan,
     current: () => boolean): unknown;
   clientNodeValuesSdkFirstWriteResult(outcome: NodeSqliteWriteOutcome): unknown;
@@ -43,7 +43,7 @@ export function bindNodeValuesDeliveryRuntime(moon: unknown) {
       const {saved, account, owner, view} = logical;
       const {clock, requestedAt, resultName, format, principal, purpose, attemptId, maxBytes, maxResults} = operation;
       const staged = checkedNodePublicationWrite(runtime, runtime.clientStageNodeValuesSdkFirstDelivery(saved, account, owner, view,
-        clock, requestedAt, resultName, format, principal, purpose, attemptId, maxBytes, maxResults,
+        clock, requestedAt, resultName, format, principal, purpose, attemptId, BigInt(maxBytes), maxResults,
         localSqliteFormat.ordinaryReservationLimit, read, rows, rows.recordWriteLoan(), current));
       const result = runtimeUnboxedReferenceOption(staged);
       if (result === undefined) {

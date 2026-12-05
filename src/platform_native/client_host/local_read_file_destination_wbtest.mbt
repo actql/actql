@@ -14,7 +14,7 @@ fn file_destination_fixture(
     parent,
     "output.json",
     "staging",
-    maximum,
+    maximum.to_int64(),
   )
 }
 

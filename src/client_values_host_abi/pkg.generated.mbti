@@ -250,7 +250,7 @@ pub fn client_values_host_fact_manifest_wire(@run_publication_host.ClientValuesC
 
 pub fn client_values_host_feed_durable_result_row_frames(@run_publication.DurableResultRowFrames, Bytes) -> @run_publication_js.JsDurableResultRows raise ClientValuesHostDeliveryIssue
 
-pub fn client_values_host_finish_durable_result_row_frames(@run_publication.DurableResultRowFrames) -> FixedArray[Int32] raise ClientValuesHostDeliveryIssue
+pub fn client_values_host_finish_durable_result_row_frames(@run_publication.DurableResultRowFrames) -> FixedArray[Int64] raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_finish_result_delivery(@run_publication.ResultDeliverySerializer) -> String raise ClientValuesHostDeliveryIssue
 
@@ -274,17 +274,17 @@ pub fn client_values_host_issue_allowed_task_run(@run_publication_host.PreparedC
 
 pub fn client_values_host_issue_checked_values_result_occurrence_evidence(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientValuesCompilation, @run_publication.PublicationContract, String, String, String, String, String, String, Int32, Int32, Int32) -> Result[@run_publication.ResultOrderingEvidence, ClientValuesHostCheckedOccurrenceIssue]
 
-pub fn client_values_host_issue_complete_result_artifact(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.ResultOrderingEvidence, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @run_publication.ResultArtifactIssuanceIssue]
+pub fn client_values_host_issue_complete_result_artifact(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.ResultOrderingEvidence, @run_publication.PublicationContract, Int64, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @run_publication.ResultArtifactIssuanceIssue]
 
 pub fn client_values_host_issue_delivery_attempt(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
 
-pub fn client_values_host_issue_delivery_record(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int32, String, Int32?, String?, @run_publication.PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
+pub fn client_values_host_issue_delivery_record(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int64, String, Int64?, String?, @run_publication.PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
 
-pub fn client_values_host_issue_delivery_record__js(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int32, String, Int32?, String?, @run_publication.PublicationContract?, String?, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
+pub fn client_values_host_issue_delivery_record__js(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int64, String, Int64?, String?, @run_publication.PublicationContract?, String?, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
 
-pub fn client_values_host_issue_durable_result_binding(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, Array[String], String, String, String, Int32, Int32, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @run_publication.DurableResultBindingIssue]
+pub fn client_values_host_issue_durable_result_binding(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, Array[String], String, String, String, Int64, Int64, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @run_publication.DurableResultBindingIssue]
 
-pub fn client_values_host_issue_durable_result_binding__js(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, FixedArray[String], String, String, String, Int32, Int32, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @run_publication.DurableResultBindingIssue]
+pub fn client_values_host_issue_durable_result_binding__js(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, FixedArray[String], String, String, String, Int64, Int64, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @run_publication.DurableResultBindingIssue]
 
 pub fn client_values_host_issue_effect_free_run_receipt(@run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Array[String], Array[String], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], Array[String], Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @run_publication.RunReceiptIssuanceIssue]
 
@@ -302,7 +302,7 @@ pub fn client_values_host_issue_effectful_final_run_receipt(@run_publication.Pub
 
 pub fn client_values_host_issue_effectful_final_run_receipt__js(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @run_publication.EffectfulFinalReceiptIssuanceIssue]
 
-pub fn client_values_host_issue_manifest_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, Int32, Int32, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
+pub fn client_values_host_issue_manifest_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, Int64, Int32, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_issue_prepared_effect_run_materials(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity?) -> Result[@run_publication_host.ClientEffectIssuedNormalizationMaterials, @run_publication_host.ClientEffectRunMaterialsIssue]
 
@@ -320,7 +320,7 @@ pub fn client_values_host_issue_publication_request(@run_publication.Publication
 
 pub fn client_values_host_issue_publication_request__js(@run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], String, String, String, String, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @run_publication.PublicationCommitIssuanceIssue]
 
-pub fn client_values_host_issue_result_delivery_receipt(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
+pub fn client_values_host_issue_result_delivery_receipt(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int64, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_issue_result_manifest(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, @run_publication.ResultManifestIssuanceIssue]
 
@@ -330,7 +330,7 @@ pub fn client_values_host_issue_result_occurrence_evidence(@run_publication.Publ
 
 pub fn client_values_host_issue_result_occurrence_evidence__js(@run_publication.PublicationContract, String, String, String, FixedArray[String], String, String, String, String, Int32, Int32, Int32) -> Result[@run_publication.ResultOrderingEvidence, @run_publication.ResultEvidenceIssuanceIssue]
 
-pub fn client_values_host_issue_result_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[String], FixedArray[String], String, String, String, Int32, Int32, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
+pub fn client_values_host_issue_result_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[String], FixedArray[String], String, String, String, Int64, Int32, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_issue_run_definition(@run_publication.RunPublicationAdmission, String, String, String, String, String) -> Result[@run_publication.PublicationContract, @run_publication.RunPublicationAdmissionIssue]
 
@@ -372,7 +372,7 @@ pub fn client_values_host_issue_unpublished_run_state_wire(@run_publication.Publ
 
 pub fn client_values_host_issued_effect_run_materials_wire(@run_publication_host.ClientEffectIssuedNormalizationMaterials) -> String
 
-pub fn client_values_host_manifest_read_grant_allows_bytes(@run_publication.PublicationContract, Int32) -> Bool
+pub fn client_values_host_manifest_read_grant_allows_bytes(@run_publication.PublicationContract, Int64) -> Bool
 
 pub fn client_values_host_manifest_read_grant_valid_at(@run_publication.PublicationContract, String) -> Bool
 
@@ -408,7 +408,7 @@ pub fn client_values_host_prepare_delivery_grant_usage_claim(@run_publication.Pu
 
 pub fn client_values_host_prepare_dispatch(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientValuesCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, Int32, String, String, Int32, String, String, String, String, String, String, String, String) -> Result[@remote_site_protocol.DispatchRequest, ClientValuesHostDispatchIssue]
 
-pub fn client_values_host_prepare_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise ClientValuesHostDeliveryIssue
+pub fn client_values_host_prepare_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_prepare_effect(String, String, @program_check.CheckEnvironment, String?, @client_source_publication.PreparedPublishedQueryEnvironment?) -> Result[@run_publication_host.PreparedClientEffectComputation, ClientValuesHostEffectPreparationIssue]
 
@@ -432,7 +432,7 @@ pub fn client_values_host_prepare_remote_task_physical_start(@run_publication_ho
 
 pub fn client_values_host_prepare_result_delivery_serializer(String, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.ResultDeliverySerializer raise ClientValuesHostDeliveryIssue
 
-pub fn client_values_host_prepare_result_delivery_success(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, String, String, Int32, Int32, Int32) -> FixedArray[@run_publication.PublicationContract] raise ClientValuesHostDeliveryIssue
+pub fn client_values_host_prepare_result_delivery_success(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int64, String, String, Int32, Int32, Int32) -> FixedArray[@run_publication.PublicationContract] raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_prepare_result_material_holds_step(@run_publication.ResultMaterialHolds, String, String) -> @run_publication.ResultMaterialHolds raise ClientValuesHostDeliveryIssue
 
@@ -578,7 +578,7 @@ pub fn client_values_host_result_read_definition_cid(@run_publication.Publicatio
 
 pub fn client_values_host_result_read_extended_availability(@run_publication.PublicationContract, String, @run_publication.PublicationContract, @run_publication.PublicationContract, String) -> String raise ClientValuesHostDeliveryIssue
 
-pub fn client_values_host_result_read_grant_allows_bytes(@run_publication.PublicationContract, Int32) -> Bool
+pub fn client_values_host_result_read_grant_allows_bytes(@run_publication.PublicationContract, Int64) -> Bool
 
 pub fn client_values_host_result_read_grant_valid_at(@run_publication.PublicationContract, String) -> Bool
 

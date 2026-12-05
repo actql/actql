@@ -14,7 +14,7 @@ pub fn client_prepare_node_values_sdk_payload(
   input_chunk_bytes : Int32,
   read : ClientNodePublicationRead,
   current : () -> Bool,
-  reserve : ((Int32, Int32, String, Array[String]) -> Int32?)?,
+  reserve : ((Int64, Int64, String, Array[String]) -> Int32?)?,
   retain_serializer : ((@publication.ResultDeliverySerializer) -> Bool)?,
 ) -> Result[
   (
@@ -116,7 +116,7 @@ pub fn client_prepare_node_values_sdk_payload__js(
   js_arg_9 : Int32,
   js_arg_10 : ClientNodePublicationRead,
   js_arg_11 : () -> Bool,
-  js_arg_12 : ((Int32, Int32, String, FixedArray[String]) -> Int32?)?,
+  js_arg_12 : ((Int64, Int64, String, FixedArray[String]) -> Int32?)?,
   js_arg_13 : ((@publication.ResultDeliverySerializer) -> Bool)?,
 ) -> Result[
   (
@@ -149,8 +149,8 @@ pub fn client_prepare_node_values_sdk_payload__js(
           {
             let js_boundary_callback_1 = js_boundary_present_0
             let js_boundary_callback_wrapper_2 = fn(
-              js_boundary_argument_3 : Int32,
-              js_boundary_argument_4 : Int32,
+              js_boundary_argument_3 : Int64,
+              js_boundary_argument_4 : Int64,
               js_boundary_argument_5 : String,
               js_boundary_argument_6 : Array[String],
             ) -> Int32? {

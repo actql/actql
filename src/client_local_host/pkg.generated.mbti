@@ -244,7 +244,7 @@ pub fn[I] begin_request_program_managed_run(ClientRequestPreparation[I], @run_pu
 
 pub fn[I] begin_request_program_managed_run_with_explanation(ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity, ClientRequestOriginalExplanation[I]) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
 
-pub fn[I] begin_request_result_read_wire(ClientRequestPreparation[I], I, Int64, Int32, preserve_window? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
+pub fn[I] begin_request_result_read_wire(ClientRequestPreparation[I], I, Int64, Int64, preserve_window? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] begin_request_result_read_wire_row(ClientRequestPreparation[I], I, String) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -2423,7 +2423,7 @@ pub(all) struct ClientLocalReadPurposeData {
   purpose : String
   sink : ClientLocalReadSinkData
   policy : ClientLocalReadPolicyData
-  max_bytes : Int32
+  max_bytes : Int64
   max_uses : Int32
   expiry : ClientLocalReadExpiryData
 }

@@ -4,7 +4,7 @@
 struct LocalNodeValuesSDKDelivery {
   progress : LocalSDKDeliveryPayloadProgress
   clock : @host.ClientLocalNodeReadClock
-  max_bytes : Int32
+  max_bytes : Int64
 }
 
 ///|
@@ -153,7 +153,7 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
   principal : String,
   purpose : String,
   attempt_id : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_results : Int32,
   maximum_scopes : Int64,
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],

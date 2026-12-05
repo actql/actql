@@ -10,7 +10,7 @@ struct NativeLocalReadSelection {
   purpose : String
   sink : NativeLocalReadSink
   policy : NativeLocalReadPolicySelection
-  max_bytes : Int32
+  max_bytes : Int64
   max_uses : Int32
   expiry : NativeLocalReadExpiry
 }
@@ -27,7 +27,7 @@ struct NativeLocalReadPurpose {
   purpose : String
   sink : NativeLocalReadSink
   policy : NativeLocalReadPolicySelection
-  max_bytes : Int32
+  max_bytes : Int64
   max_uses : Int32
   expiry : NativeLocalReadExpiry
 }

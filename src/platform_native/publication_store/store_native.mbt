@@ -3734,10 +3734,7 @@ fn Store::open_payload_delivery_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if info.generation.size < 0L ||
-    info.generation.size > 2147483647L ||
-    info.row_count < 0L ||
-    info.row_count > 2147483647L {
+  if info.generation.size < 0L || info.row_count < 0L {
     return Err(InvalidConfiguration)
   }
   let mut schema_units = schema_wire.length().to_int64()
@@ -3752,7 +3749,7 @@ fn Store::open_payload_delivery_in_scope(
   // constructor. No payload byte read, grant or new Read is manufactured.
   match
     self.prepare_result_read_workspace_in_scope(
-      Int32::max(1, Int32::min(max_row_bytes, info.generation.size.to_int())),
+      Int64::max(1L, Int64::min(max_row_bytes.to_int64(), info.generation.size)).to_int(),
       input_chunk_bytes,
       schema_units.to_int(),
       max_nodes,
@@ -3769,8 +3766,8 @@ fn Store::open_payload_delivery_in_scope(
   }
   let frames = match
     @publication.prepare_durable_result_row_frames(
-      info.generation.size.to_int(),
-      info.row_count.to_int(),
+      info.generation.size,
+      info.row_count,
       max_row_bytes,
       max_depth,
       input_chunk_bytes,
@@ -3924,7 +3921,7 @@ fn fill_delivery_pending(
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
-        if summary.rows.to_int64() != stream.expected_rows ||
+        if summary.rows != stream.expected_rows ||
           stream.emitted_rows != stream.expected_rows {
           return Err(DeliveryIncomplete)
         }
@@ -4077,7 +4074,8 @@ fn PayloadDelivery::next_row_in_scope(
   if self.pending_offset == self.pending.length() {
     return Ok({ bytes: b"", eof: self.terminal, })
   }
-  let end = Int32::min(self.pending.length(), self.pending_offset + max_bytes)
+  let end = self.pending_offset +
+    Int32::min(max_bytes, self.pending.length() - self.pending_offset)
   let bytes = self.pending[self.pending_offset:end].to_owned()
   self.pending_offset = end
   self.emitted_bytes += bytes.length().to_int64()
@@ -4453,8 +4451,7 @@ fn Store::commit_result_delivery_start_in_scope(
     Err(issue) => return Err(issue)
   }
   if self.canonical_publication != (evidence is Some(_)) ||
-    max_delivery_bytes < 0L ||
-    max_delivery_bytes > 2147483647L {
+    max_delivery_bytes < 0L {
     return Err(InvalidConfiguration)
   }
   match
@@ -4465,10 +4462,7 @@ fn Store::commit_result_delivery_start_in_scope(
     Err(issue) => return Err(issue)
   }
   if !@publication.result_read_grant_valid_at(grant, requested_at) ||
-    !@publication.result_read_grant_allows_bytes(
-      grant,
-      max_delivery_bytes.to_int(),
-    ) {
+    !@publication.result_read_grant_allows_bytes(grant, max_delivery_bytes) {
     return Err(DeliveryLimit)
   }
   let availability = match
@@ -4695,10 +4689,7 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
       value
     }
   }
-  if !@publication.result_read_grant_allows_bytes(
-      self.grant,
-      summary.bytes.to_int(),
-    ) {
+  if !@publication.result_read_grant_allows_bytes(self.grant, summary.bytes) {
     return Err(DeliveryLimit)
   }
   if self.terminal_observed_at.is_empty() {
@@ -4716,7 +4707,7 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
         self.grant,
         self.attempt,
         self.streaming,
-        summary.bytes.to_int(),
+        summary.bytes,
         delivered_sha256,
         self.terminal_observed_at,
         self.max_wire_bytes,
@@ -4833,9 +4824,6 @@ fn ResultDelivery::terminate_in_scope(
       value
     }
   }
-  if confirmed > 2147483647L {
-    return Err(InvalidConfiguration)
-  }
   if self.terminal_observed_at.is_empty() {
     self.terminal_observed_at = observed_at
   }
@@ -4849,9 +4837,9 @@ fn ResultDelivery::terminate_in_scope(
         self.attempt,
         Some(self.streaming),
         state,
-        confirmed.to_int(),
+        confirmed,
         exposure,
-        possible_unconfirmed_max_bytes,
+        possible_unconfirmed_max_bytes.map(value => value.to_int64()),
         None,
         None,
         failure_cid,

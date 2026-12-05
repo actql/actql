@@ -6167,7 +6167,7 @@ pub(all) struct ClientLocalPublicationStorePhysical {
 
 pub(all) enum ClientLocalReadEvidenceValue {
   Text(String)
-  Quantity(Int32)
+  Quantity(Int64)
   Texts(Array[String])
   AllowedReads(String)
   AllowedReadResource(String)

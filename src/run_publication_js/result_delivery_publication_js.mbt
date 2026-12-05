@@ -93,16 +93,25 @@ pub fn drive_result_delivery_js(
               },
               authorize_write: (at, attempt, confirmed, next) => {
                 delivery_await(() => {
-                  authorize_write(at, attempt, confirmed, next)
+                  authorize_write(
+                    at,
+                    attempt,
+                    confirmed.to_double(),
+                    next.to_double(),
+                  )
                 })
               },
               authorize_finish: (at, attempt, confirmed) => {
-                delivery_await(() => authorize_finish(at, attempt, confirmed))
+                delivery_await(() => {
+                  authorize_finish(at, attempt, confirmed.to_double())
+                })
               },
               authorize_receipt: (at, attempt, confirmed) => {
                 match confirmed {
                   Some(count) =>
-                    delivery_await(() => authorize_receipt(at, attempt, count))
+                    delivery_await(() => {
+                      authorize_receipt(at, attempt, count.to_double())
+                    })
                   None =>
                     delivery_await(() => authorize_replay_receipt(at, attempt))
                 }
@@ -120,7 +129,7 @@ pub fn drive_result_delivery_js(
               finish: () => delivery_await(finish),
               grant_valid_at: at => delivery_sync(() => grant_valid_at(at)),
               grant_allows_bytes: bytes => {
-                delivery_sync(() => grant_allows_bytes(bytes))
+                delivery_sync(() => grant_allows_bytes(bytes.to_double()))
               },
               hash: bytes => delivery_sync(() => hash(bytes)),
               digest: () => delivery_await(digest),
@@ -133,7 +142,7 @@ pub fn drive_result_delivery_js(
             completed.record,
             completed.receipt,
             completed.origin is @publication.ConfirmedDelivery,
-            completed.confirmed,
+            completed.confirmed.to_double(),
             completed.sha256,
           )
         },

@@ -6,8 +6,8 @@ suberror RetainedFrameFailure {
 ///|
 #export_name("retainedFramesPrepare")
 pub fn retained_frames_prepare(
-  max_bytes : Int32,
-  max_rows : Int32,
+  max_bytes : Int64,
+  max_rows : Int64,
   max_row_bytes : Int32,
   max_depth : Int32,
   max_frame_bytes : Int32,
@@ -37,7 +37,7 @@ pub fn retained_frames_feed(
 #export_name("retainedFramesFinish")
 pub fn retained_frames_finish(
   frames : @publication.DurableResultRowFrames,
-) -> FixedArray[Int32] raise RetainedFrameFailure {
+) -> FixedArray[Int64] raise RetainedFrameFailure {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(issue) => raise Frame(issue)

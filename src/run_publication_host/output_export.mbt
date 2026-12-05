@@ -1203,7 +1203,13 @@ pub fn PublicationOutputExport::issue_artifact(
     ).3
   match
     @publication.issue_complete_result_artifact(
-      definition, invocation, evidence, retention, rows, max_wire_bytes, max_nodes,
+      definition,
+      invocation,
+      evidence,
+      retention,
+      rows.to_int64(),
+      max_wire_bytes,
+      max_nodes,
       max_depth,
     ) {
     Ok(artifact) => {

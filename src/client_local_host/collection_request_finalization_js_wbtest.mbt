@@ -3633,8 +3633,8 @@ fn collection_node_snapshot(
   let limits = snapshot.frames
   let frames = match
     @publication.prepare_durable_result_row_frames(
-      limits.maxBytes,
-      limits.maxRows,
+      limits.maxBytes.to_int64(),
+      limits.maxRows.to_int64(),
       limits.maxRowBytes,
       limits.maxDepth,
       limits.maxFrameBytes,
@@ -3689,7 +3689,7 @@ fn collection_node_snapshot(
     }
   }
   @publication.cancel_durable_result_row_frames(frames)
-  if usage.bytes != bytes {
+  if usage.bytes != bytes.to_int64() {
     return collection_node_snapshot_failure(
       task,
       10,

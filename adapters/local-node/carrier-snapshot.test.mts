@@ -292,7 +292,7 @@ test('Relation reload framer uses exact sealed byte geometry only after the orig
     constructions++;
     assert.equal(f.events.includes('reload'), true);
     assert.equal(f.operation.source_available(), false);
-    assert.deepEqual(limits, [f.identity.bytes, 3, f.identity.bytes, 8, 256]);
+    assert.deepEqual(limits, [BigInt(f.identity.bytes), 3n, f.identity.bytes, 8, 256]);
     return moon.strategyPrepareDurableResultRowFrames(...limits);
   }};
   const owner = prepareLocalRelationSnapshot(f.operations, () => store, checked, undefined, observed);
@@ -311,7 +311,7 @@ for (const rowLimit of [18, 2]) {
     let constructions = 0;
     const observed = {...moon, strategyPrepareDurableResultRowFrames(...limits: Parameters<typeof moon.strategyPrepareDurableResultRowFrames>) {
       constructions++;
-      assert.deepEqual(limits, [f.identity.bytes, 3, rowLimit, 8, 256]);
+      assert.deepEqual(limits, [BigInt(f.identity.bytes), 3n, rowLimit, 8, 256]);
       return moon.strategyPrepareDurableResultRowFrames(...limits);
     }};
     const owner = prepareLocalRelationSnapshot(f.operations, () => store, checked, undefined, observed);

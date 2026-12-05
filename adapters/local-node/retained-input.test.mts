@@ -53,7 +53,7 @@ test('Local reader bounds the static frame constructor by the same sealed stream
     }};
     const f = fixture(async accept => {await accept(bytes('[{"id":3}]'));}, {}, known ? 10 : undefined);
     assert.deepEqual(await readLocalRetainedInput(facade, f.operation, checked), {bytes: 10, rows: 1});
-    assert.deepEqual(prepared, [[known ? 10 : 100, 3, known ? 10 : 64, 4, 64]]);
+    assert.deepEqual(prepared, [[known ? 10n : 100n, 3n, known ? 10 : 64, 4, 64]]);
     assert.deepEqual(f.operation.frames, {maxBytes:100,maxRows:3,maxRowBytes:64,maxDepth:4,maxFrameBytes:64});
     assert.equal(f.events.at(-1), 'finish');
   }
@@ -71,7 +71,7 @@ test('A custom extent accessor remains on the legacy framing path without invoca
   }};
   assert.deepEqual(await readLocalRetainedInput(facade, {...f.operation, material, input}, checked),
     {bytes: 10, rows: 1});
-  assert.deepEqual(prepared, [[100, 3, 64, 4, 64]]);
+  assert.deepEqual(prepared, [[100n, 3n, 64, 4, 64]]);
   assert.equal(f.events.at(-1), 'finish');
 });
 

@@ -339,7 +339,7 @@ pub fn async_strategy_existing_delivery_attempt_action(@run_publication.Publicat
 
 pub fn async_strategy_feed_durable_result_row_frames(@run_publication.DurableResultRowFrames, Bytes) -> @run_publication_js.JsDurableResultRows raise AsyncHostFailure
 
-pub fn async_strategy_finish_durable_result_row_frames(@run_publication.DurableResultRowFrames) -> FixedArray[Int32] raise AsyncHostFailure
+pub fn async_strategy_finish_durable_result_row_frames(@run_publication.DurableResultRowFrames) -> FixedArray[Int64] raise AsyncHostFailure
 
 pub fn async_strategy_finish_result_delivery(@run_publication.ResultDeliverySerializer) -> Bytes raise AsyncHostFailure
 
@@ -603,11 +603,11 @@ pub fn async_strategy_host_usage(@connectors_workers_async.ConfiguredComputeHost
 
 pub fn async_strategy_issue_delivery_attempt(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
-pub fn async_strategy_issue_delivery_record(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int32, String, Int32?, String?, @run_publication.PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
+pub fn async_strategy_issue_delivery_record(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int64, String, Int64?, String?, @run_publication.PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
-pub fn async_strategy_issue_delivery_record__js(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int32, String, Int32?, String?, @run_publication.PublicationContract?, String?, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
+pub fn async_strategy_issue_delivery_record__js(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int64, String, Int64?, String?, @run_publication.PublicationContract?, String?, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
-pub fn async_strategy_issue_durable_result_binding(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, FixedArray[String], String, String, String, Int32, Int32, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
+pub fn async_strategy_issue_durable_result_binding(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, FixedArray[String], String, String, String, Int64, Int64, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
 pub fn async_strategy_issue_effect_free_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
@@ -643,7 +643,7 @@ pub fn async_strategy_issue_effectful_final_run_receipt(((@run_publication.Publi
 
 pub fn async_strategy_issue_effectful_final_run_receipt__js(((@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract?, (Int32, (Int32) -> @run_publication.PublicationContract) -> FixedArray[@run_publication.PublicationContract]) -> @run_publication.PublicationContract?) -> @run_publication.PublicationContract raise AsyncHostFailure
 
-pub fn async_strategy_issue_manifest_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, Int32, Int32, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
+pub fn async_strategy_issue_manifest_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, Int64, Int32, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
 pub fn async_strategy_issue_public_index_entry(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
@@ -655,11 +655,11 @@ pub fn async_strategy_issue_publication_record__js(@run_publication.PublicationC
 
 pub fn async_strategy_issue_publication_request(@run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], String, String, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
-pub fn async_strategy_issue_result_delivery_receipt(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
+pub fn async_strategy_issue_result_delivery_receipt(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int64, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
 pub fn async_strategy_issue_result_manifest(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
-pub fn async_strategy_issue_result_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[String], FixedArray[String], String, String, String, Int32, Int32, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
+pub fn async_strategy_issue_result_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[String], FixedArray[String], String, String, String, Int64, Int32, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
 pub fn async_strategy_issue_result_retention_extension(@run_publication.PublicationContract, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
@@ -669,7 +669,7 @@ pub fn async_strategy_issue_run_invocation(@run_publication.RunEvidenceValue, @r
 
 pub fn async_strategy_issue_succeeded_run_state(String, String, FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32, Int32) -> String raise AsyncHostFailure
 
-pub fn async_strategy_manifest_read_grant_allows_bytes(@run_publication.PublicationContract, Int32) -> Bool
+pub fn async_strategy_manifest_read_grant_allows_bytes(@run_publication.PublicationContract, Int64) -> Bool
 
 pub fn async_strategy_manifest_read_grant_valid_at(@run_publication.PublicationContract, String) -> Bool
 
@@ -677,13 +677,13 @@ pub fn async_strategy_manifest_result_names(@run_publication.PublicationContract
 
 pub fn async_strategy_next_result_delivery_row(@run_publication.ResultDeliverySerializer, String) -> Bytes raise AsyncHostFailure
 
-pub fn async_strategy_prepare_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise AsyncHostFailure
+pub fn async_strategy_prepare_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise AsyncHostFailure
 
-pub fn async_strategy_prepare_growing_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise AsyncHostFailure
+pub fn async_strategy_prepare_growing_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise AsyncHostFailure
 
 pub fn async_strategy_prepare_result_delivery_serializer(String, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.ResultDeliverySerializer raise AsyncHostFailure
 
-pub fn async_strategy_prepare_result_delivery_success(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, String, String, Int32, Int32, Int32) -> FixedArray[@run_publication.PublicationContract] raise AsyncHostFailure
+pub fn async_strategy_prepare_result_delivery_success(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int64, String, String, Int32, Int32, Int32) -> FixedArray[@run_publication.PublicationContract] raise AsyncHostFailure
 
 pub fn async_strategy_public_index_same_committed_content(@run_publication.PublicationContract, @run_publication.PublicationContract) -> Bool
 
@@ -1569,7 +1569,7 @@ pub fn async_strategy_result_read_definition_cid(@run_publication.PublicationCon
 
 pub fn async_strategy_result_read_extended_availability(@run_publication.PublicationContract, String, @run_publication.PublicationContract, @run_publication.PublicationContract, String) -> String raise AsyncHostFailure
 
-pub fn async_strategy_result_read_grant_allows_bytes(@run_publication.PublicationContract, Int32) -> Bool
+pub fn async_strategy_result_read_grant_allows_bytes(@run_publication.PublicationContract, Int64) -> Bool
 
 pub fn async_strategy_result_read_grant_valid_at(@run_publication.PublicationContract, String) -> Bool
 
@@ -2091,7 +2091,7 @@ pub fn strategy_existing_delivery_attempt_action(@run_publication.PublicationCon
 
 pub fn strategy_feed_durable_result_row_frames(@run_publication.DurableResultRowFrames, Bytes) -> @run_publication_js.JsDurableResultRows raise NodeHostFailure
 
-pub fn strategy_finish_durable_result_row_frames(@run_publication.DurableResultRowFrames) -> FixedArray[Int32] raise NodeHostFailure
+pub fn strategy_finish_durable_result_row_frames(@run_publication.DurableResultRowFrames) -> FixedArray[Int64] raise NodeHostFailure
 
 pub fn strategy_finish_result_delivery(@run_publication.ResultDeliverySerializer) -> Bytes raise NodeHostFailure
 
@@ -2357,11 +2357,11 @@ pub fn strategy_host_usage(@connectors_workers.ConfiguredComputeHost[@physical_s
 
 pub fn strategy_issue_delivery_attempt(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
-pub fn strategy_issue_delivery_record(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int32, String, Int32?, String?, @run_publication.PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+pub fn strategy_issue_delivery_record(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int64, String, Int64?, String?, @run_publication.PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
-pub fn strategy_issue_delivery_record__js(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int32, String, Int32?, String?, @run_publication.PublicationContract?, String?, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+pub fn strategy_issue_delivery_record__js(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, Int64, String, Int64?, String?, @run_publication.PublicationContract?, String?, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
-pub fn strategy_issue_durable_result_binding(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, FixedArray[String], String, String, String, Int32, Int32, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+pub fn strategy_issue_durable_result_binding(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, FixedArray[String], String, String, String, Int64, Int64, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_effect_free_captured_run(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
@@ -2397,7 +2397,7 @@ pub fn strategy_issue_effectful_final_run_receipt(((@run_publication.Publication
 
 pub fn strategy_issue_effectful_final_run_receipt__js(((@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.PublicationContract?, (Int32, (Int32) -> @run_publication.PublicationContract) -> FixedArray[@run_publication.PublicationContract]) -> @run_publication.PublicationContract?) -> @run_publication.PublicationContract raise NodeHostFailure
 
-pub fn strategy_issue_manifest_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, Int32, Int32, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+pub fn strategy_issue_manifest_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, Int64, Int32, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_public_index_entry(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
@@ -2409,11 +2409,11 @@ pub fn strategy_issue_publication_record__js(@run_publication.PublicationContrac
 
 pub fn strategy_issue_publication_request(@run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], String, String, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
-pub fn strategy_issue_result_delivery_receipt(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+pub fn strategy_issue_result_delivery_receipt(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int64, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_result_manifest(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
-pub fn strategy_issue_result_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[String], FixedArray[String], String, String, String, Int32, Int32, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
+pub fn strategy_issue_result_read_grant(@run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[String], FixedArray[String], String, String, String, Int64, Int32, String, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
 pub fn strategy_issue_result_retention_extension(@run_publication.PublicationContract, String, String, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
@@ -2423,7 +2423,7 @@ pub fn strategy_issue_run_invocation(@run_publication.RunEvidenceValue, @run_pub
 
 pub fn strategy_issue_succeeded_run_state(String, String, FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32, Int32) -> String raise NodeHostFailure
 
-pub fn strategy_manifest_read_grant_allows_bytes(@run_publication.PublicationContract, Int32) -> Bool
+pub fn strategy_manifest_read_grant_allows_bytes(@run_publication.PublicationContract, Int64) -> Bool
 
 pub fn strategy_manifest_read_grant_valid_at(@run_publication.PublicationContract, String) -> Bool
 
@@ -2431,13 +2431,13 @@ pub fn strategy_manifest_result_names(@run_publication.PublicationContract, Int3
 
 pub fn strategy_next_result_delivery_row(@run_publication.ResultDeliverySerializer, String) -> Bytes raise NodeHostFailure
 
-pub fn strategy_prepare_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise NodeHostFailure
+pub fn strategy_prepare_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise NodeHostFailure
 
-pub fn strategy_prepare_growing_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise NodeHostFailure
+pub fn strategy_prepare_growing_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise NodeHostFailure
 
 pub fn strategy_prepare_result_delivery_serializer(String, String, FixedArray[String], Int32, Int32, Int32) -> @run_publication.ResultDeliverySerializer raise NodeHostFailure
 
-pub fn strategy_prepare_result_delivery_success(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, String, String, Int32, Int32, Int32) -> FixedArray[@run_publication.PublicationContract] raise NodeHostFailure
+pub fn strategy_prepare_result_delivery_success(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int64, String, String, Int32, Int32, Int32) -> FixedArray[@run_publication.PublicationContract] raise NodeHostFailure
 
 pub fn strategy_public_index_same_committed_content(@run_publication.PublicationContract, @run_publication.PublicationContract) -> Bool
 
@@ -3323,7 +3323,7 @@ pub fn strategy_result_read_definition_cid(@run_publication.PublicationContract,
 
 pub fn strategy_result_read_extended_availability(@run_publication.PublicationContract, String, @run_publication.PublicationContract, @run_publication.PublicationContract, String) -> String raise NodeHostFailure
 
-pub fn strategy_result_read_grant_allows_bytes(@run_publication.PublicationContract, Int32) -> Bool
+pub fn strategy_result_read_grant_allows_bytes(@run_publication.PublicationContract, Int64) -> Bool
 
 pub fn strategy_result_read_grant_valid_at(@run_publication.PublicationContract, String) -> Bool
 

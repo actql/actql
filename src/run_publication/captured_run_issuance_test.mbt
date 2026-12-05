@@ -87,7 +87,14 @@ fn captured_run_test_chain(
     8,
   ).unwrap()
   let artifact = @run_publication.issue_complete_result_artifact(
-    definition, invocation, evidence, retention, row_count, 32768, 256, 8,
+    definition,
+    invocation,
+    evidence,
+    retention,
+    row_count.to_int64(),
+    32768,
+    256,
+    8,
   ).unwrap()
   let manifest = @run_publication.issue_result_manifest(
     run,

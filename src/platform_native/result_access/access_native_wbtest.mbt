@@ -303,7 +303,7 @@ fn native_access_fixture(
     payload.material_generation_cid,
     store_authority_cid,
     1,
-    payload.generation.size.to_int(),
+    payload.generation.size,
     payload.physical_digest[7:].to_owned(),
     65536,
     4096,

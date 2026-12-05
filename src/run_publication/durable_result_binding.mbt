@@ -1,6 +1,6 @@
 ///|
 fn emit_durable_result_binding_body(
-  byte_count : Int32,
+  byte_count : Int64,
   codec_contract_cid : String,
   retention_cid : String,
   invocation_cid : String,
@@ -11,7 +11,7 @@ fn emit_durable_result_binding_body(
   result_fields : ArrayView[String],
   definition_cid : String,
   schema_cid : String,
-  row_count : Int32,
+  row_count : Int64,
   run_definition_cid : String,
   store_authority_cid : String,
   writer : @encode.Writer,
@@ -80,8 +80,8 @@ pub fn issue_durable_result_binding(
   result_schema_wire : String,
   material_generation_cid : String,
   store_authority_cid : String,
-  row_count : Int32,
-  byte_count : Int32,
+  row_count : Int64,
+  byte_count : Int64,
   physical_sha256 : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
@@ -123,8 +123,8 @@ pub fn issue_durable_result_binding_from_view(
   result_schema_wire : String,
   material_generation_cid : String,
   store_authority_cid : String,
-  row_count : Int32,
-  byte_count : Int32,
+  row_count : Int64,
+  byte_count : Int64,
   physical_sha256 : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
@@ -180,15 +180,15 @@ pub fn issue_durable_result_binding_from_view(
     contract_string(artifact, "result_schema_cid") is Some(schema_cid) else {
     return Err(DurableBindingReferenceMismatch("artifact_identity"))
   }
-  if contract_count(artifact, "actual_row_count") != Some(row_count.to_int64()) {
+  if contract_count(artifact, "actual_row_count") != Some(row_count) {
     return Err(DurableBindingReferenceMismatch("row_count"))
   }
   if !valid_contract_cid(codec_contract_cid) ||
     result_fields.is_empty() ||
     !valid_contract_cid(material_generation_cid) ||
     !valid_contract_cid(store_authority_cid) ||
-    row_count < 0 ||
-    byte_count < 0 ||
+    !valid_publication_wire_count(row_count) ||
+    !valid_publication_wire_count(byte_count) ||
     !valid_digest(physical_sha256) {
     return Err(DurableBindingInvalidPhysicalIdentity)
   }

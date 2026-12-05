@@ -167,7 +167,7 @@ fn LocalCommandResultOriginal::deliver(
     }
     // The original command owns both the bounded SDK row frame and the table.
     business.result_binding = Some(binding)
-    let bytes = max_output.to_int64()
+    let bytes = max_output
     let quote = local_host_metadata_price(
       local_host_metadata_units(
         3L * bytes + 1000L,
@@ -188,9 +188,9 @@ fn LocalCommandResultOriginal::deliver(
         local_generation_cid(crypto),
         local_utc_now(),
         1000,
-        max_output,
+        local_result_row_frame_limit(max_output),
         128,
-        Int32::min(16384, max_output),
+        Int64::min(16384L, max_output).to_int(),
       ) {
       Ok(value) => value
       Err(issue) => stop(local_read_issue(issue))

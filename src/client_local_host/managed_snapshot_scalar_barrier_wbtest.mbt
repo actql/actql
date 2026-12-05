@@ -48,8 +48,8 @@ fn managed_scalar_snapshot_barrier(cancel_on_release : Bool) -> Unit raise {
   (snapshot.begin_reload)().unwrap()
   let limits = snapshot.frames
   let frames = @publication.prepare_durable_result_row_frames(
-    limits.maxBytes,
-    limits.maxRows,
+    limits.maxBytes.to_int64(),
+    limits.maxRows.to_int64(),
     limits.maxRowBytes,
     limits.maxDepth,
     limits.maxFrameBytes,
@@ -64,7 +64,7 @@ fn managed_scalar_snapshot_barrier(cancel_on_release : Bool) -> Unit raise {
     }
   }
   let usage = @publication.finish_durable_result_row_frames(frames).unwrap()
-  assert_eq(usage.bytes, content.bytes)
+  assert_eq(usage.bytes, content.bytes.to_int64())
   @publication.cancel_durable_result_row_frames(frames)
   assert_true((snapshot.finish)() is Err(_))
   (snapshot.finish_reload)().unwrap()

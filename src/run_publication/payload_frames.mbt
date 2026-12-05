@@ -2,16 +2,16 @@
 /// Portable framing for the canonical ordered-row payload. This parser owns
 /// structure and limit decisions; adapters only supply bounded byte chunks.
 struct DurableResultRowFrames {
-  max_bytes : Int32
-  max_rows : Int32
+  max_bytes : Int64
+  max_rows : Int64
   max_row_bytes : Int32
   max_depth : Int32
   max_frame_bytes : Int32
   mut row : Array[Byte]
   stack : Array[Byte]
   mut state : Int32
-  mut bytes : Int32
-  mut rows : Int32
+  mut bytes : Int64
+  mut rows : Int64
   mut size : Int32
   mut depth : Int32
   mut quoted : Bool
@@ -40,20 +40,20 @@ pub(all) enum DurableResultRowFrameIssue {
 ///|
 #derive(Eq, Debug)
 pub(all) struct DurableResultRowFrameSummary {
-  bytes : Int32
-  rows : Int32
+  bytes : Int64
+  rows : Int64
 }
 
 ///|
 pub fn prepare_durable_result_row_frames(
-  max_bytes : Int32,
-  max_rows : Int32,
+  max_bytes : Int64,
+  max_rows : Int64,
   max_row_bytes : Int32,
   max_depth : Int32,
   max_frame_bytes : Int32,
 ) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue] {
-  if max_bytes < 0 ||
-    max_rows < 0 ||
+  if max_bytes < 0L ||
+    max_rows < 0L ||
     max_row_bytes < 1 ||
     max_depth < 1 ||
     max_depth > 64 ||
@@ -70,11 +70,14 @@ pub fn prepare_durable_result_row_frames(
     // original row limit; only unused private backing is reduced here. The
     // caller funds this same total-bounded backing before this constructor.
     // Physical chunk limits remain independent of the logical row bound.
-    row: Array::make(Int32::min(max_row_bytes, max_bytes), 0x00),
+    row: Array::make(
+      Int64::min(max_row_bytes.to_int64(), max_bytes).to_int(),
+      0x00,
+    ),
     stack: Array::make(max_depth, 0x00),
     state: 0,
-    bytes: 0,
-    rows: 0,
+    bytes: 0L,
+    rows: 0L,
     size: 0,
     depth: 0,
     quoted: false,
@@ -87,15 +90,15 @@ pub fn prepare_durable_result_row_frames(
 /// The installed READ owner reserves only this initial backing. Its original
 /// Resource grow must complete before grow_durable_result_row_frame_buffer.
 pub fn prepare_growing_durable_result_row_frames(
-  max_bytes : Int32,
-  max_rows : Int32,
+  max_bytes : Int64,
+  max_rows : Int64,
   max_row_bytes : Int32,
   max_depth : Int32,
   max_frame_bytes : Int32,
 ) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue] {
   let frames = match
     prepare_durable_result_row_frames(
-      Int32::min(max_bytes, 32),
+      Int64::min(max_bytes, 32L),
       max_rows,
       Int32::min(max_row_bytes, 32),
       max_depth,
@@ -119,10 +122,10 @@ pub fn durable_result_row_frame_growth(
   }
   if chunk_bytes < 0 ||
     chunk_bytes > frames.max_frame_bytes ||
-    chunk_bytes > frames.max_bytes - frames.bytes {
+    chunk_bytes.to_int64() > frames.max_bytes - frames.bytes {
     return Err(DurableRowFrameByteLimit)
   }
-  let maximum = Int32::min(frames.max_row_bytes, frames.max_bytes)
+  let maximum = Int64::min(frames.max_row_bytes.to_int64(), frames.max_bytes).to_int()
   let needed = if chunk_bytes > maximum - frames.size {
     maximum
   } else {
@@ -151,7 +154,7 @@ pub fn grow_durable_result_row_frame_buffer(
   }
   if bytes < frames.row.length() ||
     bytes > frames.max_row_bytes ||
-    bytes > frames.max_bytes {
+    bytes.to_int64() > frames.max_bytes {
     return Err(DurableRowFrameInvalidLimits)
   }
   if bytes == frames.row.length() {
@@ -216,10 +219,10 @@ pub fn[T] feed_durable_result_row_frames_into(
     return Err(DurableRowFrameClosed)
   }
   if chunk.length() > frames.max_frame_bytes ||
-    chunk.length() > frames.max_bytes - frames.bytes {
+    chunk.length().to_int64() > frames.max_bytes - frames.bytes {
     return durable_row_frame_fail(frames, DurableRowFrameByteLimit)
   }
-  frames.bytes += chunk.length()
+  frames.bytes += chunk.length().to_int64()
   let completed = make()
   for byte in chunk {
     if frames.state == 0 {
@@ -300,7 +303,7 @@ pub fn[T] feed_durable_result_row_frames_into(
           Err(issue) => return durable_row_frame_fail(frames, issue)
         }
         push(completed, text)
-        frames.rows += 1
+        frames.rows += 1L
         frames.state = 3
         frames.size = 0
       }

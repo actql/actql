@@ -42,7 +42,7 @@ type DeliveryRuntime = ReturnType<typeof bindNodeValuesDeliveryRuntime>;
 type OriginalDelivery = ReturnType<DeliveryRuntime['stage']>;
 type FirstDelivery = Parameters<DeliveryRuntime['stage']>[1] & Readonly<{account(): unknown}>;
 type PayloadCurrent = Readonly<{attemptId: string; observedAt: string; maxResults: number; account(): unknown}>;
-type PrepareReadCodecs = (payloadBytes: number, rowCount: number, resultSchemaWire: string,
+type PrepareReadCodecs = (payloadBytes: bigint, rowCount: bigint, resultSchemaWire: string,
   resultFields: readonly string[]) => number;
 type PayloadPreparation = PayloadCurrent & Readonly<{
   maxRowBytes: number;

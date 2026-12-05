@@ -10,7 +10,7 @@ pub(all) struct ClientLocalReadPurposeData {
   purpose : String
   sink : ClientLocalReadSinkData
   policy : ClientLocalReadPolicyData
-  max_bytes : Int32
+  max_bytes : Int64
   max_uses : Int32
   expiry : ClientLocalReadExpiryData
 }
@@ -137,14 +137,14 @@ fn local_read_data_quantity(
   object : @decode.ObjectView,
   key : String,
   maximum : Int64,
-) -> Int32 raise LocalReadDataStop {
+) -> Int64 raise LocalReadDataStop {
   let value = local_read_data_decoded(
     @decode.safe_integer(local_read_data_field(object, key)),
   )
   if value < 1L || value > maximum {
     raise LocalReadDataStop(InvalidLimits)
   }
-  value.to_int()
+  value
 }
 
 ///|
@@ -329,7 +329,7 @@ pub fn admit_client_local_read_purpose_data(
       sink,
       policy,
       max_bytes: local_read_data_quantity(fields, "max_bytes", 536870912L),
-      max_uses: local_read_data_quantity(fields, "max_uses", 1024L),
+      max_uses: local_read_data_quantity(fields, "max_uses", 1024L).to_int(),
       expiry,
     })
   } catch {

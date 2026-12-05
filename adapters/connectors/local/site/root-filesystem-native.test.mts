@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {existsSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync} from 'node:fs';
+import {closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, symlinkSync, writeFileSync, writeSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -313,6 +313,25 @@ test('actual root opens nested file by original directory FDs, returns exact met
   assert.deepEqual(native.fileRootClose(dir),closed);
   assert.deepEqual(native.fileRootClose(original),closed);
   assert.throws(()=>native.fileRootRead(file,0,1),{code:'LocalFileOriginalChanged'});
+});
+
+test('original Native file reader preserves the offset above 2 GiB', () => {
+  const path = directory('wide-offset');
+  const offset = 2 ** 31 + 1;
+  const marker = Buffer.from('end');
+  const fd = openSync(join(path, 'sparse'), 'wx');
+  try { assert.equal(writeSync(fd, marker, 0, marker.length, offset), marker.length); }
+  finally { closeSync(fd); }
+  const root = native.openFileRoot(path);
+  const file = native.openRootFile(root, 'sparse');
+  try {
+    assert.equal(native.fileRootStat(file).size, BigInt(offset + marker.length));
+    assert.deepEqual(native.fileRootRead(file, offset, marker.length), marker);
+    assert.deepEqual(native.fileRootRead(file, offset + marker.length, 1), Buffer.alloc(0));
+  } finally {
+    assert.deepEqual(native.fileRootClose(file), closed);
+    assert.deepEqual(native.fileRootClose(root), closed);
+  }
 });
 
 test('copied, foreign-namespace and invalid path or read inputs cannot select another original',()=>{

@@ -48,7 +48,7 @@ pub fn[E] prepare_local_node_values_sdk_success(
   let (receipt, record) = match
     encoder.prepare_successful_delivery_contracts(
       observed_at,
-      delivery.max_bytes.to_int64(),
+      delivery.max_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -198,7 +198,7 @@ pub fn[E] prepare_local_node_values_sdk_failure(
         Err(issue) => return Err(Encoding(Sink(issue)))
       }
   }
-  guard confirmed >= 0L && confirmed <= delivery.max_bytes.to_int64() else {
+  guard confirmed >= 0L && confirmed <= delivery.max_bytes else {
     return Err(ChangedOriginal)
   }
   let exposure = if tail is None { "exact" } else { "unknown_additional" }
@@ -209,9 +209,9 @@ pub fn[E] prepare_local_node_values_sdk_failure(
       @publication.delivery_failure_terminal_state(
         @publication.prepare_delivery_failure_terminal(cancelled),
       ),
-      confirmed.to_int(),
+      confirmed,
       exposure,
-      tail,
+      tail.map(value => value.to_int64()),
       None,
       None,
       None,

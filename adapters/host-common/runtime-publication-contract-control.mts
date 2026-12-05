@@ -52,7 +52,7 @@ type CommonPublicationBindings = Readonly<{
   strategyIssueDurableResultBinding(runDefinition: unknown, definition: unknown, invocation: unknown,
     artifact: unknown, ordering: unknown, retention: unknown, codecContractCid: string,
     resultFields: readonly string[], resultSchemaWire: string, materialGenerationCid: string,
-    storeAuthorityCid: string, rowCount: number, byteCount: number, physicalSha256: string,
+    storeAuthorityCid: string, rowCount: bigint, byteCount: bigint, physicalSha256: string,
     maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
   strategyResultPublicationContractByteBounds(inputRelationCids: readonly string[], maxSchemaBytes: number,
     maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
@@ -155,8 +155,8 @@ export function createPublicationContractControls(moon: CommonPublicationBinding
           physical.resultSchemaWire,
           physical.materialGenerationCid,
           physical.storeAuthorityCid as string,
-          physical.rowCount,
-          physical.byteCount,
+          BigInt(physical.rowCount),
+          BigInt(physical.byteCount),
           physical.physicalSha256,
           limits.maxWireBytes,
           limits.maxNodes,

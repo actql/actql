@@ -42,8 +42,8 @@ type Runtime = Readonly<{
   clientProgramReserveRequestResultRead:
     ReadBinding<[maxRow: number, frame: number, schemaUnits: number, maxNodes: number, desiredWindow: number]>;
   clientProgramGrowRequestResultReadFrame: ReadBinding<[units: number]>;
-  clientProgramBeginRequestResultReadWire: ReadBinding<[payloadBytes: bigint, rowCount: number]>;
-  clientProgramBeginCanonicalRequestResultReadWire?: ReadBinding<[payloadBytes: bigint, rowCount: number]>;
+  clientProgramBeginRequestResultReadWire: ReadBinding<[payloadBytes: bigint, rowCount: bigint]>;
+  clientProgramBeginCanonicalRequestResultReadWire?: ReadBinding<[payloadBytes: bigint, rowCount: bigint]>;
   clientProgramBeginRequestResultReadWireRow: ReadBinding<[wire: string]>;
   clientProgramAdvanceRequestResultReadWireRow: ReadBinding<[quantum: number]>;
   clientProgramReserveRequestResultMetadata: ReadBinding<[bytes: number]>;
@@ -430,7 +430,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       const payload = metadata.payloadBytes;
       const rows = metadata.rowCount;
       if (!Number.isSafeInteger(payload) || payload < 0 ||
-          !Number.isSafeInteger(rows) || rows < 0 || rows > 2147483647) unavailable();
+          !Number.isSafeInteger(rows) || rows < 0) unavailable();
       const maxRow = Math.max(1, Math.min(frames.maxRowBytes, payload));
       const frame = Math.max(1, Math.min(frames.maxFrameBytes, payload));
       let schemaUnits = metadata.resultSchemaWire.length;
@@ -443,7 +443,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       if (!Number.isSafeInteger(window) || window < 1 || window > desired) unavailable();
       const begin = canonicalWindow === undefined ? beginWire : beginCanonicalWire;
       if (typeof begin !== 'function') return unavailable();
-      checked(Reflect.apply(begin, runtime, [entry.state.parent, request, BigInt(payload), rows]));
+      checked(Reflect.apply(begin, runtime, [entry.state.parent, request, BigInt(payload), BigInt(rows)]));
       entry.prepared = true;
       entry.window = window;
       return window;

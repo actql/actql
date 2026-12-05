@@ -45,10 +45,10 @@ pub(all) struct ResultDeliveryStoreIO[Contract] {
     Contract,
     Contract,
     DeliveryFailureTerminalAction,
-    Double,
+    Int64,
     String,
   ) -> Contract raise
-  issue_success : (Contract, Contract, String, String, Double) -> (
+  issue_success : (Contract, Contract, String, String, Int64) -> (
     Contract,
     Contract,
   ) raise
@@ -76,7 +76,7 @@ pub(all) struct ResultDeliveryCompletion[Contract] {
   record : Contract
   receipt : Contract
   origin : ResultDeliveryCompletionOrigin
-  confirmed : Double
+  confirmed : Int64
   sha256 : String
 }
 
@@ -85,14 +85,14 @@ pub(all) struct ResultDeliveryPublicationIO[Contract] {
   resolve : async () -> Bool
   clock : () -> String raise
   authorize_attempt : async (String) -> Bool
-  authorize_write : async (String, Contract, Double, Double) -> Bool
-  authorize_finish : async (String, Contract, Double) -> Bool
-  authorize_receipt : async (String, Contract, Double?) -> Bool
+  authorize_write : async (String, Contract, Int64, Int64) -> Bool
+  authorize_finish : async (String, Contract, Int64) -> Bool
+  authorize_receipt : async (String, Contract, Int64?) -> Bool
   transfer : async (Contract, async (Bytes) -> Unit) -> Unit
   write : async (Bytes) -> Unit
   finish : async () -> Unit
   grant_valid_at : (String) -> Bool raise
-  grant_allows_bytes : (Double) -> Bool raise
+  grant_allows_bytes : (Int64) -> Bool raise
   hash : (Bytes) -> Unit raise
   digest : async () -> String
   cancellation_observed : () -> Bool raise
@@ -233,7 +233,7 @@ async fn[Contract] confirm_existing_delivery(
     record,
     receipt,
     origin: ConfirmedDelivery,
-    confirmed: facts.confirmed_byte_count.to_double(),
+    confirmed: facts.confirmed_byte_count,
     sha256,
   }
 }
@@ -255,7 +255,7 @@ async fn[Contract] open_delivery_stream(
         attempt,
         streaming,
         DeliveryAppendFailed,
-        0.0,
+        0L,
         (io.clock)(),
       )
       raise (store.retain_failure)(
@@ -277,7 +277,7 @@ async fn[Contract] commit_delivery(
   streaming : Contract,
   digest : String,
   committed : String,
-  confirmed : Double,
+  confirmed : Int64,
 ) -> ResultDeliveryCompletion[Contract] {
   let (receipt, record) = (store.issue_success)(
     attempt, streaming, digest, committed, confirmed,
@@ -335,7 +335,7 @@ pub async fn[Contract] drive_result_delivery_publication(
     BeginSelectedDelivery(attempt, initial) => (attempt, initial)
   }
   let streaming = open_delivery_stream(io, store, attempt, initial)
-  let mut confirmed = 0.0
+  let mut confirmed = 0L
   try {
     (io.transfer)(attempt, bytes => {
       let size = bytes.length()
@@ -346,8 +346,8 @@ pub async fn[Contract] drive_result_delivery_publication(
       if !(io.grant_valid_at)(at) {
         raise DeliveryGrantExpired
       }
-      let next = confirmed + size.to_double()
-      if !(io.grant_allows_bytes)(next) {
+      let next = confirmed + size.to_int64()
+      if !valid_publication_wire_count(next) || !(io.grant_allows_bytes)(next) {
         raise DeliveryByteLimit
       }
       if !(io.authorize_write)(at, attempt, confirmed, next) {
