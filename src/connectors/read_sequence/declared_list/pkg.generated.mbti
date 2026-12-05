@@ -24,7 +24,7 @@ pub fn page_keys(Page) -> ArrayView[String]
 
 pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
 
-pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits) -> Result[Page, ListIssue]
+pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?) -> Result[Page, ListIssue]
 
 pub fn request_query(RequestSpec, Int32, String?) -> Array[(String, String)]
 
@@ -41,7 +41,6 @@ pub(all) struct Column {
   name : String
   contract : @value_contract.Contract
   source : ColumnSource
-  text_limit : String?
 }
 
 pub(all) enum ColumnSource {
@@ -62,7 +61,6 @@ pub(all) struct DecodeLimits {
   max_cursor_bytes : Int32
   max_value_nodes : Int32
   max_value_text_bytes : Int32
-  column_text_limits : Map[String, Int32]
 }
 
 #derive(Eq, @debug.Debug)

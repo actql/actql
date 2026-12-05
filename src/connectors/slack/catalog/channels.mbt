@@ -142,7 +142,6 @@ fn channel_columns() -> Array[@list.Column] {
     {
       name: "member_count",
       contract: count,
-      text_limit: None,
       source: Derived(row => {
         exact_channel_number(row, "num_members", "member_count", count, (
           value,
@@ -161,7 +160,6 @@ fn channel_columns() -> Array[@list.Column] {
     {
       name: "created",
       contract: timestamp,
-      text_limit: None,
       source: Derived(row => {
         exact_channel_number(
           row, "created", "created", timestamp, channel_created,
@@ -237,13 +235,11 @@ fn conversation_columns() -> Array[@list.Column] {
   columns.push({
     name: "kind",
     contract: string,
-    text_limit: None,
     source: Derived(row => conversation_kind_value(row.object, labels)),
   })
   columns.push({
     name: "user",
     contract: string,
-    text_limit: None,
     source: Derived(row => conversation_user(row.object, string)),
   })
   columns

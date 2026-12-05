@@ -59,29 +59,13 @@ let notion_users : @list.ListSpec[Unit] = {
   rows_at: ["results"],
   cursor: FlaggedToken(flag_at=["has_more"], token_at=["next_cursor"]),
   columns: [
-    {
-      name: "id",
-      contract: user_contract("id"),
-      source: At(["id"]),
-      text_limit: Some("identity"),
-    },
-    {
-      name: "name",
-      contract: user_contract("name"),
-      source: At(["name"]),
-      text_limit: None,
-    },
-    {
-      name: "type",
-      contract: user_contract("type"),
-      source: At(["type"]),
-      text_limit: None,
-    },
+    { name: "id", contract: user_contract("id"), source: At(["id"]), },
+    { name: "name", contract: user_contract("name"), source: At(["name"]), },
+    { name: "type", contract: user_contract("type"), source: At(["type"]), },
     {
       name: "email",
       contract: user_contract("email"),
       source: Derived(notion_user_email),
-      text_limit: None,
     },
   ],
   unique_key: Some("id"),
@@ -179,16 +163,21 @@ pub fn project_notion_user_list(
     count <= 100 else {
     return Err(InvalidResponse)
   }
-  @list.read_page(notion_users, (), input, {
-    max_bytes: limits.max_bytes,
-    max_nodes: limits.max_nodes,
-    max_depth: limits.max_depth,
-    max_rows: limits.max_rows,
-    max_cursor_bytes: limits.max_cursor_bytes,
-    max_value_nodes: limits.max_value_nodes,
-    max_value_text_bytes: limits.max_value_text_bytes,
-    column_text_limits: { "identity": limits.max_identity_bytes },
-  }).map_err(notion_user_issue)
+  @list.read_page(
+    notion_users,
+    (),
+    input,
+    {
+      max_bytes: limits.max_bytes,
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+      max_rows: limits.max_rows,
+      max_cursor_bytes: limits.max_cursor_bytes,
+      max_value_nodes: limits.max_value_nodes,
+      max_value_text_bytes: limits.max_value_text_bytes,
+    },
+    max_key_text_bytes=Some(limits.max_identity_bytes),
+  ).map_err(notion_user_issue)
 }
 
 ///|

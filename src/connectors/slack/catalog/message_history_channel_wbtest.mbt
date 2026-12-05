@@ -8,7 +8,6 @@ fn history_channel_page(raw : String) -> SlackListPage {
     max_cursor_bytes: 64,
     max_value_nodes: 100,
     max_value_text_bytes: 4096,
-    column_text_limits: {},
   }).unwrap()
 }
 
