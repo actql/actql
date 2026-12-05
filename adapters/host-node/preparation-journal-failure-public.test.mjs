@@ -135,10 +135,12 @@ for (const applied of [false, true]) {
   });
 }
 
-for (const failure of ['before', 'after', 'stage']) {
+for (const failure of ['before', 'after', 'stage', 'journal-return']) {
   const refused = failure === 'stage';
-  const applied = failure === 'after';
+  const journalReturn = failure === 'journal-return';
+  const applied = failure === 'after' || journalReturn;
   const name = refused ? 'ordinary Local rolls back the original START if the record head is refused'
+    : journalReturn ? 'ordinary Local preserves START when the admission Journal COMMIT reply is lost'
     : `ordinary Local preserves the original START when a COMMIT reply is lost ${failure} execution`;
   test(name, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-start-reply-'));
@@ -147,6 +149,7 @@ for (const failure of ['before', 'after', 'stage']) {
     const runStatement = StatementSync.prototype.run;
     const inserts = new WeakMap();
     const starts = new WeakSet();
+    const journalPath = join(stateDir, 'state', 'client.sqlite3');
     let client, startWrites = 0, faults = 0;
     t.after(async () => {
       try { await client?.close(); }
@@ -172,7 +175,13 @@ for (const failure of ['before', 'after', 'stage']) {
       return result;
     });
     t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
-      if (sql !== 'COMMIT' || !starts.delete(this) || refused || faults !== 0) {
+      if (journalReturn && sql === 'COMMIT' && startWrites === 1 && faults === 0 &&
+          this.location() === journalPath) {
+        Reflect.apply(execute, this, [sql]);
+        faults++;
+        throw new Error('test lost the admission Journal COMMIT reply');
+      }
+      if (journalReturn || sql !== 'COMMIT' || !starts.delete(this) || refused || faults !== 0) {
         return Reflect.apply(execute, this, [sql]);
       }
       if (applied) Reflect.apply(execute, this, [sql]);
@@ -187,7 +196,8 @@ for (const failure of ['before', 'after', 'stage']) {
     const rows = [];
     await assert.rejects(async () => {
       for await (const row of reader) rows.push(row);
-    }, {attemptId: reader.attemptId, rowsYielded: 0});
+    }, {attemptId: reader.attemptId, rowsYielded: 0,
+      ...(journalReturn ? {code: 'ClientHostFailure'} : {})});
     assert.deepEqual(rows, []);
     assert.equal(reader.state(), 'open_unknown');
     assert.equal(reader.rowsYielded(), 0);
@@ -219,6 +229,7 @@ for (const failure of ['before', 'after', 'stage']) {
       assert.equal(observed.attempt.attempt_id, reader.attemptId);
       assert.equal(observed.record.state, 'streaming');
       assert.equal(observed.record.sequence, 0);
+      assert.equal(observed.record.confirmed_byte_count, 0);
       assert.equal(observed.hostReleaseReceipt, null);
     } else {
       assert.deepEqual(observed, {kind: 'not_found'});
