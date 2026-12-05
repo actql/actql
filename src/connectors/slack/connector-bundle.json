@@ -3,8 +3,10 @@
     "registration": "slack",
     "revision": "slack/0.1",
     "providerBundle": "connectors/slack/host_node",
-    "responseHeaders": [],
-    "source": {
+    "responseHeaders": []
+  },
+  "acquisition": {
+    "node": {
       "profileVersion": "actql-installed-slack-source/0.1",
       "module": "adapters/connectors/slack/host/installed-slack-source.mjs",
       "exports": {

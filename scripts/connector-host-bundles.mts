@@ -1,6 +1,7 @@
 // Checkout tools resolve implementation graphs before using the shared renderer.
 import {join, resolve} from 'node:path';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
+import type {ConnectorManifestEntry} from './connector-manifest-selection.mjs';
 import {adapterModuleGraph} from './adapter-module-graph.mjs';
 import {checkHostBundle, checkHostProfiles, moduleSpecifier, renderHostInstallations, type HostEntry} from './connector-host-bundle-contract.mjs';
 
@@ -8,16 +9,19 @@ export {checkHostBundle, checkHostProfiles, moduleSpecifier} from './connector-h
 
 // Generation and distribution read exactly the same checked declarations.
 // Selecting installed Host contributions does not require Compute support.
-export function readHostBundles(root: string, {names, buildInputs}: {names?: readonly string[]; buildInputs?: {host: {root: string}; hostEntries: readonly HostEntry[]}} = {}) {
+export function readHostBundles(root: string, {names, selection, buildInputs}: {
+  names?: readonly string[];
+  selection?: readonly ConnectorManifestEntry[];
+  buildInputs?: {host: {root: string}; hostEntries: readonly HostEntry[]};
+} = {}) {
   if (buildInputs !== undefined) {
-    if (names !== undefined || resolve(root) !== buildInputs.host.root) {
+    if (names !== undefined || selection !== undefined || resolve(root) !== buildInputs.host.root) {
       throw new Error('InvalidResolvedHostBuildSelection');
     }
     return buildInputs.hostEntries;
   }
-  return connectorManifestSelection(root, {names})
-    .filter(entry => entry.host !== undefined)
-    .map(entry => checkHostBundle(root, entry.name, entry.host!));
+  return (selection ?? connectorManifestSelection(root, {names})).flatMap(entry => entry.host === undefined ? [] :
+    [checkHostBundle(root, entry.name, entry.path, {manifest: entry.host})]);
 }
 
 export function generateInstallations(installations: readonly HostEntry[], output: string,

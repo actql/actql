@@ -806,7 +806,7 @@ waiting Run commit and physical apply remain separate Owner connections.
 ### Installed Connector distribution inputs
 
 The standard Local package resolves provider runtimes, installation adapter
-entries and static declarations from the same checked `host-bundle.json`
+entries and static declarations from the same checked `connector-bundle.json`
 manifests that generate its installed connector table. The resolved inventory
 in `scripts/local-node-package-inputs.mjs` is shared by runtime compilation,
 asset copying and adapter packaging. A stale generated table is refused.
@@ -901,8 +901,8 @@ unfinished role or establish provider availability.
 `resolveConnectorBuildInputs` in `scripts/connector-build-inputs.mjs` accepts
 explicit, already verified package roots, exact MoonBit module names/versions,
 a Host composition module, and selected Connector manifest directories. It
-reads the existing `moon.mod`, `compute-bundle.json` and `node-bundle.json`
-declarations and supplies immutable inputs to the existing Compute/Node
+reads the existing `moon.mod` and `connector-bundle.json` declarations and
+supplies immutable inputs to the existing Compute/Node
 generators through their `buildInputs` option. That option fixes selection;
 it cannot be combined with a second `names` list.
 

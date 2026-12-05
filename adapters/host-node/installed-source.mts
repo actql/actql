@@ -7,7 +7,7 @@ import {captureSourceAliasConstruction,
 // adapter keeps its own physical I/O, grants and cleanup; the Host's Run,
 // Checkpoint and dispatch owners stay the same for every adapter, and the
 // Host never branches on a provider name: a connector enters the table by
-// its own `host-bundle.json` manifest (`installed-connectors.mjs`).
+// its own `connector-bundle.json` manifest (`installed-connectors.mjs`).
 //
 // An adapter provides:
 // - `realizationKey`, `environmentWire` (the Check Environment of this

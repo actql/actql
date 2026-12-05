@@ -273,8 +273,7 @@ src/connectors/<name>/
   host_node/          Node Host bridge
   adapters/native/    Connector-specific native FFI (when needed)
   conformance/        test-only real-engine fixtures
-  host-bundle.json    installation manifest (sources, Effects, exports)
-  compute-bundle.json compute contribution manifest (when applicable)
+  connector-bundle.json  connector declaration and implemented roles
 
 adapters/connectors/<name>/node/
   Node I/O: HTTP, SDK sessions, native integration
@@ -295,17 +294,18 @@ filesystems, HTTP and SQLite.
 
 ## Declarations
 
-1. Declare the Source and Effect roles in `src/connectors/<name>/host-bundle.json`:
-   the profile versions, registration and revision, the adapter module, and
-   the exact check, identity, publish and load exports. A read-only
-   Connector declares no Effect.
-2. Declare a pure codec package as `providerBundle` only when one is needed,
-   and owned static files as `assets`. No implicit package resolution,
+1. Use `src/connectors/<name>/connector-bundle.json` to declare the
+   registration and revision under `installation`. Declare the profile version,
+   adapter module and exact check, identity, publish and load exports under
+   `acquisition.node` for a Source and `effect.node` for an Effect. A read-only
+   Connector can omit the Effect.
+2. Under `installation`, declare a pure codec package as `providerBundle`
+   only when one is needed, and owned static files as `assets`. No implicit package resolution,
    external aliases or undeclared filesystem dependencies.
-3. If the system can compute (filter, aggregate, …), declare the compute
-   contribution in `compute-bundle.json`: its configuration type, pure
+3. If the system can compute (filter, aggregate, …), declare the typed
+   contribution under `compute.moonbit`, including its configuration type, pure
    construction function, registration accessor, contribution factory and
-   diagnostic error types.
+   diagnostic error types. Use `compute.node` for its Node execution contribution.
 4. Regenerate the assemblies and check them:
 
    ```sh
@@ -381,7 +381,7 @@ substitute for an opaque original.
 
 ### Original SQL Job Source installation
 
-BigQuery's `host-bundle.json` is a concrete Source-only registration using the
+BigQuery's `connector-bundle.json` is a concrete Source-only registration using the
 integrated Common and existing `readBigQuerySqlApi` driver. Its installed
 factory preserves the exact Get Table bytes and scoped target in the standard
 Account/Site identity, prepares the real query requirement once and retains

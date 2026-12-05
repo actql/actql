@@ -2,8 +2,10 @@
   "installation": {
     "registration": "kintone",
     "revision": "kintone/0.1",
-    "responseHeaders": [],
-    "source": {
+    "responseHeaders": []
+  },
+  "acquisition": {
+    "node": {
       "profileVersion": "actql-installed-kintone-source/0.1",
       "module": "adapters/connectors/kintone/host/installed-kintone-source.mjs",
       "exports": {
@@ -11,8 +13,10 @@
         "identityParts": "installedKintoneSourceIdentityParts",
         "load": "loadInstalledKintoneSource"
       }
-    },
-    "effect": {
+    }
+  },
+  "effect": {
+    "node": {
       "profileVersion": "actql-installed-kintone-effect/0.1",
       "module": "adapters/connectors/kintone/host/installed-kintone-effect.mjs",
       "exports": {

@@ -32,7 +32,7 @@ bounded metadata snapshot; it does not refresh that snapshot or contact Snowflak
   the Host reserves these through the original RowRun before I/O. Metadata is
   bounded by the existing profile reader and exact canonical base64 response
   bodies before Common parsing. No normal numeric profile is supplied here.
-- Extension: the generated installation table derives from `host-bundle.json`.
+- Extension: the generated installation table derives from `connector-bundle.json`.
   Provider transport remains in `site/snowflake-sql-read.mjs`; Common schema and
   SQL admission are not duplicated in this installation or a new validator.
 - Verification: real standard installation selection, Common SQL/decimal38/NULL,

@@ -14,8 +14,8 @@ function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'actql-connector-check-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const files = {
-    'src/connectors/example/host-bundle.json': '{"installation":{}}',
-    'src/connectors/other/host-bundle.json': 'unselected malformed declaration',
+    'src/connectors/example/connector-bundle.json': '{"installation":{}}',
+    'src/connectors/other/connector-bundle.json': 'unselected malformed declaration',
     '.github/workflows/ci.yml': 'jobs:\n  lint:\n    timeout-minutes: 20\n',
     'adapters/connectors/example/test/page.test.mjs': 'import "node:test";\n',
     'src/connectors/example/catalog/page_wbtest.mbt': 'test "page" {}\n',
@@ -37,7 +37,7 @@ test('author selection checks complete normal generation without selecting or wr
   assert.match(plan.selection.qualification, /no installed or provider acceptance/u);
   assert.equal(plan.timeoutSeconds, 1200);
   assert.equal(plan.heavy, false);
-  assert.equal(readFileSync(join(root, 'src/connectors/other/host-bundle.json'), 'utf8'),
+  assert.equal(readFileSync(join(root, 'src/connectors/other/connector-bundle.json'), 'utf8'),
     'unselected malformed declaration');
 });
 
@@ -61,7 +61,7 @@ test('missing connectors, duplicate aliases and non-test paths refuse before exe
     assert.throws(() => connectorSourceCheckPlan(root, {name, tests: [file]}), /Connector/u);
   }
   for (const tests of [[], [file, './' + file], ['../outside.test.mjs'],
-    [join(root, file)], ['src/connectors/example/host-bundle.json'], ['missing.test.mjs']]) {
+    [join(root, file)], ['src/connectors/example/connector-bundle.json'], ['missing.test.mjs']]) {
     assert.throws(() => connectorSourceCheckPlan(root, {name: 'example', tests}), /test file/u);
   }
   assert.throws(() => connectorSourceCheckPlan(root, {name: 'example', tests: [file],

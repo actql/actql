@@ -1,5 +1,5 @@
 // GitHub's source installation for the standard installed Host, entered in
-// the installed connector table by `src/connectors/github/host-bundle.json`.
+// the installed connector table by `src/connectors/github/connector-bundle.json`.
 // Everything common (declaration, Check Environment, read decisions,
 // credential grants, acquisition, capture, Source Evidence) is the Host's
 // provider-neutral row source; this module supplies GitHub's view

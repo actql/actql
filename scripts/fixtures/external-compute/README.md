@@ -20,8 +20,8 @@ completion boundary.
 - External module root: `external-numeric/`
 - External module namespace/version: `fixture/external_numeric`, `0.0.1`
 - External source root: `src`
-- Compute manifest: `external-numeric/src/compute-bundle.json`
-- Node manifest: `external-numeric/src/node-bundle.json`
+- Connector declaration: `external-numeric/src/connector-bundle.json`
+- Compute contributions: `compute.moonbit` and `compute.node`
 - Selection key: `external_numeric`
 - Host module root: `compute-host/`
 - Host namespace/version: `fixture/compute_host`, `0.0.1`

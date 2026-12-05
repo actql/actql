@@ -2,7 +2,7 @@
 
 This is the optional physical I/O implementation of the Local Connector's
 Table Source and Effect. The existing generated Connector installation table
-selects its declared roles from `src/connectors/local/host-bundle.json`; there
+selects its declared roles from `src/connectors/local/connector-bundle.json`; there
 is no built-in Table fallback. Do not invoke `write_claimed` from user input.
 The approved-commit connection binds a checked/captured whole Relation and
 sealed Preview, resumes the existing approval journal, rechecks the current

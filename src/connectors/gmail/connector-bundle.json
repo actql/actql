@@ -3,8 +3,10 @@
     "registration": "gmail",
     "revision": "gmail/0.1",
     "providerBundle": "connectors/gmail/host_node",
-    "responseHeaders": [],
-    "source": {
+    "responseHeaders": []
+  },
+  "acquisition": {
+    "node": {
       "profileVersion": "actql-installed-gmail-source/0.1",
       "module": "adapters/connectors/gmail/host/installed-gmail-source.mjs",
       "exports": {

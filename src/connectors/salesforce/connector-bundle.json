@@ -3,8 +3,10 @@
     "registration": "salesforce",
     "revision": "salesforce/0.1",
     "providerBundle": "connectors/salesforce/host_node",
-    "responseHeaders": [],
-    "source": {
+    "responseHeaders": []
+  },
+  "acquisition": {
+    "node": {
       "profileVersion": "actql-installed-salesforce-source/0.1",
       "module": "adapters/connectors/salesforce/host/installed-salesforce-source.mjs",
       "exports": {
@@ -13,8 +15,10 @@
         "publish": "publishInstalledSalesforceSource",
         "load": "loadInstalledSalesforceSource"
       }
-    },
-    "effect": {
+    }
+  },
+  "effect": {
+    "node": {
       "profileVersion": "actql-installed-salesforce-effect/0.1",
       "module": "adapters/connectors/salesforce/host/installed-salesforce-effect-installation.mjs",
       "exports": {

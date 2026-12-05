@@ -4,6 +4,7 @@ import {existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSy
 import {spawnSync} from 'node:child_process';
 import {dirname, join, parse, resolve, sep} from 'node:path';
 import {checkHostBundle, renderHostInstallations} from './connector-host-bundle-contract.mjs';
+import {connectorBundleFilename} from './connector-manifest-selection.mjs';
 import {createRequire} from 'node:module';
 import {releaseVersion} from './release-version.mjs';
 
@@ -127,7 +128,7 @@ export function projectRestConnector(definition: unknown, {hostPackageVersion, a
   const definitionPath = `src/connectors/${id}/rest-source.json`;
   const viewsPath = `src/connectors/${id}/source-views.json`;
   const manifest = {installation: {registration: id, revision: `${id}/0.1`,
-    responseHeaders: [], assets: [definitionPath, viewsPath], source: {
+    responseHeaders: [], assets: [definitionPath, viewsPath]}, acquisition: {node: {
       profileVersion, module, exports: {check: 'checkProfile', identityParts: 'identityParts',
         publish: 'publish', load: 'load'}}}};
   const authoredViewsWire = JSON.stringify({views: sources.map(({resource, resource_kind, fields}) =>
@@ -145,7 +146,7 @@ export function projectRestConnector(definition: unknown, {hostPackageVersion, a
     `export const load = installation.load;\n`;
   return freeze({registration: id, profileVersion, manifest,
     files: {'package.json': JSON.stringify(restConnectorPackageMetadata(id, version), null, 2) + '\n',
-      [`src/connectors/${id}/host-bundle.json`]: JSON.stringify(manifest, null, 2) + '\n',
+      [`src/connectors/${id}/${connectorBundleFilename}`]: JSON.stringify(manifest, null, 2) + '\n',
       [definitionPath]: JSON.stringify(projected, null, 2) + '\n',
       [viewsPath]: JSON.stringify({views: sources.map(({resource, resource_kind, fields}) =>
         ({resource, resource_kind, fields}))}, null, 2) + '\n',
@@ -203,7 +204,7 @@ export function writeRestConnector({definitionPath, outputRoot, check = false, i
     }
   }
   const entry = checkHostBundle(root, projection.registration,
-    join(root, `src/connectors/${projection.registration}/host-bundle.json`));
+    join(root, 'src/connectors', projection.registration, connectorBundleFilename));
   const index = join(root, 'index.mjs');
   let registration;
   if (installedToolkit) {

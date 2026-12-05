@@ -1,3 +1,4 @@
+import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
 import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -96,9 +97,9 @@ function fixture(t: TestContext) {
     dispatch_result: 'Unit', dispatch_error: {package: 'actql/actql/physical_strategy_host', type: 'RunIssue'},
     estimate_error: {package: 'actql/actql/physical_strategy_host', type: 'RunIssue'},
     estimate_policy: null, resource_policy: null};
-  put(join(modules[1].root, 'declarations/compute-bundle.json'), JSON.stringify(manifest));
-  put(join(modules[1].root, 'declarations/node-bundle.json'), JSON.stringify({strategy: {
-    module: 'node/strategy.mjs', export: 'installPortable'}}));
+  put(join(modules[1].root, 'declarations/connector-bundle.json'), JSON.stringify({compute: {
+    moonbit: manifest, node: {module: 'node/strategy.mjs', export: 'installPortable'},
+  }}));
   put(join(modules[1].root, 'node/strategy.mjs'), 'export function installPortable() {}\nthrow new Error("NoBuildTimeImport");\n');
   const configuration = {target: 'js', modules, host: 'fixture/host',
     connectors: [{name: 'portable', module: 'fixture/portable', directory: 'declarations'}]};
@@ -143,8 +144,8 @@ function hostFixture(f: ReturnType<typeof fixture>, name: string, role: HostRole
     'export function check() {}\nexport function identity() {}\n' +
     `export function load() { return ${JSON.stringify(`${name}:${role}`)}; }\n`);
   const directory = `src/connectors/${name}`;
-  const path = join(root, directory, 'host-bundle.json');
-  const write = (value: unknown = installation) => f.put(path, JSON.stringify({installation: value}));
+  const path = join(root, directory, 'connector-bundle.json');
+  const write = (value: unknown = installation) => f.put(path, JSON.stringify(hostBundleInput(value as Record<string, unknown>)));
   write();
   f.configuration.connectors.push({name, module: 'fixture/portable', directory});
   return {installation, path, write};
@@ -174,8 +175,10 @@ test('resolved ownership cannot be replaced by another declaration or widened na
   const f = fixture(t), [entry] = f.resolved.computeEntries;
   assert.throws(() => generateComputeAssembly([{...entry, manifest: {...entry.manifest}}],
     {buildInputs: f.resolved}), /UnresolvedComputeBuildEntry/);
-  const file = join(f.modules[1].root, 'declarations/compute-bundle.json');
-  writeFileSync(file, JSON.stringify({...entry.manifest, package: 'actql/actql/physical_host_dispatch'}));
+  const file = join(f.modules[1].root, 'declarations/connector-bundle.json');
+  writeFileSync(file, JSON.stringify({compute: {
+    moonbit: {...entry.manifest, package: 'actql/actql/physical_host_dispatch'},
+  }}));
   assert.throws(() => resolveConnectorBuildInputs(f.configuration), /owned|belong|Compute/);
   assert.throws(() => checkNodeAssembly(f.modules[2].root, true,
     {buildInputs: f.resolved, names: ['portable']}), /InvalidResolvedNodeBuildSelection/);
@@ -225,7 +228,7 @@ test('external Read-only and Effect-only installations load from the checked own
   const resolved = resolveConnectorBuildInputs(f.configuration);
   reader.write({...reader.installation, source: null});
   writer.write({...writer.installation, revision: 'writer/9.9'});
-  f.put(join(f.modules[1].root, 'src/connectors/unselected/host-bundle.json'), '{ invalid');
+  f.put(join(f.modules[1].root, 'src/connectors/unselected/connector-bundle.json'), '{ invalid');
   const options = installedOptions(resolved);
   assert.equal(checkNodeAssembly(root, true, options), 0);
   assert.equal(checkNodeAssembly(root, false, options), 0);

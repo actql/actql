@@ -1,6 +1,0 @@
-{
-  "strategy": {
-    "module": "adapters/connectors/duckdb/node/strategy-bundle.mjs",
-    "export": "duckdbStrategyContribution"
-  }
-}

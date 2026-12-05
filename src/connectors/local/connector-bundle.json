@@ -1,0 +1,96 @@
+{
+  "compute": {
+    "moonbit": {
+      "package": "actql/actql/connectors/local/driver",
+      "resource_policy": null,
+      "estimate_policy": {
+        "configuration": "LocalEstimateSettings",
+        "prepare": "prepare_local_estimate_settings",
+        "install": "install_local_dispatch_estimates",
+        "work_slots": "local_dispatch_work_slots"
+      },
+      "module": "LocalDispatchModule",
+      "dispatch": "start_local_dispatch",
+      "synchronous_dispatch": "execute_local_dispatch",
+      "dispatch_result": {
+        "package": "actql/actql/connectors/local/driver",
+        "type": "LocalDispatchOperations"
+      },
+      "js_dispatch_projection": {
+        "project": "project_local_dispatch_js",
+        "type": "LocalDispatchJsOperations"
+      },
+      "managed_dispatch": "prepare_local_managed_dispatch",
+      "managed_dispatch_optional": true,
+      "managed_dispatch_result": {
+        "package": "actql/actql/connectors/local/driver",
+        "type": "LocalManagedDispatchConfiguration"
+      },
+      "managed_duration": "local_managed_dispatch_duration",
+      "managed_capacity": "local_managed_dispatch_site_capacity",
+      "managed_start": "start_local_managed_dispatch_node",
+      "managed_start_result": {
+        "package": "actql/actql/connectors/local/driver",
+        "type": "LocalManagedDispatchOperations"
+      },
+      "managed_start_error": {
+        "package": "actql/actql/connectors/local/driver",
+        "type": "LocalDispatchIssue"
+      },
+      "configuration": "LocalComputeConfiguration",
+      "configure": "configure_local_compute",
+      "registration": "local_dispatch_registration",
+      "validate_binding": "validate_local_dispatch_binding",
+      "contribution": "local_compute_contribution",
+      "dispatch_error": {
+        "package": "actql/actql/connectors/local/driver",
+        "type": "LocalDispatchIssue"
+      },
+      "estimate_error": {
+        "package": "actql/actql/connectors/local/driver",
+        "type": "LocalEstimateIssue"
+      }
+    },
+    "node": {
+      "module": "adapters/local-node/strategy-bundle.mjs",
+      "export": "localStrategyContribution"
+    }
+  },
+  "installation": {
+    "registration": "local",
+    "revision": "local/0.1",
+    "responseHeaders": [],
+    "assets": [
+      "spec/contracts/actql-local-table-iceberg.json",
+      "adapters/connectors/local/iceberg/catalog.py",
+      "adapters/connectors/local/iceberg/custody.py",
+      "adapters/connectors/local/iceberg/physical.py",
+      "adapters/connectors/local/iceberg/process_worker.py",
+      "adapters/connectors/local/iceberg/requirements.in",
+      "adapters/connectors/local/iceberg/requirements.lock",
+      "adapters/connectors/local/iceberg/README.md"
+    ]
+  },
+  "acquisition": {
+    "node": {
+      "profileVersion": "actql-installed-local-table-source/0.1",
+      "module": "adapters/connectors/local/host/installed-local-table.mjs",
+      "exports": {
+        "check": "checkInstalledTableSourceProfile",
+        "identityParts": "installedTableSourceIdentityParts",
+        "load": "loadInstalledTableSource"
+      }
+    }
+  },
+  "effect": {
+    "node": {
+      "profileVersion": "actql-installed-local-table-effect/0.1",
+      "module": "adapters/connectors/local/host/installed-local-table.mjs",
+      "exports": {
+        "check": "checkInstalledTableEffectProfile",
+        "identityParts": "installedTableEffectIdentityParts",
+        "load": "loadInstalledTableEffect"
+      }
+    }
+  }
+}

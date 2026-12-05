@@ -1,6 +1,6 @@
 // Salesforce's source installation for the standard installed Host, entered
-// in the Host's installed connector table by `src/connectors/salesforce/
-// host-bundle.json` (`check`, `identityParts`, `publish`, `load`).
+// in the Host's installed connector table by `acquisition.node` in
+// `src/connectors/salesforce/connector-bundle.json`.
 // The Host profile names the installed Site profile (which holds only secret
 // references), the account configuration text, the connector id, the target
 // Resources and the published generation. Loading performs no provider I/O:

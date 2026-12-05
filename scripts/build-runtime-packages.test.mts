@@ -143,7 +143,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
     copyInput(path);
   }
   for (const entry of readHostBundles(root)) {
-    for (const path of [`src/connectors/${entry.name}/host-bundle.json`,
+    for (const path of [`src/connectors/${entry.name}/connector-bundle.json`,
       ...(entry.providerBundle === undefined ? [] : [`src/${entry.providerBundle}/moon.pkg`]),
       ...[entry.source, entry.effect].filter(Boolean).map(role => role!.module), ...entry.assets]) {
       copyInput(path);
@@ -168,10 +168,10 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   put(directory, 'packages/sdk/package.json',
     readFileSync(join(root, 'packages/sdk/package.json')));
   if (additionalProvider) {
-    put(directory, 'src/connectors/third/host-bundle.json', JSON.stringify({installation: {
+    put(directory, 'src/connectors/third/connector-bundle.json', JSON.stringify({installation: {
       registration: 'third', revision: 'third/0.1', responseHeaders: [],
-      providerBundle: 'connectors/third/host_node',
-      source: {profileVersion: 'actql-installed-third-source/0.1',
+      providerBundle: 'connectors/third/host_node'},
+      acquisition: {node: {profileVersion: 'actql-installed-third-source/0.1',
         module: 'adapters/connectors/third/host/source.mjs',
         exports: {check: 'check', identityParts: 'identity', load: 'load'}}}}));
     put(directory, 'src/connectors/third/host_node/moon.pkg',

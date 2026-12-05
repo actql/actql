@@ -1,3 +1,4 @@
+import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -30,8 +31,8 @@ function fixture(t: TestContext) {
       module: 'adapters/connectors/example/host/effect.mjs',
       exports: {check: 'check', identityParts: 'identity', load: 'load'}},
   }};
-  const path = join(root, 'src/connectors/example/host-bundle.json');
-  const write = () => put(root, 'src/connectors/example/host-bundle.json', JSON.stringify(manifest));
+  const path = join(root, 'src/connectors/example/connector-bundle.json');
+  const write = () => put(root, 'src/connectors/example/connector-bundle.json', JSON.stringify(hostBundleInput(manifest.installation)));
   write();
   put(root, 'src/connectors/example/host_node/moon.pkg',
     'supported_targets = "js"\npkgtype(kind: "foreign_library")\n');

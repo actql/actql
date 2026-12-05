@@ -8,7 +8,7 @@ import {generateComputeAssembly, checkComputeAssembly} from './connector-compute
 import type {UncheckedComputeManifest} from './connector-compute-bundles.mjs';
 import {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 
-const entry = (name: string) => ({name, manifest: JSON.parse(readFileSync(`src/connectors/${name}/compute-bundle.json`, 'utf8')) as UncheckedComputeManifest});
+const entry = (name: string) => ({name, manifest: JSON.parse(readFileSync(`src/connectors/${name}/connector-bundle.json`, 'utf8')).compute.moonbit as UncheckedComputeManifest});
 
 test('the packed external Compute declaration supplies its original binding validator', t => {
   const root = fileURLToPath(new URL('../', import.meta.url));
@@ -37,9 +37,9 @@ test('explicit composition never reads an unselected broken connector manifest',
   const root = mkdtempSync(join(tmpdir(), 'actql-explicit-composition-'));
   mkdirSync(join(root, 'src/connectors/local/driver'), {recursive:true});
   mkdirSync(join(root, 'src/connectors/duckdb'), {recursive:true});
-  writeFileSync(join(root, 'src/connectors/local/compute-bundle.json'), JSON.stringify(entry('local').manifest));
+  writeFileSync(join(root, 'src/connectors/local/connector-bundle.json'), JSON.stringify({compute: {moonbit: entry('local').manifest}}));
   writeFileSync(join(root, 'src/connectors/local/driver/moon.pkg'), '');
-  writeFileSync(join(root, 'src/connectors/duckdb/compute-bundle.json'), 'invalid unselected declaration');
+  writeFileSync(join(root, 'src/connectors/duckdb/connector-bundle.json'), 'invalid unselected declaration');
   const options = {names:['local'], directory:'connectors_workers'};
   assert.equal(checkComputeAssembly(root, true, options), 1);
   assert.equal(checkComputeAssembly(root, false, options), 1);

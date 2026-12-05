@@ -19,7 +19,7 @@ different identities and lifetimes. External writers, Catalog migration, schema
 evolution, incremental writes and a dbt adapter are later units.
 
 Local Table Source and Effect installation belongs to the Local Connector.
-Its `host-bundle.json` declares the two roles and the finite physical worker
+Its `connector-bundle.json` declares the two roles and the finite physical worker
 assets. The common Host selects those declared roles; there is no second
 Table-only installation table or fallback to an older built-in profile.
 The Python Iceberg implementation stays behind the Local physical boundary,

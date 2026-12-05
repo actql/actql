@@ -1,5 +1,5 @@
 // Salesforce's Effect installation entries for the Host's installed connector
-// table (`src/connectors/salesforce/host-bundle.json`, `effect`). They adapt
+// table (`src/connectors/salesforce/connector-bundle.json`, `effect.node`). They adapt
 // the Salesforce Effect factory to the table's shape: the Host supplies the
 // provider bundle, the runtime identity and its own Effect Ledger root.
 import {checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect,

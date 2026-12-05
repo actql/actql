@@ -1,3 +1,4 @@
+import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {existsSync, readFileSync} from 'node:fs';
@@ -90,20 +91,16 @@ test('connector host manifests generate the installed connector table and refuse
   const {join} = await import('node:path');
   const {tmpdir} = await import('node:os');
   const root = fileURLToPath(new URL('../', import.meta.url));
-  if (!existsSync(join(root, 'src/connectors/salesforce/host-bundle.json'))) {
+  if (!existsSync(join(root, 'src/connectors/salesforce/connector-bundle.json'))) {
     t.skip('the JS-only Host subset intentionally omits connector manifests');
     return;
   }
-  const {checkHostBundle, generateInstallations} = await import('./connector-node-bundles.mjs');
+  const {checkHostBundle, generateInstallations, readHostBundles} = await import('./connector-node-bundles.mjs');
   const salesforce = checkHostBundle(root, 'salesforce',
-    join(root, 'src/connectors/salesforce/host-bundle.json'));
+    join(root, 'src/connectors/salesforce/connector-bundle.json'));
   assert.equal(salesforce.source!.profileVersion, 'actql-installed-salesforce-source/0.1');
   const generated = readFileSync(join(root, 'adapters/connectors-builtin/installations.generated.mjs'), 'utf8');
-  const {readdirSync} = await import('node:fs');
-  const declared = readdirSync(join(root, 'src/connectors')).sort()
-    .filter(name => existsSync(join(root, 'src/connectors', name, 'host-bundle.json')))
-    .map(name => checkHostBundle(root, name,
-      join(root, 'src/connectors', name, 'host-bundle.json')));
+  const declared = readHostBundles(root);
   assert.ok(declared.some(entry => entry.name === 'salesforce'));
   assert.equal(generated, generateInstallations(declared,
     join(root, 'adapters/connectors-builtin/installations.generated.mjs'), root));
@@ -126,8 +123,8 @@ test('connector host manifests generate the installed connector table and refuse
     const write = (manifest: {installation: InstallationFixture}, name = 'example') => {
       const directory = join(scratch, 'src/connectors', name);
       mkdirSync(directory, {recursive: true});
-      const path = join(directory, 'host-bundle.json');
-      writeFileSync(path, JSON.stringify(manifest));
+      const path = join(directory, 'connector-bundle.json');
+      writeFileSync(path, JSON.stringify(hostBundleInput(manifest.installation)));
       return path;
     };
     mkdirSync(join(scratch, 'src/connectors/example/host_node'), {recursive: true});
