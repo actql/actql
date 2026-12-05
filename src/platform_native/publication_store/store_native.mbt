@@ -4907,6 +4907,12 @@ fn ResultDelivery::close_in_scope(
   if self.closed {
     return Ok(())
   }
+  if self.terminal_original is Some(original) && original.lookup is Some(lookup) {
+    match lookup.retry_cleanup() {
+      Ok(_) => original.lookup = None
+      Err(issue) => return Err(Database(issue))
+    }
+  }
   match self.source.close_in_scope() {
     Ok(_) => {
       self.closed = true
