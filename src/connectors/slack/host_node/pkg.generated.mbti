@@ -77,7 +77,7 @@ pub fn slack_plan_first_list_request(SlackListRead) -> Result[Int32, String]
 
 pub fn slack_prepare_message_history_from_channel(@catalog.SlackListPage, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackMessageHistory, @catalog.SlackMessagePageIssue]
 
-pub fn slack_prepare_message_replies(@catalog.SlackMessagePage, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackMessageReplies, @catalog.SlackMessagePageIssue]
+pub fn slack_prepare_message_replies(@catalog.SlackMessagePage, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackMessageReplies?, @catalog.SlackMessagePageIssue]
 
 pub fn slack_project_workspace_identity(Bytes, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackWorkspaceIdentity, @declared_list.ListIssue]
 

@@ -74,6 +74,8 @@ pub fn slack_message_history_request_matches(SlackMessageHistory, SlackMessageHi
 
 pub fn slack_message_history_request_ordinal(SlackMessageHistoryRequest) -> Int32
 
+pub fn slack_message_history_row_is_unthreadable(SlackMessagePage, Int32) -> Bool
+
 pub fn slack_message_page_ids(SlackMessagePage) -> Array[String]
 
 pub fn slack_message_page_row_count(SlackMessagePage) -> Int32

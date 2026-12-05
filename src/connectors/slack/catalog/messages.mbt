@@ -44,12 +44,20 @@ pub struct SlackMessagePage {
 priv struct SlackMessageFacts {
   established : Array[Bool]
   reaction_users : Array[Bool]
+  thread_read : SlackThreadRead
+}
+
+///|
+priv enum SlackThreadRead {
+  FetchReplies
+  HistoryOnly
 }
 
 ///|
 fn message_facts(
   row : @decode.ObjectView,
   original_history : SlackMessageHistoryRequest?,
+  thread_read : SlackThreadRead,
 ) -> SlackMessageFacts {
   let established = slack_message_column_names().map(name => {
     match name {
@@ -71,7 +79,7 @@ fn message_facts(
       reaction_users.push(!(@decode.field(item, "users") is Missing))
     }
   }
-  { established, reaction_users, }
+  { established, reaction_users, thread_read, }
 }
 
 ///|
@@ -485,15 +493,15 @@ fn project_message_page(
       @decode.boolean(hidden) != Ok(false) {
       return Err(InvalidCell("hidden"))
     }
-    if @decode.lookup(row, "subtype") is Some(subtype) {
-      guard @decode.text(subtype) is Ok(subtype) else {
-        return Err(InvalidCell("subtype"))
-      }
-      if ["message_changed", "message_deleted", "message_replied"].contains(
-          subtype,
-        ) {
-        return Err(InvalidCell("subtype"))
-      }
+    let thread_read = match @decode.lookup(row, "subtype") {
+      None => FetchReplies
+      Some(subtype) =>
+        match @decode.text(subtype) {
+          Ok("channel_join" | "channel_leave") => HistoryOnly
+          Ok("message_changed" | "message_deleted" | "message_replied")
+          | Err(_) => return Err(InvalidCell("subtype"))
+          Ok(_) => FetchReplies
+        }
     }
     let values = []
     for (name, contract) in columns {
@@ -531,7 +539,7 @@ fn project_message_page(
     }
     ids[id] = true
     rows.push(values)
-    facts.push(message_facts(row, original_history))
+    facts.push(message_facts(row, original_history, thread_read))
   }
   Ok({
     response_sha256: @sha.hex(bytes),
@@ -557,6 +565,15 @@ pub fn slack_message_page_ids(page : SlackMessagePage) -> Array[String] {
 ///|
 pub fn slack_message_page_row_count(page : SlackMessagePage) -> Int32 {
   page.rows.length()
+}
+
+///|
+pub fn slack_message_history_row_is_unthreadable(
+  page : SlackMessagePage,
+  index : Int32,
+) -> Bool {
+  page.history_request is Some(_) &&
+  page.facts.get(index) is Some({ thread_read: HistoryOnly, .. })
 }
 
 ///|

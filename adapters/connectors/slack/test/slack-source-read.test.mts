@@ -149,6 +149,30 @@ test('managed Slack messages keeps original channel history reply and nanosecond
   assert.equal(f.sequence.retire(),true);
 });
 
+test('managed Slack keeps join and leave history rows without requesting their replies',async()=>{
+  const joined={type:'message',subtype:'channel_join',ts:'1.000001',text:'joined'};
+  const left={type:'message',subtype:'channel_leave',ts:'2.000001',text:'left'};
+  const parent={type:'message',ts:'3.000001',text:'parent',reply_count:1};
+  const f=fixture('messages',request=>{
+    if(request.path==='/api/auth.test')return identity;
+    if(request.path==='/api/conversations.list')return page('channels',[{id:'C1',is_im:false,is_mpim:false}]);
+    if(request.path==='/api/conversations.history')return page('messages',[joined,left,parent]);
+    assert.equal(request.path,'/api/conversations.replies');
+    if(Object.fromEntries(request.query).ts!==parent.ts)return {ok:false,error:'thread_not_found'};
+    return page('messages',[{...parent,thread_ts:parent.ts},
+      {type:'message',ts:'4.000001',thread_ts:parent.ts,text:'child'}]);
+  });
+  await f.sequence.read(f.context);
+  assert.deepEqual(f.rows.map(row=>[row.ts,row.text]),[
+    [joined.ts,'joined'],[left.ts,'left'],[parent.ts,'parent'],['4.000001','child']]);
+  const replies=f.requests.filter(request=>request.path==='/api/conversations.replies');
+  assert.deepEqual(replies.map(request=>Object.fromEntries(request.query).ts),[parent.ts]);
+  assert.equal(f.requests.length,5);
+  assert.equal(f.charges(),5);
+  assert.equal(f.consumed(),5);
+  assert.equal(f.sequence.retire(),true);
+});
+
 test('managed Slack refuses a foreign workspace and repeated cursor without another request',async()=>{
   const foreign=fixture('users',()=>({...identity,team_id:'T-foreign'}));
   await assert.rejects(foreign.sequence.read(foreign.context),{code:'ForeignSlackWorkspace'});
