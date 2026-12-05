@@ -30,6 +30,58 @@ pub(all) enum DeliverySinkFailureObservation {
 }
 
 ///|
+pub(all) enum DeliverySinkWriteReport {
+  SinkWriteAcknowledged(Double)
+  SinkWriteMalformed(Double)
+  SinkWriteRejected(Double, Double?)
+}
+
+///|
+pub(all) enum DeliverySinkWriteRefusal {
+  InvalidSinkAcknowledgement(Int32, Int32)
+  ReportedSinkWriteFailure(Int32, Int32?)
+}
+
+///|
+fn bounded_sink_write_count(count : Double, offered : Int32) -> Int32? {
+  guard count >= 0.0 && count <= offered.to_double() else { return None }
+  let integer = count.to_int()
+  if integer.to_double() == count {
+    Some(integer)
+  } else {
+    None
+  }
+}
+
+///|
+/// Classify the sink's reply against the size known before the write.
+pub fn observe_delivery_sink_write(
+  offered : Int32,
+  report : DeliverySinkWriteReport,
+) -> Result[Unit, DeliverySinkWriteRefusal] {
+  match report {
+    SinkWriteAcknowledged(count) if count == offered.to_double() => Ok(())
+    SinkWriteAcknowledged(count) | SinkWriteMalformed(count) => {
+      let prefix = bounded_sink_write_count(count, offered).unwrap_or(0)
+      Err(InvalidSinkAcknowledgement(prefix, offered - prefix))
+    }
+    SinkWriteRejected(count, declared_tail) => {
+      guard bounded_sink_write_count(count, offered) is Some(prefix) else {
+        return Err(InvalidSinkAcknowledgement(0, offered))
+      }
+      match declared_tail {
+        None => Err(ReportedSinkWriteFailure(prefix, None))
+        Some(tail) =>
+          match bounded_sink_write_count(tail, offered - prefix) {
+            Some(value) => Err(ReportedSinkWriteFailure(prefix, Some(value)))
+            None => Err(InvalidSinkAcknowledgement(0, offered))
+          }
+      }
+    }
+  }
+}
+
+///|
 struct DeliverySinkProgress {
   max_bytes : Int64
   hash : @sha.Hasher
@@ -121,11 +173,13 @@ pub fn DeliverySinkProgress::confirm_chunk(
   .outstanding()
   .bind(pair => {
     let (bytes, next) = pair
-    @sha.update(self.hash, bytes) catch {
-      @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
-        return Err(DeliverySinkHashFailure)
-    }
     self.confirmed_bytes += bytes.length().to_int64()
+    @sha.update(self.hash, bytes) catch {
+      @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange => {
+        self.state = FailedSink
+        return Err(DeliverySinkHashFailure)
+      }
+    }
     self.state = next
     Ok(self.confirmed_bytes)
   })
@@ -158,13 +212,7 @@ pub fn DeliverySinkProgress::fail_chunk(
     if confirmed_prefix_bytes < 0 || confirmed_prefix_bytes > bytes.length() {
       return Err(DeliverySinkConfirmationMismatch)
     }
-    if confirmed_prefix_bytes > 0 {
-      @sha.update(self.hash, bytes[0:confirmed_prefix_bytes].to_owned()) catch {
-        @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
-          return Err(DeliverySinkHashFailure)
-      }
-      self.confirmed_bytes += confirmed_prefix_bytes.to_int64()
-    }
+    self.confirmed_bytes += confirmed_prefix_bytes.to_int64()
     self.state = FailedSink
     Ok(self.confirmed_bytes)
   })
@@ -174,6 +222,9 @@ pub fn DeliverySinkProgress::fail_chunk(
 pub fn DeliverySinkProgress::fail(
   self : DeliverySinkProgress,
 ) -> Result[Int64, DeliverySinkProgressIssue] {
+  if self.state is FailedSink {
+    return Ok(self.confirmed_bytes)
+  }
   self
   .observe_empty_output()
   .map(confirmed => {

@@ -324,8 +324,6 @@ pub fn client_program_adopt_request_program_with_explanation(@client_local_host.
 
 pub fn client_program_advance_program_json_preparation(@client_local_host.ClientProgramJsonPreparation[ClientLocalPreparationInputOriginal, Unit], Int32) -> Result[@source_value.JsonSourcePreflightPoll, @client_local_host.ClientProgramJsonPreparationIssue]
 
-pub fn client_program_advance_request_result_read_wire_row(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32) -> Result[(Bool, Int32, Int32), @client_local_host.ClientRequestPreparationIssue]
-
 pub fn client_program_allowed_effect_run_admission(@run_publication_host.ClientEffectAllowedRun) -> @run_publication.RunPublicationAdmission
 
 pub fn client_program_allowed_effect_run_authorization(@run_publication_host.ClientEffectAllowedRun) -> @run_publication.RunEvidenceValue
@@ -369,8 +367,6 @@ pub fn client_program_begin_request_explanation_read(@client_local_host.ClientRe
 pub fn client_program_begin_request_preparation(@physical_resources.NodePreparationAdmission[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_local_host.ClientLocalResourcePolicy) -> Result[@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_begin_request_result_read_wire(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int64, Int64) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
-
-pub fn client_program_begin_request_result_read_wire_row(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, String) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_bigquery_accept_response(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobResponse, Bytes) -> Result[Unit, @actql/actql/connectors/bigquery/read.JobIssue]
 
@@ -1137,6 +1133,8 @@ pub fn client_program_finish_request_policy_subjects(@client_local_host.ClientRe
 pub fn client_program_finish_request_result_metadata(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_finish_request_submitted_intent(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
+
+pub fn client_program_fund_request_result_read_wire_rows(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, FixedArray[String]) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_gcs_collection_mapping_construction_capacity(String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -2839,6 +2837,8 @@ pub fn client_program_result_row_contract_wire(@run_publication_host.ClientResul
 pub fn client_program_retain_request_result_metadata_contract(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, @run_publication.PublicationContract, Int32) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_retain_request_result_metadata_data(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, Int32, Int32) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
+
+pub fn client_program_retain_request_stored_capture(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication.StoredCaptureIdentity) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_retain_request_submitted_intent(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientSubmittedIntent) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 

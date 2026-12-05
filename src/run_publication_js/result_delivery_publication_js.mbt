@@ -1,11 +1,62 @@
 ///|
 #external
-pub type JsResultDeliveryIO
+pub type JsResultDeliverySinkReport
 
 ///|
-type JsResultDeliveryRows = (JsResultDeliveryRowIO, Bool, Double) -> @js_async.Promise[
-  JsResultDeliveryRowReply,
-]
+#external
+pub type JsResultDeliverySinkProgress
+
+///|
+extern "js" fn delivery_sink_write_report(
+  source : JsResultDeliverySinkReport,
+  reply : (Double) -> @publication.DeliverySinkWriteReport,
+  malformed : (Double) -> @publication.DeliverySinkWriteReport,
+  rejected_exact : (Double) -> @publication.DeliverySinkWriteReport,
+  rejected_bounded : (Double, Double) -> @publication.DeliverySinkWriteReport,
+) -> @publication.DeliverySinkWriteReport =
+  #|(source, reply, malformed, rejectedExact, rejectedBounded) => {
+  #|  if (source.kind === "reply") return reply(source.count);
+  #|  if (source.kind === "malformed") return malformed(source.count);
+  #|  return source.possible === undefined ? rejectedExact(source.count)
+  #|    : rejectedBounded(source.count, source.possible);
+  #|}
+
+///|
+extern "js" fn sink_write_exact(
+  confirmed : Int32,
+) -> JsResultDeliverySinkProgress = "(confirmed) => ({confirmed})"
+
+///|
+extern "js" fn sink_write_bounded(
+  confirmed : Int32,
+  possible : Int32,
+) -> JsResultDeliverySinkProgress = "(confirmed, possible) => ({confirmed, possible})"
+
+///|
+pub fn observe_result_delivery_sink_js(
+  offered : Int32,
+  source : JsResultDeliverySinkReport,
+) -> JsResultDeliverySinkProgress? {
+  let report = delivery_sink_write_report(
+    source,
+    count => @publication.SinkWriteAcknowledged(count),
+    count => @publication.SinkWriteMalformed(count),
+    count => @publication.SinkWriteRejected(count, None),
+    (count, possible) => @publication.SinkWriteRejected(count, Some(possible)),
+  )
+  match @publication.observe_delivery_sink_write(offered, report) {
+    Ok(_) => None
+    Err(@publication.InvalidSinkAcknowledgement(confirmed, possible))
+    | Err(@publication.ReportedSinkWriteFailure(confirmed, Some(possible))) =>
+      Some(sink_write_bounded(confirmed, possible))
+    Err(@publication.ReportedSinkWriteFailure(confirmed, None)) =>
+      Some(sink_write_exact(confirmed))
+  }
+}
+
+///|
+#external
+pub type JsResultDeliveryIO
 
 ///|
 type JsResultDeliveryTransfer = (
@@ -19,17 +70,15 @@ type JsResultDeliveryPublication = (
   () -> @js_async.Promise[Bool],
   () -> String,
   (String) -> @js_async.Promise[Bool],
-  (String, JsDeliveryContract, Double, Double) -> @js_async.Promise[Bool],
-  (String, JsDeliveryContract, Double) -> @js_async.Promise[Bool],
-  (String, JsDeliveryContract, Double) -> @js_async.Promise[Bool],
-  (String, JsDeliveryContract) -> @js_async.Promise[Bool],
   JsResultDeliveryTransfer,
-  (Bytes) -> @js_async.Promise[Unit],
+  (Bytes) -> @js_async.Promise[JsResultDeliverySinkReport],
+  (JsResultDeliverySinkReport, JsResultDeliverySinkProgress) -> JsDeliveryValue,
   () -> @js_async.Promise[Unit],
   (String) -> Bool,
   (Double) -> Bool,
   (Bytes) -> Unit,
   () -> @js_async.Promise[String],
+  () -> Unit,
   () -> Bool,
   JsResultDeliveryStore,
   (String) -> JsDeliveryValue,
@@ -41,10 +90,9 @@ extern "js" fn with_delivery_publication_port(
   run : JsResultDeliveryPublication,
 ) -> @js_async.Promise[JsResultDeliveryRowReply] =
   #|(port, run) => run(port.resolve, port.clock, port.authorizeAttempt,
-  #|  port.authorizeWrite, port.authorizeFinish, port.authorizeReceipt,
-  #|  (at, attempt) => port.authorizeReceipt(at, attempt), port.transfer,
-  #|  port.write, port.finish, port.grantValidAt, port.grantAllowsBytes, port.hash,
-  #|  port.digest, port.cancellationObserved, port.store, port.failure)
+  #|  port.transfer, port.write, port.writeFailed, port.finish, port.grantValidAt,
+  #|  port.grantAllowsBytes, port.hash, port.digest, port.checkCancellation,
+  #|  port.cancellationObserved, port.store, port.failure)
 
 ///|
 extern "js" fn delivery_completion(
@@ -66,17 +114,15 @@ pub fn drive_result_delivery_js(
     resolve,
     clock,
     authorize_attempt,
-    authorize_write,
-    authorize_finish,
-    authorize_receipt,
-    authorize_replay_receipt,
     transfer,
     write,
+    write_failed,
     finish,
     grant_valid_at,
     grant_allows_bytes,
     hash,
     digest,
+    check_cancellation,
     cancellation_observed,
     store,
     failure,
@@ -91,31 +137,6 @@ pub fn drive_result_delivery_js(
               authorize_attempt: at => {
                 delivery_await(() => authorize_attempt(at))
               },
-              authorize_write: (at, attempt, confirmed, next) => {
-                delivery_await(() => {
-                  authorize_write(
-                    at,
-                    attempt,
-                    confirmed.to_double(),
-                    next.to_double(),
-                  )
-                })
-              },
-              authorize_finish: (at, attempt, confirmed) => {
-                delivery_await(() => {
-                  authorize_finish(at, attempt, confirmed.to_double())
-                })
-              },
-              authorize_receipt: (at, attempt, confirmed) => {
-                match confirmed {
-                  Some(count) =>
-                    delivery_await(() => {
-                      authorize_receipt(at, attempt, count.to_double())
-                    })
-                  None =>
-                    delivery_await(() => authorize_replay_receipt(at, attempt))
-                }
-              },
               transfer: (attempt, offer) => {
                 delivery_await(() => {
                   transfer(attempt, drive_result_delivery_rows_js, bytes => {
@@ -125,7 +146,13 @@ pub fn drive_result_delivery_js(
                   })
                 })
               },
-              write: bytes => delivery_await(() => write(bytes)),
+              write: (bytes, offered) => {
+                let report = delivery_await(() => write(bytes))
+                if observe_result_delivery_sink_js(offered, report)
+                  is Some(progress) {
+                  raise JsDeliveryRefusal(write_failed(report, progress))
+                }
+              },
               finish: () => delivery_await(finish),
               grant_valid_at: at => delivery_sync(() => grant_valid_at(at)),
               grant_allows_bytes: bytes => {
@@ -133,6 +160,7 @@ pub fn drive_result_delivery_js(
               },
               hash: bytes => delivery_sync(() => hash(bytes)),
               digest: () => delivery_await(digest),
+              check_cancellation: () => delivery_sync(check_cancellation),
               cancellation_observed: () => delivery_sync(cancellation_observed),
             },
             bind_result_delivery_store(store, failure),

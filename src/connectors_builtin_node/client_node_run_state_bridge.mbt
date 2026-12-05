@@ -40,6 +40,7 @@ fn read_node_saved_status_original(
           node_status_record_loan(rows),
           services.fund_body(),
           None,
+          None,
         )
         let decode = services.fund_decode()
         let encode = services.fund_encode()

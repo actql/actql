@@ -58,7 +58,7 @@ pub fn PublicationCommitStoreRows::prepare_committed_publication(
       manifest_cid: chain.manifest.identity,
     },
     receipt_cid: chain.receipt.identity,
-    capture_cid: chain.captured_run.identity,
+    capture_cid: chain.captured_run.identity(),
     request_cid: inputs.request.identity,
     attempt_cid: inputs.attempt.identity,
     committed_at,

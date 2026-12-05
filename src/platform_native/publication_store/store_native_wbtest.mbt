@@ -1772,7 +1772,7 @@ test "native formal delivery durably binds attempt receipt and success" {
   // durable attempt/confirmation/reopen protocol; this is not Read funding.
   delivery.source.source.chunk_construction = Some(_ => Ok(()))
   while true {
-    let chunk = delivery.next(3, "2026-09-20T01:00:01.000Z").unwrap()
+    let chunk = delivery.next(3).unwrap()
     for byte in chunk.bytes {
       delivered.push(byte)
     }
@@ -1837,7 +1837,7 @@ test "native formal delivery durably binds attempt receipt and success" {
     )
     .unwrap()
   cancelled.source.source.chunk_construction = Some(_ => Ok(()))
-  let exposed = cancelled.next(3, "2026-09-20T01:00:04.000Z").unwrap()
+  let exposed = cancelled.next(3).unwrap()
   assert_eq(exposed.bytes.length(), 3)
   let failure = cancelled
     .terminate(

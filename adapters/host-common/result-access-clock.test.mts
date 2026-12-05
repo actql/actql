@@ -17,6 +17,7 @@ type Clock = {wall: string; bound?: string; observations: number;
   replacementIndex?: Index; operations: Request[]; selections: unknown[]; retentionSelections: unknown[]};
 type Fixture = {retentionEnd?: string; grantEnd?: string; mutableContracts?: boolean;
   beforeSample?: (state: Clock) => unknown; afterSample?: (state: Clock) => unknown;
+  afterWrite?: (state: Clock) => void;
   afterAdmission?: (state: Clock) => void; authorize?: (state: Clock, facts: DeliveryFacts) => boolean | void | Promise<boolean | void>;
   authorizeRequest?: (facts: Parameters<Authority['authorizeResultReadRequest']>[0]) => ReturnType<Authority['authorizeResultReadRequest']>; sampleResult?: unknown;
   selectedPublication?: true | null | (() => unknown); legacy?: boolean};
@@ -27,14 +28,14 @@ type RowUse = (details: {durableResultBindingCid: string; logicalResultCid: stri
 const cid = (value: string) => `sha256:${value.repeat(64)}`;
 const instant = (value: number) => `2026-09-30T00:00:00.${String(value).padStart(3, '0')}Z`;
 const limits = {maxWireBytes: 10000, maxNodes: 1000, maxDepth: 20};
+const schemaWire = (type: 'number' | 'string') => JSON.stringify({id: {type, nullable: false}});
 const contract = (name: string, value: string, body: unknown = {}) => Object.freeze({
   name, identityField: `${name}_cid`, identity: cid(value),
   wire: JSON.stringify(body),
 });
 
 // This fixture isolates the common owner's time handoff. The real MoonBit
-// clock predicate and access progression are retained; physical IO and the
-// already-covered Result contract/serializer decisions are bounded doubles.
+// clock, access progression, and serializer are retained with a small Store.
 function fixture(api: Pick<typeof source, 'installResultAccessAuthority' | 'installResultAccessService' | 'deliverAuthorizedResult'>, options: Fixture = {}) {
   const semantic = openResultDeliveryControl();
   const state: Clock = {wall: instant(0), bound: undefined, observations: 0,
@@ -105,7 +106,7 @@ function fixture(api: Pick<typeof source, 'installResultAccessAuthority' | 'inst
     async putPublicationContract() {},
     async withCommittedResultRows(_key: unknown, _definition: string, _authorize: unknown, _limits: unknown, use: RowUse) {
       return use({durableResultBindingCid: cid('5'), logicalResultCid: cid('6'),
-        resultSchemaCid: cid('7'), resultSchemaWire: '{}',
+        resultSchemaCid: cid('7'), resultSchemaWire: schemaWire('number'),
         resultFields: ['id'], rowCount: 1, payloadBytes: 9},
       async accept => { await accept('{"id":1}'); });
     },
@@ -154,10 +155,6 @@ function fixture(api: Pick<typeof source, 'installResultAccessAuthority' | 'inst
       return contract('delivery_record', 'b', value);
     },
     deliveryResultDefinitionCid: () => cid('8'),
-    prepareResultDeliverySerializer: () => ({}),
-    beginResultDelivery: () => new Uint8Array(),
-    nextResultDeliveryRow: (_serializer: unknown, row: string) => Buffer.from(`${row}\n`),
-    finishResultDelivery: () => new Uint8Array(),
     prepareResultDeliverySuccess(_index: unknown, _manifest: unknown, _grant: unknown, _attempt: unknown,
       _streaming: unknown, value: {byteCount: number; sha256: string}, observedAt: string) {
       return {
@@ -194,13 +191,14 @@ function fixture(api: Pick<typeof source, 'installResultAccessAuthority' | 'inst
   const service = api.installResultAccessService(configuration as unknown as Service);
   return {state, configuration, request, grant,
     publication: {store, control, index, manifest},
-    deliver: () => api.deliverAuthorizedResult(service, request, {
+    deliver: (signal?: AbortSignal) => api.deliverAuthorizedResult(service, request, {
       async write(bytes) {
         state.chunks.push(new TextDecoder().decode(bytes));
+        options.afterWrite?.(state);
         return {confirmedBytes: bytes.byteLength};
       },
       async finish() { state.finishes++; return {confirmed: true}; },
-    })};
+    }, signal)};
 }
 
 for (const [name, api] of [['source', source], ['packaged', packaged]] as const) {
@@ -326,16 +324,19 @@ test('retained Result contracts cannot substitute a foreign Store or control', a
 
 test('funded delivery flushes before growth and writes an oversized row in order', async () => {
   const {configuration, request, publication, grant, state} = fixture(source);
+  const rows = ['{"id":"1"}', '{"id":"2"}', '{"id":"界界界界界"}', '{"id":"4"}'];
+  const [first, second, larger, final] = rows as [string, string, string, string];
+  const payloadBytes = Buffer.byteLength(rows.join('\n') + '\n');
   configuration.store.withCommittedResultRows = async (_key, _definition, _authorize, _limits, use) =>
     use({durableResultBindingCid: cid('5'), logicalResultCid: cid('6'),
-      resultSchemaCid: cid('7'), resultSchemaWire: '{}', resultFields: ['id'], rowCount: 4, payloadBytes: 13},
+      resultSchemaCid: cid('7'), resultSchemaWire: schemaWire('string'), resultFields: ['id'], rowCount: 4, payloadBytes},
     async (accept, grow) => {
-      await accept('1');
-      await accept('2');
-      assert.equal(await grow!(5), 5);
-      assert.deepEqual(state.chunks, ['1\n2\n']);
-      await accept('界界');
-      await accept('4');
+      await accept(first);
+      await accept(second);
+      assert.equal(await grow!(larger.length), larger.length);
+      assert.deepEqual(state.chunks, [first + '\n' + second + '\n']);
+      await accept(larger);
+      await accept(final);
     });
   const funded: Array<number | string> = [];
   const delivery = {
@@ -355,17 +356,23 @@ test('funded delivery flushes before growth and writes an oversized row in order
   const receipt = await deliverPublishedResult(delivery as unknown as Parameters<typeof deliverPublishedResult>[0],
     publication as unknown as Parameters<typeof deliverPublishedResult>[1], {
       metadata: Object.assign(() => undefined, {retain() {}, data() {}, finish() {}, release() {}}),
-      prepare: () => 6,
-      row(value) {
-        funded.push(value);
-        return {units: typeof value === 'number' ? value : 5, window: 6};
+      prepare: () => 22,
+      grow(units) {
+        funded.push(units);
+        return {units, window: 22};
+      },
+      fund(rows, observe) {
+        for (const row of rows) {
+          funded.push(row);
+          observe(row, {units: larger.length, window: 22});
+        }
       },
       serializer: value => value,
     });
-  assert.deepEqual(funded, [1, '1', '2', 5, '界界', '4']);
-  assert.deepEqual(state.chunks, ['1\n2\n', '界界\n', '4\n']);
+  assert.deepEqual(funded, [first.length, first, second, larger.length, larger, final]);
+  assert.deepEqual(state.chunks, [first + '\n' + second + '\n', larger + '\n', final + '\n']);
   assert.equal(state.finishes, 1);
-  assert.equal(receipt.byteCount, 13);
+  assert.equal(receipt.byteCount, payloadBytes);
   assert.equal(state.records.at(-1)!.state, 'succeeded');
 });
 
@@ -383,16 +390,30 @@ test('one public Result operation has one durable clock observation', async () =
   assert.notStrictEqual(input.state.operations.at(-1), operation);
 });
 
-test('explicit authority callback refusals cannot dispatch or complete delivery', async () => {
-  for (const stage of ['attempt', 'read', 'write', 'finish', 'receipt']) {
-    const input = fixture(source, {authorize(_state, facts) {
-      return facts.delivery.stage !== stage;
-    }});
-    await assert.rejects(input.deliver(), {code: 'ResultDeliveryDenied'});
-    assert.equal(input.state.records.some(record => record.state === 'succeeded'), false);
-    if (['attempt', 'read', 'write'].includes(stage)) assert.equal(input.state.chunks.length, 0);
-    if (stage !== 'receipt') assert.equal(input.state.finishes, 0);
-  }
+test('delivery retains its initial permission across writes and grant expiry', async () => {
+  let allowed = true;
+  const input = fixture(source, {grantEnd: instant(0), authorize: () => allowed, afterWrite(state) {
+    allowed = false;
+    state.wall = instant(1);
+  }});
+  await input.deliver();
+  assert.deepEqual(input.state.authorizations.map(value => value.delivery.stage), ['attempt']);
+  assert.deepEqual(input.state.grantChecks, [instant(0)]);
+  assert.equal(input.state.records.at(-1)!.state, 'succeeded');
+  await assert.rejects(input.deliver(), {code: 'ResultDeliveryDenied'});
+  assert.equal(input.state.attempts.length, 1);
+  assert.equal(input.state.finishes, 1);
+});
+
+test('a cancelled delivery stops at the next boundary and keeps its accepted prefix', async () => {
+  const abort = new AbortController();
+  const input = fixture(source, {afterWrite() { abort.abort(); }});
+  await assert.rejects(input.deliver(abort.signal), {name: 'AbortError'});
+  assert.equal(input.state.authorizations.length, 1);
+  assert.equal(input.state.finishes, 0);
+  const record = input.state.records.at(-1)!;
+  assert.equal(record.state, 'cancelled');
+  assert.equal(record.confirmedByteCount, Buffer.byteLength('{"id":1}\n'));
 });
 for (const [name, api] of [['source', source], ['packaged', packaged]] as const) {
   test(`${name}: later concurrent observation does not reject an earlier sample`, async () => {

@@ -19,6 +19,7 @@ struct SqliteRecordLoan {
   header : SqliteStatement
   body : SqliteStatement
   exact : SqliteStatement
+  window : () -> (SqliteStatement, SqliteStatement)
   current : () -> NodeSqliteLoanIdentity
 }
 
@@ -36,13 +37,21 @@ pub(all) struct SqliteRecordPoint {
 }
 
 ///|
-pub fn SqliteRecordLoan::read(
+struct SqliteRecordBody {
+  loan : SqliteRecordLoan
+  namespace_name : String
+  key : String
+  revision : Int64
+  body_bytes : Int64
+  window_bytes : Int32
+}
+
+///|
+fn SqliteRecordLoan::observe(
   self : Self,
   namespace_name : String,
   key : String,
-  max_body_bytes : Int64,
-  fund : (Int64) -> Bool,
-) -> Result[SqliteRecordPoint?, SqlitePointIssue] {
+) -> Result[(Int64, Int64)?, SqlitePointIssue] {
   self.require_current()
   let header = sqlite_point_header(self.header, namespace_name, key)
   if sqlite_row_missing(header) {
@@ -61,6 +70,22 @@ pub fn SqliteRecordLoan::read(
   guard sqlite_text_value(observed_key) == key && revision >= 0L && extent >= 0L else {
     return Err(PointHeaderInvalid)
   }
+  Ok(Some((revision, extent)))
+}
+
+///|
+pub fn SqliteRecordLoan::read(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  max_body_bytes : Int64,
+  fund : (Int64) -> Bool,
+) -> Result[SqliteRecordPoint?, SqlitePointIssue] {
+  let (revision, extent) = match self.observe(namespace_name, key) {
+    Ok(Some(geometry)) => geometry
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
+  }
   guard extent <= max_body_bytes && fund(extent) else {
     return Err(PointUnfunded)
   }
@@ -70,6 +95,107 @@ pub fn SqliteRecordLoan::read(
   let body = sqlite_body_value(row)
   guard sqlite_value_is_bytes(body) else { return Err(PointChanged) }
   Ok(Some({ revision, body: sqlite_bytes_value(body), }))
+}
+
+///|
+pub fn SqliteRecordLoan::observe_body(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  max_body_bytes : Int64,
+  window_bytes : Int32,
+) -> Result[SqliteRecordBody?, SqlitePointIssue] {
+  self
+  .observe(namespace_name, key)
+  .bind(observed => {
+    guard observed is Some((revision, body_bytes)) else { return Ok(None) }
+    guard window_bytes > 0 && body_bytes <= max_body_bytes else {
+      return Err(PointUnfunded)
+    }
+    Ok(
+      Some({
+        loan: self,
+        namespace_name,
+        key,
+        revision,
+        body_bytes,
+        window_bytes,
+      }),
+    )
+  })
+}
+
+///|
+pub fn SqliteRecordBody::extent(self : Self) -> Int64 {
+  self.body_bytes
+}
+
+///|
+struct SqliteRecordMark {
+  database : SqliteDatabase
+  data_version : Int64
+  local_changes : Int64
+}
+
+///|
+pub fn SqliteRecordMark::same_original(self : Self, current : Self) -> Bool {
+  physical_equal(self.database, current.database) &&
+  self.data_version == current.data_version &&
+  self.local_changes == current.local_changes
+}
+
+///|
+pub fn SqliteRecordLoan::mark(
+  self : Self,
+) -> Result[SqliteRecordMark, SqlitePointIssue] {
+  self.require_current()
+  let (_, version) = (self.window)()
+  let row = sqlite_record_mark_row(version)
+  let data_version = sqlite_record_mark_version(row)
+  let local_changes = sqlite_record_mark_changes(row)
+  guard sqlite_value_is_integer(data_version) &&
+    sqlite_value_is_integer(local_changes) else {
+    return Err(PointHeaderInvalid)
+  }
+  Ok({
+    database: self.database,
+    data_version: sqlite_integer_value(data_version),
+    local_changes: sqlite_integer_value(local_changes),
+  })
+}
+
+///|
+pub fn SqliteRecordBody::read_window(
+  self : Self,
+  offset : Int64,
+  size : Int32,
+) -> Result[Bytes, SqlitePointIssue] {
+  guard size > 0 &&
+    size <= self.window_bytes &&
+    offset >= 0L &&
+    size.to_int64() <= self.body_bytes - offset else {
+    return Err(PointUnfunded)
+  }
+  self.loan.require_current()
+  let (window, _) = (self.loan.window)()
+  let row = sqlite_point_window(
+    window,
+    self.namespace_name,
+    self.key,
+    self.revision,
+    self.body_bytes,
+    offset + 1L,
+    size,
+  )
+  guard !sqlite_row_missing(row) else { return Err(PointChanged) }
+  let body = sqlite_body_value(row)
+  guard sqlite_value_is_bytes(body) else { return Err(PointChanged) }
+  let bytes = sqlite_bytes_value(body)
+  if bytes.length() == size {
+    Ok(bytes)
+  } else {
+    Err(PointChanged)
+  }
 }
 
 ///|
@@ -127,18 +253,43 @@ pub fn client_bind_node_sqlite_record_points(
   header_sql : String,
   body_sql : String,
   exact_sql : String,
+  window_sql : String,
+  mark_sql : String,
 ) -> SqlitePointBindings {
   let header = sqlite_prepare_record(database, header_sql)
   sqlite_read_integer_columns(header)
   let body = sqlite_prepare_record(database, body_sql)
   let exact = sqlite_prepare_record(database, exact_sql)
-  let bind = current => { database, header, body, exact, current, }
+  let prepared : Ref[(SqliteStatement, SqliteStatement)?] = Ref(None)
+  let window = () => {
+    match prepared.val {
+      Some(statement) => statement
+      None => {
+        let statement = sqlite_prepare_record(database, window_sql)
+        let mark = sqlite_prepare_record(database, mark_sql)
+        sqlite_read_integer_columns(mark)
+        let pair = (statement, mark)
+        prepared.val = Some(pair)
+        pair
+      }
+    }
+  }
+  let bind = current => { database, header, body, exact, window, current, }
   sqlite_point_bindings(header, body, exact, bind, (current, insert, replace) => {
     records: bind(current),
     insert,
     replace,
   })
 }
+
+///|
+extern "js" fn sqlite_record_mark_row(statement : SqliteStatement) -> SqliteRow = "(statement) => statement.get()"
+
+///|
+extern "js" fn sqlite_record_mark_version(row : SqliteRow) -> SqliteValue = "(row) => row?.data_version"
+
+///|
+extern "js" fn sqlite_record_mark_changes(row : SqliteRow) -> SqliteValue = "(row) => row?.local_changes"
 
 ///|
 extern "js" fn sqlite_prepare_record(
@@ -164,6 +315,17 @@ extern "js" fn sqlite_point_body(
   revision : Int64,
   body_bytes : Int64,
 ) -> SqliteRow = "(statement, namespaceName, key, revision, bodyBytes) => statement.get(namespaceName, key, revision, bodyBytes)"
+
+///|
+extern "js" fn sqlite_point_window(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body_bytes : Int64,
+  start : Int64,
+  size : Int32,
+) -> SqliteRow = "(statement, namespaceName, key, revision, bodyBytes, start, size) => statement.get(namespaceName, key, revision, bodyBytes, start, size)"
 
 ///|
 extern "js" fn sqlite_point_exact(

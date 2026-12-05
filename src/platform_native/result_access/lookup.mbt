@@ -29,3 +29,25 @@ pub fn lookup_native_result_delivery_attempt(
   }
   store_result(observed)
 }
+
+///|
+/// Observe the attempt attached to a sink that completed its delivery.
+pub fn NativeResultSink::lookup_completed_attempt(
+  self : NativeResultSink,
+) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
+  if !(self.phase is Complete(_)) {
+    return Err(InvalidProgress)
+  }
+  let request = self.session.request
+  store_result(
+    self.session.service.store.lookup_result_delivery({
+      namespace_id: request.namespace_id,
+      authority_scope_cid: request.authority_scope_cid,
+      run_definition_cid: request.run_definition_cid,
+      principal_id: request.principal_id,
+      purpose: request.purpose,
+      result_name: request.result_name,
+      attempt_id: request.attempt_id,
+    }),
+  )
+}

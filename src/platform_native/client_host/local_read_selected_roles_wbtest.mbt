@@ -277,7 +277,7 @@ fn check_selected_read_roles(
       binding.retain_result_policy_original(request, facts, body).unwrap()
     }
     assert_eq(
-      binding.retained_read_admission(request, facts, policy_cid).unwrap().egress_admission_cid,
+      binding.retain_read_admission(request, facts, policy_cid).unwrap().egress_admission_cid,
       cid,
     )
   }

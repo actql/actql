@@ -28,6 +28,8 @@ static const actql_local_sqlite_catalog_entry actql_local_sqlite_catalog[] = {
 #define ACTQL_LOCAL_SQLITE_OBSERVE_SINGLETON_RECORD "SELECT revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND NOT EXISTS (SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key <> ?2)"
 #define ACTQL_LOCAL_SQLITE_OBSERVE_NEXT_RECORD "SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1"
 #define ACTQL_LOCAL_SQLITE_COPY_EXACT_RECORD "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4"
+#define ACTQL_LOCAL_SQLITE_OBSERVE_RECORD_MARK "SELECT data_version, total_changes() AS local_changes FROM pragma_data_version"
+#define ACTQL_LOCAL_SQLITE_COPY_EXACT_RECORD_WINDOW "SELECT substr(body, ?5, ?6) AS body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4"
 #define ACTQL_LOCAL_SQLITE_COPY_EXACT_SINGLETON_RECORD "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4 AND NOT EXISTS (SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key <> ?2)"
 #define ACTQL_LOCAL_SQLITE_COPY_EXACT_NEXT_RECORD "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?3 AND revision = ?4 AND length(body) = ?5 AND record_key = (SELECT record_key FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1)"
 #define ACTQL_LOCAL_SQLITE_MATCH_EXACT_RECORD "SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = length(?4) AND body = ?4"

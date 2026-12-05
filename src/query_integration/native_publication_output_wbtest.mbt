@@ -598,10 +598,7 @@ fn verify_native_publication_run(
         max_uses: 1,
       })
     },
-    authorization => {
-      authorization.request.principal_id == "principal" &&
-      (authorization.stage == "read" || authorization.stage == "receipt")
-    },
+    authorization => authorization.request.principal_id == "principal",
   )
   let access = @native_result_access.install_native_result_access_service(
     reopened,

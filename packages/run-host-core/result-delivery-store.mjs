@@ -1,4 +1,4 @@
-import { finishResultDeliverySink, ResultDeliveryError, SinkWriteFailure, writeResultDeliverySink } from './result-delivery.mjs';
+import { finishResultDeliverySink, ResultDeliveryError, sinkWriteFailure, writeResultDeliverySink } from './result-delivery.mjs';
 export function loadResultDeliveryRuntime() {
     return import(new URL('./dist/client_values_host_abi.js', import.meta.url).href);
 }
@@ -26,9 +26,7 @@ function validateControl(control) {
     if (control === null || typeof control !== 'object' ||
         !['admit', 'issueDeliveryAttempt', 'deliveryResultDefinitionCid',
             'resultReadGrantAllowsBytes', 'resultReadGrantValidAt',
-            'issueDeliveryRecord', 'prepareResultDeliverySuccess',
-            'prepareResultDeliverySerializer', 'beginResultDelivery',
-            'nextResultDeliveryRow', 'finishResultDelivery', 'deliveryRecordOriginal']
+            'issueDeliveryRecord', 'prepareResultDeliverySuccess', 'deliveryRecordOriginal']
             .every(name => typeof control[name] === 'function')) {
         fail('InvalidResultDeliveryControl');
     }
@@ -94,11 +92,6 @@ function validateRequest(options) {
         fail('InvalidResultDeliveryRequest');
     }
 }
-async function requireCurrentAuthorization(authorize, facts, sinkCallbackCount) {
-    if (await authorize(Object.freeze({ ...facts, sinkCallbackCount })) !== true) {
-        fail('ResultDeliveryDenied');
-    }
-}
 function trustedNow(now) {
     const value = now();
     if (typeof value !== 'string' || value.length === 0) {
@@ -151,14 +144,11 @@ function emptyDeliveryRecord(state, observedAt) {
     return { state, confirmedByteCount: 0, exposure: 'exact', observedAt, cleanupOwnerCids: [],
         possibleUnconfirmedMaxBytes: undefined, deliveredSha256: undefined, receipt: undefined, failureCid: undefined };
 }
-export async function deliverPublishedResult(options, resolvedPublication, workspace) {
+export async function deliverPublishedResult(options, resolvedPublication, workspace, expiredGrantError) {
     validateRequest(options);
     validateStore(options.store);
     validateControl(options.control);
     const { store, control, indexKey, grant, resultName, format, attemptId, limits, frameLimits, now, sink, createDigest, authorize, signal } = options;
-    // Existing delivery-local state identifies actual application output
-    // callbacks, not internal awaits or another public authorization frame.
-    let sinkCallbackCount = 0;
     const readDemand = workspace?.metadata;
     const demandArgument = readDemand === undefined ? [] : [readDemand];
     const appendCompletion = store.appendDeliveryCompletion;
@@ -193,7 +183,6 @@ export async function deliverPublishedResult(options, resolvedPublication, works
     let writeFailure;
     let digest;
     const authorizationFacts = () => ({ index, manifest, grant, resultName, format, attemptId });
-    const authorizeAt = async (observedAt, stage) => await authorize(Object.freeze({ ...authorizationFacts(), observedAt, sinkCallbackCount, ...stage })) === true;
     const { clientDriveResultDelivery: drive } = await loadResultDeliveryRuntime();
     return physicalRowReply(drive({
         async resolve() {
@@ -207,11 +196,11 @@ export async function deliverPublishedResult(options, resolvedPublication, works
             return true;
         },
         clock: () => trustedNow(now),
-        authorizeAttempt: at => authorizeAt(at, { stage: 'attempt' }),
-        authorizeWrite: (at, attempt, confirmedByteCount, nextByteCount) => authorizeAt(at, { stage: 'write', attempt, confirmedByteCount, nextByteCount }),
-        authorizeFinish: (at, attempt, confirmedByteCount) => authorizeAt(at, { stage: 'finish', attempt, confirmedByteCount }),
-        authorizeReceipt: (at, attempt, confirmedByteCount) => authorizeAt(at, { stage: 'receipt', attempt,
-            ...(confirmedByteCount === undefined ? {} : { confirmedByteCount }) }),
+        async authorizeAttempt(observedAt) {
+            return await authorize(Object.freeze({
+                ...authorizationFacts(), observedAt, sinkCallbackCount: 0, stage: 'attempt',
+            })) === true;
+        },
         async transfer(attempt, sendRows, offer) {
             const resultDefinitionCid = control.deliveryResultDefinitionCid(manifest, attempt);
             digest = createDigest();
@@ -219,75 +208,57 @@ export async function deliverPublishedResult(options, resolvedPublication, works
                 typeof digest.update !== 'function' || typeof digest.finish !== 'function') {
                 fail('InvalidResultDeliveryDigest');
             }
-            const encoder = new TextEncoder();
-            const asBytes = (value) => {
-                if (typeof value === 'string')
-                    return encoder.encode(value);
-                if (value instanceof Uint8Array)
-                    return value;
-                return fail('InvalidResultDeliveryChunk');
-            };
             await store.withCommittedResultRows(indexKey, resultDefinitionCid, authorization => authorization.resultDefinitionCid === resultDefinitionCid, frameLimits, async (metadata, readRows) => {
-                await requireCurrentAuthorization(authorize, {
-                    ...authorizationFacts(), attempt, stage: 'read', observedAt: trustedNow(now),
-                    durableResultBindingCid: metadata.durableResultBindingCid,
-                    logicalResultCid: metadata.logicalResultCid,
-                    resultSchemaCid: metadata.resultSchemaCid,
-                    rowCount: metadata.rowCount, payloadBytes: metadata.payloadBytes,
-                }, sinkCallbackCount);
                 const extent = (value) => Number.isSafeInteger(value) ? value : NaN;
                 const admission = (row) => [extent(row?.units), extent(row?.window)];
-                let serializer;
                 await physicalRowReply(sendRows({
                     window: () => extent(workspace.prepare(metadata)),
-                    grow: units => admission(workspace.row(units)),
-                    fund: async (row) => admission(await workspace.row(row)),
-                    encode(part, row) {
-                        if (part === 0) {
-                            serializer = control.prepareResultDeliverySerializer(format, metadata.resultSchemaWire, metadata.resultFields, limits);
-                            workspace?.serializer(serializer);
-                            return asBytes(control.beginResultDelivery(serializer));
-                        }
-                        return asBytes(part === 1 ? control.nextResultDeliveryRow(serializer, row)
-                            : control.finishResultDelivery(serializer));
+                    grow: units => admission(workspace.grow(units)),
+                    async fund(rows, admit) {
+                        await workspace.fund(rows, (row, value) => {
+                            unwrapReply(admit(row.length, admission(value)));
+                        });
                     },
+                    holdSerializer: serializer => workspace?.serializer(serializer),
                     async read(accept, grow, funded) {
-                        const row = (text) => physicalRowReply(accept(text));
+                        const batch = (rows) => physicalRowReply(accept(rows));
+                        const row = Object.assign((text) => batch([text]), { batch });
                         if (funded)
                             await readRows(row, needed => physicalRowReply(grow(needed)));
                         else
                             await readRows(row);
                     },
                     write: bytes => physicalRowReply(offer(bytes)),
-                    current: () => signal?.throwIfAborted(),
+                    checkCancellation: () => signal?.throwIfAborted(),
                     failure: code => new ResultDeliveryError(code),
-                }, workspace !== undefined, Math.min(frameLimits.maxFrameBytes, limits.maxWireBytes)));
+                }, format, metadata.resultSchemaWire, metadata.resultFields, limits.maxWireBytes, limits.maxNodes, limits.maxDepth, workspace !== undefined, Math.min(frameLimits.maxFrameBytes, limits.maxWireBytes)));
             }, control, attempt.identity, ...demandArgument);
         },
         async write(bytes) {
             signal?.throwIfAborted();
-            sinkCallbackCount++;
-            try {
-                await writeResultDeliverySink(sink, bytes, signal);
-            }
-            catch (cause) {
-                if (cause instanceof SinkWriteFailure)
-                    writeFailure = cause;
-                throw cause;
-            }
+            return writeResultDeliverySink(sink, bytes, signal);
+        },
+        writeFailed(report, progress) {
+            writeFailure = sinkWriteFailure(report, progress);
+            return writeFailure;
         },
         async finish() {
             signal?.throwIfAborted();
-            sinkCallbackCount++;
             await finishResultDeliverySink(sink, signal);
         },
-        grantValidAt: observedAt => control.resultReadGrantValidAt(grant, observedAt),
+        grantValidAt(observedAt) {
+            const valid = control.resultReadGrantValidAt(grant, observedAt);
+            if (!valid && expiredGrantError !== undefined)
+                throw expiredGrantError();
+            return valid;
+        },
         grantAllowsBytes: bytes => control.resultReadGrantAllowsBytes(grant, bytes),
         hash(bytes) { digest.update(bytes); },
         async digest() {
             const delivered = await digest.finish();
             return typeof delivered === 'string' ? delivered : '';
         },
+        checkCancellation: () => signal?.throwIfAborted(),
         cancellationObserved: () => signal?.aborted === true,
         store: {
             issueAttempt: requestedAt => control.issueDeliveryAttempt(index, manifest, grant, { resultName, format, attemptId, requestedAt }, limits),

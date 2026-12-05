@@ -53,6 +53,10 @@ fn[E] load_stored_publication(
   effect_preview : String?,
   read_captured_run : ((String, Int32) -> Result[Bytes?, E])?,
   fund_capture : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
+  read_capture : ((String) -> Result[
+    StoredCaptureIdentity,
+    StoredPublicationReadIssue[E],
+  ])?,
   fund_inventory : (
     Int32,
     (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
@@ -89,7 +93,8 @@ fn[E] load_stored_publication(
   let mut used = index_bytes
   let mut chain_wire_bytes = max_wire_bytes
   let mut chain_nodes = max_nodes
-  let mut contract_limit = max_contracts
+  let separate_capture = if read_capture is Some(_) { 1 } else { 0 }
+  let mut contract_limit = max_contracts - separate_capture
   fn admit_original(
     name : String,
     cid : String,
@@ -268,8 +273,24 @@ fn[E] load_stored_publication(
     ("publication_request", projected.publication_request_cid),
     ("publication_attempt", projected.publication_attempt_cid),
     ("run_receipt", receipt_cid),
-    ("captured_run", captured_cid),
   ]
+  let observed_capture = match read_capture {
+    None => {
+      root_names.push(("captured_run", captured_cid))
+      None
+    }
+    Some(observe) => {
+      if load_group(root_names) is Err(issue) {
+        return Err(issue)
+      }
+      match observe(captured_cid) {
+        Ok(original) if original.identity == captured_cid => Some(original)
+        Ok(_) => return Err(References)
+        Err(issue) => return Err(issue)
+      }
+    }
+  }
+  let binding_start = root_names.length()
   let mut funded_results = None
   let count = projected.durable_result_binding_cids.length()
   if fund_inventory is Some((default_results, reserve)) &&
@@ -324,7 +345,7 @@ fn[E] load_stored_publication(
       Ok(false) => return Err(Bounds)
       Ok(true) => ()
     }
-    contract_limit = slots.to_int()
+    contract_limit = slots.to_int() - separate_capture
     funded_results = Some(count)
   }
   for cid in projected.durable_result_binding_cids {
@@ -391,50 +412,60 @@ fn[E] load_stored_publication(
     Err(issue) => return Err(issue)
   }
   let bindings = []
-  for i in 7..<roots.length() {
+  for i in binding_start..<roots.length() {
     bindings.push(roots[i])
   }
   match current() {
     Err(issue) => return Err(Read(issue))
     Ok(_) => ()
   }
-  if effect_preview is Some(preview) &&
-    !stored_file_effect_computation_matches(
-      roots[5],
-      roots[6],
-      roots[0],
-      roots[1],
-      preview,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    return Err(References)
+  let captured = match observed_capture {
+    Some(original) => StoredCapture(original)
+    None => {
+      let original = roots[6]
+      if effect_preview is Some(preview) &&
+        !stored_file_effect_computation_matches(
+          roots[5],
+          original,
+          roots[0],
+          roots[1],
+          preview,
+          max_wire_bytes,
+          max_nodes,
+          max_depth,
+        ) {
+        return Err(References)
+      }
+      CaptureContract(original)
+    }
   }
-  let preparation = start_effect_free_publication_commit_check(
-    roots[0],
-    roots[1],
-    definitions,
-    artifacts,
-    derivations,
-    orderings,
-    retentions,
-    bindings,
-    manifest,
-    roots[5],
-    roots[6],
-    roots[3],
-    roots[4],
-    stored_index,
-    chain_wire_bytes,
-    chain_nodes,
-    max_depth,
+  let preparation = new_publication_commit_preparation(
+    {
+      origin: StoredInputs(funded_results),
+      computation: {
+        run_definition: roots[0],
+        invocation: roots[1],
+        definitions,
+        artifacts,
+        manifest,
+        receipt: roots[5],
+        captured_run: captured,
+        dependency_inventory: None,
+        preview: None,
+        max_wire_bytes: chain_wire_bytes,
+        max_nodes: chain_nodes,
+        max_depth,
+      },
+      derivations,
+      orderings,
+      retentions,
+      bindings,
+      request: roots[3],
+      attempt: roots[4],
+      index_entry: stored_index,
+    },
     max_workspace,
   )
-  // All six inventories were created here and never exposed as mutable arrays.
-  // The first complete validation is still required before a read view exists.
-  let inputs = preparation.inputs.unwrap()
-  preparation.inputs = Some({ ..inputs, origin: StoredInputs(funded_results), })
   if effect_preview is Some(_) {
     preparation.checked_effectful_receipt = Some(roots[5])
     preparation.live += 1
@@ -467,6 +498,10 @@ pub fn[E] read_stored_effect_free_publication(
   read_group~ : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])? = None,
   read_captured_run~ : ((String, Int32) -> Result[Bytes?, E])? = None,
   fund_capture~ : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)? = None,
+  read_capture~ : ((String) -> Result[
+    StoredCaptureIdentity,
+    StoredPublicationReadIssue[E],
+  ])? = None,
   fund_inventory~ : (
     Int32,
     (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
@@ -488,6 +523,7 @@ pub fn[E] read_stored_effect_free_publication(
     read_group,
     read_captured_run,
     fund_capture,
+    read_capture,
     fund_inventory,
   )
 }
@@ -531,6 +567,7 @@ pub fn[E] read_stored_effect_publication(
     None,
     None,
     None,
+    None,
   )
 }
 
@@ -551,6 +588,10 @@ fn[E] read_stored_publication(
   read_group : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?,
   read_captured_run : ((String, Int32) -> Result[Bytes?, E])?,
   fund_capture : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
+  read_capture : ((String) -> Result[
+    StoredCaptureIdentity,
+    StoredPublicationReadIssue[E],
+  ])?,
   fund_inventory : (
     Int32,
     (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
@@ -635,6 +676,7 @@ fn[E] read_stored_publication(
     effect_preview,
     read_captured_run,
     fund_capture,
+    read_capture,
     fund_inventory,
   ).map(owner => Some(owner))
 }

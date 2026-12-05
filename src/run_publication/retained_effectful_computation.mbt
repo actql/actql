@@ -35,7 +35,7 @@ pub fn admit_retained_effectful_computation(
     artifacts: artifacts.copy(),
     manifest,
     receipt: computation_receipt,
-    captured_run,
+    captured_run: CaptureContract(captured_run),
     dependency_inventory: prepared.map(value => value.inventory),
     preview: Some(preview),
     max_wire_bytes,
@@ -133,7 +133,8 @@ fn retained_effectful_computation_matches(
   publication_contract_inventory_equal(i.artifacts, artifacts) &&
   publication_contract_data_equal(i.manifest, manifest) &&
   publication_contract_data_equal(i.receipt, receipt) &&
-  publication_contract_data_equal(i.captured_run, captured_run) &&
+  i.captured_run is CaptureContract(capture) &&
+  publication_contract_data_equal(capture, captured_run) &&
   i.preview is Some(original) &&
   original.semantic_cid == preview.semantic_cid &&
   original.run_identity_cid == preview.run_identity_cid &&
@@ -256,7 +257,7 @@ pub fn prepare_retained_effectful_publication_commit_check(
         artifacts: original.artifacts,
         manifest: original.manifest,
         receipt: original.final_receipt,
-        captured_run: original.captured_run,
+        captured_run: CaptureContract(original.captured_run),
         dependency_inventory: None,
         preview: None,
         max_wire_bytes,

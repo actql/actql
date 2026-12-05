@@ -1,9 +1,7 @@
 ///|
-/// One live named delivery. The first Store acknowledgement and the
-/// already-selected read clock are retained independently of physical Reads.
+/// One live named delivery with the original Store acknowledgement.
 struct LocalNodeValuesSDKDelivery {
   progress : LocalSDKDeliveryPayloadProgress
-  clock : @host.ClientLocalNodeReadClock
   max_bytes : Int64
 }
 
@@ -311,7 +309,6 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
       )
       .map(_ => {
         progress: sdk_delivery_payload_progress(prepared),
-        clock,
         max_bytes,
       })
   }

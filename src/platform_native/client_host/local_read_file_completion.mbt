@@ -5,10 +5,8 @@
 pub fn NativeLocalReadPolicyBinding::completed_file_receipt_in_original_read(
   self : NativeLocalReadPolicyBinding,
   selected : NativeClientOriginalRunSelection,
-  service : @result_access.NativeResultAccessService,
   request : @result_access.NativeResultAccessRequest,
-  observed_at : String,
-  now : Double,
+  lookup : @publication_store.NativeResultDeliveryLookup,
 ) -> Result[String, NativeLocalReadBindingIssue] {
   guard self.selection.sink == File &&
     self.capture is Some(capture) &&
@@ -19,14 +17,6 @@ pub fn NativeLocalReadPolicyBinding::completed_file_receipt_in_original_read(
     @host.SameRequest &&
     local_read_file_same_request(prepared_request, request) else {
     return Err(SelectionMismatch)
-  }
-  let lookup = match
-    self.lookup_submitted_result_delivery_in_original_read(
-      selected, service, request, observed_at, now,
-    ) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(FileOutputUnavailable)
-    Err(issue) => return Err(issue)
   }
   guard lookup.record is Some(record) &&
     lookup.host_release_receipt is Some(receipt) &&
@@ -156,10 +146,7 @@ pub fn NativeLocalReadPolicyBinding::completed_file_receipt_in_original_read(
     receipts.matching_identities(count, digest) is Ok(_) else {
     return Err(SelectionMismatch)
   }
-  match self.prepare_destination_facts(original, store, request, observed_at) {
-    Ok(_) => Ok(wire)
-    Err(issue) => Err(issue)
-  }
+  Ok(wire)
 }
 
 ///|

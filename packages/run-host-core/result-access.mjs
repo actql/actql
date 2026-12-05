@@ -2,6 +2,7 @@
 // MoonBit owns grant and delivery semantics. This module keeps caller input
 // separate from Host-owned authorization and delegates physical effects.
 import { deliverPublishedResult, loadResultDeliveryRuntime } from './result-delivery-store.mjs';
+import { ResultDeliveryError } from './result-delivery.mjs';
 import { validDeliveryAttemptLookup, validResultDescription, withinResultDescriptionLimits, resultDescriptionLimits } from '@actql/client-wire';
 const authorities = new WeakMap();
 const services = new WeakMap();
@@ -296,6 +297,9 @@ export function installResultAccessService(configuration) {
             }
             callbacks[name] = (...args) => Reflect.apply(field.value, receiver, args);
         }
+        const rows = Object.getOwnPropertyDescriptor(receiver, 'rows')?.value;
+        if (typeof rows === 'function')
+            callbacks.rows = (...args) => Reflect.apply(rows, receiver, args);
         readWorkspace = Object.freeze(callbacks);
     }
     const readCommittedPublication = configuration.store.readCommittedPublication;
@@ -469,7 +473,13 @@ export async function deliverAuthorizedResult(service, input, sink, signal) {
         }));
         return await deliverPreparedAuthorizedResult(installed, request, sink, signal, Object.freeze({
             prepare: metadata => workspace.prepare(request, metadata, installed.limits, installed.frameLimits),
-            row: ((units) => workspace.row(request, units)),
+            grow: units => workspace.row(request, units),
+            async fund(rows, observe) {
+                if (workspace.rows !== undefined)
+                    return workspace.rows(request, rows);
+                for (const row of rows)
+                    observe(row, await workspace.row(request, row));
+            },
             metadata: demand,
             serializer: value => workspace.serializer(request, value),
         }));
@@ -632,11 +642,9 @@ async function deliverPreparedAuthorizedResult(installed, request, sink, signal,
         }), request);
         if (allowed !== true)
             return false;
-        // Callback/dispatch time may cross expiry, but an internal stage does
-        // not create another operation or require another durable clock write.
-        const usableAt = acceptTime(installed.now());
-        return availability(usableAt) === 'available' &&
-            installed.control.resultReadGrantValidAt(grant, usableAt);
+        // The delivery driver checks the grant at the start timestamp sampled
+        // after this authorizer returns.
+        return availability(acceptTime(installed.now())) === 'available';
     };
     entry = undefined;
     readDemand?.release(0);
@@ -657,5 +665,5 @@ async function deliverPreparedAuthorizedResult(installed, request, sink, signal,
         signal,
     }, Object.isFrozen(index) && Object.isFrozen(manifest)
         ? Object.freeze({ store: installed.store, control: installed.control,
-            index, manifest }) : undefined, workspace);
+            index, manifest }) : undefined, workspace, () => new ResultDeliveryError('ResultDeliveryDenied'));
 }

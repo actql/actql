@@ -169,9 +169,41 @@ for (const mode of ['local', 'remote'] as const) {
       assert(original?.body instanceof Uint8Array && typeof original.record_key === 'string');
       let lastGood = original.body;
       try {
+        const rows = Array.from({length: 7}, (_, index) => ({a: index + 1, z: 'x'.repeat(10000)}));
+        const streamed = await client.start(program(scalarSchema, ['z', 'a'], rows));
+        await streamed.wait();
+        const capture = database.prepare(`
+          SELECT capture.record_key, capture.body FROM actql_records AS entry
+          JOIN actql_records AS capture
+            ON capture.record_key = json_extract(CAST(entry.body AS TEXT), '$.captured_run_cid')
+          WHERE entry.namespace = 'publication_contract' AND capture.namespace = 'publication_contract'
+            AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?
+        `).get(streamed.ref.runDefinitionCid);
+        assert(capture?.body instanceof Uint8Array && typeof capture.record_key === 'string');
+        const wire = Buffer.from(capture.body).toString('utf8');
+        const changed = wire.replace('"result_values":{"answer":[{"a":1', '"result_values":{"answer":[{"a":9');
+        assert.notEqual(changed, wire);
+        assert.equal(Buffer.byteLength(changed), capture.body.byteLength);
+        const replace = database.prepare(
+          "UPDATE actql_records SET body = ? WHERE namespace = 'publication_contract' AND record_key = ?");
+        const stream = streamed.result('answer').rows()[Symbol.asyncIterator]();
+        assert.deepEqual(await stream.next(), {done: false, value: rows[0]});
+        try {
+          assert.equal(replace.run(Buffer.from(changed), capture.record_key).changes, 1);
+          await assert.rejects(async () => {
+            while (!(await stream.next()).done) { /* Drain the already offered prefix. */ }
+          }, code('ClientHostFailure'));
+        } finally {
+          assert.equal(replace.run(capture.body, capture.record_key).changes, 1);
+          await stream.return?.();
+        }
+        assert.deepEqual(await streamed.result('answer').all(), rows);
+        const advanced = clock.get();
+        assert(advanced?.body instanceof Uint8Array);
+        lastGood = advanced.body;
         for (const [body, usable] of [
-          [original.body, true],
-          [Buffer.concat([Buffer.from('\uFEFF'), original.body]), false],
+          [lastGood, true],
+          [Buffer.concat([Buffer.from('\uFEFF'), lastGood]), false],
           [Uint8Array.of(0xff), false],
         ] as const) {
           assert.equal(write.run(body, original.record_key).changes, 1);

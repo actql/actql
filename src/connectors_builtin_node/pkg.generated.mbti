@@ -83,7 +83,7 @@ pub fn client_bind_journal_fact_generation(@run_publication_host.ClientJournalPh
 
 pub fn client_bind_journal_physical_connection(Double, Double, Double, Double) -> Result[@run_publication_host.ClientJournalPhysicalConnection, Unit]
 
-pub fn client_bind_node_publication_read(@sqlite_scope.SqliteRecordLoan, (Int64) -> Bool, @run_publication_host.ClientJournalPointSelection?) -> ClientNodePublicationRead
+pub fn client_bind_node_publication_read(@sqlite_scope.SqliteRecordLoan, (Int64) -> Bool, @run_publication_host.ClientJournalPointSelection?, ClientNodePublicationCapture?) -> ClientNodePublicationRead
 
 pub fn client_bind_node_submission_preparing_attempt(@run_publication_host.ClientNodeSubmissionPreparing, String, String, (Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientNodeSubmissionPreparing, String]
 
@@ -161,7 +161,7 @@ pub fn client_confirm_node_values_ready_write(@run_publication_host.ClientLocalN
 
 pub fn client_consume_node_manifest_read(ClientNodeStoredPublicationObservation, String, String, String, String, Double, (Int64) -> Bool, ((@journal.WriteRows) -> Unit, (@sqlite_scope.NodeSqliteWriteOutcome, () -> Unit) -> Unit) -> Unit, ((@journal.ReadRows) -> Bool) -> Bool) -> Result[Unit, @journal.HostError]
 
-pub fn client_drive_node_saved_delivery(@client_local_run.LocalNodeValuesSDKPayload, NodeSavedPayloadIO, (Int64) -> @js_async.Promise[Unit], (Int64, (NodeSavedReceiptAuthorization) -> Unit, (@journal.HostError) -> Unit) -> @js_async.Promise[Unit], () -> Bool, (@journal.HostError) -> Unit, (NodeSavedReceiptAuthorization, (NodeSavedDeliveryReceipt) -> Unit, (@journal.HostError) -> Unit) -> Unit, (Int64, (NodeSavedDeliveryReceipt) -> Unit, (@journal.HostError) -> Unit) -> @js_async.Promise[Unit]) -> @js_async.Promise[NodeSavedDeliveryReply]
+pub fn client_drive_node_saved_delivery(@client_local_run.LocalNodeValuesSDKPayload, NodeSavedPayloadIO, () -> @js_async.Promise[Unit], () -> String, () -> Bool, (@journal.HostError) -> Unit, (String, (NodeSavedDeliveryReceipt) -> Unit, (@journal.HostError) -> Unit) -> Unit, () -> NodeSavedDeliveryReceipt) -> @js_async.Promise[NodeSavedDeliveryReply]
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
@@ -323,6 +323,8 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
+pub fn client_new_node_publication_capture((@run_publication.StoredCaptureIdentity) -> Unit) -> ClientNodePublicationCapture
+
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool
 
 pub fn client_node_local_publication_store_matches_run(@run_publication_host.ClientLocalPublicationStoreOriginal, ClientNodeLocalJournalInstallation, @run_publication.PublicationContract, String, String, String, FixedArray[Double]) -> Bool
@@ -363,9 +365,9 @@ pub fn client_observe_node_values_run_availability(@run_publication_host.ClientL
 
 pub fn client_observe_node_values_sdk_failure(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalSDKDeliveryTerminal, ClientNodePublicationRead, () -> Bool) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue]]
 
-pub fn client_observe_node_values_sdk_payload_current(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalNodeValuesSDKPayload, @run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, Int32, ClientNodePublicationRead, () -> Bool) -> Result[Unit, @client_local_run.LocalSDKReadPayloadCodecIssue[ClientNodePublicationIssue]]
+pub fn client_observe_node_values_sdk_payload_current(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalNodeValuesSDKPayload, @run_publication_host.ClientLocalSavedRunOriginal, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int32, ClientNodePublicationRead, () -> Bool) -> Result[Unit, @client_local_run.LocalSDKReadPayloadCodecIssue[ClientNodePublicationIssue]]
 
-pub fn client_observe_node_values_sdk_terminal(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalNodeValuesSDKPayload, @client_local_run.LocalSDKDeliveryTerminal, @run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int32, ClientNodePublicationRead, () -> Bool) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue]]
+pub fn client_observe_node_values_sdk_terminal(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalNodeValuesSDKPayload, @client_local_run.LocalSDKDeliveryTerminal, @run_publication_host.ClientLocalSavedRunOriginal, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int32, ClientNodePublicationRead, () -> Bool) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue]]
 
 pub fn client_preflight_node_values_submission(String, String, String, Double, Double, ((@run_publication_host.ClientSubmissionEpochCustody, Double, Double, Bytes, (String, Bytes) -> Bool) -> Result[(String, String, @run_publication_host.ClientLocalNodeValuesSubmission?, ClientNodeValuesLookupFloor?), String]) -> Result[(String, String, @run_publication_host.ClientLocalNodeValuesSubmission?, ClientNodeValuesLookupFloor?), String], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, @run_publication_host.ClientSubmittedIntent, () -> Bool) -> Result[(String, String, @run_publication_host.ClientLocalNodeValuesSubmission?, ClientNodeValuesLookupFloor?), String]
 
@@ -403,9 +405,7 @@ pub fn client_prepare_node_values_ready_write(@run_publication_host.ClientLocalN
 
 pub fn client_prepare_node_values_result_payload(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], StrategyHostOutputExport, @run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, Int32, (String, Bytes, Int32, Int32, String, String, String) -> Bool) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue]
 
-pub fn client_prepare_node_values_sdk_payload(@client_local_run.LocalNodeValuesSDKDelivery, @run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, Int32, Int32, Int32, ClientNodePublicationRead, () -> Bool, ((Int64, Int64, String, Array[String]) -> Int32?)?, ((@run_publication.ResultDeliverySerializer) -> Bool)?) -> Result[(@client_local_run.LocalNodeValuesSDKPayload, String, String, String, String, String, Array[Double]), @client_local_run.LocalSDKPayloadPreparationIssue[ClientNodePublicationIssue]]
-
-pub fn client_prepare_node_values_sdk_payload__js(@client_local_run.LocalNodeValuesSDKDelivery, @run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, Int32, Int32, Int32, ClientNodePublicationRead, () -> Bool, ((Int64, Int64, String, FixedArray[String]) -> Int32?)?, ((@run_publication.ResultDeliverySerializer) -> Bool)?) -> Result[(@client_local_run.LocalNodeValuesSDKPayload, String, String, String, String, String, FixedArray[Double]), @client_local_run.LocalSDKPayloadPreparationIssue[ClientNodePublicationIssue]]
+pub fn client_prepare_node_values_sdk_payload(@client_local_run.LocalNodeValuesSDKDelivery, @run_publication_host.ClientLocalSavedRunOriginal, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int32, Int32, Int32, ClientNodePublicationRead, () -> Bool, ((Int64, Int64, String, FixedArray[String]) -> Int32?)?, ((@run_publication.ResultDeliverySerializer) -> Bool)?) -> Result[(@client_local_run.LocalNodeValuesSDKPayload, String, String, String, String, String, FixedArray[Double]), @client_local_run.LocalSDKPayloadPreparationIssue[ClientNodePublicationIssue]]
 
 pub fn client_program_abort_request_preparation(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal]) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
@@ -621,8 +621,6 @@ pub fn client_program_advance_relation_sample_debug_entry(@client_local_host.Cli
 
 pub fn client_program_advance_relation_sample_start_control(@client_local_host.ClientCheckedRelationSampleProfile, @client_local_host.ClientInstalledManagedRun, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], AuthorizationAccount, String, String, Bool) -> Result[Unit, @client_local_host.InstalledRelationSampleStartIssue]
 
-pub fn client_program_advance_request_result_read_wire_row(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32) -> Result[(Bool, Int32, Int32), @client_local_host.ClientRequestPreparationIssue]
-
 pub fn client_program_advance_snapshot(@client_local_host.ClientProgramSnapshot, Int32) -> Result[(Bool, Int32), @client_local_host.ClientClosedValuesPreparationIssue]
 
 pub fn client_program_advance_validation(@client_local_host.ClientProgramValidation, Int32) -> Result[(Bool, Int32), @client_local_host.ClientProgramValidationIssue]
@@ -680,8 +678,6 @@ pub fn client_program_begin_request_explanation_read(@client_local_host.ClientRe
 pub fn client_program_begin_request_preparation(@physical_resources.NodePreparationAdmission[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_local_host.ClientLocalResourcePolicy) -> Result[@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_begin_request_result_read_wire(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int64, Int64) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
-
-pub fn client_program_begin_request_result_read_wire_row(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, String) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_begin_snapshot(@client_local_host.ClientProgramPublication, StrategyHostOutputExport) -> Result[@client_local_host.ClientProgramSnapshot, @client_local_host.ClientClosedValuesPreparationIssue]
 
@@ -1802,6 +1798,8 @@ pub fn client_program_finish_request_submitted_intent(@client_local_host.ClientR
 pub fn client_program_finish_snapshot(@client_local_host.ClientProgramSnapshot) -> Result[@run_publication.CapturedResultSnapshot, @client_local_host.ClientClosedValuesPreparationIssue]
 
 pub fn client_program_finish_validation(@client_local_host.ClientProgramValidation) -> Result[Unit, @client_local_host.ClientProgramValidationIssue]
+
+pub fn client_program_fund_request_result_read_wire_rows(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, FixedArray[String]) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_gcs_collection_mapping_construction_capacity(String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -5127,6 +5125,8 @@ pub fn client_program_retain_request_result_metadata_contract(@client_local_host
 
 pub fn client_program_retain_request_result_metadata_data(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32, Int32, Int32) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
+pub fn client_program_retain_request_stored_capture(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication.StoredCaptureIdentity) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
+
 pub fn client_program_retain_request_submitted_intent(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.ClientSubmittedIntent) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_retire_infer_original_current_state_document(@physical_resources.OriginalCurrentStateDocument) -> Unit
@@ -6083,7 +6083,7 @@ pub fn client_stage_node_values_sdk_failure(@client_local_run.LocalNodeValuesSDK
 
 pub fn client_stage_node_values_sdk_first_delivery(@run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, @run_publication_host.ClientLocalNodeReadClock, String, String, String, String, String, String, Int64, Int32, Int32, ClientNodePublicationRead, @journal.WriteRows, @sqlite_scope.SqliteRecordWriteLoan, () -> Bool) -> Result[@client_local_run.LocalNodeValuesSDKDelivery?, ClientNodePublicationWriteIssue]
 
-pub fn client_stage_node_values_sdk_success(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalNodeValuesSDKPayload, @run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, Int32, ClientNodePublicationRead, @sqlite_scope.SqliteRecordWriteLoan, (Double) -> Unit, () -> Bool) -> Result[(@client_local_run.LocalSDKDeliveryTerminal, String, String), ClientNodePublicationWriteIssue]
+pub fn client_stage_node_values_sdk_success(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalNodeValuesSDKPayload, @run_publication_host.ClientLocalSavedRunOriginal, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, Int32, ClientNodePublicationRead, @sqlite_scope.SqliteRecordWriteLoan, (Double) -> Unit, () -> Bool) -> Result[(@client_local_run.LocalSDKDeliveryTerminal, String, String), ClientNodePublicationWriteIssue]
 
 pub fn client_store_advance_original_validation(ClientStorePublicationValidation, Int32) -> Result[(Bool, Int32), ClientStorePublicationValidationIssue]
 
@@ -8152,6 +8152,10 @@ type ClientNodeGroupModelDemand
 
 type ClientNodeLocalJournalInstallation
 
+type ClientNodePublicationCapture
+pub fn ClientNodePublicationCapture::client_refuse_node_publication_capture(Self) -> Unit
+pub fn ClientNodePublicationCapture::client_return_node_publication_capture(Self) -> Unit
+
 pub(all) enum ClientNodePublicationIssue {
   PublisherChanged
   ReadRefused(@sqlite_scope.SqlitePointIssue)
@@ -8317,8 +8321,6 @@ type NodeSavedDeliveryReceipt
 type NodeSavedDeliveryReply
 
 type NodeSavedPayloadIO
-
-type NodeSavedReceiptAuthorization
 
 type NodeStatusOutcome
 

@@ -12,6 +12,59 @@ struct ClientNodePublicationRead {
   loan : @node_sqlite.SqliteRecordLoan
   fund : (Int64) -> Bool
   selected : @publication_host.ClientJournalPointSelection?
+  capture : ClientNodePublicationCapture?
+}
+
+///|
+type ObservedCapture = (
+  @node_sqlite.SqliteRecordMark,
+  String,
+  @publication.StoredCaptureIdentity,
+)
+
+///|
+struct ClientNodePublicationCapture {
+  retain : (@publication.StoredCaptureIdentity) -> Unit
+  mut retained : ObservedCapture?
+  mut pending : ObservedCapture?
+}
+
+///|
+#export_name("clientNewNodePublicationCapture")
+pub fn client_new_node_publication_capture(
+  retain : (@publication.StoredCaptureIdentity) -> Unit,
+) -> ClientNodePublicationCapture {
+  { retain, retained: None, pending: None, }
+}
+
+///|
+#export_name("clientReturnNodePublicationCapture")
+pub fn ClientNodePublicationCapture::client_return_node_publication_capture(
+  self : ClientNodePublicationCapture,
+) -> Unit {
+  if self.pending is Some(_) {
+    self.retained = self.pending
+    self.pending = None
+  }
+}
+
+///|
+#export_name("clientRefuseNodePublicationCapture")
+pub fn ClientNodePublicationCapture::client_refuse_node_publication_capture(
+  self : ClientNodePublicationCapture,
+) -> Unit {
+  self.pending = None
+}
+
+///|
+/// START stages only the delivery's own contracts and usage in this same
+/// Write. Sample before COMMIT so a later foreign Write invalidates the proof.
+fn ClientNodePublicationRead::observe_delivery_start(self : Self) -> Unit {
+  if self.capture is Some(cache) &&
+    cache.pending is Some((_, cid, proof)) &&
+    self.loan.mark() is Ok(mark) {
+    cache.pending = Some((mark, cid, proof))
+  }
 }
 
 ///|
@@ -26,8 +79,9 @@ pub fn client_bind_node_publication_read(
   loan : @node_sqlite.SqliteRecordLoan,
   fund : (Int64) -> Bool,
   selected : @publication_host.ClientJournalPointSelection?,
+  capture : ClientNodePublicationCapture?,
 ) -> ClientNodePublicationRead {
-  { loan, fund, selected, }
+  { loan, fund, selected, capture, }
 }
 
 ///|
@@ -462,6 +516,61 @@ fn with_node_values_stored_publication_original(
     }
     (maximum, lend)
   })
+  let read_capture = match (physical_read.selected, fund_capture) {
+    (None, Some((maximum, fund))) =>
+      Some(cid => {
+        let window = 32768
+        guard current() else { return Err(@publication.Read(PublisherChanged)) }
+        let original = match
+          physical_read.loan.observe_body(
+            @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+            cid,
+            maximum.to_int64(),
+            window,
+          ) {
+          Ok(Some(original)) => original
+          Ok(None) => return Err(@publication.Missing(cid))
+          Err(issue) => return Err(@publication.Read(ReadRefused(issue)))
+        }
+        let stamped = match physical_read.capture {
+          None => None
+          Some(cache) => {
+            let mark = match physical_read.loan.mark() {
+              Ok(mark) => mark
+              Err(issue) => return Err(@publication.Read(ReadRefused(issue)))
+            }
+            if cache.retained is Some((before, retained_cid, proof)) &&
+              cid == retained_cid &&
+              before.same_original(mark) {
+              return Ok(proof)
+            }
+            cache.retained = None
+            Some((cache, mark))
+          }
+        }
+        @publication.admit_stored_capture_windows(
+          cid,
+          original.extent(),
+          window,
+          maximum,
+          256,
+          64,
+          (offset, size) => {
+            original
+            .read_window(offset, size)
+            .map_err(issue => ReadRefused(issue))
+          },
+          fund,
+        ).map(proof => {
+          if stamped is Some((cache, mark)) {
+            (cache.retain)(proof)
+            cache.pending = Some((mark, cid, proof))
+          }
+          proof
+        })
+      })
+    _ => None
+  }
   let selected = @publication.read_stored_effect_free_publication(
     namespace_id,
     scope,
@@ -485,6 +594,7 @@ fn with_node_values_stored_publication_original(
       )
     }),
     fund_capture~,
+    read_capture~,
     fund_inventory~,
   )
   let owner = match selected {
@@ -516,7 +626,7 @@ fn consume_node_values_stored_publication(
     @publication.PublicationContract,
   ) -> Bool,
 ) -> Result[Bool, ClientNodeValuesStoredPublicationIssue] {
-  match finish_node_values_stored_work(steps => owner.advance(steps), current) {
+  match finish_node_values_stored_work(steps => owner.advance(steps)) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -544,8 +654,7 @@ fn consume_node_values_stored_publication(
         binding,
         observed_authority_cid,
         coordinates,
-      ) &&
-      current() =>
+      ) =>
       observe_node_values_stored_publication(
         owner, view, request, attempt, index, current, consume,
       )
@@ -564,12 +673,8 @@ fn finish_node_values_stored_work(
     (Bool, Int32),
     @publication.PublicationCommitIssue,
   ],
-  current : () -> Bool,
 ) -> Result[Unit, ClientNodeValuesStoredPublicationIssue] {
   for _ in 0..<250000 {
-    if !current() {
-      return Err(OriginalChanged)
-    }
     match advance(256) {
       Ok((true, _)) => return Ok(())
       Ok((false, _)) => continue
@@ -597,10 +702,9 @@ fn observe_node_values_stored_publication(
     Err(issue) => return Err(Commit(issue))
     Ok(_) => ()
   }
-  let result = finish_node_values_stored_work(
-    steps => owner.advance_observed_commit(view, steps),
-    current,
-  ).bind(_ => {
+  let result = finish_node_values_stored_work(steps => {
+    owner.advance_observed_commit(view, steps)
+  }).bind(_ => {
     match owner.finish_observed_commit(view) {
       Err(issue) => Err(Commit(issue))
       Ok(original) if current() && consume(owner, view, original) && current() =>

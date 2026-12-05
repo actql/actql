@@ -139,3 +139,94 @@ test "snapshot admission reserves empty-row field inventory and cancels every ph
     assert_true(preparation.advance(1) is Err(CaptureIssuanceEncoding))
   }
 }
+
+///|
+test "stored captured rows match the original canonical relation across windows" {
+  let text = "[{\"label\":\"届いた\",\"n\":1},{\"label\":\"é\",\"n\":2}]"
+  let fields = ["n", "label"]
+  let (expected, _) = inspect_canonical_result_rows(text, fields, 1024, 256, 8).unwrap()
+  fn inspect(
+    text : String,
+    size : Int32,
+    count : Int64,
+  ) -> Result[String, StoredPublicationReadIssue[Unit]] {
+    let body = @utf8.encode(text)
+    let mut offset = 0
+    inspect_stored_captured_rows(
+      fields,
+      body.length().to_int64(),
+      count,
+      256,
+      size,
+      8,
+      () => {
+        if offset == body.length() {
+          return Ok(None)
+        }
+        let end = Int32::min(body.length(), offset + size)
+        let part = body[offset:end].to_owned()
+        offset = end
+        Ok(Some(part))
+      },
+      _ => (),
+    )
+  }
+  for size in [1, 3, 11, 256] {
+    assert_eq(inspect(text, size, 2L).unwrap(), expected)
+    assert_eq(
+      inspect(
+        "[ {\"n\":1,\"label\":\"届いた\"}, {\"n\":2,\"label\":\"é\"} ]", size,
+        2L,
+      ).unwrap(),
+      expected,
+    )
+    assert_true(inspect(text, size, 3L) is Err(References))
+    assert_true(inspect("[{\"n\":1}]", size, 1L) is Err(References))
+    assert_eq(
+      inspect("[{\"n\":1,\"label\":\"a\"}]", size, 1L).unwrap(),
+      inspect("[{\"label\":\"a\",\"n\":1}]", size, 1L).unwrap(),
+    )
+  }
+}
+
+///|
+test "capture ranges identify the original envelopes and rows in one forward read" {
+  let values = "[{\"label\":\"届いた [,] \\\"結果\\\"\",\"n\":1},{\"label\":\"é\",\"n\":2}]"
+  let text = "\uFEFF {\"captured_run_cid\":\"original\",\"effect_context\":{\"effects\":{\"result_values\":\"lookalike\"},\"result_values\":{\"結果\":" +
+    values +
+    "},\"result_fields\":{\"結果\":[\"n\",\"label\"]}},\"receipt\":{}} "
+  let body = @utf8.encode(text)
+  let size = body.length().to_int64()
+  for window in [1, 17, 128] {
+    let requests = Ref(0L)
+    let ranges : Result[StoredCaptureRanges, StoredPublicationReadIssue[Unit]] = observe_stored_capture_ranges(
+      size,
+      window,
+      8,
+      2,
+      256,
+      (offset, count) => {
+        guard offset == requests.val && count <= window else { return Err(()) }
+        requests.val += count.to_int64()
+        Ok(
+          body[offset.to_int():(offset + count.to_int64()).to_int()].to_owned(),
+        )
+      },
+    )
+    let ranges = ranges.unwrap()
+    assert_eq(requests.val, size)
+    assert_eq(ranges.envelope.map(item => item.0), [
+      "captured_run_cid", "receipt",
+    ])
+    assert_eq(ranges.context.unwrap().map(item => item.0), [
+      "effects", "result_fields",
+    ])
+    assert_eq(ranges.results.unwrap().length(), 1)
+    let (name, range) = ranges.results.unwrap()[0]
+    assert_eq(name, "結果")
+    assert_eq(
+      @utf8.decode(body[range.start.to_int():range.end.to_int()].to_owned()),
+      values,
+    )
+  }
+}

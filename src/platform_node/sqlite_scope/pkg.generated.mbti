@@ -2,7 +2,7 @@
 package "actql/actql/platform_node/sqlite_scope"
 
 // Values
-pub fn client_bind_node_sqlite_record_points(SqliteDatabase, String, String, String) -> SqlitePointBindings
+pub fn client_bind_node_sqlite_record_points(SqliteDatabase, String, String, String, String, String) -> SqlitePointBindings
 
 pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Bool) -> NodeSqliteScope
 
@@ -38,9 +38,18 @@ pub(all) enum SqlitePointIssue {
   PointUnfunded
 }
 
+type SqliteRecordBody
+pub fn SqliteRecordBody::extent(Self) -> Int64
+pub fn SqliteRecordBody::read_window(Self, Int64, Int32) -> Result[Bytes, SqlitePointIssue]
+
 type SqliteRecordLoan
+pub fn SqliteRecordLoan::mark(Self) -> Result[SqliteRecordMark, SqlitePointIssue]
 pub fn SqliteRecordLoan::matches(Self, String, String, SqliteRecordPoint?) -> Bool
+pub fn SqliteRecordLoan::observe_body(Self, String, String, Int64, Int32) -> Result[SqliteRecordBody?, SqlitePointIssue]
 pub fn SqliteRecordLoan::read(Self, String, String, Int64, (Int64) -> Bool) -> Result[SqliteRecordPoint?, SqlitePointIssue]
+
+type SqliteRecordMark
+pub fn SqliteRecordMark::same_original(Self, Self) -> Bool
 
 pub(all) struct SqliteRecordPoint {
   revision : Int64

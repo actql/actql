@@ -56,19 +56,18 @@ export function authorizedLocalResultFrames(
         },
       );
       const decoder = new TextDecoder('utf-8', {fatal: true});
-      const encoder = new TextEncoder();
       let pending = '';
       let complete = false;
       try {
         while (true) {
           const {done, value} = await reader.read();
           if (done) break;
-          pending += decoder.decode(value, {stream: true});
-          let newline;
-          while ((newline = pending.indexOf('\n')) >= 0) {
-            const text = pending.slice(0, newline);
-            pending = pending.slice(newline + 1);
-            const byteLength = encoder.encode(text).byteLength;
+          const received = pending + decoder.decode(value, {stream: true});
+          let start = 0;
+          for (let newline = received.indexOf('\n'); newline >= 0; newline = received.indexOf('\n', start)) {
+            const text = received.slice(start, newline);
+            start = newline + 1;
+            const byteLength = Buffer.byteLength(text, 'utf8');
             if (!text || byteLength > maxRowBytes) {
               throw new Error('InvalidLocalResultFrame');
             }
@@ -79,7 +78,8 @@ export function authorizedLocalResultFrames(
             }
             yield Object.freeze({value, byteLength}) as LocalFrame;
           }
-          if (encoder.encode(pending).byteLength > maxRowBytes) {
+          pending = received.slice(start);
+          if (Buffer.byteLength(pending, 'utf8') > maxRowBytes) {
             throw new Error('InvalidLocalResultFrame');
           }
         }

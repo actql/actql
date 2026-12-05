@@ -6,7 +6,6 @@ pub fn[E] prepare_local_node_values_sdk_success(
   delivery : LocalNodeValuesSDKDelivery,
   payload : LocalNodeValuesSDKPayload,
   saved : @host.ClientLocalSavedRunOriginal,
-  account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
@@ -39,8 +38,8 @@ pub fn[E] prepare_local_node_values_sdk_success(
   }
   match
     validate_local_node_values_sdk_payload_current(
-      delivery, payload, saved, account, owner, view, attempt_id, observed_at, max_results,
-      read_current, current, custody_lost,
+      delivery, payload, saved, owner, view, attempt_id, max_results, read_current,
+      current, custody_lost,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(Current(issue))
@@ -77,14 +76,13 @@ pub fn[E] prepare_local_node_values_sdk_success(
 }
 
 ///|
-/// Resolve uncertainty by observing the exact successor in a fresh, authorized
+/// Resolve uncertainty by observing the exact successor in a fresh
 /// Read on the same Store. This observation owns neither a sink nor a writer.
 pub fn[E] observe_local_node_values_sdk_terminal(
   delivery : LocalNodeValuesSDKDelivery,
   payload : LocalNodeValuesSDKPayload,
   terminal : LocalSDKDeliveryTerminal,
   saved : @host.ClientLocalSavedRunOriginal,
-  account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
@@ -104,7 +102,7 @@ pub fn[E] observe_local_node_values_sdk_terminal(
   }
   match
     validate_node_values_sdk_delivery_binding(
-      delivery, saved, account, owner, view, attempt_id, max_results,
+      delivery, saved, owner, view, attempt_id, max_results,
     ) {
     Err(issue) => return Err(Current(issue))
     Ok(_) => ()

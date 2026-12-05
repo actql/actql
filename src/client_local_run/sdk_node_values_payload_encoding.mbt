@@ -46,7 +46,6 @@ fn[E] node_values_payload_original_issue(
 fn[E] validate_node_values_sdk_delivery_binding(
   delivery : LocalNodeValuesSDKDelivery,
   saved : @host.ClientLocalSavedRunOriginal,
-  account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
@@ -57,7 +56,6 @@ fn[E] validate_node_values_sdk_delivery_binding(
 ] {
   let first = delivery.progress.first
   guard first.first_phase is CommittedFirstDelivery &&
-    first.account_cid == account.configuration_cid() &&
     first.attempt_key == @publication.delivery_attempt_storage_key(attempt_id) else {
     return Err(ChangedOriginal)
   }
@@ -87,17 +85,14 @@ fn[E] validate_node_values_sdk_delivery_binding(
 }
 
 ///|
-/// The Host reopens the same authorized Run and Publication Store in each
-/// physical read scope. Its logical view may be new; the committed originals
-/// and the first delivery owner must remain the same.
+/// A fresh physical scope must still hold the Run, publication and attempt
+/// admitted at the start of this delivery.
 fn[E] observe_node_values_sdk_payload_current(
   delivery : LocalNodeValuesSDKDelivery,
   saved : @host.ClientLocalSavedRunOriginal,
-  account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
-  observed_at : String,
   max_results : Int32,
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
@@ -108,26 +103,12 @@ fn[E] observe_node_values_sdk_payload_current(
     Ok(_) => ()
   }
   let first = delivery.progress.first
-  let materials = match
-    validate_node_values_sdk_delivery_binding(
-      delivery, saved, account, owner, view, attempt_id, max_results,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let (_, expires_at) = delivery.clock.selection()
   match
-    sdk_read_original_available(
-      materials,
-      first.result_name,
-      expires_at,
-      observed_at,
+    validate_node_values_sdk_delivery_binding(
+      delivery, saved, owner, view, attempt_id, max_results,
     ) {
-    Err(issue) => return Err(Store(Preparation(issue)))
     Ok(_) => ()
-  }
-  if !@publication.result_read_grant_valid_at(first.grant, observed_at) {
-    return Err(Store(Preparation(Expired)))
+    Err(issue) => return Err(issue)
   }
   let targets = sdk_read_delivery_phase_rows(first)
   match
@@ -151,11 +132,9 @@ fn[E] observe_node_values_sdk_payload_current(
 pub fn[E] prepare_local_node_values_sdk_payload_encoding(
   delivery : LocalNodeValuesSDKDelivery,
   saved : @host.ClientLocalSavedRunOriginal,
-  account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
-  observed_at : String,
   max_results : Int32,
   max_row_bytes : Int32,
   input_chunk_bytes : Int32,
@@ -194,8 +173,7 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
       (namespace_name, key) => read(namespace_name, key, 65536),
       () => {
         observe_node_values_sdk_payload_current(
-          delivery, saved, account, owner, view, attempt_id, observed_at, max_results,
-          read, current, custody_lost,
+          delivery, saved, owner, view, attempt_id, max_results, read, current, custody_lost,
         )
       },
       reserve~,
@@ -253,11 +231,9 @@ pub fn[E] validate_local_node_values_sdk_payload_current(
   delivery : LocalNodeValuesSDKDelivery,
   payload : LocalNodeValuesSDKPayload,
   saved : @host.ClientLocalSavedRunOriginal,
-  account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
-  observed_at : String,
   max_results : Int32,
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
@@ -269,8 +245,7 @@ pub fn[E] validate_local_node_values_sdk_payload_current(
   }
   match
     observe_node_values_sdk_payload_current(
-      delivery, saved, account, owner, view, attempt_id, observed_at, max_results,
-      read, current, custody_lost,
+      delivery, saved, owner, view, attempt_id, max_results, read, current, custody_lost,
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

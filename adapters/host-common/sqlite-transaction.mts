@@ -45,7 +45,7 @@ type NodeSqliteRuntime = Readonly<{
   clientBindNodeSqliteScope(database: StampedDatabase, current: () => undefined,
     physical: () => undefined, stamped: boolean): NodeSqliteScope;
   clientBindNodeSqliteRecordPoints(database: StampedDatabase, header: string, body: string,
-    exact: string): NodeSqliteRecordBindings;
+    exact: string, window: string, version: string): NodeSqliteRecordBindings;
 }>;
 type Close = () => unknown;
 type CleanupIssue = Readonly<{owner: string; error: unknown}>;
@@ -66,8 +66,8 @@ export function bindNodeSqliteScope(database: StampedDatabase, current: () => un
   const runtime = requireRuntime(runtimePath) as NodeSqliteRuntime;
   return {
     scope: runtime.clientBindNodeSqliteScope(database, current, physical, stamped),
-    prepareRecordPoints: (header: string, body: string, exact: string) =>
-      runtime.clientBindNodeSqliteRecordPoints(database, header, body, exact),
+    prepareRecordPoints: (header: string, body: string, exact: string, window: string, version: string) =>
+      runtime.clientBindNodeSqliteRecordPoints(database, header, body, exact, window, version),
   };
 }
 

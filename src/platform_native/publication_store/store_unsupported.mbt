@@ -455,16 +455,6 @@ pub fn Store::resolve_stamped_committed_result(
 type NativePublicationFirstDeliveryEvidence
 
 ///|
-pub fn Store::confirm_first_delivery_evidence(
-  _self : Store,
-  _request : @run_host.ClientRequestIdentity,
-  _attempt_id : String,
-  _expected : Bytes,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn Store::read_first_delivery_evidence(
   _self : Store,
   _request : @run_host.ClientRequestIdentity,
@@ -523,7 +513,6 @@ pub fn ResultDelivery::attempt_cid(_self : ResultDelivery) -> String {
 pub fn ResultDelivery::next(
   _self : ResultDelivery,
   _max_bytes : Int32,
-  _observed_at : String,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }

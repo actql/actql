@@ -57,7 +57,8 @@ export function bindLocalSqliteStore(
     return result;
   }
   const prepare = () => prepareLocalSqliteRecordRows(database, role, prepareRecordPoints(
-    localSqliteFormat.observeRecord, localSqliteFormat.copyExactRecord, localSqliteFormat.matchExactRecord));
+    localSqliteFormat.observeRecord, localSqliteFormat.copyExactRecord,
+    localSqliteFormat.matchExactRecord, localSqliteFormat.copyExactRecordWindow, localSqliteFormat.observeRecordMark));
   const borrow = selection.kind === 'fresh'
     ? run<BorrowRows>(true, false, loan => {
       if (database.prepare('PRAGMA main.application_id').get()?.application_id !== 0 ||

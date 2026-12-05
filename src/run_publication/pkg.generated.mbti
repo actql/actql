@@ -148,6 +148,8 @@ pub fn admit_saved_effect_file_operation_receipt(String, Bytes, Int32, Int32, In
 
 pub fn admit_source_effect_dependency_body(String, String, Int32, Int32, Int32) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
+pub fn[E] admit_stored_capture_windows(String, Int64, Int32, Int32, Int32, Int32, (Int64, Int32) -> Result[Bytes, E], (EffectPreviewIdentityConstructionInventory) -> Bool) -> Result[StoredCaptureIdentity, StoredPublicationReadIssue[E]]
+
 pub fn admit_stored_publication_contract(String, String, String, Int32, Int32, Int32) -> Result[PublicationContract?, PublicationContractIssue]
 
 pub fn advance_content_bytes(ContentByteEncoder, Int32) -> ContentBytePoll
@@ -408,6 +410,8 @@ pub fn complete_effect_preview_dispatch_keys(String, Array[Array[String]], Strin
 
 pub fn complete_effect_preview_dispatch_keys_with_identity(String, Array[Array[String]], String, String, Int32, Int32, Int32) -> Result[(String, EffectPreviewIdentity), EffectPreviewIdentityIssue]
 
+pub async fn[Prepared, Receipt, Issue] complete_result_delivery_transfer(async () -> Result[Int64, Issue], async (Int64) -> Result[Unit, Issue], async (Int64) -> Result[Prepared, Issue], async (Issue) -> Issue, async (Prepared, Int64) -> Result[Receipt, Issue]) -> Result[Receipt, Issue]
+
 pub fn completed_effect_preview_retained_inventory(EffectPreviewIdentity, String) -> EffectPreviewIdentityConstructionInventory?
 
 pub fn computation_evidence_check_fixture_phase(ComputationEvidenceCheck) -> String
@@ -439,6 +443,8 @@ pub fn decode_committed_result_record(Bytes, CommittedPublicationLimits) -> Resu
 pub fn decode_private_evidence_envelope(Bytes) -> Bytes?
 
 pub fn decode_run_state_wire(@json.Json) -> Result[RunStateWire, RunStateWireIssue]
+
+pub async fn deliver_result_row_batches(ResultDeliveryRowIO, ResultDeliverySerializer, ResultDeliveryRowWorkspace?, Double) -> Unit
 
 pub fn delivery_attempt_lookup_matches_evidence(PublicationContract, PublicationContract, PublicationContract, DeliveryAttemptLookupScope, String, String, String) -> Result[Bool, DeliveryIssuanceIssue]
 
@@ -473,10 +479,6 @@ pub fn describe_committed_result(PublicationContract, PublicationContract, Strin
 pub fn[T, E] drive_publication_publisher_request(PublicationContract, String, () -> Bool, (PublicationPublisherAuthorization) -> Bool, (PublicationPublisherIssue) -> E, () -> Result[(PublicationContract, PublicationContract, T)?, E], () -> Result[PublicationContract, E], (PublicationPublisherPort, PublicationContract) -> Result[T, E]) -> Result[T, E]
 
 pub async fn[Contract] drive_result_delivery_publication(ResultDeliveryPublicationIO[Contract], ResultDeliveryStoreIO[Contract]) -> ResultDeliveryCompletion[Contract]
-
-pub async fn drive_result_delivery_rows(ResultDeliveryRowIO, ResultDeliveryRowWorkspace?, Double) -> Unit
-
-pub async fn[Prepared, Receipt, Issue] drive_result_delivery_terminal(async () -> Result[Int64, Issue], async (Int64) -> Result[Unit, Issue], async (Int64) -> Result[Prepared, Issue], async (Issue) -> Issue, async (Prepared, Int64) -> Result[Receipt, Issue]) -> Result[Receipt, Issue]
 
 pub fn durable_payload_failure_action_code(DurablePayloadFailureAction) -> Int32
 
@@ -1048,7 +1050,11 @@ pub fn next_result_delivery_row_bytes(ResultDeliverySerializer, String) -> Resul
 
 pub fn normalize_control_amount_decimal(String) -> Result[String, RunControlMoneyIssue]
 
-pub fn[Issue] observe_result_delivery_sink_finish(Result[Unit, Issue]) -> ResultDeliveryTerminalReady[Issue]
+pub fn observe_delivery_sink_write(Int32, DeliverySinkWriteReport) -> Result[Unit, DeliverySinkWriteRefusal]
+
+pub fn[Confirmed, Issue] observe_result_delivery_sink_finish(Confirmed, Result[Unit, Issue]) -> ResultDeliveryTerminal[Confirmed, Issue]
+
+pub fn[Confirmed, Issue] observe_result_delivery_transfer(Result[Confirmed, Issue]) -> ResultDeliveryTerminal[Confirmed, Issue]
 
 pub fn ordinary_publication_frontier_byte_bounds(PublicationContract, Int32, Int32, Int32, Int32) -> FixedArray[Int32]
 
@@ -1316,7 +1322,7 @@ pub fn read_model_raw_response_store_plaintext(BoundModelRawResponse, Bytes, Int
 
 pub fn read_profile_uses_installed_rows(PublicationContract) -> Bool
 
-pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int32) -> Result[Bytes?, E])?, fund_capture? : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?, fund_inventory? : (Int32, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
+pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int32) -> Result[Bytes?, E])?, fund_capture? : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?, read_capture? : ((String) -> Result[StoredCaptureIdentity, StoredPublicationReadIssue[E]])?, fund_inventory? : (Int32, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
 pub fn[E] read_stored_effect_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, String, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
@@ -1377,6 +1383,8 @@ pub fn result_definition_json(ResultDefinition) -> Result[String, ResultDefiniti
 pub fn result_definition_name(ResultDefinition) -> String
 
 pub fn result_definition_program_cid(ResultDefinition) -> String
+
+pub fn result_delivery_rows(Bytes) -> ResultDeliveryRows
 
 pub fn result_delivery_serializer_extent(ResultDeliverySerializer) -> Result[ResultDeliverySerializerExtent, DeliverySerializationIssue]
 
@@ -1654,6 +1662,7 @@ pub suberror ResultDeliveryPublicationIssue {
 
 pub suberror ResultDeliveryRowsIssue {
   InvalidDeliveryWorkspace
+  DeliveryRowSerialization(DeliverySerializationIssue)
 }
 
 // Types and methods
@@ -2085,6 +2094,17 @@ pub(all) enum DeliverySinkProgressIssue {
 pub(all) struct DeliverySinkSummary {
   confirmed_bytes : Int64
   delivered_sha256 : String
+}
+
+pub(all) enum DeliverySinkWriteRefusal {
+  InvalidSinkAcknowledgement(Int32, Int32)
+  ReportedSinkWriteFailure(Int32, Int32?)
+}
+
+pub(all) enum DeliverySinkWriteReport {
+  SinkWriteAcknowledged(Double)
+  SinkWriteMalformed(Double)
+  SinkWriteRejected(Double, Double?)
 }
 
 pub(all) enum DeliveryStartObservation[Original] {
@@ -3062,16 +3082,14 @@ pub(all) struct ResultDeliveryPublicationIO[Contract] {
   resolve : async () -> Bool
   clock : () -> String raise
   authorize_attempt : async (String) -> Bool
-  authorize_write : async (String, Contract, Int64, Int64) -> Bool
-  authorize_finish : async (String, Contract, Int64) -> Bool
-  authorize_receipt : async (String, Contract, Int64?) -> Bool
   transfer : async (Contract, async (Bytes) -> Unit) -> Unit
-  write : async (Bytes) -> Unit
+  write : async (Bytes, Int32) -> Unit
   finish : async () -> Unit
   grant_valid_at : (String) -> Bool raise
   grant_allows_bytes : (Int64) -> Bool raise
   hash : (Bytes) -> Unit raise
   digest : async () -> String
+  check_cancellation : () -> Unit raise
   cancellation_observed : () -> Bool raise
 }
 
@@ -3081,19 +3099,29 @@ pub(all) struct ResultDeliveryRowAdmission {
 }
 
 pub(all) struct ResultDeliveryRowIO {
-  read : async (async (String) -> Unit, (async (Int32) -> Double)?) -> Unit
+  read : async (async (FixedArray[String]) -> Unit, (async (Int32) -> Double)?) -> Unit
   write : async (Bytes) -> Unit
-  begin : () -> Bytes raise
-  row : (String) -> Bytes raise
-  end : () -> Bytes raise
-  current : () -> Unit raise
+  check_cancellation : () -> Unit raise
+}
+
+pub(all) enum ResultDeliveryRowOutput {
+  DeliveryRowInput
+  DeliveryRowBytes(Bytes)
+  DeliveryRowFraming(Bytes)
 }
 
 pub(all) struct ResultDeliveryRowWorkspace {
   window : Double
   grow : (Int32) -> ResultDeliveryRowAdmission raise
-  retain : async (String) -> ResultDeliveryRowAdmission
+  retain : async (FixedArray[String], (ResultDeliveryRowAdmission, Int32) -> Unit raise) -> Unit
 }
+
+type ResultDeliveryRows
+pub fn[E] ResultDeliveryRows::drive_result_delivery_rows(Self, (String) -> Result[Bytes, E], () -> Result[Bytes, E]) -> Result[ResultDeliveryRowOutput, E]
+pub fn ResultDeliveryRows::end_input(Self) -> Unit
+pub fn ResultDeliveryRows::finished(Self) -> Bool
+pub fn ResultDeliveryRows::row_count(Self) -> Int64
+pub fn ResultDeliveryRows::supply(Self, ArrayView[String]) -> Unit
 
 type ResultDeliverySerializer
 
@@ -3121,11 +3149,12 @@ pub(all) struct ResultDeliveryStoreIO[Contract] {
   retain_failure : (DeliveryWriteFailure, Error, FixedArray[Contract], Error, async (Contract) -> Unit) -> Error raise
 }
 
-pub(all) enum ResultDeliveryTerminalReady[Issue] {
-  RecordDeliveryReceipt
+pub(all) enum ResultDeliveryTerminal[Confirmed, Issue] {
+  FinishDeliverySink(Confirmed)
+  RecordDeliveryReceipt(Confirmed)
   RecordInterruptedDelivery(Issue)
 }
-pub fn[Issue, Action] ResultDeliveryTerminalReady::dispatch(Self[Issue], () -> Action, (Issue) -> Action) -> Action
+pub fn[Confirmed, Issue, Action] ResultDeliveryTerminal::drive_result_delivery_terminal(Self[Confirmed, Issue], (Confirmed) -> Action, (Confirmed) -> Action, (Issue) -> Action) -> Action
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ResultEvidenceIssuanceIssue {
@@ -3467,6 +3496,9 @@ pub(all) struct StaticPlanValidationConstruction {
   unique_item_nodes : Int32
   unique_item_depth : Int32
 }
+
+type StoredCaptureIdentity
+pub fn StoredCaptureIdentity::retained_geometry(Self) -> (Int32, Int32)
 
 type StoredGeneratedContentReference
 

@@ -7,7 +7,8 @@ struct DurableResultRowFrames {
   max_row_bytes : Int32
   max_depth : Int32
   max_frame_bytes : Int32
-  mut row : Array[Byte]
+  separating_whitespace : Bool
+  mut row : FixedArray[Byte]
   stack : Array[Byte]
   mut state : Int32
   mut bytes : Int64
@@ -66,11 +67,12 @@ pub fn prepare_durable_result_row_frames(
     max_row_bytes,
     max_depth,
     max_frame_bytes,
+    separating_whitespace: false,
     // The existing total-byte guard bounds every row byte as well. Retain the
     // original row limit; only unused private backing is reduced here. The
     // caller funds this same total-bounded backing before this constructor.
     // Physical chunk limits remain independent of the logical row bound.
-    row: Array::make(
+    row: FixedArray::make(
       Int64::min(max_row_bytes.to_int64(), max_bytes).to_int(),
       0x00,
     ),
@@ -161,7 +163,7 @@ pub fn grow_durable_result_row_frame_buffer(
     return Ok(())
   }
   let original = frames.row
-  let next = Array::makei(bytes, index => {
+  let next = FixedArray::makei(bytes, index => {
     if index < frames.size {
       original[index]
     } else {
@@ -185,10 +187,10 @@ fn[T] durable_row_frame_fail(
 fn durable_row_frame_text(
   frames : DurableResultRowFrames,
 ) -> Result[String, DurableResultRowFrameIssue] {
-  let bytes = Bytes::from_array(
-    Array::makei(frames.size, index => frames.row[index]),
-  )
-  Ok(@utf8.decode(bytes)) catch {
+  // Decode within this synchronous loan. The immutable String is the only
+  // value returned, so the same input backing can be used for the next row.
+  let bytes = frames.row.unsafe_reinterpret_as_bytes()
+  Ok(@utf8.decode(bytes[:frames.size])) catch {
     _ => Err(DurableRowFrameInvalidUtf8)
   }
 }
@@ -225,6 +227,9 @@ pub fn[T] feed_durable_result_row_frames_into(
   frames.bytes += chunk.length().to_int64()
   let completed = make()
   for byte in chunk {
+    if frames.state != 2 && frames.separating_whitespace && capture_blank(byte) {
+      continue
+    }
     if frames.state == 0 {
       if byte != 0x5B {
         return durable_row_frame_fail(frames, DurableRowFrameInvalidArray)

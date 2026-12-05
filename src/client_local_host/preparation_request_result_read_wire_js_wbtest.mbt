@@ -4,22 +4,10 @@ fn read_wire_test_scan(
   input : Array[Int32],
   wire : String,
 ) -> Result[(Int32, Int32), ClientRequestPreparationIssue] {
-  match begin_request_result_read_wire_row(owner, input, wire) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  while true {
-    let (ready, units, window) = match
-      advance_request_result_read_wire_row(owner, input, 4096) {
-      Err(issue) => return Err(issue)
-      Ok(value) => value
-    }
-    if ready {
-      return Ok((units, window))
-    }
-  } nobreak {
-    Err(Policy)
-  }
+  fund_request_result_read_wire_rows(owner, input, [wire]).map(_ => {
+    let read = owner.result_read.unwrap()
+    (read.row_units, read.window)
+  })
 }
 
 ///|
@@ -65,7 +53,7 @@ test "READ actual long Text geometry retains the same one GiB parent before pars
     after.reserved_execution_bytes - before.reserved_execution_bytes,
     320L,
   )
-  assert_true(owner.result_read is Some(read) && read.wire_preflight is None)
+  assert_true(owner.result_read is Some(read) && read.wire_work is Some(_))
   abort_request_preparation_after_cleanup(owner).unwrap()
   assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
 }
@@ -110,7 +98,38 @@ test "READ scans actual same-size altered geometry and preserves node and work r
 }
 
 ///|
-test "READ pending scan retains its original input and current gate through cleanup" {
+test "READ funds a framed batch under its original work and reservation" {
+  let input = [8]
+  let checks = Ref(0)
+  let owner = begin_request_preparation(
+    request_parent_fixture(input, current=() => {
+      checks.val += 1
+      true
+    }),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  reserve_request_result_read(owner, input, 64, 64, 8, 8, 64).unwrap() |> ignore
+  begin_request_result_read_wire(owner, input, 16L, 2, preserve_window=true).unwrap()
+  let reservation = @resources.ledger_usage(owner.ledger)
+  let before = checks.val
+  let rows : FixedArray[String] = ["[]", "{\"n\":[0,1]}"]
+  assert_true(
+    fund_request_result_read_wire_rows(owner, [8], rows) is Err(ForeignOriginal),
+  )
+  fund_request_result_read_wire_rows(owner, input, rows).unwrap()
+  assert_eq(checks.val, before)
+  assert_eq(@resources.ledger_usage(owner.ledger), reservation)
+  assert_true(
+    fund_request_result_read_wire_rows(owner, input, rows)
+    is Err(Work(@resources.WorkLimit)),
+  )
+  abort_request_preparation_after_cleanup(owner).unwrap()
+  assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+}
+
+///|
+test "READ batch keeps its original input and growth gate through reader cleanup" {
   let input = [4]
   let current = Ref(true)
   let pending = Ref(false)
@@ -124,34 +143,15 @@ test "READ pending scan retains its original input and current gate through clea
   reserve_request_result_read(owner, input, 8192, 64, 8, 8192, 64).unwrap()
   |> ignore
   begin_request_result_read_wire(owner, input, 8192L, 1).unwrap()
-  grow_request_result_read_frame(owner, input, 8192).unwrap() |> ignore
+  grow_request_result_read_frame(owner, input, 64).unwrap() |> ignore
   assert_true(
-    begin_request_result_read_wire_row(owner, [4], "[]") is Err(ForeignOriginal),
+    fund_request_result_read_wire_rows(owner, [4], ["[]"])
+    is Err(ForeignOriginal),
   )
-  begin_request_result_read_wire_row(
-    owner,
-    input,
-    "\"" + "x".repeat(5000) + "\"",
-  ).unwrap()
-  assert_true(
-    begin_request_result_read_wire_row(owner, input, "[]") is Err(WrongPhase),
-  )
-  assert_true(
-    grow_request_result_read_frame(owner, input, 8192) is Err(WrongPhase),
-  )
-  assert_true(
-    grow_request_result_read_row(owner, input, 8192) is Err(WrongPhase),
-  )
-  assert_true(
-    advance_request_result_read_wire_row(owner, input, 4097) is Err(Policy),
-  )
-  assert_eq(
-    advance_request_result_read_wire_row(owner, input, 4096).unwrap().0,
-    false,
-  )
+  fund_request_result_read_wire_rows(owner, input, ["[]"]).unwrap()
   current.val = false
   assert_true(
-    advance_request_result_read_wire_row(owner, input, 4096) is Err(Capacity(_)),
+    grow_request_result_read_frame(owner, input, 8192) is Err(Capacity(_)),
   )
   current.val = true
   pending.val = true
@@ -164,7 +164,7 @@ test "READ pending scan retains its original input and current gate through clea
   assert_true(abort_request_preparation_after_cleanup(owner) is Err(Initial(_)))
   assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
   assert_true(
-    advance_request_result_read_wire_row(owner, input, 4096) is Err(WrongPhase),
+    fund_request_result_read_wire_rows(owner, input, ["[]"]) is Err(WrongPhase),
   )
 }
 

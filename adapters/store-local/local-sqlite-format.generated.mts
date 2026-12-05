@@ -98,6 +98,8 @@ export const localSqliteFormat = {
   "observeSingletonRecord": "SELECT revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND NOT EXISTS (SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key <> ?2)",
   "observeNextRecord": "SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1",
   "copyExactRecord": "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4",
+  "observeRecordMark": "SELECT data_version, total_changes() AS local_changes FROM pragma_data_version",
+  "copyExactRecordWindow": "SELECT substr(body, ?5, ?6) AS body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4",
   "copyExactSingletonRecord": "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4 AND NOT EXISTS (SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key <> ?2)",
   "copyExactNextRecord": "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?3 AND revision = ?4 AND length(body) = ?5 AND record_key = (SELECT record_key FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1)",
   "matchExactRecord": "SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = length(?4) AND body = ?4",

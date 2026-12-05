@@ -155,7 +155,7 @@ priv struct PublicationReferenceInputs {
   definitions : Array[PublicationContract]
   manifest : PublicationContract
   receipt : PublicationContract
-  captured_run : PublicationContract
+  captured_run_cid : String
   request : PublicationContract
   attempt : PublicationContract
   index_entry : PublicationContract
@@ -284,7 +284,7 @@ fn PublicationReferencePreparation::step(
           2 => ("invocation_cid", Some(inputs.invocation.identity))
           3 => ("result_manifest_cid", Some(inputs.manifest.identity))
           4 => ("run_receipt_cid", Some(inputs.receipt.identity))
-          5 => ("captured_run_cid", Some(inputs.captured_run.identity))
+          5 => ("captured_run_cid", Some(inputs.captured_run_cid))
           6 => ("publication_request_cid", Some(inputs.request.identity))
           _ => ("publication_attempt_cid", Some(inputs.attempt.identity))
         }

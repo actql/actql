@@ -89,7 +89,6 @@ pub fn[I] grow_request_result_read_frame(
   guard owner.phase == ResultRead &&
     owner.result_read is Some(read) &&
     read.wire_work is Some(_) &&
-    read.wire_preflight is None &&
     !result_read_metadata_active(owner) else {
     return Err(WrongPhase)
   }
@@ -124,45 +123,13 @@ pub fn[I] grow_request_result_read_frame(
 }
 
 ///|
-/// Retain the SAME immutable raw row, never expected schema or a caller census.
-/// No grammar/tree/normalization work is performed by this Source preflight.
-pub fn[I] begin_request_result_read_wire_row(
-  owner : ClientRequestPreparation[I],
-  input : I,
+fn start_result_read_wire_preflight(
+  read : ClientRequestResultReadBudget,
   wire : String,
-) -> Result[Unit, ClientRequestPreparationIssue] {
-  guard owner.phase == ResultRead &&
-    owner.result_read is Some(read) &&
-    read.wire_work is Some(work) &&
-    read.wire_preflight is None &&
-    !result_read_metadata_active(owner) else {
-    return Err(WrongPhase)
-  }
-  guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(ForeignOriginal)
-  }
-  if wire.length() > read.row_units || wire.length() > read.max_row {
-    return Err(Policy)
-  }
-  owner.phase = Selecting
-  let current = @resources.check_working_preparation_capacity_current(
-    owner.capacity,
-    input,
-  )
-  owner.phase = ResultRead
-  match current {
-    Err(issue) => return Err(Capacity(issue))
-    Ok(_) => ()
-  }
-  match @resources.resume_preparation_phase_work_continuation64(work) {
-    Err(issue) => return Err(Work(issue))
-    Ok(_) => ()
-  }
-  owner.phase = Selecting
-  let started = @source.start_json_source_preflight(
+) -> Result[@source.JsonSourcePreflight, @source.ParseError] {
+  // The serializer retains its own grammar and depth policy.
+  @source.start_json_source_preflight(
     wire,
-    // The original serializer retains its own depth policy. Preflight never
-    // enters grammar; these bounds do not replace that later admission.
     {
       max_input_bytes: read.max_row,
       max_nodes: read.max_nodes,
@@ -170,118 +137,102 @@ pub fn[I] begin_request_result_read_wire_row(
     },
     data_keys=true,
   )
-  match started {
-    Ok(cursor) => read.wire_preflight = Some(cursor)
-    Err(_) => ()
-  }
-  let returned = @resources.return_preparation_phase_work_continuation64(work)
-  owner.phase = ResultRead
-  match returned {
-    Err(issue) => return Err(Work(issue))
-    Ok(_) => ()
-  }
-  match started {
-    Err(_) => Err(Policy)
-    Ok(_) => Ok(())
-  }
 }
 
 ///|
-/// One bounded poll; the Host yields between polls and rechecks currentness.
-/// Ready cancels the original scan and backs actual node demand BEFORE parse.
-pub fn[I] advance_request_result_read_wire_row(
+fn advance_result_read_wire_preflight(
+  cursor : @source.JsonSourcePreflight,
+  work : @resources.PreparationPhaseWorkContinuation64,
+  quantum : Int32,
+) -> Result[Int32?, ClientRequestPreparationIssue] {
+  let (spent, result) = match
+    @source.advance_json_source_preflight(cursor, quantum) {
+    Ok(@source.JsonSourceContinue(work~)) => (work, Ok(None))
+    Ok(@source.JsonSourceReady(geometry, work~)) =>
+      (work, Ok(Some(geometry.node_upper)))
+    Ok(@source.JsonSourceFailed(_, work~)) =>
+      (work, Err(ClientRequestPreparationIssue::Policy))
+    Err(_) => return Err(Policy)
+  }
+  @resources.spend_preparation_phase_work_continuation64(work, spent.to_int64())
+  .map_err(issue => ClientRequestPreparationIssue::Work(issue))
+  .bind(_ => result)
+}
+
+///|
+/// Fund the maximum serial codec demand of one already framed input batch.
+/// The reader owns the current boundary. Scanning never leaves this scope.
+pub fn[I] fund_request_result_read_wire_rows(
   owner : ClientRequestPreparation[I],
   input : I,
-  quantum : Int32,
-) -> Result[(Bool, Int32, Int32), ClientRequestPreparationIssue] {
+  rows : FixedArray[String],
+) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == ResultRead &&
     owner.result_read is Some(read) &&
     read.wire_work is Some(work) &&
-    read.wire_preflight is Some(cursor) &&
     !result_read_metadata_active(owner) else {
     return Err(WrongPhase)
   }
   guard owner.input is Some(original) && physical_equal(original, input) else {
     return Err(ForeignOriginal)
   }
-  if quantum < 1 || quantum > 4096 {
-    return Err(Policy)
-  }
-  owner.phase = Selecting
-  let current = @resources.check_working_preparation_capacity_current(
-    owner.capacity,
-    input,
-  )
-  owner.phase = ResultRead
-  match current {
-    Err(issue) => return Err(Capacity(issue))
-    Ok(_) => ()
+  if rows.is_empty() {
+    return Ok(())
   }
   match @resources.resume_preparation_phase_work_continuation64(work) {
     Err(issue) => return Err(Work(issue))
     Ok(_) => ()
   }
   owner.phase = Selecting
-  let result : Result[Int32?, ClientRequestPreparationIssue] = (fn() -> Result[
-    Int32?,
-    ClientRequestPreparationIssue,
-  ] {
-    let poll = match @source.advance_json_source_preflight(cursor, quantum) {
-      Ok(value) => value
-      Err(_) => return Err(Policy)
-    }
-    let (nodes, spent) = match poll {
-      @source.JsonSourceContinue(work~) => (None, work)
-      @source.JsonSourceReady(geometry, work~) =>
-        (Some(geometry.node_upper), work)
-      @source.JsonSourceFailed(_, work=spent) =>
-        match
-          @resources.spend_preparation_phase_work_continuation64(
-            work,
-            spent.to_int64(),
-          ) {
-          Err(issue) => return Err(Work(issue))
-          Ok(_) => return Err(Policy)
-        }
-    }
-    match
-      @resources.spend_preparation_phase_work_continuation64(
-        work,
-        spent.to_int64(),
-      ) {
-      Err(issue) => return Err(Work(issue))
-      Ok(_) => Ok(nodes)
-    }
-  })()
+  let scanned = inspect_result_read_wire_rows(read, work, rows)
   let returned = @resources.return_preparation_phase_work_continuation64(work)
   owner.phase = ResultRead
-  let nodes = match result {
+  let nodes = match scanned {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  match returned {
-    Err(issue) => return Err(Work(issue))
-    Ok(_) => ()
+  if returned is Err(issue) {
+    return Err(Work(issue))
   }
-  match nodes {
-    None => Ok((false, read.row_units, read.window))
-    Some(count) => {
-      @source.cancel_json_source_preflight(cursor)
-      read.wire_preflight = None
-      if count > read.max_nodes {
-        return Err(Policy)
+  let row = result_read_row_nodes_cost(read.row_units, nodes).unwrap()
+  reserve_request_result_read_row_cost(
+    owner,
+    input,
+    read,
+    read.row_units,
+    row,
+    shrink_window=false,
+  ).map(_ => ())
+}
+
+///|
+fn inspect_result_read_wire_rows(
+  read : ClientRequestResultReadBudget,
+  work : @resources.PreparationPhaseWorkContinuation64,
+  rows : FixedArray[String],
+) -> Result[Int32, ClientRequestPreparationIssue] {
+  let mut maximum_nodes = 0
+  for wire in rows {
+    guard wire.length() <= read.row_units &&
+      start_result_read_wire_preflight(read, wire) is Ok(cursor) else {
+      return Err(Policy)
+    }
+    defer @source.cancel_json_source_preflight(cursor)
+    while true {
+      match advance_result_read_wire_preflight(cursor, work, 4096) {
+        Err(issue) => return Err(issue)
+        Ok(None) => continue
+        Ok(Some(nodes)) => {
+          if nodes > read.max_nodes {
+            return Err(Policy)
+          }
+          maximum_nodes = Int32::max(maximum_nodes, nodes)
+          break
+        }
       }
-      let row = result_read_row_nodes_cost(read.row_units, count).unwrap()
-      reserve_request_result_read_row_cost(
-        owner,
-        input,
-        read,
-        read.row_units,
-        row,
-        shrink_window=false,
-      ).map(value => (true, value.0, value.1))
     }
   }
+  Ok(maximum_nodes)
 }
 
 ///|
@@ -289,10 +240,6 @@ fn[I] finish_request_result_read_wire(
   owner : ClientRequestPreparation[I],
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   if owner.result_read is Some(read) {
-    if read.wire_preflight is Some(cursor) {
-      @source.cancel_json_source_preflight(cursor)
-      read.wire_preflight = None
-    }
     if read.wire_work is Some(work) {
       match @resources.finish_preparation_phase_work_continuation64(work) {
         Err(issue) => return Err(Work(issue))

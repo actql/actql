@@ -18,7 +18,7 @@ fn commit_view_lifecycle_probe(
     bindings.bindings,
     refs.manifest,
     refs.receipt,
-    refs.captured_run,
+    fixture.captured_run,
     refs.request,
     refs.attempt,
     refs.index_entry,

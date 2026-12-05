@@ -11,7 +11,6 @@ priv struct ClientRequestResultReadBudget {
   mut row_units : Int32
   mut preserve_window : Bool
   mut wire_work : @resources.PreparationPhaseWorkContinuation64?
-  mut wire_preflight : @source.JsonSourcePreflight?
 }
 
 ///|
@@ -197,7 +196,6 @@ pub fn[I] reserve_request_result_read(
         row_units,
         preserve_window: false,
         wire_work: None,
-        wire_preflight: None,
       })
       owner.phase = ResultRead
       Ok(window)
@@ -289,12 +287,20 @@ fn[I] reserve_request_result_read_row_cost(
     ).to_int()
   }
   let output = result_read_window_cost(window).unwrap()
+  let retained = base_retention + output + row
+  let execution = base_execution + output + row
+  if high == read.row_units &&
+    window == read.window &&
+    retained <= old.0 &&
+    execution <= old.1 {
+    return Ok((high, window))
+  }
   owner.phase = Selecting
   let result = @resources.reserve_working_preparation_phase(
     owner.capacity,
     input,
-    Int64::max(old.0, base_retention + output + row),
-    Int64::max(old.1, base_execution + output + row),
+    Int64::max(old.0, retained),
+    Int64::max(old.1, execution),
   )
   owner.phase = ResultRead
   match result {

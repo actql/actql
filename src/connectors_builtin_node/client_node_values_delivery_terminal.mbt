@@ -28,10 +28,6 @@ type NodeSavedDeliveryReceipt
 type NodeSavedDeliveryReply
 
 ///|
-#external
-type NodeSavedReceiptAuthorization
-
-///|
 extern "js" fn node_delivery_receipt(
   receipt : NodeSavedDeliveryReceipt,
 ) -> NodeSavedDeliveryReply = "(receipt) => ({receipt})"
@@ -46,42 +42,28 @@ extern "js" fn node_delivery_refused(
 pub fn client_drive_node_saved_delivery(
   payload : @client_local_run.LocalNodeValuesSDKPayload,
   transport : NodeSavedPayloadIO,
-  finish : (Int64) -> @js_async.Promise[Unit],
-  prepare : (
-    Int64,
-    (NodeSavedReceiptAuthorization) -> Unit,
-    (@node_journal.HostError) -> Unit,
-  ) -> @js_async.Promise[Unit],
+  finish : () -> @js_async.Promise[Unit],
+  observed_at : () -> String,
   reader_returned : () -> Bool,
   fail : (@node_journal.HostError) -> Unit,
   write : (
-    NodeSavedReceiptAuthorization,
+    String,
     (NodeSavedDeliveryReceipt) -> Unit,
     (@node_journal.HostError) -> Unit,
   ) -> Unit,
-  observe : (
-    Int64,
-    (NodeSavedDeliveryReceipt) -> Unit,
-    (@node_journal.HostError) -> Unit,
-  ) -> @js_async.Promise[Unit],
+  observe : () -> NodeSavedDeliveryReceipt,
 ) -> @js_async.Promise[NodeSavedDeliveryReply] {
   @js_async.Promise::from_async(() => {
-    let result = @publication.drive_result_delivery_terminal(
+    let result = @publication.complete_result_delivery_transfer(
       () => drive_node_saved_payload(payload, transport),
-      confirmed => {
+      _ => {
         @node_journal.await_action(
-          () => finish(confirmed),
+          finish,
           cause => cause,
           node_payload_unavailable(),
         )
       },
-      confirmed => {
-        @node_journal.await_host(
-          (accept, refuse) => prepare(confirmed, accept, refuse),
-          cause => cause,
-          node_payload_unavailable(),
-        )
-      },
+      _ => @node_journal.attempt(observed_at),
       cause => {
         match
           @node_journal.attempt(() => if reader_returned() { fail(cause) }) {
@@ -89,12 +71,12 @@ pub fn client_drive_node_saved_delivery(
           Err(failure) => failure
         }
       },
-      (authority, confirmed) => {
+      (at, _) => {
         let outcome = Ref(None)
         let written = match
           @node_journal.attempt(() => {
             write(
-              authority,
+              at,
               receipt => outcome.val = Some(@publication.Committed(receipt)),
               cause => outcome.val = Some(@publication.Unknown(cause)),
             )
@@ -106,11 +88,7 @@ pub fn client_drive_node_saved_delivery(
             )
         }
         @publication.confirm_publication_store_commit_async(written, () => {
-          @node_journal.await_host(
-            (accept, refuse) => observe(confirmed, accept, refuse),
-            cause => cause,
-            node_payload_unavailable(),
-          )
+          @node_journal.attempt(observe)
         })
       },
     )
@@ -127,7 +105,6 @@ pub fn client_stage_node_values_sdk_success(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   payload : @client_local_run.LocalNodeValuesSDKPayload,
   saved : @publication_host.ClientLocalSavedRunOriginal,
-  account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
@@ -146,7 +123,6 @@ pub fn client_stage_node_values_sdk_success(
       delivery,
       payload,
       saved,
-      account,
       owner,
       view,
       attempt_id,
@@ -188,7 +164,6 @@ pub fn client_observe_node_values_sdk_terminal(
   payload : @client_local_run.LocalNodeValuesSDKPayload,
   terminal : @client_local_run.LocalSDKDeliveryTerminal,
   saved : @publication_host.ClientLocalSavedRunOriginal,
-  account : @authorization.AdmittedAccountConfiguration,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
@@ -204,7 +179,6 @@ pub fn client_observe_node_values_sdk_terminal(
     payload,
     terminal,
     saved,
-    account,
     owner,
     view,
     attempt_id,

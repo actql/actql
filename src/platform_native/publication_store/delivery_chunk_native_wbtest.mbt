@@ -66,7 +66,7 @@ test "native delivery fills selected chunks across original rows and confirms ex
         if chunks == 1 && format == "jsonl" {
           // Eight complete rows fill64 exactly. The ninth serializer call is
           // not allowed merely to discover whether another row follows.
-          assert_eq(stream.source.emitted_rows, 8L)
+          assert_eq(stream.source.rows.row_count(), 8L)
           assert_false(chunk.eof)
         }
         if chunk.eof {
@@ -128,12 +128,12 @@ test "native delivery spans a row and stops before a later serialization refusal
   stream.source.chunk_construction = Some(_ => Ok(()))
   let first = stream.next(5).unwrap()
   assert_eq(first.bytes, b"{\"n\":")
-  assert_eq(stream.source.emitted_rows, 1L)
+  assert_eq(stream.source.rows.row_count(), 1L)
   assert_false(first.eof)
   assert_eq(stream.confirm_chunk().unwrap(), 5L)
   let rest = stream.next(3).unwrap()
   assert_eq(rest.bytes, b"0}\n")
-  assert_eq(stream.source.emitted_rows, 1L)
+  assert_eq(stream.source.rows.row_count(), 1L)
   assert_false(rest.eof)
   assert_eq(stream.confirm_chunk().unwrap(), 8L)
   assert_true(
@@ -183,9 +183,10 @@ test "native delivery refuses construction before advancing and leaves unmanaged
   assert_eq(calls.val, 1)
   assert_eq(stream.funded_chunk_bytes, 0)
   assert_eq(stream.emitted_bytes, 0L)
-  assert_eq(stream.emitted_rows, 0L)
+  assert_eq(stream.rows.row_count(), 0L)
   assert_eq(stream.pending_offset, 0)
-  assert_eq(stream.queued_rows.length(), 0)
+  stream.chunk_construction = Some(_ => Ok(()))
+  assert_eq(stream.next(64).unwrap().bytes, b"{\"n\":0}\n{\"n\":1}\n")
   stream.close().unwrap()
   assert_true(stream.next(64) is Err(Closed))
   let unmanaged = store
@@ -223,7 +224,7 @@ test "native delivery refuses construction before advancing and leaves unmanaged
   })
   assert_true(retired.next(64) is Err(Closed))
   assert_eq(retired.funded_chunk_bytes, 0)
-  assert_eq(retired.emitted_rows, 0L)
+  assert_eq(retired.rows.row_count(), 0L)
   store.reclaim_payload(info.material_generation_cid).unwrap()
   let empty_writer = store
     .begin_payload(

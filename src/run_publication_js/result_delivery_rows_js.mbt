@@ -107,6 +107,8 @@ fn delivery_failure_value(
     JsDeliveryRefusal(value) => value
     @publication.InvalidDeliveryWorkspace =>
       failure("InvalidResultDeliveryWorkspace")
+    @publication.DeliveryRowSerialization(_) =>
+      failure("RunHostDeliveryRejected")
     @publication.DeliveryAuthorizationDenied => failure("ResultDeliveryDenied")
     @publication.DeliveryGrantExpired => failure("ResultDeliveryGrantExpired")
     @publication.DeliveryByteLimit => failure("ResultDeliveryByteLimit")
@@ -127,7 +129,7 @@ fn delivery_failure_value(
 
 ///|
 type JsRowReader = (
-  (String) -> @js_async.Promise[JsResultDeliveryRowReply],
+  (FixedArray[String]) -> @js_async.Promise[JsResultDeliveryRowReply],
   (Int32) -> @js_async.Promise[JsResultDeliveryRowReply],
   Bool,
 ) -> @js_async.Promise[Unit]
@@ -136,8 +138,10 @@ type JsRowReader = (
 type JsRowPort = (
   () -> Double,
   (Int32) -> FixedArray[Double],
-  (String) -> @js_async.Promise[FixedArray[Double]],
-  (Int32, String) -> Bytes,
+  (FixedArray[String], (Int32, FixedArray[Double]) -> JsResultDeliveryRowReply) -> @js_async.Promise[
+    Unit,
+  ],
+  (@publication.ResultDeliverySerializer) -> Unit,
   JsRowReader,
   (Bytes) -> @js_async.Promise[Unit],
   () -> Unit,
@@ -149,8 +153,8 @@ extern "js" fn with_delivery_row_port(
   port : JsResultDeliveryRowIO,
   drive : JsRowPort,
 ) -> @js_async.Promise[JsResultDeliveryRowReply] =
-  #|(port, drive) => drive(port.window, port.grow, port.fund, port.encode,
-  #|  port.read, port.write, port.current, port.failure)
+  #|(port, drive) => drive(port.window, port.grow, port.fund, port.holdSerializer,
+  #|  port.read, port.write, port.checkCancellation, port.failure)
 
 ///|
 fn delivery_row_admission(
@@ -160,8 +164,27 @@ fn delivery_row_admission(
 }
 
 ///|
+type JsResultDeliveryRows = (
+  JsResultDeliveryRowIO,
+  String,
+  String,
+  FixedArray[String],
+  Int32,
+  Int32,
+  Int32,
+  Bool,
+  Double,
+) -> @js_async.Promise[JsResultDeliveryRowReply]
+
+///|
 fn drive_result_delivery_rows_js(
   port : JsResultDeliveryRowIO,
+  format : String,
+  schema : String,
+  fields : FixedArray[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   funded : Bool,
   limit : Double,
 ) -> @js_async.Promise[JsResultDeliveryRowReply] {
@@ -169,10 +192,10 @@ fn drive_result_delivery_rows_js(
     window,
     grow,
     fund,
-    encode,
+    hold_serializer,
     read,
     write,
-    current,
+    check_cancellation,
     failure,
   ) => {
     @js_async.Promise::from_async(() => {
@@ -184,19 +207,43 @@ fn drive_result_delivery_rows_js(
               grow: units => {
                 delivery_row_admission(delivery_sync(() => grow(units)))
               },
-              retain: row => {
-                delivery_row_admission(delivery_await(() => fund(row)))
+              retain: (rows, admit) => {
+                delivery_await(() => {
+                  fund(rows, (units, value) => {
+                    try {
+                      let result = admit(delivery_row_admission(value), units)
+                      delivery_reply(false, delivery_value(result))
+                    } catch {
+                      cause =>
+                        delivery_reply(
+                          true,
+                          delivery_failure_value(cause, failure),
+                        )
+                    }
+                  })
+                })
               },
             })
           } else {
             None
           }
-          @publication.drive_result_delivery_rows(
+          let serializer = match
+            @publication.prepare_result_delivery_serializer_from_view(
+              format,
+              schema,
+              fields.exact_view(),
+              max_wire_bytes,
+              max_nodes,
+              max_depth,
+            ) {
+            Ok(value) => value
+            Err(_) =>
+              raise JsDeliveryRefusal(failure("RunHostDeliveryRejected"))
+          }
+          delivery_sync(() => hold_serializer(serializer))
+          @publication.deliver_result_row_batches(
             {
-              begin: () => delivery_sync(() => encode(0, "")),
-              row: row => delivery_sync(() => encode(1, row)),
-              end: () => delivery_sync(() => encode(2, "")),
-              current: () => delivery_sync(current),
+              check_cancellation: () => delivery_sync(check_cancellation),
               write: bytes => delivery_await(() => write(bytes)),
               read: (accept, before_grow) => {
                 delivery_await(() => {
@@ -219,6 +266,7 @@ fn drive_result_delivery_rows_js(
                 })
               },
             },
+            serializer,
             workspace,
             limit,
           )

@@ -27,6 +27,7 @@ const localSqliteBlobBindings = new Map<string, number>([
 ]);
 const localSqliteInt64Reads = new Set<string>([
   localSqliteFormat.observeRecord, localSqliteFormat.observeNextRecord,
+  localSqliteFormat.observeRecordMark,
   localSqliteFormat.observeSingletonRecord, localSqliteFormat.copyExactSingletonRecord,
   localSqliteFormat.readReservation, localSqliteFormat.readCapacityUsage, localSqliteFormat.readStoreUsage,
   localSqliteFormat.readClaim, localSqliteFormat.readLastClaim, localSqliteFormat.readRunDefinitionOwner,

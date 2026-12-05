@@ -180,29 +180,135 @@ fn captured_fields_valid(
   rows : Array[@json.CanonicalValue],
   fields : Array[String],
 ) -> Bool {
-  let seen : Array[String] = []
-  for field in fields {
-    if field.is_empty() || seen.contains(field) {
-      return false
-    }
-    guard @canonical.normalize_nfc_lf(field) is Ok(normalized) else {
-      return false
-    }
-    if normalized != field {
-      return false
-    }
-    seen.push(field)
+  guard captured_canonical_fields(fields) is Some(expected) else {
+    return false
   }
+  rows.all(row => captured_row_fields_match(row, expected))
+}
+
+///|
+fn captured_canonical_fields(fields : Array[String]) -> Array[String]? {
   let expected = fields.copy()
   expected.sort_by(@canonical.compare_utf16)
-  for row in rows {
-    guard object_fields(row) is Ok(entries) else { return false }
-    let actual = entries.map(entry => entry.0)
-    if actual != expected {
+  let mut previous = None
+  for field in expected {
+    guard !field.is_empty() &&
+      previous != Some(field) &&
+      @canonical.normalize_nfc_lf(field) is Ok(normalized) &&
+      normalized == field else {
+      return None
+    }
+    previous = Some(field)
+  }
+  Some(expected)
+}
+
+///|
+fn captured_row_fields_match(
+  row : @json.CanonicalValue,
+  expected : Array[String],
+) -> Bool {
+  guard row is @json.Object(fields) &&
+    @json.array_count(fields) == expected.length() else {
+    return false
+  }
+  for index, name in expected {
+    guard @json.array_at(fields, index) is Some((actual, _)) && actual == name else {
       return false
     }
   }
   true
+}
+
+///|
+// The caller lends one original canonical row array in bounded physical
+// windows. Retain only its field inventory, partial frame and hash.
+fn[E] inspect_stored_captured_rows(
+  fields : Array[String],
+  byte_count : Int64,
+  row_count : Int64,
+  max_row_bytes : Int32,
+  max_frame_bytes : Int32,
+  max_depth : Int32,
+  read : () -> Result[Bytes?, E],
+  emit : (Bytes) -> Unit raise @sha.HashFailure,
+) -> Result[String, StoredPublicationReadIssue[E]] {
+  guard captured_canonical_fields(fields) is Some(expected) else {
+    return Err(References)
+  }
+  let frames = match
+    prepare_growing_durable_result_row_frames(
+      byte_count, row_count, max_row_bytes, max_depth, max_frame_bytes,
+    ) {
+    Ok(frames) => { ..frames, separating_whitespace: true, }
+    Err(_) => return Err(Bounds)
+  }
+  defer cancel_durable_result_row_frames(frames)
+  let hash = @sha.hasher()
+  let mut emitted = 0L
+  let mut previous : (String, Bytes)? = None
+  fn append(bytes : Bytes) -> Unit raise @sha.HashFailure {
+    @sha.update(hash, bytes)
+    emit(bytes)
+  }
+  try {
+    @sha.update(hash, b"{\"sort\":\"relation\",\"value\":")
+    append(b"[")
+    while true {
+      let block = match read() {
+        Ok(Some(block)) if !block.is_empty() => block
+        Ok(Some(_)) => return Err(References)
+        Ok(None) => break
+        Err(issue) => return Err(Read(issue))
+      }
+      let rows = match
+        durable_result_row_frame_growth(frames, block.length())
+        .bind(size => grow_durable_result_row_frame_buffer(frames, size))
+        .bind(_ => feed_durable_result_row_frames(frames, block)) {
+        Ok(rows) => rows
+        Err(_) => return Err(References)
+      }
+      for row in rows {
+        let canonical = if previous is Some((original, canonical)) &&
+          row == original {
+          canonical
+        } else {
+          guard parse_contract_wire(
+              row,
+              max_row_bytes,
+              max_row_bytes,
+              max_depth,
+              data_keys=true,
+            )
+            is Ok(value) &&
+            captured_row_fields_match(value, expected) else {
+            return Err(References)
+          }
+          let wire = @json.stringify_value(
+            value, max_row_bytes, max_row_bytes, max_depth,
+          )
+          let canonical = @utf8.encode(wire)
+          previous = Some((row, canonical))
+          canonical
+        }
+        if emitted > 0L {
+          append(b",")
+        }
+        append(canonical)
+        emitted += 1L
+      }
+    }
+    guard finish_durable_result_row_frames(frames) is Ok(summary) &&
+      summary.bytes == byte_count &&
+      summary.rows == row_count else {
+      return Err(References)
+    }
+    append(b"]")
+    @sha.update(hash, b"}")
+    Ok("sha256:" + @sha.finish_hex(hash))
+  } catch {
+    _ => Err(Bounds)
+  }
 }
 
 ///|
