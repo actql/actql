@@ -22,6 +22,8 @@ pub fn admit_calendar_profile(CalendarSelection, Bytes, @calendar_profile.Limits
 
 pub fn admit_text_rank_profile(TextRankSelection, Bytes, Array[(@text_rank_profile.Dependency, Bytes)], @text_rank_profile.Limits) -> Result[SelectedTextRankProfile, @text_rank_profile.Issue]
 
+pub fn assess_pushdown_candidate(SourcePushdown?, PushdownOperation, ResourceCatalogMetadata?, ArrayView[String]) -> PushdownCandidateDecision
+
 pub fn bind_store_command(MappingContractShape, CatalogContents, Int32) -> Result[StoreCommandBinding, StoreCommandIssue]
 
 pub fn body_dependency_at(ContractBodyDependencies, Int32) -> String?
@@ -1818,6 +1820,12 @@ pub(all) enum PublishedCommandBindingMode {
   Identifier
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum PushdownCandidateDecision {
+  IncludeCandidate
+  KeepResidual(PushdownResidualReason)
+}
+
 type PushdownContract
 
 type PushdownContracts
@@ -1842,6 +1850,18 @@ pub(all) struct PushdownLimits {
   max_work : Int32
   max_contracts : Int32
   max_operations : Int32
+}
+
+pub(all) enum PushdownOperation {
+  Filter
+  OrderBy
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PushdownResidualReason {
+  OperationUndeclared
+  ColumnCapabilityUnknown(String)
+  ColumnCapabilityUnsupported(String)
 }
 
 pub(all) struct ReferenceIssue {
