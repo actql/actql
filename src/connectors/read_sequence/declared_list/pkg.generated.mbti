@@ -41,6 +41,7 @@ pub(all) struct Column {
   name : String
   contract : @value_contract.Contract
   source : ColumnSource
+  text_limit : String?
 }
 
 pub(all) enum ColumnSource {
@@ -61,6 +62,7 @@ pub(all) struct DecodeLimits {
   max_cursor_bytes : Int32
   max_value_nodes : Int32
   max_value_text_bytes : Int32
+  column_text_limits : Map[String, Int32]
 }
 
 #derive(Eq, @debug.Debug)

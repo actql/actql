@@ -24,6 +24,7 @@ fn column(
     name,
     contract: @contract.primitive(primitive, nullable~),
     source: At(path),
+    text_limit: None,
   }
 }
 

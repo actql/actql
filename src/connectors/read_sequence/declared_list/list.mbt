@@ -18,6 +18,7 @@ pub(all) struct Column {
   name : String
   contract : @contract.Contract
   source : ColumnSource
+  text_limit : String?
 }
 
 ///|
@@ -48,6 +49,7 @@ pub(all) struct DecodeLimits {
   max_cursor_bytes : Int32
   max_value_nodes : Int32
   max_value_text_bytes : Int32
+  column_text_limits : Map[String, Int32]
 }
 
 ///|
@@ -297,6 +299,11 @@ pub fn[B] read_page(
     limits.max_depth <= 0 {
     return Err(InvalidLimits)
   }
+  for _, limit in limits.column_text_limits {
+    if limit <= 0 {
+      return Err(InvalidLimits)
+    }
+  }
   guard at_path(input.root, spec.rows_at[:]) is Ok(Some(members)) &&
     @decode.array_length(members) is Some(count) else {
     return Err(InvalidResponse)
@@ -328,11 +335,20 @@ pub fn[B] read_page(
     let input_row = { object: row, cursor, bytes: input.bytes, }
     let values = []
     for column in spec.columns {
+      let cell_text_bytes = match column.text_limit {
+        None => text_bytes
+        Some(name) => {
+          guard limits.column_text_limits.get(name) is Some(limit) else {
+            return Err(InvalidLimits)
+          }
+          text_bytes.min(limit)
+        }
+      }
       let (value, used_nodes, used_text) = match
         read_cell(column, input_row, {
           max_nodes: nodes,
           max_depth: limits.max_depth,
-          max_text_bytes: text_bytes,
+          max_text_bytes: cell_text_bytes,
         }) {
         Ok(value) => value
         Err(issue) => return Err(issue)

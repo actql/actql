@@ -162,6 +162,7 @@ pub fn slack_read_list_page(
     max_cursor_bytes,
     max_value_nodes,
     max_value_text_bytes,
+    column_text_limits: {},
   })
   .map_err(issue => {
     let (code, cause) = @list.public_failure(

@@ -40,6 +40,9 @@ test('installed Notion closed profile rejects scope shortcuts undeclared resourc
     {...f.profile,siteProfilePath:'relative'},{...f.profile,limits:{...f.profile.limits,pageSize:101}},
     {...f.profile,limits:{...f.profile.limits,maxPages:0}},{...f.profile,limits:{maxRows:2}}])
     assert.throws(()=>checkInstalledNotionSourceProfile(profile),{code:'InvalidInstalledNotionSourceProfile'});
+  for(const limit of ['maxRows','pageSize','maxIdentityBytes','maxValueNodes','maxValueTextBytes'])
+    assert.throws(()=>checkInstalledNotionSourceProfile({...f.profile,limits:{...f.profile.limits,[limit]:0}}),
+      {code:'InvalidInstalledNotionSourceProfile'});
   assert.equal(f.state.requests.length,0);assert.equal(f.state.resolutions,0);
 });
 

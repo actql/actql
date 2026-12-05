@@ -47,55 +47,52 @@ fn user_contract(name : String) -> @contract.Contract {
 }
 
 ///|
-fn notion_users(identity_budget : @admitted.Limits) -> @list.ListSpec[Unit] {
-  {
-    resource: "users",
-    request: {
-      path: "/v1/users",
-      operation: "notion:users:list",
-      fixed: [],
-      size_arg: "page_size",
-      cursor_arg: "start_cursor",
+let notion_users : @list.ListSpec[Unit] = {
+  resource: "users",
+  request: {
+    path: "/v1/users",
+    operation: "notion:users:list",
+    fixed: [],
+    size_arg: "page_size",
+    cursor_arg: "start_cursor",
+  },
+  rows_at: ["results"],
+  cursor: FlaggedToken(flag_at=["has_more"], token_at=["next_cursor"]),
+  columns: [
+    {
+      name: "id",
+      contract: user_contract("id"),
+      source: At(["id"]),
+      text_limit: Some("identity"),
     },
-    rows_at: ["results"],
-    cursor: FlaggedToken(flag_at=["has_more"], token_at=["next_cursor"]),
-    columns: [
-      {
-        name: "id",
-        contract: user_contract("id"),
-        source: Derived(row => {
-          notion_user_value(
-            "id",
-            @decode.lookup(row.object, "id"),
-            identity_budget,
-          )
-        }),
-      },
-      { name: "name", contract: user_contract("name"), source: At(["name"]), },
-      { name: "type", contract: user_contract("type"), source: At(["type"]), },
-      {
-        name: "email",
-        contract: user_contract("email"),
-        source: Derived(notion_user_email),
-      },
-    ],
-    unique_key: Some("id"),
-    errors: {},
-    check_page: None,
-    check_row: Some(check_notion_user),
-  }
+    {
+      name: "name",
+      contract: user_contract("name"),
+      source: At(["name"]),
+      text_limit: None,
+    },
+    {
+      name: "type",
+      contract: user_contract("type"),
+      source: At(["type"]),
+      text_limit: None,
+    },
+    {
+      name: "email",
+      contract: user_contract("email"),
+      source: Derived(notion_user_email),
+      text_limit: None,
+    },
+  ],
+  unique_key: Some("id"),
+  errors: {},
+  check_page: None,
+  check_row: Some(check_notion_user),
 }
 
 ///|
-let notion_user_schema : @list.ListSpec[Unit] = notion_users({
-  max_nodes: 1,
-  max_depth: 1,
-  max_text_bytes: 2147483647,
-})
-
-///|
 pub fn notion_user_list_column_names() -> Array[String] {
-  @list.column_names(notion_user_schema)
+  @list.column_names(notion_users)
 }
 
 ///|
@@ -141,35 +138,18 @@ fn notion_user_email(
   } else {
     None
   }
-  // The shared page admission accounts for the derived string in the row budget.
-  notion_user_value("email", email, {
+  let contract = user_contract("email")
+  guard email is Some(email) else {
+    return Ok(@admitted.checked_null_value(contract).unwrap())
+  }
+  // The original token bounds this scalar. The shared page reader charges
+  // its decoded text against the cumulative value budget.
+  let span = @decode.cursor_span(email)
+  @admitted.admit(contract, email, {
     max_nodes: 1,
     max_depth: 1,
-    max_text_bytes: 2147483647,
-  })
-}
-
-///|
-fn notion_user_value(
-  name : String,
-  field : @decode.Cursor?,
-  limits : @admitted.Limits,
-) -> Result[@admitted.CheckedValue, @list.ListIssue] {
-  let contract = user_contract(name)
-  match field {
-    None =>
-      match @admitted.checked_null_value(contract) {
-        Some(value) => Ok(value)
-        None => Err(InvalidCell(name))
-      }
-    Some(field) =>
-      @admitted.admit(contract, field, limits).map_err(issue => {
-        match issue {
-          @admitted.ValueIssue(@admitted.BudgetExceeded, ..) => BudgetExceeded
-          _ => InvalidCell(name)
-        }
-      })
-  }
+    max_text_bytes: span.end_byte - span.start_byte,
+  }).map_err(_ => InvalidCell("email"))
 }
 
 ///|
@@ -177,13 +157,6 @@ pub fn project_notion_user_list(
   bytes : Bytes,
   limits : NotionUserListLimits,
 ) -> Result[@list.Page, NotionUserListIssue] {
-  if limits.max_rows < 0 ||
-    limits.max_cursor_bytes <= 0 ||
-    limits.max_identity_bytes <= 0 ||
-    limits.max_value_nodes < 0 ||
-    limits.max_value_text_bytes < 0 {
-    return Err(InvalidLimits)
-  }
   let input = match
     @list.admit_response(
       bytes,
@@ -201,31 +174,20 @@ pub fn project_notion_user_list(
     text_is(root, "type", "user") &&
     @decode.lookup(root, "user") is Some(details) &&
     @decode.open_object(details) is Ok(_) &&
-    @decode.lookup(root, "has_more") is Some(flag) &&
-    @decode.boolean(flag) is Ok(_) &&
     @decode.lookup(root, "results") is Some(results) &&
     @decode.array_length(results) is Some(count) &&
     count <= 100 else {
     return Err(InvalidResponse)
   }
-  if limits.max_rows == 0 && count != 0 {
-    return Err(BudgetExceeded)
-  }
-  let spec = notion_users({
-    max_nodes: limits.max_value_nodes.min(1),
-    max_depth: 1,
-    max_text_bytes: limits.max_identity_bytes.min(limits.max_value_text_bytes),
-  })
-  // A zero budget still admits an empty page. Every occupied row starts
-  // with a required, nonempty ID checked under the original value budget.
-  @list.read_page(spec, (), input, {
+  @list.read_page(notion_users, (), input, {
     max_bytes: limits.max_bytes,
     max_nodes: limits.max_nodes,
     max_depth: limits.max_depth,
-    max_rows: limits.max_rows.max(1),
+    max_rows: limits.max_rows,
     max_cursor_bytes: limits.max_cursor_bytes,
-    max_value_nodes: limits.max_value_nodes.max(1),
-    max_value_text_bytes: limits.max_value_text_bytes.max(1),
+    max_value_nodes: limits.max_value_nodes,
+    max_value_text_bytes: limits.max_value_text_bytes,
+    column_text_limits: { "identity": limits.max_identity_bytes },
   }).map_err(notion_user_issue)
 }
 
@@ -312,18 +274,12 @@ pub fn notion_user_list_schema_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, NotionUserListIssue] {
-  @list.schema_wire(notion_user_schema, max_bytes, max_nodes, max_depth).map_err(issue => {
-      // With this fixed schema, field names can only fail the requested byte cap.
-      if issue is InvalidResponse {
-        BudgetExceeded
-      } else {
-        notion_user_issue(issue)
-      }
-    },
+  @list.schema_wire(notion_users, max_bytes, max_nodes, max_depth).map_err(
+    notion_user_issue,
   )
 }
 
 ///|
 pub fn notion_user_list_facts_wire() -> String {
-  @list.facts_wire(notion_user_schema)
+  @list.facts_wire(notion_users)
 }

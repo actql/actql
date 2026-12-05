@@ -44,7 +44,7 @@ test "Notion original user variants Unicode and field order survive checked proj
   assert_eq(page.response_sha256, @sha.hex(@utf8.encode(wire)))
   assert_eq(page.next_cursor, Some("a+/= é"))
   assert_eq(@list.row_count(page), 3)
-  assert_eq(@list.page_keys(page).to_array(), ["p1", "b1", "partial"])
+  assert_eq(@list.page_keys(page).to_owned(), ["p1", "b1", "partial"])
   assert_eq(
     notion_user_list_rows_wire(
       page,
@@ -84,21 +84,16 @@ test "Notion nullable absence preserves withheld email without manufacturing use
       #|[{"id":"p","name":null,"type":"person","email":null},{"id":"u","name":null,"type":null,"email":null}]
     ),
   )
-  let ids = @list.page_keys(page).to_array()
+  let ids = @list.page_keys(page).to_owned()
   ids[0] = "copy"
-  assert_eq(@list.page_keys(page).to_array(), ["p", "u"])
+  assert_eq(@list.page_keys(page).to_owned(), ["p", "u"])
 }
 
 ///|
 test "Notion next cursor and has_more are a checked pair even on an empty page" {
   let terminal =
     #|{"object":"list","type":"user","user":{},"results":[],"has_more":false,"next_cursor":null}
-  let page = project_notion_user_list(@utf8.encode(terminal), {
-    ..limits(),
-    max_rows: 0,
-    max_value_nodes: 0,
-    max_value_text_bytes: 0,
-  }).unwrap()
+  let page = project(terminal).unwrap()
   assert_eq(page.next_cursor, None)
   assert_eq(@list.row_count(page), 0)
   let page = project(
@@ -167,14 +162,7 @@ test "Notion duplicate identities and page bounds cannot become truncated succes
   let body = "{\"object\":\"list\",\"type\":\"user\",\"user\":{},\"has_more\":false,\"next_cursor\":null,\"results\":[" +
     row +
     "]}"
-  assert_eq(issue(body, { ..limits(), max_rows: 0, }), BudgetExceeded)
-  let bad_flag = body.replace(old="\"has_more\":false", new="\"has_more\":null")
-  assert_eq(issue(bad_flag, { ..limits(), max_rows: 0, }), InvalidResponse)
-  let bad_token = body.replace(
-    old="\"next_cursor\":null",
-    new="\"next_cursor\":\"next\"",
-  )
-  assert_eq(issue(bad_token, { ..limits(), max_rows: 0, }), BudgetExceeded)
+  assert_eq(issue(body, { ..limits(), max_rows: 0, }), InvalidLimits)
   let mut many = "{\"object\":\"list\",\"type\":\"user\",\"user\":{},\"has_more\":false,\"next_cursor\":null,\"results\":["
   for index in 0..<101 {
     if index != 0 {
@@ -258,7 +246,7 @@ test "Notion exact cell text node identity and response byte boundaries retain f
   )
   assert_eq(issue(cursor, { ..limits(), max_cursor_bytes: 1, }), BudgetExceeded)
   let identity =
-    #|{"object":"list","type":"user","user":{},"results":[{"object":"user","id":"é"}],"has_more":false,"next_cursor":null}
+    #|{"object":"list","type":"user","user":{},"results":[{"object":"user","id":"é","name":"longer name"}],"has_more":false,"next_cursor":null}
   assert_true(
     project_notion_user_list(@utf8.encode(identity), {
       ..limits(),
