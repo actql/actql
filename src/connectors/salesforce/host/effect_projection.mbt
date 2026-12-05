@@ -19,8 +19,7 @@ pub fn[T] project_write_effect_declaration(
   }
   let atomicity : @effect.EffectMutationAtomicity = match
     @catalog.write_capability_atomicity {
-    "per_item" => PerItem
-    _ => UnknownAtomicity
+    @catalog.WriteCapabilityAtomicity::WritePerItem => PerItem
   }
   @connector.prepare_effect_declaration(
     installed,

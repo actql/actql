@@ -314,7 +314,7 @@ pub fn write_body_value_json(WriteBody) -> String
 
 pub fn write_body_value_refusal_json(WriteBodyIssue, WriteProjection) -> String?
 
-pub let write_capability_atomicity : String
+pub let write_capability_atomicity : WriteCapabilityAtomicity
 
 pub fn write_capability_body(WriteCapabilityEvidence) -> String
 
@@ -941,6 +941,10 @@ pub(all) struct WriteBodyLimits {
   max_bytes : Int32
   max_nodes : Int32
   max_depth : Int32
+}
+
+pub(all) enum WriteCapabilityAtomicity {
+  WritePerItem
 }
 
 pub struct WriteCapabilityEvidence {
