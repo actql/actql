@@ -13,7 +13,7 @@ fn limits() -> NotionUserListLimits {
 }
 
 ///|
-fn project(wire : String) -> Result[NotionUserListPage, NotionUserListIssue] {
+fn project(wire : String) -> Result[@list.Page, NotionUserListIssue] {
   project_notion_user_list(@utf8.encode(wire), limits())
 }
 
@@ -43,8 +43,8 @@ test "Notion original user variants Unicode and field order survive checked proj
   let page = project(wire).unwrap()
   assert_eq(page.response_sha256, @sha.hex(@utf8.encode(wire)))
   assert_eq(page.next_cursor, Some("a+/= é"))
-  assert_eq(notion_user_list_row_count(page), 3)
-  assert_eq(notion_user_list_ids(page), ["p1", "b1", "partial"])
+  assert_eq(@list.row_count(page), 3)
+  assert_eq(@list.page_keys(page).to_owned(), ["p1", "b1", "partial"])
   assert_eq(
     notion_user_list_rows_wire(
       page,
@@ -84,23 +84,18 @@ test "Notion nullable absence preserves withheld email without manufacturing use
       #|[{"id":"p","name":null,"type":"person","email":null},{"id":"u","name":null,"type":null,"email":null}]
     ),
   )
-  let ids = notion_user_list_ids(page)
+  let ids = @list.page_keys(page).to_owned()
   ids[0] = "copy"
-  assert_eq(notion_user_list_ids(page), ["p", "u"])
+  assert_eq(@list.page_keys(page).to_owned(), ["p", "u"])
 }
 
 ///|
 test "Notion next cursor and has_more are a checked pair even on an empty page" {
   let terminal =
     #|{"object":"list","type":"user","user":{},"results":[],"has_more":false,"next_cursor":null}
-  let page = project_notion_user_list(@utf8.encode(terminal), {
-    ..limits(),
-    max_rows: 0,
-    max_value_nodes: 0,
-    max_value_text_bytes: 0,
-  }).unwrap()
+  let page = project(terminal).unwrap()
   assert_eq(page.next_cursor, None)
-  assert_eq(notion_user_list_row_count(page), 0)
+  assert_eq(@list.row_count(page), 0)
   let page = project(
     (
       #|{"object":"list","type":"user","user":{},"results":[],"has_more":true,"next_cursor":"original"}
@@ -167,7 +162,7 @@ test "Notion duplicate identities and page bounds cannot become truncated succes
   let body = "{\"object\":\"list\",\"type\":\"user\",\"user\":{},\"has_more\":false,\"next_cursor\":null,\"results\":[" +
     row +
     "]}"
-  assert_eq(issue(body, { ..limits(), max_rows: 0, }), BudgetExceeded)
+  assert_eq(issue(body, { ..limits(), max_rows: 0, }), InvalidLimits)
   let mut many = "{\"object\":\"list\",\"type\":\"user\",\"user\":{},\"has_more\":false,\"next_cursor\":null,\"results\":["
   for index in 0..<101 {
     if index != 0 {
@@ -251,7 +246,7 @@ test "Notion exact cell text node identity and response byte boundaries retain f
   )
   assert_eq(issue(cursor, { ..limits(), max_cursor_bytes: 1, }), BudgetExceeded)
   let identity =
-    #|{"object":"list","type":"user","user":{},"results":[{"object":"user","id":"é"}],"has_more":false,"next_cursor":null}
+    #|{"object":"list","type":"user","user":{},"results":[{"object":"user","id":"é","name":"longer name"}],"has_more":false,"next_cursor":null}
   assert_true(
     project_notion_user_list(@utf8.encode(identity), {
       ..limits(),
@@ -305,37 +300,19 @@ test "Notion cursor metadata uses exact bounded writer output" {
   let expected = "{\"nextCursor\":\"é\",\"rowCount\":0}"
   let bytes = @utf8.encode(expected).length()
   assert_eq(
-    notion_user_list_metadata_wire(page, bytes, 20, 8).unwrap(),
-    expected,
-  )
-  assert_eq(
-    notion_user_list_metadata_wire(page, bytes - 1, 20, 8),
-    Err(BudgetExceeded),
-  )
-  assert_eq(
-    notion_user_list_metadata_wire(page, bytes, 1, 8),
-    Err(BudgetExceeded),
-  )
-  assert_eq(
     notion_user_list_checked_metadata(page, bytes, 3, 1).unwrap(),
     (0, Some("é")),
   )
   for bound in [(bytes - 1, 3, 1), (bytes, 2, 1)] {
     let (max_bytes, max_nodes, max_depth) = bound
-    assert_true(
-      notion_user_list_metadata_wire(page, max_bytes, max_nodes, max_depth)
-      is Err(BudgetExceeded),
-    )
-    assert_true(
-      notion_user_list_checked_metadata(page, max_bytes, max_nodes, max_depth)
-      is Err(BudgetExceeded),
+    assert_eq(
+      notion_user_list_checked_metadata(page, max_bytes, max_nodes, max_depth),
+      Err(BudgetExceeded),
     )
   }
-  assert_true(
-    notion_user_list_metadata_wire(page, bytes, 3, 0) is Err(InvalidLimits),
-  )
-  assert_true(
-    notion_user_list_checked_metadata(page, bytes, 3, 0) is Err(InvalidLimits),
+  assert_eq(
+    notion_user_list_checked_metadata(page, bytes, 3, 0),
+    Err(InvalidLimits),
   )
 }
 

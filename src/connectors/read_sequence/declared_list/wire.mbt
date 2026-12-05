@@ -8,14 +8,16 @@ pub fn[B] schema_wire(
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
-  guard @contract.object_contract(
+  let fields = match
+    @contract.object_contract(
       spec.columns.map(column => (column.name, column.contract)),
       nullable=false,
       max_fields=spec.columns.length(),
       max_name_bytes=max_bytes,
-    )
-    is Ok({ shape: @contract.Object(fields), .. }) else {
-    return Err(InvalidResponse)
+    ) {
+    Ok({ shape: @contract.Object(fields), .. }) => fields
+    Err(ConstructionLimit) => return Err(BudgetExceeded)
+    _ => return Err(InvalidResponse)
   }
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     _ => return Err(BudgetExceeded)

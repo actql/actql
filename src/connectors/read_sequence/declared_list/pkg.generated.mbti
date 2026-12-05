@@ -24,7 +24,7 @@ pub fn page_keys(Page) -> ArrayView[String]
 
 pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
 
-pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits) -> Result[Page, ListIssue]
+pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?) -> Result[Page, ListIssue]
 
 pub fn request_query(RequestSpec, Int32, String?) -> Array[(String, String)]
 
@@ -46,6 +46,11 @@ pub(all) struct Column {
 pub(all) enum ColumnSource {
   At(Array[String])
   Derived((RowInput) -> Result[@value_admission.CheckedValue, ListIssue])
+}
+
+pub(all) enum CursorSpec {
+  TokenAt(Array[String])
+  FlaggedToken(flag_at~ : Array[String], token_at~ : Array[String])
 }
 
 pub(all) struct DecodeLimits {
@@ -74,7 +79,7 @@ pub(all) struct ListSpec[B] {
   resource : String
   request : RequestSpec
   rows_at : Array[String]
-  cursor_at : Array[String]
+  cursor : CursorSpec
   columns : Array[Column]
   unique_key : String?
   errors : Map[String, String]

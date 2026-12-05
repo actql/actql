@@ -3,5 +3,6 @@ supported_targets = "js"
 pkgtype(kind: "foreign_library")
 
 import {
+  "actql/actql/connectors/read_sequence/declared_list" @list,
   "actql/actql/connectors/notion/catalog",
 }
