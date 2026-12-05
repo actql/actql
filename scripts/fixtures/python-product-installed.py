@@ -627,7 +627,7 @@ class _ModelEgressAudit:
             if self.blocked or self.source_opens != 1:
                 raise AssertionError('Unexpected Portable Model Source open')
         if not self.blocked:
-                    return
+            return
         if event == 'open' and isinstance(args[0], (str, bytes)):
             observed = self.protected.get(Path(os.fsdecode(args[0])).name)
         else:
