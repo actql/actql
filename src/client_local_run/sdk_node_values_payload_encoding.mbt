@@ -1,8 +1,6 @@
 ///|
 struct LocalNodeValuesSDKPayload {
   encoding : LocalSDKPayloadEncoding
-  sealed_row : @host.ClientJournalPhysicalRow
-  allocation : @host.ClientJournalPhysicalRow
   name : String
   generation : @payload.PublicationPayloadGeneration
 }
@@ -26,7 +24,9 @@ fn[E] read_node_values_sdk_payload_original(
     @payload.publication_payload_record_transport_bytes,
     read,
     record => {
-      validate_local_sdk_payload_record_material(owner, view, material, record)
+      select_local_sdk_payload_binding(owner, view, material).bind(source => {
+        validate_local_sdk_payload_record_material(source, material, record)
+      })
     },
   ).map_err(node_values_payload_original_issue)
 }
@@ -43,104 +43,13 @@ fn[E] node_values_payload_original_issue(
 }
 
 ///|
-fn[E] validate_node_values_sdk_delivery_binding(
-  delivery : LocalNodeValuesSDKDelivery,
-  saved : @host.ClientLocalSavedRunOriginal,
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  attempt_id : String,
-  max_results : Int32,
-) -> Result[
-  @publication.ObservedResultReadMaterials,
-  LocalSDKReadPayloadCodecIssue[E],
-] {
-  let first = delivery.progress.first
-  guard first.first_phase is CommittedFirstDelivery &&
-    first.attempt_key == @publication.delivery_attempt_storage_key(attempt_id) else {
-    return Err(ChangedOriginal)
-  }
-  let (request, materials) = match
-    observe_node_values_sdk_read_materials(
-      saved,
-      owner,
-      view,
-      first.result_name,
-      max_results,
-    ) {
-    Ok(actual) => actual
-    Err(issue) => return Err(Store(Preparation(issue)))
-  }
-  if @host.client_request_scope_cid(request) != first.request_scope ||
-    @publication.publication_contract_json(materials.index) !=
-    @publication.publication_contract_json(first.materials.index) ||
-    @publication.publication_contract_json(materials.manifest) !=
-    @publication.publication_contract_json(first.materials.manifest) ||
-    materials.read.durable_result_binding_cid !=
-    first.materials.read.durable_result_binding_cid ||
-    materials.read.material_generation_cid !=
-    first.materials.read.material_generation_cid {
-    return Err(ChangedOriginal)
-  }
-  Ok(materials)
-}
-
-///|
-/// A fresh physical scope must still hold the Run, publication and attempt
-/// admitted at the start of this delivery.
-fn[E] observe_node_values_sdk_payload_current(
-  delivery : LocalNodeValuesSDKDelivery,
-  saved : @host.ClientLocalSavedRunOriginal,
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  attempt_id : String,
-  max_results : Int32,
-  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
-  current : () -> Result[Unit, E],
-  custody_lost : E,
-) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
-  match current() {
-    Err(issue) => return Err(Original(Observation(issue)))
-    Ok(_) => ()
-  }
-  let first = delivery.progress.first
-  match
-    validate_node_values_sdk_delivery_binding(
-      delivery, saved, owner, view, attempt_id, max_results,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let targets = sdk_read_delivery_phase_rows(first)
-  match
-    observe_sdk_delivery_rows(first, (namespace_name, key) => {
-      for target in targets {
-        if target.0 == namespace_name && target.1 == key {
-          return read(namespace_name, key, target.2)
-        }
-      }
-      Err(custody_lost)
-    }) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  current().map_err(issue => Original(Store(Observation(issue))))
-}
-
-///|
 /// Build one encoder after the original physical acknowledgement. The Host
 /// uses the returned material identity and extent to admit its file reader.
 pub fn[E] prepare_local_node_values_sdk_payload_encoding(
   delivery : LocalNodeValuesSDKDelivery,
-  saved : @host.ClientLocalSavedRunOriginal,
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  attempt_id : String,
-  max_results : Int32,
   max_row_bytes : Int32,
   input_chunk_bytes : Int32,
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
-  current : () -> Result[Unit, E],
-  custody_lost : E,
   reserve~ : ((Int64, Int64, String, Array[String]) -> Int32?)? = None,
   retain_serializer~ : ((@publication.ResultDeliverySerializer) -> Bool)? = None,
 ) -> Result[
@@ -160,10 +69,6 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
   guard delivery.progress.begin_payload() else {
     return Err(FirstDeliveryUnconfirmed)
   }
-  match current() {
-    Err(issue) => return Err(Codecs(Observation(issue)))
-    Ok(_) => ()
-  }
   let codecs = match
     prepare_sdk_payload_codecs_with_current(
       first.materials.read,
@@ -171,11 +76,6 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
       max_row_bytes,
       input_chunk_bytes,
       (namespace_name, key) => read(namespace_name, key, 65536),
-      () => {
-        observe_node_values_sdk_payload_current(
-          delivery, saved, owner, view, attempt_id, max_results, read, current, custody_lost,
-        )
-      },
       reserve~,
       retain_serializer~,
     ) {
@@ -183,26 +83,27 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
     Ok(codecs) => codecs
   }
   let observed = match
-    read_node_values_sdk_payload_original(
-      owner,
-      view,
-      first.materials.read,
+    observe_local_sdk_payload_original(
+      first.materials.read.material_generation_cid,
+      @payload.publication_payload_record_transport_bytes,
       read,
+      record => {
+        delivery.payload_binding.bind(source => {
+          validate_local_sdk_payload_record_material(
+            source,
+            first.materials.read,
+            record,
+          )
+        })
+      },
     ) {
-    Err(issue) => return Err(Codecs(issue))
+    Err(issue) => return Err(Codecs(node_values_payload_original_issue(issue)))
     Ok(value) => value
   }
-  match current() {
-    Err(issue) => return Err(Codecs(Observation(issue)))
-    Ok(_) => ()
-  }
   prepare_local_sdk_payload_encoding(
-    owner,
-    view,
     first,
+    first.materials,
     codecs,
-    first.result_name,
-    max_results,
     delivery.max_bytes,
   )
   .map_err(issue => LocalSDKPayloadPreparationIssue::Encoding(issue))
@@ -213,8 +114,6 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
     }
     let payload = {
       encoding,
-      sealed_row: observed.sealed_row,
-      allocation: observed.allocation_row,
       name: @payload.publication_payload_object_name(
         @payload.publication_payload_record_request(observed.record),
       ),
@@ -222,51 +121,4 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
     }
     Ok((payload, first.materials.read))
   })
-}
-
-///|
-/// After an external callback, reobserve the original delivery before
-/// permitting the next source read or sink offer.
-pub fn[E] validate_local_node_values_sdk_payload_current(
-  delivery : LocalNodeValuesSDKDelivery,
-  payload : LocalNodeValuesSDKPayload,
-  saved : @host.ClientLocalSavedRunOriginal,
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  attempt_id : String,
-  max_results : Int32,
-  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
-  current : () -> Result[Unit, E],
-  custody_lost : E,
-) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
-  guard delivery.progress.payload_encoding() is Some(original) &&
-    physical_equal(original, payload.encoding) else {
-    return Err(ChangedOriginal)
-  }
-  match
-    observe_node_values_sdk_payload_current(
-      delivery, saved, owner, view, attempt_id, max_results, read, current, custody_lost,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  match
-    match_local_sdk_payload_row(
-      payload.sealed_row,
-      @payload.PUBLICATION_PAYLOAD_NAMESPACE,
-      read,
-    ) {
-    Err(issue) => return Err(node_values_payload_original_issue(issue))
-    Ok(_) => ()
-  }
-  match
-    match_local_sdk_payload_row(
-      payload.allocation,
-      @payload.publication_payload_allocation_namespace(),
-      read,
-    ) {
-    Err(issue) => return Err(node_values_payload_original_issue(issue))
-    Ok(_) => ()
-  }
-  current().map_err(issue => Observation(issue))
 }

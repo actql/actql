@@ -30,9 +30,8 @@ type DescriptionRequest = Parameters<DescriptionStore['read']>[0];
 type DescriptionObservation = ReturnType<DescriptionRead>;
 type ResultReadWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'metadata' | 'journalDecode' | 'journalConstruction' | 'construction' | 'close'>;
-type PayloadIO = Parameters<Publication['deliverPayload']>[4];
+type PayloadIO = Parameters<Publication['deliverPayload']>[3];
 type DeliveryFunding = Parameters<Publication['stageFirstDelivery']>[2];
-type BorrowSavedJournal = NonNullable<DeliveryFunding['journalOriginal']>;
 type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'close' | 'journalDecode' | 'journalConstruction' | 'construction' | 'metadata' |
   'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'rows' | 'withCaptureScratch'>;
@@ -239,21 +238,7 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
 }>): NodeResultDelivery {
   return async (input, sink, signal) => {
     const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
-    let retained: Readonly<{stamp: Parameters<BorrowSavedJournal>[0];
-      original: ReturnType<BorrowSavedJournal>}> | null | undefined;
     const fund = Object.freeze<DeliveryFunding>({...bindNodeJournalReadFunding(workspace, request),
-      journalOriginal(stamp, same, select) {
-        if (retained !== undefined) {
-          if (retained !== null && same(retained.stamp, stamp)) return retained.original;
-          retained = null;
-          return select();
-        }
-        // Keep the first original while its admitted workspace hold is live.
-        // A changed stamp uses a fresh loan and retires the earlier original.
-        const original = select();
-        retained = {stamp, original};
-        return original;
-      },
       withCaptureScratch: <Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value) =>
         workspace.withCaptureScratch(request, use),
     });
@@ -288,8 +273,9 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
       let serializer: unknown;
       let payload;
       try {
-        payload = publication.preparePayload(request.indexKey, first.value, checkCancellation, fund, {
-          ...operation, maxRowBytes: frameLimits.maxRowBytes, inputChunkBytes: windowBytes,
+        checkCancellation();
+        payload = publication.preparePayload(first.value, fund, {
+          maxRowBytes: frameLimits.maxRowBytes, inputChunkBytes: windowBytes,
           prepareCodecs(payloadBytes, rowCount, resultSchemaWire, resultFields) {
             // The first delivery and the current codec's inputs are still
             // live. Transfer their paid hold to the same READ before framing.
@@ -303,15 +289,15 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
             return true;
           },
         });
-        if (payload.kind !== 'found' || serializer === undefined) return unavailable();
+        if (serializer === undefined) return unavailable();
         workspace.metadataFinish(request, true);
         workspace.serializer(request, serializer);
       } catch (cause) {
         publication.failBeforePayload(first.value, fund, cause, now, signal?.aborted === true);
         throw cause;
       }
-      return await publication.deliverPayload(request.indexKey, first.value, payload.value, fund, {
-        ...operation, prepareReader, limits: {...payloadLimits, windowBytes},
+      return await publication.deliverPayload(first.value, payload, fund, {
+        prepareReader, limits: {...payloadLimits, windowBytes},
         fundOffer(bytes) {
           if (bytes > 2147483647n) return false;
           workspace.metadata(request, Number(bytes));
@@ -322,6 +308,7 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
         finishReadFunding() { workspace.metadataFinish(request); },
         holdTerminalReadMetadata(bytes) {
           // A retained holding backs the original successor during reconciliation.
+          workspace.metadata(request, bytes);
           workspace.metadataData(request, 10, bytes, 4 * bytes);
         },
         signal, now, sink,

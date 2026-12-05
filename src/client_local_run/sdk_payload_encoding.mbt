@@ -48,25 +48,17 @@ pub(all) enum LocalSDKPayloadEncodingIssue {
 /// The caller keeps the genuine first preparation/current/physical loans and
 /// has already reserved codec workspace. Construction is not byte permission.
 fn prepare_local_sdk_payload_encoding(
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
   first : LocalSDKReadDeliveryPreparation,
+  materials : @publication.ObservedResultReadMaterials,
   codecs : (
     @publication.DurableResultRowFrames,
     @publication.ResultDeliverySerializer,
   ),
-  result_name : String,
-  max_results : Int32,
   max_bytes : Int64,
 ) -> Result[LocalSDKPayloadEncoding, LocalSDKPayloadEncodingIssue] {
   if max_bytes < 1 ||
     !@publication.result_read_grant_allows_bytes(first.grant, max_bytes) {
     return Err(CapacityExceeded)
-  }
-  let materials = match
-    owner.observed_result_read_materials(view, result_name, max_results) {
-    Ok(value) => value
-    Err(_) => return Err(ContentMismatch)
   }
   let prefix = match @publication.begin_result_delivery_bytes(codecs.1) {
     Ok(value) => value
@@ -138,9 +130,12 @@ pub fn[E] prepare_local_sdk_payload_encoding_for_source(
   let (_, _, _, _, _, max_bytes, _) = @publication.local_sdk_result_read_selection_parameters(
     selection,
   )
-  prepare_local_sdk_payload_encoding(
-    owner, view, first, codecs, result_name, max_results, max_bytes,
-  )
+  let materials = match
+    owner.observed_result_read_materials(view, result_name, max_results) {
+    Ok(value) => value
+    Err(_) => return Err(Encoding(ContentMismatch))
+  }
+  prepare_local_sdk_payload_encoding(first, materials, codecs, max_bytes)
   .map(encoding => {
     if source.origin is Saved(_) &&
       saved_read is Some(read) &&

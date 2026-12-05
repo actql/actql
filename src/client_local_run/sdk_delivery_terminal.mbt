@@ -346,14 +346,19 @@ pub fn[E] LocalSDKTerminalStorageRead::mutations(
     Err(issue) => return Err(Query(issue))
     Ok(_) => ()
   }
-  Ok(
-    proposal
-    .mutations()
-    .map(row => {
-      let (namespace_name, key, expected_revision, body) = row
-      { target: { namespace_name, key, }, expected_revision, body, }
-    }),
-  )
+  Ok(self.terminal.storage_mutations())
+}
+
+///|
+fn LocalSDKDeliveryTerminal::storage_mutations(
+  self : Self,
+) -> Array[@host.ClientJournalPhysicalMutation] {
+  self.proposal
+  .mutations()
+  .map(row => {
+    let (namespace_name, key, expected_revision, body) = row
+    { target: { namespace_name, key, }, expected_revision, body, }
+  })
 }
 
 ///|

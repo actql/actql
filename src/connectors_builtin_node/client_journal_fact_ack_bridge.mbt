@@ -58,12 +58,3 @@ pub fn client_invalidate_journal_facts(
 ) -> Unit {
   generation.invalidate()
 }
-
-///|
-#export_name("clientJournalSameDataStamp")
-pub fn client_journal_same_data_stamp(
-  previous : @publication_host.ClientJournalOriginalDataStamp,
-  current : @publication_host.ClientJournalOriginalDataStamp,
-) -> Bool {
-  @node_journal.same_stamp(previous, current)
-}

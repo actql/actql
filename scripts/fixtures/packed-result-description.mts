@@ -186,18 +186,49 @@ for (const mode of ['local', 'remote'] as const) {
         assert.equal(Buffer.byteLength(changed), capture.body.byteLength);
         const replace = database.prepare(
           "UPDATE actql_records SET body = ? WHERE namespace = 'publication_contract' AND record_key = ?");
-        const stream = streamed.result('answer').rows()[Symbol.asyncIterator]();
+        const savedResult = streamed.result('answer');
+        const delivery = savedResult.rows();
+        const stream = delivery[Symbol.asyncIterator]();
         assert.deepEqual(await stream.next(), {done: false, value: rows[0]});
         try {
           assert.equal(replace.run(Buffer.from(changed), capture.record_key).changes, 1);
-          await assert.rejects(async () => {
-            while (!(await stream.next()).done) { /* Drain the already offered prefix. */ }
-          }, code('ClientHostFailure'));
+          for (const row of rows.slice(1)) {
+            assert.deepEqual(await stream.next(), {done: false, value: row});
+          }
+          assert.equal((await stream.next()).done, true);
         } finally {
           assert.equal(replace.run(capture.body, capture.record_key).changes, 1);
           await stream.return?.();
         }
-        assert.deepEqual(await streamed.result('answer').all(), rows);
+        const accepted = await savedResult.deliveryAttempt(delivery.attemptId);
+        assert.equal(accepted.kind, 'found');
+        assert.equal(accepted.record?.state, 'succeeded');
+        assert.notEqual(accepted.hostReleaseReceipt, null);
+
+        const conflicting = savedResult.rows();
+        const pending = conflicting[Symbol.asyncIterator]();
+        assert.deepEqual(await pending.next(), {done: false, value: rows[0]});
+        const attempt = database.prepare(
+          "SELECT CAST(body AS TEXT) AS cid FROM actql_records WHERE namespace = 'delivery_attempt' AND record_key = ?")
+          .get(createHash('sha256').update(conflicting.attemptId).digest('hex'));
+        assert(typeof attempt?.cid === 'string');
+        const setHeadRevision = database.prepare(
+          "UPDATE actql_records SET revision = ? WHERE namespace = 'delivery_record_head' AND record_key = ?");
+        try {
+          assert.equal(setHeadRevision.run(2, attempt.cid).changes, 1);
+          for (const row of rows.slice(1)) {
+            assert.deepEqual(await pending.next(), {done: false, value: row});
+          }
+          await assert.rejects(pending.next(), code('ClientHostFailure'));
+        } finally {
+          assert.equal(setHeadRevision.run(0, attempt.cid).changes, 1);
+          await pending.return?.();
+        }
+        const interrupted = await savedResult.deliveryAttempt(conflicting.attemptId);
+        assert.equal(interrupted.kind, 'found');
+        assert.equal(interrupted.record?.state, 'streaming');
+        assert.equal(interrupted.hostReleaseReceipt, null);
+        assert.deepEqual(await savedResult.all(), rows);
         const advanced = clock.get();
         assert(advanced?.body instanceof Uint8Array);
         lastGood = advanced.body;

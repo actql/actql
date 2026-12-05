@@ -138,11 +138,12 @@ visibility boundary.
 
 The standard native Result-access service follows the portable access
 progression: request authorization, committed Result resolution, initial
-availability, read admission, grant issuance, and delivery. Every byte read
-and the terminal receipt boundary recheck current authority, the durable clock
-lower bound, retention, and grant expiry. The service returns an explicit
-session so failed sinks can record a confirmed prefix or retain cleanup
-responsibility instead of losing an active reader behind a convenience API.
+availability, read admission, grant issuance, and delivery. The admitted
+session keeps its original grant through transfer and terminal recording.
+Cancellation can interrupt that session. The terminal receipt uses the
+Store's trusted clock and records only confirmed delivery. The explicit
+session lets a failed sink record a confirmed prefix and retain its reader
+cleanup duties.
 
 The Native relation-file reader consumes Query and whole-input reads issued by
 one installed managed Plan. Query capture borrows the Plan's retained original

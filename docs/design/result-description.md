@@ -414,11 +414,12 @@ A larger row may reduce the window or use one funded write. These Common
 representation tariffs are not an exact managed-heap allocation claim.
 
 Several canonical rows may share one physical sink write. Their concatenated
-bytes, digest and confirmed prefix remain unchanged. Each actual write and
-finish retains the original current Account, grant, expiry, cancellation and
-exposure checks. A callback can change authority before the next protected
-write; there is no authorization cache spanning that callback. Outgoing byte
-backing is not reused while a callback can retain it.
+bytes, digest and confirmed prefix remain unchanged. Delivery uses the Account
+and grant admitted at the start and observes cancellation at output boundaries.
+A policy revocation or expiry during a sink callback affects later admissions.
+The confirmed prefix and possible exposure still determine the terminal record.
+The sink owns its output buffer, so the original bytes remain available for
+the delivery hash.
 
 The READ owner retires only after delivery and its original physical-reader
 and terminal-record cleanup duties have settled. A completed record alone

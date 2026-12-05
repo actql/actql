@@ -154,20 +154,45 @@ pub fn validate_local_sdk_saved_payload_record(
     Ok(value) => value
     Err(issue) => return Err(StoredChain(issue))
   }
-  validate_local_sdk_payload_record_material(owner, view, material.read, record)
+  select_local_sdk_payload_binding(owner, view, material.read).bind(source => {
+    validate_local_sdk_payload_record_material(source, material.read, record)
+  })
 }
 
 ///|
-fn validate_local_sdk_payload_record_material(
+fn select_local_sdk_payload_binding(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   read : @publication.CommittedResultRead,
-  record : @payload.PublicationPayloadRecord,
-) -> Result[@publication.PublicationContract, LocalSDKReadOriginalsIssue] {
+) -> Result[
+  (String, @publication.PublicationContract),
+  LocalSDKReadOriginalsIssue,
+] {
   let attempt = match owner.view_contract(view, 6) {
     Ok(value) => value
     Err(issue) => return Err(StoredChain(Commit(issue)))
   }
+  for i = 0; i < 16; i = i + 1 {
+    match owner.view_binding(view, i) {
+      Ok(binding) if @publication.publication_contract_identity(binding) ==
+        read.durable_result_binding_cid =>
+        return Ok(
+          (@publication.publication_contract_identity(attempt), binding),
+        )
+      Ok(_) => ()
+      Err(_) => break
+    }
+  }
+  Err(InvalidOriginal)
+}
+
+///|
+fn validate_local_sdk_payload_record_material(
+  source : (String, @publication.PublicationContract),
+  read : @publication.CommittedResultRead,
+  record : @payload.PublicationPayloadRecord,
+) -> Result[@publication.PublicationContract, LocalSDKReadOriginalsIssue] {
+  let (attempt, binding) = source
   let request = @payload.publication_payload_record_request(record)
   guard @payload.publication_payload_record_state(record) is Sealed &&
     @payload.publication_payload_record_generation(record) is Some(generation) &&
@@ -178,8 +203,7 @@ fn validate_local_sdk_payload_record_material(
     @payload.publication_payload_record_actual_bytes(record) == read.byte_count &&
     @payload.publication_payload_record_digest(record) ==
     "sha256:" + read.physical_sha256 &&
-    @payload.publication_payload_request_attempt(request) ==
-    @publication.publication_contract_identity(attempt) &&
+    @payload.publication_payload_request_attempt(request) == attempt &&
     @payload.publication_payload_request_result_definition(request) ==
     read.result_definition_cid &&
     @payload.publication_payload_request_logical_relation(request) ==
@@ -198,13 +222,5 @@ fn validate_local_sdk_payload_record_material(
     read.material_generation_cid else {
     return Err(InvalidOriginal)
   }
-  for i = 0; i < 16; i = i + 1 {
-    match owner.view_binding(view, i) {
-      Ok(binding) if @publication.publication_contract_identity(binding) ==
-        read.durable_result_binding_cid => return Ok(binding)
-      Ok(_) => ()
-      Err(_) => break
-    }
-  }
-  Err(InvalidOriginal)
+  Ok(binding)
 }

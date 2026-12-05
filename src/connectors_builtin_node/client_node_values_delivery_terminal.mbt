@@ -104,35 +104,16 @@ pub fn client_drive_node_saved_delivery(
 pub fn client_stage_node_values_sdk_success(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   payload : @client_local_run.LocalNodeValuesSDKPayload,
-  saved : @publication_host.ClientLocalSavedRunOriginal,
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  attempt_id : String,
   observed_at : String,
-  max_results : Int32,
-  read : ClientNodePublicationRead,
   write : @node_sqlite.SqliteRecordWriteLoan,
   hold : (Double) -> Unit,
-  current : () -> Bool,
 ) -> Result[
   (@client_local_run.LocalSDKDeliveryTerminal, String, String),
   ClientNodePublicationWriteIssue,
 ] {
   let (terminal, rows) = match
     @client_local_run.prepare_local_node_values_sdk_success(
-      delivery,
-      payload,
-      saved,
-      owner,
-      view,
-      attempt_id,
-      observed_at,
-      max_results,
-      (namespace_name, key, extent) => {
-        read.point(namespace_name, key, extent.to_int64())
-      },
-      () => if current() { Ok(()) } else { Err(PublisherChanged) },
-      PublisherChanged,
+      delivery, payload, observed_at,
     ) {
     Ok(value) => value
     Err(issue) => return Err(DeliveryTerminalFailure(issue))
@@ -163,13 +144,7 @@ pub fn client_observe_node_values_sdk_terminal(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   payload : @client_local_run.LocalNodeValuesSDKPayload,
   terminal : @client_local_run.LocalSDKDeliveryTerminal,
-  saved : @publication_host.ClientLocalSavedRunOriginal,
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  attempt_id : String,
-  max_results : Int32,
   read : ClientNodePublicationRead,
-  current : () -> Bool,
 ) -> Result[
   Unit,
   @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
@@ -178,15 +153,9 @@ pub fn client_observe_node_values_sdk_terminal(
     delivery,
     payload,
     terminal,
-    saved,
-    owner,
-    view,
-    attempt_id,
-    max_results,
     (namespace_name, key, extent) => {
       read.point(namespace_name, key, extent.to_int64())
     },
-    () => if current() { Ok(()) } else { Err(PublisherChanged) },
   )
 }
 
@@ -200,9 +169,7 @@ pub fn client_stage_node_values_sdk_failure(
   confirmed : Int32,
   possible_tail : Int32?,
   observed_at : String,
-  read : ClientNodePublicationRead,
   write : @node_sqlite.SqliteRecordWriteLoan,
-  current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalSDKDeliveryTerminal,
   ClientNodePublicationWriteIssue,
@@ -216,16 +183,7 @@ pub fn client_stage_node_values_sdk_failure(
   }
   let (terminal, rows) = match
     @client_local_run.prepare_local_node_values_sdk_failure(
-      delivery,
-      payload,
-      cancelled,
-      observation,
-      observed_at,
-      (namespace_name, key, extent) => {
-        read.point(namespace_name, key, extent.to_int64())
-      },
-      () => if current() { Ok(()) } else { Err(PublisherChanged) },
-      PublisherChanged,
+      delivery, payload, cancelled, observation, observed_at,
     ) {
     Ok(value) => value
     Err(issue) => return Err(DeliveryTerminalFailure(issue))
@@ -239,17 +197,13 @@ pub fn client_observe_node_values_sdk_failure(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   terminal : @client_local_run.LocalSDKDeliveryTerminal,
   read : ClientNodePublicationRead,
-  current : () -> Bool,
 ) -> Result[
   Unit,
   @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
 ] {
-  @client_local_run.observe_local_node_values_sdk_failure(
-    delivery,
-    terminal,
-    (namespace_name, key, extent) => {
-      read.point(namespace_name, key, extent.to_int64())
-    },
-    () => if current() { Ok(()) } else { Err(PublisherChanged) },
-  )
+  @client_local_run.observe_local_node_values_sdk_failure(delivery, terminal, (
+    namespace_name,
+    key,
+    extent,
+  ) => read.point(namespace_name, key, extent.to_int64()))
 }

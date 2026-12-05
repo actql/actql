@@ -3,15 +3,9 @@
 #export_name("clientPrepareNodeValuesSdkPayload")
 pub fn client_prepare_node_values_sdk_payload(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
-  saved : @publication_host.ClientLocalSavedRunOriginal,
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  attempt_id : String,
-  max_results : Int32,
   max_row_bytes : Int32,
   input_chunk_bytes : Int32,
   read : ClientNodePublicationRead,
-  current : () -> Bool,
   reserve : ((Int64, Int64, String, FixedArray[String]) -> Int32?)?,
   retain_serializer : ((@publication.ResultDeliverySerializer) -> Bool)?,
 ) -> Result[
@@ -28,18 +22,11 @@ pub fn client_prepare_node_values_sdk_payload(
 ] {
   @client_local_run.prepare_local_node_values_sdk_payload_encoding(
     delivery,
-    saved,
-    owner,
-    view,
-    attempt_id,
-    max_results,
     max_row_bytes,
     input_chunk_bytes,
     (namespace_name, key, extent) => {
       read.point(namespace_name, key, extent.to_int64())
     },
-    () => if current() { Ok(()) } else { Err(PublisherChanged) },
-    PublisherChanged,
     reserve=reserve.map(callback => {
       (bytes, rows, schema, fields) => {
         callback(bytes, rows, schema, FixedArray::from_array(fields[:]))
@@ -65,36 +52,4 @@ pub fn client_prepare_node_values_sdk_payload(
       ),
     )
   })
-}
-
-///|
-#export_name("clientObserveNodeValuesSdkPayloadCurrent")
-pub fn client_observe_node_values_sdk_payload_current(
-  delivery : @client_local_run.LocalNodeValuesSDKDelivery,
-  payload : @client_local_run.LocalNodeValuesSDKPayload,
-  saved : @publication_host.ClientLocalSavedRunOriginal,
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  attempt_id : String,
-  max_results : Int32,
-  read : ClientNodePublicationRead,
-  current : () -> Bool,
-) -> Result[
-  Unit,
-  @client_local_run.LocalSDKReadPayloadCodecIssue[ClientNodePublicationIssue],
-] {
-  @client_local_run.validate_local_node_values_sdk_payload_current(
-    delivery,
-    payload,
-    saved,
-    owner,
-    view,
-    attempt_id,
-    max_results,
-    (namespace_name, key, extent) => {
-      read.point(namespace_name, key, extent.to_int64())
-    },
-    () => if current() { Ok(()) } else { Err(PublisherChanged) },
-    PublisherChanged,
-  )
 }
