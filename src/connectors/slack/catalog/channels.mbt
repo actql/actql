@@ -15,10 +15,32 @@ pub(all) enum SlackChannelListIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
+  MissingScope
   InvalidCursor
   InvalidSelection(String)
   DuplicateChannel
   InvalidCell(String)
+}
+
+///|
+priv enum SlackChannelProjection {
+  Channels
+  History
+  Conversations
+}
+
+///|
+priv enum SlackConversationKind {
+  PublicChannel
+  PrivateChannel
+  DirectMessage
+  GroupDirectMessage
+}
+
+///|
+priv struct SlackConversationFields {
+  kind : SlackConversationKind?
+  user : @admitted.CheckedValue
 }
 
 ///|
@@ -28,6 +50,7 @@ pub struct SlackChannelListPage {
   response_sha256 : String
   next_cursor : String?
   priv rows : Array[Array[@admitted.CheckedValue]]
+  priv conversations : Array[SlackConversationFields]?
 }
 
 ///|
@@ -36,6 +59,14 @@ pub fn slack_channel_list_column_names() -> Array[String] {
     "id", "name", "topic", "purpose", "member_count", "is_private", "is_archived",
     "created",
   ]
+}
+
+///|
+pub fn slack_conversation_list_column_names() -> Array[String] {
+  let names = slack_channel_list_column_names()
+  names.push("kind")
+  names.push("user")
+  names
 }
 
 ///|
@@ -84,7 +115,7 @@ pub fn project_slack_channel_list(
   bytes : Bytes,
   limits : SlackChannelListLimits,
 ) -> Result[SlackChannelListPage, SlackChannelListIssue] {
-  project_channel_list(bytes, limits, false)
+  project_channel_list(bytes, limits, Channels)
 }
 
 ///|
@@ -96,14 +127,68 @@ pub fn project_slack_history_conversation_list(
   bytes : Bytes,
   limits : SlackChannelListLimits,
 ) -> Result[SlackChannelListPage, SlackChannelListIssue] {
-  project_channel_list(bytes, limits, true)
+  project_channel_list(bytes, limits, History)
+}
+
+///|
+pub fn project_slack_conversation_list(
+  bytes : Bytes,
+  limits : SlackChannelListLimits,
+) -> Result[SlackChannelListPage, SlackChannelListIssue] {
+  project_channel_list(bytes, limits, Conversations)
+}
+
+///|
+fn optional_conversation_flag(
+  row : @decode.ObjectView,
+  name : String,
+) -> Result[Bool?, SlackChannelListIssue] {
+  match @decode.lookup(row, name) {
+    None => Ok(None)
+    Some(value) =>
+      match @decode.boolean(value) {
+        Ok(flag) => Ok(Some(flag))
+        Err(_) => Err(InvalidCell(name))
+      }
+  }
+}
+
+///|
+fn conversation_kind(
+  row : @decode.ObjectView,
+  im : Bool,
+  mpim : Bool,
+) -> Result[SlackConversationKind?, SlackChannelListIssue] {
+  if im && mpim {
+    return Err(InvalidCell("kind"))
+  }
+  if im {
+    return Ok(Some(DirectMessage))
+  }
+  if mpim {
+    return Ok(Some(GroupDirectMessage))
+  }
+  match optional_conversation_flag(row, "is_group") {
+    Err(issue) => return Err(issue)
+    // Older private channels use is_group rather than is_channel.
+    Ok(Some(true)) => return Ok(Some(PrivateChannel))
+    Ok(_) => ()
+  }
+  match optional_conversation_flag(row, "is_channel") {
+    Err(issue) => Err(issue)
+    Ok(Some(true)) =>
+      optional_conversation_flag(row, "is_private").map(flag => {
+        flag.map(flag => if flag { PrivateChannel } else { PublicChannel })
+      })
+    Ok(_) => Ok(None)
+  }
 }
 
 ///|
 fn project_channel_list(
   bytes : Bytes,
   limits : SlackChannelListLimits,
-  allow_direct_messages : Bool,
+  projection : SlackChannelProjection,
 ) -> Result[SlackChannelListPage, SlackChannelListIssue] {
   if limits.max_bytes <= 0 ||
     limits.max_nodes <= 0 ||
@@ -150,8 +235,16 @@ fn project_channel_list(
       )
   }
   guard @decode.open_object(cursor) is Ok(root) &&
-    @decode.lookup(root, "ok") is Some(ok) &&
-    @decode.boolean(ok) is Ok(true) &&
+    @decode.lookup(root, "ok") is Some(ok) else {
+    return Err(InvalidResponse)
+  }
+  if !(projection is Channels) &&
+    @decode.boolean(ok) is Ok(false) &&
+    @decode.lookup(root, "error") is Some(error) &&
+    @decode.text(error) is Ok("missing_scope") {
+    return Err(MissingScope)
+  }
+  guard @decode.boolean(ok) is Ok(true) &&
     @decode.lookup(root, "error") is None &&
     @decode.lookup(root, "channels") is Some(members) &&
     @decode.array_length(members) is Some(count) else {
@@ -200,6 +293,7 @@ fn project_channel_list(
     }
   }
   let rows = []
+  let conversations = if projection is Conversations { Some([]) } else { None }
   let ids : Map[String, Bool] = Map([])
   let mut nodes = limits.max_value_nodes
   let mut text_bytes = limits.max_value_text_bytes
@@ -211,17 +305,17 @@ fn project_channel_list(
     // Always check present kind discriminants, even when the selected output
     // omits every field except id. The broader history request admits actual
     // IM/MPIM records; the ordinary channel request still refuses them.
-    for flag in ["is_im", "is_mpim"] {
-      if @decode.lookup(row, flag) is Some(value) {
-        match @decode.boolean(value) {
-          Ok(false) => ()
-          Ok(true) =>
-            if !allow_direct_messages {
-              return Err(InvalidCell(flag))
-            }
-          Err(_) => return Err(InvalidCell(flag))
-        }
-      }
+    let im = match optional_conversation_flag(row, "is_im") {
+      Ok(Some(true)) if projection is Channels =>
+        return Err(InvalidCell("is_im"))
+      Ok(flag) => flag.unwrap_or(false)
+      Err(issue) => return Err(issue)
+    }
+    let mpim = match optional_conversation_flag(row, "is_mpim") {
+      Ok(Some(true)) if projection is Channels =>
+        return Err(InvalidCell("is_mpim"))
+      Ok(flag) => flag.unwrap_or(false)
+      Err(issue) => return Err(issue)
     }
     let values = []
     for name in slack_channel_list_column_names() {
@@ -321,9 +415,56 @@ fn project_channel_list(
       }
       values.push(value)
     }
+    if conversations is Some(fields) {
+      let kind = match conversation_kind(row, im, mpim) {
+        Ok(kind) => kind
+        Err(issue) => return Err(issue)
+      }
+      let contract = channel_field_contract("user")
+      let peer = if kind is Some(DirectMessage) {
+        @decode.lookup(row, "user")
+      } else {
+        None
+      }
+      if nodes < 2 {
+        return Err(BudgetExceeded)
+      }
+      nodes -= 1 // kind
+      let user = match peer {
+        None => {
+          nodes -= 1
+          @admitted.checked_null_value(contract).unwrap()
+        }
+        Some(value) =>
+          match
+            @admitted.admit_usage(contract, value, {
+              max_nodes: nodes,
+              max_depth: limits.max_depth,
+              max_text_bytes: text_bytes,
+            }) {
+            Ok((user, used_nodes, used_text)) => {
+              if user.value is @admitted.Text("") {
+                return Err(InvalidCell("user"))
+              }
+              nodes -= used_nodes
+              text_bytes -= used_text
+              user
+            }
+            Err(@admitted.ValueIssue(@admitted.BudgetExceeded, ..)) =>
+              return Err(BudgetExceeded)
+            Err(_) => return Err(InvalidCell("user"))
+          }
+      }
+      fields.push({ kind, user, })
+    }
     rows.push(values)
   }
-  Ok({ response_sha256: @sha.hex(bytes), next_cursor: next, rows, })
+  Ok({
+    response_sha256: @sha.hex(bytes),
+    next_cursor: next,
+    rows,
+    conversations,
+  })
 }
 
 ///|
@@ -366,10 +507,40 @@ pub fn slack_channel_list_rows_wire_view(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, SlackChannelListIssue] {
+  channel_rows_wire(page, names, false, max_bytes, max_nodes, max_depth)
+}
+
+///|
+pub fn slack_conversation_list_rows_wire_view(
+  page : SlackChannelListPage,
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, SlackChannelListIssue] {
+  if page.conversations is None {
+    return Err(InvalidSelection("conversations"))
+  }
+  channel_rows_wire(page, names, true, max_bytes, max_nodes, max_depth)
+}
+
+///|
+fn channel_rows_wire(
+  page : SlackChannelListPage,
+  names : ArrayView[String],
+  conversation_columns : Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, SlackChannelListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
-  let columns = slack_channel_list_column_names()
+  let columns = if conversation_columns {
+    slack_conversation_list_column_names()
+  } else {
+    slack_channel_list_column_names()
+  }
   let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
@@ -389,11 +560,28 @@ pub fn slack_channel_list_rows_wire_view(
   }
   try {
     @encode.begin_array(writer)
-    for row in page.rows {
+    for row_index, row in page.rows {
       @encode.begin_object(writer)
       for (name, index) in selected {
         @encode.key(writer, name)
-        @admitted.emit_checked_wire_value(row[index], writer)
+        if index < row.length() {
+          @admitted.emit_checked_wire_value(row[index], writer)
+        } else {
+          let fields = page.conversations.unwrap()[row_index]
+          match name {
+            "kind" =>
+              match fields.kind {
+                Some(PublicChannel) =>
+                  @encode.string_value(writer, "public_channel")
+                Some(PrivateChannel) =>
+                  @encode.string_value(writer, "private_channel")
+                Some(DirectMessage) => @encode.string_value(writer, "im")
+                Some(GroupDirectMessage) => @encode.string_value(writer, "mpim")
+                None => @encode.null_value(writer)
+              }
+            _ => @admitted.emit_checked_wire_value(fields.user, writer)
+          }
+        }
       }
       @encode.end_object(writer)
     }
@@ -413,17 +601,44 @@ pub fn slack_channel_list_schema_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, SlackChannelListIssue] {
+  channel_schema_wire(
+    slack_channel_list_column_names(),
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn slack_conversation_list_schema_wire(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, SlackChannelListIssue] {
+  channel_schema_wire(
+    slack_conversation_list_column_names(),
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+fn channel_schema_wire(
+  names : Array[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, SlackChannelListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let object = match
     @contract.object_contract(
-      slack_channel_list_column_names().map(name => {
-        (name, channel_field_contract(name))
-      }),
+      names.map(name => (name, channel_field_contract(name))),
       nullable=false,
-      max_fields=8,
-      max_name_bytes=64,
+      max_fields=names.length(),
+      max_name_bytes=96,
     ) {
     Ok(value) => value
     Err(_) => return Err(InvalidResponse)

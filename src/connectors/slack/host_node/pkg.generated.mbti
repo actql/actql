@@ -34,6 +34,14 @@ pub fn slack_close_message_replies(@catalog.SlackMessageReplies) -> Unit
 
 pub fn slack_coalesce_message_originals(@catalog.SlackMessageHistory, FixedArray[@catalog.SlackMessageReplies], Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackMessageProjection, @catalog.SlackMessagePageIssue]
 
+pub fn slack_conversation_list_column_names() -> FixedArray[String]
+
+pub fn slack_conversation_list_missing_scope(@catalog.SlackChannelListIssue) -> Bool
+
+pub fn slack_conversation_list_rows_wire(@catalog.SlackChannelListPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackChannelListIssue]
+
+pub fn slack_conversation_list_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.SlackChannelListIssue]
+
 pub fn slack_finish_message_history(@catalog.SlackMessageHistory, @catalog.SlackMessagePage) -> Result[Unit, @catalog.SlackMessagePageIssue]
 
 pub fn slack_finish_message_replies(@catalog.SlackMessageReplies, @catalog.SlackMessageRepliesPage) -> Result[Unit, @catalog.SlackMessagePageIssue]
@@ -90,7 +98,7 @@ pub fn slack_prepare_message_replies(@catalog.SlackMessagePage, Int32, Int32, In
 
 pub fn slack_project_channel_list(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackChannelListPage, @catalog.SlackChannelListIssue]
 
-pub fn slack_project_history_conversation_list(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackChannelListPage, @catalog.SlackChannelListIssue]
+pub fn slack_project_history_conversation_list(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool) -> Result[@catalog.SlackChannelListPage, @catalog.SlackChannelListIssue]
 
 pub fn slack_project_user_list(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackUserListPage, @catalog.SlackUserListIssue]
 

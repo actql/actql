@@ -39,6 +39,8 @@ pub fn prepare_slack_message_replies(SlackMessagePage, Int32, SlackMessageReplie
 
 pub fn project_slack_channel_list(Bytes, SlackChannelListLimits) -> Result[SlackChannelListPage, SlackChannelListIssue]
 
+pub fn project_slack_conversation_list(Bytes, SlackChannelListLimits) -> Result[SlackChannelListPage, SlackChannelListIssue]
+
 pub fn project_slack_history_conversation_list(Bytes, SlackChannelListLimits) -> Result[SlackChannelListPage, SlackChannelListIssue]
 
 pub fn project_slack_message_page(Bytes, String, SlackMessagePageLimits) -> Result[SlackMessagePage, SlackMessagePageIssue]
@@ -72,6 +74,12 @@ pub fn slack_command_request_kind(SlackCommandRequest) -> SlackCommandKind
 pub fn slack_command_request_marker(SlackCommandRequest) -> String?
 
 pub fn slack_command_request_path(SlackCommandRequest) -> String
+
+pub fn slack_conversation_list_column_names() -> Array[String]
+
+pub fn slack_conversation_list_rows_wire_view(SlackChannelListPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
+
+pub fn slack_conversation_list_schema_wire(Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
 
 pub fn slack_message_column_names() -> Array[String]
 
@@ -157,6 +165,7 @@ pub(all) enum SlackChannelListIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
+  MissingScope
   InvalidCursor
   InvalidSelection(String)
   DuplicateChannel

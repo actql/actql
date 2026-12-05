@@ -10,6 +10,14 @@ how it reads what people said.
 
 - `slack.channels` — the channels the app can see: `id`, `name`, `topic`,
   `purpose`, `member_count`, `is_private`, `is_archived`, `created`. Key `id`.
+- `slack.conversations` — public and private channels, DMs, and group DMs in
+  the connected workspace. It has the same columns and key as
+  `slack.channels`, plus `kind` (`public_channel`, `private_channel`, `im`, or
+  `mpim`) and `user` (the other user's ID for a one-to-one DM). Missing
+  metadata is NULL. `conversations.list` includes archived conversations and
+  requests all four types. Returned types depend on the token's OAuth scopes
+  (`channels:read`, `groups:read`, `im:read`, `mpim:read`) and visibility.
+  ActQL evaluates `WHERE` after fetching the list.
 - `slack.messages` — messages: `id` (the Connector's `channel:ts` identity,
   the key), `channel`, `ts` (the message's identity within its channel),
   `user`, `text`, `thread_ts`, `reply_count`, `reactions` (an array of name

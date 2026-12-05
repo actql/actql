@@ -41,6 +41,54 @@ test "Slack history conversations admit original IM and MPIM fields without inve
 }
 
 ///|
+test "Slack conversation kinds are typed until emission and retain missing observations" {
+  let raw =
+    #|{"ok":true,"channels":[{"id":"C1","is_channel":true,"is_private":false},{"id":"C2","is_channel":true,"is_private":true},{"id":"G-old","is_group":true,"is_private":true},{"id":"D1","is_im":true,"user":"U1"},{"id":"G1","is_mpim":true},{"id":"C-unknown"}]}
+  let page = project_slack_conversation_list(
+    @utf8.encode(raw),
+    conversation_limits(),
+  ).unwrap()
+  let fields = page.conversations.unwrap()
+  assert_true(fields[0].kind is Some(PublicChannel))
+  assert_true(fields[1].kind is Some(PrivateChannel))
+  assert_true(fields[2].kind is Some(PrivateChannel))
+  assert_true(fields[3].kind is Some(DirectMessage))
+  assert_true(fields[4].kind is Some(GroupDirectMessage))
+  assert_true(fields[5].kind is None)
+  let expected =
+    #|[{"kind":"public_channel","user":null},{"kind":"private_channel","user":null},{"kind":"private_channel","user":null},{"kind":"im","user":"U1"},{"kind":"mpim","user":null},{"kind":null,"user":null}]
+  assert_eq(
+    slack_conversation_list_rows_wire_view(
+      page,
+      ["kind", "user"][:],
+      4096,
+      100,
+      8,
+    ).unwrap(),
+    expected,
+  )
+}
+
+///|
+test "Slack conversation list checks its extra fields without tightening history admission" {
+  for
+    row in [
+      "{\"id\":\"D1\",\"is_im\":true,\"user\":123}", "{\"id\":\"C1\",\"is_channel\":\"true\"}",
+      "{\"id\":\"D1\",\"is_im\":true,\"is_mpim\":true}",
+    ] {
+    let bytes = @utf8.encode("{\"ok\":true,\"channels\":[" + row + "]}")
+    assert_true(
+      project_slack_conversation_list(bytes, conversation_limits())
+      is Err(InvalidCell(_)),
+    )
+    assert_true(
+      project_slack_history_conversation_list(bytes, conversation_limits())
+      is Ok(_),
+    )
+  }
+}
+
+///|
 test "Slack history conversations reject malformed discriminants and unselected known fields" {
   for flag in ["is_im", "is_mpim"] {
     for value in ["null", "0", "\"false\"", "[]", "{}"] {
