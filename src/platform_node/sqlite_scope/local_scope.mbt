@@ -45,7 +45,7 @@ pub fn client_bind_node_sqlite_scope(
     sample : Bool,
     consume : NodeSqliteBody,
     acknowledge_rollback : () -> Unit,
-    commit_unknown : () -> Unit,
+    commit_unknown : (SqliteCommitError, Bool) -> Unit,
   ) {
     if busy.val {
       sqlite_scope_refusal("LocalSqliteStoreScopeActive")
@@ -99,28 +99,32 @@ pub fn client_bind_node_sqlite_scope(
     )
   }
   let unchanged = () => ()
-  sqlite_scope_facade(
-    (write, sample, consume, acknowledge_rollback) => {
-      run(write, sample, consume, acknowledge_rollback, unchanged)
-    },
-    consume => {
-      let unknown = Ref(false)
-      match
-        sqlite_attempt(() => {
-          run(true, false, consume, unchanged, () => unknown.val = true)
-        }) {
-        Ok(_) => ScopeCommitted
-        Err(cause) if unknown.val => ScopeCommitUnknown(cause)
-        Err(cause) => ScopeWriteRefused(cause)
-      }
-    },
-  )
+  sqlite_scope_facade(run, (consume, commit_unknown) => {
+    let unknown = Ref(false)
+    match
+      sqlite_attempt(() => {
+        run(true, false, consume, unchanged, (cause, usable) => {
+          unknown.val = true
+          commit_unknown(cause, usable)
+        })
+      }) {
+      Ok(_) => ScopeCommitted
+      Err(cause) if unknown.val => ScopeCommitUnknown(cause)
+      Err(cause) => ScopeWriteRefused(cause)
+    }
+  })
 }
 
 ///|
 extern "js" fn sqlite_scope_facade(
-  run : (Bool, Bool, NodeSqliteBody, () -> Unit) -> Unit,
-  observe_write : (NodeSqliteBody) -> NodeSqliteWriteOutcome,
+  run : (
+    Bool,
+    Bool,
+    NodeSqliteBody,
+    () -> Unit,
+    (SqliteCommitError, Bool) -> Unit,
+  ) -> Unit,
+  observe_write : (NodeSqliteBody, (SqliteCommitError, Bool) -> Unit) -> NodeSqliteWriteOutcome,
 ) -> NodeSqliteScope = "(run, observeWrite) => ({run, observeWrite})"
 
 ///|

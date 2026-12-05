@@ -1,5 +1,6 @@
 import {checked, type SynchronousRuntimeData} from './runtime-result.mjs';
 import {runtimeIsError, runtimeOptionalField} from './compiler-binding.generated.mjs';
+import type {ObserveSqliteCommitLoss} from './sqlite-transaction.mjs';
 import type {bindLocalSqliteRecordRows} from '../store-local/local-sqlite-record-rows.mjs';
 import type {PublicationContract} from '../store-local/publication-contract-store.mjs';
 
@@ -75,6 +76,7 @@ type NodeJournalStampedStore<Rows> = Readonly<{
   physicalIdentity: NodeJournalPhysicalIdentity | undefined;
   readStamped<Result extends SynchronousRuntimeData>(
     body: (rows: Rows, sample: NodeJournalPhysicalReadSample) => Result,
+    commitLost?: ObserveSqliteCommitLoss,
   ): Result;
 }>;
 declare const nodeJournalReadStamp: unique symbol;
@@ -127,7 +129,8 @@ declare const nodeJournalFactStamp: unique symbol;
 export type NodeJournalFactStamp = Readonly<{[nodeJournalFactStamp]: true}>;
 const readOriginalAfterUncertainWrite = Symbol('readOriginalAfterUncertainWrite');
 export type NodeJournalFactStore<ReadRows, WriteRows> = Readonly<{
-  read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows, stamp: NodeJournalFactStamp) => Result): Result;
+  read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows, stamp: NodeJournalFactStamp) => Result,
+    commitLost?: ObserveSqliteCommitLoss): Result;
   [readOriginalAfterUncertainWrite]<Result extends SynchronousRuntimeData>(body: (rows: ReadRows) => Result): Result;
   recoverConfirmedWrite(primary: unknown, confirm: (rows: ReadRows) => boolean): boolean;
   write<Result extends SynchronousRuntimeData>(
@@ -185,12 +188,13 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
   let generation = bindGeneration();
   let uncertainWrite: Readonly<{primary: unknown}> | undefined;
   return Object.freeze({
-    read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows, stamp: NodeJournalFactStamp) => Result): Result {
+    read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows, stamp: NodeJournalFactStamp) => Result,
+      commitLost?: ObserveSqliteCommitLoss): Result {
       try {
         return store.readStamped((rows, sample) => {
           const original = checked(runtime.clientReadJournalFactStamp(generation, observe(sample)));
           return body(rows, opaque(original, 'InvalidNodeJournalFactStamp') as NodeJournalFactStamp);
-        });
+        }, commitLost);
       } catch (primary) {
         runtime.clientInvalidateJournalFacts(generation);
         throw primary;

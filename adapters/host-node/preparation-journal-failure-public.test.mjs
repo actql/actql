@@ -227,6 +227,77 @@ for (const failure of ['before', 'after', 'stage']) {
   });
 }
 
+for (const loss of ['before-publication', 'after-publication', 'journal-return']) {
+  test(`ordinary Local confirms the original terminal attempt after ${loss} COMMIT reply loss`, async t => {
+    const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-terminal-reply-'));
+    const prepare = DatabaseSync.prototype.prepare;
+    const exec = DatabaseSync.prototype.exec;
+    const runStatement = StatementSync.prototype.run;
+    const replacements = new WeakMap();
+    const journalPath = join(stateDir, 'state', 'client.sqlite3');
+    let client, terminalDatabase, terminalWrites = 0, lost = 0;
+    t.after(async () => {
+      try { await client?.close(); }
+      finally { await rm(stateDir, {recursive: true, force: true}); }
+    });
+    t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+      const statement = Reflect.apply(prepare, this, [sql]);
+      if (sql === localSqliteFormat.replaceRecord) replacements.set(statement, this);
+      return statement;
+    });
+    t.mock.method(StatementSync.prototype, 'run', function (...args) {
+      const result = Reflect.apply(runStatement, this, args);
+      const database = replacements.get(this);
+      if (database !== undefined && (args[0]?.['?1'] ?? args[0]) === 'delivery_record_head' &&
+          Number(result.changes) === 1) {
+        terminalWrites++;
+        terminalDatabase = database;
+      }
+      return result;
+    });
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      if (sql === 'COMMIT' && terminalDatabase !== undefined && lost === 0 &&
+          (loss === 'journal-return' ? this.location() === journalPath : this === terminalDatabase)) {
+        if (loss !== 'before-publication') Reflect.apply(exec, this, [sql]);
+        lost++;
+        throw new Error(`test lost the ${loss} terminal COMMIT reply`);
+      }
+      return Reflect.apply(exec, this, [sql]);
+    });
+
+    client = await open({stateDir});
+    const run = await client.start(program(9));
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    const result = run.result('answer');
+    const reader = result.rows();
+    const rows = [];
+    const read = async () => { for await (const row of reader) rows.push(row); };
+    if (loss === 'before-publication') {
+      await assert.rejects(read, {attemptId: reader.attemptId, rowsYielded: 1});
+      assert.equal(reader.state(), 'prefix');
+    } else {
+      await read();
+      assert.equal(reader.state(), 'complete');
+    }
+    assert.deepEqual(rows, [{x: 9}]);
+    assert.deepEqual({terminalWrites, lost}, {terminalWrites: 1, lost: 1});
+    const observed = await result.deliveryAttempt(reader.attemptId);
+    assert.equal(observed.kind, 'found');
+    assert.equal(observed.attempt.attempt_id, reader.attemptId);
+    if (loss === 'before-publication') {
+      assert.equal(observed.record.state, 'streaming');
+      assert.equal(observed.hostReleaseReceipt, null);
+    } else {
+      assert.equal(observed.record.state, 'succeeded');
+      assert.equal(observed.record.sequence, 1);
+      assert.equal(observed.record.confirmed_byte_count, 8);
+      assert.equal(observed.hostReleaseReceipt.delivered_sha256,
+        createHash('sha256').update('{"x":9}\n').digest('hex'));
+    }
+    assertSourceRuntimeReceiptCurrent(coherence);
+  });
+}
+
 for (const applied of [false, true]) {
   test(`ordinary Local observes manifest use when its COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-manifest-use-reply-'));

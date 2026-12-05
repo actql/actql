@@ -412,6 +412,8 @@ pub fn computation_evidence_check_fixture_phase(ComputationEvidenceCheck) -> Str
 
 pub fn[T, E] confirm_publication_store_commit(PublicationPublisherPhysicalCommit[T, E], confirm_attempt? : (() -> Result[T, E])?, retain_failure? : (E, E) -> E) -> Result[T, E]
 
+pub async fn[T, E] confirm_publication_store_commit_async(PublicationPublisherPhysicalCommit[T, E], async () -> Result[T, E]) -> Result[T, E]
+
 pub fn confirm_saved_effect_file_outcome(EffectFileOperationReceipt, String, String, Int32, Int32, Int32) -> Bool
 
 pub fn content_byte_completed_rows(ContentByteEncoder) -> Int32

@@ -84,6 +84,22 @@ pub fn[T, E] confirm_publication_store_commit(
 }
 
 ///|
+/// Some Hosts need to await fresh authority before borrowing the original for
+/// reconciliation. Other outcomes need no observation.
+pub async fn[T, E] confirm_publication_store_commit_async(
+  result : PublicationPublisherPhysicalCommit[T, E],
+  confirm_attempt : async () -> Result[T, E],
+) -> Result[T, E] {
+  let confirm = if result is Unknown(_) {
+    let observed = confirm_attempt()
+    Some(() => observed)
+  } else {
+    None
+  }
+  confirm_publication_store_commit(result, confirm_attempt=confirm)
+}
+
+///|
 /// A trusted Host callback port, not a new authorization or publication Owner.
 /// Installation must use the Host's independent publisher authority; neither
 /// SDK booleans nor Run/Source access implement authorize.

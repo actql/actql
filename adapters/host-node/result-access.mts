@@ -225,7 +225,7 @@ export function installNodeValuesResultDescription({read, control, authority, au
 
 export function installNodeValuesResultDelivery({publication, moon, authorization, account, now, prepareReader,
   workspace, limits, frameLimits, payloadLimits, maxResults}: Readonly<{
-  publication: Pick<Publication, 'stageFirstDelivery' | 'preparePayload' | 'deliverPayload' | 'observeSuccessfulPayload' | 'failBeforePayload'>;
+  publication: Pick<Publication, 'stageFirstDelivery' | 'preparePayload' | 'deliverPayload' | 'failBeforePayload'>;
   moon: unknown;
   authorization: ResultAuthorization;
   account(): unknown;
@@ -320,38 +320,26 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
         publication.failBeforePayload(first.value, fund, cause, now, signal?.aborted === true);
         throw cause;
       }
-      try {
-        return await publication.deliverPayload(request.indexKey, first.value, payload.value, current, fund, {
-          prepareReader, limits: {...payloadLimits, windowBytes},
-          fundOffer(bytes) {
-            if (bytes > 2147483647n) return false;
-            workspace.metadata(request, Number(bytes));
-            return true;
-          },
-          fundFrame(units) { return workspace.row(request, units).window === windowBytes; },
-          fundRow(wire) { return workspace.row(request, wire); },
-          finishReadFunding() { workspace.metadataFinish(request); },
-          holdTerminalReadMetadata(bytes) {
-            // One retained holding record backs the typed successor through
-            // a separate currentness check and physical COMMIT reconciliation.
-            workspace.metadataData(request, 10, bytes, 4 * bytes);
-          },
-          signal, authorize, failedAt: now,
-          sink: {
-            write(bytes, cancellation) { sinkCallbackCount++; return sink.write(bytes, cancellation); },
-            finish(cancellation) { sinkCallbackCount++; return sink.finish(cancellation); },
-          },
-        });
-      } catch (primary) {
-        if ((primary as {code?: unknown} | undefined)?.code === 'LocalSqliteStoreCommitOutcomeUnknown') {
-          try {
-            const observed = await authorize();
-            return publication.observeSuccessfulPayload(request.indexKey, first.value, payload.value,
-              current, fund, observed);
-          } catch { /* Keep the original uncertain COMMIT when reconciliation cannot prove it. */ }
-        }
-        throw primary;
-      }
+      return await publication.deliverPayload(request.indexKey, first.value, payload.value, current, fund, {
+        prepareReader, limits: {...payloadLimits, windowBytes},
+        fundOffer(bytes) {
+          if (bytes > 2147483647n) return false;
+          workspace.metadata(request, Number(bytes));
+          return true;
+        },
+        fundFrame(units) { return workspace.row(request, units).window === windowBytes; },
+        fundRow(wire) { return workspace.row(request, wire); },
+        finishReadFunding() { workspace.metadataFinish(request); },
+        holdTerminalReadMetadata(bytes) {
+          // A retained holding backs the original successor during reconciliation.
+          workspace.metadataData(request, 10, bytes, 4 * bytes);
+        },
+        signal, authorize, failedAt: now,
+        sink: {
+          write(bytes, cancellation) { sinkCallbackCount++; return sink.write(bytes, cancellation); },
+          finish(cancellation) { sinkCallbackCount++; return sink.finish(cancellation); },
+        },
+      });
     } catch (cause) { failure = cause; throw cause; }
     finally { if (workspaceOpened) workspace.close(request, failure, true); }
   };

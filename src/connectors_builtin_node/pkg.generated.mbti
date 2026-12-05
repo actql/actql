@@ -145,6 +145,8 @@ pub fn client_confirm_node_publication_write(@sqlite_scope.NodeSqliteWriteOutcom
 
 pub fn client_confirm_node_request_cancellation(@run_publication_host.ClientRequestCancellationJournalWrite, String, String, String, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Bytes) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool) -> Bool
 
+pub fn client_confirm_node_saved_delivery(((NodeSavedDeliveryReceipt) -> Unit, (@journal.HostError) -> Unit) -> Unit, ((NodeSavedDeliveryReceipt) -> Unit, (@journal.HostError) -> Unit) -> @js_async.Promise[Unit]) -> @js_async.Promise[NodeSavedDeliveryReply]
+
 pub fn client_confirm_node_submission_preparing(@run_publication_host.ClientNodeSubmissionPreparing, String, String, ((Double, Double, Bytes, (String, Bytes) -> Bool) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], () -> Bool) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]
 
 pub fn client_confirm_node_values_cancellation(ClientNodeValuesCancellationWrite, (String, String, Double, Double, Bytes) -> Bool, () -> Bool) -> Bool
@@ -8309,6 +8311,10 @@ pub type NodePublicationSeal
 
 #external
 pub type NodePublicationStore
+
+type NodeSavedDeliveryReceipt
+
+type NodeSavedDeliveryReply
 
 type NodeSavedPayloadIO
 
