@@ -1,27 +1,107 @@
 // A selection names Connectors, not a promise that each has every role.
-// Read only declared manifest paths here; each role's existing checker owns
-// its contents. Unselected manifests are never parsed or imported.
-import {existsSync, readdirSync} from 'node:fs';
+// Read the selected declaration once. The existing role checkers own admission.
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 
-const identifier = (value: unknown) => typeof value === 'string' && /^[a-z][a-z0-9_]*$/.test(value);
-const roles = ['compute', 'node', 'host'];
+import type {UncheckedComputeManifest} from './connector-compute-bundles.mjs';
+
+type JsonObject = Record<string, unknown>;
+type NodeContribution = {module: string; export: string};
+export type BuiltinSourceDeclaration = {
+  name: string; registration: string; revision: string; profileVersion: string; binding: string;
+};
+export type ConnectorDeclarations = {
+  compute?: UncheckedComputeManifest;
+  node?: NodeContribution;
+  host?: {installation: JsonObject};
+  builtinSource?: BuiltinSourceDeclaration;
+};
+export type ConnectorManifestEntry = ConnectorDeclarations & {name: string; path: string};
+
+export const connectorBundleFilename = 'connector-bundle.json';
+
+const identifier = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-z0-9_]*$/.test(value);
+const symbol = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z_]\w*$/.test(value);
+const record = (value: unknown): value is JsonObject =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const hasOnly = (value: JsonObject, keys: readonly string[]) => Object.keys(value).every(key => keys.includes(key));
+
+function nodeRole(value: unknown, role: string, path: string) {
+  if (value === undefined) return undefined;
+  if (!record(value) || !hasOnly(value, ['node']) || !record(value.node)) {
+    throw new Error(`Invalid Host bundle manifest (${role} keys): ${path}`);
+  }
+  return value.node;
+}
+
+function builtinSource(value: JsonObject, path: string): BuiltinSourceDeclaration {
+  const {name, registration, revision, profileVersion, binding} = value;
+  if (!hasOnly(value, ['kind', 'name', 'registration', 'revision', 'profileVersion', 'binding']) ||
+      !identifier(name) || registration !== name ||
+      typeof revision !== 'string' || !new RegExp(`^${name}/[0-9]+\\.[0-9]+$`).test(revision) ||
+      typeof profileVersion !== 'string' || !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(profileVersion) ||
+      !symbol(binding)) {
+    throw new Error(`Invalid built-in Source declaration: ${path}`);
+  }
+  return {name, registration: name, revision, profileVersion, binding};
+}
+
+export function readConnectorBundle(path: string): ConnectorDeclarations {
+  const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  if (!record(value) || !hasOnly(value, ['compute', 'installation', 'acquisition', 'effect'])) {
+    throw new Error(`Invalid Connector bundle manifest: ${path}`);
+  }
+  const result: ConnectorDeclarations = {};
+  if (value.compute !== undefined) {
+    if (!record(value.compute) || !hasOnly(value.compute, ['moonbit', 'node']) ||
+        (value.compute.moonbit !== undefined && !record(value.compute.moonbit))) {
+      throw new Error(`Invalid Compute bundle manifest: ${path}`);
+    }
+    if (value.compute.moonbit !== undefined) {
+      result.compute = value.compute.moonbit as unknown as UncheckedComputeManifest;
+    }
+    const entry = value.compute.node;
+    if (entry !== undefined) {
+      if (!record(entry) || !hasOnly(entry, ['module', 'export']) ||
+          typeof entry.module !== 'string' || !symbol(entry.export)) {
+        throw new Error(`Invalid Node bundle manifest: ${path}`);
+      }
+      result.node = {module: entry.module, export: entry.export};
+    }
+  }
+  let source = nodeRole(value.acquisition, 'source', path);
+  const effect = nodeRole(value.effect, 'effect', path);
+  if (source?.kind === 'built-in') {
+    result.builtinSource = builtinSource(source, path);
+    source = undefined;
+  }
+  const installation = value.installation;
+  if (installation !== undefined || source !== undefined || effect !== undefined) {
+    if (!record(installation) || Object.hasOwn(installation, 'source') || Object.hasOwn(installation, 'effect')) {
+      throw new Error(`Invalid Host bundle manifest (keys): ${path}`);
+    }
+    result.host = {installation: {
+      ...installation,
+      ...(source === undefined ? {} : {source}),
+      ...(effect === undefined ? {} : {effect}),
+    }};
+  }
+  if (Object.keys(result).length === 0) throw new Error(`Missing Connector roles: ${path}`);
+  return result;
+}
 
 export function connectorManifestSelection(root: string, {names}: {names?: readonly string[]} = {}) {
   if (names !== undefined && (!Array.isArray(names) ||
       new Set(names).size !== names.length || !names.every(identifier))) {
     throw new Error('Invalid explicit Connector composition');
   }
-  const entries: {name: string; compute?: string; node?: string; host?: string}[] = [];
+  const entries: ConnectorManifestEntry[] = [];
   for (const name of readdirSync(join(root, 'src/connectors')).sort()) {
     if (names !== undefined && !names.includes(name)) continue;
-    const paths = Object.fromEntries<string>(roles.flatMap(role => {
-      const path = join(root, 'src/connectors', name, `${role}-bundle.json`);
-      return existsSync(path) ? [[role, path] as const] : [];
-    }));
-    if (Object.keys(paths).length === 0) continue;
+    const path = join(root, 'src/connectors', name, connectorBundleFilename);
+    if (!existsSync(path)) continue;
     if (!identifier(name)) throw new Error('Invalid Connector manifest name');
-    entries.push(Object.freeze({name, ...paths}));
+    entries.push(Object.freeze({name, path, ...readConnectorBundle(path)}));
   }
   if (names !== undefined && entries.length !== names.length) {
     throw new Error('Missing selected Connector manifest');

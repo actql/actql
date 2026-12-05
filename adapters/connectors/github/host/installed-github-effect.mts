@@ -1,6 +1,6 @@
 // GitHub's Effect installation for the standard installed Host, entered in
-// the installed connector table by `src/connectors/github/host-bundle.json`
-// (`effect`). Everything common (the Mapping generated from
+// the installed connector table by `src/connectors/github/connector-bundle.json`
+// (`effect.node`). Everything common (the Mapping generated from
 // `src/connectors/github/writes.json`, the Check Environment, capture, the
 // Preview, approval, the Effect Ledger, apply, recovery and publication) is
 // the Host's provider-neutral installed row Effect; this module supplies

@@ -3,9 +3,13 @@
     "registration": "notion",
     "revision": "notion/0.1",
     "providerBundle": "connectors/notion/host_node",
-    "assets": ["src/connectors/notion/user-list-request.json"],
-    "responseHeaders": [],
-    "source": {
+    "assets": [
+      "src/connectors/notion/user-list-request.json"
+    ],
+    "responseHeaders": []
+  },
+  "acquisition": {
+    "node": {
       "profileVersion": "actql-installed-notion-source/0.1",
       "module": "adapters/connectors/notion/host/installed-notion-source.mjs",
       "exports": {

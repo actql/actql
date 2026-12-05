@@ -155,7 +155,7 @@ export function createInstalledRowSourceCredentialSite({runtimeCore, text, cidPa
   // connection and Resource, or for a Checkpoint approval of exactly this
   // installation's physical target.
   // `responseHeaders` is the installation's declared response header names
-  // (its `host-bundle.json`); the Site's `callResource` refuses, before any
+  // (its `connector-bundle.json`); the Site's `callResource` refuses, before any
   // credential use, an operation that would observe any other header.
   // Optional `admitsEffectTargetRead(binding, resource, operation)` belongs to
   // the same trusted installation. It validates the driver's exact original

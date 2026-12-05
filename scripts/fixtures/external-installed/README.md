@@ -1,8 +1,8 @@
 # External installed Read and Effect fixtures
 
 These are two independent MoonBit modules and npm packages. Neither module
-contributes Compute. The Read module has only a `source` entry in its ordinary
-`host-bundle.json`; the Effect module has only an `effect` entry. The manifests
+contributes Compute. In `connector-bundle.json`, the Read module declares
+`acquisition.node` and the Effect module declares `effect.node`. The declarations
 use the established `src/connectors/<registration>` and
 `adapters/connectors/<registration>/host` layout and existing installed Host
 manifest format. There is no fixture-specific registration path.

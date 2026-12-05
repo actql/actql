@@ -1,3 +1,4 @@
+import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -55,11 +56,13 @@ function fixture(t: TestContext) {
     estimate_error: {package: 'example/numeric/driver', type: 'NumericIssue'},
     estimate_policy: null, resource_policy: null,
   };
-  const manifest = join(connector, 'src/compute-bundle.json');
-  put(manifest, JSON.stringify(compute));
+  const manifest = join(connector, 'src/connector-bundle.json');
+  const writeCompute = (moonbit = compute, node?: {module: string; export: string}) =>
+    put(manifest, JSON.stringify({compute: {moonbit, node}}));
+  writeCompute();
   const configuration: Configuration = {target: 'js', modules, host: 'example/host',
     connectors: [{name: 'numeric', module: 'example/numeric', directory: 'src'}]};
-  return {root, put, mod, modules, connector, compute, manifest, configuration};
+  return {root, put, mod, modules, connector, compute, manifest, writeCompute, configuration};
 }
 
 function hostFixture(f: ReturnType<typeof fixture>, roles: readonly ('source' | 'effect')[] = ['source', 'effect'], name = 'numeric') {
@@ -78,8 +81,8 @@ function hostFixture(f: ReturnType<typeof fixture>, roles: readonly ('source' | 
     'import { "actql/actql/connector_sdk" @connector, }\n');
   f.put(join(f.connector, installation.assets[0]), '{}');
   const directory = `src/connectors/${name}`;
-  const path = join(f.connector, directory, 'host-bundle.json');
-  const write = (value: unknown = installation) => f.put(path, JSON.stringify({installation: value}));
+  const path = join(f.connector, directory, 'connector-bundle.json');
+  const write = (value: unknown = installation) => f.put(path, JSON.stringify(hostBundleInput(value as Record<string, unknown>)));
   write();
   const selection = {name, module: 'example/numeric', directory};
   f.configuration.connectors = f.configuration.connectors.filter(entry => entry.name !== name);
@@ -189,12 +192,12 @@ test('npm-only Source refuses MoonBit metadata and Compute Node or provider cont
       /Ambiguous npm and MoonBit Connector ownership/);
     rmSync(path);
   }
-  for (const name of ['compute', 'node']) {
-    const path = join(f.connector, 'src/connectors/numeric', `${name}-bundle.json`);
-    f.put(path, '{}');
+  const manifest = join(f.connector, 'src/connectors/numeric/connector-bundle.json');
+  const host = hostBundleInput(f.h.installation);
+  for (const compute of [{moonbit: {}}, {node: {module: 'strategy.mjs', export: 'numeric'}}]) {
+    f.put(manifest, JSON.stringify({...host, compute}));
     assert.throws(() => resolveConnectorBuildInputs(f.configuration),
       /npm-only Connector cannot select a MoonBit contribution/);
-    rmSync(path);
   }
   f.h.write({...f.h.installation, providerBundle: 'connectors/numeric/host_node'});
   assert.throws(() => resolveConnectorBuildInputs(f.configuration),
@@ -420,7 +423,8 @@ test('external package references retain existing manifest ownership and immutab
   assert.deepEqual(resolved.computeEntries, [{name: 'numeric', manifest: f.compute,
     packagePrefix: 'example/numeric'}]);
   assert.equal(resolved.entries[0].directory, join(f.connector, 'src'));
-  assert.equal(resolved.entries[0].compute, f.manifest);
+  assert.equal(resolved.entries[0].path, f.manifest);
+  assert.deepEqual(resolved.entries[0].compute, f.compute);
   assert.equal(resolved.entries[0].revision, undefined);
   assert.equal(resolved.packagePath('example/numeric/driver'), join(f.connector, 'src/driver/moon.pkg'));
   assert.equal(resolved.resolvePackage('actql/actql/connector_sdk', 'example/numeric'),
@@ -435,10 +439,8 @@ test('external package references retain existing manifest ownership and immutab
 
 test('explicit selection ignores unrelated invalid manifests and never imports Node code', t => {
   const f = fixture(t);
-  f.put(join(f.connector, 'unselected/compute-bundle.json'), '{ invalid');
-  f.put(join(f.connector, 'src/node-bundle.json'), JSON.stringify({strategy: {
-    module: 'adapters/numeric.mjs', export: 'numericStrategy',
-  }}));
+  f.put(join(f.connector, 'unselected/connector-bundle.json'), '{ invalid');
+  f.writeCompute(f.compute, {module: 'adapters/numeric.mjs', export: 'numericStrategy'});
   f.put(join(f.connector, 'adapters/numeric.mjs'), 'throw new Error("This must not run");\n');
   const resolved = resolveConnectorBuildInputs(f.configuration);
   assert.deepEqual(resolved.nodeEntries, [{name: 'numeric',
@@ -574,7 +576,7 @@ test('roots, source directories, package paths and manifest files refuse symlink
   rmSync(file);
   f.put(file, 'supported_targets = "js"\n');
   const originalManifest = join(f.connector, 'source.json');
-  f.put(originalManifest, JSON.stringify(f.compute));
+  f.put(originalManifest, JSON.stringify({compute: {moonbit: f.compute}}));
   rmSync(f.manifest);
   symlinkSync(originalManifest, f.manifest);
   assert.throws(() => resolveConnectorBuildInputs(f.configuration), /aliased/);
@@ -583,15 +585,14 @@ test('roots, source directories, package paths and manifest files refuse symlink
 test('Compute and Node references cannot escape the owning module or add an undeclared dependency', t => {
   const f = fixture(t);
   for (const packageName of ['actql/actql/connector_sdk', 'example/numeric/../driver', 'https://example.com/driver']) {
-    f.put(f.manifest, JSON.stringify({...f.compute, package: packageName}));
+    f.writeCompute({...f.compute, package: packageName});
     assert.throws(() => resolveConnectorBuildInputs(f.configuration));
   }
-  f.put(f.manifest, JSON.stringify({...f.compute,
-    managed_start_error: {package: 'unavailable/module/issues', type: 'Issue'}}));
+  f.writeCompute({...f.compute, managed_start_error: {package: 'unavailable/module/issues', type: 'Issue'}});
   assert.throws(() => resolveConnectorBuildInputs(f.configuration), /Unavailable package namespace/);
-  f.put(f.manifest, JSON.stringify(f.compute));
+  f.writeCompute();
   for (const module of ['../core/adapter.mjs', '/tmp/adapter.mjs', 'https://example.com/adapter.mjs']) {
-    f.put(join(f.connector, 'src/node-bundle.json'), JSON.stringify({strategy: {module, export: 'strategy'}}));
+    f.writeCompute(f.compute, {module, export: 'strategy'});
     assert.throws(() => resolveConnectorBuildInputs(f.configuration), /relative path/);
   }
 });
@@ -617,12 +618,12 @@ test('Core-owned Compute declarations retain the existing Connector package pref
   const manifest = {...f.compute, package: 'actql/actql/connectors/numeric/driver',
     dispatch_error: {package: 'actql/actql/connectors/numeric/driver', type: 'NumericIssue'},
     estimate_error: {package: 'actql/actql/connectors/numeric/driver', type: 'NumericIssue'}};
-  const path = join(core, 'src/connectors/numeric/compute-bundle.json');
-  f.put(path, JSON.stringify(manifest));
+  const path = join(core, 'src/connectors/numeric/connector-bundle.json');
+  f.put(path, JSON.stringify({compute: {moonbit: manifest}}));
   const config = {...f.configuration,
     connectors: [{name: 'numeric', module: 'actql/actql', directory: 'src/connectors/numeric'}]};
   assert.equal(resolveConnectorBuildInputs(config).computeEntries[0].packagePrefix, 'actql/actql/connectors/numeric');
-  f.put(path, JSON.stringify({...manifest, package: 'actql/actql/connector_sdk'}));
+  f.put(path, JSON.stringify({compute: {moonbit: {...manifest, package: 'actql/actql/connector_sdk'}}}));
   assert.throws(() => resolveConnectorBuildInputs(config), /does not belong/);
 });
 
@@ -682,7 +683,7 @@ test('external Read-only and Effect-only Host snapshots preserve exact package o
     assert.ok(Object.isFrozen(entry.assetSources![0]));
     assert.throws(() => { entry[role]!.exports.load = 'replaced'; }, TypeError);
     h.write({...h.installation, revision: 'numeric/0.2'});
-    f.put(join(f.connector, 'src/connectors/broken/host-bundle.json'), '{ invalid');
+    f.put(join(f.connector, 'src/connectors/broken/connector-bundle.json'), '{ invalid');
     assert.equal(readHostBundles(resolved.host.root, {buildInputs: resolved})[0].revision, 'numeric/0.1');
     assert.throws(() => readHostBundles(f.connector, {buildInputs: resolved}), /InvalidResolvedHost/);
     assert.throws(() => readHostBundles(resolved.host.root,

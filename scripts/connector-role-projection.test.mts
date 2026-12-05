@@ -1,15 +1,19 @@
+import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
 import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {compileFunction} from 'node:vm';
 import test, {type TestContext} from 'node:test';
+import ts from 'typescript';
 import {checkNodeAssembly, checkHostBundle, readHostBundles, generateInstallations} from './connector-node-bundles.mjs';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {installedConnectorTable, installedEffectTable, installedConnectorFor,
   loadInstalledConnectorModule, loadInstalledEffectModule} from '../adapters/host-node/installed-connectors.mjs';
+import {INSTALLED_DUCKDB_SOURCE_VERSION} from '../adapters/host-node/installed-duckdb-profile.mjs';
 
 const put = (root: string, path: string, bytes: string | Uint8Array) => {
   mkdirSync(dirname(join(root, path)), {recursive: true});
@@ -43,7 +47,7 @@ function host(root: string, name: string, roles: readonly Role[]) {
       'export function identity(value) { return [value]; }\n' +
       `export function load() { return ${JSON.stringify(`${name}:${role}`)}; }\n`);
   }
-  put(root, `src/connectors/${name}/host-bundle.json`, JSON.stringify({installation}));
+  put(root, `src/connectors/${name}/connector-bundle.json`, JSON.stringify(hostBundleInput(installation)));
   return installation;
 }
 const options = (names: readonly string[]) => ({names, assembly: 'selected_compute', bridge: 'selected_node',
@@ -53,7 +57,7 @@ test('Read-only and Effect-only selection generates no dummy Compute or opposite
   const root = fixture(t);
   host(root, 'reader', ['source']);
   host(root, 'writer', ['effect']);
-  put(root, 'src/connectors/unselected/compute-bundle.json', 'invalid unselected declaration');
+  put(root, 'src/connectors/unselected/connector-bundle.json', 'invalid unselected declaration');
   assert.equal(checkNodeAssembly(root, true, options(['reader', 'writer'])), 0);
   assert.equal(checkNodeAssembly(root, false, options(['reader', 'writer'])), 0);
   const tablePath = join(root, 'adapters/selected-node/installations.generated.mjs');
@@ -74,9 +78,43 @@ test('Read-only and Effect-only selection generates no dummy Compute or opposite
     {version: 'actql-installed-writer-effect/0.1'}), {code: 'InvalidInstalledSourceProfile'});
 });
 
+test('the generated built-in Source matches the handwritten Host installation without adding a table entry', async t => {
+  const root = fixture(t);
+  const {acquisition} = JSON.parse(readFileSync(
+    new URL('../src/connectors/duckdb/connector-bundle.json', import.meta.url), 'utf8'));
+  // Test the independent Acquisition role without pulling in the Compute dependency graph.
+  put(root, 'src/connectors/duckdb/connector-bundle.json', JSON.stringify({acquisition}));
+  assert.equal(checkNodeAssembly(root, true, options(['duckdb'])), 0);
+  assert.equal(checkNodeAssembly(root, false, options(['duckdb'])), 0);
+  const {bindBuiltinSourceInstallations} = await import(pathToFileURL(
+    join(root, 'adapters/selected-node/builtin-source-installations.generated.mjs')).href);
+  const {installedConnectors} = await import(pathToFileURL(
+    join(root, 'adapters/selected-node/installations.generated.mjs')).href);
+  // Evaluate the actual Host initializer in isolation. Its lazy binding only
+  // needs a module reference, so this test can run before the SDK build.
+  const hostPath = new URL('../adapters/host-node/installed-source.mts', import.meta.url);
+  const source = ts.createSourceFile(hostPath.pathname, readFileSync(hostPath, 'utf8'), ts.ScriptTarget.ES2022);
+  const declaration = source.statements.filter(ts.isVariableStatement)
+    .flatMap(statement => [...statement.declarationList.declarations])
+    .find(({name}) => ts.isIdentifier(name) && name.text === 'duckdbInstallation');
+  assert.ok(declaration?.initializer, 'the handwritten DuckDB installation is present until A1b');
+  const createHandwrittenInstallation = compileFunction(`return (${declaration.initializer.getText(source)});`,
+    ['INSTALLED_DUCKDB_SOURCE_VERSION', 'duckdbSourceModule']);
+  const duckdbSourceModule = Object.freeze({});
+  const handwritten = createHandwrittenInstallation(INSTALLED_DUCKDB_SOURCE_VERSION, duckdbSourceModule);
+  const generated = bindBuiltinSourceInstallations({duckdbSourceModule});
+  assert.deepEqual(installedConnectors, []);
+  assert.equal(generated.length, 1);
+  const {source: {load: generatedLoad, ...generatedSource}, ...generatedIdentity} = generated[0];
+  const {source: {load: handwrittenLoad, ...handwrittenSource}, ...handwrittenIdentity} = handwritten;
+  assert.deepEqual(generatedIdentity, handwrittenIdentity);
+  assert.deepEqual(generatedSource, handwrittenSource);
+  assert.strictEqual(await generatedLoad(), await handwrittenLoad());
+});
+
 test('explicit empty selection generates empty role projections without reading other manifests', t => {
   const root = fixture(t);
-  put(root, 'src/connectors/broken/compute-bundle.json', 'invalid unselected declaration');
+  put(root, 'src/connectors/broken/connector-bundle.json', 'invalid unselected declaration');
   assert.equal(checkNodeAssembly(root, true, options([])), 0);
   assert.equal(checkNodeAssembly(root, false, options([])), 0);
   assert.deepEqual(readHostBundles(root, {names: []}), []);
@@ -101,8 +139,9 @@ test('explicit empty selection generates empty role projections without reading 
 test('mixed selection projects a genuine Compute-only member independently', t => {
   const root = fixture(t);
   host(root, 'writer', ['effect']);
-  put(root, 'src/connectors/local/compute-bundle.json', readFileSync(
-    new URL('../src/connectors/local/compute-bundle.json', import.meta.url)));
+  const {compute: {moonbit}} = JSON.parse(readFileSync(
+    new URL('../src/connectors/local/connector-bundle.json', import.meta.url), 'utf8'));
+  put(root, 'src/connectors/local/connector-bundle.json', JSON.stringify({compute: {moonbit}}));
   put(root, 'src/connectors/local/driver/moon.pkg', '');
   assert.equal(checkNodeAssembly(root, true, options(['writer', 'local'])), 0);
   assert.match(readFileSync(join(root, 'src/selected_compute/compute.generated.mbt'), 'utf8'), /with_local/);
@@ -131,7 +170,10 @@ test('unknown names, duplicates and Node strategies without Compute refuse befor
     assert.throws(() => checkNodeAssembly(root, true, options(names as string[])), /Invalid explicit|Missing selected/);
     assert.equal(existsSync(join(root, 'src/selected_compute')), false);
   }
-  put(root, 'src/connectors/reader/node-bundle.json', '{}');
+  const path = join(root, 'src/connectors/reader/connector-bundle.json');
+  const bundle = JSON.parse(readFileSync(path, 'utf8'));
+  put(root, 'src/connectors/reader/connector-bundle.json', JSON.stringify({...bundle,
+    compute: {node: {module: 'adapters/reader/strategy-bundle.mjs', export: 'strategy'}}}));
   assert.throws(() => checkNodeAssembly(root, true, options(['reader'])),
     /Node strategy requires its Compute manifest: reader/);
   assert.equal(existsSync(join(root, 'src/selected_compute')), false);
@@ -140,12 +182,12 @@ test('unknown names, duplicates and Node strategies without Compute refuse befor
 test('Host declarations require a real role and validate every present role', t => {
   const root = fixture(t);
   const valid = host(root, 'example', ['source', 'effect']);
-  const path = join(root, 'src/connectors/example/host-bundle.json');
+  const path = join(root, 'src/connectors/example/connector-bundle.json');
   const {source, effect, ...shared} = valid;
   for (const installation of [shared, {...shared, source: null}, {...shared, effect: null},
     {...shared, source, effect: {}}, {...shared, effect, source: {}},
     {...valid, effect: {...effect, profileVersion: source!.profileVersion}}]) {
-    writeFileSync(path, JSON.stringify({installation}));
+    writeFileSync(path, JSON.stringify(hostBundleInput(installation)));
     assert.throws(() => checkHostBundle(root, 'example', path), /Invalid Host bundle manifest/);
   }
 });

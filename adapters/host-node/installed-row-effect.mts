@@ -88,7 +88,7 @@ import {createInstalledRowEffectPlanCapture} from './installed-row-effect-plan-c
 //
 // The identities this factory issues (dispatch, recovery, unit, source,
 // target check and continuation) use the versions of the installation's
-// registered identity profile (`host-bundle.json`, generated into the
+// registered identity profile (`connector-bundle.json`, generated into the
 // installed connector table), or the common default. No provider name or
 // type appears here.
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';

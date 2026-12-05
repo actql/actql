@@ -7,9 +7,10 @@ physical driver. The common semantics stay in MoonBit and existing Host owners.
 
 ## Registration and pure declarations
 
-1. Declare Source and/or Effect roles in `src/connectors/<name>/host-bundle.json`.
-   Specify the profile versions, registration/revision, adapter module and
-   exact check/identity/publish/load exports. A read-only provider needs no
+1. Declare Source and/or Effect roles in `src/connectors/<name>/connector-bundle.json`.
+   Specify the registration and revision under `installation`, and the
+   profile versions, adapter modules and exact exports under `acquisition.node`
+   and `effect.node`. A read-only provider needs no
    dummy Effect or Compute contribution.
 2. Declare a real pure codec package as `providerBundle` only when needed.
    Declare owned static files as `assets`; no implicit package resolution,

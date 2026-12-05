@@ -601,8 +601,8 @@ The DuckDB contribution owns resident preparation, imports and session cleanup;
 the common MoonBit start/completion checks still enforce reservations and output
 ownership. A fulfilled implementation Promise alone cannot publish a task result.
 
-The Node contribution set is assembled at rebuild time from connector-owned
-`src/connectors/*/node-bundle.json` manifests. After changing a manifest, run
+The Node contribution set is assembled at rebuild time from
+`compute.node` in connector-owned `src/connectors/*/connector-bundle.json` files. After changing a manifest, run
 `node scripts/connector-node-bundles.mjs --write` from the repository root; the
 generated assembly is checked by the adapter test command. This is trusted
 composition, not dynamic plugin loading or an option for applications to replace

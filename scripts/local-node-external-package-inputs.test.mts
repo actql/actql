@@ -60,7 +60,7 @@ function fixture(t: TestContext, {collision = false, adapterImport, deferAdapter
     for (const prefix of ['src/connectors', 'adapters/connectors']) {
       renameSync(join(reader.root, prefix, reader.name), join(reader.root, prefix, 'duckdb'));
     }
-    const path = join(reader.root, 'src/connectors/duckdb/host-bundle.json');
+    const path = join(reader.root, 'src/connectors/duckdb/connector-bundle.json');
     writeFileSync(path, readFileSync(path, 'utf8').replaceAll('external_read', 'duckdb'));
     reader.name = 'duckdb';
   }

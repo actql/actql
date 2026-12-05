@@ -1,6 +1,6 @@
 // The standard Host's installed Effects, each selected by its Host profile's
 // version from the installed connector table
-// (a connector's `host-bundle.json` `effect` section). The installation
+// (a connector's `connector-bundle.json` `effect.node` section). The installation
 // supplies only its Check Environment and the provider projections of a
 // Run's capture and recovery; the Host's Run, Checkpoint, dispatch and
 // publication owners stay the same, and the Host never branches on a

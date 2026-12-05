@@ -115,8 +115,8 @@ the connector and Node integration suites remain separate verification scopes.
 The Node serial loop in `adapters/host-node` uses an immutable installation keyed
 by exact capability registration handles. It neither selects an implementation
 by name nor knows import, database or resident policies. Connector-owned Node
-contributions implement execution and environment finalization; declarations in
-their `node-bundle.json` manifests generate the separate builtin assembly.
+contributions implement execution and environment finalization; `compute.node` declarations
+in their `connector-bundle.json` manifests generate the separate builtin assembly.
 Factories perform no I/O, and the standard composition entry does not accept a
 replacement runtime, verifier or contribution through execution options.
 Node loads only the selected modules through generated, build-time fixed import

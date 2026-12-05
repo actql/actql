@@ -1,0 +1,60 @@
+{
+  "compute": {
+    "moonbit": {
+      "package": "actql/actql/connectors/duckdb/driver",
+      "resource_policy": {
+        "configuration": "DuckDBResourceEstimateSettings",
+        "prepare": "prepare_duckdb_resource_estimate_settings",
+        "install": "install_duckdb_resource_estimate_policy",
+        "work_slots": "duckdb_dispatch_work_slots"
+      },
+      "estimate_policy": {
+        "configuration": "DuckDBEstimateSettings",
+        "prepare": "prepare_duckdb_estimate_settings",
+        "install": "install_duckdb_dispatch_estimates",
+        "work_slots": "duckdb_dispatch_work_slots"
+      },
+      "module": "DuckDBDispatchModule",
+      "dispatch": "take_duckdb_dispatch",
+      "dispatch_result": {
+        "package": "actql/actql/connectors/duckdb/driver",
+        "type": "StrategyComputeHostConfiguration"
+      },
+      "managed_dispatch": "prepare_duckdb_managed_dispatch",
+      "managed_dispatch_optional": true,
+      "managed_dispatch_result": {
+        "package": "actql/actql/connectors/duckdb/driver",
+        "type": "ManagedStrategyComputeHostConfiguration"
+      },
+      "managed_duration": "configured_managed_strategy_duration",
+      "managed_capacity": "configured_managed_strategy_site_capacity",
+      "configuration": "DuckDBComputeConfiguration",
+      "configure": "configure_duckdb_compute",
+      "registration": "duckdb_dispatch_registration",
+      "validate_binding": "validate_duckdb_dispatch_binding",
+      "contribution": "duckdb_compute_contribution",
+      "dispatch_error": {
+        "package": "actql/actql/connectors/duckdb/driver",
+        "type": "DuckDBDispatchIssue"
+      },
+      "estimate_error": {
+        "package": "actql/actql/connectors/duckdb/driver",
+        "type": "DuckDBEstimateIssue"
+      }
+    },
+    "node": {
+      "module": "adapters/connectors/duckdb/node/strategy-bundle.mjs",
+      "export": "duckdbStrategyContribution"
+    }
+  },
+  "acquisition": {
+    "node": {
+      "kind": "built-in",
+      "name": "builtin_source",
+      "registration": "builtin_source",
+      "revision": "builtin_source/0.1",
+      "profileVersion": "actql-installed-duckdb-source/0.1",
+      "binding": "duckdbSourceModule"
+    }
+  }
+}

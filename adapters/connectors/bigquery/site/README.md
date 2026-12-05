@@ -60,7 +60,7 @@ it cannot create an acquisition, replace its Ledger or choose a new Job on loss.
 
 ## Standard table Source installation
 
-`src/connectors/bigquery/host-bundle.json` selects the table Source through the
+`src/connectors/bigquery/connector-bundle.json` selects the table Source through the
 existing installation table and integrated Common. The installed snapshot
 retains original Get Table bytes, exact project/dataset/table/location and the
 selected Site/TLS authority. The existing Common description/declaration and

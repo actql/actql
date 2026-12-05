@@ -583,7 +583,7 @@ Preview and physical apply connection remain separate unfinished work.
 
 ## Installed collection issuer
 
-The normal GCS `host-bundle.json` selects the real `connectors/gcs/host_node`
+The normal GCS `connector-bundle.json` selects the real `connectors/gcs/host_node`
 provider. The existing Source installation composes the complete upload
 Command/Catalog/Mapping and creates the original collection from its exact
 project/bucket/prefix, Catalog and original Host binding. It adds no target

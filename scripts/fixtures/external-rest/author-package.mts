@@ -67,7 +67,7 @@ export async function readAuthorPackage(root: string, schema: AuthorRestSchema, 
   const declaration = await readJson(join(path, 'rest-source.json')) as InstalledRestDeclaration;
   assert.equal(declaration.registration, registration, 'REST package registration mismatch');
   assert.equal(declaration.origin, origin, 'REST package origin must match the controlled loopback fixture');
-  const bundle = checkHostBundle(root, registration, join(path, 'host-bundle.json'));
+  const bundle = checkHostBundle(root, registration, join(path, 'connector-bundle.json'));
   const profileVersion = bundle.source?.profileVersion;
   assert.equal(typeof profileVersion, 'string');
   assert.equal(profileVersion, declaration.profileVersion);
@@ -76,7 +76,7 @@ export async function readAuthorPackage(root: string, schema: AuthorRestSchema, 
   assertAuthorRestSchema(schema, views);
   assert.deepEqual(JSON.parse(declaration.authoredViewsWire), views);
   const files = await inventory(root);
-  const owned = new Set(['package.json', 'index.mjs', `src/connectors/${registration}/host-bundle.json`,
+  const owned = new Set(['package.json', 'index.mjs', `src/connectors/${registration}/connector-bundle.json`,
     ...bundle.assets, bundle.source!.module, posix.join(posix.dirname(bundle.source!.module), 'transform.mjs')]);
   assert(files.every(file => owned.has(file.path) || /^(?:README|LICENSE)(?:[.][a-z]+)?$/iu.test(file.path)),
     'REST packed payload contains files outside the generated installation');

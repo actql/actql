@@ -91,7 +91,7 @@ cancellation acceptance is not acknowledgement of resource release.
 
 ## Extension and verification references
 
-`src/connectors/sheets/host-bundle.json` declares the existing installation roles.
+`src/connectors/sheets/connector-bundle.json` declares the existing installation roles.
 An independent Source and Command enter through the same installed connector
 table and generic owners; they do not add another scheduler, approval or recovery
 implementation. `scripts/check-source-command-addition.mjs` selects the existing

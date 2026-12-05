@@ -5,6 +5,7 @@ import {join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
+import type {ConnectorManifestEntry} from './connector-manifest-selection.mjs';
 
 import type {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 
@@ -27,7 +28,8 @@ export type UncheckedComputeManifest = {
 };
 type ComputeEntry = {name: string; manifest: UncheckedComputeManifest};
 type BuildInputs = ReturnType<typeof resolveConnectorBuildInputs>;
-type ComputeOptions = {buildInputs?: BuildInputs; names?: readonly string[]; directory?: string};
+type ComputeOptions = {buildInputs?: BuildInputs; names?: readonly string[]; directory?: string;
+  selection?: readonly ConnectorManifestEntry[]};
 type Alias = (path: string) => string;
 
 const keys = (value: unknown, expected: readonly string[]) => value && typeof value === 'object' && !Array.isArray(value)
@@ -307,13 +309,13 @@ function estimateAssembly(entries: readonly ComputeEntry[], alias: Alias) {
 
 export function checkComputeAssembly(root: string, write = false, options: ComputeOptions = {}) {
   const buildInputs = options.buildInputs;
-  if (buildInputs !== undefined && (options.names !== undefined ||
+  if (buildInputs !== undefined && (options.names !== undefined || options.selection !== undefined ||
       resolve(root) !== buildInputs.host.root)) {
     throw new Error('InvalidResolvedComputeBuildSelection');
   }
-  const entries = buildInputs?.computeEntries ?? connectorManifestSelection(root, {names: options.names})
-    .filter(entry => entry.compute !== undefined)
-    .map(entry => ({name: entry.name, manifest: JSON.parse(readFileSync(entry.compute!, 'utf8')) as UncheckedComputeManifest}));
+  const entries = buildInputs?.computeEntries ??
+    (options.selection ?? connectorManifestSelection(root, {names: options.names}))
+      .flatMap(entry => entry.compute === undefined ? [] : [{name: entry.name, manifest: entry.compute}]);
   const generated = generateComputeAssembly(entries, {buildInputs});
   // Use the pinned formatter as a pure stdin/stdout transformation. Check mode
   // never edits the source tree or invokes contribution factories.

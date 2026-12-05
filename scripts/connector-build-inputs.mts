@@ -5,6 +5,8 @@ import {lstatSync, readFileSync, realpathSync} from 'node:fs';
 import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {tokens, reviewedEsmModuleOptionEnd, readPackageCompilerInputOptions} from './portable-core.mjs';
 import {checkHostBundle, checkHostProfiles} from './connector-host-bundles.mjs';
+import {connectorBundleFilename, readConnectorBundle} from './connector-manifest-selection.mjs';
+import type {ConnectorDeclarations} from './connector-manifest-selection.mjs';
 
 import type {UncheckedComputeManifest} from './connector-compute-bundles.mjs';
 
@@ -17,11 +19,8 @@ type ModuleOwner = ModulePin & {source: string; sourceRoot: string;
   dependencies: Record<string, string>; kind?: string};
 type ModuleMetadata = {name?: string; version?: string; source?: string; supported_targets?: string;
   dependencies: Record<string, string>; [key: string]: unknown};
-type ManifestInputs = {compute?: UncheckedComputeManifest;
-  node?: {strategy: {module: string; export: string}};
-  host?: {installation?: {providerBundle?: unknown}}};
-type ConnectorEntry = {name: string; namespace: string; root: string; sourceRoot: string;
-  directory: string; manifests: ManifestInputs; compute?: string; node?: string; host?: string; revision?: string};
+type ConnectorEntry = ConnectorDeclarations & {name: string; namespace: string; root: string;
+  sourceRoot: string; directory: string; path: string; revision?: string};
 type HostEntry = ReturnType<typeof checkHostBundle> & {namespace: string; sourceRoot: string;
   providerPackage?: string; providerPackagePath?: string};
 
@@ -380,24 +379,22 @@ export function resolveConnectorBuildInputs(configuration: UncheckedConfiguratio
       pending.push(...Object.keys(modules.get(name)!.dependencies));
     }
     const directory = ownedPath(module.root, selected.directory, 'directory');
-    const entry: ConnectorEntry = {name: selected.name, namespace: module.namespace,
-      root: module.root, sourceRoot: module.sourceRoot, directory, manifests: {}};
-    for (const role of ['compute', 'node', 'host'] as const) {
-      const path = ownedPath(directory, `${role}-bundle.json`, 'file', true);
-      if (path === undefined) continue;
-      entry[role] = path;
-      entry.manifests[role] = JSON.parse(readFileSync(path, 'utf8'));
-      if (!record(entry.manifests[role])) throw new Error(`Invalid ${role} bundle manifest`);
+    const path = ownedPath(directory, connectorBundleFilename, 'file', true);
+    if (path === undefined) throw new Error('Missing selected Connector manifest');
+    const declarations = readConnectorBundle(path);
+    const entry: ConnectorEntry = {...declarations, name: selected.name, namespace: module.namespace,
+      root: module.root, sourceRoot: module.sourceRoot, directory, path};
+    if (entry.builtinSource !== undefined && module !== core) {
+      throw new Error('External Connector cannot select an in-process Host binding');
     }
-    if (!Object.keys(entry.manifests).length) throw new Error('Missing selected Connector manifest');
     if (npm && (entry.compute !== undefined || entry.node !== undefined ||
-        entry.manifests.host?.installation?.providerBundle !== undefined)) {
+        entry.host?.installation.providerBundle !== undefined)) {
       throw new Error('npm-only Connector cannot select a MoonBit contribution');
     }
-    if (entry.manifests.host !== undefined) {
+    if (entry.host !== undefined) {
       let providerPackagePath;
-      const checkedHost = checkHostBundle(module.root, selected.name, entry.host!, {
-        manifest: entry.manifests.host,
+      const checkedHost = checkHostBundle(module.root, selected.name, entry.path, {
+        manifest: entry.host,
         resolveProviderPackage: bundle => {
           providerPackagePath = resolvePackage(`${module.namespace}/${bundle}`);
           return providerPackagePath;
@@ -415,7 +412,7 @@ export function resolveConnectorBuildInputs(configuration: UncheckedConfiguratio
     } else if (selected.revision !== undefined) {
       throw new Error('Connector revision requires an existing Host declaration');
     }
-    const compute = entry.manifests.compute;
+    const compute = entry.compute;
     if (compute !== undefined) {
       const packagePrefix = module === core ? `${coreNamespace}/connectors/${selected.name}` : module.namespace;
       if (typeof compute.package !== 'string' ||
@@ -434,22 +431,19 @@ export function resolveConnectorBuildInputs(configuration: UncheckedConfiguratio
       }
       computeEntries.push({name: selected.name, manifest: compute, packagePrefix});
     }
-    if (entry.manifests.node !== undefined) {
-      const node = entry.manifests.node;
-      if (!compute || !shape(node, ['strategy']) ||
-          !shape(node.strategy, ['module', 'export']) ||
-          typeof node.strategy.module !== 'string' || !node.strategy.module.endsWith('.mjs') ||
-          typeof node.strategy.export !== 'string' || !/^[A-Za-z_]\w*$/.test(node.strategy.export)) {
+    if (entry.node !== undefined) {
+      const node = entry.node;
+      if (!compute || !node.module.endsWith('.mjs')) {
         throw new Error('Invalid Node strategy contribution');
       }
       if (module === core &&
-          node.strategy.module !== `adapters/connectors/${selected.name}/node/strategy-bundle.mjs` &&
-          !/^adapters\/[a-z0-9_-]+\/strategy-bundle\.mjs$/.test(node.strategy.module)) {
+          node.module !== `adapters/connectors/${selected.name}/node/strategy-bundle.mjs` &&
+          !/^adapters\/[a-z0-9_-]+\/strategy-bundle\.mjs$/.test(node.module)) {
         throw new Error('Node strategy does not belong to its Connector');
       }
       nodeEntries.push({name: selected.name,
-        modulePath: resolveFile(module.namespace, node.strategy.module),
-        symbol: node.strategy.export, compute});
+        modulePath: resolveFile(module.namespace, node.module),
+        symbol: node.export, compute});
     }
     entries.push(entry);
   }

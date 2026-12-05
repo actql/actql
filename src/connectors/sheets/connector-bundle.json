@@ -3,8 +3,10 @@
     "registration": "sheets",
     "revision": "sheets/0.1",
     "providerBundle": "connectors/sheets/host_node",
-    "responseHeaders": [],
-    "source": {
+    "responseHeaders": []
+  },
+  "acquisition": {
+    "node": {
       "profileVersion": "actql-installed-sheets-source/0.1",
       "module": "adapters/connectors/sheets/host/installed-sheets.mjs",
       "exports": {
@@ -13,8 +15,10 @@
         "publish": "publishInstalledSheetsSource",
         "load": "loadInstalledSheetsSource"
       }
-    },
-    "effect": {
+    }
+  },
+  "effect": {
+    "node": {
       "profileVersion": "actql-installed-sheets-effect/0.1",
       "module": "adapters/connectors/sheets/host/installed-sheets.mjs",
       "exports": {

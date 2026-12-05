@@ -68,8 +68,8 @@ test('the public REST toolkit CLI scaffolds, builds and checks one authored pack
   const generated=JSON.parse(readFileSync(join(output,'src/connectors/acme/rest-source.json')) as unknown as string);
   assert.equal(generated.authoredViewsWire,JSON.stringify(views));
   assert.deepEqual(JSON.parse(readFileSync(join(output,'src/connectors/acme/source-views.json')) as unknown as string),views);
-  const manifest=JSON.parse(readFileSync(join(output,'src/connectors/acme/host-bundle.json')) as unknown as string);
-  assert.equal(manifest.installation.source.profileVersion,'actql-installed-acme-rest-source/0.1');
+  const manifest=JSON.parse(readFileSync(join(output,'src/connectors/acme/connector-bundle.json')) as unknown as string);
+  assert.equal(manifest.acquisition.node.profileVersion,'actql-installed-acme-rest-source/0.1');
   assert.equal(manifest.installation.effect,undefined);assert.equal(manifest.installation.providerBundle,undefined);
   assert.match(readFileSync(join(output,'index.mjs'),'utf8'),/export const installedConnectors/u);
   assert.deepEqual(JSON.parse(invoke(['test',started.definition,output])),built);

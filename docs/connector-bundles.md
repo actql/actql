@@ -16,8 +16,8 @@ nor a general Cloud resource-provisioning contract.
 
 ## Typed Compute composition
 
-Each connector may own a `compute-bundle.json` under `src/connectors/<name>`.
-The declaration identifies its configuration type and pure construction function,
+A connector declares its roles in `src/connectors/<name>/connector-bundle.json`.
+The `compute.moonbit` section identifies its configuration type and pure construction function,
 opaque configured module type, exact registration accessor, contribution factory
 and the two diagnostic error types. It also declares the typed execution function
 and its result (`Unit`, a named type, or a bounded tuple of named types). The contribution factory
@@ -217,8 +217,8 @@ does not prove output validity: finish, exact publication and cleanup checks
 remain mandatory. Unused reservation is released only on successful completion
 or confirmed cleanup, not merely because the measured output is smaller.
 
-Node execution contributions are separately declared by connector-owned
-`node-bundle.json` files and generated with `connector-node-bundles.mjs`.
+Declare a Node execution contribution under `compute.node` in the same
+`connector-bundle.json`. Generate it with `connector-node-bundles.mjs`.
 `adapters/connectors-builtin/strategy.generated.mjs` obtains the actual configured
 module keys from the owned MoonBit setup. It validates the whole subset before
 loading any module. Only selected entries in the fixed, generated loader table
@@ -257,8 +257,8 @@ Local-only, numeric-only and mixed Compute installations use this same entry and
 generated bridge. The independent numeric Node contribution calls its owned
 in-process execution entry; conformance does not drive attempt settlement or
 completion. To add an existing capability implementation, provide its module,
-typed `compute-bundle.json`, optional Node `node-bundle.json` contribution and
-application settings, then regenerate the two composition packages. Neither the
+`compute.moonbit` declaration, optional `compute.node` contribution and application
+settings, then regenerate the two composition packages. Neither the
 standard bridge template nor common Host/driver changes.
 
 A contribution may declare a typed asynchronous dispatch result and an optional
@@ -284,7 +284,7 @@ without compatibility exports.
 ## Installed Host bindings
 
 A connector the standard installed Host can bind as a source declares that
-binding in its own `src/connectors/<name>/host-bundle.json`:
+binding in its own `src/connectors/<name>/connector-bundle.json`:
 
 ```json
 {
@@ -292,8 +292,10 @@ binding in its own `src/connectors/<name>/host-bundle.json`:
     "registration": "salesforce",
     "revision": "salesforce/0.1",
     "providerBundle": "connectors/salesforce/host_node",
-    "responseHeaders": [],
-    "source": {
+    "responseHeaders": []
+  },
+  "acquisition": {
+    "node": {
       "profileVersion": "actql-installed-salesforce-source/0.1",
       "module": "adapters/connectors/salesforce/host/installed-salesforce-source.mjs",
       "exports": {"check": "...", "identityParts": "...", "publish": "...", "load": "..."}
@@ -312,6 +314,8 @@ the installed Host profile's `version`, loads only that connector's module and
 provider bundle, and refuses an unknown version before any I/O. The common Host
 never branches on a provider name; DuckDB's built-in binding enters the same
 table from the Host itself, with its exact physical target as an identity part.
+The DuckDB connector declaration records that binding separately under
+`acquisition.node` with `kind: "built-in"`.
 
 The selected module's `check` checks the profile shape, `identityParts`
 supplies the installation identity's documents without a credential value,

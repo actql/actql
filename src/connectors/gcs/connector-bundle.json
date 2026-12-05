@@ -3,8 +3,15 @@
     "registration": "gcs",
     "revision": "gcs/0.1",
     "providerBundle": "connectors/gcs/host_node",
-    "responseHeaders": ["content-encoding", "content-range", "x-goog-generation", "x-goog-metageneration"],
-    "source": {
+    "responseHeaders": [
+      "content-encoding",
+      "content-range",
+      "x-goog-generation",
+      "x-goog-metageneration"
+    ]
+  },
+  "acquisition": {
+    "node": {
       "profileVersion": "actql-installed-gcs-source/0.1",
       "module": "adapters/connectors/gcs/host/installed-gcs-source.mjs",
       "exports": {

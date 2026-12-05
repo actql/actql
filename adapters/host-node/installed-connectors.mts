@@ -1,7 +1,7 @@
 // The standard Host's installed connector table: which connector-owned
 // module an installed Host profile's version selects. Entries come from the
 // generated `adapters/connectors-builtin/installations.generated.mjs`
-// (connector `host-bundle.json` manifests) and from the Host's own built-in
+// (connector `connector-bundle.json` manifests) and from the Host's own built-in
 // bindings. Selecting an entry grants nothing: the selected module checks
 // the profile, restores its published declaration and binds its Site.
 //
