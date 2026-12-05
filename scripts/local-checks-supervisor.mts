@@ -377,7 +377,13 @@ process.on('message', async (message: {cancel?: boolean; config?: CheckConfig}) 
       }
       persist();
       if (cancelling) return;
-      if (groupMembers().length > 0) { cancel('command left running descendants', primaryStatus || 1); return; }
+      const descendants = groupMembers();
+      if (descendants.length > 0) {
+        const observed = descendants.map(({pid, state}) => `${pid} (${state})`).join(', ');
+        diagnostic(`Owned group ${process.pid} after command ${child?.pid} closed: ${observed}`);
+        cancel('command left running descendants', primaryStatus || 1);
+        return;
+      }
       if (record.status === 'failed') {
         summary.status = 'failed';
         finish(result.code || 1, true);

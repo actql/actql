@@ -1078,7 +1078,9 @@ for (const [exitCode, resistant] of [[0, false], [7, false], [7, true]] as const
     assert.equal(record.complete, false);
     assert.equal(record.steps[0].code, exitCode);
     assert.match(record.status, /command left running descendants/u);
-    assert.equal(Boolean(live(Number(readFileSync(pidFile)))), false);
+    const pid = Number(readFileSync(pidFile));
+    assert.match(result.stderr, new RegExp(`^Owned group [^\\n]+\\b${pid} \\(\\S+\\)`, 'mu'));
+    assert.equal(Boolean(live(pid)), false);
     assert.match(readFileSync(join(attempts(f)[0], 'output.log'), 'utf8'), /parent exit/u);
     if (resistant) {
       assert.match(record.status, /SIGKILL escalation/u);
