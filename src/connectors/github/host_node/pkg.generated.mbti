@@ -2,11 +2,14 @@
 package "actql/actql/connectors/github/host_node"
 
 import {
+  "actql/actql/client_row_source_host",
+  "actql/actql/connector_sdk",
   "actql/actql/connectors/github/catalog",
   "actql/actql/connectors/read_sequence",
   "actql/actql/execution_relation",
   "actql/actql/source_value",
   "moonbitlang/core/async/js_async",
+  "moonbitlang/core/debug",
 }
 
 // Values
@@ -112,9 +115,17 @@ pub fn installed_standard_create_http_limits() -> Array[Int32]
 
 pub fn installed_standard_create_http_limits__js() -> FixedArray[Int32]
 
+pub fn[T] project_comment_effect_declaration(@connector_sdk.CapabilityImplementations[T], @connector_sdk.CapabilityRegistration, String, String, String) -> Result[@connector_sdk.EffectDeclaration[T], CommentEffectDeclarationIssue]
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CommentEffectDeclarationIssue {
+  WriteSpec(@client_row_source_host.RowMappingIssue)
+  Installation(@connector_sdk.EffectDeclarationIssue)
+}
+
 type DecodedPublication
 
 #external

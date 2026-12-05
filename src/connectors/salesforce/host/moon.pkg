@@ -2,6 +2,8 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/client_row_source_host" @rows,
+  "actql/actql/connector_sdk" @connector,
+  "actql/actql/effect_application" @effect,
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/query_planning" @planning,
   "actql/actql/execution_query" @query,

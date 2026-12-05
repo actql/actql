@@ -2,6 +2,7 @@
 package "actql/actql/connector_sdk"
 
 import {
+  "actql/actql/effect_application",
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
   "actql/actql/physical_cost",
@@ -153,6 +154,8 @@ pub fn numeric_reduction_support_profile_cid(NumericReductionSupport) -> String
 
 pub fn prepare_capability_registry(Array[CapabilityDescription], Int32, Int32) -> Result[CapabilityRegistry, CapabilityRegistrationIssue]
 
+pub fn[T] prepare_effect_declaration(CapabilityImplementations[T], CapabilityRegistration, revision~ : String, resource~ : String, operation~ : EffectOperation, route~ : @effect_application.EffectApplyRoute, atomicity~ : @effect_application.EffectMutationAtomicity, credential_operation~ : String) -> Result[EffectDeclaration[T], EffectDeclarationIssue]
+
 pub fn prepare_fixed_compute_request(Array[@execution_relation.ProducerRead], FixedComputeCapacity) -> Result[FixedComputeRequest, FixedComputeIssue]
 
 pub fn prepare_fixed_compute_request_with_inputs(@lowering_relation.BoundPrepared, Array[@execution_relation.FixedRelationRead], FixedComputeCapacity) -> Result[FixedComputeRequest, FixedComputeIssue]
@@ -290,6 +293,30 @@ pub(all) enum CapabilityRegistrationIssue {
 }
 
 type CapabilityRegistry
+
+pub struct EffectDeclaration[T] {
+  registration : CapabilityRegistration
+  revision : String
+  resource : String
+  operation : EffectOperation
+  route : @effect_application.EffectApplyRoute
+  atomicity : @effect_application.EffectMutationAtomicity
+  credential_operation : String
+  implementation : T
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EffectDeclarationIssue {
+  NotAnEffectRegistration
+  ImplementationUnavailable
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EffectOperation {
+  Create
+  Update
+  Upsert
+}
 
 pub(all) struct ExecutionCapacity {
   transfer_bytes : Int64
