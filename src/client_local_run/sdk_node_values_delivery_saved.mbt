@@ -27,23 +27,26 @@ pub fn[E] read_local_node_values_sdk_delivery_attempt(
     Err(issue) => return Err(Store(Preparation(issue)))
     Ok(value) => value
   }
-  let attempt_key = @publication.delivery_attempt_storage_key(attempt_id)
   let attempt_cid = match
-    read(
-      @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
-      attempt_key,
-      71,
+    @host.read_client_publication_attempt_pointer(
+      target => {
+        read(
+          target.key.namespace_name,
+          target.key.key,
+          target.max_body_bytes.to_int(),
+        ).map_err(issue => {
+          LocalSDKReadDeliveryObservationIssue::Observation(issue)
+        })
+      },
+      attempt_id,
+      LocalSDKReadDeliveryObservationIssue::ChangedOriginal,
     ) {
-    Err(issue) => return Err(Observation(issue))
+    Err(issue) => return Err(issue)
     Ok(None) =>
       return current()
         .map(_ => "{\"kind\":\"not_found\"}")
         .map_err(issue => Observation(issue))
-    Ok(Some(row)) if row.key == attempt_key &&
-      row.revision == 0L &&
-      @publication.admit_publication_store_contract_pointer(row.body)
-      is Some(cid) => cid
-    Ok(Some(_)) => return Err(ChangedOriginal)
+    Ok(Some(cid)) => cid
   }
   let contract = (namespace_name, key) => read(namespace_name, key, 65536)
   let attempt = match

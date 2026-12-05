@@ -93,16 +93,13 @@ fn LocalCommandPreparationOriginal::open_captured_reference_store(
 fn local_delivery_contract_json(
   contract : @publication.PublicationContract,
 ) -> Json raise ClientStop {
-  let text = @publication.publication_contract_json(contract)
-  guard @source.parse_json_bytes_preserving(@utf8.encode(text), {
-      max_input_bytes: 65536,
-      max_nodes: 8192,
-      max_depth: 64,
-    })
+  guard @publication.publication_contract_check_limits(
+      contract, 65536, 8192, 64,
+    )
     is Ok(_) else {
     stop("LocalDeliveryOriginalInvalid")
   }
-  @json.parse(text) catch {
+  @json.parse(@publication.publication_contract_json(contract)) catch {
     _ => stop("LocalDeliveryOriginalInvalid")
   }
 }
@@ -212,9 +209,6 @@ fn local_delivery_attempt_lookup(
     let observed = match lookup {
       Ok(value) => value
       Err(_) => stop("LocalDeliveryLookupUnavailable")
-    }
-    if !current() {
-      stop("LocalDeliveryLookupAuthorizationDenied")
     }
     let fields : Map[String, Json] = Map([
       ("kind", Json::string("local_delivery_attempt_lookup")),

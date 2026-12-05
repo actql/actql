@@ -21,7 +21,7 @@ import {authorizedLocalResultFrames, type NodeResultDelivery} from './in-process
 import {publicClientErrorCode, publicClientErrorStatus} from './client-http.mjs';
 
 import type {ClientHostOperation, WireClientBody, WireClientBodyByOperation, WireRunRef,
-  WireConnection, WireOperationAttemptRef} from '../../packages/client-wire/index.js';
+  WireConnection, WireOperationAttemptRef, WireRunState} from '../../packages/client-wire/index.js';
 import type {installHostObservation} from '../host-common/observation.mjs';
 
 type BodyByOperation = WireClientBodyByOperation;
@@ -42,7 +42,8 @@ type HostBody<Operation extends ClientHostOperation> = BodyByOperation[Operation
 type HostAttempt<Operation extends ClientHostOperation> = Operation extends 'submit-intent' | 'restart-intent'
   ? Readonly<{attemptRef: WireOperationAttemptRef}>
   : object;
-type Handler<Operation extends ClientHostOperation> = (request: HostBody<Operation> & HostAttempt<Operation>) => unknown;
+type Handler<Operation extends ClientHostOperation, Reply = unknown> =
+  (request: HostBody<Operation> & HostAttempt<Operation>) => Reply | PromiseLike<Reply>;
 type CheckHandler = Handler<'check'> & NonNullable<Parameters<typeof projectClientCheckUnavailable>[0]>;
 type ExplanationConsumer = (view: unknown) => unknown;
 type ReplyConsumer = (view: unknown, assertCurrent: () => void) => unknown;
@@ -55,13 +56,13 @@ type HandlerPorts = Readonly<{
   lookupSubmission?: Handler<'lookup-submission'>;
   attach?: Handler<'attach'>;
   lookupRequest?: Handler<'lookup-request'>;
-  observeRun?: Handler<'status'>;
+  observeRun?: Handler<'status', WireRunState>;
   observeOwners?: Handler<'owner-observations'>;
-  wait?: Handler<'wait'>;
+  wait?: Handler<'wait', WireRunState>;
   cancel?: Handler<'cancel'>;
   lookupCancellation?: Handler<'lookup-cancellation'>;
   cancelRequest?: Handler<'cancel-request'>;
-  reconcile?: Handler<'reconcile'>;
+  reconcile?: Handler<'reconcile', WireRunState>;
   deliveryAttempt?: Handler<'delivery-attempt'>;
   checkpoints?: Handler<'checkpoints'>;
   checkpointReview?: Handler<'checkpoint-review'>;

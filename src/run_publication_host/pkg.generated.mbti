@@ -3126,6 +3126,8 @@ pub fn prepare_client_local_node_values_ready_write(ClientLocalNodeValuesSubmiss
 
 pub fn[E] prepare_client_local_node_values_start_step(ClientLocalNodeValuesPendingStart, ClientRequestIdentity, Bool, ClientLocalNodeValuesPublicationBinding, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, dispatch? : ClientLocalNodeValuesObservedStartStep?) -> Result[ClientLocalNodeValuesStartStep, ClientLocalNodeValuesStartIssue[E]]
 
+pub fn prepare_client_manifest_read_use(String, String, String, String, Int64, (Int64) -> Bool) -> Result[ClientManifestReadUse, ClientManifestReadIssue]
+
 pub fn prepare_client_model_provider_originals(String, String, String, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String, String), @check_environment.ModelTaskIssue]
 
 pub fn prepare_client_model_read(ClientModelReadScope, Int64, Int64) -> Result[ClientModelReadPreparation, ClientModelReadPreparationIssue]
@@ -3488,6 +3490,8 @@ pub fn read_client_model_provider_defaults(String, String, String, String, @chec
 
 pub fn read_client_native_product_identity(String) -> Result[ClientNativeProductIdentity, ClientNativeLocalRuntimeIssue]
 
+pub fn[E] read_client_publication_attempt_pointer((ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], String, E) -> Result[String?, E]
+
 pub fn[E] read_client_publication_store_body((ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], ClientPublicationReadPlan, E) -> Result[Bytes?, E]
 
 pub fn[E] read_client_publication_store_wire((ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], ClientPublicationReadPlan, E) -> Result[String?, E]
@@ -3508,7 +3512,7 @@ pub fn[E] read_client_saved_run_by_id(String, String, (ClientJournalPhysicalBody
 
 pub fn[E] read_client_saved_run_reference(String, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, read_task_slots? : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])?) -> Result[ClientSavedSubmissionSnapshot, E]
 
-pub fn[Original, E] read_client_saved_run_reference_for_original(String, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmissionReferenceRecord, ClientJournalPhysicalRow, ClientSubmittedIntent) -> Result[ClientSavedRunInspection[Original, E], E], E, read_task_slots? : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, fund_task_read? : ((Int64) -> Result[Unit, E])?) -> Result[Original, E]
+pub fn[Original, E] read_client_saved_run_reference_for_original(String, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmissionReferenceRecord, ClientJournalPhysicalRow, ClientSubmittedIntent) -> Result[ClientSavedRunInspection[Original, E], E], E, read_task_slots? : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, fund_task_read? : ((Int64) -> Result[Unit, E])?, missing_locator? : E?) -> Result[Original, E]
 
 pub fn[E] read_client_saved_submission(ClientSubmissionReferenceRecord, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, before_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, read_task_slots? : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])?) -> Result[ClientSavedSubmissionSnapshot?, E]
 
@@ -6330,6 +6334,19 @@ pub enum ClientLogicalTaskBoundaryProjection {
   NotProjected(ClientLogicalBoundaryUnavailable)
 }
 
+pub(all) enum ClientManifestReadIssue {
+  InvalidManifestReadGrant
+  InvalidManifestReadAttempt
+  ManifestReadUnfunded
+  ManifestReadAttemptConflict
+  InvalidManifestReadStore
+  ManifestReadGrantUseLimit
+}
+
+type ClientManifestReadUse
+pub fn ClientManifestReadUse::observed(Self, (FixedArray[ClientJournalPhysicalExactRow]) -> Bool) -> Bool
+pub fn ClientManifestReadUse::stage(Self, (ClientJournalPhysicalReadTarget) -> ClientJournalPhysicalHeader?, (FixedArray[ClientJournalPhysicalExactRow]) -> Bool, (ClientJournalPhysicalMutation) -> Unit) -> Result[Unit, ClientManifestReadIssue]
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientModelInputCapacityIssue {
   ForeignCallScope
@@ -6875,6 +6892,7 @@ pub(all) enum ClientPublicationReadPlan {
   ReadPublicationIndex(String)
   ReadPublicationContract(String, Int64, Int64?)
   ReadPublicationSchema(String, Int64, Int64?)
+  ReadPublicationAttemptPointer(String)
 }
 
 #derive(Eq, @debug.Debug)

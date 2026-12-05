@@ -1,5 +1,6 @@
 import test, {before} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -222,6 +223,69 @@ for (const failure of ['before', 'after', 'stage']) {
     } else {
       assert.deepEqual(observed, {kind: 'not_found'});
     }
+    assertSourceRuntimeReceiptCurrent(coherence);
+  });
+}
+
+for (const applied of [false, true]) {
+  test(`ordinary Local observes manifest use when its COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
+    const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-manifest-use-reply-'));
+    const prepare = DatabaseSync.prototype.prepare;
+    const execute = DatabaseSync.prototype.exec;
+    const runStatement = StatementSync.prototype.run;
+    const inserts = new WeakMap();
+    const staged = new WeakSet();
+    let client, writes = 0, faults = 0;
+    t.after(async () => {
+      try { await client?.close(); }
+      finally { await rm(stateDir, {recursive: true, force: true}); }
+    });
+    t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+      const statement = Reflect.apply(prepare, this, [sql]);
+      if (sql === localSqliteFormat.insertRecord) inserts.set(statement, this);
+      return statement;
+    });
+    t.mock.method(StatementSync.prototype, 'run', function (...args) {
+      const result = Reflect.apply(runStatement, this, args);
+      const database = inserts.get(this);
+      if (database !== undefined && (args[0]?.['?1'] ?? args[0]) === 'manifest_read_grant_use' &&
+          Number(result.changes) === 1) {
+        writes++;
+        staged.add(database);
+      }
+      return result;
+    });
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      if (sql !== 'COMMIT' || !staged.delete(this) || faults !== 0) return Reflect.apply(execute, this, [sql]);
+      if (applied) Reflect.apply(execute, this, [sql]);
+      faults++;
+      throw new Error('test lost the original manifest use COMMIT reply');
+    });
+
+    client = await open({stateDir});
+    const run = await client.start(program(9));
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    const description = run.result('answer').describe();
+    if (applied) assert.equal((await description).resultName, 'answer');
+    else await assert.rejects(description, {code: 'ClientHostFailure'});
+    assert.deepEqual({writes, faults}, {writes: 1, faults: 1});
+
+    const publication = new DatabaseSync(join(stateDir, 'results', '.actql-publication.sqlite3'), {readOnly: true});
+    try {
+      const uses = publication.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'manifest_read_grant_use'").all();
+      assert.equal(uses.length, applied ? 1 : 0);
+      if (applied) {
+        const {record_key, revision, body} = uses[0];
+        const wire = Buffer.from(body).toString('utf8');
+        const {manifestReadGrantCid, attemptId} = JSON.parse(wire);
+        assert.equal(wire, JSON.stringify({manifestReadGrantCid, attemptId}));
+        assert.equal(record_key, `${manifestReadGrantCid}/${createHash('sha256').update(attemptId).digest('hex')}`);
+        assert.equal(revision, 0);
+        const grant = publication.prepare("SELECT revision FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?")
+          .get(manifestReadGrantCid);
+        assert.equal(grant?.revision, 0);
+      }
+    } finally { publication.close(); }
     assertSourceRuntimeReceiptCurrent(coherence);
   });
 }

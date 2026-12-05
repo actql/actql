@@ -224,11 +224,13 @@ pub fn[Original, E] read_client_saved_run_reference_for_original(
     ClientJournalDecodingIssue,
   ])? = None,
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
+  missing_locator~ : E? = None,
 ) -> Result[Original, E] {
   let key = client_saved_run_reference_locator_key(
     namespace_id, authority_scope_cid, definition_cid,
   )
   let locator = match read(CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE, key) {
+    Ok(None) => return Err(missing_locator.unwrap_or(custody_lost))
     Ok(Some(value)) if value.key == key && value.revision >= 0L => value
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
