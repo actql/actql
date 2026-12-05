@@ -1,7 +1,7 @@
 // Installed Host authority for current Result read and egress admission.
 // MoonBit owns grant and delivery semantics. This module keeps caller input
 // separate from Host-owned authorization and delegates physical effects.
-import {deliverPublishedResult} from './result-delivery-store.mjs';
+import {deliverPublishedResult, loadResultDeliveryRuntime} from './result-delivery-store.mjs';
 import {validDeliveryAttemptLookup, validResultDescription,
   withinResultDescriptionLimits, resultDescriptionLimits} from
   '../../packages/client-wire/index.mjs';
@@ -57,7 +57,6 @@ type Control = AccessProgress & Pick<Delivery['control'], 'resultReadGrantValidA
     resultReadExtendedAvailability(manifest: PublicationContract, resultName: string,
       base: PublicationContract, extension: PublicationContract, at: string): string;
     resultRetentionClockContractCid(retention: PublicationContract): string;
-    trustedClockNotBefore?(previous: string | undefined, observedAt: string): boolean;
     resultMetadataRetentionState?(retention: PublicationContract, at: string): string;
     describeCommittedResult?(index: PublicationContract, manifest: PublicationContract,
       resultName: string, bindings: readonly PublicationContract[], definition: PublicationContract,
@@ -321,16 +320,12 @@ async function describeResultWithOriginal(installed: ResultDescriptionInstallati
   const {index, manifest, retention, evidence} = original;
   const effectiveRetention = evidence.retained?.extension ?? retention;
   const clockCid = control.resultRetentionClockContractCid(retention);
-  let checkedAt = await installed.sampleClock(clockCid);
+  const acceptTime = await bindResultAccessClock();
+  acceptTime(await installed.sampleClock(clockCid));
   const checkRetained = async () => {
     // Trusted internal reads/awaits consume this operation's one accepted
     // durable floor. Expiry and rollback remain cheap local time checks.
-    const at = observedAt(installed.now);
-    if (typeof control.trustedClockNotBefore === 'function' &&
-        !control.trustedClockNotBefore(checkedAt, at)) {
-      fail('InvalidResultAccessClock');
-    }
-    checkedAt = at;
+    const at = acceptTime(installed.now());
     // Validate the stored extension's exact base binding using its owner.
     if (evidence.retained !== undefined) {
       control.resultReadExtendedAvailability(manifest, request.resultName,
@@ -402,8 +397,6 @@ function validateServiceConfiguration(configuration: ServiceConfiguration) {
         'function' ||
       configuration.control === null ||
       typeof configuration.control !== 'object' ||
-      configuration.store.sampleTrustedClock !== undefined &&
-        typeof configuration.control.trustedClockNotBefore !== 'function' ||
       typeof configuration.control.issueResultReadGrant !== 'function' ||
       typeof configuration.control.resultReadRetentionPolicyCid !==
         'function' ||
@@ -582,21 +575,23 @@ function observedAt(now: Delivery['now']) {
   return value;
 }
 
+async function bindResultAccessClock() {
+  const accept = (await loadResultDeliveryRuntime()).clientBindResultAccessClock();
+  return (at: unknown, dispatchedAt?: string) => {
+    if (typeof at !== 'string' || !accept(at, dispatchedAt)) fail('InvalidResultAccessClock');
+    return at;
+  };
+}
+
 // A concurrent physical Store may sample only after it reads its durable
 // clock bound, and sample again after a CAS conflict. Use that exact accepted
 // observation for semantic checks rather than an earlier caller sample.
 // The explicit-observation fallback retains the existing Store contract.
-async function sampleTrustedClock(installed: Installed, clockContractCid: string, suppliedAt?: string) {
+async function sampleTrustedClock(installed: Installed, clockContractCid: string) {
   if (typeof installed.store.sampleTrustedClock === 'function') {
-    const at = await installed.store.sampleTrustedClock(
-      clockContractCid, () => observedAt(installed.now),
-    );
-    if (!installed.control.trustedClockNotBefore!(suppliedAt, at)) {
-      fail('InvalidResultAccessClock');
-    }
-    return at;
+    return installed.store.sampleTrustedClock(clockContractCid, () => observedAt(installed.now));
   }
-  const at = suppliedAt ?? observedAt(installed.now);
+  const at = observedAt(installed.now);
   await installed.store.observeTrustedClock(clockContractCid, at);
   return at;
 }
@@ -739,7 +734,8 @@ async function deliverPreparedAuthorizedResult(
     );
   const clockContractCid =
     installed.control.resultRetentionClockContractCid(retention);
-  const admittedAt = await sampleTrustedClock(installed, clockContractCid);
+  const acceptTime = await bindResultAccessClock();
+  const admittedAt = acceptTime(await sampleTrustedClock(installed, clockContractCid));
   const initiallyAvailable = availability(admittedAt) === 'available';
   requireAction('check_initial_availability');
   installed.control.recordResultAccessInitialAvailability(
@@ -797,15 +793,8 @@ async function deliverPreparedAuthorizedResult(
   }
   installed.control.recordResultAccessGrant(progress, true);
   requireAction('start_delivery');
-  let checkedAt = admittedAt;
   const authorize = async (facts: DeliveryFacts) => {
-    const at = observedAt(installed.now);
-    if (typeof installed.control.trustedClockNotBefore === 'function' &&
-        (!installed.control.trustedClockNotBefore(checkedAt, at) ||
-         !installed.control.trustedClockNotBefore(facts.observedAt, at))) {
-      fail('InvalidResultAccessClock');
-    }
-    checkedAt = at;
+    const at = acceptTime(installed.now(), facts.observedAt);
     if (availability(at) !== 'available') {
       return false;
     }
@@ -821,12 +810,7 @@ async function deliverPreparedAuthorizedResult(
     if (allowed !== true) return false;
     // Callback/dispatch time may cross expiry, but an internal stage does
     // not create another operation or require another durable clock write.
-    const usableAt = observedAt(installed.now);
-    if (typeof installed.control.trustedClockNotBefore === 'function' &&
-        !installed.control.trustedClockNotBefore(checkedAt, usableAt)) {
-      fail('InvalidResultAccessClock');
-    }
-    checkedAt = usableAt;
+    const usableAt = acceptTime(installed.now());
     return availability(usableAt) === 'available' &&
       installed.control.resultReadGrantValidAt(grant, usableAt);
   };

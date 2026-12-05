@@ -256,10 +256,22 @@ test('a lost COMMIT reply leaves one committed write for a fresh exact observati
   };
   const next = new Uint8Array([7]);
   lost = true;
+  let observedLoss: unknown, usable: boolean | undefined;
   assert.throws(() => store.write(rows => {
     writes++;
     rows.compareExchange(target, 0n, next);
-  }), {code: 'LocalSqliteStoreCommitOutcomeUnknown', operation: 'commit', outcome: 'unknown'});
+  }, (cause, connectionUsable) => {
+    observedLoss = cause;
+    usable = connectionUsable;
+  }), cause => {
+    assert(cause instanceof Error);
+    assert.equal(cause, observedLoss);
+    assert.equal(usable, true);
+    assert.equal(Reflect.get(cause, 'code'), 'LocalSqliteStoreCommitOutcomeUnknown');
+    assert.equal(Reflect.get(cause, 'operation'), 'commit');
+    assert.equal(Reflect.get(cause, 'outcome'), 'unknown');
+    return true;
+  });
   lost = false;
   assert(store.read(rows => rows.matchExact([{key: target, revision: 1n, body: next}])));
   assert.equal(writes, 1);

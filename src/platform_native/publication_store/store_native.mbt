@@ -4188,16 +4188,9 @@ fn ConfirmedPayloadDelivery::next_in_scope(
 }
 
 ///|
+/// Record a physical sink acknowledgement in the retained memory state.
+/// The next read or terminal record borrows the Store in its own scope.
 pub fn ConfirmedPayloadDelivery::confirm_chunk(
-  self : ConfirmedPayloadDelivery,
-) -> Result[Int64, NativePublicationStoreIssue] {
-  self.source.reader.store.with_original_read(false, false, fn() {
-    self.confirm_chunk_in_scope()
-  })
-}
-
-///|
-fn ConfirmedPayloadDelivery::confirm_chunk_in_scope(
   self : ConfirmedPayloadDelivery,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   if self.closed {
@@ -4605,19 +4598,10 @@ fn ResultDelivery::next_in_scope(
 pub fn ResultDelivery::confirm_chunk(
   self : ResultDelivery,
 ) -> Result[Int64, NativePublicationStoreIssue] {
-  self.store.with_original_read(false, false, fn() {
-    self.confirm_chunk_in_scope()
-  })
-}
-
-///|
-fn ResultDelivery::confirm_chunk_in_scope(
-  self : ResultDelivery,
-) -> Result[Int64, NativePublicationStoreIssue] {
   if self.closed || self.succeeded is Some(_) {
     return Err(Closed)
   }
-  self.source.confirm_chunk_in_scope()
+  self.source.confirm_chunk()
 }
 
 ///|
@@ -4744,6 +4728,9 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
     ),
     confirmed_bytes: summary.bytes,
     delivered_sha256,
+    recovered_commit: self.terminal_original.bind(original => {
+      original.commit_failure
+    }),
   }
   if !self.store.canonical_publication {
     self.record_revision = revision
@@ -4906,6 +4893,12 @@ fn ResultDelivery::close_in_scope(
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(())
+  }
+  if self.terminal_original is Some(original) && original.lookup is Some(lookup) {
+    match lookup.retry_cleanup() {
+      Ok(_) => original.lookup = None
+      Err(issue) => return Err(Database(issue))
+    }
   }
   match self.source.close_in_scope() {
     Ok(_) => {

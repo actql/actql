@@ -216,27 +216,12 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
 }
 
 ///|
-fn[E] observe_sdk_delivery_continuation(
+fn[E] observe_sdk_delivery_grant_use(
   attempt : @publication.PublicationContract,
   grant : @publication.PublicationContract,
-  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
-  require_streaming_original~ : Bool = false,
-) -> Result[
-  (
-    @publication.PublicationContract?,
-    @publication.PublicationContract?,
-    @publication.ExistingDeliveryAttemptAction,
-  ),
-  LocalSDKReadDeliveryObservationIssue[E],
-] {
-  let attempt_cid = @publication.publication_contract_identity(attempt)
-  let grant_cid = @publication.publication_contract_identity(grant)
-  let row = match
-    read(@publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE, grant_cid, 65536) {
-    Err(issue) => return Err(Observation(issue))
-    Ok(None) => return Err(MissingOriginal)
-    Ok(Some(row)) => row
-  }
+  grant_cid : String,
+  row : @host.ClientJournalPhysicalRow,
+) -> Result[Unit, LocalSDKReadDeliveryObservationIssue[E]] {
   if row.key != grant_cid || row.revision < 0L || row.body.length() > 65536 {
     return Err(ChangedOriginal)
   }
@@ -258,6 +243,35 @@ fn[E] observe_sdk_delivery_continuation(
   if @publication.delivery_grant_usage_claim_is_new(usage) {
     // A proposed successor is not evidence that the original use was saved.
     return Err(MissingOriginal)
+  }
+  Ok(())
+}
+
+///|
+fn[E] observe_sdk_delivery_continuation(
+  attempt : @publication.PublicationContract,
+  grant : @publication.PublicationContract,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
+  require_streaming_original~ : Bool = false,
+) -> Result[
+  (
+    @publication.PublicationContract?,
+    @publication.PublicationContract?,
+    @publication.ExistingDeliveryAttemptAction,
+  ),
+  LocalSDKReadDeliveryObservationIssue[E],
+] {
+  let attempt_cid = @publication.publication_contract_identity(attempt)
+  let grant_cid = @publication.publication_contract_identity(grant)
+  let row = match
+    read(@publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE, grant_cid, 65536) {
+    Err(issue) => return Err(Observation(issue))
+    Ok(None) => return Err(MissingOriginal)
+    Ok(Some(row)) => row
+  }
+  match observe_sdk_delivery_grant_use(attempt, grant, grant_cid, row) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
   }
   let (record, receipt) = match
     read(

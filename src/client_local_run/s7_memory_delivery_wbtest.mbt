@@ -142,7 +142,9 @@ fn s7_memory_stage_sdk_terminal(
   )
   .unwrap()
   |> ignore
-  terminal.observe_staged_successor_rows(read).unwrap()
+  terminal
+  .observe_staged_successor_rows((table, key, _) => read(table, key))
+  .unwrap()
   @publication.publication_contract_identity(terminal.proposal.receipt.unwrap())
 }
 

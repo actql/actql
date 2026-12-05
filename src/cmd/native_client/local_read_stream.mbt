@@ -563,7 +563,13 @@ fn local_admitted_result_stream(
   while true {
     match sink.poll() {
       Ok(SinkProgress) => ()
-      Ok(SinkComplete(_)) => break
+      Ok(SinkComplete(receipt)) => {
+        if file_destination is Some(_) && receipt.recovered_commit is Some(_) {
+          // File output still has its independent current Store/egress check.
+          result = Some("LocalReadConfirmationUnknown")
+        }
+        break
+      }
       Ok(SinkFailed(_, _)) => {
         result = Some("LocalReadInterrupted")
         break

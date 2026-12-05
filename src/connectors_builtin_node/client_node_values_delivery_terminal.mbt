@@ -20,6 +20,108 @@ fn stage_node_values_terminal_rows(
 }
 
 ///|
+#external
+type NodeSavedDeliveryReceipt
+
+///|
+#external
+type NodeSavedDeliveryReply
+
+///|
+#external
+type NodeSavedReceiptAuthorization
+
+///|
+extern "js" fn node_delivery_receipt(
+  receipt : NodeSavedDeliveryReceipt,
+) -> NodeSavedDeliveryReply = "(receipt) => ({receipt})"
+
+///|
+extern "js" fn node_delivery_refused(
+  cause : @node_journal.HostError,
+) -> NodeSavedDeliveryReply = "(cause) => ({cause})"
+
+///|
+#export_name("clientDriveNodeSavedDelivery")
+pub fn client_drive_node_saved_delivery(
+  payload : @client_local_run.LocalNodeValuesSDKPayload,
+  transport : NodeSavedPayloadIO,
+  finish : (Int64) -> @js_async.Promise[Unit],
+  prepare : (
+    Int64,
+    (NodeSavedReceiptAuthorization) -> Unit,
+    (@node_journal.HostError) -> Unit,
+  ) -> @js_async.Promise[Unit],
+  reader_returned : () -> Bool,
+  fail : (@node_journal.HostError) -> Unit,
+  write : (
+    NodeSavedReceiptAuthorization,
+    (NodeSavedDeliveryReceipt) -> Unit,
+    (@node_journal.HostError) -> Unit,
+  ) -> Unit,
+  observe : (
+    Int64,
+    (NodeSavedDeliveryReceipt) -> Unit,
+    (@node_journal.HostError) -> Unit,
+  ) -> @js_async.Promise[Unit],
+) -> @js_async.Promise[NodeSavedDeliveryReply] {
+  @js_async.Promise::from_async(() => {
+    let result = @publication.drive_result_delivery_terminal(
+      () => drive_node_saved_payload(payload, transport),
+      confirmed => {
+        @node_journal.await_action(
+          () => finish(confirmed),
+          cause => cause,
+          node_payload_unavailable(),
+        )
+      },
+      confirmed => {
+        @node_journal.await_host(
+          (accept, refuse) => prepare(confirmed, accept, refuse),
+          cause => cause,
+          node_payload_unavailable(),
+        )
+      },
+      cause => {
+        match
+          @node_journal.attempt(() => if reader_returned() { fail(cause) }) {
+          Ok(_) => cause
+          Err(failure) => failure
+        }
+      },
+      (authority, confirmed) => {
+        let outcome = Ref(None)
+        let written = match
+          @node_journal.attempt(() => {
+            write(
+              authority,
+              receipt => outcome.val = Some(@publication.Committed(receipt)),
+              cause => outcome.val = Some(@publication.Unknown(cause)),
+            )
+          }) {
+          Err(cause) => @publication.Refused(cause)
+          Ok(_) =>
+            outcome.val.unwrap_or(
+              @publication.Refused(node_payload_unavailable()),
+            )
+        }
+        @publication.confirm_publication_store_commit_async(written, () => {
+          @node_journal.await_host(
+            (accept, refuse) => observe(confirmed, accept, refuse),
+            cause => cause,
+            node_payload_unavailable(),
+          )
+        })
+      },
+    )
+    match result {
+      Ok(receipt) => node_delivery_receipt(receipt)
+      Err(cause) => node_delivery_refused(cause)
+    }
+  })
+}
+
+///|
 #export_name("clientStageNodeValuesSdkSuccess")
 pub fn client_stage_node_values_sdk_success(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
@@ -111,7 +213,6 @@ pub fn client_observe_node_values_sdk_terminal(
       read.point(namespace_name, key, extent.to_int64())
     },
     () => if current() { Ok(()) } else { Err(PublisherChanged) },
-    PublisherChanged,
   )
 }
 
@@ -176,6 +277,5 @@ pub fn client_observe_node_values_sdk_failure(
       read.point(namespace_name, key, extent.to_int64())
     },
     () => if current() { Ok(()) } else { Err(PublisherChanged) },
-    PublisherChanged,
   )
 }

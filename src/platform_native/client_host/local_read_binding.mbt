@@ -748,33 +748,18 @@ fn NativeLocalReadPolicyBinding::resolve_policy_with_committed_result(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let body = match self.capture {
-    None =>
-      match
-        self.host.resolve_result_policy_original_with_operations(
-          self.crypto,
-          self.principal,
-          self.connection,
-          original,
-          store,
-          facts,
-          committed_result~,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Journal(issue))
-      }
-    Some(capture) =>
-      match
-        capture.resolve_result_policy_original_in_original_read(
-          self.principal,
-          self.connection,
-          original,
-          store,
-          facts,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Adoption(issue))
-      }
+  let body = match
+    self.host.resolve_result_policy_original_with_operations(
+      self.crypto,
+      self.principal,
+      self.connection,
+      original,
+      store,
+      facts,
+      committed_result~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(issue))
   }
   match self.retain_result_policy_original(original, facts, body) {
     Err(issue) => return Err(issue)

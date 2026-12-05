@@ -243,86 +243,99 @@ fn NativeLocalReadPolicyBinding::resolve_policy_from_snapshot(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let definition_cid = @publication.publication_contract_identity(
-      record.definition,
+    self.select_result_policy_from_run(
+      original,
+      store,
+      facts,
+      record,
+      committed_result~,
     )
-    if facts.request.run_definition_cid != definition_cid {
-      return Err(Journal(ForeignRun))
-    }
-    let (store_authority, device, inode) = match store.custody_location() {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(PublicationObservation(issue)))
-    }
-    let binding = match
-      installed_publication_binding(
-        facts.request.namespace_id,
-        store_authority,
-        device,
-        inode,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(issue))
-    }
-    if record.publication_binding != Some(binding) {
-      return Err(Journal(ForeignRun))
-    }
-    let resolved = match committed_result {
-      Some(value) => value
-      None =>
-        match
-          local_committed_result_observation(
-            store,
-            facts.request.namespace_id,
-            self.scope,
-            definition_cid,
-            facts.request.result_name,
-            capture=Some(capture),
-          ) {
-          Ok(Some(value)) => value
-          Ok(None) =>
-            return Err(
-              Journal(
-                PublicationObservation(
-                  @publication_store.DeliveryAttemptUnresolved,
-                ),
-              ),
-            )
-          Err(issue) => return Err(Journal(issue))
-        }
-    }
-    // This synchronous trusted Store metadata read changes no Host, Account,
-    // Run or selected configuration fact. Select the observed Policy from the
-    // same admitted original; actual disclosure remains separately authorized.
-    let body = {
-      if facts.public_index_entry_cid !=
-        @publication.publication_contract_identity(resolved.public_index_entry) ||
-        facts.result_manifest_cid !=
-        @publication.publication_contract_identity(resolved.result_manifest) ||
-        facts.result_artifact_cid != resolved.read.result_artifact_cid ||
-        facts.result_definition_cid != resolved.read.result_definition_cid ||
-        facts.material_generation_cid != resolved.read.material_generation_cid {
-        return Err(Journal(ForeignRun))
-      }
-      let (wire, comparison) = match
-        extract_admitted_run_policy_wire(record, original) {
-        Ok(value) => value
-        Err(issue) => return Err(Journal(issue))
-      }
-      let body = match
-        host.journal.select_publication_policy(
-          wire,
-          comparison,
-          resolved.read.effective_data_policy_cid,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Journal(issue))
-      }
-      match self.retain_result_policy_original(original, facts, body) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
-      }
-      Ok(body)
-    }
-    body
   })
+}
+
+///|
+// The caller has admitted this Run in the current synchronous interval.
+// Check its binding to the actual Store before selecting its retained Policy.
+fn NativeLocalReadPolicyBinding::select_result_policy_from_run(
+  self : NativeLocalReadPolicyBinding,
+  original : @host.ClientRequestIdentity,
+  store : @publication_store.Store,
+  facts : @result_access.NativeResultReadFacts,
+  record : NativeClientRunRecord,
+  committed_result~ : @publication_store.NativeCommittedResult? = None,
+) -> Result[
+  @publication.CapturedEffectDependencyBody,
+  NativeLocalReadBindingIssue,
+] {
+  let definition_cid = @publication.publication_contract_identity(
+    record.definition,
+  )
+  if facts.request.run_definition_cid != definition_cid {
+    return Err(Journal(ForeignRun))
+  }
+  let (store_authority, device, inode) = match store.custody_location() {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(PublicationObservation(issue)))
+  }
+  let binding = match
+    installed_publication_binding(
+      facts.request.namespace_id,
+      store_authority,
+      device,
+      inode,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(issue))
+  }
+  if record.publication_binding != Some(binding) {
+    return Err(Journal(ForeignRun))
+  }
+  let resolved = match committed_result {
+    Some(value) => value
+    None =>
+      match
+        local_committed_result_observation(
+          store,
+          facts.request.namespace_id,
+          self.scope,
+          definition_cid,
+          facts.request.result_name,
+          capture=self.capture,
+        ) {
+        Ok(Some(value)) => value
+        Ok(None) =>
+          return Err(
+            Journal(
+              PublicationObservation(
+                @publication_store.DeliveryAttemptUnresolved,
+              ),
+            ),
+          )
+        Err(issue) => return Err(Journal(issue))
+      }
+  }
+  if facts.public_index_entry_cid !=
+    @publication.publication_contract_identity(resolved.public_index_entry) ||
+    facts.result_manifest_cid !=
+    @publication.publication_contract_identity(resolved.result_manifest) ||
+    facts.result_artifact_cid != resolved.read.result_artifact_cid ||
+    facts.result_definition_cid != resolved.read.result_definition_cid ||
+    facts.material_generation_cid != resolved.read.material_generation_cid {
+    return Err(Journal(ForeignRun))
+  }
+  let (wire, comparison) = match
+    extract_admitted_run_policy_wire(record, original) {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(issue))
+  }
+  let body = match
+    self.host.journal.select_publication_policy(
+      wire,
+      comparison,
+      resolved.read.effective_data_policy_cid,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(issue))
+  }
+  self.retain_result_policy_original(original, facts, body).map(_ => body)
 }

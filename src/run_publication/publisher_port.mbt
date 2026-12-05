@@ -64,20 +64,39 @@ pub(all) enum PublicationPublisherPhysicalCommit[T, E] {
 
 ///|
 /// A lost response can be acknowledged only by inspecting the same attempt.
-/// Retain the original failure if that inspection cannot confirm it.
+/// Retain the original failure if that inspection cannot confirm it. A
+/// physical store can also report failure to return the inspection's loan.
 pub fn[T, E] confirm_publication_store_commit(
   result : PublicationPublisherPhysicalCommit[T, E],
   confirm_attempt~ : (() -> Result[T, E])? = None,
+  retain_failure~ : (E, E) -> E = (primary, _) => primary,
 ) -> Result[T, E] {
   match result {
     Committed(value) => Ok(value)
     Unknown(issue) =>
       match confirm_attempt {
-        Some(confirm) => confirm().map_err(_ => issue)
+        Some(confirm) =>
+          confirm().map_err(observation => retain_failure(issue, observation))
         None => Err(issue)
       }
     Refused(issue) | DefiniteIndexConflict(issue) => Err(issue)
   }
+}
+
+///|
+/// Some Hosts need to await fresh authority before borrowing the original for
+/// reconciliation. Other outcomes need no observation.
+pub async fn[T, E] confirm_publication_store_commit_async(
+  result : PublicationPublisherPhysicalCommit[T, E],
+  confirm_attempt : async () -> Result[T, E],
+) -> Result[T, E] {
+  let confirm = if result is Unknown(_) {
+    let observed = confirm_attempt()
+    Some(() => observed)
+  } else {
+    None
+  }
+  confirm_publication_store_commit(result, confirm_attempt=confirm)
 }
 
 ///|

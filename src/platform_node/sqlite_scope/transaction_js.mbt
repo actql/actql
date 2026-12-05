@@ -32,6 +32,9 @@ extern "js" fn sqlite_active(database : SqliteDatabase) -> Bool =
 extern "js" fn sqlite_throw(error : SqliteError) -> Unit = "(error) => { throw error.cause; }"
 
 ///|
+extern "js" fn sqlite_commit_error(error : SqliteError) -> SqliteCommitError = "(error) => error.cause"
+
+///|
 extern "js" fn sqlite_missing_cause() -> SqliteError = "() => ({cause: undefined})"
 
 ///|

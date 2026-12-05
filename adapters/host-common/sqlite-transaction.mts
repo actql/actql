@@ -11,13 +11,15 @@ type StampedDatabase = TransactionDatabase & Readonly<{
   prepare(sql: string): Readonly<{get(): object | undefined}>;
 }>;
 type SqliteScopeBody = (checkLoan: SqliteLoan, rawStamp: number) => undefined;
+export type ObserveSqliteCommitLoss = (cause: Error, connectionUsable: boolean) => void;
 declare const sqliteWriteOutcome: unique symbol;
 export interface NodeSqliteWriteOutcome {
   readonly [sqliteWriteOutcome]: true;
 }
 type NodeSqliteScope = Readonly<{
-  run(write: boolean, stamped: boolean, use: SqliteScopeBody, rolledBack: () => void): void;
-  observeWrite(use: SqliteScopeBody): NodeSqliteWriteOutcome;
+  run(write: boolean, stamped: boolean, use: SqliteScopeBody, rolledBack: () => void,
+    commitLost: ObserveSqliteCommitLoss): void;
+  observeWrite(use: SqliteScopeBody, commitLost: ObserveSqliteCommitLoss): NodeSqliteWriteOutcome;
 }>;
 declare const nodeSqliteRecordLoan: unique symbol;
 export interface NodeSqliteRecordLoan {

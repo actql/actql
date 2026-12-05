@@ -291,6 +291,7 @@ pub(all) struct NativeResultDeliverySuccess {
   result_delivery_receipt_cid : String
   confirmed_bytes : Int64
   delivered_sha256 : String
+  recovered_commit : @sqlite.NativeSqliteJournalCommitFailure?
 }
 
 type PayloadCleanupOwner

@@ -32,9 +32,22 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_request(
   observed_at : String,
   max_output_bytes~ : Int64? = None,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
+  self
+  .read_authorized_run(original, request, observed_at, max_output_bytes~)
+  .map(_ => ())
+}
+
+///|
+fn NativeLocalReadPolicyBinding::read_authorized_run(
+  self : NativeLocalReadPolicyBinding,
+  original : @host.ClientRequestIdentity,
+  request : @result_access.NativeResultAccessRequest,
+  observed_at : String,
+  max_output_bytes~ : Int64? = None,
+) -> Result[NativeClientRunRecord, NativeLocalReadBindingIssue] {
   match self.capture {
     None =>
-      self.authorize_read_request_with_reads(
+      self.read_authorized_run_with_reads(
         original,
         request,
         observed_at,
@@ -45,7 +58,7 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_request(
         if !physical_equal(host, self.host) {
           return Err(SelectionMismatch)
         }
-        self.authorize_read_request_with_reads(
+        self.read_authorized_run_with_reads(
           original,
           request,
           observed_at,
@@ -57,14 +70,14 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_request(
 }
 
 ///|
-fn NativeLocalReadPolicyBinding::authorize_read_request_with_reads(
+fn NativeLocalReadPolicyBinding::read_authorized_run_with_reads(
   self : NativeLocalReadPolicyBinding,
   original : @host.ClientRequestIdentity,
   request : @result_access.NativeResultAccessRequest,
   observed_at : String,
   max_output_bytes~ : Int64? = None,
   reads~ : NativeClientJournalReadAccess? = None,
-) -> Result[Unit, NativeLocalReadBindingIssue] {
+) -> Result[NativeClientRunRecord, NativeLocalReadBindingIssue] {
   if max_output_bytes is Some(limit) &&
     (limit < 1 || limit > self.selection.max_bytes) {
     return Err(SelectionMismatch)
@@ -92,9 +105,7 @@ fn NativeLocalReadPolicyBinding::authorize_read_request_with_reads(
     request.run_definition_cid {
     return Err(Journal(ForeignRun))
   }
-  // The selected Run lookup is trusted synchronous Journal work. It does
-  // not create another authorization observation; retain the actual receiver.
-  self.require_receiver(facts)
+  self.require_receiver(facts).map(_ => record)
 }
 
 ///|
@@ -285,13 +296,9 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_delivery(
       _ => return Err(AuthorizationDenied)
     }
   }
-  match
-    self.authorize_read_request(
-      original,
-      delivery.request,
-      delivery.observed_at,
-    ) {
-    Ok(_) => ()
+  let record = match
+    self.read_authorized_run(original, delivery.request, delivery.observed_at) {
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let resolved = match
@@ -322,13 +329,24 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_delivery(
     material_generation_cid: resolved.read.material_generation_cid,
     observed_at: delivery.observed_at,
   }
-  let policy = match
+  self.result_policy_original = None
+  let policy_result = if self.capture is Some(_) {
+    self.select_result_policy_from_run(
+      original,
+      store,
+      facts,
+      record,
+      committed_result=Some(resolved),
+    )
+  } else {
     self.resolve_policy_with_committed_result(
       original,
       store,
       facts,
       Some(resolved),
-    ) {
+    )
+  }
+  let policy = match policy_result {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

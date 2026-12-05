@@ -396,7 +396,13 @@ pub fn NativeResultMaterialReceiver::poll(
   match sink.poll() {
     Err(issue) => Err(MaterialSink(issue))
     Ok(SinkProgress) => Ok(false)
-    Ok(SinkComplete(_)) => {
+    Ok(SinkComplete(receipt)) => {
+      if receipt.recovered_commit is Some(failure) {
+        // Table output still needs an ordinary Store read.
+        return Err(
+          MaterialSink(Access(Store(@store.DeliveryTerminalCommit(failure)))),
+        )
+      }
       self.completed = true
       Ok(true)
     }

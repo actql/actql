@@ -28,8 +28,11 @@ priv enum NativeResultSinkPhase {
   Read
   ConfirmChunk(Bool)
   FinishSink
-  Receipt
-  Terminate(NativeResultSinkIssue, Int32?, Int32?)
+  Terminal(
+    @publication.ResultDeliveryTerminalReady[
+      (NativeResultSinkIssue, Int32?, Int32?),
+    ],
+  )
   Complete(@store.NativeResultDeliverySuccess)
   Failed(NativeResultSinkIssue, @store.NativeResultDeliveryFailure)
   Closing
@@ -98,12 +101,16 @@ pub fn NativeResultSink::poll(
       }
       match self.session.next(next_bytes) {
         Err(issue) => {
-          self.phase = Terminate(Access(issue), None, None)
+          self.phase = Terminal(
+            RecordInterruptedDelivery((Access(issue), None, None)),
+          )
           Ok(SinkProgress)
         }
         Ok(chunk) => {
           if chunk.bytes.length().to_int64() > remaining {
-            self.phase = Terminate(SinkOutputLimit, Some(0), None)
+            self.phase = Terminal(
+              RecordInterruptedDelivery((SinkOutputLimit, Some(0), None)),
+            )
           } else if chunk.bytes.length() == 0 {
             if chunk.eof {
               self.phase = FinishSink
@@ -121,20 +128,24 @@ pub fn NativeResultSink::poll(
                   possible > chunk.bytes.length() - prefix {
                   // Invalid sink claims cannot become evidence. No part of
                   // this chunk is confirmed; possible exposure stays bounded.
-                  self.phase = Terminate(
-                    InvalidSinkWrite,
-                    Some(0),
-                    Some(chunk.bytes.length()),
+                  self.phase = Terminal(
+                    RecordInterruptedDelivery(
+                      (InvalidSinkWrite, Some(0), Some(chunk.bytes.length())),
+                    ),
                   )
                 } else {
-                  self.phase = Terminate(
-                    SinkWriteFailed,
-                    Some(prefix),
-                    if possible == 0 {
-                      None
-                    } else {
-                      Some(possible)
-                    },
+                  self.phase = Terminal(
+                    RecordInterruptedDelivery(
+                      (
+                        SinkWriteFailed,
+                        Some(prefix),
+                        if possible == 0 {
+                          None
+                        } else {
+                          Some(possible)
+                        },
+                      ),
+                    ),
                   )
                 }
             }
@@ -152,40 +163,48 @@ pub fn NativeResultSink::poll(
         }
       }
     FinishSink => {
-      self.phase = if (self.finish)() {
-        Receipt
+      let finished = if (self.finish)() {
+        Ok(())
       } else {
-        Terminate(SinkFinishFailed, None, None)
+        Err((SinkFinishFailed, None, None))
       }
+      self.phase = Terminal(
+        @publication.observe_result_delivery_sink_finish(finished),
+      )
       Ok(SinkProgress)
     }
-    Receipt =>
-      match self.session.confirm_sink_finished() {
-        Err(issue) => Err(Access(issue))
-        Ok(receipt) => {
-          self.phase = Complete(receipt)
-          Ok(SinkComplete(receipt))
-        }
-      }
-    Terminate(issue, prefix, possible) =>
-      match
-        self.session.terminate(
-          prefix,
-          false,
-          if possible is Some(_) {
-            "unknown_additional"
-          } else {
-            "exact"
-          },
-          possible,
-          None,
-        ) {
-        Err(failure) => Err(Access(failure))
-        Ok(record) => {
-          self.phase = Failed(issue, record)
-          Ok(SinkFailed(issue, record))
-        }
-      }
+    Terminal(ready) =>
+      ready.dispatch(
+        () => {
+          self.session
+          .confirm_sink_finished()
+          .map_err(issue => Access(issue))
+          .map(receipt => {
+            self.phase = Complete(receipt)
+            SinkComplete(receipt)
+          })
+        },
+        interrupted => {
+          let (issue, prefix, possible) = interrupted
+          self.session
+          .terminate(
+            prefix,
+            false,
+            if possible is Some(_) {
+              "unknown_additional"
+            } else {
+              "exact"
+            },
+            possible,
+            None,
+          )
+          .map_err(failure => Access(failure))
+          .map(record => {
+            self.phase = Failed(issue, record)
+            SinkFailed(issue, record)
+          })
+        },
+      )
   }
 }
 

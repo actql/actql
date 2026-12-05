@@ -118,6 +118,9 @@ pub(all) struct NativeResultDeliverySuccess {
   result_delivery_receipt_cid : String
   confirmed_bytes : Int64
   delivered_sha256 : String
+  // The receipt was confirmed on a fenced connection. Consumers that need
+  // more Store reads retain the original COMMIT failure.
+  recovered_commit : @sqlite.NativeSqliteJournalCommitFailure?
 }
 
 ///|

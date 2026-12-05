@@ -340,6 +340,154 @@ test "native publication keeps original quota and rows after an initial COMMIT r
 }
 
 ///|
+#borrow(database)
+extern "C" fn terminal_test_fail_commit(
+  database : @sqlite.Database,
+  skip : Int32,
+  reply_lost : Bool,
+) -> Unit = "actql_native_sqlite_test_fail_commit_after"
+
+///|
+#borrow(database)
+extern "C" fn terminal_test_lookup_fault(
+  database : @sqlite.Database,
+  kind : Int32,
+) -> Unit = "actql_native_sqlite_test_lookup_fault"
+
+///|
+#borrow(database)
+extern "C" fn terminal_test_lookup_count(
+  database : @sqlite.Database,
+  kind : Int32,
+) -> Int32 = "actql_native_sqlite_test_lookup_count"
+
+///|
+test "native terminal commit confirms only the exact original with a returned lookup" {
+  for
+    (name, committed, lose_lookup_stop) in [
+      ("before", false, false),
+      ("after", true, false),
+      ("lookup-stop", true, true),
+    ] {
+    let label = "terminal-" + name
+    let (store, authority, library, root) = native_payload_fixture(label, 256L).unwrap()
+    let fixture = native_commit_fixture(store, authority, label)
+    let index = fixture.index
+    let manifest = fixture.manifest
+    let grant = @publication.issue_result_read_grant(
+      index,
+      manifest,
+      ["answer"],
+      ["jsonl"],
+      "principal",
+      "download",
+      native_payload_cid(label + "-ceiling"),
+      64L,
+      1,
+      "2026-09-21T00:00:00.000Z",
+      native_payload_cid(label + "-authorization"),
+      native_payload_cid(label + "-egress"),
+      65536,
+      512,
+      16,
+    ).unwrap()
+    let at = "2026-09-20T01:00:00.000Z"
+    let attempt = @publication.issue_delivery_attempt(
+      index, manifest, grant, "answer", "jsonl", label, at, 65536, 512, 16,
+    ).unwrap()
+    let streaming = @publication.issue_delivery_start_record(
+      attempt, at, 65536, 512, 16,
+    ).unwrap()
+    let digest = @sha.text_hex("{\"value\":7}\n").unwrap()
+    let (receipt, terminal) = @publication.prepare_result_delivery_success(
+      index, manifest, grant, attempt, streaming, 12L, digest, at, 65536, 512, 16,
+    ).unwrap()
+    let original : NativeDeliveryTerminalOriginal = {
+      proposal: @publication.publication_store_terminal_proposal(
+        attempt,
+        streaming,
+        terminal,
+        Some(receipt),
+      ),
+      commit_failure: None,
+      lookup: None,
+    }
+    let (key, revision, body) = original.proposal.streaming_head()
+    let head = @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE
+    let database = store.database
+    assert_eq(database.insert(head, key, body).unwrap(), revision)
+    database.begin_journal_write().unwrap()
+    assert_true(
+      store.apply_canonical_terminal_delivery(original, revision)
+      is Ok(Applied(1L)),
+    )
+    terminal_test_fail_commit(database, 0, committed)
+    if lose_lookup_stop {
+      terminal_test_lookup_fault(database, 2)
+    }
+    let result = store.commit_delivery_terminal_write(original, 1L)
+    let failure = original.commit_failure.unwrap()
+    if !committed {
+      assert_true(result is Err(DeliveryTerminalCommit(_)))
+      assert_true(failure.outcome is @sqlite.CommitNotApplied)
+    } else if lose_lookup_stop {
+      assert_true(
+        result
+        is Err(OperationCleanup(Some(DeliveryTerminalCommit(_)), Database(_))),
+      )
+      assert_true(
+        store.recover_delivery_terminal_commit(original, failure)
+        is Err(DeliveryTerminalCommit(_)),
+      )
+      original.lookup.unwrap().retry_cleanup().unwrap()
+      original.lookup = None
+    } else {
+      assert_eq(result.unwrap(), 1L)
+      assert_true(original.lookup is None)
+    }
+    assert_eq(
+      terminal_test_lookup_count(database, 1),
+      if committed {
+        1
+      } else {
+        0
+      },
+    )
+    assert_eq(
+      terminal_test_lookup_count(database, 2),
+      if committed {
+        1
+      } else {
+        0
+      },
+    )
+    assert_eq(database.transaction_fenced(), committed)
+    assert_true(store.close().unwrap())
+    let reopened = open_store(library, root, authority, 256L, 8L, 65536L).unwrap()
+    let actual = reopened.database.read(head, key).unwrap()
+    assert_eq(actual.revision, if committed { 1L } else { 0L })
+    let expected = if committed { terminal } else { streaming }
+    assert_eq(
+      actual.body,
+      @utf8.encode(@publication.publication_contract_json(expected)),
+    )
+    let receipt_row = reopened.database.read(
+      @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+      @publication.publication_contract_identity(receipt),
+    )
+    if committed {
+      assert_eq(
+        receipt_row.unwrap().body,
+        @utf8.encode(@publication.publication_contract_json(receipt)),
+      )
+    } else {
+      assert_true(receipt_row is Err(@sqlite.NotFound))
+    }
+    assert_true(reopened.close().unwrap())
+  }
+}
+
+///|
 test "native publication does not adopt a matching reservation without its original payload" {
   let (store, authority, library, root) = native_payload_fixture(
     "orphan-payload-reservation", 8L,

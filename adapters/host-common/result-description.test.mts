@@ -84,7 +84,7 @@ function fixture({authorize = async () => true, admit,
     'recordResultAccessInitialAvailability', 'recordResultAccessReadAdmission',
     'recordResultAccessGrant'];
   const control = {...Object.fromEntries(methods.map(name => [name, () => {}])),
-    trustedClockNotBefore: openResultDeliveryControl().trustedClockNotBefore,
+    trustedClockNotBefore() {assert.fail('Describe must use its common clock directly');},
     resultReadDefinitionCid: () => cid('d'),
     resultReadRetentionPolicyCid: () => cid('4'),
     resultRetentionClockContractCid: () => cid('5'),

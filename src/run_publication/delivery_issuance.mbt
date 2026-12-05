@@ -507,6 +507,21 @@ pub fn trusted_clock_not_before(
 }
 
 ///|
+/// Advance one Result operation's accepted clock. Delivery can also require
+/// the sample to follow the time already observed before dispatch.
+pub fn bind_result_access_clock() -> (String, String?) -> Bool {
+  let accepted = Ref(None)
+  (at, dispatched_at) => {
+    if !trusted_clock_not_before(accepted.val, at) ||
+      (dispatched_at is Some(_) && !trusted_clock_not_before(dispatched_at, at)) {
+      return false
+    }
+    accepted.val = Some(at)
+    true
+  }
+}
+
+///|
 fn validate_public_read_root(
   index : PublicationContract,
   manifest : PublicationContract,

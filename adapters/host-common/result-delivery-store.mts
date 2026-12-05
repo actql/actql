@@ -149,6 +149,16 @@ type ResultDeliveryDriver = (port: Readonly<{
   failure(code: string, cause?: unknown): Error;
 }>) => Promise<RowReply<DeliveryReply>>;
 
+type ResultDeliveryRuntime = Readonly<{
+  clientDriveResultDelivery: ResultDeliveryDriver;
+  clientBindResultAccessClock(): (at: string, dispatchedAt?: string) => boolean;
+}>;
+
+export function loadResultDeliveryRuntime(): Promise<ResultDeliveryRuntime> {
+  return import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+    import.meta.url).href) as Promise<ResultDeliveryRuntime>;
+}
+
 type DeliveryReply = Readonly<{attempt: PublicationContract; record: PublicationContract;
   receipt: PublicationContract; idempotent: boolean; byteCount: number; sha256: string}>;
 
@@ -374,9 +384,7 @@ export async function deliverPublishedResult(
   const authorizationFacts = () => ({index, manifest, grant, resultName, format, attemptId});
   const authorizeAt = async (observedAt: string, stage: AuthorityStage) =>
     await authorize(Object.freeze({...authorizationFacts(), observedAt, sinkCallbackCount, ...stage})) === true;
-  const drive = (await import(new URL(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-    import.meta.url).href)).clientDriveResultDelivery as ResultDeliveryDriver;
+  const {clientDriveResultDelivery: drive} = await loadResultDeliveryRuntime();
   return physicalRowReply(drive({
     async resolve() {
       signal?.throwIfAborted();

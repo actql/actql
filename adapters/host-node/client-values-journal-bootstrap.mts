@@ -50,7 +50,7 @@ export type NodeValuesJournal = Readonly<{
 export function bindScopedNodeValuesJournal({facts, store}: Pick<NodeValuesJournal, 'facts' | 'store'>):
   Pick<NodeValuesJournal['facts'], 'read' | 'write' | 'recoverConfirmedWrite'> {
   return {
-    read: body => store.withTransactionCurrent(() => facts.read(body)),
+    read: (body, commitLost) => store.withTransactionCurrent(() => facts.read(body, commitLost)),
     write: (body, rollback) => store.withTransactionCurrent(() => facts.write(body, rollback)),
     recoverConfirmedWrite: (primary, body) =>
       store.withTransactionCurrent(() => facts.recoverConfirmedWrite(primary, body)),

@@ -198,6 +198,8 @@ pub fn bind_prepared_captured_effect_run(PublicationContract, CapturedEffectDepe
 
 pub fn bind_query_evaluation_time(RunPublicationAdmission, PublicationContract, String, String, String) -> Result[QueryEvaluationTime, RunProgramBindingIssue]
 
+pub fn bind_result_access_clock() -> (String, String?) -> Bool
+
 pub fn bind_retained_model_http_failure(PublicationContract, String, String, (String, String), BoundModelSlotCapture, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue) -> Result[BoundModelHttpFailure, RunEvidenceValueIssue]
 
 pub fn bound_content_generation_availability(BoundContentGeneration) -> String?
@@ -410,7 +412,9 @@ pub fn completed_effect_preview_retained_inventory(EffectPreviewIdentity, String
 
 pub fn computation_evidence_check_fixture_phase(ComputationEvidenceCheck) -> String
 
-pub fn[T, E] confirm_publication_store_commit(PublicationPublisherPhysicalCommit[T, E], confirm_attempt? : (() -> Result[T, E])?) -> Result[T, E]
+pub fn[T, E] confirm_publication_store_commit(PublicationPublisherPhysicalCommit[T, E], confirm_attempt? : (() -> Result[T, E])?, retain_failure? : (E, E) -> E) -> Result[T, E]
+
+pub async fn[T, E] confirm_publication_store_commit_async(PublicationPublisherPhysicalCommit[T, E], async () -> Result[T, E]) -> Result[T, E]
 
 pub fn confirm_saved_effect_file_outcome(EffectFileOperationReceipt, String, String, Int32, Int32, Int32) -> Bool
 
@@ -471,6 +475,8 @@ pub fn[T, E] drive_publication_publisher_request(PublicationContract, String, ()
 pub async fn[Contract] drive_result_delivery_publication(ResultDeliveryPublicationIO[Contract], ResultDeliveryStoreIO[Contract]) -> ResultDeliveryCompletion[Contract]
 
 pub async fn drive_result_delivery_rows(ResultDeliveryRowIO, ResultDeliveryRowWorkspace?, Double) -> Unit
+
+pub async fn[Prepared, Receipt, Issue] drive_result_delivery_terminal(async () -> Result[Int64, Issue], async (Int64) -> Result[Unit, Issue], async (Int64) -> Result[Prepared, Issue], async (Issue) -> Issue, async (Prepared, Int64) -> Result[Receipt, Issue]) -> Result[Receipt, Issue]
 
 pub fn durable_payload_failure_action_code(DurablePayloadFailureAction) -> Int32
 
@@ -1041,6 +1047,8 @@ pub fn next_result_delivery_row(ResultDeliverySerializer, String) -> Result[Stri
 pub fn next_result_delivery_row_bytes(ResultDeliverySerializer, String) -> Result[Bytes, DeliverySerializationIssue]
 
 pub fn normalize_control_amount_decimal(String) -> Result[String, RunControlMoneyIssue]
+
+pub fn[Issue] observe_result_delivery_sink_finish(Result[Unit, Issue]) -> ResultDeliveryTerminalReady[Issue]
 
 pub fn ordinary_publication_frontier_byte_bounds(PublicationContract, Int32, Int32, Int32, Int32) -> FixedArray[Int32]
 
@@ -1642,7 +1650,6 @@ pub suberror ResultDeliveryPublicationIssue {
   DeliveryAttemptReissueFailed(Error)
   DeliveryUnresolvedAttempt
   DeliveryTerminalAttempt
-  DeliveryRecordWritePending(Error)
 }
 
 pub suberror ResultDeliveryRowsIssue {
@@ -2902,6 +2909,7 @@ pub struct PublicationStoreTerminalProposal {
 pub fn PublicationStoreTerminalProposal::contract_keys(Self) -> Array[String]
 pub fn PublicationStoreTerminalProposal::matches(Self, PublicationContract, PublicationContract?) -> Bool
 pub fn PublicationStoreTerminalProposal::mutations(Self) -> Array[(String, String, Int64?, Bytes)]
+pub fn[E] PublicationStoreTerminalProposal::observe_successor(Self, (String, String, Int64) -> Result[(Int64, Bytes)?, E], (PublicationTerminalStorageMismatch) -> E, observed_head? : (Int64, Bytes)?) -> Result[Int64, E]
 pub fn PublicationStoreTerminalProposal::streaming_head(Self) -> (String, Int64, Bytes)
 pub fn PublicationStoreTerminalProposal::streaming_head_bytes(Self) -> Int32
 
@@ -2923,6 +2931,13 @@ pub(all) enum PublicationStoredReadProgress {
   StoredReadPending(PublicationCommitReadView?, Int32)
   StoredReadAwaitingCurrent(PublicationCommitReadView)
   StoredReadRefused(PublicationCommitReadView?, Bool, Bool)
+}
+
+pub(all) enum PublicationTerminalStorageMismatch {
+  MissingHead
+  ChangedHead
+  MissingContract
+  ChangedContract
 }
 
 #derive(Eq, @debug.Debug)
@@ -3105,6 +3120,12 @@ pub(all) struct ResultDeliveryStoreIO[Contract] {
   append_completion : (async (Contract, Contract, Contract) -> Unit)?
   retain_failure : (DeliveryWriteFailure, Error, FixedArray[Contract], Error, async (Contract) -> Unit) -> Error raise
 }
+
+pub(all) enum ResultDeliveryTerminalReady[Issue] {
+  RecordDeliveryReceipt
+  RecordInterruptedDelivery(Issue)
+}
+pub fn[Issue, Action] ResultDeliveryTerminalReady::dispatch(Self[Issue], () -> Action, (Issue) -> Action) -> Action
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ResultEvidenceIssuanceIssue {

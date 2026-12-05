@@ -4,10 +4,6 @@ type NodeSavedPayloadIO
 
 ///|
 #external
-type NodeSavedPayloadReply
-
-///|
-#external
 priv type NodeSavedChunkReply
 
 ///|
@@ -69,14 +65,6 @@ fn NodeSavedPayloadIssue::cause(self : Self) -> @node_journal.HostError {
 }
 
 ///|
-extern "js" fn node_payload_confirmed(value : Int64) -> NodeSavedPayloadReply = "(confirmed) => ({confirmed})"
-
-///|
-extern "js" fn node_payload_refused(
-  cause : @node_journal.HostError,
-) -> NodeSavedPayloadReply = "(cause) => ({cause})"
-
-///|
 extern "js" fn node_chunk_refused(
   cause : @node_journal.HostError,
 ) -> NodeSavedChunkReply = "(cause) => ({cause})"
@@ -85,63 +73,56 @@ extern "js" fn node_chunk_refused(
 extern "js" fn node_chunk_accepted() -> NodeSavedChunkReply = "() => undefined"
 
 ///|
-#export_name("clientDriveNodeSavedPayload")
-pub fn client_drive_node_saved_payload(
+async fn drive_node_saved_payload(
   payload : @client_local_run.LocalNodeValuesSDKPayload,
   io : NodeSavedPayloadIO,
-) -> @js_async.Promise[NodeSavedPayloadReply] {
-  @js_async.Promise::from_async(() => {
-    let encoding = payload.encoder()
-    let host = cause => PayloadHost(cause)
-    let port : @client_local_run.LocalSavedPayloadPort[NodeSavedPayloadIssue] = {
-      receive: offer => {
-        @node_journal.await_action(
-          () => {
-            io.receive(bytes => {
-              @js_async.Promise::from_async(() => {
-                match offer(bytes) {
-                  Ok(_) => node_chunk_accepted()
-                  Err(issue) => node_chunk_refused(issue.cause())
-                }
-              })
+) -> Result[Int64, @node_journal.HostError] {
+  let encoding = payload.encoder()
+  let host = cause => PayloadHost(cause)
+  let port : @client_local_run.LocalSavedPayloadPort[NodeSavedPayloadIssue] = {
+    receive: offer => {
+      @node_journal.await_action(
+        () => {
+          io.receive(bytes => {
+            @js_async.Promise::from_async(() => {
+              match offer(bytes) {
+                Ok(_) => node_chunk_accepted()
+                Err(issue) => node_chunk_refused(issue.cause())
+              }
             })
-          },
-          host,
-          PayloadUnavailable,
-        )
-      },
-      grow: bytes => {
-        @node_journal.attempt(() => {
-          encoding.grow_input(bytes, size => io.fund_frame(size))
-        })
-        .map_err(host)
-        .bind(result => result.map_err(issue => PayloadEncoding(issue)))
-      },
-      fund_rows: rows => {
-        @node_journal.await_action(
-          () => io.fund_rows(rows),
-          host,
-          PayloadUnavailable,
-        )
-      },
-      current: () => @node_journal.attempt(() => io.current()).map_err(host),
-      write: (bytes, confirmed) => {
-        @node_journal.await_action(
-          () => io.write(bytes, confirmed),
-          host,
-          PayloadUnavailable,
-        )
-      },
-      acknowledged: total => {
-        @node_journal.attempt(() => io.acknowledged(total)).map_err(host)
-      },
-    }
-    match
-      @client_local_run.drive_local_saved_payload(encoding, port, issue => {
-        PayloadEncoding(issue)
-      }) {
-      Ok(confirmed) => node_payload_confirmed(confirmed)
-      Err(issue) => node_payload_refused(issue.cause())
-    }
-  })
+          })
+        },
+        host,
+        PayloadUnavailable,
+      )
+    },
+    grow: bytes => {
+      @node_journal.attempt(() => {
+        encoding.grow_input(bytes, size => io.fund_frame(size))
+      })
+      .map_err(host)
+      .bind(result => result.map_err(issue => PayloadEncoding(issue)))
+    },
+    fund_rows: rows => {
+      @node_journal.await_action(
+        () => io.fund_rows(rows),
+        host,
+        PayloadUnavailable,
+      )
+    },
+    current: () => @node_journal.attempt(() => io.current()).map_err(host),
+    write: (bytes, confirmed) => {
+      @node_journal.await_action(
+        () => io.write(bytes, confirmed),
+        host,
+        PayloadUnavailable,
+      )
+    },
+    acknowledged: total => {
+      @node_journal.attempt(() => io.acknowledged(total)).map_err(host)
+    },
+  }
+  @client_local_run.drive_local_saved_payload(encoding, port, issue => {
+    PayloadEncoding(issue)
+  }).map_err(issue => issue.cause())
 }

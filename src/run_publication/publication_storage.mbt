@@ -266,6 +266,50 @@ pub fn PublicationStoreTerminalProposal::mutations(
 }
 
 ///|
+pub(all) enum PublicationTerminalStorageMismatch {
+  MissingHead
+  ChangedHead
+  MissingContract
+  ChangedContract
+}
+
+///|
+/// Confirm the exact successor and immutable receipt/record in one original
+/// read. A head already observed in that same read can be reused.
+pub fn[E] PublicationStoreTerminalProposal::observe_successor(
+  self : Self,
+  read : (String, String, Int64) -> Result[(Int64, Bytes)?, E],
+  refusal : (PublicationTerminalStorageMismatch) -> E,
+  observed_head~ : (Int64, Bytes)? = None,
+) -> Result[Int64, E] {
+  let rows = self.mutations()
+  let (namespace_name, key, previous, body) = rows.pop().unwrap()
+  let successor = previous.unwrap() + 1L
+  let head = match observed_head {
+    Some(_) => observed_head
+    None =>
+      match read(namespace_name, key, body.length().to_int64()) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+  }
+  match head {
+    Some((revision, saved)) if revision == successor && saved == body => ()
+    Some(_) => return Err(refusal(ChangedHead))
+    None => return Err(refusal(MissingHead))
+  }
+  for (namespace_name, key, _, body) in rows {
+    match read(namespace_name, key, body.length().to_int64()) {
+      Ok(Some((0L, saved))) if saved == body => ()
+      Ok(Some(_)) => return Err(refusal(ChangedContract))
+      Ok(None) => return Err(refusal(MissingContract))
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(successor)
+}
+
+///|
 /// Original publication material selected for a single ordered physical write.
 /// The host consumes key and wire without reconstructing a contract.
 pub(all) enum PublicationStoreWindowKind {

@@ -8,6 +8,10 @@ pub type SqliteError
 
 ///|
 #external
+priv type SqliteCommitError
+
+///|
+#external
 pub type SqliteTransaction
 
 ///|
@@ -54,7 +58,7 @@ fn TransactionOwner::abandon(
   primary : SqliteError,
   committing : Bool,
   ack_rollback : () -> Unit,
-) -> Unit {
+) -> SqliteError {
   let mut state = sqlite_attempt(() => sqlite_active(self.database))
   let mut rollback_cause = sqlite_missing_cause()
   let mut acknowledged = false
@@ -73,8 +77,7 @@ fn TransactionOwner::abandon(
     if acknowledged {
       ignore(sqlite_attempt(ack_rollback))
     }
-    sqlite_throw(primary)
-    return
+    return primary
   }
   let failure = if committing {
     "CommitOutcomeUnknown"
@@ -83,16 +86,14 @@ fn TransactionOwner::abandon(
   }
   let operation = if committing { "commit" } else { "body" }
   let outcome = if !committing && inactive { "failed" } else { "unknown" }
-  sqlite_throw(
-    sqlite_failure(
-      self.prefix + failure,
-      operation,
-      outcome,
-      primary,
-      rollback_cause,
-      state.cause(),
-      self.usable,
-    ),
+  sqlite_failure(
+    self.prefix + failure,
+    operation,
+    outcome,
+    primary,
+    rollback_cause,
+    state.cause(),
+    self.usable,
   )
 }
 
@@ -102,17 +103,18 @@ fn TransactionOwner::run(
   write : Bool,
   action : () -> Unit,
   ack_rollback : () -> Unit,
-  commit_unknown~ : () -> Unit = () => (),
+  commit_unknown~ : (SqliteCommitError, Bool) -> Unit = (_, _) => (),
 ) -> Unit {
   self.assert_usable()
   self.begin(write)
   if sqlite_attempt(action) is Err(primary) {
-    self.abandon(primary, false, ack_rollback)
+    sqlite_throw(self.abandon(primary, false, ack_rollback))
     return
   }
   if sqlite_attempt(() => sqlite_exec(self.database, "COMMIT")) is Err(primary) {
-    commit_unknown()
-    self.abandon(primary, true, ack_rollback)
+    let failure = self.abandon(primary, true, ack_rollback)
+    commit_unknown(sqlite_commit_error(failure), self.usable)
+    sqlite_throw(failure)
   }
 }
 

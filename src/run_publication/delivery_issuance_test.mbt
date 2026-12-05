@@ -884,6 +884,36 @@ test "delivery receipt and records preserve attempt occurrence" {
     @run_publication.publication_contract_json(planned_record),
     @run_publication.publication_contract_json(succeeded),
   )
+  let terminal = @run_publication.publication_store_terminal_proposal(
+    attempt,
+    streaming,
+    planned_record,
+    Some(planned_receipt),
+  )
+  let mutations = terminal.mutations()
+  let observe = missing_receipt => {
+    terminal.observe_successor(
+      (namespace_name, key, limit) => {
+        if missing_receipt && key == mutations[0].1 {
+          return Ok(None)
+        }
+        for (table, target, previous, body) in mutations {
+          if table == namespace_name &&
+            target == key &&
+            limit == body.length().to_int64() {
+            return Ok(
+              Some((previous.map(value => value + 1L).unwrap_or(0L), body)),
+            )
+          }
+        }
+        Ok(None)
+      },
+      issue => issue,
+    )
+  }
+  assert_eq(observe(false).unwrap(), 1L)
+  // A matching mutable head alone does not confirm the original receipt.
+  assert_true(observe(true) is Err(MissingContract))
   assert_true(
     @run_publication.prepare_result_delivery_success(
       index,
