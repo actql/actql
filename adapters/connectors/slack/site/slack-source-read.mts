@@ -9,7 +9,7 @@ import {SLACK_MESSAGE_HISTORY_OPERATION,SLACK_MESSAGE_REPLIES_OPERATION} from '.
 import type {ListPageProjection, SlackListLimits, SlackListResponse,
   WorkspaceIdentityProvider} from './user-list-read.mjs';
 
-type Resource = 'users' | 'channels' | 'messages';
+type Resource = 'users' | 'channels' | 'conversations' | 'messages';
 type Projection<Args extends readonly unknown[], Value> = (...args: Args) => Value;
 type Project = <Args extends readonly unknown[], Value>(method: Projection<Args, Value>,
   receiver: unknown, args: Args) => Value;
@@ -37,10 +37,11 @@ type SourceProvider = WorkspaceIdentityProvider & {
   slackProjectUserList: ListPageProjection;
   slackUserListRowsWire: RowsWire;
   slackUserListColumnNames(): string[];
-  slackProjectChannelList: ListPageProjection;
-  slackProjectHistoryConversationList: ListPageProjection;
+  slackProjectConversationPage(...args: [Exclude<Resource, 'users'>, ...Parameters<ListPageProjection>]): unknown;
   slackChannelListRowsWire: RowsWire;
   slackChannelListColumnNames(): string[];
+  slackConversationListRowsWire: RowsWire;
+  slackConversationListColumnNames(): string[];
   slackStartUserListRead: ListReadStart;
   slackStartChannelListRead: ListReadStart;
   slackStartMessageChannelListRead: ListReadStart;
@@ -88,9 +89,9 @@ const checkedList = <Value,>(result: unknown) => {
   return checked(result) as Value;
 };
 const providerNames=['slackProjectUserList','slackUserListRowsWire',
-  'slackUserListColumnNames','slackProjectChannelList',
-  'slackProjectHistoryConversationList','slackChannelListRowsWire',
-  'slackChannelListColumnNames','slackProjectWorkspaceIdentity',
+  'slackUserListColumnNames','slackProjectConversationPage','slackChannelListRowsWire',
+  'slackChannelListColumnNames','slackConversationListRowsWire',
+  'slackConversationListColumnNames','slackProjectWorkspaceIdentity',
   'slackStartUserListRead','slackStartChannelListRead','slackStartMessageChannelListRead',
   'slackSpendListRequest','slackPlanFirstListRequest','slackListRequestSize','slackAcceptUserListPage','slackAcceptChannelListPage',
   'slackAcceptMessageChannelListPage',
@@ -105,13 +106,15 @@ const providerNames=['slackProjectUserList','slackUserListRowsWire',
   'slackCoalesceMessageOriginals','slackMessageProjectionRowCount','slackMessageProjectionRowsWire'] as const;
 
 export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,limits}: SourceOptions, applySynchronousProjection: Project){
-  if(typeof applySynchronousProjection!=='function'||!['users','channels','messages'].includes(resource)||
+  if(typeof applySynchronousProjection!=='function'||!['users','channels','conversations','messages'].includes(resource)||
       !Array.isArray(names))fail('InvalidInstalledSlackRead');
   let provider: SourceProvider | undefined = Object.freeze(Object.fromEntries(providerNames.map(name=>{
     const field=Object.getOwnPropertyDescriptor(moon??{},name);
     if(!field||!Object.hasOwn(field,'value')||typeof field.value!=='function')fail('InvalidInstalledSlackProvider');
     return[name,(...args: unknown[])=>applySynchronousProjection(field.value,moon,args)];
   }))) as SourceProvider;
+  const users=resource==='users',messages=resource==='messages',conversations=resource==='conversations';
+  const allConversationTypes=messages||conversations;
   const bound=Object.freeze({...limits});
   let started=false,pending=false,retired=false,chargePending=false,requestCount=0,observedRows=0,outputRows=0;
   let histories: unknown[] | undefined = [], replies: unknown[] | undefined = [],
@@ -126,7 +129,7 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
     // Consume the actual earlier response before allocating the next original
     // request. The last response remains available for the coalesced row page.
     if(chargePending){await context.consumeObservation();chargePending=false;}
-    if(resource==='messages'&&requestCount>=bound.maxPages)fail('InstalledSlackMessagesRequestLimit');
+    if(messages&&requestCount>=bound.maxPages)fail('InstalledSlackMessagesRequestLimit');
     requestCount++;
     const value=await context.readChild({operation,prepare(){
       if(Buffer.byteLength(requestTarget(path,query))>bound.maxTargetBytes)fail('SlackSourceTargetLimit');
@@ -157,35 +160,49 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
     if(rows.length>bound.maxTotalRows-outputRows)fail('InstalledSlackMessagesRowLimit');
     await context.consumePage(rows);chargePending=false;outputRows+=rows.length;
   };
-  const listPage=<Value,>(context: ReadContext, kind: Resource, size: number, cursor: string | undefined,
+  const listPage=<Value,>(context: ReadContext, size: number, cursor: string | undefined,
     project: (original: unknown) => Value)=>{
-    const users=kind==='users',messages=kind==='messages';
-    const query: [string, string][] = users?[]:[['types',messages?'public_channel,private_channel,mpim,im':'public_channel,private_channel'],
+    const query: [string, string][] = users?[]:[['types',allConversationTypes?'public_channel,private_channel,mpim,im':'public_channel,private_channel'],
       ['exclude_archived','false']];
     query.push(['limit',String(size)]);
     if(cursor!==undefined)query.push(['cursor',cursor]);
     return request(context,users?SLACK_USER_LIST_OPERATION:SLACK_CHANNEL_LIST_OPERATION,
-      'GET',users?'/api/users.list':'/api/conversations.list',query,body=>project(checked((users?provider!.slackProjectUserList:messages
-        ?provider!.slackProjectHistoryConversationList:provider!.slackProjectChannelList)(body,
-        bound.maxResponseBytes,bound.maxNodes,bound.maxDepth,Math.min(bound.maxRows,bound.pageSize),
-        bound.maxCursorBytes,bound.maxValueNodes,bound.maxValueTextBytes))));
+      'GET',users?'/api/users.list':'/api/conversations.list',query,body=>{
+        const args=[body,bound.maxResponseBytes,bound.maxNodes,bound.maxDepth,Math.min(bound.maxRows,bound.pageSize),
+          bound.maxCursorBytes,bound.maxValueNodes,bound.maxValueTextBytes] as const;
+        if(resource==='users'){
+          return project(checked(provider!.slackProjectUserList(...args)));
+        }
+        const result=provider!.slackProjectConversationPage(resource,...args);
+        if(runtimeIsError(result)){
+          const issue=runtimeField(result,0);
+          const code=runtimeField(issue,0) as string;
+          throw Object.assign(new Error(code,{cause:runtimeField(issue,1)}),{code});
+        }
+        return project(checked(result));
+      });
   };
-  const list=async(context: ReadContext, kind: Resource, read: unknown)=>{
-    const users=kind==='users';
+  const list=async(context: ReadContext, read: unknown)=>{
     let cursor: string | undefined;
     let size=checkedList<number>(await identity(context,()=>provider!.slackPlanFirstListRequest(read)));
     const nextSize=(cursor: string | undefined)=>cursor===undefined?undefined:provider!.slackListRequestSize(read);
     for(;;){
-      const page=await listPage(context,kind,size,cursor,original=>{
-        if(kind==='messages'){
+      const page=await listPage(context,size,cursor,original=>{
+        let next: string | undefined;
+        if(allConversationTypes){
           const admitted=checkedList(provider!.slackAcceptMessageChannelListPage(read,original));
-          const next=runtimeField(admitted,0) as string | undefined;
-          const ids=runtimeField(admitted,1) as readonly string[];
-          accountRows(ids.length);channelPages!.push({original,ids});return{next,size:nextSize(next)};
+          next=runtimeField(admitted,0) as string | undefined;
+          if(messages){
+            const ids=runtimeField(admitted,1) as readonly string[];
+            accountRows(ids.length);channelPages!.push({original,ids});return{next,size:nextSize(next)};
+          }
+        }else{
+          next=checkedList<string | undefined>(
+            (users?provider!.slackAcceptUserListPage:provider!.slackAcceptChannelListPage)(read,original));
         }
-        const next=checkedList<string | undefined>(
-          (users?provider!.slackAcceptUserListPage:provider!.slackAcceptChannelListPage)(read,original));
-        const rows=JSON.parse(checked((users?provider!.slackUserListRowsWire:provider!.slackChannelListRowsWire)(
+        const rowsWire=users?provider!.slackUserListRowsWire:conversations
+          ?provider!.slackConversationListRowsWire:provider!.slackChannelListRowsWire;
+        const rows=JSON.parse(checked(rowsWire(
           original,names!,bound.maxRowsWireBytes,bound.maxRowsWireNodes,bound.maxRowsWireDepth)) as string) as readonly unknown[];
         return{next,rows,size:nextSize(next)};
       });
@@ -282,19 +299,19 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
     if(started||retired)fail('InstalledSlackReaderAlreadyStarted');started=true;pending=true;
     try{
       const read=context.project(()=>{
-        const columns=(resource==='users'?provider!.slackUserListColumnNames:resource==='channels'
-          ?provider!.slackChannelListColumnNames:provider!.slackMessageColumnNames)();
+        const columns=(users?provider!.slackUserListColumnNames:conversations
+          ?provider!.slackConversationListColumnNames:messages?provider!.slackMessageColumnNames:provider!.slackChannelListColumnNames)();
         if(new Set(names).size!==names!.length||names!.some(name=>!columns.includes(name)))fail('InvalidInstalledSlackRead');
         // Capture the complete declared row; SELECT remains the checked Program.
         names=Object.freeze(columns.slice());
-        const start=resource==='users'?provider!.slackStartUserListRead:resource==='channels'
-          ?provider!.slackStartChannelListRead:provider!.slackStartMessageChannelListRead;
+        const start=users?provider!.slackStartUserListRead:allConversationTypes
+          ?provider!.slackStartMessageChannelListRead:provider!.slackStartChannelListRead;
         const read=start(bound.maxPages,bound.maxTotalRows,bound.pageSize);
         checkedList(provider!.slackSpendListRequest(read));
         return read;
       },undefined,[]);
-      await list(context,resource,read);
-      if(resource==='messages'){
+      await list(context,read);
+      if(messages){
         for(const page of channelPages!)for(let index=0;index<page.ids.length;index++)await readHistory(context,page,index);
         if(histories!.length===0)await append(context,[]);
       }

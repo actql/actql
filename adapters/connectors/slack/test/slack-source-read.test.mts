@@ -13,7 +13,8 @@ type SourceOptions = Parameters<typeof prepareSlackSourceReadSequence>[0];
 type Context = Parameters<ReturnType<typeof prepareSlackSourceReadSequence>['read']>[0];
 type MutableContext = {-readonly [Key in keyof Context]: Context[Key]};
 type Request = ReturnType<Parameters<Context['readChild']>[0]['prepare']>['request'];
-type Row = Readonly<{id: string; name: string; channel?: string; ts?: string; text?: string}>;
+type Row = Readonly<{id: string; name: string; channel?: string; ts?: string; text?: string;
+  kind?: string | null; user?: string | null}>;
 type Respond = (request: Request, index: number) => unknown;
 type ImplementationInput = Readonly<{
   limits: Readonly<Record<string, number>>;
@@ -78,6 +79,36 @@ test('managed Slack channels preserves the selected complete conversation schema
   assert.equal(Object.keys(f.rows[0]).length,8);
   assert.deepEqual(f.requests[1].query,[['types','public_channel,private_channel'],['exclude_archived','false'],['limit','10']]);
   assert.equal(f.sequence.retire(),true);
+});
+
+test('managed Slack conversations publishes the returned kinds with one fixed four-type request sequence',async()=>{
+  const f=fixture('conversations',(_,index)=>index===1?identity:index===2
+    ?page('channels',[{id:'D1',is_im:true,user:'U1'}],'opaque+/= cursor')
+    :page('channels',[{id:'C1',is_channel:true,is_private:false}]));
+  await f.sequence.read(f.context);
+  const {rows}=f;
+  assert.deepEqual(rows.map(({id,kind,user})=>[id,kind,user]),[
+    ['D1','im','U1'],['C1','public_channel',null],
+  ]);
+  assert.equal(Object.keys(rows[0]).length,10);
+  const query=[['types','public_channel,private_channel,mpim,im'],['exclude_archived','false'],['limit','10']];
+  assert.deepEqual(f.requests.map(request=>[request.path,request.query]),[
+    ['/api/auth.test',[]],['/api/conversations.list',query],
+    ['/api/conversations.list',[...query,['cursor','opaque+/= cursor']]],
+  ]);
+  assert.equal(f.sequence.retire(),true);
+});
+
+test('managed Slack channel and conversation lists surface Slack missing_scope without retrying',async()=>{
+  for(const resource of ['channels','conversations','messages'] as const){
+    const f=fixture(resource,(_,index)=>index===1?identity:{ok:false,error:'missing_scope'});
+    await assert.rejects(f.sequence.read(f.context),{code:'SlackConversationListMissingScope'});
+    assert.deepEqual(f.requests.map(({path})=>path),['/api/auth.test','/api/conversations.list']);
+    assert.equal(Object.fromEntries(f.requests[1].query).types,
+      resource==='channels'?'public_channel,private_channel':'public_channel,private_channel,mpim,im');
+    assert.deepEqual(f.rows,[]);
+    assert.equal(f.sequence.retire(),true);
+  }
 });
 
 test('managed Slack messages keeps original channel history reply and nanosecond coalescence',async()=>{
@@ -257,7 +288,8 @@ async function sourceConstruction(){
     createSourceReader(){assert.fail('No reader beyond implementation boundary');}};
   const declarationProvider=Object.fromEntries(['slackUserListSchemaWire','slackUserListRelationFactsWire',
     'slackChannelListSchemaWire','slackChannelListRelationFactsWire','slackMessageSchemaWire','slackMessageRelationFactsWire',
-    'slackUserListColumnNames','slackChannelListColumnNames','slackMessageColumnNames'].map(name=>[name,function(this: object){
+    'slackConversationListSchemaWire','slackUserListColumnNames','slackChannelListColumnNames',
+    'slackConversationListColumnNames','slackMessageColumnNames'].map(name=>[name,function(this: object){
     assert.equal(this,declarationProvider);assert(name.endsWith('ColumnNames'));
     return Array(name==='slackMessageColumnNames'?11:name==='slackUserListColumnNames'?8:10).fill('original');}]));
   const configurationReader={readJson(path: string){assert.equal(this,configurationReader);assert.equal(path,profile.siteProfilePath);return site;},
@@ -276,6 +308,7 @@ test('Slack Source hands its complete original capacity and all operation occurr
   assert.deepEqual(f.input.readSequenceConstruction.sequences,{
     users:{operation:'slack:users:list',maxUses:8,children:[{operation:'slack:workspace:identity',maxUses:1}]},
     channels:{operation:'slack:channels:list',maxUses:8,children:[{operation:'slack:workspace:identity',maxUses:1}]},
+    conversations:{operation:'slack:channels:list',maxUses:8,children:[{operation:'slack:workspace:identity',maxUses:1}]},
     messages:{operation:'slack:messages:history',maxUses:8,children:[
       {operation:'slack:workspace:identity',maxUses:8},{operation:'slack:channels:list',maxUses:8},{operation:'slack:messages:replies',maxUses:8}]},
   });

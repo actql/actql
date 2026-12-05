@@ -6,6 +6,12 @@ priv enum SlackListKind {
 }
 
 ///|
+priv enum SlackListRefusal {
+  Sequence(@read_sequence.Refusal)
+  ChannelPage(@catalog.SlackChannelListIssue)
+}
+
+///|
 pub struct SlackListRead {
   priv kind : SlackListKind
   priv sequence : @read_sequence.ReadSequence
@@ -17,16 +23,25 @@ pub struct SlackListRead {
 ///|
 fn slack_list_refusal_code(
   kind : SlackListKind,
-  refusal : @read_sequence.Refusal,
+  refusal : SlackListRefusal,
 ) -> String {
   match (kind, refusal) {
-    (Users, RequestLimit) => "SlackUserListPageLimit"
-    (_, RequestLimit) => "SlackChannelListPageLimit"
-    (Users, RowLimit) => "SlackUserListRowLimit"
-    (_, RowLimit) => "SlackChannelListRowLimit"
-    (Users, RepeatedCursor) => "SlackUserListRepeatedCursor"
-    (_, RepeatedCursor) => "SlackChannelListRepeatedCursor"
+    (Users, Sequence(RequestLimit)) => "SlackUserListPageLimit"
+    (_, Sequence(RequestLimit)) => "SlackChannelListPageLimit"
+    (Users, Sequence(RowLimit)) => "SlackUserListRowLimit"
+    (_, Sequence(RowLimit)) => "SlackChannelListRowLimit"
+    (Users, Sequence(RepeatedCursor)) => "SlackUserListRepeatedCursor"
+    (_, Sequence(RepeatedCursor)) => "SlackChannelListRepeatedCursor"
+    (_, ChannelPage(MissingScope)) => "SlackConversationListMissingScope"
+    (_, ChannelPage(_)) => "MoonBitHostFailure"
   }
+}
+
+///|
+fn slack_channel_page_failure(
+  issue : @catalog.SlackChannelListIssue,
+) -> (String, @catalog.SlackChannelListIssue) {
+  (slack_list_refusal_code(Channels, ChannelPage(issue)), issue)
 }
 
 ///|
@@ -86,14 +101,14 @@ pub fn slack_spend_list_request(read : SlackListRead) -> Result[Unit, String] {
   read.sequence
   .spend_requests()
   .map(_ => ())
-  .map_err(reason => slack_list_refusal_code(read.kind, reason))
+  .map_err(reason => slack_list_refusal_code(read.kind, Sequence(reason)))
 }
 
 ///|
 #export_name("slackListRequestSize")
 pub fn slack_list_request_size(read : SlackListRead) -> Result[Int32, String] {
   if read.next_size == 0 {
-    Err(slack_list_refusal_code(read.kind, RowLimit))
+    Err(slack_list_refusal_code(read.kind, Sequence(RowLimit)))
   } else {
     Ok(read.next_size)
   }
@@ -119,7 +134,7 @@ fn slack_accept_list_page(
 ) -> Result[String?, String] {
   let step = read.sequence.accept_page(rows~, next_cursor~)
   if step is Refused(RowLimit) {
-    return Err(slack_list_refusal_code(read.kind, RowLimit))
+    return Err(slack_list_refusal_code(read.kind, Sequence(RowLimit)))
   }
   // Duplicate IDs precede cursor and request refusals in Slack's public errors.
   for id in ids {
@@ -135,7 +150,7 @@ fn slack_accept_list_page(
   }
   match step {
     Finished => Ok(None)
-    Refused(reason) => Err(slack_list_refusal_code(read.kind, reason))
+    Refused(reason) => Err(slack_list_refusal_code(read.kind, Sequence(reason)))
     Continue(cursor~, remaining_rows~) =>
       // A continuing page is delivered only if the next list request fits.
       slack_spend_list_request(read).map(_ => {
