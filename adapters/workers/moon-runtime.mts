@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 
 const entropyDeclaration = 'b0d523d1c44b7fe6f6f0a43622f14206347fa53e8be44474955357c891e47bf9';
 // Re-audit the pinned declarations and timer call when upgrading MoonBit.
-// Remove the timer adaptation when moonbitlang/core accepts a JS scheduler.
+// Remove the timer adaptation when the pinned MoonBit runtime provides a Host scheduler entry point.
 const nextTurnTimerDeclaration = 'fd8ecf2769fcac16ec26ad324e395617b5efaadc940ec66b5629414e66241c7b';
 const nextTurnTimer = '_M0FPC35async8internal11event__loop12set__timeout';
 const reschedule = '_M0FPC35async8internal11event__loop10reschedule';
