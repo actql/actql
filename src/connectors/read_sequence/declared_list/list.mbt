@@ -1,13 +1,8 @@
 ///|
-pub(all) enum RequestValue {
-  Text(String)
-}
-
-///|
 pub(all) struct RequestSpec {
   path : String
   operation : String
-  fixed : Array[(String, RequestValue)]
+  fixed : Array[(String, String)]
   size_arg : String
   cursor_arg : String
 }
@@ -34,7 +29,6 @@ pub(all) struct ListSpec[B] {
   columns : Array[Column]
   unique_key : String?
   errors : Map[String, String]
-  scopes : Array[String]
   check_page : ((B, @decode.ObjectView) -> Result[Unit, ListIssue])?
   check_row : ((@decode.ObjectView) -> Result[Unit, ListIssue])?
 }
@@ -236,22 +230,16 @@ fn read_cell(
     }
     Derived(derive_value) =>
       derive_value(row).bind(value => {
-        let assignable = @contract.assignable(
-          value.contract,
-          column.contract,
-          1024,
-        ) catch {
-          _ => false
+        // Checked enumeration labels are declaration text. The row wire
+        // budgets the label; charging it here would refuse existing pages.
+        let label_bytes = match (value.value, value.contract.shape) {
+          (@admitted.Text(text), @contract.Text({ enumeration: Some(_), .. })) =>
+            @utf8.encode(text).length()
+          _ => 0
         }
-        guard assignable else { return Err(InvalidCell(column.name)) }
-        // A finite, checked label comes from the declaration. Its text
-        // is bounded there and by the wire writer, not by vendor text usage.
-        let label = value.contract.shape
-          is @contract.Text({ enumeration: Some(_), .. })
-        let value_limits = if label {
-          { ..limits, max_text_bytes: 2147483647, }
-        } else {
-          limits
+        let value_limits = {
+          ..limits,
+          max_text_bytes: @cmp.maximum(limits.max_text_bytes, label_bytes),
         }
         match
           @admitted.recheck_runtime_value_usage(
@@ -259,8 +247,7 @@ fn read_cell(
             column.contract,
             value_limits,
           ) {
-          Some((_, nodes, text)) =>
-            Ok((value, nodes, if label { 0 } else { text }))
+          Some((_, nodes, text)) => Ok((value, nodes, text - label_bytes))
           None => Err(BudgetExceeded)
         }
       })

@@ -1,6 +1,8 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/encoding/utf8",
   "actql/actql/connectors/read_sequence",
   "actql/actql/decode_core" @decode,
   "actql/actql/encode_core" @encode,

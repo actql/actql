@@ -95,11 +95,7 @@ pub fn request_query(
   size : Int32,
   cursor : String?,
 ) -> Array[(String, String)] {
-  let query = request.fixed.map(pair => {
-    match pair {
-      (name, Text(value)) => (name, value)
-    }
-  })
+  let query = request.fixed.copy()
   query.push((request.size_arg, size.to_string()))
   if cursor is Some(cursor) {
     query.push((request.cursor_arg, cursor))
@@ -108,13 +104,17 @@ pub fn request_query(
 }
 
 ///|
-pub fn[B] public_error(
+pub fn[B] public_failure(
   spec : ListSpec[B],
   issue : ListIssue,
   fallback : String,
-) -> String {
+) -> (String, ListIssue) {
   match issue {
-    ProviderError(code) => spec.errors.get(code).unwrap_or(fallback)
-    _ => fallback
+    ProviderError(code) =>
+      match spec.errors.get(code) {
+        Some(public_code) => (public_code, issue)
+        None => (fallback, InvalidResponse)
+      }
+    _ => (fallback, issue)
   }
 }

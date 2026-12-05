@@ -58,8 +58,6 @@ pub fn slack_list_definition(String) -> Result[SlackListDefinition, @declared_li
 
 pub fn slack_list_definitions() -> ArrayView[SlackListDefinition]
 
-pub fn slack_list_page_matches_definition(SlackListPage, SlackListDefinition) -> Bool
-
 pub fn slack_message_column_names() -> Array[String]
 
 pub fn slack_message_facts_wire() -> String

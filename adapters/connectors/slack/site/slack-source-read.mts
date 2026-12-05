@@ -63,7 +63,6 @@ type SourceProvider = {
   slackSpendListRequest(read: unknown): unknown;
   slackPlanFirstListRequest(read: unknown): unknown;
   slackListRequestSize(read: unknown): unknown;
-  slackAcceptListPage(read: unknown, page: unknown): unknown;
   slackPrepareMessageHistoryFromChannel: HistorySelection;
   slackMessageHistoryMatchesChannel(history: unknown, page: unknown, index: number): boolean;
   slackAdmitMessageHistoryPage: PageAdmission;
@@ -103,7 +102,7 @@ const checkedList = <Value,>(result: unknown) => {
 };
 const providerNames=['slackStartListRead','slackListColumnNames','slackListRequest','slackReadListPage',
   'slackListRowsWire','slackSpendListRequest','slackPlanFirstListRequest','slackListRequestSize',
-  'slackAcceptListPage','slackProjectWorkspaceIdentity','slackWorkspaceIdentityMatches',
+  'slackProjectWorkspaceIdentity','slackWorkspaceIdentityMatches',
   'slackPrepareMessageHistoryFromChannel','slackMessageHistoryMatchesChannel',
   'slackAdmitMessageHistoryPage','slackMessageHistoryRequestMatches','slackMessagePageRowCount',
   'slackMessageColumnNames','slackBeginMessageHistory','slackMessageHistoryRequestJson',
@@ -182,14 +181,16 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
         if(runtimeIsError(result)){
           const issue=runtimeField(result,0);
           const code=runtimeField(issue,0) as string;
-          throw Object.assign(new Error(code,{cause:runtimeField(issue,1)}),{code});
+          const cause=runtimeField(issue,1);
+          if(cause===undefined)fail(code);
+          throw Object.assign(new Error(code,{cause}),{code});
         }
-        const original=checked(result);
-        const accepted=checkedList(provider!.slackAcceptListPage(read,original));
-        const next=runtimeField(accepted,0) as string | undefined;
+        const accepted=checked(result);
+        const original=runtimeField(accepted,0);
+        const next=runtimeField(accepted,1) as string | undefined;
         const nextSize=()=>next===undefined?undefined:provider!.slackListRequestSize(read);
         if(messages){
-          const ids=runtimeField(accepted,1) as readonly string[];
+          const ids=runtimeField(accepted,2) as readonly string[];
           accountRows(ids.length);channelPages!.push({original,ids});return{next,size:nextSize()};
         }
         const wire=checked(provider!.slackListRowsWire(original,names!,

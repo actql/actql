@@ -150,7 +150,10 @@ pub fn slack_read_list_page(
   max_cursor_bytes : Int32,
   max_value_nodes : Int32,
   max_value_text_bytes : Int32,
-) -> Result[@catalog.SlackListPage, (String, @list.ListIssue)] {
+) -> Result[
+  (@catalog.SlackListPage, String?, FixedArray[String]),
+  (String, @list.ListIssue?),
+] {
   @catalog.project_slack_list(read.definition, body, {
     max_bytes,
     max_nodes,
@@ -159,11 +162,22 @@ pub fn slack_read_list_page(
     max_cursor_bytes,
     max_value_nodes,
     max_value_text_bytes,
-  }).map_err(issue => {
-    (
-      @list.public_error(read.definition.spec, issue, "MoonBitHostFailure"),
+  })
+  .map_err(issue => {
+    let (code, cause) = @list.public_failure(
+      read.definition.spec,
       issue,
+      "MoonBitHostFailure",
     )
+    (code, Some(cause))
+  })
+  .bind(page => {
+    slack_accept_list_page(read, page)
+    .map(accepted => {
+      let (next, ids) = accepted
+      (page, next, ids)
+    })
+    .map_err(code => (code, None))
   })
 }
 
@@ -180,14 +194,10 @@ pub fn slack_list_rows_wire(
 }
 
 ///|
-#export_name("slackAcceptListPage")
-pub fn slack_accept_list_page(
+fn slack_accept_list_page(
   read : SlackListRead,
   page : @catalog.SlackListPage,
 ) -> Result[(String?, FixedArray[String]), String] {
-  guard @catalog.slack_list_page_matches_definition(page, read.definition) else {
-    return Err("MoonBitHostFailure")
-  }
   let step = @list.accept_page(read.sequence, page.data)
   if step is Refused(RowLimit) {
     return Err(slack_list_refusal_code(read, RowLimit))

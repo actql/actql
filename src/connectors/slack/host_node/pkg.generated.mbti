@@ -7,8 +7,6 @@ import {
 }
 
 // Values
-pub fn slack_accept_list_page(SlackListRead, @catalog.SlackListPage) -> Result[(String?, FixedArray[String]), String]
-
 pub fn slack_admit_message_history_page(@catalog.SlackMessageHistory, @catalog.SlackMessageHistoryRequest, Bytes) -> Result[@catalog.SlackMessagePage, @catalog.SlackMessagePageIssue]
 
 pub fn slack_admit_message_replies_page(@catalog.SlackMessageReplies, @catalog.SlackMessageRepliesRequest, Bytes) -> Result[@catalog.SlackMessageRepliesPage, @catalog.SlackMessagePageIssue]
@@ -83,7 +81,7 @@ pub fn slack_prepare_message_replies(@catalog.SlackMessagePage, Int32, Int32, In
 
 pub fn slack_project_workspace_identity(Bytes, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackWorkspaceIdentity, @declared_list.ListIssue]
 
-pub fn slack_read_list_page(SlackListRead, Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackListPage, (String, @declared_list.ListIssue)]
+pub fn slack_read_list_page(SlackListRead, Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[(@catalog.SlackListPage, String?, FixedArray[String]), (String, @declared_list.ListIssue?)]
 
 pub fn slack_spend_list_request(SlackListRead) -> Result[Unit, String]
 

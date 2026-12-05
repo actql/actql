@@ -368,7 +368,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
 declare module '*_build/js/release/build/connectors/slack/host_node/host_node.js' {
   export function slackStartListRead(resource: string, maxPages: number, maxRows: number, pageSize: number): unknown;
   export const slackReadListPage: import('../../adapters/connectors/slack/site/slack-source-read.mjs').SlackListPageAdmission;
-  export function slackAcceptListPage(read: unknown, page: unknown): unknown;
   export function slackListRowsWire(page: unknown, names: readonly string[], maxBytes: number,
     maxNodes: number, maxDepth: number): unknown;
   export function slackListColumnNames(resource: string): unknown;

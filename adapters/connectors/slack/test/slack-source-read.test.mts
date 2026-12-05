@@ -111,6 +111,21 @@ test('managed Slack channel and conversation lists surface Slack missing_scope w
   }
 });
 
+test('managed Slack conversations charge the observed DM IDs within the text bound',async()=>{
+  const respond: Respond=(_,index)=>index===1?identity:page('channels',[{id:'D1',is_im:true,user:'U1'}]);
+  const exact=fixture('conversations',respond,{maxValueTextBytes:4});
+  await exact.sequence.read(exact.context);
+  assert.deepEqual(exact.rows.map(({id,kind,user})=>({id,kind,user})),[{id:'D1',kind:'im',user:'U1'}]);
+  assert.equal(exact.requests.length,2);
+  assert.equal(exact.sequence.retire(),true);
+
+  const short=fixture('conversations',respond,{maxValueTextBytes:3});
+  await assert.rejects(short.sequence.read(short.context),{code:'MoonBitHostFailure'});
+  assert.deepEqual(short.rows,[]);
+  assert.equal(short.requests.length,2);
+  assert.equal(short.sequence.retire(),true);
+});
+
 test('managed Slack messages keeps original channel history reply and nanosecond coalescence',async()=>{
   const f=fixture('messages',request=>{
     const query=Object.fromEntries(request.query);

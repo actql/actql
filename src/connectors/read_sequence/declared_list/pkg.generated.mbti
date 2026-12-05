@@ -22,7 +22,7 @@ pub fn original_token(RowInput, @decode_core.Cursor) -> BytesView?
 
 pub fn page_keys(Page) -> ArrayView[String]
 
-pub fn[B] public_error(ListSpec[B], ListIssue, String) -> String
+pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
 
 pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits) -> Result[Page, ListIssue]
 
@@ -78,7 +78,6 @@ pub(all) struct ListSpec[B] {
   columns : Array[Column]
   unique_key : String?
   errors : Map[String, String]
-  scopes : Array[String]
   check_page : ((B, @decode_core.ObjectView) -> Result[Unit, ListIssue])?
   check_row : ((@decode_core.ObjectView) -> Result[Unit, ListIssue])?
 }
@@ -97,13 +96,9 @@ pub struct PageInput {
 pub(all) struct RequestSpec {
   path : String
   operation : String
-  fixed : Array[(String, RequestValue)]
+  fixed : Array[(String, String)]
   size_arg : String
   cursor_arg : String
-}
-
-pub(all) enum RequestValue {
-  Text(String)
 }
 
 pub struct RowInput {

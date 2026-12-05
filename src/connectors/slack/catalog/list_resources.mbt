@@ -10,7 +10,7 @@ pub struct SlackListDefinition {
 ///|
 pub struct SlackListPage {
   data : @list.Page
-  priv definition : SlackListDefinition
+  priv operation : String
 }
 
 ///|
@@ -44,8 +44,6 @@ fn users_definition() -> SlackListDefinition {
       columns: users_columns(),
       unique_key: Some("id"),
       errors: Map([]),
-      // The email field additionally needs users:read.email when returned.
-      scopes: ["users:read", "users:read.email"],
       check_page: None,
       check_row: None,
     },
@@ -68,8 +66,8 @@ fn channels_definition() -> SlackListDefinition {
         path: "/api/conversations.list",
         operation: channel_list_operation,
         fixed: [
-          ("types", Text("public_channel,private_channel")),
-          ("exclude_archived", Text("false")),
+          ("types", "public_channel,private_channel"),
+          ("exclude_archived", "false"),
         ],
         size_arg: "limit",
         cursor_arg: "cursor",
@@ -79,7 +77,6 @@ fn channels_definition() -> SlackListDefinition {
       columns: channel_columns(),
       unique_key: Some("id"),
       errors: { "missing_scope": "SlackConversationListMissingScope" },
-      scopes: ["channels:read", "groups:read"],
       check_page: None,
       check_row: Some(public_or_private),
     },
@@ -91,23 +88,35 @@ fn channels_definition() -> SlackListDefinition {
 }
 
 ///|
-fn conversations_definition() -> SlackListDefinition {
+// History enumerates all four conversation kinds and retains the original
+// channel row. Its admission checks the eight shared columns.
+let history_channels : SlackListDefinition = {
   let channels = channels_definition()
   {
     ..channels,
     spec: {
       ..channels.spec,
-      resource: "conversations",
+      resource: "messages",
       request: {
         ..channels.spec.request,
         fixed: [
-          ("types", Text("public_channel,private_channel,mpim,im")),
-          ("exclude_archived", Text("false")),
+          ("types", "public_channel,private_channel,mpim,im"),
+          ("exclude_archived", "false"),
         ],
       },
-      columns: conversation_columns(),
-      scopes: ["channels:read", "groups:read", "im:read", "mpim:read"],
       check_row: Some(check_direct_flags),
+    },
+  }
+}
+
+///|
+fn conversations_definition() -> SlackListDefinition {
+  {
+    ..history_channels,
+    spec: {
+      ..history_channels.spec,
+      resource: "conversations",
+      columns: conversation_columns(),
     },
     resource_kind: "slack_conversations",
     target_version: "actql-installed-slack-conversations-target/0.1",
@@ -127,21 +136,6 @@ pub fn slack_list_definitions() -> ArrayView[SlackListDefinition] {
 }
 
 ///|
-// History uses the four conversation kinds and retains the original
-// channel row. Its existing admission checks the eight shared columns.
-let history_channels : SlackListDefinition = {
-  let conversations = conversations_definition()
-  {
-    ..conversations,
-    spec: {
-      ..conversations.spec,
-      resource: "messages",
-      columns: channel_columns(),
-    },
-  }
-}
-
-///|
 pub fn slack_list_definition(
   resource : String,
 ) -> Result[SlackListDefinition, @list.ListIssue] {
@@ -158,7 +152,7 @@ pub fn slack_list_definition(
 
 ///|
 // Interpret the Slack envelope once, including for auth.test. An ok:true
-// response carrying an error is malformed. Scopes are declaration metadata.
+// response carrying an error is malformed.
 fn slack_response_envelope(
   root : @decode.ObjectView,
 ) -> Result[Unit, @list.ListIssue] {
@@ -180,30 +174,16 @@ pub fn project_slack_list(
   bytes : Bytes,
   limits : @list.DecodeLimits,
 ) -> Result[SlackListPage, @list.ListIssue] {
-  guard limits.max_rows > 0 &&
-    limits.max_cursor_bytes > 0 &&
-    limits.max_value_nodes > 0 &&
-    limits.max_value_text_bytes > 0 else {
-    return Err(InvalidLimits)
-  }
   @list.admit_response(
     bytes,
     limits.max_bytes,
     limits.max_nodes,
     limits.max_depth,
   ).bind(input => {
-    slack_response_envelope(input.root)
-    .map_err(issue => {
-      match issue {
-        ProviderError(code) if !definition.spec.errors.contains(code) =>
-          @list.InvalidResponse
-        _ => issue
-      }
-    })
-    .bind(_ => {
+    slack_response_envelope(input.root).bind(_ => {
       @list.read_page(definition.spec, (), input, limits).map(data => {
         data,
-        definition,
+        operation: definition.spec.request.operation,
       })
     })
   })
@@ -211,17 +191,8 @@ pub fn project_slack_list(
 
 ///|
 fn channel_list_key(page : SlackListPage, index : Int32) -> String? {
-  guard index >= 0 &&
-    page.definition.spec.request.operation == channel_list_operation else {
+  guard index >= 0 && page.operation == channel_list_operation else {
     return None
   }
   @list.page_keys(page.data).get(index)
-}
-
-///|
-pub fn slack_list_page_matches_definition(
-  page : SlackListPage,
-  definition : SlackListDefinition,
-) -> Bool {
-  physical_equal(page.definition, definition)
 }
