@@ -1,4 +1,7 @@
 import { finishResultDeliverySink, ResultDeliveryError, SinkWriteFailure, writeResultDeliverySink } from './result-delivery.mjs';
+export function loadResultDeliveryRuntime() {
+    return import(new URL('./dist/client_values_host_abi.js', import.meta.url).href);
+}
 const fail = (code, cause) => { throw new ResultDeliveryError(code, cause); };
 const cidPattern = /^sha256:[0-9a-f]{64}$/u;
 const exactKeys = (value, keys) => value !== null &&
@@ -191,7 +194,7 @@ export async function deliverPublishedResult(options, resolvedPublication, works
     let digest;
     const authorizationFacts = () => ({ index, manifest, grant, resultName, format, attemptId });
     const authorizeAt = async (observedAt, stage) => await authorize(Object.freeze({ ...authorizationFacts(), observedAt, sinkCallbackCount, ...stage })) === true;
-    const drive = (await import(new URL('./dist/client_values_host_abi.js', import.meta.url).href)).clientDriveResultDelivery;
+    const { clientDriveResultDelivery: drive } = await loadResultDeliveryRuntime();
     return physicalRowReply(drive({
         async resolve() {
             signal?.throwIfAborted();

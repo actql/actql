@@ -125,6 +125,7 @@ function fixture(api: Pick<typeof source, 'installResultAccessAuthority' | 'inst
   }
   if (options.legacy) delete store.sampleTrustedClock;
   const control = {...semantic,
+    trustedClockNotBefore() {assert.fail('Result access must use its common clock directly');},
     // This time-handoff fixture issues bounded contract doubles, not the
     // nominal contracts required by the optional original-attempt capture.
     captureIssuedDeliveryAttempt: undefined,

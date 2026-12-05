@@ -89,6 +89,8 @@ pub fn client_bind_node_submission_preparing_attempt(@run_publication_host.Clien
 
 pub fn client_bind_node_values_result_payload(ClientNodeValuesResultPayload, Bytes, Int32, FixedArray[Double], Int32, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, ClientNodeValuesResultPayloadIssue]
 
+pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
+
 pub fn client_broad_residual_advance(@client_local_host.ClientBroadResidual, Int32) -> Bool raise ClientBroadResidualNodeIssue
 
 pub fn client_broad_residual_cancel(@client_local_host.ClientBroadResidual) -> Bool

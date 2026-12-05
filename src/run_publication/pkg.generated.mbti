@@ -198,6 +198,8 @@ pub fn bind_prepared_captured_effect_run(PublicationContract, CapturedEffectDepe
 
 pub fn bind_query_evaluation_time(RunPublicationAdmission, PublicationContract, String, String, String) -> Result[QueryEvaluationTime, RunProgramBindingIssue]
 
+pub fn bind_result_access_clock() -> (String, String?) -> Bool
+
 pub fn bind_retained_model_http_failure(PublicationContract, String, String, (String, String), BoundModelSlotCapture, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue) -> Result[BoundModelHttpFailure, RunEvidenceValueIssue]
 
 pub fn bound_content_generation_availability(BoundContentGeneration) -> String?
