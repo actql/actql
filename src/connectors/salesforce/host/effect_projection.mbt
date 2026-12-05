@@ -5,7 +5,7 @@ pub fn[T] project_write_effect_declaration(
   installed : @connector.CapabilityImplementations[T],
   registration : @connector.CapabilityRegistration,
   revision : String,
-  evidence : WriteCapabilityEvidence,
+  evidence : @catalog.WriteCapabilityEvidence,
 ) -> Result[@connector.EffectDeclaration[T], @connector.EffectDeclarationIssue] {
   let provider_operation = evidence.projection.operation
   let operation : @connector.EffectOperation = match provider_operation {
@@ -17,6 +17,11 @@ pub fn[T] project_write_effect_declaration(
     SerialRows => SingleSerial
     ContinueCollection => CollectionContinue
   }
+  let atomicity : @effect.EffectMutationAtomicity = match
+    @catalog.write_capability_atomicity {
+    "per_item" => PerItem
+    _ => UnknownAtomicity
+  }
   @connector.prepare_effect_declaration(
     installed,
     registration,
@@ -24,7 +29,7 @@ pub fn[T] project_write_effect_declaration(
     resource=evidence.projection.resource,
     operation~,
     route~,
-    atomicity=write_capability_atomicity.0,
-    credential_operation=write_grant_operation(provider_operation),
+    atomicity~,
+    credential_operation=@catalog.write_grant_operation(provider_operation),
   )
 }

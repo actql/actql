@@ -146,7 +146,8 @@ pub fn single_write_request_grant_operation(
 }
 
 ///|
-fn write_grant_operation(operation : WriteOperation) -> String {
+/// Credential operation shared by write requests and installed declarations.
+pub fn write_grant_operation(operation : WriteOperation) -> String {
   match operation {
     WriteCreate => "salesforce:record:create"
     WriteUpdateById => "salesforce:record:update"

@@ -23,7 +23,7 @@ test "GitHub comment Effect uses the installed bundle and existing write sidecar
   let registration = @connector.capability_registration_at(registry, 0).unwrap()
   let installed = @connector.install_capability_implementations(
     registry,
-    [(registration, add_comment_request)],
+    [(registration, @catalog.add_comment_request)],
     1,
   ).unwrap()
   let writes_json = read_comment_effect_fixture("writes.json")
@@ -45,7 +45,7 @@ test "GitHub comment Effect uses the installed bundle and existing write sidecar
   )
   assert_eq(
     (declaration.implementation)("issue-node", "same request"),
-    add_comment_request("issue-node", "same request"),
+    @catalog.add_comment_request("issue-node", "same request"),
   )
   assert_true(
     project_comment_effect_declaration(

@@ -6,12 +6,8 @@ pub(all) enum WriteCapabilityRoute {
 }
 
 ///|
-// Both existing routes account for each row separately. The original wire
-// spelling remains paired with the typed fact used by the declaration.
-let write_capability_atomicity : (@effect.EffectMutationAtomicity, String) = (
-  PerItem,
-  "per_item",
-)
+/// Both existing routes report mutation atomicity per row in the evidence.
+pub let write_capability_atomicity : String = "per_item"
 
 ///|
 #derive(Eq, Debug)
@@ -209,11 +205,7 @@ pub fn prepare_write_capability_evidence(
     }
     @encode.end_array(writer)
     observation_field(writer, "idempotency", "unavailable")
-    observation_field(
-      writer,
-      "mutation_atomicity",
-      write_capability_atomicity.1,
-    )
+    observation_field(writer, "mutation_atomicity", write_capability_atomicity)
     observation_field(
       writer,
       "operation",

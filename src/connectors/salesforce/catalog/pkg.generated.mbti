@@ -2,7 +2,6 @@
 package "actql/actql/connectors/salesforce/catalog"
 
 import {
-  "actql/actql/connector_sdk",
   "actql/actql/encode_core",
   "actql/actql/source_value",
   "actql/actql/value_admission",
@@ -156,8 +155,6 @@ pub fn project_write_collection_rejection(Int32, Bytes, WriteCollectionRequest, 
 pub fn project_write_collection_response(Bytes, WriteCollectionKind, Int32, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
 
 pub fn project_write_collection_response_for_request(Int32, Bytes, WriteCollectionRequest, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
-
-pub fn[T] project_write_effect_declaration(@connector_sdk.CapabilityImplementations[T], @connector_sdk.CapabilityRegistration, String, WriteCapabilityEvidence) -> Result[@connector_sdk.EffectDeclaration[T], @connector_sdk.EffectDeclarationIssue]
 
 pub fn project_write_single_rejection(Int32, Bytes, SingleWriteRequest, WriteCollectionResponseLimits) -> Result[WriteSingleResponse, WriteSingleResponseIssue]
 
@@ -317,6 +314,8 @@ pub fn write_body_value_json(WriteBody) -> String
 
 pub fn write_body_value_refusal_json(WriteBodyIssue, WriteProjection) -> String?
 
+pub let write_capability_atomicity : String
+
 pub fn write_capability_body(WriteCapabilityEvidence) -> String
 
 pub fn write_capability_construction_limits(Int32) -> @source_value.ParseLimits?
@@ -364,6 +363,8 @@ pub fn write_collection_response_sha256(WriteCollectionResponse) -> String
 pub fn write_collection_result_at(WriteCollectionResponse, Int32) -> WriteRowResult?
 
 pub fn write_collection_result_count(WriteCollectionResponse) -> Int32
+
+pub fn write_grant_operation(WriteOperation) -> String
 
 pub fn write_projection_boundary_cid(WriteProjection, Int32) -> Result[String, WriteCollectionRequestIssue]
 
