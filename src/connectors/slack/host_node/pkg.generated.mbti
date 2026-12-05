@@ -58,8 +58,6 @@ pub fn slack_message_history_request_matches(@catalog.SlackMessageHistory, @cata
 
 pub fn slack_message_page_row_count(@catalog.SlackMessagePage) -> Int32
 
-pub fn slack_message_page_rows_wire(@catalog.SlackMessagePage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackMessagePageIssue]
-
 pub fn slack_message_projection_row_count(@catalog.SlackMessageProjection) -> Int32
 
 pub fn slack_message_projection_rows_wire(@catalog.SlackMessageProjection, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackMessagePageIssue]
@@ -71,8 +69,6 @@ pub fn slack_message_replies_matches_original(@catalog.SlackMessageReplies, @cat
 pub fn slack_message_replies_page_has_next(@catalog.SlackMessageRepliesPage) -> Bool
 
 pub fn slack_message_replies_page_row_count(@catalog.SlackMessageRepliesPage) -> Int32
-
-pub fn slack_message_replies_page_rows_wire(@catalog.SlackMessageRepliesPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackMessagePageIssue]
 
 pub fn slack_message_replies_request_json(@catalog.SlackMessageRepliesRequest) -> String
 
@@ -86,11 +82,7 @@ pub fn slack_next_message_replies_request(@catalog.SlackMessageReplies, @catalog
 
 pub fn slack_plan_first_list_request(SlackListRead) -> Result[Int32, String]
 
-pub fn slack_prepare_message_history(String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackMessageHistory, @catalog.SlackMessagePageIssue]
-
 pub fn slack_prepare_message_history_from_channel(@catalog.SlackChannelListPage, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackMessageHistory, @catalog.SlackMessagePageIssue]
-
-pub fn slack_prepare_message_history_window(String, String?, String?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackMessageHistory, @catalog.SlackMessagePageIssue]
 
 pub fn slack_prepare_message_replies(@catalog.SlackMessagePage, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SlackMessageReplies, @catalog.SlackMessagePageIssue]
 

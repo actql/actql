@@ -92,9 +92,9 @@ test "Slack replies retain full original cursor prefix and exact parent child id
   assert_true(next_slack_message_replies_request(replies, end).unwrap() is None)
   assert_eq(slack_message_replies_retained_page_count(replies), 2)
   assert_eq(
-    slack_message_replies_page_rows_wire(
-      end,
-      ["id", "thread_ts", "reply_count"],
+    message_rows_wire(
+      end.rows,
+      ["id", "thread_ts", "reply_count"][:],
       4096,
       128,
       8,
@@ -117,7 +117,7 @@ test "Slack unthreaded replies response cannot inherit history zero inference" {
     ",\"has_more\":false",
   ).unwrap()
   assert_eq(
-    slack_message_replies_page_rows_wire(page, ["reply_count"], 4096, 128, 8).unwrap(),
+    message_rows_wire(page.rows, ["reply_count"][:], 4096, 128, 8).unwrap(),
     "[{\"reply_count\":null}]",
   )
   assert_true(
@@ -274,11 +274,10 @@ test "Slack replies page byte row work and emitted wire bounds remain independen
     replies, request, "[{\"type\":\"message\",\"ts\":\"1.000001\"}]", ",\"has_more\":false",
   ).unwrap()
   assert_true(
-    slack_message_replies_page_rows_wire(page, ["id"], 1, 100, 8)
-    is Err(BudgetExceeded),
+    message_rows_wire(page.rows, ["id"][:], 1, 100, 8) is Err(BudgetExceeded),
   )
   assert_true(
-    slack_message_replies_page_rows_wire(page, ["foreign"], 1024, 100, 8)
+    message_rows_wire(page.rows, ["foreign"][:], 1024, 100, 8)
     is Err(InvalidSelection(_)),
   )
 }

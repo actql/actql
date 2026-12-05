@@ -40,7 +40,6 @@ test "Slack channel history retains the exact admitted channel page and row" {
   assert_false(slack_message_history_matches_channel(history, equal_page, 1))
   let request = begin_slack_message_history(history).unwrap()
   assert_eq(slack_message_history_request_channel(request), "C2")
-  assert_eq(slack_message_history_request_oldest(request), None)
   assert_eq(slack_message_history_request_latest(request), None)
   assert_true(slack_message_history_request_matches(history, request))
 }

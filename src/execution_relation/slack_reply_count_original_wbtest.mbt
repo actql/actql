@@ -44,8 +44,14 @@ test "original Slack ordinary history executes the public int64 zero predicate" 
     { max_nodes: 2048, max_depth: 32, max_text_bytes: 16384, },
   ).unwrap()
   let original_schema = @schema.from_object(contract).unwrap()
-  let rows_wire = @slack.slack_message_page_rows_wire(
-    page,
+  let projection = @slack.coalesce_slack_message_originals(history, [], {
+    max_rows: 16,
+    max_occurrences: 16,
+    max_work: 4096,
+    comparison: { max_nodes: 2048, max_depth: 32, max_text_bytes: 16384, },
+  }).unwrap()
+  let rows_wire = @slack.slack_message_projection_rows_wire(
+    projection,
     @slack.slack_message_column_names(),
     16384,
     2048,
