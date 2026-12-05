@@ -2865,8 +2865,8 @@ class InstalledCancellationTests(unittest.TestCase):
     def report(self, args, pid):
         facade = args[args.index('--facade') + 1]
         phase = args[args.index('--phase') + 1]
-        if '--cancellation-order' in args:
-            order = args[args.index('--cancellation-order') + 1]
+        order = args[args.index('--cancellation-order') + 1] if '--cancellation-order' in args else None
+        if order in ('already-terminal', 'stale-revision'):
             return {'mode': 'local', 'version': '0.0.0.dev0', 'case': 'cancellation', 'actualCases': 1,
                     'facade': facade, 'phase': phase, 'order': order, 'pid': pid, 'first_close': True}
         return {'mode': 'local', 'version': '0.0.0.dev0', 'case': 'cancellation', 'actualCases': 1,
@@ -2884,20 +2884,26 @@ class InstalledCancellationTests(unittest.TestCase):
                 calls.append((name, args, options))
                 return json.dumps(self.report(args, 100 + len(calls)))
             ci.accept_installed_cancellation(run, consumer, destination, '0.0.0.dev0', env)
-            self.assertEqual([name for name, _, _ in calls], [f'{facade}-cancellation-{phase}'
-                for facade in ('sync', 'async') for phase in ('initial', 'resume')]
+            scenarios = ('sync-cancellation', 'async-cancellation', 'async-cancellation-before-binding')
+            self.assertEqual([name for name, _, _ in calls], [f'{scenario}-{phase}'
+                for scenario in scenarios for phase in ('initial', 'resume')]
                 + ['async-cancellation-already-terminal', 'async-cancellation-stale-revision'])
-            for index, (_, args, options) in enumerate(calls[:4]):
+            for index, (_, args, options) in enumerate(calls[:6]):
                 facade, phase = ('sync' if index < 2 else 'async'), ('initial' if index % 2 == 0 else 'resume')
-                work = destination / (facade + '-cancellation')
+                work = destination / scenarios[index // 2]
                 self.assertEqual(args[:5], [consumer, '-I', '-B',
                     destination / 'ci-python-installed-run.py', destination / 'python-product-installed.py'])
                 self.assertEqual(args[args.index('--case') + 1], 'cancellation')
+                self.assertEqual(args[args.index('--facade') + 1], facade)
                 self.assertEqual(args[args.index('--phase') + 1], phase)
+                if index == 4:
+                    self.assertEqual(args[-4:-2], ['--cancellation-order', 'before-binding'])
+                else:
+                    self.assertNotIn('--cancellation-order', args)
                 self.assertEqual(args[-2:], ['--receipt', work / 'original.json'])
                 self.assertEqual(options, {'cwd': work, 'env': env, 'timeout': 180})
                 self.assertIs(options['env'], env)
-            for (name, args, options), order in zip(calls[4:], ('already-terminal', 'stale-revision')):
+            for (name, args, options), order in zip(calls[6:], ('already-terminal', 'stale-revision')):
                 work = destination / name
                 self.assertEqual(args[:5], [consumer, '-I', '-B',
                     destination / 'ci-python-installed-run.py', destination / 'python-product-installed.py'])

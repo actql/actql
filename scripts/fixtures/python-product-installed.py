@@ -24,7 +24,7 @@ _MODEL_RECORD_FIELDS = _RECORD_FIELDS | {'case_sha256', 'rows_sha256', 'delivery
 _MODEL_LOSS_RECORD_FIELDS = _RECORD_FIELDS | {'case_sha256', 'rows_sha256'}
 _ACTIVE_STATUSES = {'preparing', 'running', 'waiting_checkpoint', 'resuming'}
 _CANCEL_SOURCE = 'SELECT n FROM UNNEST([' + ','.join(str(n) for n in range(512)) + ']) AS n'
-_CANCELLATION_ORDERS = ('after-binding', 'already-terminal', 'stale-revision')
+_CANCELLATION_ORDERS = ('before-binding', 'after-binding', 'already-terminal', 'stale-revision')
 
 
 class ActiveCancellationCoverageUnavailable(AssertionError):
@@ -403,20 +403,20 @@ def _sync_cancellation(version: str, phase: str, receipt: Path) -> dict[str, Any
     return terminal
 
 
-async def _async_cancellation(version: str, phase: str, receipt: Path) -> dict[str, Any]:
+async def _async_cancellation(version: str, phase: str, receipt: Path, *, order: str) -> dict[str, Any]:
     from actql import AsyncClient
     saved = _cancel_saved(receipt, version, 'async') if phase == 'resume' else None
     async with await AsyncClient.open(state_dir=receipt.with_name(receipt.name + '.state')) as client:
         if saved is None:
             submission = client.new_submission()
-            with _pause_cancellation_worker(client, after_binding=True) as waiting:
+            with _pause_cancellation_worker(client, after_binding=order == 'after-binding') as waiting:
                 run = await client.start_source(_CANCEL_SOURCE, format='sql', submission_ref=submission)
                 work = await waiting()
                 reference = _plain(run.ref)
                 _record(receipt.with_name(receipt.name + '.submitted'), version=version,
                         facade='async', submission=submission, run=reference)
                 initial_status, revision = _active_revision(await run.status())
-                observed = _cancellation_attempt(await run.cancel(expected_revision=revision), revision, 'after-binding')
+                observed = _cancellation_attempt(await run.cancel(expected_revision=revision), revision, order)
                 cancellation = _accepted_cancellation(observed, reference)
                 _same_cancellation_lookup(await run.lookup_cancellation(cancellation['cancelRef']), cancellation)
             terminal = await _wait_for_cancellation(run, work)
@@ -1017,7 +1017,8 @@ def installed(version: str, mode: str, *, facade: str | None = None,
                 'pid': os.getpid(), 'first_close': True}))
             return
         terminal = (_sync_cancellation(version, phase, receipt) if facade == 'sync'
-                    else asyncio.run(_async_cancellation(version, phase, receipt)))
+                    else asyncio.run(_async_cancellation(version, phase, receipt,
+                        order=cancellation_order or 'after-binding')))
         print(json.dumps({'mode': mode, 'version': version, 'case': case, 'actualCases': 1,
             'facade': facade, 'phase': phase, 'pid': os.getpid(),
             'admitted_inflight': phase == 'initial', 'original_cancel_accepted': True,
