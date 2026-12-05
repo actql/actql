@@ -100,58 +100,92 @@ pub fn plan_site_candidate_view(
     execution_bytes.length() != length {
     return SiteCandidateInvalid
   }
-  guard duration_milliseconds is Some(duration) &&
-    startup_milliseconds is Some(startup) else {
-    return SiteCandidateMissingDuration
-  }
-  if duration < 0L || startup < 0L || duration > 9223372036854775807L - startup {
-    return SiteCandidateInvalid
+  // Keep the first failure exposed by the existing adapter projection.
+  let mut total = match
+    add_site_candidate_duration(duration_milliseconds, startup_milliseconds) {
+    Ok(duration) => duration
+    Err(issue) => return issue
   }
   if !capacity_supported {
     return SiteCandidateCapacityExceeded
   }
-  let mut total = duration + startup
   for index = 0; index < length; index = index + 1 {
-    if !transfer_required[index] {
-      if shared_transfer[index] ||
-        source_revoked[index] ||
-        estimate_available[index] ||
-        transfer_bytes[index] != 0L ||
-        retained_bytes[index] != 0L ||
-        execution_bytes[index] != 0L {
-        return SiteCandidateInvalid
+    let required = transfer_required[index]
+    let shared = shared_transfer[index]
+    match
+      check_site_candidate_transfer(
+        required,
+        shared,
+        accepts_site_transfer,
+        transfer_provider_available,
+        source_revoked[index],
+        estimate_available[index],
+        transfer_bytes[index],
+        retained_bytes[index],
+        execution_bytes[index],
+      ) {
+      Ok(_) => ()
+      Err(issue) => return issue
+    }
+    if required && !shared {
+      match add_site_candidate_duration(Some(total), transfer_milliseconds) {
+        Ok(duration) => total = duration
+        Err(issue) => return issue
       }
-      continue
-    }
-    if !accepts_site_transfer {
-      return SiteCandidateTransferUnsupported
-    }
-    if !transfer_provider_available {
-      return SiteCandidateTransferProviderMissing
-    }
-    if source_revoked[index] {
-      return SiteCandidateSourceRevoked
-    }
-    if !estimate_available[index] {
-      return SiteCandidateTransferEstimateMissing
-    }
-    if transfer_bytes[index] < 0L ||
-      retained_bytes[index] < 0L ||
-      execution_bytes[index] < 0L {
-      return SiteCandidateInvalid
-    }
-    if !shared_transfer[index] {
-      guard transfer_milliseconds is Some(transfer_duration) else {
-        return SiteCandidateMissingDuration
-      }
-      if transfer_duration < 0L ||
-        total > 9223372036854775807L - transfer_duration {
-        return SiteCandidateInvalid
-      }
-      total += transfer_duration
     }
   }
   SiteCandidateAccepted(total)
+}
+
+///|
+fn check_site_candidate_transfer(
+  required : Bool,
+  shared : Bool,
+  accepts_site_transfer : Bool,
+  transfer_provider_available : Bool,
+  source_revoked : Bool,
+  estimate_available : Bool,
+  transfer_bytes : Int64,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+) -> Result[Unit, SiteCandidatePlanResult] {
+  if !required {
+    if shared ||
+      source_revoked ||
+      estimate_available ||
+      transfer_bytes != 0L ||
+      retained_bytes != 0L ||
+      execution_bytes != 0L {
+      return Err(SiteCandidateInvalid)
+    }
+  } else if !accepts_site_transfer {
+    return Err(SiteCandidateTransferUnsupported)
+  } else if !transfer_provider_available {
+    return Err(SiteCandidateTransferProviderMissing)
+  } else if source_revoked {
+    return Err(SiteCandidateSourceRevoked)
+  } else if !estimate_available {
+    return Err(SiteCandidateTransferEstimateMissing)
+  } else if transfer_bytes < 0L || retained_bytes < 0L || execution_bytes < 0L {
+    return Err(SiteCandidateInvalid)
+  }
+  Ok(())
+}
+
+///|
+fn add_site_candidate_duration(
+  current : Int64?,
+  additional : Int64?,
+) -> Result[Int64, SiteCandidatePlanResult] {
+  guard current is Some(current) && additional is Some(additional) else {
+    return Err(SiteCandidateMissingDuration)
+  }
+  if current < 0L ||
+    additional < 0L ||
+    current > 9223372036854775807L - additional {
+    return Err(SiteCandidateInvalid)
+  }
+  Ok(current + additional)
 }
 
 ///|
