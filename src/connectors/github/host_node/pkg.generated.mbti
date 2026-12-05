@@ -46,12 +46,6 @@ pub fn github_issue_comments_read_next_request_json(@catalog.IssueCommentsRead, 
 
 pub fn github_issue_comments_read_page_json(@catalog.IssueCommentsRead) -> Result[String, @catalog.GraphqlResponseIssue]
 
-pub fn github_issue_list_filter_allowed(String) -> Bool
-
-pub fn github_issue_list_start_json(String, String, Int32) -> String
-
-pub fn github_issue_page_json(Bytes, Int32, Int32, Int32, Int32) -> String
-
 pub fn github_issue_page_read_accept(@catalog.IssuePageRead, Bytes) -> Result[Unit, @catalog.GraphqlResponseIssue]
 
 pub fn github_issue_page_read_begin(Bytes, Int32, Int32, Int32, Int32, Int32, String, Double, String) -> Result[@catalog.IssuePageRead, @catalog.GraphqlResponseIssue]
@@ -67,8 +61,6 @@ pub fn github_issues_page_json(Bytes, Int32, Int32, Int32, Int32, String, Double
 pub fn github_issues_request_json(String, Int32, Bool, String, String, Array[String], Bool, String) -> String
 
 pub fn github_issues_request_json__js(String, Int32, Bool, String, String, FixedArray[String], Bool, String) -> String
-
-pub fn github_next_page_json(Bool, String, String, String, Int32, Int32) -> String
 
 pub fn github_original_marked_comment_request_json(Bytes, Int32, Int32, Int32, String, String, String) -> String
 

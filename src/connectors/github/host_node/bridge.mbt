@@ -37,9 +37,6 @@ fn optional_number(value : Int64?) -> Json {
 ///|
 fn issue_text(issue : @catalog.IssuePageIssue) -> Json {
   match issue {
-    InvalidLimits => { "issue": "InvalidLimits" }
-    BudgetExceeded => { "issue": "BudgetExceeded" }
-    InvalidResponse => { "issue": "InvalidResponse" }
     MissingRequiredField(field) =>
       { "issue": "MissingRequiredField", "field": Json(field) }
     NullRequiredField(field) =>
@@ -114,104 +111,6 @@ pub fn github_rate_limit_basis_json(
     return ({ "kind": "InvalidHeaders" } : Json).stringify()
   }
   basis_json(@catalog.rate_limit_basis(headers)).stringify()
-}
-
-///|
-/// Project one 200 listing page: `{"page": {...}}` or `{"refused": {...}}`.
-#export_name("githubIssuePageJson")
-pub fn github_issue_page_json(
-  body : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_rows : Int32,
-) -> String {
-  let json : Json = match
-    @catalog.project_issue_page(body, {
-      max_bytes,
-      max_nodes,
-      max_depth,
-      max_rows,
-    }) {
-    Ok(page) => {
-      let rows = page.rows.map(issue_row_json)
-      {
-        "page": {
-          "rows": Json::array(rows),
-          "excludedPullRequests": Json(page.excluded_pull_requests),
-          "providerItems": Json(page.provider_items),
-        },
-      }
-    }
-    Err(issue) => { "refused": issue_text(issue) }
-  }
-  json.stringify()
-}
-
-///|
-fn issue_list_locator_json(locator : @catalog.NextPage) -> Json {
-  let query : Array[Json] = locator.query.map(pair => {
-    [Json(pair.0), Json(pair.1)]
-  })
-  {
-    "path": Json(locator.path),
-    "query": Json::array(query),
-    "page": Json(locator.page),
-  }
-}
-
-///|
-#export_name("githubIssueListStartJson")
-pub fn github_issue_list_start_json(
-  owner : String,
-  repository : String,
-  page_size : Int32,
-) -> String {
-  let value : Json = match
-    @catalog.issue_list_start(owner, repository, page_size) {
-    Ok(locator) => { "first": issue_list_locator_json(locator) }
-    Err(InvalidRepository) => { "refused": Json("InvalidRepository") }
-    Err(InvalidPageSize) => { "refused": Json("InvalidPageSize") }
-  }
-  value.stringify()
-}
-
-///|
-#export_name("githubIssueListFilterAllowed")
-pub fn github_issue_list_filter_allowed(name : String) -> Bool {
-  @catalog.issue_list_filter_allowed(name)
-}
-
-///|
-/// The next page from an observed `Link` value (`has_link` false when the
-/// response carried none): `{"next": null}`, `{"next": {...}}` or
-/// `{"refused": "..."}`.
-#export_name("githubNextPageJson")
-pub fn github_next_page_json(
-  has_link : Bool,
-  link : String,
-  origin : String,
-  path : String,
-  page : Int32,
-  max_locator_units : Int32,
-) -> String {
-  let observed = if has_link { Some(link) } else { None }
-  let json : Json = match
-    @catalog.next_page(observed, origin, path, page, max_locator_units) {
-    Ok(None) => { "next": Json::null() }
-    Ok(Some(next)) => { "next": issue_list_locator_json(next) }
-    Err(issue) => {
-      let name = match issue {
-        MalformedLink => "MalformedLink"
-        ForeignOrigin => "ForeignOrigin"
-        ForeignResource => "ForeignResource"
-        NonAdvancingPage => "NonAdvancingPage"
-        LocatorTooLong => "LocatorTooLong"
-      }
-      { "refused": Json(name) }
-    }
-  }
-  json.stringify()
 }
 
 ///|

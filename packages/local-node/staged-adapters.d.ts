@@ -380,10 +380,6 @@ declare module '*_build/js/release/build/connectors/github/host_node/host_node.j
   export function githubRequestHeadersJson(): string;
   export function githubResponseHeadersJson(): string;
   export function githubClassifyFailureJson(status: number, names: string[], values: string[]): string;
-  export function githubIssuePageJson(body: Uint8Array, maxBytes: number, maxNodes: number, maxDepth: number, maxRows: number): string;
-  export function githubIssueListStartJson(owner: string, repo: string, perPage: number): string;
-  export function githubIssueListFilterAllowed(name: string): boolean;
-  export function githubNextPageJson(present: boolean, link: string, origin: string, path: string, page: number, maxLocatorUnits: number): string;
   export function githubRateLimitBasisJson(names: string[], values: string[]): string;
   export function githubAddCommentRequestJson(subject: string, body: string): string;
   export function githubCommentSubjectRequestJson(subject: string): string;
