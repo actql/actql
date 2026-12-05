@@ -135,6 +135,13 @@ function nodeFixtureInputs(t: TestContext) {
   }
   put('src/query_integration/helper.mbt',
     'fn captured_graph_fixture() -> Int { 1 }\n///|\nfn dispatch_test_generated() -> Int { 2 }\n');
+  put('src/run_publication_host/client_submitted_journal_record_wbtest.mbt',
+    'let saved_submission_ready : String = "submission"\n');
+  put('src/run_publication_host/client_run_state_original_wbtest.mbt', [
+    'let client_saved_manifest_definition : String = "definition"',
+    'let client_saved_manifest_manifest : String = "manifest"',
+    'let client_saved_manifest_state : String = "state"',
+  ].join('\n///|\n') + '\n');
   put('src/query_integration/moon.pkg', `supported_targets = "+js+wasm+native"
 
 options(

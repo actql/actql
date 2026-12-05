@@ -7,7 +7,7 @@ import type {WorkersRuntime} from './finite.mjs';
 
 // Standard Local-only entry: no request-supplied implementations or verifiers.
 export function createWorkersHost(hashSeed: number) {
-  return bindWorkersHost(instantiate(hashSeed));
+  return bindWorkersHost(instantiate({hashSeed}));
 }
 
 // Host-implementation assembly, never request data. Preparation and execution

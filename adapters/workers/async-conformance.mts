@@ -6,7 +6,7 @@ import {withScopedStrategy, type ScopedStrategyFailure} from '../host-common/sco
 import {phaseAudit} from './phase-audit.mjs';
 
 export async function runAsyncCase({mode = 'complete'}: Readonly<{mode?: string}> = {}) {
-  const operations = instantiateFixture(7);
+  const operations = instantiateFixture({hashSeed: 7});
   const moon = Object.freeze(Object.fromEntries(Object.entries(operations)
     .filter(([name]) => name.startsWith('asyncStrategy'))
     .map(([name,value]) => ['strategy'+name.slice('asyncStrategy'.length),value]))) as

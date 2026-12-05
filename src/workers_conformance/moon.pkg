@@ -49,5 +49,7 @@ import {
   "actql/actql/connectors/reference_compute/driver" @numeric_driver,
   "actql/actql/connectors/local/driver" @local_driver,
   "actql/actql/execution_authorization" @authorization,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/js_async",
   "moonbitlang/core/debug",
 }

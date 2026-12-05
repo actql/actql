@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {explicitSeedRuntime, checkPureRuntime} from './moon-runtime.mjs';
+import {adaptWorkersRuntime, checkPureRuntime} from './moon-runtime.mjs';
 
 const raw = (name = 'connectors_workers_bridge') => readFileSync(new URL(
   `../../_build/js/release/build/${name}/${name}.js`,
@@ -10,23 +10,23 @@ const raw = (name = 'connectors_workers_bridge') => readFileSync(new URL(
 test('only the exact pinned physical entropy builtin can be adapted', async () => {
   const source = raw();
   assert.throws(() => checkPureRuntime(source), /GeneratedRuntimeIO/);
-  const adapted = explicitSeedRuntime(source);
+  const adapted = adaptWorkersRuntime(source);
   checkPureRuntime(adapted);
-  assert.match(adapted, /instantiate\(hostHashSeed\)/);
-  assert.throws(() => explicitSeedRuntime(source.replace('Math.random()', 'Math.random() + 1')),
+  assert.match(adapted, /instantiate\(\{hashSeed, scheduleNextTurn\}\)/);
+  assert.throws(() => adaptWorkersRuntime(source.replace('Math.random()', 'Math.random() + 1')),
     /UnauditedMoonEntropyBuiltin/);
-  assert.throws(() => explicitSeedRuntime('export const x = 1;'), /UnknownMoonExport/);
+  assert.throws(() => adaptWorkersRuntime('export const x = 1;'), /UnknownMoonExport/);
 });
 
 for (const name of ['connectors_workers_bridge', 'connectors_workers_async_bridge', 'workers_conformance']) {
   test(`${name} gets its physical hash seed from the Host`, async () => {
     const source = raw(name) + '\nexport {_M0FPB12random__seed as observeHashSeed};\n';
-    const adapted = explicitSeedRuntime(source);
+    const adapted = adaptWorkersRuntime(source, {adaptNextTurnScheduler: name === 'workers_conformance'});
     const {instantiate} = await import(`data:text/javascript;base64,${Buffer.from(adapted).toString('base64')}`);
     for (const seed of [-2147483648, 0, 2147483647]) {
-      assert.equal(instantiate(seed).observeHashSeed(), seed);
+      assert.equal(instantiate({hashSeed: seed}).observeHashSeed(), seed);
     }
-    assert.throws(() => instantiate(2147483648), /Invalid physical hash seed/);
+    assert.throws(() => instantiate({hashSeed: 2147483648}), /Invalid physical hash seed/);
   });
 }
 
@@ -37,9 +37,25 @@ test('generated-runtime gate rejects unreviewed side channels without rejecting 
     'const r = Math["random"];',
     'const p = process;',
     'Date.now();',
+    'setTimeout(() => {}, 0);',
     'import fs from "node:fs";',
     'import("node:fs");',
     'new Function("return 1")();',
   ]) assert.throws(() => checkPureRuntime(source), /GeneratedRuntime(IO|Import)/, source);
   checkPureRuntime('// fetch and process are documentation\nconst description = "node:fs";');
+});
+
+test('the conformance timer adapter refuses changed declarations and additional or different calls', () => {
+  const timer = '_M0FPC35async8internal11event__loop12set__timeout';
+  const reschedule = '_M0FPC35async8internal11event__loop10reschedule';
+  const declaration = `var ${timer} = (duration, f) => setTimeout(f, duration);`;
+  const call = `${timer}(0, ${reschedule});`;
+  const adaptation = {adaptNextTurnScheduler: true};
+  assert.throws(() => adaptWorkersRuntime(call, adaptation), /UnauditedMoonSchedulerBuiltin/);
+  assert.throws(() => adaptWorkersRuntime(declaration.replace('setTimeout', 'setInterval') + call, adaptation),
+    /UnauditedMoonSchedulerBuiltin/);
+  for (const use of ['', call + call, `const handle = ${call}`, `${timer}(1, ${reschedule});`,
+    `${timer}(0, other);`, `const alias = ${timer};`]) {
+    assert.throws(() => adaptWorkersRuntime(declaration + use, adaptation), /UnexpectedMoonSchedulerUse/);
+  }
 });

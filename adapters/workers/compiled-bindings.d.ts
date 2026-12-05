@@ -1,6 +1,6 @@
 // Static ports for the generated package build inputs, available before their emit.
 declare module '*_build/workers/modules/bridge.mjs' {
-  export function instantiate(hashSeed: number): import('./finite.mjs').WorkersRuntime;
+  export function instantiate(inputs: import('./moon-runtime.mjs').WorkersRuntimeInputs): import('./finite.mjs').WorkersRuntime;
 }
 
 declare module '*connectors-workers/strategy.generated.mjs' {
@@ -16,12 +16,13 @@ declare module '*_build/workers/modules/fixture.mjs' {
   type Open = Parameters<Runtime['workersFiniteOpen']>;
   type Handle<Kind extends string> = import('../../packages/run-host-core/workers-finite.d.ts').WorkersFiniteHandle<Kind>;
   type Setup = Parameters<ReturnType<Finite>['withExecution']>[0];
-  export function instantiate(hashSeed: number): Runtime & Readonly<{
+  export function instantiate(inputs: import('./moon-runtime.mjs').WorkersRuntimeInputs): Runtime & Readonly<{
     prepareWorkersScenario(rows: readonly string[], nullable: boolean, maxRows: number, filter: string): unknown;
     workersScenarioHost(scenario: unknown): Setup;
     closeWorkersScenario(scenario: unknown): void;
     workersOutputIdentity(output: unknown): string;
     workersOutputRows(output: unknown): number;
+    workersSavedRunStatus(mode: string): Promise<string>;
     workersFailureText(cause: unknown): string;
     workersArithmeticFailure(scenario: unknown): number[];
     workersRejectInvalidProgram(): unknown;

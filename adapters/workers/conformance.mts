@@ -9,7 +9,7 @@ import {installStrategyContributions} from '../connectors-workers/strategy.gener
 
 // Exercise actual Local admission with cancellation at Host await boundaries.
 export async function cancellationCase(waiting = false) {
-  const moon = instantiate(0);
+  const moon = instantiate({hashSeed: 0});
   const scenario = checked(moon.prepareWorkersScenario(['{"id":3}'],false,100,'id > 2'));
   const setup = moon.workersScenarioHost(scenario), host = bindWorkersHost(moon);
   const abort = new AbortController();
@@ -43,7 +43,7 @@ type CaseInput = Readonly<{rows: readonly unknown[]; nullable?: boolean; maxRows
 type Report = Parameters<ScopedStrategyConsumer<unknown>>[0];
 type WorkerFailure = ScopedStrategyFailure & {errors?: {cause?: {code?: string; cause?: unknown}}[]};
 export async function runCase({rows, nullable = false, maxRows = 100, cancel = false, hashSeed = 0, consumeFailure = false, computeFilter = 'id > 2'}: CaseInput) {
-  const fixture = instantiate(hashSeed);
+  const fixture = instantiate({hashSeed});
   const host = bindWorkersHost(fixture);
   const scenario = checked(fixture.prepareWorkersScenario(rows.map(row => JSON.stringify(row)), nullable, maxRows, computeFilter));
   const setup = fixture.workersScenarioHost(scenario);
@@ -93,16 +93,30 @@ type TestBatch = TestInput[] & Readonly<{action?: never; waiting?: never}>;
 
 export default {
   async fetch(request: Request) {
+    if (new URL(request.url).pathname === '/core/status') {
+      let turns = 0;
+      const fixture = instantiate({
+        hashSeed: 0,
+        scheduleNextTurn(callback) {
+          setTimeout(() => {
+            turns++;
+            callback();
+          }, 0);
+        },
+      });
+      const body = await fixture.workersSavedRunStatus(await request.text());
+      return new Response(body, {headers: {'content-type': 'application/json', 'x-test-scheduler-turns': String(turns)}});
+    }
     const input = await request.json() as TestInput | TestBatch;
     if (input.action === 'cancel-before-dispatch') {
       const value = await cancellationCase(input.waiting);
       return new Response(JSON.stringify(value,(_,item) => typeof item === 'bigint' ? String(item) : item));
     }
     if (input.action === 'invalid-program') {
-      return Response.json(checked(instantiate(0).workersRejectInvalidProgram()));
+      return Response.json(checked(instantiate({hashSeed: 0}).workersRejectInvalidProgram()));
     }
     if (input.action === 'foreign-dispatch') {
-      return Response.json(checked(instantiate(0).workersForeignDispatch()));
+      return Response.json(checked(instantiate({hashSeed: 0}).workersForeignDispatch()));
     }
     // Promise.all interleaves two distinct owned Runs in the same isolate.
     const result = input.action === 'async-probe' ? await runAsyncCase(input)

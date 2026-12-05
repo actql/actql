@@ -1,4 +1,4 @@
-// Build-time adaptation of one audited pinned builtin, not a global polyfill.
+// Build-time adaptation of audited pinned builtins.
 // The runtime's physical hash seed is supplied by its Host, never used as an
 // identity, authorization token or replacement for canonical SHA-256.
 import {parse, type AnyNode} from 'acorn';
@@ -7,6 +7,18 @@ import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 const entropyDeclaration = 'b0d523d1c44b7fe6f6f0a43622f14206347fa53e8be44474955357c891e47bf9';
+// Re-audit the pinned declarations and timer call when upgrading MoonBit.
+// Remove the timer adaptation when the pinned MoonBit runtime provides a Host scheduler entry point.
+const nextTurnTimerDeclaration = 'fd8ecf2769fcac16ec26ad324e395617b5efaadc940ec66b5629414e66241c7b';
+const nextTurnTimer = '_M0FPC35async8internal11event__loop12set__timeout';
+const reschedule = '_M0FPC35async8internal11event__loop10reschedule';
+
+export type WorkersRuntimeInputs = Readonly<{
+  hashSeed: number;
+  scheduleNextTurn?: (callback: () => void) => void;
+}>;
+
+type RuntimeAdaptation = Readonly<{adaptNextTurnScheduler?: boolean}>;
 
 export function walk(node: unknown, visit: (node: AnyNode) => void) {
   if (!node || typeof node !== 'object') return;
@@ -35,9 +47,32 @@ export function checkPureRuntime(source: string) {
   });
 }
 
-export function explicitSeedRuntime(source: string) {
+function nextTurnTimerEdit(ast: ReturnType<typeof parse>, source: string) {
+  const declaration = ast.body.find(node => node.type === 'VariableDeclaration' &&
+    node.declarations.length === 1 && node.declarations[0].id.type === 'Identifier' &&
+    node.declarations[0].id.name === nextTurnTimer);
+  if (!declaration || createHash('sha256').update(source.slice(declaration.start, declaration.end)).digest('hex') !==
+      nextTurnTimerDeclaration) throw new Error('UnauditedMoonSchedulerBuiltin');
+
+  let references = 0, nextTurnCalls = 0;
+  walk(ast, node => {
+    if (node.type === 'Identifier' && node.name === nextTurnTimer) references++;
+    if (node.type !== 'ExpressionStatement' || node.expression.type !== 'CallExpression') return;
+    const {callee, arguments: args, optional} = node.expression;
+    if (callee.type !== 'Identifier' || callee.name !== nextTurnTimer || optional || args.length !== 2) return;
+    const [delay, callback] = args;
+    if (delay.type === 'Literal' && delay.value === 0 &&
+        callback.type === 'Identifier' && callback.name === reschedule) nextTurnCalls++;
+  });
+  if (references !== 2 || nextTurnCalls !== 1) throw new Error('UnexpectedMoonSchedulerUse');
+  return {start: declaration.start, end: declaration.end,
+    text: `const ${nextTurnTimer} = (_, callback) => scheduleNextTurn(callback);`};
+}
+
+export function adaptWorkersRuntime(source: string, {adaptNextTurnScheduler = false}: RuntimeAdaptation = {}) {
   const ast = parse(source, {ecmaVersion:'latest', sourceType:'module'});
   const exports: string[] = [], edits: {start: number; end: number; text: string}[] = [];
+  if (adaptNextTurnScheduler) edits.push(nextTurnTimerEdit(ast, source));
   let count = 0;
   for (const node of ast.body) {
     if (node.type === 'ExportNamedDeclaration') {
@@ -50,7 +85,7 @@ export function explicitSeedRuntime(source: string) {
       const digest = createHash('sha256').update(source.slice(node.start,node.end)).digest('hex');
       if (digest !== entropyDeclaration) throw new Error('UnauditedMoonEntropyBuiltin');
       count++;
-      edits.push({start:node.start,end:node.end,text:'const _M0FPB12random__seed = () => hostHashSeed;'});
+      edits.push({start:node.start,end:node.end,text:'const _M0FPB12random__seed = () => hashSeed;'});
     }
   }
   if (count !== 1 || exports.length === 0) throw new Error('UnexpectedMoonRuntimeShape');
@@ -59,18 +94,18 @@ export function explicitSeedRuntime(source: string) {
   }
   checkPureRuntime(source);
   return `// Generated from pinned MoonBit output; explicit physical hash seed.\n` +
-    `export function instantiate(hostHashSeed) {\n` +
-    `if (!Number.isInteger(hostHashSeed) || hostHashSeed < -2147483648 || hostHashSeed > 2147483647) throw new TypeError('Invalid physical hash seed');\n` +
+    `export function instantiate({hashSeed, scheduleNextTurn}) {\n` +
+    `if (!Number.isInteger(hashSeed) || hashSeed < -2147483648 || hashSeed > 2147483647) throw new TypeError('Invalid physical hash seed');\n` +
     source + `\nreturn Object.freeze({${exports.join(',')}});\n}\n`;
 }
 
-function prepareSelectedRuntimeModules(entries: readonly (readonly [string, string])[]) {
+function prepareSelectedRuntimeModules(entries: readonly (readonly [string, string, RuntimeAdaptation?])[]) {
   const root = fileURLToPath(new URL('../../',import.meta.url));
   const directory = `${root}_build/workers/modules`;
   mkdirSync(directory,{recursive:true});
-  for (const [name,pkg] of entries) {
+  for (const [name,pkg,adaptation] of entries) {
     const source = readFileSync(`${root}_build/js/release/build/${pkg}/${pkg}.js`,'utf8');
-    writeFileSync(`${directory}/${name}.mjs`,explicitSeedRuntime(source));
+    writeFileSync(`${directory}/${name}.mjs`, adaptWorkersRuntime(source, adaptation));
   }
 }
 
@@ -84,7 +119,7 @@ export function prepareProductionRuntimeModule() {
 
 export function prepareRuntimeModules() {
   prepareSelectedRuntimeModules([['bridge', 'connectors_workers_bridge'],
-    ['fixture', 'workers_conformance'],
+    ['fixture', 'workers_conformance', {adaptNextTurnScheduler: true}],
     ['async_bridge', 'connectors_workers_async_bridge']]);
 }
 

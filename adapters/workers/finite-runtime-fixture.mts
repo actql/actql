@@ -88,7 +88,7 @@ const refusal = (action: () => unknown) => {
 };
 
 export function finiteOriginalMaterials({hashSeed = 0, rows = [{id: 1}, {id: 2}], nullable = false}: Pick<CaseInput, 'hashSeed' | 'rows' | 'nullable'> = {}) {
-  const moon = instantiate(hashSeed), selected = configuration(moon, 100);
+  const moon = instantiate({hashSeed}), selected = configuration(moon, 100);
   const host = bindWorkersFiniteHost(moon, selected);
   const document = finiteDocument(rows, nullable);
   const preparation = host.prepare(document) as Prepared;
@@ -196,7 +196,7 @@ function durableRecordCase(moon: Runtime) {
 export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false,
   outcome = 'allow', maxRows = 100, cancel = false, consumeFailure = false,
   directClose = false, hashSeed = 0, durableRecords = false, restoreMaterials = false, exportMeasurement = false}: CaseInput = {}) {
-  const moon = instantiate(hashSeed);
+  const moon = instantiate({hashSeed});
   if (durableRecords) return durableRecordCase(moon);
   const host = bindWorkersFiniteHost(moon, configuration(moon, maxRows));
   const authorization = gate(moon, outcome);

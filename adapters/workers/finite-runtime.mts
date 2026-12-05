@@ -10,7 +10,7 @@ import type {WorkersFiniteAuthorization, WorkersFiniteAuthorizationOptions, Work
 // driving one original Run. Do not cache the returned assembly across requests.
 // Programs and received run materials cannot choose a runtime or verifier.
 export function createWorkersFiniteRuntime(hashSeed: number, configuration: WorkersFiniteConfiguration): ReturnType<typeof InstalledWorkersFiniteRuntime> {
-  const runtime = instantiate(hashSeed);
+  const runtime = instantiate({hashSeed});
   const host = bindWorkersFiniteHost(runtime, configuration);
   const core = host.core;
   return Object.freeze({
