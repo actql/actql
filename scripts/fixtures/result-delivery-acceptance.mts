@@ -519,10 +519,10 @@ export const deliveryAcceptanceCases: {
     assert.equal(f.state.grantUses, 1);
     assert.equal(f.state.finishes, 1);
     assert.equal(f.state.receiptReads, 1);
+    assert.equal(f.state.authorizations.length, 2);
     const lastAuthorization = f.state.authorizations.at(-1);
-    assert(lastAuthorization && 'attempt' in lastAuthorization);
-    assert.equal(lastAuthorization.attempt.identity, first.attempt.identity);
-    assert.equal(lastAuthorization.observedAt, instant(2));
+    assert.equal(lastAuthorization?.stage, 'attempt');
+    assert.equal(lastAuthorization?.observedAt, instant(2));
     f.state.allowed = false;
     await assert.rejects(f.deliver(), {code: 'ResultDeliveryDenied'});
     assert.equal(f.state.receiptReads, 1);
