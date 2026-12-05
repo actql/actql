@@ -28,39 +28,33 @@ type NativeDeliveryTerminalReader = (String, String, Int64) -> Result[
 ]
 
 ///|
-fn require_native_delivery_terminal_contract_rows(
-  read : NativeDeliveryTerminalReader,
-  rows : Array[(String, String, Int64?, Bytes)],
-) -> Result[Unit, NativePublicationStoreIssue] {
-  // Common's final position owns the mutable head. Earlier records are
-  // immutable and must already exist exactly at their first revision.
-  for position in 0..<(rows.length() - 1) {
-    let (namespace_name, key, _, body) = rows[position]
-    match read(namespace_name, key, body.length().to_int64()) {
-      Ok(row) if row.revision == 0L && row.body == body => ()
-      Ok(_) | Err(@sqlite.NotFound) => return Err(StateCollision)
-      Err(issue) => return Err(Database(issue))
-    }
-  }
-  Ok(())
-}
-
-///|
 fn observe_native_delivery_terminal(
   original : NativeDeliveryTerminalOriginal,
   read : NativeDeliveryTerminalReader,
+  observed_head~ : (Int64, Bytes)? = None,
 ) -> Result[Int64, NativePublicationStoreIssue] {
-  let rows = original.proposal.mutations()
-  let (namespace_name, key, previous, body) = rows[rows.length() - 1]
-  guard previous is Some(prior) else { return Err(StateCollision) }
-  let successor = prior + 1L
-  match read(namespace_name, key, body.length().to_int64()) {
-    Ok(row) if row.revision == successor && row.body == body =>
-      require_native_delivery_terminal_contract_rows(read, rows).map(_ =>
-        successor)
-    Ok(_) | Err(@sqlite.NotFound) => Err(DeliveryAttemptUnresolved)
-    Err(issue) => Err(Database(issue))
-  }
+  original.proposal.observe_successor(
+    (namespace_name, key, limit) => {
+      match read(namespace_name, key, limit) {
+        Ok(row) => Ok(Some((row.revision, row.body)))
+        Err(@sqlite.NotFound) => Ok(None)
+        Err(issue) => Err(Database(issue))
+      }
+    },
+    mismatch => {
+      match mismatch {
+        @publication.MissingHead | @publication.ChangedHead =>
+          if observed_head is Some(_) {
+            StateCollision
+          } else {
+            DeliveryAttemptUnresolved
+          }
+        @publication.MissingContract | @publication.ChangedContract =>
+          StateCollision
+      }
+    },
+    observed_head~,
+  )
 }
 
 ///|
@@ -155,11 +149,12 @@ fn Store::apply_canonical_terminal_delivery(
     Err(@sqlite.NotFound) => return Err(StateCollision)
     Err(issue) => return Err(Database(issue))
   }
-  if head.revision == revision + 1L && head.body == next_body {
-    return require_native_delivery_terminal_contract_rows(
+  if head.revision == revision + 1L {
+    return observe_native_delivery_terminal(
+      original,
       (scope, key, limit) => database.read_with_body_limit(scope, key, limit),
-      rows,
-    ).map(_ => Observed(head.revision))
+      observed_head=Some((head.revision, head.body)),
+    ).map(revision => Observed(revision))
   }
   if head.revision != revision || head.body != streaming_body {
     return Err(StateCollision)

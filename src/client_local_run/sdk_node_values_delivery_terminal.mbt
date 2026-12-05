@@ -91,7 +91,6 @@ pub fn[E] observe_local_node_values_sdk_terminal(
   max_results : Int32,
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
-  custody_lost : E,
 ) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {
   guard delivery.progress.payload_encoding() is Some(encoding) &&
     physical_equal(encoding, payload.encoding) &&
@@ -110,16 +109,7 @@ pub fn[E] observe_local_node_values_sdk_terminal(
     Err(issue) => return Err(Current(issue))
     Ok(_) => ()
   }
-  let targets = terminal.staged_successor_targets()
-  match
-    terminal.observe_staged_successor_rows((namespace_name, key) => {
-      for target in targets {
-        if target.0 == namespace_name && target.1 == key {
-          return read(namespace_name, key, target.2)
-        }
-      }
-      Err(custody_lost)
-    }) {
+  match terminal.observe_staged_successor_rows(read) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -257,7 +247,6 @@ pub fn[E] observe_local_node_values_sdk_failure(
   terminal : LocalSDKDeliveryTerminal,
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
-  custody_lost : E,
 ) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {
   guard delivery.progress.payload_terminal() is Some(original) &&
     physical_equal(terminal, original) &&
@@ -269,16 +258,7 @@ pub fn[E] observe_local_node_values_sdk_failure(
     Err(issue) => return Err(Query(issue))
     Ok(_) => ()
   }
-  let targets = terminal.staged_successor_targets()
-  match
-    terminal.observe_staged_successor_rows((namespace_name, key) => {
-      for target in targets {
-        if target.0 == namespace_name && target.1 == key {
-          return read(namespace_name, key, target.2)
-        }
-      }
-      Err(custody_lost)
-    }) {
+  match terminal.observe_staged_successor_rows(read) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }

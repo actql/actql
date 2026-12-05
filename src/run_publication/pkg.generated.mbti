@@ -2905,6 +2905,7 @@ pub struct PublicationStoreTerminalProposal {
 pub fn PublicationStoreTerminalProposal::contract_keys(Self) -> Array[String]
 pub fn PublicationStoreTerminalProposal::matches(Self, PublicationContract, PublicationContract?) -> Bool
 pub fn PublicationStoreTerminalProposal::mutations(Self) -> Array[(String, String, Int64?, Bytes)]
+pub fn[E] PublicationStoreTerminalProposal::observe_successor(Self, (String, String, Int64) -> Result[(Int64, Bytes)?, E], (PublicationTerminalStorageMismatch) -> E, observed_head? : (Int64, Bytes)?) -> Result[Int64, E]
 pub fn PublicationStoreTerminalProposal::streaming_head(Self) -> (String, Int64, Bytes)
 pub fn PublicationStoreTerminalProposal::streaming_head_bytes(Self) -> Int32
 
@@ -2926,6 +2927,13 @@ pub(all) enum PublicationStoredReadProgress {
   StoredReadPending(PublicationCommitReadView?, Int32)
   StoredReadAwaitingCurrent(PublicationCommitReadView)
   StoredReadRefused(PublicationCommitReadView?, Bool, Bool)
+}
+
+pub(all) enum PublicationTerminalStorageMismatch {
+  MissingHead
+  ChangedHead
+  MissingContract
+  ChangedContract
 }
 
 #derive(Eq, @debug.Debug)

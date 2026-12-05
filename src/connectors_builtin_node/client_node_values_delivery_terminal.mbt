@@ -170,7 +170,6 @@ pub fn client_observe_node_values_sdk_terminal(
       read.point(namespace_name, key, extent.to_int64())
     },
     () => if current() { Ok(()) } else { Err(PublisherChanged) },
-    PublisherChanged,
   )
 }
 
@@ -235,6 +234,5 @@ pub fn client_observe_node_values_sdk_failure(
       read.point(namespace_name, key, extent.to_int64())
     },
     () => if current() { Ok(()) } else { Err(PublisherChanged) },
-    PublisherChanged,
   )
 }
