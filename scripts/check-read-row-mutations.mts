@@ -120,8 +120,8 @@ const mutations: readonly Mutation[] = [
   [
     // This anchor is inside the prepared-delivery closure. Use its actual
     // originals so the fault retries rather than throwing on unbound names.
-    "        createDigest: installed.createDigest,\n        authorize,\n        signal,\n    }, Object.isFrozen(index) && Object.isFrozen(manifest)\n        ? Object.freeze({ store: installed.store, control: installed.control,\n            index, manifest }) : undefined, workspace);\n}",
-    "        createDigest: installed.createDigest,\n        authorize,\n        signal,\n    }, Object.isFrozen(index) && Object.isFrozen(manifest)\n        ? Object.freeze({ store: installed.store, control: installed.control,\n            index, manifest }) : undefined, workspace).catch(cause => {\n    if (request.attemptId.startsWith('unsafe-retry:')) throw cause;\n    return deliverPreparedAuthorizedResult(installed,\n      {...request, attemptId: 'unsafe-retry:' + globalThis.crypto.randomUUID()}, sink, signal, workspace);\n  });\n}"
+    "        createDigest: installed.createDigest,\n        authorize,\n        signal,\n    }, Object.isFrozen(index) && Object.isFrozen(manifest)\n        ? Object.freeze({ store: installed.store, control: installed.control,\n            index, manifest }) : undefined, workspace, runtime.clientDriveAuthorizedResult);\n}",
+    "        createDigest: installed.createDigest,\n        authorize,\n        signal,\n    }, Object.isFrozen(index) && Object.isFrozen(manifest)\n        ? Object.freeze({ store: installed.store, control: installed.control,\n            index, manifest }) : undefined, workspace, runtime.clientDriveAuthorizedResult).catch(cause => {\n    if (request.attemptId.startsWith('unsafe-retry:')) throw cause;\n    return deliverPreparedAuthorizedResult(installed,\n      {...request, attemptId: 'unsafe-retry:' + globalThis.crypto.randomUUID()}, sink, signal, workspace);\n  });\n}"
   ]
 ], ['local', 'https'].map(entrance => ({
     name: `${entrance}: opening reply lost after-commit is looked up without reopening or consuming another grant`,
@@ -244,10 +244,10 @@ if (!selected.length) throw new Error('No read mutations selected');
 // patches both original modules together; an undefined monolith variable is
 // infrastructure failure, never a semantic mutation kill.
 const originals = new Map<string, string>();
-for (const [, replacements, , , mutationPath = path] of selected) {
+for (const [name, replacements, , , mutationPath = path] of selected) {
   for (const [from, , target = mutationPath] of replacements) {
     if (!originals.has(target)) originals.set(target, readFileSync(target, 'utf8'));
-    if (originals.get(target)!.split(from).length !== 2) throw new Error('Mutation anchor not unique');
+    if (originals.get(target)!.split(from).length !== 2) throw new Error(`Mutation anchor not unique: ${name} (${target})`);
   }
 }
 const groups = new Map(selected.map(([, , tests, entry]) =>
