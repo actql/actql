@@ -231,7 +231,7 @@ fn bind_result_delivery_store(
             attempt,
             streaming,
             @publication.delivery_failure_terminal_state(action),
-            confirmed,
+            confirmed.to_double(),
             at,
           )
         })
@@ -239,7 +239,7 @@ fn bind_result_delivery_store(
       issue_success: (attempt, streaming, sha, at, confirmed) => {
         read_delivery_pair(
           delivery_sync(() => {
-            issue_success(attempt, streaming, sha, at, confirmed)
+            issue_success(attempt, streaming, sha, at, confirmed.to_double())
           }),
           (receipt, record) => (receipt, record),
         )

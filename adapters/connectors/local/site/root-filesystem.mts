@@ -170,14 +170,16 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
         // The caller retains its actual raw-buffer holding until capture ends.
         const bytes = collect ? Buffer.allocUnsafeSlow(Number(metadata.size)) : undefined;
         const hash = createHash('sha256');
-        let offset = 0;
-        while (offset < Number(metadata.size)) {
+        // The admitted file size bounds every offset to a safe integer for the Node addon.
+        let offset = 0n;
+        while (offset < metadata.size) {
           check();
-          const request = Math.min(window, Number(metadata.size) - offset);
-          const chunk = call('fileRootRead', slot.original, offset, request);
+          const request = Math.min(window, Number(metadata.size - offset));
+          const position = Number(offset);
+          const chunk = call('fileRootRead', slot.original, position, request);
           if (!Buffer.isBuffer(chunk) || chunk.length === 0 || chunk.length > request) fail('LocalFileChanged');
-          hash.update(chunk);if (collect) chunk.copy(bytes!, offset);
-          offset += chunk.length;
+          hash.update(chunk);if (collect) chunk.copy(bytes!, position);
+          offset += BigInt(chunk.length);
           await yieldTurn(undefined, {signal});
         }
         check();
@@ -325,18 +327,18 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
               // The first traversal authenticates the whole original before
               // disclosure. The second uses that same FD and a single window.
               readBytes += Number(size);
-              let offset = 0;
-              while (offset < Number(size)) {
+              let offset = 0n;
+              while (offset < size) {
                 assertCurrent();
-                const requested = Math.min(nextWindow(), Number(size) - offset);
-                const chunk = call('fileRootRead', file.original, offset, requested);
+                const requested = Math.min(nextWindow(), Number(size - offset));
+                const chunk = call('fileRootRead', file.original, Number(offset), requested);
                 if (!Buffer.isBuffer(chunk) || chunk.length === 0 || chunk.length > requested) {
                   fail('LocalFileChanged');
                 }
                 assertCurrent();
                 await accept(chunk);
                 assertCurrent();
-                offset += chunk.length;
+                offset += BigInt(chunk.length);
               }
             }
             return Object.freeze({device, inode, size, digest: version, assertCurrent});

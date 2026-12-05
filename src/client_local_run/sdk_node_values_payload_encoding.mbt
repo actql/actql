@@ -162,7 +162,7 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
   custody_lost : E,
-  reserve~ : ((Int32, Int32, String, Array[String]) -> Int32?)? = None,
+  reserve~ : ((Int64, Int64, String, Array[String]) -> Int32?)? = None,
   retain_serializer~ : ((@publication.ResultDeliverySerializer) -> Bool)? = None,
 ) -> Result[
   (LocalNodeValuesSDKPayload, @publication.CommittedResultRead),
@@ -173,9 +173,9 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
     return Err(FirstDeliveryUnconfirmed)
   }
   if max_row_bytes < 1 ||
-    max_row_bytes > delivery.max_bytes ||
+    max_row_bytes.to_int64() > delivery.max_bytes ||
     input_chunk_bytes < 1 ||
-    input_chunk_bytes > delivery.max_bytes {
+    input_chunk_bytes.to_int64() > delivery.max_bytes {
     return Err(Codecs(InvalidLimits))
   }
   guard delivery.progress.begin_payload() else {

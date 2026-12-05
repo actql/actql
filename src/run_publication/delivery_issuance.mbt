@@ -577,11 +577,16 @@ fn CommittedPublicationRoot::delivery_grant_root(
 }
 
 ///|
+fn valid_publication_wire_count(value : Int64) -> Bool {
+  value >= 0L && value <= 9007199254740991L
+}
+
+///|
 pub(all) struct PublicationReadGrantTerms {
   principal_id : String
   purpose : String
   data_ceiling_cid : String
-  max_bytes : Int32
+  max_bytes : Int64
   max_uses : Int32
   expires_at : String
   authorization_context_cid : String
@@ -624,7 +629,7 @@ pub fn issue_manifest_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
@@ -658,7 +663,7 @@ fn issue_manifest_grant_to(
   limits : CommittedPublicationLimits,
 ) -> Result[PublicationContract, DeliveryIssuanceIssue] {
   let { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, } = limits
-  if terms.max_bytes < 0 || terms.max_uses < 1 {
+  if !valid_publication_wire_count(terms.max_bytes) || terms.max_uses < 1 {
     return Err(DeliveryIssuanceInvalidLimit)
   }
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
@@ -687,7 +692,7 @@ pub fn issue_result_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
@@ -725,7 +730,7 @@ pub fn issue_result_read_grant_from_views(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
@@ -740,7 +745,7 @@ pub fn issue_result_read_grant_from_views(
   }
   if result_names.is_empty() ||
     formats.is_empty() ||
-    max_bytes < 0 ||
+    !valid_publication_wire_count(max_bytes) ||
     max_uses < 1 {
     return Err(DeliveryIssuanceInvalidLimit)
   }
@@ -1468,26 +1473,26 @@ pub fn result_read_grant_matches_evidence(
 ///|
 pub fn result_read_grant_allows_bytes(
   grant : PublicationContract,
-  byte_count : Int32,
+  byte_count : Int64,
 ) -> Bool {
-  if grant.name != "result_read_grant" || byte_count < 0 {
+  if grant.name != "result_read_grant" || byte_count < 0L {
     return false
   }
   contract_count(grant, "max_bytes")
-  .map(max_bytes => byte_count.to_int64() <= max_bytes)
+  .map(max_bytes => byte_count <= max_bytes)
   .unwrap_or(false)
 }
 
 ///|
 pub fn manifest_read_grant_allows_bytes(
   grant : PublicationContract,
-  byte_count : Int32,
+  byte_count : Int64,
 ) -> Bool {
-  if grant.name != "manifest_read_grant" || byte_count < 0 {
+  if grant.name != "manifest_read_grant" || byte_count < 0L {
     return false
   }
   contract_count(grant, "max_bytes")
-  .map(max_bytes => byte_count.to_int64() <= max_bytes)
+  .map(max_bytes => byte_count <= max_bytes)
   .unwrap_or(false)
 }
 
@@ -1521,7 +1526,7 @@ pub fn issue_result_delivery_receipt(
   manifest : PublicationContract,
   grant : PublicationContract,
   attempt : PublicationContract,
-  delivered_byte_count : Int32,
+  delivered_byte_count : Int64,
   delivered_sha256 : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
@@ -1537,7 +1542,7 @@ pub fn issue_result_delivery_receipt(
   if attempt.name != "delivery_attempt" {
     return Err(DeliveryIssuanceWrongContract("delivery_attempt"))
   }
-  if delivered_byte_count < 0 ||
+  if !valid_publication_wire_count(delivered_byte_count) ||
     contract_string(attempt, "result_read_grant_cid") != Some(grant.identity) ||
     contract_string(attempt, "run_definition_cid") !=
     contract_string(index, "run_definition_cid") ||
@@ -1637,7 +1642,7 @@ pub fn prepare_result_delivery_success(
   grant : PublicationContract,
   attempt : PublicationContract,
   streaming : PublicationContract,
-  confirmed_bytes : Int32,
+  confirmed_bytes : Int64,
   delivered_sha256 : String,
   observed_at : String,
   max_wire_bytes : Int32,
@@ -1704,9 +1709,9 @@ pub fn issue_delivery_record(
   attempt : PublicationContract,
   previous : PublicationContract?,
   state : String,
-  confirmed_byte_count : Int32,
+  confirmed_byte_count : Int64,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int32?,
+  possible_unconfirmed_max_bytes : Int64?,
   delivered_sha256 : String?,
   receipt : PublicationContract?,
   failure_cid : String?,
@@ -1719,7 +1724,11 @@ pub fn issue_delivery_record(
   if attempt.name != "delivery_attempt" {
     return Err(DeliveryIssuanceWrongContract("delivery_attempt"))
   }
-  if confirmed_byte_count < 0 {
+  if !valid_publication_wire_count(confirmed_byte_count) ||
+    (
+      possible_unconfirmed_max_bytes is Some(value) &&
+      !valid_publication_wire_count(value)
+    ) {
     return Err(DeliveryIssuanceInvalidLimit)
   }
   let (sequence, prior_cid) = match previous {
@@ -1744,7 +1753,7 @@ pub fn issue_delivery_record(
         validate_delivery_receipt_binding(
           attempt,
           value,
-          confirmed_byte_count.to_int64(),
+          confirmed_byte_count,
           delivered_sha256.unwrap(),
         ) {
         Ok(_) => ()

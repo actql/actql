@@ -7,7 +7,7 @@ priv struct NativeLocalReadFileDestination {
   parent : String
   name : String
   staging_name : String
-  max_bytes : Int32
+  max_bytes : Int64
   mut root : @filesystem.Root?
   mut root_failure : @filesystem.NativeRootOpenFailure?
   mut parent_observation : @filesystem.NativeDirectoryObservation?
@@ -31,7 +31,7 @@ fn local_read_file_destination(
   parent : String,
   name : String,
   staging_name : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
 ) -> NativeLocalReadFileDestination {
   {
     path,
@@ -125,10 +125,7 @@ fn NativeLocalReadFileDestination::create_writer(
     Err(issue) => return Err(self.remember(issue))
   }
   let writer = match
-    root.create_writer_with_custody(
-      self.staging_name,
-      self.max_bytes.to_int64(),
-    ) {
+    root.create_writer_with_custody(self.staging_name, self.max_bytes) {
     Ok(value) => value
     Err(original) => {
       self.writer_failure = Some(original)
@@ -355,7 +352,7 @@ fn NativeLocalReadFileDestination::verify_completed(
   }
   let generation = match root.inspect_file_generation(self.name) {
     Ok(Some(value)) if value.size >= 0L &&
-      value.size <= self.max_bytes.to_int64() &&
+      value.size <= self.max_bytes &&
       value.device.to_string() == saved.writer_device &&
       value.inode.to_string() == saved.writer_inode => value
     Ok(_) => return Err(self.remember(@filesystem.GenerationMismatch))
@@ -371,8 +368,7 @@ fn NativeLocalReadFileDestination::verify_completed(
   self.reader = Some(reader)
   let digest = @sha.hasher()
   let mut count = 0L
-  let mut complete = false
-  for _ in 0..<(generation.size + 1L).to_int() {
+  while true {
     let chunk = match reader.next(16384) {
       Ok(value) => value
       Err(issue) => return Err(self.remember(issue))
@@ -386,12 +382,10 @@ fn NativeLocalReadFileDestination::verify_completed(
     }
     count += chunk.bytes.length().to_int64()
     if chunk.eof {
-      complete = true
       break
     }
   }
-  if !complete ||
-    count != generation.size ||
+  if count != generation.size ||
     reader.finish() is Err(_) ||
     !root.verify_file_generation(self.name, generation) ||
     !(observation.identity() is Ok(actual) && actual == parent) {

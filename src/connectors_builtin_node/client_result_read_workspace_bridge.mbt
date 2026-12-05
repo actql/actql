@@ -210,7 +210,7 @@ pub fn client_program_begin_request_result_read_wire(
   ],
   input : ClientLocalPreparationInputOriginal,
   payload_bytes : Int64,
-  row_count : Int32,
+  row_count : Int64,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.begin_request_result_read_wire(
     parent, input, payload_bytes, row_count,
@@ -225,7 +225,7 @@ pub fn client_program_begin_canonical_request_result_read_wire(
   ],
   input : ClientLocalPreparationInputOriginal,
   payload_bytes : Int64,
-  row_count : Int32,
+  row_count : Int64,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.begin_request_result_read_wire(
     parent,

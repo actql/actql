@@ -478,6 +478,11 @@ type DeliveryRecord = Readonly<{state: string; confirmedByteCount: number; expos
   possibleUnconfirmedMaxBytes?: number; deliveredSha256?: string; receipt?: unknown;
   failureCid?: string; observedAt: string; cleanupOwnerCids: readonly string[]}>;
 
+function deliveryWireCount(value: number): bigint {
+  if (!Number.isSafeInteger(value) || value < 0) throw new TypeError('Invalid Result delivery count');
+  return BigInt(value);
+}
+
 type CommonResultDeliveryBindings = {
   strategyBeginResultDelivery(serializer: unknown): unknown;
   strategyCancelDurableResultRowFrames(frames: unknown): void;
@@ -499,28 +504,28 @@ type CommonResultDeliveryBindings = {
     attemptId: string, requestedAt: string, maxWireBytes: number, maxNodes: number, maxDepth: number,
   ): unknown;
   strategyIssueDeliveryRecord(
-    attempt: unknown, previous: unknown, state: string, confirmedByteCount: number, exposure: string,
-    possibleUnconfirmedMaxBytes: number | undefined, deliveredSha256: string | undefined,
+    attempt: unknown, previous: unknown, state: string, confirmedByteCount: bigint, exposure: string,
+    possibleUnconfirmedMaxBytes: bigint | undefined, deliveredSha256: string | undefined,
     receipt: unknown, failureCid: string | undefined, observedAt: string,
     cleanupOwnerCids: readonly string[], maxWireBytes: number, maxNodes: number, maxDepth: number,
   ): unknown;
   strategyPrepareResultDeliverySuccess(
     index: unknown, manifest: unknown, grant: unknown, attempt: unknown, streaming: unknown,
-    confirmedBytes: number, deliveredSha256: string, observedAt: string,
+    confirmedBytes: bigint, deliveredSha256: string, observedAt: string,
     maxWireBytes: number, maxNodes: number, maxDepth: number,
   ): unknown;
   strategyIssueManifestReadGrant(
     index: unknown, manifest: unknown, principalId: string, purpose: string, dataCeilingCid: string,
-    maxBytes: number, maxUses: number, expiresAt: string, authorizationContextCid: string,
+    maxBytes: bigint, maxUses: number, expiresAt: string, authorizationContextCid: string,
     maxWireBytes: number, maxNodes: number, maxDepth: number,
   ): unknown;
   strategyIssueResultDeliveryReceipt(
-    index: unknown, manifest: unknown, grant: unknown, attempt: unknown, deliveredByteCount: number,
+    index: unknown, manifest: unknown, grant: unknown, attempt: unknown, deliveredByteCount: bigint,
     deliveredSha256: string, maxWireBytes: number, maxNodes: number, maxDepth: number,
   ): unknown;
   strategyIssueResultReadGrant(
     index: unknown, manifest: unknown, resultNames: readonly string[], formats: readonly string[],
-    principalId: string, purpose: string, dataCeilingCid: string, maxBytes: number, maxUses: number,
+    principalId: string, purpose: string, dataCeilingCid: string, maxBytes: bigint, maxUses: number,
     expiresAt: string, authorizationContextCid: string, egressAdmissionCid: string,
     maxWireBytes: number, maxNodes: number, maxDepth: number,
   ): unknown;
@@ -528,17 +533,17 @@ type CommonResultDeliveryBindings = {
     base: unknown, availableUntil: string, admittedAt: string, maxWireBytes: number, maxNodes: number,
     maxDepth: number,
   ): unknown;
-  strategyManifestReadGrantAllowsBytes(grant: unknown, byteCount: number): boolean;
+  strategyManifestReadGrantAllowsBytes(grant: unknown, byteCount: bigint): boolean;
   strategyManifestReadGrantValidAt(grant: unknown, observedAt: string): boolean;
   strategyManifestResultNames(
     manifest: unknown, maxWireBytes: number, maxNodes: number, maxDepth: number,
   ): unknown;
   strategyNextResultDeliveryRow(serializer: unknown, rowWire: string): unknown;
   strategyPrepareDurableResultRowFrames(
-    maxBytes: number, maxRows: number, maxRowBytes: number, maxDepth: number, maxFrameBytes: number,
+    maxBytes: bigint, maxRows: bigint, maxRowBytes: number, maxDepth: number, maxFrameBytes: number,
   ): unknown;
   strategyPrepareGrowingDurableResultRowFrames(
-    maxBytes: number, maxRows: number, maxRowBytes: number, maxDepth: number, maxFrameBytes: number,
+    maxBytes: bigint, maxRows: bigint, maxRowBytes: number, maxDepth: number, maxFrameBytes: number,
   ): unknown;
   strategyPrepareResultDeliverySerializer(
     format: string, schemaWire: string, fields: readonly string[], maxWireBytes: number,
@@ -552,7 +557,7 @@ type CommonResultDeliveryBindings = {
   strategyResultReadExtendedAvailability(
     manifest: unknown, resultName: string, base: unknown, extension: unknown, observedAt: string,
   ): unknown;
-  strategyResultReadGrantAllowsBytes(grant: unknown, byteCount: number): boolean;
+  strategyResultReadGrantAllowsBytes(grant: unknown, byteCount: bigint): boolean;
   strategyResultReadGrantValidAt(grant: unknown, observedAt: string): boolean;
   strategyResultReadRetentionPolicyCid(manifest: unknown, resultName: string): unknown;
   strategyResultRetentionClockContractCid(retention: unknown): unknown;
@@ -619,7 +624,7 @@ export function createResultDeliveryControls(moon: CommonResultDeliveryBindings,
           grant.principalId,
           grant.purpose,
           grant.dataCeilingCid,
-          grant.maxBytes,
+          deliveryWireCount(grant.maxBytes),
           grant.maxUses,
           grant.expiresAt,
           grant.authorizationContextCid,
@@ -645,7 +650,7 @@ export function createResultDeliveryControls(moon: CommonResultDeliveryBindings,
           grant.principalId,
           grant.purpose,
           grant.dataCeilingCid,
-          grant.maxBytes,
+          deliveryWireCount(grant.maxBytes),
           grant.maxUses,
           grant.expiresAt,
           grant.authorizationContextCid,
@@ -812,13 +817,13 @@ export function createResultDeliveryControls(moon: CommonResultDeliveryBindings,
       resultReadGrantAllowsBytes(grant: unknown, byteCount: number) {
         if (!Number.isSafeInteger(byteCount) || byteCount < 0) return false;
         return moon.strategyResultReadGrantAllowsBytes(
-          token(grant), byteCount,
+          token(grant), BigInt(byteCount),
         );
       },
       manifestReadGrantAllowsBytes(grant: unknown, byteCount: number) {
         if (!Number.isSafeInteger(byteCount) || byteCount < 0) return false;
         return moon.strategyManifestReadGrantAllowsBytes(
-          token(grant), byteCount,
+          token(grant), BigInt(byteCount),
         );
       },
       manifestReadGrantValidAt(grant: unknown, observedAt: string) {
@@ -844,7 +849,7 @@ export function createResultDeliveryControls(moon: CommonResultDeliveryBindings,
           token(manifest),
           token(grant),
           token(attempt),
-          delivered.byteCount,
+          deliveryWireCount(delivered.byteCount),
           delivered.sha256,
           limits.maxWireBytes,
           limits.maxNodes,
@@ -861,9 +866,9 @@ export function createResultDeliveryControls(moon: CommonResultDeliveryBindings,
           token(attempt),
           previous === undefined ? undefined : token(previous),
           update.state,
-          update.confirmedByteCount,
+          deliveryWireCount(update.confirmedByteCount),
           update.exposure,
-          update.possibleUnconfirmedMaxBytes,
+          update.possibleUnconfirmedMaxBytes === undefined ? undefined : deliveryWireCount(update.possibleUnconfirmedMaxBytes),
           update.deliveredSha256,
           update.receipt === undefined ? undefined : token(update.receipt),
           update.failureCid,
@@ -879,7 +884,7 @@ export function createResultDeliveryControls(moon: CommonResultDeliveryBindings,
         limits = captureContractLimits(limits, 'Result delivery success');
         const result = checked(moon.strategyPrepareResultDeliverySuccess(
           token(index), token(manifest), token(grant), token(attempt), token(streaming),
-          delivered.byteCount, delivered.sha256, observedAt,
+          deliveryWireCount(delivered.byteCount), delivered.sha256, observedAt,
           limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
         ));
         if (!Array.isArray(result) || result.length !== 2) {
@@ -925,21 +930,22 @@ export function createResultDeliveryControls(moon: CommonResultDeliveryBindings,
           throw new TypeError('Invalid durable Result row-frame limits');
         }
         return checked(moon.strategyPrepareDurableResultRowFrames(
-          limits.maxBytes,
-          limits.maxRows,
+          BigInt(limits.maxBytes),
+          BigInt(limits.maxRows),
           limits.maxRowBytes,
           limits.maxDepth,
           limits.maxFrameBytes,
         ));
       },
       prepareGrowingDurableResultRowFrames(limits: FrameLimits) {
-        for (const name of ['maxBytes', 'maxRows', 'maxRowBytes', 'maxDepth', 'maxFrameBytes'] as const) {
+        const maxBytes = deliveryWireCount(limits.maxBytes), maxRows = deliveryWireCount(limits.maxRows);
+        for (const name of ['maxRowBytes', 'maxDepth', 'maxFrameBytes'] as const) {
           if (!Number.isSafeInteger(limits?.[name]) || limits[name] < 0 || limits[name] > 2147483647) {
             throw new TypeError('Invalid growing durable Result row-frame limits');
           }
         }
         return checked(moon.strategyPrepareGrowingDurableResultRowFrames(
-          limits.maxBytes, limits.maxRows, limits.maxRowBytes, limits.maxDepth, limits.maxFrameBytes));
+          maxBytes, maxRows, limits.maxRowBytes, limits.maxDepth, limits.maxFrameBytes));
       },
       durableResultRowFrameGrowth(frames: unknown, bytes: number) {
         if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 2147483647) {
@@ -964,10 +970,10 @@ export function createResultDeliveryControls(moon: CommonResultDeliveryBindings,
           moon.strategyFinishDurableResultRowFrames(frames),
         );
         if (!Array.isArray(summary) || summary.length !== 2 ||
-            summary.some(value => !Number.isSafeInteger(value) || value < 0)) {
+            summary.some(value => typeof value !== 'bigint' || value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER))) {
           throw new TypeError('Invalid durable Result row-frame summary');
         }
-        return Object.freeze({bytes: summary[0] as number, rows: summary[1] as number});
+        return Object.freeze({bytes: Number(summary[0]), rows: Number(summary[1])});
       },
       cancelDurableResultRowFrames(frames: unknown) {
         moon.strategyCancelDurableResultRowFrames(frames);

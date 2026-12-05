@@ -752,9 +752,9 @@ pub fn issue_captured_source_input_relation(RunEvidenceValue, RunEvidenceValue, 
 
 pub fn issue_combined_acquisition_scope(Array[PublicationContract], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
-pub fn issue_complete_local_result_artifact(String, String, ResultOrderingEvidence, PublicationContract, Int32, Int32, Int32, Int32) -> Result[PublicationContract, ResultArtifactIssuanceIssue]
+pub fn issue_complete_local_result_artifact(String, String, ResultOrderingEvidence, PublicationContract, Int64, Int32, Int32, Int32) -> Result[PublicationContract, ResultArtifactIssuanceIssue]
 
-pub fn issue_complete_result_artifact(PublicationContract, PublicationContract, ResultOrderingEvidence, PublicationContract, Int32, Int32, Int32, Int32) -> Result[PublicationContract, ResultArtifactIssuanceIssue]
+pub fn issue_complete_result_artifact(PublicationContract, PublicationContract, ResultOrderingEvidence, PublicationContract, Int64, Int32, Int32, Int32) -> Result[PublicationContract, ResultArtifactIssuanceIssue]
 
 pub fn issue_computed_input_relation(ResultOrderingEvidence, PublicationContract, PublicationContract, Int32, String, Int32, Int32, Int32) -> Result[PublicationContract, AcquisitionRelationIssue]
 
@@ -766,17 +766,17 @@ pub fn issue_content_run_invocation(RunEvidenceValue, RunEvidenceValue, Array[Bo
 
 pub fn issue_delivery_attempt(PublicationContract, PublicationContract, PublicationContract, String, String, String, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
-pub fn issue_delivery_record(PublicationContract, PublicationContract?, String, Int32, String, Int32?, String?, PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
+pub fn issue_delivery_record(PublicationContract, PublicationContract?, String, Int64, String, Int64?, String?, PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
 pub fn issue_delivery_start_record(PublicationContract, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
 pub fn issue_derived_input_relation(PublicationContract, ResultOrderingEvidence, PublicationContract, PublicationContract, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
-pub fn issue_durable_result_binding(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, String, Array[String], String, String, String, Int32, Int32, String, Int32, Int32, Int32, schema_original? : CapturedEffectDependencyBody?) -> Result[PublicationContract, DurableResultBindingIssue]
+pub fn issue_durable_result_binding(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, String, Array[String], String, String, String, Int64, Int64, String, Int32, Int32, Int32, schema_original? : CapturedEffectDependencyBody?) -> Result[PublicationContract, DurableResultBindingIssue]
 
 pub fn issue_durable_result_binding_from_snapshot(CapturedResultSnapshot, PublicationContract, PublicationContract, PublicationContract, PublicationContract, String, String, String, String, Int32, String, Int32, Int32, Int32, schema_original? : CapturedEffectDependencyBody?) -> Result[PublicationContract, DurableResultBindingIssue]
 
-pub fn issue_durable_result_binding_from_view(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, String, ArrayView[String], String, String, String, Int32, Int32, String, Int32, Int32, Int32, schema_original? : CapturedEffectDependencyBody?) -> Result[PublicationContract, DurableResultBindingIssue]
+pub fn issue_durable_result_binding_from_view(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, String, ArrayView[String], String, String, String, Int64, Int64, String, Int32, Int32, Int32, schema_original? : CapturedEffectDependencyBody?) -> Result[PublicationContract, DurableResultBindingIssue]
 
 pub fn issue_effect_free_captured_run(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], Array[PendingSourceStateAdvance], RunEvidenceValue, Array[RunEvidenceValue], Int32, Int32, Int32, content_generations? : Array[BoundContentGeneration]) -> Result[PublicationContract, CapturedRunIssuanceIssue]
 
@@ -834,7 +834,7 @@ pub fn issue_lookup_request_key_set(String, String, Array[(String, @value_contra
 
 pub fn issue_lookup_request_key_set_with_order(String, String, Array[(String, @value_contract.Contract)], Array[Array[@value_admission.CheckedValue]], Int32, Int32, Int32) -> Result[(PublicationContract, Array[Int32]), AcquisitionRelationIssue]
 
-pub fn issue_manifest_read_grant(PublicationContract, PublicationContract, String, String, String, Int32, Int32, String, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
+pub fn issue_manifest_read_grant(PublicationContract, PublicationContract, String, String, String, Int64, Int32, String, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
 pub fn issue_model_raw_response(BoundModelRawCapturePolicy, BoundModelInvocationScope, Int32, RunEvidenceValue, RunEvidenceValue, String, Int32, Int32, Bool, String) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
@@ -860,7 +860,7 @@ pub fn issue_publication_request(PublicationContract, Array[PublicationContract]
 
 pub fn issue_publication_request_from_view(PublicationContract, ArrayView[PublicationContract], String, String, String, String, String, Int32, Int32, Int32) -> Result[PublicationContract, PublicationCommitIssuanceIssue]
 
-pub fn issue_result_delivery_receipt(PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int32, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
+pub fn issue_result_delivery_receipt(PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int64, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
 pub fn issue_result_manifest(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Int32, Int32, Int32, funding? : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)?) -> Result[PublicationContract, ResultManifestIssuanceIssue]
 
@@ -868,9 +868,9 @@ pub fn issue_result_manifest_from_views(PublicationContract, PublicationContract
 
 pub fn issue_result_occurrence_evidence(PublicationContract, String, String, String, Array[String], String, String, String, String, Int32, Int32, Int32) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue]
 
-pub fn issue_result_read_grant(PublicationContract, PublicationContract, Array[String], Array[String], String, String, String, Int32, Int32, String, String, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
+pub fn issue_result_read_grant(PublicationContract, PublicationContract, Array[String], Array[String], String, String, String, Int64, Int32, String, String, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
-pub fn issue_result_read_grant_from_views(PublicationContract, PublicationContract, ArrayView[String], ArrayView[String], String, String, String, Int32, Int32, String, String, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
+pub fn issue_result_read_grant_from_views(PublicationContract, PublicationContract, ArrayView[String], ArrayView[String], String, String, String, Int64, Int32, String, String, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
 pub fn issue_result_retention_extension(PublicationContract, String, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
@@ -910,7 +910,7 @@ pub fn local_sdk_result_read_selection_cid(LocalSDKResultReadSelection) -> Strin
 
 pub fn local_sdk_result_read_selection_data_policy_cid(LocalSDKResultReadSelection) -> String
 
-pub fn local_sdk_result_read_selection_parameters(LocalSDKResultReadSelection) -> (String, String, String, String?, String, Int32, Int32)
+pub fn local_sdk_result_read_selection_parameters(LocalSDKResultReadSelection) -> (String, String, String, String?, String, Int64, Int32)
 
 pub fn local_sdk_result_read_selection_uses_accepted_run_policy(LocalSDKResultReadSelection) -> Bool
 
@@ -926,7 +926,7 @@ pub fn lookup_raw_response_content(PublicationContract) -> (String, Int64)?
 
 pub fn lookup_request_key_set_tuple_count(PublicationContract) -> Int32?
 
-pub fn manifest_read_grant_allows_bytes(PublicationContract, Int32) -> Bool
+pub fn manifest_read_grant_allows_bytes(PublicationContract, Int64) -> Bool
 
 pub fn manifest_read_grant_valid_at(PublicationContract, String) -> Bool
 
@@ -1080,7 +1080,7 @@ pub fn prepare_delivery_sink_progress(Int64) -> Result[DeliverySinkProgress, Del
 
 pub fn prepare_durable_payload_failure_step(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> DurablePayloadFailureAction
 
-pub fn prepare_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue]
+pub fn prepare_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue]
 
 pub fn prepare_effect_capture_holding_binding(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Int32, Int32, Int32) -> Result[EffectCaptureHoldingBinding, RunEvidenceChainIssue]
 
@@ -1104,7 +1104,7 @@ pub fn prepare_generated_content_reference(ContentByteEncoder, GeneratedContentB
 
 pub fn prepare_generated_content_reference_from_binding(ContentByteEncoder, String, @value_admission.ReferenceLimits) -> Result[GeneratedContentReference, GeneratedContentReferenceIssue]
 
-pub fn prepare_growing_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue]
+pub fn prepare_growing_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue]
 
 pub fn prepare_installation_publication_storage_binding(String, String, String, Int32, Int32, Int32) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue]
 
@@ -1142,7 +1142,7 @@ pub fn prepare_result_delivery_serializer(String, String, Array[String], Int32, 
 
 pub fn prepare_result_delivery_serializer_from_view(String, String, ArrayView[String], Int32, Int32, Int32) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
 
-pub fn prepare_result_delivery_success(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int32, String, String, Int32, Int32, Int32) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue]
+pub fn prepare_result_delivery_success(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int64, String, String, Int32, Int32, Int32) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue]
 
 pub fn prepare_result_material_holds_step(ResultMaterialHolds, String, String) -> Result[ResultMaterialHolds, ResultMaterialHoldIssue]
 
@@ -1402,7 +1402,7 @@ pub fn result_read_definition_cid(PublicationContract, String) -> Result[String,
 
 pub fn result_read_extended_availability(PublicationContract, String, PublicationContract, PublicationContract, String) -> Result[String, DeliveryIssuanceIssue]
 
-pub fn result_read_grant_allows_bytes(PublicationContract, Int32) -> Bool
+pub fn result_read_grant_allows_bytes(PublicationContract, Int64) -> Bool
 
 pub fn result_read_grant_matches_evidence(PublicationContract, String, String, String) -> Bool
 
@@ -2149,8 +2149,8 @@ pub(all) enum DurableResultRowFrameIssue {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DurableResultRowFrameSummary {
-  bytes : Int32
-  rows : Int32
+  bytes : Int64
+  rows : Int64
 }
 
 type DurableResultRowFrames
@@ -2829,7 +2829,7 @@ pub(all) struct PublicationReadGrantTerms {
   principal_id : String
   purpose : String
   data_ceiling_cid : String
-  max_bytes : Int32
+  max_bytes : Int64
   max_uses : Int32
   expires_at : String
   authorization_context_cid : String
@@ -3034,7 +3034,7 @@ pub(all) struct ResultDeliveryCompletion[Contract] {
   record : Contract
   receipt : Contract
   origin : ResultDeliveryCompletionOrigin
-  confirmed : Double
+  confirmed : Int64
   sha256 : String
 }
 
@@ -3047,14 +3047,14 @@ pub(all) struct ResultDeliveryPublicationIO[Contract] {
   resolve : async () -> Bool
   clock : () -> String raise
   authorize_attempt : async (String) -> Bool
-  authorize_write : async (String, Contract, Double, Double) -> Bool
-  authorize_finish : async (String, Contract, Double) -> Bool
-  authorize_receipt : async (String, Contract, Double?) -> Bool
+  authorize_write : async (String, Contract, Int64, Int64) -> Bool
+  authorize_finish : async (String, Contract, Int64) -> Bool
+  authorize_receipt : async (String, Contract, Int64?) -> Bool
   transfer : async (Contract, async (Bytes) -> Unit) -> Unit
   write : async (Bytes) -> Unit
   finish : async () -> Unit
   grant_valid_at : (String) -> Bool raise
-  grant_allows_bytes : (Double) -> Bool raise
+  grant_allows_bytes : (Int64) -> Bool raise
   hash : (Bytes) -> Unit raise
   digest : async () -> String
   cancellation_observed : () -> Bool raise
@@ -3098,8 +3098,8 @@ pub(all) struct ResultDeliveryStoreIO[Contract] {
   confirm : async (Contract) -> Unit
   read_receipt : async (String) -> Contract
   issue_streaming : (Contract, String) -> Contract raise
-  issue_failure : (Contract, Contract, DeliveryFailureTerminalAction, Double, String) -> Contract raise
-  issue_success : (Contract, Contract, String, String, Double) -> (Contract, Contract) raise
+  issue_failure : (Contract, Contract, DeliveryFailureTerminalAction, Int64, String) -> Contract raise
+  issue_success : (Contract, Contract, String, String, Int64) -> (Contract, Contract) raise
   put_receipt : async (Contract) -> Unit
   append : async (Contract) -> Unit
   append_completion : (async (Contract, Contract, Contract) -> Unit)?

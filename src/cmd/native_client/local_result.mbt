@@ -8,7 +8,7 @@ extern "C" fn flush_stdout_ffi() -> Bool = "actql_native_client_flush_stdout"
 /// certify any prefix of the offered chunk; possible exposure stays bounded.
 fn native_local_stdout_sink(
   session : @local_result.NativeResultAccessSession,
-  max_output_bytes : Int32,
+  max_output_bytes : Int64,
 ) -> Result[@local_result.NativeResultSink, @local_result.NativeResultSinkIssue] {
   @local_result.install_native_result_sink(
     session,

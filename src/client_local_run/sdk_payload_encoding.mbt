@@ -8,7 +8,7 @@ struct LocalSDKPayloadEncoding {
   source_hash : @sha.Hasher
   materials : @publication.ObservedResultReadMaterials
   first : LocalSDKReadDeliveryPreparation
-  max_bytes : Int32
+  max_bytes : Int64
   mut saved_read : LocalSDKSavedRead?
   mut prefix : Bytes?
   mut chunk_pending : Bool
@@ -57,7 +57,7 @@ fn prepare_local_sdk_payload_encoding(
   ),
   result_name : String,
   max_results : Int32,
-  max_bytes : Int32,
+  max_bytes : Int64,
 ) -> Result[LocalSDKPayloadEncoding, LocalSDKPayloadEncodingIssue] {
   if max_bytes < 1 ||
     !@publication.result_read_grant_allows_bytes(first.grant, max_bytes) {
@@ -72,8 +72,7 @@ fn prepare_local_sdk_payload_encoding(
     Ok(value) => value
     Err(issue) => return Err(Serialization(issue))
   }
-  let sink = match
-    @publication.prepare_delivery_sink_progress(max_bytes.to_int64()) {
+  let sink = match @publication.prepare_delivery_sink_progress(max_bytes) {
     Ok(value) => value
     Err(issue) => return Err(Sink(issue))
   }
@@ -413,10 +412,11 @@ fn local_sdk_payload_encode(
   eof : Bool,
 ) -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
   let parts : Array[Bytes] = []
+  let offer_limit = Int64::min(value.max_bytes, 2147483647L).to_int()
   let mut bytes = 0
   if value.prefix is Some(prefix) {
     bytes = prefix.length()
-    if bytes > value.max_bytes {
+    if bytes > offer_limit {
       return Err(CapacityExceeded)
     }
     if bytes != 0 {
@@ -431,7 +431,7 @@ fn local_sdk_payload_encode(
       Err(issue) => return Err(Serialization(issue))
     }
     let count = encoded.length()
-    if count > value.max_bytes - bytes {
+    if count > offer_limit - bytes {
       return Err(CapacityExceeded)
     }
     bytes += count
@@ -447,8 +447,8 @@ fn local_sdk_payload_encode(
       @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
         return Err(HashFailure)
     }
-    if summary.bytes.to_int64() != value.materials.read.byte_count ||
-      summary.rows.to_int64() != value.materials.read.row_count ||
+    if summary.bytes != value.materials.read.byte_count ||
+      summary.rows != value.materials.read.row_count ||
       digest != value.materials.read.physical_sha256 {
       return Err(ContentMismatch)
     }
@@ -457,7 +457,7 @@ fn local_sdk_payload_encode(
       Ok(value) => value
       Err(issue) => return Err(Serialization(issue))
     }
-    if suffix.length() > value.max_bytes - bytes {
+    if suffix.length() > offer_limit - bytes {
       return Err(CapacityExceeded)
     }
     bytes += suffix.length()
@@ -631,7 +631,7 @@ fn LocalSDKPayloadEncoding::confirm_sink(
     Ok(value) => value
     Err(issue) => return Err(Sink(issue))
   }
-  if summary.confirmed_bytes > self.max_bytes.to_int64() {
+  if summary.confirmed_bytes > self.max_bytes {
     return Err(CapacityExceeded)
   }
   Ok(summary)
@@ -650,7 +650,7 @@ pub fn LocalSDKPayloadEncoding::confirm_finished(
     self.materials.manifest,
     self.first.grant,
     self.first.attempt,
-    summary.confirmed_bytes.to_int(),
+    summary.confirmed_bytes,
     summary.delivered_sha256[7:].to_owned(),
     65536,
     8192,

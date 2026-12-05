@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRetainedRowFrames } from './row-frames.mjs';
-import {createMoonBitRetainedRowFrames} from './moonbit-row-frames.mjs';
+import {createMoonBitRetainedRowFrames, type MoonBitRetainedFrameBindings} from './moonbit-row-frames.mjs';
 
 const limits = { maxBytes: 4096, maxRows: 10, maxRowBytes: 1024, maxDepth: 10, maxFrameBytes: 4096 };
 
@@ -95,7 +95,7 @@ test('explicit finite row policy above legacy sixteen MiB initializes only actua
   assert.deepEqual(rows, ['{}']);
 });
 
-test('retained MoonBit frame boundary refuses values outside original signed Int ABI before Core', () => {
+test('retained MoonBit frame boundary refuses values outside the installed input bounds before Core', () => {
   let calls = 0;
   const moon = {retainedFramesPrepare() {calls++; return {};},
     retainedFramesFeed() {}, retainedFramesFinish() {}, retainedFramesCancel() {}};
@@ -111,13 +111,14 @@ test('retained MoonBit frame boundary refuses values outside original signed Int
 
 test('retained MoonBit frame boundary forwards an explicit larger row with the same bounded chunk', () => {
   const original = Object.freeze({});
-  const calls: number[][] = [];
-  const moon = {retainedFramesPrepare(...args: number[]) {calls.push(args); return {$tag: 1, _0: original};},
+  type Prepare = Parameters<MoonBitRetainedFrameBindings['retainedFramesPrepare']>;
+  const calls: Prepare[] = [];
+  const moon = {retainedFramesPrepare(...args: Prepare) {calls.push(args); return {$tag: 1, _0: original};},
     retainedFramesFeed() {}, retainedFramesFinish() {},
     retainedFramesCancel(value: unknown) {assert.equal(value, original);}};
   const frames = createMoonBitRetainedRowFrames(moon,
     {maxBytes: 16777230, maxRows: 1, maxRowBytes: 16777228, maxDepth: 8, maxFrameBytes: 65536}, () => {});
-  assert.deepEqual(calls, [[16777230, 1, 16777228, 8, 65536]]);
+  assert.deepEqual(calls, [[16777230n, 1n, 16777228, 8, 65536]]);
   assert.equal(frames.cancel(), true);
   assert.equal(frames.cancel(), false);
 });

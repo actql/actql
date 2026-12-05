@@ -41,7 +41,7 @@ pub fn client_values_host_issue_manifest_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
@@ -72,7 +72,7 @@ pub fn client_values_host_manifest_read_grant_valid_at(
 #export_name("clientValuesHostManifestReadGrantAllowsBytes")
 pub fn client_values_host_manifest_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  bytes : Int32,
+  bytes : Int64,
 ) -> Bool {
   @publication.manifest_read_grant_allows_bytes(grant, bytes)
 }

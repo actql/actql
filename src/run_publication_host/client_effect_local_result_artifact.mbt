@@ -428,7 +428,7 @@ fn[Owner, Source, Custody] build_client_local_result_artifact(
       retention,
       @execution.logical_relation_usage(
         @execution.completed_relation_export_identity(receipt),
-      ).2,
+      ).2.to_int64(),
       max_wire_bytes,
       max_nodes,
       max_depth,

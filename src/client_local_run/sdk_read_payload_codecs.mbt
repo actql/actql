@@ -42,9 +42,9 @@ pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(
     selection,
   )
   if max_row_bytes < 1 ||
-    max_row_bytes > max_bytes ||
+    max_row_bytes.to_int64() > max_bytes ||
     input_chunk_bytes < 1 ||
-    input_chunk_bytes > max_bytes {
+    input_chunk_bytes.to_int64() > max_bytes {
     return Err(InvalidLimits)
   }
   match current() {
@@ -88,16 +88,13 @@ fn[E] prepare_sdk_payload_codecs_with_current(
   input_chunk_bytes : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   check_current : () -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]],
-  reserve~ : ((Int32, Int32, String, Array[String]) -> Int32?)? = None,
+  reserve~ : ((Int64, Int64, String, Array[String]) -> Int32?)? = None,
   retain_serializer~ : ((@publication.ResultDeliverySerializer) -> Bool)? = None,
 ) -> Result[
   (@publication.DurableResultRowFrames, @publication.ResultDeliverySerializer),
   LocalSDKReadPayloadCodecIssue[E],
 ] {
-  if original.byte_count < 0L ||
-    original.byte_count > 2147483647L ||
-    original.row_count < 0L ||
-    original.row_count > 2147483647L {
+  if original.byte_count < 0L || original.row_count < 0L {
     return Err(InvalidLimits)
   }
   let schema = match
@@ -136,8 +133,8 @@ fn[E] prepare_sdk_payload_codecs_with_current(
     Some(fund) =>
       match
         fund(
-          original.byte_count.to_int(),
-          original.row_count.to_int(),
+          original.byte_count,
+          original.row_count,
           schema,
           original.result_fields,
         ) {
@@ -173,13 +170,7 @@ fn[E] prepare_sdk_payload_codecs_with_current(
     @publication.prepare_durable_result_row_frames
   }
   let frames = match
-    build(
-      original.byte_count.to_int(),
-      original.row_count.to_int(),
-      max_row_bytes,
-      64,
-      window,
-    ) {
+    build(original.byte_count, original.row_count, max_row_bytes, 64, window) {
     Ok(value) => value
     Err(issue) => return Err(Frames(issue))
   }

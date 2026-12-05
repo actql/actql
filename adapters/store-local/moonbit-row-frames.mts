@@ -3,7 +3,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import type {RetainedRowFrameLimits} from './row-frames.mjs';
 
 export type MoonBitRetainedFrameBindings = Readonly<{
-  retainedFramesPrepare(maxBytes: number, maxRows: number, maxRowBytes: number,
+  retainedFramesPrepare(maxBytes: bigint, maxRows: bigint, maxRowBytes: number,
     maxDepth: number, maxFrameBytes: number): unknown;
   retainedFramesFeed(frames: unknown, chunk: Uint8Array): unknown;
   retainedFramesFinish(frames: unknown): unknown;
@@ -43,8 +43,8 @@ export function createMoonBitRetainedRowFrames(moon: MoonBitRetainedFrameBinding
     throw new TypeError('InvalidRetainedRowFrames');
   }
   const frames = checked(moon.retainedFramesPrepare(
-    limits.maxBytes,
-    limits.maxRows,
+    BigInt(limits.maxBytes),
+    BigInt(limits.maxRows),
     limits.maxRowBytes,
     limits.maxDepth,
     limits.maxFrameBytes,
@@ -100,10 +100,10 @@ export function createMoonBitRetainedRowFrames(moon: MoonBitRetainedFrameBinding
       closed = true;
       const summary = checked(moon.retainedFramesFinish(frames));
       if (!Array.isArray(summary) || summary.length !== 2 ||
-          summary.some(value => !integer(value))) {
+          summary.some(value => typeof value !== 'bigint' || value < 0n || value > 2147483647n)) {
         throw new TypeError('InvalidRetainedRowFrameSummary');
       }
-      return Object.freeze({bytes: summary[0] as number, rows: summary[1] as number});
+      return Object.freeze({bytes: Number(summary[0]), rows: Number(summary[1])});
     },
     cancel,
   });

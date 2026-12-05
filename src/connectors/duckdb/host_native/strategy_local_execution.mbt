@@ -134,8 +134,8 @@ fn import_native_strategy_local_input(
   )
   let frames = match
     @publication.prepare_durable_result_row_frames(
-      limits.maxBytes,
-      limits.maxRows,
+      limits.maxBytes.to_int64(),
+      limits.maxRows.to_int64(),
       limits.maxRowBytes,
       limits.maxDepth,
       frame_bytes,

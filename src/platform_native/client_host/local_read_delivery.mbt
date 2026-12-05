@@ -30,7 +30,7 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_request(
   original : @host.ClientRequestIdentity,
   request : @result_access.NativeResultAccessRequest,
   observed_at : String,
-  max_output_bytes~ : Int32? = None,
+  max_output_bytes~ : Int64? = None,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   match self.capture {
     None =>
@@ -62,7 +62,7 @@ fn NativeLocalReadPolicyBinding::authorize_read_request_with_reads(
   original : @host.ClientRequestIdentity,
   request : @result_access.NativeResultAccessRequest,
   observed_at : String,
-  max_output_bytes~ : Int32? = None,
+  max_output_bytes~ : Int64? = None,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   if max_output_bytes is Some(limit) &&

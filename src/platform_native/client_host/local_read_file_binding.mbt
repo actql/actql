@@ -152,7 +152,7 @@ pub fn NativeLocalReadPolicyBinding::close_file_output(
 pub fn NativeLocalReadPolicyBinding::install_file_result_sink(
   self : NativeLocalReadPolicyBinding,
   session : @result_access.NativeResultAccessSession,
-  max_output_bytes : Int32,
+  max_output_bytes : Int64,
 ) -> Result[@result_access.NativeResultSink, NativeLocalReadBindingIssue] {
   guard self.selection.sink == File &&
     self.file_store is Some(store) &&
@@ -173,7 +173,7 @@ pub fn NativeLocalReadPolicyBinding::install_file_result_sink(
   let sink = match
     @result_access.install_native_result_sink(
       session,
-      Int32::min(16384, Int32::max(1, max_output_bytes)),
+      Int64::min(16384L, Int64::max(1L, max_output_bytes)).to_int(),
       max_output_bytes,
       bytes => destination.append(bytes),
       () => destination.finish(),

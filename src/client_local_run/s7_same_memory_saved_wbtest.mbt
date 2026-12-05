@@ -740,16 +740,16 @@ fn s7_memory_serialize_payload(
   payload : Bytes,
 ) -> (String, Array[Json]) raise {
   let frames = @publication.prepare_durable_result_row_frames(
-    payload.length(),
-    selected.row_count.to_int(),
+    payload.length().to_int64(),
+    selected.row_count,
     65536,
     64,
     65536,
   ).unwrap()
   let rows = @publication.feed_durable_result_row_frames(frames, payload).unwrap()
   assert_eq(@publication.finish_durable_result_row_frames(frames).unwrap(), {
-    bytes: payload.length(),
-    rows: selected.row_count.to_int(),
+    bytes: payload.length().to_int64(),
+    rows: selected.row_count,
   })
   let serializer = @publication.prepare_result_delivery_serializer(
     "jsonl",

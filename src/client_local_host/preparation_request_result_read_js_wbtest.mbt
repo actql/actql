@@ -135,7 +135,11 @@ test "same READ parent pays actual growing row frames beyond legacy one MiB befo
   reserve_request_result_read(owner, input, total, 65536, 64, 32, 65536).unwrap()
   |> ignore
   let frames = @publication.prepare_growing_durable_result_row_frames(
-    total, 1, 19000000, 8, 65536,
+    total.to_int64(),
+    1,
+    19000000,
+    8,
+    65536,
   ).unwrap()
   for index in 0..<19 {
     let bytes = if index == 0 {
@@ -162,7 +166,7 @@ test "same READ parent pays actual growing row frames beyond legacy one MiB befo
   }
   assert_eq(
     @publication.finish_durable_result_row_frames(frames).unwrap().bytes,
-    total,
+    total.to_int64(),
   )
   assert_true(physical_equal(owner.capacity, original))
   abort_request_preparation_after_cleanup(owner).unwrap()
@@ -199,7 +203,11 @@ test "same READ backs a row above the old sixteen MiB frame ceiling before const
   assert_true(held.reserved_execution_bytes >= 5L * row_bytes.to_int64())
   assert_true(physical_equal(owner.capacity, original))
   let prepared = @publication.prepare_durable_result_row_frames(
-    payload_bytes, 1, row_bytes, 8, chunk_bytes,
+    payload_bytes.to_int64(),
+    1,
+    row_bytes,
+    8,
+    chunk_bytes,
   )
   let frames = match prepared {
     Ok(value) => value
@@ -238,7 +246,7 @@ test "same READ backs a row above the old sixteen MiB frame ceiling before const
   assert_true(grown.1 <= chunk_bytes)
   assert_eq(
     @publication.finish_durable_result_row_frames(frames),
-    Ok({ bytes: payload_bytes, rows: 1, }),
+    Ok({ bytes: payload_bytes.to_int64(), rows: 1, }),
   )
   assert_true(physical_equal(owner.capacity, original))
   abort_request_preparation_after_cleanup(owner).unwrap()

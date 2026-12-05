@@ -51,7 +51,7 @@ function fixture({polls = 2, refuse, current = () => {}, payloadBytes = 8192, ex
   method('clientProgramReserveRequestResultRead', () => ok(64));
   method('clientProgramBeginRequestResultReadWire', (p, r, bytes, rows) => {
     assert.equal(p, parent); assert.equal(r, request);
-    assert.equal(bytes, BigInt(payloadBytes)); assert.equal(rows, 1);
+    assert.equal(bytes, BigInt(payloadBytes)); assert.equal(rows, 1n);
     return ok(undefined);
   });
   method('clientProgramGrowRequestResultReadFrame', (p, r, units) => {

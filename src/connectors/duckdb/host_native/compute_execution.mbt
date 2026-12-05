@@ -326,8 +326,8 @@ fn read_native_retained_rows(
   let frame_bytes = Int32::min(65536, source.max_batch_bytes)
   let frames = match
     @publication.prepare_durable_result_row_frames(
-      source.wire.max_bytes,
-      expected_rows,
+      source.wire.max_bytes.to_int64(),
+      expected_rows.to_int64(),
       Int32::min(16777216, source.max_batch_bytes),
       source.wire.max_depth,
       frame_bytes,
@@ -377,7 +377,7 @@ fn read_native_retained_rows(
     Ok(value) => value
     Err(issue) => return fail(RowFrames(issue))
   }
-  if summary.rows != expected_rows || rows != expected_rows {
+  if summary.rows != expected_rows.to_int64() || rows != expected_rows {
     return fail(ImportRows)
   }
   match reader.finish() {
@@ -502,8 +502,8 @@ fn convert_native_retained_result_for_publication(
   let frame_bytes = Int32::min(65536, row_bytes)
   let frames = match
     @publication.prepare_durable_result_row_frames(
-      source.wire.max_bytes,
-      rows,
+      source.wire.max_bytes.to_int64(),
+      rows.to_int64(),
       Int32::min(16777216, row_bytes),
       source.wire.max_depth,
       frame_bytes,
@@ -567,7 +567,7 @@ fn convert_native_retained_result_for_publication(
       return Err(RowFrames(issue))
     }
   }
-  if summary.rows != rows || decoded_rows != rows {
+  if summary.rows != rows.to_int64() || decoded_rows != rows {
     reader.close() |> ignore
     @execution.cancel_completed_output_import(conversion) |> ignore
     return Err(ImportRows)

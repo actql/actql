@@ -304,7 +304,7 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
             // The first delivery and the current codec's inputs are still
             // live. Transfer their paid hold to the same READ before framing.
             workspace.metadataFinish(request, true);
-            windowBytes = workspace.prepare(request, {payloadBytes, rowCount, resultSchemaWire, resultFields},
+            windowBytes = workspace.prepare(request, {payloadBytes: Number(payloadBytes), rowCount: Number(rowCount), resultSchemaWire, resultFields},
               limits, frameLimits, windowBytes);
             return windowBytes;
           },

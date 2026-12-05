@@ -1719,8 +1719,8 @@ pub fn strategy_issue_durable_result_binding(
   result_schema_wire : String,
   material_generation_cid : String,
   store_authority_cid : String,
-  row_count : Int32,
-  byte_count : Int32,
+  row_count : Int64,
+  byte_count : Int64,
   physical_sha256 : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
@@ -2428,7 +2428,7 @@ pub fn strategy_issue_manifest_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
@@ -2456,7 +2456,7 @@ pub fn strategy_issue_result_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
@@ -2714,7 +2714,7 @@ pub fn strategy_issue_succeeded_run_state(
 #export_name("strategyResultReadGrantAllowsBytes")
 pub fn strategy_result_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int32,
+  byte_count : Int64,
 ) -> Bool {
   @publication.result_read_grant_allows_bytes(grant, byte_count)
 }
@@ -2723,7 +2723,7 @@ pub fn strategy_result_read_grant_allows_bytes(
 #export_name("strategyManifestReadGrantAllowsBytes")
 pub fn strategy_manifest_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int32,
+  byte_count : Int64,
 ) -> Bool {
   @publication.manifest_read_grant_allows_bytes(grant, byte_count)
 }
@@ -2753,7 +2753,7 @@ pub fn strategy_issue_result_delivery_receipt(
   manifest : @publication.PublicationContract,
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
-  delivered_byte_count : Int32,
+  delivered_byte_count : Int64,
   delivered_sha256 : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
@@ -2774,9 +2774,9 @@ pub fn strategy_issue_delivery_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
   state : String,
-  confirmed_byte_count : Int32,
+  confirmed_byte_count : Int64,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int32?,
+  possible_unconfirmed_max_bytes : Int64?,
   delivered_sha256 : String?,
   receipt : @publication.PublicationContract?,
   failure_cid : String?,
@@ -2805,7 +2805,7 @@ pub fn strategy_prepare_result_delivery_success(
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   streaming : @publication.PublicationContract,
-  confirmed_bytes : Int32,
+  confirmed_bytes : Int64,
   delivered_sha256 : String,
   observed_at : String,
   max_wire_bytes : Int32,
@@ -2883,8 +2883,8 @@ pub fn strategy_finish_result_delivery(
 ///|
 #export_name("strategyPrepareDurableResultRowFrames")
 pub fn strategy_prepare_durable_result_row_frames(
-  max_bytes : Int32,
-  max_rows : Int32,
+  max_bytes : Int64,
+  max_rows : Int64,
   max_row_bytes : Int32,
   max_depth : Int32,
   max_frame_bytes : Int32,
@@ -2901,8 +2901,8 @@ pub fn strategy_prepare_durable_result_row_frames(
 ///|
 #export_name("strategyPrepareGrowingDurableResultRowFrames")
 pub fn strategy_prepare_growing_durable_result_row_frames(
-  max_bytes : Int32,
-  max_rows : Int32,
+  max_bytes : Int64,
+  max_rows : Int64,
   max_row_bytes : Int32,
   max_depth : Int32,
   max_frame_bytes : Int32,
@@ -2956,7 +2956,7 @@ pub fn strategy_feed_durable_result_row_frames(
 #export_name("strategyFinishDurableResultRowFrames")
 pub fn strategy_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
-) -> FixedArray[Int32] raise NodeHostFailure {
+) -> FixedArray[Int64] raise NodeHostFailure {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(_) => raise InvalidCommand
@@ -11612,9 +11612,9 @@ pub fn strategy_issue_delivery_record__js(
   js_arg_0 : @publication.PublicationContract,
   js_arg_1 : @publication.PublicationContract?,
   js_arg_2 : String,
-  js_arg_3 : Int32,
+  js_arg_3 : Int64,
   js_arg_4 : String,
-  js_arg_5 : Int32?,
+  js_arg_5 : Int64?,
   js_arg_6 : String?,
   js_arg_7 : @publication.PublicationContract?,
   js_arg_8 : String?,
@@ -14696,8 +14696,8 @@ pub fn async_strategy_issue_durable_result_binding(
   result_schema_wire : String,
   material_generation_cid : String,
   store_authority_cid : String,
-  row_count : Int32,
-  byte_count : Int32,
+  row_count : Int64,
+  byte_count : Int64,
   physical_sha256 : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
@@ -15409,7 +15409,7 @@ pub fn async_strategy_issue_manifest_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
@@ -15437,7 +15437,7 @@ pub fn async_strategy_issue_result_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
@@ -15695,7 +15695,7 @@ pub fn async_strategy_issue_succeeded_run_state(
 #export_name("asyncStrategyResultReadGrantAllowsBytes")
 pub fn async_strategy_result_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int32,
+  byte_count : Int64,
 ) -> Bool {
   @publication.result_read_grant_allows_bytes(grant, byte_count)
 }
@@ -15704,7 +15704,7 @@ pub fn async_strategy_result_read_grant_allows_bytes(
 #export_name("asyncStrategyManifestReadGrantAllowsBytes")
 pub fn async_strategy_manifest_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int32,
+  byte_count : Int64,
 ) -> Bool {
   @publication.manifest_read_grant_allows_bytes(grant, byte_count)
 }
@@ -15734,7 +15734,7 @@ pub fn async_strategy_issue_result_delivery_receipt(
   manifest : @publication.PublicationContract,
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
-  delivered_byte_count : Int32,
+  delivered_byte_count : Int64,
   delivered_sha256 : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
@@ -15755,9 +15755,9 @@ pub fn async_strategy_issue_delivery_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
   state : String,
-  confirmed_byte_count : Int32,
+  confirmed_byte_count : Int64,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int32?,
+  possible_unconfirmed_max_bytes : Int64?,
   delivered_sha256 : String?,
   receipt : @publication.PublicationContract?,
   failure_cid : String?,
@@ -15786,7 +15786,7 @@ pub fn async_strategy_prepare_result_delivery_success(
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   streaming : @publication.PublicationContract,
-  confirmed_bytes : Int32,
+  confirmed_bytes : Int64,
   delivered_sha256 : String,
   observed_at : String,
   max_wire_bytes : Int32,
@@ -15864,8 +15864,8 @@ pub fn async_strategy_finish_result_delivery(
 ///|
 #export_name("asyncStrategyPrepareDurableResultRowFrames")
 pub fn async_strategy_prepare_durable_result_row_frames(
-  max_bytes : Int32,
-  max_rows : Int32,
+  max_bytes : Int64,
+  max_rows : Int64,
   max_row_bytes : Int32,
   max_depth : Int32,
   max_frame_bytes : Int32,
@@ -15882,8 +15882,8 @@ pub fn async_strategy_prepare_durable_result_row_frames(
 ///|
 #export_name("asyncStrategyPrepareGrowingDurableResultRowFrames")
 pub fn async_strategy_prepare_growing_durable_result_row_frames(
-  max_bytes : Int32,
-  max_rows : Int32,
+  max_bytes : Int64,
+  max_rows : Int64,
   max_row_bytes : Int32,
   max_depth : Int32,
   max_frame_bytes : Int32,
@@ -15937,7 +15937,7 @@ pub fn async_strategy_feed_durable_result_row_frames(
 #export_name("asyncStrategyFinishDurableResultRowFrames")
 pub fn async_strategy_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
-) -> FixedArray[Int32] raise AsyncHostFailure {
+) -> FixedArray[Int64] raise AsyncHostFailure {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(_) => raise InvalidCommand
@@ -24598,9 +24598,9 @@ pub fn async_strategy_issue_delivery_record__js(
   js_arg_0 : @publication.PublicationContract,
   js_arg_1 : @publication.PublicationContract?,
   js_arg_2 : String,
-  js_arg_3 : Int32,
+  js_arg_3 : Int64,
   js_arg_4 : String,
-  js_arg_5 : Int32?,
+  js_arg_5 : Int64?,
   js_arg_6 : String?,
   js_arg_7 : @publication.PublicationContract?,
   js_arg_8 : String?,

@@ -272,7 +272,7 @@ pub fn client_values_host_issue_result_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
@@ -397,7 +397,7 @@ pub fn client_values_host_result_retention_clock_contract_cid(
 #export_name("clientValuesHostResultReadGrantAllowsBytes")
 pub fn client_values_host_result_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int32,
+  byte_count : Int64,
 ) -> Bool {
   @publication.result_read_grant_allows_bytes(grant, byte_count)
 }
@@ -418,7 +418,7 @@ pub fn client_values_host_issue_result_delivery_receipt(
   manifest : @publication.PublicationContract,
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
-  delivered_byte_count : Int32,
+  delivered_byte_count : Int64,
   delivered_sha256 : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
@@ -439,9 +439,9 @@ pub fn client_values_host_issue_delivery_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
   state : String,
-  confirmed_byte_count : Int32,
+  confirmed_byte_count : Int64,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int32?,
+  possible_unconfirmed_max_bytes : Int64?,
   delivered_sha256 : String?,
   receipt : @publication.PublicationContract?,
   failure_cid : String?,
@@ -470,7 +470,7 @@ pub fn client_values_host_prepare_result_delivery_success(
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   streaming : @publication.PublicationContract,
-  confirmed_bytes : Int32,
+  confirmed_bytes : Int64,
   delivered_sha256 : String,
   observed_at : String,
   max_wire_bytes : Int32,
@@ -548,8 +548,8 @@ pub fn client_values_host_finish_result_delivery(
 ///|
 #export_name("clientValuesHostPrepareDurableResultRowFrames")
 pub fn client_values_host_prepare_durable_result_row_frames(
-  max_bytes : Int32,
-  max_rows : Int32,
+  max_bytes : Int64,
+  max_rows : Int64,
   max_row_bytes : Int32,
   max_depth : Int32,
   max_frame_bytes : Int32,
@@ -579,7 +579,7 @@ pub fn client_values_host_feed_durable_result_row_frames(
 #export_name("clientValuesHostFinishDurableResultRowFrames")
 pub fn client_values_host_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
-) -> FixedArray[Int32] raise ClientValuesHostDeliveryIssue {
+) -> FixedArray[Int64] raise ClientValuesHostDeliveryIssue {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(_) => raise Rejected
@@ -600,9 +600,9 @@ pub fn client_values_host_issue_delivery_record__js(
   js_arg_0 : @publication.PublicationContract,
   js_arg_1 : @publication.PublicationContract?,
   js_arg_2 : String,
-  js_arg_3 : Int32,
+  js_arg_3 : Int64,
   js_arg_4 : String,
-  js_arg_5 : Int32?,
+  js_arg_5 : Int64?,
   js_arg_6 : String?,
   js_arg_7 : @publication.PublicationContract?,
   js_arg_8 : String?,

@@ -2,7 +2,7 @@
 test "durable Result row frame backing follows admitted total bytes" {
   let payload = b"[{\"id\":1}]"
   let frames = prepare_durable_result_row_frames(
-    payload.length(),
+    payload.length().to_int64(),
     1,
     1048576,
     8,
@@ -15,7 +15,7 @@ test "durable Result row frame backing follows admitted total bytes" {
   assert_eq(feed_durable_result_row_frames(frames, b"1}]"), Ok(["{\"id\":1}"]))
   assert_eq(
     finish_durable_result_row_frames(frames),
-    Ok({ bytes: payload.length(), rows: 1, }),
+    Ok({ bytes: payload.length().to_int64(), rows: 1, }),
   )
   let smaller_row = prepare_durable_result_row_frames(1024, 1, 3, 2, 32).unwrap()
   assert_eq(smaller_row.row.length(), 3)
@@ -86,4 +86,31 @@ test "growing Result frames keep policy distinct from actual row backing and pre
   let explicit = prepare_durable_result_row_frames(4, 1, 16777217, 8, 32).unwrap()
   assert_eq(explicit.row.length(), 4)
   assert_eq(feed_durable_result_row_frames(explicit, b"[{}]"), Ok(["{}"]))
+}
+
+///|
+test "durable row frame totals cross 2 GiB with a bounded row buffer" {
+  let frames = prepare_growing_durable_result_row_frames(
+    2147483650L, 2147483648L, 16, 4, 16,
+  ).unwrap()
+  assert_eq(feed_durable_result_row_frames(frames, b"[{}"), Ok(["{}"]))
+  // Represent the counters after a long prefix. The parser is between rows.
+  frames.bytes = 2147483646L
+  frames.rows = 2147483647L
+  assert_true(
+    durable_result_row_frame_growth(frames, 5) is Err(DurableRowFrameByteLimit),
+  )
+  assert_eq(durable_result_row_frame_growth(frames, 4), Ok(16))
+  assert_eq(feed_durable_result_row_frames(frames, b",{}]"), Ok(["{}"]))
+  assert_eq(
+    finish_durable_result_row_frames(frames),
+    Ok({ bytes: 2147483650L, rows: 2147483648L, }),
+  )
+  let end = prepare_durable_result_row_frames(
+    9223372036854775807L, 0L, 16, 4, 16,
+  ).unwrap()
+  end.bytes = 9223372036854775807L - 1L
+  assert_true(
+    feed_durable_result_row_frames(end, b"[]") is Err(DurableRowFrameByteLimit),
+  )
 }

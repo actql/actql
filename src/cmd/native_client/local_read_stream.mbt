@@ -47,8 +47,8 @@ fn local_same_read_request(
 // the actual verified-payload-bounded backing from the SAME original Read
 // before frame/serializer construction. Physical chunks remain independent;
 // this DATA projection issues no grant or resource.
-fn local_result_row_frame_limit(max_output : Int32) -> Int32 {
-  max_output
+fn local_result_row_frame_limit(max_output : Int64) -> Int32 {
+  Int64::min(max_output, 2147483647L).to_int()
 }
 
 ///|
@@ -80,10 +80,12 @@ fn local_result_stream(
   let purpose = required(child, "purpose")
   let format = required(child, "format")
   let attempt_id = required(child, "attempt-id")
-  let max_output = positive_int(
-    required(child, "max-output-bytes"),
-    "max-output-bytes",
-  )
+  let max_output : Int64 = @string.from_str(required(child, "max-output-bytes")) catch {
+    _ => stop("invalid integer option --max-output-bytes")
+  }
+  if max_output <= 0L {
+    stop("invalid integer option --max-output-bytes")
+  }
   if result_name.length() > 128 ||
     purpose.length() > 256 ||
     attempt_id.length() > 256 ||
@@ -150,7 +152,7 @@ fn local_selected_result_stream(
   result_name~ : String,
   format~ : String,
   attempt_id~ : String,
-  max_output~ : Int32,
+  max_output~ : Int64,
   current~ : () -> Bool,
   run_current~ : () -> Bool,
   retained~ : (
@@ -262,7 +264,7 @@ fn local_admitted_result_stream(
   selected~ : LocalOriginalRunSelection,
   binding~ : @local_host.NativeLocalReadPolicyBinding,
   request~ : @local_result.NativeResultAccessRequest,
-  max_output~ : Int32,
+  max_output~ : Int64,
   current~ : () -> Bool,
   store~ : @local_store.Store,
   retained~ : LocalCommandBusinessOriginal,
@@ -531,7 +533,7 @@ fn local_admitted_result_stream(
         }
       }
     }
-    match receiver.write_table(max_output) {
+    match receiver.write_table(local_result_row_frame_limit(max_output)) {
       Err(_) => stop("LocalResultTableOutputUnknown attempt-id=" + attempt_id)
       Ok(_) => ()
     }

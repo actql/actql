@@ -312,7 +312,7 @@ fn emit_complete_result_artifact_body(
   logical_value_cid : String,
   result_schema_cid : String,
   ordering_evidence_cid : String,
-  actual_row_count : Int32,
+  actual_row_count : Int64,
   effective_data_policy_cid : String,
   retention_cid : String,
   derivation_cid : String,
@@ -355,7 +355,7 @@ pub fn issue_complete_result_artifact(
   invocation : PublicationContract,
   evidence : ResultOrderingEvidence,
   retention : PublicationContract,
-  actual_row_count : Int32,
+  actual_row_count : Int64,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -386,7 +386,7 @@ pub fn issue_complete_local_result_artifact(
   local_invocation_cid : String,
   evidence : ResultOrderingEvidence,
   retention : PublicationContract,
-  actual_row_count : Int32,
+  actual_row_count : Int64,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -408,12 +408,12 @@ fn issue_complete_artifact_for_producer(
   invocation_cid : String,
   evidence : ResultOrderingEvidence,
   retention : PublicationContract,
-  actual_row_count : Int32,
+  actual_row_count : Int64,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[PublicationContract, ResultArtifactIssuanceIssue] {
-  if actual_row_count < 0 {
+  if !valid_publication_wire_count(actual_row_count) {
     return Err(ArtifactIssuanceInvalidRows)
   }
   let logical = contract_string(evidence.derivation, "logical_value_cid").unwrap()

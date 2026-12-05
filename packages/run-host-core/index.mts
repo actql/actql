@@ -3159,7 +3159,7 @@ export function issueCompleteResultArtifact(definition: PublicationContract, inv
     owner.clientValuesHostIssueCompleteResultArtifact(
       publicationToken(definition), publicationToken(invocation),
       requireHandle(resultOccurrences, evidence?.token),
-      publicationToken(retention), nonnegativeCount(actualRowCount),
+      publicationToken(retention), publicationCount(actualRowCount),
       maxWireBytes, maxNodes, maxDepth),
     'RunHostResultArtifactRejected'));
 }
@@ -3191,8 +3191,8 @@ export function issueDurableResultBinding(runDefinition: PublicationContract, de
       publicationToken(ordering), publicationToken(retention),
       physical.codecContractCid, physical.resultFields,
       physical.resultSchemaWire, physical.materialGenerationCid,
-      physical.storeAuthorityCid, nonnegativeCount(physical.rowCount),
-      nonnegativeCount(physical.byteCount), physical.physicalSha256,
+      physical.storeAuthorityCid, publicationCount(physical.rowCount),
+      publicationCount(physical.byteCount), physical.physicalSha256,
       maxWireBytes, maxNodes, maxDepth),
     'RunHostDurableBindingRejected'));
 }
@@ -3743,6 +3743,11 @@ function issuedDelivery<Name extends keyof IssuedDeliveryKind>(
   return deliveryView(publicationContract(deliveryResult(method, ...args) as owner.PublicationContract)) as DeliveryContractView<IssuedDeliveryKind[Name]>;
 }
 
+function publicationCount(value: number): bigint {
+  if (!Number.isSafeInteger(value) || value < 0) throw new TypeError('InvalidRunHostPublicationCount');
+  return BigInt(value);
+}
+
 // This is a semantic port for the existing common Result access service.
 // The Host still supplies current authorization, trusted time, Store and sink.
 export function openResultDeliveryControl(): ResultDeliveryControl {
@@ -3782,7 +3787,7 @@ export function openResultDeliveryControl(): ResultDeliveryControl {
       return issuedDelivery('clientValuesHostIssueManifestReadGrant',
         deliveryToken(index), deliveryToken(manifest),
         grant.principalId, grant.purpose, grant.dataCeilingCid,
-        grant.maxBytes, grant.maxUses, grant.expiresAt,
+        publicationCount(grant.maxBytes), grant.maxUses, grant.expiresAt,
         grant.authorizationContextCid, ...limitsOf(limits));
     },
     manifestReadGrantValidAt(grant, at) {
@@ -3790,8 +3795,9 @@ export function openResultDeliveryControl(): ResultDeliveryControl {
         deliveryToken(grant), at);
     },
     manifestReadGrantAllowsBytes(grant, bytes) {
-      return deliveryCall('clientValuesHostManifestReadGrantAllowsBytes',
-        deliveryToken(grant), bytes);
+      const original = deliveryToken(grant);
+      return Number.isSafeInteger(bytes) && bytes >= 0 &&
+        deliveryCall('clientValuesHostManifestReadGrantAllowsBytes', original, BigInt(bytes));
     },
     admit(name, wire, limits) {
       return deliveryView(admitPublicationContract(name, wire, limits));
@@ -3862,7 +3868,7 @@ export function openResultDeliveryControl(): ResultDeliveryControl {
       const result = issuedDelivery('clientValuesHostIssueResultReadGrant',
         deliveryToken(index), deliveryToken(manifest),
         grant.resultNames, grant.formats, grant.principalId, grant.purpose,
-        grant.dataCeilingCid, grant.maxBytes, grant.maxUses,
+        grant.dataCeilingCid, publicationCount(grant.maxBytes), grant.maxUses,
         grant.expiresAt, grant.authorizationContextCid,
         grant.egressAdmissionCid, ...bounds);
       issuedGrantBounds.set(result, Object.freeze(bounds));
@@ -3873,8 +3879,9 @@ export function openResultDeliveryControl(): ResultDeliveryControl {
         deliveryToken(grant), observedAt);
     },
     resultReadGrantAllowsBytes(grant, count) {
-      return owner.clientValuesHostResultReadGrantAllowsBytes(
-        deliveryToken(grant), count);
+      const original = deliveryToken(grant);
+      return Number.isSafeInteger(count) && count >= 0 &&
+        owner.clientValuesHostResultReadGrantAllowsBytes(original, BigInt(count));
     },
     issueDeliveryAttempt(index, manifest, grant, attempt, limits) {
       const request = Object.freeze({resultName: attempt.resultName,
@@ -3927,13 +3934,13 @@ export function openResultDeliveryControl(): ResultDeliveryControl {
       delivered, limits) {
       return issuedDelivery('clientValuesHostIssueResultDeliveryReceipt',
         deliveryToken(index), deliveryToken(manifest), deliveryToken(grant),
-        deliveryToken(attempt), delivered.byteCount, delivered.sha256,
+        deliveryToken(attempt), publicationCount(delivered.byteCount), delivered.sha256,
         ...limitsOf(limits));
     },
     prepareResultDeliverySuccess(index, manifest, grant, attempt, streaming, delivered, observedAt, limits) {
       const result = deliveryResult('clientValuesHostPrepareResultDeliverySuccess',
         deliveryToken(index), deliveryToken(manifest), deliveryToken(grant), deliveryToken(attempt),
-        deliveryToken(streaming), delivered.byteCount, delivered.sha256, observedAt, ...limitsOf(limits));
+        deliveryToken(streaming), publicationCount(delivered.byteCount), delivered.sha256, observedAt, ...limitsOf(limits));
       if (!Array.isArray(result) || result.length !== 2) {
         throw new TypeError('InvalidRunHostDeliverySuccess');
       }
@@ -3946,8 +3953,9 @@ export function openResultDeliveryControl(): ResultDeliveryControl {
       return issuedDelivery('clientValuesHostIssueDeliveryRecord',
         deliveryToken(attempt), previous === undefined ? undefined :
           deliveryToken(previous), update.state,
-        update.confirmedByteCount, update.exposure,
-        update.possibleUnconfirmedMaxBytes, update.deliveredSha256,
+        publicationCount(update.confirmedByteCount), update.exposure,
+        update.possibleUnconfirmedMaxBytes === undefined ? undefined : publicationCount(update.possibleUnconfirmedMaxBytes),
+        update.deliveredSha256,
         update.receipt === undefined ? undefined :
           deliveryToken(update.receipt), update.failureCid,
         update.observedAt, update.cleanupOwnerCids, ...limitsOf(limits));
@@ -3995,7 +4003,7 @@ export function openResultDeliveryControl(): ResultDeliveryControl {
     prepareDurableResultRowFrames(bounds) {
       const frames = deliveryResult(
         'clientValuesHostPrepareDurableResultRowFrames',
-        bounds.maxBytes, bounds.maxRows, bounds.maxRowBytes,
+        publicationCount(bounds.maxBytes), publicationCount(bounds.maxRows), bounds.maxRowBytes,
         bounds.maxDepth, bounds.maxFrameBytes);
       return handle(durableRowFrames, frames, 'durable-row-frames');
     },
@@ -4006,7 +4014,9 @@ export function openResultDeliveryControl(): ResultDeliveryControl {
     finishDurableResultRowFrames(frames) {
       const values = deliveryResult('clientValuesHostFinishDurableResultRowFrames',
         requireHandle(durableRowFrames, frames));
-      return Object.freeze({bytes: values[0], rows: values[1]});
+      const [bytes, rows] = values.map(Number);
+      if (!Number.isSafeInteger(bytes) || !Number.isSafeInteger(rows)) throw new TypeError('InvalidRunHostResultFrameSummary');
+      return Object.freeze({bytes, rows});
     },
     cancelDurableResultRowFrames(frames) {
       return deliveryCall('clientValuesHostCancelDurableResultRowFrames',

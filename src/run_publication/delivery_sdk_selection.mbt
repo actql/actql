@@ -285,7 +285,7 @@ pub fn local_sdk_result_read_selection_data_policy_cid(
 /// Parameters for the existing delivery issuer, not an issued read grant.
 pub fn local_sdk_result_read_selection_parameters(
   original : LocalSDKResultReadSelection,
-) -> (String, String, String, String?, String, Int32, Int32) {
+) -> (String, String, String, String?, String, Int64, Int32) {
   (
     original.principal,
     original.connection,
@@ -296,7 +296,7 @@ pub fn local_sdk_result_read_selection_parameters(
       None
     },
     "jsonl",
-    65536,
+    65536L,
     1,
   )
 }

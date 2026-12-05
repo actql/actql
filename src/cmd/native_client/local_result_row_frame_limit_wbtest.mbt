@@ -6,9 +6,9 @@ test "selected Native Result output ceiling backs complete long rows without wea
   let row = "{\"text\":\"" + "a".repeat(524288) + "\"}"
   let payload = @utf8.encode("[" + row + "]")
   for admitted in [true, false] {
-    let selected = if admitted { 16777216 } else { 32768 }
+    let selected = if admitted { 16777216L } else { 32768L }
     let frames = @publication.prepare_durable_result_row_frames(
-      payload.length(),
+      payload.length().to_int64(),
       1,
       local_result_row_frame_limit(selected),
       8,
@@ -44,7 +44,7 @@ test "selected Native Result output ceiling backs complete long rows without wea
       assert_eq(rows, [row])
       assert_eq(
         @publication.finish_durable_result_row_frames(frames),
-        Ok({ bytes: payload.length(), rows: 1, }),
+        Ok({ bytes: payload.length().to_int64(), rows: 1, }),
       )
     } else {
       assert_true(refused)

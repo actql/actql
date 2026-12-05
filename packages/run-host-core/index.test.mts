@@ -522,6 +522,11 @@ test('portable delivery control keeps progress and serializer opaque', () => {
     new TextEncoder().encode('[]')), []);
   assert.deepEqual(control.finishDurableResultRowFrames(frames),
     {bytes: 2, rows: 0});
+  const large = control.prepareDurableResultRowFrames({
+    maxBytes: 2 ** 31 + 1, maxRows: 2 ** 31, maxRowBytes: 16, maxDepth: 8, maxFrameBytes: 16,
+  });
+  assert.deepEqual(control.feedDurableResultRowFrames(large, new TextEncoder().encode('[{}]')), ['{}']);
+  assert.deepEqual(control.finishDurableResultRowFrames(large), {bytes: 4, rows: 1});
   // @ts-expect-error A forged framing handle must also fail at runtime.
   assert.throws(() => control.feedDurableResultRowFrames({},
     new Uint8Array()),
@@ -878,6 +883,19 @@ test('portable Host issues a Manifest for exact admitted Result evidence',
         authorizationContextCid: fixed('4'),
         egressAdmissionCid: fixed('b')}, limits);
     assert.equal(grant.name, 'result_read_grant');
+    const largeGrant = readControl.issueResultReadGrant(publicIndex, readManifest,
+      {resultNames: ['answer'], formats: ['jsonl'], principalId: 'reader', purpose: 'download',
+        dataCeilingCid: fixed('a'), maxBytes: Number.MAX_SAFE_INTEGER, maxUses: 1,
+        expiresAt: '2026-09-18T00:45:00.000Z', authorizationContextCid: fixed('4'),
+        egressAdmissionCid: fixed('b')}, limits);
+    assert.equal(JSON.parse(largeGrant.wire).max_bytes, Number.MAX_SAFE_INTEGER);
+    assert.equal(readControl.resultReadGrantAllowsBytes(largeGrant, Number.MAX_SAFE_INTEGER), true);
+    assert.equal(readControl.resultReadGrantAllowsBytes(largeGrant, Number.MAX_SAFE_INTEGER + 1), false);
+    const largeAttempt = readControl.issueDeliveryAttempt(publicIndex, readManifest, largeGrant,
+      {resultName: 'answer', format: 'jsonl', attemptId: 'large', requestedAt: '2026-09-18T00:31:00.000Z'}, limits);
+    const largeReceipt = readControl.issueResultDeliveryReceipt(publicIndex, readManifest, largeGrant,
+      largeAttempt, {byteCount: 2147483649, sha256: '1'.repeat(64)}, limits);
+    assert.equal(JSON.parse(largeReceipt.wire).delivered_byte_count, 2147483649);
     assert.equal(readControl.resultReadGrantValidAt(grant,
       '2026-09-18T00:30:00.000Z'), true);
     const delivery = readControl.issueDeliveryAttempt(publicIndex,

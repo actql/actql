@@ -1697,8 +1697,8 @@ pub fn strategy_issue_durable_result_binding(
   result_schema_wire : String,
   material_generation_cid : String,
   store_authority_cid : String,
-  row_count : Int,
-  byte_count : Int,
+  row_count : Int64,
+  byte_count : Int64,
   physical_sha256 : String,
   max_wire_bytes : Int,
   max_nodes : Int,
@@ -2327,7 +2327,7 @@ pub fn strategy_issue_manifest_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int,
+  max_bytes : Int64,
   max_uses : Int,
   expires_at : String,
   authorization_context_cid : String,
@@ -2355,7 +2355,7 @@ pub fn strategy_issue_result_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int,
+  max_bytes : Int64,
   max_uses : Int,
   expires_at : String,
   authorization_context_cid : String,
@@ -2599,7 +2599,7 @@ pub fn strategy_issue_succeeded_run_state(
 #export_name("strategyResultReadGrantAllowsBytes")
 pub fn strategy_result_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int,
+  byte_count : Int64,
 ) -> Bool {
   @publication.result_read_grant_allows_bytes(grant, byte_count)
 }
@@ -2608,7 +2608,7 @@ pub fn strategy_result_read_grant_allows_bytes(
 #export_name("strategyManifestReadGrantAllowsBytes")
 pub fn strategy_manifest_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int,
+  byte_count : Int64,
 ) -> Bool {
   @publication.manifest_read_grant_allows_bytes(grant, byte_count)
 }
@@ -2638,7 +2638,7 @@ pub fn strategy_issue_result_delivery_receipt(
   manifest : @publication.PublicationContract,
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
-  delivered_byte_count : Int,
+  delivered_byte_count : Int64,
   delivered_sha256 : String,
   max_wire_bytes : Int,
   max_nodes : Int,
@@ -2660,9 +2660,9 @@ pub fn strategy_issue_delivery_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
   state : String,
-  confirmed_byte_count : Int,
+  confirmed_byte_count : Int64,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int?,
+  possible_unconfirmed_max_bytes : Int64?,
   delivered_sha256 : String?,
   receipt : @publication.PublicationContract?,
   failure_cid : String?,
@@ -2691,7 +2691,7 @@ pub fn strategy_prepare_result_delivery_success(
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   streaming : @publication.PublicationContract,
-  confirmed_bytes : Int,
+  confirmed_bytes : Int64,
   delivered_sha256 : String,
   observed_at : String,
   max_wire_bytes : Int,
@@ -2769,8 +2769,8 @@ pub fn strategy_finish_result_delivery(
 ///|
 #export_name("strategyPrepareDurableResultRowFrames")
 pub fn strategy_prepare_durable_result_row_frames(
-  max_bytes : Int,
-  max_rows : Int,
+  max_bytes : Int64,
+  max_rows : Int64,
   max_row_bytes : Int,
   max_depth : Int,
   max_frame_bytes : Int,
@@ -2787,7 +2787,7 @@ pub fn strategy_prepare_durable_result_row_frames(
 ///|
 #export_name("strategyPrepareGrowingDurableResultRowFrames")
 pub fn strategy_prepare_growing_durable_result_row_frames(
-  max_bytes : Int, max_rows : Int, max_row_bytes : Int,
+  max_bytes : Int64, max_rows : Int64, max_row_bytes : Int,
   max_depth : Int, max_frame_bytes : Int,
 ) -> @publication.DurableResultRowFrames raise NodeHostFailure {
   match @publication.prepare_growing_durable_result_row_frames(
@@ -2831,7 +2831,7 @@ pub fn strategy_feed_durable_result_row_frames(
 #export_name("strategyFinishDurableResultRowFrames")
 pub fn strategy_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
-) -> FixedArray[Int] raise NodeHostFailure {
+) -> FixedArray[Int64] raise NodeHostFailure {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(_) => raise InvalidCommand
@@ -10807,7 +10807,7 @@ pub fn strategy_describe_committed_result__js(js_arg_0 : @publication.Publicatio
 
 ///|
 #export_name("strategyIssueDeliveryRecord")
-pub fn strategy_issue_delivery_record__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract?, js_arg_2 : String, js_arg_3 : Int, js_arg_4 : String, js_arg_5 : Int?, js_arg_6 : String?, js_arg_7 : @publication.PublicationContract?, js_arg_8 : String?, js_arg_9 : String, js_arg_10 : FixedArray[String], js_arg_11 : Int, js_arg_12 : Int, js_arg_13 : Int) -> @publication.PublicationContract raise NodeHostFailure {
+pub fn strategy_issue_delivery_record__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract?, js_arg_2 : String, js_arg_3 : Int64, js_arg_4 : String, js_arg_5 : Int64?, js_arg_6 : String?, js_arg_7 : @publication.PublicationContract?, js_arg_8 : String?, js_arg_9 : String, js_arg_10 : FixedArray[String], js_arg_11 : Int, js_arg_12 : Int, js_arg_13 : Int) -> @publication.PublicationContract raise NodeHostFailure {
   let js_boundary_export_result = strategy_issue_delivery_record(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, Array::from_fixed_array(js_arg_10), js_arg_11, js_arg_12, js_arg_13)
   js_boundary_export_result
 }

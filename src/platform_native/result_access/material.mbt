@@ -82,7 +82,7 @@ pub fn prepare_native_result_material_receiver(
   store : @store.Store,
   request : NativeResultAccessRequest,
   receiver_cid : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_rows : Int32,
   max_row_bytes : Int32,
   max_fields : Int32,
@@ -100,11 +100,11 @@ pub fn prepare_native_result_material_receiver(
     max_bytes > (if sdk_rows { 65536 } else { 16777216 }) ||
     max_rows < 0 ||
     max_row_bytes < 1 ||
-    max_row_bytes > max_bytes ||
+    max_row_bytes.to_int64() > max_bytes ||
     max_fields < 1 ||
     max_fields > 128 ||
     chunk_bytes < 1 ||
-    chunk_bytes > max_bytes ||
+    chunk_bytes.to_int64() > max_bytes ||
     max_nodes < 1 ||
     max_depth < 1 ||
     max_depth > 64 {
@@ -153,7 +153,11 @@ pub fn prepare_native_result_material_receiver(
   } else {
     match
       @publication.prepare_durable_result_row_frames(
-        max_bytes, max_rows, max_row_bytes, max_depth, chunk_bytes,
+        max_bytes,
+        max_rows.to_int64(),
+        max_row_bytes,
+        max_depth,
+        chunk_bytes,
       ) {
       Ok(value) => MaterialJSON(value)
       Err(issue) => return Err(MaterialFrame(issue))
@@ -171,7 +175,7 @@ pub fn prepare_native_result_material_receiver(
     schema,
     frames,
     rows: [],
-    max_bytes,
+    max_bytes: max_bytes.to_int(),
     max_rows,
     chunk_bytes,
     session: None,
@@ -312,7 +316,7 @@ fn NativeResultMaterialReceiver::finish(
   let frame_issue = match self.frames {
     MaterialJSON(frames) =>
       match @publication.finish_durable_result_row_frames(frames) {
-        Ok(summary) if summary.rows == self.rows.length() => None
+        Ok(summary) if summary.rows == self.rows.length().to_int64() => None
         Ok(_) => Some(MaterialSchema(@publication.MaterialInvalidRow))
         Err(issue) => Some(MaterialFrame(issue))
       }
@@ -357,7 +361,7 @@ pub fn NativeResultMaterialReceiver::attach(
     install_native_result_sink(
       session,
       self.chunk_bytes,
-      self.max_bytes,
+      self.max_bytes.to_int64(),
       bytes => self.accept(bytes),
       () => self.finish(),
     ) {
@@ -375,10 +379,10 @@ pub fn NativeResultMaterialReceiver::attach(
 ///|
 pub fn NativeResultMaterialReceiver::covers_read_limits(
   self : NativeResultMaterialReceiver,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_uses : Int32,
 ) -> Bool {
-  !self.closed && self.max_bytes == max_bytes && max_uses == 1
+  !self.closed && self.max_bytes.to_int64() == max_bytes && max_uses == 1
 }
 
 ///|

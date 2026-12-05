@@ -547,9 +547,9 @@ pub fn retained_frames_cancel(@run_publication.DurableResultRowFrames) -> Unit
 
 pub fn retained_frames_feed(@run_publication.DurableResultRowFrames, Bytes) -> @run_publication_js.JsDurableResultRows raise NodeHostFailure
 
-pub fn retained_frames_finish(@run_publication.DurableResultRowFrames) -> FixedArray[Int32] raise NodeHostFailure
+pub fn retained_frames_finish(@run_publication.DurableResultRowFrames) -> FixedArray[Int64] raise NodeHostFailure
 
-pub fn retained_frames_prepare(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise NodeHostFailure
+pub fn retained_frames_prepare(Int64, Int64, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise NodeHostFailure
 
 // Errors
 pub(all) suberror NodeHostFailure {

@@ -215,7 +215,11 @@ fn native_large_result_frame_construct() -> Unit raise {
   let row_bytes = 16777228
   let payload_bytes = row_bytes + 2
   let frames = @publication.prepare_durable_result_row_frames(
-    payload_bytes, 1, row_bytes, 8, 65536,
+    payload_bytes.to_int64(),
+    1,
+    row_bytes,
+    8,
+    65536,
   ).unwrap()
   assert_eq(
     @publication.feed_durable_result_row_frames(frames, b"[{\"value\":\""),
@@ -241,7 +245,7 @@ fn native_large_result_frame_construct() -> Unit raise {
   assert_eq(position, row_bytes)
   assert_eq(
     @publication.finish_durable_result_row_frames(frames),
-    Ok({ bytes: payload_bytes, rows: 1, }),
+    Ok({ bytes: payload_bytes.to_int64(), rows: 1, }),
   )
 }
 

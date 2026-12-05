@@ -28,9 +28,9 @@ pub fn retained_frames_cancel(@run_publication.DurableResultRowFrames) -> Unit
 
 pub fn retained_frames_feed(@run_publication.DurableResultRowFrames, Bytes) -> @run_publication_js.JsDurableResultRows raise RetainedFrameFailure
 
-pub fn retained_frames_finish(@run_publication.DurableResultRowFrames) -> FixedArray[Int32] raise RetainedFrameFailure
+pub fn retained_frames_finish(@run_publication.DurableResultRowFrames) -> FixedArray[Int64] raise RetainedFrameFailure
 
-pub fn retained_frames_prepare(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise RetainedFrameFailure
+pub fn retained_frames_prepare(Int64, Int64, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise RetainedFrameFailure
 
 pub fn retained_import_append(@execution_relation.CompletedOutputImport, String, @execution_relation.RetainedRowDecodeLimits) -> Unit raise RetainedImportFailure
 

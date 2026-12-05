@@ -3,7 +3,7 @@
 /// their canonical bytes are metadata, never an Account decision or a grant.
 pub(all) enum ClientLocalReadEvidenceValue {
   Text(String)
-  Quantity(Int32)
+  Quantity(Int64)
   Texts(Array[String])
   AllowedReads(String)
   AllowedReadResource(String)
@@ -30,8 +30,12 @@ pub fn encode_client_local_read_preimage(
       @encode.ordered_key(writer, name)
       match value {
         Text(value) => @encode.string_value(writer, value)
-        Quantity(value) =>
+        Quantity(value) => {
+          if value < -9007199254740991L || value > 9007199254740991L {
+            return Err(Encoding)
+          }
           @encode.decimal_number_value(writer, value.to_string())
+        }
         Texts(values) => {
           @encode.begin_array(writer)
           for value in values {
@@ -173,7 +177,7 @@ pub fn encode_client_local_sdk_read_preimages(
       ("domain", Text("python_local_read.data_ceiling")),
       ("expires_at", Text(facts.expires_at)),
       ("max_bytes", Quantity(max_bytes)),
-      ("max_uses", Quantity(max_uses)),
+      ("max_uses", Quantity(max_uses.to_int64())),
       ("read_original_cid", Text(read_cid)),
     ]) {
     Ok(value) => value
@@ -191,7 +195,7 @@ pub fn encode_client_local_sdk_read_preimages(
       ("format", Text(format)),
       ("material_generation_cid", Text(facts.material_generation_cid)),
       ("max_bytes", Quantity(max_bytes)),
-      ("max_uses", Quantity(max_uses)),
+      ("max_uses", Quantity(max_uses.to_int64())),
       ("principal_id", Text(principal)),
       ("public_index_entry_cid", Text(facts.public_index_entry_cid)),
       ("purpose", Text(purpose)),

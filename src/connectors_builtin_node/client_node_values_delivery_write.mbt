@@ -230,7 +230,7 @@ pub fn client_stage_node_values_sdk_first_delivery(
   principal : String,
   purpose : String,
   attempt_id : String,
-  max_bytes : Int32,
+  max_bytes : Int64,
   max_results : Int32,
   max_reservations : Int32,
   read : ClientNodePublicationRead,

@@ -22,7 +22,7 @@ pub fn[I] begin_request_result_read_wire(
   owner : ClientRequestPreparation[I],
   input : I,
   payload_bytes : Int64,
-  row_count : Int32,
+  row_count : Int64,
   preserve_window~ : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == ResultRead &&
@@ -37,11 +37,7 @@ pub fn[I] begin_request_result_read_wire(
   if payload_bytes < 0L || row_count < 0 {
     return Err(Policy)
   }
-  guard @execution.checked_preparation_add_product(
-      payload_bytes,
-      row_count.to_int64(),
-      1L,
-    )
+  guard @execution.checked_preparation_add_product(payload_bytes, row_count, 1L)
     is Some(maximum) else {
     return Err(Policy)
   }

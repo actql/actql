@@ -11,13 +11,13 @@ pub fn install_native_result_access_authority((NativeResultAccessRequest) -> Boo
 
 pub fn install_native_result_access_service(@publication_store.Store, NativeResultAccessAuthority, () -> String, Int32, Int32, Int32, Int32, Int32) -> Result[NativeResultAccessService, NativeResultAccessIssue]
 
-pub fn install_native_result_sink(NativeResultAccessSession, Int32, Int32, (Bytes) -> NativeResultSinkWrite, () -> Bool) -> Result[NativeResultSink, NativeResultSinkIssue]
+pub fn install_native_result_sink(NativeResultAccessSession, Int32, Int64, (Bytes) -> NativeResultSinkWrite, () -> Bool) -> Result[NativeResultSink, NativeResultSinkIssue]
 
 pub fn lookup_native_result_delivery_attempt(NativeResultAccessService, @run_publication.DeliveryAttemptLookupScope) -> Result[@publication_store.NativeResultDeliveryLookup?, NativeResultAccessIssue]
 
 pub fn open_native_result_access(NativeResultAccessService, NativeResultAccessRequest) -> Result[NativeResultAccessSession, NativeResultAccessIssue]
 
-pub fn prepare_native_result_material_receiver(@publication_store.Store, NativeResultAccessRequest, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Array[String]) -> Result[NativeResultMaterialReceiver, NativeResultMaterialIssue]
+pub fn prepare_native_result_material_receiver(@publication_store.Store, NativeResultAccessRequest, String, Int64, Int32, Int32, Int32, Int32, Int32, Int32, Array[String]) -> Result[NativeResultMaterialReceiver, NativeResultMaterialIssue]
 
 // Errors
 
@@ -88,7 +88,7 @@ pub(all) enum NativeResultMaterialIssue {
 type NativeResultMaterialReceiver
 pub fn NativeResultMaterialReceiver::attach(Self, NativeResultAccessSession) -> Result[Unit, NativeResultMaterialIssue]
 pub fn NativeResultMaterialReceiver::close(Self) -> Result[Unit, NativeResultAccessIssue]
-pub fn NativeResultMaterialReceiver::covers_read_limits(Self, Int32, Int32) -> Bool
+pub fn NativeResultMaterialReceiver::covers_read_limits(Self, Int64, Int32) -> Bool
 pub fn NativeResultMaterialReceiver::identity(Self) -> NativeResultMaterialIdentity
 pub fn NativeResultMaterialReceiver::matches_facts(Self, NativeResultReadFacts) -> Bool
 pub fn NativeResultMaterialReceiver::matches_request(Self, NativeResultAccessRequest) -> Bool
@@ -102,7 +102,7 @@ pub(all) struct NativeResultReadAdmission {
   data_ceiling_cid : String
   egress_admission_cid : String
   expires_at : String
-  max_bytes : Int32
+  max_bytes : Int64
   max_uses : Int32
 }
 

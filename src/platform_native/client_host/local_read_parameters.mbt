@@ -3,7 +3,7 @@
 /// Account decision, expiry observation or permission to open another attempt.
 pub(all) struct NativeLocalReadDisclosureParameters {
   purpose : String
-  max_output_bytes : Int32
+  max_output_bytes : Int64
 }
 
 ///|

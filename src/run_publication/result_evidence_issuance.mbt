@@ -317,8 +317,16 @@ pub fn local_result_metadata_construction_geometry(
     )
     active = Some(writer)
     emit_complete_result_artifact_body(
-      definition_cid, invocation_cid, logical_value_cid, result_schema_cid, definition_cid,
-      row_count, policy_cid, retention_cid, definition_cid, writer,
+      definition_cid,
+      invocation_cid,
+      logical_value_cid,
+      result_schema_cid,
+      definition_cid,
+      row_count.to_int64(),
+      policy_cid,
+      retention_cid,
+      definition_cid,
+      writer,
     )
     let artifact = @encode.finish_construction_measurement(writer)
     Ok([derivation, ordering, artifact])

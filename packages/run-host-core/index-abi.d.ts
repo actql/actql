@@ -237,7 +237,7 @@ declare module '*/dist/client_values_host_abi.js' {
   export function clientValuesHostFactManifestWire(value: ClientValuesCompilation): string;
   export function clientValuesHostFeedDurableResultRowFrames(
     frames: DurableResultRowFrames, chunk: Uint8Array): Result<string[]>;
-  export function clientValuesHostFinishDurableResultRowFrames(frames: DurableResultRowFrames): Result<number[]>;
+  export function clientValuesHostFinishDurableResultRowFrames(frames: DurableResultRowFrames): Result<bigint[]>;
   export function clientValuesHostFinishResultDelivery(serializer: ResultDeliverySerializer): Result<string>;
   export function clientValuesHostInspectCanonicalResultRows(
     rowsWire: string, fields: readonly string[], maxWireBytes: number, maxNodes: number,
@@ -265,7 +265,7 @@ declare module '*/dist/client_values_host_abi.js' {
     maxNodes: number, maxDepth: number): Result<ResultOrderingEvidence>;
   export function clientValuesHostIssueCompleteResultArtifact(
     definition: PublicationContract, invocation: PublicationContract, evidence: ResultOrderingEvidence,
-    retention: PublicationContract, actualRowCount: number, maxWireBytes: number, maxNodes: number,
+    retention: PublicationContract, actualRowCount: bigint, maxWireBytes: number, maxNodes: number,
     maxDepth: number): Result<PublicationContract>;
   export function clientValuesHostIssueDeliveryAttempt(
     index: PublicationContract, manifest: PublicationContract, grant: PublicationContract,
@@ -273,7 +273,7 @@ declare module '*/dist/client_values_host_abi.js' {
     maxNodes: number, maxDepth: number): Result<PublicationContract>;
   export function clientValuesHostIssueDeliveryRecord(
     attempt: PublicationContract, previous: PublicationContract | undefined, state: string,
-    confirmedByteCount: number, exposure: string, possibleUnconfirmedMaxBytes: number | undefined,
+    confirmedByteCount: bigint, exposure: string, possibleUnconfirmedMaxBytes: bigint | undefined,
     deliveredSha256: string | undefined, receipt: PublicationContract | undefined,
     failureCid: string | undefined, observedAt: string, cleanupOwnerCids: readonly string[],
     maxWireBytes: number, maxNodes: number, maxDepth: number): Result<PublicationContract>;
@@ -281,7 +281,7 @@ declare module '*/dist/client_values_host_abi.js' {
     runDefinition: PublicationContract, definition: PublicationContract, invocation: PublicationContract,
     artifact: PublicationContract, ordering: PublicationContract, retention: PublicationContract,
     codecContractCid: string, resultFields: readonly string[], resultSchemaWire: string,
-    materialGenerationCid: string, storeAuthorityCid: string, rowCount: number, byteCount: number,
+    materialGenerationCid: string, storeAuthorityCid: string, rowCount: bigint, byteCount: bigint,
     physicalSha256: string, maxWireBytes: number, maxNodes: number, maxDepth: number): Result<PublicationContract>;
   export function clientValuesHostIssueEffectFreeRunReceipt(
     admission: RunPublicationAdmission, runDefinition: PublicationContract,
@@ -310,7 +310,7 @@ declare module '*/dist/client_values_host_abi.js' {
     memberReceiptWires: readonly string[], maxWireBytes: number, maxNodes: number, maxDepth: number): Result<PublicationContract>;
   export function clientValuesHostIssueManifestReadGrant(
     index: PublicationContract, manifest: PublicationContract, principalId: string, purpose: string,
-    dataCeilingCid: string, maxBytes: number, maxUses: number, expiresAt: string,
+    dataCeilingCid: string, maxBytes: bigint, maxUses: number, expiresAt: string,
     authorizationContextCid: string, maxWireBytes: number, maxNodes: number, maxDepth: number): Result<PublicationContract>;
   export function clientValuesHostIssuePreparedEffectRunMaterials(
     prepared: PreparedClientEffectComputation, allowed: ClientEffectAllowedRun,
@@ -336,11 +336,11 @@ declare module '*/dist/client_values_host_abi.js' {
     requestedAt: string, maxWireBytes: number, maxNodes: number, maxDepth: number): Result<PublicationContract>;
   export function clientValuesHostIssueResultDeliveryReceipt(
     index: PublicationContract, manifest: PublicationContract, grant: PublicationContract,
-    attempt: PublicationContract, deliveredByteCount: number, deliveredSha256: string,
+    attempt: PublicationContract, deliveredByteCount: bigint, deliveredSha256: string,
     maxWireBytes: number, maxNodes: number, maxDepth: number): Result<PublicationContract>;
   export function clientValuesHostPrepareResultDeliverySuccess(
     index: PublicationContract, manifest: PublicationContract, grant: PublicationContract,
-    attempt: PublicationContract, streaming: PublicationContract, confirmedBytes: number,
+    attempt: PublicationContract, streaming: PublicationContract, confirmedBytes: bigint,
     deliveredSha256: string, observedAt: string, maxWireBytes: number, maxNodes: number,
     maxDepth: number): Result<PublicationContract[]>;
   export function clientValuesHostIssueResultManifest(
@@ -355,7 +355,7 @@ declare module '*/dist/client_values_host_abi.js' {
   export function clientValuesHostIssueResultReadGrant(
     index: PublicationContract, manifest: PublicationContract, resultNames: readonly string[],
     formats: readonly string[], principalId: string, purpose: string, dataCeilingCid: string,
-    maxBytes: number, maxUses: number, expiresAt: string, authorizationContextCid: string,
+    maxBytes: bigint, maxUses: number, expiresAt: string, authorizationContextCid: string,
     egressAdmissionCid: string, maxWireBytes: number, maxNodes: number, maxDepth: number): Result<PublicationContract>;
   export function clientValuesHostIssueRunDefinition(
     admission: RunPublicationAdmission, scopeId: string, runId: string, inputArtifactSetCid: string,
@@ -412,7 +412,7 @@ declare module '*/dist/client_values_host_abi.js' {
     executionUnknown: boolean): string | undefined;
   export function clientValuesHostIssuedEffectRunMaterialsWire(
     issued: ClientEffectIssuedNormalizationMaterials): string;
-  export function clientValuesHostManifestReadGrantAllowsBytes(grant: PublicationContract, bytes: number): boolean;
+  export function clientValuesHostManifestReadGrantAllowsBytes(grant: PublicationContract, bytes: bigint): boolean;
   export function clientValuesHostManifestReadGrantValidAt(grant: PublicationContract, at: string): boolean;
   export function clientValuesHostNextResultDeliveryRow(
     serializer: ResultDeliverySerializer, rowWire: string): Result<string>;
@@ -443,7 +443,7 @@ declare module '*/dist/client_values_host_abi.js' {
     strategyRevision: string, obligationsCid: string, budgetCid: string,
     evidenceIssuerCapabilityCid: string, grantCid: string): Result<DispatchRequest>;
   export function clientValuesHostPrepareDurableResultRowFrames(
-    maxBytes: number, maxRows: number, maxRowBytes: number, maxDepth: number, maxFrameBytes: number): Result<DurableResultRowFrames>;
+    maxBytes: bigint, maxRows: bigint, maxRowBytes: number, maxDepth: number, maxFrameBytes: number): Result<DurableResultRowFrames>;
   export function clientValuesHostPrepareEffect(
     document: string, format: string, environment: CheckEnvironment, parameters: string | undefined,
     publicationEnvironment: PreparedPublishedQueryEnvironment | undefined): Result<PreparedClientEffectComputation>;
@@ -628,7 +628,7 @@ declare module '*/dist/client_values_host_abi.js' {
     manifest: PublicationContract, resultName: string, base: PublicationContract,
     extension: PublicationContract, observedAt: string): Result<string>;
   export function clientValuesHostResultReadGrantAllowsBytes(
-    grant: PublicationContract, byteCount: number): boolean;
+    grant: PublicationContract, byteCount: bigint): boolean;
   export function clientValuesHostResultReadGrantValidAt(grant: PublicationContract, observedAt: string): boolean;
   export function clientValuesHostResultReadRetentionPolicyCid(
     manifest: PublicationContract, resultName: string): Result<string>;

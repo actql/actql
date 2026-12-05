@@ -43,10 +43,10 @@ priv enum NativeResultSinkPhase {
 struct NativeResultSink {
   session : NativeResultAccessSession
   chunk_bytes : Int32
-  max_output_bytes : Int32
+  max_output_bytes : Int64
   write : (Bytes) -> NativeResultSinkWrite
   finish : () -> Bool
-  mut written : Int32
+  mut written : Int64
   mut phase : NativeResultSinkPhase
 }
 
@@ -54,7 +54,7 @@ struct NativeResultSink {
 pub fn install_native_result_sink(
   session : NativeResultAccessSession,
   chunk_bytes : Int32,
-  max_output_bytes : Int32,
+  max_output_bytes : Int64,
   write : (Bytes) -> NativeResultSinkWrite,
   finish : () -> Bool,
 ) -> Result[NativeResultSink, NativeResultSinkIssue] {
@@ -94,7 +94,7 @@ pub fn NativeResultSink::poll(
       let next_bytes = if remaining == 0 {
         1
       } else {
-        Int32::min(self.chunk_bytes, remaining)
+        Int64::min(self.chunk_bytes.to_int64(), remaining).to_int()
       }
       match self.session.next(next_bytes) {
         Err(issue) => {
@@ -102,7 +102,7 @@ pub fn NativeResultSink::poll(
           Ok(SinkProgress)
         }
         Ok(chunk) => {
-          if chunk.bytes.length() > remaining {
+          if chunk.bytes.length().to_int64() > remaining {
             self.phase = Terminate(SinkOutputLimit, Some(0), None)
           } else if chunk.bytes.length() == 0 {
             if chunk.eof {
@@ -111,7 +111,7 @@ pub fn NativeResultSink::poll(
           } else {
             match (self.write)(chunk.bytes) {
               SinkChunkConfirmed => {
-                self.written += chunk.bytes.length()
+                self.written += chunk.bytes.length().to_int64()
                 self.phase = ConfirmChunk(chunk.eof)
               }
               SinkChunkFailed(prefix, possible) =>

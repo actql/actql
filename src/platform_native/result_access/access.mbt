@@ -38,7 +38,7 @@ pub(all) struct NativeResultReadAdmission {
   data_ceiling_cid : String
   egress_admission_cid : String
   expires_at : String
-  max_bytes : Int32
+  max_bytes : Int64
   max_uses : Int32
 }
 
@@ -434,7 +434,7 @@ pub fn open_native_result_access(
         service.max_wire_bytes,
         service.max_nodes,
         service.max_depth,
-        admission.max_bytes.to_int64(),
+        admission.max_bytes,
         evidence~,
       ),
     ) {
