@@ -9,10 +9,14 @@ import {
   "actql/actql/decode_shape" @shape,
   "actql/actql/execution_relation" @execution,
   "actql/actql/source_value" @source,
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "actql/actql/canonical_value",
+  "actql/actql/platform_node/journal",
 }
 
 import {
-  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "actql/actql/client_local_host" @client_host,
 } for "wbtest"

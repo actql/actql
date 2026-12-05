@@ -5,6 +5,7 @@ import {
   "actql/actql/connectors/github/catalog",
   "actql/actql/execution_relation",
   "actql/actql/source_value",
+  "moonbitlang/core/async/js_async",
 }
 
 // Values
@@ -64,6 +65,8 @@ pub fn github_issues_request_json__js(String, Int32, Bool, String, String, Fixed
 
 pub fn github_original_marked_comment_request_json(Bytes, Int32, Int32, Int32, String, String, String) -> String
 
+pub fn github_publish_repository(String, String, String, String, String, PublicationPorts) -> @js_async.Promise[PublicationOutput]
+
 pub fn github_pull_request_page_read_accept(@catalog.PullRequestPageRead, Bytes) -> Result[Unit, @catalog.GraphqlResponseIssue]
 
 pub fn github_pull_request_page_read_begin(Bytes, Int32, Int32, Int32, Int32, Int32, String, Double, String) -> Result[@catalog.PullRequestPageRead, @catalog.GraphqlResponseIssue]
@@ -82,13 +85,11 @@ pub fn github_rate_limit_basis_json(Array[String], Array[String]) -> String
 
 pub fn github_rate_limit_basis_json__js(FixedArray[String], FixedArray[String]) -> String
 
+pub fn github_read_repository_publication(String, String, String, String, String, (String, Int32, (String) -> DecodedPublication) -> @js_async.Promise[DecodedPublication]) -> @js_async.Promise[PublicationOutput]
+
 pub fn github_record_graphql_outer_cursor(@catalog.GraphqlOuterCursorHistory, String) -> Bool
 
 pub fn github_repository_access_valid(String, String) -> Bool
-
-pub fn github_repository_request(String, String) -> String
-
-pub fn github_repository_response_json(Bytes, Int32) -> String
 
 pub fn github_request_headers_json() -> String
 
@@ -113,7 +114,15 @@ pub fn installed_standard_create_http_limits__js() -> FixedArray[Int32]
 // Errors
 
 // Types and methods
+type DecodedPublication
+
+#external
+pub type PublicationOutput
+
+#external
+pub type PublicationPorts
 
 // Type aliases
+pub type PublicationRead = (String, Int32, (String) -> DecodedPublication) -> @js_async.Promise[DecodedPublication]
 
 // Traits
