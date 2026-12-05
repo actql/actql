@@ -145,7 +145,6 @@ function capturedContract(value: unknown): ReturnType<FullPublicationControl['in
 }
 type Runtime = Readonly<{
   clientNodePublicationWriteError(issue: unknown): unknown;
-  clientConfirmNodePublicationWrite(outcome: NodeSqliteWriteOutcome, confirm: () => undefined): unknown;
   clientSelectNodeStoredPublicationObservation(journal: ReturnType<typeof bindScopedNodeValuesJournal>,
     result: string | undefined, unscoped: boolean, saved: boolean, current: () => boolean,
     denied: () => RunObservationRefusal, changed: () => RunObservationRefusal): unknown;
@@ -190,10 +189,11 @@ type Runtime = Readonly<{
     serializer?: (original: unknown) => boolean): unknown;
   clientStageNodeValuesSdkSuccess(delivery: OriginalDelivery, payload: object, observedAt: string,
     write: NodeSqliteRecordWriteLoan, hold: (bytes: number) => void): unknown;
-  clientStageNodeValuesSdkFailure(delivery: OriginalDelivery, payload: object | undefined, cancelled: boolean,
+  clientRecordNodeValuesSdkFailure(delivery: OriginalDelivery, payload: object | undefined, cancelled: boolean,
     disposition: number, confirmed: number, possibleTail: number | undefined, observedAt: string,
-    write: NodeSqliteRecordWriteLoan): unknown;
-  clientObserveNodeValuesSdkFailure(delivery: OriginalDelivery, terminal: object, read: PublicationRead): unknown;
+    write: (stage: (loan: NodeSqliteRecordWriteLoan) => undefined) => NodeSqliteWriteOutcome,
+    read: (observe: (loan: PublicationRead) => undefined) => undefined,
+    retainCleanup: (status: () => boolean, retry: () => boolean) => void): unknown;
   clientObserveNodeValuesSdkTerminal(delivery: OriginalDelivery, payload: object, terminal: object,
     read: PublicationRead): unknown;
   clientDriveNodeSavedDelivery(payload: object, transport: SavedPayloadTransfer,
@@ -473,52 +473,31 @@ export function bindNodeValuesPublicationInstallation(
     fund: SavedFunding, cause: unknown, failedAt: () => string, cancelled: boolean, offer: FailedOffer) {
     if (!liveDeliveries.has(delivery) || failedDeliveries.has(delivery) ||
         payload !== undefined && livePayloads.get(payload) !== delivery ||
-        typeof runtime.clientStageNodeValuesSdkFailure !== 'function' ||
-        typeof runtime.clientObserveNodeValuesSdkFailure !== 'function') {
+        typeof runtime.clientRecordNodeValuesSdkFailure !== 'function') {
       throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
     }
     failedDeliveries.add(delivery);
     const disposition = offer.kind === 'none' ? 0 : offer.kind === 'not-invoked' ? 1 : 2;
-    const observedAt = failedAt();
-    let terminal: object | undefined;
-    let confirmOriginal: (() => undefined) | undefined;
-    let pending = true;
-    const reconcile = () => database.store.withTransactionCurrent(() => database.store.read(rows => {
-      const read = runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined);
-      if (checked(runtime.clientObserveNodeValuesSdkFailure(delivery, terminal!, read)) !== undefined) {
-        throw new TypeError('ClientNodeValuesTerminalObservationUnavailable');
-      }
-      return undefined;
-    }));
+    let cleanupHandle: Readonly<{status(): {pending: boolean}; retry(): {pending: boolean}}> | undefined;
     try {
-      const outcome = database.store.withTransactionCurrent(() => database.store.writeObserved(rows => {
-        const original = checkedNodePublicationWrite(runtime,
-          runtime.clientStageNodeValuesSdkFailure(delivery, payload?.original, cancelled,
-            disposition, offer.kind === 'invoked' ? offer.confirmed : 0,
-            offer.kind === 'invoked' ? offer.possibleTail : undefined, observedAt, rows.recordWriteLoan()));
-        if (original === null || typeof original !== 'object' || Reflect.has(original, 'then')) {
-          throw new TypeError('InvalidClientNodeValuesTerminal');
-        }
-        terminal = original;
-        return undefined;
-      }));
-      checkedNodePublicationWrite(runtime, runtime.clientConfirmNodePublicationWrite(outcome, () => {
-        confirmOriginal = reconcile;
-        return reconcile();
-      }));
+      checkedNodePublicationWrite(runtime, runtime.clientRecordNodeValuesSdkFailure(
+        delivery, payload?.original, cancelled, disposition,
+        offer.kind === 'invoked' ? offer.confirmed : 0, offer.kind === 'invoked' ? offer.possibleTail : undefined, failedAt(),
+        stage => database.store.withTransactionCurrent(() => database.store.writeObserved(rows => stage(rows.recordWriteLoan()))),
+        observe => database.store.withTransactionCurrent(() => database.store.read(rows =>
+          observe(runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined)))),
+        (status, retry) => {
+          cleanupHandle = Object.freeze({
+            status: () => Object.freeze({pending: status()}),
+            retry: () => Object.freeze({pending: retry()}),
+          });
+        }));
     } catch (primary) {
-      throw Object.assign(new ResultDeliveryError('ResultDeliveryFailed', cause), {
-        cleanupPending: true, cleanupErrors: Object.freeze([primary]),
-        cleanupHandle: Object.freeze({
-          status: () => Object.freeze({pending}),
-          retry() {
-            if (pending && confirmOriginal !== undefined) {
-              try {confirmOriginal(); pending = false;} catch { /* The original Write remains uncertain. */ }
-            }
-            return Object.freeze({pending});
-          },
-        }),
+      const failure = Object.assign(new ResultDeliveryError('ResultDeliveryFailed', cause), {
+        cleanupErrors: Object.freeze([primary]),
       });
+      if (cleanupHandle === undefined) throw failure;
+      throw Object.assign(failure, {cleanupPending: true, cleanupHandle});
     }
   }
   const installation = Object.freeze({

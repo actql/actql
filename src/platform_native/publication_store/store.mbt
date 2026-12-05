@@ -25,6 +25,7 @@ pub(all) enum NativePublicationStoreIssue {
   DeliveryIssuance(@publication.DeliveryIssuanceIssue)
   DeliveryGrantUsage(@publication.DeliveryGrantUsageIssue)
   DeliveryStartCommit(@sqlite.NativeSqliteJournalCommitFailure)
+  DeliveryReaderPreparation(NativePublicationStoreIssue)
   DeliveryTerminalCommit(@sqlite.NativeSqliteJournalCommitFailure)
   PublicationPreparation(@local.ClientProgramValidationIssue)
   PublicationCommit(@publication.PublicationCommitIssue)

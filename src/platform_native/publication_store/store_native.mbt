@@ -4348,7 +4348,18 @@ pub fn Store::begin_result_delivery(
       material_generation_cid, format, schema_wire, fields, input_chunk_bytes, max_row_bytes,
       max_nodes, max_depth, max_delivery_bytes,
     )
-    source.map(source => {
+    source
+    .map_err(issue => {
+      let preparation = DeliveryReaderPreparation(issue)
+      match
+        self.record_delivery_reader_preparation_failure(
+          index, started, requested_at, max_wire_bytes, max_nodes, max_depth,
+        ) {
+        Ok(_) => preparation
+        Err(record) => OperationCleanup(Some(preparation), record)
+      }
+    })
+    .map(source => {
       let delivery : ResultDelivery = {
         store: self,
         source,

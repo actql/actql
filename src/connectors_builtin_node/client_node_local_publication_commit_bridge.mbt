@@ -176,20 +176,6 @@ fn[T] node_publication_sqlite_outcome(
 }
 
 ///|
-#export_name("clientConfirmNodePublicationWrite")
-pub fn client_confirm_node_publication_write(
-  written : @node_sqlite.NodeSqliteWriteOutcome,
-  confirm : () -> Unit,
-) -> Result[Unit, ClientNodePublicationWriteIssue] {
-  @publication.confirm_publication_store_commit(
-    node_publication_sqlite_outcome(written, ()),
-    confirm_attempt=Some(() => {
-      @node_journal.attempt(confirm).map_err(issue => HostFailure(issue))
-    }),
-  )
-}
-
-///|
 fn NodeCommittedPublication::apply(
   self : Self,
   rows : @publication.PublicationCommitStoreRows,

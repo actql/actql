@@ -541,20 +541,21 @@ export async function runNativeFileNamedResults<Command extends CommandRecord>(
     assert.equal(observed.hostReleaseReceipt.delivered_sha256, createHash('sha256').update(actual.stdout).digest('hex'));
     assert.equal(observed.record.result_delivery_receipt_cid, observed.hostReleaseReceipt.result_delivery_receipt_cid);
 
-    // A one-byte output limit leaves START visible when the reader cannot open.
+    // A one-byte output cap cannot fit the CSV header and records a failed delivery.
     const attemptId = 'saved-file-reader-refused';
     const refused = await invoke('file-results-reader-refused',
       ['--mode', 'local', 'read', ...selection(attemptId), '--format', 'csv', '--max-output-bytes', '1'], project,
-      `LocalReadStartUnknown attempt-id=${attemptId} lookup=delivery-attempt`);
+      `LocalReadPreparationRefused cause=Delivery attempt-id=${attemptId} lookup=delivery-attempt`);
     assertNoFreshRun(refused);
-    const retainedStart = await lookup('file-results-refused-reader-attempt', attemptId);
-    assert.equal(retainedStart.history, 'retained');
-    assert.equal(retainedStart.attempt.attempt_id, attemptId);
-    assert.deepEqual(retainedStart.ref, original.ref);
-    assert.equal(retainedStart.record.state, 'streaming');
-    assert.equal(retainedStart.record.sequence, 0);
-    assert.equal(retainedStart.record.confirmed_byte_count, 0);
-    assert.equal(retainedStart.hostReleaseReceipt, null);
+    assert.equal(refused.stdout, '');
+    const recordedFailure = await lookup('file-results-refused-reader-attempt', attemptId);
+    assert.equal(recordedFailure.history, 'retained');
+    assert.equal(recordedFailure.attempt.attempt_id, attemptId);
+    assert.deepEqual(recordedFailure.ref, original.ref);
+    assert.equal(recordedFailure.record.state, 'failed');
+    assert.equal(recordedFailure.record.sequence, 1);
+    assert.equal(recordedFailure.record.confirmed_byte_count, 0);
+    assert.equal(recordedFailure.hostReleaseReceipt, null);
   }
   const after = await targetSnapshot(file);
   assert.deepEqual(after, before, 'Read and cold Saved must retain the original physical file');

@@ -477,22 +477,31 @@ fn local_admitted_result_stream(
         if refusal.val is Some(refused) {
           stop(local_read_issue(refused) + " attempt-id=" + attempt_id)
         }
-        let reason = if store.uses_stamped_publication_reads() {
-          match issue {
-            @local_result.Store(@local_store.ExistingDeliveryAttempt) =>
-              "LocalReadAttemptAlreadyStarted"
-            @local_result.Store(@local_store.DeliveryLimit) =>
-              "LocalReadCapacityExceeded"
-            @local_result.Store(@local_store.DeliveryStartCommit(failure)) =>
-              if failure.outcome is @local_sqlite.CommitNotApplied {
-                "LocalReadStartRefused"
-              } else {
-                "LocalReadStartUnknown"
-              }
-            _ => "LocalReadStartUnknown"
-          }
-        } else {
-          "LocalReadStartUnknown"
+        let reason = match (store.uses_stamped_publication_reads(), issue) {
+          (_, @local_result.Store(@local_store.DeliveryReaderPreparation(cause))
+          ) =>
+            "LocalReadPreparationRefused cause=" +
+            command_preparation_cleanup_cause(CommandBusinessStore(cause))
+          (
+            _,
+            @local_result.Store(
+              @local_store.OperationCleanup(
+                Some(@local_store.DeliveryReaderPreparation(_)),
+                _,
+              ),
+            ),
+          ) => "LocalReadFailureRecordUnavailable"
+          (true, @local_result.Store(@local_store.ExistingDeliveryAttempt)) =>
+            "LocalReadAttemptAlreadyStarted"
+          (true, @local_result.Store(@local_store.DeliveryLimit)) =>
+            "LocalReadCapacityExceeded"
+          (true, @local_result.Store(@local_store.DeliveryStartCommit(failure))) =>
+            if failure.outcome is @local_sqlite.CommitNotApplied {
+              "LocalReadStartRefused"
+            } else {
+              "LocalReadStartUnknown"
+            }
+          _ => "LocalReadStartUnknown"
         }
         stop(reason + " attempt-id=" + attempt_id + " lookup=delivery-attempt")
       }
