@@ -561,10 +561,11 @@ test('GitHub Effect installer forwards original declaration Mapping and Site con
   }});
   const originals = new Map();
   const reader = {async readJson(path) {
-    assert.equal(this, reader);events.push(path === profile.siteProfilePath ? 'site-json' : 'publication-json');
-    assert([profile.siteProfilePath, profile.publicationPath].includes(path));
-    return path === profile.siteProfilePath ? site : publication;
-  }, readText() {assert.fail('Published originals have no invented profile ceiling');},
+    assert.equal(this, reader);assert.equal(path, profile.siteProfilePath);events.push('site-json');return site;
+  }, async readText(path, options) {
+    assert.equal(this, reader);assert.equal(path, profile.publicationPath);assert.equal(options.maxBytes, 1024 * 1024);
+    events.push('publication-json');return JSON.stringify(publication);
+  },
   async readOriginalText(path) {
     assert.equal(this, reader);const name = new URL(path).pathname.split('/').at(-1);
     assert(['source-views.json', 'writes.json'].includes(name));const wire = await fs.readFile(path, 'utf8');
@@ -574,7 +575,9 @@ test('GitHub Effect installer forwards original declaration Mapping and Site con
     assert.equal(this, services);assert.equal(options.sourceInitialization, initialization);
     assert.equal(options.installation, installation);events.push('Site');throw stop;
   }});
-  const providerMoon = Object.freeze({installedStandardCreateHttpLimits() {
+  const {githubReadRepositoryPublication} = await import(new URL(
+    '../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url));
+  const providerMoon = Object.freeze({githubReadRepositoryPublication, installedStandardCreateHttpLimits() {
     assert.equal(this, providerMoon);
     events.push('native-http-limits');return [300000, 100000, 10000, 32];
   }, githubRepositoryAccessValid(owner, repo) {

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {mkdtemp, readFile, writeFile} from 'node:fs/promises';
+import fs, {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {publishInstalledGitHubSource, INSTALLED_GITHUB_SITE_VERSION,
+import {publishInstalledGitHubSource, readGitHubPublication, INSTALLED_GITHUB_SITE_VERSION,
   INSTALLED_GITHUB_SOURCE_VERSION} from '../host/installed-github-source.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
 import type {TestContext} from 'node:test';
@@ -129,4 +130,94 @@ test('GitHub publication leaves an ordinary authorization refusal unchanged afte
   assert.equal(close.physicalClosed(), true);
   assert.equal(close.calls(), 1);
   assert.equal(fixture.api.seen().length, 0);
+});
+
+test('GitHub publication read retains the original FD when malformed JSON and close both fail', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-github-publication-read-cleanup-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const path = join(root, 'publication.json');
+  const site = {apiOrigin: 'https://github.invalid', owner: 'octocat', repo: 'hello'};
+  const read = () => readGitHubPublication(
+    {connectorId: 'github-original', publicationPath: path} as Parameters<typeof readGitHubPublication>[0],
+    site as Parameters<typeof readGitHubPublication>[1], providerMoon);
+  const closeCause = new Error('original publication FD close failed');
+  const open = fs.open;
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  let opens = 0, reads = 0, closes = 0, closeAllowed = true;
+  fs.open = async (selected, ...args) => {
+    const original = await open(selected, ...args);
+    if (selected !== path) return original;
+    handle = original;
+    opens++;
+    return {
+      async read(...args: [Buffer, number, number, number | null]) {
+        reads++;
+        return original.read(...args);
+      },
+      async close() {
+        closes++;
+        if (!closeAllowed) throw closeCause;
+        await original.close();
+      },
+    } as typeof original;
+  };
+  syncBuiltinESMExports();
+  try {
+    await writeFile(path, '{"incomplete":');
+    await assert.rejects(read(), (error: Error & {code?: string}) =>
+      error.code === 'GitHubPublicationMissing' && error.cause instanceof SyntaxError);
+    assert.equal(opens, 1);
+    assert.equal(closes, 1);
+
+    closeAllowed = false;
+    const failure = await read().then(
+      () => assert.fail('unclosed original must not be acknowledged'),
+      (error: unknown) => error as Error & {code: string; cleanupPending: boolean;
+        cleanupHandle: {primaryFailure: unknown; retry(): Promise<{pending: boolean}>}},
+    );
+    assert.equal(failure.code, 'GitHubPublicationMissing');
+    assert.equal(failure.cause, closeCause);
+    assert.equal(failure.cleanupHandle.primaryFailure, closeCause);
+    assert.equal(failure.cleanupPending, true);
+    assert.equal(opens, 2);
+    assert.equal(closes, 2);
+    await handle!.stat();
+    closeAllowed = true;
+    const readsBeforeRetry = reads;
+    assert.equal((await failure.cleanupHandle.retry()).pending, false);
+    assert.equal(opens, 2);
+    assert.equal(closes, 3);
+    assert.equal(reads, readsBeforeRetry);
+    await assert.rejects(handle!.stat(), {code: 'EBADF'});
+  } finally {
+    fs.open = open;
+    syncBuiltinESMExports();
+    await handle?.close();
+  }
+});
+
+test('GitHub publication read rejects missing or mistyped repository identity and Catalog fields', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-github-publication-decoding-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const path = join(root, 'publication.json');
+  const site = {apiOrigin: 'https://github.invalid', owner: 'octocat', repo: 'hello'};
+  const profile = {connectorId: 'github-original', publicationPath: path};
+  const identity = {id: 1, node_id: 'R_original'};
+  const publication = {...site, version: 'actql-github-publication/0.1',
+    connectorId: profile.connectorId, catalogCid: 'sha256:' + 'a'.repeat(64), repository: identity};
+  const read = () => readGitHubPublication(profile as Parameters<typeof readGitHubPublication>[0],
+    site as Parameters<typeof readGitHubPublication>[1], providerMoon);
+  await writeFile(path, JSON.stringify({...publication, ignored: 'extra'}));
+  assert.deepEqual(await read(), publication);
+  for (const patch of [
+    {repository: {node_id: identity.node_id}},
+    {repository: {...identity, id: '1'}},
+    {repository: {id: identity.id}},
+    {repository: {...identity, node_id: 1}},
+    {catalogCid: undefined},
+    {catalogCid: 1},
+  ]) {
+    await writeFile(path, JSON.stringify({...publication, ...patch}));
+    await assert.rejects(read(), {code: 'InvalidGitHubPublication'});
+  }
 });

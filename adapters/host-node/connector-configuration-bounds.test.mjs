@@ -72,22 +72,25 @@ const githubSite = root => ({version: 'actql-installed-github-site/0.1',
 
 test('GitHub Site and publication reads stop at the same original 1 MiB boundary', async t => {
   const f = await fixture(t), site = githubSite(f.root);
+  const providerMoon = await import(new URL(
+    '../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url));
   const body = JSON.stringify(site);
   await fs.writeFile(f.path, body + ' '.repeat(siteLimit - Buffer.byteLength(body)));
-  assert.equal((await readGitHubSite(f.path)).owner, site.owner);
+  assert.equal((await readGitHubSite(f.path, undefined, providerMoon)).owner, site.owner);
   assert.equal(f.state.bytes, siteLimit);
   await fs.appendFile(f.path, ' ');
   f.state.bytes = 0;
-  await assert.rejects(readGitHubSite(f.path), {code: 'InvalidInstalledGitHubSite'});
+  await assert.rejects(readGitHubSite(f.path, undefined, providerMoon), {code: 'InvalidInstalledGitHubSite'});
   assert.equal(f.state.bytes, siteLimit + 1);
   const publication = {version: 'actql-github-publication/0.1', connectorId: 'github',
-    apiOrigin: site.apiOrigin, owner: site.owner, repo: site.repo};
+    apiOrigin: site.apiOrigin, owner: site.owner, repo: site.repo,
+    repository: {id: 1, node_id: 'R_fixture'}, catalogCid: 'sha256:' + 'a'.repeat(64)};
   const wire = JSON.stringify(publication);
   await fs.writeFile(f.path, wire + ' '.repeat(siteLimit - Buffer.byteLength(wire)));
-  assert.deepEqual(await readGitHubPublication({connectorId: 'github', publicationPath: f.path}, site), publication);
+  assert.deepEqual(await readGitHubPublication({connectorId: 'github', publicationPath: f.path}, site, providerMoon), publication);
   await fs.appendFile(f.path, ' ');
   f.state.bytes = 0;
-  await assert.rejects(readGitHubPublication({connectorId: 'github', publicationPath: f.path}, site),
+  await assert.rejects(readGitHubPublication({connectorId: 'github', publicationPath: f.path}, site, providerMoon),
     {code: 'GitHubPublicationMissing'});
   assert.equal(f.state.bytes, siteLimit + 1);
   f.passed();

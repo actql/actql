@@ -252,13 +252,6 @@ pub fn github_repository_access_valid(owner : String, name : String) -> Bool {
 }
 
 ///|
-/// The publication lookup body for `owner/name`: the fixed query only.
-#export_name("githubRepositoryRequest")
-pub fn github_repository_request(owner : String, name : String) -> String {
-  @catalog.repository_request(owner, name)
-}
-
-///|
 #export_name("githubGraphqlOuterCursorHistory")
 pub fn github_graphql_outer_cursor_history() -> @catalog.GraphqlOuterCursorHistory {
   @catalog.prepare_graphql_outer_cursor_history()
@@ -341,26 +334,6 @@ pub fn github_issues_page_json(
       } else {
         { "refused": { "kind": "IncompleteIssueFields" } }
       }
-    Err(issue) => { "refused": graphql_issue_name(issue) }
-  }
-  json.stringify()
-}
-
-///|
-/// Project a publication lookup: `{"repository": {...}}` or `{"refused": ...}`.
-#export_name("githubRepositoryResponseJson")
-pub fn github_repository_response_json(
-  body : Bytes,
-  max_bytes : Int32,
-) -> String {
-  let json : Json = match
-    @catalog.project_repository_response(body, {
-      max_bytes,
-      max_nodes: 20000,
-      max_depth: 32,
-      max_rows: 1,
-    }) {
-    Ok(repository) => { "repository": graphql_repository_json(repository) }
     Err(issue) => { "refused": graphql_issue_name(issue) }
   }
   json.stringify()

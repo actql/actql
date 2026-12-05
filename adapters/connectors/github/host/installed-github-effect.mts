@@ -48,7 +48,7 @@ type CommentProvider = SourcePublish['providerMoon'] &
   Parameters<typeof restoreGitHubCommentRequest>[0]['moon'] &
   Parameters<typeof projectGitHubCommentConfirmation>[0]['moon'] &
   Parameters<typeof projectGitHubCommentObservation>[0]['moon'] &
-  Readonly<{githubResponseHeadersJson(): string}>;
+  Readonly<{githubRequestHeadersJson(): string; githubResponseHeadersJson(): string}>;
 type InstallOptions = Omit<PublishOptions, 'providerMoon' | 'installation'> & Readonly<{
   providerMoon: CommentProvider; baseEnvironmentWire: string; ledgerRoot: string;
   installation?: EffectOptions['installation'] & Pick<NonNullable<SourcePublish['installation']>, 'responseHeaders'>;
@@ -58,9 +58,10 @@ type Field = Readonly<{target: string; field: string; null_behavior: string}>;
 type Write = Readonly<{resource: string; sources: readonly Field[]}>;
 type Profile = Parameters<typeof publishGitHubRepository>[0] &
   Readonly<{version: typeof INSTALLED_GITHUB_EFFECT_VERSION; writes: readonly Write[]}>;
-type Read = NonNullable<Parameters<typeof readGitHubPublication>[2]>;
+type Read = (path: string, options: Readonly<{maxBytes: number}>) => unknown;
 type ReadText = NonNullable<Parameters<typeof restoreGitHubDeclaration>[4]>;
-type Configuration = ReturnType<typeof captureConfigurationReaders> & Readonly<{readOriginalText?: ReadText}>;
+type Configuration = ReturnType<typeof captureConfigurationReaders> &
+  NonNullable<Parameters<typeof readGitHubPublication>[3]> & Readonly<{readOriginalText?: ReadText}>;
 type LegacyMapping = ReturnType<typeof rowSourceMapping> & Readonly<{resource: string}>;
 type Prepared = Readonly<{mappings: NonNullable<EffectOptions['mappings']>;
   environment?: Readonly<{wire: string}>}>;
@@ -223,7 +224,7 @@ export async function loadInstalledGitHubEffect(profile: unknown, {root, princip
     fail('InstalledGitHubConfigurationReaderUnavailable');
   }
   const site = await readGitHubSite(checked.siteProfilePath, configurationReader, providerMoon);
-  const publication = await readGitHubPublication(checked, site, readers.readJson as Read);
+  const publication = await readGitHubPublication(checked, site, providerMoon, readers);
   const {declaration, declared} = await restoreGitHubDeclaration(moon,
     checked.connectorId, publication.catalogCid, sourceInitialization, readers.readOriginalText);
   const prepared = await mappingsOf(moon, declaration, checked.writes, sourceInitialization, readers.readOriginalText);

@@ -22,8 +22,9 @@ import {httpsCredentialResponseHeaderByteLimit} from '../../../site-node/https-c
 import {installedJsonSourceReaderLimitNames} from '../../../host-node/installed-credential-source-reader.mjs';
 import {retainInstalledHostInitializationFailure} from
   '../../../host-node/installed-host-cleanup.mjs';
-import {readSourceProfileJson, captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';
-import {canonicalJson, contentCid} from
+import {readSourceProfileJson, readBoundedConfigurationText,
+  captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';
+import {contentCid} from
   '../../../host-node/local-account-config.mjs';
 import {installRowSourceAuthorization,
   openRowSourceCredentialSite} from
@@ -44,6 +45,10 @@ type Configuration = ReturnType<typeof captureConfigurationReaders> &
   Readonly<{readOriginalText?: (path: URL) => unknown; readOriginalBytes?: (path: string) => unknown}>;
 type Read = (path: string, options: Readonly<{maxBytes: number}>) => unknown;
 type ReadText = (path: URL) => string | PromiseLike<string>;
+type PublicationFileReader = Readonly<{
+  readText(path: string, options: Readonly<{maxBytes: number}>): unknown;
+  prepareProfile?(wire: string, decode: () => object): Readonly<{value: object}>;
+}>;
 type Profile = Readonly<{accountConfigurationWire: string; connectorId: string; publicationPath: string; siteProfilePath: string}>;
 type SourceProfile = Profile & Readonly<{version: typeof INSTALLED_GITHUB_SOURCE_VERSION}>;
 type SiteInput = Readonly<{
@@ -55,7 +60,7 @@ type SiteInput = Readonly<{
 type Site = SiteInput & Readonly<{ca: SiteOptions['ca']}>;
 type Repository = Readonly<{id: number; node_id: string}>;
 type Publication = Readonly<{
-  version: typeof PUBLICATION_VERSION; apiOrigin: string; owner: string; repo: string; repository: Repository;
+  version: 'actql-github-publication/0.1'; apiOrigin: string; owner: string; repo: string; repository: Repository;
   catalogCid: string; connectorId: string;
 }>;
 type Declared = Parameters<typeof rowSourceCheckEnvironment>[1] & Readonly<{catalog_cid: string}>;
@@ -66,13 +71,23 @@ type Common = Readonly<{
   clientProgramRowSourceDeclarationJson(declaration: unknown): string;
 }>;
 type RepositoryCodec = Readonly<{githubRepositoryAccessValid(owner: string, repo: string): boolean}>;
-type PublishCodec = RepositoryCodec & Readonly<{
-  githubRequestHeadersJson(): string;
-  githubRepositoryRequest(owner: string, repo: string): string;
-  githubRepositoryResponseJson(body: Buffer, maxBytes: number): string;
+type PublicationReader = Readonly<{
+  githubReadRepositoryPublication(path: string, apiOrigin: string, owner: string, repo: string,
+    connectorId: string, read: (path: string, maxBytes: number, decode: (wire: string) => object) => Promise<object>): Promise<Publication>;
 }>;
-type RepositoryReply = Readonly<{refused?: Readonly<{kind: string}>;
-  repository: Readonly<{node_id: string; database_id: number; name_with_owner: string}>}>;
+type PublicationPorts = Readonly<{
+  authorize(version: string, owner: string, repo: string): ReturnType<SiteAuthorization['authorize']>;
+  send(decision: NonNullable<Awaited<ReturnType<SiteAuthorization['authorize']>>>,
+    body: string, headers: readonly (readonly [string, string])[],
+    maxRequestBytes: number, maxResponseBytes: number): Promise<Readonly<{response: HttpResponse; nonce: string}>>;
+  save(bytes: Uint8Array, nonce: string): Promise<void>;
+  close(): ReturnType<ActualSite['close']>;
+  retain(cause: unknown): ReturnType<typeof retainInstalledHostInitializationFailure>;
+}>;
+type PublishCodec = RepositoryCodec & PublicationReader & Readonly<{
+  githubPublishRepository(apiOrigin: string, owner: string, repo: string, catalogCid: string,
+    connectorId: string, ports: PublicationPorts): Promise<Publication>;
+}>;
 type CleanupCause = Readonly<{cleanupHandle?: unknown; cleanupPending?: unknown; code?: string}> | null | undefined;
 type Binding = Readonly<{version?: unknown; api_origin?: unknown; repository_id?: unknown; repository_node_id?: unknown;
   owner?: unknown; repo?: unknown; catalog_cid?: unknown; resource?: unknown; fields?: unknown}> | null | undefined;
@@ -94,7 +109,7 @@ type ConstructedSource = Readonly<{
   prepareRead(input: Sequence['preparedRead']): Promise<Sequence['preparedRead']>;
 }>;
 type Construction = Readonly<{
-  configurationReader: Readonly<{readJson: Read; readOriginalText: ReadText}>;
+  configurationReader: PublicationFileReader & Readonly<{readJson: Read; readOriginalText: ReadText}>;
   prepareDeclaration(views: string, catalogCid: string): unknown;
   openRowSite(input: Readonly<{accountConfiguration: string; connection: string; runAcquisitionLimits: CredentialLimits;
     profile: Site & Readonly<{resourceOrigin: string}>; resolveSecret: SiteOptions['resolveSecret'];
@@ -111,13 +126,12 @@ type Construction = Readonly<{
   createRowSource(input: ConstructedSource): unknown;
 }>;
 type InstallOptions = Omit<PublishOptions, 'providerMoon'> & Readonly<{
-  providerMoon: RepositoryCodec & Sequence['moon']; baseEnvironmentWire?: string; construction?: Construction;
+  providerMoon: RepositoryCodec & PublicationReader & Sequence['moon']; baseEnvironmentWire?: string; construction?: Construction;
 }>;
 
 export const INSTALLED_GITHUB_SOURCE_VERSION =
   'actql-installed-github-source/0.1';
 export const INSTALLED_GITHUB_SITE_VERSION = 'actql-installed-github-site/0.1';
-const PUBLICATION_VERSION = 'actql-github-publication/0.1';
 const TARGET_VERSION = 'actql-installed-github-target/0.1';
 const registration = 'github';
 const revision = 'github/0.1';
@@ -182,8 +196,7 @@ async function readSite(path: string, configurationReader: unknown, providerMoon
       !absolute(rest.credentialPrivateKeyPath) || !absolute(rest.journalRoot)) {
     fail('InvalidInstalledGitHubSite');
   }
-  // Admit Text before the typed, allocation-free Catalog predicate. The old
-  // REST helper's RegExp coercion is not a configuration or provider contract.
+  // Admit Text before calling the typed Catalog predicate.
   if (typeof rest.owner !== 'string' || typeof rest.repo !== 'string') {
     fail('InvalidGitHubRepository');
   }
@@ -226,23 +239,15 @@ export async function installedGitHubSourceIdentityParts(profile: Readonly<{acco
 
 // The published repository binding of a checked profile, without provider
 // I/O. A publication for another connector or another owner/repo is refused.
-export async function readGitHubPublication(checkedProfile: Profile, site: Site, read: Read = readSourceProfileJson): Promise<Publication> {
-  let publication: Publication | undefined;
-  try {
-    publication = await read(checkedProfile.publicationPath,
-      {maxBytes: 1024 * 1024}) as Publication;
-  } catch (cause) {
-    fail('GitHubPublicationMissing', cause);
-  }
-  if (publication?.version !== PUBLICATION_VERSION ||
-      publication.connectorId !== checkedProfile.connectorId) {
-    fail('InvalidGitHubPublication');
-  }
-  if (publication.apiOrigin !== site.apiOrigin ||
-      publication.owner !== site.owner || publication.repo !== site.repo) {
-    fail('GitHubRepositoryBindingChanged');
-  }
-  return publication;
+export function readGitHubPublication(checkedProfile: Profile, site: Site,
+  providerMoon: PublicationReader, readers: PublicationFileReader = {readText: readBoundedConfigurationText}): Promise<Publication> {
+  return providerMoon.githubReadRepositoryPublication(checkedProfile.publicationPath,
+    site.apiOrigin, site.owner, site.repo, checkedProfile.connectorId,
+    async (path, maxBytes, decode) => {
+      const wire = await readers.readText(path, {maxBytes}) as string;
+      const prepare = readers.prepareProfile;
+      return prepare === undefined ? decode(wire) : prepare(wire, () => decode(wire)).value;
+    });
 }
 
 // The Site, its opening and the declaration are shared with the GitHub
@@ -321,72 +326,38 @@ export async function publishGitHubRepository(checkedProfile: Profile, {root,
   installation}: PublishOptions): Promise<Publication> {
   const site = await readSite(checkedProfile.siteProfilePath, undefined, providerMoon);
   const {declared} = await restore(moon, checkedProfile.connectorId, undefined);
+  const publish = providerMoon.githubPublishRepository.bind(providerMoon);
   const opened = await openSite(checkedProfile, site, {root, principalId,
     moon, runtimeBundleCid, resolveSecret, installation});
-  let primaryFailure: unknown;
-  try {
-    const decision = await opened.authorization.authorize('acquisition',
-      {connection: opened.connection, resource: 'issues', operation: 'read'},
-      {subjectCid: contentCid({version: 'actql-github-publication-read/0.1',
-        owner: site.owner, repo: site.repo}), signal});
-    if (decision?.action !== 'dispatch') {
-      fail('ExecutionAuthorizationDenied');
-    }
-    const nonce = randomUUID();
-    const runInvocationCid = `sha256:${createHash('sha256')
-      .update(`github-publication:${nonce}`).digest('hex')}`;
-    const grant = opened.site.issueReadGrant({
-      operation: GITHUB_GRAPHQL_READ_OPERATION, decision, resource: 'issues',
-      runInvocationCid, dispatchRequestCid: runInvocationCid, maxUses: 1});
-    // The fixed repository lookup, so the stored node ID has the same
-    // representation every read compares exactly.
-    const response = await invokeScopedCredentialOperation({
-      authorization: {...grant, useId: `${nonce}-repository`},
-      credential: opened.site.credential,
-      callResource: opened.site.callResource,
-      operation: GITHUB_GRAPHQL_READ_OPERATION, method: 'POST',
-      path: GITHUB_GRAPHQL_PATH,
-      headers: JSON.parse(providerMoon.githubRequestHeadersJson()),
-      body: providerMoon.githubRepositoryRequest(site.owner, site.repo),
-      maxRequestBytes: 16_384, maxResponseBytes: 1_000_000, signal}) as HttpResponse;
-    if (!response.accepted || response.statusCode !== 200) {
-      fail('GitHubRepositoryUnavailable');
-    }
-    const observed = JSON.parse(providerMoon.githubRepositoryResponseJson(
-      response.body, 1_000_000)) as RepositoryReply;
-    if (observed.refused) {
-      fail(observed.refused.kind === 'RepositoryUnavailable'
-        ? 'GitHubRepositoryUnavailable' : 'GitHubRepositoryUnverified');
-    }
-    const repository = observed.repository;
-    // The access owner/repo must be the repository's current names: a
-    // redirect or rename is not followed silently.
-    if (repository.name_with_owner !== `${site.owner}/${site.repo}`) {
-      fail('GitHubRepositoryBindingChanged');
-    }
-    const publication: Publication = {version: PUBLICATION_VERSION,
-      apiOrigin: site.apiOrigin, owner: site.owner, repo: site.repo,
-      repository: {id: repository.database_id,
-        node_id: repository.node_id},
-      catalogCid: declared.catalog_cid,
-      connectorId: checkedProfile.connectorId};
-    await mkdir(dirname(checkedProfile.publicationPath), {recursive: true});
-    const temporary = `${checkedProfile.publicationPath}.${nonce}`;
-    await writeFile(temporary, canonicalJson(publication), {mode: 0o600});
-    await rename(temporary, checkedProfile.publicationPath);
-    return Object.freeze({...publication});
-  } catch (cause) {
-    primaryFailure = cause;
-    throw cause;
-  } finally {
-    try { await opened.site.close(); }
-    catch (cause) {
-      // Publication may already be durable. Retain only the original Site's
-      // cleanup, never repeat discovery or replace its original refusal.
-      throw await retainInstalledHostInitializationFailure(primaryFailure ?? cause,
-        {sourceProfile: opened.site});
-    }
-  }
+  return publish(site.apiOrigin, site.owner, site.repo,
+    declared.catalog_cid, checkedProfile.connectorId, {
+      authorize: (version, owner, repo) => opened.authorization.authorize('acquisition',
+        {connection: opened.connection, resource: 'issues', operation: 'read'},
+        {subjectCid: contentCid({version, owner, repo}), signal}),
+      async send(decision, body, headers, maxRequestBytes, maxResponseBytes) {
+        const nonce = randomUUID();
+        const runInvocationCid = `sha256:${createHash('sha256')
+          .update(`github-publication:${nonce}`).digest('hex')}`;
+        const grant = opened.site.issueReadGrant({
+          operation: GITHUB_GRAPHQL_READ_OPERATION, decision, resource: 'issues',
+          runInvocationCid, dispatchRequestCid: runInvocationCid, maxUses: 1});
+        const response = await invokeScopedCredentialOperation({
+          body, headers, maxRequestBytes, maxResponseBytes, authorization: {...grant, useId: `${nonce}-repository`},
+          credential: opened.site.credential, callResource: opened.site.callResource,
+          operation: GITHUB_GRAPHQL_READ_OPERATION, method: 'POST', path: GITHUB_GRAPHQL_PATH,
+          signal}) as HttpResponse;
+        return {response, nonce};
+      },
+      async save(bytes, nonce) {
+        const path = checkedProfile.publicationPath;
+        await mkdir(dirname(path), {recursive: true});
+        const temporary = `${path}.${nonce}`;
+        await writeFile(temporary, bytes, {mode: 0o600});
+        await rename(temporary, path);
+      },
+      close: () => opened.site.close(),
+      retain: cause => retainInstalledHostInitializationFailure(cause, {sourceProfile: opened.site}),
+    });
 }
 
 // Load one installed GitHub source: restore its declaration and repository
@@ -405,7 +376,7 @@ export async function loadInstalledGitHubSource(profile: unknown, {root, princip
   const readers = construction.configurationReader;
   const checkedProfile = checkInstalledGitHubSourceProfile(profile);
   const site = await readSite(checkedProfile.siteProfilePath, readers, providerMoon);
-  const publication = await readGitHubPublication(checkedProfile, site, readers.readJson);
+  const publication = await readGitHubPublication(checkedProfile, site, providerMoon, readers);
   const viewInput = await readers.readOriginalText(viewsUrl);
   construction.prepareDeclaration(viewInput, publication.catalogCid);
   const connection = `github:${new URL(site.apiOrigin).host}/${site.owner}/${site.repo}`;
