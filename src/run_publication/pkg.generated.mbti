@@ -1846,6 +1846,7 @@ pub fn CommittedResultSelection::describe(Self, String, CommittedPublicationLimi
 pub fn CommittedResultSelection::issue_attempt(Self, PublicationContract, String, String, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::issue_manifest_grant(Self, PublicationReadGrantTerms, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::issue_result_grant(Self, FixedArray[String], PublicationReadGrantTerms, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
+pub fn CommittedResultSelection::prepare_delivery_success(Self, PublicationContract, PublicationContract, PublicationContract, Int64, String, String, CommittedPublicationLimits) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue]
 
 pub(all) struct CompletedFileListingReportRow {
   row_ordinal : Int32

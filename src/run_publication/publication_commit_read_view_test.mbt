@@ -614,6 +614,31 @@ test "private head and selected Result match the live commit and preserve issued
     @run_publication.publication_contract_json(attempt),
     @run_publication.publication_contract_json(legacy_attempt),
   )
+  let streamed = @run_publication.issue_delivery_start_record(
+    attempt, at, 65536, 4096, 32,
+  ).unwrap()
+  let digest = "b".repeat(64)
+  let (receipt, terminal) = selected
+    .prepare_delivery_success(grant, attempt, streamed, 32L, digest, at, limits)
+    .unwrap()
+  let (legacy_receipt, legacy_terminal) = @run_publication.prepare_result_delivery_success(
+    index, manifest, legacy_grant, legacy_attempt, streamed, 32L, digest, at, 65536,
+    4096, 32,
+  ).unwrap()
+  for
+    (actual, expected) in [
+      (receipt, legacy_receipt),
+      (terminal, legacy_terminal),
+    ] {
+    assert_eq(
+      @run_publication.publication_contract_identity(actual),
+      @run_publication.publication_contract_identity(expected),
+    )
+    assert_eq(
+      @run_publication.publication_contract_json(actual),
+      @run_publication.publication_contract_json(expected),
+    )
+  }
   assert_true(
     selected.issue_attempt(grant, "csv", "attempt-1", at, limits)
     is Err(DeliveryIssuanceUnsupportedFormat("csv")),
