@@ -27,5 +27,6 @@ run('node',['--test', '--test-concurrency=1',
   'adapters/workers/artifact.test.mjs',
   'adapters/workers/phase-audit.test.mjs',
   'adapters/workers/conformance.test.mjs',
+  'adapters/workers/core-conformance.test.mjs',
   'adapters/workers/async-conformance.test.mjs',
 ]);

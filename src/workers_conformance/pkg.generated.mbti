@@ -26,6 +26,7 @@ import {
   "actql/actql/run_publication",
   "actql/actql/run_publication_host",
   "actql/actql/run_publication_js",
+  "moonbitlang/core/async/js_async",
 }
 
 // Values
@@ -3454,6 +3455,8 @@ pub fn workers_finite_open(@run_publication_host.PreparedClientProgram, @run_pub
 pub fn workers_finite_prepare(String, @program_check.CheckEnvironment) -> @run_publication_host.PreparedClientProgram raise WorkersFiniteFailure
 
 pub fn workers_finite_template(@run_publication_host.ClientValuesCompilation) -> @run_publication.RunEvidenceValue
+
+pub fn workers_saved_run_status_js(String) -> @js_async.Promise[String]
 
 // Errors
 pub(all) suberror AsyncHostFailure {
