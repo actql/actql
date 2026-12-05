@@ -152,3 +152,101 @@ test "managed candidate fallback is owned by portable Site control" {
     ManagedCandidateFallbackInvalid,
   )
 }
+
+///|
+test "Site candidate projection preserves startup and capacity precedence" {
+  for
+    (duration, startup, capacity_supported, expected) in [
+      (None, None, false, (1, 0L)),
+      (Some(-1L), None, false, (1, 0L)),
+      (Some(-1L), Some(1L), false, (7, 0L)),
+      (Some(0L), Some(0L), false, (2, 0L)),
+      (Some(0L), Some(0L), true, (0, 0L)),
+    ] {
+    let result = plan_site_candidate(
+      duration,
+      startup,
+      capacity_supported,
+      false,
+      false,
+      None,
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+    )
+    assert_eq(site_candidate_plan_projection(result), expected)
+  }
+  let malformed = plan_site_candidate(
+    None,
+    None,
+    false,
+    false,
+    false,
+    None,
+    [true],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+  )
+  assert_eq(site_candidate_plan_projection(malformed), (7, 0L))
+}
+
+///|
+test "Site candidate projection preserves Transfer precedence and sharing" {
+  for
+    (
+      accepts,
+      provider,
+      required,
+      shared,
+      revoked,
+      estimated,
+      bytes,
+      time,
+      expected,
+    ) in [
+      (false, false, true, false, true, false, -1L, None, (3, 0L)),
+      (true, false, true, false, true, false, -1L, None, (4, 0L)),
+      (true, true, true, false, true, false, -1L, None, (5, 0L)),
+      (true, true, true, false, false, false, -1L, None, (6, 0L)),
+      (true, true, true, false, false, true, -1L, None, (7, 0L)),
+      (true, true, true, false, false, true, 1L, None, (1, 0L)),
+      (
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        1L,
+        Some(9223372036854775807L),
+        (7, 0L),
+      ),
+      (true, true, true, true, false, true, 1L, None, (5, 0L)),
+      (false, false, false, true, false, false, 0L, None, (7, 0L)),
+    ] {
+    let result = plan_site_candidate(
+      Some(1L),
+      Some(1L),
+      true,
+      accepts,
+      provider,
+      time,
+      [required, true],
+      [shared, false],
+      [revoked, true],
+      [estimated, true],
+      [bytes, 1L],
+      [bytes, 1L],
+      [bytes, 1L],
+    )
+    assert_eq(site_candidate_plan_projection(result), expected)
+  }
+}
