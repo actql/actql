@@ -4,6 +4,7 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/connectors/github/catalog",
+  "actql/actql/connectors/read_sequence",
   "actql/actql/encode_core" @encode,
   "actql/actql/decode_core" @decode,
   "actql/actql/decode_shape" @shape,

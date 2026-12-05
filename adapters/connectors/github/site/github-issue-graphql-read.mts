@@ -12,6 +12,7 @@
 // read with its accepted pages and the unfetched cursor kept. Raw header
 // values are not retained. Nothing is retried.
 import {checked} from '../../../host-common/runtime-result.mjs';
+import {runtimeField, runtimeIsError} from '../../../host-common/compiler-binding.generated.mjs';
 import {types} from 'node:util';
 import {withHttpsCredentialRunResponseOriginal} from
   '../../../site-node/https-credential-resource.mjs';
@@ -35,17 +36,19 @@ type Scope = Readonly<{operation?: unknown; runInvocationCid?: unknown; dispatch
 type Authorization = Readonly<{useId: string; grant: unknown; scope: Scope}>;
 type Page = Readonly<{page: number; useCid: string; rows: number}>;
 type Row = Readonly<Record<string, unknown>>;
-type ReadPage = Readonly<{rows: readonly Row[]; hasNextPage: boolean; endCursor: string}>;
 type GithubRequest = Readonly<{body: string; refused?: unknown}>;
 type Basis = Readonly<{remaining?: number}>;
 type Failure = Readonly<{kind: string; basis?: Basis}>;
 type CodedCause = Readonly<{code?: string; cause?: unknown}> | null | undefined;
 type ReadFamily = 'Issue' | 'PullRequest';
-type PageOperation = 'Begin' | 'NextRequestJson' | 'Accept' | 'FinishJson' | 'Close';
+type PageOperation = 'Begin' | 'NextRequestJson' | 'Accept' | 'Finish' | 'Close';
 type CommentOperation = 'Begin' | 'NextRequestJson' | 'Accept' | 'PageJson' | 'Close';
+type ReadSequenceRuntime = Readonly<{
+  githubStartReadSequence: Method;
+  githubSpendReadRequest: Method;
+}>;
 type Runtime = Readonly<Record<`github${ReadFamily}PageRead${PageOperation}` |
-  `githubIssueCommentsRead${CommentOperation}` | 'githubIssuesRequestJson' | 'githubPullRequestsRequestJson' |
-  'githubGraphqlOuterCursorHistory' | 'githubRecordGraphqlOuterCursor', Method> &
+  `githubIssueCommentsRead${CommentOperation}` | 'githubIssuesRequestJson' | 'githubPullRequestsRequestJson', Method> & ReadSequenceRuntime &
   Record<'githubGraphqlReadIssueJson' | 'githubRequestHeadersJson' | 'githubResponseHeadersJson' |
     'githubRateLimitBasisJson' | 'githubClassifyFailureJson', Method<string>>>;
 type ReadOptions = Readonly<{
@@ -56,8 +59,7 @@ type ReadOptions = Readonly<{
   consumeObservation?(charge: unknown): unknown;
   consumePage?(rows: readonly Row[], page: number, ticket: Readonly<{charge: unknown}>): unknown;
 }>;
-type Operations = Readonly<Record<'request' | 'begin' | 'next' | 'accept' | 'finish' | 'close', Method> &
-  Partial<Record<'cursorHistory' | 'recordCursor', Method>>>;
+type Operations = Readonly<Record<'request' | 'begin' | 'next' | 'accept' | 'finish' | 'close', Method> & ReadSequenceRuntime>;
 type ResponseEntry = {response: Response; body: string; facts?: Facts};
 type Prefix = Pick<ReadOptions, 'repository' | 'limits' | 'chargePage' | 'consumeObservation' | 'consumePage'> & {
   responses: ResponseEntry[]; pages: unknown[]; credential: Credential; operations: Operations; moon: Runtime;
@@ -146,12 +148,10 @@ async function readGitHubRowsByNode({moon, repository,
     begin: moon[comments ? 'githubIssueCommentsReadBegin' : `github${family as ReadFamily}PageReadBegin` as const],
     next: moon[comments ? 'githubIssueCommentsReadNextRequestJson' : `github${family as ReadFamily}PageReadNextRequestJson` as const],
     accept: moon[comments ? 'githubIssueCommentsReadAccept' : `github${family as ReadFamily}PageReadAccept` as const],
-    finish: moon[comments ? 'githubIssueCommentsReadPageJson' : `github${family as ReadFamily}PageReadFinishJson` as const],
+    finish: moon[comments ? 'githubIssueCommentsReadPageJson' : `github${family as ReadFamily}PageReadFinish` as const],
     close: moon[comments ? 'githubIssueCommentsReadClose' : `github${family as ReadFamily}PageReadClose` as const],
-    ...(comments ? {} : {
-      cursorHistory: moon.githubGraphqlOuterCursorHistory,
-      recordCursor: moon.githubRecordGraphqlOuterCursor,
-    }),
+    githubStartReadSequence: moon.githubStartReadSequence,
+    githubSpendReadRequest: moon.githubSpendReadRequest,
   });
   if (!moon || Object.values(operations).some(value => typeof value !== 'function') ||
       typeof moon.githubGraphqlReadIssueJson !== 'function' ||
@@ -241,7 +241,7 @@ async function readGitHubRowsByNode({moon, repository,
   let after: string | undefined;
   let page = 1;
   let pending = true;
-  let requests = 0;
+  let readSequence: unknown;
   let lastBasis: Basis | undefined;
   const stopped: (code: string, details?: object) => never = (code, details) => {
     const error = Object.assign(new Error(code), {code, stopped: true,
@@ -258,21 +258,28 @@ async function readGitHubRowsByNode({moon, repository,
         {refusal, ...(refusal.kind === 'RateLimited' ? {basis: lastBasis} : {})});
     }
   };
+  const checkedPaging = (result: unknown) => {
+    if (runtimeIsError(result)) stopped(runtimeField(result, 0) as string);
+    return checked(result);
+  };
   // All physical calls, including child connections, share the original
   // request ceiling, credential grant and current-read callback. No retry.
   const exchange = async (body: string) => {
     signal?.throwIfAborted();
-    if (requests >= owned.maxPages) stopped('GitHubReadPageLimit');
+    // This only spends the local paging allowance. The original authorization
+    // and response custody still surround the physical exchange below.
+    const spend = checkedPaging(Reflect.apply(operations.githubSpendReadRequest, moon, [readSequence]));
+    const ordinal = runtimeField(spend, 0) as number;
+    const remainingRequests = runtimeField(spend, 1) as number;
     if (lastBasis?.remaining === 0) stopped('GitHubRateLimited', {basis: lastBasis});
     let response: Response;
     let charge: unknown;
     try {
-      const authorization = await authorizationFor(requests);
+      const authorization = await authorizationFor(ordinal);
       checkPrefix();
       signal?.throwIfAborted();
       const expectedUseId = authorization.useId;
       const expectedGrantCid = Reflect.apply(grantIdentity, control, [authorization.grant]);
-      requests += 1;
       response = await invokeScopedCredentialOperation({
         authorization, credential: originalCredential, callResource,
         operation: GITHUB_GRAPHQL_READ_OPERATION, method: 'POST',
@@ -316,10 +323,10 @@ async function readGitHubRowsByNode({moon, repository,
       }
       stopped('GitHubReadRejected', {failure});
     }
-    return {response, charge};
+    return {response, charge, remainingRequests};
   };
   try {
-    const cursorHistory = comments ? undefined : invoke(operations.cursorHistory!, []);
+    readSequence = invoke(operations.githubStartReadSequence, [owned.maxPages, owned.maxRows]);
     if (comments) {
       const original = decoded(invoke(operations.begin,[repository.nodeId,
         repository.databaseId, repository.nameWithOwner, owned.maxBytes,
@@ -335,7 +342,7 @@ async function readGitHubRowsByNode({moon, repository,
           try { checkPrefix(); }
           catch (cause) { stopped((cause as CodedCause)?.code ?? 'GitHubReadInterrupted', {cause}); }
           decoded(invoke(operations.accept,[original, response.body]));
-          const current = (JSON.parse(decoded(invoke(operations.finish,[original])) as string) as {page: ReadPage | null}).page;
+        const current = (JSON.parse(decoded(invoke(operations.finish,[original])) as string) as {page: {rows: readonly Row[]} | null}).page;
           if (current === null) {
             if (consumeObservation !== undefined) {
               try {
@@ -375,14 +382,14 @@ async function readGitHubRowsByNode({moon, repository,
       const request = JSON.parse(invoke(operations.request,arguments_) as string) as GithubRequest;
       if (request.refused) stopped('InvalidGitHubReadRequest',
         {refusal: request.refused});
-      const {response, charge} = await exchange(request.body);
+      const {response, charge, remainingRequests} = await exchange(request.body);
       try { checkPrefix(); }
       catch (cause) { stopped((cause as CodedCause)?.code ?? 'GitHubReadInterrupted', {cause}); }
       const original = decoded(invoke(operations.begin,[response.body,
         owned.maxBytes, owned.maxNodes, owned.maxDepth, owned.perPage,
-        owned.maxPages - requests + 1, repository.nodeId, repository.databaseId, repository.nameWithOwner]));
+        remainingRequests + 1, repository.nodeId, repository.databaseId, repository.nameWithOwner]));
       prefix.pages.push(original);
-      let current: ReadPage;
+      let admission: unknown;
       let rowCharge = charge;
       try {
         for (;;) {
@@ -413,37 +420,35 @@ async function readGitHubRowsByNode({moon, repository,
           rowCharge = child.charge;
           decoded(invoke(operations.accept,[original, child.response.body]));
         }
-        current = JSON.parse(decoded(invoke(operations.finish,[original])) as string) as ReadPage;
+        admission = decoded(invoke(operations.finish,[original, readSequence]));
       } finally {
         // The managed cleanup owner closes this same original after stop;
         // ordinary read projection is deliberately unavailable then.
         if (managed === undefined) invoke(operations.close,[original]);
       }
-      if (rows.length + current.rows.length > owned.maxRows) {
-        stopped('GitHubReadRowLimit');
-      }
+      const admitted = checkedPaging(admission);
+      const rowWire = runtimeField(admitted, 0) as string;
+      const nextCursor = runtimeField(admitted, 1) as string | undefined;
+      const pageRows = JSON.parse(rowWire) as readonly Row[];
       if (consumePage !== undefined) {
         try {
           // Finish/close only retire the selected codec's DATA aliases. The
           // preceding exchange or consumer check governs this callback entry.
-          await consumePage(current.rows, page, Object.freeze({charge: rowCharge}));
+          await consumePage(pageRows, page, Object.freeze({charge: rowCharge}));
           checkPrefix();
         }
         catch (cause) {
           stopped((cause as CodedCause)?.code ?? 'GitHubPageNotAdmitted', {cause});
         }
       }
-      rows.push(...current.rows);
+      rows.push(...pageRows);
       accepted.push(Object.freeze({page, useCid: response.useCid,
-        rows: current.rows.length}));
-      if (!current.hasNextPage) {
+        rows: pageRows.length}));
+      if (nextCursor === undefined) {
         pending = false;
         break;
       }
-      if (!invoke(operations.recordCursor!, [cursorHistory, current.endCursor])) {
-        stopped('GitHubCursorCycle');
-      }
-      after = current.endCursor;
+      after = nextCursor;
       page += 1;
       // An accepted page with no remaining quota is kept; the read stops
       // before the next request instead of spending one it cannot make.

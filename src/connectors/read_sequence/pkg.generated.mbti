@@ -1,0 +1,47 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/read_sequence"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn start(Limits) -> ReadSequence
+
+// Errors
+
+// Types and methods
+pub(all) struct Limits {
+  max_requests : Int32
+  max_rows : Int64
+}
+
+pub struct ReadSequence {
+  // private fields
+}
+pub fn ReadSequence::accept_page(Self, rows~ : Int32, next_cursor~ : String?) -> Step
+pub fn ReadSequence::spend_requests(Self) -> Result[RequestSpend, Refusal]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Refusal {
+  RequestLimit
+  RowLimit
+  RepeatedCursor
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RequestSpend {
+  first_ordinal : Int32
+  remaining_requests : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Step {
+  Continue(cursor~ : String, remaining_rows~ : Int64)
+  Finished
+  Refused(Refusal)
+}
+
+// Type aliases
+
+// Traits

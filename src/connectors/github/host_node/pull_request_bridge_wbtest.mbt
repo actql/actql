@@ -18,44 +18,39 @@ test "typed PullRequest bridge emits all declared fields without coercing native
     1296269.0,
     "octo/hello",
   ).unwrap()
-  let wire = github_pull_request_page_read_finish_json(read).unwrap()
-  let expected : Json = {
-    "rows": [
-      {
-        "number": "2147483647",
-        "node_id": "PR_A",
-        "title": "original",
-        "state": "merged",
-        "state_reason": Json::null(),
-        "body": "",
-        "author": Json::null(),
-        "assignees": [],
-        "labels": [],
-        "url": "https://github.com/octo/hello/pull/2147483647",
-        "comments": "2147483647",
-        "milestone": "2",
-        "created_at": "2026-10-01T00:00:00.000Z",
-        "updated_at": "2026-10-02T00:00:00.000Z",
-        "closed_at": "2026-10-02T00:00:00.000Z",
-        "base": "main",
-        "head": "deleted/original",
-        "draft": false,
-        "mergeable": Json::null(),
-        "merged_at": "2026-10-02T00:00:00.000Z",
-        "merged_by": "octo",
-        "review_decision": "approved",
-      },
-    ],
-    "hasNextPage": false,
-    "endCursor": Json::null(),
-    "repository": {
-      "node_id": "R_A",
-      "database_id": 1296269,
-      "name_with_owner": "octo/hello",
+  let sequence = github_start_read_sequence(3, 100.0)
+  let (wire, next_cursor) = github_pull_request_page_read_finish(read, sequence)
+    .unwrap()
+    .unwrap()
+  let expected : Json = [
+    {
+      "number": "2147483647",
+      "node_id": "PR_A",
+      "title": "original",
+      "state": "merged",
+      "state_reason": Json::null(),
+      "body": "",
+      "author": Json::null(),
+      "assignees": [],
+      "labels": [],
+      "url": "https://github.com/octo/hello/pull/2147483647",
+      "comments": "2147483647",
+      "milestone": "2",
+      "created_at": "2026-10-01T00:00:00.000Z",
+      "updated_at": "2026-10-02T00:00:00.000Z",
+      "closed_at": "2026-10-02T00:00:00.000Z",
+      "base": "main",
+      "head": "deleted/original",
+      "draft": false,
+      "mergeable": Json::null(),
+      "merged_at": "2026-10-02T00:00:00.000Z",
+      "merged_by": "octo",
+      "review_decision": "approved",
     },
-  }
+  ]
   assert_eq(wire, expected.stringify())
-  assert_true(github_pull_request_page_read_finish_json(read) is Err(_))
+  assert_eq(next_cursor, None)
+  assert_true(github_pull_request_page_read_finish(read, sequence) is Err(_))
   github_pull_request_page_read_close(read)
 }
 

@@ -41,7 +41,7 @@ const page=(field: string,rows: readonly unknown[],cursor: string | null=null)=>
 // Actual Catalog originals, explicit pure IO/charge/current ports only. This
 // component does not claim Host, Account, Resource or physical retirement.
 function fixture(resource: SourceOptions['resource'],respond: Respond,overrides: Partial<SourceOptions['limits']>={}){
-  const requests: (Request & {operation: string})[]=[],rows: Row[]=[];let charged=false,consumed=0;
+  const requests: (Request & {operation: string})[]=[],rows: Row[]=[];let charged=false,charges=0,consumed=0;
   const apply: Context['project']=(fn,receiver,args)=>Reflect.apply(fn,receiver,args);
   const sequence=prepareSlackSourceReadSequence({moon:provider,workspaceId:'T-original',resource,
     names:['id'],limits:{...limits,...overrides}},apply);
@@ -49,11 +49,11 @@ function fixture(resource: SourceOptions['resource'],respond: Respond,overrides:
     assert.equal(charged,false,'each original charge must be consumed before another request');
     const selected=original.prepare();requests.push({operation:original.operation,...selected.request});
     const response=await respond(selected.request,requests.length);
-    charged=true;
+    charged=true;charges++;
     return selected.project({accepted:true,statusCode:200,body:Buffer.from(JSON.stringify(response))});
   },async consumeObservation(){assert.equal(charged,true);charged=false;consumed++;},
   async consumePage(value){assert.equal(charged,true);charged=false;consumed++;rows.push(...value as readonly Row[]);}};
-  return{sequence,context,requests,rows,consumed:()=>consumed};
+  return{sequence,context,requests,rows,charges:()=>charges,consumed:()=>consumed};
 }
 
 test('managed Slack users authenticates the original workspace before paged complete rows',async()=>{
@@ -109,7 +109,53 @@ test('managed Slack refuses a foreign workspace and repeated cursor without anot
   assert.equal(foreign.requests.length,1);assert.equal(foreign.sequence.retire(),true);
   const repeat=fixture('users',(request,index)=>index===1?identity:page('members',[{id:'U'+index}],'repeat'));
   await assert.rejects(repeat.sequence.read(repeat.context),{code:'SlackUserListRepeatedCursor'});
-  assert.equal(repeat.requests.length,3);assert.equal(repeat.sequence.retire(),true);
+  assert.deepEqual(repeat.rows.map(row=>row.id),['U2']);
+  assert.equal(repeat.requests.length,3);assert.equal(repeat.charges(),3);assert.equal(repeat.consumed(),2);
+  assert.equal(repeat.sequence.retire(),true);
+});
+
+test('managed Slack list ceilings keep the original requests, charged responses and delivered rows',async()=>{
+  for(const [resource,field,name,id,listTarget] of [
+    ['users','members','User','U1','/api/users.list'],
+    ['channels','channels','Channel','C1','/api/conversations.list'],
+  ] as const){
+    const cases=[
+      {rows:[{id}],cursor:'next',maxPages:1,maxTotalRows:1,code:`Slack${name}ListPageLimit`,delivered:[]},
+      {rows:[{id}],cursor:'next',maxPages:2,maxTotalRows:1,code:`Slack${name}ListRowLimit`,delivered:[id]},
+      {rows:[{id},{id:id+'-extra'}],cursor:null,maxPages:2,maxTotalRows:1,code:`Slack${name}ListRowLimit`,delivered:[]},
+      {rows:[{id}],cursor:null,maxPages:1,maxTotalRows:1,code:undefined,delivered:[id]},
+    ];
+    for(const entry of cases){
+      const f=fixture(resource,(_,index)=>index===1?identity:page(field,entry.rows,entry.cursor),
+        {maxPages:entry.maxPages,maxTotalRows:entry.maxTotalRows});
+      const reading=f.sequence.read(f.context);
+      if(entry.code===undefined)await reading;
+      else await assert.rejects(reading,{code:entry.code});
+      assert.deepEqual(f.requests.map(request=>[request.method,request.path,request.body]),[
+        ['POST','/api/auth.test','{}'],['GET',listTarget,undefined],
+      ]);
+      assert.deepEqual(f.requests[1].query,resource==='users'?[['limit','1']]:[
+        ['types','public_channel,private_channel'],['exclude_archived','false'],['limit','1'],
+      ]);
+      assert.equal(f.charges(),2);
+      assert.equal(f.consumed(),1+entry.delivered.length);
+      assert.deepEqual(f.rows.map(row=>row.id),entry.delivered);
+      assert.equal(f.sequence.retire(),true);
+    }
+  }
+});
+
+test('managed Slack messages stops on a repeated channel-list cursor before reading history',async()=>{
+  const f=fixture('messages',(request,index)=>{
+    if(index===1)return identity;
+    assert.equal(request.path,'/api/conversations.list');
+    return page('channels',[{id:'C'+index}],'repeated');
+  });
+  await assert.rejects(f.sequence.read(f.context),{code:'SlackChannelListRepeatedCursor'});
+  assert.deepEqual(f.requests.map(request=>Object.fromEntries(request.query).cursor),[undefined,undefined,'repeated']);
+  assert.deepEqual(f.rows,[]);
+  assert.equal(f.charges(),3);assert.equal(f.consumed(),2);
+  assert.equal(f.sequence.retire(),true);
 });
 
 test('managed Slack keeps a pending response borrower and the original messages exchange bound',async()=>{

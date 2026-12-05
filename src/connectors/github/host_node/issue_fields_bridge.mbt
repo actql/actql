@@ -45,12 +45,14 @@ pub fn github_issue_page_read_accept(
 }
 
 ///|
-#export_name("githubIssuePageReadFinishJson")
-pub fn github_issue_page_read_finish_json(
+#export_name("githubIssuePageReadFinish")
+pub fn github_issue_page_read_finish(
   read : @catalog.IssuePageRead,
-) -> Result[String, @catalog.GraphqlResponseIssue] {
+  sequence : @read_sequence.ReadSequence,
+) -> Result[Result[(String, String?), String], @catalog.GraphqlResponseIssue] {
   @catalog.issue_page_read_finish(read).map(page => {
-    graphql_page_json(page).stringify()
+    let next_cursor = if page.has_next_page { page.end_cursor } else { None }
+    github_accept_outer_page(sequence, page.rows, next_cursor, issue_row_json)
   })
 }
 

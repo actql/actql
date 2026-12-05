@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {types} from 'node:util';
 import {parse, type AnyNode, type Identifier, type FunctionDeclaration, type ExportNamedDeclaration, type VariableDeclaration} from 'acorn';
 import {checked} from '../../../host-common/runtime-result.mjs';
+import {runtimeField, runtimeIsError} from '../../../host-common/compiler-binding.generated.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {invokeScopedCredentialOperation, invocationBindingsMatch} from '../../../host-common/owned-invocation-context.mjs';
 import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
@@ -12,6 +13,8 @@ import {createInstalledCredentialSourceReader} from '../../../host-node/installe
 type SequenceOwner = typeof import('../site/github-issue-graphql-read.mjs').prepareGitHubSourceReadSequence;
 type Sequence = ReturnType<SequenceOwner>;
 type SequenceInput = Parameters<SequenceOwner>[0];
+const paging = await import(new URL('../../../../_build/js/release/build/connectors/github/host_node/host_node.js',
+  import.meta.url).href) as Pick<SequenceInput['moon'], 'githubStartReadSequence' | 'githubSpendReadRequest'>;
 type PreparedRead = SequenceInput['preparedRead'];
 type OriginalAuthorization = NonNullable<SequenceInput['originalAuthorization']>;
 type RetireProjection = SequenceInput['retireProjection'];
@@ -58,13 +61,13 @@ function protocolFixture({foreign = false, pagePending, projectionFailure, resou
   }),journal:{}});
   let commentReplies = 0, sends = 0, closeAttempts = 0;
   const methods = {
-    githubGraphqlOuterCursorHistory() {return Object.freeze({});},
-    githubRecordGraphqlOuterCursor() {assert.fail('The test page is final');},
+    githubStartReadSequence: paging.githubStartReadSequence,
+    githubSpendReadRequest: paging.githubSpendReadRequest,
     githubIssuesRequestJson() {events.push('request');return '{"body":"original native request"}';},
     githubIssuePageReadBegin() {events.push('decode');if(projectionFailure)throw projectionFailure;return {$tag:1,_0:{}};},
     githubIssuePageReadNextRequestJson() {return {$tag:1,_0:'{"body":null}'};},
     githubIssuePageReadAccept(){assert.fail('No nested page');},
-    githubIssuePageReadFinishJson() {beforeFinish?.();if(finishFailure!==undefined)throw finishFailure;return {$tag:1,_0:'{"rows":[{"id":"original"}],"hasNextPage":false,"endCursor":null}'};},
+    githubIssuePageReadFinish() {beforeFinish?.();if(finishFailure!==undefined)throw finishFailure;return {$tag:1,_0:{$tag:1,_0:{_0:'[{"id":"original"}]',_1:undefined}}};},
     githubIssuePageReadClose() {events.push('codec-close');if(closeAttempts++<closeFailures)throw closeFailure;},
     githubGraphqlReadIssueJson() {assert.fail('No codec refusal');},
     githubRequestHeadersJson(){return '[]';},githubResponseHeadersJson(){return '[]';},
@@ -75,7 +78,7 @@ function protocolFixture({foreign = false, pagePending, projectionFailure, resou
     githubPullRequestPageReadBegin:methods.githubIssuePageReadBegin,
     githubPullRequestPageReadNextRequestJson:methods.githubIssuePageReadNextRequestJson,
     githubPullRequestPageReadAccept:methods.githubIssuePageReadAccept,
-    githubPullRequestPageReadFinishJson:methods.githubIssuePageReadFinishJson,
+    githubPullRequestPageReadFinish:methods.githubIssuePageReadFinish,
     githubPullRequestPageReadClose:methods.githubIssuePageReadClose,
     githubIssueCommentsReadBegin(){return {$tag:1,_0:{}};},
     githubIssueCommentsReadNextRequestJson(){return {$tag:1,_0:commentReplies===2 ? '{"body":null}' : '{"body":"original native request"}'};},
@@ -89,9 +92,9 @@ function protocolFixture({foreign = false, pagePending, projectionFailure, resou
     const original = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
     return source.slice(original!.start,original!.end);
   }).join('\n');
-  const prepare = new Function('checked','withHttpsCredentialRunResponseOriginal',
+  const prepare = new Function('checked','runtimeField','runtimeIsError','withHttpsCredentialRunResponseOriginal',
     'invokeScopedCredentialOperation','invocationBindingsMatch','types',body+'\nreturn prepareGitHubSourceReadSequence;')(
-      checked,(response: object,control: unknown,journal: unknown,project: (value: object) => unknown) => {
+      checked,runtimeField,runtimeIsError,(response: object,control: unknown,journal: unknown,project: (value: object) => unknown) => {
         assert.equal(control,credential.control);assert.equal(journal,credential.journal);
         const value=facts.get(response);assert(value);return project(value);
       },invokeScopedCredentialOperation,invocationBindingsMatch,types) as SequenceOwner;
