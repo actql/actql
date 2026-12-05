@@ -199,11 +199,16 @@ async fn[Evidence, Cause] transfer_saved_result(
   }).unwrap_or(Err(SavedResultCancelled)) catch {
     cause => Err(SavedResultExecutionFailure(cause))
   }
-  delivered.bind(bytes => {
-    returned.val
-    .map(_ => bytes)
-    .map_err(cause => SavedResultMaterialReturnFailure(cause))
-  })
+  match returned.val {
+    Ok(_) => delivered
+    Err(cause) => {
+      let primary = match delivered {
+        Ok(_) => None
+        Err(issue) => Some(issue)
+      }
+      Err(SavedResultMaterialReturnFailure(primary, cause))
+    }
+  }
 }
 
 ///|
@@ -270,6 +275,9 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_result(
       })
     },
     primary => {
+      if primary is SavedResultMaterialReturnFailure(_, _) {
+        return primary
+      }
       let (confirmed, outstanding) = match progress.stop_unaccepted_offer() {
         Ok(value) => value
         Err(issue) =>

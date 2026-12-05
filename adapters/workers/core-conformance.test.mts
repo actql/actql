@@ -73,14 +73,17 @@ test('shared saved Result read preserves acknowledged bytes and the original att
       ['terminal-lost', 'recovered', output, 'succeeded', [...opening, ...transfer, 'read-attempt']],
       ['terminal-read-return-lost', 'terminal-unknown', output, 'succeeded', [...opening, ...transfer, 'read-attempt']],
       ['sink-failed', 'sink-failed', '{"value":7', 'failed', [...opening, ...failed]],
+      ['material-return-lost', 'material-return-unknown', '{"value":7', 'streaming',
+        [...opening, 'open', 'chunk', 'write', 'chunk', 'write', 'release']],
+      ['output-limited', 'output-limited', '', 'failed',
+        [...opening, 'open', 'chunk', 'release', 'clock', 'terminal']],
       ['failure-write-refused', 'failure-recorded', '{"value":7', 'failed', [...opening, ...failed, 'terminal']],
     ] as const) {
       await t.test(mode, async () => {
         const response = await runtime.dispatchFetch('http://worker.test/core/read', {method: 'POST', body: mode});
         assert.equal(response.status, 200, await response.clone().text());
         const turns = Number(response.headers.get('x-test-scheduler-turns'));
-        if (delivered.length > 0) assert.ok(turns > 0);
-        else assert.equal(turns, 0);
+        assert.equal(turns > 0, [...trace].includes('chunk'));
         const actual = await response.json() as {
           reply: string; output: string; trace: string[];
           usage: null | {use_count: number};
@@ -93,13 +96,14 @@ test('shared saved Result read preserves acknowledged bytes and the original att
         assert.equal(actual.record?.state, state);
         assert.equal(actual.usage?.use_count ?? 0, mode === 'denied' ? 0 : mode === 'reused-grant' ? 2 : 1);
         if (actual.record !== null) {
-          assert.equal(actual.record.confirmed_byte_count, Buffer.byteLength(mode === 'reused-grant' ? output : delivered));
+          const recordedBytes = state === 'streaming' ? 0 : Buffer.byteLength(mode === 'reused-grant' ? output : delivered);
+          assert.equal(actual.record.confirmed_byte_count, recordedBytes);
           if (state === 'succeeded') {
             assert.equal(actual.record.delivered_sha256, createHash('sha256').update(output).digest('hex'));
             assert.match(actual.record.result_delivery_receipt_cid ?? '', /^sha256:[a-f0-9]{64}$/u);
           } else {
             assert.equal(actual.record.result_delivery_receipt_cid ?? null, null);
-            assert.equal(actual.record.possible_unconfirmed_max_bytes ?? null, state === 'failed' ? 2 : null);
+            assert.equal(actual.record.possible_unconfirmed_max_bytes ?? null, state === 'failed' && mode !== 'output-limited' ? 2 : null);
           }
         }
       });

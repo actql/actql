@@ -9,6 +9,8 @@ priv enum WorkersResultCase {
   LoseTerminal
   LoseTerminalReturn
   FailSink
+  LoseMaterialReturn
+  LimitOutput
   RefuseFailureWrite
 }
 
@@ -193,6 +195,11 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
     attempt_id: "worker-original",
     format: "jsonl",
     chunk_bytes: 9,
+    max_output_bytes: if mode is LimitOutput {
+      Some(1L)
+    } else {
+      None
+    },
     limits,
   }
   let at = "2026-09-18T00:30:00.000Z"
@@ -334,7 +341,11 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
         },
         release: () => {
           store.trace.push("release")
-          Ok(())
+          if mode is LoseMaterialReturn {
+            Err("release lost")
+          } else {
+            Ok(())
+          }
         },
       })
     },
@@ -345,7 +356,8 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
       let text = @utf8.decode(bytes) catch {
         _ => abort("Invalid sink fixture")
       }
-      if output.length() == 1 && mode is (FailSink | RefuseFailureWrite) {
+      if output.length() == 1 &&
+        mode is (FailSink | LoseMaterialReturn | RefuseFailureWrite) {
         output.push(text[:1].to_owned())
         return Err(("sink failed", @publication.InvokedOfferFailed(1, Some(2))))
       }
@@ -409,13 +421,21 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
     ) => "terminal-unknown"
     Err(SavedResultSinkWriteFailure("sink failed")) => "sink-failed"
     Err(
+      SavedResultMaterialReturnFailure(
+        Some(SavedResultSinkWriteFailure("sink failed")),
+        "release lost",
+      ),
+    ) => "material-return-unknown"
+    Err(SavedResultProgressFailure(@publication.DeliverySinkLimitExceeded)) =>
+      "output-limited"
+    Err(
       SavedResultFailureUnrecorded(
         SavedResultSinkWriteFailure("sink failed"),
         _,
         Some(cleanup),
       ),
     ) => {
-      guard (cleanup.retry)() is Ok(_) else {
+      guard cleanup.retry_write() is Ok(_) else {
         abort("Failure write did not resume")
       }
       "failure-recorded"
@@ -467,6 +487,8 @@ pub fn workers_saved_result_js(name : String) -> @js_async.Promise[String] {
     "terminal-lost" => LoseTerminal
     "terminal-read-return-lost" => LoseTerminalReturn
     "sink-failed" => FailSink
+    "material-return-lost" => LoseMaterialReturn
+    "output-limited" => LimitOutput
     "failure-write-refused" => RefuseFailureWrite
     _ => abort("Unknown saved Result test")
   }

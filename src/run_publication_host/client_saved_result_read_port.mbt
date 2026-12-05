@@ -7,6 +7,7 @@ pub(all) struct ClientSavedResultReadRequest {
   attempt_id : String
   format : String
   chunk_bytes : Int32
+  max_output_bytes : Int64?
   limits : @publication.CommittedPublicationLimits
 }
 
@@ -48,7 +49,7 @@ pub(all) enum ClientSavedResultReadIssue[Cause] {
   SavedResultAttemptUnresolved
   SavedResultAttemptClosed
   SavedResultMaterialFailure(Cause)
-  SavedResultMaterialReturnFailure(Cause)
+  SavedResultMaterialReturnFailure(ClientSavedResultReadIssue[Cause]?, Cause)
   SavedResultSinkWriteFailure(Cause)
   SavedResultSinkFinishFailure(Cause)
   SavedResultClockFailure(Cause)
@@ -69,6 +70,13 @@ pub(all) enum ClientSavedResultReadIssue[Cause] {
 /// Resume the original failed delivery's terminal write or its lookup.
 pub struct ClientSavedResultFailureCleanup[Cause] {
   retry : async () -> Result[Unit, ClientSavedResultReadIssue[Cause]]
+}
+
+///|
+pub async fn[Cause] ClientSavedResultFailureCleanup::retry_write(
+  self : Self[Cause],
+) -> Result[Unit, ClientSavedResultReadIssue[Cause]] {
+  (self.retry)()
 }
 
 ///|

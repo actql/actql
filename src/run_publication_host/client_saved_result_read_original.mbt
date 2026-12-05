@@ -87,9 +87,13 @@ pub fn[Evidence, Cause] prepare_client_saved_result_read(
     Ok(value) => value
     Err(issue) => return Err(SavedResultIssuanceFailure(issue))
   }
-  guard @publication.result_read_grant_byte_limit(grant) is Some(max_bytes) else {
+  guard @publication.result_read_grant_byte_limit(grant) is Some(granted_bytes) else {
     return Err(SavedResultOriginalMismatch)
   }
+  let max_bytes = Int64::min(
+    granted_bytes,
+    request.max_output_bytes.unwrap_or(granted_bytes),
+  )
   let streaming = match
     @publication.issue_delivery_start_record(
       attempt,
