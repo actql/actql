@@ -238,6 +238,66 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
   });
 }
 
+test('ordinary Local retries a refused failure record without writing the sink again', {timeout: 30000}, async t => {
+  const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-failure-lock-'));
+  const publicationPath = join(stateDir, 'results', '.actql-publication.sqlite3');
+  const exec = DatabaseSync.prototype.exec;
+  let client, blocker, refused = 0, sinkWrites = 0;
+  t.after(async () => {
+    try {
+      blocker?.close();
+      await client?.close();
+    } finally {
+      await rm(stateDir, {recursive: true, force: true});
+    }
+  });
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    try { return Reflect.apply(exec, this, [sql]); }
+    catch (error) {
+      if (sql === 'BEGIN IMMEDIATE' && this !== blocker && this.location() === publicationPath && blocker?.isTransaction) {
+        assert.equal(error.errcode & 255, 5);
+        const head = blocker.prepare("SELECT body FROM actql_records WHERE namespace = 'delivery_record_head'").get();
+        assert.equal(JSON.parse(Buffer.from(head.body).toString('utf8')).state, 'streaming');
+        Reflect.apply(exec, blocker, ['ROLLBACK']);
+        refused++;
+      }
+      throw error;
+    }
+  });
+  client = await open({stateDir});
+  const run = await client.start(program(9));
+  assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  const result = run.result('answer');
+  const reader = result.rows();
+  blocker = new DatabaseSync(publicationPath);
+  const write = WritableStreamDefaultWriter.prototype.write;
+  t.mock.method(WritableStreamDefaultWriter.prototype, 'write', async function (bytes) {
+    sinkWrites++;
+    assert.equal(Buffer.from(bytes).toString(), '{"x":9}\n');
+    await Reflect.apply(write, this, [bytes.subarray(0, 3)]);
+    blocker.exec('BEGIN IMMEDIATE');
+    throw Object.assign(new Error('test sink stopped after three bytes'), {
+      deliveryProgress: {confirmedBytes: 3, exposure: 'exact'},
+    });
+  });
+
+  await assert.rejects(Array.fromAsync(reader), {attemptId: reader.attemptId, rowsYielded: 0});
+  assert.deepEqual({refused, sinkWrites}, {refused: 1, sinkWrites: 1});
+  blocker.close();
+  blocker = undefined;
+  await client.close();
+  client = await open({stateDir});
+  const retained = await client.attach(run.ref);
+  const failed = await retained.result('answer').deliveryAttempt(reader.attemptId);
+  assert.equal(failed.attempt.attempt_id, reader.attemptId);
+  assert.equal(failed.record.state, 'failed');
+  assert.equal(failed.record.sequence, 1);
+  assert.equal(failed.record.confirmed_byte_count, 3);
+  assert.equal(failed.hostReleaseReceipt, null);
+  assert.deepEqual({refused, sinkWrites}, {refused: 1, sinkWrites: 1});
+  assertSourceRuntimeReceiptCurrent(coherence);
+});
+
 for (const loss of ['before-publication', 'after-publication']) {
   test(`ordinary Local confirms the original terminal attempt after ${loss} COMMIT reply loss`, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-terminal-reply-'));

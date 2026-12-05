@@ -160,8 +160,15 @@ pub fn client_observe_node_values_sdk_terminal(
 }
 
 ///|
-#export_name("clientStageNodeValuesSdkFailure")
-pub fn client_stage_node_values_sdk_failure(
+priv enum NodeDeliveryFailureRecord {
+  FailureRecordWrite
+  FailureRecordObservation(ClientNodePublicationWriteIssue)
+  FailureRecordComplete
+}
+
+///|
+#export_name("clientRecordNodeValuesSdkFailure")
+pub fn client_record_node_values_sdk_failure(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   payload : @client_local_run.LocalNodeValuesSDKPayload?,
   cancelled : Bool,
@@ -169,11 +176,10 @@ pub fn client_stage_node_values_sdk_failure(
   confirmed : Int32,
   possible_tail : Int32?,
   observed_at : String,
-  write : @node_sqlite.SqliteRecordWriteLoan,
-) -> Result[
-  @client_local_run.LocalSDKDeliveryTerminal,
-  ClientNodePublicationWriteIssue,
-] {
+  write : ((@node_sqlite.SqliteRecordWriteLoan) -> Unit) -> @node_sqlite.NodeSqliteWriteOutcome,
+  read : ((ClientNodePublicationRead) -> Unit) -> Unit,
+  retain_cleanup : (() -> Bool, () -> Bool) -> Unit,
+) -> Result[Unit, ClientNodePublicationWriteIssue] {
   let observation : @publication.DeliverySinkFailureObservation = match
     disposition {
     0 if confirmed == 0 && possible_tail is None => NoOffer
@@ -188,22 +194,65 @@ pub fn client_stage_node_values_sdk_failure(
     Ok(value) => value
     Err(issue) => return Err(DeliveryTerminalFailure(issue))
   }
-  stage_node_values_terminal_rows(write, rows).map(_ => terminal)
-}
-
-///|
-#export_name("clientObserveNodeValuesSdkFailure")
-pub fn client_observe_node_values_sdk_failure(
-  delivery : @client_local_run.LocalNodeValuesSDKDelivery,
-  terminal : @client_local_run.LocalSDKDeliveryTerminal,
-  read : ClientNodePublicationRead,
-) -> Result[
-  Unit,
-  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
-] {
-  @client_local_run.observe_local_node_values_sdk_failure(delivery, terminal, (
-    namespace_name,
-    key,
-    extent,
-  ) => read.point(namespace_name, key, extent.to_int64()))
+  let phase = Ref(FailureRecordWrite)
+  let stage = loan => {
+    if stage_node_values_terminal_rows(loan, rows) is Err(issue) {
+      @node_journal.abort_write(client_node_publication_write_error(issue))
+    }
+  }
+  let confirm = () => {
+    @node_journal.attempt(() => {
+      read(loan => {
+        if @client_local_run.observe_local_node_values_sdk_failure(
+            delivery,
+            terminal,
+            (scope, key, extent) => loan.point(scope, key, extent.to_int64()),
+          )
+          is Err(issue) {
+          @node_journal.abort_write(
+            client_node_publication_write_error(DeliveryTerminalFailure(issue)),
+          )
+        }
+      })
+    }).map_err(cause => HostFailure(cause))
+  }
+  let reconcile = primary => {
+    @publication.confirm_publication_store_commit(
+      @publication.Unknown(primary),
+      confirm_attempt=Some(confirm),
+    )
+  }
+  let record = () => {
+    let result = match phase.val {
+      FailureRecordComplete => Ok(())
+      FailureRecordObservation(primary) => reconcile(primary)
+      FailureRecordWrite =>
+        @node_journal.attempt(() => write(stage))
+        .map_err(cause => HostFailure(cause))
+        .bind(written => {
+          match written {
+            @node_sqlite.ScopeCommitted => Ok(())
+            @node_sqlite.ScopeWriteRefused(cause) => Err(SqliteFailure(cause))
+            @node_sqlite.ScopeCommitUnknown(cause) => {
+              let primary = SqliteFailure(cause)
+              phase.val = FailureRecordObservation(primary)
+              reconcile(primary)
+            }
+          }
+        })
+    }
+    if result is Ok(_) {
+      phase.val = FailureRecordComplete
+    }
+    result
+  }
+  let result = record()
+  if result is Err(_) {
+    let pending = () => !(phase.val is FailureRecordComplete)
+    retain_cleanup(pending, () => {
+      ignore(record())
+      pending()
+    })
+  }
+  result
 }

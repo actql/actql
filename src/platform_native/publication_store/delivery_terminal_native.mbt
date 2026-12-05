@@ -208,10 +208,6 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
       })
     })
   }
-  match store.require_original_publication_database_file() {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
   let original : NativeDeliveryTerminalOriginal = {
     proposal: @publication.publication_store_terminal_proposal(
       self.attempt,
@@ -222,27 +218,53 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
     commit_failure: None,
     lookup: None,
   }
-  let database = store.database
+  store
+  .stage_canonical_delivery_terminal(
+    self.index,
+    original,
+    self.record_revision,
+    () => self.terminal_original = Some(original),
+  )
+  .bind(applied => {
+    match applied {
+      Applied(revision) =>
+        store.commit_delivery_terminal_write(original, revision)
+      Observed(revision) => Ok(revision)
+    }
+  })
+}
+
+///|
+fn Store::stage_canonical_delivery_terminal(
+  self : Store,
+  index : @publication.PublicationContract,
+  original : NativeDeliveryTerminalOriginal,
+  record_revision : Int64,
+  retain_original : () -> Unit,
+) -> Result[NativeDeliveryTerminalWrite, NativePublicationStoreIssue] {
+  match self.require_original_publication_database_file() {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let database = self.database
   match database.begin_journal_write() {
     Ok(_) => ()
     Err(issue) => return Err(Database(issue.issue))
   }
-  let applied = store
-    .require_indexed_delivery_available(self.index)
-    .bind(_ => {
-      store.apply_canonical_terminal_delivery(original, self.record_revision)
-    })
+  let applied = self
+    .require_indexed_delivery_available(index)
+    .bind(_ => self.apply_canonical_terminal_delivery(original, record_revision))
   match applied {
-    Ok(Applied(revision)) => {
-      self.terminal_original = Some(original)
-      store.commit_delivery_terminal_write(original, revision)
+    Ok(Applied(_)) => {
+      retain_original()
+      applied
     }
-    Ok(Observed(revision)) => {
-      self.terminal_original = Some(original)
+    Ok(Observed(_)) => {
+      retain_original()
       match database.rollback_journal_write() {
-        Ok(_) => Ok(revision)
+        Ok(_) => applied
         Err(stop) => {
-          store.invalidate_publication_read_generation()
+          self.invalidate_publication_read_generation()
           Err(Database(native_payload_stop_issue(stop)))
         }
       }
@@ -251,7 +273,7 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
       match database.rollback_journal_write() {
         Ok(_) => Err(primary)
         Err(stop) => {
-          store.invalidate_publication_read_generation()
+          self.invalidate_publication_read_generation()
           Err(
             OperationCleanup(
               Some(primary),
@@ -261,4 +283,73 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
         }
       }
   }
+}
+
+///|
+fn Store::record_delivery_reader_preparation_failure(
+  self : Store,
+  index : @publication.PublicationContract,
+  started : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    Int64,
+  ),
+  observed_at : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let (attempt, streaming, revision) = started
+  let state = @publication.delivery_failure_terminal_state(
+    @publication.prepare_delivery_failure_terminal(false),
+  )
+  let terminal = delivery_issuance(
+    @publication.issue_delivery_record(
+      attempt,
+      Some(streaming),
+      state,
+      0L,
+      "exact",
+      None,
+      None,
+      None,
+      None,
+      observed_at,
+      [],
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    ),
+  )
+  terminal.bind(terminal => {
+    if !self.canonical_publication {
+      return append_next_delivery_record(self, attempt, revision, terminal).map(_ => {
+          ()
+        },
+      )
+    }
+    let original : NativeDeliveryTerminalOriginal = {
+      proposal: @publication.publication_store_terminal_proposal(
+        attempt,
+        streaming,
+        terminal,
+        None,
+      ),
+      commit_failure: None,
+      lookup: None,
+    }
+    self
+    .stage_canonical_delivery_terminal(index, original, revision, () => ())
+    .bind(applied => {
+      match applied {
+        // The regular attempt lookup observes a possibly issued terminal
+        // after this caller returns without a live reader session.
+        Applied(_) =>
+          self.database
+          .commit_journal_write()
+          .map_err(issue => DeliveryTerminalCommit(issue))
+        Observed(_) => Ok(())
+      }
+    })
+  })
 }
