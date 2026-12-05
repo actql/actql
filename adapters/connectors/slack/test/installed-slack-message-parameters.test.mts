@@ -36,14 +36,17 @@ for(const format of ['sql','aql'])test(`installed Slack ${format} Parameters bin
   assert.deepEqual(f.common.clientProgramSourceCaptureExportRows(exported).map(v=>{
     const row=JSON.parse(v);return[row.id,row.channel,row.reply_count];
   }),[['D1:3.000000001','D1','0']]);
-  assert.equal(f.state.requests.length,8);
+  assert.equal(f.state.requests.length,7);
+  const historyChannels=[];
   for(const r of f.state.requests){
     const url=new URL(r.path!,f.scope.resourceOrigin);
     if(url.pathname==='/api/conversations.history'){
+      historyChannels.push(url.searchParams.get('channel'));
       assert.equal(url.searchParams.has('oldest'),false);
       assert.equal(url.searchParams.has('latest'),false);
     }
   }
+  assert.deepEqual(historyChannels,['C1','D1']);
 });
 
 test('installed Slack Parameter bindings retain full signed64 values and reject invalid values before any provider exchange',async t=>{
@@ -77,7 +80,7 @@ test('installed Slack acquisition refuses copied and foreign original preparatio
   ])await assert.rejects(source.openCapture(mixed),/InstalledSourcePreparationMismatch/);
   assert.equal(f.state.requests.length,0);assert.equal(f.state.resolutions,0);
   const opened=await source.openCapture(original);await f.retain(opened,original.ledger);
-  assert.equal(f.state.requests.length,8);
+  assert.equal(f.state.requests.length,7);
 });
 
 test('installed Slack Parameter residuals cannot hide an invalid original excluded message',async t=>{
