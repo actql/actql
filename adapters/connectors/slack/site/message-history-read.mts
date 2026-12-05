@@ -6,7 +6,6 @@ import {ownInvocationContext, ownInvocationAuthorization, invocationBindingsMatc
   invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {requestTarget} from '../../../host-common/http-exchange.mjs';
-import {slackOriginalChannelName,prepareSlackOriginalChannelHistory} from './channel-list-read.mjs';
 import type {SlackListContext, SlackListLimits, SlackListOptions, SlackListPhase, SlackListResponse,
   SlackListTransportOptions} from './user-list-read.mjs';
 
@@ -58,7 +57,6 @@ type HistoryOperation = typeof SLACK_MESSAGE_HISTORY_OPERATION | typeof SLACK_WO
 type ReplyOperation = typeof SLACK_MESSAGE_REPLIES_OPERATION;
 type Operation = HistoryOperation | ReplyOperation;
 type HistoryOptions = SlackListOptions<unknown, Operation> & Readonly<{channel: string; requestWindow?: unknown}>;
-type ChannelOptions = Omit<HistoryOptions, 'channel' | 'requestWindow'> & Readonly<{channelSelection: object}>;
 type Window = Readonly<{oldest: string | null; latest: string | null}>;
 type HistoryRequest = Readonly<{channel: string; ordinal: number; cursor: string | null; latest: string | null;
   oldest?: string | null}>;
@@ -74,7 +72,6 @@ type PageRecord = {page: unknown; pending: unknown; response: SlackListResponse;
   rowCount: number; exchange: HistoryExchange};
 type RetainedPage = PageRecord & {token: object; consumed: boolean; selections: Set<number>};
 type PreparedHistory = ReturnType<typeof prepareRead> & {
-  originalChannel?: ReturnType<typeof prepareSlackOriginalChannelHistory>;
 };
 type HistoryState = {prepared: PreparedHistory & {signal: AbortSignal}; stop: AbortController; phase: SlackListPhase;
   receivedResponses: number; receivedBodyBytes: bigint; observations: SlackListResponse[];
@@ -243,10 +240,6 @@ async function executeRead(prepared: HistoryState['prepared'], received: (respon
     signal.throwIfAborted();
     await context.callbacks.current(operation);
     signal.throwIfAborted();
-    if (prepared.originalChannel !== undefined) {
-      await prepared.originalChannel.assertCurrent();
-      signal.throwIfAborted();
-    }
   };
   const request = async (operation: HistoryOperation, index: number, method: 'POST' | 'GET', path: string,
     query: Query, body?: string) => {
@@ -277,11 +270,7 @@ async function executeRead(prepared: HistoryState['prepared'], received: (respon
     return {response,charge,exchange};
   };
   try {
-    if (prepared.originalChannel !== undefined) {
-      await verify(SLACK_MESSAGE_HISTORY_OPERATION);
-      history=prepared.originalChannel.control;
-      retainControl(history);
-    } else if (timeWindow !== undefined) {
+    if (timeWindow !== undefined) {
       await verify(SLACK_MESSAGE_HISTORY_OPERATION);
       history=checked(windowProvider!.slackPrepareMessageHistoryWindow(channel,timeWindow.oldest??undefined,timeWindow.latest??undefined,
         bound.maxResponseBytes,bound.maxNodes,bound.maxDepth,Math.min(bound.maxRows,historyPageSize),
@@ -355,19 +344,6 @@ function originalReader(value: object) {
 
 export function createSlackMessageHistoryReader(options: HistoryOptions) {
   return createHistoryReader(prepareRead(options));
-}
-
-// This entry accepts only a token issued by the completed channel reader.
-// A caller-provided channel String or WHERE/window substitute is not accepted.
-export function createSlackMessageHistoryReaderFromChannel(options: ChannelOptions) {
-  const original = projectionRecord(options,['moon','channelSelection','workspaceId','names',
-    'initialAuthorization','credential','authorizationFor','limits','current',
-    'chargeResponse','consumeObservation','consumePage'],['signal'],'InvalidSlackChannelHistoryRead') as ChannelOptions;
-  const channel = slackOriginalChannelName(original.channelSelection,original.moon);
-  const prepared = prepareRead({...original,channel});
-  const binding = prepareSlackOriginalChannelHistory(original.channelSelection,original.moon,
-    prepared.workspaceId,prepared.context.scope,prepared.context.credential,prepared.context.limits);
-  return createHistoryReader(Object.freeze({...prepared,originalChannel:binding}));
 }
 
 function createHistoryReader(original: PreparedHistory) {

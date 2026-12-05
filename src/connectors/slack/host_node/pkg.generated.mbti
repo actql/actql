@@ -22,10 +22,6 @@ pub fn slack_begin_message_replies(@catalog.SlackMessageReplies) -> Result[@cata
 
 pub fn slack_channel_list_column_names() -> FixedArray[String]
 
-pub fn slack_channel_list_ids(@catalog.SlackChannelListPage) -> FixedArray[String]
-
-pub fn slack_channel_list_metadata_json(@catalog.SlackChannelListPage) -> String
-
 pub fn slack_channel_list_relation_facts_wire() -> String
 
 pub fn slack_channel_list_rows_wire(@catalog.SlackChannelListPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SlackChannelListIssue]
