@@ -73,20 +73,16 @@ fn pushdown_candidate_fixture(
 test "pushdown shortlisting requires the checked operation declaration" {
   let source = pushdown_candidate_fixture(@json.parse("[\"filter\"]"))
   assert_true(source is Some(_))
-  for operation in ["order_by", "limit"] {
-    assert_eq(
-      @check_environment.assess_pushdown_candidate(source, operation, None, []),
-      KeepResidual(OperationUndeclared),
-    )
-  }
   assert_eq(
-    @check_environment.assess_pushdown_candidate(None, "filter", None, ["Name"]),
+    @check_environment.assess_pushdown_candidate(source, OrderBy, None, []),
     KeepResidual(OperationUndeclared),
   )
   assert_eq(
-    @check_environment.assess_pushdown_candidate(source, "filter", None, [
-      "Name",
-    ]),
+    @check_environment.assess_pushdown_candidate(None, Filter, None, ["Name"]),
+    KeepResidual(OperationUndeclared),
+  )
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(source, Filter, None, ["Name"]),
     KeepResidual(ColumnCapabilityUnknown("Name")),
   )
 }
@@ -121,19 +117,23 @@ test "pushdown shortlisting checks each referenced column for the operation" {
     columns=capabilities,
   )
   let cases : Array[
-    (String, Array[String], @check_environment.PushdownCandidateDecision),
-  ] = [
-    ("filter", ["Both", "FilterOnly"], IncludeCandidate),
     (
-      "filter",
+      @check_environment.PushdownOperation,
+      Array[String],
+      @check_environment.PushdownCandidateDecision,
+    ),
+  ] = [
+    (Filter, ["Both", "FilterOnly"], IncludeCandidate),
+    (
+      Filter,
       ["Both", "SortOnly"],
       KeepResidual(ColumnCapabilityUnsupported("SortOnly")),
     ),
-    ("filter", ["Unknown"], KeepResidual(ColumnCapabilityUnknown("Unknown"))),
-    ("filter", ["Missing"], KeepResidual(ColumnCapabilityUnknown("Missing"))),
-    ("order_by", ["Both", "SortOnly"], IncludeCandidate),
+    (Filter, ["Unknown"], KeepResidual(ColumnCapabilityUnknown("Unknown"))),
+    (Filter, ["Missing"], KeepResidual(ColumnCapabilityUnknown("Missing"))),
+    (OrderBy, ["Both", "SortOnly"], IncludeCandidate),
     (
-      "order_by",
+      OrderBy,
       ["Both", "FilterOnly"],
       KeepResidual(ColumnCapabilityUnsupported("FilterOnly")),
     ),

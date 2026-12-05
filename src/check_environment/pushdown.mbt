@@ -278,6 +278,20 @@ pub fn source_pushdown(v : PushdownContracts, item : Member) -> SourcePushdown? 
 }
 
 ///|
+pub(all) enum PushdownOperation {
+  Filter
+  OrderBy
+}
+
+///|
+fn PushdownOperation::declared_name(operation : PushdownOperation) -> String {
+  match operation {
+    Filter => "filter"
+    OrderBy => "order_by"
+  }
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum PushdownResidualReason {
   OperationUndeclared
@@ -298,20 +312,20 @@ pub(all) enum PushdownCandidateDecision {
 /// source. Inclusion leaves semantic equivalence and execution to that caller.
 pub fn assess_pushdown_candidate(
   source : SourcePushdown?,
-  operation : String,
+  operation : PushdownOperation,
   metadata : ResourceCatalogMetadata?,
   columns : ArrayView[String],
 ) -> PushdownCandidateDecision {
-  guard source is Some(source) && source.contract.operations.contains(operation) else {
+  guard source is Some(source) &&
+    source.contract.operations.contains(operation.declared_name()) else {
     return KeepResidual(OperationUndeclared)
   }
   for column in columns {
     let observed = metadata.bind(value => resource_catalog_column(value, column))
     let supported = observed.bind(value => {
       match operation {
-        "filter" => value.filterable
-        "order_by" => value.sortable
-        _ => None
+        Filter => value.filterable
+        OrderBy => value.sortable
       }
     })
     match supported {
