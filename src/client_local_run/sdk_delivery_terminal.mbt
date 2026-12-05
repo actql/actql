@@ -540,8 +540,7 @@ fn[E] LocalSDKDeliveryTerminal::observe_staged_successor_rows(
         @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE =>
         return Err(Current(Store(MissingEvidence)))
       Ok(None) => return Err(MissingOriginal)
-      Ok(Some(row)) if row.key == expected.key => row
-      Ok(Some(_)) => return Err(ChangedOriginal)
+      Ok(Some(row)) => row
     }
     if expected.original is Some(_) {
       if !expected.matches(row) {
@@ -549,24 +548,16 @@ fn[E] LocalSDKDeliveryTerminal::observe_staged_successor_rows(
       }
       continue
     }
-    if row.revision < 0L || row.body.length() > 65536 {
-      return Err(ChangedOriginal)
-    }
-    let usage = @utf8.decode(row.body) catch {
-      _ => return Err(ChangedOriginal)
-    }
     match
-      @publication.prepare_delivery_grant_usage_claim(
-        first.grant,
-        Some(usage),
+      observe_sdk_delivery_grant_use(
         first.attempt,
-        65536,
-        8192,
-        64,
+        first.grant,
+        expected.key,
+        row,
       ) {
-      Err(issue) => return Err(Observation(Usage(issue)))
-      Ok(claim) if @publication.delivery_grant_usage_claim_is_new(claim) =>
-        return Err(MissingOriginal)
+      Err(ChangedOriginal) => return Err(ChangedOriginal)
+      Err(MissingOriginal) => return Err(MissingOriginal)
+      Err(issue) => return Err(Observation(issue))
       Ok(_) => ()
     }
   }
