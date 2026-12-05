@@ -1642,7 +1642,6 @@ pub suberror ResultDeliveryPublicationIssue {
   DeliveryAttemptReissueFailed(Error)
   DeliveryUnresolvedAttempt
   DeliveryTerminalAttempt
-  DeliveryRecordWritePending(Error)
 }
 
 pub suberror ResultDeliveryRowsIssue {

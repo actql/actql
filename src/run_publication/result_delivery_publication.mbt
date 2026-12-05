@@ -8,7 +8,6 @@ pub suberror ResultDeliveryPublicationIssue {
   DeliveryAttemptReissueFailed(Error)
   DeliveryUnresolvedAttempt
   DeliveryTerminalAttempt
-  DeliveryRecordWritePending(Error)
 }
 
 ///|
@@ -271,47 +270,6 @@ async fn[Contract] open_delivery_stream(
 }
 
 ///|
-async fn[Contract] commit_delivery(
-  store : ResultDeliveryStoreIO[Contract],
-  attempt : Contract,
-  streaming : Contract,
-  digest : String,
-  committed : String,
-  confirmed : Int64,
-) -> ResultDeliveryCompletion[Contract] {
-  let (receipt, record) = (store.issue_success)(
-    attempt, streaming, digest, committed, confirmed,
-  )
-  let append : async (Contract) -> Unit = match store.append_completion {
-    Some(completion) => original => completion(attempt, receipt, original)
-    None => {
-      (store.put_receipt)(receipt)
-      store.append
-    }
-  }
-  append(record) catch {
-    error =>
-      raise DeliveryRecordWritePending(
-        (store.retain_failure)(
-          DeliveryUnconfirmed,
-          error,
-          [record],
-          error,
-          append,
-        ),
-      )
-  }
-  {
-    attempt,
-    record,
-    receipt,
-    origin: FirstDelivery,
-    confirmed,
-    sha256: digest,
-  }
-}
-
-///|
 /// Keep the original Start and terminal writes ordered around one physical
 /// stream, and never reopen an existing attempt to write bytes.
 pub async fn[Contract] drive_result_delivery_publication(
@@ -336,7 +294,7 @@ pub async fn[Contract] drive_result_delivery_publication(
   }
   let streaming = open_delivery_stream(io, store, attempt, initial)
   let mut confirmed = 0L
-  try {
+  let prepared = try {
     (io.transfer)(attempt, bytes => {
       let size = bytes.length()
       if size == 0 {
@@ -375,10 +333,23 @@ pub async fn[Contract] drive_result_delivery_publication(
     if !valid_digest(digest) {
       raise DeliveryInvalidDigest
     }
-    commit_delivery(store, attempt, streaming, digest, committed, confirmed)
+    let (receipt, record) = (store.issue_success)(
+      attempt, streaming, digest, committed, confirmed,
+    )
+    let append : async (Contract) -> Unit = match store.append_completion {
+      Some(completion) => original => completion(attempt, receipt, original)
+      None => {
+        (store.put_receipt)(receipt)
+        store.append
+      }
+    }
+    Ok((receipt, record, digest, append))
   } catch {
-    DeliveryRecordWritePending(cause) => raise cause
-    cause => {
+    cause => Err(cause)
+  }
+  let (receipt, record, digest, append) = match prepared {
+    Ok(ready) => ready
+    Err(cause) => {
       let action = prepare_delivery_failure_terminal(
         (io.cancellation_observed)(),
       )
@@ -401,5 +372,24 @@ pub async fn[Contract] drive_result_delivery_publication(
       }
       raise cause
     }
+  }
+  // A failed terminal append retains the exact proposal for reconciliation.
+  append(record) catch {
+    error =>
+      raise (store.retain_failure)(
+        DeliveryUnconfirmed,
+        error,
+        [record],
+        error,
+        append,
+      )
+  }
+  {
+    attempt,
+    record,
+    receipt,
+    origin: FirstDelivery,
+    confirmed,
+    sha256: digest,
   }
 }
