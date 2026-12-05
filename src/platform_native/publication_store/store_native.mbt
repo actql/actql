@@ -774,7 +774,7 @@ fn insert_owned_cleanup_record(
 ) -> Result[Int64, @sqlite.NativeSqliteIssue] {
   match store.operation_original {
     Some(original) =>
-      store.database.insert_original_store_cleanup(original, table, key, body)
+      store_write.insert_original_store_cleanup(original, table, key, body)
     None => store_write.insert(table, key, body)
   }
 }
@@ -848,7 +848,6 @@ fn allocation_owner_unknown(
 /// the recorded generation or no generation was recorded yet, then the
 /// area itself once empty.
 fn reclaim_owned_allocation(
-  _store_write : @sqlite.NativeStoreWrite,
   store : Store,
   record : @payload.PublicationPayloadRecord,
   allocation : OwnedAllocation,
@@ -1700,7 +1699,7 @@ fn reclaim_record_internal(
   }
   if !known_unallocated {
     if reclaim_allocation && found.2 is Some(allocation) {
-      match reclaim_owned_allocation(store_write, store, record, allocation) {
+      match reclaim_owned_allocation(store, record, allocation) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
@@ -2293,15 +2292,12 @@ pub fn PayloadWriter::append(
   self : PayloadWriter,
   chunk : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_write(fn(store_write) {
-    self.append_in_scope(store_write, chunk)
-  })
+  self.store.with_write(fn(_) { self.append_in_scope(chunk) })
 }
 
 ///|
 fn PayloadWriter::append_in_scope(
   self : PayloadWriter,
-  _store_write : @sqlite.NativeStoreWrite,
   chunk : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
@@ -2622,15 +2618,12 @@ pub fn PayloadReader::next(
   self : PayloadReader,
   max_bytes : Int32,
 ) -> Result[@filesystem.NativeFileChunk, NativePublicationStoreIssue] {
-  self.store.with_read(fn(store_read) {
-    self.next_in_scope(store_read, max_bytes)
-  })
+  self.store.with_read(fn(_) { self.next_in_scope(max_bytes) })
 }
 
 ///|
 fn PayloadReader::next_in_scope(
   self : PayloadReader,
-  _store_read : @sqlite.NativeStoreRead,
   max_bytes : Int32,
 ) -> Result[@filesystem.NativeFileChunk, NativePublicationStoreIssue] {
   if self.closed {
@@ -2663,13 +2656,12 @@ fn PayloadReader::release_pin(self : PayloadReader) -> Unit {
 pub fn PayloadReader::finish(
   self : PayloadReader,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_read(fn(store_read) { self.finish_in_scope(store_read) })
+  self.store.with_read(fn(_) { self.finish_in_scope() })
 }
 
 ///|
 fn PayloadReader::finish_in_scope(
   self : PayloadReader,
-  _store_read : @sqlite.NativeStoreRead,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -2693,7 +2685,7 @@ pub fn PayloadReader::close(
   self : PayloadReader,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.store.with_write(
-    fn(store_write) { self.close_in_scope(store_write) },
+    fn(_) { self.close_in_scope() },
     physical_cleanup=true,
     cleanup_work=true,
   )
@@ -2702,7 +2694,6 @@ pub fn PayloadReader::close(
 ///|
 fn PayloadReader::close_in_scope(
   self : PayloadReader,
-  _store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(())
@@ -3788,7 +3779,6 @@ pub fn Store::open_payload_delivery(
 ///|
 fn Store::prepare_result_read_workspace_in_scope(
   self : Store,
-  _store_read : @sqlite.NativeStoreRead,
   row : Int32,
   frame : Int32,
   schema_units : Int32,
@@ -3857,7 +3847,6 @@ fn Store::open_payload_delivery_in_scope(
   // constructor. No payload byte read, grant or new Read is manufactured.
   match
     self.prepare_result_read_workspace_in_scope(
-      store_read,
       Int64::max(1L, Int64::min(max_row_bytes.to_int64(), info.generation.size)).to_int(),
       input_chunk_bytes,
       schema_units.to_int(),
@@ -3992,7 +3981,6 @@ fn Store::open_confirmed_payload_delivery_in_scope(
 ///|
 fn finish_delivery_input(
   stream : PayloadDelivery,
-  store_read : @sqlite.NativeStoreRead,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   if !stream.input_finished {
     let summary = match
@@ -4000,7 +3988,7 @@ fn finish_delivery_input(
       Ok(value) => value
       Err(issue) => return Err(RowFrame(issue))
     }
-    if stream.reader.finish_in_scope(store_read) is Err(issue) {
+    if stream.reader.finish_in_scope() is Err(issue) {
       return Err(issue)
     }
     if summary.rows != stream.expected_rows ||
@@ -4015,7 +4003,6 @@ fn finish_delivery_input(
 ///|
 fn fill_delivery_pending(
   stream : PayloadDelivery,
-  store_read : @sqlite.NativeStoreRead,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   fn encode(row : String) {
     delivery(
@@ -4023,7 +4010,7 @@ fn fill_delivery_pending(
     )
   }
   fn finish() {
-    finish_delivery_input(stream, store_read)
+    finish_delivery_input(stream)
   }
   while stream.pending_offset == stream.pending.length() &&
         !stream.rows.finished() {
@@ -4040,7 +4027,7 @@ fn fill_delivery_pending(
         }
       Ok(@publication.DeliveryRowInput) => {
         let physical = match
-          stream.reader.next_in_scope(store_read, stream.input_chunk_bytes) {
+          stream.reader.next_in_scope(stream.input_chunk_bytes) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
@@ -4072,9 +4059,7 @@ pub fn PayloadDelivery::next(
   self : PayloadDelivery,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
-  self.reader.store.with_read(fn(store_read) {
-    self.next_in_scope(store_read, max_bytes)
-  })
+  self.reader.store.with_read(fn(_) { self.next_in_scope(max_bytes) })
 }
 
 ///|
@@ -4086,7 +4071,6 @@ extern "C" fn delivery_constructor_ffi(
 ///|
 fn PayloadDelivery::next_in_scope(
   self : PayloadDelivery,
-  store_read : @sqlite.NativeStoreRead,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   if self.closed {
@@ -4111,7 +4095,7 @@ fn PayloadDelivery::next_in_scope(
     None => self.chunk_construction is Some(_)
   }
   if !aggregate {
-    return self.next_row_in_scope(store_read, max_bytes)
+    return self.next_row_in_scope(max_bytes)
   }
   let target = Int32::min(max_bytes, self.input_chunk_bytes)
   if self.finished() {
@@ -4141,7 +4125,7 @@ fn PayloadDelivery::next_in_scope(
   // were funded additively on the SAME Read before this first allocation.
   let output = Buffer(capacity=target)
   while output.length() < target {
-    match fill_delivery_pending(self, store_read) {
+    match fill_delivery_pending(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -4169,10 +4153,9 @@ fn PayloadDelivery::next_in_scope(
 ///|
 fn PayloadDelivery::next_row_in_scope(
   self : PayloadDelivery,
-  store_read : @sqlite.NativeStoreRead,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
-  match fill_delivery_pending(self, store_read) {
+  match fill_delivery_pending(self) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -4194,15 +4177,12 @@ fn PayloadDelivery::next_row_in_scope(
 pub fn PayloadDelivery::finish(
   self : PayloadDelivery,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
-  self.reader.store.with_read(fn(store_read) {
-    self.finish_in_scope(store_read)
-  })
+  self.reader.store.with_read(fn(_) { self.finish_in_scope() })
 }
 
 ///|
 fn PayloadDelivery::finish_in_scope(
   self : PayloadDelivery,
-  _store_read : @sqlite.NativeStoreRead,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
   if self.closed ||
     !self.finished() ||
@@ -4231,7 +4211,7 @@ pub fn PayloadDelivery::close(
   self : PayloadDelivery,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.reader.store.with_write(
-    fn(store_write) { self.close_in_scope(store_write) },
+    fn(_) { self.close_in_scope() },
     physical_cleanup=true,
     cleanup_work=true,
   )
@@ -4240,13 +4220,12 @@ pub fn PayloadDelivery::close(
 ///|
 fn PayloadDelivery::close_in_scope(
   self : PayloadDelivery,
-  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(())
   }
   if !self.input_finished {
-    match self.reader.close_in_scope(store_write) {
+    match self.reader.close_in_scope() {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -4262,15 +4241,12 @@ pub fn ConfirmedPayloadDelivery::next(
   self : ConfirmedPayloadDelivery,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
-  self.source.reader.store.with_read(fn(store_read) {
-    self.next_in_scope(store_read, max_bytes)
-  })
+  self.source.reader.store.with_read(fn(_) { self.next_in_scope(max_bytes) })
 }
 
 ///|
 fn ConfirmedPayloadDelivery::next_in_scope(
   self : ConfirmedPayloadDelivery,
-  store_read : @sqlite.NativeStoreRead,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   if self.closed {
@@ -4280,7 +4256,7 @@ fn ConfirmedPayloadDelivery::next_in_scope(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let chunk = match self.source.next_in_scope(store_read, max_bytes) {
+  let chunk = match self.source.next_in_scope(max_bytes) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -4305,7 +4281,6 @@ pub fn ConfirmedPayloadDelivery::confirm_chunk(
 ///|
 fn ConfirmedPayloadDelivery::fail_chunk_in_scope(
   self : ConfirmedPayloadDelivery,
-  store_write : @sqlite.NativeStoreWrite,
   confirmed_prefix_bytes : Int32,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   if self.closed {
@@ -4316,7 +4291,7 @@ fn ConfirmedPayloadDelivery::fail_chunk_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match self.source.close_in_scope(store_write) {
+  match self.source.close_in_scope() {
     Ok(_) => {
       self.closed = true
       Ok(confirmed)
@@ -4328,7 +4303,6 @@ fn ConfirmedPayloadDelivery::fail_chunk_in_scope(
 ///|
 fn ConfirmedPayloadDelivery::fail_in_scope(
   self : ConfirmedPayloadDelivery,
-  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -4337,7 +4311,7 @@ fn ConfirmedPayloadDelivery::fail_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match self.source.close_in_scope(store_write) {
+  match self.source.close_in_scope() {
     Ok(_) => {
       self.closed = true
       Ok(confirmed)
@@ -4350,20 +4324,19 @@ fn ConfirmedPayloadDelivery::fail_in_scope(
 pub fn ConfirmedPayloadDelivery::confirm_sink_finished(
   self : ConfirmedPayloadDelivery,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
-  self.source.reader.store.with_read(fn(store_read) {
-    self.confirm_sink_finished_in_scope(store_read)
+  self.source.reader.store.with_read(fn(_) {
+    self.confirm_sink_finished_in_scope()
   })
 }
 
 ///|
 fn ConfirmedPayloadDelivery::confirm_sink_finished_in_scope(
   self : ConfirmedPayloadDelivery,
-  store_read : @sqlite.NativeStoreRead,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
   }
-  let source = match self.source.finish_in_scope(store_read) {
+  let source = match self.source.finish_in_scope() {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -4384,7 +4357,7 @@ pub fn ConfirmedPayloadDelivery::close(
   self : ConfirmedPayloadDelivery,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.source.reader.store.with_write(
-    fn(store_write) { self.close_in_scope(store_write) },
+    fn(_) { self.close_in_scope() },
     physical_cleanup=true,
     cleanup_work=true,
   )
@@ -4393,12 +4366,11 @@ pub fn ConfirmedPayloadDelivery::close(
 ///|
 fn ConfirmedPayloadDelivery::close_in_scope(
   self : ConfirmedPayloadDelivery,
-  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(())
   }
-  match self.source.close_in_scope(store_write) {
+  match self.source.close_in_scope() {
     Ok(_) => {
       self.closed = true
       Ok(())
@@ -4733,8 +4705,7 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
   let summary = match self.source_summary {
     Some(value) => value
     None => {
-      let value = match
-        self.source.confirm_sink_finished_in_scope(store_write.read_access()) {
+      let value = match self.source.confirm_sink_finished_in_scope() {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -4830,8 +4801,13 @@ pub fn ResultDelivery::terminate(
   self.store
   .with_write(fn(store_write) {
     self.terminate_in_scope(
-      store_write, confirmed_prefix_bytes, cancellation_observed, exposure, possible_unconfirmed_max_bytes,
-      failure_cid, observed_at,
+      store_write,
+      confirmed_prefix_bytes~,
+      cancellation_observed~,
+      exposure~,
+      possible_unconfirmed_max_bytes~,
+      failure_cid~,
+      observed_at~,
     )
   })
   .map(returned => {
@@ -4848,12 +4824,12 @@ pub fn ResultDelivery::terminate(
 fn ResultDelivery::terminate_in_scope(
   self : ResultDelivery,
   store_write : @sqlite.NativeStoreWrite,
-  confirmed_prefix_bytes : Int32?,
-  cancellation_observed : Bool,
-  exposure : String,
-  possible_unconfirmed_max_bytes : Int32?,
-  failure_cid : String?,
-  observed_at : String,
+  confirmed_prefix_bytes~ : Int32?,
+  cancellation_observed~ : Bool,
+  exposure~ : String,
+  possible_unconfirmed_max_bytes~ : Int32?,
+  failure_cid~ : String?,
+  observed_at~ : String,
 ) -> Result[(NativeResultDeliveryFailure, Int64), NativePublicationStoreIssue] {
   if self.terminal_original is Some(original) &&
     original.proposal.receipt is Some(_) {
@@ -4871,12 +4847,12 @@ fn ResultDelivery::terminate_in_scope(
     None => {
       let value = match confirmed_prefix_bytes {
         Some(prefix) =>
-          match self.source.fail_chunk_in_scope(store_write, prefix) {
+          match self.source.fail_chunk_in_scope(prefix) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
         None =>
-          match self.source.fail_in_scope(store_write) {
+          match self.source.fail_in_scope() {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
@@ -4954,7 +4930,7 @@ pub fn ResultDelivery::close(
   self : ResultDelivery,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.store.with_write(
-    fn(store_write) { self.close_in_scope(store_write) },
+    fn(_) { self.close_in_scope() },
     physical_cleanup=true,
     cleanup_work=true,
   )
@@ -4963,7 +4939,6 @@ pub fn ResultDelivery::close(
 ///|
 fn ResultDelivery::close_in_scope(
   self : ResultDelivery,
-  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(())
@@ -4974,7 +4949,7 @@ fn ResultDelivery::close_in_scope(
       Err(issue) => return Err(Database(issue))
     }
   }
-  match self.source.close_in_scope(store_write) {
+  match self.source.close_in_scope() {
     Ok(_) => {
       self.closed = true
       Ok(())
@@ -5445,7 +5420,7 @@ pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
   if self.pending_payload_verification is Some(_) {
     match
       self.with_write(
-        fn(_store_write) { self.finish_payload_verification_cleanup() },
+        fn(_) { self.finish_payload_verification_cleanup() },
         physical_cleanup=true,
         cleanup_work=true,
       ) {

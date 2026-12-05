@@ -230,17 +230,14 @@ pub fn Store::prepare_effect_capture_custody(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[EffectCaptureCustody, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
-    self.prepare_effect_capture_custody_in_scope(
-      store_read, binding, crypto, key,
-    )
+  self.with_read(fn(_) {
+    self.prepare_effect_capture_custody_in_scope(binding, crypto, key)
   })
 }
 
 ///|
 fn Store::prepare_effect_capture_custody_in_scope(
   self : Store,
-  _store_read : @sqlite.NativeStoreRead,
   binding : @publication.EffectCaptureHoldingBinding,
   crypto : @signature.Library,
   key : Bytes,
@@ -342,9 +339,7 @@ fn Store::restore_effect_capture_custody_in_scope(
     Err(issue) => return Err(issue)
   }
   let custody = match
-    self.prepare_effect_capture_custody_in_scope(
-      store_read, binding, crypto, key,
-    ) {
+    self.prepare_effect_capture_custody_in_scope(binding, crypto, key) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -408,10 +403,10 @@ pub fn Store::prepare_effect_preview_custody(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[EffectPreviewCustody, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  self.with_read(fn(_) {
     self.prepare_effect_preview_custody_in_scope(
-      store_read, identity, wire, authoring_cid, store_authority, crypto, key, max_bytes,
-      max_nodes, max_depth,
+      identity, wire, authoring_cid, store_authority, crypto, key, max_bytes, max_nodes,
+      max_depth,
     )
   })
 }
@@ -419,7 +414,6 @@ pub fn Store::prepare_effect_preview_custody(
 ///|
 fn Store::prepare_effect_preview_custody_in_scope(
   self : Store,
-  _store_read : @sqlite.NativeStoreRead,
   identity : @publication.EffectPreviewIdentity,
   wire : String,
   authoring_cid : String,
@@ -519,8 +513,8 @@ fn Store::restore_effect_preview_custody_in_scope(
   }
   let custody = match
     self.prepare_effect_preview_custody_in_scope(
-      store_read, identity, wire, authoring_cid, store_authority, crypto, key, max_bytes,
-      max_nodes, max_depth,
+      identity, wire, authoring_cid, store_authority, crypto, key, max_bytes, max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -867,9 +861,9 @@ pub fn Store::prepare_effect_checkpoint_custody(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[EffectCheckpointCustody, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  self.with_read(fn(_) {
     self.prepare_effect_checkpoint_custody_in_scope(
-      store_read, checkpoint, continuation_wire, store_authority, crypto, key,
+      checkpoint, continuation_wire, store_authority, crypto, key,
     )
   })
 }
@@ -877,7 +871,6 @@ pub fn Store::prepare_effect_checkpoint_custody(
 ///|
 fn Store::prepare_effect_checkpoint_custody_in_scope(
   self : Store,
-  _store_read : @sqlite.NativeStoreRead,
   checkpoint : @checkpoint.SealedCheckpoint,
   continuation_wire : String,
   store_authority : String,
@@ -1053,7 +1046,7 @@ fn Store::restore_effect_checkpoint_custody_in_scope(
   }
   let custody = match
     self.prepare_effect_checkpoint_custody_in_scope(
-      store_read, checkpoint, continuation_wire, store_authority, crypto, key,
+      checkpoint, continuation_wire, store_authority, crypto, key,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -1384,7 +1377,7 @@ fn[T] Store::restore_confirmed_effect_checkpoint_custody_in_scope(
   if fixed_snapshot {
     let custody = match
       self.prepare_effect_checkpoint_custody_in_scope(
-        store_read, checkpoint, original_wire, store_authority, crypto, key,
+        checkpoint, original_wire, store_authority, crypto, key,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)

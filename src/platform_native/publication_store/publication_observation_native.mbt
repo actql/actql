@@ -62,8 +62,7 @@ fn Store::observe_publication_payload_facts_in_scope(
       guard lease_current is Some(current) && current() else {
         return Err(RecoveryRequired)
       }
-      match
-        self.verify_recovered_payload_digest_in_scope(store_read, info, current) {
+      match self.verify_recovered_payload_digest_in_scope(info, current) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
@@ -102,7 +101,6 @@ fn Store::observe_publication_payload_facts_in_scope(
 // one bounded chunk plus the hash, and preserve the exact child on refusal.
 fn Store::verify_recovered_payload_digest_in_scope(
   self : Store,
-  _store_read : @sqlite.NativeStoreRead,
   info : NativePublicationPayloadInfo,
   current : () -> Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {

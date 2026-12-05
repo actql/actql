@@ -1429,16 +1429,13 @@ test "native File publication preparation retains the original occurrence and st
   )
   let payload = store.inspect_payload(fixture.material_generation_cid).unwrap()
   store
-  .with_read(store_read => {
-    store.verify_recovered_payload_digest_in_scope(store_read, payload, () => {
-      true
-    })
+  .with_read(_ => {
+    store.verify_recovered_payload_digest_in_scope(payload, () => true)
   })
   .unwrap()
   assert_true(
-    store.with_read(store_read => {
+    store.with_read(_ => {
       store.verify_recovered_payload_digest_in_scope(
-        store_read,
         { ..payload, physical_digest: native_payload_cid("different-bytes"), },
         () => true,
       )
@@ -1446,10 +1443,8 @@ test "native File publication preparation retains the original occurrence and st
     is Err(DigestMismatch),
   )
   assert_true(
-    store.with_read(store_read => {
-      store.verify_recovered_payload_digest_in_scope(store_read, payload, () => {
-        false
-      })
+    store.with_read(_ => {
+      store.verify_recovered_payload_digest_in_scope(payload, () => false)
     })
     is Err(RecoveryRequired),
   )

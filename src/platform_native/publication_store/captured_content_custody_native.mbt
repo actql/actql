@@ -616,7 +616,7 @@ pub fn CapturedContentCustody::confirm(
     self.failed_reader is Some(_) {
     return Err(RecoveryRequired)
   }
-  self.store.with_read(fn(_store_read) {
+  self.store.with_read(fn(_) {
     let generation = self.generation.unwrap()
     match self.store.root.open_reader_with_custody(self.name, generation) {
       Ok(reader) => self.reader = Some(reader)

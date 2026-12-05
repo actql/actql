@@ -180,9 +180,9 @@ pub fn Store::prepare_local_preparation_raw_observation(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[LocalPreparationRawCustody, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  self.with_read(fn(_) {
     self.prepare_local_preparation_raw_observation_in_scope(
-      store_read, grant, original_use, client, crypto, key,
+      grant, original_use, client, crypto, key,
     )
   })
 }
@@ -190,7 +190,6 @@ pub fn Store::prepare_local_preparation_raw_observation(
 ///|
 fn Store::prepare_local_preparation_raw_observation_in_scope(
   self : Store,
-  _store_read : @sqlite.NativeStoreRead,
   grant : @credential.LocalPreparationCredentialGrant,
   original_use : @credential.LocalPreparationCredentialUse,
   client : @http.Client,

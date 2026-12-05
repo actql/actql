@@ -142,6 +142,18 @@ pub fn NativeStoreWrite::insert(
 }
 
 ///|
+/// Insert cleanup evidence through the same bound original operation.
+pub fn NativeStoreWrite::insert_original_store_cleanup(
+  self : NativeStoreWrite,
+  original : NativeStoreOperationOriginal,
+  scope : String,
+  key : String,
+  body : Bytes,
+) -> Result[Int64, NativeSqliteIssue] {
+  self.0.insert_original_store_cleanup(original, scope, key, body)
+}
+
+///|
 pub fn NativeStoreWrite::compare_exchange(
   self : NativeStoreWrite,
   scope : String,

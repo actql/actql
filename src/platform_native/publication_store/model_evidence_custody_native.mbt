@@ -107,7 +107,7 @@ pub fn Store::prepare_model_raw_evidence_custody(
   key : Bytes,
   retain~ : (ModelEvidenceCustody) -> Unit = _ => (),
 ) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  self.with_read(fn(_) {
     match require_store_open(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -123,7 +123,6 @@ pub fn Store::prepare_model_raw_evidence_custody(
     }
     self
     .prepare_model_raw_payload_in_scope(
-      store_read,
       @publication.model_raw_response_store_binding(original),
       bytes,
       crypto,
@@ -155,7 +154,6 @@ pub fn ModelEvidenceCustody::reconcile_original_store_return(
 ///|
 fn Store::prepare_model_raw_payload_in_scope(
   self : Store,
-  _store_read : @sqlite.NativeStoreRead,
   selection : (String, String, String, String, Int32),
   bytes : Bytes,
   crypto : @signature.Library,
@@ -320,9 +318,8 @@ pub fn Store::prepare_model_evidence_custody(
   key : Bytes,
   raw_descriptor~ : @publication.BoundModelRawResponse? = None,
 ) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  self.with_read(fn(_) {
     self.prepare_model_evidence_custody_in_scope(
-      store_read,
       definition,
       scope_cid,
       slot_cid,
@@ -338,7 +335,6 @@ pub fn Store::prepare_model_evidence_custody(
 ///|
 fn Store::prepare_model_evidence_custody_in_scope(
   self : Store,
-  _store_read : @sqlite.NativeStoreRead,
   definition : @publication.PublicationContract,
   scope_cid : String,
   slot_cid : String,
@@ -551,8 +547,7 @@ pub fn Store::restore_model_evidence_custody(
   self.with_read(fn(store_read) {
     let custody = match
       self.prepare_model_evidence_custody_in_scope(
-        store_read, definition, scope_cid, slot_cid, attempt_cid, original, crypto,
-        key,
+        definition, scope_cid, slot_cid, attempt_cid, original, crypto, key,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)

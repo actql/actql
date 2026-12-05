@@ -38,27 +38,23 @@ test "Native Model Raw custody encrypts exact binary response and confirms the o
   let selection = (cid, holding, descriptor, content, 6)
   let baseline = store.capacity_usage().unwrap().reserved_bytes
   assert_true(
-    store.with_read(store_read => {
+    store.with_read(_ => {
       store.prepare_model_raw_payload_in_scope(
-        store_read, selection, b"\x00\xff\x80\xa0x!", crypto, key,
+        selection, b"\x00\xff\x80\xa0x!", crypto, key,
       )
     })
     is Err(DigestMismatch),
   )
   assert_true(
-    store.with_read(store_read => {
-      store.prepare_model_raw_payload_in_scope(
-        store_read, selection, b"", crypto, key,
-      )
+    store.with_read(_ => {
+      store.prepare_model_raw_payload_in_scope(selection, b"", crypto, key)
     })
     is Err(DigestMismatch),
   )
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, baseline)
   let custody = store
-    .with_read(store_read => {
-      store.prepare_model_raw_payload_in_scope(
-        store_read, selection, bytes, crypto, key,
-      )
+    .with_read(_ => {
+      store.prepare_model_raw_payload_in_scope(selection, bytes, crypto, key)
     })
     .unwrap()
   assert_true(
@@ -94,10 +90,8 @@ test "Native Model Raw custody encrypts exact binary response and confirms the o
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
   let original = reopened
-    .with_read(store_read => {
-      reopened.prepare_model_raw_payload_in_scope(
-        store_read, selection, bytes, crypto, key,
-      )
+    .with_read(_ => {
+      reopened.prepare_model_raw_payload_in_scope(selection, bytes, crypto, key)
     })
     .unwrap()
   original.store
@@ -141,10 +135,8 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
     is Err(Database(@sqlite.NotFound)),
   )
   let original = store
-    .with_read(store_read => {
-      store.prepare_model_raw_payload_in_scope(
-        store_read, selected, bytes, crypto, key,
-      )
+    .with_read(_ => {
+      store.prepare_model_raw_payload_in_scope(selected, bytes, crypto, key)
     })
     .unwrap()
   original.store
@@ -249,9 +241,8 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
     is Err(StateCollision),
   )
   let raw = store
-    .with_read(store_read => {
+    .with_read(_ => {
       store.prepare_model_raw_payload_in_scope(
-        store_read,
         (cid, entered, wire, content, bytes.length()),
         bytes,
         crypto,

@@ -22,10 +22,9 @@ pub fn Store::prepare_effect_catalog_custody(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[EffectCatalogCustody, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  self.with_read(fn(_) {
     self.prepare_effect_catalog_custody_in_scope(
-      store_read, catalog, binding, resource, use_cid, status, body, limits, crypto,
-      key,
+      catalog, binding, resource, use_cid, status, body, limits, crypto, key,
     )
   })
 }
@@ -33,7 +32,6 @@ pub fn Store::prepare_effect_catalog_custody(
 ///|
 fn Store::prepare_effect_catalog_custody_in_scope(
   self : Store,
-  _store_read : @sqlite.NativeStoreRead,
   catalog : @catalog.CatalogObservation,
   binding : @catalog.CatalogObservationBinding,
   resource : String,
@@ -209,7 +207,6 @@ fn Store::restore_effect_catalog_custody_in_scope(
   }
   let custody = match
     self.prepare_effect_catalog_custody_in_scope(
-      store_read,
       response.catalog,
       binding,
       resource,

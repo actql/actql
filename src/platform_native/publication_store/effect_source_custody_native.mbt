@@ -146,9 +146,9 @@ pub fn Store::prepare_effect_source_custody(
   physical_digest : String,
   physical_bytes : Int64,
 ) -> Result[EffectSourceCustody, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  self.with_read(fn(_) {
     self.prepare_effect_source_custody_in_scope(
-      store_read, run, source, request, physical_digest, physical_bytes,
+      run, source, request, physical_digest, physical_bytes,
     )
   })
 }
@@ -156,7 +156,6 @@ pub fn Store::prepare_effect_source_custody(
 ///|
 fn Store::prepare_effect_source_custody_in_scope(
   self : Store,
-  _store_read : @sqlite.NativeStoreRead,
   run : @publication.PublicationContract,
   source : @publication.CapturedEffectSourceArtifact,
   request : @payload.PublicationPayloadRequest,
