@@ -4,13 +4,16 @@ import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync}
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {compileFunction} from 'node:vm';
 import test, {type TestContext} from 'node:test';
+import ts from 'typescript';
 import {checkNodeAssembly, checkHostBundle, readHostBundles, generateInstallations} from './connector-node-bundles.mjs';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {installedConnectorTable, installedEffectTable, installedConnectorFor,
   loadInstalledConnectorModule, loadInstalledEffectModule} from '../adapters/host-node/installed-connectors.mjs';
+import {INSTALLED_DUCKDB_SOURCE_VERSION} from '../adapters/host-node/installed-duckdb-profile.mjs';
 
 const put = (root: string, path: string, bytes: string | Uint8Array) => {
   mkdirSync(dirname(join(root, path)), {recursive: true});
@@ -75,7 +78,7 @@ test('Read-only and Effect-only selection generates no dummy Compute or opposite
     {version: 'actql-installed-writer-effect/0.1'}), {code: 'InvalidInstalledSourceProfile'});
 });
 
-test('a built-in Source binding preserves its exact identity and stays out of the installed table', async t => {
+test('the generated built-in Source matches the handwritten Host installation without adding a table entry', async t => {
   const root = fixture(t);
   const {acquisition} = JSON.parse(readFileSync(
     new URL('../src/connectors/duckdb/connector-bundle.json', import.meta.url), 'utf8'));
@@ -87,14 +90,26 @@ test('a built-in Source binding preserves its exact identity and stays out of th
     join(root, 'adapters/selected-node/builtin-source-installations.generated.mjs')).href);
   const {installedConnectors} = await import(pathToFileURL(
     join(root, 'adapters/selected-node/installations.generated.mjs')).href);
-  const duckdbSourceModule = Object.freeze({check() {}, identityParts() {}, load() {}});
-  const [installation] = bindBuiltinSourceInstallations({duckdbSourceModule});
+  // Evaluate the actual Host initializer in isolation. Its lazy binding only
+  // needs a module reference, so this test can run before the SDK build.
+  const hostPath = new URL('../adapters/host-node/installed-source.mts', import.meta.url);
+  const source = ts.createSourceFile(hostPath.pathname, readFileSync(hostPath, 'utf8'), ts.ScriptTarget.ES2022);
+  const declaration = source.statements.filter(ts.isVariableStatement)
+    .flatMap(statement => [...statement.declarationList.declarations])
+    .find(({name}) => ts.isIdentifier(name) && name.text === 'duckdbInstallation');
+  assert.ok(declaration?.initializer, 'the handwritten DuckDB installation is present until A1b');
+  const createHandwrittenInstallation = compileFunction(`return (${declaration.initializer.getText(source)});`,
+    ['INSTALLED_DUCKDB_SOURCE_VERSION', 'duckdbSourceModule']);
+  const duckdbSourceModule = Object.freeze({});
+  const handwritten = createHandwrittenInstallation(INSTALLED_DUCKDB_SOURCE_VERSION, duckdbSourceModule);
+  const generated = bindBuiltinSourceInstallations({duckdbSourceModule});
   assert.deepEqual(installedConnectors, []);
-  assert.equal(installation.name, 'builtin_source');
-  assert.equal(installation.registration, 'builtin_source');
-  assert.equal(installation.revision, 'builtin_source/0.1');
-  assert.equal(installation.source.profileVersion, 'actql-installed-duckdb-source/0.1');
-  assert.strictEqual(await installation.source.load(), duckdbSourceModule);
+  assert.equal(generated.length, 1);
+  const {source: {load: generatedLoad, ...generatedSource}, ...generatedIdentity} = generated[0];
+  const {source: {load: handwrittenLoad, ...handwrittenSource}, ...handwrittenIdentity} = handwritten;
+  assert.deepEqual(generatedIdentity, handwrittenIdentity);
+  assert.deepEqual(generatedSource, handwrittenSource);
+  assert.strictEqual(await generatedLoad(), await handwrittenLoad());
 });
 
 test('explicit empty selection generates empty role projections without reading other manifests', t => {
