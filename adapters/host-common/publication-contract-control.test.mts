@@ -3287,6 +3287,7 @@ test('portable control validates Receipt and Captured Run references',
       (error as PublicationFailure).cause === undefined && (error as PublicationFailure).primaryFailure === undefined);
   }
   requestAccessAllowed = true;
+  const authorizedCheckStart = accessChecks.length;
   const authorizedDelivery = await deliverAuthorizedResult(
     accessService,
     {
@@ -3312,9 +3313,8 @@ test('portable control validates Receipt and Captured Run references',
   assert.equal(Buffer.concat(authorizedChunks).toString('utf8'),
     '[{"value":7}]');
   assert.equal(authorizedDelivery.idempotent, false);
-  assert.ok(accessChecks.includes('authorize:request:answer'));
-  assert.deepEqual(accessChecks.filter(value => /^authorize:(attempt|read|write|finish|receipt)$/.test(value)),
-    ['authorize:attempt']);
+  assert.deepEqual(accessChecks.slice(authorizedCheckStart),
+    ['authorize:request:answer', 'admit:answer:json', 'authorize:attempt']);
   let releaseReadRequest!: () => void;
   let readAuthorizationStarted!: () => void;
   const readStarted = new Promise<void>(resolve => {
@@ -3509,10 +3509,9 @@ test('portable control validates Receipt and Captured Run references',
     attemptId: 'delivery-cancelled-during-authorization',
     signal: cancelledController.signal,
     async authorize(facts) {
-      if (facts.stage === 'write') {
-        await Promise.resolve();
-        cancelledController.abort(new Error('authorization cancelled'));
-      }
+      assert.equal(facts.stage, 'attempt');
+      await Promise.resolve();
+      cancelledController.abort(new Error('authorization cancelled'));
       return true;
     },
     sink: {

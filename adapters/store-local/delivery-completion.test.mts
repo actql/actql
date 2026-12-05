@@ -654,7 +654,9 @@ test('denial at admission prevents joint START and protected row exposure', asyn
   options.authorize = () => false;
   await assert.rejects(deliverPublishedResult(options), {code: 'ResultDeliveryDenied'});
   assert.equal(writes, 0);
-  assert.equal(await f.store.latestDeliveryRecord(f.root.attempt.identity), undefined);
+  assert.equal(await f.store.lookupDeliveryAttempt({indexKey: options.indexKey,
+    principalId: 'principal', purpose: 'download', resultName: options.resultName,
+    attemptId: options.attemptId}), undefined);
 });
 
 test('native START does not invoke obsolete file representation ACK callbacks', async t => {
