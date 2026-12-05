@@ -50,10 +50,6 @@ pub fn issue_comments_read_take_page(IssueCommentsRead) -> Result[GraphqlIssueCo
 
 pub fn issue_comments_request(IssueCommentSubject, Int32, String?) -> Result[String, GraphqlRequestIssue]
 
-pub fn issue_list_filter_allowed(String) -> Bool
-
-pub fn issue_list_start(String, String, Int32) -> Result[NextPage, IssueListStartIssue]
-
 pub fn issue_page_read_accept(IssuePageRead, Bytes) -> Result[Unit, GraphqlResponseIssue]
 
 pub fn issue_page_read_close(IssuePageRead) -> Unit
@@ -70,8 +66,6 @@ pub let max_comment_characters : Int32
 
 pub let max_comment_subject_units : Int32
 
-pub fn next_page(String?, String, String, Int32, Int32) -> Result[NextPage?, LinkIssue]
-
 pub fn prepare_graphql_outer_cursor_history() -> GraphqlOuterCursorHistory
 
 pub fn project_comment_confirmation_response(Bytes, PageLimits, Int64, String, String, GraphqlRepository, String, String) -> Result[Unit, GraphqlResponseIssue]
@@ -81,8 +75,6 @@ pub fn project_comment_subject_response(Bytes, PageLimits, String, String, Int64
 pub fn project_issue_comment_subjects_response(Bytes, PageLimits, GraphqlRepository, String) -> Result[GraphqlIssueCommentSubjectsPage, GraphqlResponseIssue]
 
 pub fn project_issue_comments_response(Bytes, PageLimits, IssueCommentSubject) -> Result[GraphqlIssueCommentPage, GraphqlResponseIssue]
-
-pub fn project_issue_page(Bytes, PageLimits) -> Result[IssuePage, IssuePageIssue]
 
 pub fn project_issues_response(Bytes, PageLimits, String, Int64, String) -> Result[GraphqlIssuePage, GraphqlResponseIssue]
 
@@ -303,23 +295,7 @@ pub(all) struct IssueFilters {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum IssueListStartIssue {
-  InvalidRepository
-  InvalidPageSize
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) struct IssuePage {
-  rows : Array[IssueRow]
-  excluded_pull_requests : Int32
-  provider_items : Int32
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) enum IssuePageIssue {
-  InvalidLimits
-  BudgetExceeded
-  InvalidResponse
   MissingRequiredField(String)
   NullRequiredField(String)
   InvalidField(String)
@@ -353,22 +329,6 @@ pub(all) struct IssueRow {
   created_at : String
   updated_at : String
   closed_at : String?
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum LinkIssue {
-  MalformedLink
-  ForeignOrigin
-  ForeignResource
-  NonAdvancingPage
-  LocatorTooLong
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) struct NextPage {
-  path : String
-  query : Array[(String, String)]
-  page : Int32
 }
 
 #derive(Eq, @debug.Debug)
