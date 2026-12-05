@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections.abc import Mapping
+from contextlib import contextmanager
 from importlib import metadata
 from hashlib import sha256
 import json
@@ -14,6 +15,7 @@ import sys
 import threading
 from time import monotonic_ns
 from typing import Any
+from unittest.mock import patch
 
 
 _RECORD_FIELDS = {'version', 'producer_pid', 'producer_facade', 'submission', 'run'}
@@ -22,6 +24,7 @@ _MODEL_RECORD_FIELDS = _RECORD_FIELDS | {'case_sha256', 'rows_sha256', 'delivery
 _MODEL_LOSS_RECORD_FIELDS = _RECORD_FIELDS | {'case_sha256', 'rows_sha256'}
 _ACTIVE_STATUSES = {'preparing', 'running', 'waiting_checkpoint', 'resuming'}
 _CANCEL_SOURCE = 'SELECT n FROM UNNEST([' + ','.join(str(n) for n in range(512)) + ']) AS n'
+_CANCELLATION_ORDERS = ('after-binding', 'already-terminal', 'stale-revision')
 
 
 class ActiveCancellationCoverageUnavailable(AssertionError):
@@ -277,6 +280,67 @@ def _same_cancellation_lookup(value: Any, cancellation: dict[str, Any]) -> None:
         raise AssertionError('Lookup did not return the same original accepted cancellation')
 
 
+def _cancellation_attempt(value: Any, revision: int, order: str, *,
+                          current_revision: int | None = None) -> dict[str, Any]:
+    observed = _plain(value)
+    cancellation = observed.get('cancellation', {})
+    reported_revision = cancellation.get('revision')
+    kind, reason = observed.get('kind'), observed.get('reason')
+    print(json.dumps({'stage': 'installed-cancellation-attempt', 'order': order,
+        'kind': kind, 'reason': reason, 'outcome': cancellation.get('kind'),
+        'expectedRevision': revision, 'currentRevision': current_revision,
+        'reportedRevision': reported_revision}), file=sys.stderr)
+    return observed
+
+
+@contextmanager
+def _pause_cancellation_worker(client: Any, *, after_binding: bool):
+    """Pause the original worker outside its lock and reader, then forward the same call."""
+    host = client._local_host
+    method = '_prepare_original_publication' if after_binding else '_execute_original_admitted_run'
+    original = getattr(host, method)
+    entered, resume = threading.Event(), threading.Event()
+
+    def pause(*args, **kwargs):
+        if host._core._lock._is_owned() or host._installation.binding._observed_reader is not None:
+            raise AssertionError('Cancellation boundary retained a Core lock or reader')
+        entered.set()
+        if not resume.wait(30):
+            raise TimeoutError('Original cancellation worker was not released')
+        return original(*args, **kwargs)
+
+    async def await_worker():
+        if not await asyncio.to_thread(entered.wait, 30):
+            raise AssertionError('Original worker did not reach the cancellation boundary')
+        workers = host._physical_work
+        if len(workers) != 1 or workers[0].stopped:
+            raise AssertionError('Cancellation requires the same live worker')
+        work = workers[0]
+        bound = any(run is work._owner for run, _ in host._publication_bindings)
+        if bound != after_binding:
+            raise AssertionError('Original worker paused on the wrong side of publication binding')
+        return work
+
+    with patch.object(host, method, new=pause):
+        try:
+            yield await_worker
+        finally:
+            resume.set()
+
+
+async def _wait_for_cancellation(run: Any, work: Any) -> dict[str, Any]:
+    from actql_sdk._local_core import LocalCoreError
+
+    try:
+        return _cancelled_terminal(await run.wait())
+    except Exception:
+        failure = work._future.exception(timeout=0) if work.stopped else None
+        if type(failure) is LocalCoreError:
+            print(json.dumps({'stage': 'installed-cancellation-worker-failure',
+                'operation': failure.operation, 'code': failure.code}), file=sys.stderr)
+        raise
+
+
 def _cancel_saved(path: Path, version: str, facade: str) -> dict[str, Any]:
     body = _saved(path, version, fields=_CANCEL_RECORD_FIELDS)
     if (body['case'] != 'cancellation' or body['producer_facade'] != facade
@@ -311,7 +375,8 @@ def _sync_cancellation(version: str, phase: str, receipt: Path) -> dict[str, Any
             _record(receipt.with_name(receipt.name + '.submitted'), version=version,
                     facade='sync', submission=submission, run=reference)
             initial_status, revision = _active_revision(run.status())
-            cancellation = _accepted_cancellation(run.cancel(expected_revision=revision), reference)
+            observed = _cancellation_attempt(run.cancel(expected_revision=revision), revision, 'sync')
+            cancellation = _accepted_cancellation(observed, reference)
             _same_cancellation_lookup(run.lookup_cancellation(cancellation['cancelRef']), cancellation)
             terminal = _cancelled_terminal(run.wait())
             # Cancellation does not poison this SAME public Client. This is a
@@ -344,14 +409,17 @@ async def _async_cancellation(version: str, phase: str, receipt: Path) -> dict[s
     async with await AsyncClient.open(state_dir=receipt.with_name(receipt.name + '.state')) as client:
         if saved is None:
             submission = client.new_submission()
-            run = await client.start_source(_CANCEL_SOURCE, format='sql', submission_ref=submission)
-            reference = _plain(run.ref)
-            _record(receipt.with_name(receipt.name + '.submitted'), version=version,
-                    facade='async', submission=submission, run=reference)
-            initial_status, revision = _active_revision(await run.status())
-            cancellation = _accepted_cancellation(await run.cancel(expected_revision=revision), reference)
-            _same_cancellation_lookup(await run.lookup_cancellation(cancellation['cancelRef']), cancellation)
-            terminal = _cancelled_terminal(await run.wait())
+            with _pause_cancellation_worker(client, after_binding=True) as waiting:
+                run = await client.start_source(_CANCEL_SOURCE, format='sql', submission_ref=submission)
+                work = await waiting()
+                reference = _plain(run.ref)
+                _record(receipt.with_name(receipt.name + '.submitted'), version=version,
+                        facade='async', submission=submission, run=reference)
+                initial_status, revision = _active_revision(await run.status())
+                observed = _cancellation_attempt(await run.cancel(expected_revision=revision), revision, 'after-binding')
+                cancellation = _accepted_cancellation(observed, reference)
+                _same_cancellation_lookup(await run.lookup_cancellation(cancellation['cancelRef']), cancellation)
+            terminal = await _wait_for_cancellation(run, work)
             healthy = await client.start_source('SELECT 1 AS n', format='sql')
             if _plain(healthy.ref) == reference or (await healthy.wait())['status'] != 'succeeded':
                 raise AssertionError('Post-cancellation healthy Run did not remain distinct')
@@ -370,6 +438,55 @@ async def _async_cancellation(version: str, phase: str, receipt: Path) -> dict[s
                 details={'case': 'cancellation', 'initial_status': initial_status,
                          'cancellation': cancellation, 'terminal': terminal})
     return terminal
+
+
+async def _cancellation_after_completion(state: Path) -> None:
+    from actql import AsyncClient
+
+    async with await AsyncClient.open(state_dir=state) as client:
+        with _pause_cancellation_worker(client, after_binding=True) as waiting:
+            run = await client.start_source('SELECT 1 AS n', format='sql')
+            await waiting()
+            _, revision = _active_revision(await run.status())
+        terminal = _plain(await run.wait())
+        if terminal['status'] != 'succeeded' or terminal['result_available'] is not True:
+            raise AssertionError('Run must succeed before requesting cancellation')
+        observed = _cancellation_attempt(await run.cancel(expected_revision=revision), revision, 'already-terminal')
+        cancellation = observed.get('cancellation', {})
+        if (observed['kind'] != 'already_satisfied' or cancellation.get('kind') != 'already_terminal'
+                or cancellation['ref'] != _plain(run.ref) or cancellation['revision'] != revision):
+            raise AssertionError('Cancellation did not observe the same succeeded Run')
+        _same_cancellation_lookup(await run.lookup_cancellation(cancellation['cancelRef']), cancellation)
+        if _plain(await run.status()) != terminal:
+            raise AssertionError('Terminal observation changed after cancellation')
+        _rows(await run.result('answer').all(max_rows=1))
+
+
+async def _cancellation_with_stale_revision(state: Path) -> None:
+    from actql import AsyncClient
+
+    async with await AsyncClient.open(state_dir=state) as client:
+        with _pause_cancellation_worker(client, after_binding=True) as after_binding:
+            with _pause_cancellation_worker(client, after_binding=False) as before_binding:
+                run = await client.start_source('SELECT 1 AS n', format='sql')
+                await before_binding()
+                _, stale = _active_revision(await run.status())
+            await after_binding()
+            _, current = _active_revision(await run.status())
+            if stale >= current:
+                raise AssertionError('Original control revision did not advance')
+            observed = _cancellation_attempt(await run.cancel(expected_revision=stale), stale, 'stale-revision',
+                                             current_revision=current)
+            if (observed['kind'] != 'conflict' or observed.get('reason') != 'control_revision'
+                    or observed['cancelRef'] != _plain(run.ref) | {
+                        'cancelId': observed['cancelRef']['cancelId'], 'expectedRevision': stale}):
+                raise AssertionError('Stale revision did not conflict on the same Run')
+            if _active_revision(await run.status())[1] != current:
+                raise AssertionError('Conflicting request changed the original control revision')
+        terminal = await run.wait()
+        if terminal['status'] != 'succeeded' or terminal['result_available'] is not True:
+            raise AssertionError('Conflicting request prevented original Run completion')
+        _rows(await run.result('answer').all(max_rows=1))
 
 
 def _named_results_fixture(fixture: Path) -> dict[str, Any]:
@@ -818,7 +935,11 @@ def _selected_model_result(ref, rows, state, lookup, case, original):
 def installed(version: str, mode: str, *, facade: str | None = None,
               phase: str | None = None, receipt: Path | None = None,
               case: str = 'execution', named_results_fixture: Path | None = None,
-              model_fixture: Path | None = None) -> None:
+              model_fixture: Path | None = None, cancellation_order: str | None = None) -> None:
+    if cancellation_order is not None and (
+            mode != 'local' or case != 'cancellation' or facade != 'async' or phase != 'initial'
+            or cancellation_order not in _CANCELLATION_ORDERS):
+        raise AssertionError('Cancellation order requires an initial installed async cancellation')
     if metadata.version('actql-sdk') != version:
         raise AssertionError('Installed SDK cohort differs')
     if mode == 'sdk-only':
@@ -885,6 +1006,16 @@ def installed(version: str, mode: str, *, facade: str | None = None,
     if case == 'cancellation':
         if not _unprofiled():
             raise AssertionError('Expected uninstrumented installed cancellation')
+        if cancellation_order in ('already-terminal', 'stale-revision'):
+            state = receipt.with_name(receipt.name + '.state')
+            if cancellation_order == 'already-terminal':
+                asyncio.run(_cancellation_after_completion(state))
+            else:
+                asyncio.run(_cancellation_with_stale_revision(state))
+            print(json.dumps({'mode': mode, 'version': version, 'case': case, 'facade': facade,
+                'phase': phase, 'order': cancellation_order, 'actualCases': 1,
+                'pid': os.getpid(), 'first_close': True}))
+            return
         terminal = (_sync_cancellation(version, phase, receipt) if facade == 'sync'
                     else asyncio.run(_async_cancellation(version, phase, receipt)))
         print(json.dumps({'mode': mode, 'version': version, 'case': case, 'actualCases': 1,
@@ -1020,6 +1151,7 @@ if __name__ == '__main__':
     parser.add_argument('--case', choices=('execution', 'cancellation', 'named-results',
                                            'portable-model', 'portable-model-loss'),
                         default='execution')
+    parser.add_argument('--cancellation-order', choices=_CANCELLATION_ORDERS)
     parser.add_argument('--named-results-fixture', type=Path)
     parser.add_argument('--model-fixture', type=Path)
     parser.add_argument('--receipt', type=Path)
@@ -1032,6 +1164,7 @@ if __name__ == '__main__':
     if options.history_stage is not None:
         if (options.mode != 'local' or options.case != 'execution' or options.phase is not None
                 or options.model_fixture is not None or options.named_results_fixture is not None
+                or options.cancellation_order is not None
                 or options.await_close_observation or options.history_count is None
                 or options.history_state is None):
             parser.error('Expected the exact installed history arguments')
@@ -1043,6 +1176,6 @@ if __name__ == '__main__':
             parser.error('History inputs require a history stage')
         installed(options.version, options.mode, facade=options.facade, phase=options.phase,
                   receipt=options.receipt, case=options.case, named_results_fixture=options.named_results_fixture,
-                  model_fixture=options.model_fixture)
+                  model_fixture=options.model_fixture, cancellation_order=options.cancellation_order)
         if options.await_close_observation:
             _observe_closed()

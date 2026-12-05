@@ -225,8 +225,8 @@ def accept_installed_cancellation(run, consumer: Path, destination: Path,
                                   version: str, env: dict[str, str]) -> None:
     """Use this same normal install for public cancellation and saved reads.
 
-    Each facade owns one fresh public state directory. The consumer refuses a
-    missed active window instead of retrying work or accepting already_terminal.
+    Each active scenario owns one fresh public state directory, with the async
+    worker paused after binding. Terminal and stale revisions have separate Runs.
     """
     for facade in ('sync', 'async'):
         work = destination / (facade + '-cancellation')
@@ -253,6 +253,23 @@ def accept_installed_cancellation(run, consumer: Path, destination: Path,
             if any(observed.get(key) is not value for key, value in expected.items()):
                 raise ValueError('Incomplete installed cancellation consumer')
             previous_pid = observed['pid']
+
+    for order in ('already-terminal', 'stale-revision'):
+        work = destination / ('async-cancellation-' + order)
+        work.mkdir()
+        observed = json.loads(run(work.name,
+            [consumer, '-I', '-B', destination / 'ci-python-installed-run.py',
+             destination / 'python-product-installed.py', '--version', version, '--mode', 'local',
+             '--facade', 'async', '--phase', 'initial', '--case', 'cancellation',
+             '--cancellation-order', order, '--receipt', work / 'original.json'],
+            cwd=work, env=env, timeout=180))
+        if (observed.get('mode') != 'local' or observed.get('version') != version
+                or observed.get('case') != 'cancellation' or observed.get('facade') != 'async'
+                or observed.get('phase') != 'initial' or observed.get('order') != order
+                or type(observed.get('actualCases')) is not int or observed['actualCases'] != 1
+                or type(observed.get('pid')) is not int or observed['pid'] <= 0
+                or observed.get('first_close') is not True):
+            raise ValueError('Incomplete installed cancellation order consumer')
 
 
 def require_installed_fuel_fault(observed, phase: str, previous_pid: int | None) -> None:
