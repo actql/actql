@@ -18,7 +18,7 @@ pub fn slack_prepare_message_replies(
   max_total_bytes : Int32,
   max_work : Int32,
 ) -> Result[@catalog.SlackMessageReplies?, @catalog.SlackMessagePageIssue] {
-  if @catalog.slack_message_history_row_is_unthreadable(page, index) {
+  if @catalog.slack_message_history_row_is_history_only(page, index) {
     return Ok(None)
   }
   @catalog.prepare_slack_message_replies(page, index, {

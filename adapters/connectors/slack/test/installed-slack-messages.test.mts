@@ -22,13 +22,13 @@ test('installed Slack messages uses original messages Account decisions and one 
       {id:'C1:2.000001',channel:'C1',ts:'2.000001',text:'child',reply_count:null,posted_at:'1970-01-01T00:00:02.000001Z'},
       {id:'D1:3.000000001',channel:'D1',ts:'3.000000001',text:'direct',reply_count:'0',posted_at:'1970-01-01T00:00:03.000000001Z'}]);
     assert.deepEqual(JSON.parse(f.profile.accountConfigurationWire).entries[0].resource.any_of,['messages']);
-    assert.equal(f.state.requests.length,8);
+    assert.equal(f.state.requests.length,7);
     assert.deepEqual(f.state.requests.map(r=>new URL(r.path!,f.scope.resourceOrigin).pathname),[
       '/api/auth.test','/api/conversations.list','/api/auth.test','/api/conversations.history',
-      '/api/conversations.replies','/api/auth.test','/api/conversations.history','/api/conversations.replies']);
+      '/api/conversations.replies','/api/auth.test','/api/conversations.history']);
     assert.equal(new URL(f.state.requests[1].path!,f.scope.resourceOrigin).searchParams.get('types'),
       'public_channel,private_channel,mpim,im');
-    assert.equal(f.state.resolutions,8);
+    assert.equal(f.state.resolutions,7);
     await opened.close();
     assert.deepEqual(ledgerUsageFieldsFor(f.common.clientProgramMultiCapturedLedgerUsage(p.ledger),
       ['reservedTransferBytes','heldBytes','reservedRetentionBytes','reservedExecutionBytes']),[0n,0n,0n,0n]);
@@ -57,11 +57,11 @@ test('installed Slack broad messages realization refuses invalid excluded rows r
 });
 
 test('installed Slack messages preserves the original finite exchange ceiling without completing a partial channel prefix',async t=>{
-  const f=await fixture(t);f.profile.limits={...f.profile.limits,maxPages:7};
+  const f=await fixture(t);f.profile.limits={...f.profile.limits,maxPages:6};
   const source=await f.load(),p=await f.prepare(source,{selection:'id'});let original;
   await assert.rejects(source.openCapture(p),error=>{original=error;return (error as InstalledSlackFailure).code==='InstalledSlackMessagesRequestLimit';});
   await f.retain(original,p.ledger);
-  assert.equal(f.state.requests.length,7);await assertRetiredSlackCapture(f,p,original);
+  assert.equal(f.state.requests.length,6);await assertRetiredSlackCapture(f,p,original);
 });
 
 test('installed Slack messages lost original reply keeps recovery and never resends the exchange',async t=>{
@@ -90,12 +90,12 @@ test('installed Slack messages stop after the last response cannot publish a par
   const f=await fixture(t),stop=new AbortController();
   f.state.afterResponse=request=>{
     const url=new URL(request.url!,f.scope.resourceOrigin);
-    if(url.pathname==='/api/conversations.replies'&&url.searchParams.get('channel')==='D1')stop.abort(new Error('OriginalMessagesStop'));
+    if(url.pathname==='/api/conversations.history'&&url.searchParams.get('channel')==='D1')stop.abort(new Error('OriginalMessagesStop'));
   };
   const source=await f.load(),p=await f.prepare(source,{selection:'id'});let original;
   await assert.rejects(source.openCapture({...p,signal:stop.signal}),error=>{original=error;return (error as InstalledSlackFailure).code==='ABORT_ERR';});
   await f.retain(original,p.ledger);
-  assert.equal(f.state.requests.length,8);await assertRetiredSlackCapture(f,p,original);
+  assert.equal(f.state.requests.length,7);await assertRetiredSlackCapture(f,p,original);
 });
 
 test('installed Slack messages empty original conversation extent captures no synthetic message',async t=>{
