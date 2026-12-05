@@ -99,12 +99,13 @@ test('managed Slack conversations publishes the returned kinds with one fixed fo
   assert.equal(f.sequence.retire(),true);
 });
 
-test('managed Slack conversations and messages surface Slack missing_scope without retrying with fewer types',async()=>{
-  for(const resource of ['conversations','messages'] as const){
+test('managed Slack channel and conversation lists surface Slack missing_scope without retrying',async()=>{
+  for(const resource of ['channels','conversations','messages'] as const){
     const f=fixture(resource,(_,index)=>index===1?identity:{ok:false,error:'missing_scope'});
     await assert.rejects(f.sequence.read(f.context),{code:'SlackConversationListMissingScope'});
     assert.deepEqual(f.requests.map(({path})=>path),['/api/auth.test','/api/conversations.list']);
-    assert.equal(Object.fromEntries(f.requests[1].query).types,'public_channel,private_channel,mpim,im');
+    assert.equal(Object.fromEntries(f.requests[1].query).types,
+      resource==='channels'?'public_channel,private_channel':'public_channel,private_channel,mpim,im');
     assert.deepEqual(f.rows,[]);
     assert.equal(f.sequence.retire(),true);
   }

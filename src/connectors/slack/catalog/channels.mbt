@@ -238,8 +238,7 @@ fn project_channel_list(
     @decode.lookup(root, "ok") is Some(ok) else {
     return Err(InvalidResponse)
   }
-  if !(projection is Channels) &&
-    @decode.boolean(ok) is Ok(false) &&
+  if @decode.boolean(ok) is Ok(false) &&
     @decode.lookup(root, "error") is Some(error) &&
     @decode.text(error) is Ok("missing_scope") {
     return Err(MissingScope)
@@ -507,7 +506,14 @@ pub fn slack_channel_list_rows_wire_view(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, SlackChannelListIssue] {
-  channel_rows_wire(page, names, false, max_bytes, max_nodes, max_depth)
+  channel_rows_wire(
+    page,
+    names,
+    slack_channel_list_column_names(),
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
 }
 
 ///|
@@ -521,25 +527,27 @@ pub fn slack_conversation_list_rows_wire_view(
   if page.conversations is None {
     return Err(InvalidSelection("conversations"))
   }
-  channel_rows_wire(page, names, true, max_bytes, max_nodes, max_depth)
+  channel_rows_wire(
+    page,
+    names,
+    slack_conversation_list_column_names(),
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
 }
 
 ///|
 fn channel_rows_wire(
   page : SlackChannelListPage,
   names : ArrayView[String],
-  conversation_columns : Bool,
+  columns : Array[String],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, SlackChannelListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
-  }
-  let columns = if conversation_columns {
-    slack_conversation_list_column_names()
-  } else {
-    slack_channel_list_column_names()
   }
   let selected : Array[(String, Int32)] = []
   for name in names {
@@ -606,6 +614,7 @@ pub fn slack_channel_list_schema_wire(
     max_bytes,
     max_nodes,
     max_depth,
+    max_name_bytes=64,
   )
 }
 
@@ -620,6 +629,7 @@ pub fn slack_conversation_list_schema_wire(
     max_bytes,
     max_nodes,
     max_depth,
+    max_name_bytes=66,
   )
 }
 
@@ -629,6 +639,7 @@ fn channel_schema_wire(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  max_name_bytes~ : Int32,
 ) -> Result[String, SlackChannelListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -638,7 +649,7 @@ fn channel_schema_wire(
       names.map(name => (name, channel_field_contract(name))),
       nullable=false,
       max_fields=names.length(),
-      max_name_bytes=96,
+      max_name_bytes~,
     ) {
     Ok(value) => value
     Err(_) => return Err(InvalidResponse)

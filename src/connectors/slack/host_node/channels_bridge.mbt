@@ -1,6 +1,7 @@
 ///|
-#export_name("slackProjectChannelList")
-pub fn slack_project_channel_list(
+#export_name("slackProjectConversationPage")
+pub fn slack_project_conversation_page(
+  resource : String,
   body : Bytes,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -9,31 +10,10 @@ pub fn slack_project_channel_list(
   max_cursor_bytes : Int32,
   max_value_nodes : Int32,
   max_value_text_bytes : Int32,
-) -> Result[@catalog.SlackChannelListPage, @catalog.SlackChannelListIssue] {
-  @catalog.project_slack_channel_list(body, {
-    max_bytes,
-    max_nodes,
-    max_depth,
-    max_rows,
-    max_cursor_bytes,
-    max_value_nodes,
-    max_value_text_bytes,
-  })
-}
-
-///|
-#export_name("slackProjectHistoryConversationList")
-pub fn slack_project_history_conversation_list(
-  body : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_rows : Int32,
-  max_cursor_bytes : Int32,
-  max_value_nodes : Int32,
-  max_value_text_bytes : Int32,
-  conversation_columns : Bool,
-) -> Result[@catalog.SlackChannelListPage, @catalog.SlackChannelListIssue] {
+) -> Result[
+  @catalog.SlackChannelListPage,
+  (String, @catalog.SlackChannelListIssue),
+] {
   let limits : @catalog.SlackChannelListLimits = {
     max_bytes,
     max_nodes,
@@ -43,19 +23,13 @@ pub fn slack_project_history_conversation_list(
     max_value_nodes,
     max_value_text_bytes,
   }
-  if conversation_columns {
-    @catalog.project_slack_conversation_list(body, limits)
-  } else {
-    @catalog.project_slack_history_conversation_list(body, limits)
+  let page = match resource {
+    "channels" => @catalog.project_slack_channel_list(body, limits)
+    "conversations" => @catalog.project_slack_conversation_list(body, limits)
+    "messages" => @catalog.project_slack_history_conversation_list(body, limits)
+    _ => Err(InvalidSelection("resource"))
   }
-}
-
-///|
-#export_name("slackConversationListMissingScope")
-pub fn slack_conversation_list_missing_scope(
-  issue : @catalog.SlackChannelListIssue,
-) -> Bool {
-  issue is MissingScope
+  page.map_err(slack_channel_page_failure)
 }
 
 ///|

@@ -37,9 +37,7 @@ type SourceProvider = WorkspaceIdentityProvider & {
   slackProjectUserList: ListPageProjection;
   slackUserListRowsWire: RowsWire;
   slackUserListColumnNames(): string[];
-  slackProjectChannelList: ListPageProjection;
-  slackProjectHistoryConversationList(...args: [...Parameters<ListPageProjection>, conversationColumns: boolean]): unknown;
-  slackConversationListMissingScope(issue: unknown): boolean;
+  slackProjectConversationPage(...args: [Exclude<Resource, 'users'>, ...Parameters<ListPageProjection>]): unknown;
   slackChannelListRowsWire: RowsWire;
   slackChannelListColumnNames(): string[];
   slackConversationListRowsWire: RowsWire;
@@ -91,9 +89,8 @@ const checkedList = <Value,>(result: unknown) => {
   return checked(result) as Value;
 };
 const providerNames=['slackProjectUserList','slackUserListRowsWire',
-  'slackUserListColumnNames','slackProjectChannelList',
-  'slackProjectHistoryConversationList','slackChannelListRowsWire',
-  'slackChannelListColumnNames','slackConversationListMissingScope','slackConversationListRowsWire',
+  'slackUserListColumnNames','slackProjectConversationPage','slackChannelListRowsWire',
+  'slackChannelListColumnNames','slackConversationListRowsWire',
   'slackConversationListColumnNames','slackProjectWorkspaceIdentity',
   'slackStartUserListRead','slackStartChannelListRead','slackStartMessageChannelListRead',
   'slackSpendListRequest','slackPlanFirstListRequest','slackListRequestSize','slackAcceptUserListPage','slackAcceptChannelListPage',
@@ -173,10 +170,14 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
       'GET',users?'/api/users.list':'/api/conversations.list',query,body=>{
         const args=[body,bound.maxResponseBytes,bound.maxNodes,bound.maxDepth,Math.min(bound.maxRows,bound.pageSize),
           bound.maxCursorBytes,bound.maxValueNodes,bound.maxValueTextBytes] as const;
-        const result=users?provider!.slackProjectUserList(...args):allConversationTypes
-          ?provider!.slackProjectHistoryConversationList(...args,conversations):provider!.slackProjectChannelList(...args);
-        if(allConversationTypes&&runtimeIsError(result)&&provider!.slackConversationListMissingScope(runtimeField(result,0))){
-          fail('SlackConversationListMissingScope');
+        if(resource==='users'){
+          return project(checked(provider!.slackProjectUserList(...args)));
+        }
+        const result=provider!.slackProjectConversationPage(resource,...args);
+        if(runtimeIsError(result)){
+          const issue=runtimeField(result,0);
+          const code=runtimeField(issue,0) as string;
+          throw Object.assign(new Error(code,{cause:runtimeField(issue,1)}),{code});
         }
         return project(checked(result));
       });
