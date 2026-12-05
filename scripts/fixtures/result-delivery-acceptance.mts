@@ -53,6 +53,7 @@ type FixtureOptions = Readonly<{
   frameLimits?: Service['frameLimits'];
   readWorkspace?: NonNullable<Service['readWorkspace']>;
   format?: ReadRequest['format'];
+  createDigest?: Service['createDigest'];
   afterWrite?: (state: DeliveryState) => unknown;
   afterFinish?: (state: DeliveryState) => unknown;
 }>;
@@ -247,10 +248,10 @@ function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptio
     now: () => state.now, limits: options.deliveryLimits ?? limits,
     frameLimits: options.frameLimits ?? {maxRowBytes: 4096, maxDepth: 32, maxFrameBytes: 4096},
     ...(options.readWorkspace === undefined ? {} : {readWorkspace: options.readWorkspace}),
-    createDigest() {
+    createDigest: options.createDigest ?? (() => {
       const digest = createHash('sha256');
       return {update: bytes => digest.update(bytes), finish: () => digest.digest('hex')};
-    },
+    }),
   });
   return {state, service, index, manifest, store, deliver: (sink?: Sink, signal?: AbortSignal) => api.deliverAuthorizedResult(service, {
     indexKey: {namespaceId: 'namespace', authorityScopeCid: cid('a'), runDefinitionCid: cid('9')},
@@ -272,6 +273,22 @@ export {fixture as createResultDeliveryFixture};
 export const deliveryAcceptanceCases: {
   [name: string]: (api: Api, control: ResultDeliveryControl) => Promise<void>;
 } = {
+  async 'a hash failure after a sink write records the accepted bytes'(api, control) {
+    const failure = new Error('digest update failed');
+    const f = fixture(api, control, {
+      format: 'jsonl',
+      createDigest: () => ({update() { throw failure; }, finish() { throw failure; }}),
+    });
+    await assert.rejects(f.deliver(), error => error === failure || (error instanceof Error && error.cause === failure));
+    const output = f.state.chunks.join('');
+    assert.equal(output, '{"value":7}\n');
+    assert.equal(f.state.finishes, 0);
+    const [streaming, terminal] = f.state.records.map(wire => JSON.parse(wire));
+    assert.equal(f.state.records.length, 2);
+    assert.equal(streaming.state, 'streaming');
+    assert.equal(terminal.state, 'failed');
+    assert.equal(terminal.confirmed_byte_count, Buffer.byteLength(output));
+  },
   async 'repeated cleanup retains first/latest failures without repeating the original delivery'(api, control) {
     const original = Object.freeze(new Error('initial streaming append failure'));
     const retries = [undefined, Object.freeze(new Error('retry failure')), 'primitive retry', null];

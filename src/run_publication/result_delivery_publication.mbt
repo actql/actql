@@ -357,8 +357,8 @@ pub async fn[Contract] drive_result_delivery_publication(
         raise DeliveryGrantExpired
       }
       (io.write)(bytes)
-      (io.hash)(bytes)
       confirmed = next
+      (io.hash)(bytes)
     })
     if !(io.authorize_finish)((io.clock)(), attempt, confirmed) {
       raise DeliveryAuthorizationDenied
