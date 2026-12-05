@@ -4533,17 +4533,7 @@ pub fn ResultDelivery::next(
   if self.closed || self.succeeded is Some(_) {
     return Err(Closed)
   }
-  self.store.with_original_read(false, false, () => {
-    // A receiver can replace the selected index while it owns an offer.
-    // The payload reader separately retains the original file and digest.
-    require_committed_publication(
-      self.store,
-      self.index,
-      self.max_wire_bytes,
-      self.max_nodes,
-      self.max_depth,
-    ).bind(_ => self.source.next_in_scope(max_bytes))
-  })
+  self.source.next(max_bytes)
 }
 
 ///|

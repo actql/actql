@@ -416,7 +416,7 @@ pub fn open_native_result_access(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if started_at < initial_time {
+  if !@publication.trusted_clock_not_before(Some(initial_time), started_at) {
     return Err(Store(ClockRegression))
   }
   let schema_wire = match

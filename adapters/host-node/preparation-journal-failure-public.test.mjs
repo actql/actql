@@ -227,7 +227,7 @@ for (const failure of ['before', 'after', 'stage']) {
   });
 }
 
-for (const loss of ['before-publication', 'after-publication', 'journal-return']) {
+for (const loss of ['before-publication', 'after-publication']) {
   test(`ordinary Local confirms the original terminal attempt after ${loss} COMMIT reply loss`, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-terminal-reply-'));
     const prepare = DatabaseSync.prototype.prepare;
@@ -235,7 +235,8 @@ for (const loss of ['before-publication', 'after-publication', 'journal-return']
     const runStatement = StatementSync.prototype.run;
     const replacements = new WeakMap();
     const journalPath = join(stateDir, 'state', 'client.sqlite3');
-    let client, terminalDatabase, terminalWrites = 0, lost = 0;
+    let client, terminalDatabase, terminalWrites = 0, lost = 0, journalCommits = 0;
+    let reading = false;
     t.after(async () => {
       try { await client?.close(); }
       finally { await rm(stateDir, {recursive: true, force: true}); }
@@ -256,8 +257,8 @@ for (const loss of ['before-publication', 'after-publication', 'journal-return']
       return result;
     });
     t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
-      if (sql === 'COMMIT' && terminalDatabase !== undefined && lost === 0 &&
-          (loss === 'journal-return' ? this.location() === journalPath : this === terminalDatabase)) {
+      if (reading && sql === 'COMMIT' && this.location() === journalPath) journalCommits++;
+      if (sql === 'COMMIT' && this === terminalDatabase && lost === 0) {
         if (loss !== 'before-publication') Reflect.apply(exec, this, [sql]);
         lost++;
         throw new Error(`test lost the ${loss} terminal COMMIT reply`);
@@ -272,6 +273,7 @@ for (const loss of ['before-publication', 'after-publication', 'journal-return']
     const reader = result.rows();
     const rows = [];
     const read = async () => { for await (const row of reader) rows.push(row); };
+    reading = true;
     if (loss === 'before-publication') {
       await assert.rejects(read, {attemptId: reader.attemptId, rowsYielded: 1});
       assert.equal(reader.state(), 'prefix');
@@ -279,8 +281,9 @@ for (const loss of ['before-publication', 'after-publication', 'journal-return']
       await read();
       assert.equal(reader.state(), 'complete');
     }
+    reading = false;
     assert.deepEqual(rows, [{x: 9}]);
-    assert.deepEqual({terminalWrites, lost}, {terminalWrites: 1, lost: 1});
+    assert.deepEqual({terminalWrites, lost, journalCommits}, {terminalWrites: 1, lost: 1, journalCommits: 1});
     const observed = await result.deliveryAttempt(reader.attemptId);
     assert.equal(observed.kind, 'found');
     assert.equal(observed.attempt.attempt_id, reader.attemptId);

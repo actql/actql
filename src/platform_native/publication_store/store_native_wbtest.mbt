@@ -1771,6 +1771,23 @@ test "native formal delivery durably binds attempt receipt and success" {
   // Explicit constructor port exercises chunk aggregation beneath the same
   // durable attempt/confirmation/reopen protocol; this is not Read funding.
   delivery.source.source.chunk_construction = Some(_ => Ok(()))
+  let key = @publication.publication_index_storage_key(index, 65536, 512, 16).unwrap()
+  let index_scope = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
+  let pointer = store.database.read(index_scope, key).unwrap()
+  let first = delivery.next(3).unwrap()
+  assert_false(first.eof)
+  for byte in first.bytes {
+    delivered.push(byte)
+  }
+  let changed = store.database
+    .compare_exchange(
+      index_scope,
+      key,
+      pointer.revision,
+      @utf8.encode(native_payload_cid(token + "-replacement")),
+    )
+    .unwrap()
+  assert_eq(delivery.confirm_chunk().unwrap(), 3L)
   while true {
     let chunk = delivery.next(3).unwrap()
     for byte in chunk.bytes {
@@ -1790,6 +1807,10 @@ test "native formal delivery durably binds attempt receipt and success" {
   assert_eq(success.confirmed_bytes, 12L)
   assert_eq(success.delivered_sha256, @sha.text_hex("{\"value\":7}\n").unwrap())
   assert_true(success.delivery_attempt_cid == delivery.attempt_cid())
+  store.database
+  .compare_exchange(index_scope, key, changed, pointer.body)
+  .unwrap()
+  |> ignore
   assert_true(
     store.begin_result_delivery(
       index,

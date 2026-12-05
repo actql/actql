@@ -3,6 +3,7 @@
 struct LocalNodeValuesSDKDelivery {
   progress : LocalSDKDeliveryPayloadProgress
   max_bytes : Int64
+  // Preserve the payload refusal after START on this same attempt.
   payload_binding : Result[
     (String, @publication.PublicationContract),
     LocalSDKReadOriginalsIssue,

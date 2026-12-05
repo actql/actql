@@ -79,8 +79,8 @@ pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(
 }
 
 ///|
-/// Read and validate the original schema, then check the selected delivery
-/// again before constructing either conversion owner.
+/// Read and validate the original schema before constructing either codec.
+/// The Wasm SDK also checks its separate original Read at this boundary.
 fn[E] prepare_sdk_payload_codecs_with_current(
   original : @publication.CommittedResultRead,
   format : String,
