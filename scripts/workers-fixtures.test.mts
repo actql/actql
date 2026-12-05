@@ -11,7 +11,7 @@ const generator = readFileSync(new URL('./workers-fixtures.mjs', import.meta.url
 const queryManifest = readFileSync(new URL('../src/query_integration/moon.pkg', import.meta.url), 'utf8');
 
 test('actual query test targets preserve the checked Workers fixture source and imports', () => {
-  const files = ['fixture.generated.mbt', 'moon.pkg', 'host.generated.mbt']
+  const files = ['fixture.generated.mbt', 'moon.pkg', 'host.generated.mbt', 'saved_run_fixture.generated.mbt']
     .map(name => join(repository, 'src/workers_conformance', name));
   const before = files.map(path => readFileSync(path));
   const result = spawnSync(process.execPath, ['scripts/workers-fixtures.mjs', '--check'], {
