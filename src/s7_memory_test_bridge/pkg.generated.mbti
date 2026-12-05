@@ -10,13 +10,13 @@ pub fn assert_original_body(String, String, Bytes, Bytes) -> Unit raise
 
 pub fn close_memory_journal(MemoryJournal) -> Result[RetainedMemoryJournal, String]
 
-pub fn funded_memory_port() -> @run_publication_host.ClientJournalPhysicalPort[MemoryJournal, String]
+pub fn funded_memory_port() -> @run_publication_host.ClientJournalPhysicalPort[MemoryJournal, @run_publication_host.ClientJournalPhysicalReadStamp, String]
 
 pub fn lose_memory_commit_ack(MemoryJournal) -> Result[Unit, String]
 
 pub fn memory_stage_preparing(MemoryJournal, @run_publication_host.ClientSubmissionReferenceRecord, @run_publication_host.ClientSubmittedIntent, Double) -> @run_publication_host.ClientJournalPhysicalKey raise
 
-pub fn memory_step_disposition(MemoryJournal, @run_publication_host.ClientJournalPhysicalPort[MemoryJournal, String], @run_publication_host.ClientJournalPhysicalTransactionStep) -> @run_publication_host.ClientJournalTransactionDisposition
+pub fn memory_step_disposition(MemoryJournal, @run_publication_host.ClientJournalPhysicalPort[MemoryJournal, @run_publication_host.ClientJournalPhysicalReadStamp, String], @run_publication_host.ClientJournalPhysicalTransactionStep) -> @run_publication_host.ClientJournalTransactionDisposition
 
 pub fn memory_write_counts(MemoryJournal) -> (Int32, Int32)
 

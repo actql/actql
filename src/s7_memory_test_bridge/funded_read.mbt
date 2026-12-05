@@ -163,6 +163,7 @@ fn[T] forbidden_memory_operation() -> Result[T, String] {
 ///|
 pub fn funded_memory_port() -> @publication_host.ClientJournalPhysicalPort[
   MemoryJournal,
+  @publication_host.ClientJournalPhysicalReadStamp,
   String,
 ] {
   {
@@ -361,7 +362,11 @@ fn memory_compare_exchange(
 ///|
 pub fn memory_step_disposition(
   memory : MemoryJournal,
-  port : @publication_host.ClientJournalPhysicalPort[MemoryJournal, String],
+  port : @publication_host.ClientJournalPhysicalPort[
+    MemoryJournal,
+    @publication_host.ClientJournalPhysicalReadStamp,
+    String,
+  ],
   step : @publication_host.ClientJournalPhysicalTransactionStep,
 ) -> @publication_host.ClientJournalTransactionDisposition {
   let result = (port.transaction_step)(memory, step)

@@ -13,8 +13,13 @@ priv struct WorkersStatusStore {
     @publication_host.ClientJournalPhysicalRow,
   ]
   trace : Array[String]
-  connection : @publication_host.ClientJournalPhysicalConnection
   mut version : UInt32
+}
+
+///|
+priv struct WorkersStatusMark {
+  owner : WorkersStatusStore
+  version : UInt32
 }
 
 ///|
@@ -43,25 +48,12 @@ fn WorkersStatusStore::matches(
 }
 
 ///|
-// The current physical stamp type requires a SQLite identity. These values
-// identify only this test's in-memory Store.
-let workers_status_physical_identity : @publication_host.ClientJournalPhysicalDatabaseIdentity = {
-  device: 1UL,
-  inode: 1UL,
-}
-
-///|
 let workers_status_port : @publication_host.ClientJournalPhysicalPort[
   WorkersStatusStore,
+  WorkersStatusMark,
   String,
 ] = {
-  observe_read_stamp: store => {
-    Ok(
-      store.connection
-      .observe_read_stamp(workers_status_physical_identity, store.version)
-      .unwrap(),
-    )
-  },
+  observe_read_stamp: store => Ok({ owner: store, version: store.version, }),
   read_row: (_, _) => abort("Expected a bounded point read"),
   observe_header: (store, target) => {
     Ok(
@@ -191,14 +183,7 @@ async fn workers_saved_run_status(commit : WorkersStatusCommit) -> String {
     run_state_original=Some(original.wire()),
     run_state_observation=Some((7L, Some(observation.key()))),
   ).unwrap()
-  let store : WorkersStatusStore = {
-    rows: Map([]),
-    trace: [],
-    version: 1U,
-    connection: @publication_host.bind_client_journal_physical_connection(
-      workers_status_physical_identity,
-    ),
-  }
+  let store : WorkersStatusStore = { rows: Map([]), trace: [], version: 1U, }
   store.seed("client_run_custody", "issued", 0L, b"1")
   store.seed("client_submitted_intent_custody", "issued", 0L, b"1")
   store.seed("client_runs", run_key, 3L, b"actual-original-run")
@@ -222,16 +207,14 @@ async fn workers_saved_run_status(commit : WorkersStatusCommit) -> String {
     .unwrap()
   }
   let read = (
-    purpose : @publication_host.ClientStatusReadPurpose[
-      @publication_host.ClientJournalPhysicalReadStamp,
-    ],
+    purpose : @publication_host.ClientStatusReadPurpose[WorkersStatusMark],
   ) => {
     let stamp = (workers_status_port.observe_read_stamp)(store).unwrap()
     let matched_owner = purpose is ReadStatusSuccessor(Some(owner), _) &&
       store.matches(owner)
     let reply : @publication_host.ClientJournalReadReply[
       @publication_host.ClientSavedStatusOriginal,
-      @publication_host.ClientJournalPhysicalReadStamp,
+      WorkersStatusMark,
     ] = {
       original: { snapshot: snapshot(), stopped: None, matched_owner, },
       stamp: Some(stamp),
@@ -241,11 +224,9 @@ async fn workers_saved_run_status(commit : WorkersStatusCommit) -> String {
   let issued = @async.Cond()
   let return_reply = @async.Cond()
   let journal : @publication_host.ClientOperationJournal[
-    @publication_host.ClientStatusReadPurpose[
-      @publication_host.ClientJournalPhysicalReadStamp,
-    ],
+    @publication_host.ClientStatusReadPurpose[WorkersStatusMark],
     @publication_host.ClientSavedStatusOriginal,
-    @publication_host.ClientJournalPhysicalReadStamp,
+    WorkersStatusMark,
     Unit,
     Int32,
     String,
@@ -336,7 +317,7 @@ async fn workers_saved_run_status(commit : WorkersStatusCommit) -> String {
           },
         },
         (_, _) => true,
-        (a, b) => a.same_physical_mark(b),
+        (a, b) => physical_equal(a.owner, b.owner) && a.version == b.version,
         project_control=true,
       )
     })

@@ -3468,7 +3468,7 @@ pub fn read_client_infer_occurrence_model_execution(ClientInferOccurrence, Bytes
 
 pub fn read_client_infer_saved_call_scope(ClientCompiledRun, @run_publication.PublicationContract, ClientInferOccurrence, ClientInferPlanGraph, String, String, () -> Bool) -> Result[ClientInferSavedCallScope, ClientInferCallScopeIssue]
 
-pub fn[Store, E, Bound] read_client_journal_funded_row(ClientJournalPhysicalPort[Store, E], Store, ClientJournalPhysicalReadTarget, Bound, (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader, Bound) -> Result[Unit, E]) -> Result[ClientJournalPhysicalRow?, E]
+pub fn[Store, Mark, E, Bound] read_client_journal_funded_row(ClientJournalPhysicalPort[Store, Mark, E], Store, ClientJournalPhysicalReadTarget, Bound, (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader, Bound) -> Result[Unit, E]) -> Result[ClientJournalPhysicalRow?, E]
 
 pub fn[E] read_client_journal_physical_body_window(ClientJournalPhysicalBodyBatch, (ClientJournalPhysicalBodyBatch, ClientJournalPhysicalBodyTransfer) -> Result[ClientJournalPhysicalBodyBatchResult[E], E]) -> Result[ClientJournalPhysicalBodyBatchResult[E], E]
 
@@ -5524,8 +5524,8 @@ pub(all) struct ClientJournalPhysicalMutation {
   body : Bytes
 }
 
-pub(all) struct ClientJournalPhysicalPort[Store, E] {
-  observe_read_stamp : (Store) -> Result[ClientJournalPhysicalReadStamp, E]
+pub(all) struct ClientJournalPhysicalPort[Store, Mark, E] {
+  observe_read_stamp : (Store) -> Result[Mark, E]
   read_row : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalRow?, E]
   observe_header : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalHeader?, E]
   read_exact_body : (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader) -> Result[ClientJournalPhysicalRow, E]

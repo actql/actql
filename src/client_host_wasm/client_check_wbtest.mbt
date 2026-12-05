@@ -164,7 +164,11 @@ fn s7_check_reason_codes(report : @decode.ObjectView) -> Array[String] {
 ///|
 fn s7_check_assert_unstarted(
   memory : @memory_test.MemoryJournal,
-  port : @host.ClientJournalPhysicalPort[@memory_test.MemoryJournal, String],
+  port : @host.ClientJournalPhysicalPort[
+    @memory_test.MemoryJournal,
+    @host.ClientJournalPhysicalReadStamp,
+    String,
+  ],
 ) -> Unit raise {
   assert_true(
     @memory_test.memory_step_disposition(memory, port, BeginDeferred)

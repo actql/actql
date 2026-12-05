@@ -207,8 +207,8 @@ pub(all) enum ClientJournalPhysicalClock {
 /// scope and owns actual stop/return; Common selects each key, bound and
 /// transition. None in a read result means observed absence. A missing
 /// batch supplier grants no fallback.
-pub(all) struct ClientJournalPhysicalPort[Store, E] {
-  observe_read_stamp : (Store) -> Result[ClientJournalPhysicalReadStamp, E]
+pub(all) struct ClientJournalPhysicalPort[Store, Mark, E] {
+  observe_read_stamp : (Store) -> Result[Mark, E]
   read_row : (Store, ClientJournalPhysicalReadTarget) -> Result[
     ClientJournalPhysicalRow?,
     E,
