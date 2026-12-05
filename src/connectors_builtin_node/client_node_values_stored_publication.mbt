@@ -516,7 +516,7 @@ fn consume_node_values_stored_publication(
     @publication.PublicationContract,
   ) -> Bool,
 ) -> Result[Bool, ClientNodeValuesStoredPublicationIssue] {
-  match finish_node_values_stored_work(steps => owner.advance(steps), current) {
+  match finish_node_values_stored_work(steps => owner.advance(steps)) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -544,8 +544,7 @@ fn consume_node_values_stored_publication(
         binding,
         observed_authority_cid,
         coordinates,
-      ) &&
-      current() =>
+      ) =>
       observe_node_values_stored_publication(
         owner, view, request, attempt, index, current, consume,
       )
@@ -564,12 +563,8 @@ fn finish_node_values_stored_work(
     (Bool, Int32),
     @publication.PublicationCommitIssue,
   ],
-  current : () -> Bool,
 ) -> Result[Unit, ClientNodeValuesStoredPublicationIssue] {
   for _ in 0..<250000 {
-    if !current() {
-      return Err(OriginalChanged)
-    }
     match advance(256) {
       Ok((true, _)) => return Ok(())
       Ok((false, _)) => continue
@@ -597,10 +592,9 @@ fn observe_node_values_stored_publication(
     Err(issue) => return Err(Commit(issue))
     Ok(_) => ()
   }
-  let result = finish_node_values_stored_work(
-    steps => owner.advance_observed_commit(view, steps),
-    current,
-  ).bind(_ => {
+  let result = finish_node_values_stored_work(steps => {
+    owner.advance_observed_commit(view, steps)
+  }).bind(_ => {
     match owner.finish_observed_commit(view) {
       Err(issue) => Err(Commit(issue))
       Ok(original) if current() && consume(owner, view, original) && current() =>

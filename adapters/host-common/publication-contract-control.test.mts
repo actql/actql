@@ -2963,7 +2963,7 @@ test('portable control validates Receipt and Captured Run references',
     async authorizeResultRead(facts) {
       accessChecks.push(`authorize:${facts.delivery.stage}`);
       if (advanceAccessTimeAt !== undefined &&
-          facts.delivery.stage === 'write') {
+          facts.delivery.stage === 'attempt') {
         await Promise.resolve();
         accessTime = advanceAccessTimeAt;
       }
@@ -3287,6 +3287,7 @@ test('portable control validates Receipt and Captured Run references',
       (error as PublicationFailure).cause === undefined && (error as PublicationFailure).primaryFailure === undefined);
   }
   requestAccessAllowed = true;
+  const authorizedCheckStart = accessChecks.length;
   const authorizedDelivery = await deliverAuthorizedResult(
     accessService,
     {
@@ -3312,10 +3313,8 @@ test('portable control validates Receipt and Captured Run references',
   assert.equal(Buffer.concat(authorizedChunks).toString('utf8'),
     '[{"value":7}]');
   assert.equal(authorizedDelivery.idempotent, false);
-  assert.ok(accessChecks.includes('authorize:request:answer'));
-  assert.ok(accessChecks.includes('authorize:read'));
-  assert.ok(accessChecks.includes('authorize:write'));
-  assert.ok(accessChecks.includes('authorize:receipt'));
+  assert.deepEqual(accessChecks.slice(authorizedCheckStart),
+    ['authorize:request:answer', 'admit:answer:json', 'authorize:attempt']);
   let releaseReadRequest!: () => void;
   let readAuthorizationStarted!: () => void;
   const readStarted = new Promise<void>(resolve => {
@@ -3468,7 +3467,7 @@ test('portable control validates Receipt and Captured Run references',
     attemptId: 'delivery-expired-during-authorization',
     now: () => expiringTime,
     async authorize(facts) {
-      if (facts.stage === 'write') {
+      if (facts.stage === 'attempt') {
         await Promise.resolve();
         expiringTime = '2026-09-18T01:00:00.001Z';
       }
@@ -3510,10 +3509,9 @@ test('portable control validates Receipt and Captured Run references',
     attemptId: 'delivery-cancelled-during-authorization',
     signal: cancelledController.signal,
     async authorize(facts) {
-      if (facts.stage === 'write') {
-        await Promise.resolve();
-        cancelledController.abort(new Error('authorization cancelled'));
-      }
+      assert.equal(facts.stage, 'attempt');
+      await Promise.resolve();
+      cancelledController.abort(new Error('authorization cancelled'));
       return true;
     },
     sink: {
@@ -3780,25 +3778,30 @@ test('portable control validates Receipt and Captured Run references',
     },
     limits,
   );
-  let authorizedWrites = 0;
+  let authorizations = 0;
   let exposedWrites = 0;
-  await assert.rejects(deliverPublishedResult({
+  let deliveryAllowed = true;
+  const revoked = await deliverPublishedResult({
     ...deliveryBase,
     grant: revocationGrant,
     format: 'json',
     attemptId: 'delivery-revoked',
-    authorize(facts) {
-      return facts.stage !== 'write' || ++authorizedWrites === 1;
+    authorize() {
+      authorizations++;
+      return deliveryAllowed;
     },
     sink: {
       async write(bytes: Uint8Array) {
         exposedWrites++;
+        deliveryAllowed = false;
         return {confirmedBytes: bytes.byteLength};
       },
       async finish() { return {confirmed: true}; },
     },
-  }), {code: 'ResultDeliveryDenied'});
-  assert.equal(exposedWrites, 1);
+  });
+  assert.equal(authorizations, 1);
+  assert.ok(exposedWrites > 1);
+  assert.equal(revoked.byteCount, 13);
   const revokedAttempt = control.issueDeliveryAttempt(
     deliveryIndex,
     deliveryManifest,
@@ -3813,7 +3816,7 @@ test('portable control validates Receipt and Captured Run references',
   );
   assert.equal((await deliveryStore.latestDeliveryRecord(
     revokedAttempt.identity,
-  ))!.state, 'failed');
+  ))!.state, 'succeeded');
 
   await assert.rejects(deliverPublishedResult({
     ...deliveryBase,

@@ -46,7 +46,6 @@ pub fn NativeCommittedResultFact::retained_generation_current(
 
 ///|
 fn Store::invalidate_publication_read_generation(self : Store) -> Unit {
-  self.delivery_evidence_fact = None
   if self.publication_stamp_owner is Some(owner) {
     owner.generation.invalidate()
   }
@@ -117,14 +116,11 @@ fn Store::observe_committed_result_on_snapshot(
   self : Store,
   selection : NativeCommittedResultSelection,
   prior : NativeCommittedResultFact?,
+  stamp : @run_host.ClientJournalOriginalDataStamp?,
 ) -> Result[
   (NativeCommittedResult?, NativeCommittedResultFact?),
   NativePublicationStoreIssue,
 ] {
-  let stamp = match self.observe_publication_read_stamp() {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   if stamp is Some(stamp) &&
     prior is Some(fact) &&
     fact.original.read(selection, stamp) is Some(result) {
@@ -271,18 +267,23 @@ pub fn Store::resolve_stamped_committed_result(
       Err(issue) => return Err(Database(issue))
     }
     self.with_canonical_publication_snapshot(() => {
-      self.observe_committed_result_on_snapshot(
-        {
-          namespace_id,
-          authority_scope_cid,
-          run_definition_cid,
-          result_name,
-          max_wire_bytes,
-          max_nodes,
-          max_depth,
-        },
-        prior,
-      )
+      self
+      .observe_publication_read_stamp()
+      .bind(stamp => {
+        self.observe_committed_result_on_snapshot(
+          {
+            namespace_id,
+            authority_scope_cid,
+            run_definition_cid,
+            result_name,
+            max_wire_bytes,
+            max_nodes,
+            max_depth,
+          },
+          prior,
+          stamp,
+        )
+      })
     })
   })
   if observed is Err(_) {

@@ -173,36 +173,6 @@ fn NativeLocalJournalCapture::installed_result_read_resource(
 }
 
 ///|
-// The next delivery authorization follows physical input or egress. Compare
-// the Account originals once here before any retained decision is consulted.
-fn NativeLocalJournalCapture::check_account_after_delivery_io(
-  self : Self,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  match self.check_original_read_lifetime() {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  guard self.original_resources is Some(original) else {
-    return Err(OriginalResourceScopePending)
-  }
-  let session = self.session
-  let construction = Some(value => original.prepare_account_construction(value))
-  let current = if session.source_root.private_ownership() is Ok(owner) &&
-    owner == session.source_ownership {
-    session
-    .check_account_source_original(construction)
-    .bind(_ => session.check_saved_account_original(construction))
-  } else {
-    Err(CustodyLost)
-  }
-  if current is Err(issue) {
-    self.read_operation_issue = Some(issue)
-    self.clear_read_operation_facts()
-  }
-  current
-}
-
-///|
 fn NativeLocalReadPolicyBinding::current_operation_fact(
   self : NativeLocalReadPolicyBinding,
 ) -> Result[Bool, NativeLocalReadBindingIssue] {

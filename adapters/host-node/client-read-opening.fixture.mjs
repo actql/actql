@@ -125,19 +125,31 @@ export async function openReadOpeningFixture(directory, loss,
       counts.readers++;
       const reverse = reverseRereads && counts.readers > 1;
       const use = args[4];
-      args[4] = (metadata, readRows) => use(metadata, async accept => {
+      args[4] = (metadata, readRows) => use(metadata, async (accept, beforeBufferGrowth) => {
         const order = [];
         deliveryOrders.push(order);
         const emit = async (row, index) => {
           order.push(row); await beforeRow?.(index); return accept(row, index);
         };
-        if (!reverse) return readRows(emit);
+        if (!reverse) {
+          const batch = async (rows, firstIndex) => {
+            if (beforeRow === undefined) {
+              for (const row of rows) order.push(row);
+              return await accept.batch(rows, firstIndex);
+            }
+            // A row-specific fault requires output through the preceding row.
+            for (const [offset, row] of rows.entries()) await emit(row, firstIndex + offset);
+          };
+          return readRows(Object.assign(emit, {batch}), beforeBufferGrowth);
+        }
         // Only this bounded two-row fixture changes enumeration. The Store
         // verifies the original payload before the real Delivery Owner emits
         // the same rows in another order; no Result identity is fabricated.
         assert.equal(metadata.rowCount, 2);
         const rows = [];
-        const summary = await readRows((row, index) => { rows.push({row, index}); });
+        const collect = (row, index) => { rows.push({row, index}); };
+        const batch = (items, firstIndex) => items.forEach((row, offset) => collect(row, firstIndex + offset));
+        const summary = await readRows(Object.assign(collect, {batch}), beforeBufferGrowth);
         assert.equal(rows.length, 2);
         for (const {row, index} of rows.reverse()) await emit(row, index);
         return summary;

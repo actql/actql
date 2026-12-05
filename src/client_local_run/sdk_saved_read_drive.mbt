@@ -10,8 +10,8 @@ pub(all) enum LocalSavedReadWindowIssue[E] {
 pub(all) struct LocalSavedPayloadPort[Issue] {
   receive : async (async (Bytes) -> Result[Unit, Issue]) -> Result[Unit, Issue]
   grow : (Int32) -> Result[Unit, Issue]
-  fund_rows : async (FixedArray[String]) -> Result[Unit, Issue]
-  current : () -> Result[Unit, Issue]
+  fund_rows : (FixedArray[String]) -> Result[Unit, Issue]
+  check_cancellation : () -> Result[Unit, Issue]
   write : async (Bytes, Int64) -> Result[Unit, Issue]
   acknowledged : (Int64) -> Result[Unit, Issue]
 }
@@ -26,7 +26,7 @@ pub async fn[Issue] drive_local_saved_payload(
 ) -> Result[Int64, Issue] {
   let confirmed = Ref(0L)
   let offer = async fn(input : Bytes, eof : Bool) -> Result[Unit, Issue] {
-    if (port.current)() is Err(issue) {
+    if (port.check_cancellation)() is Err(issue) {
       return Err(issue)
     }
     if (port.grow)(input.length()) is Err(issue) {
@@ -39,25 +39,28 @@ pub async fn[Issue] drive_local_saved_payload(
     if (port.fund_rows)(FixedArray::from_array(staged.rows()[:])) is Err(issue) {
       return Err(issue)
     }
-    if (port.current)() is Err(issue) {
-      return Err(issue)
-    }
     let bytes = match staged.encode() {
       Ok(value) => value
       Err(issue) => return Err(encoding_issue(issue))
     }
-    let progress = if bytes.is_empty() {
-      encoding.observe_empty_output()
-    } else {
-      if (port.write)(bytes, confirmed.val) is Err(issue) {
-        return Err(issue)
-      }
-      encoding.confirm_chunk()
+    if bytes.is_empty() {
+      return encoding
+        .observe_empty_output()
+        .map(_ => ())
+        .map_err(encoding_issue)
     }
-    match progress {
+    if (port.write)(bytes, confirmed.val) is Err(issue) {
+      return Err(issue)
+    }
+    match encoding.confirm_chunk() {
       Ok(total) => {
         confirmed.val = total
         (port.acknowledged)(total)
+      }
+      Err(Sink(DeliverySinkHashFailure) as issue) => {
+        // The byte count is already retained, even though the hash failed.
+        ignore((port.acknowledged)(encoding.sink.confirmed_bytes()))
+        Err(encoding_issue(issue))
       }
       Err(issue) => Err(encoding_issue(issue))
     }

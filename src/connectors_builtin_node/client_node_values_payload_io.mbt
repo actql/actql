@@ -23,7 +23,7 @@ extern "js" fn NodeSavedPayloadIO::receive(
 extern "js" fn NodeSavedPayloadIO::fund_rows(
   self : Self,
   rows : FixedArray[String],
-) -> @js_async.Promise[Unit] = "(io, rows) => io.fundRows(rows)"
+) -> Unit = "(io, rows) => io.fundRows(rows)"
 
 ///|
 extern "js" fn NodeSavedPayloadIO::fund_frame(
@@ -32,14 +32,29 @@ extern "js" fn NodeSavedPayloadIO::fund_frame(
 ) -> Bool = "(io, bytes) => io.fundFrame(bytes)"
 
 ///|
-extern "js" fn NodeSavedPayloadIO::current(self : Self) -> Unit = "(io) => io.current()"
+extern "js" fn NodeSavedPayloadIO::check_cancellation(self : Self) -> Unit = "(io) => io.checkCancellation()"
 
 ///|
 extern "js" fn NodeSavedPayloadIO::write(
   self : Self,
   bytes : Bytes,
   confirmed : Int64,
-) -> @js_async.Promise[Unit] = "(io, bytes, confirmed) => io.write(bytes, confirmed)"
+  returned : (@publication_js.JsResultDeliverySinkReport) -> Unit,
+  refused : (@node_journal.HostError) -> Unit,
+) -> @js_async.Promise[Unit] = "(io, bytes, confirmed, returned, refused) => io.write(bytes, confirmed).then(returned, refused)"
+
+///|
+extern "js" fn NodeSavedPayloadIO::write_confirmed(
+  self : Self,
+  count : Int32,
+) -> Unit = "(io, count) => io.writeConfirmed(count)"
+
+///|
+extern "js" fn NodeSavedPayloadIO::write_failed(
+  self : Self,
+  report : @publication_js.JsResultDeliverySinkReport,
+  progress : @publication_js.JsResultDeliverySinkProgress,
+) -> @node_journal.HostError = "(io, report, progress) => io.writeFailed(report, progress)"
 
 ///|
 extern "js" fn NodeSavedPayloadIO::acknowledged(
@@ -104,19 +119,30 @@ async fn drive_node_saved_payload(
       .bind(result => result.map_err(issue => PayloadEncoding(issue)))
     },
     fund_rows: rows => {
-      @node_journal.await_action(
-        () => io.fund_rows(rows),
-        host,
-        PayloadUnavailable,
-      )
+      @node_journal.attempt(() => io.fund_rows(rows)).map_err(host)
     },
-    current: () => @node_journal.attempt(() => io.current()).map_err(host),
+    check_cancellation: () => {
+      @node_journal.attempt(() => io.check_cancellation()).map_err(host)
+    },
     write: (bytes, confirmed) => {
-      @node_journal.await_action(
-        () => io.write(bytes, confirmed),
-        host,
-        PayloadUnavailable,
-      )
+      let offered = bytes.length()
+      match
+        @node_journal.await_host(
+          (returned, refused) => io.write(bytes, confirmed, returned, refused),
+          host,
+          PayloadUnavailable,
+        ) {
+        Err(issue) => Err(issue)
+        Ok(report) =>
+          match
+            @publication_js.observe_result_delivery_sink_js(offered, report) {
+            None =>
+              @node_journal.attempt(() => io.write_confirmed(offered)).map_err(
+                host,
+              )
+            Some(progress) => Err(host(io.write_failed(report, progress)))
+          }
+      }
     },
     acknowledged: total => {
       @node_journal.attempt(() => io.acknowledged(total)).map_err(host)

@@ -16,8 +16,6 @@ struct Store {
   journal_identity : @filesystem.NativeFileOwnership
   canonical_publication : Bool
   mut publication_stamp_owner : NativePublicationStampOwner?
-  mut delivery_evidence_fact : NativeDeliveryEvidenceFact?
-  mut delivery_evidence_retained_bytes : Int64
   capacity_bytes : Int64
   max_objects : Int64
   max_record_bytes : Int32
@@ -921,21 +919,16 @@ struct PayloadDelivery {
   reader : PayloadReader
   frames : @publication.DurableResultRowFrames
   serializer : @publication.ResultDeliverySerializer
+  rows : @publication.ResultDeliveryRows
   input_chunk_bytes : Int32
   expected_rows : Int64
   max_delivery_bytes : Int64
   hash : @sha.Hasher
-  mut queued_rows : Array[String]
-  mut queued_index : Int32
   mut pending : Bytes
   mut pending_offset : Int32
-  mut source_eof : Bool
   mut input_finished : Bool
-  mut serializer_finished : Bool
-  mut terminal : Bool
   mut produced_bytes : Int64
   mut emitted_bytes : Int64
-  mut emitted_rows : Int64
   mut delivery_digest : String?
   // Private standalone constructor port used by the component controls. An
   // installed Store always uses its nominal operation original instead.
@@ -958,8 +951,6 @@ struct ResultDelivery {
   index : @publication.PublicationContract
   manifest : @publication.PublicationContract
   grant : @publication.PublicationContract
-  retention : @publication.PublicationContract
-  result_name : String
   attempt : @publication.PublicationContract
   streaming : @publication.PublicationContract
   mut record_revision : Int64
@@ -1356,8 +1347,6 @@ fn open_store_owned_with_custody(
     journal_identity,
     canonical_publication: canonical_storage is Some(_),
     publication_stamp_owner: None,
-    delivery_evidence_fact: None,
-    delivery_evidence_retained_bytes: 0L,
     capacity_bytes,
     max_objects,
     max_record_bytes: max_record_bytes.to_int(),
@@ -3792,21 +3781,16 @@ fn Store::open_payload_delivery_in_scope(
     reader,
     frames,
     serializer,
+    rows: @publication.result_delivery_rows(prefix_bytes),
     input_chunk_bytes,
     expected_rows: info.row_count,
     max_delivery_bytes,
     hash: @sha.hasher(),
-    queued_rows: [],
-    queued_index: 0,
-    pending: prefix_bytes,
+    pending: b"",
     pending_offset: 0,
-    source_eof: false,
     input_finished: false,
-    serializer_finished: false,
-    terminal: false,
-    produced_bytes: prefix_bytes.length().to_int64(),
+    produced_bytes: 0L,
     emitted_bytes: 0L,
-    emitted_rows: 0L,
     delivery_digest: None,
     chunk_construction: None,
     // The installed constructor already backed this complete window beside
@@ -3885,80 +3869,79 @@ fn Store::open_confirmed_payload_delivery_in_scope(
 }
 
 ///|
-fn fill_delivery_pending(
+fn finish_delivery_input(
   stream : PayloadDelivery,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  while stream.pending_offset == stream.pending.length() && !stream.terminal {
-    stream.pending = b""
-    stream.pending_offset = 0
-    if stream.queued_index < stream.queued_rows.length() {
-      let row = stream.queued_rows[stream.queued_index]
-      stream.queued_index += 1
-      let output = match
-        delivery(
-          @publication.next_result_delivery_row_bytes(stream.serializer, row),
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      stream.emitted_rows += 1L
-      match queue_delivery_output(stream, output) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
-      continue
-    }
-    stream.queued_rows = []
-    stream.queued_index = 0
-    if stream.source_eof {
-      if !stream.input_finished {
-        let summary = match
-          @publication.finish_durable_result_row_frames(stream.frames) {
-          Ok(value) => value
-          Err(issue) => return Err(RowFrame(issue))
-        }
-        match stream.reader.finish_in_scope() {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
-        }
-        if summary.rows != stream.expected_rows ||
-          stream.emitted_rows != stream.expected_rows {
-          return Err(DeliveryIncomplete)
-        }
-        stream.input_finished = true
-      }
-      if !stream.serializer_finished {
-        let suffix = match
-          delivery(@publication.finish_result_delivery_bytes(stream.serializer)) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        stream.serializer_finished = true
-        match queue_delivery_output(stream, suffix) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
-        }
-        if stream.pending.length() == 0 {
-          stream.terminal = true
-        }
-        continue
-      }
-      stream.terminal = true
-      continue
-    }
-    let physical = match stream.reader.next_in_scope(stream.input_chunk_bytes) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let rows = match
-      @publication.feed_durable_result_row_frames(stream.frames, physical.bytes) {
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  if !stream.input_finished {
+    let summary = match
+      @publication.finish_durable_result_row_frames(stream.frames) {
       Ok(value) => value
       Err(issue) => return Err(RowFrame(issue))
     }
-    stream.queued_rows = rows
-    stream.source_eof = physical.eof
+    if stream.reader.finish_in_scope() is Err(issue) {
+      return Err(issue)
+    }
+    if summary.rows != stream.expected_rows ||
+      summary.rows != stream.rows.row_count() {
+      return Err(DeliveryIncomplete)
+    }
+    stream.input_finished = true
+  }
+  delivery(@publication.finish_result_delivery_bytes(stream.serializer))
+}
+
+///|
+fn fill_delivery_pending(
+  stream : PayloadDelivery,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  fn encode(row : String) {
+    delivery(
+      @publication.next_result_delivery_row_bytes(stream.serializer, row),
+    )
+  }
+  fn finish() {
+    finish_delivery_input(stream)
+  }
+  while stream.pending_offset == stream.pending.length() &&
+        !stream.rows.finished() {
+    stream.pending = b""
+    stream.pending_offset = 0
+    match stream.rows.drive_result_delivery_rows(encode, finish) {
+      Err(issue) => return Err(issue)
+      Ok(
+        @publication.DeliveryRowBytes(bytes)
+        | @publication.DeliveryRowFraming(bytes),
+      ) =>
+        if queue_delivery_output(stream, bytes) is Err(issue) {
+          return Err(issue)
+        }
+      Ok(@publication.DeliveryRowInput) => {
+        let physical = match
+          stream.reader.next_in_scope(stream.input_chunk_bytes) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        let batch = match
+          @publication.feed_durable_result_row_frames(
+            stream.frames,
+            physical.bytes,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(RowFrame(issue))
+        }
+        stream.rows.supply(batch[:])
+        if physical.eof {
+          stream.rows.end_input()
+        }
+      }
+    }
   }
   Ok(())
+}
+
+///|
+fn PayloadDelivery::finished(self : Self) -> Bool {
+  self.rows.finished() && self.pending_offset == self.pending.length()
 }
 
 ///|
@@ -4007,7 +3990,7 @@ fn PayloadDelivery::next_in_scope(
     return self.next_row_in_scope(max_bytes)
   }
   let target = Int32::min(max_bytes, self.input_chunk_bytes)
-  if self.terminal && self.pending_offset == self.pending.length() {
+  if self.finished() {
     return Ok({ bytes: b"", eof: true, })
   }
   if target > self.funded_chunk_bytes {
@@ -4048,9 +4031,6 @@ fn PayloadDelivery::next_in_scope(
     let end = self.pending_offset + count
     output.write_bytesview(self.pending[self.pending_offset:end])
     self.pending_offset = end
-    if self.serializer_finished && self.pending_offset == self.pending.length() {
-      self.terminal = true
-    }
     // No call to fill_delivery_pending follows a full chunk. In particular,
     // a later row's serialization failure cannot replace this exact prefix.
   }
@@ -4059,7 +4039,7 @@ fn PayloadDelivery::next_in_scope(
   @sha.update(self.hash, bytes) catch {
     _ => return Err(StateCollision)
   }
-  Ok({ bytes, eof: self.terminal, })
+  Ok({ bytes, eof: self.finished(), })
 }
 
 ///|
@@ -4072,7 +4052,7 @@ fn PayloadDelivery::next_row_in_scope(
     Err(issue) => return Err(issue)
   }
   if self.pending_offset == self.pending.length() {
-    return Ok({ bytes: b"", eof: self.terminal, })
+    return Ok({ bytes: b"", eof: self.finished(), })
   }
   let end = self.pending_offset +
     Int32::min(max_bytes, self.pending.length() - self.pending_offset)
@@ -4082,10 +4062,7 @@ fn PayloadDelivery::next_row_in_scope(
   @sha.update(self.hash, bytes) catch {
     _ => return Err(StateCollision)
   }
-  if self.serializer_finished && self.pending_offset == self.pending.length() {
-    self.terminal = true
-  }
-  Ok({ bytes, eof: self.terminal, })
+  Ok({ bytes, eof: self.finished(), })
 }
 
 ///|
@@ -4102,8 +4079,7 @@ fn PayloadDelivery::finish_in_scope(
   self : PayloadDelivery,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
   if self.closed ||
-    !self.terminal ||
-    self.pending_offset != self.pending.length() ||
+    !self.finished() ||
     self.emitted_bytes != self.produced_bytes {
     return Err(DeliveryIncomplete)
   }
@@ -4119,7 +4095,7 @@ fn PayloadDelivery::finish_in_scope(
   self.closed = true
   Ok({
     bytes: self.emitted_bytes,
-    rows: self.emitted_rows,
+    rows: self.rows.row_count(),
     delivery_digest: digest,
   })
 }
@@ -4379,8 +4355,6 @@ pub fn Store::begin_result_delivery(
         index,
         manifest,
         grant,
-        retention,
-        result_name,
         attempt,
         streaming,
         record_revision,
@@ -4454,8 +4428,7 @@ fn Store::commit_result_delivery_start_in_scope(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  if !@publication.result_read_grant_valid_at(grant, requested_at) ||
-    !@publication.result_read_grant_allows_bytes(grant, max_delivery_bytes) {
+  if !@publication.result_read_grant_allows_bytes(grant, max_delivery_bytes) {
     return Err(DeliveryLimit)
   }
   let availability = match
@@ -4471,14 +4444,13 @@ fn Store::commit_result_delivery_start_in_scope(
     return Err(DeliveryLimit)
   }
   let attempt = match
-    delivery_issuance(
-      @publication.issue_delivery_attempt(
-        index, manifest, grant, result_name, format, attempt_id, requested_at, max_wire_bytes,
-        max_nodes, max_depth,
-      ),
+    @publication.issue_delivery_attempt(
+      index, manifest, grant, result_name, format, attempt_id, requested_at, max_wire_bytes,
+      max_nodes, max_depth,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(@publication.DeliveryIssuanceExpiredGrant) => return Err(DeliveryLimit)
+    Err(issue) => return Err(DeliveryIssuance(issue))
   }
   let info = match self.inspect_payload_in_scope(material_generation_cid) {
     Ok(value) => value
@@ -4557,41 +4529,11 @@ pub fn ResultDelivery::attempt_cid(self : ResultDelivery) -> String {
 pub fn ResultDelivery::next(
   self : ResultDelivery,
   max_bytes : Int32,
-  observed_at : String,
-) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
-  self.store.with_original_read(false, false, fn() {
-    self.next_in_scope(max_bytes, observed_at)
-  })
-}
-
-///|
-fn ResultDelivery::next_in_scope(
-  self : ResultDelivery,
-  max_bytes : Int32,
-  observed_at : String,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   if self.closed || self.succeeded is Some(_) {
     return Err(Closed)
   }
-  if !@publication.result_read_grant_valid_at(self.grant, observed_at) {
-    return Err(DeliveryLimit)
-  }
-  let availability = match
-    delivery_issuance(
-      @publication.result_read_availability(
-        self.manifest,
-        self.result_name,
-        self.retention,
-        observed_at,
-      ),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if availability != "available" {
-    return Err(DeliveryLimit)
-  }
-  self.source.next_in_scope(max_bytes)
+  self.source.next(max_bytes)
 }
 
 ///|
@@ -4643,24 +4585,6 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
   match require_store_open(self.store) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
-  }
-  if !@publication.result_read_grant_valid_at(self.grant, observed_at) {
-    return Err(DeliveryLimit)
-  }
-  let availability = match
-    delivery_issuance(
-      @publication.result_read_availability(
-        self.manifest,
-        self.result_name,
-        self.retention,
-        observed_at,
-      ),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if availability != "available" {
-    return Err(DeliveryLimit)
   }
   let summary = match self.source_summary {
     Some(value) => value
@@ -5401,7 +5325,6 @@ fn Store::close_in_scope(
     }
     self.retiring = true
   }
-  self.delivery_evidence_fact = None
   // Each original Owner is idempotent after its own ACK. On a later failure,
   // keep this Store and skip recovery/new I/O against an already closed DB.
   match self.database.close_checked() {

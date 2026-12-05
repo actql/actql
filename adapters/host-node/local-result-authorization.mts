@@ -25,7 +25,6 @@ type ReadFacts = Readonly<{
   indexKey?: Pick<WireRunRef, 'namespaceId' | 'authorityScopeCid'> & Partial<Pick<WireRunRef, 'runDefinitionCid'>>;
   resultName?: unknown;
   purpose?: string;
-  delivery?: Readonly<{sinkCallbackCount?: number}>;
   manifest?: Readonly<{identity?: string}>;
 }>;
 type Operation = Pick<ReadFacts, 'principalId' | 'indexKey' | 'resultName' | 'purpose'> | null | undefined;
@@ -36,7 +35,6 @@ type Memo = Readonly<{
   allowed: boolean;
   account: Account;
   resource: string;
-  sinkCallbackCount: number;
   callbackState: CallbackState;
 }>;
 type Authorize = {
@@ -112,16 +110,13 @@ export function createLocalReadAuthorizations({moon, authorization,
     // Only an actual application callback advances this observation boundary.
     // Pure internal stages/Store reads/FFI exchanges keep the original memo.
     const callbackState = observeCallbacks?.();
-    const sinkCallbackCount = facts.delivery?.sinkCallbackCount ?? 0;
-    if (!Number.isSafeInteger(sinkCallbackCount) || sinkCallbackCount < 0) return false;
     // A metadata read and a Result read can share an original Run tuple,
     // but never the permission's outcome. Keep the selected resource in the
     // owned operation memo even when a caller presents the same operation.
     const candidate = sameOperation ? operations.get(operation) : undefined;
     const retained = candidate?.resource === resource ? candidate : undefined;
     if (!reobserve && retained !== undefined && retained.account === retainedAccount &&
-        callbackState?.active !== true && retained.callbackState === callbackState &&
-        retained.sinkCallbackCount === sinkCallbackCount) return retained.allowed;
+        callbackState?.active !== true && retained.callbackState === callbackState) return retained.allowed;
     const account = observeInstalledAccount(moon, authorization);
     if (account !== retainedAccount) {
       identity = JSON.parse(moon.executionAuthorizationAccountJson(account)) as typeof identity;
@@ -130,7 +125,7 @@ export function createLocalReadAuthorizations({moon, authorization,
     if (retained !== undefined && retained.account === account) {
       // Same immutable Account after application reentry: observing current
       // bytes is not another admission/evaluation of this unchanged tuple.
-      operations.set(operation!, {...retained, sinkCallbackCount, callbackState});
+      operations.set(operation!, {...retained, callbackState});
       return retained.allowed;
     }
     if (originalAccountId === undefined || identity.state !== 'admitted' ||
@@ -140,7 +135,7 @@ export function createLocalReadAuthorizations({moon, authorization,
     const outcome = JSON.parse(moon.executionAuthorizationEvaluationJson(evaluation)) as {outcome?: unknown};
     if (outcome.outcome !== 'delegate') {
       const allowed = outcome.outcome === 'allow';
-      if (sameOperation) operations.set(operation!, {allowed, account, resource, sinkCallbackCount, callbackState});
+      if (sameOperation) operations.set(operation!, {allowed, account, resource, callbackState});
       return allowed;
     }
     // Optional task metadata may consume only an immediate original decision.
@@ -148,10 +143,10 @@ export function createLocalReadAuthorizations({moon, authorization,
     // pause Compute while waiting for a metadata-only authorization answer.
     if (!interactive || reobserve) return undefined;
     return authorizeDelegated(facts, operation, scope, sameOperation, account,
-      resource, sinkCallbackCount, callbackState);
+      resource, callbackState);
   }) as Authorize;
   const authorizeDelegated = async (facts: ReadFacts, operation: Operation, scope: Scope, sameOperation: boolean,
-    account: Account, resource: string, sinkCallbackCount: number, callbackState: CallbackState) => {
+    account: Account, resource: string, callbackState: CallbackState) => {
     // An immediate configured answer still belongs to the existing gate.
     // A read cannot synthesize a Checkpoint/claim or treat Delegate as Allow.
     const gate = await createLocalAuthorizationGate({...authorization,
@@ -163,7 +158,7 @@ export function createLocalReadAuthorizations({moon, authorization,
       const allowed = decision.action === 'dispatch';
       // The application's answer and its post-callback current check have
       // completed. Internal consumption does not call that application again.
-      if (sameOperation) operations.set(operation!, {allowed, account, resource, sinkCallbackCount, callbackState});
+      if (sameOperation) operations.set(operation!, {allowed, account, resource, callbackState});
       return allowed;
     } finally { gate.close(); }
   };

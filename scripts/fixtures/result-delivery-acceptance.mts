@@ -36,7 +36,8 @@ type DeliveryState = {
   authorizations: DeliveryAuthorization['delivery'][];
   receiptReads: number;
 };
-type FixtureReadRows = (accept: (row: string) => unknown,
+type FixtureReadRows = (accept: ((row: string) => unknown) &
+  Readonly<{batch?(rows: readonly string[], firstIndex: number): unknown}>,
   beforeBufferGrowth?: (required: number) => number | PromiseLike<number>) => Promise<unknown>;
 type FixtureOptions = Readonly<{
   rows?: readonly string[];
@@ -273,6 +274,89 @@ export {fixture as createResultDeliveryFixture};
 export const deliveryAcceptanceCases: {
   [name: string]: (api: Api, control: ResultDeliveryControl) => Promise<void>;
 } = {
+  async 'a framed batch transfers one sink-owned buffer'(api, control) {
+    const rows = ['{"value":7}', '{"value":8}', '{"value":9}'];
+    const funded: (readonly string[])[] = [];
+    const readWorkspace: NonNullable<Service['readWorkspace']> = {
+      begin() {}, close() {}, metadata() {}, metadataRetain() {}, metadataData() {},
+      metadataRelease() {}, metadataFinish() {}, serializer() {},
+      prepare() { return 4096; },
+      row(_request: ReadRequest, units: number) {
+        assert.equal(units, rows[0]!.length);
+        return {units, window: 4096};
+      },
+      rows(_request, batch) { funded.push(batch); },
+    };
+    const f = fixture(api, control, {format: 'jsonl', rows, readWorkspace, async readRows(accept) {
+      assert.equal(typeof accept.batch, 'function');
+      await accept.batch!(rows, 0);
+    }});
+    const accepted: Uint8Array[] = [];
+    const delivered = await f.deliver({
+      write(bytes) {
+        const confirmedBytes = bytes.byteLength;
+        assert(bytes.buffer instanceof ArrayBuffer);
+        accepted.push(structuredClone(bytes, {transfer: [bytes.buffer]}));
+        return {confirmedBytes};
+      },
+      finish() { return {confirmed: true}; },
+    });
+    assert.deepEqual(funded, [rows]);
+    assert.equal(accepted.length, 1);
+    const output = Buffer.concat(accepted);
+    assert.equal(output.toString('utf8'), `${rows.join('\n')}\n`);
+    const receipt = JSON.parse(delivered.receipt.wire);
+    assert.equal(receipt.delivered_byte_count, output.length);
+    assert.equal(receipt.delivered_sha256, createHash('sha256').update(output).digest('hex'));
+  },
+  async 'a configured single-row workspace retains its callback contract'(api, control) {
+    const rows = ['{"value":7}', '{"value":8}'];
+    const funded: string[] = [];
+    const readWorkspace: NonNullable<Service['readWorkspace']> = {
+      begin() {}, close() {}, metadata() {}, metadataRetain() {}, metadataData() {},
+      metadataRelease() {}, metadataFinish() {}, serializer() {},
+      prepare() { return 4096; },
+      row(_request, value: number | string) {
+        if (typeof value === 'string') funded.push(value);
+        return {units: typeof value === 'string' ? value.length : value, window: 4096};
+      },
+    };
+    const f = fixture(api, control, {format: 'jsonl', rows, readWorkspace, async readRows(accept) {
+      assert(accept.batch);
+      await accept.batch(rows, 0);
+    }});
+    const delivered = await f.deliver();
+    assert.deepEqual(funded, rows);
+    assert.equal(f.state.chunks.join(''), rows.join('\n') + '\n');
+    assert.equal(JSON.parse(delivered.receipt.wire).delivered_byte_count, Buffer.byteLength(f.state.chunks.join('')));
+  },
+  async 'sink ownership does not change the accepted bytes or receipt'(api, control) {
+    const expected = Buffer.from('[{"value":7}]');
+    const digest = createHash('sha256').update(expected).digest('hex');
+    for (const mode of ['unchanged', 'transfer', 'mutate'] as const) {
+      const f = fixture(api, control);
+      const accepted: Uint8Array[] = [];
+      const delivered = await f.deliver({
+        write(bytes) {
+          const length = bytes.byteLength;
+          if (mode === 'transfer') {
+            assert(bytes.buffer instanceof ArrayBuffer);
+            accepted.push(structuredClone(bytes, {transfer: [bytes.buffer]}));
+            assert.equal(bytes.byteLength, 0, mode);
+          } else {
+            accepted.push(Buffer.from(bytes));
+            if (mode === 'mutate') bytes.fill(0);
+          }
+          return {confirmedBytes: length};
+        },
+        finish() { return {confirmed: true}; },
+      });
+      assert.deepEqual(Buffer.concat(accepted), expected, mode);
+      const receipt = JSON.parse(delivered.receipt.wire);
+      assert.equal(receipt.delivered_byte_count, expected.length, mode);
+      assert.equal(receipt.delivered_sha256, digest, mode);
+    }
+  },
   async 'a hash failure after a sink write records the accepted bytes'(api, control) {
     const failure = new Error('digest update failed');
     const f = fixture(api, control, {
@@ -456,10 +540,10 @@ export const deliveryAcceptanceCases: {
     assert.equal(f.state.grantUses, 1);
     assert.equal(f.state.finishes, 1);
     assert.equal(f.state.receiptReads, 1);
+    assert.equal(f.state.authorizations.length, 2);
     const lastAuthorization = f.state.authorizations.at(-1);
-    assert(lastAuthorization && 'attempt' in lastAuthorization);
-    assert.equal(lastAuthorization.attempt.identity, first.attempt.identity);
-    assert.equal(lastAuthorization.observedAt, instant(2));
+    assert.equal(lastAuthorization?.stage, 'attempt');
+    assert.equal(lastAuthorization?.observedAt, instant(2));
     f.state.allowed = false;
     await assert.rejects(f.deliver(), {code: 'ResultDeliveryDenied'});
     assert.equal(f.state.receiptReads, 1);

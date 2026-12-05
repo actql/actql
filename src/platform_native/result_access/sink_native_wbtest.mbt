@@ -83,7 +83,7 @@ fn sink_access_case(
   ).unwrap()
   let fixture = native_access_fixture(store, authority, name)
   commit_access_fixture(store, fixture)
-  let receipt_allowed = Ref(true)
+  let allowed = Ref(true)
   let policy = install_native_result_access_authority(
     request => request.principal_id == "principal",
     _ => {
@@ -96,7 +96,7 @@ fn sink_access_case(
         max_uses: 1,
       })
     },
-    facts => facts.stage != "receipt" || receipt_allowed.val,
+    _ => allowed.val,
   )
   let service = install_native_result_access_service(
     store,
@@ -120,7 +120,7 @@ fn sink_access_case(
     format: "jsonl",
     attempt_id: name + "-original-attempt",
   }).unwrap()
-  (store, session, receipt_allowed)
+  (store, session, allowed)
 }
 
 ///|
@@ -197,9 +197,8 @@ test "Native sink exact failed prefix and unconfirmed exposure stay failed witho
 }
 
 ///|
-test "Native sink receipt denial retains the original session and retries no physical output" {
-  let (store, session, allowed) = sink_access_case("receipt-denied")
-  allowed.val = false
+test "Native sink keeps the original permission after the first accepted output" {
+  let (store, session, allowed) = sink_access_case("retained-permission")
   let written = Ref(0)
   let finishes = Ref(0)
   let sink = install_native_result_sink(
@@ -208,6 +207,7 @@ test "Native sink receipt denial retains the original session and retries no phy
     64,
     bytes => {
       written.val += bytes.length()
+      allowed.val = false
       SinkChunkConfirmed
     },
     () => {
@@ -215,24 +215,18 @@ test "Native sink receipt denial retains the original session and retries no phy
       true
     },
   ).unwrap()
-  let mut blocked = false
+  let mut completed = None
   for _ in 0..<40 {
     match sink.poll() {
-      Err(Access(AccessDenied)) => {
-        blocked = true
+      Ok(SinkComplete(receipt)) => {
+        completed = Some(receipt)
         break
       }
       Ok(SinkProgress) => ()
-      _ => fail("unconfirmed receipt cannot be completion")
+      _ => fail("admitted delivery must complete")
     }
   }
-  assert_true(blocked)
-  assert_eq(written.val, 12)
-  assert_eq(finishes.val, 1)
-  allowed.val = true
-  guard sink.poll() is Ok(SinkComplete(receipt)) else {
-    fail("original receipt retry failed")
-  }
+  guard completed is Some(receipt) else { fail("original receipt missing") }
   assert_eq(receipt.delivery_attempt_cid, session.attempt_cid())
   assert_eq(written.val, 12)
   assert_eq(finishes.val, 1)

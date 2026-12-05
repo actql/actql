@@ -1,4 +1,35 @@
 ///|
+test "the known offer bounds acknowledgements and failed-write evidence" {
+  assert_true(
+    observe_delivery_sink_write(13, SinkWriteAcknowledged(13.0)) is Ok(_),
+  )
+  assert_true(
+    observe_delivery_sink_write(13, SinkWriteMalformed(13.0))
+    is Err(InvalidSinkAcknowledgement(13, 0)),
+  )
+  assert_true(
+    observe_delivery_sink_write(13, SinkWriteAcknowledged(4.0))
+    is Err(InvalidSinkAcknowledgement(4, 9)),
+  )
+  assert_true(
+    observe_delivery_sink_write(13, SinkWriteAcknowledged(4.5))
+    is Err(InvalidSinkAcknowledgement(0, 13)),
+  )
+  assert_true(
+    observe_delivery_sink_write(13, SinkWriteRejected(4.0, None))
+    is Err(ReportedSinkWriteFailure(4, None)),
+  )
+  assert_true(
+    observe_delivery_sink_write(13, SinkWriteRejected(4.0, Some(9.0)))
+    is Err(ReportedSinkWriteFailure(4, Some(9))),
+  )
+  assert_true(
+    observe_delivery_sink_write(13, SinkWriteRejected(4.0, Some(10.0)))
+    is Err(InvalidSinkAcknowledgement(0, 13)),
+  )
+}
+
+///|
 test "sink progress distinguishes offered and confirmed bytes" {
   let progress = prepare_delivery_sink_progress(6L).unwrap()
   progress.offer(b"abc", false).unwrap()
@@ -39,6 +70,16 @@ test "partial sink failure cannot become a successful delivery" {
 }
 
 ///|
+test "an acknowledged write remains counted after a hash failure" {
+  let progress = prepare_delivery_sink_progress(10L).unwrap()
+  progress.offer(b"accepted", true).unwrap()
+  ignore(@sha.finish_hex(progress.hash))
+  assert_eq(progress.confirm_chunk(), Err(DeliverySinkHashFailure))
+  assert_eq(progress.observe_failure(NoOffer), Ok((8L, None)))
+  assert_eq(progress.confirm_finished(), Err(DeliverySinkClosed))
+}
+
+///|
 test "delivery limit is enforced before a chunk is exposed" {
   let progress = prepare_delivery_sink_progress(3L).unwrap()
   assert_true(progress.offer(b"abcd", true) is Err(DeliverySinkLimitExceeded))
@@ -72,4 +113,33 @@ test "empty delivery output observation cannot acknowledge a failed sink" {
   assert_eq(sink.fail_chunk(0), Ok(0L))
   assert_eq(sink.observe_empty_output(), Err(DeliverySinkClosed))
   assert_eq(sink.confirmed_bytes(), 0L)
+}
+
+///|
+test "a receipt refusal leaves the shared terminal on the original successful transfer" {
+  let calls : Array[String] = []
+  let transferred : ResultDeliveryTerminal[Int64, String] = observe_result_delivery_transfer(
+    Ok(13L),
+  )
+  let ready : ResultDeliveryTerminal[Int64, String] = transferred.drive_result_delivery_terminal(
+    confirmed => {
+      calls.push("finish")
+      observe_result_delivery_sink_finish(confirmed, Ok(()))
+    },
+    _ => abort("receipt selected before sink finish"),
+    _ => abort("interrupted a successful transfer"),
+  )
+  let confirmed_bytes = Ref(0L)
+  let outcome : Result[Unit, String] = ready.drive_result_delivery_terminal(
+    _ => abort("repeated sink finish"),
+    confirmed => {
+      confirmed_bytes.val = confirmed
+      calls.push("receipt")
+      Err("commit outcome unknown")
+    },
+    _ => abort("wrote an interruption after sink finish"),
+  )
+  assert_true(outcome is Err("commit outcome unknown"))
+  assert_eq(confirmed_bytes.val, 13L)
+  assert_eq(calls, ["finish", "receipt"])
 }

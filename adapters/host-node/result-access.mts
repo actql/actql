@@ -30,12 +30,11 @@ type DescriptionRequest = Parameters<DescriptionStore['read']>[0];
 type DescriptionObservation = ReturnType<DescriptionRead>;
 type ResultReadWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'metadata' | 'journalDecode' | 'journalConstruction' | 'construction' | 'close'>;
-type PayloadIO = Parameters<Publication['deliverPayload']>[5];
+type PayloadIO = Parameters<Publication['deliverPayload']>[3];
 type DeliveryFunding = Parameters<Publication['stageFirstDelivery']>[2];
-type BorrowSavedJournal = NonNullable<DeliveryFunding['journalOriginal']>;
 type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'close' | 'journalDecode' | 'journalConstruction' | 'construction' | 'metadata' |
-  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'withCaptureScratch'>;
+  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'rows' | 'withCaptureScratch'>;
 type DeliveryLimits = Parameters<DeliveryWorkspace['prepare']>[2];
 type FrameLimits = Parameters<DeliveryWorkspace['prepare']>[3];
 
@@ -239,51 +238,30 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
 }>): NodeResultDelivery {
   return async (input, sink, signal) => {
     const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
-    let retained: Readonly<{stamp: Parameters<BorrowSavedJournal>[0];
-      original: ReturnType<BorrowSavedJournal>}> | null | undefined;
     const fund = Object.freeze<DeliveryFunding>({...bindNodeJournalReadFunding(workspace, request),
-      journalOriginal(stamp, same, select) {
-        if (retained !== undefined) {
-          if (retained !== null && same(retained.stamp, stamp)) return retained.original;
-          retained = null;
-          return select();
-        }
-        // Keep the first original while its admitted workspace hold is live.
-        // A changed stamp uses a fresh loan and retires the earlier original.
-        const original = select();
-        retained = {stamp, original};
-        return original;
-      },
       withCaptureScratch: <Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value) =>
         workspace.withCaptureScratch(request, use),
     });
     let workspaceOpened = false;
     let failure;
-    let sinkCallbackCount = 0;
-    const facts = () => ({...request, delivery: {sinkCallbackCount}});
-    const current = () => {
+    const checkCancellation = () => {
       signal?.throwIfAborted();
-      try {
-        if (authorization.resultCurrent(facts(), request) === true) return true;
-      } catch { /* The original current Account could not be admitted. */ }
-      return denyResultAccess();
-    };
-    const authorize = async () => {
-      signal?.throwIfAborted();
-      let allowed: boolean;
-      try { allowed = await authorization.result(facts(), request); }
-      catch { return denyResultAccess(); }
-      if (!allowed) return denyResultAccess();
-      current();
-      return {attemptId: request.attemptId, observedAt: now(), maxResults, account};
+      return true;
     };
     try {
-      const operation = await authorize();
+      checkCancellation();
+      let allowed: boolean;
+      try { allowed = await authorization.result(request, request); }
+      catch { return denyResultAccess(); }
+      if (!allowed) return denyResultAccess();
+      checkCancellation();
+      const operation = {attemptId: request.attemptId, maxResults};
+      const requestedAt = now();
       workspace.begin(request);
       workspaceOpened = true;
-      const clock = selectLocalNodeReadClock(moon, operation.observedAt).original;
-      const first = publication.stageFirstDelivery(request.indexKey, current, fund, {
-        ...operation, clock, requestedAt: operation.observedAt,
+      const clock = selectLocalNodeReadClock(moon, requestedAt).original;
+      const first = publication.stageFirstDelivery(request.indexKey, checkCancellation, fund, {
+        ...operation, clock, requestedAt, account,
         resultName: request.resultName, format: request.format,
         principal: request.principalId, purpose: request.purpose, maxBytes: limits.maxWireBytes,
       });
@@ -295,11 +273,9 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
       let serializer: unknown;
       let payload;
       try {
-        // Authorize the physical read before preparing its original, so one
-        // scope can verify custody and select the input and output codecs.
-        const read = await authorize();
-        payload = publication.preparePayload(request.indexKey, first.value, current, fund, {
-          ...read, maxRowBytes: frameLimits.maxRowBytes, inputChunkBytes: windowBytes,
+        checkCancellation();
+        payload = publication.preparePayload(first.value, fund, {
+          maxRowBytes: frameLimits.maxRowBytes, inputChunkBytes: windowBytes,
           prepareCodecs(payloadBytes, rowCount, resultSchemaWire, resultFields) {
             // The first delivery and the current codec's inputs are still
             // live. Transfer their paid hold to the same READ before framing.
@@ -313,14 +289,14 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
             return true;
           },
         });
-        if (payload.kind !== 'found' || serializer === undefined) return unavailable();
+        if (serializer === undefined) return unavailable();
         workspace.metadataFinish(request, true);
         workspace.serializer(request, serializer);
       } catch (cause) {
         publication.failBeforePayload(first.value, fund, cause, now, signal?.aborted === true);
         throw cause;
       }
-      return await publication.deliverPayload(request.indexKey, first.value, payload.value, current, fund, {
+      return await publication.deliverPayload(first.value, payload, fund, {
         prepareReader, limits: {...payloadLimits, windowBytes},
         fundOffer(bytes) {
           if (bytes > 2147483647n) return false;
@@ -328,17 +304,14 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
           return true;
         },
         fundFrame(units) { return workspace.row(request, units).window === windowBytes; },
-        fundRow(wire) { return workspace.row(request, wire); },
+        fundRows(rows) { workspace.rows(request, rows); },
         finishReadFunding() { workspace.metadataFinish(request); },
         holdTerminalReadMetadata(bytes) {
           // A retained holding backs the original successor during reconciliation.
+          workspace.metadata(request, bytes);
           workspace.metadataData(request, 10, bytes, 4 * bytes);
         },
-        signal, authorize, failedAt: now,
-        sink: {
-          write(bytes, cancellation) { sinkCallbackCount++; return sink.write(bytes, cancellation); },
-          finish(cancellation) { sinkCallbackCount++; return sink.finish(cancellation); },
-        },
+        signal, now, sink,
       });
     } catch (cause) { failure = cause; throw cause; }
     finally { if (workspaceOpened) workspace.close(request, failure, true); }

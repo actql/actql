@@ -174,7 +174,7 @@ async function describeResultWithOriginal(installed, input, signal) {
     const { index, manifest, retention, evidence } = original;
     const effectiveRetention = evidence.retained?.extension ?? retention;
     const clockCid = control.resultRetentionClockContractCid(retention);
-    const acceptTime = await bindResultAccessClock();
+    const acceptTime = bindResultAccessClock(await loadResultDeliveryRuntime());
     acceptTime(await installed.sampleClock(clockCid));
     const checkRetained = async () => {
         // Trusted internal reads/awaits consume this operation's one accepted
@@ -296,6 +296,9 @@ export function installResultAccessService(configuration) {
             }
             callbacks[name] = (...args) => Reflect.apply(field.value, receiver, args);
         }
+        const rows = Object.getOwnPropertyDescriptor(receiver, 'rows')?.value;
+        if (typeof rows === 'function')
+            callbacks.rows = (...args) => Reflect.apply(rows, receiver, args);
         readWorkspace = Object.freeze(callbacks);
     }
     const readCommittedPublication = configuration.store.readCommittedPublication;
@@ -428,8 +431,8 @@ function observedAt(now) {
     }
     return value;
 }
-async function bindResultAccessClock() {
-    const accept = (await loadResultDeliveryRuntime()).clientBindResultAccessClock();
+function bindResultAccessClock(runtime) {
+    const accept = runtime.clientBindResultAccessClock();
     return (at, dispatchedAt) => {
         if (typeof at !== 'string' || !accept(at, dispatchedAt))
             fail('InvalidResultAccessClock');
@@ -469,7 +472,13 @@ export async function deliverAuthorizedResult(service, input, sink, signal) {
         }));
         return await deliverPreparedAuthorizedResult(installed, request, sink, signal, Object.freeze({
             prepare: metadata => workspace.prepare(request, metadata, installed.limits, installed.frameLimits),
-            row: ((units) => workspace.row(request, units)),
+            grow: units => workspace.row(request, units),
+            async fund(rows, observe) {
+                if (workspace.rows !== undefined)
+                    return workspace.rows(request, rows);
+                for (const row of rows)
+                    observe(row, await workspace.row(request, row));
+            },
             metadata: demand,
             serializer: value => workspace.serializer(request, value),
         }));
@@ -564,7 +573,8 @@ async function deliverPreparedAuthorizedResult(installed, request, sink, signal,
         ? installed.control.resultReadAvailability(manifest, request.resultName, retention, observed)
         : installed.control.resultReadExtendedAvailability(manifest, request.resultName, retention, retained.extension, observed);
     const clockContractCid = installed.control.resultRetentionClockContractCid(retention);
-    const acceptTime = await bindResultAccessClock();
+    const runtime = await loadResultDeliveryRuntime();
+    const acceptTime = bindResultAccessClock(runtime);
     const admittedAt = acceptTime(await sampleTrustedClock(installed, clockContractCid));
     const initiallyAvailable = availability(admittedAt) === 'available';
     requireAction('check_initial_availability');
@@ -632,11 +642,9 @@ async function deliverPreparedAuthorizedResult(installed, request, sink, signal,
         }), request);
         if (allowed !== true)
             return false;
-        // Callback/dispatch time may cross expiry, but an internal stage does
-        // not create another operation or require another durable clock write.
-        const usableAt = acceptTime(installed.now());
-        return availability(usableAt) === 'available' &&
-            installed.control.resultReadGrantValidAt(grant, usableAt);
+        // The delivery driver checks the grant at the start timestamp sampled
+        // after this authorizer returns.
+        return availability(acceptTime(installed.now())) === 'available';
     };
     entry = undefined;
     readDemand?.release(0);
@@ -657,5 +665,5 @@ async function deliverPreparedAuthorizedResult(installed, request, sink, signal,
         signal,
     }, Object.isFrozen(index) && Object.isFrozen(manifest)
         ? Object.freeze({ store: installed.store, control: installed.control,
-            index, manifest }) : undefined, workspace);
+            index, manifest }) : undefined, workspace, runtime.clientDriveAuthorizedResult);
 }

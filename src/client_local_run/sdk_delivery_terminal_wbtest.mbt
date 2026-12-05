@@ -116,19 +116,19 @@ test "SDK first delivery owns exactly one encoder and its terminal proposal" {
 
   let no_offer : LocalNodeValuesSDKDelivery = {
     progress: sdk_delivery_payload_progress(other.first),
-    clock: @host.select_client_local_node_read_clock("2026-10-13T00:00:04.000Z").unwrap(),
     max_bytes: 65536,
+    payload_binding: Err(InvalidOriginal),
   }
-  let cancel = () => {
+  let cancel : () -> Result[
+    (LocalSDKDeliveryTerminal, Array[@host.ClientJournalPhysicalMutation]),
+    LocalSDKDeliveryTerminalIssue[String],
+  ] = () => {
     prepare_local_node_values_sdk_failure(
       no_offer,
       None,
       true,
       @publication.NoOffer,
       "2026-10-13T00:00:06.000Z",
-      (table, key, _) => Ok(rows.get(table + "|" + key)),
-      () => Ok(()),
-      "custody",
     )
   }
   let (cancelled, writes) = cancel().unwrap()

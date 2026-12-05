@@ -238,8 +238,12 @@ retirement, and metadata retirement use their separate installed authorities.
 Individual Result access does not require permission to inspect the Manifest.
 The Result request authority runs before Store resolution so denied callers
 cannot distinguish a missing, expired, deleted, or malformed internal target.
-After asynchronous authorization, the Host rechecks MoonBit-owned grant and
-retention rules immediately before starting each new sink write.
+The delivery authorization contract now limits grant and retention checks to
+admission. The configured Host calls its delivery `authorize` callback only
+at the `attempt` stage.
+An admitted delivery may finish within its original grant and byte limit
+after a policy revocation or grant expiry. Later delivery attempts require
+their own authorization. Cancellation can still interrupt an admitted delivery.
 
 ## 7. Acceptance evidence
 

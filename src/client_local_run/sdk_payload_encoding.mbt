@@ -4,13 +4,13 @@
 struct LocalSDKPayloadEncoding {
   frames : @publication.DurableResultRowFrames
   serializer : @publication.ResultDeliverySerializer
+  row_driver : @publication.ResultDeliveryRows
   sink : @publication.DeliverySinkProgress
   source_hash : @sha.Hasher
   materials : @publication.ObservedResultReadMaterials
   first : LocalSDKReadDeliveryPreparation
   max_bytes : Int64
   mut saved_read : LocalSDKSavedRead?
-  mut prefix : Bytes?
   mut chunk_pending : Bool
   mut issue : LocalSDKPayloadEncodingIssue?
   mut terminal : LocalSDKDeliveryTerminal?
@@ -48,25 +48,17 @@ pub(all) enum LocalSDKPayloadEncodingIssue {
 /// The caller keeps the genuine first preparation/current/physical loans and
 /// has already reserved codec workspace. Construction is not byte permission.
 fn prepare_local_sdk_payload_encoding(
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
   first : LocalSDKReadDeliveryPreparation,
+  materials : @publication.ObservedResultReadMaterials,
   codecs : (
     @publication.DurableResultRowFrames,
     @publication.ResultDeliverySerializer,
   ),
-  result_name : String,
-  max_results : Int32,
   max_bytes : Int64,
 ) -> Result[LocalSDKPayloadEncoding, LocalSDKPayloadEncodingIssue] {
   if max_bytes < 1 ||
     !@publication.result_read_grant_allows_bytes(first.grant, max_bytes) {
     return Err(CapacityExceeded)
-  }
-  let materials = match
-    owner.observed_result_read_materials(view, result_name, max_results) {
-    Ok(value) => value
-    Err(_) => return Err(ContentMismatch)
   }
   let prefix = match @publication.begin_result_delivery_bytes(codecs.1) {
     Ok(value) => value
@@ -85,7 +77,7 @@ fn prepare_local_sdk_payload_encoding(
     first,
     max_bytes,
     saved_read: None,
-    prefix: Some(prefix),
+    row_driver: @publication.result_delivery_rows(prefix),
     chunk_pending: false,
     issue: None,
     terminal: None,
@@ -138,9 +130,12 @@ pub fn[E] prepare_local_sdk_payload_encoding_for_source(
   let (_, _, _, _, _, max_bytes, _) = @publication.local_sdk_result_read_selection_parameters(
     selection,
   )
-  prepare_local_sdk_payload_encoding(
-    owner, view, first, codecs, result_name, max_results, max_bytes,
-  )
+  let materials = match
+    owner.observed_result_read_materials(view, result_name, max_results) {
+    Ok(value) => value
+    Err(_) => return Err(Encoding(ContentMismatch))
+  }
+  prepare_local_sdk_payload_encoding(first, materials, codecs, max_bytes)
   .map(encoding => {
     if source.origin is Saved(_) &&
       saved_read is Some(read) &&
@@ -411,33 +406,12 @@ fn local_sdk_payload_encode(
   rows : Array[String],
   eof : Bool,
 ) -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
-  let parts : Array[Bytes] = []
-  let offer_limit = Int64::min(value.max_bytes, 2147483647L).to_int()
-  let mut bytes = 0
-  if value.prefix is Some(prefix) {
-    bytes = prefix.length()
-    if bytes > offer_limit {
-      return Err(CapacityExceeded)
-    }
-    if bytes != 0 {
-      parts.push(prefix)
-    }
-    value.prefix = None
+  fn row_bytes(row : String) -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
+    @publication.next_result_delivery_row_bytes(value.serializer, row).map_err(issue => {
+      Serialization(issue)
+    })
   }
-  for row in rows {
-    let encoded = match
-      @publication.next_result_delivery_row_bytes(value.serializer, row) {
-      Ok(value) => value
-      Err(issue) => return Err(Serialization(issue))
-    }
-    let count = encoded.length()
-    if count > offer_limit - bytes {
-      return Err(CapacityExceeded)
-    }
-    bytes += count
-    parts.push(encoded)
-  }
-  if eof {
+  fn end_bytes() -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
     let summary = match
       @publication.finish_durable_result_row_frames(value.frames) {
       Ok(value) => value
@@ -452,17 +426,36 @@ fn local_sdk_payload_encode(
       digest != value.materials.read.physical_sha256 {
       return Err(ContentMismatch)
     }
-    let suffix = match
-      @publication.finish_result_delivery_bytes(value.serializer) {
-      Ok(value) => value
-      Err(issue) => return Err(Serialization(issue))
-    }
-    if suffix.length() > offer_limit - bytes {
-      return Err(CapacityExceeded)
-    }
-    bytes += suffix.length()
-    if !suffix.is_empty() {
-      parts.push(suffix)
+    @publication.finish_result_delivery_bytes(value.serializer).map_err(issue => {
+      Serialization(issue)
+    })
+  }
+  value.row_driver.supply(rows[:])
+  let parts : Array[Bytes] = []
+  let mut bytes = 0
+  while true {
+    match value.row_driver.drive_result_delivery_rows(row_bytes, end_bytes) {
+      Ok(@publication.DeliveryRowInput) => {
+        if !eof || value.row_driver.finished() {
+          break
+        }
+        value.row_driver.end_input()
+      }
+      Ok(
+        @publication.DeliveryRowBytes(chunk)
+        | @publication.DeliveryRowFraming(chunk),
+      ) => {
+        let count = chunk.length()
+        if count > 2147483647 - bytes ||
+          count.to_int64() > value.max_bytes - bytes.to_int64() {
+          return Err(CapacityExceeded)
+        }
+        if count > 0 {
+          parts.push(chunk)
+          bytes += count
+        }
+      }
+      Err(issue) => return Err(issue)
     }
   }
   let encoded = @publication.join_result_delivery_chunks(parts[:], bytes)

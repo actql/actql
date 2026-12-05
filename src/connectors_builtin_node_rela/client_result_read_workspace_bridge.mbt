@@ -251,30 +251,13 @@ pub fn client_program_grow_request_result_read_frame(
 }
 
 ///|
-#export_name("clientProgramBeginRequestResultReadWireRow")
-pub fn client_program_begin_request_result_read_wire_row(
+#export_name("clientProgramFundRequestResultReadWireRows")
+pub fn client_program_fund_request_result_read_wire_rows(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  wire : String,
+  rows : FixedArray[String],
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
-  @client_local_host.begin_request_result_read_wire_row(parent, input, wire)
-}
-
-///|
-#export_name("clientProgramAdvanceRequestResultReadWireRow")
-pub fn client_program_advance_request_result_read_wire_row(
-  parent : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
-  input : ClientLocalPreparationInputOriginal,
-  quantum : Int32,
-) -> Result[
-  (Bool, Int32, Int32),
-  @client_local_host.ClientRequestPreparationIssue,
-] {
-  @client_local_host.advance_request_result_read_wire_row(
-    parent, input, quantum,
-  )
+  @client_local_host.fund_request_result_read_wire_rows(parent, input, rows)
 }

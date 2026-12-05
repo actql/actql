@@ -3,7 +3,6 @@ import {physicalContentReadWindowBytes} from '../store-local/publication-store.m
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {ResultDeliveryError} from '../host-common/result-delivery.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {setImmediate as yieldRead} from 'node:timers/promises';
 import {types as nodeTypes} from 'node:util';
 
 import type {RequestPreparationState} from '../local-node/request-preparation-adapter.mjs';
@@ -27,7 +26,6 @@ type Request = ResultMetadataRequest | ExplanationRequest | InspectionRequest | 
 type ExplanationKind = 'run-explanation' | 'run-explanation-context';
 type ExplanationExtent = Readonly<{storedBytes: number; contextBytes?: number; invocationTemplateBytes?: number}>;
 type RowAdmission = Awaited<ReturnType<ResultWorkspace['row']>>;
-type RowResult<Value extends number | string> = Value extends number ? RowAdmission : Promise<RowAdmission>;
 type Limits = Parameters<ResultWorkspace['prepare']>[2];
 type FrameLimits = Parameters<ResultWorkspace['prepare']>[3];
 type Metadata = Pick<Parameters<ResultWorkspace['prepare']>[1],
@@ -44,8 +42,7 @@ type Runtime = Readonly<{
   clientProgramGrowRequestResultReadFrame: ReadBinding<[units: number]>;
   clientProgramBeginRequestResultReadWire: ReadBinding<[payloadBytes: bigint, rowCount: bigint]>;
   clientProgramBeginCanonicalRequestResultReadWire?: ReadBinding<[payloadBytes: bigint, rowCount: bigint]>;
-  clientProgramBeginRequestResultReadWireRow: ReadBinding<[wire: string]>;
-  clientProgramAdvanceRequestResultReadWireRow: ReadBinding<[quantum: number]>;
+  clientProgramFundRequestResultReadWireRows: ReadBinding<[rows: readonly string[]]>;
   clientProgramReserveRequestResultMetadata: ReadBinding<[bytes: number]>;
   clientProgramReserveRequestResultConstruction?: ReadBinding<[peak: number]>;
   clientProgramWithRequestResultCaptureScratch?: ReadBinding<[
@@ -97,7 +94,7 @@ type Entry = {
   active: boolean;
   rowUnits: number;
   window?: number;
-  prepared: boolean | 'scanning';
+  prepared: boolean;
   metadataActive: boolean;
   physical: {
     receiver: unknown;
@@ -138,8 +135,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
   const grow = runtime.clientProgramGrowRequestResultReadFrame;
   const beginWire = runtime.clientProgramBeginRequestResultReadWire;
   const beginCanonicalWire = runtime.clientProgramBeginCanonicalRequestResultReadWire;
-  const beginRow = runtime.clientProgramBeginRequestResultReadWireRow;
-  const advanceRow = runtime.clientProgramAdvanceRequestResultReadWireRow;
+  const fundRows = runtime.clientProgramFundRequestResultReadWireRows;
   const metadata = runtime.clientProgramReserveRequestResultMetadata;
   const construction = runtime.clientProgramReserveRequestResultConstruction;
   const captureScratch = runtime.clientProgramWithRequestResultCaptureScratch;
@@ -168,7 +164,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
     {code: 'ForeignResultReadWorkspace'});};
   const original = (request: Request) => reads.get(request) ?? unavailable();
   const pending = (entry: Entry) => {
-    if (entry.active || entry.prepared === 'scanning') return true;
+    if (entry.active) return true;
     if (entry.unknownPhysical) return true;
     return entry.physical.some(child => {
       try {return Reflect.apply(child.status, child.receiver, []).pending !== false;}
@@ -238,7 +234,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
   return Object.freeze({
     begin(request: Request, control?: object) {
       if (closing || reads.has(request)) unavailable();
-      if ([reserve, grow, beginWire, beginRow, advanceRow, metadata, retainData, releaseMetadata, finishMetadata, reconcileSerializer].some(method => typeof method !== 'function')) {
+      if ([reserve, grow, beginWire, fundRows, metadata, retainData, releaseMetadata, finishMetadata, reconcileSerializer].some(method => typeof method !== 'function')) {
         throw Object.assign(new Error('ResultReadCapacityUnavailable'), {code: 'ResultReadCapacityUnavailable'});
       }
       // Retain the original before any fallible platform/Core constructor.
@@ -453,15 +449,18 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       if (!entry.active || entry.prepared !== true) unavailable();
       checked(Reflect.apply(reconcileSerializer, runtime, [entry.state.parent, request, value]));
     },
-    row<Value extends number | string>(request: ResultRequest, value: Value): RowResult<Value> {
+    rows(request: ResultRequest, rows: readonly string[]) {
       const entry = original(request);
       if (!entry.active || entry.prepared !== true) unavailable();
-      if (typeof value === 'string') return prepareWireRow(entry, value) as RowResult<Value>;
-      const units = value as number;
+      checked(Reflect.apply(fundRows, runtime, [entry.state.parent, request, rows]));
+    },
+    row(request: ResultRequest, units: number): RowAdmission {
+      const entry = original(request);
+      if (!entry.active || entry.prepared !== true) unavailable();
       if (!Number.isSafeInteger(units) || units < 0) unavailable();
       // Pure local counters consume an already acquired window. Core/current
       // is crossed only at a new geometric high-water constructor boundary.
-      if (units <= entry.rowUnits) return {units: entry.rowUnits, window: entry.window!} as RowResult<Value>;
+      if (units <= entry.rowUnits) return {units: entry.rowUnits, window: entry.window!};
       assertCurrent();
       const admitted = checked(Reflect.apply(grow, runtime,
         [entry.state.parent, request, units]));
@@ -470,7 +469,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
           window < 1 || window > entry.window!) unavailable();
       entry.rowUnits = high;
       entry.window = window;
-      return {units: high, window} as RowResult<Value>;
+      return {units: high, window};
     },
     close(request: Request, failure?: unknown, joinPhysical?: true): undefined {
       const entry = original(request);
@@ -512,31 +511,4 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       return Object.freeze({pending: reads.size !== 0});
     },
   });
-
-  async function prepareWireRow(entry: Entry, wire: string): Promise<RowAdmission> {
-    if (wire.length > entry.rowUnits) unavailable();
-    entry.prepared = 'scanning';
-    try {
-      assertCurrent();
-      checked(Reflect.apply(beginRow, runtime, [entry.state.parent, entry.request, wire]));
-      while (true) {
-        if (!entry.active) unavailable();
-        assertCurrent();
-        const result = checked(Reflect.apply(advanceRow, runtime,
-          [entry.state.parent, entry.request, 4096]));
-        const ready = runtimeField(result, 0);
-        if (ready !== true && ready !== false) unavailable();
-        if (ready) {
-          const high = runtimeField(result, 1) as number, window = runtimeField(result, 2) as number;
-          if (!Number.isSafeInteger(high) || high < wire.length || high !== entry.rowUnits ||
-              !Number.isSafeInteger(window) || window < 1 || window > entry.window!) unavailable();
-          entry.window = window;
-          return {units: high, window};
-        }
-        // The same cursor/work receipt survives this yield. A new complete raw
-        // row cannot replace it; cancellation/current is checked before polling.
-        await yieldRead();
-      }
-    } finally { entry.prepared = true; }
-  }
 }

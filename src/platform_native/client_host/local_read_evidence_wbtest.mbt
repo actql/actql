@@ -469,15 +469,24 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
   .insert("client_local_read_evidence", "foreign", foreign)
   .unwrap()
   |> ignore
-  let delivered = binding
-    .retained_read_admission_with_operations(
-      original,
-      facts,
-      policy,
-      operations=Some(access),
-    )
+  host
+  .require_retained_read_evidence_target(original, operations=Some(access))
+  .unwrap()
+  let packet = host.database
+    .read("client_local_read_evidence", admitted.egress_admission_cid)
     .unwrap()
-  assert_eq(delivered.egress_admission_cid, admitted.egress_admission_cid)
+  host
+  .validate_read_evidence(
+    binding.crypto,
+    {
+      key: admitted.egress_admission_cid,
+      revision: packet.revision,
+      body: packet.body,
+    },
+    operations=Some(access),
+  )
+  .unwrap()
+  |> ignore
   // Whole-history corruption is still diagnosed explicitly. An unrelated
   // row is not part of this target's read authority or retained reservation.
   assert_true(

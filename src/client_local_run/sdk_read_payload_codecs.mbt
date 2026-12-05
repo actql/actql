@@ -69,25 +69,25 @@ pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(
     max_row_bytes,
     input_chunk_bytes,
     read,
-    () => {
+    check_current=Some(() => {
       validate_local_sdk_payload_encoding_source_current(
         source, account, finite, selection, host_adoption_cid, owner, view, first,
         result_name, format, attempt_id, observed_at, max_results, read, current,
       )
-    },
+    }),
   )
 }
 
 ///|
-/// Read and validate the original schema, then check the selected delivery
-/// again before constructing either conversion owner.
+/// Read and validate the original schema before constructing either codec.
+/// The Wasm SDK also checks its separate original Read at this boundary.
 fn[E] prepare_sdk_payload_codecs_with_current(
   original : @publication.CommittedResultRead,
   format : String,
   max_row_bytes : Int32,
   input_chunk_bytes : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
-  check_current : () -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]],
+  check_current~ : (() -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]])? = None,
   reserve~ : ((Int64, Int64, String, Array[String]) -> Int32?)? = None,
   retain_serializer~ : ((@publication.ResultDeliverySerializer) -> Bool)? = None,
 ) -> Result[
@@ -122,12 +122,12 @@ fn[E] prepare_sdk_payload_codecs_with_current(
     Ok(_) => ()
     Err(issue) => return Err(Schema(issue))
   }
-  // Schema observation can change current authority or the streaming head.
-  // Recheck the live phase once before allocating the connected codecs.
-  match check_current() {
-    Ok(_) => ()
-    Err(Original(Observation(issue))) => return Err(Store(Observation(issue)))
-    Err(issue) => return Err(issue)
+  if check_current is Some(check) {
+    match check() {
+      Ok(_) => ()
+      Err(Original(Observation(issue))) => return Err(Store(Observation(issue)))
+      Err(issue) => return Err(issue)
+    }
   }
   let window = match reserve {
     Some(fund) =>

@@ -84,16 +84,14 @@ pub(all) struct ResultDeliveryPublicationIO[Contract] {
   resolve : async () -> Bool
   clock : () -> String raise
   authorize_attempt : async (String) -> Bool
-  authorize_write : async (String, Contract, Int64, Int64) -> Bool
-  authorize_finish : async (String, Contract, Int64) -> Bool
-  authorize_receipt : async (String, Contract, Int64?) -> Bool
   transfer : async (Contract, async (Bytes) -> Unit) -> Unit
-  write : async (Bytes) -> Unit
+  write : async (Bytes, Int32) -> Unit
   finish : async () -> Unit
   grant_valid_at : (String) -> Bool raise
   grant_allows_bytes : (Int64) -> Bool raise
   hash : (Bytes) -> Unit raise
   digest : async () -> String
+  check_cancellation : () -> Unit raise
   cancellation_observed : () -> Bool raise
 }
 
@@ -223,9 +221,7 @@ async fn[Contract] confirm_existing_delivery(
         store.append,
       )
   }
-  if !(io.authorize_receipt)((io.clock)(), attempt, None) {
-    raise DeliveryAuthorizationDenied
-  }
+  (io.check_cancellation)()
   let receipt = (store.read_receipt)(receipt_cid)
   {
     attempt,
@@ -270,32 +266,46 @@ async fn[Contract] open_delivery_stream(
 }
 
 ///|
-pub(all) enum ResultDeliveryTerminalReady[Issue] {
-  RecordDeliveryReceipt
+pub(all) enum ResultDeliveryTerminal[Confirmed, Issue] {
+  FinishDeliverySink(Confirmed)
+  RecordDeliveryReceipt(Confirmed)
   RecordInterruptedDelivery(Issue)
 }
 
 ///|
-/// Only a confirmed physical finish advances to a receipt.
-pub fn[Issue] observe_result_delivery_sink_finish(
-  finished : Result[Unit, Issue],
-) -> ResultDeliveryTerminalReady[Issue] {
-  match finished {
-    Ok(_) => RecordDeliveryReceipt
+pub fn[Confirmed, Issue] observe_result_delivery_transfer(
+  transferred : Result[Confirmed, Issue],
+) -> ResultDeliveryTerminal[Confirmed, Issue] {
+  match transferred {
+    Ok(confirmed) => FinishDeliverySink(confirmed)
     Err(issue) => RecordInterruptedDelivery(issue)
   }
 }
 
 ///|
-/// Select the terminal operation for both a synchronous poll and an async
+/// Only a confirmed physical finish advances to a receipt.
+pub fn[Confirmed, Issue] observe_result_delivery_sink_finish(
+  confirmed : Confirmed,
+  finished : Result[Unit, Issue],
+) -> ResultDeliveryTerminal[Confirmed, Issue] {
+  match finished {
+    Ok(_) => RecordDeliveryReceipt(confirmed)
+    Err(issue) => RecordInterruptedDelivery(issue)
+  }
+}
+
+///|
+/// Drive the same terminal continuation for a synchronous poll or an async
 /// sink. A failed receipt write leaves the selected action with its caller.
-pub fn[Issue, Action] ResultDeliveryTerminalReady::dispatch(
-  self : Self[Issue],
-  receipt : () -> Action,
+pub fn[Confirmed, Issue, Action] ResultDeliveryTerminal::drive_result_delivery_terminal(
+  self : ResultDeliveryTerminal[Confirmed, Issue],
+  finish : (Confirmed) -> Action,
+  receipt : (Confirmed) -> Action,
   interrupted : (Issue) -> Action,
 ) -> Action {
   match self {
-    RecordDeliveryReceipt => receipt()
+    FinishDeliverySink(confirmed) => finish(confirmed)
+    RecordDeliveryReceipt(confirmed) => receipt(confirmed)
     RecordInterruptedDelivery(issue) => interrupted(issue)
   }
 }
@@ -304,30 +314,37 @@ pub fn[Issue, Action] ResultDeliveryTerminalReady::dispatch(
 /// Prepare one terminal after the transfer, then write it once. A failure
 /// preparing the receipt is an interruption. An uncertain terminal write is
 /// owned by that same attempt and must never become a second failure write.
-pub async fn[Prepared, Receipt, Issue] drive_result_delivery_terminal(
+pub async fn[Prepared, Receipt, Issue] complete_result_delivery_transfer(
   transfer : async () -> Result[Int64, Issue],
   finish : async (Int64) -> Result[Unit, Issue],
   prepare_receipt : async (Int64) -> Result[Prepared, Issue],
   record_failure : async (Issue) -> Issue,
   record_receipt : async (Prepared, Int64) -> Result[Receipt, Issue],
 ) -> Result[Receipt, Issue] {
-  let confirmed = match transfer() {
-    Ok(value) => value
-    Err(issue) => return Err(record_failure(issue))
-  }
-  let ready = observe_result_delivery_sink_finish(finish(confirmed))
-  let complete : async () -> Result[Receipt, Issue] = ready.dispatch(
-    () => {
-      () => {
-        match prepare_receipt(confirmed) {
-          Ok(receipt) => record_receipt(receipt, confirmed)
-          Err(issue) => Err(record_failure(issue))
+  async fn complete(
+    terminal : ResultDeliveryTerminal[Int64, Issue],
+  ) -> Result[Receipt, Issue] {
+    let next : async () -> Result[Receipt, Issue] = terminal.drive_result_delivery_terminal(
+      confirmed => {
+        () => {
+          complete(
+            observe_result_delivery_sink_finish(confirmed, finish(confirmed)),
+          )
         }
-      }
-    },
-    issue => () => Err(record_failure(issue)),
-  )
-  complete()
+      },
+      confirmed => {
+        () => {
+          match prepare_receipt(confirmed) {
+            Ok(receipt) => record_receipt(receipt, confirmed)
+            Err(issue) => Err(record_failure(issue))
+          }
+        }
+      },
+      issue => () => Err(record_failure(issue)),
+    )
+    next()
+  }
+  complete(observe_result_delivery_transfer(transfer()))
 }
 
 ///|
@@ -351,9 +368,13 @@ pub async fn[Contract] drive_result_delivery_publication(
   if !(io.resolve)() {
     raise DeliveryAuthorizationDenied
   }
-  let requested_at = (io.clock)()
-  if !(io.authorize_attempt)(requested_at) {
+  if !(io.authorize_attempt)((io.clock)()) {
     raise DeliveryAuthorizationDenied
+  }
+  (io.check_cancellation)()
+  let requested_at = (io.clock)()
+  if !(io.grant_valid_at)(requested_at) {
+    raise DeliveryGrantExpired
   }
   let issued = (store.issue_attempt)(requested_at)
   let claim = (store.claim)(issued, () => {
@@ -366,54 +387,39 @@ pub async fn[Contract] drive_result_delivery_publication(
   }
   let streaming = open_delivery_stream(io, store, attempt, initial)
   let mut confirmed = 0L
-  let completion = drive_result_delivery_terminal(
+  let completion = complete_result_delivery_transfer(
     () => {
       observe_result_delivery_effect(() => {
         (io.transfer)(attempt, bytes => {
+          (io.check_cancellation)()
           let size = bytes.length()
           if size == 0 {
             return
-          }
-          let at = (io.clock)()
-          if !(io.grant_valid_at)(at) {
-            raise DeliveryGrantExpired
           }
           let next = confirmed + size.to_int64()
           if !valid_publication_wire_count(next) ||
             !(io.grant_allows_bytes)(next) {
             raise DeliveryByteLimit
           }
-          if !(io.authorize_write)(at, attempt, confirmed, next) {
-            raise DeliveryAuthorizationDenied
-          }
-          if !(io.grant_valid_at)((io.clock)()) {
-            raise DeliveryGrantExpired
-          }
-          (io.write)(bytes)
+          // The sink owns its copy. Keep the original for the receipt.
+          (io.write)(bytes.to_fixedarray().unsafe_reinterpret_as_bytes(), size)
           confirmed = next
           (io.hash)(bytes)
         })
         confirmed
       })
     },
-    bytes => {
+    _ => {
       observe_result_delivery_effect(() => {
-        if !(io.authorize_finish)((io.clock)(), attempt, bytes) {
-          raise DeliveryAuthorizationDenied
-        }
+        (io.check_cancellation)()
         (io.finish)()
       })
     },
     bytes => {
       observe_result_delivery_effect(() => {
         let committed = (io.clock)()
-        if !(io.grant_valid_at)(committed) {
-          raise DeliveryGrantExpired
-        }
-        if !(io.authorize_receipt)(committed, attempt, Some(bytes)) {
-          raise DeliveryAuthorizationDenied
-        }
         let digest = (io.digest)()
+        (io.check_cancellation)()
         if !valid_digest(digest) {
           raise DeliveryInvalidDigest
         }

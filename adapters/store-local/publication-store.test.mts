@@ -11326,7 +11326,8 @@ test('actual physical Result reader grows its original READ parent before raw ro
     await store.withCommittedResultRows(indexKeyFor(request), request.inventory[0].result_definition_cid,
       () => true, frames, async (metadata, readRows) => {
         workspace.prepare(read, metadata, {maxWireBytes: 8 * 1024 * 1024, maxNodes: 4096} as Parameters<ReadWorkspace['prepare']>[2], frames);
-        await readRows(actual => {assert.equal(actual, row); count++;}, needed => {
+        const accept = (actual: string) => {assert.equal(actual, row); count++;};
+        await readRows(Object.assign(accept, {batch: (rows: readonly string[]) => rows.forEach(accept)}), needed => {
           growth++; return workspace.row(read, needed).units;
         });
       }, control, undefined, demand);

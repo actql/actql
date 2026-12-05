@@ -7,9 +7,13 @@ import {
 }
 
 // Values
+pub fn drive_authorized_result_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
+
 pub fn drive_result_delivery_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
 
 pub fn feed_durable_result_row_frames(@run_publication.DurableResultRowFrames, Bytes) -> Result[JsDurableResultRows, @run_publication.DurableResultRowFrameIssue]
+
+pub fn observe_result_delivery_sink_js(Int32, JsResultDeliverySinkReport) -> JsResultDeliverySinkProgress?
 
 // Errors
 
@@ -24,6 +28,12 @@ pub type JsResultDeliveryRowIO
 
 #external
 pub type JsResultDeliveryRowReply
+
+#external
+pub type JsResultDeliverySinkProgress
+
+#external
+pub type JsResultDeliverySinkReport
 
 // Type aliases
 

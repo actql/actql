@@ -169,9 +169,72 @@ for (const mode of ['local', 'remote'] as const) {
       assert(original?.body instanceof Uint8Array && typeof original.record_key === 'string');
       let lastGood = original.body;
       try {
+        const rows = Array.from({length: 7}, (_, index) => ({a: index + 1, z: 'x'.repeat(10000)}));
+        const streamed = await client.start(program(scalarSchema, ['z', 'a'], rows));
+        await streamed.wait();
+        const capture = database.prepare(`
+          SELECT capture.record_key, capture.body FROM actql_records AS entry
+          JOIN actql_records AS capture
+            ON capture.record_key = json_extract(CAST(entry.body AS TEXT), '$.captured_run_cid')
+          WHERE entry.namespace = 'publication_contract' AND capture.namespace = 'publication_contract'
+            AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?
+        `).get(streamed.ref.runDefinitionCid);
+        assert(capture?.body instanceof Uint8Array && typeof capture.record_key === 'string');
+        const wire = Buffer.from(capture.body).toString('utf8');
+        const changed = wire.replace('"result_values":{"answer":[{"a":1', '"result_values":{"answer":[{"a":9');
+        assert.notEqual(changed, wire);
+        assert.equal(Buffer.byteLength(changed), capture.body.byteLength);
+        const replace = database.prepare(
+          "UPDATE actql_records SET body = ? WHERE namespace = 'publication_contract' AND record_key = ?");
+        const savedResult = streamed.result('answer');
+        const delivery = savedResult.rows();
+        const stream = delivery[Symbol.asyncIterator]();
+        assert.deepEqual(await stream.next(), {done: false, value: rows[0]});
+        try {
+          assert.equal(replace.run(Buffer.from(changed), capture.record_key).changes, 1);
+          for (const row of rows.slice(1)) {
+            assert.deepEqual(await stream.next(), {done: false, value: row});
+          }
+          assert.equal((await stream.next()).done, true);
+        } finally {
+          assert.equal(replace.run(capture.body, capture.record_key).changes, 1);
+          await stream.return?.();
+        }
+        const accepted = await savedResult.deliveryAttempt(delivery.attemptId);
+        assert.equal(accepted.kind, 'found');
+        assert.equal(accepted.record?.state, 'succeeded');
+        assert.notEqual(accepted.hostReleaseReceipt, null);
+
+        const conflicting = savedResult.rows();
+        const pending = conflicting[Symbol.asyncIterator]();
+        assert.deepEqual(await pending.next(), {done: false, value: rows[0]});
+        const attempt = database.prepare(
+          "SELECT CAST(body AS TEXT) AS cid FROM actql_records WHERE namespace = 'delivery_attempt' AND record_key = ?")
+          .get(createHash('sha256').update(conflicting.attemptId).digest('hex'));
+        assert(typeof attempt?.cid === 'string');
+        const setHeadRevision = database.prepare(
+          "UPDATE actql_records SET revision = ? WHERE namespace = 'delivery_record_head' AND record_key = ?");
+        try {
+          assert.equal(setHeadRevision.run(2, attempt.cid).changes, 1);
+          for (const row of rows.slice(1)) {
+            assert.deepEqual(await pending.next(), {done: false, value: row});
+          }
+          await assert.rejects(pending.next(), code('ClientHostFailure'));
+        } finally {
+          assert.equal(setHeadRevision.run(0, attempt.cid).changes, 1);
+          await pending.return?.();
+        }
+        const interrupted = await savedResult.deliveryAttempt(conflicting.attemptId);
+        assert.equal(interrupted.kind, 'found');
+        assert.equal(interrupted.record?.state, 'streaming');
+        assert.equal(interrupted.hostReleaseReceipt, null);
+        assert.deepEqual(await savedResult.all(), rows);
+        const advanced = clock.get();
+        assert(advanced?.body instanceof Uint8Array);
+        lastGood = advanced.body;
         for (const [body, usable] of [
-          [original.body, true],
-          [Buffer.concat([Buffer.from('\uFEFF'), original.body]), false],
+          [lastGood, true],
+          [Buffer.concat([Buffer.from('\uFEFF'), lastGood]), false],
           [Uint8Array.of(0xff), false],
         ] as const) {
           assert.equal(write.run(body, original.record_key).changes, 1);

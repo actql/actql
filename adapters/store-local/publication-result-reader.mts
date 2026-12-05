@@ -135,7 +135,9 @@ type FrameControl<Frames> = Readonly<{
   finishDurableResultRowFrames(frames: Frames): FrameSummary;
   cancelDurableResultRowFrames(frames: Frames): unknown;
 }>;
-type ReadRows = (accept: (row: string, index: number) => unknown,
+type ReadRowConsumer = ((row: string, index: number) => unknown) &
+  Readonly<{batch(rows: readonly string[], firstIndex: number): unknown}>;
+type ReadRows = (accept: ReadRowConsumer,
   beforeBufferGrowth?: (required: number) => number | PromiseLike<number>) => Promise<FrameSummary>;
 
 export function createCommittedResultReaders<Contract extends PublicationContract>(
@@ -313,10 +315,9 @@ export function createCommittedResultReaders<Contract extends PublicationContrac
               const rows = frameControl.feedDurableResultRowFrames(
                 frames, chunk,
               );
-              for (const row of rows) {
-                await accept(row, rowIndex);
-                rowIndex++;
-              }
+              const batch = Array.isArray(rows) ? rows : Array.from(rows);
+              if (batch.length !== 0) await accept.batch(batch, rowIndex);
+              rowIndex += batch.length;
             });
             const summary = frameControl.finishDurableResultRowFrames(frames);
             if (summary.rows !== metadata.rowCount ||

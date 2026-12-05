@@ -467,7 +467,7 @@ fn local_client_read_committed_result(
   }
   let bytes : Array[Byte] = []
   while true {
-    let chunk = delivery.next(3, "2026-10-10T00:00:06.000Z").unwrap()
+    let chunk = delivery.next(3).unwrap()
     for byte in chunk.bytes {
       bytes.push(byte)
     }

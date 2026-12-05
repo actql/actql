@@ -45,10 +45,8 @@ pub(all) struct NativeResultReadAdmission {
 ///|
 pub(all) struct NativeResultDeliveryAuthorization {
   request : NativeResultAccessRequest
-  public_index_entry_cid : String
-  result_manifest_cid : String
+  result : @store.NativeCommittedResult
   result_read_grant_cid : String
-  stage : String
   observed_at : String
 }
 
@@ -81,7 +79,6 @@ struct NativeResultAccessSession {
   service : NativeResultAccessService
   request : NativeResultAccessRequest
   resolved : @store.NativeCommittedResult
-  grant : @publication.PublicationContract
   clock_contract_cid : String
   delivery : @store.ResultDelivery
   mut closed : Bool
@@ -407,6 +404,21 @@ pub fn open_native_result_access(
     @publication.ResultAccessStartDelivery {
     return Err(InvalidProgress)
   }
+  if !(service.authority.authorize_delivery)({
+      request,
+      result: resolved,
+      result_read_grant_cid: @publication.publication_contract_identity(grant),
+      observed_at: initial_time,
+    }) {
+    return Err(AccessDenied)
+  }
+  let started_at = match observed_at(service) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if !@publication.trusted_clock_not_before(Some(initial_time), started_at) {
+    return Err(Store(ClockRegression))
+  }
   let schema_wire = match
     store_result(
       service.store.read_result_schema(resolved.read.result_schema_cid),
@@ -426,7 +438,7 @@ pub fn open_native_result_access(
         request.result_name,
         request.format,
         request.attempt_id,
-        initial_time,
+        started_at,
         schema_wire,
         resolved.read.result_fields,
         service.input_chunk_bytes,
@@ -445,105 +457,10 @@ pub fn open_native_result_access(
     service,
     request,
     resolved,
-    grant,
     clock_contract_cid,
     delivery,
     closed: false,
   })
-}
-
-///|
-fn NativeResultAccessSession::authorize_stage(
-  self : NativeResultAccessSession,
-  stage : String,
-) -> Result[String, NativeResultAccessIssue] {
-  if self.closed {
-    return Err(InvalidProgress)
-  }
-  self.authorize_current_stage(stage)
-}
-
-///|
-// Current authority/retention only. This does not open a reader, repeat an
-// attempt or alter the terminal Session; completed material uses it below.
-fn NativeResultAccessSession::authorize_current_stage(
-  self : NativeResultAccessSession,
-  stage : String,
-) -> Result[String, NativeResultAccessIssue] {
-  let first = match observed_at(self.service) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  match
-    store_result(
-      self.service.store.observe_trusted_clock(self.clock_contract_cid, first),
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let availability = match
-    publication_result(
-      @publication.result_read_availability(
-        self.resolved.result_manifest,
-        self.request.result_name,
-        self.resolved.retention,
-        first,
-      ),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if availability != "available" {
-    return Err(ResultUnavailable)
-  }
-  let authorization : NativeResultDeliveryAuthorization = {
-    request: self.request,
-    public_index_entry_cid: @publication.publication_contract_identity(
-      self.resolved.public_index_entry,
-    ),
-    result_manifest_cid: @publication.publication_contract_identity(
-      self.resolved.result_manifest,
-    ),
-    result_read_grant_cid: @publication.publication_contract_identity(
-      self.grant,
-    ),
-    stage,
-    observed_at: first,
-  }
-  if !(self.service.authority.authorize_delivery)(authorization) {
-    return Err(AccessDenied)
-  }
-  let final_time = match observed_at(self.service) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  match
-    store_result(
-      self.service.store.observe_trusted_clock(
-        self.clock_contract_cid,
-        final_time,
-      ),
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let final_availability = match
-    publication_result(
-      @publication.result_read_availability(
-        self.resolved.result_manifest,
-        self.request.result_name,
-        self.resolved.retention,
-        final_time,
-      ),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if final_availability != "available" ||
-    !@publication.result_read_grant_valid_at(self.grant, final_time) {
-    return Err(ResultUnavailable)
-  }
-  Ok(final_time)
 }
 
 ///|
@@ -571,11 +488,14 @@ pub fn NativeResultAccessSession::next(
   self : NativeResultAccessSession,
   max_bytes : Int32,
 ) -> Result[@store.NativePublicationDeliveryChunk, NativeResultAccessIssue] {
-  let observed = match self.authorize_stage("read") {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  if self.closed {
+    return Err(InvalidProgress)
   }
-  store_result(self.delivery.next(max_bytes, observed))
+  match self.delivery.next(max_bytes) {
+    Ok(chunk) => Ok(chunk)
+    Err(@store.DeliveryIssuance(issue)) => Err(Publication(issue))
+    Err(issue) => Err(Store(issue))
+  }
 }
 
 ///|
@@ -592,8 +512,21 @@ pub fn NativeResultAccessSession::confirm_chunk(
 pub fn NativeResultAccessSession::confirm_sink_finished(
   self : NativeResultAccessSession,
 ) -> Result[@store.NativeResultDeliverySuccess, NativeResultAccessIssue] {
-  let observed = match self.authorize_stage("receipt") {
+  if self.closed {
+    return Err(InvalidProgress)
+  }
+  let observed = match observed_at(self.service) {
     Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match
+    store_result(
+      self.service.store.observe_trusted_clock(
+        self.clock_contract_cid,
+        observed,
+      ),
+    ) {
+    Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   let result = match

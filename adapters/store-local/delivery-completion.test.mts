@@ -256,8 +256,8 @@ test('actual delivery caller retains joint END originals through partial ACK cle
     }
     return Reflect.apply(originalCompletion, f.store, [attempt, receipt, record]);
   };
-  options.authorize = facts => {
-    if (facts.stage === 'read') facade.appendDeliveryCompletion = () => {
+  options.authorize = () => {
+    facade.appendDeliveryCompletion = () => {
       assert.fail('late replacement must not receive original END duties');
     };
     return true;
@@ -644,17 +644,19 @@ test('delivery START without issuer capture keeps the old path and malformed opt
   await assert.rejects(deliverPublishedResult(options), {code: 'InvalidResultDeliveryStore'});
 });
 
-test('current Deny after joint START still prevents the first protected row exposure', async t => {
+test('denial at admission prevents joint START and protected row exposure', async t => {
   const f = await fixture(t, undefined, false);
   let writes = 0;
   const {options} = deliveryOptions(f, {
     async write(bytes) {writes++; return {confirmedBytes: bytes.byteLength};},
     async finish() {return {confirmed: true};},
   });
-  options.authorize = facts => facts.stage !== 'read';
+  options.authorize = () => false;
   await assert.rejects(deliverPublishedResult(options), {code: 'ResultDeliveryDenied'});
   assert.equal(writes, 0);
-  assert.equal((await f.store.latestDeliveryRecord(f.root.attempt.identity))?.state, 'failed');
+  assert.equal(await f.store.lookupDeliveryAttempt({indexKey: options.indexKey,
+    principalId: 'principal', purpose: 'download', resultName: options.resultName,
+    attemptId: options.attemptId}), undefined);
 });
 
 test('native START does not invoke obsolete file representation ACK callbacks', async t => {

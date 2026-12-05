@@ -18,25 +18,26 @@ export class SinkWriteFailure extends Error {
         this.possibleUnconfirmedMaxBytes = possibleUnconfirmedMaxBytes;
     }
 }
-function sinkFailure(reason, length) {
+const observedNumber = (value) => typeof value === 'number' ? value : NaN;
+function rejectedSinkWrite(cause) {
     try {
-        const progress = reason !== null && typeof reason === 'object'
-            ? reason.deliveryProgress : undefined;
+        const progress = cause !== null && typeof cause === 'object'
+            ? cause.deliveryProgress : undefined;
         if (progress !== null && typeof progress === 'object') {
             const { confirmedBytes, exposure, possibleUnconfirmedMaxBytes } = progress;
-            if (Number.isSafeInteger(confirmedBytes) && confirmedBytes >= 0 && confirmedBytes <= length &&
-                (exposure === 'exact' && possibleUnconfirmedMaxBytes === undefined ||
-                    exposure === 'unknown_additional' && possibleUnconfirmedMaxBytes !== undefined &&
-                        Number.isSafeInteger(possibleUnconfirmedMaxBytes) && possibleUnconfirmedMaxBytes >= 0 &&
-                        possibleUnconfirmedMaxBytes <= length - confirmedBytes)) {
-                return new SinkWriteFailure(reason, confirmedBytes, exposure, possibleUnconfirmedMaxBytes);
+            if (exposure === 'exact' && possibleUnconfirmedMaxBytes === undefined) {
+                return { kind: 'rejected', cause, count: observedNumber(confirmedBytes) };
+            }
+            if (exposure === 'unknown_additional') {
+                return { kind: 'rejected', cause, count: observedNumber(confirmedBytes),
+                    possible: observedNumber(possibleUnconfirmedMaxBytes) };
             }
         }
     }
     catch {
-        // Keep the original physical rejection when its optional progress is unreadable.
+        // The original rejection still describes the physical write.
     }
-    return new SinkWriteFailure(reason, 0, 'unknown_additional', length);
+    return { kind: 'rejected', cause, count: NaN };
 }
 export async function writeResultDeliverySink(sink, bytes, signal) {
     let result;
@@ -44,25 +45,20 @@ export async function writeResultDeliverySink(sink, bytes, signal) {
         result = await sink.write(bytes, signal);
     }
     catch (reason) {
-        throw sinkFailure(reason, bytes.byteLength);
+        return rejectedSinkWrite(reason);
     }
-    let confirmedPrefix = 0;
-    let observationFailure;
-    let confirmed;
     try {
-        const count = result?.confirmedBytes;
-        confirmed = exactKeys(result, ['confirmedBytes']) && count === bytes.byteLength;
-        if (count !== undefined && Number.isSafeInteger(count) && count >= 0 &&
-            count <= bytes.byteLength)
-            confirmedPrefix = count;
+        const count = observedNumber(result?.confirmedBytes);
+        return exactKeys(result, ['confirmedBytes']) ? { kind: 'reply', count } : { kind: 'malformed', count };
     }
-    catch (reason) {
-        confirmed = false;
-        observationFailure = reason;
+    catch (cause) {
+        return { kind: 'malformed', count: NaN, cause };
     }
-    if (!confirmed) {
-        throw new SinkWriteFailure(new ResultDeliveryError('InvalidResultDeliverySinkResult', observationFailure), confirmedPrefix, 'unknown_additional', bytes.byteLength - confirmedPrefix);
-    }
+}
+export function sinkWriteFailure(report, progress) {
+    const cause = report.kind === 'rejected' ? report.cause
+        : new ResultDeliveryError('InvalidResultDeliverySinkResult', report.kind === 'malformed' ? report.cause : undefined);
+    return new SinkWriteFailure(cause, progress.confirmed, progress.possible === undefined ? 'exact' : 'unknown_additional', progress.possible);
 }
 export async function finishResultDeliverySink(sink, signal) {
     let result;

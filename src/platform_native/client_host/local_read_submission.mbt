@@ -62,37 +62,28 @@ fn NativeLocalReadPolicyBinding::resolve_submitted_result_binding_original(
       material_generation_cid: "",
       observed_at,
     }
-    let admission : Ref[Result[Unit, NativeLocalReadBindingIssue]?] = Ref(None)
-    let current = () => {
-      let allowed = if lookup_only {
-        self.require_lookup_request(selected.request, facts)
-      } else {
-        self.require_request(selected.request, facts)
-      }
-      if admission.val is None {
-        admission.val = Some(allowed)
-      }
-      allowed is Ok(_)
+    let admitted = if lookup_only {
+      self.require_lookup_request(selected.request, facts)
+    } else {
+      self.require_request(selected.request, facts)
     }
-    // The Journal checks this original at entry and across its physical
-    // boundaries. The caller's comparisons before and after it are pure.
+    if admitted is Err(issue) {
+      return Err(issue)
+    }
+    // The same synchronous loan uses this admission for both original rows.
     let resolved = match
       host.journal.resolve_submitted_result_binding(
         host.epoch,
         selected.reference,
         self.scope,
-        current,
+        () => true,
         now,
         service,
         request.namespace_id,
         operations=Some(operations),
       ) {
       Ok(value) => value
-      Err(issue) =>
-        return match admission.val {
-          Some(Err(primary)) => Err(primary)
-          _ => Err(SubmittedResult(issue))
-        }
+      Err(issue) => return Err(SubmittedResult(issue))
     }
     if @host.client_request_identity_relation(
         resolved.request,

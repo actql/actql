@@ -18,7 +18,6 @@ struct NativeResultMaterialReceiver {
   mut finished : Bool
   mut completed : Bool
   mut table_attempted : Bool
-  mut table_receipt : NativeResultTableWriteReceipt?
   mut closed : Bool
 }
 
@@ -184,7 +183,6 @@ pub fn prepare_native_result_material_receiver(
     finished: false,
     completed: false,
     table_attempted: false,
-    table_receipt: None,
     closed: false,
   })
 }
@@ -438,18 +436,7 @@ pub struct NativeResultTableWriteReceipt {
 }
 
 ///|
-pub fn NativeResultMaterialReceiver::table_output_in_flight(
-  self : NativeResultMaterialReceiver,
-) -> Bool {
-  !self.closed &&
-  self.completed &&
-  self.table_attempted &&
-  self.table_receipt is None
-}
-
-///|
-/// Reauthorize the original request for the distinct presentation phase, then
-/// invoke the supported stdout API once. Unknown output never becomes a retry.
+/// Write the admitted presentation once after confirming the material transfer.
 pub fn NativeResultMaterialReceiver::write_table(
   self : NativeResultMaterialReceiver,
   max_output_bytes : Int32,
@@ -463,24 +450,15 @@ pub fn NativeResultMaterialReceiver::write_table(
   }
   guard self.session is Some(session) else { return Err(MaterialNotComplete) }
   self.table_attempted = true
-  // The material receipt has ended the physical reader. Only this retained
-  // completed receiver may request a separate current output decision; the
-  // terminal Session is never reopened or made eligible for another read.
   if !self.completed || !self.finished || !session.closed {
     return Err(MaterialNotComplete)
-  }
-  match session.authorize_current_stage("table_output") {
-    Err(issue) => return Err(MaterialAccess(issue))
-    Ok(_) => ()
   }
   let bytes = @utf8.encode(table)
   let written = material_write_table_bytes(bytes, bytes.length())
   if written != 0 {
     return Err(MaterialOutputUnknown(written))
   }
-  let receipt = { confirmed_bytes: bytes.length(), }
-  self.table_receipt = Some(receipt)
-  Ok(receipt)
+  Ok({ confirmed_bytes: bytes.length(), })
 }
 
 ///|

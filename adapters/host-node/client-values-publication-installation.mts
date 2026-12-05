@@ -12,7 +12,8 @@ import type {NodeSqliteRecordLoan, NodeSqliteRecordWriteLoan, NodeSqliteWriteOut
 import {bindJournalSavedRunRead, type JournalPointRuntime, type PublicationRead,
   type SavedReadSelection} from './client-saved-run-original.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {finishResultDeliverySink, ResultDeliveryError, SinkWriteFailure, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
+import {finishResultDeliverySink, ResultDeliveryError, sinkWriteFailure, writeResultDeliverySink,
+  type SinkWriteFailure, type SinkWriteProgress, type SinkWriteReport} from '../host-common/result-delivery.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
@@ -41,10 +42,9 @@ type WriteRows = Parameters<Parameters<Database['store']['write']>[0]>[0];
 type DeliveryRuntime = ReturnType<typeof bindNodeValuesDeliveryRuntime>;
 type OriginalDelivery = ReturnType<DeliveryRuntime['stage']>;
 type FirstDelivery = Parameters<DeliveryRuntime['stage']>[1] & Readonly<{account(): unknown}>;
-type PayloadCurrent = Readonly<{attemptId: string; observedAt: string; maxResults: number; account(): unknown}>;
 type PrepareReadCodecs = (payloadBytes: bigint, rowCount: bigint, resultSchemaWire: string,
   resultFields: readonly string[]) => number;
-type PayloadPreparation = PayloadCurrent & Readonly<{
+type PayloadPreparation = Readonly<{
   maxRowBytes: number;
   inputChunkBytes: number;
   prepareCodecs?: PrepareReadCodecs;
@@ -64,22 +64,22 @@ type PayloadIO = Readonly<{
   prepareReader(assertCurrent: () => undefined): PayloadReader;
   limits: Parameters<PayloadReader['start']>[1];
   sink: Parameters<typeof writeResultDeliverySink>[0] & Parameters<typeof finishResultDeliverySink>[0];
-  authorize(stage: 'write' | 'finish' | 'receipt', confirmedBytes: bigint, nextBytes?: bigint):
-    Promise<PayloadCurrent>;
   fundOffer(bytes: bigint): boolean;
   finishReadFunding(): void;
   holdTerminalReadMetadata(bytes: number): void;
-  failedAt(): string;
+  now(): string;
   fundFrame(units: number): boolean;
-  fundRow(wire: string): PromiseLike<unknown>;
+  fundRows(rows: readonly string[]): void;
   signal?: AbortSignal;
 }>;
 type SavedPayloadTransfer = Readonly<{
   receive(offer: (input: Uint8Array) => Promise<Readonly<{cause: unknown}> | undefined>): Promise<void>;
   fundFrame(units: number): boolean;
-  fundRows(rows: readonly string[]): Promise<void>;
-  current(): void;
-  write(bytes: Uint8Array, confirmed: bigint): Promise<void>;
+  fundRows(rows: readonly string[]): void;
+  checkCancellation(): void;
+  write(bytes: Uint8Array, confirmed: bigint): Promise<SinkWriteReport>;
+  writeConfirmed(count: number): void;
+  writeFailed(report: SinkWriteReport, progress: SinkWriteProgress): SinkWriteFailure;
   acknowledged(confirmed: bigint): void;
 }>;
 type StoredPublication<Value> = Readonly<{kind: 'found'; value: Value}> | Readonly<{kind: 'not_found'}>;
@@ -91,10 +91,7 @@ type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: nu
 type Stage = 'request' | 'commit' | 'return_committed';
 type RunReference = Parameters<ReturnType<typeof bindNodeValuesPublicationCommit>['confirmCommittedOriginal']>[0];
 type SavedRunRead = ReturnType<typeof bindJournalSavedRunRead>;
-type JournalStamp = Parameters<Parameters<ReturnType<typeof bindScopedNodeValuesJournal>['read']>[0]>[1];
 type SavedFunding = Parameters<SavedRunRead>[3] & Readonly<{
-  journalOriginal?(stamp: JournalStamp, same: (previous: JournalStamp, next: JournalStamp) => boolean,
-    select: () => ReturnType<SavedRunRead>): ReturnType<SavedRunRead>;
   withCaptureScratch?<Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value): Value;
 }>;
 type SelectedPublication = Readonly<{publication: SavedReadSelection; journal?: SavedReadSelection}>;
@@ -188,31 +185,22 @@ type Runtime = Readonly<{
     account: unknown, resultName: string): boolean;
   clientReadNodeValuesResultDescriptionOriginals(owner: object, view: object, resultName: string, maxResults: number,
     read: PublicationRead, current: () => boolean): unknown;
-  clientJournalSameDataStamp(first: JournalStamp, next: JournalStamp): boolean;
-  clientPrepareNodeValuesSdkPayload(delivery: OriginalDelivery, saved: object, account: unknown,
-    owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, maxRowBytes: number,
-    inputChunkBytes: number, read: PublicationRead, current: () => boolean,
-    prepare?: PrepareReadCodecs, serializer?: (original: unknown) => boolean): unknown;
-  clientObserveNodeValuesSdkPayloadCurrent(delivery: OriginalDelivery, payload: object, saved: object, account: unknown,
-    owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, read: PublicationRead,
-    current: () => boolean): unknown;
-  clientStageNodeValuesSdkSuccess(delivery: OriginalDelivery, payload: object, saved: object, account: unknown,
-    owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, read: PublicationRead,
-    write: NodeSqliteRecordWriteLoan, hold: (bytes: number) => void, current: () => boolean): unknown;
+  clientPrepareNodeValuesSdkPayload(delivery: OriginalDelivery, maxRowBytes: number,
+    inputChunkBytes: number, read: PublicationRead, prepare?: PrepareReadCodecs,
+    serializer?: (original: unknown) => boolean): unknown;
+  clientStageNodeValuesSdkSuccess(delivery: OriginalDelivery, payload: object, observedAt: string,
+    write: NodeSqliteRecordWriteLoan, hold: (bytes: number) => void): unknown;
   clientStageNodeValuesSdkFailure(delivery: OriginalDelivery, payload: object | undefined, cancelled: boolean,
     disposition: number, confirmed: number, possibleTail: number | undefined, observedAt: string,
-    read: PublicationRead, write: NodeSqliteRecordWriteLoan, current: () => boolean): unknown;
-  clientObserveNodeValuesSdkFailure(delivery: OriginalDelivery, terminal: object, read: PublicationRead,
-    current: () => boolean): unknown;
-  clientObserveNodeValuesSdkTerminal(delivery: OriginalDelivery, payload: object, terminal: object, saved: object,
-    account: unknown, owner: object, view: object, attemptId: string, maxResults: number, read: PublicationRead,
-    current: () => boolean): unknown;
+    write: NodeSqliteRecordWriteLoan): unknown;
+  clientObserveNodeValuesSdkFailure(delivery: OriginalDelivery, terminal: object, read: PublicationRead): unknown;
+  clientObserveNodeValuesSdkTerminal(delivery: OriginalDelivery, payload: object, terminal: object,
+    read: PublicationRead): unknown;
   clientDriveNodeSavedDelivery(payload: object, transport: SavedPayloadTransfer,
-    finish: (confirmed: bigint) => Promise<void>,
-    prepare: (confirmed: bigint, accept: (current: PayloadCurrent) => void, refuse: (cause: unknown) => void) => Promise<void>,
+    finish: () => Promise<void>, observedAt: () => string,
     readerReturned: () => boolean, fail: (cause: unknown) => void,
-    write: (current: PayloadCurrent, committed: (receipt: DeliveryReceipt) => void, lost: (cause: Error) => void) => void,
-    observe: (confirmed: bigint, accept: (receipt: DeliveryReceipt) => void, refuse: (cause: unknown) => void) => Promise<void>,
+    write: (observedAt: string, committed: (receipt: DeliveryReceipt) => void, lost: (cause: Error) => void) => void,
+    observe: () => DeliveryReceipt,
   ): Promise<Readonly<{receipt: DeliveryReceipt}> | Readonly<{cause: unknown}>>;
   clientReadNodeValuesSdkDeliveryAttempt(saved: object, owner: object, view: object, resultName: string,
     principal: string, purpose: string, attemptId: string, maxResults: number, read: PublicationRead,
@@ -317,12 +305,10 @@ export function bindNodeValuesPublicationInstallation(
       if (captureReturned && usable) releasableCommitLoss = cause;
       commitLost?.(cause, usable);
     };
-    const readScope = (reserveCapture: (cost: number) => boolean) => scopedJournal.read((journalRows, stamp) => {
+    const readScope = (reserveCapture: (cost: number) => boolean) => scopedJournal.read(journalRows => {
       const useInstallation = (installation: typeof journalInstallation.installation, policy: typeof journalInstallation.policy) => {
         if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
-        const select = () => readSaved(ref, journalRows, loanCurrent, fund, policy, selection?.journal);
-        const saved = fund.journalOriginal === undefined ? select() :
-          fund.journalOriginal(stamp, runtime.clientJournalSameDataStamp, select);
+        const saved = readSaved(ref, journalRows, loanCurrent, fund, policy, selection?.journal);
         const borrowPublication = () => useScope(rows => {
           const read = runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, selection?.publication);
           const scopedCurrent = () => {
@@ -376,8 +362,6 @@ export function bindNodeValuesPublicationInstallation(
         ? journal.withPublisherInstallation(moon, useInstallation)
         : useInstallation(journalInstallation.installation, journalInstallation.policy);
     }, reportCommitLoss);
-    // Snapshot observers may keep the raw Capture row for their next Read.
-    // Delivery keeps projected metadata only, after both scopes have returned.
     if (selection !== undefined || fund.withCaptureScratch === undefined) {
       return readScope(cost => fund.construction(BigInt(cost)));
     }
@@ -452,51 +436,36 @@ export function bindNodeValuesPublicationInstallation(
   const liveDeliveries = new WeakSet<OriginalDelivery>();
   const livePayloads = new WeakMap<SelectedPayload, OriginalDelivery>();
   const terminalEntered = new WeakSet<SelectedPayload>();
-  function recordSuccessfulPayload(ref: RunReference, delivery: OriginalDelivery, payload: SelectedPayload,
-    authorizedCurrent: () => boolean, fund: SavedFunding, operation: PayloadCurrent,
+  function recordSuccessfulPayload(delivery: OriginalDelivery, payload: SelectedPayload, observedAt: string,
     hold: PayloadIO['holdTerminalReadMetadata'], committed: (receipt: DeliveryReceipt) => void,
     lost: (cause: Error, terminal: PhysicalTerminal) => void): void {
     let original: PhysicalTerminal | undefined;
     let originalLoss: Error | undefined;
     try {
-      const stored = withPublicationScope<WriteRows, PhysicalTerminal>(ref, authorizedCurrent, fund,
-        database.store.write, (saved, owner, view, _, rows, current, read) => {
-          original = selectedTerminal(checkedNodePublicationWrite(runtime,
-            runtime.clientStageNodeValuesSdkSuccess(delivery, payload.original, saved, operation.account(),
-              owner, view, operation.attemptId, operation.observedAt, operation.maxResults,
-              read, rows.recordWriteLoan(), hold, current)));
-          return original;
-        }, undefined, undefined, undefined, cause => {originalLoss = cause;});
-      if (stored.kind === 'found') {
-        const {receiptCid, receiptWire} = stored.value;
-        committed(Object.freeze({receiptCid, receiptWire}));
-        return;
-      }
-      throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
+      const terminal = database.store.withTransactionCurrent(() => database.store.write(rows => {
+        original = selectedTerminal(checkedNodePublicationWrite(runtime,
+          runtime.clientStageNodeValuesSdkSuccess(delivery, payload.original, observedAt,
+            rows.recordWriteLoan(), hold)));
+        return original;
+      }, (cause, usable) => {if (usable) originalLoss = cause;}));
+      const {receiptCid, receiptWire} = terminal;
+      committed(Object.freeze({receiptCid, receiptWire}));
     } catch (cause) {
       if (original !== undefined && originalLoss !== undefined && cause === originalLoss) {
-        // The loss may be from the outer Journal read after Publication committed.
         lost(originalLoss, original);
         return;
       }
       throw cause;
     }
   }
-  function observeSuccessfulPayload(ref: RunReference, delivery: OriginalDelivery, payload: SelectedPayload,
-    terminal: PhysicalTerminal, authorizedCurrent: () => boolean, fund: SavedFunding, operation: PayloadCurrent) {
-    if (livePayloads.get(payload) !== delivery || typeof runtime.clientObserveNodeValuesSdkTerminal !== 'function') {
-      throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
-    }
-    const stored = withPublicationScope<ReadRows, undefined>(ref, authorizedCurrent, fund,
-      database.store.read, (saved, owner, view, _, _rows, current, read) => {
-        if (checked(runtime.clientObserveNodeValuesSdkTerminal(delivery, payload.original, terminal.original, saved,
-            operation.account(), owner, view, operation.attemptId, operation.maxResults,
-            read, current)) !== undefined) {
-          throw new TypeError('InvalidClientNodeValuesTerminalObservation');
-        }
-        return undefined;
-      });
-    if (stored.kind !== 'found') throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
+  function observeSuccessfulPayload(delivery: OriginalDelivery, payload: SelectedPayload, terminal: PhysicalTerminal,
+    fund: SavedFunding) {
+    database.store.withTransactionCurrent(() => database.store.read(rows => {
+      const read = runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined);
+      if (checked(runtime.clientObserveNodeValuesSdkTerminal(delivery, payload.original, terminal.original, read))
+          !== undefined) throw new TypeError('InvalidClientNodeValuesTerminalObservation');
+      return undefined;
+    }));
     return Object.freeze({receiptCid: terminal.receiptCid, receiptWire: terminal.receiptWire});
   }
   const failedDeliveries = new WeakSet<OriginalDelivery>();
@@ -509,33 +478,25 @@ export function bindNodeValuesPublicationInstallation(
       throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
     }
     failedDeliveries.add(delivery);
-    const selected = database.observePhysical();
     const disposition = offer.kind === 'none' ? 0 : offer.kind === 'not-invoked' ? 1 : 2;
     const observedAt = failedAt();
     let terminal: object | undefined;
     let confirmOriginal: (() => undefined) | undefined;
     let pending = true;
-    const custody = (rows: ReadRows) => () =>
-      rows.matchExact([]) && observeAuthority() === authority && database.observePhysical() === selected;
-    const reconcile = () => journal.withPublisherInstallation(moon, () =>
-      database.store.read(rows => {
-        const current = custody(rows);
-        if (!current() || checked(runtime.clientObserveNodeValuesSdkFailure(delivery, terminal!,
-            runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), current)) !== undefined || !current()) {
-          throw new TypeError('ClientNodeValuesTerminalObservationUnavailable');
-        }
-        return undefined;
-      }));
+    const reconcile = () => database.store.withTransactionCurrent(() => database.store.read(rows => {
+      const read = runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined);
+      if (checked(runtime.clientObserveNodeValuesSdkFailure(delivery, terminal!, read)) !== undefined) {
+        throw new TypeError('ClientNodeValuesTerminalObservationUnavailable');
+      }
+      return undefined;
+    }));
     try {
-      const outcome = journal.withPublisherInstallation(moon, () => database.store.writeObserved(rows => {
-        const current = custody(rows);
-        if (!current()) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
+      const outcome = database.store.withTransactionCurrent(() => database.store.writeObserved(rows => {
         const original = checkedNodePublicationWrite(runtime,
           runtime.clientStageNodeValuesSdkFailure(delivery, payload?.original, cancelled,
             disposition, offer.kind === 'invoked' ? offer.confirmed : 0,
-            offer.kind === 'invoked' ? offer.possibleTail : undefined, observedAt,
-            runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), rows.recordWriteLoan(), current));
-        if (original === null || typeof original !== 'object' || Reflect.has(original, 'then') || !current()) {
+            offer.kind === 'invoked' ? offer.possibleTail : undefined, observedAt, rows.recordWriteLoan()));
+        if (original === null || typeof original !== 'object' || Reflect.has(original, 'then')) {
           throw new TypeError('InvalidClientNodeValuesTerminal');
         }
         terminal = original;
@@ -840,40 +801,25 @@ export function bindNodeValuesPublicationInstallation(
         throw cause;
       }
     },
-    preparePayload(ref: RunReference, delivery: OriginalDelivery, authorizedCurrent: () => boolean, fund: SavedFunding,
-      operation: PayloadPreparation) {
+    preparePayload(delivery: OriginalDelivery, fund: SavedFunding, operation: PayloadPreparation) {
       if (!liveDeliveries.has(delivery) || typeof runtime.clientPrepareNodeValuesSdkPayload !== 'function') {
         throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       }
-      const selected = withPublicationScope<ReadRows, SelectedPayload>(ref, authorizedCurrent, fund,
-        database.store.read, (saved, owner, view, _, _rows, current, read) =>
-          selectedPayload(checked(runtime.clientPrepareNodeValuesSdkPayload(delivery, saved, operation.account(), owner, view,
-            operation.attemptId, operation.observedAt, operation.maxResults, operation.maxRowBytes, operation.inputChunkBytes,
-            read, current, operation.prepareCodecs, operation.serializer))));
-      if (selected.kind === 'found') livePayloads.set(selected.value, delivery);
-      return selected;
-    },
-    observePayloadCurrent(ref: RunReference, delivery: OriginalDelivery, payload: SelectedPayload,
-      authorizedCurrent: () => boolean, fund: SavedFunding, operation: PayloadCurrent) {
-      if (livePayloads.get(payload) !== delivery || typeof runtime.clientObserveNodeValuesSdkPayloadCurrent !== 'function') {
-        throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
-      }
-      return withPublicationScope<ReadRows, undefined>(ref, authorizedCurrent, fund,
-        database.store.read, (saved, owner, view, _, _rows, current, read) => {
-          if (checked(runtime.clientObserveNodeValuesSdkPayloadCurrent(delivery, payload.original, saved, operation.account(),
-              owner, view, operation.attemptId, operation.observedAt, operation.maxResults,
-              read, current)) !== undefined) {
-            throw new TypeError('InvalidClientNodeValuesDeliveryObservation');
-          }
-          return undefined;
-        });
+      const payload = database.store.withTransactionCurrent(() => database.store.read(rows => {
+        const read = runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined);
+        return selectedPayload(checked(runtime.clientPrepareNodeValuesSdkPayload(delivery,
+          operation.maxRowBytes, operation.inputChunkBytes, read,
+          operation.prepareCodecs, operation.serializer)));
+      }));
+      livePayloads.set(payload, delivery);
+      return payload;
     },
     failBeforePayload(delivery: OriginalDelivery, fund: SavedFunding, cause: unknown,
         failedAt: () => string, cancelled: boolean) {
       return recordFailedPayload(delivery, undefined, fund, cause, failedAt, cancelled, {kind: 'none'});
     },
-    async deliverPayload(ref: RunReference, delivery: OriginalDelivery, payload: SelectedPayload,
-      authorizedCurrent: () => boolean, fund: SavedFunding, io: PayloadIO): Promise<DeliveryReceipt> {
+    async deliverPayload(delivery: OriginalDelivery, payload: SelectedPayload,
+      fund: SavedFunding, io: PayloadIO): Promise<DeliveryReceipt> {
       if (livePayloads.get(payload) !== delivery || terminalEntered.has(payload) ||
           typeof runtime.clientStageNodeValuesSdkSuccess !== 'function' ||
           typeof runtime.clientDriveNodeSavedDelivery !== 'function') {
@@ -882,19 +828,10 @@ export function bindNodeValuesPublicationInstallation(
       terminalEntered.add(payload);
       let offered: FailedOffer = {kind: 'none'};
       let readerClosed = true;
-      const current = (): undefined => {
-        io.signal?.throwIfAborted();
-        if (authorizedCurrent() !== true) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
-        return undefined;
-      };
-      const observe = (operation: PayloadCurrent): undefined => {
-        if (installation.observePayloadCurrent(ref, delivery, payload, authorizedCurrent, fund, operation).kind
-            !== 'found') throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
-        io.finishReadFunding();
-        return undefined;
-      };
+      const checkCancellation = (): undefined => { io.signal?.throwIfAborted(); };
       const receive: SavedPayloadTransfer['receive'] = async offer => {
-        const reader = io.prepareReader(current);
+        checkCancellation();
+        const reader = io.prepareReader(checkCancellation);
         readerClosed = false;
         let readerFailure: Readonly<{cause: unknown}> | undefined;
         try {
@@ -922,55 +859,44 @@ export function bindNodeValuesPublicationInstallation(
       const completed = await runtime.clientDriveNodeSavedDelivery(
         payload.original,
         {
-          receive, fundFrame: io.fundFrame, current,
-          async fundRows(rows) { for (const row of rows) await io.fundRow(row); },
-          async write(bytes, before) {
+          receive, fundFrame: io.fundFrame, fundRows: io.fundRows, checkCancellation,
+          write(bytes) {
             const extent = BigInt(bytes.byteLength);
             offered = {kind: 'not-invoked'};
-            observe(await io.authorize('write', before, before + extent));
             if (io.fundOffer(extent) !== true) throw new RangeError('DeliveryStorageReadCapacityExceeded');
-            try {
-              await writeResultDeliverySink(io.sink, Buffer.from(bytes), io.signal);
-              offered = {kind: 'invoked', confirmed: bytes.byteLength};
-              io.finishReadFunding();
-            } catch (cause) {
-              if (cause instanceof SinkWriteFailure) offered = {kind: 'invoked', confirmed: cause.confirmedBytes,
-                possibleTail: cause.possibleUnconfirmedMaxBytes};
-              throw cause;
-            }
+            return writeResultDeliverySink(io.sink, Buffer.from(bytes), io.signal);
+          },
+          writeConfirmed(count) {
+            offered = {kind: 'invoked', confirmed: count};
+            io.finishReadFunding();
+          },
+          writeFailed(report, progress) {
+            offered = {kind: 'invoked', confirmed: progress.confirmed, possibleTail: progress.possible};
+            return sinkWriteFailure(report, progress);
           },
           acknowledged() {
             offered = {kind: 'none'};
-            current();
+            checkCancellation();
           },
         },
-        async confirmed => {
-          observe(await io.authorize('finish', confirmed));
-          await finishResultDeliverySink(io.sink, io.signal);
+        () => {
+          checkCancellation();
+          return finishResultDeliverySink(io.sink, io.signal);
         },
-        async (confirmed, accept, refuse) => {
-          try {
-            const authorized = await io.authorize('receipt', confirmed);
-            current();
-            accept(authorized);
-          } catch (cause) {refuse(cause);}
+        () => {
+          checkCancellation();
+          return io.now();
         },
         () => readerClosed,
-        cause => recordFailedPayload(delivery, payload, fund, cause, io.failedAt, io.signal?.aborted === true, offered),
-        (returned, committed, lost) => recordSuccessfulPayload(ref, delivery, payload, authorizedCurrent, fund, returned,
+        cause => recordFailedPayload(delivery, payload, fund, cause, io.now, io.signal?.aborted === true, offered),
+        (at, committed, lost) => recordSuccessfulPayload(delivery, payload, at,
           io.holdTerminalReadMetadata, committed, (cause, terminal) => {
             unacknowledged = terminal;
             try { io.finishReadFunding(); }
             catch { /* Preserve the original uncertain COMMIT. */ }
             lost(cause);
           }),
-        async (confirmed, confirmedReceipt, refuse) => {
-          try {
-            const operation = await io.authorize('receipt', confirmed);
-            confirmedReceipt(observeSuccessfulPayload(ref, delivery, payload, unacknowledged,
-              authorizedCurrent, fund, operation));
-          } catch (cause) {refuse(cause);}
-        },
+        () => observeSuccessfulPayload(delivery, payload, unacknowledged, fund),
       );
       if ('cause' in completed) throw completed.cause;
       return completed.receipt;

@@ -20,7 +20,7 @@ type DescriptionRequest = ReadRequest & Limits;
 type Delivery = Parameters<typeof deliverPublishedResult>[0];
 type DeliveryWorkspace = NonNullable<Parameters<typeof deliverPublishedResult>[2]>;
 type ReadDemand = DeliveryWorkspace['metadata'];
-type RowAdmission = Awaited<ReturnType<DeliveryWorkspace['row']>>;
+type RowAdmission = ReturnType<DeliveryWorkspace['grow']>;
 type AccessProgress = Pick<ReturnType<typeof publicationProgressControl>,
   'beginResultAccessProgress' | 'resultAccessProgressAction' |
   'recordResultAccessRequestAuthorization' | 'recordResultAccessResolution' |
@@ -112,8 +112,6 @@ type ReadWorkspace = Readonly<{
   begin(request: ReadRequest, control: Control): unknown;
   prepare(request: ReadRequest, metadata: Parameters<DeliveryWorkspace['prepare']>[0],
     limits: Limits, frameLimits: Delivery['frameLimits']): number;
-  row<Unit extends number | string>(request: ReadRequest, units: Unit):
-    Unit extends number ? RowAdmission : Awaitable<RowAdmission>;
   close(request: ReadRequest, failure: unknown): unknown;
   metadata(request: ReadRequest, ...args: Parameters<ReadDemand>): ReturnType<ReadDemand>;
   metadataRetain(request: ReadRequest, ...args: Parameters<ReadDemand['retain']>): unknown;
@@ -121,7 +119,14 @@ type ReadWorkspace = Readonly<{
   metadataRelease(request: ReadRequest, ...args: Parameters<ReadDemand['release']>): unknown;
   metadataFinish(request: ReadRequest): unknown;
   serializer(request: ReadRequest, value: unknown): unknown;
-}>;
+}> & (Readonly<{
+  row(request: ReadRequest, units: number): RowAdmission;
+  rows(request: ReadRequest, rows: readonly string[]): void;
+}> | Readonly<{
+  row(request: ReadRequest, units: number): RowAdmission;
+  row(request: ReadRequest, wire: string): Awaitable<RowAdmission>;
+  rows?: undefined;
+}>);
 type ServiceConfiguration = Readonly<{
   store: Store;
   control: Control;
@@ -320,7 +325,7 @@ async function describeResultWithOriginal(installed: ResultDescriptionInstallati
   const {index, manifest, retention, evidence} = original;
   const effectiveRetention = evidence.retained?.extension ?? retention;
   const clockCid = control.resultRetentionClockContractCid(retention);
-  const acceptTime = await bindResultAccessClock();
+  const acceptTime = bindResultAccessClock(await loadResultDeliveryRuntime());
   acceptTime(await installed.sampleClock(clockCid));
   const checkRetained = async () => {
     // Trusted internal reads/awaits consume this operation's one accepted
@@ -445,6 +450,8 @@ export function installResultAccessService(configuration: ServiceConfiguration):
       }
       callbacks[name] = (...args) => Reflect.apply(field.value, receiver, args);
     }
+    const rows = Object.getOwnPropertyDescriptor(receiver, 'rows')?.value;
+    if (typeof rows === 'function') callbacks.rows = (...args) => Reflect.apply(rows, receiver, args);
     readWorkspace = Object.freeze(callbacks) as ReadWorkspace;
   }
   const readCommittedPublication = configuration.store.readCommittedPublication;
@@ -575,8 +582,8 @@ function observedAt(now: Delivery['now']) {
   return value;
 }
 
-async function bindResultAccessClock() {
-  const accept = (await loadResultDeliveryRuntime()).clientBindResultAccessClock();
+function bindResultAccessClock(runtime: Awaited<ReturnType<typeof loadResultDeliveryRuntime>>) {
+  const accept = runtime.clientBindResultAccessClock();
   return (at: unknown, dispatchedAt?: string) => {
     if (typeof at !== 'string' || !accept(at, dispatchedAt)) fail('InvalidResultAccessClock');
     return at;
@@ -623,7 +630,11 @@ export async function deliverAuthorizedResult(
     return await deliverPreparedAuthorizedResult(installed, request, sink, signal,
       Object.freeze<DeliveryWorkspace>({
         prepare: metadata => workspace.prepare(request, metadata, installed.limits, installed.frameLimits),
-        row: ((units: number | string) => workspace.row(request, units)) as DeliveryWorkspace['row'],
+        grow: units => workspace.row(request, units),
+        async fund(rows, observe) {
+          if (workspace.rows !== undefined) return workspace.rows(request, rows);
+          for (const row of rows) observe(row, await workspace.row(request, row));
+        },
         metadata: demand,
         serializer: value => workspace.serializer(request, value),
       }));
@@ -734,7 +745,8 @@ async function deliverPreparedAuthorizedResult(
     );
   const clockContractCid =
     installed.control.resultRetentionClockContractCid(retention);
-  const acceptTime = await bindResultAccessClock();
+  const runtime = await loadResultDeliveryRuntime();
+  const acceptTime = bindResultAccessClock(runtime);
   const admittedAt = acceptTime(await sampleTrustedClock(installed, clockContractCid));
   const initiallyAvailable = availability(admittedAt) === 'available';
   requireAction('check_initial_availability');
@@ -808,11 +820,9 @@ async function deliverPreparedAuthorizedResult(
       }), request,
     );
     if (allowed !== true) return false;
-    // Callback/dispatch time may cross expiry, but an internal stage does
-    // not create another operation or require another durable clock write.
-    const usableAt = acceptTime(installed.now());
-    return availability(usableAt) === 'available' &&
-      installed.control.resultReadGrantValidAt(grant, usableAt);
+    // The delivery driver checks the grant at the start timestamp sampled
+    // after this authorizer returns.
+    return availability(acceptTime(installed.now())) === 'available';
   };
   entry = undefined;
   readDemand?.release(0);
@@ -833,5 +843,5 @@ async function deliverPreparedAuthorizedResult(
     signal,
   }, Object.isFrozen(index) && Object.isFrozen(manifest)
     ? Object.freeze({store: installed.store as Delivery['store'], control: installed.control as Delivery['control'],
-      index, manifest}) : undefined, workspace);
+      index, manifest}) : undefined, workspace, runtime.clientDriveAuthorizedResult);
 }

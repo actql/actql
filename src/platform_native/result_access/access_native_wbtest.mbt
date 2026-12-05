@@ -458,10 +458,7 @@ test "standard native access delivers and reauthorizes after restart" {
         max_uses: 1,
       })
     },
-    authorization => {
-      authorization.request.principal_id == "principal" &&
-      (authorization.stage == "read" || authorization.stage == "receipt")
-    },
+    authorization => authorization.request.principal_id == "principal",
   )
   let service = install_native_result_access_service(
     store,
@@ -525,10 +522,13 @@ test "standard native access delivers and reauthorizes after restart" {
     ..base_request,
     attempt_id: token + "-expiring",
   }).unwrap()
-  assert_true(expiring.next(3) is Err(ResultUnavailable))
-  assert_eq(
-    expiring.terminate(None, false, "exact", None, None).unwrap().state,
-    "failed",
+  assert_eq(consume_native_access(expiring), "{\"value\":7}\n")
+  assert_true(
+    open_native_result_access(expiring_service, {
+      ..base_request,
+      attempt_id: token + "-already-expired",
+    })
+    is Err(Store(@store.DeliveryLimit)),
   )
   assert_true(store.close().unwrap())
   let reopened = @store.open_store(

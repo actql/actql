@@ -79,7 +79,7 @@ for (const [format, wire] of [
   assert.deepEqual(await o.workspace.closeAll(), {pending: false});
 });
 
-test('actual bounded writes reobserve changed Account at callbacks rather than every staged row', async t => {
+test('actual bounded writes carry start-only authorization through completion', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'actql-read-batches-'));t.after(() => rm(dir, {recursive: true, force: true}));
   const accountConfig = join(dir, 'account.json');
   const configuration = outcome => sourceReadAccountConfiguration({connection: 'local-mock', resource: 'result/answer', outcome});
@@ -93,16 +93,24 @@ test('actual bounded writes reobserve changed Account at callbacks rather than e
     const o = owner(), f = createResultDeliveryFixture(access, control, {rows, maxBytes: 16384, authorize, readWorkspace: o.workspace});
     await f.deliver();
     assert.equal(f.state.chunks.length, 5);
-    assert.equal(opens, 7, 'request plus five actual writes and one finish boundary');
+    assert.equal(opens, 1);
     assert.deepEqual(o.reserved(o.parents[0]), [0n, 0n]);
-    const denied = owner();let callbacks = 0;
-    const d = createResultDeliveryFixture(access, control, {rows, maxBytes: 16384, authorize, readWorkspace: denied.workspace,
+    const revoked = owner();
+    let callbacks = 0;
+    const d = createResultDeliveryFixture(access, control, {rows, maxBytes: 16384, authorize, readWorkspace: revoked.workspace,
       async afterWrite() {if (++callbacks === 2) await writeFile(accountConfig, configuration('deny'));}});
-    await assert.rejects(d.deliver(), {code: 'ResultDeliveryDenied'});
-    assert.equal(callbacks, 2);assert.equal(d.state.chunks.length, 2);
-    assert.equal(d.state.finishes, 0);
-    assert.equal(JSON.parse(d.state.record.wire).state, 'failed');
-    assert.deepEqual(denied.reserved(denied.parents[0]), [0n, 0n]);
+    const delivered = await d.deliver();
+    assert.equal(callbacks, 5);
+    assert.equal(d.state.chunks.join(''), expected);
+    assert.equal(d.state.finishes, 1);
+    assert.equal(delivered.sha256, hash(expected));
+    assert.equal(JSON.parse(d.state.record.wire).state, 'succeeded');
+    assert.equal(opens, 2);
+    await assert.rejects(d.deliver(), {code: 'ResultAccessDenied'});
+    assert.equal(opens, 3);
+    assert.equal(d.state.admissions, 1);
+    assert.equal(callbacks, 5);
+    for (const parent of revoked.parents) assert.deepEqual(revoked.reserved(parent), [0n, 0n]);
   } finally {fs.openSync = original;syncBuiltinESMExports();}
 });
 
@@ -162,7 +170,7 @@ test('actual READ capacity refusal precedes output without an unfunded fallback'
   assert.deepEqual(o.reserved(o.parents[0]), [0n, 0n]);
 });
 
-for (const kind of ['partial', 'cancel', 'expiry']) test(`funded batch ${kind} keeps actual prefix and never issues success`, async () => {
+for (const kind of ['partial', 'cancel']) test(`funded batch ${kind} keeps actual prefix and never issues success`, async () => {
   const o = owner(), f = createResultDeliveryFixture(access, control, {rows, maxBytes: 16384, readWorkspace: o.workspace});
   let writes = 0;const controller = new AbortController();
   await assert.rejects(f.deliver({async write(bytes) {
@@ -172,7 +180,6 @@ for (const kind of ['partial', 'cancel', 'expiry']) test(`funded batch ${kind} k
       if (kind === 'partial') throw Object.assign(new Error('original short sink write'), {
         deliveryProgress: {confirmedBytes: 3, exposure: 'unknown_additional', possibleUnconfirmedMaxBytes: 4088}});
       if (kind === 'cancel') controller.abort(new Error('original cancellation'));
-      if (kind === 'expiry') f.state.now = '2026-10-03T00:00:00.000Z';
     }
     return {confirmedBytes: bytes.byteLength};
   }, async finish() {assert.fail('failed/cancelled batch cannot finish');}}, controller.signal));
@@ -185,6 +192,21 @@ for (const kind of ['partial', 'cancel', 'expiry']) test(`funded batch ${kind} k
     assert.equal(terminal.exposure, 'unknown_additional');
     assert.equal(terminal.possible_unconfirmed_max_bytes, 4088);
   }
+  assert.deepEqual(o.reserved(o.parents[0]), [0n, 0n]);
+});
+
+test('a funded read completes when its grant expires during a write', async () => {
+  const o = owner();
+  const f = createResultDeliveryFixture(access, control, {rows, maxBytes: 16384, readWorkspace: o.workspace,
+    afterWrite(state) {
+      if (state.chunks.length === 2) state.now = '2026-10-03T00:00:00.000Z';
+    },
+  });
+  const delivered = await f.deliver();
+  assert.equal(f.state.chunks.join(''), expected);
+  assert.equal(f.state.finishes, 1);
+  assert.equal(delivered.sha256, hash(expected));
+  assert.equal(JSON.parse(f.state.record.wire).state, 'succeeded');
   assert.deepEqual(o.reserved(o.parents[0]), [0n, 0n]);
 });
 

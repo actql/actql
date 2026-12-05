@@ -223,16 +223,6 @@ fn local_selected_result_stream(
     format,
     attempt_id,
   }
-  match
-    binding.authorize_read_request(
-      selected.request,
-      request,
-      local_utc_now(),
-      max_output_bytes=Some(max_output),
-    ) {
-    Ok(_) => ()
-    Err(issue) => stop(local_read_issue(issue))
-  }
   let access_current = if binding.installed_original_result_read_selected() {
     () => {
       binding.authorize_selected_result_lookup(
@@ -322,6 +312,7 @@ fn local_admitted_result_stream(
           selected.request,
           queried,
           local_utc_now(),
+          max_output_bytes=Some(max_output),
         ) {
         Ok(_) => true
         Err(issue) => {
@@ -360,7 +351,15 @@ fn local_admitted_result_stream(
       if !local_same_read_request(delivery.request, request) {
         return false
       }
-      match binding.authorize_read_delivery(selected.request, store, delivery) {
+      if material is None {
+        return true
+      }
+      match
+        binding.authorize_table_output_at_start(
+          selected.request,
+          delivery.request,
+          delivery.observed_at,
+        ) {
         Ok(_) => true
         Err(issue) => {
           if refusal.val is None {
@@ -437,14 +436,10 @@ fn local_admitted_result_stream(
       stop("LocalReadHistoryUnknown attempt-id=" + attempt_id)
     })
   }
-  if prior is Some(_) {
+  if prior is Some(previous) {
     if file_destination is Some(_) {
       return binding.completed_file_receipt_in_original_read(
-          captured_selection,
-          service,
-          request,
-          local_utc_now(),
-          @env.now().to_double(),
+          captured_selection, request, previous,
         )
         |> local_result_read_value
     }
@@ -456,16 +451,6 @@ fn local_admitted_result_stream(
   }
   if file_destination is Some(_) {
     match binding.create_file_output_writer(local_utc_now()) {
-      Ok(_) => ()
-      Err(issue) => stop(local_read_issue(issue) + " attempt-id=" + attempt_id)
-    }
-    match
-      binding.authorize_read_request(
-        selected.request,
-        request,
-        local_utc_now(),
-        max_output_bytes=Some(max_output),
-      ) {
       Ok(_) => ()
       Err(issue) => stop(local_read_issue(issue) + " attempt-id=" + attempt_id)
     }
@@ -591,12 +576,12 @@ fn local_admitted_result_stream(
     stop(reason + " attempt-id=" + attempt_id + " lookup=delivery-attempt")
   }
   if file_destination is Some(_) {
+    let lookup = match sink.lookup_completed_attempt() {
+      Ok(Some(value)) => value
+      _ => stop("LocalReadConfirmationUnknown attempt-id=" + attempt_id)
+    }
     return binding.completed_file_receipt_in_original_read(
-        captured_selection,
-        service,
-        request,
-        local_utc_now(),
-        @env.now().to_double(),
+        captured_selection, request, lookup,
       )
       |> local_result_read_value
   }

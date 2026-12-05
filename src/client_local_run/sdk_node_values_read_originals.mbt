@@ -1,10 +1,13 @@
 ///|
-/// One live named delivery. The first Store acknowledgement and the
-/// already-selected read clock are retained independently of physical Reads.
+/// One live named delivery with the original Store acknowledgement.
 struct LocalNodeValuesSDKDelivery {
   progress : LocalSDKDeliveryPayloadProgress
-  clock : @host.ClientLocalNodeReadClock
   max_bytes : Int64
+  // Preserve the payload refusal after START on this same attempt.
+  payload_binding : Result[
+    (String, @publication.PublicationContract),
+    LocalSDKReadOriginalsIssue,
+  ]
 }
 
 ///|
@@ -272,12 +275,11 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
     Err(issue) => return Err(Observation(issue))
     Ok(_) => ()
   }
-  guard owner.observed_result_read_materials(view, result_name, max_results)
-    is Ok(actual) &&
-    physical_equal(actual.index, original.materials.index) &&
-    physical_equal(actual.manifest, original.materials.manifest) else {
-    return Err(ChangedObservation)
-  }
+  let payload_binding = select_local_sdk_payload_binding(
+    owner,
+    view,
+    original.materials.read,
+  )
   let reservation = match
     prepared.prepare_first_evidence_reservation(maximum_scopes, observe_usage) {
     Ok(value) => value
@@ -311,8 +313,8 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
       )
       .map(_ => {
         progress: sdk_delivery_payload_progress(prepared),
-        clock,
         max_bytes,
+        payload_binding,
       })
   }
 }

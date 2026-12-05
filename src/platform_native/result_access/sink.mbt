@@ -27,9 +27,9 @@ pub(all) enum NativeResultSinkStep {
 priv enum NativeResultSinkPhase {
   Read
   ConfirmChunk(Bool)
-  FinishSink
   Terminal(
-    @publication.ResultDeliveryTerminalReady[
+    @publication.ResultDeliveryTerminal[
+      Unit,
       (NativeResultSinkIssue, Int32?, Int32?),
     ],
   )
@@ -86,6 +86,11 @@ pub fn NativeResultSink::attempt_cid(self : NativeResultSink) -> String {
 pub fn NativeResultSink::poll(
   self : NativeResultSink,
 ) -> Result[NativeResultSinkStep, NativeResultSinkIssue] {
+  fn transferred(
+    result : Result[Unit, (NativeResultSinkIssue, Int32?, Int32?)],
+  ) {
+    self.phase = Terminal(@publication.observe_result_delivery_transfer(result))
+  }
   match self.phase {
     Closing | Closed => Err(Access(InvalidProgress))
     Complete(receipt) => Ok(SinkComplete(receipt))
@@ -101,53 +106,42 @@ pub fn NativeResultSink::poll(
       }
       match self.session.next(next_bytes) {
         Err(issue) => {
-          self.phase = Terminal(
-            RecordInterruptedDelivery((Access(issue), None, None)),
-          )
+          transferred(Err((Access(issue), None, None)))
           Ok(SinkProgress)
         }
         Ok(chunk) => {
-          if chunk.bytes.length().to_int64() > remaining {
-            self.phase = Terminal(
-              RecordInterruptedDelivery((SinkOutputLimit, Some(0), None)),
-            )
-          } else if chunk.bytes.length() == 0 {
+          let offered = chunk.bytes.length()
+          if offered.to_int64() > remaining {
+            transferred(Err((SinkOutputLimit, Some(0), None)))
+          } else if offered == 0 {
             if chunk.eof {
-              self.phase = FinishSink
+              transferred(Ok(()))
             }
           } else {
-            match (self.write)(chunk.bytes) {
-              SinkChunkConfirmed => {
-                self.written += chunk.bytes.length().to_int64()
+            let report = match (self.write)(chunk.bytes) {
+              SinkChunkConfirmed =>
+                @publication.SinkWriteAcknowledged(offered.to_double())
+              SinkChunkFailed(prefix, possible) =>
+                @publication.SinkWriteRejected(
+                  prefix.to_double(),
+                  if possible == 0 {
+                    None
+                  } else {
+                    Some(possible.to_double())
+                  },
+                )
+            }
+            match @publication.observe_delivery_sink_write(offered, report) {
+              Ok(_) => {
+                self.written += offered.to_int64()
                 self.phase = ConfirmChunk(chunk.eof)
               }
-              SinkChunkFailed(prefix, possible) =>
-                if prefix < 0 ||
-                  possible < 0 ||
-                  prefix > chunk.bytes.length() ||
-                  possible > chunk.bytes.length() - prefix {
-                  // Invalid sink claims cannot become evidence. No part of
-                  // this chunk is confirmed; possible exposure stays bounded.
-                  self.phase = Terminal(
-                    RecordInterruptedDelivery(
-                      (InvalidSinkWrite, Some(0), Some(chunk.bytes.length())),
-                    ),
-                  )
-                } else {
-                  self.phase = Terminal(
-                    RecordInterruptedDelivery(
-                      (
-                        SinkWriteFailed,
-                        Some(prefix),
-                        if possible == 0 {
-                          None
-                        } else {
-                          Some(possible)
-                        },
-                      ),
-                    ),
-                  )
-                }
+              Err(@publication.InvalidSinkAcknowledgement(prefix, possible)) =>
+                transferred(
+                  Err((InvalidSinkWrite, Some(prefix), Some(possible))),
+                )
+              Err(@publication.ReportedSinkWriteFailure(prefix, possible)) =>
+                transferred(Err((SinkWriteFailed, Some(prefix), possible)))
             }
           }
           Ok(SinkProgress)
@@ -156,26 +150,36 @@ pub fn NativeResultSink::poll(
     }
     ConfirmChunk(eof) =>
       match self.session.confirm_chunk() {
+        Err(
+          Store(@store.SinkProgress(@publication.DeliverySinkHashFailure)) as issue,
+        ) => {
+          transferred(Err((Access(issue), None, None)))
+          Ok(SinkProgress)
+        }
         Err(issue) => Err(Access(issue))
         Ok(_) => {
-          self.phase = if eof { FinishSink } else { Read }
+          if eof {
+            transferred(Ok(()))
+          } else {
+            self.phase = Read
+          }
           Ok(SinkProgress)
         }
       }
-    FinishSink => {
-      let finished = if (self.finish)() {
-        Ok(())
-      } else {
-        Err((SinkFinishFailed, None, None))
-      }
-      self.phase = Terminal(
-        @publication.observe_result_delivery_sink_finish(finished),
-      )
-      Ok(SinkProgress)
-    }
     Terminal(ready) =>
-      ready.dispatch(
-        () => {
+      ready.drive_result_delivery_terminal(
+        _ => {
+          let finished = if (self.finish)() {
+            Ok(())
+          } else {
+            Err((SinkFinishFailed, None, None))
+          }
+          self.phase = Terminal(
+            @publication.observe_result_delivery_sink_finish((), finished),
+          )
+          Ok(SinkProgress)
+        },
+        _ => {
           self.session
           .confirm_sink_finished()
           .map_err(issue => Access(issue))

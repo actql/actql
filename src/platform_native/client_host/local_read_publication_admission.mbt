@@ -87,35 +87,3 @@ fn NativeLocalReadPolicyBinding::publication_read_admission(
     max_uses: self.selection.max_uses,
   }
 }
-
-///|
-fn NativeLocalReadPolicyBinding::retained_publication_read_admission(
-  self : NativeLocalReadPolicyBinding,
-  original : @host.ClientRequestIdentity,
-  store : @publication_store.Store,
-  facts : @result_access.NativeResultReadFacts,
-  actual_policy_cid : String,
-) -> Result[
-  @result_access.NativeResultReadAdmission,
-  NativeLocalReadBindingIssue,
-] {
-  let bodies = match
-    self.read_admission_originals(original, facts, actual_policy_cid) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let expected = match local_read_evidence_packet(original, bodies) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
-  }
-  match
-    store.confirm_first_delivery_evidence(
-      original,
-      facts.request.attempt_id,
-      expected,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Journal(PublicationObservation(issue)))
-  }
-  self.require_receiver(facts).map(_ => self.publication_read_admission(bodies))
-}

@@ -2104,7 +2104,7 @@ async function exerciseStrategyGraph(
                 controller.signal,
               );
               assert.equal(restartedAdmissions, 1);
-              assert.ok(restartedAuthorizations >= 3);
+              assert.equal(restartedAuthorizations, 1);
               assert.equal(
                 Buffer.concat(restartedBytes).toString('utf8'),
                 expectedDelivery[restartedOccurrence.name].json,

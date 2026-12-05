@@ -318,7 +318,7 @@ async test "saved payload drive waits for the receiver before confirming bytes" 
       },
       grow: bytes => encoding.grow_input(bytes, _ => true).map_err(_ => "grow"),
       fund_rows: _ => Ok(()),
-      current: () => Ok(()),
+      check_cancellation: () => Ok(()),
       write: (bytes, before) => {
         @async.pause()
         assert_eq(before, 0L)
@@ -348,7 +348,7 @@ async test "saved payload drive waits for the receiver before confirming bytes" 
       )
     } else {
       assert_eq(outcome, Ok(8L))
-      assert_eq(acknowledged, [8L, 8L])
+      assert_eq(acknowledged, [8L])
       assert_true(encoding.confirm_finished() is Ok(_))
     }
   }
