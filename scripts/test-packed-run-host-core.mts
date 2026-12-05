@@ -69,7 +69,7 @@ const {installResultAccessAuthority} = resultAccess;
 const {exerciseResultDeliveryAcceptance} =
   await import('./result-delivery-acceptance.mjs');
 assert.equal((await exerciseResultDeliveryAcceptance(resultAccess,
-  openResultDeliveryControl)).length, 10);
+  openResultDeliveryControl)).length, 11);
 assert.equal(typeof installResultAccessAuthority, 'function');
 assert.equal(openResultDeliveryControl()
   .beginResultAccessProgress().kind, 'result-access-progress');
