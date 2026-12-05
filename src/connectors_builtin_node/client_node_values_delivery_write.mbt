@@ -299,11 +299,9 @@ pub fn client_stage_node_values_sdk_first_delivery(
 pub fn client_node_values_sdk_first_write_result(
   outcome : @node_sqlite.NodeSqliteWriteOutcome,
 ) -> Result[Unit, ClientNodePublicationWriteIssue] {
-  match outcome {
-    @node_sqlite.ScopeCommitted => Ok(())
-    @node_sqlite.ScopeWriteRefused(cause)
-    | @node_sqlite.ScopeCommitUnknown(cause) => Err(SqliteFailure(cause))
-  }
+  @publication.confirm_publication_store_commit(
+    node_publication_sqlite_outcome(outcome, ()),
+  )
 }
 
 ///|

@@ -159,6 +159,37 @@ fn exact_publication_row(
 }
 
 ///|
+fn[T] node_publication_sqlite_outcome(
+  written : @node_sqlite.NodeSqliteWriteOutcome,
+  value : T,
+) -> @publication.PublicationPublisherPhysicalCommit[
+  T,
+  ClientNodePublicationWriteIssue,
+] {
+  match written {
+    @node_sqlite.ScopeCommitted => @publication.Committed(value)
+    @node_sqlite.ScopeCommitUnknown(cause) =>
+      @publication.Unknown(SqliteFailure(cause))
+    @node_sqlite.ScopeWriteRefused(cause) =>
+      @publication.Refused(SqliteFailure(cause))
+  }
+}
+
+///|
+#export_name("clientConfirmNodePublicationWrite")
+pub fn client_confirm_node_publication_write(
+  written : @node_sqlite.NodeSqliteWriteOutcome,
+  confirm : () -> Unit,
+) -> Result[Unit, ClientNodePublicationWriteIssue] {
+  @publication.confirm_publication_store_commit(
+    node_publication_sqlite_outcome(written, ()),
+    confirm_attempt=Some(() => {
+      @node_journal.attempt(confirm).map_err(issue => HostFailure(issue))
+    }),
+  )
+}
+
+///|
 fn NodeCommittedPublication::apply(
   self : Self,
   rows : @publication.PublicationCommitStoreRows,
@@ -178,15 +209,8 @@ fn NodeCommittedPublication::apply(
     }
     current()
   })
-  let outcome = match written {
-    @node_sqlite.ScopeCommitted => @publication.Committed(false)
-    @node_sqlite.ScopeCommitUnknown(cause) =>
-      @publication.Unknown(SqliteFailure(cause))
-    @node_sqlite.ScopeWriteRefused(cause) =>
-      @publication.Refused(SqliteFailure(cause))
-  }
   @publication.confirm_publication_store_commit(
-    outcome,
+    node_publication_sqlite_outcome(written, false),
     confirm_attempt=Some(() => {
       self
       .inspect(store, current, loan => {

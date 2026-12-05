@@ -148,6 +148,7 @@ function capturedContract(value: unknown): ReturnType<FullPublicationControl['in
 }
 type Runtime = Readonly<{
   clientNodePublicationWriteError(issue: unknown): unknown;
+  clientConfirmNodePublicationWrite(outcome: NodeSqliteWriteOutcome, confirm: () => undefined): unknown;
   clientSelectNodeStoredPublicationObservation(journal: ReturnType<typeof bindScopedNodeValuesJournal>,
     result: string | undefined, unscoped: boolean, saved: boolean, current: () => boolean,
     denied: () => RunObservationRefusal, changed: () => RunObservationRefusal): unknown;
@@ -493,7 +494,8 @@ export function bindNodeValuesPublicationInstallation(
     const disposition = offer.kind === 'none' ? 0 : offer.kind === 'not-invoked' ? 1 : 2;
     const observedAt = failedAt();
     let terminal: object | undefined;
-    let reconciliationRequired = false, pending = true;
+    let confirmOriginal: (() => undefined) | undefined;
+    let pending = true;
     const custody = (rows: ReadRows) => () =>
       rows.matchExact([]) && observeAuthority() === authority && database.observePhysical() === selected;
     const reconcile = () => journal.withPublisherInstallation(moon, () =>
@@ -506,7 +508,7 @@ export function bindNodeValuesPublicationInstallation(
         return undefined;
       }));
     try {
-      journal.withPublisherInstallation(moon, () => database.store.write(rows => {
+      const outcome = journal.withPublisherInstallation(moon, () => database.store.writeObserved(rows => {
         const current = custody(rows);
         if (!current()) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
         const original = checkedNodePublicationWrite(runtime,
@@ -520,20 +522,18 @@ export function bindNodeValuesPublicationInstallation(
         terminal = original;
         return undefined;
       }));
-      return;
+      checkedNodePublicationWrite(runtime, runtime.clientConfirmNodePublicationWrite(outcome, () => {
+        confirmOriginal = reconcile;
+        return reconcile();
+      }));
     } catch (primary) {
-      reconciliationRequired = terminal !== undefined &&
-        (primary as {code?: unknown} | undefined)?.code === 'LocalSqliteStoreCommitOutcomeUnknown';
-      if (reconciliationRequired) {
-        try {reconcile(); return;} catch { /* Keep the same uncertain terminal. */ }
-      }
       throw Object.assign(new ResultDeliveryError('ResultDeliveryFailed', cause), {
         cleanupPending: true, cleanupErrors: Object.freeze([primary]),
         cleanupHandle: Object.freeze({
           status: () => Object.freeze({pending}),
           retry() {
-            if (pending && reconciliationRequired) {
-              try {reconcile(); pending = false;} catch { /* The original Write remains uncertain. */ }
+            if (pending && confirmOriginal !== undefined) {
+              try {confirmOriginal(); pending = false;} catch { /* The original Write remains uncertain. */ }
             }
             return Object.freeze({pending});
           },
