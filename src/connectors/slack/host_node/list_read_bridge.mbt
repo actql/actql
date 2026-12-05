@@ -1,19 +1,6 @@
 ///|
-priv enum SlackListKind {
-  Users
-  Channels
-  MessageChannels
-}
-
-///|
-priv enum SlackListRefusal {
-  Sequence(@read_sequence.Refusal)
-  ChannelPage(@catalog.SlackChannelListIssue)
-}
-
-///|
 pub struct SlackListRead {
-  priv kind : SlackListKind
+  priv definition : @catalog.SlackListDefinition
   priv sequence : @read_sequence.ReadSequence
   priv ids : Map[String, Bool]
   priv max_page_size : Int32
@@ -22,77 +9,87 @@ pub struct SlackListRead {
 
 ///|
 fn slack_list_refusal_code(
-  kind : SlackListKind,
-  refusal : SlackListRefusal,
+  read : SlackListRead,
+  refusal : @read_sequence.Refusal,
 ) -> String {
-  match (kind, refusal) {
-    (Users, Sequence(RequestLimit)) => "SlackUserListPageLimit"
-    (_, Sequence(RequestLimit)) => "SlackChannelListPageLimit"
-    (Users, Sequence(RowLimit)) => "SlackUserListRowLimit"
-    (_, Sequence(RowLimit)) => "SlackChannelListRowLimit"
-    (Users, Sequence(RepeatedCursor)) => "SlackUserListRepeatedCursor"
-    (_, Sequence(RepeatedCursor)) => "SlackChannelListRepeatedCursor"
-    (_, ChannelPage(MissingScope)) => "SlackConversationListMissingScope"
-    (_, ChannelPage(_)) => "MoonBitHostFailure"
+  let suffix = match refusal {
+    RequestLimit => "PageLimit"
+    RowLimit => "RowLimit"
+    RepeatedCursor => "RepeatedCursor"
   }
+  read.definition.error_prefix + suffix
 }
 
 ///|
-fn slack_channel_page_failure(
-  issue : @catalog.SlackChannelListIssue,
-) -> (String, @catalog.SlackChannelListIssue) {
-  (slack_list_refusal_code(Channels, ChannelPage(issue)), issue)
+#export_name("slackListDeclarations")
+pub fn slack_list_declarations() -> FixedArray[FixedArray[String]] {
+  FixedArray::from_array(
+    @catalog.slack_list_definitions().map(definition => {
+      [
+        definition.spec.resource,
+        definition.resource_kind,
+        definition.spec.request.operation,
+        definition.target_version,
+      ]
+    }),
+  )
 }
 
 ///|
-fn slack_start_list_read(
-  kind : SlackListKind,
-  max_pages : Int32,
-  max_rows : Int32,
-  page_size : Int32,
-) -> SlackListRead {
-  // The installed profile reserves one workspace identity call before listing.
-  let sequence = @read_sequence.start({
-    max_requests: max_pages + 1,
-    max_rows: max_rows.to_int64(),
+#export_name("slackListColumnNames")
+pub fn slack_list_column_names(
+  resource : String,
+) -> Result[FixedArray[String], @list.ListIssue] {
+  @catalog.slack_list_definition(resource).map(definition => {
+    FixedArray::from_array(@list.column_names(definition.spec))
   })
-  {
-    kind,
-    sequence,
-    ids: {},
-    max_page_size: page_size,
-    next_size: @cmp.minimum(max_rows, page_size),
-  }
 }
 
 ///|
-#export_name("slackStartUserListRead")
-pub fn slack_start_user_list_read(
-  max_pages : Int32,
-  max_rows : Int32,
-  page_size : Int32,
-) -> SlackListRead {
-  slack_start_list_read(Users, max_pages, max_rows, page_size)
+#export_name("slackListSchemaWire")
+pub fn slack_list_schema_wire(
+  resource : String,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> Result[String, @list.ListIssue] {
+  @catalog.slack_list_definition(resource).bind(definition => {
+    @list.schema_wire(definition.spec, bytes, nodes, depth)
+  })
 }
 
 ///|
-#export_name("slackStartChannelListRead")
-pub fn slack_start_channel_list_read(
-  max_pages : Int32,
-  max_rows : Int32,
-  page_size : Int32,
-) -> SlackListRead {
-  slack_start_list_read(Channels, max_pages, max_rows, page_size)
+#export_name("slackListRelationFactsWire")
+pub fn slack_list_relation_facts_wire(
+  resource : String,
+) -> Result[String, @list.ListIssue] {
+  @catalog.slack_list_definition(resource).map(definition => {
+    @list.facts_wire(definition.spec)
+  })
 }
 
 ///|
-#export_name("slackStartMessageChannelListRead")
-pub fn slack_start_message_channel_list_read(
+#export_name("slackStartListRead")
+pub fn slack_start_list_read(
+  resource : String,
   max_pages : Int32,
   max_rows : Int32,
   page_size : Int32,
-) -> SlackListRead {
-  slack_start_list_read(MessageChannels, max_pages, max_rows, page_size)
+) -> Result[SlackListRead, @list.ListIssue] {
+  @catalog.slack_list_definition(resource).map(definition => {
+    // Reserve one workspace identity request before listing.
+    let sequence = @read_sequence.start({
+      max_requests: max_pages + 1,
+      max_rows: max_rows.to_int64(),
+    })
+    {
+      definition,
+      sequence,
+      ids: Map([]),
+      max_page_size: page_size,
+      next_size: @cmp.minimum(max_rows, page_size),
+    }
+  })
 }
 
 ///|
@@ -101,14 +98,14 @@ pub fn slack_spend_list_request(read : SlackListRead) -> Result[Unit, String] {
   read.sequence
   .spend_requests()
   .map(_ => ())
-  .map_err(reason => slack_list_refusal_code(read.kind, Sequence(reason)))
+  .map_err(reason => slack_list_refusal_code(read, reason))
 }
 
 ///|
 #export_name("slackListRequestSize")
 pub fn slack_list_request_size(read : SlackListRead) -> Result[Int32, String] {
   if read.next_size == 0 {
-    Err(slack_list_refusal_code(read.kind, Sequence(RowLimit)))
+    Err(slack_list_refusal_code(read, RowLimit))
   } else {
     Ok(read.next_size)
   }
@@ -119,86 +116,111 @@ pub fn slack_list_request_size(read : SlackListRead) -> Result[Int32, String] {
 pub fn slack_plan_first_list_request(
   read : SlackListRead,
 ) -> Result[Int32, String] {
-  match slack_list_request_size(read) {
-    Ok(size) => slack_spend_list_request(read).map(_ => size)
-    Err(code) => Err(code)
-  }
+  slack_list_request_size(read).bind(size => {
+    slack_spend_list_request(read).map(_ => size)
+  })
+}
+
+///|
+#export_name("slackListRequest")
+pub fn slack_list_request(
+  read : SlackListRead,
+  size : Int32,
+  cursor : String?,
+) -> (String, String, FixedArray[FixedArray[String]]) {
+  let request = read.definition.spec.request
+  (
+    request.operation,
+    request.path,
+    FixedArray::from_array(
+      @list.request_query(request, size, cursor).map(pair => [pair.0, pair.1]),
+    ),
+  )
+}
+
+///|
+#export_name("slackReadListPage")
+pub fn slack_read_list_page(
+  read : SlackListRead,
+  body : Bytes,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_cursor_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+) -> Result[
+  (@catalog.SlackListPage, String?, FixedArray[String]),
+  (String, @list.ListIssue?),
+] {
+  @catalog.project_slack_list(read.definition, body, {
+    max_bytes,
+    max_nodes,
+    max_depth,
+    max_rows,
+    max_cursor_bytes,
+    max_value_nodes,
+    max_value_text_bytes,
+  })
+  .map_err(issue => {
+    let (code, cause) = @list.public_failure(
+      read.definition.spec,
+      issue,
+      "MoonBitHostFailure",
+    )
+    (code, Some(cause))
+  })
+  .bind(page => {
+    slack_accept_list_page(read, page)
+    .map(accepted => {
+      let (next, ids) = accepted
+      (page, next, ids)
+    })
+    .map_err(code => (code, None))
+  })
+}
+
+///|
+#export_name("slackListRowsWire")
+pub fn slack_list_rows_wire(
+  page : @catalog.SlackListPage,
+  names : FixedArray[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, @list.ListIssue] {
+  @list.rows_wire(page.data, names[:], max_bytes, max_nodes, max_depth)
 }
 
 ///|
 fn slack_accept_list_page(
   read : SlackListRead,
-  rows : Int32,
-  next_cursor : String?,
-  ids : Array[String],
-) -> Result[String?, String] {
-  let step = read.sequence.accept_page(rows~, next_cursor~)
+  page : @catalog.SlackListPage,
+) -> Result[(String?, FixedArray[String]), String] {
+  let step = @list.accept_page(read.sequence, page.data)
   if step is Refused(RowLimit) {
-    return Err(slack_list_refusal_code(read.kind, Sequence(RowLimit)))
+    return Err(slack_list_refusal_code(read, RowLimit))
   }
   // Duplicate IDs precede cursor and request refusals in Slack's public errors.
+  let ids = @list.page_keys(page.data)
   for id in ids {
     if read.ids.contains(id) {
-      return Err(
-        match read.kind {
-          Users => "SlackUserListDuplicateUser"
-          Channels | MessageChannels => "SlackChannelListDuplicateChannel"
-        },
-      )
+      return Err(read.definition.duplicate_error)
     }
     read.ids[id] = true
   }
   match step {
-    Finished => Ok(None)
-    Refused(reason) => Err(slack_list_refusal_code(read.kind, Sequence(reason)))
+    Finished => Ok((None, FixedArray::from_array(ids.to_owned())))
+    Refused(reason) => Err(slack_list_refusal_code(read, reason))
     Continue(cursor~, remaining_rows~) =>
-      // A continuing page is delivered only if the next list request fits.
+      // Deliver a continuing page only if there is room for another request.
       slack_spend_list_request(read).map(_ => {
         read.next_size = @cmp.minimum(
           remaining_rows,
           read.max_page_size.to_int64(),
         ).to_int()
-        Some(cursor)
+        (Some(cursor), FixedArray::from_array(ids.to_owned()))
       })
   }
-}
-
-///|
-#export_name("slackAcceptUserListPage")
-pub fn slack_accept_user_list_page(
-  read : SlackListRead,
-  page : @catalog.SlackUserListPage,
-) -> Result[String?, String] {
-  slack_accept_list_page(
-    read,
-    @catalog.slack_user_list_row_count(page),
-    page.next_cursor,
-    @catalog.slack_user_list_ids(page),
-  )
-}
-
-///|
-#export_name("slackAcceptChannelListPage")
-pub fn slack_accept_channel_list_page(
-  read : SlackListRead,
-  page : @catalog.SlackChannelListPage,
-) -> Result[String?, String] {
-  slack_accept_list_page(
-    read,
-    @catalog.slack_channel_list_row_count(page),
-    page.next_cursor,
-    @catalog.slack_channel_list_ids(page),
-  )
-}
-
-///|
-#export_name("slackAcceptMessageChannelListPage")
-pub fn slack_accept_message_channel_list_page(
-  read : SlackListRead,
-  page : @catalog.SlackChannelListPage,
-) -> Result[(String?, FixedArray[String]), String] {
-  let ids = @catalog.slack_channel_list_ids(page)
-  slack_accept_list_page(read, ids.length(), page.next_cursor, ids).map(next_cursor => {
-    (next_cursor, FixedArray::from_array(ids))
-  })
 }

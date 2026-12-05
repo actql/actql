@@ -268,10 +268,8 @@ export const installedConnectors = Object.freeze([
     revision: "slack/0.1",
     implementationFiles: Object.freeze([
       Object.freeze({path: "adapters/connectors/slack/host/installed-slack-source.mjs", href: new URL("../connectors/slack/host/installed-slack-source.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/slack/site/channel-list-read.mjs", href: new URL("../connectors/slack/site/channel-list-read.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/slack/site/message-history-read.mjs", href: new URL("../connectors/slack/site/message-history-read.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/slack/site/slack-source-read.mjs", href: new URL("../connectors/slack/site/slack-source-read.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/slack/site/user-list-read.mjs", href: new URL("../connectors/slack/site/user-list-read.mjs", import.meta.url).href}),
     ]),
     providerBundle: "connectors/slack/host_node",
     responseHeaders: Object.freeze([]),

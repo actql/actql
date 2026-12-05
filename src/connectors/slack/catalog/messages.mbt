@@ -131,7 +131,12 @@ fn message_integer(
 ) -> Result[@admitted.Value, SlackMessagePageIssue] {
   // The same existing Catalog helper reads the retained numeric-token span;
   // the JSON parser's Number placeholder never supplies an exact count.
-  guard channel_original_integer(bytes, cell, max_bytes) is Some(integer) &&
+  let span = @decode.cursor_span(cell)
+  guard span.start_byte >= 0 &&
+    span.end_byte > span.start_byte &&
+    span.end_byte <= bytes.length() &&
+    exact_slack_integer(cell, bytes[span.start_byte:span.end_byte], max_bytes)
+    is Some(integer) &&
     integer >= 0L else {
     return Err(InvalidCell(name))
   }

@@ -122,7 +122,7 @@ pub fn slack_message_schema_wire(
 ///|
 #export_name("slackPrepareMessageHistoryFromChannel")
 pub fn slack_prepare_message_history_from_channel(
-  page : @catalog.SlackChannelListPage,
+  page : @catalog.SlackListPage,
   index : Int32,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -153,7 +153,7 @@ pub fn slack_prepare_message_history_from_channel(
 #export_name("slackMessageHistoryMatchesChannel")
 pub fn slack_message_history_matches_channel(
   history : @catalog.SlackMessageHistory,
-  page : @catalog.SlackChannelListPage,
+  page : @catalog.SlackListPage,
   index : Int32,
 ) -> Bool {
   @catalog.slack_message_history_matches_channel(history, page, index)

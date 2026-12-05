@@ -366,14 +366,13 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
 }
 
 declare module '*_build/js/release/build/connectors/slack/host_node/host_node.js' {
-  export const slackProjectUserList: import('../../adapters/connectors/slack/site/user-list-read.mjs').ListPageProjection;
-  export function slackUserListIds(page: unknown): string[];
-  export function slackUserListRowsWire(page: unknown, names: readonly string[], maxBytes: number,
+  export function slackStartListRead(resource: string, maxPages: number, maxRows: number, pageSize: number): unknown;
+  export const slackReadListPage: import('../../adapters/connectors/slack/site/slack-source-read.mjs').SlackListPageAdmission;
+  export function slackListRowsWire(page: unknown, names: readonly string[], maxBytes: number,
     maxNodes: number, maxDepth: number): unknown;
-  export function slackUserListMetadataJson(page: unknown): string;
-  export function slackUserListColumnNames(): string[];
-  export function slackUserListRelationFactsWire(): string;
-  export function slackUserListSchemaWire(maxBytes: number, maxNodes: number, maxDepth: number): unknown;
+  export function slackListColumnNames(resource: string): unknown;
+  export function slackListRelationFactsWire(resource: string): unknown;
+  export function slackListSchemaWire(resource: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
 }
 
 declare module '*_build/js/release/build/connectors/github/host_node/host_node.js' {

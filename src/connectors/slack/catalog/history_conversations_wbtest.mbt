@@ -1,5 +1,5 @@
 ///|
-fn conversation_limits() -> SlackChannelListLimits {
+fn conversation_limits() -> @list.DecodeLimits {
   {
     max_bytes: 8192,
     max_nodes: 512,
@@ -15,27 +15,26 @@ fn conversation_limits() -> SlackChannelListLimits {
 test "Slack history conversations admit original IM and MPIM fields without invented channel metadata" {
   let raw =
     #|{"ok":true,"channels":[{"id":"D-original","is_im":true,"is_mpim":false},{"id":"G-original","is_im":false,"is_mpim":true,"name":"group","num_members":9007199254740993}],"response_metadata":{"next_cursor":"next+/="}}
-  let page = project_slack_history_conversation_list(
+  let page = project_slack_list(
+    history_channels,
     @utf8.encode(raw),
     conversation_limits(),
   ).unwrap()
-  assert_eq(page.response_sha256, @sha.hex(@utf8.encode(raw)))
-  assert_eq(page.next_cursor, Some("next+/="))
-  assert_eq(slack_channel_list_ids(page), ["D-original", "G-original"])
+  assert_eq(page.data.response_sha256, @sha.hex(@utf8.encode(raw)))
+  assert_eq(page.data.next_cursor, Some("next+/="))
+  assert_eq(@list.page_keys(page.data).to_owned(), ["D-original", "G-original"])
   assert_eq(
-    slack_channel_list_rows_wire(
-      page,
-      ["id", "name", "member_count"],
-      4096,
-      100,
-      8,
-    ).unwrap(),
+    @list.rows_wire(page.data, ["id", "name", "member_count"][:], 4096, 100, 8).unwrap(),
     (
       #|[{"id":"D-original","name":null,"member_count":null},{"id":"G-original","name":"group","member_count":"9007199254740993"}]
     ),
   )
   assert_true(
-    project_slack_channel_list(@utf8.encode(raw), conversation_limits())
+    project_slack_list(
+      channels_definition(),
+      @utf8.encode(raw),
+      conversation_limits(),
+    )
     is Err(InvalidCell("is_im")),
   )
 }
@@ -44,27 +43,32 @@ test "Slack history conversations admit original IM and MPIM fields without inve
 test "Slack conversation kinds are typed until emission and retain missing observations" {
   let raw =
     #|{"ok":true,"channels":[{"id":"C1","is_channel":true,"is_private":false},{"id":"C2","is_channel":true,"is_private":true},{"id":"G-old","is_group":true,"is_private":true},{"id":"D1","is_im":true,"user":"U1"},{"id":"G1","is_mpim":true},{"id":"C-unknown"}]}
-  let page = project_slack_conversation_list(
+  let page = project_slack_list(
+    conversations_definition(),
     @utf8.encode(raw),
     conversation_limits(),
   ).unwrap()
-  let fields = page.conversations.unwrap()
-  assert_true(fields[0].kind is Some(PublicChannel))
-  assert_true(fields[1].kind is Some(PrivateChannel))
-  assert_true(fields[2].kind is Some(PrivateChannel))
-  assert_true(fields[3].kind is Some(DirectMessage))
-  assert_true(fields[4].kind is Some(GroupDirectMessage))
-  assert_true(fields[5].kind is None)
+  let input = @list.admit_response(@utf8.encode(raw), 8192, 512, 16).unwrap()
+  let originals = @decode.lookup(input.root, "channels").unwrap()
+  let kinds = []
+  for index in 0..<6 {
+    let row = @decode.open_object(@decode.element_at(originals, index).unwrap()).unwrap()
+    let im = @decode.lookup(row, "is_im") is Some(flag) &&
+      @decode.boolean(flag) is Ok(true)
+    let mpim = @decode.lookup(row, "is_mpim") is Some(flag) &&
+      @decode.boolean(flag) is Ok(true)
+    kinds.push(conversation_kind(row, im, mpim).unwrap())
+  }
+  assert_true(kinds[0] is Some(PublicChannel))
+  assert_true(kinds[1] is Some(PrivateChannel))
+  assert_true(kinds[2] is Some(PrivateChannel))
+  assert_true(kinds[3] is Some(DirectMessage))
+  assert_true(kinds[4] is Some(GroupDirectMessage))
+  assert_true(kinds[5] is None)
   let expected =
     #|[{"kind":"public_channel","user":null},{"kind":"private_channel","user":null},{"kind":"private_channel","user":null},{"kind":"im","user":"U1"},{"kind":"mpim","user":null},{"kind":null,"user":null}]
   assert_eq(
-    slack_conversation_list_rows_wire_view(
-      page,
-      ["kind", "user"][:],
-      4096,
-      100,
-      8,
-    ).unwrap(),
+    @list.rows_wire(page.data, ["kind", "user"][:], 4096, 100, 8).unwrap(),
     expected,
   )
 }
@@ -78,11 +82,15 @@ test "Slack conversation list checks its extra fields without tightening history
     ] {
     let bytes = @utf8.encode("{\"ok\":true,\"channels\":[" + row + "]}")
     assert_true(
-      project_slack_conversation_list(bytes, conversation_limits())
+      project_slack_list(
+        conversations_definition(),
+        bytes,
+        conversation_limits(),
+      )
       is Err(InvalidCell(_)),
     )
     assert_true(
-      project_slack_history_conversation_list(bytes, conversation_limits())
+      project_slack_list(history_channels, bytes, conversation_limits())
       is Ok(_),
     )
   }
@@ -98,7 +106,8 @@ test "Slack history conversations reject malformed discriminants and unselected 
         value +
         "}]}"
       match
-        project_slack_history_conversation_list(
+        project_slack_list(
+          history_channels,
           @utf8.encode(raw),
           conversation_limits(),
         ) {
@@ -115,7 +124,8 @@ test "Slack history conversations reject malformed discriminants and unselected 
       cell +
       "}]}"
     assert_true(
-      project_slack_history_conversation_list(
+      project_slack_list(
+        history_channels,
         @utf8.encode(raw),
         conversation_limits(),
       )
@@ -131,44 +141,50 @@ test "Slack history conversation budgets duplicate ids and ordinary channel byte
       #|{"ok":true,"channels":[{"id":"C-original","is_im":false,"is_mpim":false,"created":0}]}
     ),
   )
-  let ordinary = project_slack_channel_list(bytes, conversation_limits()).unwrap()
-  let history = project_slack_history_conversation_list(
+  let ordinary = project_slack_list(
+    channels_definition(),
     bytes,
     conversation_limits(),
   ).unwrap()
-  assert_eq(ordinary.response_sha256, history.response_sha256)
+  let history = project_slack_list(
+    history_channels,
+    bytes,
+    conversation_limits(),
+  ).unwrap()
+  assert_eq(ordinary.data.response_sha256, history.data.response_sha256)
   assert_eq(
-    slack_channel_list_rows_wire(
-      ordinary,
-      slack_channel_list_column_names(),
+    @list.rows_wire(
+      ordinary.data,
+      @list.column_names(channels_definition().spec)[:],
       4096,
       100,
       8,
     ).unwrap(),
-    slack_channel_list_rows_wire(
-      history,
-      slack_channel_list_column_names(),
+    @list.rows_wire(
+      history.data,
+      @list.column_names(channels_definition().spec)[:],
       4096,
       100,
       8,
     ).unwrap(),
   )
   assert_true(
-    project_slack_history_conversation_list(bytes, {
+    project_slack_list(history_channels, bytes, {
       ..conversation_limits(),
       max_bytes: bytes.length() - 1,
     })
     is Err(BudgetExceeded),
   )
   assert_true(
-    project_slack_history_conversation_list(bytes, {
+    project_slack_list(history_channels, bytes, {
       ..conversation_limits(),
       max_value_nodes: 7,
     })
     is Err(BudgetExceeded),
   )
   assert_true(
-    project_slack_history_conversation_list(
+    project_slack_list(
+      history_channels,
       @utf8.encode(
         (
           #|{"ok":true,"channels":[{"id":"D","is_im":true},{"id":"D","is_im":true}]}
@@ -176,7 +192,7 @@ test "Slack history conversation budgets duplicate ids and ordinary channel byte
       ),
       conversation_limits(),
     )
-    is Err(DuplicateChannel),
+    is Err(DuplicateKey),
   )
 }
 
@@ -187,14 +203,8 @@ test "Slack history conversation is an exact original history selection not a co
       #|{"ok":true,"channels":[{"id":"D-original","is_im":true}]}
     ),
   )
-  let page = project_slack_history_conversation_list(
-    bytes,
-    conversation_limits(),
-  ).unwrap()
-  let copy = project_slack_history_conversation_list(
-    bytes,
-    conversation_limits(),
-  ).unwrap()
+  let page = project_slack_list(history_channels, bytes, conversation_limits()).unwrap()
+  let copy = project_slack_list(history_channels, bytes, conversation_limits()).unwrap()
   let history = prepare_slack_message_history_from_channel(
     page,
     0,
@@ -213,4 +223,28 @@ test "Slack history conversation is an exact original history selection not a co
   assert_false(slack_message_history_matches_channel(history, copy, 0))
   let request = begin_slack_message_history(history).unwrap()
   assert_eq(slack_message_history_request_channel(request), "D-original")
+}
+
+///|
+test "Slack conversation labels do not consume the observed text budget" {
+  let body = b"{\"ok\":true,\"channels\":[{\"id\":\"D1\",\"is_im\":true,\"user\":\"U1\"}]}"
+  let spec = conversations_definition()
+  let limits = {
+    ..conversation_limits(),
+    max_value_text_bytes: 4,
+    max_value_nodes: 10,
+  }
+  let page = project_slack_list(spec, body, limits).unwrap()
+  assert_eq(
+    @list.rows_wire(page.data, ["kind", "user"][:], 100, 16, 8).unwrap(),
+    "[{\"kind\":\"im\",\"user\":\"U1\"}]",
+  )
+  assert_true(
+    project_slack_list(spec, body, { ..limits, max_value_text_bytes: 3, })
+    is Err(BudgetExceeded),
+  )
+  assert_true(
+    project_slack_list(spec, body, { ..limits, max_value_nodes: 9, })
+    is Err(BudgetExceeded),
+  )
 }

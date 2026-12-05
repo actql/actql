@@ -2,6 +2,7 @@
 package "actql/actql/connectors/slack/catalog"
 
 import {
+  "actql/actql/connectors/read_sequence/declared_list",
   "actql/actql/value_admission",
   "moonbitlang/core/debug",
 }
@@ -31,35 +32,15 @@ pub fn prepare_slack_command_request(SlackCommandKind, @value_admission.CheckedV
 
 pub fn prepare_slack_message_history(String, SlackMessagePageLimits, Int32) -> Result[SlackMessageHistory, SlackMessagePageIssue]
 
-pub fn prepare_slack_message_history_from_channel(SlackChannelListPage, Int32, SlackMessagePageLimits, Int32) -> Result[SlackMessageHistory, SlackMessagePageIssue]
+pub fn prepare_slack_message_history_from_channel(SlackListPage, Int32, SlackMessagePageLimits, Int32) -> Result[SlackMessageHistory, SlackMessagePageIssue]
 
 pub fn prepare_slack_message_replies(SlackMessagePage, Int32, SlackMessageRepliesLimits) -> Result[SlackMessageReplies, SlackMessagePageIssue]
 
-pub fn project_slack_channel_list(Bytes, SlackChannelListLimits) -> Result[SlackChannelListPage, SlackChannelListIssue]
-
-pub fn project_slack_conversation_list(Bytes, SlackChannelListLimits) -> Result[SlackChannelListPage, SlackChannelListIssue]
-
-pub fn project_slack_history_conversation_list(Bytes, SlackChannelListLimits) -> Result[SlackChannelListPage, SlackChannelListIssue]
+pub fn project_slack_list(SlackListDefinition, Bytes, @declared_list.DecodeLimits) -> Result[SlackListPage, @declared_list.ListIssue]
 
 pub fn project_slack_message_page(Bytes, String, SlackMessagePageLimits) -> Result[SlackMessagePage, SlackMessagePageIssue]
 
-pub fn project_slack_user_list(Bytes, SlackUserListLimits) -> Result[SlackUserListPage, SlackUserListIssue]
-
-pub fn project_slack_workspace_identity(Bytes, Int32, Int32, Int32, Int32) -> Result[SlackWorkspaceIdentity, SlackUserListIssue]
-
-pub fn slack_channel_list_column_names() -> Array[String]
-
-pub fn slack_channel_list_facts_wire() -> String
-
-pub fn slack_channel_list_ids(SlackChannelListPage) -> Array[String]
-
-pub fn slack_channel_list_row_count(SlackChannelListPage) -> Int32
-
-pub fn slack_channel_list_rows_wire(SlackChannelListPage, Array[String], Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
-
-pub fn slack_channel_list_rows_wire_view(SlackChannelListPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
-
-pub fn slack_channel_list_schema_wire(Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
+pub fn project_slack_workspace_identity(Bytes, Int32, Int32, Int32, Int32) -> Result[SlackWorkspaceIdentity, @declared_list.ListIssue]
 
 pub fn slack_command_request_body(SlackCommandRequest) -> String
 
@@ -73,17 +54,15 @@ pub fn slack_command_request_marker(SlackCommandRequest) -> String?
 
 pub fn slack_command_request_path(SlackCommandRequest) -> String
 
-pub fn slack_conversation_list_column_names() -> Array[String]
+pub fn slack_list_definition(String) -> Result[SlackListDefinition, @declared_list.ListIssue]
 
-pub fn slack_conversation_list_rows_wire_view(SlackChannelListPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
-
-pub fn slack_conversation_list_schema_wire(Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
+pub fn slack_list_definitions() -> ArrayView[SlackListDefinition]
 
 pub fn slack_message_column_names() -> Array[String]
 
 pub fn slack_message_facts_wire() -> String
 
-pub fn slack_message_history_matches_channel(SlackMessageHistory, SlackChannelListPage, Int32) -> Bool
+pub fn slack_message_history_matches_channel(SlackMessageHistory, SlackListPage, Int32) -> Bool
 
 pub fn slack_message_history_request_channel(SlackMessageHistoryRequest) -> String
 
@@ -129,53 +108,11 @@ pub fn slack_message_replies_retained_page_count(SlackMessageReplies) -> Int32
 
 pub fn slack_message_schema_wire(Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
-pub fn slack_user_list_column_names() -> Array[String]
-
-pub fn slack_user_list_facts_wire() -> String
-
-pub fn slack_user_list_ids(SlackUserListPage) -> Array[String]
-
-pub fn slack_user_list_row_count(SlackUserListPage) -> Int32
-
-pub fn slack_user_list_rows_wire(SlackUserListPage, Array[String], Int32, Int32, Int32) -> Result[String, SlackUserListIssue]
-
-pub fn slack_user_list_rows_wire_view(SlackUserListPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackUserListIssue]
-
-pub fn slack_user_list_schema_wire(Int32, Int32, Int32) -> Result[String, SlackUserListIssue]
-
 pub fn slack_workspace_identity_matches(SlackWorkspaceIdentity, String) -> Bool
 
 // Errors
 
 // Types and methods
-#derive(Eq, @debug.Debug)
-pub(all) enum SlackChannelListIssue {
-  InvalidLimits
-  BudgetExceeded
-  InvalidResponse
-  MissingScope
-  InvalidCursor
-  InvalidSelection(String)
-  DuplicateChannel
-  InvalidCell(String)
-}
-
-pub(all) struct SlackChannelListLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_rows : Int32
-  max_cursor_bytes : Int32
-  max_value_nodes : Int32
-  max_value_text_bytes : Int32
-}
-
-pub struct SlackChannelListPage {
-  response_sha256 : String
-  next_cursor : String?
-  // private fields
-}
-
 #derive(Eq, @debug.Debug)
 pub(all) enum SlackCommandKind {
   Post
@@ -204,6 +141,19 @@ pub(all) struct SlackCommandRequestLimits {
   max_nodes : Int32
   max_depth : Int32
   max_value_text_bytes : Int32
+}
+
+pub struct SlackListDefinition {
+  spec : @declared_list.ListSpec[Unit]
+  resource_kind : String
+  target_version : String
+  error_prefix : String
+  duplicate_error : String
+}
+
+pub struct SlackListPage {
+  data : @declared_list.Page
+  // private fields
 }
 
 pub struct SlackMessageHistory {
@@ -276,33 +226,6 @@ pub struct SlackMessageRepliesPage {
 }
 
 pub struct SlackMessageRepliesRequest {
-  // private fields
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SlackUserListIssue {
-  InvalidLimits
-  BudgetExceeded
-  InvalidResponse
-  InvalidCursor
-  InvalidSelection(String)
-  DuplicateUser
-  InvalidCell(String)
-}
-
-pub(all) struct SlackUserListLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_rows : Int32
-  max_cursor_bytes : Int32
-  max_value_nodes : Int32
-  max_value_text_bytes : Int32
-}
-
-pub struct SlackUserListPage {
-  response_sha256 : String
-  next_cursor : String?
   // private fields
 }
 

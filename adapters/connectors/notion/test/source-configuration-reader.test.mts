@@ -97,9 +97,8 @@ function fixture(role:Role, {textFailure, mutateMethods = false, badMethod, noCa
   const provider = Object.fromEntries(['notionUserListSchemaWire', 'notionUserListRelationFactsWire',
     'notionUserListColumnNames', 'notionProjectUserList', 'notionUserListMetadata',
     'notionUserListRowsWire', 'notionUserListPrepareIdentityProgress', 'notionUserListTrackPageIdentities',
-    'slackUserListSchemaWire', 'slackUserListRelationFactsWire', 'slackChannelListSchemaWire',
-    'slackChannelListRelationFactsWire', 'slackConversationListSchemaWire', 'slackMessageSchemaWire', 'slackMessageRelationFactsWire',
-    'slackUserListColumnNames', 'slackChannelListColumnNames', 'slackConversationListColumnNames', 'slackMessageColumnNames'].map(name =>
+    'slackListDeclarations', 'slackListColumnNames', 'slackListSchemaWire', 'slackListRelationFactsWire',
+    'slackMessageSchemaWire', 'slackMessageRelationFactsWire', 'slackMessageColumnNames'].map(name =>
     [name, () => name === 'notionUserListColumnNames' ? ['id'] : (() => {throw stop;})()]));
   const installation = Object.freeze({original: role});
   const sourceInitialization = Object.freeze({

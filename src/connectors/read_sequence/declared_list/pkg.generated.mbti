@@ -1,0 +1,111 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/read_sequence/declared_list"
+
+import {
+  "actql/actql/connectors/read_sequence",
+  "actql/actql/decode_core",
+  "actql/actql/value_admission",
+  "actql/actql/value_contract",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn accept_page(@read_sequence.ReadSequence, Page) -> @read_sequence.Step
+
+pub fn admit_response(Bytes, Int32, Int32, Int32) -> Result[PageInput, ListIssue]
+
+pub fn[B] column_names(ListSpec[B]) -> Array[String]
+
+pub fn[B] facts_wire(ListSpec[B]) -> String
+
+pub fn original_token(RowInput, @decode_core.Cursor) -> BytesView?
+
+pub fn page_keys(Page) -> ArrayView[String]
+
+pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
+
+pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits) -> Result[Page, ListIssue]
+
+pub fn request_query(RequestSpec, Int32, String?) -> Array[(String, String)]
+
+pub fn row_count(Page) -> Int32
+
+pub fn rows_wire(Page, ArrayView[String], Int32, Int32, Int32) -> Result[String, ListIssue]
+
+pub fn[B] schema_wire(ListSpec[B], Int32, Int32, Int32) -> Result[String, ListIssue]
+
+// Errors
+
+// Types and methods
+pub(all) struct Column {
+  name : String
+  contract : @value_contract.Contract
+  source : ColumnSource
+}
+
+pub(all) enum ColumnSource {
+  At(Array[String])
+  Derived((RowInput) -> Result[@value_admission.CheckedValue, ListIssue])
+}
+
+pub(all) struct DecodeLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_cursor_bytes : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ListIssue {
+  InvalidLimits
+  BudgetExceeded
+  InvalidResponse
+  InvalidCursor
+  InvalidSelection(String)
+  DuplicateKey
+  InvalidCell(String)
+  ProviderError(String)
+}
+
+pub(all) struct ListSpec[B] {
+  resource : String
+  request : RequestSpec
+  rows_at : Array[String]
+  cursor_at : Array[String]
+  columns : Array[Column]
+  unique_key : String?
+  errors : Map[String, String]
+  check_page : ((B, @decode_core.ObjectView) -> Result[Unit, ListIssue])?
+  check_row : ((@decode_core.ObjectView) -> Result[Unit, ListIssue])?
+}
+
+pub struct Page {
+  response_sha256 : String
+  next_cursor : String?
+  // private fields
+}
+
+pub struct PageInput {
+  root : @decode_core.ObjectView
+  // private fields
+}
+
+pub(all) struct RequestSpec {
+  path : String
+  operation : String
+  fixed : Array[(String, String)]
+  size_arg : String
+  cursor_arg : String
+}
+
+pub struct RowInput {
+  object : @decode_core.ObjectView
+  // private fields
+}
+
+// Type aliases
+
+// Traits
