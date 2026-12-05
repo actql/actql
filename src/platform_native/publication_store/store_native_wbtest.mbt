@@ -130,7 +130,9 @@ test "native publication payload streams, verifies and reclaims exactly" {
   writer.append(b"abc").unwrap()
   writer.append(b"def").unwrap()
   let info = writer.seal().unwrap()
-  guard recorded_allocation(store, request).unwrap()
+  guard store
+    .with_read(store_read => recorded_allocation(store_read, request))
+    .unwrap()
     is Some({ name, identity: Some(identity), }) else {
     fail("sealed payload has no owned allocation")
   }
@@ -418,7 +420,9 @@ test "native terminal commit confirms only the exact original with a returned lo
     assert_eq(database.insert(head, key, body).unwrap(), revision)
     database.begin_journal_write().unwrap()
     assert_true(
-      store.apply_canonical_terminal_delivery(original, revision)
+      store.with_write(store_write => {
+        store.apply_canonical_terminal_delivery(store_write, original, revision)
+      })
       is Ok(Applied(1L)),
     )
     terminal_test_fail_commit(database, 0, committed)
@@ -1411,7 +1415,11 @@ test "native File publication preparation retains the original occurrence and st
     .read("prepared_publication_index", original_key)
     .unwrap().body
   store
-  .retain_exact_publication_body("prepared_publication_index", other, body)
+  .with_write(store_write => {
+    retain_exact_publication_body(
+      store_write, "prepared_publication_index", other, body,
+    )
+  })
   .unwrap()
   assert_true(
     store.inspect_prepared_effectful_publication(
@@ -1420,16 +1428,29 @@ test "native File publication preparation retains the original occurrence and st
     is Err(StateCollision),
   )
   let payload = store.inspect_payload(fixture.material_generation_cid).unwrap()
-  store.verify_recovered_payload_digest_in_scope(payload, () => true).unwrap()
+  store
+  .with_read(store_read => {
+    store.verify_recovered_payload_digest_in_scope(store_read, payload, () => {
+      true
+    })
+  })
+  .unwrap()
   assert_true(
-    store.verify_recovered_payload_digest_in_scope(
-      { ..payload, physical_digest: native_payload_cid("different-bytes"), },
-      () => true,
-    )
+    store.with_read(store_read => {
+      store.verify_recovered_payload_digest_in_scope(
+        store_read,
+        { ..payload, physical_digest: native_payload_cid("different-bytes"), },
+        () => true,
+      )
+    })
     is Err(DigestMismatch),
   )
   assert_true(
-    store.verify_recovered_payload_digest_in_scope(payload, () => false)
+    store.with_read(store_read => {
+      store.verify_recovered_payload_digest_in_scope(store_read, payload, () => {
+        false
+      })
+    })
     is Err(RecoveryRequired),
   )
   assert_true(store.pending_payload_verification is None)
@@ -1438,11 +1459,14 @@ test "native File publication preparation retains the original occurrence and st
     "namespace_id", legacy_scope, definition, 65536, 4096, 32,
   ).unwrap()
   store
-  .retain_exact_publication_body(
-    "prepared_publication_index",
-    legacy_key,
-    @utf8.encode(@publication.publication_contract_identity(fixture.index)),
-  )
+  .with_write(store_write => {
+    retain_exact_publication_body(
+      store_write,
+      "prepared_publication_index",
+      legacy_key,
+      @utf8.encode(@publication.publication_contract_identity(fixture.index)),
+    )
+  })
   .unwrap()
   assert_true(
     store.inspect_prepared_effectful_publication(
@@ -1963,12 +1987,24 @@ test "native lookup keeps retained admission without a streaming record unresolv
   ).unwrap()
   // Persist the actual admission substeps, then stop before the next Owner
   // substep writes its initial record. No acceptance/terminal receipt is faked.
-  put_publication_contract(store, grant).unwrap()
-  put_publication_contract(store, attempt).unwrap()
+  store
+  .with_write(store_write => put_publication_contract(store_write, grant))
+  .unwrap()
+  store
+  .with_write(store_write => put_publication_contract(store_write, attempt))
+  .unwrap()
   assert_true(
-    claim_result_read_grant_use(store, grant, attempt, 65536, 512, 16).unwrap(),
+    store
+    .with_write(store_write => {
+      claim_result_read_grant_use(store_write, grant, attempt, 65536, 512, 16)
+    })
+    .unwrap(),
   )
-  claim_delivery_attempt(store, attempt_id, attempt).unwrap()
+  store
+  .with_write(store_write => {
+    claim_delivery_attempt(store_write, attempt_id, attempt)
+  })
+  .unwrap()
   let grant_cid = @publication.publication_contract_identity(grant)
   let before = store.database
     .read("result_read_grant_usage", grant_cid)
@@ -2073,36 +2109,64 @@ fn native_stopped_allocation(
     )
     .unwrap(),
   )
-  let reserved = persist_transition(
-    store,
-    @payload.prepare_publication_payload_reserved(record).unwrap(),
-  ).unwrap()
-  let writing = persist_transition(
-    store,
-    @payload.prepare_publication_payload_writing(reserved).unwrap(),
-  ).unwrap()
+  let reserved = store
+    .with_write(store_write => {
+      persist_transition(
+        store_write,
+        store,
+        @payload.prepare_publication_payload_reserved(record).unwrap(),
+      )
+    })
+    .unwrap()
+  let writing = store
+    .with_write(store_write => {
+      persist_transition(
+        store_write,
+        store,
+        @payload.prepare_publication_payload_writing(reserved).unwrap(),
+      )
+    })
+    .unwrap()
   let name = allocation_name(
     request,
-    next_allocation_ordinal(store, request).unwrap(),
+    store
+    .with_read(store_read => next_allocation_ordinal(store_read, request))
+    .unwrap(),
   )
-  record_allocation(store, key, { name, identity: None, }).unwrap()
+  store
+  .with_write(store_write => {
+    record_allocation(store_write, store, key, { name, identity: None, })
+  })
+  .unwrap()
   if stage == "recorded" {
     return (name, None)
   }
   let identity = store.root.create_directory(name).unwrap()
-  record_allocation(store, key, { name, identity: Some(identity), }).unwrap()
+  store
+  .with_write(store_write => {
+    record_allocation(store_write, store, key, {
+      name,
+      identity: Some(identity),
+    })
+  })
+  .unwrap()
   let area = store.root.open_child(name).unwrap()
   let stopped = area.create_writer(ALLOCATION_FILE, 32L).unwrap()
   stopped.append(b"partial").unwrap()
   if stage == "owned" {
     ignore(
-      persist_transition(
-        store,
-        @payload.prepare_publication_payload_owned(
-          writing,
-          payload_ownership(stopped.ownership()),
-        ).unwrap(),
-      ).unwrap(),
+      store
+      .with_write(store_write => {
+        persist_transition(
+          store_write,
+          store,
+          @payload.prepare_publication_payload_owned(
+            writing,
+            payload_ownership(stopped.ownership()),
+          ).unwrap(),
+        )
+      })
+      .unwrap(),
     )
   }
   (name, Some(stopped))
@@ -2313,7 +2377,10 @@ test "native publication allocation without confirmed identity stays pending" {
   assert_true(store.begin_payload(request) is Err(CleanupPending))
   let directory = store.root.inspect_directory(name).unwrap().unwrap()
   assert_true(
-    recorded_allocation(store, request).unwrap() is Some({ identity: None, .. }),
+    store
+    .with_read(store_read => recorded_allocation(store_read, request))
+    .unwrap()
+    is Some({ identity: None, .. }),
   )
   let cleanup = store.acquire_payload_cleanup(request).unwrap()
   assert_true(cleanup.retry() is Err(RecoveryRequired))
@@ -2367,7 +2434,9 @@ test "native publication failed allocation ownership keeps cleanup and capacity 
   assert_true(store.close() is Err(Database(@sqlite.DatabaseClosed)))
   assert_eq(store.root.inspect_directory(name).unwrap(), Some(identity))
   assert_true(
-    @payload.publication_payload_record_state(load_record(store, key).unwrap()) !=
+    @payload.publication_payload_record_state(
+      store.with_read(store_read => load_record(store_read, key)).unwrap(),
+    ) !=
     @payload.Reclaimed,
   )
   store.allocation_failure.val = None
@@ -2418,7 +2487,9 @@ test "native publication allocation preparation cleanup survives sync failure an
     )
     assert_true(
       @payload.publication_payload_record_state(
-        load_record(store, record_key(request)).unwrap(),
+        store
+        .with_read(store_read => load_record(store_read, record_key(request)))
+        .unwrap(),
       )
       is @payload.Reclaiming,
     )
@@ -2499,13 +2570,20 @@ test "native publication recovery never takes what stands at an allocation name 
     assert_true(cleanup.retry() is Err(RecoveryRequired))
     assert_true(cleanup.pending())
     assert_true(store.close() is Err(RecoveryRequired))
-    assert_eq(next_allocation_ordinal(store, request).unwrap(), 2L)
+    assert_eq(
+      store
+      .with_read(store_read => next_allocation_ordinal(store_read, request))
+      .unwrap(),
+      2L,
+    )
     let durable_before = store.database
       .read("publication_payload", record_key(request))
       .unwrap()
     assert_true(
       @payload.publication_payload_record_state(
-        load_record(store, record_key(request)).unwrap(),
+        store
+        .with_read(store_read => load_record(store_read, record_key(request)))
+        .unwrap(),
       )
       is @payload.Reclaiming,
     )
@@ -2534,7 +2612,12 @@ test "native publication recovery never takes what stands at an allocation name 
     }
     assert_eq(after, before)
     // The next allocation of the same request never returns to that name.
-    assert_eq(next_allocation_ordinal(reopened, request).unwrap(), 2L)
+    assert_eq(
+      reopened
+      .with_read(store_read => next_allocation_ordinal(store_read, request))
+      .unwrap(),
+      2L,
+    )
     foreign_file.cancel().unwrap()
     if kind == "directory" {
       let identity = reopened.root.inspect_directory(name).unwrap().unwrap()
@@ -2690,7 +2773,11 @@ test "native publication recovery refuses a foreign Intent before any durable tr
   )
   // Seed only the actual durable metadata and reservation an interrupted
   // foreign owner could have left before opening an allocation.
-  store.admit_initial_payload(request, key, body).unwrap()
+  store
+  .with_write(store_write => {
+    store.admit_initial_payload(store_write, request, key, body)
+  })
+  .unwrap()
   let before = store.database.read("publication_payload", key).unwrap()
   assert_eq(before.revision, 0L)
   assert_eq(before.body, body)
@@ -2721,7 +2808,14 @@ test "native publication recovery refuses a foreign Intent before any durable tr
     ).unwrap(),
   )
   store
-  .admit_initial_payload(original, record_key(original), original_body)
+  .with_write(store_write => {
+    store.admit_initial_payload(
+      store_write,
+      original,
+      record_key(original),
+      original_body,
+    )
+  })
   .unwrap()
   assert_eq(store.recover().unwrap().reclaimed, 1)
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
@@ -2753,7 +2847,11 @@ test "native publication confirms only the exact SQLite collision successor" {
     let body = @utf8.encode(
       @payload.publication_payload_record_durable_json(initial).unwrap(),
     )
-    store.admit_initial_payload(request, key, body).unwrap()
+    store
+    .with_write(store_write => {
+      store.admit_initial_payload(store_write, request, key, body)
+    })
+    .unwrap()
     let transition = @payload.prepare_publication_payload_reserved(initial).unwrap()
     let exact_body = @utf8.encode(
       @payload.publication_payload_transition_durable_json(transition).unwrap(),
@@ -2769,7 +2867,9 @@ test "native publication confirms only the exact SQLite collision successor" {
       .unwrap(),
       1L,
     )
-    let result = persist_transition(store, transition)
+    let result = store.with_write(store_write => {
+      persist_transition(store_write, store, transition)
+    })
     let observed = store.database.read("publication_payload", key).unwrap()
     assert_eq(observed.revision, 1L)
     assert_eq(observed.body, actual_body)

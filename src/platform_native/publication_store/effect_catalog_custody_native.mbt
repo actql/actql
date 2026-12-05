@@ -22,9 +22,10 @@ pub fn Store::prepare_effect_catalog_custody(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[EffectCatalogCustody, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     self.prepare_effect_catalog_custody_in_scope(
-      catalog, binding, resource, use_cid, status, body, limits, crypto, key,
+      store_read, catalog, binding, resource, use_cid, status, body, limits, crypto,
+      key,
     )
   })
 }
@@ -32,6 +33,7 @@ pub fn Store::prepare_effect_catalog_custody(
 ///|
 fn Store::prepare_effect_catalog_custody_in_scope(
   self : Store,
+  _store_read : @sqlite.NativeStoreRead,
   catalog : @catalog.CatalogObservation,
   binding : @catalog.CatalogObservationBinding,
   resource : String,
@@ -117,9 +119,9 @@ pub fn Store::restore_effect_catalog_custody(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[EffectCatalogCustody, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     self.restore_effect_catalog_custody_in_scope(
-      binding, resource, original_use_cid, limits, crypto, key,
+      store_read, binding, resource, original_use_cid, limits, crypto, key,
     )
   })
 }
@@ -127,6 +129,7 @@ pub fn Store::restore_effect_catalog_custody(
 ///|
 fn Store::restore_effect_catalog_custody_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   binding : @catalog.CatalogObservationBinding,
   resource : String,
   original_use_cid : String,
@@ -150,7 +153,7 @@ fn Store::restore_effect_catalog_custody_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let row = match self.database.read("effect_catalog_custody", holding) {
+  let row = match store_read.read("effect_catalog_custody", holding) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
@@ -206,6 +209,7 @@ fn Store::restore_effect_catalog_custody_in_scope(
   }
   let custody = match
     self.prepare_effect_catalog_custody_in_scope(
+      store_read,
       response.catalog,
       binding,
       resource,
@@ -219,39 +223,41 @@ fn Store::restore_effect_catalog_custody_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  custody.private_custody.read().map(_ => custody)
+  custody.private_custody.read(store_read).map(_ => custody)
 }
 
 ///|
 pub fn EffectCatalogCustody::persist(
   self : EffectCatalogCustody,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.private_custody.store.with_original_read(false, false, fn() {
-    self.persist_in_scope()
+  self.private_custody.store.with_write(fn(store_write) {
+    self.persist_in_scope(store_write)
   })
 }
 
 ///|
 fn EffectCatalogCustody::persist_in_scope(
   self : EffectCatalogCustody,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.private_custody.persist()
+  self.private_custody.persist(store_write)
 }
 
 ///|
 pub fn EffectCatalogCustody::confirm(
   self : EffectCatalogCustody,
 ) -> Result[NativeEffectCatalogResponse, NativePublicationStoreIssue] {
-  self.private_custody.store.with_original_read(false, false, fn() {
-    self.confirm_in_scope()
+  self.private_custody.store.with_read(fn(store_read) {
+    self.confirm_in_scope(store_read)
   })
 }
 
 ///|
 fn EffectCatalogCustody::confirm_in_scope(
   self : EffectCatalogCustody,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[NativeEffectCatalogResponse, NativePublicationStoreIssue] {
-  match (self.private_custody.read(), self.response) {
+  match (self.private_custody.read(store_read), self.response) {
     (Ok((_, false)), Some(value)) =>
       Ok({ ..value, body: value.body[:].to_owned(), })
     (Ok(_), _) => Err(RecoveryRequired)
@@ -263,16 +269,18 @@ fn EffectCatalogCustody::confirm_in_scope(
 pub fn EffectCatalogCustody::retry_cleanup(
   self : EffectCatalogCustody,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  self.private_custody.store.with_original_read(true, false, fn() {
-    self.retry_cleanup_in_scope()
-  })
+  self.private_custody.store.with_write(
+    fn(store_write) { self.retry_cleanup_in_scope(store_write) },
+    cleanup_work=true,
+  )
 }
 
 ///|
 fn EffectCatalogCustody::retry_cleanup_in_scope(
   self : EffectCatalogCustody,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  self.private_custody.retry_cleanup()
+  self.private_custody.retry_cleanup(store_write)
 }
 
 ///|

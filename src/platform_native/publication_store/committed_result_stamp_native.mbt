@@ -54,11 +54,12 @@ fn Store::invalidate_publication_read_generation(self : Store) -> Unit {
 ///|
 fn Store::observe_publication_read_stamp(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[
   @run_host.ClientJournalOriginalDataStamp?,
   NativePublicationStoreIssue,
 ] {
-  let (raw, attempt) = match self.database.read_data_version() {
+  let (raw, attempt) = match store_read.read_data_version() {
     Ok(value) => value
     Err(issue) if issue is @sqlite.Physical(_) => {
       self.invalidate_publication_read_generation()
@@ -114,6 +115,7 @@ fn Store::observe_publication_read_stamp(
 ///|
 fn Store::observe_committed_result_on_snapshot(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   selection : NativeCommittedResultSelection,
   prior : NativeCommittedResultFact?,
   stamp : @run_host.ClientJournalOriginalDataStamp?,
@@ -129,6 +131,7 @@ fn Store::observe_committed_result_on_snapshot(
   // The counter represents the real body path, including a physical refusal.
   native_publication_result_timing_count(43)
   let observed = self.resolve_committed_result_in_scope(
+    store_read,
     selection.namespace_id,
     selection.authority_scope_cid,
     selection.run_definition_cid,
@@ -245,7 +248,7 @@ pub fn Store::resolve_stamped_committed_result(
   guard self.canonical_publication && self.operation_original is Some(original) else {
     return Err(InvalidConfiguration)
   }
-  let observed = self.with_original_read(false, false, fn() {
+  let observed = self.with_read(fn(store_read) {
     // The mark owner, scope replies and optional positive fact coexist with
     // the pre-existing bounded result bodies. Retained output stays in Read.
     let peak = @execution.preparation_representation_cost({
@@ -268,9 +271,10 @@ pub fn Store::resolve_stamped_committed_result(
     }
     self.with_canonical_publication_snapshot(() => {
       self
-      .observe_publication_read_stamp()
+      .observe_publication_read_stamp(store_read)
       .bind(stamp => {
         self.observe_committed_result_on_snapshot(
+          store_read,
           {
             namespace_id,
             authority_scope_cid,

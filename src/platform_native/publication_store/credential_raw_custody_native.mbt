@@ -10,13 +10,14 @@ priv struct PrivateEvidencePreparation {
 ///|
 fn PrivateEffectEvidenceCustody::confirm_preparation(
   self : PrivateEffectEvidenceCustody,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   guard self.preparation is Some(preparation) else { return Ok(false) }
   match require_store_open(self.store) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let row = match self.store.database.read(preparation.table, self.holding) {
+  let row = match store_read.read(preparation.table, self.holding) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
@@ -42,9 +43,10 @@ fn PrivateEffectEvidenceCustody::confirm_preparation(
 ///|
 fn PrivateEffectEvidenceCustody::retire_preparation(
   self : PrivateEffectEvidenceCustody,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   guard self.preparation is Some(preparation) else { return Ok(()) }
-  match self.confirm_preparation() {
+  match self.confirm_preparation(store_write.read_access()) {
     Ok(true) => return Ok(())
     Ok(false) => ()
     Err(issue) => return Err(issue)
@@ -54,7 +56,7 @@ fn PrivateEffectEvidenceCustody::retire_preparation(
       self.store,
       self.step_prefix + "-before-descriptor-cleanup",
       () => {
-        self.store.database
+        store_write
         .compare_exchange(
           preparation.table,
           self.holding,
@@ -68,7 +70,7 @@ fn PrivateEffectEvidenceCustody::retire_preparation(
     Ok(_) | Err(Database(@sqlite.Collision)) => ()
     Err(issue) => return Err(issue)
   }
-  match self.confirm_preparation() {
+  match self.confirm_preparation(store_write.read_access()) {
     Ok(true) => Ok(())
     Ok(false) => Err(CleanupPending)
     Err(issue) => Err(issue)
@@ -178,9 +180,9 @@ pub fn Store::prepare_local_preparation_raw_observation(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[LocalPreparationRawCustody, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     self.prepare_local_preparation_raw_observation_in_scope(
-      grant, original_use, client, crypto, key,
+      store_read, grant, original_use, client, crypto, key,
     )
   })
 }
@@ -188,6 +190,7 @@ pub fn Store::prepare_local_preparation_raw_observation(
 ///|
 fn Store::prepare_local_preparation_raw_observation_in_scope(
   self : Store,
+  _store_read : @sqlite.NativeStoreRead,
   grant : @credential.LocalPreparationCredentialGrant,
   original_use : @credential.LocalPreparationCredentialUse,
   client : @http.Client,
@@ -221,14 +224,15 @@ fn Store::prepare_local_preparation_raw_observation_in_scope(
 pub fn LocalPreparationRawCustody::reserve(
   self : LocalPreparationRawCustody,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.private_custody.store.with_original_read(false, false, fn() {
-    self.reserve_in_scope()
+  self.private_custody.store.with_write(fn(store_write) {
+    self.reserve_in_scope(store_write)
   })
 }
 
 ///|
 fn LocalPreparationRawCustody::reserve_in_scope(
   self : LocalPreparationRawCustody,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let owner = self.private_custody
   if owner.store.closed {
@@ -246,7 +250,7 @@ fn LocalPreparationRawCustody::reserve_in_scope(
     Err(issue) => return Err(Database(issue))
   }
   let operation = () => {
-    let present = match owner.confirm_preparation() {
+    let present = match owner.confirm_preparation(store_write.read_access()) {
       Ok(false) => true
       Ok(true) => return Err(RecoveryRequired)
       Err(Database(@sqlite.NotFound)) => false
@@ -254,14 +258,14 @@ fn LocalPreparationRawCustody::reserve_in_scope(
     }
     // A body/tombstone cannot stand in for lost preparation. Never revive it.
     if !present {
-      match db.read(owner.table, owner.holding) {
+      match store_write.read_access().read(owner.table, owner.holding) {
         Err(@sqlite.NotFound) => ()
         Ok(_) => return Err(StateCollision)
         Err(issue) => return Err(Database(issue))
       }
     }
     let fresh = match
-      db.reserve_capacity_in_transaction(
+      store_write.reserve_capacity_in_transaction(
         "publication_payload",
         owner.capacity_key,
         owner.reservation_bytes,
@@ -293,7 +297,7 @@ fn LocalPreparationRawCustody::reserve_in_scope(
           owner.store,
           "credential-raw-before-descriptor-persist",
           () => {
-            db
+            store_write
             .insert("credential_raw_preparation", owner.holding, envelope)
             .map(_ => ())
             .map_err(issue => Database(issue))
@@ -303,7 +307,7 @@ fn LocalPreparationRawCustody::reserve_in_scope(
         Err(issue) => return Err(issue)
       }
     }
-    match owner.confirm_preparation() {
+    match owner.confirm_preparation(store_write.read_access()) {
       Ok(false) => Ok(())
       Ok(true) => Err(RecoveryRequired)
       Err(issue) => Err(issue)
@@ -327,12 +331,13 @@ fn LocalPreparationRawCustody::reserve_in_scope(
     }
   }
   observe(owner.store, "credential-raw-reserved")
-  self.require_original_reservation()
+  self.require_original_reservation(store_write)
 }
 
 ///|
 fn LocalPreparationRawCustody::require_original_reservation(
   self : LocalPreparationRawCustody,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let owner = self.private_custody
   if owner.store.closed {
@@ -344,7 +349,7 @@ fn LocalPreparationRawCustody::require_original_reservation(
   if owner.transaction_uncertain {
     return Err(CleanupPending)
   }
-  match owner.confirm_preparation() {
+  match owner.confirm_preparation(store_write.read_access()) {
     Ok(false) => ()
     Ok(true) => return Err(RecoveryRequired)
     Err(issue) => return Err(issue)
@@ -355,7 +360,7 @@ fn LocalPreparationRawCustody::require_original_reservation(
     Err(issue) => return Err(Database(issue))
   }
   let result = match
-    db.reserve_capacity_in_transaction(
+    store_write.reserve_capacity_in_transaction(
       "publication_payload",
       owner.capacity_key,
       owner.reservation_bytes,
@@ -392,18 +397,19 @@ pub fn LocalPreparationRawCustody::persist(
   status : Int32,
   body : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.private_custody.store.with_original_read(false, false, fn() {
-    self.persist_in_scope(status, body)
+  self.private_custody.store.with_write(fn(store_write) {
+    self.persist_in_scope(store_write, status, body)
   })
 }
 
 ///|
 fn LocalPreparationRawCustody::persist_in_scope(
   self : LocalPreparationRawCustody,
+  store_write : @sqlite.NativeStoreWrite,
   status : Int32,
   body : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  match self.require_original_reservation() {
+  match self.require_original_reservation(store_write) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -416,7 +422,7 @@ fn LocalPreparationRawCustody::persist_in_scope(
     return Err(StateCollision)
   }
   // A repeated save reconciles the existing original ciphertext first.
-  match owner.store.database.read(owner.table, owner.holding) {
+  match store_write.read_access().read(owner.table, owner.holding) {
     Ok(row) => {
       if row.body == owner.terminal {
         return Err(RecoveryRequired)
@@ -453,27 +459,28 @@ fn LocalPreparationRawCustody::persist_in_scope(
     }
     Err(issue) => return Err(Database(issue))
   }
-  owner.persist()
+  owner.persist(store_write)
 }
 
 ///|
 pub fn LocalPreparationRawCustody::confirm(
   self : LocalPreparationRawCustody,
 ) -> Result[NativeLocalPreparationRawObservation, NativePublicationStoreIssue] {
-  self.private_custody.store.with_original_read(false, false, fn() {
-    self.confirm_in_scope()
+  self.private_custody.store.with_write(fn(store_write) {
+    self.confirm_in_scope(store_write)
   })
 }
 
 ///|
 fn LocalPreparationRawCustody::confirm_in_scope(
   self : LocalPreparationRawCustody,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[NativeLocalPreparationRawObservation, NativePublicationStoreIssue] {
-  match self.require_original_reservation() {
+  match self.require_original_reservation(store_write) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match self.private_custody.read() {
+  match self.private_custody.read(store_write.read_access()) {
     Ok((_, false)) =>
       restore_local_preparation_raw_record(
         self.private_custody.wire,
@@ -495,16 +502,18 @@ pub fn LocalPreparationRawCustody::reserved_bytes(
 pub fn LocalPreparationRawCustody::retry_cleanup(
   self : LocalPreparationRawCustody,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  self.private_custody.store.with_original_read(true, false, fn() {
-    self.retry_cleanup_in_scope()
-  })
+  self.private_custody.store.with_write(
+    fn(store_write) { self.retry_cleanup_in_scope(store_write) },
+    cleanup_work=true,
+  )
 }
 
 ///|
 fn LocalPreparationRawCustody::retry_cleanup_in_scope(
   self : LocalPreparationRawCustody,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  self.private_custody.retry_cleanup()
+  self.private_custody.retry_cleanup(store_write)
 }
 
 ///|
@@ -517,9 +526,9 @@ pub fn Store::restore_local_preparation_raw_observation(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[LocalPreparationRawCustody, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_write(fn(store_write) {
     self.restore_local_preparation_raw_observation_in_scope(
-      grant, original_use, crypto, key,
+      store_write, grant, original_use, crypto, key,
     )
   })
 }
@@ -527,6 +536,7 @@ pub fn Store::restore_local_preparation_raw_observation(
 ///|
 fn Store::restore_local_preparation_raw_observation_in_scope(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   grant : @credential.LocalPreparationCredentialGrant,
   original_use : @credential.LocalPreparationCredentialUse,
   crypto : @signature.Library,
@@ -548,7 +558,7 @@ fn Store::restore_local_preparation_raw_observation_in_scope(
     Err(issue) => return Err(issue)
   }
   let descriptor = match
-    self.database.read("credential_raw_preparation", holding) {
+    store_write.read_access().read("credential_raw_preparation", holding) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
@@ -617,7 +627,7 @@ fn Store::restore_local_preparation_raw_observation_in_scope(
       ) {
       return Err(StateCollision)
     }
-    let row = match self.database.read(owner.table, owner.holding) {
+    let row = match store_write.read_access().read(owner.table, owner.holding) {
       Ok(value) => value
       Err(issue) => return Err(Database(issue))
     }
@@ -629,11 +639,11 @@ fn Store::restore_local_preparation_raw_observation_in_scope(
   if wire != binding.descriptor_wire {
     return Err(StateCollision)
   }
-  match custody.require_original_reservation() {
+  match custody.require_original_reservation(store_write) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match self.database.read(owner.table, owner.holding) {
+  match store_write.read_access().read(owner.table, owner.holding) {
     Err(@sqlite.NotFound) => ()
     Err(issue) => return Err(Database(issue))
     Ok(row) if row.body == owner.terminal => ()

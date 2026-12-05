@@ -39,6 +39,7 @@ pub fn Database::compare_exchange_with_body_extent(Self, String, String, Int64, 
 pub fn Database::current_component_matches_heap(Self, Int64) -> Bool
 pub fn Database::database_usage(Self) -> Result[NativeDatabaseUsage, NativeSqliteIssue]
 pub fn Database::diagnostic_ceiling(Self) -> Int32?
+pub fn Database::enter_store_operation(Self, NativeStoreOperationOriginal?, cleanup_work? : Bool, final_close? : Bool) -> Result[NativeStoreWrite, NativeSqliteIssue]
 pub fn Database::fence_transactions(Self) -> Unit
 pub fn Database::grow_key_capacity_in_transaction(Self, String, String, NativeCapacityUsage, Int64, Int64, Int64, Int64) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::initialize_local_journal_catalog(Self) -> Result[Unit, NativeSqliteIssue]
@@ -278,6 +279,27 @@ pub fn NativeStoreOperationOriginal::prepare_delivery_workspace(Self, Int32, Int
 pub fn NativeStoreOperationOriginal::prepare_publication_construction(Self, Int64, Int64, Int64, Bool) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::prepare_publication_scaffold(Self, index? : Bool) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::primary_code(Self) -> Int32
+
+type NativeStoreRead
+pub fn NativeStoreRead::capacity_usage(Self, String) -> Result[NativeCapacityUsage, NativeSqliteIssue]
+pub fn NativeStoreRead::matches_original_store_operation(Self, NativeStoreOperationOriginal) -> Bool
+pub fn NativeStoreRead::observe_body_extent(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
+pub fn NativeStoreRead::publication_read_evidence_scope_usage(Self, String, Int64, Int64) -> Result[(Int64, Int64), NativeSqliteIssue]
+pub fn NativeStoreRead::read(Self, String, String) -> Result[NativeJournalValue, NativeSqliteIssue]
+pub fn NativeStoreRead::read_capacity(Self, String, String) -> Result[NativeCapacityUsage, NativeSqliteIssue]
+pub fn NativeStoreRead::read_data_version(Self) -> Result[(Int64, Int64), NativeSqliteIssue]
+pub fn NativeStoreRead::read_exact_body_extent(Self, String, String, NativeJournalHeader) -> Result[NativeJournalValue, NativeSqliteIssue]
+pub fn NativeStoreRead::read_header(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
+pub fn NativeStoreRead::read_with_body_limit(Self, String, String, Int64) -> Result[NativeJournalValue, NativeSqliteIssue]
+pub fn NativeStoreRead::scan_after(Self, String, String) -> Result[NativeJournalEntry, NativeSqliteIssue]
+
+type NativeStoreWrite
+pub fn NativeStoreWrite::compare_exchange(Self, String, String, Int64, Bytes) -> Result[Int64, NativeSqliteIssue]
+pub fn NativeStoreWrite::insert(Self, String, String, Bytes) -> Result[Int64, NativeSqliteIssue]
+pub fn NativeStoreWrite::read_access(Self) -> NativeStoreRead
+pub fn NativeStoreWrite::release_capacity(Self, String, String, Int64, Int64) -> Result[Bool, NativeSqliteIssue]
+pub fn NativeStoreWrite::reserve_capacity(Self, String, String, Int64, Int64, Int64, Int64) -> Result[Bool, NativeSqliteIssue]
+pub fn NativeStoreWrite::reserve_capacity_in_transaction(Self, String, String, Int64, Int64, Int64, Int64) -> Result[Bool, NativeSqliteIssue]
 
 // Type aliases
 

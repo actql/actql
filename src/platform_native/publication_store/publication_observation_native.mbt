@@ -11,9 +11,9 @@ pub fn Store::observe_publication_payload_facts(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     self.observe_publication_payload_facts_in_scope(
-      bindings, binding_schema_wires, max_wire_bytes, max_nodes, max_depth,
+      store_read, bindings, binding_schema_wires, max_wire_bytes, max_nodes, max_depth,
     )
   })
 }
@@ -21,6 +21,7 @@ pub fn Store::observe_publication_payload_facts(
 ///|
 fn Store::observe_publication_payload_facts_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   bindings : Array[@publication.PublicationContract],
   binding_schema_wires : Array[String],
   max_wire_bytes : Int32,
@@ -47,7 +48,10 @@ fn Store::observe_publication_payload_facts_in_scope(
       Err(issue) => return Err(issue)
     }
     let info = match
-      self.inspect_payload_in_scope(projected.material_generation_cid) {
+      self.inspect_payload_in_scope(
+        store_read,
+        projected.material_generation_cid,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -58,7 +62,8 @@ fn Store::observe_publication_payload_facts_in_scope(
       guard lease_current is Some(current) && current() else {
         return Err(RecoveryRequired)
       }
-      match self.verify_recovered_payload_digest_in_scope(info, current) {
+      match
+        self.verify_recovered_payload_digest_in_scope(store_read, info, current) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
@@ -97,6 +102,7 @@ fn Store::observe_publication_payload_facts_in_scope(
 // one bounded chunk plus the hash, and preserve the exact child on refusal.
 fn Store::verify_recovered_payload_digest_in_scope(
   self : Store,
+  _store_read : @sqlite.NativeStoreRead,
   info : NativePublicationPayloadInfo,
   current : () -> Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {

@@ -290,15 +290,13 @@ pub fn NativePublicationStoreOpenFailure::retry_cleanup(
 }
 
 ///|
-/// The closure is package-private and comes only from the existing typed
-/// Store methods. It neither supplies an original nor grants a new operation.
-fn[T] Store::with_original_read(
+/// Admit the operation before handing its row access to the body.
+fn Store::enter_operation(
   self : Store,
   cleanup_work : Bool,
   final_close : Bool,
-  call : () -> Result[T, NativePublicationStoreIssue],
-  physical_cleanup~ : Bool = false,
-) -> Result[T, NativePublicationStoreIssue] {
+  physical_cleanup : Bool,
+) -> Result[@sqlite.NativeStoreWrite, NativePublicationStoreIssue] {
   if self.payload_admission_failure is Some(_) &&
     !final_close &&
     !physical_cleanup {
@@ -307,28 +305,64 @@ fn[T] Store::with_original_read(
   if !cleanup_work && self.pending_payload_verification is Some(_) {
     return Err(CleanupPending)
   }
-  guard self.operation_original is Some(original) else { return call() }
-  if self.operation_body_active || self.operation_return_pending {
-    return Err(CleanupPending)
+  let original = self.operation_original
+  if original is Some(_) {
+    if self.operation_body_active || self.operation_return_pending {
+      return Err(CleanupPending)
+    }
+    if !cleanup_work && self.pending_result_delivery is Some(_) {
+      return Err(CleanupPending)
+    }
   }
-  if !cleanup_work && self.pending_result_delivery is Some(_) {
-    return Err(CleanupPending)
-  }
-  let before = if final_close {
-    original.enter_cleanup()
-  } else if cleanup_work {
-    original.enter_cleanup_work()
-  } else {
-    original.enter_store()
-  }
-  match before {
+  match
+    self.database.enter_store_operation(original, cleanup_work~, final_close~) {
     Err(issue) => return Err(Database(issue))
-    Ok(_) => ()
+    Ok(access) => {
+      if original is Some(_) {
+        self.operation_body_active = true
+      }
+      Ok(access)
+    }
   }
-  self.operation_body_active = true
-  let result = call()
-  self.operation_body_active = false
-  self.complete_original_return(original, result)
+}
+
+///|
+fn[T] Store::finish_operation(
+  self : Store,
+  result : Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  match self.operation_original {
+    None => result
+    Some(original) => {
+      self.operation_body_active = false
+      self.complete_original_return(original, result)
+    }
+  }
+}
+
+///|
+fn[T] Store::with_read(
+  self : Store,
+  call : (@sqlite.NativeStoreRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  match self.enter_operation(false, false, false) {
+    Err(issue) => Err(issue)
+    Ok(access) => self.finish_operation(call(access.read_access()))
+  }
+}
+
+///|
+fn[T] Store::with_write(
+  self : Store,
+  call : (@sqlite.NativeStoreWrite) -> Result[T, NativePublicationStoreIssue],
+  cleanup_work~ : Bool = false,
+  final_close~ : Bool = false,
+  physical_cleanup~ : Bool = false,
+) -> Result[T, NativePublicationStoreIssue] {
+  match self.enter_operation(cleanup_work, final_close, physical_cleanup) {
+    Err(issue) => Err(issue)
+    Ok(access) => self.finish_operation(call(access))
+  }
 }
 
 ///|
@@ -626,11 +660,11 @@ fn allocation_body(allocation : RecordedAllocation) -> Bytes {
 /// The allocation recorded for a request, if any. A recorded body that is
 /// not an allocation of this request is a collision, never a name to touch.
 fn recorded_allocation(
-  store : Store,
+  store_read : @sqlite.NativeStoreRead,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[RecordedAllocation?, NativePublicationStoreIssue] {
   match
-    store.database.read(
+    store_read.read(
       @payload.publication_payload_allocation_namespace(),
       record_key(request),
     ) {
@@ -660,10 +694,10 @@ fn recorded_allocation(
 /// recorded one, so every allocation of a key has its own area, and a name
 /// that could not be created is never tried again.
 fn next_allocation_ordinal(
-  store : Store,
+  store_read : @sqlite.NativeStoreRead,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[Int64, NativePublicationStoreIssue] {
-  match recorded_allocation(store, request) {
+  match recorded_allocation(store_read, request) {
     Ok(None) => Ok(1L)
     Ok(Some(allocation)) =>
       match
@@ -682,6 +716,7 @@ fn next_allocation_ordinal(
 /// Record a request's allocation durably: first its name, before the area
 /// exists; then, once the area was created exclusively, its identity.
 fn record_allocation(
+  store_write : @sqlite.NativeStoreWrite,
   store : Store,
   key : String,
   allocation : RecordedAllocation,
@@ -690,13 +725,14 @@ fn record_allocation(
   let body = allocation_body(allocation)
   let inserted = if cleanup_owned {
     insert_owned_cleanup_record(
+      store_write,
       store,
       @payload.publication_payload_allocation_namespace(),
       key,
       body,
     )
   } else {
-    store.database.insert(
+    store_write.insert(
       @payload.publication_payload_allocation_namespace(),
       key,
       body,
@@ -708,15 +744,14 @@ fn record_allocation(
     Err(issue) => return Err(Database(issue))
   }
   let current = match
-    store.database.read(
-      @payload.publication_payload_allocation_namespace(),
-      key,
-    ) {
+    store_write
+    .read_access()
+    .read(@payload.publication_payload_allocation_namespace(), key) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
   match
-    store.database.compare_exchange(
+    store_write.compare_exchange(
       @payload.publication_payload_allocation_namespace(),
       key,
       current.revision,
@@ -731,6 +766,7 @@ fn record_allocation(
 /// Called only by the existing ownership-checked cleanup paths. It records an
 /// already retained identity/tombstone; it cannot create a fresh reservation.
 fn insert_owned_cleanup_record(
+  store_write : @sqlite.NativeStoreWrite,
   store : Store,
   table : String,
   key : String,
@@ -739,7 +775,7 @@ fn insert_owned_cleanup_record(
   match store.operation_original {
     Some(original) =>
       store.database.insert_original_store_cleanup(original, table, key, body)
-    None => store.database.insert(table, key, body)
+    None => store_write.insert(table, key, body)
   }
 }
 
@@ -757,10 +793,11 @@ priv struct OwnedAllocation {
 
 ///|
 fn owned_allocation(
+  store_read : @sqlite.NativeStoreRead,
   store : Store,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[OwnedAllocation?, NativePublicationStoreIssue] {
-  let (name, identity) = match recorded_allocation(store, request) {
+  let (name, identity) = match recorded_allocation(store_read, request) {
     Ok(Some({ name, identity: Some(identity), })) => (name, identity)
     Ok(_) => return Ok(None)
     Err(issue) => return Err(issue)
@@ -790,10 +827,11 @@ fn owned_allocation(
 // by a dead process from a foreign entry. Absence can be synchronized and
 // reclaimed; presence requires reconciliation, never name-only deletion.
 fn allocation_owner_unknown(
+  store_read : @sqlite.NativeStoreRead,
   store : Store,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  match recorded_allocation(store, request) {
+  match recorded_allocation(store_read, request) {
     Ok(Some({ name, identity: None, })) =>
       match store.root.inspect_directory(name) {
         Ok(None) => Ok(false)
@@ -810,6 +848,7 @@ fn allocation_owner_unknown(
 /// the recorded generation or no generation was recorded yet, then the
 /// area itself once empty.
 fn reclaim_owned_allocation(
+  _store_write : @sqlite.NativeStoreWrite,
   store : Store,
   record : @payload.PublicationPayloadRecord,
   allocation : OwnedAllocation,
@@ -1384,11 +1423,11 @@ fn admit_observed_payload_record(
 
 ///|
 fn load_record(
-  store : Store,
+  store_read : @sqlite.NativeStoreRead,
   key : String,
 ) -> Result[@payload.PublicationPayloadRecord, NativePublicationStoreIssue] {
   let value = match
-    store.database.read(@payload.PUBLICATION_PAYLOAD_NAMESPACE, key) {
+    store_read.read(@payload.PUBLICATION_PAYLOAD_NAMESPACE, key) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
@@ -1399,6 +1438,7 @@ fn load_record(
 
 ///|
 fn persist_transition(
+  store_write : @sqlite.NativeStoreWrite,
   store : Store,
   transition : @payload.PublicationPayloadTransition,
 ) -> Result[@payload.PublicationPayloadRecord, NativePublicationStoreIssue] {
@@ -1419,10 +1459,10 @@ fn persist_transition(
   )
   let bytes = @utf8.encode(record)
   let (revision, acknowledgement) = match
-    store.database.compare_exchange("publication_payload", key, expected, bytes) {
+    store_write.compare_exchange("publication_payload", key, expected, bytes) {
     Ok(revision) => (revision, @payload.WriteReturned)
     Err(@sqlite.Collision) =>
-      match store.database.read("publication_payload", key) {
+      match store_write.read_access().read("publication_payload", key) {
         Ok(value) if value.revision == expected + 1L && value.body == bytes =>
           (value.revision, @payload.ExactWriteSuccessorObserved)
         Ok(_) => return Err(StateCollision)
@@ -1475,6 +1515,7 @@ fn allocation_matches(
 
 ///|
 fn discovered_generations(
+  store_read : @sqlite.NativeStoreRead,
   store : Store,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[
@@ -1486,7 +1527,7 @@ fn discovered_generations(
   NativePublicationStoreIssue,
 ] {
   // The allocation area, when the Store proved it created it.
-  let allocation = match owned_allocation(store, request) {
+  let allocation = match owned_allocation(store_read, store, request) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -1541,6 +1582,7 @@ fn reclaimable_generation(
 
 ///|
 fn reclaim_record_internal(
+  store_write : @sqlite.NativeStoreWrite,
   store : Store,
   record : @payload.PublicationPayloadRecord,
   known_unallocated : Bool,
@@ -1570,7 +1612,13 @@ fn reclaim_record_internal(
     // proceeds; failure keeps both this owner and its reservation.
     match
       allocation_prepare(store, "identity", fn() {
-        record_allocation(store, key, allocation, cleanup_owned=true)
+        record_allocation(
+          store_write,
+          store,
+          key,
+          allocation,
+          cleanup_owned=true,
+        )
       }) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -1580,7 +1628,7 @@ fn reclaim_record_internal(
   if state == @payload.Reclaimed {
     match
       database(
-        store.database.release_capacity(
+        store_write.release_capacity(
           "publication_payload",
           key,
           @payload.publication_payload_request_max_bytes(request),
@@ -1592,7 +1640,8 @@ fn reclaim_record_internal(
     }
     return Ok(())
   }
-  let found = match discovered_generations(store, request) {
+  let found = match
+    discovered_generations(store_write.read_access(), store, request) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -1623,7 +1672,7 @@ fn reclaim_record_internal(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    match persist_transition(store, transition) {
+    match persist_transition(store_write, store, transition) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -1643,7 +1692,7 @@ fn reclaim_record_internal(
     reclaim_allocation = found.2 is Some(_)
   }
   if !known_unallocated {
-    match allocation_owner_unknown(store, request) {
+    match allocation_owner_unknown(store_write.read_access(), store, request) {
       Ok(true) => return Err(RecoveryRequired)
       Ok(false) => ()
       Err(issue) => return Err(issue)
@@ -1651,7 +1700,7 @@ fn reclaim_record_internal(
   }
   if !known_unallocated {
     if reclaim_allocation && found.2 is Some(allocation) {
-      match reclaim_owned_allocation(store, record, allocation) {
+      match reclaim_owned_allocation(store_write, store, record, allocation) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
@@ -1691,7 +1740,7 @@ fn reclaim_record_internal(
   }
   match
     database(
-      store.database.release_capacity(
+      store_write.release_capacity(
         "publication_payload",
         key,
         @payload.publication_payload_request_max_bytes(request),
@@ -1706,7 +1755,7 @@ fn reclaim_record_internal(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match persist_transition(store, transition) {
+  match persist_transition(store_write, store, transition) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -1716,26 +1765,29 @@ fn reclaim_record_internal(
 
 ///|
 fn reclaim_record(
+  store_write : @sqlite.NativeStoreWrite,
   store : Store,
   record : @payload.PublicationPayloadRecord,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  reclaim_record_internal(store, record, false, false)
+  reclaim_record_internal(store_write, store, record, false, false)
 }
 
 ///|
 fn reclaim_unallocated_record(
+  store_write : @sqlite.NativeStoreWrite,
   store : Store,
   record : @payload.PublicationPayloadRecord,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  reclaim_record_internal(store, record, true, false)
+  reclaim_record_internal(store_write, store, record, true, false)
 }
 
 ///|
 fn cleanup_after_begin_failure(
+  store_write : @sqlite.NativeStoreWrite,
   store : Store,
   record : @payload.PublicationPayloadRecord,
 ) -> Bool {
-  reclaim_unallocated_record(store, record) is Ok(_)
+  reclaim_unallocated_record(store_write, store, record) is Ok(_)
 }
 
 ///|
@@ -1756,6 +1808,7 @@ fn retain_pending_writer(
 
 ///|
 fn retry_pending_writer(
+  store_write : @sqlite.NativeStoreWrite,
   store : Store,
   key : String,
 ) -> Result[Bool, NativePublicationStoreIssue] {
@@ -1769,14 +1822,14 @@ fn retry_pending_writer(
     }
   }
   ignore(store.pending_writers.remove(key))
-  let current = match load_record(store, key) {
+  let current = match load_record(store_write.read_access(), key) {
     Ok(value) => value
     Err(issue) => {
       store.pending_writers[key] = pending
       return Err(issue)
     }
   }
-  match reclaim_record_internal(store, current, false, true) {
+  match reclaim_record_internal(store_write, store, current, false, true) {
     Ok(_) => Ok(true)
     Err(issue) => {
       store.pending_writers[key] = pending
@@ -1793,14 +1846,18 @@ pub fn Store::acquire_payload_cleanup(
   self : Store,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[PayloadCleanupOwner, NativePublicationStoreIssue] {
-  self.with_original_read(true, false, fn() {
-    self.acquire_payload_cleanup_in_scope(request)
-  })
+  self.with_write(
+    fn(store_write) {
+      self.acquire_payload_cleanup_in_scope(store_write.read_access(), request)
+    },
+    cleanup_work=true,
+  )
 }
 
 ///|
 fn Store::acquire_payload_cleanup_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[PayloadCleanupOwner, NativePublicationStoreIssue] {
   if self.closed {
@@ -1814,7 +1871,7 @@ fn Store::acquire_payload_cleanup_in_scope(
     return Err(StateCollision)
   }
   let key = record_key(request)
-  let current = match load_record(self, key) {
+  let current = match load_record(store_read, key) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -1838,12 +1895,16 @@ pub fn PayloadCleanupOwner::pending(self : PayloadCleanupOwner) -> Bool {
 pub fn PayloadCleanupOwner::retry(
   self : PayloadCleanupOwner,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  self.store.with_original_read(true, false, fn() { self.retry_in_scope() })
+  self.store.with_write(
+    fn(store_write) { self.retry_in_scope(store_write) },
+    cleanup_work=true,
+  )
 }
 
 ///|
 fn PayloadCleanupOwner::retry_in_scope(
   self : PayloadCleanupOwner,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   if self.complete {
     return Ok(false)
@@ -1854,16 +1915,16 @@ fn PayloadCleanupOwner::retry_in_scope(
   }
   let key = record_key(self.request)
   if self.store.pending_writers.contains(key) {
-    match retry_pending_writer(self.store, key) {
+    match retry_pending_writer(store_write, self.store, key) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
   } else {
-    let current = match load_record(self.store, key) {
+    let current = match load_record(store_write.read_access(), key) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    match reclaim_record(self.store, current) {
+    match reclaim_record(store_write, self.store, current) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -1877,16 +1938,21 @@ pub fn Store::begin_payload(
   self : Store,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
-  self.with_payload_writer(fn() { self.begin_payload_in_scope(request) })
+  self.with_payload_writer(fn(store_write) {
+    self.begin_payload_in_scope(store_write, request)
+  })
 }
 
 ///|
 fn Store::with_payload_writer(
   self : Store,
-  acquire : () -> Result[PayloadWriter, NativePublicationStoreIssue],
+  acquire : (@sqlite.NativeStoreWrite) -> Result[
+    PayloadWriter,
+    NativePublicationStoreIssue,
+  ],
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
   self
-  .with_original_read(false, false, acquire)
+  .with_write(acquire)
   .map(writer => {
     let key = record_key(
       @payload.publication_payload_record_request(writer.record),
@@ -1904,6 +1970,7 @@ fn Store::with_payload_writer(
 // commit permits allocation; an already retained reservation cannot fund it.
 fn Store::admit_initial_payload(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   request : @payload.PublicationPayloadRequest,
   key : String,
   body : Bytes,
@@ -1926,7 +1993,7 @@ fn Store::admit_initial_payload(
     }
   }
   let metadata = () => {
-    match load_record(self, key) {
+    match load_record(store_write.read_access(), key) {
       Ok(existing) => {
         if @payload.publication_payload_request_identity(
             @payload.publication_payload_record_request(existing),
@@ -1945,7 +2012,7 @@ fn Store::admit_initial_payload(
       Err(issue) => return Err(issue)
     }
     match
-      db.reserve_capacity_in_transaction(
+      store_write.reserve_capacity_in_transaction(
         "publication_payload",
         key,
         @payload.publication_payload_request_max_bytes(request),
@@ -1957,7 +2024,7 @@ fn Store::admit_initial_payload(
       Ok(false) => return Err(StateCollision)
       Err(issue) => return Err(Database(issue))
     }
-    match db.insert("publication_payload", key, body) {
+    match store_write.insert("publication_payload", key, body) {
       Ok(0L) => Ok(())
       Ok(_) => Err(StateCollision)
       Err(issue) => Err(Database(issue))
@@ -1990,6 +2057,7 @@ fn Store::admit_initial_payload(
 ///|
 fn Store::begin_payload_in_scope(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
   if self.closed {
@@ -2015,17 +2083,18 @@ fn Store::begin_payload_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match self.admit_initial_payload(request, key, @utf8.encode(initial)) {
+  match
+    self.admit_initial_payload(store_write, request, key, @utf8.encode(initial)) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   let reserved = match
     protocol(@payload.prepare_publication_payload_reserved(record)) {
     Ok(transition) =>
-      match persist_transition(self, transition) {
+      match persist_transition(store_write, self, transition) {
         Ok(value) => value
         Err(issue) => {
-          if !cleanup_after_begin_failure(self, record) {
+          if !cleanup_after_begin_failure(store_write, self, record) {
             return Err(CleanupPending)
           }
           return Err(issue)
@@ -2036,10 +2105,10 @@ fn Store::begin_payload_in_scope(
   let writing = match
     protocol(@payload.prepare_publication_payload_writing(reserved)) {
     Ok(transition) =>
-      match persist_transition(self, transition) {
+      match persist_transition(store_write, self, transition) {
         Ok(value) => value
         Err(issue) => {
-          if !cleanup_after_begin_failure(self, record) {
+          if !cleanup_after_begin_failure(store_write, self, record) {
             return Err(CleanupPending)
           }
           return Err(issue)
@@ -2049,20 +2118,21 @@ fn Store::begin_payload_in_scope(
   }
   // Record the allocation intent before creation; the name alone never
   // authorizes deleting an entry found there.
-  let ordinal = match next_allocation_ordinal(self, request) {
+  let ordinal = match
+    next_allocation_ordinal(store_write.read_access(), request) {
     Ok(value) => value
     Err(issue) => {
-      if !cleanup_after_begin_failure(self, writing) {
+      if !cleanup_after_begin_failure(store_write, self, writing) {
         return Err(CleanupPending)
       }
       return Err(issue)
     }
   }
   let name = allocation_name(request, ordinal)
-  match record_allocation(self, key, { name, identity: None, }) {
+  match record_allocation(store_write, self, key, { name, identity: None, }) {
     Ok(_) => ()
     Err(issue) => {
-      if !cleanup_after_begin_failure(self, writing) {
+      if !cleanup_after_begin_failure(store_write, self, writing) {
         return Err(CleanupPending)
       }
       return Err(issue)
@@ -2087,12 +2157,12 @@ fn Store::begin_payload_in_scope(
             }),
           }
         }
-        if reclaim_record(self, writing) is Err(_) {
+        if reclaim_record(store_write, self, writing) is Err(_) {
           return Err(CleanupPending)
         }
         return Err(Filesystem(issue))
       }
-      if !cleanup_after_begin_failure(self, writing) {
+      if !cleanup_after_begin_failure(store_write, self, writing) {
         return Err(CleanupPending)
       }
       return Err(Filesystem(issue))
@@ -2103,11 +2173,11 @@ fn Store::begin_payload_in_scope(
   observe(self, "allocation-created")
   match
     allocation_prepare(self, "identity", fn() {
-      record_allocation(self, key, allocation)
+      record_allocation(store_write, self, key, allocation)
     }) {
     Ok(_) => ignore(self.pending_allocations.remove(key))
     Err(issue) => {
-      if reclaim_record(self, writing) is Err(_) {
+      if reclaim_record(store_write, self, writing) is Err(_) {
         return Err(CleanupPending)
       }
       return Err(issue)
@@ -2119,7 +2189,7 @@ fn Store::begin_payload_in_scope(
     }) {
     Ok(value) => value
     Err(issue) => {
-      if reclaim_record(self, writing) is Err(_) {
+      if reclaim_record(store_write, self, writing) is Err(_) {
         return Err(CleanupPending)
       }
       return Err(issue)
@@ -2136,7 +2206,7 @@ fn Store::begin_payload_in_scope(
     }) {
     Ok(value) => value
     Err(issue) => {
-      if reclaim_record(self, writing) is Err(_) {
+      if reclaim_record(store_write, self, writing) is Err(_) {
         return Err(CleanupPending)
       }
       return Err(issue)
@@ -2151,12 +2221,14 @@ fn Store::begin_payload_in_scope(
       ),
     ) {
     Ok(transition) =>
-      match persist_transition(self, transition) {
+      match persist_transition(store_write, self, transition) {
         Ok(value) => value
         Err(issue) => {
           let stopped = physical.cancel() is Ok(_)
-          let current = load_record(self, key).unwrap_or(writing)
-          if stopped && reclaim_record(self, current) is Ok(_) {
+          let current = load_record(store_write.read_access(), key).unwrap_or(
+            writing,
+          )
+          if stopped && reclaim_record(store_write, self, current) is Ok(_) {
             return Err(issue)
           }
           match retain_pending_writer(self, current, physical, stopped) {
@@ -2167,7 +2239,7 @@ fn Store::begin_payload_in_scope(
       }
     Err(issue) => {
       let stopped = physical.cancel() is Ok(_)
-      if stopped && reclaim_record(self, writing) is Ok(_) {
+      if stopped && reclaim_record(store_write, self, writing) is Ok(_) {
         return Err(issue)
       }
       match retain_pending_writer(self, writing, physical, stopped) {
@@ -2190,8 +2262,8 @@ fn Store::begin_payload_in_scope(
     Ok(_) => ()
     Err(issue) => {
       let stopped = physical.cancel() is Ok(_)
-      let current = load_record(self, key).unwrap_or(owned)
-      if stopped && reclaim_record(self, current) is Ok(_) {
+      let current = load_record(store_write.read_access(), key).unwrap_or(owned)
+      if stopped && reclaim_record(store_write, self, current) is Ok(_) {
         return Err(Filesystem(issue))
       }
       match retain_pending_writer(self, current, physical, stopped) {
@@ -2221,14 +2293,15 @@ pub fn PayloadWriter::append(
   self : PayloadWriter,
   chunk : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_original_read(false, false, fn() {
-    self.append_in_scope(chunk)
+  self.store.with_write(fn(store_write) {
+    self.append_in_scope(store_write, chunk)
   })
 }
 
 ///|
 fn PayloadWriter::append_in_scope(
   self : PayloadWriter,
+  _store_write : @sqlite.NativeStoreWrite,
   chunk : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
@@ -2283,12 +2356,13 @@ fn payload_info(
 pub fn PayloadWriter::seal(
   self : PayloadWriter,
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
-  self.store.with_original_read(false, false, fn() { self.seal_in_scope() })
+  self.store.with_write(fn(store_write) { self.seal_in_scope(store_write) })
 }
 
 ///|
 fn PayloadWriter::seal_in_scope(
   self : PayloadWriter,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -2320,7 +2394,7 @@ fn PayloadWriter::seal_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let record = match persist_transition(self.store, transition) {
+  let record = match persist_transition(store_write, self.store, transition) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -2334,17 +2408,17 @@ fn PayloadWriter::seal_in_scope(
 pub fn PayloadWriter::cancel(
   self : PayloadWriter,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_original_read(
-    true,
-    false,
-    fn() { self.cancel_in_scope() },
+  self.store.with_write(
+    fn(store_write) { self.cancel_in_scope(store_write) },
     physical_cleanup=true,
+    cleanup_work=true,
   )
 }
 
 ///|
 fn PayloadWriter::cancel_in_scope(
   self : PayloadWriter,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(())
@@ -2381,7 +2455,7 @@ fn PayloadWriter::cancel_in_scope(
   }
   let key = record_key(@payload.publication_payload_record_request(self.record))
   ignore(self.store.active_writers.remove(key))
-  match reclaim_record(self.store, self.record) {
+  match reclaim_record(store_write, self.store, self.record) {
     Ok(_) => {
       self.closed = true
       Ok(())
@@ -2402,14 +2476,15 @@ pub fn Store::inspect_payload(
   self : Store,
   material_generation_cid : String,
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
-    self.inspect_payload_in_scope(material_generation_cid)
+  self.with_read(fn(store_read) {
+    self.inspect_payload_in_scope(store_read, material_generation_cid)
   })
 }
 
 ///|
 fn Store::inspect_payload_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   material_generation_cid : String,
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   if self.closed {
@@ -2418,23 +2493,24 @@ fn Store::inspect_payload_in_scope(
   if self.retiring {
     return Err(CleanupPending)
   }
-  let record = match load_record(self, material_generation_cid) {
+  let record = match load_record(store_read, material_generation_cid) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  self.verify_sealed_payload(record)
+  self.verify_sealed_payload(store_read, record)
 }
 
 ///|
 fn Store::verify_sealed_payload(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   record : @payload.PublicationPayloadRecord,
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   if @payload.publication_payload_record_state(record) != @payload.Sealed {
     return Err(RecoveryRequired)
   }
   let request = @payload.publication_payload_record_request(record)
-  match recorded_allocation(self, request) {
+  match recorded_allocation(store_read, request) {
     Ok(Some({ name, identity: Some(original), })) =>
       match self.root.inspect_directory(name) {
         Ok(Some(actual)) if actual == original => ()
@@ -2461,14 +2537,15 @@ pub fn Store::reconcile_payload(
   self : Store,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[NativePublicationPayloadInfo?, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
-    self.reconcile_payload_in_scope(request)
+  self.with_read(fn(store_read) {
+    self.reconcile_payload_in_scope(store_read, request)
   })
 }
 
 ///|
 fn Store::reconcile_payload_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[NativePublicationPayloadInfo?, NativePublicationStoreIssue] {
   if self.closed {
@@ -2482,7 +2559,7 @@ fn Store::reconcile_payload_in_scope(
     return Err(StateCollision)
   }
   let key = record_key(request)
-  let record = match load_record(self, key) {
+  let record = match load_record(store_read, key) {
     Ok(value) => value
     Err(Database(@sqlite.NotFound)) => return Ok(None)
     Err(issue) => return Err(issue)
@@ -2493,7 +2570,7 @@ fn Store::reconcile_payload_in_scope(
     @payload.publication_payload_request_identity(request) {
     return Err(StateCollision)
   }
-  self.verify_sealed_payload(record).map(info => Some(info))
+  self.verify_sealed_payload(store_read, record).map(info => Some(info))
 }
 
 ///|
@@ -2501,21 +2578,23 @@ pub fn Store::open_payload_reader(
   self : Store,
   material_generation_cid : String,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
-    self.open_payload_reader_in_scope(material_generation_cid)
+  self.with_read(fn(store_read) {
+    self.open_payload_reader_in_scope(store_read, material_generation_cid)
   })
 }
 
 ///|
 fn Store::open_payload_reader_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   material_generation_cid : String,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let info = match self.inspect_payload_in_scope(material_generation_cid) {
+  let info = match
+    self.inspect_payload_in_scope(store_read, material_generation_cid) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -2543,14 +2622,15 @@ pub fn PayloadReader::next(
   self : PayloadReader,
   max_bytes : Int32,
 ) -> Result[@filesystem.NativeFileChunk, NativePublicationStoreIssue] {
-  self.store.with_original_read(false, false, fn() {
-    self.next_in_scope(max_bytes)
+  self.store.with_read(fn(store_read) {
+    self.next_in_scope(store_read, max_bytes)
   })
 }
 
 ///|
 fn PayloadReader::next_in_scope(
   self : PayloadReader,
+  _store_read : @sqlite.NativeStoreRead,
   max_bytes : Int32,
 ) -> Result[@filesystem.NativeFileChunk, NativePublicationStoreIssue] {
   if self.closed {
@@ -2583,12 +2663,13 @@ fn PayloadReader::release_pin(self : PayloadReader) -> Unit {
 pub fn PayloadReader::finish(
   self : PayloadReader,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_original_read(false, false, fn() { self.finish_in_scope() })
+  self.store.with_read(fn(store_read) { self.finish_in_scope(store_read) })
 }
 
 ///|
 fn PayloadReader::finish_in_scope(
   self : PayloadReader,
+  _store_read : @sqlite.NativeStoreRead,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -2611,17 +2692,17 @@ fn PayloadReader::finish_in_scope(
 pub fn PayloadReader::close(
   self : PayloadReader,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_original_read(
-    true,
-    false,
-    fn() { self.close_in_scope() },
+  self.store.with_write(
+    fn(store_write) { self.close_in_scope(store_write) },
     physical_cleanup=true,
+    cleanup_work=true,
   )
 }
 
 ///|
 fn PayloadReader::close_in_scope(
   self : PayloadReader,
+  _store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(())
@@ -2666,27 +2747,29 @@ fn[T] delivery_issuance(
 
 ///|
 fn put_publication_contract(
-  store : Store,
+  store_write : @sqlite.NativeStoreWrite,
   contract : @publication.PublicationContract,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let identity = @publication.publication_contract_identity(contract)
   let body = @utf8.encode(@publication.publication_contract_json(contract))
-  store.retain_exact_publication_body("publication_contract", identity, body)
+  retain_exact_publication_body(
+    store_write, "publication_contract", identity, body,
+  )
 }
 
 ///|
-fn Store::retain_exact_publication_body(
-  self : Store,
+fn retain_exact_publication_body(
+  store_write : @sqlite.NativeStoreWrite,
   table : String,
   key : String,
   body : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  match self.database.insert(table, key, body) {
+  match store_write.insert(table, key, body) {
     Ok(_) => return Ok(())
     Err(@sqlite.Collision) => ()
     Err(issue) => return Err(Database(issue))
   }
-  match self.database.read(table, key) {
+  match store_write.read_access().read(table, key) {
     Ok(existing) if existing.body == body => Ok(())
     Ok(_) => Err(StateCollision)
     Err(issue) => Err(Database(issue))
@@ -2695,12 +2778,14 @@ fn Store::retain_exact_publication_body(
 
 ///|
 fn load_publication_contract(
+  store_read : @sqlite.NativeStoreRead,
   store : Store,
   name : String,
   identity : String,
 ) -> Result[@publication.PublicationContract, NativePublicationStoreIssue] {
   let wire = match
-    store.read_publication_wire_point(
+    read_publication_wire_point(
+      store_read,
       @run_host.ReadPublicationContract(
         identity,
         store.max_record_bytes.to_int64(),
@@ -2725,13 +2810,13 @@ fn load_publication_contract(
 }
 
 ///|
-fn Store::read_publication_point(
-  self : Store,
+fn read_publication_point(
+  store_read : @sqlite.NativeStoreRead,
   target : @run_host.ClientJournalPhysicalBodyTarget,
 ) -> Result[@run_host.ClientJournalPhysicalRow?, NativePublicationStoreIssue] {
   let key = target.key
   match
-    self.database.read_with_body_limit(
+    store_read.read_with_body_limit(
       key.namespace_name,
       key.key,
       target.max_body_bytes,
@@ -2744,12 +2829,12 @@ fn Store::read_publication_point(
 }
 
 ///|
-fn Store::read_publication_wire_point(
-  self : Store,
+fn read_publication_wire_point(
+  store_read : @sqlite.NativeStoreRead,
   plan : @run_host.ClientPublicationReadPlan,
 ) -> Result[String, NativePublicationStoreIssue] {
   @run_host.read_client_publication_store_wire(
-    target => self.read_publication_point(target),
+    target => read_publication_point(store_read, target),
     plan,
     StateCollision,
   ).bind(wire => {
@@ -2768,14 +2853,15 @@ pub fn Store::read_publication_contract(
   name : String,
   identity : String,
 ) -> Result[@publication.PublicationContract, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
-    self.read_publication_contract_in_scope(name, identity)
+  self.with_read(fn(store_read) {
+    self.read_publication_contract_in_scope(store_read, name, identity)
   })
 }
 
 ///|
 fn Store::read_publication_contract_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   name : String,
   identity : String,
 ) -> Result[@publication.PublicationContract, NativePublicationStoreIssue] {
@@ -2785,7 +2871,7 @@ fn Store::read_publication_contract_in_scope(
   if self.retiring {
     return Err(CleanupPending)
   }
-  load_publication_contract(self, name, identity)
+  load_publication_contract(store_read, self, name, identity)
 }
 
 ///|
@@ -2794,14 +2880,15 @@ pub fn Store::read_result_schema(
   self : Store,
   result_schema_cid : String,
 ) -> Result[String, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
-    self.read_result_schema_in_scope(result_schema_cid)
+  self.with_read(fn(store_read) {
+    self.read_result_schema_in_scope(store_read, result_schema_cid)
   })
 }
 
 ///|
 fn Store::read_result_schema_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   result_schema_cid : String,
 ) -> Result[String, NativePublicationStoreIssue] {
   if self.closed {
@@ -2811,7 +2898,8 @@ fn Store::read_result_schema_in_scope(
     return Err(CleanupPending)
   }
   let wire = match
-    self.read_publication_wire_point(
+    read_publication_wire_point(
+      store_read,
       @run_host.ReadPublicationSchema(
         result_schema_cid,
         self.max_record_bytes.to_int64(),
@@ -2864,14 +2952,17 @@ pub fn Store::observe_trusted_clock(
   clock_contract_cid : String,
   observed_at : String,
 ) -> Result[String, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
-    self.observe_trusted_clock_in_scope(clock_contract_cid, observed_at)
+  self.with_write(fn(store_write) {
+    self.observe_trusted_clock_in_scope(
+      store_write, clock_contract_cid, observed_at,
+    )
   })
 }
 
 ///|
 fn Store::observe_trusted_clock_in_scope(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   clock_contract_cid : String,
   observed_at : String,
 ) -> Result[String, NativePublicationStoreIssue] {
@@ -2887,7 +2978,7 @@ fn Store::observe_trusted_clock_in_scope(
   }
   for retry = 0; retry < 16; retry = retry + 1 {
     let current = match
-      self.database.read("trusted_clock", clock_contract_cid) {
+      store_write.read_access().read("trusted_clock", clock_contract_cid) {
       Ok(value) => Some((value.revision, value.body))
       Err(@sqlite.NotFound) => None
       Err(issue) => return Err(Database(issue))
@@ -2900,13 +2991,13 @@ fn Store::observe_trusted_clock_in_scope(
     }
     let written = match change.expected_revision {
       None =>
-        self.database.insert(
+        store_write.insert(
           change.target.namespace_name,
           change.target.key,
           change.body,
         )
       Some(revision) =>
-        self.database.compare_exchange(
+        store_write.compare_exchange(
           change.target.namespace_name,
           change.target.key,
           revision,
@@ -2951,8 +3042,9 @@ pub fn Store::commit_publication(
   effectful~ : @publication.EffectfulFinalRunEvidence? = None,
   recover_prepared~ : (() -> Bool)? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_write(fn(store_write) {
     self.commit_publication_in_scope(
+      store_write,
       run_definition,
       invocation,
       definitions,
@@ -2981,6 +3073,7 @@ pub fn Store::commit_publication(
 ///|
 fn Store::commit_publication_in_scope(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],
@@ -3065,6 +3158,7 @@ fn Store::commit_publication_in_scope(
   }
   match
     self.observe_publication_payload_facts_in_scope(
+      store_write.read_access(),
       bindings,
       binding_schema_wires,
       max_wire_bytes,
@@ -3110,7 +3204,7 @@ fn Store::commit_publication_in_scope(
       is Ok(wire) else {
       return Err(PublicationCommitConflict)
     }
-    match self.database.read("prepared_publication_index", key) {
+    match store_write.read_access().read("prepared_publication_index", key) {
       Ok(prepared) if prepared.revision == 0L &&
         prepared.body == @utf8.encode(wire) => ()
       Ok(_) => return Err(PublicationCommitConflict)
@@ -3156,14 +3250,20 @@ fn Store::commit_publication_in_scope(
         })
       },
       (kind, cid, bytes) => {
-        self.retain_exact_publication_body(kind.namespace_name(), cid, bytes)
+        retain_exact_publication_body(
+          store_write,
+          kind.namespace_name(),
+          cid,
+          bytes,
+        )
       },
     )
     is Err(issue) {
     return Err(issue)
   }
   if recover_prepared is Some(lease_current) {
-    match self.read_publication_index_pointer_row(key) {
+    match
+      self.read_publication_index_pointer_row(store_write.read_access(), key) {
       Ok(retained) if retained.body == body &&
         (!self.canonical_publication || retained.revision == 0L) =>
         return Ok({
@@ -3182,7 +3282,7 @@ fn Store::commit_publication_in_scope(
     }
   }
   match
-    self.database.insert(
+    store_write.insert(
       @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
       key,
       body,
@@ -3194,7 +3294,8 @@ fn Store::commit_publication_in_scope(
         idempotent: false,
       })
     Err(@sqlite.Collision) => {
-      let existing = match self.read_publication_index_pointer_row(key) {
+      let existing = match
+        self.read_publication_index_pointer_row(store_write.read_access(), key) {
         Ok(value) => value
         Err(issue) => return Err(Database(issue))
       }
@@ -3215,16 +3316,17 @@ fn Store::commit_publication_in_scope(
 ///|
 fn Store::read_publication_index_pointer_row(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   key : String,
 ) -> Result[@sqlite.NativeJournalValue, @sqlite.NativeSqliteIssue] {
   if self.canonical_publication {
-    self.database.read_with_body_limit(
+    store_read.read_with_body_limit(
       @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
       key,
       @publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES.to_int64(),
     )
   } else {
-    self.database.read(@publication.PUBLICATION_STORE_INDEX_NAMESPACE, key)
+    store_read.read(@publication.PUBLICATION_STORE_INDEX_NAMESPACE, key)
   }
 }
 
@@ -3241,10 +3343,10 @@ pub fn Store::inspect_committed_publication(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     self.inspect_committed_publication_in_scope(
-      namespace_id, authority_scope_cid, run_definition_cid, max_wire_bytes, max_nodes,
-      max_depth,
+      store_read, namespace_id, authority_scope_cid, run_definition_cid, max_wire_bytes,
+      max_nodes, max_depth,
     )
   })
 }
@@ -3252,6 +3354,7 @@ pub fn Store::inspect_committed_publication(
 ///|
 fn Store::inspect_committed_publication_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
@@ -3275,7 +3378,7 @@ fn Store::inspect_committed_publication_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let stored = match self.read_publication_index_pointer_row(key) {
+  let stored = match self.read_publication_index_pointer_row(store_read, key) {
     Ok(value) => value
     Err(@sqlite.NotFound) => return Ok(None)
     Err(issue) => return Err(Database(issue))
@@ -3293,7 +3396,7 @@ fn Store::inspect_committed_publication_in_scope(
     }
   }
   let index = match
-    load_publication_contract(self, "public_index_entry", identity) {
+    load_publication_contract(store_read, self, "public_index_entry", identity) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -3317,6 +3420,7 @@ fn Store::inspect_committed_publication_in_scope(
 /// owns the durable address and the meaning of either deletion generation.
 fn Store::require_publication_delivery_available(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
@@ -3329,7 +3433,10 @@ fn Store::require_publication_delivery_available(
   }
   fence.require_available(
     (key, limit) => {
-      self.read_publication_point({ key, max_body_bytes: limit.to_int64(), })
+      read_publication_point(store_read, {
+        key,
+        max_body_bytes: limit.to_int64(),
+      })
     },
     () => require_store_open(self),
     DeliveryAttemptUnresolved,
@@ -3340,10 +3447,12 @@ fn Store::require_publication_delivery_available(
 ///|
 fn Store::require_indexed_delivery_available(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   index : @publication.PublicationContract,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   delivery_issuance(@publication.project_public_index_read(index)).bind(read => {
     self.require_publication_delivery_available(
+      store_read,
       read.namespace_id,
       read.authority_scope_cid,
       read.run_definition_cid,
@@ -3365,11 +3474,11 @@ pub fn Store::resolve_committed_result(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     let resolve = () => {
       self.resolve_committed_result_in_scope(
-        namespace_id, authority_scope_cid, run_definition_cid, result_name, max_wire_bytes,
-        max_nodes, max_depth,
+        store_read, namespace_id, authority_scope_cid, run_definition_cid, result_name,
+        max_wire_bytes, max_nodes, max_depth,
       )
     }
     if self.canonical_publication {
@@ -3383,6 +3492,7 @@ pub fn Store::resolve_committed_result(
 ///|
 fn Store::resolve_committed_result_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
@@ -3398,7 +3508,7 @@ fn Store::resolve_committed_result_in_scope(
   if self.canonical_publication {
     match
       self.require_publication_delivery_available(
-        namespace_id, authority_scope_cid, run_definition_cid,
+        store_read, namespace_id, authority_scope_cid, run_definition_cid,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -3406,8 +3516,8 @@ fn Store::resolve_committed_result_in_scope(
   }
   let index = match
     self.inspect_committed_publication_in_scope(
-      namespace_id, authority_scope_cid, run_definition_cid, max_wire_bytes, max_nodes,
-      max_depth,
+      store_read, namespace_id, authority_scope_cid, run_definition_cid, max_wire_bytes,
+      max_nodes, max_depth,
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Ok(None)
@@ -3420,6 +3530,7 @@ fn Store::resolve_committed_result_in_scope(
   }
   let manifest = match
     load_publication_contract(
+      store_read,
       self,
       "result_manifest",
       index_read.result_manifest_cid,
@@ -3430,7 +3541,9 @@ fn Store::resolve_committed_result_in_scope(
   let bindings : Array[@publication.PublicationContract] = []
   for identity in index_read.durable_result_binding_cids {
     let binding = match
-      load_publication_contract(self, "durable_result_binding", identity) {
+      load_publication_contract(
+        store_read, self, "durable_result_binding", identity,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -3447,6 +3560,7 @@ fn Store::resolve_committed_result_in_scope(
   }
   let retention = match
     load_publication_contract(
+      store_read,
       self,
       "result_retention_policy",
       read.effective_retention_policy_cid,
@@ -3467,6 +3581,7 @@ fn Store::resolve_committed_result_in_scope(
 
 ///|
 fn require_committed_publication(
+  store_read : @sqlite.NativeStoreRead,
   store : Store,
   index : @publication.PublicationContract,
   max_wire_bytes : Int32,
@@ -3482,7 +3597,8 @@ fn require_committed_publication(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let installed = match store.read_publication_index_pointer_row(key) {
+  let installed = match
+    store.read_publication_index_pointer_row(store_read, key) {
     Ok(value) => value
     Err(@sqlite.NotFound) => return Err(DeliveryAttemptUnresolved)
     Err(issue) => return Err(Database(issue))
@@ -3502,7 +3618,7 @@ fn delivery_attempt_key(attempt_id : String) -> String {
 
 ///|
 fn claim_result_read_grant_use(
-  store : Store,
+  store_write : @sqlite.NativeStoreWrite,
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   max_wire_bytes : Int32,
@@ -3512,7 +3628,7 @@ fn claim_result_read_grant_use(
   let scope = "result_read_grant_usage"
   let key = @publication.publication_contract_identity(grant)
   for _ in 0..<32 {
-    let existing = match store.database.read(scope, key) {
+    let existing = match store_write.read_access().read(scope, key) {
       Ok(value) => Some(value)
       Err(@sqlite.NotFound) => None
       Err(@sqlite.Busy) => continue
@@ -3536,8 +3652,8 @@ fn claim_result_read_grant_use(
     let body = @utf8.encode(@publication.delivery_grant_usage_claim_wire(claim))
     let committed = match existing {
       Some(value) =>
-        store.database.compare_exchange(scope, key, value.revision, body)
-      None => store.database.insert(scope, key, body)
+        store_write.compare_exchange(scope, key, value.revision, body)
+      None => store_write.insert(scope, key, body)
     }
     match committed {
       Ok(_) => return Ok(true)
@@ -3550,13 +3666,13 @@ fn claim_result_read_grant_use(
 
 ///|
 fn claim_delivery_attempt(
-  store : Store,
+  store_write : @sqlite.NativeStoreWrite,
   attempt_id : String,
   attempt : @publication.PublicationContract,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let identity = @publication.publication_contract_identity(attempt)
   match
-    store.database.insert(
+    store_write.insert(
       "delivery_attempt",
       delivery_attempt_key(attempt_id),
       @utf8.encode(identity),
@@ -3564,10 +3680,9 @@ fn claim_delivery_attempt(
     Ok(_) => Ok(())
     Err(@sqlite.Collision) => {
       let existing = match
-        store.database.read(
-          "delivery_attempt",
-          delivery_attempt_key(attempt_id),
-        ) {
+        store_write
+        .read_access()
+        .read("delivery_attempt", delivery_attempt_key(attempt_id)) {
         Ok(value) => value
         Err(issue) => return Err(Database(issue))
       }
@@ -3583,17 +3698,17 @@ fn claim_delivery_attempt(
 
 ///|
 fn append_initial_delivery_record(
-  store : Store,
+  store_write : @sqlite.NativeStoreWrite,
   attempt : @publication.PublicationContract,
   record : @publication.PublicationContract,
 ) -> Result[Int64, NativePublicationStoreIssue] {
-  match put_publication_contract(store, record) {
+  match put_publication_contract(store_write, record) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   let key = @publication.publication_contract_identity(attempt)
   let body = @utf8.encode(@publication.publication_contract_json(record))
-  match store.database.insert("delivery_record_head", key, body) {
+  match store_write.insert("delivery_record_head", key, body) {
     Ok(revision) => Ok(revision)
     Err(@sqlite.Collision) => Err(DeliveryAttemptUnresolved)
     Err(issue) => Err(Database(issue))
@@ -3602,24 +3717,25 @@ fn append_initial_delivery_record(
 
 ///|
 fn append_next_delivery_record(
-  store : Store,
+  store_write : @sqlite.NativeStoreWrite,
   attempt : @publication.PublicationContract,
   expected_revision : Int64,
   record : @publication.PublicationContract,
 ) -> Result[Int64, NativePublicationStoreIssue] {
-  match put_publication_contract(store, record) {
+  match put_publication_contract(store_write, record) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   let key = @publication.publication_contract_identity(attempt)
   let body = @utf8.encode(@publication.publication_contract_json(record))
   match
-    store.database.compare_exchange(
+    store_write.compare_exchange(
       "delivery_record_head", key, expected_revision, body,
     ) {
     Ok(revision) => Ok(revision)
     Err(@sqlite.Collision) => {
-      let existing = match store.database.read("delivery_record_head", key) {
+      let existing = match
+        store_write.read_access().read("delivery_record_head", key) {
         Ok(value) => value
         Err(issue) => return Err(Database(issue))
       }
@@ -3661,10 +3777,10 @@ pub fn Store::open_payload_delivery(
   max_depth : Int32,
   max_delivery_bytes : Int64,
 ) -> Result[PayloadDelivery, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     self.open_payload_delivery_in_scope(
-      material_generation_cid, format, schema_wire, fields, input_chunk_bytes, max_row_bytes,
-      max_nodes, max_depth, max_delivery_bytes,
+      store_read, material_generation_cid, format, schema_wire, fields, input_chunk_bytes,
+      max_row_bytes, max_nodes, max_depth, max_delivery_bytes,
     )
   })
 }
@@ -3672,6 +3788,7 @@ pub fn Store::open_payload_delivery(
 ///|
 fn Store::prepare_result_read_workspace_in_scope(
   self : Store,
+  _store_read : @sqlite.NativeStoreRead,
   row : Int32,
   frame : Int32,
   schema_units : Int32,
@@ -3699,6 +3816,7 @@ fn Store::prepare_result_read_workspace_in_scope(
 ///|
 fn Store::open_payload_delivery_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   material_generation_cid : String,
   format : String,
   schema_wire : String,
@@ -3719,7 +3837,8 @@ fn Store::open_payload_delivery_in_scope(
     max_delivery_bytes < 0L {
     return Err(InvalidConfiguration)
   }
-  let info = match self.inspect_payload_in_scope(material_generation_cid) {
+  let info = match
+    self.inspect_payload_in_scope(store_read, material_generation_cid) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -3738,6 +3857,7 @@ fn Store::open_payload_delivery_in_scope(
   // constructor. No payload byte read, grant or new Read is manufactured.
   match
     self.prepare_result_read_workspace_in_scope(
+      store_read,
       Int64::max(1L, Int64::min(max_row_bytes.to_int64(), info.generation.size)).to_int(),
       input_chunk_bytes,
       schema_units.to_int(),
@@ -3773,7 +3893,7 @@ fn Store::open_payload_delivery_in_scope(
     return Err(DeliveryLimit)
   }
   let reader = match
-    self.open_payload_reader_in_scope(material_generation_cid) {
+    self.open_payload_reader_in_scope(store_read, material_generation_cid) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -3822,10 +3942,10 @@ pub fn Store::open_confirmed_payload_delivery(
   max_depth : Int32,
   max_delivery_bytes : Int64,
 ) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     self.open_confirmed_payload_delivery_in_scope(
-      material_generation_cid, format, schema_wire, fields, input_chunk_bytes, max_row_bytes,
-      max_nodes, max_depth, max_delivery_bytes,
+      store_read, material_generation_cid, format, schema_wire, fields, input_chunk_bytes,
+      max_row_bytes, max_nodes, max_depth, max_delivery_bytes,
     )
   })
 }
@@ -3833,6 +3953,7 @@ pub fn Store::open_confirmed_payload_delivery(
 ///|
 fn Store::open_confirmed_payload_delivery_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   material_generation_cid : String,
   format : String,
   schema_wire : String,
@@ -3849,8 +3970,8 @@ fn Store::open_confirmed_payload_delivery_in_scope(
   }
   let source = match
     self.open_payload_delivery_in_scope(
-      material_generation_cid, format, schema_wire, fields, input_chunk_bytes, max_row_bytes,
-      max_nodes, max_depth, max_delivery_bytes,
+      store_read, material_generation_cid, format, schema_wire, fields, input_chunk_bytes,
+      max_row_bytes, max_nodes, max_depth, max_delivery_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -3871,6 +3992,7 @@ fn Store::open_confirmed_payload_delivery_in_scope(
 ///|
 fn finish_delivery_input(
   stream : PayloadDelivery,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   if !stream.input_finished {
     let summary = match
@@ -3878,7 +4000,7 @@ fn finish_delivery_input(
       Ok(value) => value
       Err(issue) => return Err(RowFrame(issue))
     }
-    if stream.reader.finish_in_scope() is Err(issue) {
+    if stream.reader.finish_in_scope(store_read) is Err(issue) {
       return Err(issue)
     }
     if summary.rows != stream.expected_rows ||
@@ -3893,6 +4015,7 @@ fn finish_delivery_input(
 ///|
 fn fill_delivery_pending(
   stream : PayloadDelivery,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   fn encode(row : String) {
     delivery(
@@ -3900,7 +4023,7 @@ fn fill_delivery_pending(
     )
   }
   fn finish() {
-    finish_delivery_input(stream)
+    finish_delivery_input(stream, store_read)
   }
   while stream.pending_offset == stream.pending.length() &&
         !stream.rows.finished() {
@@ -3917,7 +4040,7 @@ fn fill_delivery_pending(
         }
       Ok(@publication.DeliveryRowInput) => {
         let physical = match
-          stream.reader.next_in_scope(stream.input_chunk_bytes) {
+          stream.reader.next_in_scope(store_read, stream.input_chunk_bytes) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
@@ -3949,8 +4072,8 @@ pub fn PayloadDelivery::next(
   self : PayloadDelivery,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
-  self.reader.store.with_original_read(false, false, fn() {
-    self.next_in_scope(max_bytes)
+  self.reader.store.with_read(fn(store_read) {
+    self.next_in_scope(store_read, max_bytes)
   })
 }
 
@@ -3963,6 +4086,7 @@ extern "C" fn delivery_constructor_ffi(
 ///|
 fn PayloadDelivery::next_in_scope(
   self : PayloadDelivery,
+  store_read : @sqlite.NativeStoreRead,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   if self.closed {
@@ -3987,7 +4111,7 @@ fn PayloadDelivery::next_in_scope(
     None => self.chunk_construction is Some(_)
   }
   if !aggregate {
-    return self.next_row_in_scope(max_bytes)
+    return self.next_row_in_scope(store_read, max_bytes)
   }
   let target = Int32::min(max_bytes, self.input_chunk_bytes)
   if self.finished() {
@@ -4017,7 +4141,7 @@ fn PayloadDelivery::next_in_scope(
   // were funded additively on the SAME Read before this first allocation.
   let output = Buffer(capacity=target)
   while output.length() < target {
-    match fill_delivery_pending(self) {
+    match fill_delivery_pending(self, store_read) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -4045,9 +4169,10 @@ fn PayloadDelivery::next_in_scope(
 ///|
 fn PayloadDelivery::next_row_in_scope(
   self : PayloadDelivery,
+  store_read : @sqlite.NativeStoreRead,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
-  match fill_delivery_pending(self) {
+  match fill_delivery_pending(self, store_read) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -4069,14 +4194,15 @@ fn PayloadDelivery::next_row_in_scope(
 pub fn PayloadDelivery::finish(
   self : PayloadDelivery,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
-  self.reader.store.with_original_read(false, false, fn() {
-    self.finish_in_scope()
+  self.reader.store.with_read(fn(store_read) {
+    self.finish_in_scope(store_read)
   })
 }
 
 ///|
 fn PayloadDelivery::finish_in_scope(
   self : PayloadDelivery,
+  _store_read : @sqlite.NativeStoreRead,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
   if self.closed ||
     !self.finished() ||
@@ -4104,23 +4230,23 @@ fn PayloadDelivery::finish_in_scope(
 pub fn PayloadDelivery::close(
   self : PayloadDelivery,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.reader.store.with_original_read(
-    true,
-    false,
-    fn() { self.close_in_scope() },
+  self.reader.store.with_write(
+    fn(store_write) { self.close_in_scope(store_write) },
     physical_cleanup=true,
+    cleanup_work=true,
   )
 }
 
 ///|
 fn PayloadDelivery::close_in_scope(
   self : PayloadDelivery,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(())
   }
   if !self.input_finished {
-    match self.reader.close_in_scope() {
+    match self.reader.close_in_scope(store_write) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -4136,14 +4262,15 @@ pub fn ConfirmedPayloadDelivery::next(
   self : ConfirmedPayloadDelivery,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
-  self.source.reader.store.with_original_read(false, false, fn() {
-    self.next_in_scope(max_bytes)
+  self.source.reader.store.with_read(fn(store_read) {
+    self.next_in_scope(store_read, max_bytes)
   })
 }
 
 ///|
 fn ConfirmedPayloadDelivery::next_in_scope(
   self : ConfirmedPayloadDelivery,
+  store_read : @sqlite.NativeStoreRead,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   if self.closed {
@@ -4153,7 +4280,7 @@ fn ConfirmedPayloadDelivery::next_in_scope(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let chunk = match self.source.next_in_scope(max_bytes) {
+  let chunk = match self.source.next_in_scope(store_read, max_bytes) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -4176,18 +4303,9 @@ pub fn ConfirmedPayloadDelivery::confirm_chunk(
 }
 
 ///|
-pub fn ConfirmedPayloadDelivery::fail_chunk(
-  self : ConfirmedPayloadDelivery,
-  confirmed_prefix_bytes : Int32,
-) -> Result[Int64, NativePublicationStoreIssue] {
-  self.source.reader.store.with_original_read(true, false, fn() {
-    self.fail_chunk_in_scope(confirmed_prefix_bytes)
-  })
-}
-
-///|
 fn ConfirmedPayloadDelivery::fail_chunk_in_scope(
   self : ConfirmedPayloadDelivery,
+  store_write : @sqlite.NativeStoreWrite,
   confirmed_prefix_bytes : Int32,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   if self.closed {
@@ -4198,7 +4316,7 @@ fn ConfirmedPayloadDelivery::fail_chunk_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match self.source.close_in_scope() {
+  match self.source.close_in_scope(store_write) {
     Ok(_) => {
       self.closed = true
       Ok(confirmed)
@@ -4208,17 +4326,9 @@ fn ConfirmedPayloadDelivery::fail_chunk_in_scope(
 }
 
 ///|
-pub fn ConfirmedPayloadDelivery::fail(
-  self : ConfirmedPayloadDelivery,
-) -> Result[Int64, NativePublicationStoreIssue] {
-  self.source.reader.store.with_original_read(true, false, fn() {
-    self.fail_in_scope()
-  })
-}
-
-///|
 fn ConfirmedPayloadDelivery::fail_in_scope(
   self : ConfirmedPayloadDelivery,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -4227,7 +4337,7 @@ fn ConfirmedPayloadDelivery::fail_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match self.source.close_in_scope() {
+  match self.source.close_in_scope(store_write) {
     Ok(_) => {
       self.closed = true
       Ok(confirmed)
@@ -4240,19 +4350,20 @@ fn ConfirmedPayloadDelivery::fail_in_scope(
 pub fn ConfirmedPayloadDelivery::confirm_sink_finished(
   self : ConfirmedPayloadDelivery,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
-  self.source.reader.store.with_original_read(false, false, fn() {
-    self.confirm_sink_finished_in_scope()
+  self.source.reader.store.with_read(fn(store_read) {
+    self.confirm_sink_finished_in_scope(store_read)
   })
 }
 
 ///|
 fn ConfirmedPayloadDelivery::confirm_sink_finished_in_scope(
   self : ConfirmedPayloadDelivery,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
   }
-  let source = match self.source.finish_in_scope() {
+  let source = match self.source.finish_in_scope(store_read) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -4272,22 +4383,22 @@ fn ConfirmedPayloadDelivery::confirm_sink_finished_in_scope(
 pub fn ConfirmedPayloadDelivery::close(
   self : ConfirmedPayloadDelivery,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.source.reader.store.with_original_read(
-    true,
-    false,
-    fn() { self.close_in_scope() },
+  self.source.reader.store.with_write(
+    fn(store_write) { self.close_in_scope(store_write) },
     physical_cleanup=true,
+    cleanup_work=true,
   )
 }
 
 ///|
 fn ConfirmedPayloadDelivery::close_in_scope(
   self : ConfirmedPayloadDelivery,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(())
   }
-  match self.source.close_in_scope() {
+  match self.source.close_in_scope(store_write) {
     Ok(_) => {
       self.closed = true
       Ok(())
@@ -4321,8 +4432,9 @@ pub fn Store::begin_result_delivery(
   max_delivery_bytes : Int64,
   evidence~ : NativePublicationFirstDeliveryEvidence? = None,
 ) -> Result[ResultDelivery, NativePublicationStoreIssue] {
-  let start = () => {
+  let start = (store_write : @sqlite.NativeStoreWrite) => {
     self.commit_result_delivery_start_in_scope(
+      store_write,
       index,
       manifest,
       grant,
@@ -4342,18 +4454,26 @@ pub fn Store::begin_result_delivery(
       evidence~,
     )
   }
-  let acquire = started => {
+  let acquire = (store_write : @sqlite.NativeStoreWrite, started) => {
     let (attempt, streaming, record_revision) = started
     let source = self.open_confirmed_payload_delivery_in_scope(
-      material_generation_cid, format, schema_wire, fields, input_chunk_bytes, max_row_bytes,
-      max_nodes, max_depth, max_delivery_bytes,
+      store_write.read_access(),
+      material_generation_cid,
+      format,
+      schema_wire,
+      fields,
+      input_chunk_bytes,
+      max_row_bytes,
+      max_nodes,
+      max_depth,
+      max_delivery_bytes,
     )
     source
     .map_err(issue => {
       let preparation = DeliveryReaderPreparation(issue)
       match
         self.record_delivery_reader_preparation_failure(
-          index, started, requested_at, max_wire_bytes, max_nodes, max_depth,
+          store_write, index, started, requested_at, max_wire_bytes, max_nodes, max_depth,
         ) {
         Ok(_) => preparation
         Err(record) => OperationCleanup(Some(preparation), record)
@@ -4386,12 +4506,14 @@ pub fn Store::begin_result_delivery(
   let acquired = if self.canonical_publication {
     // Wait for the physical return of the START before acquiring a reader.
     self
-    .with_original_read(false, false, start)
+    .with_write(start)
     .bind(started => {
-      self.with_original_read(false, false, () => acquire(started))
+      self.with_write(store_write => acquire(store_write, started))
     })
   } else {
-    self.with_original_read(false, false, () => start().bind(acquire))
+    self.with_write(store_write => {
+      start(store_write).bind(started => acquire(store_write, started))
+    })
   }
   acquired.map(original => {
     // Only a confirmed original return exposes this same acquired child.
@@ -4403,6 +4525,7 @@ pub fn Store::begin_result_delivery(
 ///|
 fn Store::commit_result_delivery_start_in_scope(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
   grant : @publication.PublicationContract,
@@ -4434,7 +4557,12 @@ fn Store::commit_result_delivery_start_in_scope(
   }
   match
     require_committed_publication(
-      self, index, max_wire_bytes, max_nodes, max_depth,
+      store_write.read_access(),
+      self,
+      index,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -4463,7 +4591,11 @@ fn Store::commit_result_delivery_start_in_scope(
     Err(@publication.DeliveryIssuanceExpiredGrant) => return Err(DeliveryLimit)
     Err(issue) => return Err(DeliveryIssuance(issue))
   }
-  let info = match self.inspect_payload_in_scope(material_generation_cid) {
+  let info = match
+    self.inspect_payload_in_scope(
+      store_write.read_access(),
+      material_generation_cid,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -4494,19 +4626,19 @@ fn Store::commit_result_delivery_start_in_scope(
   }
   if evidence is None {
     for contract in [index, manifest, grant, retention, binding, attempt] {
-      match put_publication_contract(self, contract) {
+      match put_publication_contract(store_write, contract) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
     }
     match
       claim_result_read_grant_use(
-        self, grant, attempt, max_wire_bytes, max_nodes, max_depth,
+        store_write, grant, attempt, max_wire_bytes, max_nodes, max_depth,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
-    match claim_delivery_attempt(self, attempt_id, attempt) {
+    match claim_delivery_attempt(store_write, attempt_id, attempt) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -4521,11 +4653,11 @@ fn Store::commit_result_delivery_start_in_scope(
     Err(issue) => return Err(issue)
   }
   let metadata = match evidence {
-    None => append_initial_delivery_record(self, attempt, streaming)
+    None => append_initial_delivery_record(store_write, attempt, streaming)
     Some(original) =>
       self.commit_first_delivery_metadata(
-        original, index, grant, attempt_id, attempt, streaming, max_wire_bytes, max_nodes,
-        max_depth,
+        store_write, original, index, grant, attempt_id, attempt, streaming, max_wire_bytes,
+        max_nodes, max_depth,
       )
   }
   metadata.map(revision => (attempt, streaming, revision))
@@ -4563,8 +4695,8 @@ pub fn ResultDelivery::confirm_sink_finished(
   observed_at : String,
 ) -> Result[NativeResultDeliverySuccess, NativePublicationStoreIssue] {
   self.store
-  .with_original_read(false, false, fn() {
-    self.confirm_sink_finished_in_scope(observed_at)
+  .with_write(fn(store_write) {
+    self.confirm_sink_finished_in_scope(store_write, observed_at)
   })
   .map(returned => {
     let (value, revision) = returned
@@ -4580,6 +4712,7 @@ pub fn ResultDelivery::confirm_sink_finished(
 ///|
 fn ResultDelivery::confirm_sink_finished_in_scope(
   self : ResultDelivery,
+  store_write : @sqlite.NativeStoreWrite,
   observed_at : String,
 ) -> Result[(NativeResultDeliverySuccess, Int64), NativePublicationStoreIssue] {
   match self.succeeded {
@@ -4600,7 +4733,8 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
   let summary = match self.source_summary {
     Some(value) => value
     None => {
-      let value = match self.source.confirm_sink_finished_in_scope() {
+      let value = match
+        self.source.confirm_sink_finished_in_scope(store_write.read_access()) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -4638,11 +4772,15 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
     Err(issue) => return Err(issue)
   }
   let terminal_revision = if self.store.canonical_publication {
-    self.commit_canonical_terminal_delivery(succeeded, Some(receipt))
+    self.commit_canonical_terminal_delivery(
+      store_write,
+      succeeded,
+      Some(receipt),
+    )
   } else {
-    put_publication_contract(self.store, receipt).bind(_ => {
+    put_publication_contract(store_write, receipt).bind(_ => {
       append_next_delivery_record(
-        self.store,
+        store_write,
         self.attempt,
         self.record_revision,
         succeeded,
@@ -4690,9 +4828,9 @@ pub fn ResultDelivery::terminate(
   observed_at : String,
 ) -> Result[NativeResultDeliveryFailure, NativePublicationStoreIssue] {
   self.store
-  .with_original_read(false, false, fn() {
+  .with_write(fn(store_write) {
     self.terminate_in_scope(
-      confirmed_prefix_bytes, cancellation_observed, exposure, possible_unconfirmed_max_bytes,
+      store_write, confirmed_prefix_bytes, cancellation_observed, exposure, possible_unconfirmed_max_bytes,
       failure_cid, observed_at,
     )
   })
@@ -4709,6 +4847,7 @@ pub fn ResultDelivery::terminate(
 ///|
 fn ResultDelivery::terminate_in_scope(
   self : ResultDelivery,
+  store_write : @sqlite.NativeStoreWrite,
   confirmed_prefix_bytes : Int32?,
   cancellation_observed : Bool,
   exposure : String,
@@ -4732,12 +4871,12 @@ fn ResultDelivery::terminate_in_scope(
     None => {
       let value = match confirmed_prefix_bytes {
         Some(prefix) =>
-          match self.source.fail_chunk_in_scope(prefix) {
+          match self.source.fail_chunk_in_scope(store_write, prefix) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
         None =>
-          match self.source.fail_in_scope() {
+          match self.source.fail_in_scope(store_write) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
@@ -4776,10 +4915,10 @@ fn ResultDelivery::terminate_in_scope(
     Err(issue) => return Err(issue)
   }
   let terminal_revision = if self.store.canonical_publication {
-    self.commit_canonical_terminal_delivery(terminal, None)
+    self.commit_canonical_terminal_delivery(store_write, terminal, None)
   } else {
     append_next_delivery_record(
-      self.store,
+      store_write,
       self.attempt,
       self.record_revision,
       terminal,
@@ -4814,17 +4953,17 @@ fn ResultDelivery::terminate_in_scope(
 pub fn ResultDelivery::close(
   self : ResultDelivery,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_original_read(
-    true,
-    false,
-    fn() { self.close_in_scope() },
+  self.store.with_write(
+    fn(store_write) { self.close_in_scope(store_write) },
     physical_cleanup=true,
+    cleanup_work=true,
   )
 }
 
 ///|
 fn ResultDelivery::close_in_scope(
   self : ResultDelivery,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(())
@@ -4835,7 +4974,7 @@ fn ResultDelivery::close_in_scope(
       Err(issue) => return Err(Database(issue))
     }
   }
-  match self.source.close_in_scope() {
+  match self.source.close_in_scope(store_write) {
     Ok(_) => {
       self.closed = true
       Ok(())
@@ -4846,18 +4985,19 @@ fn ResultDelivery::close_in_scope(
 
 ///|
 fn read_result_delivery_attempt(
+  store_read : @sqlite.NativeStoreRead,
   store : Store,
   attempt_id : String,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
   let observed = if store.canonical_publication {
     @run_host.read_client_publication_attempt_pointer(
-      target => store.read_publication_point(target),
+      target => read_publication_point(store_read, target),
       attempt_id,
       StateCollision,
     )
   } else {
     match
-      store.database.read("delivery_attempt", delivery_attempt_key(attempt_id)) {
+      store_read.read("delivery_attempt", delivery_attempt_key(attempt_id)) {
       Ok(row) =>
         try @utf8.decode(row.body) catch {
           _ => Err(StateCollision)
@@ -4872,15 +5012,17 @@ fn read_result_delivery_attempt(
     match cid {
       None => Ok(None)
       Some(cid) =>
-        load_publication_contract(store, "delivery_attempt", cid).map(value => {
-          Some(value)
-        })
+        load_publication_contract(store_read, store, "delivery_attempt", cid).map(value => {
+            Some(value)
+          },
+        )
     }
   })
 }
 
 ///|
 fn read_result_delivery_records(
+  store_read : @sqlite.NativeStoreRead,
   store : Store,
   attempt : @publication.PublicationContract,
 ) -> Result[
@@ -4889,7 +5031,7 @@ fn read_result_delivery_records(
 ] {
   let attempt_cid = @publication.publication_contract_identity(attempt)
   let head = match
-    store.database.read(
+    store_read.read(
       @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
       attempt_cid,
     ) {
@@ -4912,7 +5054,7 @@ fn read_result_delivery_records(
         64,
         (namespace_name, key, maximum) => {
           match
-            store.database.read_with_body_limit(
+            store_read.read_with_body_limit(
               namespace_name,
               key,
               maximum.to_int64(),
@@ -4955,7 +5097,9 @@ fn read_result_delivery_records(
   let receipt = match projection.result_delivery_receipt_cid {
     Some(cid) => {
       let receipt = match
-        load_publication_contract(store, "result_delivery_receipt", cid) {
+        load_publication_contract(
+          store_read, store, "result_delivery_receipt", cid,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -4983,13 +5127,13 @@ pub fn Store::lookup_result_delivery(
   self : Store,
   scope : @publication.DeliveryAttemptLookupScope,
 ) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     if self.canonical_publication {
       self.with_canonical_publication_snapshot(() => {
-        self.lookup_result_delivery_in_scope(scope)
+        self.lookup_result_delivery_in_scope(store_read, scope)
       })
     } else {
-      self.lookup_result_delivery_in_scope(scope)
+      self.lookup_result_delivery_in_scope(store_read, scope)
     }
   })
 }
@@ -4997,6 +5141,7 @@ pub fn Store::lookup_result_delivery(
 ///|
 fn Store::lookup_result_delivery_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   scope : @publication.DeliveryAttemptLookupScope,
 ) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
   if self.closed {
@@ -5005,7 +5150,8 @@ fn Store::lookup_result_delivery_in_scope(
   if self.retiring {
     return Err(CleanupPending)
   }
-  let attempt = match read_result_delivery_attempt(self, scope.attempt_id) {
+  let attempt = match
+    read_result_delivery_attempt(store_read, self, scope.attempt_id) {
     Ok(Some(value)) => value
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
@@ -5016,7 +5162,7 @@ fn Store::lookup_result_delivery_in_scope(
     Err(issue) => return Err(issue)
   }
   let grant = match
-    load_publication_contract(self, "result_read_grant", grant_cid) {
+    load_publication_contract(store_read, self, "result_read_grant", grant_cid) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -5028,7 +5174,8 @@ fn Store::lookup_result_delivery_in_scope(
     Ok(false) => return Ok(None)
     Err(issue) => return Err(issue)
   }
-  let (record, receipt) = match read_result_delivery_records(self, attempt) {
+  let (record, receipt) = match
+    read_result_delivery_records(store_read, self, attempt) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -5043,13 +5190,13 @@ pub fn Store::inspect_result_delivery(
   self : Store,
   attempt_id : String,
 ) -> Result[NativeResultDeliveryStatus, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     if self.canonical_publication {
       self.with_canonical_publication_snapshot(() => {
-        self.inspect_result_delivery_in_scope(attempt_id)
+        self.inspect_result_delivery_in_scope(store_read, attempt_id)
       })
     } else {
-      self.inspect_result_delivery_in_scope(attempt_id)
+      self.inspect_result_delivery_in_scope(store_read, attempt_id)
     }
   })
 }
@@ -5057,6 +5204,7 @@ pub fn Store::inspect_result_delivery(
 ///|
 fn Store::inspect_result_delivery_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   attempt_id : String,
 ) -> Result[NativeResultDeliveryStatus, NativePublicationStoreIssue] {
   if self.closed {
@@ -5065,12 +5213,14 @@ fn Store::inspect_result_delivery_in_scope(
   if self.retiring {
     return Err(CleanupPending)
   }
-  let attempt = match read_result_delivery_attempt(self, attempt_id) {
+  let attempt = match
+    read_result_delivery_attempt(store_read, self, attempt_id) {
     Ok(Some(value)) => value
     Ok(None) => return Err(Database(@sqlite.NotFound))
     Err(issue) => return Err(issue)
   }
-  let (record, _) = match read_result_delivery_records(self, attempt) {
+  let (record, _) = match
+    read_result_delivery_records(store_read, self, attempt) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -5095,14 +5245,18 @@ pub fn Store::reclaim_payload(
   self : Store,
   material_generation_cid : String,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.with_original_read(true, false, fn() {
-    self.reclaim_payload_in_scope(material_generation_cid)
-  })
+  self.with_write(
+    fn(store_write) {
+      self.reclaim_payload_in_scope(store_write, material_generation_cid)
+    },
+    cleanup_work=true,
+  )
 }
 
 ///|
 fn Store::reclaim_payload_in_scope(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   material_generation_cid : String,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
@@ -5111,23 +5265,28 @@ fn Store::reclaim_payload_in_scope(
   if self.retiring {
     return Err(CleanupPending)
   }
-  let record = match load_record(self, material_generation_cid) {
+  let record = match
+    load_record(store_write.read_access(), material_generation_cid) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  reclaim_record(self, record)
+  reclaim_record(store_write, self, record)
 }
 
 ///|
 pub fn Store::recover(
   self : Store,
 ) -> Result[NativePublicationRecovery, NativePublicationStoreIssue] {
-  self.with_original_read(true, false, fn() { self.recover_in_scope() })
+  self.with_write(
+    fn(store_write) { self.recover_in_scope(store_write) },
+    cleanup_work=true,
+  )
 }
 
 ///|
 fn Store::recover_in_scope(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[NativePublicationRecovery, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -5140,20 +5299,22 @@ fn Store::recover_in_scope(
   }
   let pending = self.pending_writers.keys().to_array()
   for key in pending {
-    match retry_pending_writer(self, key) {
+    match retry_pending_writer(store_write, self, key) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
   }
   let mut cursor = ""
-  let mut retained = match recover_captured_content_records(self) {
+  let mut retained = match recover_captured_content_records(store_write, self) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let mut reclaimed = 0
   while true {
     let entry = match
-      self.database.scan_after(@payload.PUBLICATION_PAYLOAD_NAMESPACE, cursor) {
+      store_write
+      .read_access()
+      .scan_after(@payload.PUBLICATION_PAYLOAD_NAMESPACE, cursor) {
       Ok(value) => value
       Err(@sqlite.NotFound) => break
       Err(issue) => return Err(Database(issue))
@@ -5177,7 +5338,8 @@ fn Store::recover_in_scope(
     }
     match @payload.publication_payload_record_state(record) {
       @payload.Sealed => {
-        match self.inspect_payload_in_scope(entry.key) {
+        match
+          self.inspect_payload_in_scope(store_write.read_access(), entry.key) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
@@ -5186,7 +5348,7 @@ fn Store::recover_in_scope(
       @payload.Reclaimed =>
         match
           database(
-            self.database.release_capacity(
+            store_write.release_capacity(
               "publication_payload",
               entry.key,
               @payload.publication_payload_request_max_bytes(
@@ -5199,7 +5361,7 @@ fn Store::recover_in_scope(
           Err(issue) => return Err(issue)
         }
       _ => {
-        match reclaim_record(self, record) {
+        match reclaim_record(store_write, self, record) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
@@ -5214,12 +5376,13 @@ fn Store::recover_in_scope(
 pub fn Store::capacity_usage(
   self : Store,
 ) -> Result[@sqlite.NativeCapacityUsage, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() { self.capacity_usage_in_scope() })
+  self.with_read(fn(store_read) { self.capacity_usage_in_scope(store_read) })
 }
 
 ///|
 fn Store::capacity_usage_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[@sqlite.NativeCapacityUsage, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -5227,7 +5390,7 @@ fn Store::capacity_usage_in_scope(
   if self.retiring {
     return Err(CleanupPending)
   }
-  database(self.database.capacity_usage("publication_payload"))
+  database(store_read.capacity_usage("publication_payload"))
 }
 
 ///|
@@ -5254,13 +5417,14 @@ pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
         // the existing same-original tag4 recovery can acknowledge that old
         // flight and establish cleanup Read; it never resumes business.
         let prior = self.operation_return_primary
-        match original.enter_cleanup() {
+        let store_write = match
+          self.database.enter_store_operation(Some(original), final_close=true) {
           Err(cleanup) => return Err(OperationRouting(prior, cleanup))
-          Ok(_) => ()
+          Ok(access) => access
         }
         self.operation_body_active = true
         let result = self
-          .close_in_scope()
+          .close_in_scope(store_write)
           .map_err(cleanup => OperationCleanup(prior, cleanup))
         self.operation_body_active = false
         return self.complete_original_return(
@@ -5280,11 +5444,10 @@ pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
   }
   if self.pending_payload_verification is Some(_) {
     match
-      self.with_original_read(
-        true,
-        false,
-        fn() { self.finish_payload_verification_cleanup() },
+      self.with_write(
+        fn(_store_write) { self.finish_payload_verification_cleanup() },
         physical_cleanup=true,
+        cleanup_work=true,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -5298,12 +5461,17 @@ pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
   if !self.active_writers.is_empty() || !self.active_readers.is_empty() {
     return Err(CleanupPending)
   }
-  self.with_original_read(true, true, fn() { self.close_in_scope() })
+  self.with_write(
+    fn(store_write) { self.close_in_scope(store_write) },
+    cleanup_work=true,
+    final_close=true,
+  )
 }
 
 ///|
 fn Store::close_in_scope(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(false)
@@ -5329,7 +5497,7 @@ fn Store::close_in_scope(
         }
       }
     } else {
-      match self.recover_in_scope() {
+      match self.recover_in_scope(store_write) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }

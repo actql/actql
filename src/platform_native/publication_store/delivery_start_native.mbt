@@ -60,8 +60,8 @@ pub fn Store::prepare_first_delivery_evidence(
 }
 
 ///|
-fn Store::apply_first_delivery_metadata(
-  self : Store,
+fn apply_first_delivery_metadata(
+  store_write : @sqlite.NativeStoreWrite,
   evidence : NativePublicationFirstDeliveryEvidence,
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
@@ -70,11 +70,12 @@ fn Store::apply_first_delivery_metadata(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[Int64, NativePublicationStoreIssue] {
-  let db = self.database
   let attempt_key = evidence.attempt_key
   let pointer = @publication.publication_store_contract_pointer(attempt)
   let retained = match
-    db.read_with_body_limit(
+    store_write
+    .read_access()
+    .read_with_body_limit(
       @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
       attempt_key,
       71L,
@@ -92,7 +93,7 @@ fn Store::apply_first_delivery_metadata(
     @publication.ConflictingStart => return Err(StateCollision)
   }
   let evidence_namespace = @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
-  match db.read_header(evidence_namespace, attempt_key) {
+  match store_write.read_access().read_header(evidence_namespace, attempt_key) {
     Ok(_) => return Err(StateCollision)
     Err(@sqlite.NotFound) => ()
     Err(issue) => return Err(Database(issue))
@@ -104,7 +105,8 @@ fn Store::apply_first_delivery_metadata(
       evidence.maximum_scopes,
       evidence.body.length().to_int64(),
       (scope, limit) => {
-        db
+        store_write
+        .read_access()
         .publication_read_evidence_scope_usage(
           scope,
           limit.rows,
@@ -121,7 +123,7 @@ fn Store::apply_first_delivery_metadata(
     Err(issue) => return Err(Database(issue))
   }
   match
-    db.reserve_capacity_in_transaction(
+    store_write.reserve_capacity_in_transaction(
       reservation.key.namespace_name,
       reservation.key.key,
       reservation.amount.reserved_bytes,
@@ -136,7 +138,9 @@ fn Store::apply_first_delivery_metadata(
   }
   let usage_key = @publication.publication_contract_identity(grant)
   let previous = match
-    db.read_with_body_limit(
+    store_write
+    .read_access()
+    .read_with_body_limit(
       @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
       usage_key,
       limits.body_bytes,
@@ -167,8 +171,9 @@ fn Store::apply_first_delivery_metadata(
     (previous_revision, usage),
     (table, key, preceding, body) => {
       let written = match preceding {
-        Some(previous) => db.compare_exchange(table, key, previous, body)
-        None => db.insert(table, key, body)
+        Some(previous) =>
+          store_write.compare_exchange(table, key, previous, body)
+        None => store_write.insert(table, key, body)
       }
       written.map_err(issue => {
         match issue {
@@ -184,6 +189,7 @@ fn Store::apply_first_delivery_metadata(
 ///|
 fn Store::commit_first_delivery_metadata(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   evidence : NativePublicationFirstDeliveryEvidence,
   index : @publication.PublicationContract,
   grant : @publication.PublicationContract,
@@ -223,15 +229,21 @@ fn Store::commit_first_delivery_metadata(
   }
   self.invalidate_publication_read_generation()
   let applied = self
-    .require_indexed_delivery_available(index)
+    .require_indexed_delivery_available(store_write.read_access(), index)
     .bind(_ => {
       require_committed_publication(
-        self, index, max_wire_bytes, max_nodes, max_depth,
+        store_write.read_access(),
+        self,
+        index,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
       )
     })
     .bind(_ => {
-      self.apply_first_delivery_metadata(
-        evidence, grant, attempt, streaming, max_wire_bytes, max_nodes, max_depth,
+      apply_first_delivery_metadata(
+        store_write, evidence, grant, attempt, streaming, max_wire_bytes, max_nodes,
+        max_depth,
       )
     })
   let revision = match applied {
@@ -255,21 +267,21 @@ fn Store::commit_first_delivery_metadata(
 }
 
 ///|
-fn Store::read_delivery_evidence_in_snapshot(
-  self : Store,
+fn read_delivery_evidence_in_snapshot(
+  store_read : @sqlite.NativeStoreRead,
   scope : String,
   key : String,
   maximum : Int64,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   let namespace_name = @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
   let limits = @run_host.client_publication_read_evidence_limits()
-  match self.database.read_capacity(namespace_name, scope) {
+  match store_read.read_capacity(namespace_name, scope) {
     Ok(usage) if usage.reserved_bytes == limits.body_bytes &&
       usage.reserved_objects == 1L => ()
     Ok(_) => return Err(StateCollision)
     Err(issue) => return Err(Database(issue))
   }
-  match self.database.read_with_body_limit(namespace_name, key, maximum) {
+  match store_read.read_with_body_limit(namespace_name, key, maximum) {
     Ok(row) if row.revision == 0L && !row.body.is_empty() => Ok(row.body)
     Ok(_) => Err(StateCollision)
     Err(issue) => Err(Database(issue))
@@ -292,9 +304,9 @@ pub fn Store::read_first_delivery_evidence(
   let scope = @run_host.client_request_scope_cid(request)
   let key = @publication.delivery_attempt_storage_key(attempt_id)
   let maximum = @run_host.client_publication_read_evidence_limits().body_bytes
-  self.with_original_read(false, false, () => {
+  self.with_read(store_read => {
     self.with_canonical_publication_snapshot(() => {
-      self.read_delivery_evidence_in_snapshot(scope, key, maximum)
+      read_delivery_evidence_in_snapshot(store_read, scope, key, maximum)
     })
   })
 }

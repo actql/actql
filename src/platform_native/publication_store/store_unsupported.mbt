@@ -296,21 +296,6 @@ pub fn ConfirmedPayloadDelivery::confirm_chunk(
 }
 
 ///|
-pub fn ConfirmedPayloadDelivery::fail_chunk(
-  _self : ConfirmedPayloadDelivery,
-  _confirmed_prefix_bytes : Int32,
-) -> Result[Int64, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn ConfirmedPayloadDelivery::fail(
-  _self : ConfirmedPayloadDelivery,
-) -> Result[Int64, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn ConfirmedPayloadDelivery::confirm_sink_finished(
   _self : ConfirmedPayloadDelivery,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {

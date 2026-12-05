@@ -65,7 +65,7 @@ pub fn Store::retain_prepared_file_publication(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_write(fn(store_write) {
     if self.closed {
       return Err(Closed)
     }
@@ -110,12 +110,13 @@ pub fn Store::retain_prepared_file_publication(
       Err(issue) => return Err(issue)
     }
     for contract in [prepared.request, prepared.attempt, prepared.receipt] {
-      match put_publication_contract(self, contract) {
+      match put_publication_contract(store_write, contract) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
     }
-    self.retain_exact_publication_body(
+    retain_exact_publication_body(
+      store_write,
       "prepared_publication_index",
       key,
       @utf8.encode(wire),
@@ -134,7 +135,7 @@ pub fn Store::inspect_prepared_effectful_publication(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[NativePreparedFilePublication?, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     if self.closed {
       return Err(Closed)
     }
@@ -151,7 +152,10 @@ pub fn Store::inspect_prepared_effectful_publication(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    match self.read_prepared_file_publication(key, max_wire_bytes, max_nodes) {
+    match
+      self.read_prepared_file_publication(
+        store_read, key, max_wire_bytes, max_nodes,
+      ) {
       Ok(None) => Ok(None)
       Ok(Some(prepared)) => {
         guard @publication.project_publication_request_context(prepared.request)
@@ -171,11 +175,12 @@ pub fn Store::inspect_prepared_effectful_publication(
 ///|
 fn Store::read_prepared_file_publication(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   key : String,
   max_wire_bytes : Int32,
   max_nodes : Int32,
 ) -> Result[NativePreparedFilePublication?, NativePublicationStoreIssue] {
-  let stored = match self.database.read("prepared_publication_index", key) {
+  let stored = match store_read.read("prepared_publication_index", key) {
     Ok(value) => value
     Err(@sqlite.NotFound) => return Ok(None)
     Err(issue) => return Err(Database(issue))
@@ -225,17 +230,21 @@ fn Store::read_prepared_file_publication(
     return Err(StateCollision)
   }
   let request = match
-    load_publication_contract(self, "publication_request", request_cid) {
+    load_publication_contract(
+      store_read, self, "publication_request", request_cid,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let attempt = match
-    load_publication_contract(self, "publication_attempt", attempt_cid) {
+    load_publication_contract(
+      store_read, self, "publication_attempt", attempt_cid,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let receipt = match
-    load_publication_contract(self, "run_receipt", receipt_cid) {
+    load_publication_contract(store_read, self, "run_receipt", receipt_cid) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
