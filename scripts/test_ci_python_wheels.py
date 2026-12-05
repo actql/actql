@@ -2865,6 +2865,10 @@ class InstalledCancellationTests(unittest.TestCase):
     def report(self, args, pid):
         facade = args[args.index('--facade') + 1]
         phase = args[args.index('--phase') + 1]
+        if '--cancellation-order' in args:
+            order = args[args.index('--cancellation-order') + 1]
+            return {'mode': 'local', 'version': '0.0.0.dev0', 'case': 'cancellation', 'actualCases': 1,
+                    'facade': facade, 'phase': phase, 'order': order, 'pid': pid, 'first_close': True}
         return {'mode': 'local', 'version': '0.0.0.dev0', 'case': 'cancellation', 'actualCases': 1,
                 'facade': facade, 'phase': phase, 'pid': pid, 'reported_physical_stop': 'unknown',
                 'admitted_inflight': phase == 'initial', 'original_cancel_accepted': True,
@@ -2872,7 +2876,7 @@ class InstalledCancellationTests(unittest.TestCase):
                 'same_host_healthy_after_cancel': phase == 'initial',
                 'saved_read_only': phase == 'resume', 'first_close': True, 'closed': True}
 
-    def test_same_installed_consumer_has_four_fresh_bounded_phase_commands(self):
+    def test_same_installed_consumer_has_bounded_phase_and_order_commands(self):
         with tempfile.TemporaryDirectory() as tmp:
             destination, consumer, env = Path(tmp), Path('/installed/bin/python'), {'PATH': '/installed/bin'}
             calls = []
@@ -2881,8 +2885,9 @@ class InstalledCancellationTests(unittest.TestCase):
                 return json.dumps(self.report(args, 100 + len(calls)))
             ci.accept_installed_cancellation(run, consumer, destination, '0.0.0.dev0', env)
             self.assertEqual([name for name, _, _ in calls], [f'{facade}-cancellation-{phase}'
-                for facade in ('sync', 'async') for phase in ('initial', 'resume')])
-            for index, (_, args, options) in enumerate(calls):
+                for facade in ('sync', 'async') for phase in ('initial', 'resume')]
+                + ['async-cancellation-already-terminal', 'async-cancellation-stale-revision'])
+            for index, (_, args, options) in enumerate(calls[:4]):
                 facade, phase = ('sync' if index < 2 else 'async'), ('initial' if index % 2 == 0 else 'resume')
                 work = destination / (facade + '-cancellation')
                 self.assertEqual(args[:5], [consumer, '-I', '-B',
@@ -2892,6 +2897,13 @@ class InstalledCancellationTests(unittest.TestCase):
                 self.assertEqual(args[-2:], ['--receipt', work / 'original.json'])
                 self.assertEqual(options, {'cwd': work, 'env': env, 'timeout': 180})
                 self.assertIs(options['env'], env)
+            for (name, args, options), order in zip(calls[4:], ('already-terminal', 'stale-revision')):
+                work = destination / name
+                self.assertEqual(args[:5], [consumer, '-I', '-B',
+                    destination / 'ci-python-installed-run.py', destination / 'python-product-installed.py'])
+                self.assertEqual(args[-10:], ['--facade', 'async', '--phase', 'initial', '--case', 'cancellation',
+                    '--cancellation-order', order, '--receipt', work / 'original.json'])
+                self.assertEqual(options, {'cwd': work, 'env': env, 'timeout': 180})
 
     def test_incomplete_control_close_or_process_report_stops_without_retry(self):
         for field, value in (('actualCases', True), ('admitted_inflight', False),
