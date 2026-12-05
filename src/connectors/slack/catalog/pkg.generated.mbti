@@ -33,8 +33,6 @@ pub fn prepare_slack_message_history(String, SlackMessagePageLimits, Int32) -> R
 
 pub fn prepare_slack_message_history_from_channel(SlackChannelListPage, Int32, SlackMessagePageLimits, Int32) -> Result[SlackMessageHistory, SlackMessagePageIssue]
 
-pub fn prepare_slack_message_history_window(String, String?, String?, SlackMessagePageLimits, Int32) -> Result[SlackMessageHistory, SlackMessagePageIssue]
-
 pub fn prepare_slack_message_replies(SlackMessagePage, Int32, SlackMessageRepliesLimits) -> Result[SlackMessageReplies, SlackMessagePageIssue]
 
 pub fn project_slack_channel_list(Bytes, SlackChannelListLimits) -> Result[SlackChannelListPage, SlackChannelListIssue]
@@ -95,17 +93,11 @@ pub fn slack_message_history_request_latest(SlackMessageHistoryRequest) -> Strin
 
 pub fn slack_message_history_request_matches(SlackMessageHistory, SlackMessageHistoryRequest) -> Bool
 
-pub fn slack_message_history_request_oldest(SlackMessageHistoryRequest) -> String?
-
 pub fn slack_message_history_request_ordinal(SlackMessageHistoryRequest) -> Int32
 
 pub fn slack_message_page_ids(SlackMessagePage) -> Array[String]
 
 pub fn slack_message_page_row_count(SlackMessagePage) -> Int32
-
-pub fn slack_message_page_rows_wire(SlackMessagePage, Array[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
-
-pub fn slack_message_page_rows_wire_view(SlackMessagePage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
 pub fn slack_message_projection_row_count(SlackMessageProjection) -> Int32
 
@@ -120,10 +112,6 @@ pub fn slack_message_replies_page_has_next(SlackMessageRepliesPage) -> Bool
 pub fn slack_message_replies_page_response_sha256(SlackMessageRepliesPage) -> String
 
 pub fn slack_message_replies_page_row_count(SlackMessageRepliesPage) -> Int32
-
-pub fn slack_message_replies_page_rows_wire(SlackMessageRepliesPage, Array[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
-
-pub fn slack_message_replies_page_rows_wire_view(SlackMessageRepliesPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
 pub fn slack_message_replies_request_channel(SlackMessageRepliesRequest) -> String
 

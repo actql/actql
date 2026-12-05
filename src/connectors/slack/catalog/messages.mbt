@@ -555,34 +555,6 @@ pub fn slack_message_page_row_count(page : SlackMessagePage) -> Int32 {
 }
 
 ///|
-pub fn slack_message_page_rows_wire(
-  page : SlackMessagePage,
-  names : Array[String],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, SlackMessagePageIssue] {
-  slack_message_page_rows_wire_view(
-    page,
-    names[:],
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
-pub fn slack_message_page_rows_wire_view(
-  page : SlackMessagePage,
-  names : ArrayView[String],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, SlackMessagePageIssue] {
-  message_rows_wire(page.rows, names, max_bytes, max_nodes, max_depth)
-}
-
-///|
 fn message_rows_wire(
   rows : Array[Array[@admitted.CheckedValue]],
   names : ArrayView[String],

@@ -20,7 +20,7 @@ fn message_project(
 
 ///|
 fn message_wire(page : SlackMessagePage, fields : Array[String]) -> String {
-  slack_message_page_rows_wire(page, fields, 16384, 1024, 16).unwrap()
+  message_rows_wire(page.rows, fields[:], 16384, 1024, 16).unwrap()
 }
 
 ///|
@@ -202,23 +202,22 @@ test "Slack message admission and wire writing enforce exact independent byte an
   let raw = "{\"ok\":true,\"has_more\":false,\"messages\":[{\"type\":\"message\",\"ts\":\"1.000000\"}]}"
   let page = message_project(raw).unwrap()
   assert_true(
-    slack_message_page_rows_wire(page, ["missing"], 4096, 128, 16)
+    message_rows_wire(page.rows, ["missing"][:], 4096, 128, 16)
     is Err(InvalidSelection("missing")),
   )
   assert_true(
-    slack_message_page_rows_wire(page, ["id", "id"], 4096, 128, 16)
+    message_rows_wire(page.rows, ["id", "id"][:], 4096, 128, 16)
     is Err(InvalidSelection("id")),
   )
   let wire = message_wire(page, ["id"])
   let size = @utf8.encode(wire).length()
-  assert_eq(slack_message_page_rows_wire(page, ["id"], size, 4, 3), Ok(wire))
+  assert_eq(message_rows_wire(page.rows, ["id"][:], size, 4, 3), Ok(wire))
   assert_true(
-    slack_message_page_rows_wire(page, ["id"], size - 1, 4, 3)
+    message_rows_wire(page.rows, ["id"][:], size - 1, 4, 3)
     is Err(BudgetExceeded),
   )
   assert_true(
-    slack_message_page_rows_wire(page, ["id"], size, 2, 3)
-    is Err(BudgetExceeded),
+    message_rows_wire(page.rows, ["id"][:], size, 2, 3) is Err(BudgetExceeded),
   )
   let bytes = @utf8.encode(raw)
   assert_true(
