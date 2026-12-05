@@ -270,6 +270,59 @@ async fn[Contract] open_delivery_stream(
 }
 
 ///|
+pub(all) enum ResultDeliveryTerminalReady[Issue] {
+  RecordDeliveryReceipt
+  RecordInterruptedDelivery(Issue)
+}
+
+///|
+/// Only a confirmed physical finish advances to a receipt.
+pub fn[Issue] observe_result_delivery_sink_finish(
+  finished : Result[Unit, Issue],
+) -> ResultDeliveryTerminalReady[Issue] {
+  match finished {
+    Ok(_) => RecordDeliveryReceipt
+    Err(issue) => RecordInterruptedDelivery(issue)
+  }
+}
+
+///|
+/// Prepare one terminal after the transfer, then write it once. A failure
+/// preparing the receipt is an interruption. An uncertain terminal write is
+/// owned by that same attempt and must never become a second failure write.
+pub async fn[Prepared, Receipt, Issue] drive_result_delivery_terminal(
+  transfer : async () -> Result[Int64, Issue],
+  finish : async (Int64) -> Result[Unit, Issue],
+  prepare_receipt : async (Int64) -> Result[Prepared, Issue],
+  record_failure : async (Issue) -> Issue,
+  record_receipt : async (Prepared, Int64) -> Result[Receipt, Issue],
+) -> Result[Receipt, Issue] {
+  let confirmed = match transfer() {
+    Ok(value) => value
+    Err(issue) => return Err(record_failure(issue))
+  }
+  let prepared = match observe_result_delivery_sink_finish(finish(confirmed)) {
+    RecordDeliveryReceipt => prepare_receipt(confirmed)
+    RecordInterruptedDelivery(issue) => Err(issue)
+  }
+  match prepared {
+    Ok(receipt) => record_receipt(receipt, confirmed)
+    Err(issue) => Err(record_failure(issue))
+  }
+}
+
+///|
+// The driver consumes the refusal as a terminal fact.
+#warnings("-result_error_return")
+async fn[T] observe_result_delivery_effect(
+  effect : async () -> T,
+) -> Result[T, Error] {
+  Ok(effect()) catch {
+    cause => Err(cause)
+  }
+}
+
+///|
 /// Keep the original Start and terminal writes ordered around one physical
 /// stream, and never reopen an existing attempt to write bytes.
 pub async fn[Contract] drive_result_delivery_publication(
@@ -294,62 +347,71 @@ pub async fn[Contract] drive_result_delivery_publication(
   }
   let streaming = open_delivery_stream(io, store, attempt, initial)
   let mut confirmed = 0L
-  let prepared = try {
-    (io.transfer)(attempt, bytes => {
-      let size = bytes.length()
-      if size == 0 {
-        return
-      }
-      let at = (io.clock)()
-      if !(io.grant_valid_at)(at) {
-        raise DeliveryGrantExpired
-      }
-      let next = confirmed + size.to_int64()
-      if !valid_publication_wire_count(next) || !(io.grant_allows_bytes)(next) {
-        raise DeliveryByteLimit
-      }
-      if !(io.authorize_write)(at, attempt, confirmed, next) {
-        raise DeliveryAuthorizationDenied
-      }
-      if !(io.grant_valid_at)((io.clock)()) {
-        raise DeliveryGrantExpired
-      }
-      (io.write)(bytes)
-      confirmed = next
-      (io.hash)(bytes)
-    })
-    if !(io.authorize_finish)((io.clock)(), attempt, confirmed) {
-      raise DeliveryAuthorizationDenied
-    }
-    (io.finish)()
-    let committed = (io.clock)()
-    if !(io.grant_valid_at)(committed) {
-      raise DeliveryGrantExpired
-    }
-    if !(io.authorize_receipt)(committed, attempt, Some(confirmed)) {
-      raise DeliveryAuthorizationDenied
-    }
-    let digest = (io.digest)()
-    if !valid_digest(digest) {
-      raise DeliveryInvalidDigest
-    }
-    let (receipt, record) = (store.issue_success)(
-      attempt, streaming, digest, committed, confirmed,
-    )
-    let append : async (Contract) -> Unit = match store.append_completion {
-      Some(completion) => original => completion(attempt, receipt, original)
-      None => {
-        (store.put_receipt)(receipt)
-        store.append
-      }
-    }
-    Ok((receipt, record, digest, append))
-  } catch {
-    cause => Err(cause)
-  }
-  let (receipt, record, digest, append) = match prepared {
-    Ok(ready) => ready
-    Err(cause) => {
+  let completion = drive_result_delivery_terminal(
+    () => {
+      observe_result_delivery_effect(() => {
+        (io.transfer)(attempt, bytes => {
+          let size = bytes.length()
+          if size == 0 {
+            return
+          }
+          let at = (io.clock)()
+          if !(io.grant_valid_at)(at) {
+            raise DeliveryGrantExpired
+          }
+          let next = confirmed + size.to_int64()
+          if !valid_publication_wire_count(next) ||
+            !(io.grant_allows_bytes)(next) {
+            raise DeliveryByteLimit
+          }
+          if !(io.authorize_write)(at, attempt, confirmed, next) {
+            raise DeliveryAuthorizationDenied
+          }
+          if !(io.grant_valid_at)((io.clock)()) {
+            raise DeliveryGrantExpired
+          }
+          (io.write)(bytes)
+          confirmed = next
+          (io.hash)(bytes)
+        })
+        confirmed
+      })
+    },
+    bytes => {
+      observe_result_delivery_effect(() => {
+        if !(io.authorize_finish)((io.clock)(), attempt, bytes) {
+          raise DeliveryAuthorizationDenied
+        }
+        (io.finish)()
+      })
+    },
+    bytes => {
+      observe_result_delivery_effect(() => {
+        let committed = (io.clock)()
+        if !(io.grant_valid_at)(committed) {
+          raise DeliveryGrantExpired
+        }
+        if !(io.authorize_receipt)(committed, attempt, Some(bytes)) {
+          raise DeliveryAuthorizationDenied
+        }
+        let digest = (io.digest)()
+        if !valid_digest(digest) {
+          raise DeliveryInvalidDigest
+        }
+        let (receipt, record) = (store.issue_success)(
+          attempt, streaming, digest, committed, bytes,
+        )
+        let append : async (Contract) -> Unit = match store.append_completion {
+          Some(completion) => original => completion(attempt, receipt, original)
+          None => {
+            (store.put_receipt)(receipt)
+            store.append
+          }
+        }
+        (receipt, record, digest, append)
+      })
+    },
+    cause => {
       let action = prepare_delivery_failure_terminal(
         (io.cancellation_observed)(),
       )
@@ -360,9 +422,12 @@ pub async fn[Contract] drive_result_delivery_publication(
         confirmed,
         (io.clock)(),
       )
-      (store.append)(terminal) catch {
+      try {
+        (store.append)(terminal)
+        cause
+      } catch {
         error =>
-          raise (store.retain_failure)(
+          (store.retain_failure)(
             DeliveryInterrupted,
             cause,
             [terminal],
@@ -370,26 +435,33 @@ pub async fn[Contract] drive_result_delivery_publication(
             store.append,
           )
       }
-      raise cause
-    }
-  }
-  // A failed terminal append retains the exact proposal for reconciliation.
-  append(record) catch {
-    error =>
-      raise (store.retain_failure)(
-        DeliveryUnconfirmed,
-        error,
-        [record],
-        error,
-        append,
-      )
-  }
-  {
-    attempt,
-    record,
-    receipt,
-    origin: FirstDelivery,
-    confirmed,
-    sha256: digest,
+    },
+    (ready, confirmed) => {
+      let (receipt, record, digest, append) = ready
+      append(record) catch {
+        error =>
+          return Err(
+            (store.retain_failure)(
+              DeliveryUnconfirmed,
+              error,
+              [record],
+              error,
+              append,
+            ),
+          )
+      }
+      Ok({
+        attempt,
+        record,
+        receipt,
+        origin: FirstDelivery,
+        confirmed,
+        sha256: digest,
+      })
+    },
+  )
+  match completion {
+    Ok(value) => value
+    Err(issue) => raise issue
   }
 }

@@ -28,6 +28,10 @@ type NodeSavedDeliveryReceipt
 type NodeSavedDeliveryReply
 
 ///|
+#external
+type NodeSavedReceiptAuthorization
+
+///|
 extern "js" fn node_delivery_receipt(
   receipt : NodeSavedDeliveryReceipt,
 ) -> NodeSavedDeliveryReply = "(receipt) => ({receipt})"
@@ -38,40 +42,79 @@ extern "js" fn node_delivery_refused(
 ) -> NodeSavedDeliveryReply = "(cause) => ({cause})"
 
 ///|
-#export_name("clientConfirmNodeSavedDelivery")
-pub fn client_confirm_node_saved_delivery(
+#export_name("clientDriveNodeSavedDelivery")
+pub fn client_drive_node_saved_delivery(
+  payload : @client_local_run.LocalNodeValuesSDKPayload,
+  transport : NodeSavedPayloadIO,
+  finish : (Int64) -> @js_async.Promise[Unit],
+  prepare : (
+    Int64,
+    (NodeSavedReceiptAuthorization) -> Unit,
+    (@node_journal.HostError) -> Unit,
+  ) -> @js_async.Promise[Unit],
+  reader_returned : () -> Bool,
+  fail : (@node_journal.HostError) -> Unit,
   write : (
+    NodeSavedReceiptAuthorization,
     (NodeSavedDeliveryReceipt) -> Unit,
     (@node_journal.HostError) -> Unit,
   ) -> Unit,
   observe : (
+    Int64,
     (NodeSavedDeliveryReceipt) -> Unit,
     (@node_journal.HostError) -> Unit,
   ) -> @js_async.Promise[Unit],
 ) -> @js_async.Promise[NodeSavedDeliveryReply] {
   @js_async.Promise::from_async(() => {
-    let outcome = Ref(None)
-    let written = match
-      @node_journal.attempt(() => {
-        write(receipt => outcome.val = Some(@publication.Committed(receipt)), cause => {
-          outcome.val = Some(@publication.Unknown(cause))
-        })
-      }) {
-      Err(cause) => @publication.Refused(cause)
-      Ok(_) =>
-        match outcome.val {
-          Some(value) => value
-          None => @publication.Refused(node_payload_unavailable())
-        }
-    }
-    match
-      @publication.confirm_publication_store_commit_async(written, () => {
-        @node_journal.await_host(
-          observe,
+    let result = @publication.drive_result_delivery_terminal(
+      () => drive_node_saved_payload(payload, transport),
+      confirmed => {
+        @node_journal.await_action(
+          () => finish(confirmed),
           cause => cause,
           node_payload_unavailable(),
         )
-      }) {
+      },
+      confirmed => {
+        @node_journal.await_host(
+          (accept, refuse) => prepare(confirmed, accept, refuse),
+          cause => cause,
+          node_payload_unavailable(),
+        )
+      },
+      cause => {
+        match
+          @node_journal.attempt(() => if reader_returned() { fail(cause) }) {
+          Ok(_) => cause
+          Err(failure) => failure
+        }
+      },
+      (authority, confirmed) => {
+        let outcome = Ref(None)
+        let written = match
+          @node_journal.attempt(() => {
+            write(
+              authority,
+              receipt => outcome.val = Some(@publication.Committed(receipt)),
+              cause => outcome.val = Some(@publication.Unknown(cause)),
+            )
+          }) {
+          Err(cause) => @publication.Refused(cause)
+          Ok(_) =>
+            outcome.val.unwrap_or(
+              @publication.Refused(node_payload_unavailable()),
+            )
+        }
+        @publication.confirm_publication_store_commit_async(written, () => {
+          @node_journal.await_host(
+            (accept, refuse) => observe(confirmed, accept, refuse),
+            cause => cause,
+            node_payload_unavailable(),
+          )
+        })
+      },
+    )
+    match result {
       Ok(receipt) => node_delivery_receipt(receipt)
       Err(cause) => node_delivery_refused(cause)
     }

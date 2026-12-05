@@ -476,6 +476,8 @@ pub async fn[Contract] drive_result_delivery_publication(ResultDeliveryPublicati
 
 pub async fn drive_result_delivery_rows(ResultDeliveryRowIO, ResultDeliveryRowWorkspace?, Double) -> Unit
 
+pub async fn[Prepared, Receipt, Issue] drive_result_delivery_terminal(async () -> Result[Int64, Issue], async (Int64) -> Result[Unit, Issue], async (Int64) -> Result[Prepared, Issue], async (Issue) -> Issue, async (Prepared, Int64) -> Result[Receipt, Issue]) -> Result[Receipt, Issue]
+
 pub fn durable_payload_failure_action_code(DurablePayloadFailureAction) -> Int32
 
 pub fn durable_result_row_frame_growth(DurableResultRowFrames, Int32) -> Result[Int32, DurableResultRowFrameIssue]
@@ -1045,6 +1047,8 @@ pub fn next_result_delivery_row(ResultDeliverySerializer, String) -> Result[Stri
 pub fn next_result_delivery_row_bytes(ResultDeliverySerializer, String) -> Result[Bytes, DeliverySerializationIssue]
 
 pub fn normalize_control_amount_decimal(String) -> Result[String, RunControlMoneyIssue]
+
+pub fn[Issue] observe_result_delivery_sink_finish(Result[Unit, Issue]) -> ResultDeliveryTerminalReady[Issue]
 
 pub fn ordinary_publication_frontier_byte_bounds(PublicationContract, Int32, Int32, Int32, Int32) -> FixedArray[Int32]
 
@@ -3115,6 +3119,11 @@ pub(all) struct ResultDeliveryStoreIO[Contract] {
   append : async (Contract) -> Unit
   append_completion : (async (Contract, Contract, Contract) -> Unit)?
   retain_failure : (DeliveryWriteFailure, Error, FixedArray[Contract], Error, async (Contract) -> Unit) -> Error raise
+}
+
+pub(all) enum ResultDeliveryTerminalReady[Issue] {
+  RecordDeliveryReceipt
+  RecordInterruptedDelivery(Issue)
 }
 
 #derive(Eq, @debug.Debug)

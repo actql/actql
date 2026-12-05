@@ -207,11 +207,12 @@ type Runtime = Readonly<{
   clientObserveNodeValuesSdkTerminal(delivery: OriginalDelivery, payload: object, terminal: object, saved: object,
     account: unknown, owner: object, view: object, attemptId: string, maxResults: number, read: PublicationRead,
     current: () => boolean): unknown;
-  clientDriveNodeSavedPayload(payload: object, port: SavedPayloadTransfer):
-    Promise<Readonly<{confirmed: bigint}> | Readonly<{cause: unknown}>>;
-  clientConfirmNodeSavedDelivery(
-    write: (committed: (receipt: DeliveryReceipt) => void, lost: (cause: Error) => void) => void,
-    observe: (confirmed: (receipt: DeliveryReceipt) => void, refused: (cause: unknown) => void) => Promise<void>,
+  clientDriveNodeSavedDelivery(payload: object, transport: SavedPayloadTransfer,
+    finish: (confirmed: bigint) => Promise<void>,
+    prepare: (confirmed: bigint, accept: (current: PayloadCurrent) => void, refuse: (cause: unknown) => void) => Promise<void>,
+    readerReturned: () => boolean, fail: (cause: unknown) => void,
+    write: (current: PayloadCurrent, committed: (receipt: DeliveryReceipt) => void, lost: (cause: Error) => void) => void,
+    observe: (confirmed: bigint, accept: (receipt: DeliveryReceipt) => void, refuse: (cause: unknown) => void) => Promise<void>,
   ): Promise<Readonly<{receipt: DeliveryReceipt}> | Readonly<{cause: unknown}>>;
   clientReadNodeValuesSdkDeliveryAttempt(saved: object, owner: object, view: object, resultName: string,
     principal: string, purpose: string, attemptId: string, maxResults: number, read: PublicationRead,
@@ -875,12 +876,10 @@ export function bindNodeValuesPublicationInstallation(
       authorizedCurrent: () => boolean, fund: SavedFunding, io: PayloadIO): Promise<DeliveryReceipt> {
       if (livePayloads.get(payload) !== delivery || terminalEntered.has(payload) ||
           typeof runtime.clientStageNodeValuesSdkSuccess !== 'function' ||
-          typeof runtime.clientConfirmNodeSavedDelivery !== 'function' ||
-          typeof runtime.clientDriveNodeSavedPayload !== 'function') {
+          typeof runtime.clientDriveNodeSavedDelivery !== 'function') {
         throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       }
       terminalEntered.add(payload);
-      let confirmed = 0n;
       let offered: FailedOffer = {kind: 'none'};
       let readerClosed = true;
       const current = (): undefined => {
@@ -919,9 +918,10 @@ export function bindNodeValuesPublicationInstallation(
         }
         if (readerFailure !== undefined) throw readerFailure.cause;
       };
-      let returned: PayloadCurrent;
-      try {
-        const transfer = await runtime.clientDriveNodeSavedPayload(payload.original, {
+      let unacknowledged: PhysicalTerminal;
+      const completed = await runtime.clientDriveNodeSavedDelivery(
+        payload.original,
+        {
           receive, fundFrame: io.fundFrame, current,
           async fundRows(rows) { for (const row of rows) await io.fundRow(row); },
           async write(bytes, before) {
@@ -939,32 +939,32 @@ export function bindNodeValuesPublicationInstallation(
               throw cause;
             }
           },
-          acknowledged(total) {
+          acknowledged() {
             offered = {kind: 'none'};
-            confirmed = total;
             current();
           },
-        });
-        if ('cause' in transfer) throw transfer.cause;
-        observe(await io.authorize('finish', confirmed));
-        await finishResultDeliverySink(io.sink, io.signal);
-        returned = await io.authorize('receipt', confirmed);
-        current();
-      } catch (cause) {
-        if (readerClosed)
-          recordFailedPayload(delivery, payload, fund, cause, io.failedAt, io.signal?.aborted === true, offered);
-        throw cause;
-      }
-      let unacknowledged: PhysicalTerminal;
-      const completed = await runtime.clientConfirmNodeSavedDelivery(
-        (committed, lost) => recordSuccessfulPayload(ref, delivery, payload, authorizedCurrent, fund, returned,
+        },
+        async confirmed => {
+          observe(await io.authorize('finish', confirmed));
+          await finishResultDeliverySink(io.sink, io.signal);
+        },
+        async (confirmed, accept, refuse) => {
+          try {
+            const authorized = await io.authorize('receipt', confirmed);
+            current();
+            accept(authorized);
+          } catch (cause) {refuse(cause);}
+        },
+        () => readerClosed,
+        cause => recordFailedPayload(delivery, payload, fund, cause, io.failedAt, io.signal?.aborted === true, offered),
+        (returned, committed, lost) => recordSuccessfulPayload(ref, delivery, payload, authorizedCurrent, fund, returned,
           io.holdTerminalReadMetadata, committed, (cause, terminal) => {
             unacknowledged = terminal;
             try { io.finishReadFunding(); }
             catch { /* Preserve the original uncertain COMMIT. */ }
             lost(cause);
           }),
-        async (confirmedReceipt, refuse) => {
+        async (confirmed, confirmedReceipt, refuse) => {
           try {
             const operation = await io.authorize('receipt', confirmed);
             confirmedReceipt(observeSuccessfulPayload(ref, delivery, payload, unacknowledged,
