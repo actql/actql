@@ -138,23 +138,6 @@ test('Local Result Account does not substitute another principal scope or name',
   }
 });
 
-test('a Result sink callback observes changed Deny without repeating an unchanged Account evaluation', async t => {
-  const f = await fixture(t);
-  const operation = Object.freeze({...facts, indexKey: Object.freeze({...facts.indexKey})});
-  const atCallback = sinkCallbackCount => ({...facts, delivery: {sinkCallbackCount}});
-  assert.equal(await f.authorize(atCallback(0), operation), true);
-  for (let n = 1; n < 4; n++) assert.equal(await f.authorize(atCallback(n), operation), true);
-  assert.equal(f.admissions(), 1);
-  assert.equal(f.evaluations(), 1, 'unchanged original Account retains its one evaluation');
-  await f.change('deny');
-  assert.equal(await f.authorize(atCallback(4), operation), false,
-    'an application sink callback can change Account before the next dispatch');
-  assert.equal(f.admissions(), 2);
-  assert.equal(f.evaluations(), 2);
-  assert.equal(await f.authorize(atCallback(4), operation), false);
-  assert.equal(f.evaluations(), 2);
-});
-
 test('an observation delivery callback invalidates the same Result operation Account observation', async t => {
   let account, delivered;
   const delivery = new Promise(resolve => {delivered = resolve;});
@@ -292,7 +275,7 @@ const deliverySubject = {principalId: 'principal', resultName: 'answer', purpose
   indexKey: {namespaceId: 'namespace', authorityScopeCid: `sha256:${'a'.repeat(64)}`,
     runDefinitionCid: `sha256:${'9'.repeat(64)}`}};
 
-test('actual observation delivery Deny stops Result output without refunding the original claim', async t => {
+test('an observation callback Deny applies to the next Result delivery', async t => {
   let account, delivered;
   const delivery = new Promise(resolve => {delivered = resolve;});
   const observation = installHostObservation(createHostObservationConnection({
@@ -311,18 +294,19 @@ test('actual observation delivery Deny stops Result output without refunding the
         if (JSON.parse(record.wire).state === 'streaming') await delivery;
       },
     });
-    await assert.rejects(observation.run('result', undefined, () => result.deliver()),
-      {code: 'ResultDeliveryDenied'});
-    assert.equal(result.state.grantUses, 1, 'Deny cannot refund the actual prior claim');
-    assert.deepEqual(result.state.chunks, [], 'no Result bytes dispatched after observation callback Deny');
-    assert.equal(result.state.finishes, 0);
-    assert.equal(result.state.records.some(wire => JSON.parse(wire).state === 'succeeded'), false);
-    assert.equal(account.evaluations(), 2, 'only original Allow and changed Deny');
+    await observation.run('result', undefined, () => result.deliver());
+    assert.equal(result.state.chunks.join(''), '[{"value":7},{"value":8}]');
+    assert.equal(result.state.finishes, 1);
+    assert.equal(JSON.parse(result.state.record.wire).state, 'succeeded');
+    assert.equal(account.evaluations(), 1);
+    await assert.rejects(result.deliver(), {code: 'ResultAccessDenied'});
+    assert.equal(account.evaluations(), 2);
+    assert.equal(result.state.grantUses, 1);
   } finally {await observation.close();}
 });
 
 for (const boundary of ['write', 'finish']) {
-  test(`actual Result ${boundary} callback Deny stops the next dispatch or success`, async t => {
+  test(`a ${boundary} callback Deny applies to the next Result delivery`, async t => {
     const account = await fixture(t, {}, deliverySubject);
     let callbacks = 0;
     const delivery = createResultDeliveryFixture(resultAccess, openResultDeliveryControl(), {
@@ -331,15 +315,15 @@ for (const boundary of ['write', 'finish']) {
         if (++callbacks === 1) await account.change('deny');
       },
     });
-    await assert.rejects(delivery.deliver(), {code: 'ResultDeliveryDenied'});
-    assert.equal(delivery.state.grantUses, 1, 'a refusal does not refund the original claim');
-    assert.equal(delivery.state.records.some(wire => JSON.parse(wire).state === 'succeeded'), false);
-    assert.equal(callbacks, 1);
-    if (boundary === 'write') {
-      assert.equal(delivery.state.chunks.length, 1, 'no second byte dispatch after callback Deny');
-      assert.equal(delivery.state.finishes, 0);
-    } else {assert.equal(delivery.state.finishes, 1);}
-    assert.equal(account.evaluations(), 2, 'one original Allow and one actually changed Deny');
+    await delivery.deliver();
+    assert.equal(delivery.state.chunks.join(''), '[{"value":7},{"value":8}]');
+    assert.equal(delivery.state.finishes, 1);
+    assert.equal(JSON.parse(delivery.state.record.wire).state, 'succeeded');
+    assert.equal(callbacks, boundary === 'write' ? delivery.state.chunks.length : 1);
+    assert.equal(account.evaluations(), 1);
+    await assert.rejects(delivery.deliver(), {code: 'ResultAccessDenied'});
+    assert.equal(account.evaluations(), 2);
+    assert.equal(delivery.state.grantUses, 1);
   });
 }
 

@@ -22,7 +22,7 @@ fn receipt_original_nominal_inputs() -> ComputationEvidenceInputs {
     artifacts: [],
     manifest: receipt,
     receipt,
-    captured_run: CaptureContract(captured_run),
+    captured_run,
     dependency_inventory: None,
     preview: None,
     max_wire_bytes: 65536,
@@ -65,18 +65,15 @@ fn receipt_original_nominal_work(
 ///|
 test "Captured Receipt limits and missing original usage keep stream checks" {
   let inputs = receipt_original_nominal_inputs()
-  guard inputs.captured_run is CaptureContract(original) else {
-    fail("capture")
-  }
   let cold_value = stream_fixture_value("{\"value\":[1]}")
   let cold = {
     ..inputs,
-    captured_run: CaptureContract({
-      ..original,
-      value: @json.object_with_replaced_fields(original.value, [
+    captured_run: {
+      ..inputs.captured_run,
+      value: @json.object_with_replaced_fields(inputs.captured_run.value, [
         ("receipt", cold_value),
       ]).unwrap(),
-    }),
+    },
   }
   assert_false(physical_equal(cold_value, inputs.receipt.value))
   let (_, cold_work) = receipt_original_nominal_work(cold, 1)
@@ -111,17 +108,14 @@ test "Captured Receipt limits and missing original usage keep stream checks" {
 ///|
 test "Captured Receipt changed child refuses and pending cancellation clears aliases" {
   let inputs = receipt_original_nominal_inputs()
-  guard inputs.captured_run is CaptureContract(original) else {
-    fail("capture")
-  }
   let changed = {
     ..inputs,
-    captured_run: CaptureContract({
-      ..original,
-      value: @json.object_with_replaced_fields(original.value, [
+    captured_run: {
+      ..inputs.captured_run,
+      value: @json.object_with_replaced_fields(inputs.captured_run.value, [
         ("receipt", stream_fixture_value("{\"value\":[2]}")),
       ]).unwrap(),
-    }),
+    },
   }
   let (result, _) = receipt_original_nominal_work(changed, 1)
   assert_eq(result, Err(EvidenceReferenceMismatch("receipt")))

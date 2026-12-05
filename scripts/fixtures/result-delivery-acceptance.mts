@@ -309,6 +309,27 @@ export const deliveryAcceptanceCases: {
     assert.equal(receipt.delivered_byte_count, output.length);
     assert.equal(receipt.delivered_sha256, createHash('sha256').update(output).digest('hex'));
   },
+  async 'a configured single-row workspace retains its callback contract'(api, control) {
+    const rows = ['{"value":7}', '{"value":8}'];
+    const funded: string[] = [];
+    const readWorkspace: NonNullable<Service['readWorkspace']> = {
+      begin() {}, close() {}, metadata() {}, metadataRetain() {}, metadataData() {},
+      metadataRelease() {}, metadataFinish() {}, serializer() {},
+      prepare() { return 4096; },
+      row(_request, value: number | string) {
+        if (typeof value === 'string') funded.push(value);
+        return {units: typeof value === 'string' ? value.length : value, window: 4096};
+      },
+    };
+    const f = fixture(api, control, {format: 'jsonl', rows, readWorkspace, async readRows(accept) {
+      assert(accept.batch);
+      await accept.batch(rows, 0);
+    }});
+    const delivered = await f.deliver();
+    assert.deepEqual(funded, rows);
+    assert.equal(f.state.chunks.join(''), rows.join('\n') + '\n');
+    assert.equal(JSON.parse(delivered.receipt.wire).delivered_byte_count, Buffer.byteLength(f.state.chunks.join('')));
+  },
   async 'sink ownership does not change the accepted bytes or receipt'(api, control) {
     const expected = Buffer.from('[{"value":7}]');
     const digest = createHash('sha256').update(expected).digest('hex');

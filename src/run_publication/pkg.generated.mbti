@@ -148,8 +148,6 @@ pub fn admit_saved_effect_file_operation_receipt(String, Bytes, Int32, Int32, In
 
 pub fn admit_source_effect_dependency_body(String, String, Int32, Int32, Int32) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
-pub fn[E] admit_stored_capture_windows(String, Int64, Int32, Int32, Int32, Int32, (Int64, Int32) -> Result[Bytes, E], (EffectPreviewIdentityConstructionInventory) -> Bool) -> Result[StoredCaptureIdentity, StoredPublicationReadIssue[E]]
-
 pub fn admit_stored_publication_contract(String, String, String, Int32, Int32, Int32) -> Result[PublicationContract?, PublicationContractIssue]
 
 pub fn advance_content_bytes(ContentByteEncoder, Int32) -> ContentBytePoll
@@ -1322,7 +1320,7 @@ pub fn read_model_raw_response_store_plaintext(BoundModelRawResponse, Bytes, Int
 
 pub fn read_profile_uses_installed_rows(PublicationContract) -> Bool
 
-pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int32) -> Result[Bytes?, E])?, fund_capture? : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?, read_capture? : ((String) -> Result[StoredCaptureIdentity, StoredPublicationReadIssue[E]])?, fund_inventory? : (Int32, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
+pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int32) -> Result[Bytes?, E])?, fund_capture? : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?, fund_inventory? : (Int32, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
 pub fn[E] read_stored_effect_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, String, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
@@ -3496,9 +3494,6 @@ pub(all) struct StaticPlanValidationConstruction {
   unique_item_nodes : Int32
   unique_item_depth : Int32
 }
-
-type StoredCaptureIdentity
-pub fn StoredCaptureIdentity::retained_geometry(Self) -> (Int32, Int32)
 
 type StoredGeneratedContentReference
 

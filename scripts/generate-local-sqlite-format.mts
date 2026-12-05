@@ -133,9 +133,6 @@ const storage = {
     'WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1',
   copyExactRecord: 'SELECT body FROM main.actql_records WHERE ' + recordKey +
     ' AND revision = ?3 AND length(body) = ?4',
-  observeRecordMark: 'SELECT data_version, total_changes() AS local_changes FROM pragma_data_version',
-  copyExactRecordWindow: 'SELECT substr(body, ?5, ?6) AS body FROM main.actql_records WHERE ' +
-    recordKey + ' AND revision = ?3 AND length(body) = ?4',
   copyExactSingletonRecord: 'SELECT body FROM main.actql_records WHERE ' + recordKey +
     ' AND revision = ?3 AND length(body) = ?4' + noSiblingRecord,
   copyExactNextRecord: 'SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?3 ' +

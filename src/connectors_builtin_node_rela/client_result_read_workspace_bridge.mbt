@@ -169,18 +169,6 @@ pub fn client_program_release_request_result_metadata(
 }
 
 ///|
-#export_name("clientProgramRetainRequestStoredCapture")
-pub fn client_program_retain_request_stored_capture(
-  parent : @client_local_host.ClientRequestPreparation[
-    ClientLocalPreparationInputOriginal,
-  ],
-  input : ClientLocalPreparationInputOriginal,
-  capture : @publication.StoredCaptureIdentity,
-) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
-  @client_local_host.retain_request_stored_capture(parent, input, capture)
-}
-
-///|
 #export_name("clientProgramFinishRequestResultMetadata")
 pub fn client_program_finish_request_result_metadata(
   parent : @client_local_host.ClientRequestPreparation[

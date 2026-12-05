@@ -144,7 +144,7 @@ function emptyDeliveryRecord(state, observedAt) {
     return { state, confirmedByteCount: 0, exposure: 'exact', observedAt, cleanupOwnerCids: [],
         possibleUnconfirmedMaxBytes: undefined, deliveredSha256: undefined, receipt: undefined, failureCid: undefined };
 }
-export async function deliverPublishedResult(options, resolvedPublication, workspace, expiredGrantError) {
+export async function deliverPublishedResult(options, resolvedPublication, workspace, drive) {
     validateRequest(options);
     validateStore(options.store);
     validateControl(options.control);
@@ -183,8 +183,8 @@ export async function deliverPublishedResult(options, resolvedPublication, works
     let writeFailure;
     let digest;
     const authorizationFacts = () => ({ index, manifest, grant, resultName, format, attemptId });
-    const { clientDriveResultDelivery: drive } = await loadResultDeliveryRuntime();
-    return physicalRowReply(drive({
+    const deliver = drive ?? (await loadResultDeliveryRuntime()).clientDriveResultDelivery;
+    return physicalRowReply(deliver({
         async resolve() {
             signal?.throwIfAborted();
             const entry = await store.confirmCommittedIndex(indexKey, ...demandArgument);
@@ -198,7 +198,7 @@ export async function deliverPublishedResult(options, resolvedPublication, works
         clock: () => trustedNow(now),
         async authorizeAttempt(observedAt) {
             return await authorize(Object.freeze({
-                ...authorizationFacts(), observedAt, sinkCallbackCount: 0, stage: 'attempt',
+                ...authorizationFacts(), observedAt, stage: 'attempt',
             })) === true;
         },
         async transfer(attempt, sendRows, offer) {
@@ -234,24 +234,13 @@ export async function deliverPublishedResult(options, resolvedPublication, works
                 }, format, metadata.resultSchemaWire, metadata.resultFields, limits.maxWireBytes, limits.maxNodes, limits.maxDepth, workspace !== undefined, Math.min(frameLimits.maxFrameBytes, limits.maxWireBytes)));
             }, control, attempt.identity, ...demandArgument);
         },
-        async write(bytes) {
-            signal?.throwIfAborted();
-            return writeResultDeliverySink(sink, bytes, signal);
-        },
+        write: bytes => writeResultDeliverySink(sink, bytes, signal),
         writeFailed(report, progress) {
             writeFailure = sinkWriteFailure(report, progress);
             return writeFailure;
         },
-        async finish() {
-            signal?.throwIfAborted();
-            await finishResultDeliverySink(sink, signal);
-        },
-        grantValidAt(observedAt) {
-            const valid = control.resultReadGrantValidAt(grant, observedAt);
-            if (!valid && expiredGrantError !== undefined)
-                throw expiredGrantError();
-            return valid;
-        },
+        finish: () => finishResultDeliverySink(sink, signal),
+        grantValidAt: observedAt => control.resultReadGrantValidAt(grant, observedAt),
         grantAllowsBytes: bytes => control.resultReadGrantAllowsBytes(grant, bytes),
         hash(bytes) { digest.update(bytes); },
         async digest() {

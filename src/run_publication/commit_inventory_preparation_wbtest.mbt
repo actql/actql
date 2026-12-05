@@ -2,7 +2,6 @@
 priv struct CommitCursorFixture {
   binding_inputs : DurableBindingInputs
   reference_inputs : PublicationReferenceInputs
-  captured_run : PublicationContract
 }
 
 ///|
@@ -164,12 +163,11 @@ fn commit_cursor_fixture(
       definitions,
       manifest,
       receipt,
-      captured_run_cid: captured_run.identity,
+      captured_run,
       request,
       attempt,
       index_entry,
     },
-    captured_run,
   }
 }
 
@@ -534,7 +532,7 @@ test "commit references preserve exact identity and long-prefix refusal causes" 
       inputs.definitions,
       inputs.manifest,
       inputs.receipt,
-      fixture.captured_run,
+      inputs.captured_run,
       inputs.request,
       inputs.attempt,
       wrong_namespace,
@@ -553,7 +551,7 @@ test "commit references preserve exact identity and long-prefix refusal causes" 
       inputs.definitions,
       inputs.manifest,
       inputs.receipt,
-      fixture.captured_run,
+      inputs.captured_run,
       inputs.request,
       inputs.attempt,
       wrong_receipt,
@@ -567,7 +565,7 @@ test "commit references preserve exact identity and long-prefix refusal causes" 
       [inputs.definitions[0], inputs.definitions[0]],
       inputs.manifest,
       inputs.receipt,
-      fixture.captured_run,
+      inputs.captured_run,
       inputs.request,
       inputs.attempt,
       wrong_namespace,
@@ -600,7 +598,7 @@ test "commit references preserve exact identity and long-prefix refusal causes" 
       inputs.definitions,
       inputs.manifest,
       inputs.receipt,
-      fixture.captured_run,
+      inputs.captured_run,
       wrong_name,
       inputs.attempt,
       wrong_namespace,

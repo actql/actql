@@ -98,11 +98,7 @@ pub fn PublicationCommitPreparation::view_contract(
     1 => return Ok(chain.invocation)
     2 => return Ok(chain.manifest)
     3 => return Ok(chain.receipt)
-    4 =>
-      return match chain.captured_run {
-        CaptureContract(original) => Ok(original)
-        StoredCapture(_) => Err(CommitEncoding)
-      }
+    4 => return Ok(chain.captured_run)
     5 => return Ok(inputs.request)
     6 => return Ok(inputs.attempt)
     7 => return Ok(inputs.index_entry)

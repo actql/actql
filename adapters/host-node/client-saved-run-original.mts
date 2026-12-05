@@ -21,10 +21,6 @@ declare const readSelection: unique symbol;
 export type SavedReadSelection = Readonly<{[readSelection]: true}>;
 declare const publicationRead: unique symbol;
 export type PublicationRead = Readonly<{[publicationRead]: true}>;
-declare const publicationCapture: unique symbol;
-export type PublicationCapture = Readonly<{[publicationCapture]: true}>;
-declare const storedCapture: unique symbol;
-export type StoredCaptureOriginal = Readonly<{[storedCapture]: true}>;
 
 type ReadOriginal = (namespace: string, scope: string, definition: string, policy: object,
     read: PublicationRead, fundSubmission: FundDecode, fundRun: FundDecode, fundTaskMaterials: (bytes: bigint) => boolean,
@@ -32,7 +28,7 @@ type ReadOriginal = (namespace: string, scope: string, definition: string, polic
 export type JournalPointRuntime = Readonly<{
   clientNewNodeJournalPointSelection(): SavedReadSelection;
   clientBindNodePublicationRead(loan: NodeSqliteRecordLoan, fund: Funding['body'],
-    selection: SavedReadSelection | undefined, capture: PublicationCapture | undefined): PublicationRead;
+    selection: SavedReadSelection | undefined): PublicationRead;
   clientNodeJournalPointsMatch(loan: NodeSqliteRecordLoan, selection: SavedReadSelection): boolean;
 }>;
 type Runtime = Readonly<{
@@ -47,7 +43,7 @@ function readOriginal(runtime: Runtime, ref: Reference, rows: ReadRows,
   current: () => boolean, fund: Funding, installedPolicy: NodeValuesInstalledPolicy, evidence?: SavedReadSelection) {
   let taskMaterialsPeak = 0n;
   return runtime.clientReadJournalSavedRunOriginal(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
-    installedPolicy.original, runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, evidence, undefined),
+    installedPolicy.original, runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, evidence),
     fund.submission, fund.run, peak => {
     // Common quotes include the work and material already live in this Read.
     // The workspace adds each charge, so reserve its growth.

@@ -7,7 +7,6 @@ struct DurableResultRowFrames {
   max_row_bytes : Int32
   max_depth : Int32
   max_frame_bytes : Int32
-  separating_whitespace : Bool
   mut row : FixedArray[Byte]
   stack : Array[Byte]
   mut state : Int32
@@ -67,7 +66,6 @@ pub fn prepare_durable_result_row_frames(
     max_row_bytes,
     max_depth,
     max_frame_bytes,
-    separating_whitespace: false,
     // The existing total-byte guard bounds every row byte as well. Retain the
     // original row limit; only unused private backing is reduced here. The
     // caller funds this same total-bounded backing before this constructor.
@@ -227,9 +225,6 @@ pub fn[T] feed_durable_result_row_frames_into(
   frames.bytes += chunk.length().to_int64()
   let completed = make()
   for byte in chunk {
-    if frames.state != 2 && frames.separating_whitespace && capture_blank(byte) {
-      continue
-    }
     if frames.state == 0 {
       if byte != 0x5B {
         return durable_row_frame_fail(frames, DurableRowFrameInvalidArray)

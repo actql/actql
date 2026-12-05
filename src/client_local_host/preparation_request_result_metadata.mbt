@@ -535,22 +535,6 @@ pub fn[I] retain_request_result_metadata_data(
 }
 
 ///|
-pub fn[I] retain_request_stored_capture(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  capture : @publication.StoredCaptureIdentity,
-) -> Result[Unit, ClientRequestPreparationIssue] {
-  let (nodes, text) = capture.retained_geometry()
-  guard result_read_data_cost(nodes.to_int64(), text.to_int64(), 0L)
-    is Some(cost) else {
-    return Err(Policy)
-  }
-  reserve_request_result_read_metadata_peak(owner, input, cost).bind(_ => {
-    set_request_result_metadata_slot(owner, input, 11, cost)
-  })
-}
-
-///|
 pub fn[I] release_request_result_metadata(
   owner : ClientRequestPreparation[I],
   input : I,

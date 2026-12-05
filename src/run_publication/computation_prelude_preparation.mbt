@@ -237,13 +237,10 @@ fn ComputationPreludePreparation::continue_after(
       Ok(())
     }
     Capture => {
-      let context = match inputs.captured_run {
-        CaptureContract(original) =>
-          match evidence_object(original.value, "effect_context") {
-            Ok(value) => value
-            Err(issue) => return Err(issue)
-          }
-        StoredCapture(original) => original.context
+      let context = match
+        evidence_object(inputs.captured_run.value, "effect_context") {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
       self.context = Some(context)
       self.phase = Done
@@ -299,8 +296,7 @@ fn ComputationPreludePreparation::step(
       if inputs.receipt.name != "run_receipt" {
         return Err(EvidenceWrongContract("run_receipt"))
       }
-      if inputs.captured_run is CaptureContract(original) &&
-        original.name != "captured_run" {
+      if inputs.captured_run.name != "captured_run" {
         return Err(EvidenceWrongContract("captured_run"))
       }
       if @json.object_field(receipt, "effect_preview_cid") is Some(_) ||
@@ -451,13 +447,9 @@ fn ComputationPreludePreparation::step(
       }
     }
     Capture => {
-      let value = match inputs.captured_run {
-        CaptureContract(original) =>
-          match evidence_object(original.value, "receipt") {
-            Ok(value) => value
-            Err(issue) => return Err(issue)
-          }
-        StoredCapture(original) => original.receipt
+      let value = match evidence_object(inputs.captured_run.value, "receipt") {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
       // The issuer can retain this exact immutable admitted Receipt child.
       // Its final encoder measured the complete wire, not just the preimage.

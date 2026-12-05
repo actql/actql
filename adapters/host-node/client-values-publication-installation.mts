@@ -10,7 +10,7 @@ import {decodeJournalWord64, encodeJournalWord64, journalNonnegativeI64} from '.
 import type {NodeSqliteRecordLoan, NodeSqliteRecordWriteLoan, NodeSqliteWriteOutcome, ObserveSqliteCommitLoss}
   from '../host-common/sqlite-transaction.mjs';
 import {bindJournalSavedRunRead, type JournalPointRuntime, type PublicationRead,
-  type PublicationCapture, type SavedReadSelection, type StoredCaptureOriginal} from './client-saved-run-original.mjs';
+  type SavedReadSelection} from './client-saved-run-original.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {finishResultDeliverySink, ResultDeliveryError, sinkWriteFailure, writeResultDeliverySink,
   type SinkWriteFailure, type SinkWriteProgress, type SinkWriteReport} from '../host-common/result-delivery.mjs';
@@ -94,7 +94,6 @@ type RunReference = Parameters<ReturnType<typeof bindNodeValuesPublicationCommit
 type SavedRunRead = ReturnType<typeof bindJournalSavedRunRead>;
 type JournalStamp = Parameters<Parameters<ReturnType<typeof bindScopedNodeValuesJournal>['read']>[0]>[1];
 type SavedFunding = Parameters<SavedRunRead>[3] & Readonly<{
-  capture?: PublicationCapture;
   journalOriginal?(stamp: JournalStamp, same: (previous: JournalStamp, next: JournalStamp) => boolean,
     select: () => ReturnType<SavedRunRead>): ReturnType<SavedRunRead>;
   withCaptureScratch?<Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value): Value;
@@ -178,9 +177,6 @@ type Runtime = Readonly<{
     authority: string, material: string, maxBytes: number,
     accept: (material: string, body: Uint8Array, bytes: number, bodyLimit: number,
       fileName: string, digest: string, namespace: string) => boolean): unknown;
-  clientNewNodePublicationCapture(retain: (original: StoredCaptureOriginal) => void): PublicationCapture;
-  clientReturnNodePublicationCapture(capture: PublicationCapture): void;
-  clientRefuseNodePublicationCapture(capture: PublicationCapture): void;
   clientWithNodeValuesStoredPublication(saved: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: PublicationRead, current: () => boolean, maxResults: number, maxCaptureBytes: number,
@@ -328,7 +324,7 @@ export function bindNodeValuesPublicationInstallation(
         const saved = fund.journalOriginal === undefined ? select() :
           fund.journalOriginal(stamp, runtime.clientJournalSameDataStamp, select);
         const borrowPublication = () => useScope(rows => {
-          const read = runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, selection?.publication, fund.capture);
+          const read = runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, selection?.publication);
           const scopedCurrent = () => {
             if (authorityInScope === undefined) {
               journalRows.matchExact([]);
@@ -380,32 +376,20 @@ export function bindNodeValuesPublicationInstallation(
         ? journal.withPublisherInstallation(moon, useInstallation)
         : useInstallation(journalInstallation.installation, journalInstallation.policy);
     }, reportCommitLoss);
-    function borrowCapture(): StoredPublication<Value> {
-      if (selection !== undefined || fund.withCaptureScratch === undefined) {
-        return readScope(cost => fund.construction(BigInt(cost)));
-      }
-      const observed = fund.withCaptureScratch(reserveCapture => {
-        try { return {kind: 'returned' as const, stored: readScope(reserveCapture)}; }
-        catch (cause) {
-          if (releasableCommitLoss !== undefined && cause === releasableCommitLoss) {
-            return {kind: 'commit_unknown' as const, cause};
-          }
-          throw cause;
+    if (selection !== undefined || fund.withCaptureScratch === undefined) {
+      return readScope(cost => fund.construction(BigInt(cost)));
+    }
+    const observed = fund.withCaptureScratch(reserveCapture => {
+      try { return {kind: 'returned' as const, stored: readScope(reserveCapture)}; }
+      catch (cause) {
+        if (releasableCommitLoss !== undefined && cause === releasableCommitLoss) {
+          return {kind: 'commit_unknown' as const, cause};
         }
-      });
-      if (observed.kind === 'commit_unknown') throw observed.cause;
-      return observed.stored;
-    }
-    const capture = fund.capture;
-    if (capture === undefined) return borrowCapture();
-    try {
-      const value = borrowCapture();
-      runtime.clientReturnNodePublicationCapture(capture);
-      return value;
-    } catch (cause) {
-      runtime.clientRefuseNodePublicationCapture(capture);
-      throw cause;
-    }
+        throw cause;
+      }
+    });
+    if (observed.kind === 'commit_unknown') throw observed.cause;
+    return observed.stored;
   }
   function observeStoredPublication<Value extends SynchronousRuntimeData>(ref: RunReference,
     authorizedCurrent: () => boolean, fund: SavedFunding,
@@ -535,7 +519,7 @@ export function bindNodeValuesPublicationInstallation(
       database.store.read(rows => {
         const current = custody(rows);
         if (!current() || checked(runtime.clientObserveNodeValuesSdkFailure(delivery, terminal!,
-            runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined, undefined), current)) !== undefined || !current()) {
+            runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), current)) !== undefined || !current()) {
           throw new TypeError('ClientNodeValuesTerminalObservationUnavailable');
         }
         return undefined;
@@ -548,7 +532,7 @@ export function bindNodeValuesPublicationInstallation(
           runtime.clientStageNodeValuesSdkFailure(delivery, payload?.original, cancelled,
             disposition, offer.kind === 'invoked' ? offer.confirmed : 0,
             offer.kind === 'invoked' ? offer.possibleTail : undefined, observedAt,
-            runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined, undefined), rows.recordWriteLoan(), current));
+            runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), rows.recordWriteLoan(), current));
         if (original === null || typeof original !== 'object' || Reflect.has(original, 'then') || !current()) {
           throw new TypeError('InvalidClientNodeValuesTerminal');
         }
@@ -575,9 +559,6 @@ export function bindNodeValuesPublicationInstallation(
     }
   }
   const installation = Object.freeze({
-    captureRead(retain: (original: StoredCaptureOriginal) => void): PublicationCapture {
-      return runtime.clientNewNodePublicationCapture(retain);
-    },
     async publishCompleted(operation: Omit<PublisherOperation, 'request' | 'attempt' | 'control'> & Readonly<{
       execution: Execution; control: FullPublicationControl; resource: unknown;
       bindStorage: BindPayloadStorage; now(): string; signal?: AbortSignal;
@@ -940,7 +921,6 @@ export function bindNodeValuesPublicationInstallation(
         {
           receive, fundFrame: io.fundFrame, fundRows: io.fundRows, checkCancellation,
           write(bytes) {
-            checkCancellation();
             const extent = BigInt(bytes.byteLength);
             offered = {kind: 'not-invoked'};
             observe();
@@ -992,7 +972,7 @@ export function bindNodeValuesPublicationInstallation(
           database.observePhysical() === physical && observeAuthority() === authority;
         const observed = checked(runtime.clientObserveNodeValuesRequestCancellationPublication(
           run, installation, original, namespace, observeAuthority(), physicalWords(database),
-          runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined, undefined), current));
+          runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), current));
         if (typeof observed !== 'boolean' || !current()) {
           throw new TypeError('InvalidClientNodeValuesRequestCancellationPublication');
         }

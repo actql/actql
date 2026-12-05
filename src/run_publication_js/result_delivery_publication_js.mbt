@@ -110,6 +110,27 @@ extern "js" fn delivery_completion(
 pub fn drive_result_delivery_js(
   port : JsResultDeliveryIO,
 ) -> @js_async.Promise[JsResultDeliveryRowReply] {
+  drive_result_delivery_at_js(port, DeliveryGrant)
+}
+
+///|
+pub fn drive_authorized_result_js(
+  port : JsResultDeliveryIO,
+) -> @js_async.Promise[JsResultDeliveryRowReply] {
+  drive_result_delivery_at_js(port, AuthorizedResult)
+}
+
+///|
+priv enum ResultDeliveryEntrance {
+  DeliveryGrant
+  AuthorizedResult
+}
+
+///|
+fn drive_result_delivery_at_js(
+  port : JsResultDeliveryIO,
+  entrance : ResultDeliveryEntrance,
+) -> @js_async.Promise[JsResultDeliveryRowReply] {
   with_delivery_publication_port(port, (
     resolve,
     clock,
@@ -164,7 +185,11 @@ pub fn drive_result_delivery_js(
               cancellation_observed: () => delivery_sync(cancellation_observed),
             },
             bind_result_delivery_store(store, failure),
-          )
+          ) catch {
+            @publication.DeliveryGrantExpired if entrance is AuthorizedResult =>
+              raise JsDeliveryRefusal(failure("ResultDeliveryDenied"))
+            cause => raise cause
+          }
           delivery_completion(
             completed.attempt,
             completed.record,

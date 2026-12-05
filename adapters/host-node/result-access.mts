@@ -35,7 +35,7 @@ type DeliveryFunding = Parameters<Publication['stageFirstDelivery']>[2];
 type BorrowSavedJournal = NonNullable<DeliveryFunding['journalOriginal']>;
 type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'close' | 'journalDecode' | 'journalConstruction' | 'construction' | 'metadata' |
-  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'rows' | 'withCaptureScratch' | 'retainCapture'>;
+  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'rows' | 'withCaptureScratch'>;
 type DeliveryLimits = Parameters<DeliveryWorkspace['prepare']>[2];
 type FrameLimits = Parameters<DeliveryWorkspace['prepare']>[3];
 
@@ -225,7 +225,7 @@ export function installNodeValuesResultDescription({read, control, authority, au
 
 export function installNodeValuesResultDelivery({publication, moon, authorization, account, now, prepareReader,
   workspace, limits, frameLimits, payloadLimits, maxResults}: Readonly<{
-  publication: Pick<Publication, 'stageFirstDelivery' | 'preparePayload' | 'deliverPayload' | 'failBeforePayload' | 'captureRead'>;
+  publication: Pick<Publication, 'stageFirstDelivery' | 'preparePayload' | 'deliverPayload' | 'failBeforePayload'>;
   moon: unknown;
   authorization: ResultAuthorization;
   account(): unknown;
@@ -242,7 +242,6 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
     let retained: Readonly<{stamp: Parameters<BorrowSavedJournal>[0];
       original: ReturnType<BorrowSavedJournal>}> | null | undefined;
     const fund = Object.freeze<DeliveryFunding>({...bindNodeJournalReadFunding(workspace, request),
-      capture: publication.captureRead(original => workspace.retainCapture(request, original)),
       journalOriginal(stamp, same, select) {
         if (retained !== undefined) {
           if (retained !== null && same(retained.stamp, stamp)) return retained.original;

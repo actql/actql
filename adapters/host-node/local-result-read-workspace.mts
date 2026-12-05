@@ -6,7 +6,6 @@ import {checked, type SynchronousRuntimeData} from '../host-common/runtime-resul
 import {types as nodeTypes} from 'node:util';
 
 import type {RequestPreparationState} from '../local-node/request-preparation-adapter.mjs';
-import type {StoredCaptureOriginal} from './client-saved-run-original.mjs';
 import type {installResultAccessService} from '../host-common/result-access.mjs';
 import type {installClientRunExplanation} from './client-run-explanation.mjs';
 import type {installClientControlOperationLookup, installClientRunSample} from './client-run-plan.mjs';
@@ -53,7 +52,6 @@ type Runtime = Readonly<{
     submission: boolean, phase: string, bytes: number, textUnits: bigint, nodes: number, depth: number
   ]>;
   clientProgramRetainRequestResultMetadataData: ReadBinding<[slot: number, nodes: number, textUnits: number]>;
-  clientProgramRetainRequestStoredCapture: ReadBinding<[original: StoredCaptureOriginal]>;
   clientProgramReleaseRequestResultMetadata: ReadBinding<[slot: number]>;
   clientProgramFinishRequestResultMetadata: ReadBinding;
   clientProgramHoldRequestResultMetadata?: ReadBinding;
@@ -403,11 +401,6 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       if (!entry.active) unavailable();
       checked(Reflect.apply(retainData, runtime,
         [entry.state.parent, request, slot, nodes, textUnits]));
-    },
-    retainCapture(request: ResultRequest, originalCapture: StoredCaptureOriginal) {
-      const entry = original(request);
-      if (!entry.active) unavailable();
-      checked(runtime.clientProgramRetainRequestStoredCapture(entry.state.parent, request, originalCapture));
     },
     metadataRelease(request: ResultRequest, slot: number) {
       const entry = original(request);

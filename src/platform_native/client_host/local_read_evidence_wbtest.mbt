@@ -486,6 +486,7 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
     operations=Some(access),
   )
   .unwrap()
+  |> ignore
   // Whole-history corruption is still diagnosed explicitly. An unrelated
   // row is not part of this target's read authority or retained reservation.
   assert_true(

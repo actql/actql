@@ -285,10 +285,7 @@ pub fn client_stage_node_values_sdk_first_delivery(
     WriteRefused,
   )
   match prepared {
-    Ok(delivery) => {
-      read.observe_delivery_start()
-      Ok(Some(delivery))
-    }
+    Ok(delivery) => Ok(Some(delivery))
     Err(Store(Preparation(Expired))) => Ok(None)
     Err(Observation(DeliveryRecordWriteRefused)) => Err(RecordWriteRefused)
     Err(Observation(EvidenceReservationRefused)) =>

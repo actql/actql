@@ -417,7 +417,6 @@ pub async fn[Contract] drive_result_delivery_publication(
     },
     bytes => {
       observe_result_delivery_effect(() => {
-        (io.check_cancellation)()
         let committed = (io.clock)()
         let digest = (io.digest)()
         (io.check_cancellation)()

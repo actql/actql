@@ -109,7 +109,7 @@ fn original_chain_validation_inputs(
     artifacts,
     manifest,
     receipt,
-    captured_run: CaptureContract(captured_run),
+    captured_run,
     dependency_inventory: None,
     preview: None,
     max_wire_bytes: usage.bytes,
@@ -324,10 +324,7 @@ pub fn start_planned_chain_validation(
   plan : PublicationValidationPlan,
   max_workspace~ : Int32? = None,
 ) -> ComputationEvidenceCheck? {
-  guard plan.originals is Some(Chain(i)) &&
-    i.captured_run is CaptureContract(captured) else {
-    return None
-  }
+  guard plan.originals is Some(Chain(i)) else { return None }
   guard publication_validation_plan_reuses_capture(plan) is Some(_) else {
     return None
   }
@@ -352,7 +349,7 @@ pub fn start_planned_chain_validation(
           i.artifacts,
           i.manifest,
           i.receipt,
-          captured,
+          i.captured_run,
           i.max_wire_bytes,
           i.max_nodes,
           i.max_depth,
@@ -459,8 +456,7 @@ pub fn publication_validation_plan_inventory(
   let copied = extra +
     computation.definitions.length().to_int64() +
     computation.artifacts.length().to_int64()
-  guard computation.captured_run is CaptureContract(capture) &&
-    capture.wire_usage is Some((_, captured_nodes, _)) else {
+  guard computation.captured_run.wire_usage is Some((_, captured_nodes, _)) else {
     return None
   }
   if copied > 2147483647L {

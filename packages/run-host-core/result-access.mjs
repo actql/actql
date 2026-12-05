@@ -2,7 +2,6 @@
 // MoonBit owns grant and delivery semantics. This module keeps caller input
 // separate from Host-owned authorization and delegates physical effects.
 import { deliverPublishedResult, loadResultDeliveryRuntime } from './result-delivery-store.mjs';
-import { ResultDeliveryError } from './result-delivery.mjs';
 import { validDeliveryAttemptLookup, validResultDescription, withinResultDescriptionLimits, resultDescriptionLimits } from '@actql/client-wire';
 const authorities = new WeakMap();
 const services = new WeakMap();
@@ -175,7 +174,7 @@ async function describeResultWithOriginal(installed, input, signal) {
     const { index, manifest, retention, evidence } = original;
     const effectiveRetention = evidence.retained?.extension ?? retention;
     const clockCid = control.resultRetentionClockContractCid(retention);
-    const acceptTime = await bindResultAccessClock();
+    const acceptTime = bindResultAccessClock(await loadResultDeliveryRuntime());
     acceptTime(await installed.sampleClock(clockCid));
     const checkRetained = async () => {
         // Trusted internal reads/awaits consume this operation's one accepted
@@ -432,8 +431,8 @@ function observedAt(now) {
     }
     return value;
 }
-async function bindResultAccessClock() {
-    const accept = (await loadResultDeliveryRuntime()).clientBindResultAccessClock();
+function bindResultAccessClock(runtime) {
+    const accept = runtime.clientBindResultAccessClock();
     return (at, dispatchedAt) => {
         if (typeof at !== 'string' || !accept(at, dispatchedAt))
             fail('InvalidResultAccessClock');
@@ -574,7 +573,8 @@ async function deliverPreparedAuthorizedResult(installed, request, sink, signal,
         ? installed.control.resultReadAvailability(manifest, request.resultName, retention, observed)
         : installed.control.resultReadExtendedAvailability(manifest, request.resultName, retention, retained.extension, observed);
     const clockContractCid = installed.control.resultRetentionClockContractCid(retention);
-    const acceptTime = await bindResultAccessClock();
+    const runtime = await loadResultDeliveryRuntime();
+    const acceptTime = bindResultAccessClock(runtime);
     const admittedAt = acceptTime(await sampleTrustedClock(installed, clockContractCid));
     const initiallyAvailable = availability(admittedAt) === 'available';
     requireAction('check_initial_availability');
@@ -665,5 +665,5 @@ async function deliverPreparedAuthorizedResult(installed, request, sink, signal,
         signal,
     }, Object.isFrozen(index) && Object.isFrozen(manifest)
         ? Object.freeze({ store: installed.store, control: installed.control,
-            index, manifest }) : undefined, workspace, () => new ResultDeliveryError('ResultDeliveryDenied'));
+            index, manifest }) : undefined, workspace, runtime.clientDriveAuthorizedResult);
 }

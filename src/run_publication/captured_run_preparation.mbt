@@ -521,7 +521,7 @@ fn CapturedRunIssuancePreparation::step(
                 artifacts: inputs.artifacts,
                 manifest: inputs.manifest,
                 receipt: inputs.receipt,
-                captured_run: CaptureContract(contract),
+                captured_run: contract,
                 dependency_inventory: inputs.dependency_inventory,
                 preview: inputs.preview,
                 max_wire_bytes: inputs.max_wire_bytes,
@@ -541,8 +541,11 @@ fn CapturedRunIssuancePreparation::step(
     Check(child) => {
       // One synchronous canonical dependency/root preflight. Incremental
       // hash/parse/row steps are charged separately by this same continuation.
-      if child.phase is Inventory && self.contract is Some(captured) {
-        if !captured_issuance_work(work, 8L * captured.wire.length().to_int64()) {
+      if child.phase is Inventory {
+        if !captured_issuance_work(
+            work,
+            8L * child.inputs.unwrap().captured_run.wire.length().to_int64(),
+          ) {
           return Err(CaptureIssuanceEncoding)
         }
       }
@@ -643,7 +646,7 @@ pub fn CapturedRunIssuancePreparation::finish_retained(
     artifacts: inputs.artifacts,
     manifest: inputs.manifest,
     receipt: inputs.receipt,
-    captured_run: CaptureContract(contract),
+    captured_run: contract,
     dependency_inventory: inputs.dependency_inventory,
     preview: None,
     max_wire_bytes: inputs.max_wire_bytes,
@@ -696,8 +699,7 @@ fn CapturedRunIssuancePreparation::matches_computation(
   physical_equal(original.invocation, selected.invocation) &&
   physical_equal(original.manifest, selected.manifest) &&
   physical_equal(original.receipt, selected.receipt) &&
-  selected.captured_run is CaptureContract(original_capture) &&
-  physical_equal(captured, original_capture) &&
+  physical_equal(captured, selected.captured_run) &&
   selected.max_wire_bytes >= original.max_wire_bytes &&
   selected.max_nodes >= original.max_nodes &&
   selected.max_depth >= original.max_depth &&

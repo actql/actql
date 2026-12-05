@@ -1,18 +1,4 @@
 ///|
-priv enum ComputationCapture {
-  CaptureContract(PublicationContract)
-  StoredCapture(StoredCaptureIdentity)
-}
-
-///|
-fn ComputationCapture::identity(self : Self) -> String {
-  match self {
-    CaptureContract(original) => original.identity
-    StoredCapture(original) => original.identity
-  }
-}
-
-///|
 priv struct ComputationEvidenceInputs {
   run_definition : PublicationContract
   invocation : PublicationContract
@@ -20,7 +6,7 @@ priv struct ComputationEvidenceInputs {
   artifacts : Array[PublicationContract]
   manifest : PublicationContract
   receipt : PublicationContract
-  captured_run : ComputationCapture
+  captured_run : PublicationContract
   dependency_inventory : CapturedEffectDependencyInventory?
   preview : EffectPreviewIdentity?
   max_wire_bytes : Int32
@@ -154,10 +140,6 @@ fn ComputationEvidenceCheck::step(
         Ok(_) => ()
       }
       self.prelude = Some(prelude)
-      if inputs.captured_run is StoredCapture(_) {
-        self.phase = Content
-        return Ok(())
-      }
       guard evidence_string(prelude.effect_context, "effect_context_cid")
         is Some(identity) &&
         @json.object_without_field(prelude.effect_context, "effect_context_cid")
@@ -254,14 +236,9 @@ fn ComputationEvidenceCheck::step(
       self.peak = Int32::max(self.peak, self.live + child.peak)
       if done {
         let (values, fields) = child.finish().unwrap()
-        match inputs.captured_run {
-          CaptureContract(_) => {
-            self.values = Some(values)
-            self.field_inventory = Some(fields)
-            self.phase = Artifact(0)
-          }
-          StoredCapture(_) => self.phase = Suffix
-        }
+        self.values = Some(values)
+        self.field_inventory = Some(fields)
+        self.phase = Artifact(0)
       }
     }
     Artifact(index) => {

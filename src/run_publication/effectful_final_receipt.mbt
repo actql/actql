@@ -997,12 +997,11 @@ pub fn issue_retained_effectful_final_run_evidence(
 ) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue] {
   let original = computation.inputs
   guard original.preview is Some(preview) &&
-    original.captured_run is CaptureContract(captured_run) &&
     max_wire_bytes > 0 &&
     max_nodes > 0 &&
     max_depth > 0 &&
     original.receipt.name == "run_receipt" &&
-    captured_run.name == "captured_run" &&
+    original.captured_run.name == "captured_run" &&
     @json.object_field(original.receipt.value, "effect_preview_cid") is None &&
     @json.object_field(original.receipt.value, "effect_set_apply_receipt_cid")
     is None &&
@@ -1048,7 +1047,7 @@ pub fn issue_retained_effectful_final_run_evidence(
   let final_receipt = match
     compose_effectful_final_receipt(
       original.receipt,
-      captured_run,
+      original.captured_run,
       preview,
       outcomes.receipt.identity,
       max_wire_bytes,
@@ -1075,7 +1074,7 @@ pub fn issue_retained_effectful_final_run_evidence(
     retentions,
     manifest: original.manifest,
     declared_results,
-    captured_run,
+    captured_run: original.captured_run,
     final_receipt,
     outcomes,
   })

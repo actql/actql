@@ -71,7 +71,7 @@ type AuthorityStage =
 type AuthorityFacts = AttemptRequest & Readonly<{
   index: PublicationContract; manifest: PublicationContract; grant: PublicationContract; observedAt: string;
 }> & AuthorityStage;
-type Authorize = (facts: AuthorityFacts & Readonly<{sinkCallbackCount: number}>) => Awaitable<boolean>;
+type Authorize = (facts: AuthorityFacts) => Awaitable<boolean>;
 type DeliveryOptions = AttemptRequest & Readonly<{
   store: Store;
   control: Control;
@@ -148,6 +148,7 @@ type ResultDeliveryDriver = (port: Readonly<{
 
 type ResultDeliveryRuntime = Readonly<{
   clientDriveResultDelivery: ResultDeliveryDriver;
+  clientDriveAuthorizedResult: ResultDeliveryDriver;
   clientBindResultAccessClock(): (at: string, dispatchedAt?: string) => boolean;
 }>;
 
@@ -327,7 +328,7 @@ function emptyDeliveryRecord(state: RecordData['state'], observedAt: string): Re
 
 export async function deliverPublishedResult(
   options: DeliveryOptions, resolvedPublication?: SelectedPublication, workspace?: Workspace,
-  expiredGrantError?: () => ResultDeliveryError,
+  drive?: ResultDeliveryDriver,
 ) {
   validateRequest(options);
   validateStore(options.store);
@@ -369,8 +370,8 @@ export async function deliverPublishedResult(
   let writeFailure: SinkWriteFailure | undefined;
   let digest!: Digest;
   const authorizationFacts = () => ({index, manifest, grant, resultName, format, attemptId});
-  const {clientDriveResultDelivery: drive} = await loadResultDeliveryRuntime();
-  return physicalRowReply(drive({
+  const deliver = drive ?? (await loadResultDeliveryRuntime()).clientDriveResultDelivery;
+  return physicalRowReply(deliver({
     async resolve() {
       signal?.throwIfAborted();
       const entry = await store.confirmCommittedIndex(indexKey, ...demandArgument);
@@ -385,7 +386,7 @@ export async function deliverPublishedResult(
     clock: () => trustedNow(now),
     async authorizeAttempt(observedAt) {
       return await authorize(Object.freeze({
-        ...authorizationFacts(), observedAt, sinkCallbackCount: 0, stage: 'attempt',
+        ...authorizationFacts(), observedAt, stage: 'attempt',
       })) === true;
     },
     async transfer(attempt, sendRows, offer) {
@@ -426,23 +427,13 @@ export async function deliverPublishedResult(
         control, attempt.identity, ...demandArgument,
       );
     },
-    async write(bytes) {
-      signal?.throwIfAborted();
-      return writeResultDeliverySink(sink, bytes, signal);
-    },
+    write: bytes => writeResultDeliverySink(sink, bytes, signal),
     writeFailed(report, progress) {
       writeFailure = sinkWriteFailure(report, progress);
       return writeFailure;
     },
-    async finish() {
-      signal?.throwIfAborted();
-      await finishResultDeliverySink(sink, signal);
-    },
-    grantValidAt(observedAt) {
-      const valid = control.resultReadGrantValidAt(grant, observedAt);
-      if (!valid && expiredGrantError !== undefined) throw expiredGrantError();
-      return valid;
-    },
+    finish: () => finishResultDeliverySink(sink, signal),
+    grantValidAt: observedAt => control.resultReadGrantValidAt(grant, observedAt),
     grantAllowsBytes: bytes => control.resultReadGrantAllowsBytes(grant, bytes),
     hash(bytes) { digest.update(bytes); },
     async digest() {
