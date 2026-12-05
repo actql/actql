@@ -603,9 +603,28 @@ test "private head and selected Result match the live commit and preserve issued
     @run_publication.publication_contract_json(legacy_manifest_grant),
   )
   let at = "2026-09-18T01:00:00.000Z"
+  let scope : @run_publication.DeliveryAttemptLookupScope = {
+    namespace_id: request.namespace_id,
+    authority_scope_cid: request.authority_scope_cid,
+    run_definition_cid: request.run_definition_cid,
+    principal_id: terms.principal_id,
+    purpose: terms.purpose,
+    result_name: "answer",
+    attempt_id: "attempt-1",
+  }
   let attempt = selected
-    .issue_attempt(grant, "json", "attempt-1", at, limits)
+    .issue_attempt_in_scope(grant, scope, "json", at, limits)
     .unwrap()
+  assert_true(
+    selected.issue_attempt_in_scope(
+      grant,
+      { ..scope, run_definition_cid: ordering_test_cid("f"), },
+      "json",
+      at,
+      limits,
+    )
+    is Err(DeliveryIssuanceReferenceMismatch("delivery_scope")),
+  )
   let legacy_attempt = @run_publication.issue_delivery_attempt(
     index, manifest, legacy_grant, "answer", "json", "attempt-1", at, 65536, 4096,
     32,

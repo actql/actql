@@ -1490,12 +1490,21 @@ pub fn result_read_grant_allows_bytes(
   grant : PublicationContract,
   byte_count : Int64,
 ) -> Bool {
-  if grant.name != "result_read_grant" || byte_count < 0L {
+  if byte_count < 0L {
     return false
   }
-  contract_count(grant, "max_bytes")
+  result_read_grant_byte_limit(grant)
   .map(max_bytes => byte_count <= max_bytes)
   .unwrap_or(false)
+}
+
+///|
+pub fn result_read_grant_byte_limit(grant : PublicationContract) -> Int64? {
+  if grant.name == "result_read_grant" {
+    contract_count(grant, "max_bytes")
+  } else {
+    None
+  }
 }
 
 ///|

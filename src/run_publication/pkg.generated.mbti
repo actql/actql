@@ -1418,6 +1418,8 @@ pub fn result_read_extended_availability(PublicationContract, String, Publicatio
 
 pub fn result_read_grant_allows_bytes(PublicationContract, Int64) -> Bool
 
+pub fn result_read_grant_byte_limit(PublicationContract) -> Int64?
+
 pub fn result_read_grant_matches_evidence(PublicationContract, String, String, String) -> Bool
 
 pub fn result_read_grant_valid_at(PublicationContract, String) -> Bool
@@ -1844,8 +1846,10 @@ pub fn CommittedResultRecord::encode(Self, CommittedPublicationLimits) -> Result
 type CommittedResultSelection
 pub fn CommittedResultSelection::describe(Self, String, CommittedPublicationLimits) -> Result[String, DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::issue_attempt(Self, PublicationContract, String, String, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
+pub fn CommittedResultSelection::issue_attempt_in_scope(Self, PublicationContract, DeliveryAttemptLookupScope, String, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::issue_manifest_grant(Self, PublicationReadGrantTerms, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::issue_result_grant(Self, FixedArray[String], PublicationReadGrantTerms, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
+pub fn CommittedResultSelection::material(Self) -> CommittedResultRead
 pub fn CommittedResultSelection::prepare_delivery_success(Self, PublicationContract, PublicationContract, PublicationContract, Int64, String, String, CommittedPublicationLimits) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue]
 
 pub(all) struct CompletedFileListingReportRow {
@@ -3075,6 +3079,7 @@ pub(all) struct ResultDeliveryCompletion[Contract] {
 pub(all) enum ResultDeliveryCompletionOrigin {
   FirstDelivery
   ConfirmedDelivery
+  RecoveredDeliveryCommit
 }
 
 pub(all) struct ResultDeliveryPublicationIO[Contract] {

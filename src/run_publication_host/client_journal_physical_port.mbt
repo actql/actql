@@ -22,6 +22,17 @@ pub(all) struct ClientJournalPhysicalMutation {
 }
 
 ///|
+/// Immutable Publication contracts are content-addressed. If their insert
+/// finds an original, keep it only on an exact match at revision zero.
+pub fn ClientJournalPhysicalMutation::retains_exact_original(
+  self : Self,
+) -> Bool {
+  self.expected_revision is None &&
+  self.target.namespace_name ==
+  @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+}
+
+///|
 /// Physical application of the original offered mutation. A retained row
 /// means the physical owner observed exact bytes and left them unchanged.
 /// Neither result is a COMMIT acknowledgement.
