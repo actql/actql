@@ -42,6 +42,116 @@ fn pushdown_fixture(
 }
 
 ///|
+fn pushdown_candidate_fixture(
+  operations : Json,
+) -> @check_environment.SourcePushdown? raise {
+  let body = Json::object({
+    "version": Json::string("actql-source-view-pushdown/0.1"),
+    "carrier": Json::string("relation"),
+    "operations": operations,
+  })
+  let shapes = pushdown_fixture(body, "relation", operations).unwrap()
+  let checked = @check_environment.check_pushdown_contracts(shapes, {
+    max_work: 100000,
+    max_contracts: 100,
+    max_operations: 100,
+  }).unwrap()
+  let references = @check_environment.data_policy_references(
+    @check_environment.value_contract_policies(
+      @check_environment.source_view_shape_values(shapes),
+    ),
+  )
+  let catalog = @check_environment.catalog_at(
+    @check_environment.reference_contents(references),
+    0,
+  ).unwrap()
+  let source = @check_environment.catalog_view_at(catalog, 0).unwrap()
+  @check_environment.source_pushdown(checked, source)
+}
+
+///|
+test "pushdown shortlisting requires the checked operation declaration" {
+  let source = pushdown_candidate_fixture(@json.parse("[\"filter\"]"))
+  assert_true(source is Some(_))
+  for operation in ["order_by", "limit"] {
+    assert_eq(
+      @check_environment.assess_pushdown_candidate(source, operation, None, []),
+      KeepResidual(OperationUndeclared),
+    )
+  }
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(None, "filter", None, ["Name"]),
+    KeepResidual(OperationUndeclared),
+  )
+  assert_eq(
+    @check_environment.assess_pushdown_candidate(source, "filter", None, [
+      "Name",
+    ]),
+    KeepResidual(ColumnCapabilityUnknown("Name")),
+  )
+}
+
+///|
+test "pushdown shortlisting checks each referenced column for the operation" {
+  let source = pushdown_candidate_fixture(
+    @json.parse("[\"filter\",\"order_by\"]"),
+  )
+  let capabilities : Map[
+    String,
+    @check_environment.ResourceCatalogColumnCapabilities,
+  ] = {
+    "Both": { filterable: Some(true), sortable: Some(true), },
+    "FilterOnly": { filterable: Some(true), sortable: Some(false), },
+    "SortOnly": { filterable: Some(false), sortable: Some(true), },
+    "Unknown": { filterable: None, sortable: None, },
+  }
+  let fields = []
+  for name, _ in capabilities {
+    fields.push((@row.Unqualified(name), None))
+  }
+  let rows = @carrier.rows(
+    fields,
+    field_set=Open,
+    max_fields=4,
+    max_name_bytes=128,
+  ).unwrap()
+  let metadata = @check_environment.resource_catalog_metadata(
+    @carrier.relation(rows),
+    queryable=true,
+    columns=capabilities,
+  )
+  let cases : Array[
+    (String, Array[String], @check_environment.PushdownCandidateDecision),
+  ] = [
+    ("filter", ["Both", "FilterOnly"], IncludeCandidate),
+    (
+      "filter",
+      ["Both", "SortOnly"],
+      KeepResidual(ColumnCapabilityUnsupported("SortOnly")),
+    ),
+    ("filter", ["Unknown"], KeepResidual(ColumnCapabilityUnknown("Unknown"))),
+    ("filter", ["Missing"], KeepResidual(ColumnCapabilityUnknown("Missing"))),
+    ("order_by", ["Both", "SortOnly"], IncludeCandidate),
+    (
+      "order_by",
+      ["Both", "FilterOnly"],
+      KeepResidual(ColumnCapabilityUnsupported("FilterOnly")),
+    ),
+  ]
+  for (operation, columns, expected) in cases {
+    assert_eq(
+      @check_environment.assess_pushdown_candidate(
+        source,
+        operation,
+        Some(metadata),
+        columns[:],
+      ),
+      expected,
+    )
+  }
+}
+
+///|
 test "pushdown validation covers unused contracts and charges repeated SourceViews" {
   let body = @json.parse(
     "{\"version\":\"actql-source-view-pushdown/0.1\",\"carrier\":\"relation\",\"operations\":[\"projection\",\"filter\"]}",

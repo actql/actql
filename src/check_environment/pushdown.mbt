@@ -276,3 +276,49 @@ pub fn source_pushdown(v : PushdownContracts, item : Member) -> SourcePushdown? 
   }
   v.views.get(member_index(item))
 }
+
+///|
+#derive(Eq, Debug)
+pub(all) enum PushdownResidualReason {
+  OperationUndeclared
+  ColumnCapabilityUnknown(String)
+  ColumnCapabilityUnsupported(String)
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum PushdownCandidateDecision {
+  IncludeCandidate
+  KeepResidual(PushdownResidualReason)
+}
+
+///|
+/// Shortlist an operation for validation by the acquisition implementation.
+/// The caller supplies the declaration and resolved metadata for the same
+/// source. Inclusion leaves semantic equivalence and execution to that caller.
+pub fn assess_pushdown_candidate(
+  source : SourcePushdown?,
+  operation : String,
+  metadata : ResourceCatalogMetadata?,
+  columns : ArrayView[String],
+) -> PushdownCandidateDecision {
+  guard source is Some(source) && source.contract.operations.contains(operation) else {
+    return KeepResidual(OperationUndeclared)
+  }
+  for column in columns {
+    let observed = metadata.bind(value => resource_catalog_column(value, column))
+    let supported = observed.bind(value => {
+      match operation {
+        "filter" => value.filterable
+        "order_by" => value.sortable
+        _ => None
+      }
+    })
+    match supported {
+      Some(true) => ()
+      Some(false) => return KeepResidual(ColumnCapabilityUnsupported(column))
+      None => return KeepResidual(ColumnCapabilityUnknown(column))
+    }
+  }
+  IncludeCandidate
+}
