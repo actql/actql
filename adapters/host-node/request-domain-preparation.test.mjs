@@ -5,13 +5,15 @@ import test from 'node:test';
 import {types} from 'node:util';
 import {parse} from 'acorn';
 import {cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
+import {snapshotClientRequest} from '../../packages/client-wire/index.mjs';
+import {connection, fixture as requestFixture, input, ok} from './request-preparation-parent.fixture.mjs';
 
 // Execute the existing manager method with explicit Core original/phase ports.
 // These cases do not supply physical Model/Content construction backing.
 const source = readFileSync(new URL('./ordinary-source-managed.mjs', import.meta.url), 'utf8');
 const managerHelpers = source.slice(source.indexOf('  function constructEffectMaterials('), source.indexOf('  const view = Object.freeze({'));
 const start = source.indexOf('    async fundedPreparation(');
-const end = source.indexOf('    publicationPreparation(prepared) {', start);
+const end = source.indexOf('    issueEffectMaterials(', start);
 assert(start >= 0 && end > start);
 const method = source.slice(start, end).trim().replace(/,$/u, '');
 const fail = code => {throw Object.assign(new Error(code), {code});};
@@ -72,7 +74,6 @@ function fixture({infers = [], serializations = [], acquisitions = 0, refusal,
     current, producerForRequest, fail, originals, checked, checkedRequest, () => true, () => {}, types, constructRequestDomain, modelMaterials);
   return {state, calls, inventory, selected, prepared, moon, parent, input, request,
     read: () => read.fundedPreparation(request),
-    compile: graph => read.prepareModelCompilation(prepared, request, graph),
     clearReturnFailure() {returnFailure = undefined;}};
 }
 
@@ -160,26 +161,92 @@ test('a false original inventory return consumes that borrow while the selected 
 });
 
 
-test('Request Model compilation retains one original artifact and graph without a second compile', async () => {
-  const f = fixture({infers: [{}]}), graph = {}, artifact = {}, admission = [];
-  let compiles = 0;
-  f.moon.clientProgramRequestProgramModuleIssueCode = () => undefined;
-  f.moon.clientProgramPrepareRequestModelCompilation = function(parent, input, original, contracts) {
-    assert.equal(this, f.moon); assert.equal(parent, f.parent); assert.equal(input, f.input);
-    assert.equal(original, graph); admission.push(contracts); compiles++; return artifact;
+async function withModelCompilerRequest(occurrences, exercise) {
+  const f = await requestFixture(), moon = f.context.runtime;
+  const prepared = {}, inventory = {}, holder = {}, request = {}, contracts = {};
+  let holderReturns = 0;
+  f.originals.installation = {sequenceContractOriginal: {moon, admission: contracts}};
+  moon.clientProgramPrepareRequestNativeComputation = () => ok(undefined);
+  moon.clientProgramBorrowRequestProgramPlanInput = () => ok(inventory);
+  moon.clientProgramComposedInferOccurrences = () => ok(occurrences);
+  moon.clientProgramBorrowRequestModelPlanInput = () => ok(holder);
+  moon.clientProgramPreparationBorrowRead = original => {
+    assert(original === inventory || original === holder);
+    return prepared;
   };
-  await f.read();
-  assert.equal(f.compile(graph), artifact); assert.equal(f.compile(graph), artifact);
-  assert.throws(() => f.compile({}), {code: 'ForeignInstalledSourceProducer'});
-  assert.equal(compiles, 1); assert.equal(admission.length, 1);
-  const g = fixture({infers: [{}]}), failure = new Error('original-model-compiler');
-  let attempts = 0;
-  g.moon.clientProgramRequestProgramModuleIssueCode = () => undefined;
-  g.moon.clientProgramPrepareRequestModelCompilation = () => {attempts++; throw failure;};
-  await g.read();
-  assert.throws(() => g.compile(graph), error => error === failure);
-  assert.throws(() => g.compile(graph), error => error === failure);
-  assert.equal(attempts, 1);
+  moon.clientProgramPreparationBorrowReturn = original => {
+    assert(original === inventory || original === holder);
+    if (original === holder) holderReturns++;
+    return ok(original === holder);
+  };
+  moon.clientProgramPreparationBorrowRetirementStarted = original => {
+    assert.strictEqual(original, holder);
+    return true;
+  };
+  moon.clientProgramRequestParametersOriginal = () => ok(undefined);
+  moon.clientProgramRequestProgramModuleIssueCode = () => undefined;
+  const abort = moon.clientProgramAbortRequestPreparation;
+  let aborted = false;
+  moon.clientProgramAbortRequestPreparation = function(parent) {
+    assert.strictEqual(parent, f.parent);
+    if (aborted) return ok(undefined);
+    const stopped = Reflect.apply(abort, moon, [parent]);
+    aborted = true;
+    return stopped;
+  };
+  const original = input();
+  const receipt = f.view.beforeSourceSnapshot('program', original, {}, connection);
+  const compile = graph => f.view.prepareModelCompilation(prepared, request, graph);
+  const setCompiler = constructor => {
+    const method = occurrences.length > 1 ? 'clientProgramPrepareRequestModelsCompilation' : 'clientProgramPrepareRequestModelCompilation';
+    moon[method] = function(parent, actualReceipt, graph, admission) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(parent, f.parent);
+      assert.strictEqual(actualReceipt, receipt);
+      assert.strictEqual(admission, contracts);
+      return ok(constructor(graph));
+    };
+  };
+  const selectLastGraph = graph => {
+    moon.clientProgramPrepareRequestModelGraph = () => ok(graph);
+    assert.strictEqual(f.view.prepareModelGraph(prepared, request, occurrences.at(-1), {}), graph);
+  };
+  try {
+    const body = f.view.captureSourceSnapshot(receipt, {kind: 'program', input: original, parameters: {}}, snapshotClientRequest);
+    f.view.bindSourceSnapshot(receipt, body);
+    f.view.bindSourceRequest(receipt, body, request);
+    assert.strictEqual((await f.view.fundedPreparation(request)).prepared, prepared);
+    await exercise({moon, compile, setCompiler, selectLastGraph, holderReturns: () => holderReturns});
+  } finally {
+    f.view.finishSourceProducer(receipt, 'returned');
+    assert.equal((await f.view.close()).pending, false);
+    assert.equal(holderReturns, 1);
+  }
+}
+
+test('Request Model compilation retains one original artifact and graph without a second compile', async () => {
+  const graph = {}, artifact = {};
+  await withModelCompilerRequest([{}], ({compile, setCompiler}) => {
+    let compiles = 0;
+    setCompiler(original => {
+      assert.strictEqual(original, graph);
+      compiles++;
+      return artifact;
+    });
+    assert.strictEqual(compile(graph), artifact);
+    assert.strictEqual(compile(graph), artifact);
+    assert.throws(() => compile({}), {code: 'ForeignInstalledSourceProducer'});
+    assert.equal(compiles, 1);
+  });
+  await withModelCompilerRequest([{}], ({compile, setCompiler, holderReturns}) => {
+    const failure = new Error('original-model-compiler');
+    let attempts = 0;
+    setCompiler(() => {attempts++; throw failure;});
+    assert.throws(() => compile(graph), error => error === failure);
+    assert.throws(() => compile(graph), error => error === failure);
+    assert.equal(attempts, 1);
+    assert.equal(holderReturns(), 0);
+  });
 });
 
 
@@ -444,32 +511,40 @@ test('Request synchronous constructor helper latches an original null or undefin
 
 // Actual manager compiler method; explicit Core ports qualify original-array
 // forwarding and sticky cleanup, not native Graph/Scope/backing or normal ABI.
-test('multiple Model graphs compile once on the same Request with their original ordered inventory',async()=>{
-  const first={},last={},graphs=Object.freeze([first,last]),artifact={};
-  const f=fixture({infers:[{},{}]});await f.read();f.state.modelGraph=last;
-  f.moon.clientProgramRequestProgramModuleIssueCode=()=>undefined;
-  let calls=0;
-  f.moon.clientProgramPrepareRequestModelCompilation=()=>assert.fail('no single graph substitution');
-  f.moon.clientProgramPrepareRequestModelsCompilation=function(parent,input,originals,contracts){
-    assert.strictEqual(this,f.moon);assert.strictEqual(parent,f.parent);assert.strictEqual(input,f.input);
-    assert.strictEqual(originals,graphs);assert.ok(contracts);calls++;return artifact;
-  };
-  assert.strictEqual(f.compile(graphs),artifact);assert.strictEqual(f.compile(graphs),artifact);
-  assert.equal(calls,1);assert.strictEqual(f.state.modelGraph,graphs);
-  assert.throws(()=>f.compile(Object.freeze([first,last])),{code:'ForeignInstalledSourceProducer'});
-  assert.equal(calls,1);
+test('multiple Model graphs compile once on the same Request with their original ordered inventory', async () => {
+  const first = {}, last = {}, graphs = Object.freeze([first, last]), artifact = {};
+  await withModelCompilerRequest([{}, {}], ({moon, compile, setCompiler, selectLastGraph}) => {
+    selectLastGraph(last);
+    let compiles = 0;
+    moon.clientProgramPrepareRequestModelCompilation = () => assert.fail('no single graph substitution');
+    setCompiler(originals => {
+      assert.strictEqual(originals, graphs);
+      compiles++;
+      return artifact;
+    });
+    assert.strictEqual(compile(graphs), artifact);
+    assert.strictEqual(compile(graphs), artifact);
+    assert.throws(() => compile(Object.freeze([first, last])), {code: 'ForeignInstalledSourceProducer'});
+    assert.equal(compiles, 1);
+  });
 });
 
-test('multiple Model compiler refusal stays on the same parent without a replacement compilation',async()=>{
-  const graphs=Object.freeze([{},{}]),f=fixture({infers:[{},{}]});await f.read();
-  f.state.modelGraph=graphs[1];let calls=0,failed=false;
-  f.moon.clientProgramRequestProgramModuleIssueCode=()=>undefined;
-  f.moon.clientProgramPrepareRequestModelsCompilation=()=>{calls++;throw undefined;};
-  try{f.compile(graphs);}catch(actual){failed=true;assert.strictEqual(actual,undefined);}
-  assert.equal(failed,true);failed=false;
-  try{f.compile(graphs);}catch(actual){failed=true;assert.strictEqual(actual,undefined);}
-  assert.equal(failed,true);assert.equal(calls,1);assert.equal(f.state.preparationFailed,true);
-  assert.strictEqual(f.state.parent,f.parent);assert.strictEqual(f.state.holder,f.selected);
+test('multiple Model compiler refusal stays on the same parent without a replacement compilation', async () => {
+  const graphs = Object.freeze([{}, {}]);
+  await withModelCompilerRequest([{}, {}], ({compile, setCompiler, selectLastGraph, holderReturns}) => {
+    selectLastGraph(graphs[1]);
+    let compiles = 0;
+    setCompiler(originals => {
+      assert.strictEqual(originals, graphs);
+      compiles++;
+      throw undefined;
+    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.throws(() => compile(graphs), cause => cause === undefined);
+    }
+    assert.equal(compiles, 1);
+    assert.equal(holderReturns(), 0);
+  });
 });
 
 
