@@ -88,7 +88,7 @@ type PriorityCheck = {checks: Partial<Record<`${PriorityOperation} latency`, Pic
   Record<`${PriorityOperation} workload`, {status: string; firstQueryMs?: number | null}>>};
 
 type PriorityTransitionInput = {sourceSha: string;
-  platforms?: Partial<Record<'node' | 'python', readonly AssessmentInput[]>>; collectorAttempt?: unknown};
+  platforms?: {node?: readonly AssessmentInput[]}; collectorAttempt?: unknown};
 
 type LatencyComparison = {operation: string; environmentSha256: string; fixtureSha256: string;
   executableSha256?: string; load?: string; expectedSha256?: string;
@@ -198,16 +198,6 @@ type BoundAssessment = AssessmentInput & Partial<Record<AssessmentSection, Evide
   latency?: readonly ObservedSeries[];
 };
 type DurableFile = {device: string; inode: string};
-type DurableEvidence = Binding & {
-  sourceSha: string; childSha256: string; pid: number; hostId: string; stateId: string; status: string;
-  store?: DurableFile; publicationStore?: DurableFile; journalAdoption?: {sha256: string};
-  originals: Array<Pick<ObservedSample, 'runRefSha256' | 'resultRefSha256' | 'expectedSha256'> & {
-    publicOperationIds: readonly string[];
-    lineage?: Record<string, {key: string; generation: string; sha256: string}>;
-    carrier: {materialCid: string; manifestCid: string; artifactCid: string; physicalSha256: string; physicalBytes: number};
-    attempts: readonly {attemptCid: string; custodySha256: string; manifestCid: string; artifactCid: string}[];
-  }>;
-};
 type CallTrace = {traceId: string; spanId: string; runDefinitionCid: string};
 type PublicObservation = Binding & {
   scope: string; status: string;
@@ -218,7 +208,6 @@ type PublicObservation = Binding & {
 };
 type PriorityReport = BoundAssessment & {
   firstQuery?: ObservedSample;
-  durableOriginals?: DurableEvidence;
   cleanup?: {closed?: boolean; failure?: unknown};
   packageVersion?: string; mode?: string; executionPath?: string; installedPayloadsUnchanged?: boolean;
   packageFailure?: unknown; firstFailure?: unknown;
@@ -1223,108 +1212,23 @@ function assessPriorityPopulation(series: ObservedSeries) {
   return outcome(failures, missing);
 }
 
-const durableCid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/u.test(value);
-const decimal = (value: unknown): value is string => typeof value === 'string' && /^(?:0|[1-9][0-9]*)$/u.test(value);
-const lineageKeys = {
-    run: /^namespace:11:client_runs:sha256:[a-f0-9]{64}$/u,
-    locator: /^namespace:26:client_run_reference_index:[a-f0-9]{64}$/u,
-    submission: /^namespace:24:client_submitted_intents:sha256:[a-f0-9]{64}$/u,
-};
-function assessPriorityPythonDurability(report: PriorityReport) {
-    const evidence = report.durableOriginals;
-    const missing = ['closed original Python priority Run, submission and delivery custody'];
-    const invalid = ['closed Python priority custody differs from the original timed operations'];
-    if (!evidence)
-        return outcome([], missing);
-    const first = report.firstQuery;
-    if (!first || report.cleanup?.closed !== true || !digest(evidence.childSha256) ||
-        evidence.pid !== first.pid || evidence.hostId !== first.hostId || evidence.stateId !== first.stateId ||
-        !(['sourceSha', 'cohortSha256', 'environmentSha256', 'historyProtocolSha256'] as const)
-            .every(field => evidence[field] === report[field]))
-        return outcome(invalid, []);
-    if (evidence.status === 'missing')
-        return outcome([], missing);
-    if (evidence.status !== 'observed' || !decimal(evidence.store?.device) || !decimal(evidence.store?.inode) ||
-        !Array.isArray(evidence.originals))
-        return outcome(invalid, []);
-    if (report.packageVersion === '0.0.3' && report.mode === 'final' &&
-        (!decimal(evidence.publicationStore?.device) || !decimal(evidence.publicationStore?.inode) ||
-        isDeepStrictEqual(evidence.publicationStore, evidence.store) ||
-        !digest(evidence.journalAdoption?.sha256))) {
-        return outcome(invalid, []);
-    }
-    const fresh = [first, ...(report.latency?.find(series => series.operation === 'warm-select')?.samples ?? [])];
-    const saved = report.latency?.find(series => series.operation === 'warm-result')?.samples ?? [];
-    const expected = new Map<string, {sample: ObservedSample; ids: string[]}>();
-    const publicIds = new Set();
-    const identities = ['runRefSha256', 'resultRefSha256', 'expectedSha256'] as const;
-    for (const sample of fresh) {
-        const { publicOperationId, resultRefSha256 } = sample;
-        if (typeof publicOperationId !== 'string' || publicIds.has(publicOperationId) ||
-            typeof resultRefSha256 !== 'string' || !digest(resultRefSha256) ||
-            expected.has(resultRefSha256) || !identities.every(key => digest(sample[key])))
-            return outcome(invalid, []);
-        publicIds.add(publicOperationId);
-        expected.set(resultRefSha256, { sample, ids: [publicOperationId] });
-    }
-    for (const sample of saved) {
-        const { publicOperationId, resultRefSha256 } = sample;
-        const entry = resultRefSha256 && expected.get(resultRefSha256);
-        if (!entry || typeof publicOperationId !== 'string' || publicIds.has(publicOperationId) ||
-            !identities.every(key => entry.sample[key] === sample[key]))
-            return outcome(invalid, []);
-        publicIds.add(publicOperationId);
-        entry.ids.push(publicOperationId);
-    }
-    if (evidence.originals.length !== expected.size || expected.size > 101 || saved.length > 100)
-        return outcome(invalid, []);
-    const seenRows = new Set(), seenAttempts = new Set(), seenCarriers = new Set();
-    const records = evidence.originals;
-    for (const [index, { sample, ids }] of [...expected.values()].entries()) {
-        const row = records[index], carrier = row?.carrier;
-        if (!row || !carrier || !identities.every(key => row[key] === sample[key]) ||
-            !isDeepStrictEqual(row.publicOperationIds, ids) || !Array.isArray(row.attempts) || row.attempts.length !== ids.length ||
-            !durableCid(carrier?.materialCid) || !durableCid(carrier?.manifestCid) || !durableCid(carrier?.artifactCid) ||
-            seenCarriers.has(carrier.materialCid) || !digest(carrier.physicalSha256) ||
-            !integer(carrier.physicalBytes) || carrier.physicalBytes < 1)
-            return outcome(invalid, []);
-        seenCarriers.add(carrier.materialCid);
-        for (const [role, shape] of Object.entries(lineageKeys)) {
-            const physical = row.lineage?.[role];
-            if (!physical || typeof physical.key !== 'string' || !shape.test(physical.key) || seenRows.has(physical.key) ||
-                !decimal(physical.generation) || (role === 'locator' && physical.generation !== '0') ||
-                !digest(physical.sha256))
-                return outcome(invalid, []);
-            seenRows.add(physical.key);
-        }
-        for (const attempt of row.attempts) {
-            if (!durableCid(attempt?.attemptCid) || seenAttempts.has(attempt.attemptCid) || !digest(attempt.custodySha256) ||
-                attempt.manifestCid !== carrier.manifestCid || attempt.artifactCid !== carrier.artifactCid)
-                return outcome(invalid, []);
-            seenAttempts.add(attempt.attemptCid);
-        }
-    }
-    return outcome([], []);
-}
-// The explicit input combines untouched raw reports from both ordinary SDK
-// artifacts. Missing collector fields remain incomplete: CI must not synthesize
-// variation, safety or environmental observations to satisfy this selection.
-// This decision only changes work prioritization, never release acceptance.
+// Bind the unchanged ordinary Node reports to their installed package and raw
+// measurements. Missing safety or workload evidence remains incomplete.
 export function assessPriorityTransition(input: PriorityTransitionInput, ordinaryOriginalsVerified?: boolean) {
   requireValue(/^[a-f0-9]{40}$/u.test(input.sourceSha ?? ''), 'Fixed priority-transition source required');
-  const gates: Partial<Record<'node' | 'python', MutableGate & PriorityCheck>> = {}, failures: string[] = [], missing: string[] = [];
+  const gates: Partial<Record<'node', MutableGate & PriorityCheck>> = {}, failures: string[] = [], missing: string[] = [];
   if (ordinaryOriginalsVerified === false) missing.push('retained ordinary producer, package and sample originals');
   if (ordinaryOriginalsVerified === true) {
     const attempt = input.collectorAttempt as {runId?: string; runAttempt?: string; jobs?: Record<string, string>} | undefined;
     requireValue([attempt?.runId, attempt?.runAttempt].every(value =>
       typeof value === 'string' && /^[1-9][0-9]*$/u.test(value)), 'Original priority collector attempt required');
-    for (const adapter of ['node', 'python']) {
-      if (attempt!.jobs?.[adapter] !== 'success') missing.push(adapter + ': successful original collector job');
-    }
+    if (attempt!.jobs?.node !== 'success') missing.push('node: successful original collector job');
   }
-  for (const platform of ['node', 'python'] as const) {
-    const reports = input.platforms?.[platform];
-    if (!Array.isArray(reports) || !reports.length) {missing.push(`${platform}: ordinary raw reports`); continue;}
+  const platform = 'node';
+  const reports = input.platforms?.node;
+  if (!Array.isArray(reports) || !reports.length) {
+    missing.push('node: ordinary raw reports');
+  } else {
     const series = new Map<string, ObservedSeries>(), functions: FunctionRow[] = [],
       operations: OperationCounters[] = [], histories: History[] = [], boundaries: Boundary[] = [];
     let binding: PriorityReport | undefined;
@@ -1339,11 +1243,6 @@ export function assessPriorityTransition(input: PriorityTransitionInput, ordinar
       if (report.executionPath !== `${platform}-sdk`) localMissing.push('actual ordinary public SDK execution path');
       if (report.installedPayloadsUnchanged !== true) localMissing.push('successful installed-package correspondence');
       if (report.packageFailure || report.firstFailure || report.cleanup?.failure) localFailures.push('reported public/package/cleanup failure');
-      if (ordinaryOriginalsVerified === true && platform === 'python') {
-        const durability = assessPriorityPythonDurability(report);
-        localFailures.push(...durability.failures);
-        localMissing.push(...durability.missing);
-      }
       if (report.managedRunObservations !== undefined) {
         const observed = report.managedRunObservations;
         requireValue(observed?.scope === 'managed-run-ledger' &&

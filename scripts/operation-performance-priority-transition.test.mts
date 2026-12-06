@@ -10,7 +10,6 @@ import {assessPriorityTransition, assessPerformanceEvidence, assessHistory, asse
 // Synthetic reports test the assessor, not ordinary product performance.
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const sourceSha = 'a'.repeat(40), operations = ['warm-select', 'warm-result'] as const;
-type Platform = 'node' | 'python';
 type Population = {publicOperationIds: string[]; complete: boolean; overflow: boolean;
   unrelatedRunRows: number; unrelatedEffectRows: number;
   temporaryRetained: {beforeBytes: number; afterBytes: number; peakBytes: number; capacityBytes: number}};
@@ -21,8 +20,8 @@ type OptionalReportSections = {
     rows: {operation: string; size: number; supported: boolean; fixtureSha256: string;
       unrelatedRunRows: number; unrelatedEffectRows: number}[]};
 };
-function report(platform: Platform) {
-  const identity = {cohortSha256: hash([platform, 'ordinary']), environmentSha256: hash([platform, 'environment']),
+function report() {
+  const identity = {cohortSha256: hash(['node', 'ordinary']), environmentSha256: hash(['node', 'environment']),
     historyProtocolSha256: hash('fixed public experiment')};
   const variants = [1, 2, 3].map(id => ({querySha256: hash(`SELECT ${id} AS id`), expectedSha256: hash([{id}])}));
   const originals = variants.map((row, id) => ({runRefSha256: hash(['seed-run', id]),
@@ -52,7 +51,7 @@ function report(platform: Platform) {
       unrelatedRunRows: 0, unrelatedEffectRows: 0, temporaryRetained: {beforeBytes: 16, afterBytes: 16, peakBytes: 48, capacityBytes: 64}};
     return series as typeof series & {population: Population};
   });
-  return ({sourceSha, ...identity, executionPath: `${platform}-sdk`, installedPayloadsUnchanged: true,
+  return ({sourceSha, ...identity, executionPath: 'node-sdk', installedPayloadsUnchanged: true,
     cleanup: {closed: true}, priorityConditions: {startedHost: true, noCompetingLargeBuild: true,
       guaranteesUnchanged: true} as {startedHost: boolean; noCompetingLargeBuild: boolean; guaranteesUnchanged: boolean; boundedTemporaryGrowth?: boolean}, latency,
     functional: {...identity, rows: latency.map(series => ({operation: series.operation, completed: true,
@@ -71,7 +70,7 @@ function report(platform: Platform) {
 type Report = ReturnType<typeof report> & OptionalReportSections;
 type Series = Report['latency'][number];
 type Sample = Series['samples'][number];
-const input = () => ({sourceSha, platforms: {node: [report('node')], python: [report('python')]} as Record<Platform, Report[]>});
+const input = () => ({sourceSha, platforms: {node: [report()]} as {node: Report[]}});
 
 test('a complete synthetic phase reports its limited purpose and never release acceptance', () => {
   const value = input(), actual = assessPriorityTransition(value);
@@ -84,21 +83,19 @@ test('a complete synthetic phase reports its limited purpose and never release a
   assert.equal(actual.gates.node!.checks['warm-select workload']!.firstQueryMs, 3000);
   assert.notEqual(assessPerformanceEvidence(value.platforms.node[0]).status, 'passed');
 });
-test('both ordinary platforms and both raw public routes are mandatory', () => {
-  for (const platform of ['node', 'python'] as const) {
-    const missing = input(); delete (missing.platforms as Partial<typeof missing.platforms>)[platform];
-    assert.equal(assessPriorityTransition(missing).status, 'incomplete');
-    for (const operation of operations) {
-      const value = input(); value.platforms[platform][0].latency = value.platforms[platform][0].latency.filter(row => row.operation !== operation);
-      assert.equal(assessPriorityTransition(value).status, 'incomplete');
-    }
+test('ordinary Node evidence and both raw public routes are mandatory', () => {
+  assert.equal(assessPriorityTransition({sourceSha, platforms: {}}).status, 'incomplete');
+  for (const operation of operations) {
+    const value = input();
+    value.platforms.node[0].latency = value.platforms.node[0].latency.filter(row => row.operation !== operation);
+    assert.equal(assessPriorityTransition(value).status, 'incomplete');
   }
 });
-test('median and p95 ceilings apply independently to each platform and public route', () => {
-  for (const platform of ['node', 'python'] as const) for (const operation of operations) {
+test('median and p95 ceilings apply independently to both Node public routes', () => {
+  for (const operation of operations) {
     for (const mutate of [(rows: Sample[]) => rows.forEach(row => {row.wallNs = 251_000_000;}),
       (rows: Sample[]) => rows.slice(94).forEach(row => {row.wallNs = 501_000_000;})]) {
-      const value = input(); mutate(value.platforms[platform][0].latency.find(row => row.operation === operation)!.samples);
+      const value = input(); mutate(value.platforms.node[0].latency.find(row => row.operation === operation)!.samples);
       assert.equal(assessPriorityTransition(value).status, 'failed');
     }
   }
@@ -126,12 +123,12 @@ test('fixed-value repetition, reused new Runs and changed saved originals cannot
     const value = input(); mutate(value.platforms.node[0].latency[0].samples);
     assert.notEqual(assessPriorityTransition(value).status, 'passed');
   }
-  const saved = input(); saved.platforms.python[0].latency[1].samples[0].runRefSha256 = hash('another-run');
+  const saved = input(); saved.platforms.node[0].latency[1].samples[0].runRefSha256 = hash('another-run');
   assert.equal(assessPriorityTransition(saved).status, 'failed');
-  const single = input(), series = single.platforms.python[0].latency[1];
+  const single = input(), series = single.platforms.node[0].latency[1];
   series.samples.forEach(row => Object.assign(row, series.publicWorkload.originals![0], {actualSha256: series.publicWorkload.originals![0].expectedSha256}));
-  single.platforms.python[0].functional.rows[1].expectedSha256 = hash(series.samples.map(row => row.expectedSha256));
-  single.platforms.python[0].functional.rows[1].actualSha256 = hash(series.samples.map(row => row.actualSha256));
+  single.platforms.node[0].functional.rows[1].expectedSha256 = hash(series.samples.map(row => row.expectedSha256));
+  single.platforms.node[0].functional.rows[1].actualSha256 = hash(series.samples.map(row => row.actualSha256));
   assert.equal(assessPriorityTransition(single).status, 'incomplete');
 });
 test('workload identity and functional population cannot be replaced by a different successful oracle', () => {
@@ -155,7 +152,7 @@ test('missing current collector metadata is incomplete rather than inferred from
     const value = input(); delete (value.platforms.node[0].latency[0] as Partial<Series>)[key];
     assert.equal(assessPriorityTransition(value).status, 'incomplete');
   }
-  const value = input(); delete (value.platforms.python[0] as Partial<Report>).priorityConditions;
+  const value = input(); delete (value.platforms.node[0] as Partial<Report>).priorityConditions;
   assert.equal(assessPriorityTransition(value).status, 'incomplete');
 });
 test('diagnostic, profiled, loaded and early-stop data cannot become a phase distribution', () => {
@@ -163,16 +160,16 @@ test('diagnostic, profiled, loaded and early-stop data cannot become a phase dis
     const value = input(); Object.assign(value.platforms.node[0].latency[0], patch);
     assert.equal(assessPriorityTransition(value).status, 'incomplete');
   }
-  const value = input(); value.platforms.python[0].priorityConditions.noCompetingLargeBuild = false;
+  const value = input(); value.platforms.node[0].priorityConditions.noCompetingLargeBuild = false;
   assert.equal(assessPriorityTransition(value).status, 'incomplete');
 });
 test('mixed source/cohort/environment and wrong section binding are refused', () => {
   for (const mutate of [(r: Report) => {r.sourceSha = 'b'.repeat(40);},
     (r: Report) => {r.latency[0].cohortSha256 = hash('other');}, (r: Report) => {r.functional.environmentSha256 = hash('other');}]) {
-    const value = input(); mutate(value.platforms.python[0]); assert.throws(() => assessPriorityTransition(value));
+    const value = input(); mutate(value.platforms.node[0]); assert.throws(() => assessPriorityTransition(value));
   }
-  const value = input(), original = value.platforms.python[0];
-  value.platforms.python.push({...original, historyProtocolSha256: hash('another-history'), latency: [],
+  const value = input(), original = value.platforms.node[0];
+  value.platforms.node.push({...original, historyProtocolSha256: hash('another-history'), latency: [],
     functional: undefined, structure: undefined, history: undefined, boundaries: undefined, prioritySafety: undefined} as unknown as Report);
   assert.equal(assessPriorityTransition(value).status, 'incomplete');
 });

@@ -997,40 +997,6 @@ def chain_failure():
                     self.assertIn(section,body['missing'])
         self.assertEqual((output/'measurements.json').read_bytes(),original)
 
-    def test_python_priority_varies_new_runs_and_reads_their_same_originals(self):
-        result,report,output=self.collect('python',self.python(priority=True),'warm-select',
-            extra=['--selection','priority-transition'])
-        self.assertEqual(result.returncode,0,result.stderr)
-        new,saved=report['latency'];first=report['firstQuery']
-        self.assertEqual([row['operation'] for row in report['latency']],['warm-select','warm-result'])
-        self.assertEqual([len(row['samples']) for row in report['latency']],[3,3])
-        samples=[first,*new['samples'],*saved['samples']]
-        self.assertEqual(len({row['pid'] for row in samples}),1)
-        self.assertEqual(first['pid'],report['command']['pid'])
-        self.assertEqual(len({row['hostId'] for row in samples}),1)
-        self.assertEqual(len({row['stateId'] for row in samples}),1)
-        self.assertEqual(len({row['publicOperationId'] for row in samples}),7)
-        self.assertEqual(len({row['runRefSha256'] for row in [first,*new['samples']]}),4)
-        self.assertEqual([row['resultRefSha256'] for row in saved['samples']],
-                         [row['resultRefSha256'] for row in new['samples']])
-        self.assertNotIn(first['resultRefSha256'],{row['resultRefSha256'] for row in saved['samples']})
-        events=[json.loads(x) for x in (output/'new-state/events').read_text().splitlines()]
-        self.assertEqual([row['value'] for row in events if row['event']=='submit'],[0,1,2,3])
-        self.assertEqual([row['value'] for row in events if row['event']=='result'],[1,2,3])
-        self.assertEqual(report['publicCallAttempts'],dict(open=1,sql=4,savedResultAll=3,close=1))
-        self.assertTrue(all(row['completed'] for row in report['functional']['rows']))
-        self.assertIsNone(report['population']);self.assertIsNone(report['structuralCounters'])
-        self.assertNotIn('noCompetingLargeBuild',report['priorityConditions'])
-        assessment_input=output/'priority-input.json'
-        assessment_input.write_text(json.dumps(dict(sourceSha=SOURCE,platforms=dict(python=[report]))))
-        assessed=subprocess.run(['node',str(SCRIPT.with_name('operation-performance.mjs')),
-            '--priority-transition',str(assessment_input)],capture_output=True,text=True)
-        self.assertEqual(assessed.returncode,1,assessed.stderr)
-        body=json.loads(assessed.stdout);self.assertEqual(body['status'],'incomplete')
-        for operation in ['warm-select','warm-result']:
-            self.assertEqual(body['gates']['python']['checks'][operation+' workload']['status'],'passed')
-        self.assertIn('python: actual guaranteesUnchanged observation',body['missing'])
-
     def test_python_priority_final_has_real_100_samples_per_route(self):
         # Fast explicit synthetic processes establish collector coverage only.
         result,report,output=self.collect('python',self.python(priority=True),'warm-select',
