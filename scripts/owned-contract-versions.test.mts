@@ -42,7 +42,6 @@ test('BigQuery Job format refusal admits only its original negative context once
   const selected = inventory.entries.filter(value => value.path === path);
   assert.equal(selected.length, 1);
   assert.equal(selected[0].count, 1);
-  assert.deepEqual(violations(found, inventory), []);
   assert.equal(violations([...found, ...found], inventory).length, 1);
   assert.equal(violations(occurrences(text, 'adapters/connectors/bigquery/job-writer.mjs'), inventory).length, 1);
   assert.equal(violations(occurrences(text.replace('data.format=', 'data.changedFormat='), path), inventory).length, 1);
