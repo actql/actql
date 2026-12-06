@@ -67,6 +67,25 @@ def process_recipe(original: bytes, target: str | None) -> tuple[dict, bytes]:
     return selected, (json.dumps(selected, sort_keys=True, separators=(',', ':')) + '\n').encode()
 
 
+def read_upstream(archive: Path, upstream: dict) -> dict[str, bytes]:
+    """Read only the amalgamation members declared by the upstream source pin."""
+    raw = _read(archive, upstream, 5 * 1024 * 1024)
+    outputs = {}
+    with zipfile.ZipFile(io.BytesIO(raw)) as selected:
+        if len(selected.namelist()) != len(set(selected.namelist())):
+            raise ValueError('Duplicate SQLite archive member')
+        for name, expected in upstream['members'].items():
+            item = selected.getinfo(upstream['prefix'] + name)
+            if item.file_size != expected['bytes']:
+                raise ValueError('SQLite archive member size mismatch')
+            data = selected.read(item)
+            if (hashlib.sha256(data).hexdigest() != expected['sha256']
+                    or hashlib.sha3_256(data).hexdigest() != expected['sha3_256']):
+                raise ValueError('SQLite archive member digest mismatch')
+            outputs[name] = data
+    return outputs
+
+
 def prepare(archive: Path, destination: Path, *, source: Path = HERE,
             process_target: str | None = None) -> dict:
     # The recipe is a trusted repository input, not installer-supplied DATA or an
@@ -91,20 +110,7 @@ def prepare(archive: Path, destination: Path, *, source: Path = HERE,
         raise ValueError('Invalid SQLite repository input selection')
     # Record the actual repository inputs of this stage. They are not pinned.
     provider_inputs = {name: _identity(_read(ROOT / name)) for name in names}
-    raw = _read(archive, upstream, 5 * 1024 * 1024)
-    outputs = {}
-    with zipfile.ZipFile(io.BytesIO(raw)) as selected:
-        if len(selected.namelist()) != len(set(selected.namelist())):
-            raise ValueError('Duplicate SQLite archive member')
-        for name, expected in upstream['members'].items():
-            item = selected.getinfo(upstream['prefix'] + name)
-            if item.file_size != expected['bytes']:
-                raise ValueError('SQLite archive member size mismatch')
-            data = selected.read(item)
-            if (hashlib.sha256(data).hexdigest() != expected['sha256']
-                    or hashlib.sha3_256(data).hexdigest() != expected['sha3_256']):
-                raise ValueError('SQLite archive member digest mismatch')
-            outputs[name] = data
+    outputs = read_upstream(archive, upstream)
     # Fixed literal output names. No path from a zip entry is extracted.
     for name in ('component.c', 'component.h', 'api.h', 'NOTICE'):
         outputs[name] = _read(source / name)

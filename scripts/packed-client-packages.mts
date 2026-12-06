@@ -15,6 +15,7 @@ import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {existsSync, readFileSync, realpathSync} from 'node:fs';
 import {isAbsolute, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {excludeGitlinks} from './gitlink-paths.mjs';
 
 type PackOperation = (name: string) => unknown | PromiseLike<unknown>;
 type SharedManifest = {revision?: unknown; tarballs?: Record<string, unknown>};
@@ -103,8 +104,9 @@ function explicitTypeScriptInputs(repository: string) {
 // references read by the required, original interface validator. This is
 // acquisition DATA, not another interface classifier or admission result.
 export async function normalPackSourceInputs(repository: string, listed: readonly string[]) {
-  const root = realpathSync(repository), available = new Set(listed);
-  const selected = new Set(listed.filter(path => !path.includes('/') ||
+  const root = realpathSync(repository);
+  const available = new Set(excludeGitlinks(root, listed));
+  const selected = new Set([...available].filter(path => !path.includes('/') ||
     BUILD_INPUTS.some(input => path === input || path.startsWith(input + '/'))));
   const selectReference = (path: string) => {
     if (!available.has(path)) throw new Error(`UnlistedNormalPackSourceReference:${path}`);

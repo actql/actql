@@ -276,6 +276,9 @@ jobs:
       - name: Test environment guards
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test scripts/moonbit-environment.test.mjs
+      - name: Verify the pinned SQLite binding on Linux x64 with Node and Native
+        if: needs.select-targets.outputs.profile != 'documentation'
+        uses: ./.github/actions/test-sqlite-binding
       - name: Test native SQLite namespace ownership
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test scripts/test-native-core.test.mjs scripts/native-query-coverage.test.mjs scripts/native-resident-phase-watchdog.test.mjs scripts/native-resident-function-diagnostic.test.mjs scripts/observation-ack-loss-proxy.test.mjs
@@ -2950,6 +2953,8 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
+      - name: Verify the pinned SQLite binding on macOS arm64 with Node and Native
+        uses: ./.github/actions/test-sqlite-binding
       - name: Install existing scoped component producer dependencies
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
       - name: Test macOS local execution ownership and cancellation

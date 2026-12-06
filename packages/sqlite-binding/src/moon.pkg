@@ -1,0 +1,10 @@
+import {
+  "mizchi/sqlite",
+}
+
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+} for "test"
+
+supported_targets = "native+js"

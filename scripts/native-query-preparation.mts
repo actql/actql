@@ -7,6 +7,7 @@ import {delimiter, dirname, isAbsolute, join, sep} from 'node:path';
 import {copyNativePreparationTools} from './native-preparation-originals.mjs';
 import {installationFiles} from './moonbit-installation.mjs';
 import {originalDescriptor, verifyOriginal} from './native-preparation-originals.mjs';
+import {excludeGitlinks} from './gitlink-paths.mjs';
 
 import type {SpawnSyncOptions} from 'node:child_process';
 
@@ -67,7 +68,8 @@ function selection(repository: string,env: NodeJS.ProcessEnv,jobs?: number) {
   assert.equal(git(['status','--porcelain']),'','Query preparation requires unchanged clean source');
   const source=git(['rev-parse','HEAD']);assert.match(source,/^[a-f0-9]{40}$/u);
   const home=realpathSync(env.MOON_HOME!);
-  const tracked=git(['ls-files','-z']).split('\0').filter(Boolean).map(path=>join(repository,path));
+  const names=git(['ls-files','-z']).split('\0').filter(Boolean);
+  const tracked=excludeGitlinks(repository,names,env).map(path=>join(repository,path));
   const sourceAliases: SourceAlias[]=[];
   const paths=tracked.flatMap(path=>{
     const target=realpathSync(path);
