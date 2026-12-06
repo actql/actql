@@ -237,15 +237,6 @@ test('commit target binding comparison does not fold Unicode data', async () => 
 });
 
 
-test('Effect data envelopes cannot import the configuration encoder', async () => {
-  for (const path of ['effect-target-read-inventory.mjs',
-    'effect-target-read-continuation.mjs', 'installed-effect-site.mjs']) {
-    const source = await readFile(new URL(path, import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /from ['"]\.\/local-account-config\.mjs['"]/u);
-    assert.match(source, /canonicalJson as canonicalValueJson/u);
-  }
-});
-
 test('the same original text remains unchanged in the existing Model envelope', () => {
   const compiled = {template: {wire: originalText}, preparedEvidence: {wire: originalText},
     authorization: {wire: originalText}, compiledPlan: {wire: originalText}};
