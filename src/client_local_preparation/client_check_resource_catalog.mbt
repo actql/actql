@@ -19,6 +19,11 @@ priv struct ClientCheckResourceView {
 }
 
 ///|
+// Matches the alias limit at published Environment admission in
+// client_source_publication/publication.mbt.
+let max_published_source_aliases = 1024
+
+///|
 /// Use the already-admitted output contracts, visiting each view at most
 /// once per Check. The inputs are bounded by the installed publication.
 pub fn client_check_resource_aliases(
@@ -28,16 +33,20 @@ pub fn client_check_resource_aliases(
   accesses : Array[ClientCheckResourceAccess],
 ) -> Array[Int32]? {
   guard @publication.prepared_published_query_catalog(prepared, environment)
-    is Ok(catalog) && aliases.length() <= 1024 else {
+    is Ok(catalog) && aliases.length() <= max_published_source_aliases else {
     return None
   }
-  let authorized : Map[String, ClientCheckResourceAccess] = Map([])
+  let authorized : Map[String, Array[ClientCheckResourceAccess]] = Map([])
   for access in accesses {
-    authorized[access.source_ref] = access
+    match authorized.get(access.source_ref) {
+      Some(reads) => reads.push(access)
+      None => authorized[access.source_ref] = [access]
+    }
   }
   let views : Map[String, ClientCheckResourceView?] = Map([])
   for entry in aliases {
-    if authorized.get(entry.source_ref) is Some({ catalog: Some(_), .. }) {
+    if authorized.get(entry.source_ref) is Some(reads) &&
+      reads.any(access => access.catalog is Some(_)) {
       views[entry.view_cid] = None
     }
   }
@@ -66,14 +75,18 @@ pub fn client_check_resource_aliases(
   }
   let visible = []
   for index, entry in aliases {
-    guard authorized.get(entry.source_ref) is Some(access) else { continue }
-    match access.catalog {
-      None => visible.push(index)
-      Some(reader) =>
-        if views.get(entry.view_cid) is Some(Some(view)) &&
-          reader.check_view(view.catalog_cid, access.name, view.schema) is Some(_) {
-          visible.push(index)
+    guard authorized.get(entry.source_ref) is Some(reads) else { continue }
+    let view = views.get(entry.view_cid)
+    if reads.any(access => {
+        match access.catalog {
+          None => true
+          Some(reader) =>
+            view is Some(Some(view)) &&
+            reader.check_view(view.catalog_cid, access.name, view.schema)
+            is Some(_)
         }
+      }) {
+      visible.push(index)
     }
   }
   Some(visible)

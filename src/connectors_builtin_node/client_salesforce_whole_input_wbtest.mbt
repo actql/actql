@@ -233,16 +233,22 @@ test "Check matches the installed Salesforce Catalog under the SourceView contra
     { source_ref: view.source_ref, view_cid: view.view_cid, },
     { source_ref: view.source_ref, view_cid: whole_view_cid, },
   ]
-  let visible = (catalog, name) => {
+  let access : (@check_environment.InstalledResourceCatalogReader, String) -> @local_preparation.ClientCheckResourceAccess = (
+    catalog,
+    name,
+  ) => { source_ref: view.source_ref, name, catalog: Some(catalog), }
+  let visible = accesses => {
     @local_preparation.client_check_resource_aliases(
-      environment,
-      prepared,
-      aliases,
-      [{ source_ref: view.source_ref, name, catalog: Some(catalog), }],
+      environment, prepared, aliases, accesses,
     ).unwrap()
   }
-  assert_eq(visible(reader, view.resource), [0])
-  assert_eq(visible(reader, "Contact"), [])
+  let account = access(reader, view.resource)
+  let contact = access(reader, "Contact")
+  assert_eq(visible([account]), [0])
+  assert_eq(visible([contact]), [])
+  assert_eq(visible([account, contact]), [0])
+  assert_eq(visible([contact, account]), [0])
+  assert_eq(visible([account, account]), [0])
   let other = salesforce_whole_declaration(
     observation,
     binding,
@@ -256,7 +262,7 @@ test "Check matches the installed Salesforce Catalog under the SourceView contra
     other_rows.catalog_cid,
     limits,
   ).unwrap()
-  assert_eq(visible(foreign.reader(), view.resource), [])
+  assert_eq(visible([access(foreign.reader(), view.resource)]), [])
   let (other_site, _) = salesforce_whole_observation(
     connection_revision="connection-b",
   )
