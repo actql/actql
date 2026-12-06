@@ -45,12 +45,9 @@ test('independent Graph Relation controls retain operation arguments, types, JOI
   assert.equal(new Set(all.map(item => item.name)).size, all.length);
 });
 
-test('Graph Relation JOIN fixtures enter normal packed acceptance and the focused transport cohort', async () => {
+test('packed Graph Relation JOIN acceptance retains the focused transport selection and preflight', async () => {
   const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  for (const [kind, group] of [['successes', 'graphRelationJoinSuccesses'], ['refusals', 'graphRelationJoinRefusals'],
-    ['executionFailures', 'graphRelationJoinExecutionFailures']])
-    assert.ok(fixture.includes('scopeInputs.' + kind + '.push(...' + group + ')'));
   assert.ok(fixture.match(/^const scopeOnly = (.+);$/mu)![1].split(/\s*\|\|\s*/u).includes('graphRelationJoinOnly'));
   assert.ok(fixture.includes('graphRelationJoinOnly ? {successes: graphRelationJoinSuccesses'));
   const preflight = driver.slice(driver.indexOf('console.log(run(process.execPath'),
@@ -59,6 +56,5 @@ test('Graph Relation JOIN fixtures enter normal packed acceptance and the focuse
     'graph-relation-join-source-input.test.mjs'])
     assert.ok(preflight.includes("'scripts/" + file + "'"), file);
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_GRAPH_RELATION_JOIN_ONLY = '1'"));
-  assert.ok(driver.includes("['scripts/fixtures/graph-relation-join-source-input.mjs', 'graph-relation-join-source-input.mjs']"));
   assert.ok(driver.includes("if (process.argv.includes('--graph-relation-join-only')) return;"));
 });

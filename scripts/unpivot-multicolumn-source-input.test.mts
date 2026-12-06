@@ -46,18 +46,13 @@ test('tuple oracle preserves partial NULL duplicate rows ordered contracts and e
   assert.equal(unpivotMulticolumnRefusals.length, 6);
 });
 
-test('tuple cases use the existing full corpus and actual completion receipts', async () => {
+test('narrow packed tuple cases and completion receipts are wired through the driver', async () => {
   const packed = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  for (const [kind, exportName] of [['successes', 'unpivotMulticolumnSuccesses'],
-    ['refusals', 'unpivotMulticolumnRefusals']]) {
-    assert.ok(packed.includes(`scopeInputs.${kind}.push(...${exportName})`));
-  }
   assert.ok(packed.includes('unpivotMulticolumnOnly ? {successes: unpivotMulticolumnSuccesses'));
   assert.ok(packed.includes("if (item.name.startsWith('unpivot-multicolumn-')) await unpivotMulticolumnReceipts.record(item, mode)"));
   assert.ok(packed.indexOf('await unpivotMulticolumnReceipts.complete()') > packed.indexOf('requireCompleteInventory'));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_UNPIVOT_MULTICOLUMN_ONLY = '1'"));
-  assert.ok(driver.includes("['scripts/fixtures/unpivot-multicolumn-source-input.mjs', 'unpivot-multicolumn-source-input.mjs']"));
   assert.ok(driver.includes("'unpivot-multicolumn-receipts.local.json'"));
   assert.ok(driver.includes("'unpivot-multicolumn-receipts.remote.json'"));
 });

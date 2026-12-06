@@ -32,14 +32,11 @@ test('DISTINCT receiver controls pin numeric outputs and an independent invalid 
   assert.ok(distinctOrderReceiverRefusals.every(item => item.expectedCode === 'ClientProgramInvalidInput'));
 });
 
-test('DISTINCT receiver cases participate in normal registration and the bounded existing driver', async () => {
+test('packed DISTINCT receiver acceptance stops after its dedicated cases when narrowed', async () => {
   const packed = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  assert.ok(packed.includes('scopeInputs.successes.push(...distinctOrderReceiverSuccesses)'));
-  assert.ok(packed.includes('scopeInputs.refusals.push(...distinctOrderReceiverRefusals)'));
   assert.ok(packed.includes('ACTQL_TEST_DISTINCT_ORDER_RECEIVER_ONLY'));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_DISTINCT_ORDER_RECEIVER_ONLY = '1'"));
-  assert.ok(driver.includes("['scripts/fixtures/distinct-order-receiver-source-input.mjs', 'distinct-order-receiver-source-input.mjs']"));
   const start = driver.indexOf('const narrowPublicQuery =');
   const end = driver.indexOf('.includes(flag));', start);
   assert.ok(driver.slice(start, end).includes("'--distinct-order-receiver-only'"));

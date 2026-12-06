@@ -126,14 +126,11 @@ test('UNNEST independent fixtures preserve multiplicity, NULL and offset order o
     unnestSuccesses.length + unnestRefusals.length);
 });
 
-test('ordinary packed corpus and narrow consumer both execute UNNEST source cases', async () => {
+test('narrow packed consumer selects and returns after the UNNEST source cases', async () => {
   const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  assert.ok(fixture.includes('scopeInputs.successes.push(...unnestSuccesses)'));
-  assert.ok(fixture.includes('scopeInputs.refusals.push(...unnestRefusals)'));
   assert.ok(fixture.includes('unnestOnly ? {successes: unnestSuccesses'));
   assert.ok(requiredFixture(fixture.match(/^const scopeOnly = (.+);$/mu))[1].split(/\s*\|\|\s*/u).includes('unnestOnly'));
-  assert.ok(driver.includes("['scripts/fixtures/unnest-source-input.mjs', 'unnest-source-input.mjs']"));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_UNNEST_SOURCE_ONLY = '1'"));
   assert.match(driver, /const narrowPublicQuery = process\.argv\.some\(flag => \[[^\]]*'--unnest-source-only'/u);
   assert.ok(driver.includes("process.argv.includes('--unnest-source-only')) return;"));

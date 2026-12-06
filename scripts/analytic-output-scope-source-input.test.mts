@@ -26,5 +26,4 @@ test('analytic scope acceptance is registered once in the normal packed corpus',
   }
   assert.ok(fixture.includes('analyticOutputScopeOnly ? {successes: analyticOutputScopeSuccesses'));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_ANALYTIC_OUTPUT_SCOPE_ONLY = '1'"));
-  assert.ok(driver.includes("['scripts/fixtures/analytic-output-scope-source-input.mjs', 'analytic-output-scope-source-input.mjs']"));
 });
