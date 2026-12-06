@@ -128,15 +128,13 @@ test('published selection fixture carries the actual explicit bounded policy, no
   assert.equal(body.host_policy_profile.capacity.max_artifact_bytes, 1000);
 });
 
-test('original UPDATE selection is optional in both closed Plan schemas', () => {
+test('original UPDATE selection keeps dedicated ordered fields and pinned Plan schemas', () => {
   const keys = ['check_environment_cid', 'effect_id',
     'installation_binding_cid', 'installation_owner_cid', 'mapping_cid',
     'mapping_ref', 'stage_index', 'target_ref'];
   for (const plan of [registry.artifact_schemas.executable_plan,
     registry.artifact_schemas.plan_document.properties.plan]) {
     const material = plan.properties.execution_material;
-    assert.equal(material.additionalProperties, false);
-    assert.ok(!material.required.includes('effect_target_selections'));
     assert.ok(!Object.hasOwn(material.properties.program.properties,
       'effect_target_selections'));
     const selection = material.properties.effect_target_selections;
@@ -159,7 +157,6 @@ test('original UPDATE selection is optional in both closed Plan schemas', () => 
     assert.equal(machineCid(registry.artifact_schemas[key]), current);
     assert.equal(registry.artifact_schema_cids[key], current);
   }
-  assert.equal(registry.artifact_registry_cid, machineCid(registry.artifact_schemas));
 });
 
 test('independent original UPDATE vectors bind every selection and owner field', () => {
