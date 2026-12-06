@@ -101,18 +101,19 @@ function selectHostJournalServiceArguments<Inspection extends (...args: never[])
   // its first enumeration. This selector cannot authenticate arbitrary input.
   assertCurrent();
   const names = keys(options);
-  if (names.length > 3) unavailable();
+  if (names.length > 4) unavailable();
   const retained: Partial<Record<
-    'updateOriginalControl' | 'submissionEpochTtlMs' | 'submissionEpochNow', unknown>> = create(null);
+    'updateOriginalControl' | 'debugEvidenceLimits' | 'submissionEpochTtlMs' | 'submissionEpochNow', unknown>> = create(null);
   for (let index = 0; index < names.length; index++) {
     const name = names[index];
-    if (name !== 'updateOriginalControl' && name !== 'submissionEpochTtlMs' &&
-        name !== 'submissionEpochNow') unavailable();
+    if (name !== 'updateOriginalControl' && name !== 'debugEvidenceLimits' &&
+        name !== 'submissionEpochTtlMs' && name !== 'submissionEpochNow') unavailable();
     const property = descriptor(options, name);
     if (property === undefined || !own(property, 'value')) unavailable();
     // The ordinary selected path does not acquire caller clock/fault closures.
     // Their unselected private diagnostic path is unchanged.
-    if (name !== 'updateOriginalControl' && property.value !== undefined) unavailable();
+    if ((name === 'submissionEpochTtlMs' || name === 'submissionEpochNow') &&
+        property.value !== undefined) unavailable();
     retained[name] = property.value;
   }
   assertCurrent();

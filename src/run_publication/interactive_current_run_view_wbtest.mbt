@@ -846,6 +846,57 @@ test "local Debug receipt seals the original entry and Step CAS in Common" {
     assert_eq(contract_string_from_value(observed, "status"), Some("resuming"))
     assert_true(@json.object_field(observed, "legacy_state") is None)
     assert_true(@json.object_field(observed, "cleanup_pending") is None)
+    let reference = @json.object_field(admitted, "operation_ref").unwrap()
+    let history = ControlOperationReceiptRetained(receipt)
+    let lookup = project_control_operation_lookup(
+      reference, history, 65536, 1000, 5,
+    ).unwrap()
+    let found = parse_interactive_run_control_shape(
+      "control_operation_lookup", lookup, 65536, 1000, 5,
+    ).unwrap()
+    assert_eq(evidence_string(found, "state"), Some("found"))
+    let original_receipt = @json.object_field(found, "receipt").unwrap()
+    assert_eq(
+      @json.stringify_value(original_receipt, 65536, 1000, 5),
+      receipt.wire,
+    )
+    let observation = @json.object_field(found, "observation").unwrap()
+    assert_eq(
+      evidence_string(observation, "original_receipt_cid"),
+      Some(receipt.identity),
+    )
+    assert_eq(evidence_string(observation, "observed_at"), Some(accepted_at))
+    assert_eq(evidence_string(observation, "outcome"), Some("accepted"))
+    assert_eq(
+      project_control_operation_lookup(reference, history, 65536, 1000, 4),
+      Err(ControlReadContract(Encoding)),
+    )
+    assert_eq(
+      project_control_operation_lookup(
+        reference,
+        history,
+        lookup.length() - 1,
+        1000,
+        5,
+      ),
+      Err(ControlReadContract(Encoding)),
+    )
+    let foreign_reference = parse_interactive_run_control_shape(
+      "control_operation_ref",
+      @json.stringify_value(reference, 4096, 64, 8).replace(
+        old="\"manual-original\"",
+        new="\"foreign\"",
+      ),
+      4096,
+      64,
+      8,
+    ).unwrap()
+    assert_eq(
+      project_control_operation_lookup(
+        foreign_reference, history, 65536, 1000, 5,
+      ),
+      Err(ControlReadContract(InvalidField("operation_ref"))),
+    )
     let (bytes, nodes, depth) = receipt.wire_usage.unwrap()
     assert_true(
       issue_local_debug_resume_receipt(
@@ -888,6 +939,53 @@ test "local Debug receipt seals the original entry and Step CAS in Common" {
         is Err(_),
       )
     }
+  }
+}
+
+///|
+test "control lookup separates unobserved and unavailable and bounds the complete reply" {
+  let reference = parse_interactive_run_control_shape(
+    "control_operation_ref",
+    "{\"accepted_from_revision\":1,\"command_cid\":\"" +
+    inspect_fixture_cid("1") +
+    "\",\"operation_id\":\"resume\",\"run_ref\":{\"authorityScopeCid\":\"" +
+    inspect_fixture_cid("2") +
+    "\",\"namespaceId\":\"original\",\"runDefinitionCid\":\"" +
+    inspect_fixture_cid("3") +
+    "\"}}",
+    4096,
+    64,
+    8,
+  ).unwrap()
+  for
+    (history, expected) in [
+      (
+        ControlOperationUnobserved,
+        "{\"reason\":\"control_operation_unobserved\",\"state\":\"unknown\"}",
+      ),
+      (
+        ControlOperationReceiptUnavailable,
+        "{\"reason\":\"control_receipt_not_retained\",\"state\":\"history_unavailable\"}",
+      ),
+    ] {
+    assert_eq(
+      project_control_operation_lookup(
+        reference,
+        history,
+        expected.length(),
+        5,
+        2,
+      ),
+      Ok(expected),
+    )
+    assert_eq(
+      project_control_operation_lookup(reference, history, 4096, 4, 2),
+      Err(ControlReadContract(Encoding)),
+    )
+    assert_eq(
+      project_control_operation_lookup(reference, history, 4096, 5, 1),
+      Err(ControlReadContract(Encoding)),
+    )
   }
 }
 

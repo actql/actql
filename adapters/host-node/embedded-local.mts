@@ -21,6 +21,7 @@ export {readSourceManagedOriginalInput} from './source-managed-original-input.mj
 export {snapshotInitialControlHostInput as readInitialControlHostInput}
   from './initial-control-host-input.mjs';
 import {installClientRunPlan, installClientRunSample, installClientControlOperationLookup} from './client-run-plan.mjs';
+import {bindNodeControlHistory} from './client-control-history.mjs';
 import {installClientRunExplanation} from './client-run-explanation.mjs';
 import {configureInferEvidence} from './infer-evaluation-evidence.mjs';
 // One installed Local Host for the current OS user. The Client talks to the
@@ -3919,6 +3920,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closePublicationStore: local.publisher.view.close,
     });
   }
+  const controlHistory = bindNodeControlHistory(moon);
   let registry: DispatchInstallation['registry'];
   let values: string;
   let fragment: string;
@@ -4002,6 +4004,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     authorization?.faultInjection);
     const journalOptions = {
       updateOriginalControl: createUpdateTargetOriginalShapeControl(moon),
+      debugEvidenceLimits: controlHistory.evidenceLimits,
       // Private fault hooks exercise the real installed admission clock;
       // Programs and public transport requests cannot select these values.
       submissionEpochTtlMs: authorization?.faultInjection?.submissionEpochTtlMs,
@@ -8142,6 +8145,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   };
   const lookupControlOperation = preparation !== undefined && interactiveDispatch !== undefined && interactiveJournal !== undefined
     ? installClientControlOperationLookup({
+      commandMaxWireBytes: controlHistory.evidenceLimits.maxWireBytes,
       authorize: request => hostConnection(request) && authorizeLocalRunImmediate(
         {principalId: request.principalId, indexKey: request.ref}, undefined) === true && hostConnection(request),
       authorizeResume: authorizeDebugResume,
@@ -8150,7 +8154,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return interactiveDispatch.live(ref) ? interactiveDispatch.resumeDebugTask(ref, actor, wire) :
           reopenDebugEntry(ref, actor, wire);
       },
-      lookupOriginal: interactiveDispatch.lookupDebugResume,
+      lookupHistory: (operation, request, {authorize, reserve, reserveConstruction}) =>
+        controlHistory.configured(interactiveJournal, operation, request, authorize, reserve, reserveConstruction),
       readWorkspace: preparation.resultReadWorkspace(moon),
     }) : undefined;
   type RunInspectOriginal = NonNullable<ReturnType<ClientJournal['lookupRunDefinition']>>;

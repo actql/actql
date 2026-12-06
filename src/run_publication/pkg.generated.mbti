@@ -906,6 +906,8 @@ pub fn issue_succeeded_run_state_wire_view(String, String, ArrayView[String], Ar
 
 pub fn join_result_delivery_chunks(ArrayView[Bytes], Int32) -> Bytes
 
+pub fn local_debug_control_evidence_limits() -> (Int32, Int32, Int32)
+
 pub fn local_model_observation_matches_input(CapturedEffectDependencyBody, String, Int32, RunEvidenceValue) -> Bool
 
 pub fn local_model_observation_matches_outcome(CapturedEffectDependencyBody, String, String) -> Bool
@@ -1196,6 +1198,8 @@ pub fn private_evidence_plaintext_limit(Int32) -> Int32
 
 pub fn project_committed_result_read(PublicationContract, PublicationContract, String, Array[PublicationContract]) -> Result[CommittedResultRead, DeliveryIssuanceIssue]
 
+pub fn project_control_operation_lookup(@canonical_json.CanonicalValue, ControlOperationHistory, Int32, Int32, Int32) -> Result[String, RunControlReadIssue]
+
 pub fn project_current_interactive_run_view(PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, Int32, Int32, Int32, static_plan_installed? : Bool, debug_park_wire? : String) -> Result[String, RunControlReadIssue]
 
 pub fn project_delivery_record(PublicationContract) -> Result[DeliveryRecordProjection, DeliveryIssuanceIssue]
@@ -1469,6 +1473,8 @@ pub fn run_definition_namespace(PublicationContract) -> String?
 pub fn run_definition_run_id(PublicationContract) -> Result[String, DeliveryIssuanceIssue]
 
 pub fn run_evidence_admission_construction_inventory(Int32, Int32, Int32) -> RunEvidenceAdmissionConstruction?
+
+pub fn run_evidence_value_data(RunEvidenceValue) -> @canonical_json.CanonicalValue
 
 pub fn run_evidence_value_document(RunEvidenceValue, Int32, Int32, Int32) -> @encode_core.EncodedDocument raise @encode_core.EncodeFailure
 
@@ -1962,6 +1968,12 @@ pub(all) enum ContentSerializationIssue {
 }
 
 type ContentSerializationProfile
+
+pub(all) enum ControlOperationHistory {
+  ControlOperationUnobserved
+  ControlOperationReceiptUnavailable
+  ControlOperationReceiptRetained(RunEvidenceValue)
+}
 
 #derive(Eq)
 pub(all) struct ControlRevision(Int64)
