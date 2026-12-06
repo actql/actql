@@ -33,7 +33,6 @@ export {cancelNodeRunContinuation, confirmNodeRunCancellation, observeNodeRestor
 
 
 import type {WireRunRef} from '../../packages/client-wire/index.js';
-import type {WireControlOperationRef} from '../../packages/client-wire/interactive-control.generated.js';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
@@ -46,11 +45,10 @@ type Awaitable<Value> = Value | PromiseLike<Value>;
 type Ref = WireRunRef;
 type Journal = ReturnType<typeof openClientRequestJournal>;
 type PublicationControl = ReturnType<typeof runtimeCore>['publicationControl'];
-type DebugReadScope = Parameters<Journal['lookupDebugResume']>[1];
 type NextSampleRead = NonNullable<Parameters<typeof installClientRunSample>[0]['readNextRetained']>;
 type DispatchAuthority = Readonly<{principalId: string; connection: object; ref: Ref}>;
 type DebugActor = Omit<DispatchAuthority, 'ref'> & Readonly<{authorize(): boolean}>;
-type DebugResumeActor = DebugActor & Readonly<{reserve: NonNullable<DebugReadScope['reserve']>}>;
+type DebugResumeActor = DebugActor & Readonly<{reserve: NonNullable<Parameters<Journal['acceptDebugTaskResume']>[1]['receiptOriginal']>['reserve']}>;
 type DebugPark = Parameters<Journal['debugPauseCurrent']>[1]['parked'];
 type RetainedDebugEntry = Readonly<{park: Extract<DebugPark, {controlRevision?: undefined}>;
   assertCurrent(): true; ready(): void}>;
@@ -192,7 +190,7 @@ type Failure = Readonly<{cause?: unknown; code?: unknown; message?: unknown;
   cleanupPending?: boolean; cleanupHandle?: FailureHandle}>;
 type Step = (name: string, detail: unknown) => unknown;
 type JournalPort = Stop['journal'] & NonNullable<CleanupPorts['journal']> & DebugJournal & Pick<Journal,
-  'reservePhysicalStart' | 'sourceOperationConfigured' | 'originalSubmittedIntent' | 'lookupDebugResume'>;
+  'reservePhysicalStart' | 'sourceOperationConfigured' | 'originalSubmittedIntent'>;
 type CheckpointPort = NonNullable<Stop['checkpoints']> & NonNullable<CleanupPorts['checkpoints']> & Readonly<{
   heldOrigin(requestId: string): unknown;
   acquisitionAccess(requestId: string, access: SourceAccess | undefined, scope?: unknown): SourceAccess | undefined;
@@ -219,7 +217,7 @@ type RunContent = ((facts: PhysicalDispatch & Readonly<{acquiredContent?: unknow
     prepareOrdinaryAcquiredLedger?: PrepareLedger};
 type Control = Parameters<Journal['reservePhysicalStart']>[3] & Stop['control'] & CleanupPorts['control'] &
   Omit<KeyedPorts['control'], 'takeSourceEvidenceOriginal'> & Direct['control'] & Logical[1] &
-  Parameters<Journal['lookupDebugResume']>[2] & Parameters<Journal['readRetainedRelationSample']>[3] &
+  Parameters<Journal['readRetainedRelationSample']>[3] &
   Pick<PublicationControl, 'reserveClientRelationSampleStart' | 'acknowledgeClientRelationSampleStart'> &
   Readonly<{
     takeSourceEvidenceOriginal(capture: unknown): Readonly<{wire: string; identity: string; name: string}>;
@@ -855,16 +853,6 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
     }
     return controlledDebugTask(ref, actor, (owner, allowed) => owner.resumeTask(commandWire, allowed, actor.reserve));
-  };
-  const lookupDebugResume = ({run_ref: ref, operation_id: operationId, command_cid: commandCid,
-    accepted_from_revision: acceptedFromRevision}: WireControlOperationRef,
-    {principalId, connection, authorize, reserve, reserveConstruction}: DebugActor &
-      Pick<DebugReadScope, 'reserve' | 'reserveConstruction'>) => {
-    const authority = {principalId, connection, ref};
-    if (typeof authorize !== 'function') throw new Error('ClientRunDebugEntryDenied');
-    const current = () => hostConnection(authority) === true &&
-      authorize() === true && hostConnection(authority) === true;
-    return requireInstalledJournal().journal.lookupDebugResume(ref, {operationId, commandCid, acceptedFromRevision, current, reserve, reserveConstruction}, control);
   };
   const operation = (ref: Ref) => current(ref)?.promise;
   const waitForPublication = (ref: Ref) => {
@@ -2077,6 +2065,6 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
     return drainTracked();
   };
   return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
-    credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask, lookupDebugResume,
+    credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask,
     readDebugNextSample, observeDebugInspect});
 }

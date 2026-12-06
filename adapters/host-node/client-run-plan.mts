@@ -1,7 +1,7 @@
 // Read the original compiler evidence of an admitted Run. Authorization is
 // current; the stored map never creates an inspection or control permission.
 import {resumeControlOperationRef, validClientBody, snapshotClientRequest, validWireRunPlanViewShape, validWireRunSampleShape,
-  validControlOperationLookup, withinResultDescriptionLimits} from
+  withinResultDescriptionLimits} from
   '../../packages/client-wire/index.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import type {WireClientBodyByOperation, WireRunRef} from '../../packages/client-wire/index.js';
@@ -303,16 +303,14 @@ type ResumeRequest = WireClientBodyByOperation['resume-run'] & ControlReadMeta &
 type LookupRequest = WireClientBodyByOperation['lookup-control-operation'] & ControlReadMeta & {command?: never};
 type ControlRequest = ResumeRequest | LookupRequest;
 type CurrentAccess = Readonly<{principalId: string; connection: ControlRequest['connection']; authorize(): boolean}>;
-type ControlReceipt = Extract<WireControlOperationLookup, {state: 'found'}>['receipt'];
-type ControlReadResult = Readonly<{kind: 'unobserved' | 'resume_accepted'; receipt?: ControlReceipt}>;
 type ControlAcceptance = Readonly<{kind: 'expired'}> | Readonly<{
   kind: 'resume_accepted'; commandCid: string; revision: number;
 }>;
 type ControlInstallation = Readonly<{
   authorize(request: ControlRequest): boolean | PromiseLike<boolean>;
-  lookupOriginal(ref: WireControlOperationRef, scope: CurrentAccess & Readonly<{
+  lookupHistory(ref: WireControlOperationRef, request: ControlRequest, scope: CurrentAccess & Readonly<{
     reserve: SampleReserve; reserveConstruction: SampleReserve;
-  }>): ControlReadResult | undefined;
+  }>): WireControlOperationLookup;
   authorizeResume?(request: ResumeRequest): boolean | PromiseLike<boolean>;
   resumeOriginal?(ref: WireRunRef, scope: CurrentAccess & Readonly<{
     reserve: SampleReserve; reserveOriginal: SampleReserve; signal?: AbortSignal;
@@ -328,9 +326,9 @@ type ControlInstallation = Readonly<{
 
 // Read the exact receipt retained by the accepting Journal, alongside its
 // original acceptance observation, independently of the live Driver.
-export function installClientControlOperationLookup({authorize, lookupOriginal, readWorkspace,
+export function installClientControlOperationLookup({authorize, lookupHistory, readWorkspace,
   authorizeResume, resumeOriginal}: ControlInstallation) {
-  if (![authorize, lookupOriginal, readWorkspace?.begin, readWorkspace?.metadata, readWorkspace?.construction,
+  if (![authorize, lookupHistory, readWorkspace?.begin, readWorkspace?.metadata, readWorkspace?.construction,
     readWorkspace?.close]
     .every(method => typeof method === 'function')) {
     throw new TypeError('InvalidClientControlOperationLookupInstallation');
@@ -339,8 +337,6 @@ export function installClientControlOperationLookup({authorize, lookupOriginal, 
     .some(method => typeof method !== 'function')) {
     throw new TypeError('InvalidClientControlOperationResumeInstallation');
   }
-  const unavailable = Object.freeze({state: 'history_unavailable', reason: 'control_receipt_not_retained'});
-  const unknown = Object.freeze({state: 'unknown', reason: 'control_operation_unobserved'});
   const acceptanceUnknown = Object.freeze({state: 'unknown', reason: 'control_acceptance_unknown'});
   return async <Value,>(request: ControlRequest,
     consume: (view: WireControlOperationLookup) => Value | PromiseLike<Value>) => {
@@ -393,18 +389,10 @@ export function installClientControlOperationLookup({authorize, lookupOriginal, 
         // any new committed observation before its original egress.
         readWorkspace.metadataFinish!(request);
       }
-      const evidence = ambiguous ? undefined : lookupOriginal(operationRef, {...scope,
-        reserve: bytes => readWorkspace.metadata(request, bytes), reserveConstruction,
-      });
-      const receipt = evidence?.receipt;
-      if (resuming && !ambiguous && receipt === undefined) throw failure('InvalidClientHostControlOperationLookup');
-      const answer: WireControlOperationLookup = receipt === undefined ? (ambiguous ? acceptanceUnknown :
-        evidence?.kind === 'resume_accepted' ? unavailable : unknown) :
-        {state: 'found', receipt, observation: {original_receipt_cid: receipt.self_cid,
-          operation_ref: {...receipt.operation_ref, run_ref: {...receipt.operation_ref.run_ref}},
-          outcome: receipt.outcome, observed_at: receipt.observed_state.updated_at}};
-      if (!validControlOperationLookup(answer, operationRef)) throw failure('InvalidClientHostControlOperationLookup');
-      if (!withinResultDescriptionLimits(answer, request)) throw failure('RunControlReadLimit');
+      const answer = ambiguous ? acceptanceUnknown : lookupHistory(operationRef, request, {...scope,
+        reserve: bytes => readWorkspace.metadata(request, bytes), reserveConstruction});
+      if (resuming && !ambiguous && answer.state !== 'found') throw failure('InvalidClientHostControlOperationLookup');
+      if (ambiguous && !withinResultDescriptionLimits(answer, request)) throw failure('RunControlReadLimit');
       if (!authorizeCurrent()) throw failure('RunObservationAccessDenied');
       return await consume(answer);
     } catch (error) {
