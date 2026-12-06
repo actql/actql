@@ -13,10 +13,13 @@ import * as generatedCommon from
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
+import {createInstalledConnectorTable, loadInstalledConnectorModule} from '../../../host-node/installed-connectors.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {installedConnectors} from '../../../connectors-builtin/installations.generated.mjs';
 import {connect} from '../../../../packages/sdk/index.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from '../host/installed-salesforce-site.mjs';
 import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource} from '../host/installed-salesforce-source.mjs';
+import type {serveSalesforceResourceCatalog} from '../host/salesforce-resource-service.mjs';
 import {openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 
@@ -97,9 +100,9 @@ async function discoveryHost(t: TestContext) {
     await writeFile(sourceProfilePath, JSON.stringify(source));
     return source;
   };
-  const publish = async (options?: DiscoveryOptions) => {
+  const publish = async (options?: DiscoveryOptions, principalId = owner) => {
     const source = await configure(options);
-    const published = await publishInstalledSalesforceSource(source, {root: state, principalId: owner,
+    const published = await publishInstalledSalesforceSource(source, {root: state, principalId,
       moon: commonMoon, providerMoon: salesforceMoon, runtimeBundleCid, resolveSecret});
     const views = published.declared.source_views.map(body => JSON.parse(body));
     const declaration = published.declared as typeof published.declared &
@@ -110,9 +113,10 @@ async function discoveryHost(t: TestContext) {
     await writeFile(sourceProfilePath, JSON.stringify({...source, queryAliases}));
     return published;
   };
-  const open = async (options?: DiscoveryOptions) => {
+  const open = async (options?: DiscoveryOptions,
+    connectorTable?: Parameters<typeof openInstalledRemoteHttpHost>[0]['connectorTable']) => {
     if (options !== undefined) await configure(options);
-    const installed = await openInstalledRemoteHttpHost({directory: state, sourceProfilePath,
+    const installed = await openInstalledRemoteHttpHost({directory: state, sourceProfilePath, connectorTable,
       resolveSourceSecret: resolveSecret, authorization,
       authenticate: header => ({'Bearer owner-token': owner,
         'Bearer other-token': 'other-principal'})[header as 'Bearer owner-token' | 'Bearer other-token']});
@@ -242,6 +246,41 @@ test('a generation of another Site installation never becomes current discovery'
     await rejectsStartup(host.open({changes}), 'ForeignSalesforceDeclaration');
   }
   assert.equal(host.org.seen.length, requests);
+});
+
+test('a foreign principal is refused at generation restore and at discovery', async t => {
+  const host = await discoveryHost(t);
+  const principalId = `${owner}-other`;
+  const foreign = await host.publish(undefined, principalId);
+  const beforeRestore = host.org.seen.length;
+  await rejectsStartup(host.open(), 'ForeignSalesforceDeclaration');
+  assert.equal(host.org.seen.length, beforeRestore);
+
+  const published = await host.publish();
+  assert.notEqual(published.declared.observationCid, foreign.declared.observationCid);
+  const registration = installedConnectors.find(entry => entry.registration === 'salesforce');
+  assert.ok(registration?.source);
+  const original = await loadInstalledConnectorModule(registration);
+  type Discovery = ReturnType<typeof serveSalesforceResourceCatalog>;
+  let discovery: Discovery | undefined;
+  // Capture the real discovery service to check its principal gate after
+  // the installed HTTP Host's earlier connection gate.
+  const table = createInstalledConnectorTable([{...registration, source: {
+    ...registration.source,
+    load: () => ({...original, async load(...args: unknown[]) {
+      const installed = await original.load(...args) as {discovery: Discovery};
+      discovery = installed.discovery;
+      return installed;
+    }}),
+  }}]);
+  const beforeDiscovery = host.org.seen.length;
+  await host.open(undefined, table);
+  assert.ok(discovery);
+  const scope = {principalId, resourceConnection: host.connection};
+  await assert.rejects(discovery.resources(scope), {code: 'ResourceDiscoveryDenied'});
+  await assert.rejects(discovery.inspectResource({...scope, resource: 'Test_Record__c',
+    maxBytes: 10000}), {code: 'ResourceDiscoveryDenied'});
+  assert.equal(host.org.seen.length, beforeDiscovery);
 });
 
 test('a restored generation is disclosed only under current read authority', async t => {
