@@ -9,21 +9,22 @@ pub fn select_site_candidate_index(
   if durations.length() != selection_keys.length() {
     return -2
   }
+  let seen_keys : Map[String, Unit] = Map([])
   let mut selected = -1
   for index = 0; index < durations.length(); index = index + 1 {
-    if durations[index] < 0L || selection_keys[index].length() == 0 {
+    let key = selection_keys[index]
+    if durations[index] < 0L || key.length() == 0 {
       return -2
     }
-    for prior = 0; prior < index; prior = prior + 1 {
-      if selection_keys[prior] == selection_keys[index] {
-        return -3
-      }
+    if seen_keys.contains(key) {
+      return -3
     }
+    seen_keys[key] = ()
     if selected < 0 ||
       durations[index] < durations[selected] ||
       (
         durations[index] == durations[selected] &&
-        selection_keys[index].lexical_compare(selection_keys[selected]) < 0
+        key.lexical_compare(selection_keys[selected]) < 0
       ) {
       selected = index
     }
@@ -110,12 +111,10 @@ pub fn plan_site_candidate_view(
     return SiteCandidateCapacityExceeded
   }
   for index = 0; index < length; index = index + 1 {
-    let required = transfer_required[index]
-    let shared = shared_transfer[index]
     match
       check_site_candidate_transfer(
-        required,
-        shared,
+        transfer_required[index],
+        shared_transfer[index],
         accepts_site_transfer,
         transfer_provider_available,
         source_revoked[index],
@@ -124,20 +123,20 @@ pub fn plan_site_candidate_view(
         retained_bytes[index],
         execution_bytes[index],
       ) {
-      Ok(_) => ()
+      Ok(false) => ()
+      Ok(true) =>
+        match add_site_candidate_duration(Some(total), transfer_milliseconds) {
+          Ok(duration) => total = duration
+          Err(issue) => return issue
+        }
       Err(issue) => return issue
-    }
-    if required && !shared {
-      match add_site_candidate_duration(Some(total), transfer_milliseconds) {
-        Ok(duration) => total = duration
-        Err(issue) => return issue
-      }
     }
   }
   SiteCandidateAccepted(total)
 }
 
 ///|
+/// Validate Transfer facts in projection order and identify a distinct charge.
 fn check_site_candidate_transfer(
   required : Bool,
   shared : Bool,
@@ -148,7 +147,7 @@ fn check_site_candidate_transfer(
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
-) -> Result[Unit, SiteCandidatePlanResult] {
+) -> Result[Bool, SiteCandidatePlanResult] {
   if !required {
     if shared ||
       source_revoked ||
@@ -169,7 +168,7 @@ fn check_site_candidate_transfer(
   } else if transfer_bytes < 0L || retained_bytes < 0L || execution_bytes < 0L {
     return Err(SiteCandidateInvalid)
   }
-  Ok(())
+  Ok(required && !shared)
 }
 
 ///|
