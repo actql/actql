@@ -24,6 +24,7 @@ declare module '*_build/workers/modules/fixture.mjs' {
     workersOutputRows(output: unknown): number;
     workersSavedRunStatus(mode: string): Promise<string>;
     workersSavedResult(mode: string): Promise<string>;
+    workersControlOperationLookup(reference: string, history: string, receipt: string, maxNodes: number): string;
     workersFailureText(cause: unknown): string;
     workersArithmeticFailure(scenario: unknown): number[];
     workersRejectInvalidProgram(): unknown;

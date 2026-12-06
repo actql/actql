@@ -94,6 +94,15 @@ type TestBatch = TestInput[] & Readonly<{action?: never; waiting?: never}>;
 export default {
   async fetch(request: Request) {
     const path = new URL(request.url).pathname;
+    if (path === '/core/control-history') {
+      const input = await request.json() as {
+        reference: string; history: string; receipt: string; maxNodes: number;
+      };
+      const wire = instantiate({hashSeed: 0}).workersControlOperationLookup(
+        input.reference, input.history, input.receipt, input.maxNodes,
+      );
+      return new Response(wire, {headers: {'content-type': 'application/json'}});
+    }
     if (path === '/core/status' || path === '/core/read') {
       let turns = 0;
       const fixture = instantiate({

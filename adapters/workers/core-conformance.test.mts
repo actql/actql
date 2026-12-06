@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
+import {withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
+import {canonicalText} from '../../scripts/check-canonical-json.mjs';
+import {acceptedResumeLookup, cid, resumeOperationRef} from '../../scripts/fixtures/interactive-run-control-vectors.mjs';
 import {buildConformance} from './build.mjs';
 import {createTestRuntime} from './runtime.mjs';
 
@@ -16,6 +19,56 @@ type StatusObservation = Readonly<{
   trace: readonly string[];
   savedRevision: number;
 }>;
+
+test('workerd projects the selected original control history through Common', async t => {
+  const {source} = await buildConformance();
+  const runtime = createTestRuntime(source);
+  const found = acceptedResumeLookup();
+  const input = {
+    reference: canonicalText(resumeOperationRef), history: 'retained',
+    receipt: canonicalText(found.receipt), maxNodes: 1000,
+  };
+  const project = async (options: Partial<typeof input>) => {
+    const response = await runtime.dispatchFetch('http://worker.test/core/control-history', {
+      method: 'POST', body: JSON.stringify({...input, ...options}),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  };
+  try {
+    await t.test('original receipt and observation', async () => {
+      assert.deepEqual(await project({}), found);
+    });
+    await t.test('no observation and accepted without a retained receipt', async () => {
+      assert.deepEqual(await project({history: 'unobserved', receipt: ''}),
+        {state: 'unknown', reason: 'control_operation_unobserved'});
+      assert.deepEqual(await project({history: 'unavailable', receipt: ''}),
+        {state: 'history_unavailable', reason: 'control_receipt_not_retained'});
+    });
+    await t.test('node limit includes keys in the whole reply', async () => {
+      const maxNodes = Array.from({length: input.maxNodes}, (_, i) => i + 1).find(nodes =>
+        withinResultDescriptionLimits(found, {maxNodes: nodes, maxWireBytes: 65536, maxDepth: 32}));
+      assert.ok(maxNodes && maxNodes > 1);
+      assert.deepEqual(await project({maxNodes}), found);
+      assert.deepEqual(await project({maxNodes: maxNodes - 1}), {error: 'RunControlReadLimit'});
+      assert.deepEqual(await project({history: 'unobserved', receipt: '', maxNodes: 4}),
+        {error: 'RunControlReadLimit'});
+    });
+    await t.test('foreign reference, revision and manual origin are refused', async () => {
+      for (const reference of [
+        {...resumeOperationRef, run_ref: {...resumeOperationRef.run_ref, runDefinitionCid: cid('0')}},
+        {...resumeOperationRef, accepted_from_revision: resumeOperationRef.accepted_from_revision + 1},
+      ]) {
+        assert.deepEqual(await project({reference: canonicalText(reference)}),
+          {error: 'InvalidClientHostControlOperationLookup'});
+      }
+      assert.deepEqual(await project({receipt: canonicalText(acceptedResumeLookup(cid('0')).receipt)}),
+        {error: 'InvalidClientHostControlOperationLookup'});
+    });
+  } finally {
+    await runtime.dispose();
+  }
+});
 
 test('shared Run status confirms a lost COMMIT reply inside the original Journal read on workerd', async t => {
   const {source} = await buildConformance();
