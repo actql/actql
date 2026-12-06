@@ -1201,6 +1201,8 @@ pub fn client_program_direct_values_result_root_wire(@run_publication_host.Clien
 
 pub fn client_program_discard_effect_run_explanation(@client_local_host.ClientRequestEffectRunExplanation[ClientLocalPreparationInputOriginal], @run_publication.PublicationContract, Bool) -> Result[Unit, @client_local_host.ClientRequestStaticContextIssue]
 
+pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], () -> Unit, (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[SalesforcePeekOutput]) -> @js_async.Promise[SalesforceDiscoveryReply]
+
 pub fn client_program_duckdb_acquisition_estimate(Array[Array[Int32]], Array[Int64?], Array[Int64?]) -> Result[@client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_duckdb_acquisition_estimate__js(FixedArray[FixedArray[Int32]], FixedArray[Int64?], FixedArray[Int64?]) -> Result[@client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionIssue]
@@ -2156,8 +2158,6 @@ pub fn client_program_infer_stopped_attempt_slot(@client_infer_host.Execution, I
 pub fn client_program_infer_target_name(@run_publication_host.PreparedClientProgram, Int32) -> String?
 
 pub fn client_program_initial_jev_decision_profile() -> @check_environment.DecisionProbabilityProfile
-
-pub fn client_program_inspect_salesforce_resource(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, String, String, String, Double, (String, String) -> @js_async.Promise[Bool]) -> @js_async.Promise[SalesforceDiscoveryReply]
 
 pub fn client_program_install_async_model_provider(String) -> @model_execution.ModelProvider?
 
@@ -3646,8 +3646,6 @@ pub fn client_program_kintone_write_values(@actql/actql/connectors/kintone/catal
 pub fn client_program_kintone_write_values__js(@actql/actql/connectors/kintone/catalog.FormFieldCatalog, FixedArray[(String, @value_admission.CheckedValue)], @actql/actql/connectors/kintone/catalog.RecordWriteLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordWriteValues, @actql/actql/connectors/kintone/catalog.RecordWriteIssue]
 
 pub fn client_program_kintone_write_values_json(@actql/actql/connectors/kintone/catalog.FormFieldCatalog, Bytes, Int32, @actql/actql/connectors/kintone/catalog.RecordWriteLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordWriteValues, @actql/actql/connectors/kintone/catalog.RecordWriteJsonIssue]
-
-pub fn client_program_list_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, String, String, String, Double, (String, String) -> @js_async.Promise[Bool]) -> @js_async.Promise[SalesforceDiscoveryReply]
 
 pub fn client_program_local_aoa_steps(@run_publication_host.PreparedClientProgram, Int32) -> Result[String, @run_publication_host.ClientTaskAoAStepsIssue]
 
@@ -5438,8 +5436,6 @@ pub fn client_program_salesforce_recheck_read_projection(@actql/actql/connectors
 pub fn client_program_salesforce_recover_observation(@actql/actql/connectors/salesforce/host.InstalledSalesforceSite, String, String, String, String, Array[String], Array[Bytes?], Array[Int32], Array[String?], Array[String?], Int32, Int32, Int32, Int32, Int32, Int32, String?) -> Result[@actql/actql/connectors/salesforce/catalog.CatalogObservation, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
 pub fn client_program_salesforce_recover_observation__js(@actql/actql/connectors/salesforce/host.InstalledSalesforceSite, String, String, String, String, FixedArray[String], FixedArray[Bytes?], FixedArray[Int32], FixedArray[String?], FixedArray[String?], Int32, Int32, Int32, Int32, Int32, Int32, String?) -> Result[@actql/actql/connectors/salesforce/catalog.CatalogObservation, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
-
-pub fn client_program_salesforce_resource_disclosure_issue(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, String, String) -> String?
 
 pub fn client_program_salesforce_row_declaration(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration) -> Result[@client_row_source_host.RowDeclaration, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
@@ -8333,7 +8329,16 @@ type OriginalCredentialAuthenticationMaterial
 
 type OriginalModelJournalReference
 
+#external
+pub type SalesforceDiscoveryDecision
+
+#external
+pub type SalesforceDiscoveryInput
+
 type SalesforceDiscoveryReply
+
+#external
+pub type SalesforcePeekOutput
 
 #external
 pub type SalesforceResourceInstallation

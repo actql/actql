@@ -19,7 +19,7 @@ import {installedConnectors} from '../../../connectors-builtin/installations.gen
 import {connect} from '../../../../packages/sdk/index.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from '../host/installed-salesforce-site.mjs';
 import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource} from '../host/installed-salesforce-source.mjs';
-import type {serveSalesforceResourceCatalog} from '../host/salesforce-resource-service.mjs';
+import type {ResourceDiscoveryHandler} from '../../../host-node/in-process-client.mjs';
 import {openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 
@@ -261,25 +261,25 @@ test('a foreign principal is refused at generation restore and at discovery', as
   const registration = installedConnectors.find(entry => entry.registration === 'salesforce');
   assert.ok(registration?.source);
   const original = await loadInstalledConnectorModule(registration);
-  type Discovery = ReturnType<typeof serveSalesforceResourceCatalog>;
-  let discovery: Discovery | undefined;
+  let discovery: ResourceDiscoveryHandler | undefined;
   // Capture the real discovery service to check its principal gate after
   // the installed HTTP Host's earlier connection gate.
   const table = createInstalledConnectorTable([{...registration, source: {
     ...registration.source,
     load: () => ({...original, async load(...args: unknown[]) {
-      const installed = await original.load(...args) as {discovery: Discovery};
+      const installed = await original.load(...args) as {discovery: ResourceDiscoveryHandler};
       discovery = installed.discovery;
       return installed;
     }}),
   }}]);
   const beforeDiscovery = host.org.seen.length;
   await host.open(undefined, table);
-  assert.ok(discovery);
+  const handler = discovery;
+  assert.ok(handler);
   const scope = {principalId, resourceConnection: host.connection};
-  await assert.rejects(discovery({operation: 'resources',
+  await assert.rejects(async () => handler({operation: 'resources',
     request: {...scope, query: '', limit: 100}}), {code: 'ResourceDiscoveryDenied'});
-  await assert.rejects(discovery({operation: 'resource-inspect',
+  await assert.rejects(async () => handler({operation: 'resource-inspect',
     request: {...scope, resource: 'Test_Record__c', maxBytes: 10000}}),
   {code: 'ResourceDiscoveryDenied'});
   assert.equal(host.org.seen.length, beforeDiscovery);
