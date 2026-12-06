@@ -44,6 +44,7 @@ import {
   "actql/actql/stage_syntax",
   "actql/actql/value_admission",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonbitlang/core/ref",
 }
 
@@ -685,6 +686,8 @@ pub fn installed_calendar_artifact_construction_capacity(Int32, Int32, Int32, In
 pub fn installed_capture_capacity_values(ClientInstalledCaptureCapacity) -> Array[Int64]
 
 pub fn installed_captured_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
+
+pub fn installed_client_profile(Bool, String, String, Bool) -> @json.Json
 
 pub fn installed_debug_ledger_read_backing() -> Int32
 
