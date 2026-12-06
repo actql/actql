@@ -1,24 +1,7 @@
 # ActQL Python Remote Client
 
-This development package connects directly to an existing HTTPS ActQL Host.
-It does not install a Local runtime, native assets, Node or a CLI subprocess.
-It does not retry submissions automatically. This development cohort is not
-published to PyPI yet.
-
-The lightweight installation is `uv add actql-sdk`, with `from actql_sdk`
-imports. The standard product is `uv add actql`, with `from actql` imports and
-the same-cohort Local runtime dependency. The standard facade delegates to this
-same SDK; it does not copy its execution or recovery implementation.
-The old Local extra is not the current installation entrance.
-
-The standard product's argumentless Local entry is `Client.open()` or
-`await AsyncClient.open()`. Calling it explicitly requires the matching Local
-runtime and adopted Host capacity originals; it performs no Remote connection
-or internal-path fallback. Ordinary platform startup is distinct from the
-unfinished optional owned-Native preparation supplier. See the canonical
-[Python support matrix](../../docs/reference/status.md#python-backends-and-platforms)
-for tested platforms, operations and limitations. `connect(endpoint, token)`
-remains the lightweight Remote entry. Importing this SDK alone does not import Wasmtime or DuckDB.
+The Python SDK connects to an existing HTTPS ActQL Host. Install it with
+`uv add actql-sdk` and import `Client` or `AsyncClient` from `actql_sdk`.
 
 Python 3.11 or newer is required. Both facades share wire validation, exact
 submitted JSON snapshots, operation identities, and bounded Result readers.
@@ -115,10 +98,8 @@ Query handles cannot be copied or serialized as fresh operations. Save the
 existing Run reference and use `attach` for explicit observation after restart.
 
 Closing an unused query reader sends nothing. Closing a started reader only
-releases its existing local resources; failed cleanup remains with that reader
-and Client for an explicit retry. It is neither Run cancellation nor Host ACK.
-This lightweight Remote composition does not prove ordinary Local wheel
-execution or complete the optional owned-Native preparation supplier.
+releases its connection resources. Failed cleanup remains with that reader
+and Client for an explicit retry.
 
 `run.status()` and `run.wait()` return immutable `RunState` values. To wait
 for a later stable observation, pass the original state revision:
@@ -135,8 +116,7 @@ The Host may return `WaitTimeout` without changing the Run or
 `InvalidWaitRevision` for a future revision. The SDK preserves those errors,
 performs no status polling or automatic retry, and does not substitute
 `control.revision`. A transport timeout remains an uncertain exchange, not a
-Run cancellation or physical-stop acknowledgement. The unfinished Local wait
-condition supplier refuses explicit conditions rather than ignoring `since`.
+Run cancellation or physical-stop acknowledgement.
 
 To request the existing Host's stop before the first write, select the closed
 literal on the original submission:
@@ -156,7 +136,7 @@ restriction is captured in the same submitted-intent CID. Preserve the original
 submission reference after response loss and use lookup; changing the option
 does not turn the same original submission into a new authorized operation.
 
-Closing the Client or reader releases its local connection resources. It never
+Closing the Client or reader releases its connection resources. It never
 cancels a Run, proves Host cleanup, or resends an unknown operation. Explicitly
 call `run.cancel()` to request cancellation. Keep the original submission and
 cancellation references for lookup after response loss. A `not_found` lookup
@@ -165,11 +145,9 @@ grants no permission to retry a write.
 ### Configured Checkpoint signer and exact decisions
 
 Configure an application-owned `Signer` on `Client.connect(..., signer=signer)`
-or `AsyncClient.connect(..., signer=signer)` (and on the corresponding Local
-`open` factory). `Signer.sign` receives the original artifact CID's UTF-8
-bytes and returns an Ed25519 signature; async callbacks are supported. The
-SDK copies the signer selection, not its private key, and adds no crypto or
-Local-engine dependency to the lightweight Remote installation.
+or `AsyncClient.connect(..., signer=signer)`. `Signer.sign` receives the
+original artifact CID's UTF-8 bytes and returns an Ed25519 signature. The
+SDK supports async callbacks and copies the signer selection.
 
 ```python
 from actql_sdk import Client, Signer
@@ -229,7 +207,7 @@ UTF-8 spans are interpreted against exact submitted bytes. Editor ranges use
 zero-based lines and UTF-16 columns; no exact editor position exists inside CRLF.
 
 The initial implementation is in development. Full Checkpoint and recovery
-acceptance and the separate Python Local Wasm probe are not delivery-complete.
+acceptance is still in development.
 
 For development, install `packages/python-sdk[dev]` in a dedicated venv and run
 `ACTQL_PYTHON=/path/to/venv/bin/python node scripts/check-python-client.mjs` from
@@ -281,8 +259,8 @@ schema cannot supply a missing protocol completion marker or Host receipt.
 | failure | Malformed/foreign metadata, missing signer and unavailable lookup refuse before signing; resolve reply loss retains original signed bytes without automatic resend. |
 | cancellation | Cancellation during the application signer does not issue resolve, cancel the Run or claim an ACK. Client close prevents further requests. |
 | resources | Existing page/control/signature limits remain; the convenience makes one exact lookup, without independent polling, pagination or retained cache. |
-| extension | Optional application signer does not require a Host/token/path for Local open; it does not implement missing Local Checkpoint operations. Remote remains engine-free. |
-| verification | Public sync/async, exact-ID, interruption, close-retry, signature preimage and strict typing cases remain distinct from installed Local acceptance. |
+| extension | The optional signer uses the application-provided signing callback. |
+| verification | Tests cover sync and async calls, exact IDs, interruption, close retry, signature preimages, and strict typing. |
 
 ### Workspace connection strings
 
@@ -300,17 +278,13 @@ its authority; omit the separate token argument in that case. Selecting both
 is an error, even if the credentials agree. The Client decodes each component
 once and asserts that exact Workspace on every operation. A different or
 unsupported Host Workspace refuses the original request; the SDK never drops
-the assertion, follows redirects, retries, discovers another Host or opens
-Local. The URI and credential are absent from the profile and operation body.
+the assertion, follows redirects, retries or discovers another Host. The URI and credential are absent from the profile and operation body.
 The existing HTTPS endpoint plus token API remains available.
 
 The exact `?transport=http` opt-in is currently a private Node-only transport.
 Python rejects that selection with `LoopbackHttpUnavailable` before credentials
 or I/O; ordinary HTTPS keeps certificate verification and `trust_env=False`.
-A connection string naming localhost still denotes a network Host, not an
-embedded installation. Use `Client.open()` for the installed Local supplier;
-its platform and operation limits are in the
-[Python support matrix](../../docs/reference/status.md#python-backends-and-platforms).
+A connection string naming localhost uses the HTTPS endpoint on that machine.
 
 ### Check report attributes
 

@@ -45,18 +45,8 @@ class _ExchangeFailure(ClientError):
         self.sent = sent
 
 
-class _LocalCoreCleanupPort:
-    """Forward only the same failed Core's physical cleanup; no operation port."""
-    def __init__(self, core):
-        self._core = core
-
-    async def aclose(self):
-        if not self._core.close():
-            raise ClientError('LocalCoreCleanupPending')
-
-
 class AsyncClient:
-    """Use open() for installed Local or connect() for an existing HTTPS Host."""
+    """Connect to an existing HTTPS Host."""
     def __init__(self, endpoint, token=_NO_TOKEN, *, workspace_id=None, durability='durable',
                  verify=True, timeout=30.0, transport=None, signer=None):
         endpoint, token, workspace_id, self._dsn = _remote_connection(endpoint, token, workspace_id)
@@ -91,77 +81,14 @@ class AsyncClient:
         self._profile = None
         self._closed = False
         self._readers = set()
-        self._local_host = None
 
     @staticmethod
     def _valid_token(token):
         return type(token) is str and bool(token) and re.search(r'[\x00-\x20\x7f]', token) is None
 
     @classmethod
-    async def open(cls, *, state_dir=None, signer=None):
-        """Open the installed Local product with an optional Store directory.
-
-        The installed runtime acquires its real Core and durable Store through
-        the existing factory. Managed limits do not supply a worker, permission
-        or a shared native holding. Partial cleanup retains the same Host.
-        """
-        return await cls._open_installed_local(state_dir=state_dir, signer=signer)
-
-    @classmethod
-    async def _open_installed_local(cls, *, state_dir=None, signer=None,
-                                    discover_project=False, profile=None,
-                                    model_deployment=None):
-        selected_signer = None if signer is None else capture_signer(signer)
-        from ._local_worker_funding import LocalWorkerFundingUnavailable
-        try:
-            from ._local_product import InstalledLocalHost, LocalProductCleanupPending
-            from ._local_core import LocalCoreInitializationError
-            from ._local_distribution import LocalInstallationError
-        except Exception as failure:
-            raise ClientError('LocalInstallationUnavailable', original_error=failure) from None
-        try:
-            options = {} if state_dir is None else {'state_dir': state_dir}
-            if discover_project:
-                options['_discover_project'] = True
-                options['_project_profile'] = profile
-            if model_deployment is not None:
-                options['_model_deployment'] = model_deployment
-            host = InstalledLocalHost.installed(**options)
-        except LocalProductCleanupPending as failure:
-            client = cls._from_local_host(failure.cleanup_host)
-            client._closed = True
-            raise ClientError('LocalClientInitializationCleanupPending',
-                              original_error=failure, cleanup_client=client) from None
-        except LocalCoreInitializationError as failure:
-            # Core has not returned a Host. Preserve its exact synchronous
-            # physical cleanup carrier; no new Host or reconnect is attempted.
-            client = cls._from_local_host(_LocalCoreCleanupPort(failure.cleanup_core))
-            client._closed = True
-            raise ClientError('LocalCoreInitializationCleanupPending',
-                              original_error=failure, cleanup_client=client) from None
-        except LocalInstallationError as failure:
-            raise ClientError('LocalInstallationUnavailable', original_error=failure) from None
-        except LocalWorkerFundingUnavailable as failure:
-            raise ClientError('LocalExecutionFundingUnavailable', original_error=failure) from None
-        return await cls._connect_local(host, signer=selected_signer)
-
-    @classmethod
-    async def connect(cls, endpoint=_MISSING, token=_NO_TOKEN, *, mode='remote',
-                      installation=_MISSING, model_deployment=_MISSING, **options):
-        if mode == 'local':
-            if endpoint is not _MISSING or token is not _NO_TOKEN:
-                raise ClientError('InvalidConnectionOptions')
-            signer = options.pop('signer', None)
-            profile = options.pop('profile', None)
-            if (options or profile is not None
-                    and (type(profile) is not str or len(profile) > 65536)):
-                raise ClientError('InvalidConnectionOptions')
-            selected = {} if installation is _MISSING else {'state_dir': installation}
-            if model_deployment is not _MISSING:
-                selected['model_deployment'] = model_deployment
-            return await cls._open_installed_local(signer=signer, profile=profile,
-                                                   discover_project=True, **selected)
-        if mode != 'remote' or installation is not _MISSING or model_deployment is not _MISSING:
+    async def connect(cls, endpoint=_MISSING, token=_NO_TOKEN, *, mode='remote', **options):
+        if mode != 'remote':
             raise ClientError('InvalidConnectionOptions')
         if endpoint is _MISSING:
             raise ClientError('InvalidConnectionEndpoint')
@@ -181,46 +108,6 @@ class AsyncClient:
                 raise ClientError('ClientConnectionCleanupFailed',
                                   original_error=failure, cleanup_error=cleanup,
                                   cleanup_client=client) from None
-            raise
-
-    @classmethod
-    def _from_local_host(cls, host, *, signer=None):
-        client = cls.__new__(cls)
-        client._signer = None if signer is None else capture_signer(signer)
-        client._selected = freeze({'mode': 'local', 'owner': 'local',
-                                   'durability': 'durable', 'consentRefs': [], 'runners': []})
-        client._local_host = host
-        client._transport = host
-        client._client_cleanup = host.aclose
-        client._responses = {}
-        client._cleanup_lock = asyncio.Lock()
-        client._response_cleanup_lock = asyncio.Lock()
-        client._profile = None
-        client._closed = False
-        client._readers = set()
-        return client
-
-    @classmethod
-    async def _connect_local(cls, host, *, signer=None):
-        """Bind only the installed Host's existing in-process operation port.
-
-        The public factory resolves its installed runtime and original Host
-        custody. This private port does not grant execution or create an HTTP
-        endpoint/token. All responses use the same closed wire validators.
-        """
-        client = cls._from_local_host(host, signer=signer)
-        try:
-            profile = await client._request('connect', {})
-            if not wire.negotiated(profile, 'profile', thaw(client._selected)):
-                raise ClientError('InvalidHostProfile')
-            client._profile = freeze(profile)
-            return client
-        except BaseException as failure:
-            try:
-                await client.aclose()
-            except BaseException as cleanup:
-                raise ClientError('ClientConnectionCleanupFailed', original_error=failure,
-                                  cleanup_error=cleanup, cleanup_client=client) from None
             raise
 
     @property
@@ -317,16 +204,6 @@ class AsyncClient:
     async def _open(self, operation, body):
         captured = self._body(operation, body)
         payload = wire_bytes(captured)
-        if self._local_host is not None:
-            try:
-                response = await self._local_host.open(operation, payload)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                # The original operation may already be retained. Never infer
-                # not-sent, rollback or retry from an in-process exception.
-                raise _ExchangeFailure('ClientTransportUnknown', True) from None
-            return await self._accept_response(response)
         try:
             credential = self._token() if callable(self._token) else self._token
             if inspect.isawaitable(credential):
@@ -545,9 +422,6 @@ class AsyncClient:
             raise
         except ClientError as failure:
             result = ClientError('SubmissionNotSent' if isinstance(failure, _ExchangeFailure) and not failure.sent else 'SubmissionUnknown', **context)
-            if self._local_host is not None:
-                # Retain the same Local failure for diagnosis, never as retry authority.
-                result.original_error = failure
         _submission_inputs[result] = freeze(snapshot(body))
         if isinstance(result, ClientError):
             raise result from None

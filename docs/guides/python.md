@@ -1,62 +1,15 @@
 # Python
 
-The `actql` package runs ActQL inside a Python application, with no server to
-run, and connects to a remote Host or ActQL Cloud with the same API. It
-mirrors the [Node client](node.md) with Python names: `snake_case` methods,
-typed dataclasses for states (`dataclasses.asdict()` when you need a dict),
-and both synchronous and `async` facades. Use Python 3.11 or later.
+The `actql-sdk` package connects a Python application to an existing HTTPS
+ActQL Host. It provides synchronous and asynchronous Clients, with typed
+dataclasses for Run state. Use Python 3.11 or later.
 
-## Install a Linux Local candidate
-
-The [Python support matrix](../reference/status.md#python-backends-and-platforms)
-lists the Local profiles. The Linux development candidate targets x86-64 with
-glibc 2.28 or later and the
-[runtime's native dependencies](../../packages/python-local-runtime/README.md).
-The normal wheel acceptance ran on Ubuntu 24.04. Local startup refuses Linux
-arm64, musl, and other unsupported platforms. Install `actql-sdk` and use its
-Remote `Client.connect` where its dependencies are supported.
-
-Use the [Linux wheel archive](https://github.com/actql/actql/actions/runs/44944485617/artifacts/14724082691)
-for the verified development candidate. Check the three wheel digests against
-`cohort.json`. Set `COHORT` to the absolute path of the extracted `cohort`
-directory and `DEPENDENCY_WHEELHOUSE` to an offline wheelhouse with the
-third-party dependency wheels for your interpreter and platform. From a fresh
-directory, install the product through normal dependency resolution.
+Install the SDK from your configured package index.
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip --isolated install --no-index --only-binary=:all: \
-    --find-links "$COHORT/wheels" --find-links "$DEPENDENCY_WHEELHOUSE" \
-    "actql==0.0.1"
-```
-
-Run this source-free example with `.venv/bin/python`.
-
-```python
-from actql import Client
-
-with Client.open(state_dir="linux-local-store") as client:
-    submission = client.new_submission()
-    run = client.start_source("SELECT 1 AS n", format="sql", submission_ref=submission)
-    assert run.wait()["status"] == "succeeded"
-    assert run.result("answer").all(max_rows=1) == [{"n": 1}]
-```
-
-The [Linux wheel acceptance](https://github.com/actql/actql/actions/runs/44944485617/job/136969012436)
-also exercised typed parameters, active cancellation and cancellation lookup,
-first close, and Saved reads from a separate process. The accepted Linux Local
-examples in this section use SQL without configured Sources. This wheelhouse
-contains an unpublished development cohort.
-
-## Install from a package index
-
-Use the usual dependency commands for packages available from your selected
-package index.
-
-```sh
-uv add actql
+uv add actql-sdk
 # or
-pip install actql
+pip install actql-sdk
 ```
 
 ## A short query
@@ -91,39 +44,21 @@ Short queries read; a Program with an Effect goes through `start_source`.
 
 ## Connecting
 
-The Local connection example requires a configured project and a Local Host
-that supplies the selected Mock profile. For the Linux wheelhouse example,
-use `Client.open()` with a state directory as shown above.
+Use the Host's `https://` URL or an `actql://` Workspace connection string.
+The token can be a string or a callable that returns one. A context manager
+closes the Client when the block ends.
+
+Inside an event loop, use `AsyncClient`.
 
 ```python
-import actql
+import os
+from actql_sdk import AsyncClient
 
-client = actql.connect(
-    mode="local",
-    installation=".actql",   # the Store directory
-    profile="mock",          # omit to use the configured connections
-)
-```
-
-For a remote Host:
-
-```python
-client = actql.connect(
-    mode="remote",
-    endpoint=os.environ["ACTQL_ENDPOINT"],   # actql://host.acme.internal
-    token=os.environ["ACTQL_TOKEN"],
-)
-```
-
-`token` may be a string or a callable that returns one, and `endpoint` an
-`actql://` connection string or the Host's `https://` URL. Use the client as a
-context manager, or call `close()` yourself; closing never cancels a Run.
-
-Inside an event loop use the async facade — the same methods, awaited:
-
-```python
-async with await actql.AsyncClient.connect(mode="local", installation=".actql") as client:
-    rows = await client.sql("SELECT 1 AS id").all()
+async def query():
+    async with await AsyncClient.connect(
+        endpoint=os.environ["ACTQL_ENDPOINT"], token=os.environ["ACTQL_TOKEN"]
+    ) as client:
+        return await client.sql("SELECT 1 AS id").all()
 ```
 
 `client.sql(…)` returns a query handle; awaiting `.all()` (or iterating
@@ -200,27 +135,6 @@ else:
 signer and bind it to that exact preview. Approving continues the same Run;
 rejecting ends it as `cancelled` with nothing sent.
 
-### Deciding from code
-
-The client can also be the decider: `connect()` takes a `decide` function
-that the Host calls with the Preview before it stops. It returns `"permit"`,
-`"reject"` or `"defer"`; only `"defer"` creates a Checkpoint.
-
-```python
-def decide(decision):
-    if decision.kind != "effect_set":        # reads, model calls, the Run itself
-        return "permit"
-    return "permit" if len(decision.preview.items) <= 100 else "defer"
-
-client = actql.connect(mode="local", installation=".actql", decide=decide)
-```
-
-`decision.kind` is `"run"`, `"read"`, `"infer"`, `"egress"` or
-`"effect_set"`; only an `effect_set` decision carries a `preview`, whose
-`items` are the records that would change, `fields` the fields written and
-`target` the resource. The function only decides; it cannot change the
-Preview, and if it raises, nothing is dispatched.
-
 `client.checkpoints()`,
 `client.review_checkpoint(item)` and
 `client.resolve_checkpoints(items, signer=...)` expose the same operations with
@@ -269,7 +183,7 @@ keeps them apart.
 
 ## Errors
 
-Failures raise `actql.ClientError` subclasses with a stable `code`:
+Failures raise `actql_sdk.ClientError` with a stable `code`.
 
 | Exception | When |
 | --- | --- |

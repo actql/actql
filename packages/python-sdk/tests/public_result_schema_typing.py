@@ -2,7 +2,6 @@
 from typing import Any, Literal, assert_type
 from pydantic import BaseModel, TypeAdapter
 from actql_sdk import AsyncResult, Result
-from actql import AsyncResult as ProductAsyncResult, Result as ProductResult
 
 class Row(BaseModel):
     n: int
@@ -13,16 +12,16 @@ class Validator:
             raise ValueError('Expected an integer n')
         return str(value['n'])
 
-def sync(result: Result, product: ProductResult) -> None:
+def sync(result: Result) -> None:
     assert_type(result.all(schema=Row), list[Row])
     assert_type(result.all(schema=TypeAdapter(Row)), list[Row])
-    assert_type(product.all(schema=Validator()), list[str])
+    assert_type(result.all(schema=Validator()), list[str])
     with result.rows(schema=Row) as reader:
         assert_type(next(reader), Row)
 
-async def asynchronous(result: AsyncResult, product: ProductAsyncResult) -> None:
+async def asynchronous(result: AsyncResult) -> None:
     assert_type(await result.all(schema=Row), list[Row])
     assert_type(await result.all(schema=TypeAdapter(Row)), list[Row])
-    assert_type(await product.all(schema=Validator()), list[str])
+    assert_type(await result.all(schema=Validator()), list[str])
     async with result.rows(schema=Row) as reader:
         assert_type(await anext(reader), Row)

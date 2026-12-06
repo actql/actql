@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import {readFileSync, readdirSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import {readdirSync} from 'node:fs';
 import test from 'node:test';
-import {parse} from 'yaml';
-import {pythonClientSteps, remotePythonClientTests, sourceLocalPythonClientTests} from './check-python-client.mjs';
+import {pythonClientSteps, remotePythonClientTests} from './check-python-client.mjs';
 
-test('reviewed source-only Python callers reach the original nonzero runner once each', () => {
+test('reviewed Python SDK callers reach the original nonzero runner once each', () => {
   const candidates = readdirSync(new URL('../packages/python-sdk/tests/', import.meta.url))
     .filter(name => /^test_.*\.py$/u.test(name) && !/^test_(?:local|release)_/u.test(name)).sort();
   assert.deepEqual([...remotePythonClientTests].sort(), candidates,
@@ -21,28 +19,4 @@ test('reviewed source-only Python callers reach the original nonzero runner once
   assert.deepEqual(full[1].args, ['packages/python-sdk/tests/run.py']);
   assert.deepEqual(full[2].args, ['-m', 'mypy', '--config-file',
     'packages/python-sdk/pyproject.toml', 'scripts/fixtures/python-client-types.py']);
-});
-
-test('reviewed Local-source callers keep their explicit Source facade and no physical runtime selection', () => {
-  const steps = pythonClientSteps('selected-python', {sourceOnly: true}).slice(1);
-  const remote = new Set(remotePythonClientTests), local = new Set(sourceLocalPythonClientTests);
-  assert.equal([...remote].some(name => local.has(name)), false);
-  const expected = [...remotePythonClientTests, ...sourceLocalPythonClientTests];
-  assert.equal(steps.filter(step => step.args.at(-1) === 'test_local_linux_components.py').length, 1,
-    'The reviewed Linux component fixtures run in the existing source-only selection');
-  assert.equal(steps.length, expected.length);
-  assert.deepEqual([...new Set(steps.map(step => step.args.at(-1)))].sort(), [...expected].sort());
-  for (const step of steps) {
-    assert.equal(step.command, 'selected-python');
-    assert.deepEqual(step.args.slice(0, -1), ['-B', 'packages/python-sdk/tests/run.py', '--pattern']);
-    if (remote.has(step.args.at(-1)!)) assert.equal(step.env, undefined);
-    else {
-      assert(local.has(step.args.at(-1)!), 'Unreviewed source-only Python caller');
-      assert.deepEqual(step.env, {PYTHONPATH: fileURLToPath(new URL('../packages/python-product/src', import.meta.url))});
-    }
-    assert.ok(!['test_local_closed_publisher.py', 'test_local_closed_reconciliation_prepare.py',
-      'test_local_closed_wasm_sql.py', 'test_local_journal_row_transport.py',
-      'test_local_native_initial_custody.py'].includes(step.args.at(-1)!));
-  }
-  assert.throws(() => pythonClientSteps('selected-python', {remoteOnly: true, sourceOnly: true}));
 });

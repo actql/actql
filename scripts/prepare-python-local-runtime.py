@@ -42,79 +42,13 @@ def library_target(path: Path, *, identity: bytes | None = None,
             raise ValueError('Linux metadata requires its original component digest and length')
         linux_library_target(path, original_sha256=original_sha256, original_bytes=original_bytes)
         return
-    with path.open('rb') as source:
-        header = source.read(32)
-        if header[:4] == b'\xca\xfe\xba\xbe':
-            count = struct.unpack_from('>I', header, 4)[0]
-            if not 1 <= count <= 8:
-                raise ValueError('Invalid installed DuckDB architecture table')
-            source.seek(8)
-            entries = [struct.unpack('>IIIII', source.read(20)) for _ in range(count)]
-            selected = [entry for entry in entries if entry[0] == 0x0100000c]
-            if len(selected) != 1:
-                raise ValueError('Installed DuckDB has no unique arm64 slice')
-            offset, size = selected[0][2:4]
-            if size < 32 or offset + size > path.stat().st_size:
-                raise ValueError('Invalid installed DuckDB slice bounds')
-            source.seek(offset)
-            header = source.read(32)
-        elif header[:4] == b'\xcf\xfa\xed\xfe':
-            size = path.stat().st_size
-        else:
-            raise ValueError('Invalid installed DuckDB binary format')
-        magic, cpu, _, _, count, command_bytes, _, _ = struct.unpack('<8I', header)
-        if (magic != 0xfeedfacf or cpu != 0x0100000c or not 1 <= count <= 4096
-                or not 8 <= command_bytes <= min(size - 32, 1048576)):
-            raise ValueError('Invalid installed DuckDB arm64 metadata')
-        commands = source.read(command_bytes)
-        if len(commands) != command_bytes:
-            raise ValueError('Incomplete installed DuckDB metadata')
-        position = 0
-        minimum = []
-        identities: list[bytes] = []
-        observed_rpaths: list[bytes] = []
-        observed_bundled: list[bytes] = []
-        for _ in range(count):
-            command, length = struct.unpack_from('<II', commands, position)
-            if length < 8 or length % 4 or position + length > len(commands):
-                raise ValueError('Invalid installed DuckDB load command')
-            if command == 0x32:
-                if length < 24 or struct.unpack_from('<I', commands, position + 8)[0] != 1:
-                    raise ValueError('Invalid installed DuckDB build target')
-                minimum.append(struct.unpack_from('<I', commands, position + 12)[0])
-            if command == 0x24:
-                if length < 16:
-                    raise ValueError('Invalid installed DuckDB minimum OS')
-                minimum.append(struct.unpack_from('<I', commands, position + 8)[0])
-            if command in (0xc, 0x18 | 0x80000000, 0x1f | 0x80000000, 0x20, 0x23 | 0x80000000):
-                if length < 24:
-                    raise ValueError('Invalid installed DuckDB dependency command')
-                start = struct.unpack_from('<I', commands, position + 8)[0]
-                if not 24 <= start < length:
-                    raise ValueError('Invalid installed DuckDB dependency path')
-                name = commands[position + start:position + length].split(b'\0', 1)[0]
-                if name in bundled:
-                    observed_bundled.append(name)
-                elif not name.startswith((b'/usr/lib/', b'/System/Library/Frameworks/')):
-                    raise ValueError('Installed DuckDB requires an unbundled non-system library')
-            if command in (0xd, 0x8000001c):
-                fixed = 24 if command == 0xd else 12
-                if length < fixed:
-                    raise ValueError('Invalid installed native library identity/search path')
-                start = struct.unpack_from('<I', commands, position + 8)[0]
-                if not fixed <= start < length:
-                    raise ValueError('Invalid installed native library path offset')
-                name = commands[position + start:position + length].split(b'\0', 1)[0]
-                (identities if command == 0xd else observed_rpaths).append(name)
-            position += length
-        if position != len(commands) or len(minimum) != 1 or minimum[0] > 11 << 16:
-            raise ValueError('Installed DuckDB does not support the selected macOS11 profile')
-        if identity is not None and identities != [identity]:
-            raise ValueError('Installed native library identity differs from the selected package')
-        if sorted(observed_bundled) != sorted(bundled):
-            raise ValueError('Installed native library bundled dependency inventory differs')
-        if rpaths is not None and sorted(observed_rpaths) != sorted(rpaths):
-            raise ValueError('Installed native library search path differs from the selected package')
+    spec = importlib.util.spec_from_file_location(
+        'sqlite_library_metadata', ROOT / 'scripts/produce-python-sqlite-component.py')
+    if spec is None or spec.loader is None:
+        raise ValueError('SQLite library metadata reader is unavailable')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.darwin_library_target(path, identity=identity, bundled=bundled, rpaths=rpaths)
 
 
 def _linux_version_requirements(descriptor: int, header: bytes, size: int) -> list[str]:

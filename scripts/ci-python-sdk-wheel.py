@@ -60,7 +60,8 @@ def build_wheel(source, release_version, destination, temporary):
                 or body['Requires-Python'] != project['requires-python']
                 or requirements != sorted(project['dependencies'])
                 or any(not name.startswith(('actql_sdk/', 'actql_sdk-' + release_version + '.dist-info/'))
-                       for name in entries)):
+                       for name in entries)
+                or any(name.startswith('actql_sdk/_local_') for name in entries)):
             raise ValueError('Unexpected SDK wheel identity, dependencies, or members')
     return wheel
 

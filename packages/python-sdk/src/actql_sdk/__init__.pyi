@@ -2,7 +2,6 @@ from dataclasses import dataclass as _dataclass
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from typing import Any, Generic, Literal, Protocol, TypeAlias, TypeVar, overload
 from ssl import SSLContext
-from os import PathLike as _PathLike
 from ._run_state import RunState as RunState
 from ._check_observation import CheckReport as CheckReport, CheckReason as CheckReason
 from httpx import AsyncBaseTransport
@@ -75,12 +74,6 @@ class Signer:
 
 class AsyncClient:
     @classmethod
-    async def open(cls, *, state_dir: str | _PathLike[str] | None = ..., signer: Signer | None = ...) -> AsyncClient: ...
-    @classmethod
-    @overload
-    async def connect(cls, *, mode: Literal["local"], installation: str | _PathLike[str] | None = ..., profile: str | None = ..., signer: Signer | None = ...) -> AsyncClient: ...
-    @classmethod
-    @overload
     async def connect(cls, endpoint: str, token: Token = ..., *, mode: Literal["remote"] = ..., workspace_id: str | None = ..., durability: Literal["durable", "volatile"] = ..., verify: bool | SSLContext = ..., timeout: float = ..., transport: AsyncBaseTransport | None = ..., signer: Signer | None = ...) -> AsyncClient: ...
     @property
     def profile(self) -> Mapping[str, Any]: ...
@@ -146,12 +139,6 @@ class AsyncReader(AsyncIterator[_T]):
 
 class Client:
     @classmethod
-    def open(cls, *, state_dir: str | _PathLike[str] | None = ..., signer: Signer | None = ...) -> Client: ...
-    @classmethod
-    @overload
-    def connect(cls, *, mode: Literal["local"], installation: str | _PathLike[str] | None = ..., profile: str | None = ..., signer: Signer | None = ...) -> Client: ...
-    @classmethod
-    @overload
     def connect(cls, endpoint: str, token: Token = ..., *, mode: Literal["remote"] = ..., workspace_id: str | None = ..., durability: Literal["durable", "volatile"] = ..., verify: bool | SSLContext = ..., timeout: float = ..., transport: AsyncBaseTransport | None = ..., signer: Signer | None = ...) -> Client: ...
     @property
     def profile(self) -> Mapping[str, Any]: ...
