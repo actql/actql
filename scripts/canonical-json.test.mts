@@ -42,7 +42,7 @@ test('contract pointers resolve exact bodies including escaped member names', ()
   }
 });
 
-const pinOnly = new Set(['check_reason', 'check_outcome', 'source_evidence']);
+const pinOnly = new Set(['check_reason', 'check_outcome', 'source_evidence', 'run_receipt']);
 for (const [name, path, pointer] of [
   ...['check_reason', 'check_outcome', 'source_evidence', 'run_receipt',
     'captured_run'].map(name => [name,
