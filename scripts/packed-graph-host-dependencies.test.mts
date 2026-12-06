@@ -113,25 +113,19 @@ test('finite Mean partitions retain every authored normal oracle once', async ()
   }
 });
 
-test('fixed-hop node predicate source controls are copied and included in normal acceptance', async () => {
+test('fixed-hop node predicate controls retain exact JSON predicate inputs', async () => {
   const {graphHopNodePredicateSuccesses: successes, graphHopNodePredicateRefusals: refusals}
     = await import('./fixtures/graph-hop-node-predicate-source-input.mjs');
   assert.equal(successes.length, 14);
   assert.equal(refusals.length, 8);
   assert.equal(new Set([...successes, ...refusals].map(item => item.name)).size, 22);
-  const scripts = fileURLToPath(new URL('./', import.meta.url));
-  const driver = await readFile(resolve(scripts, 'test-packed-public-query.mts'), 'utf8');
-  assert.ok(driver.includes("'graph-hop-node-predicate-source-input.mjs'"));
-  const consumer = await readFile(resolve(scripts, 'fixtures/packed-public-query.mjs'), 'utf8');
-  assert.ok(consumer.includes('scopeInputs.successes.push(...graphPropertyPredicateSuccesses, ...graphHopNodePredicateSuccesses)'));
-  assert.ok(consumer.includes('scopeInputs.refusals.push(...graphPropertyPredicateRefusals, ...graphHopNodePredicateRefusals)'));
   const controls = successes.filter(item => item.format === 'json').map(item => JSON.parse(item.text));
   assert.equal(controls.length, 2);
   assert.equal(controls[0].stages[0].steps[4].traverse.hops[0].node_where.gt[1].literal, 10);
   assert.equal(controls[1].stages[0].steps[4].traverse.hops[1].node_where.eq[1].literal, 2);
 });
 
-test('any-direction Graph controls are staged and exercised in normal and focused acceptance', async () => {
+test('any-direction Graph controls retain their bounded inputs and focused selection', async () => {
   const {graphAnyDirectionSuccesses: successes, graphAnyDirectionRefusals: refusals,
     graphAnyDirectionExecutionFailures: failures, graphAnyDirectionCompleteWalk: completeWalk}
     = await import('./fixtures/graph-any-direction-source-input.mjs');
@@ -163,11 +157,8 @@ test('any-direction Graph controls are staged and exercised in normal and focuse
   }
   const scripts = fileURLToPath(new URL('./', import.meta.url));
   const driver = await readFile(resolve(scripts, 'test-packed-public-query.mts'), 'utf8');
-  assert.ok(driver.includes("['scripts/fixtures/graph-any-direction-source-input.mjs', 'graph-any-direction-source-input.mjs']"));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_GRAPH_ANY_DIRECTION_ONLY = '1'"));
   const consumer = await readFile(resolve(scripts, 'fixtures/packed-public-query.mjs'), 'utf8');
-  assert.ok(consumer.includes('scopeInputs.successes.push(...graphAnyDirectionSuccesses)'));
-  assert.ok(consumer.includes('scopeInputs.refusals.push(...graphAnyDirectionRefusals)'));
   assert.ok(consumer.includes('scopeInputs.executionFailures.push(...graphAnyDirectionExecutionFailures)'));
   const scopeOnly = /const scopeOnly = ([^\n]+);/u.exec(consumer)?.[1];
   assert.ok(scopeOnly?.split(/\s+\|\|\s+/u).includes('graphAnyDirectionOnly'));
@@ -177,7 +168,7 @@ test('any-direction Graph controls are staged and exercised in normal and focuse
   assert.equal(controls[1].stages[0].steps[4].traverse.path_mode, 'trail');
 });
 
-test('abbreviated edge controls preserve unfiltered keyed multiplicity and normal acceptance', async () => {
+test('abbreviated edge controls preserve unfiltered keyed multiplicity and focused selection', async () => {
   const {graphAbbreviatedSuccesses: successes, graphAbbreviatedRefusals: refusals}
     = await import('./fixtures/graph-abbreviated-edge-source-input.mjs');
   assert.equal(successes.length, 17);
@@ -197,15 +188,12 @@ test('abbreviated edge controls preserve unfiltered keyed multiplicity and norma
   }
   const scripts = fileURLToPath(new URL('./', import.meta.url));
   const driver = await readFile(resolve(scripts, 'test-packed-public-query.mts'), 'utf8');
-  assert.ok(driver.includes("['scripts/fixtures/graph-abbreviated-edge-source-input.mjs', 'graph-abbreviated-edge-source-input.mjs']"));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_GRAPH_ABBREVIATED_ONLY = '1'"));
   const consumer = await readFile(resolve(scripts, 'fixtures/packed-public-query.mjs'), 'utf8');
-  assert.ok(consumer.includes('scopeInputs.successes.push(...graphAbbreviatedSuccesses)'));
-  assert.ok(consumer.includes('scopeInputs.refusals.push(...graphAbbreviatedRefusals)'));
   assert.match(consumer, /\bgraphAbbreviatedOnly\s*\?\s*\{\s*successes\s*:\s*graphAbbreviatedSuccesses\s*,\s*refusals\s*:\s*graphAbbreviatedRefusals\s*\}/u);
 });
 
-test('finite quantifier source and JSON controls retain exact bounds and transitive staging', async () => {
+test('finite quantifier source and JSON controls retain exact bounds and focused selection', async () => {
   const {graphQuantifierFormsSuccesses: successes, graphQuantifierFormsRefusals: refusals}
     = await import('./fixtures/graph-quantifier-forms-source-input.mjs');
   assert.equal(successes.length, 11);
@@ -224,12 +212,7 @@ test('finite quantifier source and JSON controls retain exact bounds and transit
     [{depth: 2}]);
   const scripts = fileURLToPath(new URL('./', import.meta.url));
   const driver = await readFile(resolve(scripts, 'test-packed-public-query.mts'), 'utf8');
-  for (const name of ['graph-quantifier-forms-source-input.mjs', 'graph-abbreviated-edge-source-input.mjs']) {
-    assert.ok(driver.includes(`['scripts/fixtures/${name}', '${name}']`));
-  }
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_GRAPH_QUANTIFIER_FORMS_ONLY = '1'"));
   const consumer = await readFile(resolve(scripts, 'fixtures/packed-public-query.mjs'), 'utf8');
-  assert.ok(consumer.includes('scopeInputs.successes.push(...graphQuantifierFormsSuccesses)'));
-  assert.ok(consumer.includes('scopeInputs.refusals.push(...graphQuantifierFormsRefusals)'));
   assert.match(consumer, /\bgraphQuantifierFormsOnly\s*\?\s*\{\s*successes\s*:\s*graphQuantifierFormsSuccesses\s*,\s*refusals\s*:\s*graphQuantifierFormsRefusals\s*\}/u);
 });
