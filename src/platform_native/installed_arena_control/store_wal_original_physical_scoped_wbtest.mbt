@@ -292,7 +292,8 @@ fn store_wal_original_work(
   sqlite : InstalledArenaSqliteLibrary,
   path : String,
   normal_probe : Bool,
-) -> Bool {
+  effect_source_cleanup~ : Bool = false,
+) -> Bool raise {
   let library = sqlite.library.unwrap()
   let receiver : StoreWalReceiver = {
     host,
@@ -303,7 +304,7 @@ fn store_wal_original_work(
     sql: false,
     sql_entries: 0,
     normal_entries: 0,
-    fail_cleanup_return: !normal_probe,
+    fail_cleanup_return: !normal_probe && !effect_source_cleanup,
     fail_normal_return: false,
     return_ack_pending: false,
     fail_cleanup_sql: false,
@@ -317,16 +318,189 @@ fn store_wal_original_work(
     store_wal_route(receiver, library, tag)
   })
   original.activate().unwrap()
-  let result = store_wal_payload_work(
-    library, original, receiver, path, normal_probe,
-  )
+  let result = if effect_source_cleanup {
+    effect_source_cleanup_work(library, original, receiver, path)
+  } else {
+    store_wal_payload_work(library, original, receiver, path, normal_probe)
+  }
+  let expected = if effect_source_cleanup {
+    0
+  } else if normal_probe {
+    33
+  } else {
+    44
+  }
   result &&
   receiver.sql_entries > 0 &&
   !receiver.active &&
   !receiver.sql &&
   receiver.cleanup &&
   !receiver.return_ack_pending &&
-  original.primary_code() == (if normal_probe { 33 } else { 44 })
+  original.primary_code() == expected
+}
+
+///|
+fn effect_source_cleanup_preview(
+  fixture : NativePublicationCommitFixture,
+  artifact : @publication.PublicationContract,
+  source_binding : String,
+  program : String,
+) -> @publication.EffectPreviewIdentity raise {
+  let run = @publication.publication_contract_identity(fixture.run_definition)
+  let invocation = @publication.publication_contract_identity(
+    fixture.invocation,
+  )
+  let artifact = @publication.publication_contract_identity(artifact)
+  let authoring = store_result_commit_evidence(
+    "authoring_context",
+    "{\"version\":\"actql-authoring-context/0.1\",\"program_definition_cid\":\"" +
+    program +
+    "\",\"annotations\":[]}",
+  )
+  let authoring_wire = @publication.run_evidence_value_json(authoring)
+  let template =
+    $|{"version":"actql-effect-preview/0.1","sensitivity":"private",
+    $|"retention_class":"authority-evidence","encryption_required":true,
+    $|"program_semantics_cid":"\{program}","program_definition_cid":"\{program}",
+    $|"invocation_cid":"\{invocation}","run_identity_cid":"\{run}",
+    $|"compiled_plan_cid":"\{program}","check_environment_cid":"\{program}",
+    $|"authoring_context":\{authoring_wire},"barrier_provenance_cids":[],
+    $|"model_derived":false,"model_task_contract_cids":[],
+    $|"model_invocation_evidence_cids":[],"model_response_artifact_cids":[],
+    $|"effects":[{"effect_id":"WriteOne","effect_kind":"update",
+    $|"target":"Object","mapping":"mapping:fixture","source_result":"answer",
+    $|"resolved_mapping_contract_cid":"\{program}","effect_identity_cid":"\{program}",
+    $|"effect_plan_logical_cid":"\{program}","result_artifact_cid":"\{artifact}",
+    $|"preview_strength":"full_diff","source_binding_cid":"\{source_binding}",
+    $|"capability_evidence_cid":"\{program}","authority_scope_cid":"\{program}",
+    $|"write_footprint":{"kind":"exact_targets","resource_identity_scheme_cid":"\{program}",
+    $|"provider_namespace":"provider","provider_boundary_cid":"\{program}",
+    $|"resource_kind":"Object","provider_object_identity_cids":["\{program}"]},
+    $|"count":0,"max_items":1,"required_permissions":["write"],"approval":"none",
+    $|"on_item_failure":"halt","changes":[],"row_order":[],
+    $|"effect_member_preview_cid":"\{program}","executed":false}],
+    $|"executed":false,"effect_preview_cid":"\{program}"}
+  let canonical = match
+    @publication.canonical_effect_preview_draft_wire(template, 65536, 4096, 32) {
+    Ok(value) => value
+    Err(issue) => fail("Effect Source Preview draft \{@debug.to_string(issue)}")
+  }
+  match
+    @publication.author_effect_preview_semantic_wire(
+      canonical,
+      run,
+      @publication.run_evidence_value_identity(authoring),
+      65536,
+      4096,
+      32,
+    ) {
+    Ok((_, preview)) => preview
+    Err(issue) =>
+      fail("Effect Source Preview admission \{@debug.to_string(issue)}")
+  }
+}
+
+///|
+fn effect_source_cleanup_work(
+  library : @sqlite.Library,
+  original : @sqlite.NativeStoreOperationOriginal,
+  receiver : StoreWalReceiver,
+  path : String,
+) -> Bool raise {
+  let token = "effect-source-cleanup"
+  let authority = store_result_payload_cid(token + "-store")
+  let store = @store.open_original_local_store_with_custody(
+    library,
+    original,
+    path,
+    authority,
+    256L,
+    8L,
+    65536L,
+    diagnostic_ceiling=Some(256),
+  ).unwrap()
+  let fixture = store_result_commit_fixture(store, authority, token)
+  let request = fixture.payload_request
+  let source_binding = store_result_payload_cid(token + "-source")
+  let artifact = @publication.issue_effect_source_artifact(
+    fixture.invocation,
+    fixture.retentions[0],
+    "answer",
+    source_binding,
+    authority,
+    @payload.publication_payload_request_logical_relation(request),
+    @payload.publication_payload_request_schema(request),
+    1,
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let preview = effect_source_cleanup_preview(
+    fixture,
+    artifact,
+    source_binding,
+    store_result_payload_cid(token + "-program"),
+  )
+  let source = @publication.admit_captured_effect_source_artifact(
+    preview,
+    0,
+    fixture.invocation,
+    artifact,
+    authority,
+  ).unwrap()
+  let payload = store.inspect_payload(fixture.material_generation_cid).unwrap()
+  let custody = store
+    .prepare_effect_source_custody(
+      fixture.run_definition,
+      source,
+      request,
+      payload.physical_digest,
+      payload.generation.size,
+    )
+    .unwrap()
+  custody.retain().unwrap()
+  let reserved = store.capacity_usage().unwrap().reserved_bytes
+  assert_eq(reserved, @payload.publication_payload_request_max_bytes(request))
+  let entered = receiver.normal_entries
+  let queried = receiver.sql_entries
+  assert_true(custody.retry_cleanup() is Err(@store.CleanupPending))
+  assert_eq(receiver.normal_entries, entered + 1)
+  assert_true(receiver.sql_entries > queried)
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, reserved)
+  assert_eq(
+    custody.confirm_payload().unwrap().physical_digest,
+    payload.physical_digest,
+  )
+  assert_true(store.close().unwrap())
+  original.close_checked().unwrap()
+
+  let standalone_library = @sqlite.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
+    diagnostic_ceiling=Some(256),
+  ).unwrap()
+  let standalone = @store.open_existing_store_with_custody(
+    standalone_library,
+    path,
+    authority,
+    256L,
+    8L,
+    65536L,
+    diagnostic_ceiling=Some(256),
+  ).unwrap()
+  let restored = standalone
+    .restore_effect_source_custody(
+      fixture.run_definition,
+      source,
+      request,
+      payload.physical_digest,
+      payload.generation.size,
+    )
+    .unwrap()
+  assert_eq(standalone.capacity_usage().unwrap().reserved_bytes, reserved)
+  assert_true(restored.retry_cleanup().unwrap())
+  assert_eq(standalone.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_false(restored.retry_cleanup().unwrap())
+  standalone.close().unwrap()
 }
 
 ///|
@@ -334,6 +508,7 @@ fn store_wal_physical_case(
   normal_probe : Bool,
   open_probe~ : Int32 = 0,
   publication_probe~ : Int32 = 0,
+  effect_source_cleanup~ : Bool = false,
 ) -> Unit raise {
   let root = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
   let component = @env.get_env_var("ACTQL_TEST_SQLITE_COMPONENT").unwrap()
@@ -440,7 +615,13 @@ fn store_wal_physical_case(
       publication_probe - 1,
     )
   } else if open_probe == 0 {
-    store_wal_original_work(host, sqlite, root + "/store", normal_probe)
+    store_wal_original_work(
+      host,
+      sqlite,
+      root + "/store",
+      normal_probe,
+      effect_source_cleanup~,
+    )
   } else if open_probe == 6 || open_probe == 7 {
     journal_existing_original_work(
       host,
@@ -486,6 +667,11 @@ test "selected original Store WAL payload and separate physical cleanup" {
 ///|
 test "normal Store return failure reaches same-original cleanup without normal revival" {
   store_wal_physical_case(true)
+}
+
+///|
+test "Effect Source cleanup refuses nested original entry and reclaims the standalone payload" {
+  store_wal_physical_case(false, effect_source_cleanup=true)
 }
 
 ///|

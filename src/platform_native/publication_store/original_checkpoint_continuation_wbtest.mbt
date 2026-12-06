@@ -145,20 +145,23 @@ test "Native cold Checkpoint restoration observes then bounds the exact encrypte
   // Exercise the selected pair logic on the physical SQLite connection.
   // This fixture has no installed Request's Store-routing owner.
   let (stamp, restored, persisted, continuation) = reopened
-    .with_canonical_publication_snapshot(() => {
-      let stamp = match reopened.observe_publication_read_stamp() {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      reopened.restore_confirmed_effect_checkpoint_custody_in_scope(
-        checkpoint,
-        authority,
-        crypto,
-        key,
-        (custody, pair) => (stamp, custody, pair.0, pair.1),
-        continuation_extent=Some(extent),
-        fixed_snapshot=true,
-      )
+    .with_read(store_read => {
+      reopened.with_canonical_publication_snapshot(() => {
+        let stamp = match reopened.observe_publication_read_stamp(store_read) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        reopened.restore_confirmed_effect_checkpoint_custody_in_scope(
+          store_read,
+          checkpoint,
+          authority,
+          crypto,
+          key,
+          (custody, pair) => (stamp, custody, pair.0, pair.1),
+          continuation_extent=Some(extent),
+          fixed_snapshot=true,
+        )
+      })
     })
     .unwrap()
   assert_eq(persisted.artifact.checkpoint_cid, checkpoint.checkpoint_cid)
@@ -170,16 +173,24 @@ test "Native cold Checkpoint restoration observes then bounds the exact encrypte
     Ok(())
   }
   let same = reopened
-    .with_canonical_publication_snapshot(() => {
-      restored.reobserve_saved_pair_in_snapshot(stamp, fund_fallback)
+    .with_read(store_read => {
+      reopened.with_canonical_publication_snapshot(() => {
+        restored.reobserve_saved_pair_in_snapshot(
+          store_read, stamp, fund_fallback,
+        )
+      })
     })
     .unwrap()
   assert_eq(fallbacks, 0)
   // A write on this connection need not change SQLite data_version.
   reopened.database.insert("original", "stamp", b"changed").unwrap() |> ignore
   let changed = reopened
-    .with_canonical_publication_snapshot(() => {
-      restored.reobserve_saved_pair_in_snapshot(same, fund_fallback)
+    .with_read(store_read => {
+      reopened.with_canonical_publication_snapshot(() => {
+        restored.reobserve_saved_pair_in_snapshot(
+          store_read, same, fund_fallback,
+        )
+      })
     })
     .unwrap()
   assert_eq(fallbacks, 1)
@@ -196,8 +207,12 @@ test "Native cold Checkpoint restoration observes then bounds the exact encrypte
   assert_true(restored.retry_cleanup().unwrap())
   assert_eq(reopened.capacity_usage().unwrap().reserved_bytes, 0L)
   assert_true(
-    reopened.with_canonical_publication_snapshot(() => {
-      restored.reobserve_saved_pair_in_snapshot(changed, fund_fallback)
+    reopened.with_read(store_read => {
+      reopened.with_canonical_publication_snapshot(() => {
+        restored.reobserve_saved_pair_in_snapshot(
+          store_read, changed, fund_fallback,
+        )
+      })
     })
     is Err(RecoveryRequired),
   )
@@ -285,7 +300,7 @@ test "Native exact Capture read authenticates the cold Run holding and refuses r
     store, holding, "effect_capture", cid, wire, "effect_capture_custody", "effect-capture",
     "{\"cleanup_complete\":true}", crypto, key,
   ).unwrap()
-  child.persist().unwrap()
+  child.store.with_write(store_write => child.persist(store_write)).unwrap()
   let usage = store.capacity_usage().unwrap()
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 262144L, 8L, 65536L).unwrap()
@@ -312,7 +327,14 @@ test "Native exact Capture read authenticates the cold Run holding and refuses r
     usage.reserved_objects,
   )
   let reopened_child = { ..child, store: reopened, }
-  assert_true(reopened_child.retry_cleanup().unwrap())
+  assert_true(
+    reopened_child.store
+    .with_write(
+      store_write => reopened_child.retry_cleanup(store_write),
+      cleanup_work=true,
+    )
+    .unwrap(),
+  )
   assert_true(extent.read_original_wire(crypto, key) is Err(Database(_)))
   assert_true(
     reopened.effect_capture_restore_construction(original.run_definition, cid)

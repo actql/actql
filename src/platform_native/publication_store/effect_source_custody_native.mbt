@@ -113,6 +113,7 @@ fn prepare_effect_custody(
 ///|
 fn EffectSourceCustody::record(
   self : EffectSourceCustody,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[(@sqlite.NativeJournalValue, Bool), NativePublicationStoreIssue] {
   if self.store.closed {
     return Err(Closed)
@@ -120,8 +121,7 @@ fn EffectSourceCustody::record(
   if self.store.retiring {
     return Err(CleanupPending)
   }
-  let value = match
-    self.store.database.read("effect_source_custody", self.key) {
+  let value = match store_read.read("effect_source_custody", self.key) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
@@ -146,7 +146,7 @@ pub fn Store::prepare_effect_source_custody(
   physical_digest : String,
   physical_bytes : Int64,
 ) -> Result[EffectSourceCustody, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(_) {
     self.prepare_effect_source_custody_in_scope(
       run, source, request, physical_digest, physical_bytes,
     )
@@ -177,12 +177,13 @@ fn Store::prepare_effect_source_custody_in_scope(
 pub fn EffectSourceCustody::retain(
   self : EffectSourceCustody,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_original_read(false, false, fn() { self.retain_in_scope() })
+  self.store.with_write(fn(store_write) { self.retain_in_scope(store_write) })
 }
 
 ///|
 fn EffectSourceCustody::retain_in_scope(
   self : EffectSourceCustody,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.store.closed {
     return Err(Closed)
@@ -199,12 +200,7 @@ fn EffectSourceCustody::retain_in_scope(
   }
   match
     allocation_prepare(self.store, "effect-custody-intent", () => {
-      match
-        self.store.database.insert(
-          "effect_source_custody",
-          self.key,
-          self.intent,
-        ) {
+      match store_write.insert("effect_source_custody", self.key, self.intent) {
         Ok(_) | Err(@sqlite.Collision) => Ok(())
         Err(issue) => Err(Database(issue))
       }
@@ -213,7 +209,7 @@ fn EffectSourceCustody::retain_in_scope(
     Err(issue) => return Err(issue)
   }
   observe(self.store, "effect-custody-intent-saved")
-  match self.record() {
+  match self.record(store_write.read_access()) {
     Ok((_, false)) => Ok(())
     Ok((_, true)) => Err(RecoveryRequired)
     Err(issue) => Err(issue)
@@ -231,9 +227,9 @@ pub fn Store::restore_effect_source_custody(
   physical_digest : String,
   physical_bytes : Int64,
 ) -> Result[EffectSourceCustody, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     self.restore_effect_source_custody_in_scope(
-      run, source, request, physical_digest, physical_bytes,
+      store_read, run, source, request, physical_digest, physical_bytes,
     )
   })
 }
@@ -241,6 +237,7 @@ pub fn Store::restore_effect_source_custody(
 ///|
 fn Store::restore_effect_source_custody_in_scope(
   self : Store,
+  store_read : @sqlite.NativeStoreRead,
   run : @publication.PublicationContract,
   source : @publication.CapturedEffectSourceArtifact,
   request : @payload.PublicationPayloadRequest,
@@ -258,7 +255,7 @@ fn Store::restore_effect_source_custody_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match custody.record() {
+  match custody.record(store_read) {
     Ok(_) => Ok(custody)
     Err(issue) => Err(issue)
   }
@@ -268,15 +265,19 @@ fn Store::restore_effect_source_custody_in_scope(
 pub fn EffectSourceCustody::begin_payload(
   self : EffectSourceCustody,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
-  self.store.with_payload_writer(fn() { self.begin_payload_in_scope() })
+  self.store.with_payload_writer(fn(store_write) {
+    self.begin_payload_in_scope(store_write)
+  })
 }
 
 ///|
 fn EffectSourceCustody::begin_payload_in_scope(
   self : EffectSourceCustody,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
-  match self.record() {
-    Ok((_, false)) => self.store.begin_payload_in_scope(self.request)
+  match self.record(store_write.read_access()) {
+    Ok((_, false)) =>
+      self.store.begin_payload_in_scope(store_write, self.request)
     Ok((_, true)) => Err(RecoveryRequired)
     Err(issue) => Err(issue)
   }
@@ -288,21 +289,23 @@ fn EffectSourceCustody::begin_payload_in_scope(
 pub fn EffectSourceCustody::confirm_payload(
   self : EffectSourceCustody,
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
-  self.store.with_original_read(false, false, fn() {
-    self.confirm_payload_in_scope()
+  self.store.with_read(fn(store_read) {
+    self.confirm_payload_in_scope(store_read)
   })
 }
 
 ///|
 fn EffectSourceCustody::confirm_payload_in_scope(
   self : EffectSourceCustody,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
-  match self.record() {
+  match self.record(store_read) {
     Ok((_, false)) => ()
     Ok((_, true)) => return Err(RecoveryRequired)
     Err(issue) => return Err(issue)
   }
-  let info = match self.store.reconcile_payload_in_scope(self.request) {
+  let info = match
+    self.store.reconcile_payload_in_scope(store_read, self.request) {
     Ok(Some(value)) => value
     Ok(None) => return Err(RecoveryRequired)
     Err(issue) => return Err(issue)
@@ -318,35 +321,18 @@ fn EffectSourceCustody::confirm_payload_in_scope(
 pub fn EffectSourceCustody::open_reader(
   self : EffectSourceCustody,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
-  self.store.with_original_read(false, false, fn() {
-    self.open_reader_in_scope()
-  })
+  self.store.with_read(fn(store_read) { self.open_reader_in_scope(store_read) })
 }
 
 ///|
 fn EffectSourceCustody::open_reader_in_scope(
   self : EffectSourceCustody,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
-  match self.confirm_payload_in_scope() {
-    Ok(_) => self.store.open_payload_reader_in_scope(self.key)
+  match self.confirm_payload_in_scope(store_read) {
+    Ok(_) => self.store.open_payload_reader_in_scope(store_read, self.key)
     Err(issue) => Err(issue)
   }
-}
-
-///|
-pub fn EffectSourceCustody::cleanup_complete(
-  self : EffectSourceCustody,
-) -> Result[Bool, NativePublicationStoreIssue] {
-  self.store.with_original_read(true, false, fn() {
-    self.cleanup_complete_in_scope()
-  })
-}
-
-///|
-fn EffectSourceCustody::cleanup_complete_in_scope(
-  self : EffectSourceCustody,
-) -> Result[Bool, NativePublicationStoreIssue] {
-  self.record().map(value => value.1)
 }
 
 ///|
@@ -356,21 +342,27 @@ fn EffectSourceCustody::cleanup_complete_in_scope(
 pub fn EffectSourceCustody::retry_cleanup(
   self : EffectSourceCustody,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  self.store.with_original_read(true, false, fn() {
-    self.retry_cleanup_in_scope()
-  })
+  self.store.with_write(
+    fn(store_write) { self.retry_cleanup_in_scope(store_write) },
+    cleanup_work=true,
+  )
 }
 
 ///|
 fn EffectSourceCustody::retry_cleanup_in_scope(
   self : EffectSourceCustody,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  let record = match self.record() {
+  let record = match self.record(store_write.read_access()) {
     Ok((_, true)) => return Ok(false)
     Ok((value, false)) => value
     Err(issue) => return Err(issue)
   }
-  match self.store.acquire_payload_cleanup_in_scope(self.request) {
+  match
+    self.store.acquire_payload_cleanup_in_scope(
+      store_write.read_access(),
+      self.request,
+    ) {
     Ok(cleanup) =>
       match cleanup.retry() {
         Ok(_) => ()
@@ -381,7 +373,9 @@ fn EffectSourceCustody::retry_cleanup_in_scope(
       // never deletes that record. Absence plus no allocation means the saved
       // custody intent never acquired physical resources.
       match
-        self.store.database.read("publication_payload_allocation", self.key) {
+        store_write
+        .read_access()
+        .read("publication_payload_allocation", self.key) {
         Err(@sqlite.NotFound) => ()
         Ok(_) => return Err(RecoveryRequired)
         Err(issue) => return Err(Database(issue))
@@ -398,7 +392,7 @@ fn EffectSourceCustody::retry_cleanup_in_scope(
   match
     allocation_prepare(self.store, "effect-custody-terminal", () => {
       match
-        self.store.database.compare_exchange(
+        store_write.compare_exchange(
           "effect_source_custody",
           self.key,
           record.revision,
@@ -406,7 +400,7 @@ fn EffectSourceCustody::retry_cleanup_in_scope(
         ) {
         Ok(_) => Ok(())
         Err(@sqlite.Collision) =>
-          match self.record() {
+          match self.record(store_write.read_access()) {
             Ok((_, true)) => Ok(())
             Ok((_, false)) => Err(StateCollision)
             Err(issue) => Err(issue)
@@ -417,7 +411,7 @@ fn EffectSourceCustody::retry_cleanup_in_scope(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match self.record() {
+  match self.record(store_write.read_access()) {
     Ok((_, true)) => Ok(true)
     Ok((_, false)) => Err(RecoveryRequired)
     Err(issue) => Err(issue)

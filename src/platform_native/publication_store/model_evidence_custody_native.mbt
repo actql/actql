@@ -107,7 +107,7 @@ pub fn Store::prepare_model_raw_evidence_custody(
   key : Bytes,
   retain~ : (ModelEvidenceCustody) -> Unit = _ => (),
 ) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(_) {
     match require_store_open(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -216,7 +216,7 @@ fn Store::observe_entered_model_raw_extent(
   (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     match require_store_open(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -231,7 +231,7 @@ fn Store::observe_entered_model_raw_extent(
     let plaintext = descriptor_bytes.to_int64() + 1L + encoded
     guard plaintext <= 1048576L else { return Err(InvalidConfiguration) }
     let header = match
-      self.database.observe_body_extent("model_evidence_custody", holding) {
+      store_read.observe_body_extent("model_evidence_custody", holding) {
       Ok(value) => value
       Err(issue) => return Err(Database(issue))
     }
@@ -318,7 +318,7 @@ pub fn Store::prepare_model_evidence_custody(
   key : Bytes,
   raw_descriptor~ : @publication.BoundModelRawResponse? = None,
 ) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(_) {
     self.prepare_model_evidence_custody_in_scope(
       definition,
       scope_cid,
@@ -445,7 +445,7 @@ pub fn Store::model_settlement_restore_construction(
   (ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     match require_store_open(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -481,7 +481,7 @@ pub fn Store::model_settlement_restore_construction(
       return Err(InvalidConfiguration)
     }
     let header = match
-      self.database.observe_body_extent("model_evidence_custody", holding) {
+      store_read.observe_body_extent("model_evidence_custody", holding) {
       Ok(value) => value
       Err(issue) => return Err(Database(issue))
     }
@@ -544,7 +544,7 @@ pub fn Store::restore_model_evidence_custody(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
-  self.with_original_read(false, false, fn() {
+  self.with_read(fn(store_read) {
     let custody = match
       self.prepare_model_evidence_custody_in_scope(
         definition, scope_cid, slot_cid, attempt_cid, original, crypto, key,
@@ -552,7 +552,7 @@ pub fn Store::restore_model_evidence_custody(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    custody.private_custody.read().map(_ => custody)
+    custody.private_custody.read(store_read).map(_ => custody)
   })
 }
 
@@ -560,8 +560,8 @@ pub fn Store::restore_model_evidence_custody(
 pub fn ModelEvidenceCustody::persist(
   self : ModelEvidenceCustody,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.private_custody.store.with_original_read(false, false, fn() {
-    self.private_custody.persist()
+  self.private_custody.store.with_write(fn(store_write) {
+    self.private_custody.persist(store_write)
   })
 }
 
@@ -571,8 +571,8 @@ pub fn ModelEvidenceCustody::persist(
 pub fn ModelEvidenceCustody::confirm(
   self : ModelEvidenceCustody,
 ) -> Result[@publication.RunEvidenceValue, NativePublicationStoreIssue] {
-  self.private_custody.store.with_original_read(false, false, fn() {
-    match self.private_custody.read() {
+  self.private_custody.store.with_read(fn(store_read) {
+    match self.private_custody.read(store_read) {
       Ok((_, false)) => Ok(self.original)
       Ok((_, true)) => Err(RecoveryRequired)
       Err(issue) => Err(issue)
@@ -586,9 +586,10 @@ pub fn ModelEvidenceCustody::confirm(
 pub fn ModelEvidenceCustody::retry_cleanup(
   self : ModelEvidenceCustody,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  self.private_custody.store.with_original_read(true, false, fn() {
-    self.private_custody.retry_cleanup()
-  })
+  self.private_custody.store.with_write(
+    fn(store_write) { self.private_custody.retry_cleanup(store_write) },
+    cleanup_work=true,
+  )
 }
 
 ///|

@@ -306,22 +306,22 @@ pub fn Store::issue_public_index_entry_in_original_read(
     self.pending_result_delivery is Some(_) {
     return Err(CleanupPending)
   }
-  match original.enter_store() {
+  let store_read = match self.database.enter_store_operation(Some(original)) {
     Err(issue) => return Err(Database(issue))
-    Ok(_) => ()
+    Ok(access) => access.read_access()
   }
   self.operation_body_active = true
-  let result = self.issue_public_index_entry_in_scope(
-    original, run_definition, invocation, manifest, receipt, captured_run, bindings,
-    request, attempt, committed_at, max_bytes, max_nodes, max_depth,
+  let result = issue_public_index_entry_in_scope(
+    store_read, original, run_definition, invocation, manifest, receipt, captured_run,
+    bindings, request, attempt, committed_at, max_bytes, max_nodes, max_depth,
   )
   self.operation_body_active = false
   self.complete_original_return(original, result)
 }
 
 ///|
-fn Store::issue_public_index_entry_in_scope(
-  self : Store,
+fn issue_public_index_entry_in_scope(
+  store_read : @sqlite.NativeStoreRead,
   original : @sqlite.NativeStoreOperationOriginal,
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -342,7 +342,7 @@ fn Store::issue_public_index_entry_in_scope(
   ],
   NativePublicationStoreIssue,
 ] {
-  if !self.database.matches_original_store_operation(original) {
+  if !store_read.matches_original_store_operation(original) {
     return Err(InvalidConfiguration)
   }
   let selected = match original.has_publication_constructor() {
