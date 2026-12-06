@@ -58,7 +58,7 @@ pub fn prepare_publication_payload_opaque_owned(PublicationPayloadRecord, String
 
 pub fn prepare_publication_payload_opaque_reclaiming(PublicationPayloadRecord, String) -> Result[PublicationPayloadTransition, PublicationPayloadIssue]
 
-pub fn prepare_publication_payload_opaque_sealed(PublicationPayloadRecord, String, Int64, String) -> Result[PublicationPayloadTransition, PublicationPayloadIssue]
+pub fn prepare_publication_payload_opaque_sealed(PublicationPayloadRecord, String, Int64, String, representation_manifest_cid? : String?) -> Result[PublicationPayloadTransition, PublicationPayloadIssue]
 
 pub fn prepare_publication_payload_owned(PublicationPayloadRecord, PublicationPayloadOwnership) -> Result[PublicationPayloadTransition, PublicationPayloadIssue]
 
@@ -72,7 +72,7 @@ pub fn prepare_publication_payload_request(String, String, String, String, Strin
 
 pub fn prepare_publication_payload_reserved(PublicationPayloadRecord) -> Result[PublicationPayloadTransition, PublicationPayloadIssue]
 
-pub fn prepare_publication_payload_sealed(PublicationPayloadRecord, PublicationPayloadGeneration, String) -> Result[PublicationPayloadTransition, PublicationPayloadIssue]
+pub fn prepare_publication_payload_sealed(PublicationPayloadRecord, PublicationPayloadGeneration, String, representation_manifest_cid? : String?) -> Result[PublicationPayloadTransition, PublicationPayloadIssue]
 
 pub fn prepare_publication_payload_writing(PublicationPayloadRecord) -> Result[PublicationPayloadTransition, PublicationPayloadIssue]
 
