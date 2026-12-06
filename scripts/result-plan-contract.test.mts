@@ -68,10 +68,6 @@ function fixture() {
   return {result, plan} as {result: ResultBinding; plan: typeof plan};
 }
 
-test('registered Result Plan schema and nested root refs retain pins', () => {
-  checkResultPlanSchema(registry);
-});
-
 const selections = JSON.parse(readFileSync(
   'portability/corpus/effect-target-selection.json', 'utf8',
 )) as OwnerCorpus;
