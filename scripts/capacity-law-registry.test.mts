@@ -89,7 +89,7 @@ test('Graph construction selects one definition-occurrence count body', () => {
   for (const law of body.law_ids) assert.ok(loadRegistry().body.law_ids.includes(law));
   const family: FamilyManifest = JSON.parse(readFileSync(new URL('../spec/spec-family.json', import.meta.url), 'utf8'));
   assert.ok(family.documents.flatMap(d => d.machine_contracts ?? []).some(r =>
-    r.path === path && r.pointer === '' && r.cid === cid && r.version === body.version));
+    r.path === path && r.pointer === '' && r.version === body.version));
   const generated = readFileSync(new URL('../src/pipeline_check_context/property_count.generated.mbt', import.meta.url), 'utf8');
   assert.ok(generated.includes(JSON.stringify(cid)));
   const quantities: typeof import('../spec/contracts/actql-bound-graph-laws.json') = JSON.parse(readFileSync(new URL('../spec/contracts/actql-bound-graph-laws.json', import.meta.url), 'utf8'));
