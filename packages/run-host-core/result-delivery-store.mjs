@@ -14,24 +14,22 @@ const contractShape = (value) => exactKeys(value, ['name', 'identityField', 'ide
 function validateStore(store) {
     if (store === null || typeof store !== 'object' ||
         !['confirmCommittedIndex', 'readPublicationContract',
-            'createDeliveryAttempt', 'latestDeliveryRecord',
-            'latestDeliveryRecordContract', 'confirmDeliveryRecord',
-            'appendDeliveryRecord',
-            'putPublicationContract', 'withCommittedResultRows']
+            'beginDeliveryAttempt', 'latestDeliveryRecordContract', 'confirmDeliveryRecord',
+            'appendDeliveryRecord', 'appendDeliveryCompletion', 'withCommittedResultRows']
             .every(name => typeof store[name] === 'function')) {
         fail('InvalidResultDeliveryStore');
     }
 }
 function validateControl(control) {
     if (control === null || typeof control !== 'object' ||
-        !['admit', 'issueDeliveryAttempt', 'deliveryResultDefinitionCid',
+        !['admit', 'issueDeliveryAttempt', 'captureIssuedDeliveryAttempt', 'deliveryResultDefinitionCid',
             'resultReadGrantAllowsBytes', 'resultReadGrantValidAt',
             'issueDeliveryRecord', 'prepareResultDeliverySuccess', 'deliveryRecordOriginal']
             .every(name => typeof control[name] === 'function')) {
         fail('InvalidResultDeliveryControl');
     }
 }
-function captureDeliveryClaim(control, admitted, issued, limits, streaming) {
+function captureDeliveryClaim(control, admitted, issued, limits) {
     try {
         if (typeof admitted?.created !== 'boolean')
             fail('InvalidResultDeliveryAttemptState');
@@ -50,7 +48,7 @@ function captureDeliveryClaim(control, admitted, issued, limits, streaming) {
             original = { kind: 'stored', contract,
                 requestedAt: JSON.parse(contract.wire).requested_at };
         }
-        return admitted.created ? { kind: 'new', original, streaming } : { kind: 'retained', original };
+        return { kind: admitted.created ? 'new' : 'retained', original };
     }
     catch (cause) {
         if (cause instanceof ResultDeliveryError)
@@ -149,16 +147,9 @@ export async function deliverPublishedResult(options, resolvedPublication, works
     validateStore(options.store);
     validateControl(options.control);
     const { store, control, indexKey, grant, resultName, format, attemptId, limits, frameLimits, now, sink, createDigest, authorize, signal } = options;
+    const { beginDeliveryAttempt, appendDeliveryCompletion } = store;
     const readDemand = workspace?.metadata;
     const demandArgument = readDemand === undefined ? [] : [readDemand];
-    const appendCompletion = store.appendDeliveryCompletion;
-    if (appendCompletion !== undefined && typeof appendCompletion !== 'function') {
-        fail('InvalidResultDeliveryStore');
-    }
-    const beginAttempt = store.beginDeliveryAttempt;
-    if (beginAttempt !== undefined && typeof beginAttempt !== 'function') {
-        fail('InvalidResultDeliveryStore');
-    }
     // The access owner has already read these immutable typed contracts. This
     // operation-local handoff is neither a read grant nor a cross-call cache.
     // Capture it before the current-head await and preserve the generic path
@@ -251,16 +242,10 @@ export async function deliverPublishedResult(options, resolvedPublication, works
         cancellationObserved: () => signal?.aborted === true,
         store: {
             issueAttempt: requestedAt => control.issueDeliveryAttempt(index, manifest, grant, { resultName, format, attemptId, requestedAt }, limits),
-            async claim(attempt, initial) {
-                const original = typeof control.captureIssuedDeliveryAttempt === 'function'
-                    ? control.captureIssuedDeliveryAttempt(attempt, index, manifest, grant, limits) : undefined;
-                if (beginAttempt === undefined || original === undefined) {
-                    const admitted = await store.createDeliveryAttempt(attempt.wire, grant.wire, original);
-                    return captureDeliveryClaim(control, admitted, original, limits, undefined);
-                }
-                const streaming = unwrapReply(initial());
-                const admitted = await Reflect.apply(beginAttempt, store, [original, streaming]);
-                return captureDeliveryClaim(control, admitted, original, limits, streaming);
+            async claim(attempt, streaming) {
+                const original = control.captureIssuedDeliveryAttempt(attempt, index, manifest, grant, limits);
+                const admitted = await Reflect.apply(beginDeliveryAttempt, store, [original, streaming]);
+                return captureDeliveryClaim(control, admitted, original, limits);
             },
             async latest(attempt) {
                 const record = await store.latestDeliveryRecordContract(attempt.identity);
@@ -276,10 +261,9 @@ export async function deliverPublishedResult(options, resolvedPublication, works
                 possibleUnconfirmedMaxBytes: writeFailure?.possibleUnconfirmedMaxBytes,
             }, limits),
             issueSuccess: (attempt, streaming, sha256, at, byteCount) => control.prepareResultDeliverySuccess(index, manifest, grant, attempt, streaming, { byteCount, sha256 }, at, limits),
-            async putReceipt(receipt) { await store.putPublicationContract(receipt.name, receipt.wire); },
             async append(record) { await store.appendDeliveryRecord(record.wire); },
-            appendCompletion: appendCompletion === undefined ? undefined : async (attempt, receipt, record) => {
-                await Reflect.apply(appendCompletion, store, [attempt, receipt, record]);
+            async appendCompletion(attempt, receipt, record) {
+                await Reflect.apply(appendDeliveryCompletion, store, [attempt, receipt, record]);
             },
             child: deliveryChild,
             retainFailure: pendingRecordFailure,

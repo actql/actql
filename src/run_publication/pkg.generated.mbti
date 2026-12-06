@@ -1984,7 +1984,7 @@ pub(all) struct ControlRevision(Int64)
 pub impl Compare for ControlRevision
 
 pub(all) enum DeliveryAttemptClaim[Contract] {
-  NewAttempt(DeliveryAttemptOriginal[Contract], Contract?)
+  NewAttempt(DeliveryAttemptOriginal[Contract])
   RetainedAttempt(DeliveryAttemptOriginal[Contract])
 }
 
@@ -3177,7 +3177,7 @@ pub(all) struct ResultDeliverySerializerExtent {
 
 pub(all) struct ResultDeliveryStoreIO[Contract] {
   issue_attempt : (String) -> Contract raise
-  claim : async (Contract, () -> Contract raise) -> DeliveryAttemptClaim[Contract]
+  claim : async (Contract, Contract) -> DeliveryAttemptClaim[Contract]
   same_contract : (Contract, Contract) -> Bool raise
   same_wire : (Contract, Contract) -> Bool raise
   latest : async (Contract) -> (Contract, PublicationContract)?
@@ -3186,9 +3186,8 @@ pub(all) struct ResultDeliveryStoreIO[Contract] {
   issue_streaming : (Contract, String) -> Contract raise
   issue_failure : (Contract, Contract, DeliveryFailureTerminalAction, Int64, String) -> Contract raise
   issue_success : (Contract, Contract, String, String, Int64) -> (Contract, Contract) raise
-  put_receipt : async (Contract) -> Unit
   append : async (Contract) -> Unit
-  append_completion : (async (Contract, Contract, Contract) -> Unit)?
+  append_completion : async (Contract, Contract, Contract) -> Unit
   retain_failure : (DeliveryWriteFailure, Error, FixedArray[Contract], Error, async (Contract) -> Unit) -> Error raise
 }
 

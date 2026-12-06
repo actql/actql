@@ -18,7 +18,7 @@ pub(all) enum DeliveryAttemptOriginal[Contract] {
 
 ///|
 pub(all) enum DeliveryAttemptClaim[Contract] {
-  NewAttempt(DeliveryAttemptOriginal[Contract], Contract?)
+  NewAttempt(DeliveryAttemptOriginal[Contract])
   RetainedAttempt(DeliveryAttemptOriginal[Contract])
 }
 
@@ -31,9 +31,7 @@ pub(all) enum DeliveryWriteFailure {
 ///|
 pub(all) struct ResultDeliveryStoreIO[Contract] {
   issue_attempt : (String) -> Contract raise
-  claim : async (Contract, () -> Contract raise) -> DeliveryAttemptClaim[
-    Contract,
-  ]
+  claim : async (Contract, Contract) -> DeliveryAttemptClaim[Contract]
   same_contract : (Contract, Contract) -> Bool raise
   same_wire : (Contract, Contract) -> Bool raise
   latest : async (Contract) -> (Contract, PublicationContract)?
@@ -51,9 +49,8 @@ pub(all) struct ResultDeliveryStoreIO[Contract] {
     Contract,
     Contract,
   ) raise
-  put_receipt : async (Contract) -> Unit
   append : async (Contract) -> Unit
-  append_completion : (async (Contract, Contract, Contract) -> Unit)?
+  append_completion : async (Contract, Contract, Contract) -> Unit
   retain_failure : (
     DeliveryWriteFailure,
     Error,
@@ -152,7 +149,7 @@ pub fn[Original] select_delivery_start(
 
 ///|
 priv enum SelectedResultDeliveryStart[Contract] {
-  BeginSelectedDelivery(Contract, Contract?)
+  BeginSelectedDelivery(Contract)
   ConfirmSelectedDelivery(Contract)
 }
 
@@ -162,10 +159,9 @@ fn[Contract] select_delivery_attempt(
   issued : Contract,
   claim : DeliveryAttemptClaim[Contract],
 ) -> SelectedResultDeliveryStart[Contract] raise {
-  let (original, observed, initial) = match claim {
-    NewAttempt(original, initial) =>
-      (original, ClaimedFirstStart(original), initial)
-    RetainedAttempt(original) => (original, ReadStart(Some(original)), None)
+  let (original, observed) = match claim {
+    NewAttempt(original) => (original, ClaimedFirstStart(original))
+    RetainedAttempt(original) => (original, ReadStart(Some(original)))
   }
   let selected = match original {
     IssuedAttempt => issued
@@ -186,7 +182,7 @@ fn[Contract] select_delivery_attempt(
     }
   })
   match selection {
-    FreshStart => BeginSelectedDelivery(selected, initial)
+    FreshStart => BeginSelectedDelivery(selected)
     ExistingStart => ConfirmSelectedDelivery(selected)
     ConflictingStart => raise DeliveryInvalidAttempt
   }
@@ -232,38 +228,6 @@ async fn[Contract] confirm_existing_delivery(
     confirmed: facts.confirmed_byte_count,
     sha256,
   }
-}
-
-///|
-async fn[Contract] open_delivery_stream(
-  io : ResultDeliveryPublicationIO[Contract],
-  store : ResultDeliveryStoreIO[Contract],
-  attempt : Contract,
-  initial : Contract?,
-) -> Contract {
-  if initial is Some(streaming) {
-    return streaming
-  }
-  let streaming = (store.issue_streaming)(attempt, (io.clock)())
-  (store.append)(streaming) catch {
-    error => {
-      let failed = (store.issue_failure)(
-        attempt,
-        streaming,
-        DeliveryAppendFailed,
-        0L,
-        (io.clock)(),
-      )
-      raise (store.retain_failure)(
-        DeliveryInterrupted,
-        error,
-        [streaming, failed],
-        error,
-        store.append,
-      )
-    }
-  }
-  streaming
 }
 
 ///|
@@ -378,15 +342,13 @@ pub async fn[Contract] drive_result_delivery_publication(
     raise DeliveryGrantExpired
   }
   let issued = (store.issue_attempt)(requested_at)
-  let claim = (store.claim)(issued, () => {
-    (store.issue_streaming)(issued, requested_at)
-  })
-  let (attempt, initial) = match select_delivery_attempt(store, issued, claim) {
+  let streaming = (store.issue_streaming)(issued, requested_at)
+  let claim = (store.claim)(issued, streaming)
+  let attempt = match select_delivery_attempt(store, issued, claim) {
     ConfirmSelectedDelivery(attempt) =>
       return confirm_existing_delivery(io, store, attempt)
-    BeginSelectedDelivery(attempt, initial) => (attempt, initial)
+    BeginSelectedDelivery(attempt) => attempt
   }
-  let streaming = open_delivery_stream(io, store, attempt, initial)
   let mut confirmed = 0L
   let completion = complete_result_delivery_transfer(
     () => {
@@ -427,12 +389,8 @@ pub async fn[Contract] drive_result_delivery_publication(
         let (receipt, record) = (store.issue_success)(
           attempt, streaming, digest, committed, bytes,
         )
-        let append : async (Contract) -> Unit = match store.append_completion {
-          Some(completion) => original => completion(attempt, receipt, original)
-          None => {
-            (store.put_receipt)(receipt)
-            store.append
-          }
+        let append : async (Contract) -> Unit = original => {
+          (store.append_completion)(attempt, receipt, original)
         }
         (receipt, record, digest, append)
       })

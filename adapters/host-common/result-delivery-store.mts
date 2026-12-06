@@ -10,12 +10,9 @@ type Format = 'json' | 'jsonl' | 'csv';
 type Exposure = 'exact' | 'unknown_additional';
 type LocalStore = Awaited<ReturnType<typeof openLocalPublicationStore>>;
 type Store = Pick<LocalStore,
-  'confirmCommittedIndex' | 'readPublicationContract' |
-  'latestDeliveryRecord' | 'latestDeliveryRecordContract' | 'confirmDeliveryRecord' |
-  'appendDeliveryRecord' | 'putPublicationContract' | 'withCommittedResultRows'> &
-  Partial<Pick<LocalStore, 'appendDeliveryCompletion' | 'beginDeliveryAttempt'>> & Readonly<{
-  createDeliveryAttempt(wire: string, grantWire: string, original?: unknown): Awaitable<AttemptSelection>;
-}>;
+  'confirmCommittedIndex' | 'readPublicationContract' | 'beginDeliveryAttempt' |
+  'latestDeliveryRecordContract' | 'confirmDeliveryRecord' | 'appendDeliveryRecord' |
+  'appendDeliveryCompletion' | 'withCommittedResultRows'>;
 type ReadDemand = NonNullable<Parameters<Store['confirmCommittedIndex']>[1]>;
 type FrameLimits = Parameters<Store['withCommittedResultRows']>[3];
 type FrameControl = Parameters<Store['withCommittedResultRows']>[5];
@@ -25,8 +22,7 @@ type AttemptSelection = Readonly<{created: boolean; original?: unknown; attempt?
 type AttemptOriginal = Readonly<{kind: 'issued'}> | Readonly<{
   kind: 'stored'; contract: PublicationContract; requestedAt: string;
 }>;
-type AttemptClaim = Readonly<{kind: 'new'; original: AttemptOriginal; streaming: PublicationContract | undefined}> |
-  Readonly<{kind: 'retained'; original: AttemptOriginal}>;
+type AttemptClaim = Readonly<{kind: 'new' | 'retained'; original: AttemptOriginal}>;
 type RecordData = Readonly<{
   state: 'streaming' | 'succeeded' | 'failed' | 'cancelled';
   confirmedByteCount: number;
@@ -42,7 +38,7 @@ type Control = FrameControl & Readonly<{
   admit(name: 'delivery_attempt', wire: string, limits: Limits): PublicationContract;
   issueDeliveryAttempt(index: PublicationContract, manifest: PublicationContract, grant: PublicationContract,
     request: AttemptRequest & Readonly<{requestedAt: string}>, limits: Limits): PublicationContract;
-  captureIssuedDeliveryAttempt?(attempt: PublicationContract, index: PublicationContract,
+  captureIssuedDeliveryAttempt(attempt: PublicationContract, index: PublicationContract,
     manifest: PublicationContract, grant: PublicationContract, limits: Limits): unknown;
   deliveryResultDefinitionCid(manifest: PublicationContract, attempt: PublicationContract): string;
   resultReadGrantAllowsBytes(grant: PublicationContract, bytes: number): boolean;
@@ -110,7 +106,7 @@ type ResultDeliveryRowsDriver = (port: Readonly<{
 
 type DeliveryStorePort = Readonly<{
   issueAttempt(at: string): PublicationContract;
-  claim(attempt: PublicationContract, initial: () => RowReply<PublicationContract>): Promise<AttemptClaim>;
+  claim(attempt: PublicationContract, streaming: PublicationContract): Promise<AttemptClaim>;
   latest(attempt: PublicationContract): Promise<Readonly<{record: PublicationContract; original: unknown}> | undefined>;
   confirm(record: PublicationContract): Promise<void>;
   readReceipt(cid: string): Promise<PublicationContract>;
@@ -119,10 +115,8 @@ type DeliveryStorePort = Readonly<{
     confirmed: number, at: string): PublicationContract;
   issueSuccess(attempt: PublicationContract, streaming: PublicationContract, sha256: string,
     at: string, confirmed: number): Readonly<{receipt: PublicationContract; record: PublicationContract}>;
-  putReceipt(receipt: PublicationContract): Promise<void>;
   append(record: PublicationContract): Promise<void>;
-  appendCompletion?: ((attempt: PublicationContract, receipt: PublicationContract, record: PublicationContract) =>
-    Promise<void>) | undefined;
+  appendCompletion(attempt: PublicationContract, receipt: PublicationContract, record: PublicationContract): Promise<void>;
   child(cause: unknown, use: (stopped: () => Promise<boolean>, retry: () => Promise<void>) => void): void;
   retainFailure(code: PendingDeliveryCode, cause: unknown, cleanup: DeliveryCleanup): Error;
 }>;
@@ -183,10 +177,8 @@ const contractShape = (value: PublicationContract) => exactKeys(value,
 function validateStore(store: Store) {
   if (store === null || typeof store !== 'object' ||
       !['confirmCommittedIndex', 'readPublicationContract',
-        'createDeliveryAttempt', 'latestDeliveryRecord',
-        'latestDeliveryRecordContract', 'confirmDeliveryRecord',
-        'appendDeliveryRecord',
-        'putPublicationContract', 'withCommittedResultRows']
+        'beginDeliveryAttempt', 'latestDeliveryRecordContract', 'confirmDeliveryRecord',
+        'appendDeliveryRecord', 'appendDeliveryCompletion', 'withCommittedResultRows']
         .every(name => typeof store[name as keyof Store] === 'function')) {
     fail('InvalidResultDeliveryStore');
   }
@@ -194,7 +186,7 @@ function validateStore(store: Store) {
 
 function validateControl(control: Control) {
   if (control === null || typeof control !== 'object' ||
-      !['admit', 'issueDeliveryAttempt', 'deliveryResultDefinitionCid',
+      !['admit', 'issueDeliveryAttempt', 'captureIssuedDeliveryAttempt', 'deliveryResultDefinitionCid',
         'resultReadGrantAllowsBytes', 'resultReadGrantValidAt',
         'issueDeliveryRecord', 'prepareResultDeliverySuccess', 'deliveryRecordOriginal']
         .every(name => typeof control[name as keyof Control] === 'function')) {
@@ -203,7 +195,7 @@ function validateControl(control: Control) {
 }
 
 function captureDeliveryClaim(control: Control, admitted: AttemptSelection,
-  issued: unknown, limits: Limits, streaming: PublicationContract | undefined): AttemptClaim {
+  issued: unknown, limits: Limits): AttemptClaim {
   try {
     if (typeof admitted?.created !== 'boolean') fail('InvalidResultDeliveryAttemptState');
     let original: AttemptOriginal;
@@ -219,7 +211,7 @@ function captureDeliveryClaim(control: Control, admitted: AttemptSelection,
       original = {kind: 'stored', contract,
         requestedAt: (JSON.parse(contract.wire) as Readonly<{requested_at: string}>).requested_at};
     }
-    return admitted.created ? {kind: 'new', original, streaming} : {kind: 'retained', original};
+    return {kind: admitted.created ? 'new' : 'retained', original};
   } catch (cause) {
     if (cause instanceof ResultDeliveryError) throw cause;
     fail('InvalidResultDeliveryAttemptState', cause);
@@ -335,16 +327,9 @@ export async function deliverPublishedResult(
   validateControl(options.control);
   const {store, control, indexKey, grant, resultName, format, attemptId,
     limits, frameLimits, now, sink, createDigest, authorize, signal} = options;
+  const {beginDeliveryAttempt, appendDeliveryCompletion} = store;
   const readDemand = workspace?.metadata;
   const demandArgument: [ReadDemand?] = readDemand === undefined ? [] : [readDemand];
-  const appendCompletion = store.appendDeliveryCompletion;
-  if (appendCompletion !== undefined && typeof appendCompletion !== 'function') {
-    fail('InvalidResultDeliveryStore');
-  }
-  const beginAttempt = store.beginDeliveryAttempt;
-  if (beginAttempt !== undefined && typeof beginAttempt !== 'function') {
-    fail('InvalidResultDeliveryStore');
-  }
   // The access owner has already read these immutable typed contracts. This
   // operation-local handoff is neither a read grant nor a cross-call cache.
   // Capture it before the current-head await and preserve the generic path
@@ -445,16 +430,10 @@ export async function deliverPublishedResult(
     store: {
       issueAttempt: requestedAt => control.issueDeliveryAttempt(index, manifest, grant,
         {resultName, format, attemptId, requestedAt}, limits),
-      async claim(attempt, initial) {
-        const original = typeof control.captureIssuedDeliveryAttempt === 'function'
-          ? control.captureIssuedDeliveryAttempt(attempt, index, manifest, grant, limits) : undefined;
-        if (beginAttempt === undefined || original === undefined) {
-          const admitted = await store.createDeliveryAttempt(attempt.wire, grant.wire, original);
-          return captureDeliveryClaim(control, admitted, original, limits, undefined);
-        }
-        const streaming = unwrapReply(initial());
-        const admitted = await Reflect.apply(beginAttempt, store, [original, streaming]);
-        return captureDeliveryClaim(control, admitted, original, limits, streaming);
+      async claim(attempt, streaming) {
+        const original = control.captureIssuedDeliveryAttempt(attempt, index, manifest, grant, limits);
+        const admitted = await Reflect.apply(beginDeliveryAttempt, store, [original, streaming]);
+        return captureDeliveryClaim(control, admitted, original, limits);
       },
       async latest(attempt) {
         const record = await store.latestDeliveryRecordContract(attempt.identity);
@@ -473,10 +452,9 @@ export async function deliverPublishedResult(
         }, limits),
       issueSuccess: (attempt, streaming, sha256, at, byteCount) =>
         control.prepareResultDeliverySuccess(index, manifest, grant, attempt, streaming, {byteCount, sha256}, at, limits),
-      async putReceipt(receipt) { await store.putPublicationContract(receipt.name, receipt.wire); },
       async append(record) { await store.appendDeliveryRecord(record.wire); },
-      appendCompletion: appendCompletion === undefined ? undefined : async (attempt, receipt, record) => {
-        await Reflect.apply(appendCompletion, store, [attempt, receipt, record]);
+      async appendCompletion(attempt, receipt, record) {
+        await Reflect.apply(appendDeliveryCompletion, store, [attempt, receipt, record]);
       },
       child: deliveryChild,
       retainFailure: pendingRecordFailure,
