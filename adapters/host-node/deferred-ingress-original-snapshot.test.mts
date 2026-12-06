@@ -75,10 +75,9 @@ test('deferred ingress serializes once and uses only current authorization after
   const installation: HostInstallation={...base,
     authorizeConnection:()=>{checks++;return !deny;},
     submitIntent(body){submits++;assert.equal((body.input as TextInput).text,'SELECT 1 AS captured_once');return stopped;}};
-  const active={installation,run: (_operation: unknown,execute: ()=>Promise<unknown>)=>execute()};
   const first=createNodeInProcessClientHost({...base,authorizeConnection:()=>{preflights++;return true;}},
     async (_operation,execute)=>{starts++;ready=true;return execute(installation);},
-    ()=>ready ? active : undefined);
+    ()=>ready ? installation : undefined);
   const stringify=JSON.stringify;
   JSON.stringify=function(value: unknown,replacer?: unknown,...rest: unknown[]){
     if(typeof replacer==='function'&&(value as {intentCid?: unknown} | null | undefined)?.intentCid===packet.intentCid)snapshots++;
