@@ -150,48 +150,6 @@ capabilities and the account's authorization. Installed SDK verification
 covers synchronous and asynchronous HTTPS Result reads on Linux x64 and
 macOS arm64. See the [Python guide](../guides/python.md) for the API.
 
-### Python candidate evidence and its limits
-
-The earlier Python Local wheel observations describe the candidates listed below.
-
-- `7629cfd0edd4d819ecbf387c1b417d7d7e984001`: clean three-wheel installation,
-  public import, fresh Local `open`, `SELECT 1 AS id` returning `[{"id": 1}]`,
-  and explicit Client close on macOS arm64.
-- `fd878cec04aa6c95ffcc5481cb8fa5efbf7720ab`: fresh `SELECT 23 AS id`, close,
-  then a separate-process reopen/attach/read of the original Result returning
-  `[{"id": 23}]` without a new Program or compilation. This finite Saved case
-  does not establish repeated reads, general crash recovery or responsiveness.
-- `c52904d3de6239d728c6c4da1f70a0d98ca41c47`:
-  [Linux normal-wheel CI](https://github.com/actql/actql/actions/runs/44490051224/job/135444478666)
-  passed its full installed baseline on Ubuntu 24.04, including independent
-  installation audits, sync/async initial execution and separate-process Saved
-  reads, typed parameters, invalid-input refusal followed by healthy execution,
-  active cancellation with the same original cancellation lookup, and first
-  close. Physical stop may remain `unknown`; cancellation acceptance does not
-  imply a physical-stop ACK. The same normal wheels also passed the selected
-  Python 3.11.0 and 3.15.2 compatibility consumers. Those boundary-version
-  consumers run installation audits and the health/typed-query case, not the
-  entire baseline. This Linux observation does not qualify the Darwin job.
-
-These are development-candidate observations, not a published release or a
-rerun on current main. Cold status/wait, full public Local `check` acceptance,
-top-level `connect`, Mock and repeated-Host pressure remain incomplete or
-unverified. The [legacy release-install verifier](../../scripts/test-python-release-install.mjs)
-currently selects only `darwin-arm64`. The current
-[normal-wheel CI producer and installed acceptance](../../scripts/ci-python-wheels.py)
-selects `darwin-arm64` or `linux-x64`; the
-[consumer fixture](../../scripts/fixtures/python-product-installed.py) requires
-real public execution and separate-process Saved reads, not a metadata fallback.
-
-The boundary audit at `203439fda18649ce7d94b3e45245f726d220423f` passed 30
-focused Node SDK HTTP/loopback tests and Python/Core scalar ABI plus Native
-C/ctypes declaration freshness checks. The HTTP tests include real sockets and
-some transport doubles; they do not execute the Python Local runtime or prove
-actual durable Host composition. Declaration consistency does not prove compiled
-exports, native execution, cleanup ACK or performance. No normal-wheel campaign
-was rerun for that audit. New release candidates require their own matching
-source, artifacts and independent acceptance.
-
 ## Connectors
 
 Every Connector page describes the full v0.1 surface: reads, record

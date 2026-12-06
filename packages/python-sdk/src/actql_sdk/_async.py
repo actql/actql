@@ -88,7 +88,7 @@ class AsyncClient:
 
     @classmethod
     async def connect(cls, endpoint=_MISSING, token=_NO_TOKEN, *, mode='remote', **options):
-        if mode != 'remote':
+        if mode != 'remote' or 'installation' in options or 'model_deployment' in options:
             raise ClientError('InvalidConnectionOptions')
         if endpoint is _MISSING:
             raise ClientError('InvalidConnectionEndpoint')

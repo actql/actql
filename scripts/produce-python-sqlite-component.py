@@ -97,7 +97,8 @@ def identity(path: Path, maximum: int) -> dict[str, Any]:
 
 def _read_file(path: Path, *, maximum: int, expected: int | None = None,
                digest: str | None = None, capture: bool = False, prefix: int = 0) -> bytes:
-    require(0 <= prefix <= maximum and not (capture and prefix), 'Invalid SQLite producer read extent')
+    require(type(prefix) is int and 0 <= prefix <= maximum and not (capture and prefix),
+            'Invalid SQLite producer read extent')
     capture_bytes = prefix or (maximum if capture or digest is None else 0)
     return observe_file(path, maximum, expected=expected, digest=digest, capture=capture_bytes)[1]
 
