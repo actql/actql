@@ -2589,7 +2589,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const accountConstruction = preparation === undefined ? undefined
     : installedAccountConstruction(installationServices);
   const control = runtimeCore(moon).publicationControl;
-  const controlHistory = bindNodeControlHistory(moon);
   const storeAuthorityCid = localPublicationStoreAuthorityCid(root, principalId);
   type StandardSubjects = Parameters<NonNullable<typeof standardAccountPreparation>['adopt']>[1];
   async function withStandardAccountSubjects<T>(realizationKey: string,
@@ -3852,28 +3851,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       observeRun: request => observeRun(request),
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
-      async lookupControlOperation(request, consume) {
-        const {ref, principalId, signal} = request;
-        const subject = Object.freeze({principalId, indexKey: ref, purpose: 'inspect'});
-        const current = () => {
-          signal?.throwIfAborted();
-          return hostConnection(request) && readAuthorization.runCurrent(subject, subject) === true &&
-            hostConnection(request);
-        };
-        workspace.begin(request);
-        let failure: unknown;
-        try {
-          const view = controlHistory.lookup(request.operationRef, request, current, () =>
-            local.journal.withPublisherInstallation(moon, (_, policy) => {
-              if (policy === undefined) throw clientOperationError('RunObservationAccessDenied');
-              const fund = bindNodeJournalReadFunding(workspace, request);
-              return controlHistory.ordinary(local.journal, rows => readSaved(ref, rows, current, fund, policy).original);
-            }));
-          if (!current()) throw clientOperationError('RunObservationAccessDenied');
-          return await consume(view);
-        } catch (cause) {failure = cause; throw cause;}
-        finally {workspace.close(request, failure);}
-      },
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {
           const evidence = owner.read();
@@ -3943,6 +3920,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closePublicationStore: local.publisher.view.close,
     });
   }
+  const controlHistory = bindNodeControlHistory(moon);
   let registry: DispatchInstallation['registry'];
   let values: string;
   let fragment: string;

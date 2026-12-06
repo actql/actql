@@ -327,8 +327,6 @@ pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @
 
 pub fn client_node_read_configured_control_history(@canonical_json.CanonicalValue, NodeControlHistoryRead, () -> Bool, (Int32) -> Unit, (Int64) -> Unit, Int32) -> Result[@run_publication.ControlOperationHistory, String]
 
-pub fn client_node_read_ordinary_control_history(@journal.Journal, (@journal.ReadRows) -> @run_publication_host.ClientLocalSavedRunOriginal) -> Result[Result[@run_publication.ControlOperationHistory, String], @journal.HostError]
-
 pub fn client_node_saved_run_lookup_unknown(@journal.HostError) -> @journal.HostError
 
 pub fn client_node_saved_run_read_error(ClientNodeSavedRunIssue) -> @journal.HostError

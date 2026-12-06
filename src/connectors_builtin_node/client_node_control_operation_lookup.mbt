@@ -1,25 +1,5 @@
 ///|
-/// Use the ordinary journal's authenticated saved Run inside its Read loan.
-#export_name("clientNodeReadOrdinaryControlHistory")
-pub fn client_node_read_ordinary_control_history(
-  journal : @node_journal.Journal,
-  read_run : (@node_journal.ReadRows) -> @publication_host.ClientLocalSavedRunOriginal,
-) -> Result[
-  Result[@publication.ControlOperationHistory, String],
-  @node_journal.HostError,
-] {
-  journal.read((rows, _) => {
-    let original = read_run(rows)
-    guard original.support() is None else {
-      return Err("ClientOperationUnavailable")
-    }
-    Ok(@publication.ControlOperationUnobserved)
-  })
-}
-
-///|
-/// Both Node Local installations use the same response projection. The
-/// installation lends its selected history only after current authorization.
+/// Project configured Node history only after current authorization.
 #export_name("clientNodeLookupControlOperation")
 pub fn client_node_lookup_control_operation(
   operation_wire : String,
