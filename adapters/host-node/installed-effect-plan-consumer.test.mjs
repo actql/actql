@@ -867,11 +867,14 @@ function installedOriginalCompilerFixture({available = true, refusal} = {}) {
     if (refusal !== undefined) throw refusal;
     return ok(materials);
   };
-  const owner = installUpdateTargetOriginals({moon, control: {admit: unexpectedProjection},
-    limits: localContractLimits});
+  const install = ({issueMaterials, admitMaterials} = {}) =>
+    installUpdateTargetOriginals({moon, control: {admit: unexpectedProjection},
+      limits: localContractLimits, issueMaterials, admitMaterials});
+  const owner = install();
   const validate = (actualPrepared = prepared) =>
     owner.validateRun({prepared: actualPrepared, compilation, evidence, runDefinition, identity});
-  return {owner, moon, prepared, compilation, definition, identity, runDefinition,
+  return {owner, install, moon, prepared, compilation, allowed, definition, identity, runDefinition,
+    materials, materialsWire: original.materialsWire,
     selectionCid, calls, counts, foreignPrepared, validate};
 }
 
@@ -1753,25 +1756,41 @@ test('cold Model Effect checks the original provider before preflight, capture o
 });
 
 test('target material inverse is admitted once before the original Request is adopted', () => {
-  const prepared={},compilation={},allowed={},definition={},identity={},runDefinition={identity:'same-run'};
-  const events=[],installations=Object.freeze([{cid:'same-installation',wire:'same-installation-wire'}]);
-  const ports={moon:{},checked,issueMaterials(facts){
-    assert.strictEqual(facts.prepared,prepared);assert.strictEqual(facts.allowed,allowed);events.push('issue');return 'full-materials';
-  },admitMaterials(){assert.fail('Only the existing inverse helper calls this port');},
-  selectionsOf:value=>{assert.strictEqual(value,prepared);return [];},
-  updateTargetSelectionMatchesRun:(selections,p,d)=>p===prepared&&d===definition,
-  current:()=>installations,updateTargetRunOriginalShape:()=>true,
-  restoreEffectMaterials(wire,run,request,c,p){
-    assert.deepEqual([wire,run,request,c,p],['full-materials',runDefinition,identity,compilation,prepared]);
-    events.push('inverse');return {prepared,compilation};
-  },fail:()=>assert.fail('Original capture must remain valid')};
-  const body=retainedRequestSourceMember('./installed-update-originals.mjs','captureRun');
-  const owner=new Function(...Object.keys(ports),'return ({'+body+'});')(...Object.values(ports));
-  const actual=owner.captureRun({prepared,allowed,definition,identity,compilation,runDefinition},
-    (p,wire,installed)=>{assert.strictEqual(p,prepared);assert.equal(wire,'full-materials');assert.strictEqual(installed,installations);events.push('reserve');});
-  events.push('adopt');
-  assert.equal(actual.materialsWire,'full-materials');assert(Object.isFrozen(actual));
-  assert.deepEqual(events,['issue','reserve','inverse','adopt']);
+  const f = installedOriginalCompilerFixture(), events = [];
+  const {prepared, allowed, definition, identity, compilation, runDefinition, materialsWire} = f;
+  let reservedInstallations;
+  const owner = f.install({
+    issueMaterials(facts) {
+      assert.strictEqual(facts.prepared, prepared);
+      assert.strictEqual(facts.allowed, allowed);
+      assert.strictEqual(facts.definition, definition);
+      assert.strictEqual(facts.identity, identity);
+      events.push('issue');
+      return materialsWire;
+    },
+    admitMaterials(facts) {
+      assert.equal(facts.wire, materialsWire);
+      assert.equal(facts.runDefinitionCid, runDefinition.identity);
+      assert.strictEqual(facts.identity, identity);
+      assert.strictEqual(facts.compilation, compilation);
+      assert.strictEqual(facts.prepared, prepared);
+      events.push('inverse');
+      return f.materials;
+    },
+  });
+  const actual = owner.captureRun({prepared, allowed, definition, identity, compilation, runDefinition},
+    (actualPrepared, wire, installations) => {
+      assert.strictEqual(actualPrepared, prepared);
+      assert.equal(wire, materialsWire);
+      reservedInstallations = installations;
+      events.push('reserve');
+    });
+  assert.deepEqual(events, ['issue', 'reserve', 'inverse']);
+  assert.equal(actual.materialsWire, materialsWire);
+  assert.strictEqual(actual.installations, reservedInstallations);
+  assert(Object.isFrozen(actual));
+  assert(Object.isFrozen(actual.installations));
+  assert.deepEqual(f.calls, []);
 });
 
 
