@@ -3,38 +3,17 @@ import './rest-source-page-typed.test.mjs';
 import test from 'node:test';
 import {mkdtemp, open, writeFile} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
+import {createRequire, registerHooks} from 'node:module';
 import {tmpdir} from 'node:os';
-import {join, isAbsolute} from 'node:path';
+import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {types} from 'node:util';
-import {parse} from 'acorn';
-import {readOriginalConfigurationBytes, readOriginalConfigurationText,
-  captureConfigurationReaders} from './source-profile-json.mjs';
+import {readOriginalConfigurationBytes, readOriginalConfigurationText} from './source-profile-json.mjs';
 import {createRestSourceMetadata} from './rest-source-metadata.mjs';
 import {createInstalledRestSource} from './installed-rest-source.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {canonicalJson} from '../../packages/sdk/host-port.mjs';
-import {captureInstalledSourceServices} from './installed-host-services.mjs';
-import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
-import {restSourcePageReader} from './rest-source-page.mjs';
-import {captureRestSourceRead, restSourceReadConstructionUnits, restSourceRequestConstructionUnits} from './rest-source-request.mjs';
 import {installedJsonSourceReaderLimitNames} from './installed-credential-source-reader.mjs';
 import {projectRestConnector} from '../../scripts/connector-authoring.mjs';
-import {captureRestReadOriginals, restReadOriginalControlUnits,
-  restReadTransportConstructionUnits} from './rest-read-original.mjs';
 
-const beforePath = process.env.ACTQL_TEST_REST_METADATA_BEFORE;
-function selectedMetadata() {
-  if (beforePath === undefined) return createRestSourceMetadata;
-  const text = readFileSync(beforePath, 'utf8');
-  const ast = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
-  const body = ast.body.filter(node => node.type !== 'ImportDeclaration')
-    .map(node => text.slice((node.declaration ?? node).start, node.end)).join('\n');
-  return new Function('createHash', 'isAbsolute', 'types', 'checked', 'captureConfigurationReaders',
-    body + ';return createRestSourceMetadata;')(
-    createHash, isAbsolute, types, checked, captureConfigurationReaders);
-}
 const definition = {registration: 'explicit-rest', revision: 'one',
   profileVersion: 'actql-installed-explicit-rest/0.1', origin: 'https://explicit.invalid',
   auth: {kind: 'bearer'}, authoredViewsWire: '{"views":[]}', sources: [{resource: 'records',
@@ -50,7 +29,7 @@ const site = {version: 'actql-installed-rest-site/0.1', apiOrigin: definition.or
   siteKey: 'original-site', caPath: '/explicit/ca.pem'};
 
 test('REST CA input retains the original byte reader before configuration await and hashes exact bytes', async () => {
-  const metadata = selectedMetadata()(definition), ca = Buffer.from([0xef, 0xbb, 0xbf, 13, 10, 0, 0xff]);
+  const metadata = createRestSourceMetadata(definition), ca = Buffer.from([0xef, 0xbb, 0xbf, 13, 10, 0, 0xff]);
   let release, reads = 0;
   const reader = {readJson: async () => new Promise(done => {release = () => done(site);}),
     readText() {assert.fail('No CA text/default read');},
@@ -161,26 +140,29 @@ test('original text reader retains its prior UTF8 projection and opened-FD refus
   assert.equal(value, 'original text\r\né');assert.deepEqual(pending, ['extent', 'projection']);assert.equal(closes, 1);
 });
 
-// Actual factory body and existing pure dependencies, with only the final
-// row-source construction port replaced. This proves caller selection DATA,
-// not C's private construction/funding, a Site or an ordinary public Host.
-// The real final constructor requires the nominal Source initializer through
-// assertInstalledSourceConstruction. Do not invent that owner for this seam.
-function demandFactory(finalConstructor) {
-  const text = readFileSync(new URL('./installed-rest-source.mjs', import.meta.url), 'utf8');
-  const body = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .filter(node => node.type !== 'ImportDeclaration')
-    .map(node => text.slice((node.declaration ?? node).start, node.end)).join('\n');
-  return new Function('createHash', 'types', 'canonicalJson', 'captureInstalledSourceServices',
-    'createInstalledRowSource', 'retainInstalledHostInitializationFailure', 'createRestSourceMetadata',
-    'restSourcePageReader', 'installedJsonSourceReaderLimitNames','checked',
-    'captureRestSourceRead','restSourceReadConstructionUnits','restSourceRequestConstructionUnits',
-    'captureRestReadOriginals','restReadOriginalControlUnits','restReadTransportConstructionUnits',
-    body + ';return createInstalledRestSource;')(
-    createHash, types, canonicalJson, captureInstalledSourceServices, finalConstructor,
-    retainInstalledHostInitializationFailure, createRestSourceMetadata, restSourcePageReader,
-    installedJsonSourceReaderLimitNames,checked,captureRestSourceRead,restSourceReadConstructionUnits,restSourceRequestConstructionUnits,
-    captureRestReadOriginals,restReadOriginalControlUnits,restReadTransportConstructionUnits);
+let demandFixtureSequence = 0;
+
+// Intercept only the final constructor of this instance of the real factory.
+async function loadDemandFactory(finalConstructor) {
+  const key = `actql.test.rest-demand.${++demandFixtureSequence}`;
+  const target = new URL('./installed-rest-source.mjs', import.meta.url);
+  target.searchParams.set('fixture', key);
+  const port = 'export const createInstalledRowSource = globalThis[Symbol.for(' + JSON.stringify(key) + ')];';
+  const fixtureModule = 'data:text/javascript,' + encodeURIComponent(port);
+  globalThis[Symbol.for(key)] = finalConstructor;
+  const hook = registerHooks({resolve(specifier, context, next) {
+    if (context.parentURL === target.href && specifier === './installed-row-source.mjs') {
+      return {url: fixtureModule, shortCircuit: true};
+    }
+    return next(specifier, context);
+  }});
+  try {
+    const {createInstalledRestSource} = await import(target.href);
+    return createInstalledRestSource;
+  } finally {
+    hook.deregister();
+    delete globalThis[Symbol.for(key)];
+  }
 }
 
 function demandFixture(authored) {
@@ -253,7 +235,7 @@ async function observeDemand(f,{refusal,beforeConfiguration}={}) {
       return result;
     };
   }
-  const create = demandFactory(async options => {rowSource = options;return 'selected-source-port';});
+  const create = await loadDemandFactory(async options => {rowSource = options;return 'selected-source-port';});
   const run = () => create(f.definition).load(f.profile, {installationServices: services,
     sourceInitialization: initialization, installation: {}, moon, resolveSecret() {},
     configurationReader: {readJson: async () => {beforeConfiguration?.({initialization,moon});return f.selectedSite;}, readText() {assert.fail('No physical read');}}});
