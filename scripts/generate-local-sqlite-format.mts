@@ -96,15 +96,12 @@ const catalogNames = new Set(catalog.map(entry => entry.name));
 if (catalogNames.size !== catalog.length || catalog.some(entry => !catalogNames.has(entry.table))) {
   throw new Error('Invalid Local SQLite catalog membership');
 }
-function readCatalog(entries: readonly CatalogEntry[], derivedIndex?: CatalogEntry) {
+function readCatalog(entries: readonly CatalogEntry[]) {
   const width = Math.max(...entries.flatMap(({name, table, ddl}) =>
     [Buffer.byteLength(name), Buffer.byteLength(table), Buffer.byteLength(ddl)]));
   const boundedText = (column: string) => `CASE WHEN length(CAST(${column} AS BLOB)) <= ${width} THEN ${column} END`;
-  const literal = (value: string) => `'${value.replaceAll("'", "''")}'`;
-  const derived = derivedIndex === undefined ? '' :
-    ` AND NOT (type = 'index' AND name = ${literal(derivedIndex.name)} AND tbl_name = ${literal(derivedIndex.table)} AND sql IS ${literal(derivedIndex.ddl)})`;
   return `SELECT type, ${boundedText('name')}, ${boundedText('tbl_name')}, ${boundedText('sql')} ` +
-    `FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*'${derived} ORDER BY name COLLATE BINARY LIMIT ${entries.length + 1}`;
+    `FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name COLLATE BINARY LIMIT ${entries.length + 1}`;
 }
 const keyPredicate = (columns: readonly string[]) =>
   columns.map((column, index) => `${column} = ?${index + 1}`).join(' AND ');
@@ -220,10 +217,6 @@ const publication = {
 };
 const combinedCatalog = [...entries, publicationScopeIndex];
 const combinedReadCatalog = readCatalog(combinedCatalog);
-const pendingContent = "namespace = 'captured_content' AND revision = 0";
-const pendingContentIndex = {kind: 'index', name: 'actql_captured_content_pending', table: 'actql_records',
-  ddl: `CREATE INDEX actql_captured_content_pending ON actql_records(record_key) WHERE ${pendingContent}`} as const;
-const nodeCombinedReadCatalog = readCatalog(combinedCatalog, pendingContentIndex);
 const {journalMode, lockingMode, synchronous} = connectionProfile;
 if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
   throw new Error('Invalid Local SQLite connection profile');
@@ -251,14 +244,6 @@ if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
 const quoted = JSON.stringify;
 const moonConstant = (name: string, type: 'String' | 'Int32', value: string | number,
   visibility: '' | 'pub ' = '') => `///|\n${visibility}const ${name} : ${type} = ${quoted(value)}\n\n`;
-generated('src/platform_node/sqlite_scope/content_recovery_sql_generated.mbt',
-  ('// Generated from scripts/generate-local-sqlite-format.mts.\n\n' +
-    moonConstant('CREATE_PENDING_CONTENT_INDEX', 'String',
-      pendingContentIndex.ddl.replace('CREATE INDEX ', 'CREATE INDEX IF NOT EXISTS main.')) +
-    moonConstant('READ_PENDING_CONTENT', 'String',
-      'SELECT record_key, CASE WHEN length(body) <= ? THEN body END AS body FROM main.actql_records ' +
-      `INDEXED BY ${pendingContentIndex.name} WHERE ${pendingContent} AND record_key >= ? ORDER BY record_key LIMIT 1`)
-  ).trimEnd() + '\n');
 generated('adapters/store-local/local-sqlite-format.generated.mts',
   '// Generated from scripts/local-sqlite-format.json.\nexport const localSqliteFormat = ' +
   JSON.stringify(storage, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
@@ -267,8 +252,7 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   '  ...localSqliteFormat,\n' +
   `  applicationId: ${combinedId},\n` +
   '  catalog: [...localSqliteFormat.catalog, ' + quoted(publicationScopeIndex) + '],\n' +
-  `  pendingContentIndex: ${quoted(pendingContentIndex)},\n` +
-  `  readCatalog: ${quoted(nodeCombinedReadCatalog)},\n` +
+  `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
   '  readEvidenceForScope: localSqlitePublicationFormat.readEvidenceForScope,\n' +
   '} as const;\n');
 const pythonRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, ddl}) =>

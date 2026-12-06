@@ -143,20 +143,23 @@ pub fn SqliteRecordWriteLoan::insert_if_absent(
 }
 
 ///|
-/// Borrow each bounded pending record from the same Write that can retire it.
-pub fn SqliteRecordWriteLoan::scan_pending_content(
+/// Borrow each bounded record from the same Write that can retire it.
+pub fn SqliteRecordWriteLoan::scan_revision(
   self : Self,
+  namespace_name : String,
+  revision : Int64,
   max_body_bytes : Int32,
 ) -> (String) -> Result[(String, Bytes)?, SqlitePointIssue] {
   self.records.require_current()
-  ignore(sqlite_exec(self.records.database, CREATE_PENDING_CONTENT_INDEX))
   let statement = sqlite_prepare_record(
     self.records.database,
-    READ_PENDING_CONTENT,
+    "SELECT record_key, CASE WHEN length(body) <= ? THEN body END AS body FROM main.actql_records WHERE namespace = ? AND revision = ? AND record_key >= ? ORDER BY record_key LIMIT 1",
   )
   after => {
     self.records.require_current()
-    let row = sqlite_record_after(statement, max_body_bytes, after)
+    let row = sqlite_record_after(
+      statement, max_body_bytes, namespace_name, revision, after,
+    )
     if sqlite_row_missing(row) {
       return Ok(None)
     }
@@ -209,8 +212,10 @@ extern "js" fn sqlite_point_header(
 extern "js" fn sqlite_record_after(
   statement : SqliteStatement,
   max_body_bytes : Int32,
+  namespace_name : String,
+  revision : Int64,
   after : String,
-) -> SqliteRow = "(statement, bodyBytes, after) => statement.get(bodyBytes, after)"
+) -> SqliteRow = "(statement, bodyBytes, namespaceName, revision, after) => statement.get(bodyBytes, namespaceName, revision, after)"
 
 ///|
 extern "js" fn sqlite_point_body(

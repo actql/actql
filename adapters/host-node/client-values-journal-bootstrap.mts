@@ -20,10 +20,7 @@ import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy,
   type NodeValuesInstalledPolicy, type NodeValuesPolicyFiles, type SelectedNodeJournalAdoption,
   type SelectedNodeJournalInstallation} from './client-values-journal-adoption.mjs';
 
-const canonicalSchema = Object.freeze([
-  ...localSqliteCombinedFormat.catalog.map(entry => entry.ddl),
-  localSqliteCombinedFormat.pendingContentIndex.ddl,
-]);
+const canonicalSchema = Object.freeze(localSqliteCombinedFormat.catalog.map(entry => entry.ddl));
 const {facilityNativeRealpath, facilityRealpath, nativePathOptions} = originalClientRequestJournalFacility;
 const {stateDirectory, journalDatabaseFile: databaseName} = localSqliteFormat.storeLocation;
 
