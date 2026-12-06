@@ -2435,44 +2435,46 @@ test('cold Model recovery opens captured Local host and observes cleanup on the 
 
 
 test('cold Model recovery coordinates and ledger precede Model Plan construction on the same cached control', async () => {
-  const {readFileSync} = await import('node:fs');
-  const source = readFileSync(new URL('./ordinary-source-managed.mjs', import.meta.url), 'utf8');
-  const moon = {}, parent = {}, receipt = {}, prepared = {}, request = {}, identity = {}, definition = {}, ledger = {};
-  const recovery = {request: identity, definition, restored: {prepared}, original: {materialsWire: '{}'}, assertCurrent() {}};
-  const state = {context: {runtime: moon}, parent, prepared, recovery};
-  const producer = {receipt, preparation: state}; let projections = 0, reservations = 0, cacheReads = 0;
-  const control = {
-    checkedClientRequestModelRecoverySourceCoordinates(...args) {
-      assert.equal(this, control); assert.deepEqual(args,[parent,receipt,identity,definition,prepared]);
-      projections++; return [[3,1,0]];
-    },
-    checkedClientRequestModelRecoveryLedger(...args) {
-      assert.equal(this, control); assert.deepEqual(args,[parent,receipt,identity,definition]);return ledger;
-    },
+  const f = await restoredModelRecoveryFixture(), ledger = {};
+  const firstEvent = f.events.length;
+  f.moon.clientProgramRequestModelRecoverySourceCoordinates = function(parent, receipt, identity, definition, prepared) {
+    assert.strictEqual(this, f.moon);
+    assert.strictEqual(parent, f.parent);
+    assert.strictEqual(receipt, f.recovery.receipt);
+    assert.strictEqual(identity, f.identity);
+    assert.strictEqual(definition, f.nativeDefinition);
+    assert.strictEqual(prepared, f.prepared);
+    f.events.push('coordinates');
+    return ok([[3, 1, 0]]);
   };
-  const fail = code => {throw Object.assign(new Error(code), {code});};
-  const load = (name, next) => {
-    const begin = source.indexOf('    '+name+'('), end = source.indexOf('    '+next+'(',begin);
-    assert.ok(begin >= 0 && end > begin);
-    // Execute these exact existing method bodies. Only their lexical original
-    // runtime/current/parent ports are supplied; no installed ABI is claimed.
-    return Function('current','producerForRequest','reserveModelRecovery','constructRequestDomain',
-      'runtimeCore','fail','checked', 'return ({'+source.slice(begin,end)+'}).'+name)(
-        () => {}, actual => {assert.equal(actual,request);return producer;},
-        (p,s,count,wireAt,containers) => {
-          assert.equal(p,producer);assert.equal(s,state);assert.equal(count,1);assert.equal(wireAt(0),'{}');
-          assert.equal(containers,1);reservations++;
-        }, (s,construct) => {assert.equal(s,state);return construct();},
-        actual => {assert.equal(actual,moon);cacheReads++;return {publicationControl:control};}, fail, value => value);
+  f.moon.clientProgramRequestModelRecoveryLedger = function(parent, receipt, identity, definition) {
+    assert.strictEqual(this, f.moon);
+    assert.strictEqual(parent, f.parent);
+    assert.strictEqual(receipt, f.recovery.receipt);
+    assert.strictEqual(identity, f.identity);
+    assert.strictEqual(definition, f.nativeDefinition);
+    f.events.push('ledger');
+    return ok(ledger);
   };
-  const coordinates = load('modelSourceCoordinates','selectDomainSourceInput');
-  const originalLedger = load('modelRecoveryLedger','prepareModelRecoveryPlan');
-  assert.equal(recovery.model,undefined,'No Model Plan/Scope exists at this original Request ordering');
-  const selected = coordinates(prepared,request);
-  assert.deepEqual(selected,[[3,1,0]]);assert.equal(coordinates(prepared,request),selected);
-  assert.equal(originalLedger(prepared,request),ledger);
-  assert.equal(projections,1);assert.equal(reservations,1);assert.equal(cacheReads,2);
-  assert.equal(recovery.model,undefined,'Metadata/Ledger projection does not construct a Model Plan');
+  const unexpectedScope = () => assert.fail('Metadata and Ledger projection precede Model Scope construction');
+  f.moon.clientProgramPrepareRequestModelRecoveryReadScopes = unexpectedScope;
+  f.moon.clientProgramPrepareRequestModelRecoveryReadScopesWithQuantities = unexpectedScope;
+  try {
+    const coordinates = f.view.modelSourceCoordinates(f.prepared, f.request);
+    assert.deepEqual(coordinates, [[3, 1, 0]]);
+    assert(Object.isFrozen(coordinates));
+    assert(Object.isFrozen(coordinates[0]));
+    assert.strictEqual(f.view.modelSourceCoordinates(f.prepared, f.request), coordinates);
+    assert.strictEqual(f.view.modelRecoveryLedger(f.prepared, f.request), ledger);
+    assert.strictEqual(runtimeCore(f.moon).publicationControl, f.control);
+    const relevant = f.events.slice(firstEvent).filter(event => event !== 'original recovery current');
+    assert.deepEqual(relevant, [
+      ['before constructor', 1, [f.original.materialsWire], 1], 'coordinates', 'ledger',
+    ]);
+  } finally {
+    f.view.finishSourceProducer(f.recovery.receipt, 'returned');
+    await f.view.close();
+  }
 });
 
 
