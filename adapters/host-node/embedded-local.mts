@@ -509,7 +509,7 @@ type HttpHost = Readonly<{
 }>;
 type ActivatedEmbeddedHost = HttpHost & Parameters<typeof installedHostShutdown>[0] & Readonly<{
   port: BootstrapPort; journal: ClientJournal; store: InstalledPublicationStore;
-  localIngress: InProcessInstall; answerCheckpoint?: LocalCheckpointAnswer;
+  localIngress: InstalledHostOperations; answerCheckpoint?: LocalCheckpointAnswer;
 }>;
 type HostEntry = 'connect' | 'open' | 'remote';
 type EmbeddedClient = import('@actql/sdk').Client;
@@ -978,7 +978,7 @@ import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
 import {createDiagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
-import {createNodeInProcessClientHost} from './in-process-client.mjs';
+import {createNodeInProcessClientHost, type InstalledHostOperations} from './in-process-client.mjs';
 import {bindNodeHostNegotiation} from './client-host-profile.mjs';
 import {installHostObservation, observationTraceParent,
   captureManagedRunObservation} from '../host-common/observation.mjs';
@@ -3954,6 +3954,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let ownerViews: ReturnType<typeof installClientEffectObservations> | undefined;
   let activationFlight: Promise<ActivatedEmbeddedHost> | undefined;
   let bootstrapPort: BootstrapPort | undefined;
+  let installedLocalIngress: InstalledHostOperations | undefined;
   let activationFailure: ActivationFailure | undefined;
   let publicationOpeningFailure: Readonly<{cause: unknown}> | undefined;
   try {
@@ -8221,7 +8222,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         },
       }});
   }
-  const localIngress = Object.freeze<InProcessInstall>({
+  const installation = Object.freeze<InProcessInstall>({
     authenticate: () => principalId,
     bindOwnedRequest,
     captureResultObservation: observation === undefined ? undefined : ref => {
@@ -8235,6 +8236,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       : () => observation!.captureCurrentOperation(),
     ...hostOperations, maxRowBytes: resultReadLimits.maxRowWireBytes,
   });
+  const localIngress = Object.freeze<InstalledHostOperations>({installation,
+    run: (operation, execute) => observation === undefined ? execute() : observation.run(operation, undefined, execute),
+  });
   const requestPreparation = preparation?.requestPreparation();
   if (requestPreparation !== selectedRequestPreparation) {
     throw clientOperationError('InstalledSourcePreparationChanged');
@@ -8244,23 +8248,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   // their resource owners are adopted when its first operation activates it.
   let port = bootstrapPort;
   if (port === undefined) {
-    const ingress = createNodeInProcessClientHost(localIngress);
+    const ingress = createNodeInProcessClientHost(installation);
     port = Object.freeze({
       ...(requestPreparation === undefined ? {} : {[sourcePreparationPort]: requestPreparation}),
       ...(answerCheckpoint === undefined ? {} : {answerCheckpoint}),
-      perform: (operation: PerformRequest[0], request: PerformRequest[1], signal?: AbortSignal) => observation === undefined
-        ? ingress.perform(operation, request, signal)
-        : observation.run(operation, undefined, () => ingress.perform(operation, request, signal)),
+      perform: (operation: PerformRequest[0], request: PerformRequest[1], signal?: AbortSignal) =>
+        localIngress.run(operation, () => ingress.perform(operation, request, signal)),
     });
   }
-  return Object.assign(host, {port, localIngress, answerCheckpoint,
-    store: store!, closePublicationStore: () => store!.close(), journal: journal!, hostOperations, checkpoints, runAcceptance, diagnostic,
+  const opened = Object.assign(host, {port, localIngress, answerCheckpoint,
+    store: store!, journal: journal!, hostOperations, checkpoints, runAcceptance, diagnostic,
     closeRequestJournal: closeHostRequestJournal,
     observation, ownerViews,
     ...(preparation === undefined ? {} : {initialControl: preparation.initialControl}),
     dispatchOwner, inspectAcquisition, sourceProfile, installedEffect,
     retireTerminalEffects,
     stopModelRuntime() { modelRuntimeClosing = true; }, retireModelRuntime});
+  installedLocalIngress = localIngress;
+  return opened;
   } catch (cause) {
     diagnostic?.close();
     effectEvidenceKey?.key.fill(0);
@@ -8319,11 +8324,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (opened !== host) throw clientOperationError('InstalledHostPreparationChanged');
       if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
       preparation.beforeResultPublicationOperation(operation);
-      const result = await (opened.observation === undefined ? execute(opened.localIngress)
-        : opened.observation.run(operation, undefined, () => execute(opened.localIngress)));
+      const result = await opened.localIngress.run(operation, () => execute(opened.localIngress.installation));
       preparation.assertResultPublicationCurrent();
       return result;
-    });
+    }, () => installedLocalIngress);
     bootstrapPort = Object.freeze({
       ...(originalRequestPreparation === undefined ? {} :
         {[sourcePreparationPort]: originalRequestPreparation}),
@@ -8341,7 +8345,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }),
       async perform(operation: Parameters<BootstrapPort['perform']>[0],
           request: Parameters<BootstrapPort['perform']>[1], signal?: AbortSignal) {
-        if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
+        if (installedLocalIngress === undefined && modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
         return bootstrapIngress.perform(operation,request,signal);
       },
     });
