@@ -98,7 +98,7 @@ for (const transport of ['http', 'in-process']) {
         cancel: forbidden, lookupCancellation: forbidden, lookupControlOperation: forbidden, resumeRun: forbidden, reconcile: forbidden,
         deliveryAttempt: forbidden, checkpoints: forbidden,
         checkpointReview: forbidden, resolve: forbidden, cancelRequest: forbidden,
-        resources: forbidden, inspectResource: forbidden, peekResource: forbidden,
+        discovery: forbidden,
       };
       let perform: ReturnType<typeof createNodeInProcessClientHost>['perform'];
       if (transport === 'in-process') perform = createNodeInProcessClientHost(options).perform;

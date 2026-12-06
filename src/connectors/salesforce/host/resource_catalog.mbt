@@ -53,21 +53,27 @@ pub fn InstalledSalesforceResourceCatalog::observation_cid(
 }
 
 ///|
+pub(all) enum SalesforceResourceDisclosureIssue {
+  ConnectionNotFound
+  PrincipalMismatch
+}
+
+///|
 pub fn InstalledSalesforceResourceCatalog::disclosure_issue(
   self : InstalledSalesforceResourceCatalog,
   principal : String,
   connection : String,
-) -> String? {
+) -> SalesforceResourceDisclosureIssue? {
   match self.observation.binding {
     SiteCatalog(binding) =>
       if connection != "salesforce:" + binding.org_id {
-        Some("ResourceConnectionNotFound")
+        Some(ConnectionNotFound)
       } else if binding.principal != principal {
-        Some("ResourceDiscoveryDenied")
+        Some(PrincipalMismatch)
       } else {
         None
       }
-    DirectLocalCatalog(_) => Some("ResourceConnectionNotFound")
+    DirectLocalCatalog(_) => Some(ConnectionNotFound)
   }
 }
 
@@ -148,4 +154,35 @@ pub fn salesforce_resource_inspection_request(
   max_bytes : Int32,
 ) -> Bool {
   @catalog.valid_api_name(name) && max_bytes >= 1 && max_bytes <= 1000000
+}
+
+///|
+/// Keep the read subject's ordered JSON and digest used by installed peek.
+pub fn salesforce_resource_peek_subject(
+  principal : String,
+  connection : String,
+  resource : String,
+  fields : FixedArray[String],
+  max_rows : Int32,
+) -> String raise @encode.EncodeFailure {
+  let writer = @encode.hashing_writer(0x7fffffff, fields.length() + 16, 3)
+  @encode.begin_object(writer)
+  @encode.key(writer, "version")
+  @encode.string_value(writer, "actql-resource-peek-request/0.1")
+  @encode.key(writer, "principalId")
+  @encode.string_value(writer, principal)
+  @encode.key(writer, "resourceConnection")
+  @encode.string_value(writer, connection)
+  @encode.key(writer, "resource")
+  @encode.string_value(writer, resource)
+  @encode.key(writer, "fields")
+  @encode.begin_array(writer)
+  for field in fields {
+    @encode.string_value(writer, field)
+  }
+  @encode.end_array(writer)
+  @encode.key(writer, "maxRows")
+  @encode.decimal_number_value(writer, max_rows.to_string())
+  @encode.end_object(writer)
+  "sha256:" + @encode.finish_hash(writer)
 }
