@@ -11,17 +11,17 @@ test "Content reopens only the independent key of its original logical Store" {
     "authority",
   ).unwrap()
   let material = b"0123456789abcdef0123456789abcdef"
-  let intent = Ref(b"")
-  let key = Ref(b"")
-  let adoption = Ref(b"")
+  let binding : Ref[Bytes?] = Ref(None)
+  let key : Ref[Bytes?] = Ref(None)
   fn file(selected : ClientContentKeyFile) {
     match selected {
-      ContentKeyIntent => intent
+      ContentKeyBinding => binding
       ContentKeyMaterial => key
-      ContentKeyAdoption => adoption
     }
   }
-  let created = Ref(0)
+  let created : Array[ClientContentKeyFile] = []
+  let read : Array[ClientContentKeyFile] = []
+  let interrupt_before_key = Ref(true)
   let generated = Ref(0)
   let files : ClientContentKeyFiles[Unit] = {
     random: () => {
@@ -29,36 +29,64 @@ test "Content reopens only the independent key of its original logical Store" {
       Ok(material)
     },
     read: (selected, maximum) => {
-      let body = file(selected).val
-      if body.length() > 0 && body.length() <= maximum {
-        Ok(body)
-      } else {
-        Err(())
+      read.push(selected)
+      match file(selected).val {
+        Some(body) if body.length() <= maximum + 1 => Ok(body)
+        _ => Err(())
       }
     },
     create: (selected, body) => {
       let file = file(selected)
-      if file.val.length() != 0 {
+      if file.val is Some(_) ||
+        (selected is ContentKeyMaterial && interrupt_before_key.val) {
         return Err(())
       }
-      file.val = body
-      created.val += 1
+      file.val = Some(body)
+      created.push(selected)
       Ok(())
     },
   }
-  assert_eq(
-    select_client_content_evidence_key(original, CreateContentKey, files).unwrap(),
-    material,
+  assert_true(
+    select_client_content_evidence_key(original, CreateContentKey, files)
+    is Err(ContentKeyFileFailure(_)),
   )
+  assert_eq(created.length(), 1)
+  assert_true(created[0] is ContentKeyBinding)
+  assert_true(
+    select_client_content_evidence_key(original, ReopenContentKey, files)
+    is Err(ContentKeyFileFailure(_)),
+  )
+  assert_eq(generated.val, 1)
+  assert_true(key.val is None)
+  // The key's rename is the final file commit. Reopen needs no adoption file.
+  key.val = Some(material)
+  read.clear()
   assert_eq(
     select_client_content_evidence_key(original, ReopenContentKey, files).unwrap(),
     material,
   )
+  assert_eq(read.length(), 2)
+  assert_true(read[0] is ContentKeyBinding)
+  assert_true(read[1] is ContentKeyMaterial)
+  read.clear()
   assert_true(
     select_client_content_evidence_key(foreign, ReopenContentKey, files)
     is Err(ContentKeyChanged),
   )
-  key.val = b""
+  assert_eq(read.length(), 1)
+  assert_true(read[0] is ContentKeyBinding)
+  key.val = Some(Bytes::make(33, b'\x00'))
+  assert_true(
+    select_client_content_evidence_key(original, ReopenContentKey, files)
+    is Err(ContentKeySize),
+  )
+  key.val = Some(b"")
+  assert_true(
+    select_client_content_evidence_key(original, ReopenContentKey, files)
+    is Err(ContentKeySize),
+  )
+  key.val = Some(material)
+  binding.val = None
   assert_true(
     select_client_content_evidence_key(original, ReopenContentKey, files)
     is Err(ContentKeyFileFailure(_)),
@@ -71,5 +99,14 @@ test "Content reopens only the independent key of its original logical Store" {
     ).unwrap(),
     material,
   )
-  assert_eq((generated.val, created.val), (1, 3))
+  assert_eq((generated.val, created.length()), (1, 1))
+  interrupt_before_key.val = false
+  key.val = None
+  assert_eq(
+    select_client_content_evidence_key(original, CreateContentKey, files).unwrap(),
+    material,
+  )
+  assert_eq((generated.val, created.length()), (2, 3))
+  assert_true(created[1] is ContentKeyBinding)
+  assert_true(created[2] is ContentKeyMaterial)
 }

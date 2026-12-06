@@ -377,18 +377,25 @@ test('ordinary actual Host serializes bounded CSV on its original Run and closes
   if (primary !== undefined) throw primary;
 });
 
-test('ordinary actual Content reopens its saved Run and adopted key without generating again', async () => {
+test('ordinary actual Content reopens its saved Run and bound key without generating again', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-content-reopen-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
   const cwd = process.cwd(), root = join(directory, 'host');
+  const checkpoints = join(root, 'checkpoints');
+  const keyPath = join(checkpoints, 'private-evidence.key');
+  const bindingPath = join(checkpoints, 'private-evidence-binding');
   let client, primary, savedKey;
   process.chdir(directory);
   try {
     const options = {mode: 'local', owner: 'local', installation: {directory: root}};
     client = await connectEmbeddedLocal(options);
-    const keyPath = join(root, 'checkpoints', 'private-evidence.key');
     savedKey = await readFile(keyPath);
     assert.equal(savedKey.length, 32, 'ordinary initialization selects the real key before any query');
     assert.equal((await stat(keyPath)).mode & 0o777, 0o600);
+    const binding = await readFile(bindingPath, 'utf8');
+    assert.match(binding, /^sha256:[a-f0-9]{64}$/u);
+    assert.equal((await stat(bindingPath)).mode & 0o777, 0o600);
+    assert.deepEqual((await readdir(checkpoints)).sort(), ['private-evidence-binding', 'private-evidence.key']);
     await client.close(); client = undefined;
     client = await connectEmbeddedLocal(options);
     assert.deepEqual(await readFile(keyPath), savedKey, 'an unused Host reopen retains the same initial generation');
@@ -398,16 +405,33 @@ test('ordinary actual Content reopens its saved Run and adopted key without gene
     const before = await execution.wait(); assert.equal(before.status, 'succeeded');
     const rows = await execution.result('file').all(), ref = structuredClone(execution.ref);
     assert.deepEqual(await readFile(keyPath), savedKey);
-    const intent = await readFile(join(root, 'checkpoints', 'private-evidence-initialization.json'));
-    const adopted = await readFile(join(root, 'checkpoints', 'private-evidence-adopted.json'));
     await client.close(); client = undefined;
     client = await connectEmbeddedLocal(options);
     const same = await client.attach(ref), after = await same.status();
     assert.equal(after.status, 'succeeded'); assert.equal(after.run_id, before.run_id);
     assert.deepEqual(await same.result('file').all(), rows);
     assert.deepEqual(await readFile(keyPath), savedKey);
-    assert.deepEqual(await readFile(join(root, 'checkpoints', 'private-evidence-initialization.json')), intent);
-    assert.deepEqual(await readFile(join(root, 'checkpoints', 'private-evidence-adopted.json')), adopted);
+    assert.equal(await readFile(bindingPath, 'utf8'), binding);
+    await client.close(); client = undefined;
+
+    const temporaryKey = join(checkpoints, '.private-evidence-interrupted');
+    await rename(keyPath, temporaryKey);
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await assert.rejects(stat(keyPath), {code: 'ENOENT'});
+    assert.equal(await readFile(bindingPath, 'utf8'), binding);
+    await rename(temporaryKey, keyPath);
+
+    const storeBindingCid = binding;
+    const keyId = 'sha256:' + createHash('sha256').update(savedKey).digest('hex');
+    const intent = JSON.stringify({purpose: 'local-private-evidence', storeBindingCid, keyId});
+    const intentCid = 'sha256:' + createHash('sha256').update(intent).digest('hex');
+    await writeFile(join(checkpoints, 'private-evidence-initialization.json'), intent);
+    await writeFile(join(checkpoints, 'private-evidence-adopted.json'),
+      JSON.stringify({intentCid, storeBindingCid, keyId}));
+    await rm(bindingPath);
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await assert.rejects(stat(bindingPath), {code: 'ENOENT'});
+    assert.deepEqual(await readFile(keyPath), savedKey);
   } catch (error) {primary = error;}
   finally {
     savedKey?.fill(0);
