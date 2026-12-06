@@ -79,9 +79,12 @@ function fixture({infers = [], serializations = [], acquisitions = 0, refusal,
 
 async function withLiveDomainRequest({infers = [], serializations = [], acquisitions = 0, refusal,
   returnFailure, foreign = false, retirementComplete = true}, verify) {
-  const f = await requestFixture(), moon = f.context.runtime;
   const original = input(), request = {}, prepared = {}, inventory = {}, selected = {};
-  const live = new Set(), calls = [];
+  const f = await requestFixture({requestForPrepared(actual) {
+    assert.strictEqual(actual, prepared);
+    return request;
+  }});
+  const moon = f.context.runtime, live = new Set(), calls = [];
   f.originals.installation = {sequenceContractOriginal: {moon, admission: {}}};
   const receipt = f.view.beforeSourceSnapshot('program', original, {}, connection);
   const same = (owner, originalReceipt) => {
@@ -157,7 +160,8 @@ async function withLiveDomainRequest({infers = [], serializations = [], acquisit
   f.view.bindSourceSnapshot(receipt, body);
   f.view.bindSourceRequest(receipt, body, request);
   try {
-    await verify({calls, live, inventory, selected, prepared, read: () => f.view.fundedPreparation(request),
+    await verify({calls, live, inventory, selected, prepared, moon, request, receipt, parent: f.parent, view: f.view,
+      read: () => f.view.fundedPreparation(request),
       clearReturnFailure() {returnFailure = undefined;}});
   } finally {
     f.view.finishSourceProducer(receipt, 'returned');
@@ -644,18 +648,56 @@ test('complete Model handoff retains every original Scope before completion and 
   assert.deepEqual(f.calls, ['scopes', 'complete', 'adopt-all']);
 });
 
-test('complete Model handoff keeps all original Scopes and sticky completion failure without adoption', () => {
-  const primary = new Error('same-original-group-completion');
-  const f = adoptionFixture('model', primary, {multiple: true});
-  assert.throws(f.adopt, error => error === primary);
-  assert.equal(f.model.scopes, f.scopes);
-  assert.deepEqual(f.model.components.map(member => member.scope), f.scopes);
-  assert.equal(f.state.modelPlan, f.plan);
-  assert.throws(f.adopt, error => error === primary);
-  assert.deepEqual(f.calls, ['scopes', 'complete']);
-  assert.equal(f.producer.liveRuns, 0);
-});
+async function withLiveModelCompletion(exercise) {
+  return withLiveDomainRequest({infers: [{}, {}], acquisitions: 2}, async f => {
+    const {view, moon, request, prepared, receipt, parent} = f;
+    const graph = Object.freeze([{}, {}]), plan = {}, compilation = {}, scopes = [{}, {}];
+    const model = {graph, scope: undefined, scopes: undefined};
+    model.components = Object.freeze(graph.map(member => ({graph: member, group: model, scope: undefined})));
+    const primary = new Error('original complete Model failure'), calls = [];
+    const samePlan = (owner, originalReceipt, selected) => {
+      assert.strictEqual(owner, parent);
+      assert.strictEqual(originalReceipt, receipt);
+      assert.strictEqual(selected, plan);
+    };
+    moon.clientProgramRequestProgramModuleIssueCode = () => undefined;
+    moon.clientProgramPrepareRequestModelsCompilation = (owner, originalReceipt, graphs) => {
+      assert.strictEqual(owner, parent);
+      assert.strictEqual(originalReceipt, receipt);
+      assert.strictEqual(graphs, graph);
+      return ok(compilation);
+    };
+    moon.clientProgramPrepareRequestModelsReadScopes = (...args) => {
+      samePlan(...args);
+      calls.push('scopes');
+      return ok(scopes);
+    };
+    let observeCompletion;
+    moon.clientProgramCompleteRequestModelPreparation = (...args) => {
+      samePlan(...args);
+      calls.push('complete');
+      observeCompletion?.();
+      throw primary;
+    };
+    moon.clientProgramAdoptRequestModelsPreparation = () => assert.fail('A refused completion cannot adopt');
+    await f.read();
+    assert.strictEqual(view.prepareModelCompilation(prepared, request, graph), compilation);
+    await exercise({moon, view, request, prepared, parent, receipt, model, scopes, primary, calls,
+      adopt: () => view.adoptModelPreparation(prepared, {}, plan, model),
+      onComplete(observer) {observeCompletion = observer;}});
+  });
+}
 
+test('complete Model handoff keeps all original Scopes and sticky completion failure without adoption', async () => {
+  await withLiveModelCompletion(f => {
+    assert.throws(f.adopt, error => error === f.primary);
+    assert.strictEqual(f.model.scope, f.scopes[0]);
+    assert.strictEqual(f.model.scopes, f.scopes);
+    f.model.components.forEach((member, index) => assert.strictEqual(member.scope, f.scopes[index]));
+    assert.throws(f.adopt, error => error === f.primary);
+    assert.deepEqual(f.calls, ['scopes', 'complete']);
+  });
+});
 
 test('Model Source coordinate projection retains the same checked Direct inventory through adoption without guessing Stage or input', async () => {
   const f = fixture({infers: [{}, {}], acquisitions: 2}); await f.read();
