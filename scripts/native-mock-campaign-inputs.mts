@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
+import {excludeGitlinks} from './gitlink-paths.mjs';
 
 // The campaign already has a finite Source and dependency installation. Refuse
 // unknown/oversized subjects instead of trusting partial discovery or stat-only
@@ -63,7 +64,7 @@ function describe(repository: string, controller: string, files: readonly string
   for (const root of new Set([realpathSync(repository), realpathSync(controller)])) {
     const paths = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
       {cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 ** 2}).split('\0').filter(Boolean);
-    for (const path of paths) visit(join(root, path));
+    for (const path of excludeGitlinks(root, paths)) visit(join(root, path));
   }
   // Inspect the actual loaded controller's dependency installation, including
   // package metadata, resolution links and complete target inventories. Do not

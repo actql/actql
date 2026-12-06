@@ -9,6 +9,7 @@ import {originalDescriptor, verifyOriginal} from './native-preparation-originals
 import {runtimePackageInputs} from './runtime-package-inputs.mjs';
 import {installationFiles} from './moonbit-installation.mjs';
 import {verifyWorkspacePackageLinks} from './verify-local-source-runtime.mjs';
+import {excludeGitlinks} from './gitlink-paths.mjs';
 
 import type {SpawnSyncOptions} from 'node:child_process';
 
@@ -47,14 +48,15 @@ function selection(repository: string, env: NodeJS.ProcessEnv, jobs?: number) {
   assert.equal(git(['status', '--porcelain']), '', 'Portable preparation requires unchanged clean source');
   const source = git(['rev-parse', 'HEAD']);
   const moonHome = realpathSync(env.MOON_HOME!);
-  const tracked = execFileSync('git', ['ls-files', '-z', '--', 'src', 'adapters', 'packages', 'scripts',
+  const paths = execFileSync('git', ['ls-files', '-z', '--', 'src', 'adapters', 'packages', 'scripts',
     'spec', 'vendor', 'toolchain.json', 'package.json', 'package-lock.json', 'moon.mod', 'moon.mod.json',
     'moon.work', 'moon.work.json', 'moon.lock', '.npmrc'],
   {cwd: repository, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024})
-    .split('\0').filter(Boolean).flatMap(path => {
-      path = join(repository, path);
-      return statSync(path).isDirectory() ? files(path) : [path];
-    });
+    .split('\0').filter(Boolean);
+  const tracked = excludeGitlinks(repository, paths).flatMap(path => {
+    path = join(repository, path);
+    return statSync(path).isDirectory() ? files(path) : [path];
+  });
   const inputs = [...tracked, process.execPath,
     ...installationFiles.map(path => join(moonHome, path)), join(moonHome, 'installed.json'),
     ...files(join(moonHome, 'lib/core'), new Set(['_build', '.git'])),

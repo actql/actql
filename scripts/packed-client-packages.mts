@@ -15,6 +15,7 @@ import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {existsSync, readFileSync, realpathSync} from 'node:fs';
 import {isAbsolute, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {excludeGitlinks} from './gitlink-paths.mjs';
 
 type PackOperation = (name: string) => unknown | PromiseLike<unknown>;
 type SharedManifest = {revision?: unknown; tarballs?: Record<string, unknown>};
@@ -57,8 +58,7 @@ export function parseNpmPackJson(output: string): unknown {
 }
 
 function git(repository: string, args: readonly string[]) {
-  const result = spawnSync('git', args, {cwd: repository, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024});
-  if (result.error) throw result.error;
+  const result = spawnSync('git', args, {cwd: repository, encoding: 'utf8'});
   if (result.status !== 0) {
     throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
   }
@@ -105,12 +105,7 @@ function explicitTypeScriptInputs(repository: string) {
 // acquisition DATA, not another interface classifier or admission result.
 export async function normalPackSourceInputs(repository: string, listed: readonly string[]) {
   const root = realpathSync(repository);
-  // The copied producer only takes files from this repository's index.
-  // Gitlinks belong to separate source trees and are not npm prepack inputs.
-  const gitlinks = new Set(git(root, ['ls-files', '--stage', '-z']).split('\0')
-    .filter(entry => entry.startsWith('160000 '))
-    .map(entry => entry.slice(entry.indexOf('\t') + 1)));
-  const available = new Set(listed.filter(path => !gitlinks.has(path)));
+  const available = new Set(excludeGitlinks(root, listed));
   const selected = new Set([...available].filter(path => !path.includes('/') ||
     BUILD_INPUTS.some(input => path === input || path.startsWith(input + '/'))));
   const selectReference = (path: string) => {
