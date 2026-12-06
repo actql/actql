@@ -30,6 +30,12 @@ export type NodeValuesPublicationEvidence = Readonly<{
   receipt: unknown;
   capturedRun: unknown;
 }>;
+export type NodeCommitValidation = Readonly<{kind: 'program' | 'serialized'; value: object}>;
+
+type CommitInputs = [definition: unknown, invocation: unknown, definitions: unknown,
+  artifacts: unknown, derivations: unknown, orderings: unknown, retentions: unknown,
+  bindings: unknown, manifest: unknown, receipt: unknown, capturedRun: unknown,
+  request: unknown, attempt: unknown, index: unknown];
 type EffectCommitReceipts = Readonly<{
   setWire: string;
   finalWire: string;
@@ -56,10 +62,7 @@ type CommonPublicationValidationBindings = Readonly<{
   clientProgramFinishValidation(validation: unknown): unknown;
   clientProgramPrepareChainValidation(capture: unknown, definition: unknown, invocation: unknown,
     definitions: unknown, artifacts: unknown, manifest: unknown, receipt: unknown, capturedRun: unknown): unknown;
-  clientProgramPrepareCommitValidation(capture: unknown, definition: unknown, invocation: unknown,
-    definitions: unknown, artifacts: unknown, derivations: unknown, orderings: unknown, retentions: unknown,
-    bindings: unknown, manifest: unknown, receipt: unknown, capturedRun: unknown, request: unknown,
-    attempt: unknown, index: unknown): unknown;
+  clientProgramPrepareCommitValidation(capture: unknown, ...inputs: CommitInputs): unknown;
   clientProgramPreparedEffectfulPublicationCommitValid(runDefinition: unknown, invocation: unknown,
     definitions: unknown, artifacts: unknown, derivations: unknown, orderings: unknown, retentions: unknown,
     durableBindings: unknown, manifest: unknown, computationReceipt: unknown, capturedRun: unknown,
@@ -68,10 +71,8 @@ type CommonPublicationValidationBindings = Readonly<{
     maxNodes: number, maxDepth: number): boolean;
   clientProgramStartValidation(validation: unknown): unknown;
   clientStoreAdvanceOriginalValidation(value: unknown, quantum: number): unknown;
-  clientStoreBeginOriginalCommitValidation(definition: unknown, invocation: unknown, definitions: unknown,
-    artifacts: unknown, derivations: unknown, orderings: unknown, retentions: unknown, bindings: unknown,
-    manifest: unknown, receipt: unknown, capturedRun: unknown, request: unknown, attempt: unknown,
-    index: unknown): unknown;
+  clientStoreBeginOriginalCommitValidation(...inputs: CommitInputs): unknown;
+  clientStoreBeginSerializedCommitValidation(capture: unknown, ...inputs: CommitInputs): unknown;
   clientStoreCancelOriginalValidation(value: unknown): undefined;
   clientStoreFinishOriginalValidation(value: unknown): unknown;
   strategyBeginEffectFreeChainCheck(prepare: PrepareEffectFreeChainCheck): unknown;
@@ -141,7 +142,9 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
       checked(moon.clientProgramFinishValidation(validation));
       return true;
     }, signal, requireCurrent);
-  const finishStoreValidation = async (validation: unknown, requireCurrent: () => unknown) => {
+  const withStoreValidation = async <Value extends SynchronousRuntimeData>(
+    validation: unknown, requireCurrent: () => unknown, consume: () => Value,
+  ): Promise<Value> => {
     try {
       while (true) {
         requireCurrent();
@@ -154,8 +157,7 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
         }
         if (progress[0]) {
           requireCurrent();
-          checked(moon.clientStoreFinishOriginalValidation(validation));
-          return true;
+          return consume();
         }
         await new Promise(resolve => typeof setImmediate === 'function'
           ? setImmediate(resolve) : setTimeout(resolve, 0));
@@ -255,25 +257,33 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
         token(receipt), token(capturedRun), token(request), token(attempt),
         token(indexEntry),
       ));
-      return finishStoreValidation(validation, requireCurrent);
+      return withStoreValidation(validation, requireCurrent, () => {
+        checked(moon.clientStoreFinishOriginalValidation(validation));
+        return true;
+      });
     },
     async withNodeValuesCommitValidation<Value extends SynchronousRuntimeData>(
       evidence: NodeValuesPublicationEvidence, request: unknown, attempt: unknown, index: unknown,
-      requireCurrent: () => undefined, consume: (validation: object) => Value,
+      requireCurrent: () => undefined, consume: (validation: NodeCommitValidation) => Value,
     ): Promise<Value> {
       requireCurrent();
       const retained = capturedComputationPreparations.get(evidence.capturedRun as object) as PreparationView | undefined;
-      if (retained?.program === undefined) throw new TypeError('Original Node Program publication required');
-      const validation = checked(moon.clientProgramPrepareCommitValidation(
-        retained.program, token(evidence.runDefinition), token(evidence.invocation), evidence.definitions.map(token),
+      if (retained === undefined) throw new TypeError('Original Node publication required');
+      const inputs: CommitInputs = [
+        token(evidence.runDefinition), token(evidence.invocation), evidence.definitions.map(token),
         evidence.artifacts.map(token), evidence.derivations.map(token), evidence.orderings.map(token),
         evidence.retentions.map(token), evidence.durableBindings.map(token),
         token(evidence.manifest), token(evidence.receipt), token(evidence.capturedRun), token(request), token(attempt), token(index),
-      ));
+      ];
+      if (retained.program === undefined) {
+        const validation = checked(moon.clientStoreBeginSerializedCommitValidation(retained, ...inputs)) as object;
+        return withStoreValidation(validation, requireCurrent, () => consume({kind: 'serialized', value: validation}));
+      }
+      const validation = checked(moon.clientProgramPrepareCommitValidation(retained.program, ...inputs));
       if (typeof validation !== 'object' || validation === null) {
         throw new TypeError('Invalid original Node Program publication validation');
       }
-      return withProgramValidation(validation, () => consume(validation), undefined, requireCurrent);
+      return withProgramValidation(validation, () => consume({kind: 'program', value: validation}), undefined, requireCurrent);
     },
     async effectFreeCommitValid(runDefinition: unknown, invocation: unknown,
       definitions: readonly unknown[], artifacts: readonly unknown[], derivations: readonly unknown[],

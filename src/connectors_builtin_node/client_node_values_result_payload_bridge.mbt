@@ -48,8 +48,78 @@ pub fn client_prepare_node_values_result_payload(
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(host),
   )
-  guard output.core.matches_captured_run(run) &&
-    @publication.project_publication_request_context(request) is Ok(context) &&
+  guard output.core.matches_captured_run(run) else {
+    return Err(ForeignOriginal)
+  }
+  prepare_node_values_result_payload(
+    output.core,
+    publisher,
+    request,
+    attempt,
+    definition,
+    invocation,
+    retention,
+    authority,
+    material,
+    max_bytes,
+    accept,
+  )
+}
+
+///|
+#export_name("clientPrepareNodeSerializedResultPayload")
+pub fn client_prepare_node_serialized_result_payload(
+  selection : @publication_host.ClientResultTransformationPreparation,
+  generation : @publication_host.ClientSerializationGeneration,
+  output : StrategyHostOutputExport,
+  publisher : @publication.PublicationPublisherPort,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  retention : @publication.PublicationContract,
+  authority : String,
+  material : String,
+  max_bytes : Int32,
+  accept : (String, Bytes, Int32, Int32, String, String, String) -> Bool,
+) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue] {
+  guard selection.matches_serialization_export(
+    output.core,
+    generation,
+    definition,
+  ) else {
+    return Err(ForeignOriginal)
+  }
+  prepare_node_values_result_payload(
+    output.core,
+    publisher,
+    request,
+    attempt,
+    definition,
+    invocation,
+    retention,
+    authority,
+    material,
+    max_bytes,
+    accept,
+  )
+}
+
+///|
+fn prepare_node_values_result_payload(
+  output : @publication_host.PublicationOutputExport,
+  publisher : @publication.PublicationPublisherPort,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  retention : @publication.PublicationContract,
+  authority : String,
+  material : String,
+  max_bytes : Int32,
+  accept : (String, Bytes, Int32, Int32, String, String, String) -> Bool,
+) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue] {
+  guard @publication.project_publication_request_context(request) is Ok(context) &&
     context.run_definition_cid ==
     @publication.publication_contract_identity(definition) &&
     @publication.publication_contract_name(definition) == "run_definition" &&
@@ -64,7 +134,7 @@ pub fn client_prepare_node_values_result_payload(
     Err(issue) => return Err(Publisher(issue))
   }
   let request = match
-    output.core.prepare_payload_request(
+    output.prepare_payload_request(
       @publication.publication_contract_identity(attempt),
       authority,
       material,
@@ -79,9 +149,7 @@ pub fn client_prepare_node_values_result_payload(
     Err(issue) => return Err(Record(issue))
   }
   let bytes = @payload.publication_payload_request_max_bytes(request).to_int()
-  guard output.core.content_cid() is Ok(digest) else {
-    return Err(ForeignOriginal)
-  }
+  guard output.content_cid() is Ok(digest) else { return Err(ForeignOriginal) }
   if !accept(
       @payload.publication_payload_material_identity(request),
       body,
@@ -94,7 +162,7 @@ pub fn client_prepare_node_values_result_payload(
     return Err(ForeignOriginal)
   }
   Ok({
-    output: output.core,
+    output,
     request,
     record: intent,
     definition,

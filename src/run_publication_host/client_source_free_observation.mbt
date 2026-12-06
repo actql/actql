@@ -147,6 +147,14 @@ pub fn issue_client_effect_source_free_invocation(
 }
 
 ///|
+fn client_compiled_local_source_free(value : ClientCompiledRun) -> Bool {
+  prepared_client_acquisition_count(value.owner) == 0 &&
+  !prepared_client_uses_graph_carrier(value.owner) &&
+  !@strategy.graph_program_has_effects(value.owner.graph) &&
+  client_compiled_run_infers(value).is_empty()
+}
+
+///|
 /// Only this same compiled, definition-bound local computation can use a
 /// retained process-owner stop observation. Empty input counts alone do not
 /// exclude Effects, Model work, graph carriers or Content generation.
@@ -155,10 +163,7 @@ pub fn client_compiled_local_execution_owner(
   definition : @publication.PublicationContract,
 ) -> Bool {
   if check_client_compiled_run_definition(value, definition) is Err(_) ||
-    prepared_client_acquisition_count(value.owner) != 0 ||
-    prepared_client_uses_graph_carrier(value.owner) ||
-    @strategy.graph_program_has_effects(value.owner.graph) ||
-    !client_compiled_run_infers(value).is_empty() {
+    !client_compiled_local_source_free(value) {
     return false
   }
   match value.compilation {

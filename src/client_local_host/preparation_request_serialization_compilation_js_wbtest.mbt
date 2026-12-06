@@ -341,6 +341,24 @@ test "same Request source-free Content adopts one compiler and starts its retain
     run.content is SerializationContent(original) &&
     physical_equal(original, selected),
   )
+  assert_true(
+    installed_managed_serialization_run_matches(
+      run,
+      request,
+      prepared,
+      selected._observed_compiled,
+      selected._observed_definition,
+    ),
+  )
+  assert_false(
+    terminal_serialization_run_matches(
+      run,
+      request,
+      prepared,
+      selected._observed_compiled,
+      selected._observed_definition,
+    ),
+  )
   assert_eq(parent.program_artifact_work_spent, spent)
   assert_eq(@resources.ledger_usage(ledger).attempts, before.attempts)
   let observed = calls.val

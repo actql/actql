@@ -229,7 +229,7 @@ pub type ClientNodeValuesAdmissionAuthority = (
 pub fn client_admit_node_values_original(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
-  compilation : @publication_host.ClientRunCompilation,
+  compilation : @publication_host.ClientRunCompilation?,
   definition : @publication.PublicationContract,
   request : @publication_host.ClientRequestIdentity,
   intent : @publication_host.ClientSubmittedIntent,
@@ -244,9 +244,23 @@ pub fn client_admit_node_values_original(
   current : () -> Bool,
   infer_materials : @publication_host.ClientCapturedInferRunMaterials?,
   compiled_plan_view : String?,
+  terminal_run : @client_local_host.ClientInstalledManagedRun?,
 ) -> ClientNodeValuesAdmissionReply {
   if !current() {
     return Err("ClientNodeValuesCurrentRefused")
+  }
+  let terminal_content = match terminal_run {
+    None => None
+    Some(owner) => {
+      guard @client_local_host.installed_managed_serialization_run_matches(
+          owner, request, prepared, compiled, definition,
+        ) &&
+        @publication_host.client_compiled_run_serialization(compiled)
+        is Some(content) else {
+        return Err("ClientNodeValuesOriginalMismatch")
+      }
+      Some(content)
+    }
   }
   guard @publication_host.admit_client_submission_reference_record(
       reference_wire,
@@ -308,6 +322,7 @@ pub fn client_admit_node_values_original(
       observed_at.to_double(),
       stage => client_fund_node_submitted_journal_decode(stage, fund_decode),
       infer_materials~,
+      terminal_content~,
       compiled_plan_view~,
     )
     if !current() {

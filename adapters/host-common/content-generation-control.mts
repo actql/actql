@@ -169,6 +169,12 @@ type CommonContentGenerationBindings = {
   clientProgramSerializationAdvance(
     encoder: unknown, quantum: number,
   ): readonly [boolean, string, number, unknown];
+  clientStartNodeGeneratedContentBuffer(encoder: object): object;
+  clientAdvanceNodeGeneratedContentBuffer(buffer: object, encoder: object, quantum: number):
+    readonly [boolean, string, number, unknown];
+  clientPersistNodeGeneratedContent(holding: object, buffer: object, available: Current,
+    maxBytes: number, maxNodes: number, maxDepth: number, maxTextUnits: number): unknown;
+  clientRetireNodeGeneratedContent(holding: object): unknown;
   clientProgramSerializationBindInput(barrier: unknown, input: unknown, encoder: unknown): unknown;
   clientProgramSerializationInputIsRowLimit(issue: unknown): boolean;
   clientProgramSerializationCancel(encoder: unknown): void;
@@ -632,9 +638,21 @@ export function contentGenerationControl(
       if (!inputs.has(input)) throw new TypeError('Foreign Content input');
       return checked(moon.clientProgramSerializationInputRow(input, row)) as undefined;
     },
-    inputAdvance(input: CommonObject, quantum: number) {
+    inputAdvance(input: CommonObject, quantum: number, buffer?: object) {
       if (!inputs.has(input)) throw new TypeError('Foreign Content input');
-      return this.advance(inputs.get(input)!, quantum);
+      return this.advance(inputs.get(input)!, quantum, buffer);
+    },
+    nodeBuffer(encoder: CommonObject) {
+      return moon.clientStartNodeGeneratedContentBuffer(owned(encoders, encoder, 'Content encoder'));
+    },
+    persistNodeContent(holding: object, buffer: object, available: Current, limits: ReferenceLimits) {
+      const content = checked(moon.clientPersistNodeGeneratedContent(
+        holding, buffer, available, ...referenceLimits(limits))) as CommonObject;
+      issued.add(content);
+      return content;
+    },
+    retireNodeContent(holding: object) {
+      checked(moon.clientRetireNodeGeneratedContent(holding));
     },
     inputFinish(input: CommonObject) {
       if (!inputs.has(input)) throw new TypeError('Foreign Content input');
@@ -746,9 +764,11 @@ export function contentGenerationControl(
       return moon.clientProgramSerializationResultCancel(
         owned(resultPreparations, preparation, 'Content Result preparation'));
     },
-    advance(encoder: CommonObject, quantum: number) {
-      const value = moon.clientProgramSerializationAdvance(
-        owned(encoders, encoder, 'Content encoder'), quantum);
+    advance(encoder: CommonObject, quantum: number, buffer?: object) {
+      const original = owned(encoders, encoder, 'Content encoder');
+      const value = buffer === undefined
+        ? moon.clientProgramSerializationAdvance(original, quantum)
+        : moon.clientAdvanceNodeGeneratedContentBuffer(buffer, original, quantum);
       // Charge the reported delta before handling failure. Converting a failed
       // poll directly to an exception would discard its already consumed work.
       return Object.freeze({ready: runtimeField(value, 0) as boolean, piece: runtimeField(value, 1) as string,

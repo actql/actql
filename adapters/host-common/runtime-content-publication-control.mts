@@ -14,6 +14,7 @@ type RetainedContentOutput = Readonly<{binding: string; descriptorWire: string; 
 // The checked projections below reflect the declared String, Int, Int64 and tuple outputs.
 type CommonContentPublicationBindings = Readonly<{
   clientProgramSerializationByteHoldingCid(run: unknown, definition: unknown, storeCid: string): unknown;
+  clientPrepareNodeGeneratedContent(store: object, compiled: unknown, definition: unknown, candidate: object): unknown;
   clientCapturedContentGenerationCount(captured: unknown): unknown;
   clientCapturedContentGenerationStorage(captured: unknown, definition: unknown, storeCid: string,
     index: number): unknown;
@@ -351,6 +352,17 @@ export function createContentPublicationControls(
       const result = Object.freeze({});
       serializationGenerationTokens.set(result, generation);
       return result;
+    },
+    prepareNodeGeneratedContent(store: object, compiled: unknown, definition: unknown, candidate: object) {
+      return checked(moon.clientPrepareNodeGeneratedContent(
+        store, compiledContent(compiled), token(definition), candidate)) as CommonObject;
+    },
+    withNodeContentGenerationOriginal<Value extends SynchronousRuntimeData>(
+      generation: object, use: (original: object) => Value,
+    ): Value {
+      const original = serializationGenerationTokens.get(generation);
+      if (typeof original !== 'object' || original === null) throw new TypeError('Foreign Client Content generation');
+      return use(original);
     },
     checkedClientSerializationByteHoldingCid(compiled: unknown, definition: unknown, storeAuthorityCid: string) {
       const value = compiledContent(compiled);

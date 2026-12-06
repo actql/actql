@@ -33,8 +33,8 @@ type IdentityScan = WorkBudget & Readonly<{
 type ContentWrite = WorkBudget & Readonly<{
   control: Pick<GenerationControl, 'inputRows' | 'inputRow' | 'inputAdvance' | 'inputFinish' | 'inputCancel'>;
   input: Parameters<GenerationControl['inputRows']>[0];
-  writer: Readonly<{append(piece: string): unknown}>;
-}>;
+}> & (Readonly<{writer: Readonly<{append(piece: string): unknown}>; buffer?: undefined}> |
+  Readonly<{writer?: undefined; buffer: object}>);
 
 const yieldToHost = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 const failure = (code: string, cause?: unknown) => Object.assign(new Error(code, {cause}), {code});
@@ -174,9 +174,10 @@ export async function identifyGeneratedContentInput({control, compiled, input,
   } finally { control.inputIdentityCancel(scan); }
 }
 
-export async function writeGeneratedContent({control, input, writer,
+export async function writeGeneratedContent({control, input, writer, buffer,
   remainingWork, chargeWork, signal, quantum = 32}: ContentWrite) {
-  if (typeof writer?.append !== 'function' || typeof remainingWork !== 'function' ||
+  if (buffer === undefined && typeof writer?.append !== 'function' ||
+      typeof remainingWork !== 'function' ||
       typeof chargeWork !== 'function' || !Number.isInteger(quantum) ||
       quantum < 1 || quantum > 64) {
     throw new TypeError('InvalidGeneratedContentTransport');
@@ -196,7 +197,7 @@ export async function writeGeneratedContent({control, input, writer,
         }
         if (remaining === 0) throw failure('GeneratedContentWorkLimit');
         const granted = Math.min(quantum, remaining);
-        const next = control.inputAdvance(input, granted);
+        const next = control.inputAdvance(input, granted, buffer);
         if (!Number.isInteger(next.work) || next.work < 0 || next.work > granted ||
             typeof next.ready !== 'boolean' || typeof next.piece !== 'string') {
           throw failure('InvalidGeneratedContentAdvance');
@@ -207,7 +208,7 @@ export async function writeGeneratedContent({control, input, writer,
         if (next.issue !== undefined) throw failure('GeneratedContentEncodingFailed', next.issue);
         if (!next.ready && next.work === 0) throw failure('InvalidGeneratedContentAdvance');
         signal?.throwIfAborted();
-        if (next.piece.length !== 0) await writer.append(next.piece);
+        if (next.piece.length !== 0) await writer!.append(next.piece);
         signal?.throwIfAborted();
         if (next.ready) break;
         await yieldToHost();

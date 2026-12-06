@@ -721,6 +721,32 @@ pub fn advance_content_bytes(
 }
 
 ///|
+/// Drain one encoder poll into an already funded backing. The caller accounts
+/// for the reported work even when the original poll fails.
+pub fn advance_content_bytes_into(
+  owner : ContentByteEncoder,
+  backing : FixedArray[Byte],
+  written : Int32,
+  quantum : Int32,
+) -> (Result[(Bool, Int32), ContentSerializationIssue], Int32) {
+  let (ready, piece, work) = match advance_content_bytes(owner, quantum) {
+    ContentBytesContinue(piece, work~) => (false, piece, work)
+    ContentBytesReady(piece, work~) => (true, piece, work)
+    ContentBytesFailed(issue, work~) => return (Err(issue), work)
+  }
+  if piece.length() == 0 {
+    return (Ok((ready, written)), work)
+  }
+  let chunk = @utf8.encode(piece)
+  if written < 0 || chunk.length() > backing.length() - written {
+    cancel_content_byte_encoder(owner)
+    return (Err(ContentByteLimit), work)
+  }
+  backing.blit_from_bytes(written, chunk, 0, chunk.length())
+  (Ok((ready, written + chunk.length())), work)
+}
+
+///|
 pub fn finish_content_bytes(
   owner : ContentByteEncoder,
 ) -> Result[ContentByteCompletion, ContentSerializationIssue] {

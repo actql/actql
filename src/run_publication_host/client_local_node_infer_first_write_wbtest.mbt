@@ -65,7 +65,7 @@ fn verify_node_infer_first_write(
     prepare_client_local_node_values_admission(
       prepared,
       compiled,
-      Tasks(original),
+      Some(Tasks(original)),
       definition,
       request,
       reference,

@@ -73,6 +73,67 @@ pub fn client_store_begin_original_commit_validation(
     is Some(plan) else {
     return Err(InvalidOriginal)
   }
+  start_store_commit_validation(plan)
+}
+
+///|
+#export_name("clientStoreBeginSerializedCommitValidation")
+pub fn client_store_begin_serialized_commit_validation(
+  retained : @publication.CapturedRunIssuancePreparation,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
+  derivations : FixedArray[@publication.PublicationContract],
+  orderings : FixedArray[@publication.PublicationContract],
+  retentions : FixedArray[@publication.PublicationContract],
+  bindings : FixedArray[@publication.PublicationContract],
+  manifest : @publication.PublicationContract,
+  receipt : @publication.PublicationContract,
+  captured_run : @publication.PublicationContract,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  index : @publication.PublicationContract,
+) -> Result[
+  ClientStorePublicationValidation,
+  ClientStorePublicationValidationIssue,
+] {
+  guard @publication.captured_content_generation_count(captured_run) is Some(1) else {
+    return Err(InvalidOriginal)
+  }
+  let plan = @publication.prepare_fixed_original_effect_free_commit_validation(
+    definition,
+    invocation,
+    definitions,
+    artifacts,
+    derivations,
+    orderings,
+    retentions,
+    bindings,
+    manifest,
+    receipt,
+    captured_run,
+    request,
+    attempt,
+    index,
+    retained=Some(retained),
+  )
+  guard plan is Some(original) else { return Err(InvalidOriginal) }
+  guard @publication.publication_validation_plan_reuses_capture(original)
+    is Some(true) else {
+    @publication.cancel_publication_validation_plan(original)
+    return Err(InvalidOriginal)
+  }
+  start_store_commit_validation(original)
+}
+
+///|
+fn start_store_commit_validation(
+  plan : @publication.PublicationValidationPlan,
+) -> Result[
+  ClientStorePublicationValidation,
+  ClientStorePublicationValidationIssue,
+] {
   guard @publication.start_planned_commit_validation(plan) is Some(checker) else {
     @publication.cancel_publication_validation_plan(plan)
     return Err(InvalidOriginal)

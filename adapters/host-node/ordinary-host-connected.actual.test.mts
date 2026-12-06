@@ -14,7 +14,7 @@ import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../local-node/request-preparation-adapter.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
 
@@ -346,9 +346,27 @@ test('ordinary actual Host serializes bounded CSV on its original Run and closes
     assert.partialDeepStrictEqual(row.content, {$actql_ref: 'content', media_type: 'text/csv',
       metadata: {truncated: false, content_cid: 'sha256:' + contentHash,
         issuer_evidence: {issuer_kind: 'content_derivation', content_cid: 'sha256:' + contentHash}}});
-    // Source-checkout physical observation, not a claim of a public Content
-    // byte-reader API. The persisted original must match the promised bytes.
-    assert.deepEqual(await readFile(join(directory, 'host', 'publication', 'objects', contentHash)), expected);
+    const root = join(directory, 'host');
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const stored = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const capture = stored.prepare(
+        "SELECT record_key, revision, body FROM actql_records WHERE namespace = 'captured_content'",
+      ).get();
+      assert.ok(typeof capture?.record_key === 'string' && capture.body instanceof Uint8Array);
+      assert.equal(capture.revision, 1);
+      const [version, holding, wire, phase, device, inode, size] = JSON.parse(Buffer.from(capture.body).toString('utf8'));
+      assert.equal(version, 'actql-native-captured-content-custody/0.1');
+      assert.equal(holding, capture.record_key);
+      assert.equal(phase, 'sealed');
+      assert.deepEqual(JSON.parse(wire), row.content);
+      const path = join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory,
+        'captured-content-' + capture.record_key.slice(7));
+      const original = await stat(path, {bigint: true});
+      assert.deepEqual([device, inode, size], [original.dev, original.ino, original.size].map(String));
+      assert.equal(original.mode & 0o777n, 0o600n);
+      assert.deepEqual(await readFile(path), expected);
+    } finally {stored.close();}
   } catch (error) {primary = error;}
   finally {
     try {await client?.close();}
@@ -370,6 +388,7 @@ test('ordinary actual Content reopens its saved Run and adopted key without gene
     const keyPath = join(root, 'checkpoints', 'private-evidence.key');
     savedKey = await readFile(keyPath);
     assert.equal(savedKey.length, 32, 'ordinary initialization selects the real key before any query');
+    assert.equal((await stat(keyPath)).mode & 0o777, 0o600);
     await client.close(); client = undefined;
     client = await connectEmbeddedLocal(options);
     assert.deepEqual(await readFile(keyPath), savedKey, 'an unused Host reopen retains the same initial generation');

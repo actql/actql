@@ -225,64 +225,115 @@ pub fn client_with_node_local_publication_commit(
   current()
   authorize_commit()
   @client_local_host.with_program_commit_checker(validation, preparation => {
-    let view = match preparation.finish_view() {
-      Ok(view) => view
-      Err(issue) => return Err(issue)
-    }
-    let outcome = if node_local_commit_originals_match(
-        preparation, view, payloads,
-      ) &&
-      preparation.view_contract(view, 5) is Ok(request) &&
-      preparation.view_contract(view, 7) is Ok(index) &&
-      @publication.project_public_index_read(index) is Ok(scope) {
-      preparation
-      .prepare_store_commit_rows_from_fixed_schemas(
-        view, schemas, max_wire_bytes, max_nodes, max_depth,
+    apply_node_local_publication_commit(
+      preparation, first, original_store, schemas, payloads, max_wire_bytes, max_nodes,
+      max_depth, store, current, authorize_return,
+    )
+  })
+}
+
+///|
+#export_name("clientWithNodeSerializedPublicationCommit")
+pub fn client_with_node_serialized_publication_commit(
+  validation : ClientStorePublicationValidation,
+  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
+  schemas : FixedArray[String],
+  payloads : FixedArray[NodePublicationSeal],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  store : NodePublicationStore,
+  current : () -> Unit,
+  authorize_commit : () -> Unit,
+  authorize_return : () -> Unit,
+) -> Result[
+  Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue],
+  ClientStorePublicationValidationIssue,
+] {
+  guard validation.state is Some(Commit(preparation)) else {
+    return Err(InvalidOriginal)
+  }
+  current()
+  authorize_commit()
+  apply_node_local_publication_commit(
+    preparation, first, original_store, schemas, payloads, max_wire_bytes, max_nodes,
+    max_depth, store, current, authorize_return,
+  ).map_err(issue => Commit(issue))
+}
+
+///|
+fn apply_node_local_publication_commit(
+  preparation : @publication.PublicationCommitPreparation,
+  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
+  schemas : FixedArray[String],
+  payloads : FixedArray[NodePublicationSeal],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  store : NodePublicationStore,
+  current : () -> Unit,
+  authorize_return : () -> Unit,
+) -> Result[
+  Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue],
+  @publication.PublicationCommitIssue,
+] {
+  let view = match preparation.finish_view() {
+    Ok(view) => view
+    Err(issue) => return Err(issue)
+  }
+  let outcome = if node_local_commit_originals_match(
+      preparation, view, payloads,
+    ) &&
+    preparation.view_contract(view, 5) is Ok(request) &&
+    preparation.view_contract(view, 7) is Ok(index) &&
+    @publication.project_public_index_read(index) is Ok(scope) {
+    preparation
+    .prepare_store_commit_rows_from_fixed_schemas(
+      view, schemas, max_wire_bytes, max_nodes, max_depth,
+    )
+    .map(rows => {
+      let limits : @publication.CommittedPublicationLimits = {
+        wire_bytes: max_wire_bytes,
+        nodes: max_nodes,
+        depth: max_depth,
+      }
+      @publication_host.bind_client_committed_node_write_context(
+        original_store, first, request, limits,
       )
-      .map(rows => {
-        let limits : @publication.CommittedPublicationLimits = {
-          wire_bytes: max_wire_bytes,
-          nodes: max_nodes,
-          depth: max_depth,
+      .bind(context => context.prepare_publication(rows, limits))
+      .map_err(node_committed_publication_issue)
+      .bind(plan => {
+        let (key, head) = plan.head_row()
+        let original = {
+          scope,
+          key,
+          head,
+          payloads,
+          identity: @publication.publication_contract_identity(index),
+          contract: @utf8.encode(@publication.publication_contract_json(index)),
         }
-        @publication_host.bind_client_committed_node_write_context(
-          original_store, first, request, limits,
-        )
-        .bind(context => context.prepare_publication(rows, limits))
-        .map_err(node_committed_publication_issue)
-        .bind(plan => {
-          let (key, head) = plan.head_row()
-          let original = {
-            scope,
-            key,
-            head,
-            payloads,
-            identity: @publication.publication_contract_identity(index),
-            contract: @utf8.encode(
-              @publication.publication_contract_json(index),
-            ),
-          }
-          original
-          .apply(plan, store, current)
-          .bind(recovered => {
-            @node_journal.attempt(() => {
-              current()
-              authorize_return()
-              node_publication_commit_reply(original, key, recovered)
-            }).map_err(cause => HostFailure(cause))
-          })
+        original
+        .apply(plan, store, current)
+        .bind(recovered => {
+          @node_journal.attempt(() => {
+            current()
+            authorize_return()
+            node_publication_commit_reply(original, key, recovered)
+          }).map_err(cause => HostFailure(cause))
         })
       })
-    } else {
-      Err(@publication.CommitReferenceMismatch("store.original_commit"))
-    }
-    let release = preparation.release_view(view)
-    match outcome {
-      Ok(Ok(reply)) => release.map(_ => Ok(reply))
-      Ok(Err(cause)) => Ok(Err(cause))
-      Err(issue) => Err(issue)
-    }
-  })
+    })
+  } else {
+    Err(@publication.CommitReferenceMismatch("store.original_commit"))
+  }
+  let release = preparation.release_view(view)
+  match outcome {
+    Ok(Ok(reply)) => release.map(_ => Ok(reply))
+    Ok(Err(cause)) => Ok(Err(cause))
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|

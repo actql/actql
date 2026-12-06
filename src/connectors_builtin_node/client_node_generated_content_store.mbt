@@ -1,0 +1,548 @@
+///|
+struct ClientNodeGeneratedContentBuffer {
+  encoder : @publication.ContentByteEncoder
+  backing : FixedArray[Byte]
+  mut written : Int32
+}
+
+///|
+#export_name("clientStartNodeGeneratedContentBuffer")
+pub fn client_start_node_generated_content_buffer(
+  encoder : @publication.ContentByteEncoder,
+) -> ClientNodeGeneratedContentBuffer {
+  let (_, capacity) = @publication.content_byte_generation_limits(encoder)
+  { encoder, backing: FixedArray::make(capacity, 0), written: 0, }
+}
+
+///|
+#export_name("clientAdvanceNodeGeneratedContentBuffer")
+pub fn ClientNodeGeneratedContentBuffer::client_advance_node_generated_content_buffer(
+  self : ClientNodeGeneratedContentBuffer,
+  encoder : @publication.ContentByteEncoder,
+  quantum : Int32,
+) -> (Bool, String, Int32, @publication.ContentSerializationIssue?) {
+  guard physical_equal(self.encoder, encoder) else {
+    return (false, "", 0, Some(@publication.ContentClosed))
+  }
+  let (progress, work) = @publication.advance_content_bytes_into(
+    encoder,
+    self.backing,
+    self.written,
+    quantum,
+  )
+  match progress {
+    Ok((ready, written)) => {
+      self.written = written
+      (ready, "", work, None)
+    }
+    Err(cause) => (false, "", work, Some(cause))
+  }
+}
+
+///|
+struct ClientNodeGeneratedContentStore {
+  journal : @node_journal.Journal
+  root : String
+  authority : String
+  max_bytes : Int64
+  max_objects : Int64
+  max_reservations : Int64
+  current : () -> Unit
+}
+
+///|
+#export_name("clientBindNodeGeneratedContentStore")
+pub fn client_bind_node_generated_content_store(
+  journal : @node_journal.Journal,
+  root : String,
+  authority : String,
+  max_bytes : Int64,
+  max_objects : Int64,
+  max_reservations : Int64,
+  current : () -> Unit,
+) -> ClientNodeGeneratedContentStore {
+  {
+    journal,
+    root,
+    authority,
+    max_bytes,
+    max_objects,
+    max_reservations,
+    current,
+  }
+}
+
+///|
+let node_content_namespace = "captured_content"
+
+///|
+let node_content_quota_namespace = "publication_payload"
+
+///|
+let node_content_record_limit = 65536
+
+///|
+#external
+priv type NodeContentFileMark
+
+///|
+extern "js" fn node_content_file_mark(fd : Int32) -> NodeContentFileMark =
+  #|fd => process.getBuiltinModule("node:fs").fstatSync(fd, {bigint: true})
+
+///|
+extern "js" fn node_content_mark_at(path : String) -> NodeContentFileMark =
+  #|path => process.getBuiltinModule("node:fs").lstatSync(path, {bigint: true})
+
+///|
+extern "js" fn NodeContentFileMark::device(self : Self) -> Int64 = "mark => mark.dev"
+
+///|
+extern "js" fn NodeContentFileMark::inode(self : Self) -> Int64 = "mark => mark.ino"
+
+///|
+extern "js" fn NodeContentFileMark::size(self : Self) -> Int64 = "mark => mark.size"
+
+///|
+#module("node:fs")
+extern "js" fn node_content_link(from : String, to : String) -> Unit = "linkSync"
+
+///|
+extern "js" fn node_content_missing(cause : @node_journal.HostError) -> Bool =
+  #|cause => cause?.code === 'ENOENT'
+
+///|
+extern "js" fn node_content_usage(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  visit : (Bool, Int64, Int64, Int64, Int64) -> Unit,
+) -> Unit =
+  #|(rows, namespace, visit) => {
+  #|  const usage = rows.namespaceUsage(namespace);
+  #|  const total = rows.storeUsage(1n);
+  #|  visit(usage !== undefined, usage?.bytes ?? 0n, usage?.objects ?? 0n,
+  #|    usage?.reservations ?? 0n, total.reservations);
+  #|}
+
+///|
+extern "js" fn node_content_add_reservation(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  key : String,
+  bytes : Int64,
+) -> Unit = "(rows, namespace, key, bytes) => rows.insertReservation({namespace, key}, {bytes, objects: 1n})"
+
+///|
+extern "js" fn node_content_remove_reservation(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  key : String,
+  bytes : Int64,
+) -> Unit = "(rows, namespace, key, bytes) => rows.removeReservation({namespace, key}, {bytes, objects: 1n})"
+
+///|
+extern "js" fn node_content_insert_usage(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  bytes : Int64,
+  objects : Int64,
+  reservations : Int64,
+) -> Unit = "(rows, namespace, bytes, objects, reservations) => rows.insertNamespaceUsage(namespace, {bytes, objects, reservations})"
+
+///|
+extern "js" fn node_content_replace_usage(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  bytes : Int64,
+  objects : Int64,
+  reservations : Int64,
+  next_bytes : Int64,
+  next_objects : Int64,
+  next_reservations : Int64,
+) -> Unit =
+  #|(rows, namespace, bytes, objects, reservations, nextBytes, nextObjects, nextReservations) =>
+  #|  rows.replaceNamespaceUsage(namespace, {bytes, objects, reservations},
+  #|    {bytes: nextBytes, objects: nextObjects, reservations: nextReservations})
+
+///|
+extern "js" fn node_content_replace_total(
+  rows : @node_journal.WriteRows,
+  count : Int64,
+  next : Int64,
+) -> Unit =
+  #|(rows, count, next) => rows.replaceStoreUsage(1n,
+  #|  {reservations: count, records: null, payloadBytes: null},
+  #|  {reservations: next, records: null, payloadBytes: null})
+
+///|
+fn node_content_refusal() -> @node_journal.HostError {
+  node_publication_coded_error("LocalGeneratedContentUnavailable")
+}
+
+///|
+fn node_content_abort() -> Unit {
+  @node_journal.abort_write(node_content_refusal())
+}
+
+///|
+struct ClientNodeGeneratedContentHolding {
+  store : ClientNodeGeneratedContentStore
+  holding : String
+  candidate : @publication.GeneratedContentReference
+  plan : @publication_host.ClientCapturedContentStoragePlan
+  wire : String
+  size : Int32
+  mut reserved : Bool
+  mut file : NodeContentFileMark?
+  mut staged : Bool
+  mut linked : Bool
+  mut final_record : Bytes?
+}
+
+///|
+#export_name("clientPrepareNodeGeneratedContent")
+pub fn client_prepare_node_generated_content(
+  store : ClientNodeGeneratedContentStore,
+  run : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  candidate : @publication.GeneratedContentReference,
+) -> Result[ClientNodeGeneratedContentHolding, @node_journal.HostError] {
+  let (authority, _, _, size) = @publication.generated_content_reference_storage(
+    candidate,
+  )
+  guard authority == store.authority &&
+    @publication_host.client_serialization_byte_holding_cid(
+      run, definition, authority,
+    )
+    is Some(holding) else {
+    return Err(node_content_refusal())
+  }
+  let wire = @publication.generated_content_reference_wire(candidate)
+  guard @publication_host.prepare_client_captured_content_storage(
+      holding, wire, node_content_record_limit,
+    )
+    is Ok(plan) else {
+    return Err(node_content_refusal())
+  }
+  Ok({
+    store,
+    holding,
+    candidate,
+    plan,
+    wire,
+    size,
+    reserved: false,
+    file: None,
+    staged: false,
+    linked: false,
+    final_record: None,
+  })
+}
+
+///|
+fn ClientNodeGeneratedContentHolding::write(
+  self : ClientNodeGeneratedContentHolding,
+  change : (@node_journal.WriteRows) -> Unit,
+  confirm : (@node_journal.ReadRows) -> Bool,
+) -> Result[Unit, @node_journal.HostError] {
+  @node_journal.attempt(self.store.current).bind(_ => {
+    match self.store.journal.write((rows, _) => change(rows), () => ()) {
+      Ok(_) => Ok(())
+      Err(cause) =>
+        match self.store.journal.recover(cause, confirm) {
+          Ok(true) => Ok(())
+          _ => Err(cause)
+        }
+    }
+  })
+}
+
+///|
+fn ClientNodeGeneratedContentHolding::reserve(
+  self : ClientNodeGeneratedContentHolding,
+) -> Result[Unit, @node_journal.HostError] {
+  let bytes = self.size.to_int64()
+  let store = self.store
+  self
+  .write(
+    rows => {
+      node_content_usage(rows, node_content_quota_namespace, (
+        present,
+        used_bytes,
+        objects,
+        count,
+        total,
+      ) => {
+        guard @capacity_arithmetic.journal_reservation_fits(
+            (used_bytes, objects),
+            (bytes, 1L),
+            (store.max_bytes, store.max_objects),
+          ) &&
+          @capacity_arithmetic.journal_reservation_fits(
+            (total, 0L),
+            (1L, 0L),
+            (store.max_reservations, 0L),
+          ) else {
+          @node_journal.abort_write(
+            node_publication_coded_error("PublicationStoreCapacity"),
+          )
+          return
+        }
+        node_content_add_reservation(
+          rows,
+          node_content_quota_namespace,
+          self.plan.quota_key,
+          bytes,
+        )
+        if present {
+          node_content_replace_usage(
+            rows,
+            node_content_quota_namespace,
+            used_bytes,
+            objects,
+            count,
+            used_bytes + bytes,
+            objects + 1L,
+            count + 1L,
+          )
+        } else {
+          node_content_insert_usage(
+            rows, node_content_quota_namespace, bytes, 1L, 1L,
+          )
+        }
+        node_content_replace_total(rows, total, total + 1L)
+      })
+      rows.insert(node_content_namespace, self.holding, self.plan.pending)
+    },
+    rows => {
+      rows.matches_exact(
+        node_content_namespace,
+        self.holding,
+        0L,
+        self.plan.pending,
+      )
+    },
+  )
+  .map(_ => self.reserved = true)
+}
+
+///|
+fn ClientNodeGeneratedContentHolding::same_file(
+  self : ClientNodeGeneratedContentHolding,
+  observed : NodeContentFileMark,
+) -> Bool {
+  self.file is Some(original) &&
+  original.device() == observed.device() &&
+  original.inode() == observed.inode()
+}
+
+///|
+fn node_content_sync_directory(path : String) -> Unit {
+  let fd = node_content_open(path, "r", 0)
+  defer node_content_close(fd)
+  node_content_sync(fd)
+}
+
+///|
+fn ClientNodeGeneratedContentHolding::save_file(
+  self : ClientNodeGeneratedContentHolding,
+  body : Bytes,
+) -> Result[Bytes, @node_journal.HostError] {
+  let root = self.store.root
+  let staged = node_content_path(root, self.plan.staging_name)
+  let destination = node_content_path(root, self.plan.file_name)
+  @node_journal.attempt(() => {
+    (self.store.current)()
+    let fd = node_content_open(staged, "wx", 0o600)
+    self.staged = true
+    let written = @node_journal.attempt(() => {
+      self.file = Some(node_content_file_mark(fd))
+      node_content_write(fd, body)
+      node_content_sync(fd)
+    })
+    node_content_close(fd)
+    if written is Err(cause) {
+      @node_journal.abort_write(cause)
+    }
+    node_content_link(staged, destination)
+    self.linked = true
+    node_content_unlink(staged)
+    self.staged = false
+    node_content_sync_directory(root)
+    node_content_mark_at(destination)
+  }).bind(mark => {
+    guard self.same_file(mark) &&
+      mark.size() == self.size.to_int64() &&
+      @publication_host.client_captured_content_custody_body(
+        self.holding,
+        self.wire,
+        SealedContent(
+          (
+            mark.device().to_string(),
+            mark.inode().to_string(),
+            mark.size().to_string(),
+          ),
+        ),
+        node_content_record_limit,
+      )
+      is Some(body) else {
+      return Err(node_content_refusal())
+    }
+    Ok(body)
+  })
+}
+
+///|
+#export_name("clientPersistNodeGeneratedContent")
+pub fn ClientNodeGeneratedContentHolding::client_persist_node_generated_content(
+  self : ClientNodeGeneratedContentHolding,
+  buffer : ClientNodeGeneratedContentBuffer,
+  available : () -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
+) -> Result[@admitted.CheckedValue, @node_journal.HostError] {
+  let backing = buffer.backing.unsafe_reinterpret_as_bytes()
+  // Only this encoder's drain can fill the buffer; match its completed extent.
+  guard buffer.written == self.size &&
+    @publication.generated_content_reference_completion_for(
+      self.candidate,
+      buffer.encoder,
+    )
+    is Some(_) else {
+    return Err(node_content_refusal())
+  }
+  self
+  .reserve()
+  .bind(_ => self.save_file(node_content_slice(backing, self.size)))
+  .bind(body => {
+    self
+    .write(
+      rows => {
+        let writer = rows.record_writer()
+        if !writer.matches(node_content_namespace, self.holding, {
+            revision: 0L,
+            body: self.plan.pending,
+          }) ||
+          !writer.stage(node_content_namespace, self.holding, Some(0L), body) {
+          node_content_abort()
+        }
+      },
+      rows => rows.matches_exact(node_content_namespace, self.holding, 1L, body),
+    )
+    .map(_ => self.final_record = Some(body))
+  })
+  .bind(_ => {
+    let issuer = @admitted.bind_reference_issuer(
+      (_, wire) => wire == self.wire && available(),
+      wire => wire == self.wire && available(),
+    )
+    @publication.issue_generated_content_reference(self.candidate, issuer, {
+      max_bytes,
+      max_nodes,
+      max_depth,
+      max_text_units,
+    }).map_err(_ => node_content_refusal())
+  })
+}
+
+///|
+fn ClientNodeGeneratedContentHolding::remove_file(
+  self : ClientNodeGeneratedContentHolding,
+  name : String,
+) -> Unit {
+  let path = node_content_path(self.store.root, name)
+  match @node_journal.attempt(() => node_content_mark_at(path)) {
+    Ok(mark) if self.same_file(mark) => node_content_unlink(path)
+    Err(cause) if node_content_missing(cause) => ()
+    _ => node_content_abort()
+  }
+}
+
+///|
+#export_name("clientRetireNodeGeneratedContent")
+pub fn ClientNodeGeneratedContentHolding::client_retire_node_generated_content(
+  self : ClientNodeGeneratedContentHolding,
+) -> Result[Unit, @node_journal.HostError] {
+  if !self.reserved {
+    return Ok(())
+  }
+  let (revision, original) = match self.final_record {
+    Some(body) => (1L, body)
+    None => (0L, self.plan.pending)
+  }
+  let bytes = self.size.to_int64()
+  self
+  .write(
+    rows => {
+      let writer = rows.record_writer()
+      if !writer.matches(node_content_namespace, self.holding, {
+          revision,
+          body: original,
+        }) {
+        node_content_abort()
+      }
+      if self.staged {
+        self.remove_file(self.plan.staging_name)
+      }
+      if self.linked {
+        self.remove_file(self.plan.file_name)
+      }
+      if self.staged || self.linked {
+        node_content_sync_directory(self.store.root)
+        self.staged = false
+        self.linked = false
+      }
+      node_content_usage(rows, node_content_quota_namespace, (
+        present,
+        used_bytes,
+        objects,
+        count,
+        total,
+      ) => {
+        if !present ||
+          used_bytes < bytes ||
+          objects < 1L ||
+          count < 1L ||
+          total < 1L {
+          node_content_abort()
+          return
+        }
+        node_content_remove_reservation(
+          rows,
+          node_content_quota_namespace,
+          self.plan.quota_key,
+          bytes,
+        )
+        node_content_replace_usage(
+          rows,
+          node_content_quota_namespace,
+          used_bytes,
+          objects,
+          count,
+          used_bytes - bytes,
+          objects - 1L,
+          count - 1L,
+        )
+        node_content_replace_total(rows, total, total - 1L)
+      })
+      if !writer.stage(
+          node_content_namespace,
+          self.holding,
+          Some(revision),
+          self.plan.retired,
+        ) {
+        node_content_abort()
+      }
+    },
+    rows => {
+      rows.matches_exact(
+        node_content_namespace,
+        self.holding,
+        revision + 1L,
+        self.plan.retired,
+      )
+    },
+  )
+  .map(_ => self.reserved = false)
+}

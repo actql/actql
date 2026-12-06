@@ -19,11 +19,13 @@ type DispatchDefinition = NonNullable<Parameters<Start>[2]['runDefinition']>;
 type ValuesPlan = ReturnType<typeof sourceFreeValuesPlan>;
 type FirstWrite = ReturnType<typeof installNodeValuesPlanFirstWrite>;
 type ModelPlan = Parameters<FirstWrite['model']>[0];
+type ContentPlan = Parameters<FirstWrite['content']>[0];
 type AuthorizeStart = Parameters<Parameters<ReturnType<typeof installNodeValuesDispatchReservation>>[0]['authorizeRunStart']>[0];
 type StopFacts = Parameters<typeof bindNodeValuesDispatch>[3];
 type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
-  | Readonly<{plan: ValuesPlan; compilation: object; model?: undefined}>
-  | Readonly<{plan: ModelPlan; model: true;
+  | Readonly<{plan: ValuesPlan; compilation: object; model?: undefined; terminal?: undefined}>
+  | Readonly<{plan: ContentPlan; terminal: true; model?: undefined}>
+  | Readonly<{plan: ModelPlan; model: true; terminal?: undefined;
       selectModelJournal: NonNullable<Parameters<Start>[3]['selectModelJournal']>}>
 );
 type InstalledPolicy = NonNullable<Parameters<typeof sourceFreeValuesPlan>[0]['installedValuesPolicy']>;
@@ -47,6 +49,7 @@ type Installation = Readonly<{
   completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
     funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>): Readonly<{
       complete: NonNullable<Parameters<Start>[3]['completePublication']>;
+      runTerminalContent?: NonNullable<Parameters<Start>[3]['runTerminalContent']>;
       observe(ref: Reference): boolean | Promise<boolean>;
     }>;
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
@@ -99,6 +102,9 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       if (typeof originalProgram !== 'object' || originalProgram === null ||
           typeof bound.selectModelJournal !== 'function') throw unavailable();
       accepted = firstWrite.model(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun});
+    } else if (bound.terminal === true) {
+      if (typeof originalProgram !== 'object' || originalProgram === null) throw unavailable();
+      accepted = firstWrite.content(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun});
     } else {
       if (sourceFreePlanExecutionOwner(bound.plan)?.program !== originalProgram) throw unavailable();
       accepted = firstWrite(bound.plan, {...admission, compilation: bound.compilation});
@@ -120,7 +126,9 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     };
     void startOriginal(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
-        ...(publication === undefined ? {} : {completePublication: publication.complete})});
+        ...(publication === undefined ? {} :
+          {completePublication: publication.complete,
+            runTerminalContent: bound.terminal === true ? publication.runTerminalContent : undefined})});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
   };
 }

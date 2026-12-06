@@ -41,19 +41,27 @@ priv enum CapturedPayloadOriginal {
 fn captured_content_record(
   holding : String,
   wire : String,
-  state : String,
-  generation : @filesystem.NativeFileGeneration?,
+  state : @run_host.ClientCapturedContentCustodyState,
   max_bytes : Int32,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
-  let fields = [
-    "actql-native-captured-content-custody/0.1", holding, wire, state,
-  ]
-  if generation is Some(original) {
-    fields.push(original.device.to_string())
-    fields.push(original.inode.to_string())
-    fields.push(original.size.to_string())
+  match
+    @run_host.client_captured_content_custody_body(
+      holding, wire, state, max_bytes,
+    ) {
+    Some(body) => Ok(body)
+    None => Err(InvalidConfiguration)
   }
-  effect_catalog_strings(fields, max_bytes).map(value => @utf8.encode(value))
+}
+
+///|
+fn captured_content_mark(
+  generation : @filesystem.NativeFileGeneration,
+) -> (String, String, String) {
+  (
+    generation.device.to_string(),
+    generation.inode.to_string(),
+    generation.size.to_string(),
+  )
 }
 
 ///|
@@ -100,7 +108,7 @@ fn captured_content_generation(
         @decode.text(child).to_option()
       })
     }
-    guard field(0) == Some("actql-native-captured-content-custody/0.1") &&
+    guard field(0) == Some(@run_host.CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION) &&
       field(1) == Some(holding) &&
       field(2) == Some(wire) &&
       field(3) == Some("sealed") &&
@@ -118,8 +126,7 @@ fn captured_content_generation(
     guard captured_content_record(
         holding,
         wire,
-        "sealed",
-        Some(generation),
+        SealedContent(captured_content_mark(generation)),
         max_bytes,
       )
       is Ok(original) &&
@@ -150,9 +157,7 @@ pub fn Store::prepare_captured_content_custody(
   let (authority, _, digest, count) = @publication.captured_content_reference_storage(
     original,
   )
-  guard authority == self.authority_cid &&
-    count >= 0 &&
-    valid_effect_custody_digest(holding) else {
+  guard authority == self.authority_cid && count >= 0 else {
     return Err(StateCollision)
   }
   let wire = @publication.captured_content_reference_wire(original)
@@ -183,9 +188,7 @@ pub fn Store::prepare_generated_content_custody(
   let (authority, _, digest, count) = @publication.generated_content_reference_storage(
     original,
   )
-  guard authority == self.authority_cid &&
-    count >= 0 &&
-    valid_effect_custody_digest(holding) else {
+  guard authority == self.authority_cid && count >= 0 else {
     return Err(StateCollision)
   }
   self.prepare_captured_payload_custody(
@@ -214,9 +217,7 @@ pub fn Store::prepare_saved_generated_content_custody(
   let (_, authority, _, digest, count) = @publication.stored_generated_content_reference_storage(
     original,
   )
-  guard authority == self.authority_cid &&
-    count >= 0 &&
-    valid_effect_custody_digest(holding) else {
+  guard authority == self.authority_cid && count >= 0 else {
     return Err(StateCollision)
   }
   self.prepare_captured_payload_custody(
@@ -243,8 +244,8 @@ pub fn Store::prepare_lookup_raw_custody(
   if self.retiring {
     return Err(CleanupPending)
   }
-  guard valid_effect_custody_digest(holding) &&
-    @publication.lookup_raw_response_content(original) is Some((digest, count)) else {
+  guard @publication.lookup_raw_response_content(original)
+    is Some((digest, count)) else {
     return Err(StateCollision)
   }
   self.prepare_captured_payload_custody(
@@ -265,43 +266,28 @@ fn Store::prepare_captured_payload_custody(
   digest : String,
   count : Int64,
 ) -> Result[CapturedContentCustody, NativePublicationStoreIssue] {
-  let intent = match
-    captured_content_record(
+  let plan = match
+    @run_host.prepare_client_captured_content_storage(
       holding,
       wire,
-      "pending",
-      None,
       self.max_record_bytes,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(CapturedContentHoldingInvalid) => return Err(StateCollision)
+    Err(CapturedContentRecordEncoding) => return Err(InvalidConfiguration)
   }
-  let retired_record = match
-    captured_content_record(
-      holding,
-      wire,
-      "retired",
-      None,
-      self.max_record_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  // The Common-issued holding CID is used only as an exclusive private name.
-  // It grants no reference/read authority. Root validates the actual leaf.
-  let suffix = holding.replace(old="sha256:", new="")
   Ok({
     store: self,
     original,
     holding,
-    key: "captured-content:" + holding,
-    staging: "captured-pending-" + suffix,
-    name: "captured-content-" + suffix,
+    key: plan.quota_key,
+    staging: plan.staging_name,
+    name: plan.file_name,
     wire,
     digest,
     bytes: count,
-    intent,
-    retired_record,
+    intent: plan.pending,
+    retired_record: plan.retired,
     registered: false,
     attempted: false,
     intent_owned: false,
@@ -357,23 +343,20 @@ pub fn NativeGeneratedContentOutput::advance(
   self : Self,
   quantum : Int32,
 ) -> (Result[Bool, @publication.ContentSerializationIssue], Int32) {
-  let (ready, piece, work) = match
-    @publication.advance_content_bytes(self.encoder, quantum) {
-    @publication.ContentBytesContinue(piece, work~) => (false, piece, work)
-    @publication.ContentBytesReady(piece, work~) => (true, piece, work)
-    @publication.ContentBytesFailed(issue, work~) => return (Err(issue), work)
-  }
-  if piece.length() == 0 {
-    return (Ok(ready), work)
-  }
-  let chunk = @utf8.encode(piece)
-  if chunk.length() > self.backing.length() - self.written {
-    @publication.cancel_content_byte_encoder(self.encoder)
-    return (Err(@publication.ContentByteLimit), work)
-  }
-  self.backing.blit_from_bytes(self.written, chunk, 0, chunk.length())
-  self.written += chunk.length()
-  (Ok(ready), work)
+  let (progress, work) = @publication.advance_content_bytes_into(
+    self.encoder,
+    self.backing,
+    self.written,
+    quantum,
+  )
+  (
+    progress.map(step => {
+      let (ready, written) = step
+      self.written = written
+      ready
+    }),
+    work,
+  )
 }
 
 ///|
@@ -506,8 +489,7 @@ fn CapturedContentCustody::persist_in_scope(
     captured_content_record(
       self.holding,
       self.wire,
-      "sealed",
-      Some(generation),
+      SealedContent(captured_content_mark(generation)),
       self.store.max_record_bytes,
     ) {
     Ok(value) => value
@@ -890,8 +872,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
     guard captured_content_record(
         self.holding,
         self.wire,
-        "sealed",
-        Some(generation),
+        SealedContent(captured_content_mark(generation)),
         self.store.max_record_bytes,
       )
       is Ok(expected) &&
@@ -906,8 +887,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
   guard captured_content_record(
       self.holding,
       self.wire,
-      "retiring",
-      Some(generation),
+      RetiringContent(captured_content_mark(generation)),
       self.store.max_record_bytes,
     )
     is Ok(retiring) else {
@@ -1004,7 +984,7 @@ fn recover_captured_content_records(
         @decode.text(child).to_option()
       })
     }
-    guard field(0) == Some("actql-native-captured-content-custody/0.1") &&
+    guard field(0) == Some(@run_host.CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION) &&
       field(1) == Some(row.key) &&
       field(2) is Some(wire) &&
       field(3) is Some(state) else {
@@ -1020,8 +1000,7 @@ fn recover_captured_content_records(
         captured_content_record(
           row.key,
           wire,
-          state,
-          None,
+          RetiredContent,
           store.max_record_bytes,
         ) {
         Ok(original) if original == row.body => continue
