@@ -237,6 +237,46 @@ test('composed dispatch preserves its first driver failure while an original chi
 });
 
 
+test('actual composed driver retains the known first nullable component failure rather than a secondary execution projection', () => {
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {registerHooks} from 'node:module';
+    const secondary = new Error('secondary execution');
+    globalThis.composedTestExecution = {
+      status: 'host-tasks-failed', failure: secondary,
+      async close() {}, async cleanup() {return true;}, cleanupPending: () => false,
+    };
+    const entry = new URL('./adapters/host-node/entry.mjs', 'file://' + process.cwd() + '/').href;
+    const hook = registerHooks({load(url, context, next) {
+      if (url === entry) return {format: 'module', shortCircuit: true,
+        source: 'export async function runCapturedInternalStrategy() {return globalThis.composedTestExecution;}'};
+      return next(url, context);
+    }});
+    const {runInstalledComposedInfers} = await import('./adapters/host-node/installed-composed-infer-run.mjs');
+    hook.deregister();
+    for (const cause of [undefined, null]) {
+      const selection = {graph: {}}, setup = {};
+      let owner;
+      const original = {selection, component: {
+        provider: {}, bindOriginal() {}, hasFailure: () => true, failure: () => cause,
+      }};
+      await assert.rejects(runInstalledComposedInfers({
+        moon: {clientProgramResultCount: () => 0, clientProgramAcquisitionCount: () => 0,
+          clientProgramInferPlanBoundary: () => ({_0: 0})},
+        selected: {components: [selection]}, preparedProgram: {},
+        plan: {runDefinition: {wire: '{"run_id":"original-run"}'}},
+        modelController: {discover: () => [], unresolved: () => false}, computeConfigurations: {},
+        signal: new AbortController().signal, beginPhysicalWork() {},
+        retainExecution(value) {owner = value;},
+        originalPreparation: {components: [original], retain() {}, openSourceFreeHost: () => setup,
+          async retire() {return true;}},
+      }), error => error === cause);
+      assert.equal(await owner.cleanup(), true);
+    }
+  `], {cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8', timeout: 30000});
+  assert.equal(child.status, 0, child.stdout + child.stderr);
+});
+
 // Execute the original coordinators with explicit nominal/physical ports.
 // These controls qualify the JS handoff, not Common execution or a close ACK.
 function composedSourceFunction(path, name, ports) {

@@ -291,30 +291,6 @@ test('fixed Node entry forwards only the original installed cleanup envelope bes
 });
 
 
-test('actual composed driver retains the known first nullable component failure rather than a secondary execution projection', async () => {
-  const text = readFileSync(new URL('./installed-composed-infer-run.mjs', import.meta.url), 'utf8');
-  let failed;
-  const walk = node => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'IfStatement' && node.test?.type === 'BinaryExpression' &&
-        node.test.left?.object?.name === 'execution' && node.test.left.property?.name === 'status' &&
-        node.test.right?.value === 'host-tasks-completed') failed = node;
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk); else if (value && typeof value === 'object') walk(value);
-    }
-  };
-  walk(parse(text, {ecmaVersion: 'latest', sourceType: 'module'})); assert(failed);
-  const run = Function('children', 'execution', 'modelController', `const runId='fixture-run';return (async () => {${text.slice(failed.start, failed.end)}})();`);
-  for (const cause of [undefined, null]) {
-    const component = {hasFailure: () => true, failure: () => cause};
-    let caught = false;
-    try {await run([{component}], {status: 'host-tasks-failed', failure: new Error('secondary execution')},
-      {unresolved: () => false});} catch (actual) {caught = true; assert.strictEqual(actual, cause);}
-    assert.equal(caught, true);
-  }
-});
-
-
 test('complete Model Source getter borrows all original captures from the same adopted Ledger once', () => {
   const f = modelLedgerFixture({multiple: true});
   assert.equal(f.borrow(), f.ledger); assert.equal(f.model.sourceLedger, f.ledger);
