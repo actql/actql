@@ -1299,20 +1299,24 @@ static void *actql_open_database(
     actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling, "SQLite library is unavailable");
     return database;
   }
-  if (journal_exclusive) database->journal_descriptor_ack =
-    actql_original_journal_wal_port(library, "actql_sqlite_component_descriptor_ack");
   bool shared = journal_shared_wal_bytes > 0;
   bool journal_protected = journal_exclusive || shared;
+  if (journal_protected) {
+    database->journal_descriptor_ack = actql_original_journal_wal_port(
+      library, "actql_sqlite_component_descriptor_ack");
+    if (database->journal_descriptor_ack == NULL) {
+      actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
+        "selected Journal descriptor acknowledgement is unavailable");
+      return database;
+    }
+  }
   actql_bind_shared_wal_fn bind_shared = NULL;
   if (shared) {
     *(void **)(&bind_shared) = actql_original_journal_symbol(library,
       "actql_sqlite_component_bind_shared_wal");
     *(void **)(&database->journal_retire_shared_wal) = actql_original_journal_symbol(library,
       "actql_sqlite_component_retire_shared_wal");
-    database->journal_descriptor_ack = actql_original_journal_wal_port(library,
-      "actql_sqlite_component_descriptor_ack");
-    if (bind_shared == NULL || database->journal_retire_shared_wal == NULL ||
-        database->journal_descriptor_ack == NULL) {
+    if (bind_shared == NULL || database->journal_retire_shared_wal == NULL) {
       actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
         "selected Journal shared-WAL custody is unavailable");
       return database;
