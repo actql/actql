@@ -79,6 +79,7 @@ import {
   "actql/actql/capacity_arithmetic",
   "actql/actql/platform_node/journal" @node_journal,
   "actql/actql/platform_node/sqlite_scope" @node_sqlite,
+  "moonbitlang/core/async",
   "actql/actql/execution_authorization" @authorization,
   "moonbitlang/core/debug",
   "actql/actql/stage_results" @effect_results,
@@ -87,7 +88,6 @@ import {
   "actql/actql/query_syntax",
   "actql/actql/run_publication_js" @publication_js,
   "moonbitlang/core/async/js_async",
-  "moonbitlang/core/async",
 }
 
 import {
