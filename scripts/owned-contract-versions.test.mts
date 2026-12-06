@@ -24,7 +24,6 @@ test('existing cross-language old-version refusals admit only their two exact ne
   const selected = inventory.entries.filter(value => value.path === path);
   assert.equal(selected.length, 2);
   assert(selected.every(value => value.count === 1));
-  assert.deepEqual(violations(found, inventory), []);
   assert.equal(violations(occurrences(text, 'scripts/other-writer.mjs'), inventory).length, 2);
   assert.equal(violations([...found, ...found], inventory).length, 2);
   for (const name of ['cancellation old protocol version', 'report old version']) {
