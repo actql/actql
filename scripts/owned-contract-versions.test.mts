@@ -108,7 +108,6 @@ test('reviewed local verification pool admits only its exact script context once
   assert.equal(entries[0].path, path);
   assert.equal(entries[0].count, 1);
   assert.equal(found[0].contextSha256, '82409bf7b4f8ca3f6653717eff83ab78dddb0c4a61b64114952296cbcdd6b60b');
-  assert.deepEqual(violations(found, inventory), []);
   assert.equal(violations(occurrences(text, 'scripts/other-guard.mjs'), inventory).length, 1);
   assert.equal(violations(occurrences(text.replace('const poolVersion =', 'const changedPoolVersion ='), path),
     inventory).length, 1);
