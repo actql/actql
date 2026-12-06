@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import {parse} from 'acorn';
 import {installNodeInferRun} from './installed-infer-run.mjs';
+import {openNominalInstalledMockSource} from './fixtures/nominal-installed-mock-source.fixture.mjs';
 
 test('composed Model refuses missing original Request preparation before Source or publication allocation', async () => {
   const prepared = {}, graph = {}, plan = {inferGraph: graph};
@@ -19,116 +20,163 @@ test('composed Model refuses missing original Request preparation before Source 
   assert.equal(allocations, 0);
 });
 
-function mockLedgerFixture({retireDuringBorrow = false} = {}) {
-  const mockSource = readFileSync(new URL('../local-node/installed-project-mock.mjs', import.meta.url), 'utf8');
-  const functions = new Map();
-  (function visit(node) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration') functions.set(node.id.name, node);
-    for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(visit);
-    else if (value && typeof value === 'object') visit(value);
-  })(parse(mockSource, {ecmaVersion: 'latest', sourceType: 'module'}));
+async function mockLedgerFixture({retireDuringBorrow = false} = {}) {
   const prepared = {}, request = {}, native = {}, original = {}, scope = {}, ledger = {}, calls = [];
-  const control = {checkClientCompiledRunOwner(c, p) {
-    assert.strictEqual(c, plan.compiled); assert.strictEqual(p, prepared);
-  }};
+  let model;
+  const control = {
+    checkClientCompiledRunOwner(c, p) {
+      assert.strictEqual(c, plan.compiled);
+      assert.strictEqual(p, prepared);
+    },
+    finishCheckedClientInferOriginalReadScope(compiled, definition, graph, actual, stopped) {
+      assert.strictEqual(compiled, plan.compiled);
+      assert.strictEqual(definition, plan.runDefinition);
+      assert.strictEqual(graph, plan.inferGraph);
+      assert.strictEqual(actual, scope);
+      assert.equal(stopped, true);
+      return true;
+    },
+  };
   const plan = {compiled: {}, runDefinition: {}, inferGraph: {}};
   const selected = {localMock: true, graph: plan.inferGraph, occurrence: {}};
-  const records = new Map();
-  const fail = code => {throw Object.assign(new Error(code), {code});};
-  const sameRun = p => {assert.strictEqual(p, prepared); return records.get(p);};
-  const checked = result => {assert.equal(result.$tag, 1); return result._0;};
   const capacities = [{managedRun: native, capacity: {}, transferBytes: 31n, executionBytes: 41n},
     {managedRun: native, capacity: {}, transferBytes: 51n, executionBytes: 61n}];
   const registry = {}, values = {}, fragment = {}, ordered = {}, setup = {}, sources = [{}, {}];
-  const moon = {clientProgramAcquisitionCount: () => 2,
-    clientProgramOpenInstalledManagedCaptureHost(parent, p, r, actualSources) {
-      assert.strictEqual(parent, native); assert.strictEqual(p, prepared); assert.strictEqual(r, request);
-      assert.deepEqual(actualSources, sources); calls.push('same Plan Host'); return {$tag: 1, _0: setup};
+  const moon = {
+    clientProgramAcquisitionCount: () => 2,
+    clientProgramInstalledManagedRunCheck(actual, p, r) {
+      assert.strictEqual(actual, native);
+      assert.strictEqual(p, prepared);
+      assert.strictEqual(r, request);
+      return {$tag: 1};
     },
-    clientProgramInstalledManagedRunPrepareLedger(...args) {
+    clientProgramOpenInstalledManagedCaptureHost(parent, p, r, actualSources) {
+      assert.strictEqual(parent, native);
+      assert.strictEqual(p, prepared);
+      assert.strictEqual(r, request);
+      actualSources.forEach((value, index) => assert.strictEqual(value, sources[index]));
+      assert.equal(actualSources.length, sources.length);
+      calls.push('same Plan Host');
+      return {$tag: 1, _0: setup};
+    },
+    clientProgramInstalledManagedRunPrepareLedger(parent, p, r, actual, transfers, executions, registryValue, value, f, o) {
       calls.push('original Ledger');
-      assert.deepEqual(args, [native, prepared, request, capacities.map(v => v.capacity),
-        [31n, 51n], [41n, 61n], registry, values, fragment, ordered]);
-      if (retireDuringBorrow) records.get(prepared).model.closed = true;
+      assert.strictEqual(parent, native);
+      assert.strictEqual(p, prepared);
+      assert.strictEqual(r, request);
+      assert.equal(actual.length, capacities.length);
+      actual.forEach((capacity, index) => assert.strictEqual(capacity, capacities[index].capacity));
+      assert.deepEqual(transfers, [31n, 51n]);
+      assert.deepEqual(executions, [41n, 61n]);
+      [registry, values, fragment, ordered].forEach((original, index) =>
+        assert.strictEqual([registryValue, value, f, o][index], original));
+      if (retireDuringBorrow) model.closed = true;
       return {$tag: 1, _0: ledger};
-    }};
-  const ports = {current() {}, records, sameRun, fail, checked, moon,
-    prepareRequestModel(p, r, model) {
-      assert.strictEqual(p, prepared); assert.strictEqual(r, request); calls.push('adopt Model');
-      model.scope = scope; model.budget = {}; model.component = {bindOriginal() {}};
-      return {original, value: native};
-    }};
-  const extract = name => {
-    const node = functions.get(name); assert(node);
-    return Function(...Object.keys(ports), `return (${mockSource.slice(node.start, node.end)});`)(...Object.values(ports));
+    },
   };
-  const adopt = extract('prepareManagedMockModelRun'), preparation = extract('modelPreparation');
+  const source = await openNominalInstalledMockSource({
+    moon,
+    assertCurrent() {},
+    prepareManagedModelRun(p, r, selectedModel) {
+      assert.strictEqual(p, prepared);
+      assert.strictEqual(r, request);
+      calls.push('adopt Model');
+      model = selectedModel;
+      model.scope = scope;
+      model.budget = {};
+      model.component = {bindOriginal() {}};
+      return {model, original, value: native, runtime: moon, prepared, request};
+    },
+  });
+  const {profile} = source;
+  const view = () => profile.modelPreparation(prepared, plan);
   const run = installNodeInferRun({moon, core: {publicationControl: control}, registry, values, fragment, ordered,
     selections: new Map([[prepared, selected]]), prepareOriginalMockRun(p, actual) {
-      assert.strictEqual(p, prepared); assert.strictEqual(actual, plan); return preparation(p, actual);
+      assert.strictEqual(p, prepared);
+      assert.strictEqual(actual, plan);
+      return view();
     }});
-  return {prepared, request, native, plan, selected, control, capacities, ledger, calls, records,
-    setup, captures: sources.map(value => ({capture: {source: () => value}})),
-    view: () => preparation(prepared, plan),
-    adopt: () => adopt(prepared, request, control, plan, selected, () => {}),
-    borrow: (sourceCapacities = capacities) => run.prepareAcquiredLedger({preparedProgram: prepared, plan, sourceCapacities})};
+  return {prepared, request, native, plan, selected, control, capacities, ledger, calls, setup,
+    captures: sources.map(value => ({capture: {source: () => value}})),
+    view, model: () => model,
+    adopt: () => profile.prepareManagedMockModelRun(prepared, request, control, plan, selected, () => {}),
+    borrow: (sourceCapacities = capacities) => run.prepareAcquiredLedger({preparedProgram: prepared, plan, sourceCapacities}),
+    async close() {
+      if (model?.taken && !model.closed) assert.equal(await view().retire(), true);
+      await source.close();
+    }};
 }
 
-test('Mock Model dispatch uses the same adopted parent and one original two-Source Ledger', () => {
-  const f = mockLedgerFixture();
-  assert.strictEqual(f.adopt(), f.native); assert.strictEqual(f.adopt(), f.native);
-  assert.strictEqual(f.borrow(), f.ledger);
-  assert.strictEqual(f.records.get(f.prepared).model.sourceLedger, f.ledger);
-  assert.throws(() => f.borrow(), /InstalledModelSourceLedgerAlreadyBorrowed/);
-  assert.deepEqual(f.calls, ['adopt Model', 'original Ledger']);
+test('Mock Model dispatch uses the same adopted parent and one original two-Source Ledger', async () => {
+  const f = await mockLedgerFixture();
+  try {
+    assert.strictEqual(f.adopt(), f.native);
+    assert.strictEqual(f.adopt(), f.native);
+    assert.strictEqual(f.borrow(), f.ledger);
+    assert.strictEqual(f.model().sourceLedger, f.ledger);
+    assert.throws(() => f.borrow(), /InstalledModelSourceLedgerAlreadyBorrowed/);
+    assert.deepEqual(f.calls, ['adopt Model', 'original Ledger']);
+  } finally {await f.close();}
 });
 
-test('Mock captured Model opens only its retained Plan after the original Scope is retained', () => {
-  const f = mockLedgerFixture(); f.adopt(); const view = f.view();
-  assert.throws(() => view.openCapturedHost(f.captures), /InstalledComposedInferHostUnavailable/);
-  view.retain();
-  assert.throws(() => view.openCapturedHost(f.captures.slice(0, 1)), /InstalledComposedInferHostUnavailable/);
-  assert.strictEqual(view.openCapturedHost(f.captures), f.setup);
-  assert.throws(() => view.openCapturedHost(f.captures), /InstalledComposedInferHostUnavailable/);
-  assert.deepEqual(f.calls, ['adopt Model', 'same Plan Host']);
+test('Mock captured Model opens only its retained Plan after the original Scope is retained', async () => {
+  const f = await mockLedgerFixture();
+  try {
+    f.adopt();
+    const view = f.view();
+    assert.throws(() => view.openCapturedHost(f.captures), /InstalledComposedInferHostUnavailable/);
+    view.retain();
+    assert.throws(() => view.openCapturedHost(f.captures.slice(0, 1)), /InstalledComposedInferHostUnavailable/);
+    assert.strictEqual(view.openCapturedHost(f.captures), f.setup);
+    assert.throws(() => view.openCapturedHost(f.captures), /InstalledComposedInferHostUnavailable/);
+    assert.deepEqual(f.calls, ['adopt Model', 'same Plan Host']);
+  } finally {await f.close();}
 });
 
-test('Mock Model Ledger refuses a foreign Source and retains post-callback retirement without reborrowing', () => {
-  const foreign = mockLedgerFixture(); foreign.adopt();
-  assert.throws(() => foreign.borrow([{...foreign.capacities[0], managedRun: {}}, foreign.capacities[1]]),
-    /InvalidInstalledMockModelPreparation/);
-  assert.deepEqual(foreign.calls, ['adopt Model']);
-  const f = mockLedgerFixture({retireDuringBorrow: true}); f.adopt();
-  assert.throws(() => f.borrow(), /ForeignInstalledModelPreparation/);
-  assert.strictEqual(f.records.get(f.prepared).model.sourceLedger, undefined);
-  assert.equal(f.calls.filter(v => v === 'original Ledger').length, 1);
-  assert.throws(() => f.borrow(), /InvalidInstalledMockModelPreparation/);
-  assert.equal(f.calls.filter(v => v === 'original Ledger').length, 1);
+test('Mock Model Ledger refuses a foreign Source and retains post-callback retirement without reborrowing', async () => {
+  const foreign = await mockLedgerFixture();
+  try {
+    foreign.adopt();
+    assert.throws(() => foreign.borrow([{...foreign.capacities[0], managedRun: {}}, foreign.capacities[1]]),
+      /InvalidInstalledMockModelPreparation/);
+    assert.deepEqual(foreign.calls, ['adopt Model']);
+  } finally {await foreign.close();}
+  const f = await mockLedgerFixture({retireDuringBorrow: true});
+  try {
+    f.adopt();
+    assert.throws(() => f.borrow(), /ForeignInstalledModelPreparation/);
+    assert.strictEqual(f.model().sourceLedger, undefined);
+    assert.equal(f.calls.filter(v => v === 'original Ledger').length, 1);
+    assert.throws(() => f.borrow(), /InvalidInstalledMockModelPreparation/);
+    assert.equal(f.calls.filter(v => v === 'original Ledger').length, 1);
+  } finally {await f.close();}
 });
 
-test('Mock submit retains the actual returned parent for its existing dispatch comparison', () => {
-  const f = mockLedgerFixture();
-  const text = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const branches = [];
-  (function visit(node) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'IfStatement' && text.slice(node.test.start, node.test.end) === 'selectedModel?.localMock') branches.push(node);
-    for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(visit);
-    else if (value && typeof value === 'object') visit(value);
-  })(parse(text, {ecmaVersion: 'latest', sourceType: 'module'}));
-  assert.equal(branches.length, 1);
-  const body = text.slice(branches[0].consequent.start, branches[0].consequent.end);
-  const ports = {selectedModel: f.selected, submission: {preparedProgram: f.prepared}, requested: f.request,
-    earlyMockInferPlans: new Map([[f.prepared, {plan: f.plan}]]), control: f.control,
-    sourceProfile: {prepareManagedMockModelRun(p, r, c, plan, selected) {
-      assert.strictEqual(p, f.prepared); assert.strictEqual(r, f.request); assert.strictEqual(c, f.control);
-      assert.strictEqual(plan, f.plan); assert.strictEqual(selected, f.selected); return f.adopt();
-    }}, preparation: {modelPublicationCapacity() {assert.fail('not borrowed before dispatch');}},
-    clientOperationError() {assert.fail('the original plan is present');}};
-  const actual = Function(...Object.keys(ports), `let managedSourceRun;${body};return managedSourceRun;`)(...Object.values(ports));
-  assert.strictEqual(actual, f.native); assert.deepEqual(f.calls, ['adopt Model']);
+test('Mock submit retains the actual returned parent for its existing dispatch comparison', async () => {
+  const f = await mockLedgerFixture();
+  try {
+    const text = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
+    const branches = [];
+    (function visit(node) {
+      if (!node || typeof node !== 'object') return;
+      if (node.type === 'IfStatement' && text.slice(node.test.start, node.test.end) === 'selectedModel?.localMock') branches.push(node);
+      for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(visit);
+      else if (value && typeof value === 'object') visit(value);
+    })(parse(text, {ecmaVersion: 'latest', sourceType: 'module'}));
+    assert.equal(branches.length, 1);
+    const body = text.slice(branches[0].consequent.start, branches[0].consequent.end);
+    const ports = {selectedModel: f.selected, submission: {preparedProgram: f.prepared}, requested: f.request,
+      earlyMockInferPlans: new Map([[f.prepared, {plan: f.plan}]]), control: f.control,
+      sourceProfile: {prepareManagedMockModelRun(p, r, c, plan, selected) {
+        assert.strictEqual(p, f.prepared); assert.strictEqual(r, f.request); assert.strictEqual(c, f.control);
+        assert.strictEqual(plan, f.plan); assert.strictEqual(selected, f.selected); return f.adopt();
+      }}, preparation: {modelPublicationCapacity() {assert.fail('not borrowed before dispatch');}},
+      clientOperationError() {assert.fail('the original plan is present');}};
+    const actual = Function(...Object.keys(ports), `let managedSourceRun;${body};return managedSourceRun;`)(...Object.values(ports));
+    assert.strictEqual(actual, f.native); assert.deepEqual(f.calls, ['adopt Model']);
+  } finally {await f.close();}
 });
+
 const source = readFileSync(new URL('./client-dispatch-owner.mjs', import.meta.url), 'utf8');
 const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
 let branch, selection;
