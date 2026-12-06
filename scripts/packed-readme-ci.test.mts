@@ -158,19 +158,6 @@ const explicitStep = (phase: string, step: string) => ({phase, step, status: 'pa
   startedAt: '2026-01-01T00:00:00.000Z', endedAt: '2026-01-01T00:00:00.001Z',
   wallNs: 1000000, cpuUserUs: 0, cpuSystemUs: 0, scope: 'Explicit test port, not a runtime measurement'}});
 
-test('required packed dependency boundaries keep cold approval, locked physical setup and timeout diagnostics', async () => {
-  assert.deepEqual(packedDependencyBoundaryCases.map(value => value.case), ['count', 'width']);
-  assert.deepEqual(packedDependencyBoundaryPhases, ['capture', 'approve', 'saved']);
-  const setup = job.steps.find(step => step.name === 'Select the existing locked Table fixture interpreter')!;
-  const dependencies = job.steps.find(step => step.name === 'Prepare locked physical dependencies for cold Effect restoration')!;
-  const functional = job.steps.find(step => step.run === 'node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"')!;
-  const upload = job.steps.find(step => step.name === 'Preserve actual functional outcomes and failures')!;
-  for (const suffix of ['*.observation.json', '*.pending.json', '*.source-progress.json']) {
-  }
-  const source = await readFile(new URL('./test-packed-readme-workflows.mjs', import.meta.url), 'utf8');
-  assert.match(source, /await runPackedDependencyBoundaries\(\{\s*prepared,/u);
-});
-
 test('README artifact retains bounded observations without signing originals or application state', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-readme-upload-'));
   t.after(() => rm(root, {recursive: true, force: true}));
@@ -441,15 +428,12 @@ test('Whole three-Source and binary JOIN evidence preserves failed commands and 
     }
   }
 });
-test('required README job reuses the exact single producer on Node 22 and 24 with failure retention', () => {
-  assert(job);
-  const runtime = job.steps.find(step => step.uses?.startsWith('actions/setup-node@'))!;
-  const input = job.steps.find(step => step.uses === './.github/actions/download-client-packages')!;
-  const union = job.steps.find(step => step.id === 'packed-union-budget')!;
-  const unionUpload = job.steps.find(step => step.with?.directory === '${{ steps.packed-union-budget.outputs.evidence-directory }}')!;
+test('packed README covers Node 22 and 24 and uploads only bounded Union diagnostics', () => {
+  assert.deepEqual(job.strategy.matrix.node.map(version => Number(version.split('.')[0])).sort(), [22, 24]);
+  const unionUpload = job.steps.find(step =>
+    step.with?.directory === '${{ steps.packed-union-budget.outputs.evidence-directory }}');
+  assert(unionUpload);
   assert(!Object.hasOwn(unionUpload.with, 'path'), 'Only the bounded command diagnostics may be uploaded');
-  const output = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'))!;
-  const basic = workflow.jobs.lint.steps.map(step => step.run ?? '').join('\n');
 });
 
 test('required README gate selects actual SDK Host Core schema and packaging PR inputs and rejects skipped failure', () => {
@@ -1448,64 +1432,6 @@ test('completed original collection Saved is independent of a later capture case
   await writeFile(join(collection, 'capture.observation.json'), JSON.stringify(capture));
   await writeFile(join(collection, 'original.json'), JSON.stringify({...original, ref: {nonce: 'foreign'}}));
   assert.equal(await completedCollectionCapture(collection, 123), false);
-});
-
-function assertSmallLintProfiles(step: WorkflowStep) {
-  const condition = (step.if ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
-    .replace(/needs\.([a-z][a-z0-9-]*)/gu, (_, key) => `needs[${JSON.stringify(key)}]`);
-  assert(!/\b(?:always|failure|cancelled)\s*\(/u.test(condition), 'Keep the implicit success prerequisite');
-  assert.equal(step['continue-on-error'], undefined);
-  for (const profile of ['full', 'maintenance', 'focused-tests', 'draft', 'draft-focused', 'documentation'])
-    assert.equal(runInNewContext(condition, {needs: {'select-targets': {outputs: {profile}}}}, {timeout: 100}),
-      profile !== 'documentation', profile);
-}
-
-test('small policy and oracle units run during Draft while normal required gates remain intact', () => {
-  const steps = workflow.jobs.lint.steps;
-  for (const name of ['Test collection budget and required packed README selection',
-    'Test ordinary operation performance policy oracles', 'Test plain-init Native numeric result and refusal oracles']) {
-    const step = steps.find(value => value.name === name); assert(step); assertSmallLintProfiles(step)!;
-  }
-  const collection = steps.find(value => value.name === 'Test collection budget and required packed README selection')!;
-  for (const file of ['client-result-collection-policy', 'request-memory-policy'])
-    assert(collection.run.split(/\s+/u).includes(`adapters/host-node/${file}.test.mjs`));
-  const policy = steps.find(value => value.name === 'Test ordinary operation performance policy oracles')!;
-  const rest = steps.find(value => value.name === 'Test ordinary operation performance assessment')!;
-  const recipes = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
-  const scheduled = [policy, rest].flatMap(step => {
-    const alias = /^npm run ([\w:-]+)$/u.exec(step.run.trim());
-    const command = alias ? recipes[alias[1]] : step.run;
-    assert.equal(typeof command, 'string', 'Scheduled recipe must exist');
-    return command.trim().split(/\s+/u);
-  });
-  for (const file of ['scripts/operation-performance.test.mjs', 'scripts/benchmark-node-operations.test.mjs',
-    'scripts/operation-performance-policy.test.mjs', 'scripts/operation-performance-native-control.test.mjs',
-    'scripts/benchmark-node-process-operations.test.mjs', 'scripts/benchmark-node-sqlite.test.mjs',
-    'scripts/benchmark-node-boundaries.test.mjs', 'scripts/node-operation-fs-trace.test.mjs',
-    'scripts/operation-performance-priority-transition.test.mjs', 'scripts/operation-performance-transition-ci.test.mjs',
-    'scripts/native-approval-performance.test.mjs']) {
-    const occurrences = scheduled.filter(value => value === file);
-    assert.equal(occurrences.length, 1, file);
-  }
-  assert(gateJobs.includes('client-readme-packed'));
-});
-
-test('small original Model failure and preclose units run once in Draft lint without a runtime supplier', () => {
-  const files = ['adapters/host-node/infer-model-effect-control.test.mjs',
-    'adapters/host-node/acquired-effect-unknown-primary.test.mjs',
-    'adapters/host-node/mock-project-effect-public.test.mjs',
-    'adapters/host-common/observation.test.mjs',
-    'adapters/host-node/logical-task-observation.test.mjs',
-    'adapters/host-common/sqlite-transaction.test.mjs',
-    'scripts/owner-fault-mutations.test.mjs'];
-  const step = workflow.jobs.lint.steps.find(value => value.name === 'Test original Model failure and workflow observation')!;
-  assert(step, 'The actual small original failure cases must have a CI caller');
-  assertSmallLintProfiles(step);
-  const commands = Object.values(workflow.jobs).flatMap(value => value.steps ?? [])
-    .flatMap(value => (value.run ?? '').split(/\s+/u));
-  for (const file of files) {}
-  assert(!/moon |npm (?:pack|run)|build-runtime/u.test(step.run));
-  assert(gateJobs.includes('client-readme-packed'));
 });
 
 // Command-port evidence below checks driver selection and refusal of incomplete

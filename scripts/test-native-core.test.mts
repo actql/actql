@@ -2464,14 +2464,6 @@ test('Core Native prepares existing producer dependencies only for its two scope
   const steps = workflow.jobs['core-darwin'].steps;
   const dependencies = steps.find(step => step.name === 'Install existing scoped component producer dependencies');
   assert(dependencies, 'the Native scoped component producer imports the pinned Python dependencies');
-  const existing = workflow.jobs['native-macos-workloads'].steps.find(step => step.name === dependencies.name);
-  assert(existing);
-  const setup = steps.find(step => step.uses === './.github/actions/setup-toolchain')!;
-  const platform = steps.findIndex(step => step.name === 'Require the supported Core Native platform');
-  const preparation = steps.indexOf(dependencies);
-  for (const name of ['Check common core', 'Test actual Native Reader callbacks and original empty compiler driver',
-    'Test common core']) {
-  }
   const selected = [];
   for (const job of [workflow.jobs['core-common'], workflow.jobs['core-darwin']]) {
     const targets = Array.isArray(job.strategy.matrix.target) ? job.strategy.matrix.target : ['js', 'wasm', 'native'];

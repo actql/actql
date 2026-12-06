@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {execFileSync} from 'node:child_process';
+import {execFile} from 'node:child_process';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 
 const fixture = fileURLToPath(new URL('./client-cancellation-public.fixture.mjs', import.meta.url));
-async function invoke(directory, facts, phase) {
+const runChild = promisify(execFile);
+
+async function invoke(directory, facts, phase, signal) {
   try {
-    const log = execFileSync(process.execPath, [fixture, JSON.stringify(facts)],
-      {timeout: 20000, stdio: 'pipe', encoding: 'utf8'});
-    await writeFile(join(directory, `${phase}.log`), log);
+    const {stdout} = await runChild(process.execPath, [fixture, JSON.stringify(facts)],
+      {signal, encoding: 'utf8'});
+    await writeFile(join(directory, `${phase}.log`), stdout);
   } catch (error) {
     const log = `${error.stdout ?? ''}\n${error.stderr ?? ''}`;
     await writeFile(join(directory, `${phase}.log`), log);
@@ -23,15 +26,15 @@ async function invoke(directory, facts, phase) {
 for (const entrance of ['local', 'https']) {
   for (const loss of ['before-commit', 'after-commit']) {
     test(`${entrance}: original cancellation lookup after ${loss} loss preserves publication before physical stop and process restart`,
-      {timeout: 40000}, async () => {
+      async ({signal}) => {
         const scratch = await createOwnedScratch({parent: tmpdir(),
           prefix: 'actql-installed-cancel-', label: `${entrance} original cancellation ${loss}`});
         const directory = scratch.path;
-        execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+        await runChild('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
           '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
-          '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, stdio: 'ignore'});
+          '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, signal});
         const initialOutput = join(directory, 'initial.json');
-        await invoke(directory, {directory, entrance, loss, output: initialOutput, phase: 'initial'}, 'initial');
+        await invoke(directory, {directory, entrance, loss, output: initialOutput, phase: 'initial'}, 'initial', signal);
         const initial = JSON.parse(await readFile(initialOutput, 'utf8'));
         assert.deepEqual(JSON.parse(await readFile(join(directory, 'submission-ref.json'), 'utf8')),
           initial.submissionRef);
@@ -63,7 +66,7 @@ for (const entrance of ['local', 'https']) {
         // The initial Host and its execution process have exited. The next
         // child only attaches and looks up the original operation; no cancel.
         await invoke(directory, {directory, entrance, output: restoredOutput,
-          phase: 'restored', cancelRef: initial.cancelRef, submissionRef: initial.submissionRef}, 'restored');
+          phase: 'restored', cancelRef: initial.cancelRef, submissionRef: initial.submissionRef}, 'restored', signal);
         const restored = JSON.parse(await readFile(restoredOutput, 'utf8'));
         assert.deepEqual(restored.ref, initial.ref);
         assert.deepEqual(restored.request.admission.ref, initial.ref);
