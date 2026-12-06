@@ -32,9 +32,11 @@ test "the known offer bounds acknowledgements and failed-write evidence" {
 ///|
 test "sink progress distinguishes offered and confirmed bytes" {
   let progress = prepare_delivery_sink_progress(6L).unwrap()
-  progress.offer(b"abc", false).unwrap()
+  let buffer : FixedArray[Byte] = [b'a', b'b', b'c']
+  progress.offer(buffer.unsafe_reinterpret_as_bytes(), false).unwrap()
   assert_eq(progress.confirmed_bytes(), 0L)
   assert_true(progress.offer(b"def", true) is Err(DeliverySinkChunkOutstanding))
+  buffer[0] = b'x'
   assert_eq(progress.confirm_chunk(), Ok(3L))
   progress.offer(b"def", true).unwrap()
   assert_eq(progress.confirm_chunk(), Ok(6L))
@@ -45,6 +47,7 @@ test "sink progress distinguishes offered and confirmed bytes" {
     "sha256:bef57ec7f53a6d40beb640a780a639c83bc29ac8a9816f1fc6c5c6dcd93c4721",
   )
   assert_eq(progress.confirm_finished(), Ok(summary))
+  assert_eq(progress.stop_unaccepted_offer(), Ok((6L, None)))
 }
 
 ///|
@@ -74,7 +77,8 @@ test "an acknowledged write remains counted after a hash failure" {
   let progress = prepare_delivery_sink_progress(10L).unwrap()
   progress.offer(b"accepted", true).unwrap()
   ignore(@sha.finish_hex(progress.hash))
-  assert_eq(progress.confirm_chunk(), Err(DeliverySinkHashFailure))
+  assert_eq(progress.confirm_chunk(), Ok(8L))
+  assert_eq(progress.confirm_finished(), Err(DeliverySinkHashFailure))
   assert_eq(progress.observe_failure(NoOffer), Ok((8L, None)))
   assert_eq(progress.confirm_finished(), Err(DeliverySinkClosed))
 }

@@ -22,6 +22,17 @@ pub(all) struct ClientJournalPhysicalMutation {
 }
 
 ///|
+/// Immutable Publication contracts are content-addressed. If their insert
+/// finds an original, keep it only on an exact match at revision zero.
+pub fn ClientJournalPhysicalMutation::retains_exact_original(
+  self : Self,
+) -> Bool {
+  self.expected_revision is None &&
+  self.target.namespace_name ==
+  @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+}
+
+///|
 /// Physical application of the original offered mutation. A retained row
 /// means the physical owner observed exact bytes and left them unchanged.
 /// Neither result is a COMMIT acknowledgement.
@@ -207,8 +218,8 @@ pub(all) enum ClientJournalPhysicalClock {
 /// scope and owns actual stop/return; Common selects each key, bound and
 /// transition. None in a read result means observed absence. A missing
 /// batch supplier grants no fallback.
-pub(all) struct ClientJournalPhysicalPort[Store, E] {
-  observe_read_stamp : (Store) -> Result[ClientJournalPhysicalReadStamp, E]
+pub(all) struct ClientJournalPhysicalPort[Store, Mark, E] {
+  observe_read_stamp : (Store) -> Result[Mark, E]
   read_row : (Store, ClientJournalPhysicalReadTarget) -> Result[
     ClientJournalPhysicalRow?,
     E,

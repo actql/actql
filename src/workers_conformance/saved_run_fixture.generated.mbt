@@ -25,3 +25,486 @@ let client_saved_manifest_manifest : String = [
 let client_saved_manifest_state : String = [
   "{\"next_action\":{\"kind\":\"refresh_availability\",\"results\":[\"answer\"]},\"result_availability\":{\"answer\":{\"observed_at\":\"2026-10-21T00:00:01.000Z\",\"reason\":\"verification_pending\",\"state\":\"unknown\"}},\"result_available\":false,\"revision\":4,\"run_id\":\"saved-manifest-fixture\",\"status\":\"succeeded\",\"updated_at\":\"2026-10-21T00:00:01.000Z\",\"version\":\"actql-run-state/0.1\"}",
 ].join("")
+
+///|
+/// Fixture owner: run_publication/result_ordering_evidence_test.mbt
+fn ordering_test_cid(digit : String) -> String {
+  "sha256:" + digit.repeat(64)
+}
+
+///|
+/// Fixture owner: run_publication/run_admission_test.mbt
+fn admission_test_cid(digit : String) -> String {
+  "sha256:" + digit.repeat(64)
+}
+
+///|
+/// Fixture owner: run_publication/run_admission_test.mbt
+fn admission_test_plan(program : String) -> @publication.PublicationContract {
+  @publication.seal_publication_contract(
+    "compiled_plan",
+    "{\"version\":\"actql-compiled-plan/0.1\"," +
+    "\"compiler_version\":\"compiler-0.1\"," +
+    "\"aoa_ir_version\":\"aoa-ir-0.1\"," +
+    "\"executable_plan_cid\":\"" +
+    admission_test_cid("0") +
+    "\",\"program_definition_cid\":\"" +
+    program +
+    "\",\"program_semantics_cid\":\"" +
+    admission_test_cid("a") +
+    "\",\"aoa_contract_cid\":\"" +
+    admission_test_cid("b") +
+    "\",\"aoa_logical_cid\":\"" +
+    admission_test_cid("c") +
+    "\"}",
+    16384,
+    128,
+    8,
+  ).unwrap()
+}
+
+///|
+/// Fixture owner: run_publication/run_receipt_issuance_test.mbt
+fn receipt_test_template(program : String) -> @publication.RunEvidenceValue {
+  @publication.seal_run_evidence_value(
+    "bound_invocation_template",
+    "{\"version\":\"actql-bound-invocation-template/0.1\"," +
+    "\"program_definition_cid\":\"" +
+    program +
+    "\",\"parameter_values_cid\":\"" +
+    ordering_test_cid("2") +
+    "\",\"invocation_bindings_cid\":\"" +
+    ordering_test_cid("3") +
+    "\",\"check_environment_cid\":\"" +
+    ordering_test_cid("4") +
+    "\",\"grammar_manifest_cid\":\"" +
+    ordering_test_cid("5") +
+    "\",\"required_profile_contracts\":[]," +
+    "\"barrier_contract_manifest_cid\":\"" +
+    ordering_test_cid("6") +
+    "\",\"source_evidence\":\"unbound\"}",
+    65536,
+    1024,
+    12,
+  ).unwrap()
+}
+
+///|
+/// Fixture owner: run_publication/run_receipt_issuance_test.mbt
+fn receipt_test_admission(
+  template : @publication.RunEvidenceValue,
+  program : String,
+) -> @publication.RunPublicationAdmission {
+  let plan = admission_test_plan(program)
+  let prepared = @publication.seal_run_evidence_value(
+    "prepared_invocation",
+    "{\"version\":\"actql-prepared-invocation/0.1\"," +
+    "\"invocation_template_cid\":\"" +
+    @publication.run_evidence_value_identity(template) +
+    "\",\"compiled_plan_cid\":\"" +
+    @publication.publication_contract_identity(plan) +
+    "\",\"execution_context_cid\":\"" +
+    ordering_test_cid("2") +
+    "\",\"host_policy_cid\":\"" +
+    ordering_test_cid("3") +
+    "\",\"policy_decision\":\"allow\"," +
+    "\"expires_at\":\"2026-09-18T05:00:00.000Z\"}",
+    65536,
+    1024,
+    12,
+  ).unwrap()
+  let authorization = @publication.seal_run_evidence_value(
+    "run_authorization",
+    "{\"version\":\"actql-run-authorization/0.1\"," +
+    "\"prepared_invocation_cid\":\"" +
+    @publication.run_evidence_value_identity(prepared) +
+    "\",\"execution_context_cid\":\"" +
+    ordering_test_cid("2") +
+    "\",\"host_policy_cid\":\"" +
+    ordering_test_cid("3") +
+    "\",\"decision\":\"allowed\"}",
+    65536,
+    1024,
+    12,
+  ).unwrap()
+  @publication.admit_run_publication(template, prepared, authorization, plan).unwrap()
+}
+
+///|
+/// Fixture owner: run_publication/run_receipt_issuance_test.mbt
+fn receipt_test_observation(
+  template : @publication.RunEvidenceValue,
+) -> @publication.RunEvidenceValue {
+  @publication.seal_run_evidence_value(
+    "observation_set",
+    "{\"version\":\"actql-observation-set/0.1\"," +
+    "\"invocation_template_cid\":\"" +
+    @publication.run_evidence_value_identity(template) +
+    "\",\"source_evidence_cids\":[]," +
+    "\"captured_input_artifact_cids\":[]," +
+    "\"consistency\":\"no_external_sources\"," +
+    "\"capture_started_at\":null,\"capture_completed_at\":null," +
+    "\"replayability\":{\"materialized\":false," +
+    "\"availability_evidence_cids\":[]}," +
+    "\"data_policy_cid\":\"" +
+    ordering_test_cid("e") +
+    "\"}",
+    65536,
+    1024,
+    12,
+  ).unwrap()
+}
+
+///|
+/// Fixture owner: run_publication/run_receipt_issuance_test.mbt
+fn receipt_test_journal() -> @publication.RunEvidenceValue {
+  @publication.seal_run_evidence_value(
+    "normalization_journal",
+    "{\"version\":\"actql-normalization-journal/0.1\"," +
+    "\"rule_catalog_cid\":\"" +
+    ordering_test_cid("d") +
+    "\",\"entries\":[]}",
+    65536,
+    1024,
+    12,
+  ).unwrap()
+}
+
+///|
+/// Fixture owner: run_publication/run_receipt_issuance_test.mbt
+fn receipt_test_model_evidence(
+  artifact : @publication.PublicationContract,
+) -> @publication.RunEvidenceValue {
+  @publication.seal_run_evidence_value(
+    "model_invocation_evidence",
+    "{\"version\":\"actql-model-invocation-evidence/0.1\"," +
+    "\"model_task_contract_cid\":\"" +
+    ordering_test_cid("0") +
+    "\",\"semantic_request_cid\":\"" +
+    ordering_test_cid("1") +
+    "\",\"model_call_slot_cid\":\"" +
+    ordering_test_cid("2") +
+    "\",\"input_result_artifact_cid\":\"" +
+    @publication.publication_contract_identity(artifact) +
+    "\",\"input_row_identity_cid\":\"" +
+    ordering_test_cid("3") +
+    "\",\"input_row_identity\":\"row-1\"," +
+    "\"authored_model_selector\":\"primary\"," +
+    "\"provider_reported_model_id\":\"model-1\"," +
+    "\"provider_request_id\":\"request-1\",\"attempt\":1," +
+    "\"structured_response_artifact_cid\":\"" +
+    ordering_test_cid("4") +
+    "\",\"validated_structured_output_cid\":\"" +
+    ordering_test_cid("5") +
+    "\",\"input_tokens\":1,\"output_tokens\":1," +
+    "\"finish_reason\":\"stop\"," +
+    "\"observed_at\":\"2026-09-18T00:00:00.000Z\"}",
+    65536,
+    1024,
+    12,
+  ).unwrap()
+}
+
+///|
+/// Fixture owner: run_publication/result_manifest_issuance_test.mbt
+fn manifest_test_retention(policy : String) -> @publication.PublicationContract {
+  @publication.seal_publication_contract(
+    "result_retention_policy",
+    "{\"version\":\"actql-result-retention-policy/0.1\"," +
+    "\"retention_contract_cid\":\"" +
+    ordering_test_cid("5") +
+    "\",\"effective_data_policy_cid\":\"" +
+    policy +
+    "\",\"available_until\":\"2026-09-18T01:00:00.000Z\"," +
+    "\"delete_by\":\"2026-09-18T02:00:00.000Z\"," +
+    "\"extension_ceiling_at\":\"2026-09-18T03:00:00.000Z\"," +
+    "\"metadata_retention_policy_cid\":\"" +
+    ordering_test_cid("6") +
+    "\",\"metadata_delete_by\":\"2026-09-18T04:00:00.000Z" +
+    "\",\"clock_contract_cid\":\"" +
+    ordering_test_cid("7") +
+    "\"}",
+    8192,
+    64,
+    5,
+  ).unwrap()
+}
+
+///|
+/// Fixture owner: run_publication/captured_run_issuance_test.mbt
+#warnings("-unused_field")
+priv struct CapturedRunTestChain {
+  run : @publication.PublicationContract
+  invocation : @publication.PublicationContract
+  observation : @publication.RunEvidenceValue
+  definition : @publication.PublicationContract
+  artifact : @publication.PublicationContract
+  evidence : @publication.ResultOrderingEvidence
+  retention : @publication.PublicationContract
+  manifest : @publication.PublicationContract
+  receipt : @publication.PublicationContract
+  authoring : @publication.RunEvidenceValue
+  models : Array[@publication.RunEvidenceValue]
+}
+
+///|
+/// Fixture owner: run_publication/captured_run_issuance_test.mbt
+fn captured_run_test_chain(
+  with_model~ : Bool = false,
+  row_count~ : Int32 = 1,
+  logical_cid~ : String? = None,
+  schema_cid~ : String = ordering_test_cid("9"),
+) -> CapturedRunTestChain {
+  let program = ordering_test_cid("8")
+  let template = receipt_test_template(program)
+  let admission = receipt_test_admission(template, program)
+  let run = @publication.issue_run_definition(
+    admission,
+    "scope",
+    "run",
+    ordering_test_cid("0"),
+    "2026-09-18T00:00:00.000Z",
+    "2026-09-18T04:00:00.000Z",
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let observation = receipt_test_observation(template)
+  let invocation = @publication.issue_run_invocation(
+    template, observation, 65536, 4096, 32,
+  ).unwrap()
+  let relation_node = @source.parse_json(
+    "{\"sort\":\"relation\",\"value\":[{\"value\":7}]}",
+    { max_input_bytes: 65536, max_nodes: 4096, max_depth: 32, },
+  ).unwrap()
+  let relation = @identity.from_source(relation_node, 4096, 32, 65536) catch {
+    _ => abort("invalid Relation fixture")
+  }
+  let logical = @identity.cid_value(relation, 65536, 4096, 32) catch {
+    _ => abort("invalid Relation fixture identity")
+  }
+  let policy = ordering_test_cid("e")
+  let retention = manifest_test_retention(policy)
+  let definition = @publication.result_definition_contract(
+    @publication.prepare_result_definition(ordering_test_cid("8"), "answer").unwrap(),
+  )
+  let evidence = @publication.issue_result_occurrence_evidence(
+    definition,
+    logical_cid.unwrap_or(logical),
+    schema_cid,
+    ordering_test_cid("a"),
+    [],
+    ordering_test_cid("b"),
+    policy,
+    "actql-common-host",
+    ordering_test_cid("c"),
+    16384,
+    128,
+    8,
+  ).unwrap()
+  let artifact = @publication.issue_complete_result_artifact(
+    definition,
+    invocation,
+    evidence,
+    retention,
+    row_count.to_int64(),
+    32768,
+    256,
+    8,
+  ).unwrap()
+  let manifest = @publication.issue_result_manifest(
+    run,
+    invocation,
+    [definition],
+    [artifact],
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let models = if with_model {
+    [receipt_test_model_evidence(artifact)]
+  } else {
+    []
+  }
+  let receipt = @publication.issue_effect_free_run_receipt(
+    admission,
+    run,
+    invocation,
+    observation,
+    [definition],
+    [artifact],
+    manifest,
+    receipt_test_journal(),
+    [],
+    [],
+    [],
+    models,
+    [],
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let authoring = @publication.seal_run_evidence_value(
+    "authoring_context",
+    "{\"version\":\"actql-authoring-context/0.1\"," +
+    "\"program_definition_cid\":\"" +
+    program +
+    "\",\"annotations\":[]}",
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  {
+    run,
+    invocation,
+    observation,
+    definition,
+    artifact,
+    evidence,
+    retention,
+    manifest,
+    receipt,
+    authoring,
+    models,
+  }
+}
+
+///|
+/// Fixture owner: run_publication/publication_commit_read_view_test.mbt
+priv struct CommitReadFixture {
+  preparation : @publication.PublicationCommitPreparation
+  originals : Array[@publication.PublicationContract]
+}
+
+///|
+/// Fixture owner: run_publication/publication_commit_read_view_test.mbt
+/// Actual Receipt/Captured Run and full Result dependencies, rather than the
+/// deliberately incomplete reference-only commit_cursor_fixture.
+fn commit_read_fixture() -> CommitReadFixture {
+  // Independently hashed canonical literal schema, not issuer output.
+  let chain = captured_run_test_chain(
+    schema_cid="sha256:98fbcb0aa0d1065cf0b027b6390716452941ac4723d0b2cadfce3476280683db",
+  )
+  let snapshot = @publication.admit_captured_result_snapshot(
+    chain.definition,
+    chain.artifact,
+    "[{\"value\":7}]",
+    ["value"],
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let captured = @publication.issue_effect_free_captured_run(
+    chain.run,
+    chain.invocation,
+    [chain.definition],
+    [chain.artifact],
+    chain.manifest,
+    chain.receipt,
+    [snapshot],
+    [],
+    chain.authoring,
+    [],
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let derivation = @publication.result_ordering_derivation_contract(
+    chain.evidence,
+  )
+  let ordering = @publication.result_ordering_evidence_contract(chain.evidence)
+  let binding = @publication.issue_durable_result_binding(
+    chain.run,
+    chain.definition,
+    chain.invocation,
+    chain.artifact,
+    ordering,
+    chain.retention,
+    ordering_test_cid("1"),
+    ["value"],
+    "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}",
+    ordering_test_cid("2"),
+    ordering_test_cid("3"),
+    1,
+    13,
+    "4".repeat(64),
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let request = @publication.issue_publication_request(
+    chain.run,
+    [chain.definition],
+    "local",
+    ordering_test_cid("3"),
+    ordering_test_cid("4"),
+    ordering_test_cid("5"),
+    "2026-09-18T00:00:00.000Z",
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let attempt = @publication.issue_publication_attempt(
+    request,
+    chain.run,
+    "attempt",
+    ordering_test_cid("6"),
+    None,
+    "2026-09-18T00:00:01.000Z",
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let index_entry = @publication.issue_public_index_entry(
+    chain.run,
+    chain.invocation,
+    chain.manifest,
+    chain.receipt,
+    captured,
+    [binding],
+    request,
+    attempt,
+    "2026-09-18T00:00:02.000Z",
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  {
+    preparation: @publication.start_effect_free_publication_commit_check(
+      chain.run,
+      chain.invocation,
+      [chain.definition],
+      [chain.artifact],
+      [derivation],
+      [ordering],
+      [chain.retention],
+      [binding],
+      chain.manifest,
+      chain.receipt,
+      captured,
+      request,
+      attempt,
+      index_entry,
+      65536,
+      4096,
+      32,
+      32768,
+    ),
+    originals: [
+      chain.run,
+      chain.invocation,
+      chain.manifest,
+      chain.receipt,
+      captured,
+      request,
+      attempt,
+      index_entry,
+      chain.definition,
+      chain.artifact,
+      derivation,
+      ordering,
+      chain.retention,
+      binding,
+    ],
+  }
+}

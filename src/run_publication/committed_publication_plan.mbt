@@ -324,3 +324,29 @@ pub fn CommittedResultSelection::issue_attempt(
     limits,
   )
 }
+
+///|
+pub fn CommittedResultSelection::issue_attempt_in_scope(
+  self : Self,
+  grant : PublicationContract,
+  scope : DeliveryAttemptLookupScope,
+  format : String,
+  observed_at : String,
+  limits : CommittedPublicationLimits,
+) -> Result[PublicationContract, DeliveryIssuanceIssue] {
+  let root = self.record.root
+  if (root.namespace_id, root.authority_scope_cid, root.run_definition_cid) !=
+    (scope.namespace_id, scope.authority_scope_cid, scope.run_definition_cid) ||
+    self.record.result.result_name != scope.result_name ||
+    contract_string(grant, "principal_id") != Some(scope.principal_id) ||
+    contract_string(grant, "purpose") != Some(scope.purpose) {
+    return Err(DeliveryIssuanceReferenceMismatch("delivery_scope"))
+  }
+  self.issue_attempt(grant, format, scope.attempt_id, observed_at, limits)
+}
+
+///|
+/// Transfer the selected sealed-generation references and their bounds together.
+pub fn CommittedResultSelection::material(self : Self) -> CommittedResultRead {
+  self.record.result
+}

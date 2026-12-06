@@ -9,6 +9,7 @@ priv struct JournalFundedReadFixture {
 ///|
 let journal_funded_read_test_port : ClientJournalPhysicalPort[
   JournalFundedReadFixture,
+  Unit,
   String,
 ] = {
   observe_read_stamp: _ => abort("unexpected read stamp"),

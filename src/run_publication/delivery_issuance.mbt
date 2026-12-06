@@ -1490,12 +1490,21 @@ pub fn result_read_grant_allows_bytes(
   grant : PublicationContract,
   byte_count : Int64,
 ) -> Bool {
-  if grant.name != "result_read_grant" || byte_count < 0L {
+  if byte_count < 0L {
     return false
   }
-  contract_count(grant, "max_bytes")
+  result_read_grant_byte_limit(grant)
   .map(max_bytes => byte_count <= max_bytes)
   .unwrap_or(false)
+}
+
+///|
+pub fn result_read_grant_byte_limit(grant : PublicationContract) -> Int64? {
+  if grant.name == "result_read_grant" {
+    contract_count(grant, "max_bytes")
+  } else {
+    None
+  }
 }
 
 ///|
@@ -1551,6 +1560,30 @@ pub fn issue_result_delivery_receipt(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
+  issue_result_delivery_receipt_to(
+    delivery_grant_root(index),
+    contract_string(index, "invocation_cid"),
+    name => manifest_result_artifact_cid(manifest, name),
+    grant,
+    attempt,
+    delivered_byte_count,
+    delivered_sha256,
+    { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, },
+  )
+}
+
+///|
+fn issue_result_delivery_receipt_to(
+  root : DeliveryGrantRoot,
+  invocation : String?,
+  selected_artifact : (String) -> String?,
+  grant : PublicationContract,
+  attempt : PublicationContract,
+  delivered_byte_count : Int64,
+  delivered_sha256 : String,
+  limits : CommittedPublicationLimits,
+) -> Result[PublicationContract, DeliveryIssuanceIssue] {
+  let { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, } = limits
   if grant.name != "result_read_grant" {
     return Err(DeliveryIssuanceWrongContract("result_read_grant"))
   }
@@ -1560,22 +1593,22 @@ pub fn issue_result_delivery_receipt(
   if !valid_publication_wire_count(delivered_byte_count) ||
     contract_string(attempt, "result_read_grant_cid") != Some(grant.identity) ||
     contract_string(attempt, "run_definition_cid") !=
-    contract_string(index, "run_definition_cid") ||
-    contract_string(attempt, "result_manifest_cid") != Some(manifest.identity) {
+    Some(root.run_definition_cid) ||
+    contract_string(attempt, "result_manifest_cid") != Some(root.manifest_cid) {
     return Err(DeliveryIssuanceReferenceMismatch("delivery_attempt"))
   }
   guard contract_string(attempt, "result_name") is Some(result_name) &&
     contract_string(attempt, "result_artifact_cid") is Some(artifact_cid) &&
     contract_string(attempt, "serialization_contract_cid")
     is Some(serialization_cid) &&
-    contract_string(index, "invocation_cid") is Some(invocation_cid) &&
+    invocation is Some(invocation_cid) &&
     contract_string(grant, "authorization_context_cid")
     is Some(authorization_context_cid) &&
     contract_string(grant, "egress_admission_cid") is Some(egress_admission_cid) else {
     return Err(DeliveryIssuanceReferenceMismatch("delivery_receipt"))
   }
   if !grant_has_result(grant, result_name, artifact_cid) ||
-    manifest_result_artifact_cid(manifest, result_name) != Some(artifact_cid) {
+    selected_artifact(result_name) != Some(artifact_cid) {
     return Err(DeliveryIssuanceReferenceMismatch("delivery_result"))
   }
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
@@ -1596,14 +1629,11 @@ pub fn issue_result_delivery_receipt(
     @encode.key(writer, "result_artifact_cid")
     @encode.string_value(writer, artifact_cid)
     @encode.key(writer, "result_manifest_cid")
-    @encode.string_value(writer, manifest.identity)
+    @encode.string_value(writer, root.manifest_cid)
     @encode.key(writer, "result_name")
     @encode.string_value(writer, result_name)
     @encode.key(writer, "run_definition_cid")
-    @encode.string_value(
-      writer,
-      contract_string(index, "run_definition_cid").unwrap_or(""),
-    )
+    @encode.string_value(writer, root.run_definition_cid)
     @encode.key(writer, "serialization_contract_cid")
     @encode.string_value(writer, serialization_cid)
     @encode.key(writer, "version")
@@ -1664,34 +1694,86 @@ pub fn prepare_result_delivery_success(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue] {
-  let receipt = match
-    issue_result_delivery_receipt(
-      index, manifest, grant, attempt, confirmed_bytes, delivered_sha256, max_wire_bytes,
-      max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let limits = {
+    wire_bytes: max_wire_bytes,
+    nodes: max_nodes,
+    depth: max_depth,
   }
-  match
-    issue_delivery_record(
-      attempt,
-      Some(streaming),
-      "succeeded",
-      confirmed_bytes,
-      "exact",
-      None,
-      Some(delivered_sha256),
-      Some(receipt),
-      None,
-      observed_at,
-      [],
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(record) => Ok((receipt, record))
-    Err(issue) => Err(issue)
-  }
+  issue_result_delivery_receipt(
+    index, manifest, grant, attempt, confirmed_bytes, delivered_sha256, max_wire_bytes,
+    max_nodes, max_depth,
+  ).bind(receipt => {
+    finish_result_delivery_success(
+      attempt, streaming, receipt, confirmed_bytes, delivered_sha256, observed_at,
+      limits,
+    )
+  })
+}
+
+///|
+/// Issue the same receipt and successor from one selected Result's original.
+pub fn CommittedResultSelection::prepare_delivery_success(
+  self : Self,
+  grant : PublicationContract,
+  attempt : PublicationContract,
+  streaming : PublicationContract,
+  confirmed_bytes : Int64,
+  delivered_sha256 : String,
+  observed_at : String,
+  limits : CommittedPublicationLimits,
+) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue] {
+  let root = self.record.root
+  let selected = self.record.result
+  issue_result_delivery_receipt_to(
+    root.delivery_grant_root(),
+    Some(root.invocation_cid),
+    name => {
+      if name == selected.result_name {
+        Some(selected.result_artifact_cid)
+      } else {
+        None
+      }
+    },
+    grant,
+    attempt,
+    confirmed_bytes,
+    delivered_sha256,
+    limits,
+  ).bind(receipt => {
+    finish_result_delivery_success(
+      attempt, streaming, receipt, confirmed_bytes, delivered_sha256, observed_at,
+      limits,
+    )
+  })
+}
+
+///|
+fn finish_result_delivery_success(
+  attempt : PublicationContract,
+  streaming : PublicationContract,
+  receipt : PublicationContract,
+  confirmed_bytes : Int64,
+  delivered_sha256 : String,
+  observed_at : String,
+  limits : CommittedPublicationLimits,
+) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue] {
+  let { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, } = limits
+  issue_delivery_record(
+    attempt,
+    Some(streaming),
+    "succeeded",
+    confirmed_bytes,
+    "exact",
+    None,
+    Some(delivered_sha256),
+    Some(receipt),
+    None,
+    observed_at,
+    [],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  ).map(record => (receipt, record))
 }
 
 ///|

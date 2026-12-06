@@ -1774,6 +1774,8 @@ pub fn client_query_time_preparation_created_at(ClientQueryTimePreparation) -> S
 
 pub fn client_query_time_preparation_invocation(ClientQueryTimePreparation, PreparedClientProgram) -> (ClientQueryTimePreparation, ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract)?
 
+pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSavedResultReadRequest, ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]], ClientSavedResultMaterialPort[Evidence, Cause], ClientSavedResultSink[Cause], ClientSavedResultClock[Cause], () -> Bool) -> Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]] noraise
+
 pub fn client_remote_effect_task_progress_computation_complete(ClientRemoteEffectTaskProgress) -> Bool
 
 pub fn client_remote_effect_task_progress_fields(ClientRemoteEffectTaskProgress) -> Array[Array[String]]
@@ -3226,6 +3228,8 @@ pub fn prepare_client_run_state_storage_update(ClientSavedSubmissionSnapshot, Cl
 
 pub fn prepare_client_saved_attachment_facts(ClientJournalOriginalDataStamp, Int64, ClientSavedSubmissionSnapshot) -> ClientSavedAttachmentFacts?
 
+pub fn[Evidence, Cause] prepare_client_saved_result_read(ClientSavedResultReadRequest, String, ClientSavedResultReadMaterials, Evidence, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, Cause]) -> Result[ClientSavedResultAdmission[Evidence], ClientSavedResultReadIssue[Cause]]
+
 pub fn[E] prepare_client_saved_run_id_locator(ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmissionReferenceRecord) -> Result[(ClientRequestIdentity, @run_publication.PublicationContract), E]) -> Result[ClientSavedRunIdLocatorPlan, ClientSavedRunIdLocatorIssue[E]]
 
 pub fn[E] prepare_client_saved_run_locators(ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmissionReferenceRecord) -> Result[(ClientRequestIdentity, @run_publication.PublicationContract), E]) -> Result[ClientSavedRunLocatorsPlan, ClientSavedRunIdLocatorIssue[E]]
@@ -3468,7 +3472,7 @@ pub fn read_client_infer_occurrence_model_execution(ClientInferOccurrence, Bytes
 
 pub fn read_client_infer_saved_call_scope(ClientCompiledRun, @run_publication.PublicationContract, ClientInferOccurrence, ClientInferPlanGraph, String, String, () -> Bool) -> Result[ClientInferSavedCallScope, ClientInferCallScopeIssue]
 
-pub fn[Store, E, Bound] read_client_journal_funded_row(ClientJournalPhysicalPort[Store, E], Store, ClientJournalPhysicalReadTarget, Bound, (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader, Bound) -> Result[Unit, E]) -> Result[ClientJournalPhysicalRow?, E]
+pub fn[Store, Mark, E, Bound] read_client_journal_funded_row(ClientJournalPhysicalPort[Store, Mark, E], Store, ClientJournalPhysicalReadTarget, Bound, (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader, Bound) -> Result[Unit, E]) -> Result[ClientJournalPhysicalRow?, E]
 
 pub fn[E] read_client_journal_physical_body_window(ClientJournalPhysicalBodyBatch, (ClientJournalPhysicalBodyBatch, ClientJournalPhysicalBodyTransfer) -> Result[ClientJournalPhysicalBodyBatchResult[E], E]) -> Result[ClientJournalPhysicalBodyBatchResult[E], E]
 
@@ -5523,9 +5527,10 @@ pub(all) struct ClientJournalPhysicalMutation {
   expected_revision : Int64?
   body : Bytes
 }
+pub fn ClientJournalPhysicalMutation::retains_exact_original(Self) -> Bool
 
-pub(all) struct ClientJournalPhysicalPort[Store, E] {
-  observe_read_stamp : (Store) -> Result[ClientJournalPhysicalReadStamp, E]
+pub(all) struct ClientJournalPhysicalPort[Store, Mark, E] {
+  observe_read_stamp : (Store) -> Result[Mark, E]
   read_row : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalRow?, E]
   observe_header : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalHeader?, E]
   read_exact_body : (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader) -> Result[ClientJournalPhysicalRow, E]
@@ -7541,6 +7546,99 @@ type ClientRunStateStorageUpdate
 type ClientSavedAttachmentFacts
 pub fn ClientSavedAttachmentFacts::select(Self, ClientJournalOriginalDataStamp, Int64, Int64, String, String, String) -> ClientSavedSubmissionSnapshot?
 
+type ClientSavedResultAdmission[Evidence]
+
+pub(all) enum ClientSavedResultAttemptRead {
+  FreshSavedResult
+  RetainedSavedResult(@run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract?, @run_publication.PublicationContract?)
+}
+
+pub(all) struct ClientSavedResultChunk {
+  bytes : Bytes
+  rows : Int64
+}
+
+pub(all) struct ClientSavedResultClock[Cause] {
+  read : () -> Result[String, Cause]
+}
+
+pub struct ClientSavedResultFailureCleanup[Cause] {
+  retry : async () -> Result[Unit, ClientSavedResultReadIssue[Cause]]
+}
+pub async fn[Cause] ClientSavedResultFailureCleanup::retry_write(Self[Cause]) -> Result[Unit, ClientSavedResultReadIssue[Cause]]
+
+pub(all) struct ClientSavedResultMaterialLease[Cause] {
+  read : async (Int64, Int32) -> Result[ClientSavedResultChunk?, Cause]
+  release : async () -> Result[Unit, Cause]
+}
+
+pub(all) struct ClientSavedResultMaterialPort[Evidence, Cause] {
+  open : async (@run_publication.CommittedResultRead, String, Evidence) -> Result[ClientSavedResultMaterialLease[Cause], Cause]
+}
+
+pub(all) enum ClientSavedResultOriginal[Evidence] {
+  SavedResultReadOriginal(ClientSavedResultAdmission[Evidence])
+  SavedResultWriteOriginal(FixedArray[ClientJournalPhysicalRow?])
+}
+
+pub(all) enum ClientSavedResultReadIssue[Cause] {
+  SavedResultInvalidChunkBound
+  SavedResultUnavailable
+  SavedResultAccessDenied
+  SavedResultCancelled
+  SavedResultOriginalMismatch
+  SavedResultAttemptUnresolved
+  SavedResultAttemptClosed
+  SavedResultMaterialFailure(Cause)
+  SavedResultMaterialReturnFailure(ClientSavedResultReadIssue[Cause]?, Cause)
+  SavedResultSinkWriteFailure(Cause)
+  SavedResultSinkFinishFailure(Cause)
+  SavedResultClockFailure(Cause)
+  SavedResultStorageFailure(Cause)
+  SavedResultIssuanceFailure(@run_publication.DeliveryIssuanceIssue)
+  SavedResultGrantUseFailure(@run_publication.FirstDeliveryGrantUseIssue)
+  SavedResultProgressFailure(@run_publication.DeliverySinkProgressIssue)
+  SavedResultCommitUnknown(ClientSavedResultWritePhase, String, Cause?)
+  SavedResultFailureUnrecorded(ClientSavedResultReadIssue[Cause], ClientSavedResultReadIssue[Cause], ClientSavedResultFailureCleanup[Cause]?)
+  SavedResultExecutionFailure(Error)
+}
+
+pub(all) struct ClientSavedResultReadMaterials {
+  publication : @run_publication.PublicationRequestContext
+  selected : @run_publication.CommittedResultSelection
+  head : ClientJournalPhysicalExactRow
+  grant : @run_publication.PublicationContract
+  read_evidence : Bytes
+  retained_evidence : ClientJournalPhysicalRow?
+  attempt : ClientSavedResultAttemptRead
+}
+
+pub(all) enum ClientSavedResultReadPlan[Mark] {
+  ReadSavedResult(ClientSavedResultReadRequest, String)
+  ObserveSavedResultWrite(Mark?, FixedArray[ClientJournalPhysicalMutation])
+}
+
+pub(all) struct ClientSavedResultReadRequest {
+  principal_id : String
+  purpose : String
+  result_name : String
+  attempt_id : String
+  format : String
+  chunk_bytes : Int32
+  max_output_bytes : Int64?
+  limits : @run_publication.CommittedPublicationLimits
+}
+
+pub(all) struct ClientSavedResultSink[Cause] {
+  write : async (Bytes) -> Result[Unit, (Cause, @run_publication.DeliverySinkFailureObservation)]
+  finish : async () -> Result[Unit, Cause]
+}
+
+pub(all) enum ClientSavedResultWritePhase {
+  SavedResultStartWrite
+  SavedResultTerminalWrite
+}
+
 pub(all) enum ClientSavedRunIdLocatorIssue[E] {
   Absent
   Ambiguous
@@ -8622,6 +8720,8 @@ pub type ClientModelCurrentStateWrite = @physical_resources.OriginalCurrentState
 pub type ClientModelResourceInvalidationRequest = @physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin]
 
 pub type ClientModelResourcePark = @physical_resources.OriginalResourcePark[ClientModelReadOrigin]
+
+pub type ClientSavedResultJournal[Mark, Evidence, Attempt, Cause] = ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]]
 
 pub type ClientWholeLocalResultArtifact = ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff]
 

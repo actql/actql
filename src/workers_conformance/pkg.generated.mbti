@@ -3456,6 +3456,8 @@ pub fn workers_finite_prepare(String, @program_check.CheckEnvironment) -> @run_p
 
 pub fn workers_finite_template(@run_publication_host.ClientValuesCompilation) -> @run_publication.RunEvidenceValue
 
+pub fn workers_saved_result_js(String) -> @js_async.Promise[String]
+
 pub fn workers_saved_run_status_js(String) -> @js_async.Promise[String]
 
 // Errors
