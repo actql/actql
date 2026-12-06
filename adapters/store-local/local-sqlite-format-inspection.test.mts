@@ -102,6 +102,21 @@ test('the combined store refuses both split formats and an altered catalog witho
   }
 });
 
+test('the combined store accepts the derived pending Content index with its original predicate', t => {
+  const store = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0', combined);
+  const ddl = 'CREATE INDEX actql_captured_content_pending ON actql_records(record_key) ' +
+    "WHERE namespace = 'captured_content' AND revision = ";
+  store.database.exec(ddl + '0');
+  const original = store.snapshot();
+  store.inspectCombined();
+  assert.deepEqual(store.snapshot(), original);
+  store.database.exec('DROP INDEX actql_captured_content_pending');
+  store.database.exec(ddl + '1');
+  const altered = store.snapshot();
+  assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+  assert.deepEqual(store.snapshot(), altered);
+});
+
 test('inspect a retained WAL with no changes to original DB, WAL or SHM', t => {
   const {database, inspect, snapshot} = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0');
   const current = snapshot();

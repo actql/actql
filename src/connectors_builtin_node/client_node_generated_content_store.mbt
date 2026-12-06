@@ -601,6 +601,7 @@ fn release_node_content_reservation(
 }
 
 ///|
+// The Write loan already exposes the same reservation reader within its original transaction.
 extern "js" fn node_content_write_as_read(
   rows : @node_journal.WriteRows,
 ) -> @node_journal.ReadRows = "rows => rows"
@@ -625,9 +626,7 @@ pub fn client_recover_node_generated_content(
   .write(
     (rows, _) => {
       let writer = rows.record_writer()
-      let next = writer.scan_revision(
-        node_content_namespace, 0L, node_content_record_limit,
-      )
+      let next = writer.scan_pending_content(node_content_record_limit)
       let mut last = ""
       while true {
         let (holding, body) = match next(last) {
