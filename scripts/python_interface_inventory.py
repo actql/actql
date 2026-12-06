@@ -191,10 +191,9 @@ def wheel_source_correspondence(root: Path, wheel: Path, manifest: str, source: 
                                 verified_components=None) -> dict:
     """Compose RECORD with normal source discovery, after component validation.
 
-    The ordinary builder supplies only exact private members returned by its
-    existing runtime_wheel_components validator in this process. A prefix or
-    package name is never an exemption. This function does not validate engine
-    provenance or run Owner references; those remain separate required gates.
+    Component exemptions require exact private members already verified by the
+    caller. A prefix or package name is never an exemption. Engine provenance
+    and Run Owner references remain separate required gates.
     """
     if re.fullmatch('[0-9a-f]{40}', source) is None:
         raise ValueError('Invalid Python interface source identity')
