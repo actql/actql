@@ -103,23 +103,72 @@ pub fn[B : Eq] resource_catalog_lookup(
   if snapshot.observation_cid != current_observation_cid {
     return Err(SupersededObservation)
   }
-  let metadata = match snapshot.resources.get(name) {
-    Some(Described(metadata)) => metadata
-    Some(DescribeUnavailable) => return Err(DescribeUnavailable)
-    Some(DescribeNotFound) => return Err(DescribeNotFound)
-    None =>
-      return Err(
-        match snapshot.coverage {
-          CompleteListing => NotVisible
-          TruncatedListing => ListingTruncated
-          NamedResources => NotObserved
-        },
-      )
+  resource_catalog_describe(snapshot, name).bind(metadata => {
+    for field in required_fields {
+      if !metadata.columns.contains(field) {
+        return Err(FieldUnconfirmed(field))
+      }
+    }
+    Ok(metadata)
+  })
+}
+
+///|
+/// Read from the snapshot already bound by its installation owner.
+pub fn[B] resource_catalog_describe(
+  snapshot : ResourceCatalogSnapshot[B],
+  name : String,
+) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue] {
+  match snapshot.resources.get(name) {
+    Some(Described(metadata)) => Ok(metadata)
+    Some(DescribeUnavailable) => Err(DescribeUnavailable)
+    Some(DescribeNotFound) => Err(DescribeNotFound)
+    None => Err(resource_catalog_absence(snapshot.coverage))
   }
-  for field in required_fields {
-    if !metadata.columns.contains(field) {
-      return Err(FieldUnconfirmed(field))
+}
+
+///|
+pub fn resource_catalog_absence(
+  coverage : ResourceCatalogCoverage,
+) -> ResourceCatalogLookupIssue {
+  match coverage {
+    CompleteListing => NotVisible
+    TruncatedListing => ListingTruncated
+    NamedResources => NotObserved
+  }
+}
+
+///|
+/// Metadata borrowed from one verified installation under a separate read
+/// decision. The current Check still supplies the selected static Catalog.
+pub struct InstalledResourceCatalogReader {
+  catalog_cid : String
+  priv describe : (String) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue]
+}
+
+///|
+pub fn[B] installed_resource_catalog_reader(
+  snapshot : ResourceCatalogSnapshot[B],
+) -> InstalledResourceCatalogReader {
+  { catalog_cid: snapshot.catalog_cid, describe: name => resource_catalog_describe(snapshot, name) }
+}
+
+///|
+pub fn InstalledResourceCatalogReader::check_view(
+  self : InstalledResourceCatalogReader,
+  catalog_cid : String,
+  name : String,
+  schema : @row.Schema,
+) -> ResourceCatalogMetadata? {
+  guard self.catalog_cid == catalog_cid &&
+    (self.describe)(name) is Ok(metadata) && metadata.queryable else {
+    return None
+  }
+  for index in 0..<@row.field_count(schema) {
+    guard @row.field_reference_name_at(schema, index) is Some(field) &&
+      metadata.columns.contains(field) else {
+      return None
     }
   }
-  Ok(metadata)
+  Some(metadata)
 }

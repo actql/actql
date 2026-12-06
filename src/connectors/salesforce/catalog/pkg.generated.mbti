@@ -25,6 +25,8 @@ pub fn bind_read_projection_contracts(ReadProjection, Array[@value_contract.Cont
 
 pub fn cancel_catalog_sync(CatalogSync) -> Result[Unit, CatalogSyncIssue]
 
+pub fn catalog_described_resource_summary_json(CatalogObservation, String, Int32) -> Result[String, CatalogSummaryIssue]
+
 pub fn catalog_http_failure(Int32, Bytes, Int32) -> DescribeFailure
 
 pub fn catalog_observation_construction_dimensions(CatalogObservation) -> Array[Int32]
@@ -46,8 +48,6 @@ pub fn catalog_observation_matches_local_binding(CatalogObservation, LocalCatalo
 pub fn catalog_observation_resource(CatalogObservation, CatalogObservationBinding, String) -> Result[ResourceMetadata, CatalogObservationIssue]
 
 pub fn catalog_observation_resource_outcome(CatalogObservation, CatalogObservationBinding, String) -> Result[ResourceDescribeOutcome, CatalogObservationIssue]
-
-pub fn catalog_owned_observation_summary_json(CatalogObservation, CatalogExecutionBinding, String, Int32) -> Result[String, CatalogObservationIssue]
 
 pub fn catalog_response_sha256(Bytes) -> String
 
@@ -458,6 +458,12 @@ pub(all) enum CatalogObservationRecoveryIssue {
   Listing(ListingIssue)
   Sync(CatalogSyncIssue)
   Observation(CatalogObservationIssue)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CatalogSummaryIssue {
+  SummaryUnavailable
+  SummaryOutputLimit
 }
 
 pub struct CatalogSync {

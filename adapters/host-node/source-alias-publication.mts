@@ -346,17 +346,11 @@ export function sourceAliasPublication(moon: Runtime, environment: unknown,
   return publication;
 }
 
-export function borrowPublishedResourceCatalog(moon: Runtime, environment: unknown,
-  publication: object | undefined, access: Readonly<{authorization: unknown;
-    connection: string; sourceRef: string}>) {
+export function borrowSourceAliasCheckPublication(moon: Runtime, environment: unknown,
+  publication: object | undefined) {
   const retained = publication === undefined ? undefined : publicationOriginals.get(publication);
   if (retained?.moon !== moon || retained.environment !== environment) return undefined;
-  const source = retained.installedSources.find(installed =>
-    installed.sourceAccess?.authorization === access.authorization &&
-    installed.sourceAccess?.connection === access.connection &&
-    installed.admitsSource?.(access.sourceRef));
-  if (source?.resourceCatalog === undefined) return undefined;
-  return Object.freeze({catalog: source.resourceCatalog,
+  return Object.freeze({sources: retained.installedSources,
     prepared: retained.original.preparedEnvironment});
 }
 

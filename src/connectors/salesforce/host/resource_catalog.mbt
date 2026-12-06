@@ -10,44 +10,30 @@ pub struct InstalledSalesforceResourceCatalog {
 
 ///|
 /// Called under the existing declaration construction reservation.
-pub fn installed_salesforce_resource_catalog(
-  declaration : InstalledSalesforceDeclaration,
+pub fn restore_installed_salesforce_resource_catalog(
+  site : InstalledSalesforceSite,
   observation : @catalog.CatalogObservation,
-) -> Result[InstalledSalesforceResourceCatalog, InstalledSalesforceIssue] {
-  let original = declaration.declaration
-  if observation.binding != original.binding ||
-    observation.cid != original.observation_cid {
-    return Err(ForeignDeclaration)
-  }
-  Ok({
-    observation,
-    snapshot: @catalog.project_resource_catalog(
+  connector_id : String,
+  expected_catalog_cid : String,
+  limits : @catalog.DeclarationLimits,
+) -> Result[(InstalledSalesforceDeclaration, InstalledSalesforceResourceCatalog), InstalledSalesforceIssue] {
+  restore_installed_salesforce_declaration(
+    site, observation, connector_id, expected_catalog_cid, limits,
+  ).map(declaration => {
+    (declaration, {
       observation,
-      original.catalog_cid,
-    ),
+      snapshot: @catalog.project_resource_catalog(observation, declaration.declaration.catalog_cid),
+    })
   })
 }
 
 ///|
 /// The declaration and observation were joined at installation; this borrows
 /// only their typed metadata. Callers still hold current read disclosure.
-pub fn InstalledSalesforceResourceCatalog::lookup(
+pub fn InstalledSalesforceResourceCatalog::reader(
   self : InstalledSalesforceResourceCatalog,
-  catalog_cid : String,
-  name : String,
-  required_fields : ArrayView[String],
-) -> Result[
-  @environment.ResourceCatalogMetadata,
-  @environment.ResourceCatalogLookupIssue,
-] {
-  @environment.resource_catalog_lookup(
-    self.snapshot,
-    catalog_cid~,
-    binding=self.observation.binding,
-    current_observation_cid=self.observation.cid,
-    name~,
-    required_fields~,
-  )
+) -> @environment.InstalledResourceCatalogReader {
+  @environment.installed_resource_catalog_reader(self.snapshot)
 }
 
 ///|
@@ -108,21 +94,26 @@ pub(all) enum SalesforceResourceInspection {
 }
 
 ///|
+pub(all) enum SalesforceResourceInspectionIssue {
+  SummaryOutputLimit
+  InconsistentObservation
+}
+
+///|
 /// Use the same lookup as Check. A successful lookup may expose the original
 /// provider-specific summary, whose contents have their own byte bound.
 pub fn InstalledSalesforceResourceCatalog::inspect(
   self : InstalledSalesforceResourceCatalog,
   name : String,
   max_bytes : Int32,
-) -> Result[SalesforceResourceInspection, @catalog.CatalogObservationIssue] {
-  match self.lookup(self.snapshot.catalog_cid, name, []) {
+) -> Result[SalesforceResourceInspection, SalesforceResourceInspectionIssue] {
+  match @environment.resource_catalog_describe(self.snapshot, name) {
     Ok(_) =>
-      @catalog.catalog_owned_observation_summary_json(
-        self.observation,
-        self.observation.binding,
-        name,
-        max_bytes,
-      ).map(body => Ready(body))
+      match @catalog.catalog_described_resource_summary_json(self.observation, name, max_bytes) {
+        Ok(body) => Ok(Ready(body))
+        Err(SummaryOutputLimit) => Err(SummaryOutputLimit)
+        Err(SummaryUnavailable) => Err(InconsistentObservation)
+      }
     Err(NotVisible) => Ok(CatalogRequired("not_visible"))
     Err(ListingTruncated) => Ok(CatalogRequired("listing_truncated"))
     Err(NotObserved) => Ok(CatalogRequired("not_observed"))
@@ -133,7 +124,7 @@ pub fn InstalledSalesforceResourceCatalog::inspect(
       | ForeignBinding
       | SupersededObservation
       | FieldUnconfirmed(_),
-    ) => Err(ForeignBinding)
+    ) => Err(InconsistentObservation)
   }
 }
 

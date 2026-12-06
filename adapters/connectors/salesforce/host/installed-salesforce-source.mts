@@ -50,10 +50,9 @@ type Runtime = SequenceOptions['moon'] & Parameters<typeof serveSalesforceResour
   clientProgramSalesforceRecoverObservation(site: unknown, ...args: [...recovery: RecoveryArgs,
     expectedRun: string | undefined]): unknown;
   clientProgramSalesforceObservationConstructionDimensions(observation: unknown): readonly unknown[];
-  clientProgramSalesforceRestoreDeclaration(site: unknown, observation: unknown, connector: string,
+  clientProgramRestoreSalesforceResourceInstallation(site: unknown, observation: unknown, connector: string,
     catalogCid: string, bytes: number, nodes: number, depth: number): unknown;
   clientProgramSalesforceRowDeclaration(declaration: unknown): unknown;
-  clientProgramSalesforceResourceCatalog(declaration: unknown, observation: unknown): unknown;
   clientProgramSalesforceBeginQueryRead: QueryRuntime['salesforceBeginQueryRead'];
   clientProgramSalesforceQueryReadNextPath: QueryRuntime['salesforceQueryReadNextPath'];
   clientProgramSalesforceQueryReadAcceptPage: QueryRuntime['salesforceQueryReadAcceptPage'];
@@ -181,7 +180,7 @@ export async function publishInstalledSalesforceSource(profile: ProfileInput, op
 }
 
 // The standard runtime's arguments reprojecting retained describe evidence.
-export function recoveryArguments(evidence: Evidence): RecoveryArgs {
+function recoveryArguments(evidence: Evidence): RecoveryArgs {
   const binding = JSON.parse(evidence.observationJson).binding;
   const limits = evidence.describeLimits;
   return [evidence.observationJson, binding.run_invocation_cid,
@@ -272,17 +271,21 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
     project() {
       // This is the SAME Common observation; provider originals never cross
       // their distinct runtime's nominal declaration boundary.
-      declaration = checked(moon.clientProgramSalesforceRestoreDeclaration(
+      const installed = checked(moon.clientProgramRestoreSalesforceResourceInstallation(
         siteHandle, observed.observation, checkedProfile.connectorId, loaded.declared.catalog_cid,
-        declarationLimits.maxBytes, declarationLimits.maxNodes, declarationLimits.maxDepth));
+        declarationLimits.maxBytes, declarationLimits.maxNodes, declarationLimits.maxDepth)) as
+        Readonly<{declaration: object; discovery: object; resourceCatalog: object}>;
+      declaration = installed.declaration;
       return Object.freeze({
         declaration: checked(moon.clientProgramSalesforceRowDeclaration(declaration)),
-        resourceCatalog: checked(moon.clientProgramSalesforceResourceCatalog(declaration, observed.observation)),
+        discovery: installed.discovery,
+        resourceCatalog: installed.resourceCatalog,
       });
     },
   }));
-  const {resourceCatalog} = projected as unknown as Readonly<{resourceCatalog: object}>;
-  const discovery = serveSalesforceResourceCatalog({moon, site, resourceCatalog});
+  const {discovery: observation, resourceCatalog} = projected as unknown as
+    Readonly<{discovery: object; resourceCatalog: object}>;
+  const discovery = serveSalesforceResourceCatalog({moon, site, resourceCatalog: observation});
   return installedSalesforceAdapter({moon, queryMoon, site, authorization,
     declaration, recover: recover!, discovery, resourceCatalog, construction, readerPolicy, resources: checkedProfile.resources, generationCid,
     catalogCid: loaded.declared.catalog_cid, connectorId: checkedProfile.connectorId});

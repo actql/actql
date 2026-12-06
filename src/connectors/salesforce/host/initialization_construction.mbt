@@ -410,9 +410,9 @@ fn sf_initialization_construction_capacity(
     // One outer Map and one column Map per described Resource. The maps
     // borrow the original names and retain the capability records.
     guard @shape.collection_construction_extent({
-        records: 2L + 4L * resources + 3L * total_fields,
-        record_references: 8L + 6L * resources + 2L * total_fields,
-        record_words: 2L + 4L * resources + 6L * total_fields,
+        records: 6L + 4L * resources + 3L * total_fields,
+        record_references: 16L + 6L * resources + 2L * total_fields,
+        record_words: 4L + 4L * resources + 6L * total_fields,
         reference_arrays: 0L,
         reference_items: 0L,
         scalar_arrays: 0L,

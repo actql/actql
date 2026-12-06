@@ -27,23 +27,76 @@ fn client_check_environment_capacity(
 }
 
 ///|
-#export_name("clientProgramCheckSalesforceResourceCatalog")
-pub fn client_program_check_salesforce_resource_catalog(
+#external
+pub type CheckPublishedResourceAlias
+
+///|
+#external
+pub type CheckAuthorizedResourceRead
+
+///|
+#external
+pub type CheckPublishedResourceSource
+
+///|
+#external
+priv type CheckResourceReadOwner
+
+///|
+extern "js" fn CheckPublishedResourceAlias::read(
+  self : Self,
+  accept : (String, String) -> Unit,
+) -> Unit = "(alias, accept) => accept(alias.sourceRef, alias.sourceViewContractCid)"
+
+///|
+extern "js" fn CheckAuthorizedResourceRead::read(
+  self : Self,
+  accept : (String, String, String, CheckResourceReadOwner) -> Unit,
+) -> Unit = "(read, accept) => accept(read.sourceRef, read.resource, read.connection, read.authorization)"
+
+///|
+extern "js" fn CheckPublishedResourceSource::read(
+  self : Self,
+  accept : (CheckResourceReadOwner?, String?, @check_environment.InstalledResourceCatalogReader?) -> Unit,
+) -> Unit = "(source, accept) => accept(source.sourceAccess?.authorization, source.sourceAccess?.connection, source.resourceCatalog)"
+
+///|
+extern "js" fn CheckPublishedResourceSource::admits(
+  self : Self,
+  source_ref : String,
+) -> Bool = "(source, ref) => source.admitsSource?.(ref) === true"
+
+///|
+#export_name("clientProgramCheckResourceAliases")
+pub fn client_program_check_resource_aliases(
   environment : @program_check.CheckEnvironment,
   prepared : @source_publication.PreparedPublishedQueryEnvironment,
-  installed : @salesforce_host.InstalledSalesforceResourceCatalog,
-  view_cid : String,
-  name : String,
-) -> @check_environment.ResourceCatalogMetadata? {
-  @local_preparation.client_check_resource_catalog(
-    environment,
-    prepared,
-    view_cid,
-    name,
-    (catalog_cid, resource) => {
-      installed.lookup(catalog_cid, resource, []).to_option()
-    },
-  )
+  sources : FixedArray[CheckPublishedResourceSource],
+  authorized : FixedArray[CheckAuthorizedResourceRead],
+  aliases : FixedArray[CheckPublishedResourceAlias],
+) -> FixedArray[Int32]? {
+  let access : Array[@local_preparation.ClientCheckResourceAccess] = []
+  for read in authorized {
+    read.read((source_ref, name, connection, owner) => {
+      let selected : Ref[@check_environment.InstalledResourceCatalogReader?] = Ref(None)
+      for source in sources {
+        source.read((authorization, installed_connection, catalog) => {
+          if authorization is Some(original) && physical_equal(owner, original) &&
+            installed_connection == Some(connection) && source.admits(source_ref) {
+            selected.val = catalog
+          }
+        })
+        if selected.val is Some(_) { break }
+      }
+      access.push({source_ref, name, catalog: selected.val})
+    })
+  }
+  let published : Array[@local_preparation.ClientCheckResourceAlias] = []
+  for entry in aliases {
+    entry.read((source_ref, view_cid) => published.push({source_ref, view_cid}))
+  }
+  @local_preparation.client_check_resource_aliases(environment, prepared, published, access)
+  .map(indices => FixedArray::from_array(indices[:]))
 }
 
 ///|

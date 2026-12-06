@@ -342,13 +342,14 @@ test('Catalog owns the original binding across the HTTPS response',
     assert.equal(result.status, 'complete');
     assert.equal(setup.seen.length, 3);
     assert.equal(setup.journal.recover().length, 3);
-    assert.equal(checked(salesforceMoon.salesforceCatalogObservedResourceState(
-      result.observation, original.namespaceId, original.principal,
-      original.environment, 'connection-revision-a', setup.orgId,
-      original.siteKey, original.siteGeneration,
-      original.connectorRegistration, original.connectorRevision,
-      original.resourceOrigin, original.runInvocationCid,
-      original.dispatchRequestCid, 'catalog-sync-a', 'Account')), 1);
+    const observation = JSON.parse(result.observationJson);
+    assert.equal(observation.binding.namespace_id, original.namespaceId);
+    assert.equal(observation.binding.principal, original.principal);
+    assert.equal(observation.binding.site_generation, original.siteGeneration);
+    assert.equal(observation.binding.resource_origin, original.resourceOrigin);
+    assert.equal(observation.binding.run_invocation_cid, original.runInvocationCid);
+    assert.deepEqual(observation.listed_resources.map((entry: CatalogEntry) => entry.outcome),
+      ['described', 'described']);
   });
 
 test('Site HTTPS catalog sync completes with scoped credential uses',
@@ -370,17 +371,13 @@ test('Site HTTPS catalog sync completes with scoped credential uses',
     assert.equal(salesforceMoon.salesforceCatalogResourceState(
       result.sync, 'Test_Record__c'), 1);
     const scope = setup.list.scope;
-    const observedState = (name: string, generation = scope.siteGeneration) =>
-      checked(salesforceMoon.salesforceCatalogObservedResourceState(
-        result.observation, scope.namespaceId, scope.principal, scope.environment,
-        'connection-revision-a', setup.orgId, scope.siteKey, generation,
-        scope.connectorRegistration, scope.connectorRevision,
-        scope.resourceOrigin, scope.runInvocationCid,
-        scope.dispatchRequestCid, 'catalog-sync-a', name));
-    assert.equal(observedState('Account'), 1);
-    assert.equal(observedState('Test_Record__c'), 1);
-    assert.equal(observedState('Unlisted__c'), -1);
-    assert.throws(() => observedState('Account', scope.siteGeneration + 1));
+    const project = (name: string, generation: number) => checked(salesforceMoon.salesforcePrepareReadProjection(
+      result.observation, scope.namespaceId, scope.principal, scope.environment,
+      'connection-revision-a', setup.orgId, scope.siteKey, generation,
+      scope.connectorRegistration, scope.connectorRevision, scope.resourceOrigin,
+      scope.runInvocationCid, scope.dispatchRequestCid, 'catalog-sync-a', name, ['Id'], 4096));
+    assert.throws(() => project('Unlisted__c', scope.siteGeneration), {code: 'MoonBitHostFailure'});
+    assert.throws(() => project('Account', scope.siteGeneration + 1), {code: 'MoonBitHostFailure'});
     assert.deepEqual(setup.seen.map(({method, path}) => [method, path]), [
       ['GET', '/services/data/v62.0/sobjects/'],
       ['GET', '/services/data/v62.0/sobjects/Account/describe'],
@@ -1579,13 +1576,6 @@ test('rate-limited describe remains partial with its physical use failed',
       result.sync, 'Account'), 1);
     assert.equal(salesforceMoon.salesforceCatalogResourceState(
       result.sync, 'Test_Record__c'), 3);
-    const scope = setup.list.scope;
-    assert.equal(checked(salesforceMoon.salesforceCatalogObservedResourceState(
-      result.observation, scope.namespaceId, scope.principal, scope.environment,
-      'connection-revision-a', setup.orgId, scope.siteKey,
-      scope.siteGeneration, scope.connectorRegistration,
-      scope.connectorRevision, scope.resourceOrigin, scope.runInvocationCid,
-      scope.dispatchRequestCid, 'catalog-sync-a', 'Test_Record__c')), 3);
     assert.equal(setup.journal.inspect(result.describeUseCids[1]!)!.outcome,
       'failed');
     assert.equal(setup.seen.length, 3);
@@ -1652,13 +1642,9 @@ test('truncated discovery never requests or implies an unseen describe',
     assert.equal(setup.seen.length, 2);
     assert.equal(salesforceMoon.salesforceCatalogResourceState(
       result.sync, 'Test_Record__c'), -1);
-    const scope = setup.list.scope;
-    assert.equal(checked(salesforceMoon.salesforceCatalogObservedResourceState(
-      result.observation, scope.namespaceId, scope.principal, scope.environment,
-      'connection-revision-a', setup.orgId, scope.siteKey,
-      scope.siteGeneration, scope.connectorRegistration,
-      scope.connectorRevision, scope.resourceOrigin, scope.runInvocationCid,
-      scope.dispatchRequestCid, 'catalog-sync-a', 'Test_Record__c')), -2);
+    const observation = JSON.parse(result.observationJson);
+    assert.equal(observation.truncated, true);
+    assert.deepEqual(observation.listed_resources.map((entry: {name: string}) => entry.name), ['Account']);
   });
 
 test('list rejection keeps the provider reason without starting describes',

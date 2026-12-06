@@ -1,55 +1,80 @@
 ///|
-/// Borrow observed metadata for a view already selected by the installed
-/// publication and disclosed by the Host's current read decision. The static
-/// Catalog and schema come from the same retained Check preparation.
-pub fn client_check_resource_catalog(
+/// The Host supplies these only after a current read disclosure decision.
+pub(all) struct ClientCheckResourceAccess {
+  source_ref : String
+  name : String
+  catalog : @environment.InstalledResourceCatalogReader?
+}
+
+///|
+pub(all) struct ClientCheckResourceAlias {
+  source_ref : String
+  view_cid : String
+}
+
+///|
+priv struct ClientCheckResourceView {
+  catalog_cid : String
+  schema : @schema.Schema
+}
+
+///|
+/// Use the already-admitted output contracts, visiting each view at most
+/// once per Check. The inputs are bounded by the installed publication.
+pub fn client_check_resource_aliases(
   environment : @checked.CheckEnvironment,
   prepared : @publication.PreparedPublishedQueryEnvironment,
-  view_cid : String,
-  name : String,
-  lookup : (String, String) -> @environment.ResourceCatalogMetadata?,
-) -> @environment.ResourceCatalogMetadata? {
+  aliases : Array[ClientCheckResourceAlias],
+  accesses : Array[ClientCheckResourceAccess],
+) -> Array[Int32]? {
   guard @publication.prepared_published_query_catalog(prepared, environment)
-    is Ok(catalog) else {
+    is Ok(catalog) && aliases.length() <= 1024 else {
     return None
   }
-  let contracts = @checked.source_catalog_contracts(catalog)
-  let carriers = @environment.source_request_carriers(contracts)
-  let (_, _, views) = @environment.source_request_usage(contracts)
-  for index in 0..<views {
-    let view = @environment.source_request_at(contracts, index).unwrap()
-    let view_member = @environment.source_request_member(view)
-    guard @decode.open_object(@environment.member_body(view_member)) is Ok(body) &&
-      @decode.lookup(body, "contract_cid") is Some(cid) &&
-      @decode.text(cid) is Ok(cid) &&
-      cid == view_cid else {
-      continue
-    }
-    let reference = @environment.source_request_reference(view)
-    let (_, _, catalog_cid) = @environment.catalog_identity(
-      @environment.reference_catalog(reference),
-    )
-    guard lookup(catalog_cid, name) is Some(metadata) && metadata.queryable else {
-      return None
-    }
-    guard @environment.source_view_carrier(carriers, view_member)
-      is Some(output) &&
-      @carrier.relation_rows(
-        @environment.carrier_schema_value(
-          @environment.source_view_carrier_schema(output),
-        ),
-      )
-      is Some(rows) &&
-      @carrier.complete_schema(rows) is Some(schema) else {
-      return None
-    }
-    for field_index in 0..<@schema.field_count(schema) {
-      guard @schema.field_reference_name_at(schema, field_index) is Some(field) &&
-        @environment.resource_catalog_column(metadata, field) is Some(_) else {
-        return None
-      }
-    }
-    return Some(metadata)
+  let authorized : Map[String, ClientCheckResourceAccess] = Map([])
+  for access in accesses {
+    authorized[access.source_ref] = access
   }
-  None
+  let views : Map[String, ClientCheckResourceView?] = Map([])
+  for entry in aliases {
+    if authorized.get(entry.source_ref) is Some({ catalog: Some(_), .. }) {
+      views[entry.view_cid] = None
+    }
+  }
+  if !views.is_empty() {
+    let contracts = @checked.source_catalog_contracts(catalog)
+    let carriers = @environment.source_request_carriers(contracts)
+    let (_, _, count) = @environment.source_request_usage(contracts)
+    for index in 0..<count {
+      let view = @environment.source_request_at(contracts, index).unwrap()
+      let view_member = @environment.source_request_member(view)
+      guard @decode.open_object(@environment.member_body(view_member)) is Ok(body) &&
+        @decode.lookup(body, "contract_cid") is Some(cid) &&
+        @decode.text(cid) is Ok(cid) &&
+        views.contains(cid) &&
+        @environment.source_view_carrier(carriers, view_member) is Some(output) &&
+        @carrier.relation_rows(@environment.carrier_schema_value(
+          @environment.source_view_carrier_schema(output),
+        )) is Some(rows) && @carrier.complete_schema(rows) is Some(schema) else {
+        continue
+      }
+      let (_, _, catalog_cid) = @environment.catalog_identity(
+        @environment.reference_catalog(@environment.source_request_reference(view)),
+      )
+      views[cid] = Some({ catalog_cid, schema })
+    }
+  }
+  let visible = []
+  for index, entry in aliases {
+    guard authorized.get(entry.source_ref) is Some(access) else { continue }
+    match access.catalog {
+      None => visible.push(index)
+      Some(reader) =>
+        if views.get(entry.view_cid) is Some(Some(view)) &&
+          reader.check_view(view.catalog_cid, access.name, view.schema) is Some(_) {
+          visible.push(index)
+        }
+    }
+  }
+  Some(visible)
 }

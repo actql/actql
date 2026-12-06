@@ -366,17 +366,34 @@ pub fn client_program_salesforce_declaration_construction_capacity__js(
 }
 
 ///|
-#export_name("clientProgramSalesforceResourceCatalog")
-pub fn client_program_salesforce_resource_catalog(
+#external
+pub type SalesforceResourceInstallation
+
+///|
+extern "js" fn salesforce_resource_installation(
   declaration : @salesforce_host.InstalledSalesforceDeclaration,
+  discovery : @salesforce_host.InstalledSalesforceResourceCatalog,
+  resource_catalog : @check_environment.InstalledResourceCatalogReader,
+) -> SalesforceResourceInstallation = "(declaration, discovery, resourceCatalog) => Object.freeze({declaration, discovery, resourceCatalog})"
+
+///|
+#export_name("clientProgramRestoreSalesforceResourceInstallation")
+pub fn client_program_restore_salesforce_resource_installation(
+  site : @salesforce_host.InstalledSalesforceSite,
   observation : @salesforce_catalog.CatalogObservation,
-) -> Result[
-  @salesforce_host.InstalledSalesforceResourceCatalog,
-  @salesforce_host.InstalledSalesforceIssue,
-] {
-  @salesforce_host.installed_salesforce_resource_catalog(
-    declaration, observation,
-  )
+  connector : String,
+  catalog_cid : String,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> Result[SalesforceResourceInstallation, @salesforce_host.InstalledSalesforceIssue] {
+  @salesforce_host.restore_installed_salesforce_resource_catalog(
+    site, observation, connector, catalog_cid,
+    {max_bytes: bytes, max_nodes: nodes, max_depth: depth},
+  ).map(values => {
+    let (declaration, discovery) = values
+    salesforce_resource_installation(declaration, discovery, discovery.reader())
+  })
 }
 
 ///|
@@ -536,9 +553,8 @@ pub fn client_program_inspect_salesforce_resource(
         salesforce_discovery_summary(observation, Some(body), "")
       Ok(CatalogRequired(reason)) =>
         salesforce_discovery_summary(observation, None, reason)
-      Err(OutputLimit) =>
+      Err(SummaryOutputLimit | InconsistentObservation) =>
         salesforce_discovery_refusal("MoonBitHostFailure", None)
-      Err(_) => salesforce_discovery_refusal("ResourceDiscoveryDenied", None)
     }
   })
 }

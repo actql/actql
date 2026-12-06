@@ -366,6 +366,8 @@ pub fn initial_jev_decision_profile() -> DecisionProbabilityProfile
 
 pub fn install_model_mock_profile(ModelTaskLimits) -> Result[ModelMockProfile, ModelTaskIssue]
 
+pub fn[B] installed_resource_catalog_reader(ResourceCatalogSnapshot[B]) -> InstalledResourceCatalogReader
+
 pub fn lookup_capacity_completeness(LookupCapacity) -> LookupCompleteness
 
 pub fn lookup_capacity_pages_per_request(LookupCapacity) -> Int64
@@ -862,7 +864,11 @@ pub fn resolved_model_provider_defaults_model(ResolvedModelProviderDefaults) -> 
 
 pub fn resolved_model_provider_defaults_work(ResolvedModelProviderDefaults) -> Int32
 
+pub fn resource_catalog_absence(ResourceCatalogCoverage) -> ResourceCatalogLookupIssue
+
 pub fn resource_catalog_column(ResourceCatalogMetadata, String) -> ResourceCatalogColumnCapabilities?
+
+pub fn[B] resource_catalog_describe(ResourceCatalogSnapshot[B], String) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue]
 
 pub fn[B : Eq] resource_catalog_lookup(ResourceCatalogSnapshot[B], catalog_cid~ : String, binding~ : B, current_observation_cid~ : String, name~ : String, required_fields~ : ArrayView[String]) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue]
 
@@ -1409,6 +1415,12 @@ pub struct InheritedTextTimeDependency {
   pointer : String
   target : InheritedTextTimeContract
 }
+
+pub struct InstalledResourceCatalogReader {
+  catalog_cid : String
+  // private fields
+}
+pub fn InstalledResourceCatalogReader::check_view(Self, String, String, @relation_schema.Schema) -> ResourceCatalogMetadata?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Issue {

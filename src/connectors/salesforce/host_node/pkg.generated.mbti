@@ -32,11 +32,7 @@ pub fn salesforce_catalog_next(@catalog.CatalogSync) -> String?
 
 pub fn salesforce_catalog_observation_cid(@catalog.CatalogObservation) -> String
 
-pub fn salesforce_catalog_observation_is_complete(@catalog.CatalogObservation) -> Bool
-
 pub fn salesforce_catalog_observation_json(@catalog.CatalogObservation) -> String
-
-pub fn salesforce_catalog_observed_resource_state(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String) -> Int32 raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_resource_names(@catalog.ResourceListing) -> Array[String]
 

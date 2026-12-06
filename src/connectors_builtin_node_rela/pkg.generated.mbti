@@ -561,9 +561,9 @@ pub fn client_program_check_recovered_table_schema_wire(@run_publication_host.Re
 
 pub fn client_program_check_relation_sample_profile(@client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @client_local_host.ClientLogicalObservation, String, @client_local_host.InstalledRelationSampleProfileEvidence, Int32, Int32, Int32) -> Result[(@client_local_host.ClientCheckedRelationSampleProfile, String, String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, String), @client_local_host.InstalledRelationSampleProfileIssue]
 
-pub fn client_program_check_run_binding(@run_publication_host.PreparedClientProgram, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Bool
+pub fn client_program_check_resource_aliases(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, FixedArray[CheckPublishedResourceSource], FixedArray[CheckAuthorizedResourceRead], FixedArray[CheckPublishedResourceAlias]) -> FixedArray[Int32]?
 
-pub fn client_program_check_salesforce_resource_catalog(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, @actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, String, String) -> @check_environment.ResourceCatalogMetadata?
+pub fn client_program_check_run_binding(@run_publication_host.PreparedClientProgram, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Bool
 
 pub fn client_program_check_source_free_local_effect_preview_identities(@run_publication_host.PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, String, String, String, Array[@run_publication_host.ClientEffectLocalIdentity], Int32, Int32, Int32) -> Result[Unit, @run_publication_host.ClientEffectLocalIdentityIssue]
 
@@ -2811,6 +2811,8 @@ pub fn client_program_restore_query_time_preparation(@run_publication_host.Prepa
 
 pub fn client_program_restore_requested_effect_stop(@run_publication_host.ClientSubmittedIntent, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectRunMaterials, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, ClientEffectPreviewInputLimits) -> Result[@run_publication_host.ClientRequestedEffectStop?, @run_publication_host.ClientRequestedEffectStopIssue]
 
+pub fn client_program_restore_salesforce_resource_installation(@actql/actql/connectors/salesforce/host.InstalledSalesforceSite, @actql/actql/connectors/salesforce/catalog.CatalogObservation, String, String, Int32, Int32, Int32) -> Result[SalesforceResourceInstallation, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
+
 pub fn client_program_restore_source_capture(@query_planning.QueryRequirement, String, String, String, String, Array[String], @physical_resources.Ledger?, @client_local_host.ClientInstalledCaptureCapacity, () -> Bool, @value_admission.ReferenceIssuer?, (String, String, Array[String])?) -> Result[@client_local_host.ClientAccountedSourceCapture, @client_local_host.ClientSourceCaptureIssue]
 
 pub fn client_program_restore_source_capture__js(@query_planning.QueryRequirement, String, String, String, String, FixedArray[String], @physical_resources.Ledger?, @client_local_host.ClientInstalledCaptureCapacity, () -> Bool, @value_admission.ReferenceIssuer?, (String, String, FixedArray[String])?) -> Result[@client_local_host.ClientAccountedSourceCapture, @client_local_host.ClientSourceCaptureIssue]
@@ -3103,11 +3105,7 @@ pub fn client_program_salesforce_recover_observation(@actql/actql/connectors/sal
 
 pub fn client_program_salesforce_recover_observation__js(@actql/actql/connectors/salesforce/host.InstalledSalesforceSite, String, String, String, String, FixedArray[String], FixedArray[Bytes?], FixedArray[Int32], FixedArray[String?], FixedArray[String?], Int32, Int32, Int32, Int32, Int32, Int32, String?) -> Result[@actql/actql/connectors/salesforce/catalog.CatalogObservation, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
-pub fn client_program_salesforce_resource_catalog(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @actql/actql/connectors/salesforce/catalog.CatalogObservation) -> Result[@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
-
 pub fn client_program_salesforce_resource_disclosure_issue(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, String, String) -> String?
-
-pub fn client_program_salesforce_restore_declaration(@actql/actql/connectors/salesforce/host.InstalledSalesforceSite, @actql/actql/connectors/salesforce/catalog.CatalogObservation, String, String, Int32, Int32, Int32) -> Result[@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
 pub fn client_program_salesforce_row_declaration(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration) -> Result[@client_row_source_host.RowDeclaration, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
@@ -5200,6 +5198,15 @@ pub(all) suberror NodeHostFailure {
 }
 
 // Types and methods
+#external
+pub type CheckAuthorizedResourceRead
+
+#external
+pub type CheckPublishedResourceAlias
+
+#external
+pub type CheckPublishedResourceSource
+
 pub(all) enum ClientCapturedSourceLogicalIssue {
   ForeignPrepared
   ForeignIdentity
@@ -5380,6 +5387,9 @@ pub enum JsCapturedRunPreparationLimits {
 type NativeJsonValue
 
 type SalesforceDiscoveryReply
+
+#external
+pub type SalesforceResourceInstallation
 
 type StrategyHostManagedResultImport
 

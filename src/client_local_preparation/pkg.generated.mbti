@@ -30,7 +30,7 @@ pub fn bind_local_input_context(@program_check.CheckEnvironment, Array[@source_f
 
 pub fn bind_local_published_input_context(@program_check.CheckEnvironment, String, String?) -> Result[LocalInputContext, LocalPreparationIssue]
 
-pub fn client_check_resource_catalog(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String, String, (String, String) -> @check_environment.ResourceCatalogMetadata?) -> @check_environment.ResourceCatalogMetadata?
+pub fn client_check_resource_aliases(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, Array[ClientCheckResourceAlias], Array[ClientCheckResourceAccess]) -> Array[Int32]?
 
 pub fn client_program_check_compiler_identity() -> String
 
@@ -115,6 +115,17 @@ pub(all) enum ClientCheckOriginalInputIssue {
   OriginalDeclarationsIssue
   OriginalDeclarationInput(@stage_parameters.Issue)
   OriginalParameterDeclarationInput(@parameter_binding.Issue)
+}
+
+pub(all) struct ClientCheckResourceAccess {
+  source_ref : String
+  name : String
+  catalog : @check_environment.InstalledResourceCatalogReader?
+}
+
+pub(all) struct ClientCheckResourceAlias {
+  source_ref : String
+  view_cid : String
 }
 
 pub struct ClientCheckSourceNamespace {

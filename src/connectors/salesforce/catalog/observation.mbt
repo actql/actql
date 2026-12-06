@@ -406,35 +406,37 @@ fn catalog_owned_observation_resource(
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) enum CatalogSummaryIssue {
+  SummaryUnavailable
+  SummaryOutputLimit
+}
+
+///|
 /// A bounded metadata display projection. The owner checks disclosure first.
-pub fn catalog_owned_observation_summary_json(
+pub fn catalog_described_resource_summary_json(
   observation : CatalogObservation,
-  current : CatalogExecutionBinding,
   resource_name : String,
   max_bytes : Int32,
-) -> Result[String, CatalogObservationIssue] {
-  if current != observation.binding {
-    return Err(ForeignBinding)
-  }
+) -> Result[String, CatalogSummaryIssue] {
   for index in 0..<observation.names.length() {
     if observation.names[index] == resource_name {
       return match observation.outcomes[index] {
         Described(resource) => resource_summary_json(resource, max_bytes)
-        Unavailable(reason) => Err(DescribeUnavailable(reason))
-        Pending => Err(IncompleteSync)
+        Unavailable(_) | Pending => Err(SummaryUnavailable)
       }
     }
   }
-  Err(Resource(if observation.coverage is CompleteListing { NotVisible } else { ListingTruncated }))
+  Err(SummaryUnavailable)
 }
 
 ///|
 fn resource_summary_json(
   resource : ResourceMetadata,
   max_bytes : Int32,
-) -> Result[String, CatalogObservationIssue] {
+) -> Result[String, CatalogSummaryIssue] {
   let writer = @encode.writer(max_bytes, 100000, 5) catch {
-    _ => return Err(OutputLimit)
+    _ => return Err(SummaryOutputLimit)
   }
   try {
     @encode.begin_object(writer)
@@ -487,9 +489,9 @@ fn resource_summary_json(
     @encode.end_array(writer)
     @encode.end_object(writer)
   } catch {
-    _ => return Err(OutputLimit)
+    _ => return Err(SummaryOutputLimit)
   }
-  let body = @encode.finish(writer) catch { _ => return Err(OutputLimit) }
+  let body = @encode.finish(writer) catch { _ => return Err(SummaryOutputLimit) }
   Ok(body)
 }
 
@@ -543,7 +545,7 @@ fn catalog_owned_observation_resource_outcome(
   }
   Err(
     Resource(
-      if observation.coverage is CompleteListing {
+      if @environment.resource_catalog_absence(observation.coverage) is NotVisible {
         NotVisible
       } else {
         ListingTruncated

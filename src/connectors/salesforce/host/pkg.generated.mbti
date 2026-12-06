@@ -48,8 +48,6 @@ pub fn initialization_observation_construction_capacity(Array[String?], Int32, A
 
 pub fn initialization_original_construction_capacity(Array[String?], Int32, Array[Int32], Int32, Int32, Int32, @catalog.DescribeLimits, Int32, @catalog.DeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_salesforce_resource_catalog(InstalledSalesforceDeclaration, @catalog.CatalogObservation) -> Result[InstalledSalesforceResourceCatalog, InstalledSalesforceIssue]
-
 pub fn installed_salesforce_row_declaration(InstalledSalesforceDeclaration) -> Result[@client_row_source_host.RowDeclaration, InstalledSalesforceIssue]
 
 pub fn installed_salesforce_site(String, String, String, String, String, String, Int32, String) -> Result[InstalledSalesforceSite, InstalledSalesforceIssue]
@@ -85,6 +83,8 @@ pub fn recheck_installed_salesforce_row_projection(InstalledSalesforceDeclaratio
 pub fn recover_installed_salesforce_observation(InstalledSalesforceSite, String, String, String, String, Array[String], Array[Bytes?], Array[Int32], Array[String?], Array[String?], @catalog.DescribeLimits, Int32, String?) -> Result[@catalog.CatalogObservation, InstalledSalesforceIssue]
 
 pub fn restore_installed_salesforce_declaration(InstalledSalesforceSite, @catalog.CatalogObservation, String, String, @catalog.DeclarationLimits) -> Result[InstalledSalesforceDeclaration, InstalledSalesforceIssue]
+
+pub fn restore_installed_salesforce_resource_catalog(InstalledSalesforceSite, @catalog.CatalogObservation, String, String, @catalog.DeclarationLimits) -> Result[(InstalledSalesforceDeclaration, InstalledSalesforceResourceCatalog), InstalledSalesforceIssue]
 
 pub fn salesforce_read_plan(SalesforceReadPreparation) -> @catalog.ReadProjection
 
@@ -122,12 +122,12 @@ pub struct InstalledSalesforceResourceCatalog {
   // private fields
 }
 pub fn InstalledSalesforceResourceCatalog::disclosure_issue(Self, String, String) -> String?
-pub fn InstalledSalesforceResourceCatalog::inspect(Self, String, Int32) -> Result[SalesforceResourceInspection, @catalog.CatalogObservationIssue]
+pub fn InstalledSalesforceResourceCatalog::inspect(Self, String, Int32) -> Result[SalesforceResourceInspection, SalesforceResourceInspectionIssue]
 pub fn InstalledSalesforceResourceCatalog::listing_entry(Self, Int32) -> (String, String)
 pub fn InstalledSalesforceResourceCatalog::listing_flags(Self) -> (Bool, Bool)
 pub fn InstalledSalesforceResourceCatalog::listing_size(Self) -> Int32
-pub fn InstalledSalesforceResourceCatalog::lookup(Self, String, String, ArrayView[String]) -> Result[@check_environment.ResourceCatalogMetadata, @check_environment.ResourceCatalogLookupIssue]
 pub fn InstalledSalesforceResourceCatalog::observation_cid(Self) -> String
+pub fn InstalledSalesforceResourceCatalog::reader(Self) -> @check_environment.InstalledResourceCatalogReader
 
 pub struct InstalledSalesforceSite {
   namespace_id : String
@@ -164,6 +164,11 @@ pub(all) enum SalesforceReadPreparationIssue {
 pub(all) enum SalesforceResourceInspection {
   Ready(String)
   CatalogRequired(String)
+}
+
+pub(all) enum SalesforceResourceInspectionIssue {
+  SummaryOutputLimit
+  InconsistentObservation
 }
 
 // Type aliases

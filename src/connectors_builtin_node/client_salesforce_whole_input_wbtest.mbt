@@ -88,7 +88,21 @@ fn salesforce_whole_declaration(
     ["Account"],
     limits,
   ).unwrap()
-  let site = @salesforce_host.installed_salesforce_site(
+  let site = salesforce_whole_site(binding)
+  @salesforce_host.restore_installed_salesforce_declaration(
+    site,
+    observation,
+    connector_id,
+    declared.catalog_cid,
+    limits,
+  ).unwrap()
+}
+
+///|
+fn salesforce_whole_site(
+  binding : @salesforce_catalog.CatalogObservationBinding,
+) -> @salesforce_host.InstalledSalesforceSite {
+  @salesforce_host.installed_salesforce_site(
     binding.namespace_id,
     binding.principal,
     binding.environment,
@@ -97,13 +111,6 @@ fn salesforce_whole_declaration(
     binding.site_key,
     binding.site_generation,
     binding.resource_origin,
-  ).unwrap()
-  @salesforce_host.restore_installed_salesforce_declaration(
-    site,
-    observation,
-    connector_id,
-    declared.catalog_cid,
-    limits,
   ).unwrap()
 }
 
@@ -191,7 +198,7 @@ fn salesforce_whole_environment(
 }
 
 ///|
-test "Check borrows the admitted Salesforce view's existing resource metadata" {
+test "Check matches the installed Salesforce Catalog under the SourceView contract CID" {
   let (observation, binding) = salesforce_whole_observation()
   let declaration = salesforce_whole_declaration(observation, binding)
   let rows = client_program_salesforce_row_declaration(declaration).unwrap()
@@ -202,69 +209,66 @@ test "Check borrows the admitted Salesforce view's existing resource metadata" {
     "{\"environmentCid\":\"" + environment_cid + "\",\"aliases\":[]}",
   ).unwrap()
   let view = rows.views[0]
-  let installed = client_program_salesforce_resource_catalog(
-    declaration, observation,
+  let limits : @salesforce_catalog.DeclarationLimits = {
+    max_bytes: 200000,
+    max_nodes: 20000,
+    max_depth: 32,
+  }
+  let site = salesforce_whole_site(binding)
+  let (_, installed) = @salesforce_host.restore_installed_salesforce_resource_catalog(
+    site,
+    observation,
+    rows.connector_id,
+    rows.catalog_cid,
+    limits,
   ).unwrap()
-  let original = installed
-    .lookup(rows.catalog_cid, view.resource, view.fields[:])
-    .unwrap()
-  let checked = client_program_check_salesforce_resource_catalog(
-    environment,
-    prepared,
-    installed,
-    view.view_cid,
-    view.resource,
-  ).unwrap()
-  assert_true(physical_equal(checked, original))
+  assert_true(installed.inspect(view.resource, 10000) is Ok(Ready(_)))
+  let reader = installed.reader()
   let whole_view_cid = "sha256:" +
     @salesforce_catalog.catalog_response_sha256(
       @utf8.encode(rows.view_bodies[0]),
     )
   assert_true(whole_view_cid != view.view_cid)
-  assert_true(
-    client_program_check_salesforce_resource_catalog(
+  let aliases : Array[@local_preparation.ClientCheckResourceAlias] = [
+    { source_ref: view.source_ref, view_cid: view.view_cid, },
+    { source_ref: view.source_ref, view_cid: whole_view_cid, },
+  ]
+  let visible = (catalog, name) => {
+    @local_preparation.client_check_resource_aliases(
       environment,
       prepared,
-      installed,
-      whole_view_cid,
-      view.resource,
-    )
-    is None,
-  )
-  assert_true(
-    client_program_check_salesforce_resource_catalog(
-      environment,
-      prepared,
-      installed,
-      view.view_cid,
-      "Contact",
-    )
-    is None,
-  )
-  let foreign = salesforce_whole_declaration(
+      aliases,
+      [{ source_ref: view.source_ref, name, catalog: Some(catalog), }],
+    ).unwrap()
+  }
+  assert_eq(visible(reader, view.resource), [0])
+  assert_eq(visible(reader, "Contact"), [])
+  let other = salesforce_whole_declaration(
     observation,
     binding,
     connector_id="other-crm",
   )
-  let foreign_catalog = client_program_salesforce_resource_catalog(
-    foreign, observation,
+  let other_rows = client_program_salesforce_row_declaration(other).unwrap()
+  let (_, foreign) = @salesforce_host.restore_installed_salesforce_resource_catalog(
+    site,
+    observation,
+    other_rows.connector_id,
+    other_rows.catalog_cid,
+    limits,
   ).unwrap()
-  assert_true(
-    client_program_check_salesforce_resource_catalog(
-      environment,
-      prepared,
-      foreign_catalog,
-      view.view_cid,
-      view.resource,
-    )
-    is None,
-  )
+  assert_eq(visible(foreign.reader(), view.resource), [])
   let (other_site, _) = salesforce_whole_observation(
     connection_revision="connection-b",
   )
   assert_true(
-    client_program_salesforce_resource_catalog(declaration, other_site)
-    is Err(ForeignDeclaration),
+    @salesforce_host.restore_installed_salesforce_resource_catalog(
+      site,
+      other_site,
+      rows.connector_id,
+      rows.catalog_cid,
+      limits,
+    )
+    is Err(ForeignBinding),
   )
 }
 
