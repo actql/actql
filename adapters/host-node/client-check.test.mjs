@@ -1237,12 +1237,13 @@ for (const [entrance, open] of Object.entries(entrances)) {
   });
 
   test(`${entrance}: submission checking preserves safe parameter origin beside protected resolution`, async t => {
+    const parameters = {minimum: 'e\u0301\r\n日本語'};
     const projections = [];
     for (const configuration of [configurations.allowed, configurations.absent, configurations.denied]) {
       const client = await open(t, configuration);
       let error;
       try {await client.startSource(query, {format: 'sql', parameterDeclarations: declarations,
-        parameters: {minimum: 'twenty'}});}
+        parameters});}
       catch (cause) {error = cause;}
       const outcome = sdk.getSubmissionOutcome(error);
       assert.equal(outcome?.kind, 'not_accepted');
@@ -1250,7 +1251,10 @@ for (const [entrance, open] of Object.entries(entrances)) {
       const checked = sdk.getSubmissionCheckObservation(error);
       assert.equal(checked?.report.verdict, 'invalid');
       const values = sdk.getCheckInput(checked, 'parameters');
-      assert.deepEqual(values.value, {minimum: 'twenty'});
+      assert.deepEqual(values.value, parameters);
+      assert.deepEqual(checked.report.inputs.find(input => input.document_id === 'parameters'),
+        {document_id: 'parameters', kind: 'structured', revision: values.revision,
+          byte_length: Buffer.byteLength(JSON.stringify(parameters), 'utf8')});
       assert.deepEqual(checked.report.reasons, [{code: 'supplied_value_type_mismatch',
         facts: {parameter: 'minimum', expected_type: 'number', actual_type: 'string'},
         location: {document_id: 'parameters', revision: values.revision,
