@@ -12,7 +12,7 @@ import test from 'node:test';
 import {parse} from 'yaml';
 import {parse as parseModule} from 'acorn';
 import ts from 'typescript';
-import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, pythonWheelPreparationOnly, deepProofRequired, differentialInput, gateJobRequired, readPushChanges, toolingRoots} from './ci-targets.mjs';
+import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, deepProofRequired, differentialInput, gateJobRequired, readPushChanges, toolingRoots} from './ci-targets.mjs';
 import type {CiPlan} from './ci-targets.mjs';
 import {occurrences} from './check-owned-contract-versions.mjs';
 import {prepareNativeRuntimeBundle} from './native-runtime-bundle-fixture.mjs';
@@ -1108,49 +1108,15 @@ const scheduled = (name: string, needs: GateNeeds, inputs = {}, isCancelled = fa
   return Function('needs', 'inputs', 'always', 'cancelled', 'vars', 'github', 'toJSON', 'fromJSON', 'contains', `return (${expression});`)(needs, inputs, () => true, () => isCancelled,
     {}, {event: {repository: {visibility: 'public', private: false}}}, JSON.stringify, JSON.parse, (values: readonly unknown[], value: unknown) => values.includes(value));
 };
-const pythonWheelWorkflowNeeds = (selection: Selection, version = '0.0.1') => {
-  const matrix = pythonWheelMatrix(selection, version);
-  const preparationOnly = pythonWheelPreparationOnly(selection, version);
-  const paired = version === '0.0.3' && !preparationOnly && matrix.include.length === 2;
+const pythonWheelWorkflowNeeds = (selection: Selection) => {
+  const matrix = pythonWheelMatrix(selection);
   return {
     'select-targets': {result: 'success', outputs: {
       profile: selection.profile, targets: JSON.stringify(selection.targets), macos: String(selection.macos),
       python_wheels: String(matrix.include.length > 0), python_wheel_matrix: JSON.stringify(matrix),
-      python_wheel_pair: String(paired), python_runtime_only: String(preparationOnly),
     }},
-    'python-runtime-preparation': {result: paired ? 'success' : 'skipped'},
-    'python-shared-wheels': {result: paired ? 'success' : 'skipped'},
   };
 };
-
-test('versioned Python jobs require the same successful producer chain', () => {
-  const ready = pythonWheelWorkflowNeeds(selectTargets([], {event: 'push'}), '0.0.3');
-  const draft = pythonWheelWorkflowNeeds(selectTargets(['package.json'], {draft: true}), '0.0.3');
-  const old = pythonWheelWorkflowNeeds(selectTargets([], {event: 'push'}));
-  for (const upstream of ['python-runtime-preparation', 'python-shared-wheels']) {
-    assert.equal(scheduled(upstream, ready), true);
-    assert.equal(scheduled(upstream, draft), false);
-    assert.equal(scheduled(upstream, old), false);
-  }
-  for (const needs of [ready, draft, old]) {
-    assert.equal(scheduled('python-wheels', needs), true);
-    assert.equal(scheduled('python-wheels', needs, {}, true), false);
-    for (const name of ['python_wheel_pair', 'python_runtime_only']) {
-      const outputs: Record<string, string> = {...needs['select-targets'].outputs};
-      delete outputs[name];
-      assert.equal(scheduled('python-wheels', {...needs, 'select-targets': {result: 'success', outputs}}), false);
-    }
-  }
-  const outputs = {...ready['select-targets'].outputs, python_runtime_only: 'true'};
-  assert.equal(scheduled('python-wheels', {...ready, 'select-targets': {result: 'success', outputs}}), false);
-  for (const result of ['failure', 'cancelled', 'skipped']) {
-    assert.equal(scheduled('python-shared-wheels', {...ready, 'python-runtime-preparation': {result}}), false);
-    assert.equal(scheduled('python-wheels', {...ready, 'python-shared-wheels': {result}}), false);
-  }
-  assert.equal(scheduled('python-wheels', {...old, 'python-shared-wheels': {result: 'success'}}), false);
-  const shared = jobs['python-shared-wheels'];
-  const uploads = shared.steps.filter(step => step.uses?.startsWith('actions/upload-artifact@'));
-});
 
 test('the gate requires the selected differential pipeline run', () => {
   const selection = selectTargets(['src/unregistered/engine.mbt']);
@@ -1175,9 +1141,9 @@ test('aggregate workflow expressions run on mixed failures and skip only wholly 
 test('every heavy primitive is selected as one complete job and lint/spec always retain their tests', () => {
   const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-distribution', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
-    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-runtime-preparation', 'python-shared-wheels', 'python-wheels',
+    'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-wheels',
     'native-separated-network', 'workers', 'connector-addition', 'duckdb-node'];
-  const full = pythonWheelWorkflowNeeds(selectTargets([], {event: 'push'}), '0.0.3');
+  const full = pythonWheelWorkflowNeeds(selectTargets([], {event: 'push'}));
   Object.assign(full['select-targets'].outputs, {deep_proofs: 'true', macos: 'true'});
   for (const name of heavy) {
     assert.equal(scheduled(name, {'select-targets': {outputs: {profile: 'maintenance', targets: '["js"]', macos: 'false'}},
@@ -1249,7 +1215,7 @@ test('actual final gate command fails closed for missing or corrupted plans', t 
   assert.equal(good.status, 0, good.stderr);
   assert.match(good.stdout, /NOT APPLICABLE pipeline-differential/u);
   writeFileSync(eventPath, JSON.stringify({action: 'converted_to_draft', pull_request: {draft: true}}));
-  const draftSelection = selectTargets(['scripts/ci-python-wheels.py'], {draft: true});
+  const draftSelection = selectTargets(['scripts/ci-python-sdk-wheel.py'], {draft: true});
   const draftPlan = JSON.stringify(plan(draftSelection));
   const draftNeeds = results(draftSelection);
   const draftAttempt = run(draftPlan, draftNeeds);
@@ -1508,7 +1474,7 @@ test('Unrelated Draft cannot start product, packed, proof or backend jobs; final
   const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-distribution', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
     'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'proof-mutations',
-    'native-macos', 'python-runtime-preparation', 'python-shared-wheels', 'python-wheels', 'native-separated-network',
+    'native-macos', 'python-wheels', 'native-separated-network',
     'workers', 'connector-addition', 'duckdb-node'];
   for (const profile of ['draft', 'draft-focused']) {
     const needs = {'select-targets': {outputs: {profile, targets: '["js"]', macos: 'false'}},
@@ -1712,7 +1678,7 @@ test('select Mac wheel and workload platforms from affected inputs and event sco
   const loader = ['packages/python-sdk/src/actql_sdk/_local_distribution.py'];
   const releaseVersion = ['scripts/release-version.mts'];
   const physical = ['src/platform_native/sqlite/moon.pkg'];
-  const both = ['toolchain.json'];
+  const both = ['toolchain.json', 'scripts/ci-python-sdk-wheel.py'];
   const matrix = (selection: Selection) => pythonWheelMatrix(selection).include.map(({platform}) => platform);
   type WheelSelectionCase = [string[], NonNullable<Parameters<typeof selectTargets>[1]>, boolean, string[]];
   const cases: WheelSelectionCase[] = [
@@ -1783,7 +1749,7 @@ test('shared workflow changes select Mac runners only when the corresponding bui
 
 test('a wheel aggregate requires each selected same-source platform result and selected Mac workload', () => {
   const ordinary = selectTargets(['src/source_frontend/lower.mbt']);
-  const affected = selectTargets(['toolchain.json']);
+  const affected = selectTargets(['toolchain.json', 'scripts/ci-python-sdk-wheel.py']);
   for (const selection of [ordinary, affected]) {
     const needs = results(selection);
     verifyGate(plan(selection), needs, context);
@@ -1805,162 +1771,20 @@ test('a wheel aggregate requires each selected same-source platform result and s
   }
 });
 
-test('paired Python wheels require the exact shared artifact before installation', () => {
-  const shared = jobs['python-shared-wheels'];
-  const consumers = jobs['python-wheels'];
-  const verify = consumers.steps.find(step => step.name === 'Require the shared wheel producer from this source and attempt');
-  const download = consumers.steps.find(step => step.name === 'Download the shared wheels from this attempt');
-  const accept = consumers.steps.find(step => step.id === 'python-normal-cohort');
-  const env = { GITHUB_SHA: head, GITHUB_RUN_ID: '717', GITHUB_RUN_ATTEMPT: '2',
-    SHARED_ORIGIN: head + ':717:2', SHARED_ARTIFACT_ID: '221', SHARED_ARTIFACT_DIGEST: 'c'.repeat(64) };
-  const verifyScript = verify!.run!;
-  const invoke = (overrides: NodeJS.ProcessEnv) => spawnSync('/bin/bash', ['-eu', '-c', verifyScript], {
-    env: { ...env, ...overrides }, encoding: 'utf8', timeout: 5000,
-  });
-  assert.equal(invoke({}).status, 0);
-  for (const overrides of [{ SHARED_ORIGIN: head + ':717:1' }, { SHARED_ORIGIN: head + ':718:2' },
-    { SHARED_ORIGIN: 'a'.repeat(40) + ':717:2' }, { SHARED_ARTIFACT_ID: '' }, { SHARED_ARTIFACT_ID: '1,2' },
-    { SHARED_ARTIFACT_DIGEST: 'c'.repeat(63) }])
-    assert.equal(invoke(overrides).status, 1);
-  const crypto = selectTargets(['scripts/prepare-python-model-crypto.py'], { draft: false });
-  assert.equal(crypto.darwinWheels, true);
-  assert.equal(pythonWheelAcceptanceRequired(selectTargets(['scripts/prepare-python-model-crypto.py'], { draft: true })), true);
-});
-test('the versioned Python draft prepares Linux only and Ready binds both platform acceptance results', t => {
-  const root = mkdtempSync(join(tmpdir(), 'actql-ci-python-release-version-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const git = (args: readonly string[]) => {
-    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 5000 });
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout.trim();
-  };
-  git(['init', '--quiet']);
-  function choose(version: string) {
-    writeFileSync(join(root, 'package.json'), JSON.stringify({ version }));
-    git(['add', 'package.json']);
-    git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-      '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Select fixture version']);
-    return git(['rev-parse', 'HEAD']);
-  }
-  const base = choose('0.0.1');
-  const revision = choose('0.0.3');
-  // A worktree-only value or unrelated environment flag cannot select the older mode.
-  writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.0.1' }));
-  const output = join(root, 'output'), event = join(root, 'event.json');
-  const script = fileURLToPath(new URL('./ci-targets.mjs', import.meta.url));
-  function invoke(command: readonly string[], extra: NodeJS.ProcessEnv = {}) {
-    return spawnSync(process.execPath, [script, ...command], { cwd: root, encoding: 'utf8', timeout: 10000,
-      env: { ...process.env, GITHUB_SHA: revision, GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/1/merge',
-        GITHUB_EVENT_PATH: event, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: '', CI_PLAN_PATH: '', RESULTS_PATH: '',
-        PYTHON_PACKAGE_VERSION: '0.0.1', ...extra },
-    });
-  }
-  for (const draft of [true, false]) {
-    const action = draft ? 'synchronize' : 'ready_for_review';
-    writeFileSync(event, JSON.stringify({ action, pull_request: { draft, base: { sha: base } } }));
-    writeFileSync(output, '');
-    const selected = invoke([]);
-    assert.equal(selected.status, 0, selected.stderr);
-    const published = Object.fromEntries(readFileSync(output, 'utf8').trimEnd().split('\n')
-      .map(row => [row.slice(0, row.indexOf('=')), row.slice(row.indexOf('=') + 1)]));
-    assert.equal(published.python_runtime_only, String(draft));
-    assert.equal(published.python_wheel_pair, String(!draft));
-    const value: CiPlan = JSON.parse(published.plan);
-    assert.equal(value.sourceRevision, revision);
-    assert.equal(value.selection.darwinWheels, false, 'the ordinary version-only diff does not require Darwin by path');
-    assert.equal(pythonWheelPreparationOnly(value.selection, '0.0.3'), draft);
-    assert.equal(pythonWheelPreparationOnly(value.selection, '0.0.3-rc.1'), draft);
-    assert.equal(pythonWheelPreparationOnly(value.selection, '0.0.1'), false);
-    const matrix: ReturnType<typeof pythonWheelMatrix> = JSON.parse(published.python_wheel_matrix);
-    assert.deepEqual(matrix.include.map(row => row.platform), draft ? ['linux-x64'] : ['linux-x64', 'darwin-arm64']);
-    const needs = results(value.selection);
-    const receipt: Record<string, string> = draft ? { 'linux-prepared': revision } : { 'linux-x64': revision, 'darwin-arm64': revision };
-    const verify = (outputs: Record<string, string>, overrides: NodeJS.ProcessEnv = {}) => invoke(['gate'], { CI_PLAN: published.plan,
-      RESULTS: JSON.stringify({ ...needs, 'python-wheels': { result: 'success', outputs } }), ...overrides });
-    const good = verify(receipt);
-    assert.equal(good.status, 0, good.stderr);
-    assert.equal(verify({}).status, 1);
-    assert.equal(verify(receipt, { GITHUB_SHA: base }).status, 1);
-    if (draft) {
-      assert.match(good.stdout, /Draft preparation passed/u);
-      assert.match(verify({ 'linux-prepared': base }).stderr, /missing, foreign or unexpected preparation result/u);
-      assert.match(verify({ ...receipt, 'linux-x64': revision }).stderr, /missing, foreign or unexpected acceptance result/u);
-    }
-    else {
-      assert.match(verify({ 'linux-x64': revision }).stderr, /darwin-arm64.*missing, foreign/u);
-      assert.match(verify({ ...receipt, 'darwin-arm64': base }).stderr, /darwin-arm64.*missing, foreign/u);
-      assert.match(verify({ ...receipt, 'linux-prepared': revision }).stderr, /missing, foreign or unexpected preparation result/u);
-    }
-  }
-});
-test('versioned Draft preparation invokes the Linux component producer without wheel acceptance', t => {
+test('ordinary SDK wheel acceptance keeps the exact selected source and both main platforms', () => {
+  const selection = selectTargets([], {event: 'workflow_dispatch', mainIntegration: true});
   const job = jobs['python-wheels'];
-  const prepare = job.steps.find(step => step.id === 'python-draft-preparation');
-  const accept = job.steps.find(step => step.id === 'python-normal-cohort');
-  const diagnostics = job.steps.find(step => step.name === 'Preserve the versioned Draft runtime preparation diagnostics');
-  const release = job.steps.find(step => step.name === 'Preserve wheel acceptance and step timing diagnostics');
-  const root = mkdtempSync(join(tmpdir(), 'actql-ci-python-preparation-command-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const python = join(root, 'python3'), output = join(root, 'output'), args = join(root, 'arguments');
-  writeFileSync(python, '#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGUMENTS"\nexit "$CHILD_STATUS"\n');
-  chmodSync(python, 0o755);
-  const preparationScript = prepare!.run!;
-  const run = (platform: string, status: number) => spawnSync('/bin/bash', ['-e', '-c', preparationScript], { encoding: 'utf8',
-    env: { PATH: root + ':/usr/bin:/bin', RUNNER_TEMP: root, GITHUB_SHA: head, WHEEL_PLATFORM: platform,
-      GITHUB_OUTPUT: output, ARGUMENTS: args, CHILD_STATUS: String(status) }, timeout: 10000 });
-  const selected = run('linux-x64', 0);
-  assert.equal(selected.status, 0, selected.stderr);
-  assert.deepEqual(readFileSync(args, 'utf8').trimEnd().split('\n'), [
-    '-B', 'scripts/ci-python-wheels.py', '--source', head, '--destination', join(root, 'python-wheel-preparation'),
-    '--prepare-runtime-only', '--model-crypto-preparation', join(root, 'python-model-crypto/component'),
-  ]);
-  assert.equal(readFileSync(output, 'utf8'), `linux-prepared=${head}\n`);
-  writeFileSync(output, '');
-  assert.equal(run('darwin-arm64', 0).status, 1);
-  assert.equal(run('linux-x64', 7).status, 7);
-  assert.equal(readFileSync(output, 'utf8'), '');
-});
-
-test('normal Python wheels are mandatory for full profiles independently of optional native macOS', t => {
-  const job = jobs['python-wheels'];
-  const ordinaryNeeds = pythonWheelWorkflowNeeds(selectTargets(['src/source_frontend/lower.mbt']));
-  assert.equal(scheduled('python-wheels', {...ordinaryNeeds, lint: {result: 'success'}, 'core-js': {result: 'success'}}), true);
-  const platformAdmission = job.steps.find(step => step.env?.EXPECTED_SYSTEM);
-  const portable = job.steps.filter(step => step.run?.includes('scripts/prepare-python-model-crypto.py'));
-  const wheel = job.steps.find(step => step.id === 'python-normal-cohort');
-  for (const step of [...portable, wheel!]) assert.equal(step['continue-on-error'], undefined);
-  const root = mkdtempSync(join(tmpdir(), 'python-wheel-normal-recipe-'));
-  t.after(() => rmSync(root, {recursive: true, force: true}));
-  const python = join(root, 'python3');
-  writeFileSync(python, '#!/bin/sh\nprintf "%s\\0" "$@"\n');
-  chmodSync(python, 0o755);
-  const wheelRoot = join(root, 'original wheel platform');
-  const cryptoRoot = join(wheelRoot, 'python-model-crypto');
-  const run = (step: WorkflowStep) => {
-    assert(step.run);
-    const result = spawnSync('/bin/bash', ['-eu', '-c', step.run], {
-      env: {...process.env, PATH: root + ':' + process.env.PATH, RUNNER_TEMP: wheelRoot, GITHUB_SHA: head,
-        PAIRED_PYTHON_WHEELS: 'false'},
-      encoding: 'utf8', timeout: 5000,
-    });
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout.split('\0').slice(0, -1);
-  };
-  assert.deepEqual(run(portable[0]), ['-B', 'scripts/prepare-python-model-crypto.py',
-    '--source', head, '--destination', cryptoRoot]);
-  assert.deepEqual(run(wheel!), ['-B', 'scripts/ci-python-wheels.py', '--source', head,
-    '--destination', join(wheelRoot, 'python-wheel-acceptance'),
-    '--model-crypto-preparation', join(cryptoRoot, 'component')]);
-  const selection = selectTargets(['README.md'], {event: 'workflow_dispatch', mainIntegration: true, nativeMacos: false});
-  assert.deepEqual(pythonWheelMatrix(selection).include.map(row => row.platform).sort(), ['darwin-arm64', 'linux-x64']);
-  for (const platform of ['darwin-arm64', 'linux-x64']) {
-    const needs = results(selection);
-    delete needs['python-wheels']!.outputs![platform];
-    assert.throws(() => verifyGate(plan(selection), needs, {...context, event: 'workflow_dispatch'}), new RegExp(platform));
-  }
-  for (const result of ['failure', 'cancelled', 'skipped']) {
-    const needs = results(selection); needs['python-wheels']!.result = result;
-    assert.throws(() => verifyGate(plan(selection), needs, {...context, event: 'workflow_dispatch'}), /python-wheels/);
+  const step = job.steps.find(candidate => candidate.uses === './.github/actions/test-python-sdk-wheel');
+  assert(step);
+  assert.deepEqual(job.needs, ['select-targets']);
+  assert.equal(step.with.source, '${{ github.sha }}');
+  assert.deepEqual(pythonWheelMatrix(selection).include.map(row => row.platform), ['linux-x64', 'darwin-arm64']);
+  const needs = results(selection);
+  assert.doesNotThrow(() => verifyGate(plan(selection), needs, {...context, event: 'workflow_dispatch'}));
+  for (const {platform} of pythonWheelMatrix(selection).include) {
+    const missing = structuredClone(needs);
+    delete missing['python-wheels']!.outputs![platform];
+    assert.throws(() => verifyGate(plan(selection), missing, {...context, event: 'workflow_dispatch'}), new RegExp(platform));
   }
 });
 
@@ -1995,7 +1819,6 @@ test('normal wheel platforms reject foreign machines and keep independent same-p
     'linux-x64': ['ubuntu-24.04', 'Linux', 'x86_64']};
   const admission = job.steps.find(step => step.env?.EXPECTED_SYSTEM);
   assert(admission);
-  const producer = job.steps.find(step => step.id === 'python-normal-cohort');
   const root = mkdtempSync(join(tmpdir(), 'python-wheel-platform-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   writeFileSync(join(root, 'uname'), '#!/bin/sh\ncase "$1" in\n-s) printf "%s\\n" "$OBSERVED_SYSTEM";;\n-m) printf "%s\\n" "$OBSERVED_ARCHITECTURE";;\n*) exit 1;;\nesac\n');
@@ -2011,59 +1834,29 @@ test('normal wheel platforms reject foreign machines and keep independent same-p
         OBSERVED_SYSTEM: row.system, OBSERVED_ARCHITECTURE: row.architecture,
         GITHUB_SHA: revision.stdout.trim(), ...overrides}});
     const actual = invoke({}); assert.equal(actual.status, 0, actual.stderr);
-    for (const overrides of [{OBSERVED_SYSTEM: 'foreign'}, {OBSERVED_ARCHITECTURE: 'foreign'},
-      {GITHUB_SHA: '0'.repeat(40)}]) assert.notEqual(invoke(overrides).status, 0);
+    for (const overrides of [{OBSERVED_SYSTEM: 'foreign'}, {OBSERVED_ARCHITECTURE: 'foreign'}])
+      assert.notEqual(invoke(overrides).status, 0);
   }
   const receipt = job.steps.find(step => step.id === 'wheel-acceptance');
-  for (const id of ['python-normal-cohort', 'python-minimum-acceptance', 'python-latest-acceptance']) {
-    const step = job.steps.find(candidate => candidate.id === id);
-    assert(step && job.steps.indexOf(step) < job.steps.indexOf(receipt!));
-  }
+  const accepted = job.steps.find(step => step.uses === './.github/actions/test-python-sdk-wheel');
+  assert(accepted && receipt && job.steps.indexOf(accepted) < job.steps.indexOf(receipt));
   for (const {platform} of platforms) {
     const output = join(root, platform);
-    const result = spawnSync('/bin/bash', ['-eu', '-c', receipt!.run!], {cwd,
+    const result: SpawnSyncReturns<string> = spawnSync('/bin/bash', ['-eu', '-c', receipt.run!], {cwd, encoding: 'utf8',
       env: {WHEEL_PLATFORM: platform, GITHUB_SHA: revision.stdout.trim(), GITHUB_OUTPUT: output}});
     assert.equal(result.status, 0, result.stderr?.toString());
     assert.equal(readFileSync(output, 'utf8'), `${platform}=${revision.stdout.trim()}\n`);
   }
-  const retention = job.steps.find(step => step.name === 'Preserve wheel acceptance and step timing diagnostics');
-});
-
-test('Python original observation fixture selects its same-source wheel consumer on draft', () => {
-  for (const path of ['scripts/fixtures/python-local-submission-observation-abi.py',
-    'scripts/fixtures/python-local-public-cancellation-abi.py',
-    'scripts/fixtures/python-local-saved-state-abi.py',
-    'scripts/fixtures/python-local-public-success-abi.py',
-    'scripts/fixtures/python_local_task_drive_trace.py']) {
-    readFileSync(new URL('../' + path, import.meta.url));
-    const selection = selectTargets([path], {draft: true});
-    assert.equal(pythonWheelAcceptanceRequired(selection), true);
-    for (const outcome of ['failure', 'cancelled', 'skipped']) {
-      const needs = results(selection);
-      needs['python-wheels']!.result = outcome;
-      assert.throws(() => verifyGate(plan(selection), needs, context), /python-wheels/);
-    }
-  }
+  const retention = job.steps.find(step => step.name === 'Retain the exact accepted SDK wheel');
+  assert(retention && job.steps.indexOf(retention) < job.steps.indexOf(receipt));
 });
 
 test('Draft normal Python and CI changes automatically select real wheel acceptance without Ready', () => {
-  for (const path of ['.github/workflows/ci.yml', '.github/actions/setup-toolchain/action.yml',
-    'scripts/ci-targets.mjs', 'scripts/ci-preflight.mts', 'scripts/ci-focused-tests.mts',
-    'scripts/setup-moonbit.mjs', 'scripts/setup-moonbit.mts',
-    'scripts/ci-python-wheels.py', 'scripts/test_ci_python_wheels.py',
-    'scripts/ci-python-file-mock.py', 'scripts/prepare-python-model-crypto.py',
-    'scripts/fixtures/python-file-mock-acceptance/originals.json',
-    'scripts/ci-supported-python.py', 'scripts/test_ci_supported_python.py',
-    'scripts/fixtures/ci-python-installed-audit.py', 'scripts/fixtures/ci-python-installed-health.py',
-    'scripts/fixtures/ci-python-installed-run.py',
-    'scripts/fixtures/python-product-installed.py', 'scripts/fixtures/python-local-duckdb-physical.py',
-    'scripts/build-python-product-wheels.py', 'scripts/produce-python-local-runtime.py',
-    'scripts/compile-python-local-image.py', 'scripts/prepare-python-local-runtime.py',
-    'scripts/python_release_cohort.py', 'scripts/python_interface_inventory.py',
-    'scripts/generate-local-wasm-abi.py', 'scripts/release-version.mjs', 'scripts/release-version.mts',
-    'toolchain.json', 'moon.mod', 'package.json', 'package-lock.json',
-    'packages/python-sdk/src/example.py', 'packages/python-product/pyproject.toml',
-    'packages/python-local-runtime/new.py']) {
+  for (const path of ['.github/workflows/ci.yml', '.github/actions/test-python-sdk-wheel/action.yml',
+    'scripts/ci-targets.mjs', 'scripts/release-version.mts', 'scripts/ci-python-sdk-wheel.py',
+    'scripts/fixtures/python-sdk-installed-https.py', 'scripts/fixtures/python-client-types.py',
+    'scripts/python_release_cohort.py',
+    'package.json', 'packages/python-sdk/src/example.py']) {
     const selection = selectTargets([path], {draft: true});
     assert.equal(pythonWheelAcceptanceRequired(selection), true, path);
     assert.equal(scheduled('python-wheels', {...pythonWheelWorkflowNeeds(selection),
@@ -2075,7 +1868,9 @@ test('Draft normal Python and CI changes automatically select real wheel accepta
     }
   }
   for (const path of ['README.md', 'docs/development.md', 'src/source_span/span.mbt',
-    'packages/node-sdk/index.mjs', 'scripts/unrelated.mjs', 'packages/python-sdk-other/test.py']) {
+    'packages/node-sdk/index.mjs', 'scripts/unrelated.mjs', 'packages/python-sdk-other/test.py',
+    'packages/python-local-runtime/new.py', 'packages/python-product/pyproject.toml',
+    'scripts/fixtures/python-local-public-cancellation-abi.py']) {
     assert.equal(pythonWheelAcceptanceRequired(selectTargets([path], {draft: true})), false, path);
   }
   for (const paths of [[], null, ['../invalid']]) {
@@ -2085,8 +1880,8 @@ test('Draft normal Python and CI changes automatically select real wheel accepta
 });
 
 test('deleted or renamed Python inputs remain in the tested merge diff and select acceptance', () => {
-  for (const paths of [['scripts/ci-python-wheels.py'],
-    ['scripts/ci-python-wheels.py', 'scripts/renamed-wheel-acceptance.py'],
+  for (const paths of [['scripts/ci-python-sdk-wheel.py'],
+    ['scripts/ci-python-sdk-wheel.py', 'scripts/renamed-wheel-acceptance.py'],
     ['scripts/old.py', 'packages/python-sdk/new.py']]) {
     const git = (args: readonly string[]) => {
       if (args[0] === 'rev-parse') return head;
@@ -2279,7 +2074,7 @@ test('the workflow starts exactly the tooling jobs for the tooling profile', () 
   const needs = (profile: string): GateNeeds => ({
     ...Object.fromEntries(Object.keys(jobs).map(name => [name, {result: 'success', outputs: {}}])),
     'select-targets': {result: 'success', outputs: {profile, deep_proofs: 'true',
-      targets: '["js"]', macos: 'false', python_wheels: 'false', python_wheel_pair: 'false', python_runtime_only: 'false'}}});
+      targets: '["js"]', macos: 'false', python_wheels: 'false'}}});
   let product = 0;
   for (const [name, job] of Object.entries(jobs)) {
     if (!job.needs?.includes('select-targets') || !/^\$\{\{ .* \}\}$/u.test(job.if ?? '')) continue;

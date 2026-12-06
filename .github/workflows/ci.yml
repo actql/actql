@@ -25,11 +25,6 @@ on:
         type: choice
         options: [diagnostic, final]
         default: diagnostic
-      performance_priority_python_mode:
-        description: Priority Python samples; final is for a plausible fixed candidate
-        type: choice
-        options: [diagnostic, final]
-        default: diagnostic
       performance_native_approval_only:
         description: Run only fixed Native approval samples from the exact Native package inputs
         type: boolean
@@ -53,14 +48,6 @@ on:
         default: ''
       performance_native_package_artifact_id:
         description: Exact normal native package artifact id
-        type: string
-        default: ''
-      performance_python_package_run_id:
-        description: Exact normal python package run id
-        type: string
-        default: ''
-      performance_python_package_artifact_id:
-        description: Exact normal python package artifact id
         type: string
         default: ''
       performance_process_package_jobs:
@@ -102,8 +89,6 @@ jobs:
       plan: ${{ steps.select.outputs.plan }}
       python_wheels: ${{ steps.select.outputs.python_wheels }}
       python_wheel_matrix: ${{ steps.select.outputs.python_wheel_matrix }}
-      python_runtime_only: ${{ steps.select.outputs.python_runtime_only }}
-      python_wheel_pair: ${{ steps.select.outputs.python_wheel_pair }}
       moon_test_selection: ${{ steps.select.outputs.moon_test_selection }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -150,7 +135,6 @@ jobs:
       actions: read
     with:
       priority-node-mode: ${{ inputs.performance_priority_node_mode }}
-      priority-python-mode: ${{ inputs.performance_priority_python_mode }}
       native-approval-only: ${{ inputs.performance_native_approval_only }}
       native-approval-runner: ${{ inputs.performance_native_approval_runner }}
       package-run-id: ${{ inputs.performance_package_run_id }}
@@ -158,9 +142,6 @@ jobs:
       native-package-run-id: ${{ inputs.performance_native_package_run_id }}
       native-package-artifact-id: ${{ inputs.performance_native_package_artifact_id }}
       native-package-producer-job: ${{ fromJSON(inputs.performance_process_package_jobs || '{}').native || '' }}
-      python-package-run-id: ${{ inputs.performance_python_package_run_id }}
-      python-package-artifact-id: ${{ inputs.performance_python_package_artifact_id }}
-      python-package-producer-job: ${{ fromJSON(inputs.performance_process_package_jobs || '{}').python || '' }}
   # Mandatory admission runs independently and remains required by the final gate.
   preflight:
     needs: [select-targets]
@@ -348,26 +329,18 @@ jobs:
       - name: Test release candidate assembly and public consumer controls
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test scripts/node-directory-native-inputs.test.mjs scripts/produce-native-cli-darwin-local.test.mjs scripts/test-package-release-readme.test.mjs scripts/test-native-cli-public-install.test.mjs scripts/release-candidate-ci.test.mjs scripts/release-project-sequences.test.mjs scripts/release-project-node-action.test.mjs scripts/release-project-sequence-install.test.mjs scripts/native-cli-mock-regressions.test.mjs
-      - name: Test cross-host Python release preparation without runtime loading
-        if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
-        run: |
-          python3 -m pip install --disable-pip-version-check -e ./packages/python-sdk
-          python3 -B packages/python-sdk/tests/run.py --pattern test_release_packaging_target.py
       - name: Test lightweight cross-language Checkpoint candidates
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
         run: node scripts/local-checks.mjs test node -- scripts/checkpoint-answer-construction.test.mjs
       - name: Check the Python source-caller CI selection
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node scripts/local-checks.mjs test node -- scripts/python-client-ci.test.mjs
-      - name: Install the pinned Python row-schema dependency
+      - name: Install the pinned Python SDK test dependencies
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
-        run: python3 -m pip install --disable-pip-version-check pydantic==2.12.5
-      - name: Test reviewed Python SDK and Local-source callers
+        run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4 pydantic==2.12.5
+      - name: Test reviewed Python SDK remote callers
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
-        run: node scripts/check-python-client.mjs --source-only
-      - name: Test normal Python wheel acceptance harness guards
-        if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
-        run: python3 -B scripts/test_ci_python_wheels.py
+        run: node scripts/check-python-client.mjs --remote-only
       - name: Test bounded compiler crash metadata privacy controls
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
         run: python3 -B scripts/test_native_compiler_diagnostics.py
@@ -3031,122 +3004,10 @@ jobs:
               }
             }
           '
-  python-runtime-preparation:
-    needs: [select-targets]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && needs.select-targets.result == 'success' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.python_wheels == 'true' && needs.select-targets.outputs.python_wheel_pair == 'true' }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.select-targets.outputs.python_wheel_matrix) }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          python: 'true'
-      - name: Prepare the original platform runtime
-        env:
-          EXPECTED_SYSTEM: ${{ matrix.system }}
-          EXPECTED_ARCHITECTURE: ${{ matrix.architecture }}
-        run: |
-          test "$(uname -s)" = "$EXPECTED_SYSTEM"
-          test "$(uname -m)" = "$EXPECTED_ARCHITECTURE"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 -B scripts/prepare-python-model-crypto.py --source "$GITHUB_SHA" \
-            --destination "$RUNNER_TEMP/python-model-crypto"
-          python3 -B scripts/ci-python-wheels.py --source "$GITHUB_SHA" \
-            --destination "$RUNNER_TEMP/python-wheel-runtime" --prepare-runtime-only \
-            --model-crypto-preparation "$RUNNER_TEMP/python-model-crypto/component"
-      - name: Archive only the original runtime and its provenance
-        run: |
-          preparation="$RUNNER_TEMP/python-wheel-runtime"
-          COPYFILE_DISABLE=1 tar -C "$preparation" -cf "$RUNNER_TEMP/python-wheel-runtime.tar" \
-            artifact image/image-receipt.json module-receipt.json duckdb-physical.stdout model-crypto/producer.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: python-wheel-runtime-${{ matrix.platform }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/python-wheel-runtime.tar
-          if-no-files-found: error
-          retention-days: 14
-      - name: Preserve platform preparation diagnostics
-        if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: python-wheel-runtime-diagnostics-${{ matrix.platform }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/python-wheel-runtime/*.json
-            ${{ runner.temp }}/python-wheel-runtime/*.stdout
-            ${{ runner.temp }}/python-wheel-runtime/*.stderr
-          if-no-files-found: ignore
-          retention-days: 14
-
-  python-shared-wheels:
-    needs: [select-targets, python-runtime-preparation]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && needs.select-targets.result == 'success' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.python_wheels == 'true' && needs.select-targets.outputs.python_wheel_pair == 'true' && needs.python-runtime-preparation.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    outputs:
-      artifact-id: ${{ steps.shared-cohort.outputs.artifact-id }}
-      artifact-digest: ${{ steps.shared-cohort.outputs.artifact-digest }}
-      artifact-origin: ${{ steps.shared-origin.outputs.binding }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          python: 'true'
-      - name: Download the Linux runtime from this attempt
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: python-wheel-runtime-linux-x64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/python-runtime-inputs/download-linux
-      - name: Download the Darwin runtime from this attempt
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: python-wheel-runtime-darwin-arm64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/python-runtime-inputs/download-darwin
-      - name: Build the shared wheels from the two original runtimes
-        run: |
-          inputs="$RUNNER_TEMP/python-runtime-inputs"
-          mkdir "$inputs/linux" "$inputs/darwin"
-          tar -C "$inputs/linux" -xf "$inputs/download-linux/python-wheel-runtime.tar"
-          tar -C "$inputs/darwin" -xf "$inputs/download-darwin/python-wheel-runtime.tar"
-          python3 -B scripts/ci-python-wheels.py --source "$GITHUB_SHA" \
-            --destination "$RUNNER_TEMP/python-shared-pair" \
-            --pair-runtime-preparation linux-x64 "$inputs/linux" \
-            --pair-runtime-preparation darwin-arm64 "$inputs/darwin"
-      - id: shared-cohort
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: python-shared-wheels-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/python-shared-pair/shared/shared-wheel-cohort.json
-            ${{ runner.temp }}/python-shared-pair/shared/wheels/*.whl
-          if-no-files-found: error
-          retention-days: 14
-      - name: Bind the uploaded cohort to this source and attempt
-        id: shared-origin
-        run: printf 'binding=%s:%s:%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - name: Preserve shared wheel build diagnostics
-        if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: python-shared-wheel-diagnostics-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/python-shared-pair/*.json
-            ${{ runner.temp }}/python-shared-pair/*.stdout
-            ${{ runner.temp }}/python-shared-pair/*.stderr
-          if-no-files-found: ignore
-          retention-days: 14
-
   python-wheels:
-    # The versioned release consumes one shared wheel cohort. Development
-    # versions retain their platform-local producer and acceptance.
-    needs: [select-targets, python-shared-wheels]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && needs.select-targets.result == 'success' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.python_wheels == 'true' && ((needs.select-targets.outputs.python_wheel_pair == 'true' && needs.select-targets.outputs.python_runtime_only == 'false' && needs.python-shared-wheels.result == 'success') || (needs.select-targets.outputs.python_wheel_pair == 'false' && contains(fromJSON('["true","false"]'), needs.select-targets.outputs.python_runtime_only) && needs.python-shared-wheels.result == 'skipped')) }}
+    name: python-wheels (${{ matrix.platform }}, ${{ matrix.runner }}, ${{ matrix.system }}, ${{ matrix.architecture }})
+    needs: [select-targets]
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && needs.select-targets.result == 'success' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.python_wheels == 'true' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -3154,159 +3015,35 @@ jobs:
     outputs:
       linux-x64: ${{ steps.wheel-acceptance.outputs.linux-x64 }}
       darwin-arm64: ${{ steps.wheel-acceptance.outputs.darwin-arm64 }}
-      linux-prepared: ${{ steps.python-draft-preparation.outputs.linux-prepared }}
-    # Includes the same-wheel ordinary warm/Saved pair; child limits stay finite.
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          python: 'true'
-      - name: Require the supported normal wheel platform
+      - name: Require the selected SDK runner
         env:
           EXPECTED_SYSTEM: ${{ matrix.system }}
           EXPECTED_ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           test "$(uname -s)" = "$EXPECTED_SYSTEM"
           test "$(uname -m)" = "$EXPECTED_ARCHITECTURE"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Download this platform's original runtime
-        if: ${{ needs.select-targets.outputs.python_wheel_pair == 'true' }}
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - name: Build and accept the installed actql-sdk wheel
+        uses: ./.github/actions/test-python-sdk-wheel
         with:
-          name: python-wheel-runtime-${{ matrix.platform }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/python-runtime-download
-      - name: Require the shared wheel producer from this source and attempt
-        if: ${{ needs.select-targets.outputs.python_wheel_pair == 'true' }}
-        env:
-          SHARED_ORIGIN: ${{ needs.python-shared-wheels.outputs.artifact-origin }}
-          SHARED_ARTIFACT_ID: ${{ needs.python-shared-wheels.outputs.artifact-id }}
-          SHARED_ARTIFACT_DIGEST: ${{ needs.python-shared-wheels.outputs.artifact-digest }}
-        run: |
-          test "$SHARED_ORIGIN" = "$GITHUB_SHA:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT" &&
-            [[ "$SHARED_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] &&
-            [[ "$SHARED_ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
-      - name: Download the shared wheels from this attempt
-        if: ${{ needs.select-targets.outputs.python_wheel_pair == 'true' }}
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+          source: ${{ github.sha }}
+          destination: ${{ runner.temp }}/python-sdk-wheel
+      - name: Retain the exact accepted SDK wheel
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          artifact-ids: ${{ needs.python-shared-wheels.outputs.artifact-id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/python-shared-download
-      - name: Prepare the original Portable Model Crypto for this wheel platform
-        if: ${{ needs.select-targets.outputs.python_wheel_pair != 'true' }}
-        run: |
-          python3 -B scripts/prepare-python-model-crypto.py --source "$GITHUB_SHA" \
-            --destination "$RUNNER_TEMP/python-model-crypto"
-      - name: Prepare the original Linux runtime for the versioned Draft
-        id: python-draft-preparation
-        if: ${{ needs.select-targets.outputs.python_runtime_only == 'true' }}
-        env:
-          WHEEL_PLATFORM: ${{ matrix.platform }}
-        run: |
-          test "$WHEEL_PLATFORM" = linux-x64
-          python3 -B scripts/ci-python-wheels.py --source "$GITHUB_SHA" \
-            --destination "$RUNNER_TEMP/python-wheel-preparation" --prepare-runtime-only \
-            --model-crypto-preparation "$RUNNER_TEMP/python-model-crypto/component"
-          printf 'linux-prepared=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-      - name: Build normal wheels and accept fresh installed Python consumers
-        id: python-normal-cohort
-        if: ${{ needs.select-targets.outputs.python_runtime_only != 'true' }}
-        env:
-          PAIRED_PYTHON_WHEELS: ${{ needs.select-targets.outputs.python_wheel_pair == 'true' }}
-        run: |
-          if test "$PAIRED_PYTHON_WHEELS" = true; then
-            runtime="$RUNNER_TEMP/python-runtime-selected"
-            mkdir "$runtime"
-            tar -C "$runtime" -xf "$RUNNER_TEMP/python-runtime-download/python-wheel-runtime.tar"
-            selected=(--runtime-preparation "$runtime" --shared-wheels "$RUNNER_TEMP/python-shared-download")
-          else
-            selected=(--model-crypto-preparation "$RUNNER_TEMP/python-model-crypto/component")
-          fi
-          python3 -B scripts/ci-python-wheels.py --source "$GITHUB_SHA" \
-            --destination "$RUNNER_TEMP/python-wheel-acceptance" "${selected[@]}"
-      - name: Retain the admitted shared cohort and its artifact identity
-        if: ${{ needs.select-targets.outputs.python_wheel_pair == 'true' }}
-        env:
-          SHARED_ARTIFACT_ID: ${{ needs.python-shared-wheels.outputs.artifact-id }}
-          SHARED_ARTIFACT_DIGEST: ${{ needs.python-shared-wheels.outputs.artifact-digest }}
-        run: |
-          acceptance="$RUNNER_TEMP/python-wheel-acceptance"
-          cp "$RUNNER_TEMP/python-shared-download/shared-wheel-cohort.json" "$acceptance/shared-wheel-cohort.json"
-          printf '{"source":"%s","runId":"%s","runAttempt":"%s","artifactId":"%s","artifactDigest":"%s"}\n' \
-            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SHARED_ARTIFACT_ID" "$SHARED_ARTIFACT_DIGEST" \
-            > "$acceptance/shared-wheel-artifact-origin.json"
-      - name: Exercise File and signed Mock through the same installed Python wheels
-        id: python-file-mock-acceptance
-        if: ${{ success() && steps.python-normal-cohort.outcome == 'success' && needs.select-targets.outputs.python_wheel_pair == 'true' }}
-        env:
-          WHEEL_PLATFORM: ${{ matrix.platform }}
-        run: |
-          python3 -I -B scripts/ci-python-file-mock.py --source "$GITHUB_SHA" \
-            --platform "$WHEEL_PLATFORM" --producer "$RUNNER_TEMP/python-wheel-acceptance"
-      - name: Select the minimum supported Python version
-        id: python-minimum
-        if: ${{ !cancelled() && steps.python-normal-cohort.outcome == 'success' }}
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.11.0'
-      - name: Accept the minimum Python version from the same normal wheels
-        id: python-minimum-acceptance
-        if: ${{ !cancelled() && steps.python-normal-cohort.outcome == 'success' && steps.python-minimum.outcome == 'success' }}
-        run: python3 -B scripts/ci-supported-python.py --cohort "$RUNNER_TEMP/python-wheel-acceptance/cohort" --destination "$RUNNER_TEMP/python-minimum-acceptance" --version '3.11.0'
-      - name: Select the latest supported Python version
-        id: python-latest
-        if: ${{ !cancelled() && steps.python-normal-cohort.outcome == 'success' }}
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.15.2'
-      - name: Accept the latest Python version from the same normal wheels
-        id: python-latest-acceptance
-        if: ${{ !cancelled() && steps.python-normal-cohort.outcome == 'success' && steps.python-latest.outcome == 'success' }}
-        run: python3 -B scripts/ci-supported-python.py --cohort "$RUNNER_TEMP/python-wheel-acceptance/cohort" --destination "$RUNNER_TEMP/python-latest-acceptance" --version '3.15.2'
-      - name: Record acceptance of this source and wheel platform
+          name: python-sdk-wheel-${{ matrix.platform }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-sdk-wheel/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Record acceptance of the selected source
         id: wheel-acceptance
-        if: ${{ success() && steps.python-normal-cohort.outcome == 'success' && steps.python-minimum-acceptance.outcome == 'success' && steps.python-latest-acceptance.outcome == 'success' && (needs.select-targets.outputs.python_wheel_pair == 'false' || steps.python-file-mock-acceptance.outcome == 'success') }}
         env:
           WHEEL_PLATFORM: ${{ matrix.platform }}
         run: printf '%s=%s\n' "$WHEEL_PLATFORM" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-      - name: Preserve the versioned Draft runtime preparation diagnostics
-        if: ${{ always() && needs.select-targets.outputs.python_runtime_only == 'true' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: python-wheel-preparation-linux-x64-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/python-wheel-preparation/*.json
-            ${{ runner.temp }}/python-wheel-preparation/*.stdout
-            ${{ runner.temp }}/python-wheel-preparation/*.stderr
-            ${{ runner.temp }}/python-wheel-preparation/image/image-receipt.json
-            ${{ runner.temp }}/python-wheel-preparation/artifact/artifact.json
-            ${{ runner.temp }}/python-wheel-preparation/artifact/producer.json
-            ${{ runner.temp }}/python-wheel-preparation/model-crypto/producer.json
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Preserve wheel acceptance and step timing diagnostics
-        if: ${{ always() && needs.select-targets.outputs.python_runtime_only != 'true' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: python-wheel-acceptance-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/python-wheel-acceptance/*.json
-            ${{ runner.temp }}/python-wheel-acceptance/*.stdout
-            ${{ runner.temp }}/python-wheel-acceptance/*.stderr
-            ${{ runner.temp }}/python-wheel-acceptance/ordinary-repeated-host/events.jsonl
-            ${{ runner.temp }}/python-wheel-acceptance/ordinary-repeated-host/original-reference.json
-            ${{ runner.temp }}/python-wheel-acceptance/cohort/cohort.json
-            ${{ runner.temp }}/python-wheel-acceptance/cohort/wheels/*.whl
-            ${{ runner.temp }}/python-wheel-acceptance/image/image-receipt.json
-            ${{ runner.temp }}/python-wheel-acceptance/artifact/artifact.json
-            ${{ runner.temp }}/python-wheel-acceptance/artifact/producer.json
-            ${{ runner.temp }}/python-wheel-acceptance/model-crypto/producer.json
-            ${{ runner.temp }}/python-wheel-acceptance/file-mock/**/*.json
-          if-no-files-found: error
-          retention-days: 14
   native-separated-network:
     name: native-separated-network (${{ matrix.profile }})
     needs: [select-targets]

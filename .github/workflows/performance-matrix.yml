@@ -55,12 +55,6 @@ on:
         options: [diagnostic, final]
         default: diagnostic
         required: false
-      priority-python-mode:
-        description: Python priority collector sample selection; final is for a plausible fixed candidate
-        type: choice
-        options: [diagnostic, final]
-        default: diagnostic
-        required: false
       package-run-id:
         description: Completed same-source normal CI run supplying existing Client tarballs
         type: string
@@ -82,21 +76,6 @@ on:
         required: false
         default: ''
       native-package-producer-job:
-        description: Exact successful normal package job name
-        type: string
-        required: false
-        default: ''
-      python-package-run-id:
-        description: Completed same-source normal CI package run
-        type: string
-        required: false
-        default: ''
-      python-package-artifact-id:
-        description: Exact formal packages and complete offline wheelhouse when applicable
-        type: string
-        required: false
-        default: ''
-      python-package-producer-job:
         description: Exact successful normal package job name
         type: string
         required: false
@@ -143,10 +122,6 @@ on:
         type: string
         default: diagnostic
         required: false
-      priority-python-mode:
-        type: string
-        default: diagnostic
-        required: false
       package-run-id:
         type: string
         required: false
@@ -165,18 +140,6 @@ on:
         required: false
         default: ''
       native-package-producer-job:
-        type: string
-        required: false
-        default: ''
-      python-package-run-id:
-        type: string
-        required: false
-        default: ''
-      python-package-artifact-id:
-        type: string
-        required: false
-        default: ''
-      python-package-producer-job:
         type: string
         required: false
         default: ''
@@ -744,258 +707,6 @@ jobs:
             ${{ runner.temp }}/ordinary-native/assessment.json
           if-no-files-found: warn
           retention-days: 30
-  ordinary-python:
-    name: Ordinary python ${{ matrix.operation }}
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs['native-approval-only'] && !inputs['native-approval-cpu-diagnostic'] && !inputs['native-source-free-shape-diagnostic'] && !inputs['node-wait-cpu-diagnostic'] }}
-    runs-on: macos-15
-    outputs:
-      source-sha: ${{ steps.package-source.outputs.source-sha }}
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        operation: [first-init, cold-existing, warm-select, warm-result, warm-status]
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 22.22.0
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Install verification tooling without runtime preparation
-        run: |
-          npm ci --ignore-scripts
-          npm run build:typescript
-      - name: Validate the original normal package artifact and producer job
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PACKAGE_ADAPTER: python
-          PACKAGE_RUN_ID: ${{ inputs.python-package-run-id }}
-          PACKAGE_ARTIFACT_ID: ${{ inputs.python-package-artifact-id }}
-          PACKAGE_EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PACKAGE_PRODUCER_JOB: ${{ inputs.python-package-producer-job }}
-        run: |
-          mkdir "$RUNNER_TEMP/ordinary-python"
-          node scripts/ordinary-operation-packages.mjs inspect-process-producer > "$RUNNER_TEMP/ordinary-python/producer.json"
-      - name: Reuse the exact formal package artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.python-package-run-id }}
-          artifact-ids: ${{ inputs.python-package-artifact-id }}
-          path: ${{ runner.temp }}/ordinary-python/packages
-          merge-multiple: true
-      - name: Bind the original python build source before collection
-        id: package-source
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PACKAGE_ADAPTER: python
-          PACKAGE_RUN_ID: ${{ inputs.python-package-run-id }}
-          PACKAGE_ARTIFACT_ID: ${{ inputs.python-package-artifact-id }}
-          PACKAGE_EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PACKAGE_PRODUCER_JOB: ${{ inputs.python-package-producer-job }}
-        run: |
-          node scripts/ordinary-operation-packages.mjs inspect-source \
-            "$RUNNER_TEMP/ordinary-python/packages" > "$RUNNER_TEMP/ordinary-python/source.json"
-          source_sha=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP + "/ordinary-python/source.json", "utf8")).sourceSha)')
-          git diff --exit-code
-          git diff --cached --exit-code
-          git fetch --no-tags --depth=1 origin "$source_sha"
-          bash scripts/ci-checkout-artifact-source.sh "$source_sha"
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import {createHash} from 'node:crypto';
-          import {readFileSync} from 'node:fs';
-          import {checkoutState} from './scripts/packed-client-packages.mjs';
-          const root = process.env.RUNNER_TEMP + '/ordinary-python';
-          const binding = JSON.parse(readFileSync(root + '/source.json', 'utf8'));
-          const bytes = readFileSync(root + '/packages/' + binding.manifestFile);
-          assert.equal(createHash('sha256').update(bytes).digest('hex'), binding.manifestSha256);
-          assert.deepEqual(checkoutState(process.cwd()), {revision: binding.sourceSha, clean: true});
-          JS
-          echo "PACKAGE_BUILD_SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
-          echo "source-sha=$source_sha" >> "$GITHUB_OUTPUT"
-      - name: Install the original Python wheelhouse into a fresh local environment
-        id: consumer
-        run: |
-          python3 -I -B - <<'PYTHON'
-          import hashlib, json, os, re, subprocess, sys, sysconfig
-          from pathlib import Path
-          root = Path(os.environ['RUNNER_TEMP']) / 'ordinary-python'
-          packages = root / 'packages'
-          manifest = json.loads((packages / 'cohort.json').read_text())
-          assert manifest['source_sha'] == os.environ['PACKAGE_BUILD_SOURCE_SHA']
-          assert {row['distribution'] for row in manifest['wheels']} == {'actql', 'actql-sdk', 'actql-local-runtime'}
-          version = manifest['package_version']
-          assert isinstance(version, str) and re.fullmatch(r'[A-Za-z0-9.+!-]+', version)
-          for row in manifest['wheels']:
-              assert Path(row['file']).name == row['file']
-              data = (packages / 'wheels' / row['file']).read_bytes()
-              assert len(data) == row['bytes'] and hashlib.sha256(data).hexdigest() == row['sha256']
-          venv = root / 'venv'
-          subprocess.run([sys.executable, '-m', 'venv', '--symlinks', str(venv)], check=True)
-          interpreter = venv / 'bin/python'
-          subprocess.run([str(interpreter), '-I', '-B', '-m', 'pip', 'install', '--no-index',
-                          '--only-binary=:all:', '--no-compile', '--no-cache-dir', '--find-links', str(packages / 'wheels'),
-                          'actql==' + version], check=True)
-          purelib = subprocess.check_output([str(interpreter), '-I', '-B', '-c',
-                                            'import sysconfig;print(sysconfig.get_path("purelib"))'], text=True).strip()
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              out.write('path=' + purelib + '\n')
-          PYTHON
-      - name: Measure the supported completed public operation
-        run: |
-          python3 -I -B scripts/benchmark-ordinary-processes.py \
-            --adapter python --manifest "$RUNNER_TEMP/ordinary-python/packages/cohort.json" \
-            --consumer "${{ steps.consumer.outputs.path }}" --venv "$RUNNER_TEMP/ordinary-python/venv" \
-            --source "$PACKAGE_BUILD_SOURCE_SHA" --operation '${{ matrix.operation }}' \
-            --mode final --load isolated --output "$RUNNER_TEMP/ordinary-python/measurement"
-      - name: Require the actual report assessment including missing coverage
-        if: always()
-        run: |
-          node scripts/operation-performance.mjs --input "$RUNNER_TEMP/ordinary-python/measurement/measurements.json" \
-            --python-ordinary-packages "$RUNNER_TEMP/ordinary-python" --python-ordinary-operation '${{ matrix.operation }}' \
-            --output "$RUNNER_TEMP/ordinary-python/assessment.json"
-      - name: Retain raw samples and failed or incomplete assessment
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ordinary-python-${{ matrix.operation }}-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/ordinary-python/producer.json
-            ${{ runner.temp }}/ordinary-python/source.json
-            ${{ runner.temp }}/ordinary-python/packages/cohort.json
-            ${{ runner.temp }}/ordinary-python/measurement/
-            ${{ runner.temp }}/ordinary-python/assessment.json
-          if-no-files-found: warn
-          retention-days: 30
-  ordinary-python-priority:
-    name: Ordinary Python priority collector
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs['native-approval-only'] && !inputs['native-approval-cpu-diagnostic'] && !inputs['native-source-free-shape-diagnostic'] && !inputs['node-wait-cpu-diagnostic'] }}
-    runs-on: macos-15
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 22.22.0
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Install verification tooling without runtime preparation
-        run: |
-          npm ci --ignore-scripts
-          npm run build:typescript
-      - name: Validate the original normal package artifact and producer job
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PACKAGE_ADAPTER: python
-          PACKAGE_RUN_ID: ${{ inputs.python-package-run-id }}
-          PACKAGE_ARTIFACT_ID: ${{ inputs.python-package-artifact-id }}
-          PACKAGE_EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PACKAGE_PRODUCER_JOB: ${{ inputs.python-package-producer-job }}
-        run: |
-          mkdir "$RUNNER_TEMP/ordinary-python-priority"
-          node scripts/ordinary-operation-packages.mjs inspect-process-producer > "$RUNNER_TEMP/ordinary-python-priority/producer.json"
-      - name: Reuse the exact formal package artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.python-package-run-id }}
-          artifact-ids: ${{ inputs.python-package-artifact-id }}
-          path: ${{ runner.temp }}/ordinary-python-priority/packages
-          merge-multiple: true
-      - name: Bind the original python build source before collection
-        id: package-source
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PACKAGE_ADAPTER: python
-          PACKAGE_RUN_ID: ${{ inputs.python-package-run-id }}
-          PACKAGE_ARTIFACT_ID: ${{ inputs.python-package-artifact-id }}
-          PACKAGE_EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PACKAGE_PRODUCER_JOB: ${{ inputs.python-package-producer-job }}
-        run: |
-          node scripts/ordinary-operation-packages.mjs inspect-source \
-            "$RUNNER_TEMP/ordinary-python-priority/packages" > "$RUNNER_TEMP/ordinary-python-priority/source.json"
-          source_sha=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP + "/ordinary-python-priority/source.json", "utf8")).sourceSha)')
-          git diff --exit-code
-          git diff --cached --exit-code
-          git fetch --no-tags --depth=1 origin "$source_sha"
-          bash scripts/ci-checkout-artifact-source.sh "$source_sha"
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import {createHash} from 'node:crypto';
-          import {readFileSync} from 'node:fs';
-          import {checkoutState} from './scripts/packed-client-packages.mjs';
-          const root = process.env.RUNNER_TEMP + '/ordinary-python-priority';
-          const binding = JSON.parse(readFileSync(root + '/source.json', 'utf8'));
-          const bytes = readFileSync(root + '/packages/' + binding.manifestFile);
-          assert.equal(createHash('sha256').update(bytes).digest('hex'), binding.manifestSha256);
-          assert.deepEqual(checkoutState(process.cwd()), {revision: binding.sourceSha, clean: true});
-          JS
-          echo "PACKAGE_BUILD_SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
-          echo "source-sha=$source_sha" >> "$GITHUB_OUTPUT"
-      - name: Install the original Python wheelhouse into a fresh local environment
-        id: consumer
-        run: |
-          python3 -I -B - <<'PYTHON'
-          import hashlib, json, os, re, subprocess, sys, sysconfig
-          from pathlib import Path
-          root = Path(os.environ['RUNNER_TEMP']) / 'ordinary-python-priority'
-          packages = root / 'packages'
-          manifest = json.loads((packages / 'cohort.json').read_text())
-          assert manifest['source_sha'] == os.environ['PACKAGE_BUILD_SOURCE_SHA']
-          assert {row['distribution'] for row in manifest['wheels']} == {'actql', 'actql-sdk', 'actql-local-runtime'}
-          version = manifest['package_version']
-          assert isinstance(version, str) and re.fullmatch(r'[A-Za-z0-9.+!-]+', version)
-          for row in manifest['wheels']:
-              assert Path(row['file']).name == row['file']
-              data = (packages / 'wheels' / row['file']).read_bytes()
-              assert len(data) == row['bytes'] and hashlib.sha256(data).hexdigest() == row['sha256']
-          venv = root / 'venv'
-          subprocess.run([sys.executable, '-m', 'venv', '--symlinks', str(venv)], check=True)
-          interpreter = venv / 'bin/python'
-          subprocess.run([str(interpreter), '-I', '-B', '-m', 'pip', 'install', '--no-index',
-                          '--only-binary=:all:', '--no-compile', '--no-cache-dir', '--find-links', str(packages / 'wheels'),
-                          'actql==' + version], check=True)
-          purelib = subprocess.check_output([str(interpreter), '-I', '-B', '-c',
-                                            'import sysconfig;print(sysconfig.get_path("purelib"))'], text=True).strip()
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              out.write('path=' + purelib + '\n')
-          PYTHON
-      - name: Collect actual varied Python priority operations
-        env:
-          PRIORITY_MODE: ${{ inputs.priority-python-mode }}
-          PYTHON_CONSUMER: ${{ steps.consumer.outputs.path }}
-        run: |
-          python3 -I -B scripts/benchmark-ordinary-processes.py \
-            --adapter python --manifest "$RUNNER_TEMP/ordinary-python-priority/packages/cohort.json" \
-            --consumer "$PYTHON_CONSUMER" --venv "$RUNNER_TEMP/ordinary-python-priority/venv" \
-            --source "$PACKAGE_BUILD_SOURCE_SHA" --selection priority-transition \
-            --mode "$PRIORITY_MODE" --load isolated --output "$RUNNER_TEMP/ordinary-python-priority/measurement"
-      - name: Retain raw samples and failed or incomplete assessment
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ordinary-python-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/ordinary-python-priority/producer.json
-            ${{ runner.temp }}/ordinary-python-priority/source.json
-            ${{ runner.temp }}/ordinary-python-priority/packages/cohort.json
-            ${{ runner.temp }}/ordinary-python-priority/measurement/
-          if-no-files-found: warn
-          retention-days: 30
   ordinary-node-priority:
     name: Ordinary Node priority collector
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs['native-approval-only'] && !inputs['native-approval-cpu-diagnostic'] && !inputs['native-source-free-shape-diagnostic'] && !inputs['node-wait-cpu-diagnostic'] }}
@@ -1088,8 +799,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   ordinary-priority-assessment:
-    name: Ordinary Node and Python priority checkpoint
-    needs: [ordinary-node-priority, ordinary-python-priority]
+    name: Ordinary Node priority checkpoint
+    needs: [ordinary-node-priority]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs['native-approval-only'] && !inputs['native-approval-cpu-diagnostic'] && !inputs['native-source-free-shape-diagnostic'] && always() && !inputs['node-wait-cpu-diagnostic'] }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1099,12 +810,8 @@ jobs:
     env:
       PACKAGE_EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       NODE_RESULT: ${{ needs.ordinary-node-priority.result }}
-      PYTHON_RESULT: ${{ needs.ordinary-python-priority.result }}
       NODE_PACKAGE_RUN_ID: ${{ inputs.package-run-id }}
       NODE_PACKAGE_ARTIFACT_ID: ${{ inputs.package-artifact-id }}
-      PYTHON_PACKAGE_RUN_ID: ${{ inputs.python-package-run-id }}
-      PYTHON_PACKAGE_ARTIFACT_ID: ${{ inputs.python-package-artifact-id }}
-      PYTHON_PACKAGE_PRODUCER_JOB: ${{ inputs.python-package-producer-job }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1122,14 +829,7 @@ jobs:
         with:
           name: ordinary-node-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ordinary-priority/node
-      - name: Download original Python operation reports
-        if: always()
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: ordinary-python-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ordinary-priority/python
-          merge-multiple: false
-      - name: Join unchanged raw platform reports
+      - name: Bind the original Node operation reports
         if: always()
         run: |
           node scripts/ordinary-priority-evidence.mjs \
@@ -1146,7 +846,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   ordinary-platform-assessment:
-    needs: [ordinary-operations, ordinary-native, ordinary-python]
+    needs: [ordinary-operations, ordinary-native]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs['native-approval-only'] && !inputs['native-approval-cpu-diagnostic'] && !inputs['native-source-free-shape-diagnostic'] && always() && !inputs['node-wait-cpu-diagnostic'] }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1158,7 +858,7 @@ jobs:
           node -e '
             const assert = require("node:assert/strict");
             const results = JSON.parse(process.env.RESULTS);
-            const platforms = ["ordinary-operations", "ordinary-native", "ordinary-python"];
+            const platforms = ["ordinary-operations", "ordinary-native"];
             assert.deepEqual(Object.keys(results).sort(), [...platforms].sort(), "Incomplete platform job inventory");
             const sourceSha = results["ordinary-operations"]?.outputs?.["source-sha"];
             assert.match(sourceSha, /^[a-f0-9]{40}$/);

@@ -315,9 +315,7 @@ test('all ordinary adapter jobs check out their real build and recheck original 
   for (const [name, directory, adapter, manifestFile] of [
     ['ordinary-operations', 'ordinary-operation', 'node', 'packed-client-packages.json'],
     ['ordinary-native', 'ordinary-native', 'native', 'release.json'],
-    ['ordinary-python', 'ordinary-python', 'python', 'cohort.json'],
     ['ordinary-node-priority', 'ordinary-node-priority', 'node', 'packed-client-packages.json'],
-    ['ordinary-python-priority', 'ordinary-python-priority', 'python', 'cohort.json'],
   ]) {
     const job = workflow.jobs[name], bind = job.steps.find(step => step.id === 'package-source');
     const download = job.steps.findIndex(step => step.uses?.startsWith('actions/download-artifact@'));
@@ -1246,9 +1244,9 @@ test('controlled performance check consumes existing artifacts and cannot omit f
 
 test('ordinary platform assessment rejects missing, failed and skipped public collectors', () => {
   const workflow = parse(readFileSync(new URL('../.github/workflows/performance-matrix.yml', import.meta.url), 'utf8')) as Workflow;
-  const names = ['ordinary-operations', 'ordinary-native', 'ordinary-python'];
+  const names = ['ordinary-operations', 'ordinary-native'];
   const job = workflow.jobs['ordinary-platform-assessment'];
-  assert(job, 'Required public Node, Native and Python assessment is missing');
+  assert(job, 'Required public Node and Native assessment is missing');
   const step = job.steps.find(value => value.env?.RESULTS === '${{ toJSON(needs) }}');
   assert(step, 'Assessment must consume the actual collector job results');
   const run = (results: object) => spawnSync('bash', ['-eo', 'pipefail', '-c', step.run!], {
@@ -1276,14 +1274,12 @@ test('ordinary platform assessment rejects missing, failed and skipped public co
 
 test('ordinary process producer names stay empty on non-performance entry without invented jobs', () => {
   const ci = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
-  for (const adapter of ['native', 'python'] as const) {
-    const expression = ci.jobs['performance-matrix'].with![`${adapter}-package-producer-job`].slice(3, -2);
-    for (const inputs of [{}, {performance_process_package_jobs: ''}, {performance_process_package_jobs: '{}'}]) {
-      assert.equal(runInNewContext(expression, {inputs, fromJSON: JSON.parse}, {timeout: 100}), '');
-    }
-    assert.equal(runInNewContext(expression, {inputs: {performance_process_package_jobs: '{"native":"actual Native job","python":"actual Python job"}'},
-      fromJSON: JSON.parse}, {timeout: 100}), `actual ${adapter === 'native' ? 'Native' : 'Python'} job`);
+  const expression = ci.jobs['performance-matrix'].with!['native-package-producer-job'].slice(3, -2);
+  for (const inputs of [{}, {performance_process_package_jobs: ''}, {performance_process_package_jobs: '{}'}]) {
+    assert.equal(runInNewContext(expression, {inputs, fromJSON: JSON.parse}, {timeout: 100}), '');
   }
+  assert.equal(runInNewContext(expression, {inputs: {performance_process_package_jobs: '{"native":"actual Native job"}'},
+    fromJSON: JSON.parse}, {timeout: 100}), 'actual Native job');
 });
 
 test('ordinary process jobs execute the tested collector contract and retain assessment failure', async t => {
@@ -1296,45 +1292,37 @@ test('ordinary process jobs execute the tested collector contract and retain ass
     await writeFile(path, `#!${process.execPath}\nrequire('node:fs').writeFileSync(process.env.ARGV, JSON.stringify(process.argv.slice(2)));process.exit(1);\n`);
     await chmod(path, 0o755);
   }
-  for (const adapter of ['native', 'python'] as const) {
-    const job = workflow.jobs[`ordinary-${adapter}`];
-    const collect = job.steps.find(step => step.run?.includes('scripts/benchmark-ordinary-processes.py'));
-    const assess = job.steps.find(step => step.run?.includes('scripts/operation-performance.mjs --input'));
-    const env = {...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: root,
-      GITHUB_SHA: 'f'.repeat(40), PACKAGE_BUILD_SOURCE_SHA: sha, ARGV: join(root, `${adapter}.json`)};
-    const body = collect!.run!.replaceAll('${{ matrix.operation }}', 'cold-existing')
-      .replaceAll('${{ steps.consumer.outputs.path }}', join(root, 'site-packages'));
-    const child = spawnSync('bash', ['-eo', 'pipefail', '-c', body], {env, encoding: 'utf8', timeout: 5000});
-    assert.equal(child.status, 1, child.stderr);
-    const args = JSON.parse(await readFile(env.ARGV, 'utf8'));
-    assert.deepEqual(args.slice(0, 5), ['-I', '-B', 'scripts/benchmark-ordinary-processes.py', '--adapter', adapter]);
-    assert.equal(args[args.indexOf('--source') + 1], sha);
-    assert.equal(args[args.indexOf('--operation') + 1], 'cold-existing');
-    assert.equal(args[args.indexOf('--mode') + 1], 'final');
-    assert.equal(args[args.indexOf('--consumer') + 1], adapter === 'native'
-      ? join(root, 'ordinary-native/consumer/lib/node_modules/actql') : join(root, 'site-packages'));
-    if (adapter === 'python') assert.equal(args[args.indexOf('--venv') + 1], join(root, 'ordinary-python/venv'));
-    const assessed = spawnSync('bash', ['-eo', 'pipefail', '-c', assess!.run!], {env, encoding: 'utf8', timeout: 5000});
-    assert.equal(assessed.status, 1, assessed.stderr);
-    assert.equal(JSON.parse(await readFile(env.ARGV, 'utf8'))[0], 'scripts/operation-performance.mjs');
+  const job = workflow.jobs['ordinary-native'];
+  const collect = job.steps.find(step => step.run?.includes('scripts/benchmark-ordinary-processes.py'));
+  const assess = job.steps.find(step => step.run?.includes('scripts/operation-performance.mjs --input'));
+  const env = {...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: root,
+    GITHUB_SHA: 'f'.repeat(40), PACKAGE_BUILD_SOURCE_SHA: sha, ARGV: join(root, 'native.json')};
+  const body = collect!.run!.replaceAll('${{ matrix.operation }}', 'cold-existing')
+    .replaceAll('${{ steps.consumer.outputs.path }}', join(root, 'site-packages'));
+  const child = spawnSync('bash', ['-eo', 'pipefail', '-c', body], {env, encoding: 'utf8', timeout: 5000});
+  assert.equal(child.status, 1, child.stderr);
+  const args = JSON.parse(await readFile(env.ARGV, 'utf8'));
+  assert.deepEqual(args.slice(0, 5), ['-I', '-B', 'scripts/benchmark-ordinary-processes.py', '--adapter', 'native']);
+  assert.equal(args[args.indexOf('--source') + 1], sha);
+  assert.equal(args[args.indexOf('--operation') + 1], 'cold-existing');
+  assert.equal(args[args.indexOf('--mode') + 1], 'final');
+  assert.equal(args[args.indexOf('--consumer') + 1], join(root, 'ordinary-native/consumer/lib/node_modules/actql'));
+  const assessed = spawnSync('bash', ['-eo', 'pipefail', '-c', assess!.run!], {env, encoding: 'utf8', timeout: 5000});
+  assert.equal(assessed.status, 1, assessed.stderr);
+  assert.equal(JSON.parse(await readFile(env.ARGV, 'utf8'))[0], 'scripts/operation-performance.mjs');
+  const originalProducer = ordinaryBuildProvenance('native');
+  assert.doesNotThrow(() => validatePerformanceProcessPackageProducer(originalProducer));
+  for (const key of ['run-id', 'artifact-id', 'producer-job'] as const) {
+    const field = {'run-id': 'runId', 'artifact-id': 'artifactId', 'producer-job': 'producerJob'}[key];
+    assert.throws(() => validatePerformanceProcessPackageProducer({
+      ...originalProducer, [field]: '',
+    }));
   }
-  const entry = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
-  for (const adapter of ['native', 'python'] as const) {
-    const originalProducer = ordinaryBuildProvenance(adapter);
-    assert.doesNotThrow(() => validatePerformanceProcessPackageProducer(originalProducer));
-    for (const key of ['run-id', 'artifact-id', 'producer-job'] as const) {
-      const input = workflow.on!.workflow_call.inputs[`${adapter}-package-${key}`];
-      const field = {'run-id': 'runId', 'artifact-id': 'artifactId', 'producer-job': 'producerJob'}[key];
-      assert.throws(() => validatePerformanceProcessPackageProducer({
-        ...originalProducer, [field]: '',
-      }));
-    }
-    for (const nativeOnly of [false, true]) {
-      assert.equal(runInNewContext(workflow.jobs[`ordinary-${adapter}`].if!.slice(3, -2), {
-        github: {event: {repository: {visibility: 'public', private: false}}},
-        inputs: {'native-approval-only': nativeOnly}, toJSON: JSON.stringify,
-      }, {timeout: 100}), !nativeOnly);
-    }
+  for (const nativeOnly of [false, true]) {
+    assert.equal(runInNewContext(workflow.jobs['ordinary-native'].if!.slice(3, -2), {
+      github: {event: {repository: {visibility: 'public', private: false}}},
+      inputs: {'native-approval-only': nativeOnly}, toJSON: JSON.stringify,
+    }, {timeout: 100}), !nativeOnly);
   }
 });
 
@@ -1388,42 +1376,6 @@ test('Native operation artifact row selects its actual collector and refuses mis
   });
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /ENOENT|missing/iu);
-});
-
-test('ordinary Python setup validates original wheels before offline binary-only installation', async t => {
-  const workflow = parse(readFileSync(new URL('../.github/workflows/performance-matrix.yml', import.meta.url), 'utf8')) as Workflow;
-  const step = workflow.jobs['ordinary-python'].steps.find(step => step.id === 'consumer');
-  const source = step!.run!.split("<<'PYTHON'\n")[1].split('\nPYTHON')[0];
-  const root = await mkdtemp(join(tmpdir(), 'actql-python-performance-setup-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const packages = join(root, 'ordinary-python/packages'); await mkdir(join(packages, 'wheels'), {recursive: true});
-  const wheels = [];
-  for (const distribution of ['actql', 'actql-sdk', 'actql-local-runtime']) {
-    const file = `${distribution}.whl`, bytes = Buffer.from(`Explicit synthetic ${distribution} wheel metadata fixture`);
-    await writeFile(join(packages, 'wheels', file), bytes);
-    wheels.push({distribution, file, bytes: bytes.length, sha256: hash(bytes)});
-  }
-  const manifest = {source_sha: sha, package_version: '0.1.0', wheels};
-  const path = join(packages, 'cohort.json'); await writeFile(path, JSON.stringify(manifest));
-  const log = join(root, 'commands.json'), output = join(root, 'outputs');
-  const harness = `import json,os,subprocess\nfrom unittest.mock import patch\ncommands=[]\ndef run(args,check):\n commands.append(args)\nclass Result: pass\ntry:\n with patch.object(subprocess,'run',run),patch.object(subprocess,'check_output',return_value='/explicit/synthetic/site-packages\\n'):\n  exec(compile(${JSON.stringify(source)},'<actual-workflow-python-setup>','exec'))\nfinally:\n open(os.environ['COMMAND_LOG'],'w').write(json.dumps(commands))\n`;
-  const run = () => spawnSync(process.env.ACTQL_PYTHON ?? 'python3', ['-I', '-B', '-c', harness], {
-    env: {...process.env, RUNNER_TEMP: root, GITHUB_SHA: 'f'.repeat(40), PACKAGE_BUILD_SOURCE_SHA: sha, GITHUB_OUTPUT: output, COMMAND_LOG: log},
-    encoding: 'utf8', timeout: 10000,
-  });
-  let child = run(); assert.equal(child.status, 0, child.stderr);
-  const commands = JSON.parse(await readFile(log, 'utf8'));
-  assert.equal(commands.length, 2);
-  assert.deepEqual(commands[0].slice(1, 4), ['-m', 'venv', '--symlinks']);
-  const pip = commands[1];
-  for (const flag of ['--no-index', '--only-binary=:all:', '--no-compile', '--no-cache-dir']) assert(pip.includes(flag));
-  assert.equal(pip.at(-1), 'actql==0.1.0');
-  assert.equal(pip[pip.indexOf('--find-links') + 1], join(packages, 'wheels'));
-  await writeFile(path, JSON.stringify({...manifest, source_sha: 'b'.repeat(40)}));
-  child = run(); assert.notEqual(child.status, 0); assert.deepEqual(JSON.parse(await readFile(log, 'utf8')), []);
-  await writeFile(path, JSON.stringify(manifest));
-  await writeFile(join(packages, 'wheels', wheels[0].file), 'changed');
-  child = run(); assert.notEqual(child.status, 0); assert.deepEqual(JSON.parse(await readFile(log, 'utf8')), []);
 });
 
 async function reports(t: TestContext, comparison?: {baseline: {environment?: unknown}; profile: ReturnType<typeof calibrateSqliteComparisonProfile>}) {

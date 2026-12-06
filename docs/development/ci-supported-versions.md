@@ -12,20 +12,15 @@ open/query/close with an independent one-row result.
 | --- | --- | --- |
 | `@actql/sdk` and its `client-wire` dependency | Node `>=22` | `22.0.0`, `26.13.0` |
 | `@actql/node`, Local and their canonical dependencies | Node `^22.16.0 || >=24.0.0` | `22.16.0`, `26.13.0` |
-| `actql-sdk`, `actql`, `actql-local-runtime` | Python `>=3.11` | `3.11.0`, `3.15.2` |
+| `actql-sdk` | Python `>=3.11` | `3.11.0`, `3.12`, `3.15.2` |
 
-The existing Python job builds its normal darwin-arm64 cohort once. The two
-compatibility consumers each create a private venv, install the original three
-wheel URLs under exact constraints, use the existing wheel/installed-payload
-verifiers, and run the existing typed-refusal/healthy-query/close fixture. No
-consumer build, source resolution, ABI override or platform substitution is
-allowed. Each venv uses SHA256-pinned
-[pip26.3](https://pypi.org/project/pip/26.3/) (Python>=3.10) so the auditor receives
-the stable report-v1 schema. Python3.11.0's bundled pip22.3 emits experimental
-report-v0; upgrading this installer does not upgrade the tested interpreter or
-weaken wheel/installed-byte verification. One version's failure does not suppress the other version. Node matrix
-fail-fast is disabled; the existing Client aggregate rejects failure,
-cancellation, missing results and unexpected skips.
+On Linux x64 and macOS arm64, each selected Python job builds one
+platform-independent `actql-sdk` wheel from the selected commit. On each
+runner, the standard interpreter and both compatibility interpreters install
+that wheel into separate fresh virtual environments. Each installation reads
+a Result using the synchronous and asynchronous Client over HTTPS. The
+standard interpreter also checks the public types. The receipt records the
+selected commit, wheel digest and passing interpreter versions.
 
 Versions were checked on 2026-11-07 against the official
 [Node release index](https://nodejs.org/dist/index.json) and

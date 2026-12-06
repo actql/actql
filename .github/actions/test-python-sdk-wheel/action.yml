@@ -1,0 +1,43 @@
+name: Verify the installed Python SDK
+description: Build the selected SDK wheel and exercise it with supported Python versions.
+inputs:
+  source:
+    description: Exact checked-out source revision
+    required: true
+  version:
+    description: Explicit candidate version, or the ordinary source version
+    required: false
+  destination:
+    description: New artifact directory
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: '22.22.0'
+    - id: minimum
+      uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: '3.11.0'
+    - id: latest
+      uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: '3.15.2'
+    - id: standard
+      uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: '3.12'
+    - shell: bash
+      env:
+        SDK_SOURCE: ${{ inputs.source }}
+        SDK_VERSION: ${{ inputs.version }}
+        SDK_DESTINATION: ${{ inputs.destination }}
+        PYTHON_MINIMUM: ${{ steps.minimum.outputs.python-path }}
+        PYTHON_STANDARD: ${{ steps.standard.outputs.python-path }}
+        PYTHON_LATEST: ${{ steps.latest.outputs.python-path }}
+      run: |
+        version=()
+        if [[ -n "$SDK_VERSION" ]]; then version=(--version "$SDK_VERSION"); fi
+        "$PYTHON_STANDARD" -B scripts/ci-python-sdk-wheel.py --source "$SDK_SOURCE" "${version[@]}" \
+          --destination "$SDK_DESTINATION" --python "$PYTHON_MINIMUM" --python "$PYTHON_LATEST"

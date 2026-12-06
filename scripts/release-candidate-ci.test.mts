@@ -209,7 +209,7 @@ test('the actual always-gate recipes reject failure, cancellation, skip and miss
   }
 });
 
-test('the actual RC version step keeps legacy acceptance and requires the fixed v0.0.3 pair before release construction', t => {
+test('the actual RC version step keeps the fixed v0.0.3 source and release preparation boundary', t => {
   const root = mkdtempSync(join(tmpdir(), 'actql-release-versioned-source-'));
   t.after(() => rmSync(root, {recursive: true}));
   const source = 'b'.repeat(40);
@@ -226,37 +226,34 @@ test('the actual RC version step keeps legacy acceptance and requires the fixed 
     writeFileSync(join(root, 'release', '0.0.3', 'node-cohort.json'), JSON.stringify(cohort));
     writeFileSync(join(root, 'release', '0.0.3', 'native-cli-cohort.json'), JSON.stringify(cohort));
   };
-  const call = (event: string, pair = '', eventSource = source) => {
+  const call = (event: string, eventSource = source) => {
     writeFileSync(outputs, '');
-    const result = run(version, {steps: {source: {outputs: {sha: source}}}, inputs: {'python-wheel-cohort': pair}},
+    const result = run(version, {steps: {source: {outputs: {sha: source}}}},
       {...env, GITHUB_EVENT_NAME: event, GITHUB_SHA: eventSource}, root);
     return {result, selected: readFileSync(outputs, 'utf8')};
   };
-  function accepts(event: string, pair: string, expected: RegExp) {
-    const {result, selected} = call(event, pair);
+  function accepts(event: string, expected: RegExp) {
+    const {result, selected} = call(event);
     assert.equal(result.status, 0, result.stderr);
     assert.match(selected, expected);
   }
-  function refuses(event: string, pair: string, error: RegExp, eventSource = source) {
-    const {result, selected} = call(event, pair, eventSource);
+  function refuses(event: string, error: RegExp, eventSource = source) {
+    const {result, selected} = call(event, eventSource);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, error);
     assert.equal(selected, '');
   }
   set('0.0.2', 'latest', '0.0.1');
-  accepts('workflow_dispatch', '', /^package-version=0\.0\.2\nmode=acceptance\nnpm-tag=latest\n$/u);
-  refuses('workflow_dispatch', '{}', /paired Python release input is for v0.0.3/u);
+  accepts('workflow_dispatch', /^package-version=0\.0\.2\nmode=acceptance\nnpm-tag=latest\n$/u);
   set('0.0.3', 'verified-rc');
-  accepts('pull_request', '', /mode=preparation/u);
-  accepts('workflow_dispatch', '{}', /mode=acceptance/u);
-  refuses('pull_request', '{}', /only prepares/u);
-  refuses('workflow_dispatch', '', /Both same-source ordinary Python wheel artifacts/u);
-  refuses('workflow_dispatch', '{}', /Select the fixed candidate source ref/u, 'c'.repeat(40));
+  accepts('pull_request', /mode=preparation/u);
+  accepts('workflow_dispatch', /mode=acceptance/u);
+  refuses('workflow_dispatch', /Select the fixed candidate source ref/u, 'c'.repeat(40));
   set('0.0.3', 'latest');
-  refuses('workflow_dispatch', '{}', /reviewed staging tag/u);
+  refuses('workflow_dispatch', /reviewed staging tag/u);
   set('0.0.3', 'verified-rc', '0.0.1');
-  refuses('workflow_dispatch', '{}', /versions differ/u);
-  for (const job of [jobs['node-native'], jobs['native-production'], jobs['python-ordinary']])
+  refuses('workflow_dispatch', /versions differ/u);
+  for (const job of [jobs['node-native'], jobs['native-production'], jobs['python-sdk']])
     assert.match(job.if, /needs\.source\.outputs\.mode == 'acceptance'/u);
 });
 
@@ -283,336 +280,33 @@ test('the actual Node README route binds the selected version and archive before
   }
 });
 
-test('the actual paired RC consumer selects only its bound platform archive and the Gate B aggregate uses separate artifacts', t => {
-  const root = mkdtempSync(join(tmpdir(), 'actql-release-pair-selection-'));
-  t.after(() => rmSync(root, {recursive: true}));
-  const python = jobs['python-ordinary'];
-  const extract = calls(python, 'ordinary-operation-packages.mjs extract-python-wheel-pair-member');
-  assert.equal(action(python, 'download-artifact').with['artifact-ids'], '${{ needs.source.outputs.python-producers-artifact }}');
-  const preflight = calls(python, 'python-release-cold-archive.mjs preflight');
-  const retained = action(python, 'upload-artifact');
-  const retrieveCompanions = python.steps.find(step => step.name === 'Retrieve the two original RC companion archives');
-  assert.ok(retrieveCompanions);
-  const stage = calls(python, 'python-release-cold-archive.mjs stage-parity');
-  for (const family of ['NODE', 'NATIVE']) {
-    const needs = family.toLowerCase() + '-packages';
-    assert.equal(stage.env[family + '_ARTIFACT_DIGEST'], `${'$'}{{ needs.${needs}.outputs.artifact-digest }}`);
-    assert.equal(stage.env[family + '_MANIFEST_SHA256'], `${'$'}{{ needs.${needs}.outputs.manifest-sha256 }}`);
-  }
-  const parity = calls(python, 'ordinary-consumer-parity.mjs');
-  const controls = calls(python, 'python-release-cold-archive.mjs start-controls');
-  assert.match(parity.run, /prepare-packed-client-install-cache[.]mjs[^]*ordinary-consumer-parity[.]mjs[^]*--release-parity/u);
-  assert(retained.with.path.includes('/public-parity/release-parity.json'));
-  assert.doesNotMatch(retained.with.path, /public-parity\/(?:receipt|workloads)/u);
-  assert.equal(preflight['timeout-minutes'], 5);
-  assert.match(retained.with.name, /^python-release-install-/u);
-  assert.equal(retained.if, '${{ !cancelled() }}');
-  for (const member of ['packages/acceptance.json', 'packages/pip-report.json', 'consumer/pip-report.json',
-    'packages/sync-cancellation-initial.stdout', 'packages/sync-cancellation-resume.stdout',
-    'packages/async-cancellation-initial.stdout', 'packages/async-cancellation-resume.stdout',
-    'parity-stage-result.json', 'parity-stage/custody.json', 'parity-stage/staging.json',
-    'parity-stage/node/release.json', 'parity-stage/native/release.json',
-    'public-short-result.json', 'public-short/active-operation.txt', 'public-short/*/*.command.json',
-    'sqlite-control-start-result.json', 'sqlite-status-control-result.json', 'sqlite-warm-status-policy-result.json',
-    'sqlite-warm-result-policy-result.json', 'sqlite-controls/collection-start.json',
-    'sqlite-controls/warm-status/canonical-status-control.json', 'sqlite-controls/warm-status/control-child.json',
-    'sqlite-controls/warm-status/control.command.json', 'sqlite-controls/warm-status/control.stdout',
-    'sqlite-controls/warm-status/control.stderr', 'sqlite-controls/warm-status/policy.json',
-    'sqlite-controls/warm-result/policy.json']) {
-    assert(retained.with.path.includes(member), member);
-  }
-  assert.doesNotMatch(retained.with.path, /sqlite-controls.*(?:installation|sqlite3|[*])/u);
-  const gateEvidence = python.steps.find(step => isAction(step,'upload-artifact') &&
-    step.with.name.startsWith('python-release-rc-'));
-  assert(gateEvidence);
-  for (const file of ['canonical-status-control.json','control-child.json','control.command.json','control.stdout','control.stderr']) {
-  }
+test('v0.0.3 requires the installed SDK on both release runners', () => {
+  const sdk = jobs['python-sdk'];
+  assert.deepEqual(sdk.needs, ['source']);
+  assert.deepEqual(sdk.strategy.matrix.include, [
+    {platform: 'linux-x64', runner: 'ubuntu-24.04'},
+    {platform: 'darwin-arm64', runner: 'macos-15'},
+  ]);
+  const accept = sdk.steps.find(step => step.uses === './.github/actions/test-python-sdk-wheel');
+  assert(accept);
+  assert.equal(accept.with.source, sourceRef);
+  assert.equal(accept.with.version, '${{ needs.source.outputs.package-version }}');
+  assert.equal(action(sdk, 'checkout').with.ref, sourceRef);
+  const retain = action(sdk, 'upload-artifact');
+  assert.equal(retain.with.path, accept.with.destination + '/');
+  assert.match(retain.with.name, /^python-sdk-release-/u);
+
   const combined = jobs['release-check'];
-  const gateArchives = combined.steps.filter(step => isAction(step, 'download-artifact'));
-  const verifyPair = calls(combined, 'python-release-candidate.mjs verify-pair');
-  assert.equal(verifyPair.env.PRODUCERS_SHA256, '${{ needs.source.outputs.python-producers-sha256 }}');
-  for (const family of ['NODE','NATIVE']) {
-    const needs = family.toLowerCase() + '-packages';
-    assert.equal(verifyPair.env[family+'_ARTIFACT_ID'], `${'$'}{{ needs.${needs}.outputs.artifact-id }}`);
-    assert.equal(verifyPair.env[family+'_ARTIFACT_DIGEST'], `${'$'}{{ needs.${needs}.outputs.artifact-digest }}`);
-    assert.equal(verifyPair.env[family+'_MANIFEST_SHA256'], `${'$'}{{ needs.${needs}.outputs.manifest-sha256 }}`);
-  }
-  assert.equal(verifyPair.env.PYTHON_WHEEL_COHORT, undefined);
-  assert.match(verifyPair.run, /node scripts\/python-release-cold-archive\.mjs verify-pair[^]*"\$PRODUCERS_SHA256"[^]*node scripts\/python-release-candidate\.mjs verify-pair/u);
-  assert.match(action(combined, 'upload-artifact').with.path, /python-release-cold-originals\.json/u);
-  const gateCheck = combined.steps.find(step => step.run);
+  const gate = combined.steps.find(step => step.run);
   const needs: Record<string, DependencyResult> =
     Object.fromEntries(combined.needs.map(name => [name, {result: 'success'}]));
-  needs['python-ordinary'].result = 'skipped';
+  needs['python-sdk'].result = 'skipped';
   needs.source.outputs = {'package-version': '0.0.2'};
-  assert.equal(run(gateCheck, {needs}).status, 0);
+  assert.equal(run(gate, {needs}).status, 0);
   needs.source.outputs['package-version'] = '0.0.3';
-  assert.notEqual(run(gateCheck, {needs}).status, 0);
-  needs['python-ordinary'].result = 'success';
-  delete needs.source.outputs['package-version'];
-  assert.notEqual(run(gateCheck, {needs}).status, 0);
-
-  const source = 'b'.repeat(40), rc = join(root, 'python-rc'), bin = join(root, 'bin');
-  mkdirSync(rc); mkdirSync(bin); mkdirSync(join(root, 'scripts'));
-  const evidence = join(rc, 'python-wheel-producers.json');
-  const requests = join(root, 'requests'), argumentsLog = join(root, 'arguments.json');
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nprintf "%s\\n" "$@" >> "$REQUEST_LOG"\nprintf "original-archive"\n', {mode: 0o700});
-  writeFileSync(join(root, 'scripts', 'ordinary-operation-packages.mjs'),
-    "import {writeFileSync} from 'node:fs'; writeFileSync(process.env.ARGUMENTS_LOG, JSON.stringify(process.argv.slice(2))); console.log('{}');\n");
-  const producers = [{platform: 'linux-x64', artifactId: '11'}, {platform: 'darwin-arm64', artifactId: '12'}];
-  const original = Buffer.from(JSON.stringify({sourceSha: source, producers}));
-  const goodSha = createHash('sha256').update(original).digest('hex');
-  const env = {RUNNER_TEMP: root, GITHUB_REPOSITORY: 'actql/actql', SELECTED_SOURCE: source, SELECTED_VERSION: '0.0.3',
-    PATH: [bin, dirname(process.execPath), process.env.PATH].join(':'), REQUEST_LOG: requests, ARGUMENTS_LOG: argumentsLog};
-  for (const producer of producers) {
-    writeFileSync(requests, ''); writeFileSync(evidence, original);
-    const result = run(extract, {}, {...env, SELECTED_PLATFORM: producer.platform, PRODUCERS_SHA256: goodSha}, root);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(readFileSync(requests, 'utf8'), `api\n/repos/actql/actql/actions/artifacts/${producer.artifactId}/zip\n`);
-    assert.equal(readFileSync(join(rc, 'wheels.zip'), 'utf8'), 'original-archive');
-    assert.deepEqual(JSON.parse(readFileSync(argumentsLog, 'utf8')),
-      ['extract-python-wheel-pair-member', source, producer.platform, '0.0.3',
-        evidence, goodSha, join(rc, 'wheels.zip'), join(rc, 'packages')]);
-  }
-  writeFileSync(requests, ''); writeFileSync(evidence, Buffer.concat([original, Buffer.from(' ')]));
-  assert.notEqual(run(extract, {}, {...env, SELECTED_PLATFORM: 'linux-x64', PRODUCERS_SHA256: goodSha}, root).status, 0);
-  assert.equal(readFileSync(requests, 'utf8'), '');
-
-  writeFileSync(join(bin, 'git'), `#!/bin/sh\nprintf '%s\n' '${source}'\n`, {mode: 0o700});
-  writeFileSync(join(bin, 'npm'), '#!/bin/sh\ntest "$1" = ci\n', {mode: 0o700});
-  const trace = join(root,'verify-order.jsonl');
-  for (const script of ['python-release-cold-archive','python-release-candidate']) {
-    writeFileSync(join(root, 'scripts', script + '.mjs'), `
-      import {appendFileSync} from 'node:fs';
-      appendFileSync(process.env.VERIFY_TRACE, JSON.stringify(['${script}', ...process.argv.slice(2)]) + '\\n');
-      if ('${script}' === 'python-release-cold-archive' && process.env.REFUSE_COLD === '1') process.exit(1);
-      console.log('{}');`);
-  }
-  const short = run(preflight, {}, {...env,SELECTED_PLATFORM:'darwin-arm64',PRODUCERS_SHA256:goodSha,VERIFY_TRACE:trace},root);
-  assert.equal(short.status,0,short.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(trace,'utf8')),
-    ['python-release-cold-archive','preflight',rc,source,goodSha,'darwin-arm64']);
-  assert(existsSync(join(rc,'public-short-result.json')));
-  writeFileSync(trace,'');
-  needs.source.outputs = {sha:source,'package-version':'0.0.3','python-producers-sha256':goodSha};
-  needs['node-packages'].outputs = {'artifact-id':'13','artifact-digest':'a'.repeat(64),'manifest-sha256':'7'.repeat(64)};
-  needs['native-packages'].outputs = {'artifact-id':'14','artifact-digest':'b'.repeat(64),'manifest-sha256':'8'.repeat(64)};
-  const tested = {needs,inputs:{'python-wheel-cohort':'{}'}};
-  const nativePin = needs['native-packages'].outputs;
-  const selectedNativeArtifact = nativePin['artifact-id'];
-  nativePin['artifact-id'] = '13';
-  assert.notEqual(run(retrieveCompanions,tested,env,root).status,0);
-  assert.equal(readFileSync(requests,'utf8'),'');
-  nativePin['artifact-id'] = selectedNativeArtifact;
-  const companion = run(retrieveCompanions,tested,env,root);
-  assert.equal(companion.status,0,companion.stderr);
-  assert.equal(readFileSync(requests,'utf8'), 'api\n/repos/actql/actql/actions/artifacts/13/zip\napi\n/repos/actql/actql/actions/artifacts/14/zip\n');
-  for (const archive of ['node-release.zip','native-release.zip'])
-    assert.equal(readFileSync(join(rc,archive),'utf8'),'original-archive');
-  const staged = run(stage,tested,{...env,SELECTED_PLATFORM:'darwin-arm64',PRODUCERS_SHA256:goodSha,VERIFY_TRACE:trace},root);
-  assert.equal(staged.status,0,staged.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(trace,'utf8')),
-    ['python-release-cold-archive','stage-parity',rc,source,goodSha,'darwin-arm64']);
-  const stagedEvidence = join(rc,'parity-stage-result.json');
-  assert(existsSync(stagedEvidence));
-  for (const script of ['prepare-packed-client-install-cache','ordinary-consumer-parity']) {
-    writeFileSync(join(root,'scripts',script+'.mjs'),`
-      import {appendFileSync} from 'node:fs';
-      appendFileSync(process.env.VERIFY_TRACE, JSON.stringify(['${script}', ...process.argv.slice(2),
-        process.env.ACTQL_TEST_NPM_CACHE]) + String.fromCharCode(10));`);
-  }
-  writeFileSync(trace,'');
-  const scope = {...env,VERIFY_TRACE:trace};
-  assert.notEqual(run(parity,tested,scope,root).status,0);
-  assert.equal(readFileSync(trace,'utf8'),'');
-  const pin = '4'.repeat(64), cache = join(root,'python-rc-parity-transport-cache');
-  writeFileSync(stagedEvidence,JSON.stringify({custodySha256:pin}));
-  const parityResult = run(parity,tested,scope,root);
-  assert.equal(parityResult.status,0,parityResult.stderr);
-  assert.deepEqual(readFileSync(trace,'utf8').trim().split('\n').map(line => JSON.parse(line)),
-    [['prepare-packed-client-install-cache',cache,cache],
-      ['ordinary-consumer-parity',source,join(rc,'parity-stage/staging.json'),pin,join(rc,'public-parity'),'--release-parity',cache]]);
-  writeFileSync(trace,'');
-  const verifyEnv = {...env,VERIFY_TRACE:trace};
-  const originals = ['python-release-cold-archive','verify-pair',join(root,'python-release-pair'),source,goodSha];
-  const forwarded = ['python-release-candidate','verify-pair',join(root,'python-release-pair'),source,'0.0.3',
-    goodSha];
-  const rejected = run(verifyPair,tested,{...verifyEnv,REFUSE_COLD:'1'},root);
-  assert.equal(rejected.status,1,rejected.stderr);
-  const steps = () => readFileSync(trace,'utf8').trim().split('\n').map(line => JSON.parse(line));
-  assert.deepEqual(steps(),[originals]);
-  assert(!existsSync(join(root,'python-release-pair.json')));
-  writeFileSync(trace,'');
-  const accepted = run(verifyPair,tested,{...verifyEnv,REFUSE_COLD:'0'},root);
-  assert.equal(accepted.status,0,accepted.stderr);
-  assert.deepEqual(steps(),[originals,forwarded]);
-});
-
-test('the retained Python control step uses the selected install and stops on an unbound start or failed control', t => {
-  const step = calls(jobs['python-ordinary'], 'python-release-cold-archive.mjs start-controls');
-  assert.doesNotMatch(step.run, /freeze-controls| collect | seal |npm |pip /u);
-  const root = mkdtempSync(join(tmpdir(), 'actql retained-control-step-'));
-  t.after(() => rmSync(root, {recursive: true, force: true}));
-  mkdirSync(join(root, 'scripts'));
-  mkdirSync(join(root, 'python-rc'));
-  writeFileSync(join(root, 'scripts', 'python-release-cold-archive.mjs'), `
-    import {appendFileSync} from 'node:fs';
-    const args = process.argv.slice(2);
-    appendFileSync(process.env.LAUNCHES, JSON.stringify(args) + '\\n');
-    const [command, ...selected] = args;
-    if (command === 'start-controls') console.log(JSON.stringify({startSha256: process.env.START_SHA}));
-    else if (command === process.env.FAILED_COMMAND) process.exit(1);
-    else console.log(JSON.stringify({selected}));
-  `);
-  const source = 'a'.repeat(40), pin = 'b'.repeat(64), start = 'c'.repeat(64);
-  const rc = join(root, 'python-rc'), launches = join(root, 'launches.jsonl');
-  const environment = {RUNNER_TEMP: root, SELECTED_SOURCE: source, PRODUCERS_SHA256: pin, LAUNCHES: launches,
-    PATH: [dirname(process.execPath), process.env.PATH].join(':')};
-  for (const platform of ['linux-x64', 'darwin-arm64']) {
-    const selection = [rc, source, pin, platform];
-    const runControls = (startSha: string, failed = '') => {
-      writeFileSync(launches, '');
-      const result = run(step, {}, {...environment, SELECTED_PLATFORM: platform, START_SHA: startSha, FAILED_COMMAND: failed}, root);
-      assert.equal(result.error, undefined);
-      return {result, invoked: readFileSync(launches,'utf8').trim().split('\n').map(line => JSON.parse(line))};
-    };
-    const accepted = runControls(start);
-    assert.equal(accepted.result.status, 0, accepted.result.stderr);
-    assert.deepEqual(accepted.invoked, [['start-controls', ...selection], ['status-control', ...selection, start],
-      ['retained-policy', ...selection, 'warm-status', start], ['retained-policy', ...selection, 'warm-result', start]]);
-    const unbound = runControls('invalid');
-    assert.notEqual(unbound.result.status, 0);
-    assert.deepEqual(unbound.invoked, accepted.invoked.slice(0, 1));
-    const failed = runControls(start, 'status-control');
-    assert.notEqual(failed.result.status, 0);
-    assert.deepEqual(failed.invoked, accepted.invoked.slice(0, 2));
-  }
-});
-
-test('the ordinary Python RC freezes accepted controls before collection and seals only the completed assessment', t => {
-  const ordinary = jobs['python-ordinary'];
-  const boundary = calls(ordinary, 'python-release-cold-archive.mjs boundary');
-  const transport = calls(ordinary, 'python-release-cold-archive.mjs transport');
-  const history = calls(ordinary, 'python-release-cold-archive.mjs saved-run-history');
-  const freeze = calls(ordinary, 'operation-performance.mjs --freeze-python-sqlite-profile');
-  const measure = calls(ordinary, 'python-release-cold-archive.mjs collect');
-  const seal = calls(ordinary, 'python-release-cold-archive.mjs seal');
-  const installUpload = action(ordinary, 'upload-artifact');
-  const formalUpload = ordinary.steps.find(step => isAction(step, 'upload-artifact') && step.with.name.startsWith('python-release-rc-'));
-  assert.ok(formalUpload);
-  assert.match(boundary.run,/for operation in cold-existing warm-select warm-result; do[^]*"\$SELECTED_SOURCE" "\$PRODUCERS_SHA256" "\$SELECTED_PLATFORM" "\$operation"/u);
-  assert.match(transport.run,/for diagnostic in journal-row-transport public-saved-stream; do[^]*"\$SELECTED_SOURCE" "\$PRODUCERS_SHA256" "\$SELECTED_PLATFORM" "\$diagnostic"/u);
-  for (const step of [freeze,measure,seal,formalUpload]) assert.equal(step.if,undefined);
-  for (const member of ['cold-originals.json','assessment.json','sqlite-controls/*/physical-owner-replay.json',
-    'measurements/*/0-samples.jsonl','measurements/*/*-config.json','diagnostic-public-saved-stream/observation.json']) {
-  }
-  assert.match(installUpload.with.path,/first-failed-operation[.]txt/u);
-  for (const name of ['publication-reply-loss','saved-continuation']) {
-    assert(installUpload.with.path.includes('diagnostic-' + name + '/' + name + '.command.json'));
-  }
-
-  const root = mkdtempSync(join(tmpdir(),'actql ordinary-gate-b-'));
-  t.after(() => rmSync(root,{recursive:true,force:true}));
-  const rc = join(root,'python-rc'), scripts = join(root,'scripts'), outputs = join(root,'outputs');
-  const launches = join(root,'launches.jsonl'), stage = join(rc,'parity-stage','staging.json');
-  const sqlite = join(rc,'sqlite-controls'), profile = join(rc,'sqlite-profile.json');
-  const start = join(sqlite,'collection-start.json'), operations = ['cold-existing','warm-select','warm-result'];
-  const names = ['reopen','publication-reply-loss','saved-continuation'];
-  for (const directory of [scripts,sqlite,dirname(stage),...names.map(name => join(rc,'diagnostic-'+name))]) {
-    mkdirSync(directory,{recursive:true});
-  }
-  writeFileSync(start,'original collection start');
-  writeFileSync(stage,'original authenticated stage');
-  const fixture = `
-    import {appendFileSync,mkdirSync,writeFileSync} from 'node:fs';
-    import {join} from 'node:path';
-    const args = process.argv.slice(2);
-    appendFileSync(process.env.LAUNCHES,JSON.stringify(args)+'\\n');
-    const [entry,root] = args;
-    const output = args[args.indexOf('--output') + 1];
-    if (entry === 'boundary' && args.at(-1) === process.env.BOUNDARY_FAILURE) process.exit(1);
-    if (entry === 'transport' && args.at(-1) === process.env.TRANSPORT_FAILURE) process.exit(1);
-    if (entry === 'saved-run-history') process.exit(Number(process.env.HISTORY_FAILURE ?? 0));
-    if (entry === '--freeze-python-sqlite-profile') {
-      writeFileSync(output,'original profile');
-      process.exit(Number(process.env.PROFILE_FAILURE));
-    }
-    if (entry === 'collect') {
-      for (const operation of ${JSON.stringify(operations)}) mkdirSync(join(root,'measurements',operation),{recursive:true});
-      console.log(JSON.stringify({operations:${JSON.stringify(operations)},firstFailed:process.env.COLLECTION_FAILURE === '1' ? 'warm-result' : null}));
-      process.exit(Number(process.env.COLLECTION_FAILURE));
-    }
-    if (entry === '--python-release') writeFileSync(output,JSON.stringify({status:'passed'}));
-    if (entry === 'seal') writeFileSync(join(root,'cold-originals.json'),'sealed');
-  `;
-  for (const file of ['operation-performance.mjs','python-release-cold-archive.mjs']) {
-    writeFileSync(join(scripts,file),fixture);
-  }
-  const source = 'a'.repeat(40), producer = 'b'.repeat(64), platform = 'darwin-arm64';
-  const environment = {RUNNER_TEMP:root,GITHUB_OUTPUT:outputs,SELECTED_SOURCE:source,SELECTED_PLATFORM:platform,
-    PRODUCERS_SHA256:producer,PATH:[dirname(process.execPath),process.env.PATH].join(':'),LAUNCHES:launches,
-    PROFILE_FAILURE:'0',COLLECTION_FAILURE:'0'};
-  const inspect = () => readFileSync(launches,'utf8').trim().split('\n').filter(Boolean).map(value => JSON.parse(value));
-  writeFileSync(launches,'');
-  const failingBoundary = run(boundary,{}, {...environment,BOUNDARY_FAILURE:'warm-select'},root);
-  assert.equal(failingBoundary.status,1,failingBoundary.stderr);
-  assert.deepEqual(inspect(),['cold-existing','warm-select','warm-result'].map(operation => ['boundary',rc,source,producer,platform,operation]));
-  writeFileSync(launches,'');
-  const failingTransport = run(transport,{}, {...environment,TRANSPORT_FAILURE:'journal-row-transport'},root);
-  assert.equal(failingTransport.status,1,failingTransport.stderr);
-  assert.deepEqual(inspect(),['journal-row-transport','public-saved-stream']
-    .map(diagnostic => ['transport',rc,source,producer,platform,diagnostic]));
-  for (const name of ['journal-row-transport','public-saved-stream']) {
-    const original = 'diagnostic-' + name + '/' + name;
-    assert(installUpload.with.path.includes(original + '.stdout'));
-  }
-  for (const file of ['history-attempt.json','history-observation.json','saved-run-history.command.json',
-    'saved-run-history.stdout','saved-run-history.stderr']) {
-    assert(installUpload.with.path.includes('diagnostic-saved-run-history/' + file));
-  }
-  writeFileSync(launches,'');
-  const failingHistory = run(history,{}, {...environment,HISTORY_FAILURE:'1'},root);
-  assert.equal(failingHistory.status,1,failingHistory.stderr);
-  assert.deepEqual(inspect(),[['saved-run-history',rc,source,producer,platform]]);
-  assert.equal(run(history,{},environment,root).status,0);
-  assert.deepEqual(inspect(),Array(2).fill(['saved-run-history',rc,source,producer,platform]));
-  writeFileSync(launches,'');
-  const refused = run(freeze,{}, {...environment,PROFILE_FAILURE:'1'},root);
-  assert.equal(refused.status,1,refused.stderr);
-  const profileCommand = ['--freeze-python-sqlite-profile',stage,'--platform',platform,'--sqlite-controls',sqlite,'--output',profile];
-  assert.deepEqual(inspect(),[profileCommand]);
-  assert(!existsSync(outputs));
-  const frozen = run(freeze,{},environment,root);
-  assert.equal(frozen.status,0,frozen.stderr);
-  const sha = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
-  assert.deepEqual(inspect().slice(1),[profileCommand,['freeze-controls',rc,source,producer,platform,sha(profile),sha(start)]]);
-  assert.equal(readFileSync(outputs,'utf8'),`profile-sha256=${sha(profile)}\n`);
-  const context = {steps:{'freeze-sqlite':{outputs:{'profile-sha256':sha(profile)}}}};
-  writeFileSync(launches,'');
-  assert.notEqual(run(measure,context,environment,root).status,0);
-  assert.deepEqual(inspect(),[]);
-  for (const name of names) writeFileSync(join(rc,'diagnostic-'+name,'diagnostics.json'),name);
-  const retainedFailure = run(measure,context,{...environment,COLLECTION_FAILURE:'1'},root);
-  assert.equal(retainedFailure.status,1,retainedFailure.stderr);
-  const measurements = join(rc,'measurements'), assessment = join(rc,'assessment.json');
-  const expected = [['collect',rc,source,producer,platform,sha(profile)],['--python-release',stage,
-    '--platform',platform,'--measurements',measurements,'--sqlite-controls',sqlite,'--sqlite-profile',profile,
-    '--sqlite-profile-sha256',sha(profile),'--saved-run-history',join(rc,'diagnostic-saved-run-history'),'--output',assessment]];
-  assert.deepEqual(inspect(),expected);
-  assert.equal(JSON.parse(readFileSync(join(rc,'collection-execution.json'),'utf8')).firstFailed,'warm-result');
-  assert(!existsSync(join(rc,'cold-originals.json')));
-  for (const [index,operation] of operations.entries()) {
-    assert.equal(readFileSync(join(measurements,operation,'diagnostics.json'),'utf8'),names[index]);
-  }
-  rmSync(measurements,{recursive:true});
-  rmSync(assessment);
-  writeFileSync(launches,'');
-  const measured = run(measure,context,environment,root);
-  assert.equal(measured.status,0,measured.stderr);
-  const sealed = run(seal,{},environment,root);
-  assert.equal(sealed.status,0,sealed.stderr);
-  assert.deepEqual(inspect(),[...expected,['seal',rc,source,producer,platform]]);
-  assert.equal(readFileSync(join(rc,'cold-originals.json'),'utf8'),'sealed');
+  assert.notEqual(run(gate, {needs}).status, 0);
+  needs['python-sdk'].result = 'success';
+  assert.equal(run(gate, {needs}).status, 0);
 });
 
 test('the actual public metadata recipe rejects wrong source run artifacts and latest before emitting consumer inputs', t => {
