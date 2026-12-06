@@ -804,8 +804,6 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         'allocator': selection, 'plan_only': plan_only, 'commands_completed': 0,
         'installed_supplier': False, 'normal_profile': None, 'runtime_cases': 0, 'public_e2e': 0,
     }
-    if entry == LOCAL_ENTRY:
-        receipt['moonbit_runtime'] = 'standard'
     if resident_control:
         receipt['resident_initial_control' if entry == ENTRY else
                 'bundle_initial_control' if entry == BUNDLE_ENTRY else 'local_stock_file_control'] = resident_control
