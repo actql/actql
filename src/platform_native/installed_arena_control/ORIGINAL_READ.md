@@ -48,9 +48,3 @@ require their own ACK; a later failure cannot repeat an earlier confirmed
 context retirement. The original domains, views, descriptors and backing retain
 their separate cleanup responsibilities. No joint numerical profile or normal
 Local supplier is implied by this assembly.
-
-The matching `installed_original_read_conformance` executable uses a fresh
-disposable 64-page FD, a 48-page domain and the selected derived scoped runtime.
-Its declaration and alias test are diagnostic inputs, not adopted normal byte
-quantities. Ordinary funding remains unavailable. This is neither Wasmtime,
-worker startup, Store ACK, installed-wheel acceptance nor public Run recovery.
