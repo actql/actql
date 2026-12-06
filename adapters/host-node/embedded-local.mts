@@ -3869,6 +3869,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const fund = bindNodeJournalReadFunding(workspace, request);
               return controlHistory.ordinary(local.journal, rows => readSaved(ref, rows, current, fund, policy).original);
             }));
+          if (!current()) throw clientOperationError('RunObservationAccessDenied');
           return await consume(view);
         } catch (cause) {failure = cause; throw cause;}
         finally {workspace.close(request, failure);}
@@ -4025,6 +4026,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     authorization?.faultInjection);
     const journalOptions = {
       updateOriginalControl: createUpdateTargetOriginalShapeControl(moon),
+      debugEvidenceLimits: controlHistory.evidenceLimits,
       // Private fault hooks exercise the real installed admission clock;
       // Programs and public transport requests cannot select these values.
       submissionEpochTtlMs: authorization?.faultInjection?.submissionEpochTtlMs,
@@ -8165,6 +8167,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   };
   const lookupControlOperation = preparation !== undefined && interactiveDispatch !== undefined && interactiveJournal !== undefined
     ? installClientControlOperationLookup({
+      commandMaxWireBytes: controlHistory.evidenceLimits.maxWireBytes,
       authorize: request => hostConnection(request) && authorizeLocalRunImmediate(
         {principalId: request.principalId, indexKey: request.ref}, undefined) === true && hostConnection(request),
       authorizeResume: authorizeDebugResume,

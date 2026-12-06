@@ -317,6 +317,8 @@ pub fn client_new_node_journal_point_selection() -> @run_publication_host.Client
 
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool
 
+pub fn client_node_local_debug_evidence_limits() -> (Int32, Int32, Int32)
+
 pub fn client_node_local_publication_store_matches_run(@run_publication_host.ClientLocalPublicationStoreOriginal, ClientNodeLocalJournalInstallation, @run_publication.PublicationContract, String, String, String, FixedArray[Double]) -> Bool
 
 pub fn client_node_lookup_control_operation(String, () -> Bool, (@canonical_json.CanonicalValue) -> Result[@run_publication.ControlOperationHistory, String], Int32, Int32, Int32) -> Result[String, String]

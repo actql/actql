@@ -6,13 +6,14 @@ import type {WireControlOperationLookup, WireControlOperationRef} from '../../pa
 
 type ScopedJournal = ReturnType<typeof bindScopedNodeValuesJournal>;
 type ReadRows = Parameters<Parameters<ScopedJournal['read']>[0]>[0];
-type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
+export type ControlHistoryLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type ConfiguredJournal = Readonly<{
   readControlHistoryRow(namespace: string, scope: string, run: string, operation: string,
-    receiptBytes: number, receiptCid: string, definitionBytes: number): object | undefined;
+    receiptBytes: number, receiptCid: string | null, definitionBytes: number): object | undefined;
   controlHistoryDefinitionLimit: number;
 }>;
 type Runtime = Readonly<{
+  clientNodeLocalDebugEvidenceLimits(): unknown;
   clientNodeReadOrdinaryControlHistory(journal: ScopedJournal, read: (rows: ReadRows) => object): unknown;
   clientNodeReadConfiguredControlHistory(reference: object, read: ConfiguredJournal['readControlHistoryRow'],
     current: () => boolean, fundMetadata: (bytes: number) => void, fundConstruction: (bytes: bigint) => void,
@@ -23,7 +24,13 @@ type Runtime = Readonly<{
 
 export function bindNodeControlHistory(moon: unknown) {
   const runtime = moon as Runtime;
-  function lookup(operation: WireControlOperationRef, limits: Limits, current: () => boolean,
+  const bounds = runtime.clientNodeLocalDebugEvidenceLimits();
+  const evidenceLimits = Object.freeze({
+    maxWireBytes: runtimeField(bounds, 0) as number,
+    maxNodes: runtimeField(bounds, 1) as number,
+    maxDepth: runtimeField(bounds, 2) as number,
+  });
+  function lookup(operation: WireControlOperationRef, limits: ControlHistoryLimits, current: () => boolean,
     select: (reference: object) => unknown) {
     const result = runtime.clientNodeLookupControlOperation(canonicalJson(operation), current, select,
       limits.maxWireBytes, limits.maxNodes, limits.maxDepth);
@@ -34,12 +41,13 @@ export function bindNodeControlHistory(moon: unknown) {
     return JSON.parse(checked(result) as string) as WireControlOperationLookup;
   }
   return Object.freeze({
+    evidenceLimits,
     ordinary(journal: NodeValuesJournal, read: (rows: ReadRows) => object): SynchronousRuntimeData {
       const result = runtime.clientNodeReadOrdinaryControlHistory(bindScopedNodeValuesJournal(journal), read);
       if (runtimeIsError(result)) throw runtimeField(result, 0);
       return checked(result) as SynchronousRuntimeData;
     },
-    configured(journal: ConfiguredJournal, operation: WireControlOperationRef, limits: Limits,
+    configured(journal: ConfiguredJournal, operation: WireControlOperationRef, limits: ControlHistoryLimits,
       current: () => boolean, fundMetadata: (bytes: number) => void, fundConstruction: (bytes: number) => void) {
       return lookup(operation, limits, current, reference =>
         runtime.clientNodeReadConfiguredControlHistory(reference, journal.readControlHistoryRow, current,

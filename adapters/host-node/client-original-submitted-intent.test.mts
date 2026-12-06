@@ -35,6 +35,7 @@ const hash = (value: unknown) => `sha256:${createHash('sha256').update(canonical
 const fields = Object.freeze({authorityScopeCid: cid('a'), namespaceId: 'original-content',
   currentAuthorization: true});
 const publication = runtimeCore(moon).publicationControl;
+const debugEvidenceLimits = bindNodeControlHistory(moon).evidenceLimits;
 
 type Journal = ReturnType<typeof openClientRequestJournal>;
 type JournalOptions = NonNullable<Parameters<typeof openClientRequestJournal>[1]>;
@@ -106,7 +107,7 @@ function lookupResumeForTest(journal: Journal, operation: WireControlOperationRe
   if (answer.state === 'unknown') return {kind: 'unobserved'};
   const {namespaceId, authorityScopeCid, runDefinitionCid} = operation.run_ref;
   const row = journal.readControlHistoryRow(namespaceId, authorityScopeCid, runDefinitionCid,
-    operation.operation_id, 0, '', 0);
+    operation.operation_id, 0, null, 0);
   assert.ok(row);
   const command: unknown = JSON.parse(row.resume_wire as string);
   assert.ok(validWireControlCommandShape(command));
@@ -138,6 +139,7 @@ async function assertRecoveredDebugReceiptOnSdk(d: ReadAccess, command: ControlO
     requestMemory: Object.freeze({retainedBytes: 4 * 1024 * 1024, executionBytes: 4 * 1024 * 1024}),
     assertCurrent() {}});
   const history = bindNodeControlHistory(moon);
+  let authorityChecks = 0;
   const ingress = createNodeInProcessClientHost({
     authenticate: () => 'original',
     authorizeConnection: () => true,
@@ -148,9 +150,13 @@ async function assertRecoveredDebugReceiptOnSdk(d: ReadAccess, command: ControlO
     maxRowBytes: 1024,
     attach: ({ref}) => ({ref, durability: 'volatile', revision: recovered.revision}),
     lookupControlOperation: installClientControlOperationLookup({
-      authorize: actor => d.current() && actor.principalId === 'original' &&
-        actor.ref.namespaceId === d.ref.namespaceId && actor.ref.authorityScopeCid === d.ref.authorityScopeCid &&
-        actor.ref.runDefinitionCid === d.ref.runDefinitionCid,
+      commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
+      authorize(actor) {
+        ++authorityChecks;
+        return d.current() && actor.principalId === 'original' &&
+          actor.ref.namespaceId === d.ref.namespaceId && actor.ref.authorityScopeCid === d.ref.authorityScopeCid &&
+          actor.ref.runDefinitionCid === d.ref.runDefinitionCid;
+      },
       lookupHistory: (operation, request, actor) =>
         history.configured(d.f.journal, operation, request, actor.authorize, actor.reserve, actor.reserveConstruction),
       readWorkspace: workspace,
@@ -168,14 +174,17 @@ async function assertRecoveredDebugReceiptOnSdk(d: ReadAccess, command: ControlO
       assert.deepEqual(await run.lookupControlOperation(operation), {state: 'found', receipt: recovered.receipt,
         observation: {original_receipt_cid: recovered.receipt.self_cid, operation_ref: operation,
           outcome: 'accepted', observed_at: recovered.receipt.observed_state.updated_at}});
+      assert.equal(authorityChecks, 7);
       assert.equal(writer.isTransaction, true);
     } finally {
       if (writer.isTransaction) writer.exec('ROLLBACK');
       writer.close();
     }
     for (const changed of [{command_cid: cid('e')}, {accepted_from_revision: operation.accepted_from_revision - 1}]) {
+      authorityChecks = 0;
       assert.deepEqual(await run.lookupControlOperation({...operation, ...changed}),
         {state: 'unknown', reason: 'control_operation_unobserved'});
+      assert.equal(authorityChecks, 4);
     }
   } finally {
     await sdk.close();
@@ -205,7 +214,8 @@ function readSqlRow(statement: StatementSync, ...values: SQLInputValue[]) {
 async function fixture(t: TestContext, {selected = true, readOnly = false, link = true, debug = false,
   journalOptions, shared, runName = 'same-original', inspect = false, debugEntryProfileWire}: FixtureOptions = {}) {
   const path = shared?.path ?? await mkdtemp(join(tmpdir(), 'actql-original-submitted-intent-'));
-  let journal = shared?.journal ?? openClientRequestJournal(path, journalOptions);
+  const selectedJournalOptions = {...journalOptions, debugEvidenceLimits};
+  let journal = shared?.journal ?? openClientRequestJournal(path, selectedJournalOptions);
   if (shared === undefined) {
     t.after(async () => {journal.close(); await rm(path, {recursive: true, force: true});});
   }
@@ -284,7 +294,7 @@ async function fixture(t: TestContext, {selected = true, readOnly = false, link 
       getJournal().originalSubmittedIntent(identity, fields, requestControl, publicationControl),
     reopen() {
       if (shared !== undefined) shared.reopen();
-      else {journal.close(); journal = openClientRequestJournal(path, journalOptions);}
+      else {journal.close(); journal = openClientRequestJournal(path, selectedJournalOptions);}
     }};
 }
 
@@ -589,6 +599,7 @@ test('the original control lookup reports unsealed history without waking the Dr
   let allowed = true, reservations = 0, delivered = 0;
   let changeAt: string | undefined;
   const lookup = installClientControlOperationLookup({
+    commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
     authorize: actor => allowed && actor.connection === connection && actor.principalId === 'original' &&
       actor.ref.runDefinitionCid === d.ref.runDefinitionCid,
     lookupHistory(operation, request, actor) {
@@ -1799,6 +1810,7 @@ test('public Resume returns the funded original receipt with one live handoff ov
       selected.ref.runDefinitionCid === d.ref.runDefinitionCid;
     const history = bindNodeControlHistory(moon);
     const read = installClientControlOperationLookup({
+      commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
       authorize: matches,
       authorizeResume: request => matches(request) && mayResume,
       resumeOriginal(ref, actor, wire) {

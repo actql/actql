@@ -42,7 +42,8 @@ import {relationSampleAdoptionTable, relationSampleStartTable, inspectRelationSa
 type JournalCustody = Readonly<{
   journalClosed: boolean; databaseClosed: boolean; observationAttempted: boolean; observationDatabaseClosed: boolean;
 }>;
-type JournalOptions = NonNullable<Parameters<typeof snapshotJournalConfiguration>[1]>;
+type JournalOptions = NonNullable<Parameters<typeof snapshotJournalConfiguration>[1]> &
+  Readonly<{debugEvidenceLimits?: DebugLimits}>;
 type JournalStatement = ReturnType<JournalSqlConnection['prepare']>;
 type SqlRow = NonNullable<ReturnType<JournalStatement['get']>>;
 type SqlArgument = Parameters<JournalStatement['get']>[number];
@@ -207,8 +208,6 @@ const debugTaskPauseTable = `CREATE TABLE client_debug_task_pauses (
   PRIMARY KEY (run_definition_cid, control_revision),
   UNIQUE (run_definition_cid, operation_id)
 ) STRICT`;
-const debugCommandLimits = Object.freeze({maxWireBytes: 4096, maxNodes: 64, maxDepth: 8});
-const debugReceiptLimits = Object.freeze({maxWireBytes: 4096, maxNodes: 64, maxDepth: 8});
 const debugReceiptColumns = `CASE WHEN length(CAST(p.receipt_wire AS BLOB)) = ? AND p.receipt_cid = ?
   THEN p.receipt_wire END AS receipt_wire, length(CAST(p.receipt_wire AS BLOB)) AS receipt_bytes,
   CASE WHEN length(CAST(p.receipt_cid AS BLOB)) = 71 THEN p.receipt_cid
@@ -236,12 +235,13 @@ function requireDebugEntryAuthority(current: Current) {
   if (outcome !== true) fail('ClientRunDebugEntryDenied');
 }
 
-function readDebugEntryCommand(wire: unknown, ref: WireRunRef, control: DebugCommandControl): DebugResumeCommand {
-  if (typeof wire !== 'string' || wire.length > debugCommandLimits.maxWireBytes ||
-      Buffer.byteLength(wire) > debugCommandLimits.maxWireBytes) fail('ClientRunDebugEntryInvalidCommand');
+function readDebugEntryCommand(wire: unknown, ref: WireRunRef, control: DebugCommandControl,
+  limits: DebugLimits): DebugResumeCommand {
+  if (typeof wire !== 'string' || wire.length > limits.maxWireBytes ||
+      Buffer.byteLength(wire) > limits.maxWireBytes) fail('ClientRunDebugEntryInvalidCommand');
   let command: WireControlCommand;
   try {
-    command = JSON.parse(control.admitRunEvidence('control_command', wire, debugCommandLimits).wire) as WireControlCommand;
+    command = JSON.parse(control.admitRunEvidence('control_command', wire, limits).wire) as WireControlCommand;
   } catch (cause) {fail('ClientRunDebugEntryInvalidCommand', cause);}
   if (command.run_ref.namespaceId !== ref.namespaceId ||
       command.run_ref.authorityScopeCid !== ref.authorityScopeCid ||
@@ -254,8 +254,8 @@ function readDebugEntryCommand(wire: unknown, ref: WireRunRef, control: DebugCom
   return command as DebugResumeCommand;
 }
 
-function readDebugEntryResume(entry: DebugEntryOriginal, ref: WireRunRef, control: DebugCommandControl) {
-  const command = readDebugEntryCommand(entry.resume_wire, ref, control);
+function readDebugEntryResume(entry: DebugEntryOriginal, ref: WireRunRef, control: DebugCommandControl, limits: DebugLimits) {
+  const command = readDebugEntryCommand(entry.resume_wire, ref, control, limits);
   if (command.expected_control_revision !== entry.parked_revision) fail('ClientRunDebugEntryCorrupt');
   return command;
 }
@@ -290,6 +290,8 @@ export function assertOriginalClientRequestJournal(journal: unknown): void {
 
 
 export function openClientRequestJournal(directory: string, options: JournalOptions = {}, ownedOriginal?: object) {
+  const debugEvidenceLimits = options.debugEvidenceLimits;
+  const debugLimits = () => debugEvidenceLimits ?? fail('ClientRunDebugEntryOriginalUnavailable');
   const configuration = snapshotJournalConfiguration(directory, options, ownedOriginal);
   const {maxRecords, maxInspectionEntries, maxInspectionBytes, maxDatabaseBytes,
     primarySqlLimits, primaryExecutionLimits, primarySchemaLimits, primarySchemaSqlSupport,
@@ -511,7 +513,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
     if (row !== undefined && row.sql !== debugEntryTable) fail('UnknownClientRequestJournalFormat');
     return row !== undefined;
   };
-  const selectDebugEntry = `SELECT ${debugReceiptColumns}, p.submitted_intent_cid, p.parked_revision, p.expires_at, p.paused_at,
+  const selectDebugEntry = `SELECT 'entry' AS resume_source, ${debugReceiptColumns}, p.submitted_intent_cid, p.parked_revision, p.expires_at, p.paused_at,
     p.resume_revision, p.resume_accepted_at, CASE WHEN length(CAST(p.resume_wire AS BLOB)) <= ?
       THEN p.resume_wire END AS resume_wire
     FROM client_debug_entry_parks p JOIN client_requests r USING (run_definition_cid)
@@ -529,7 +531,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
   const debugEntryRow = (ref: WireRunRef, receiptBytes = 0, receiptCid: string | null = null, definitionBytes = 0) => {
     if (!hasDebugEntryStorage()) return undefined;
     readDebugEntry ??= database.prepare(selectDebugEntry);
-    return readDebugEntry.get(receiptBytes, receiptCid, definitionBytes, debugCommandLimits.maxWireBytes,
+    return readDebugEntry.get(receiptBytes, receiptCid, definitionBytes, debugLimits().maxWireBytes,
       ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
   };
   const debugEntry = (ref: WireRunRef) => checkedDebugEntry(debugEntryRow(ref));
@@ -760,11 +762,11 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
     if (!hasDebugTaskPauseStorage()) return undefined;
     if (operationId === undefined) {
       latestDebugTaskPause ??= database.prepare(selectDebugTaskPause + ' ORDER BY p.control_revision DESC LIMIT 1');
-      return checkedDebugTaskPause(latestDebugTaskPause.get(0, null, 0, debugCommandLimits.maxWireBytes,
+      return checkedDebugTaskPause(latestDebugTaskPause.get(0, null, 0, debugLimits().maxWireBytes,
         ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid));
     }
     debugTaskPauseByOperation ??= database.prepare(selectDebugTaskPause + ' AND p.operation_id = ?');
-    return checkedDebugTaskPause(debugTaskPauseByOperation.get(0, null, 0, debugCommandLimits.maxWireBytes,
+    return checkedDebugTaskPause(debugTaskPauseByOperation.get(0, null, 0, debugLimits().maxWireBytes,
       ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, operationId));
   };
   let readDebugResumeOriginal: JournalStatement | undefined;
@@ -782,16 +784,16 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
         NULL AS submitted_intent_cid, NULL AS parked_revision, NULL AS resume_revision
       FROM task
       UNION ALL
-      SELECT 'entry', receipt_wire, receipt_bytes, receipt_cid, definition_bytes, run_definition_wire,
+      SELECT resume_source, receipt_wire, receipt_bytes, receipt_cid, definition_bytes, run_definition_wire,
         NULL, NULL, NULL, NULL, NULL, NULL, expires_at, paused_at, NULL, resume_accepted_at, resume_wire,
         submitted_intent_cid, parked_revision, resume_revision
       FROM (${selectDebugEntry}) WHERE NOT EXISTS (SELECT 1 FROM task)`);
-    return readDebugResumeOriginal.get(receiptBytes, receiptCid, definitionBytes, debugCommandLimits.maxWireBytes,
+    return readDebugResumeOriginal.get(receiptBytes, receiptCid, definitionBytes, debugLimits().maxWireBytes,
       ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, operationId,
-      receiptBytes, receiptCid, definitionBytes, debugCommandLimits.maxWireBytes, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
+      receiptBytes, receiptCid, definitionBytes, debugLimits().maxWireBytes, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
   };
   const readDebugTaskCommand = (pause: DebugTaskOriginal, ref: WireRunRef, publicationControl: DebugCommandControl) => {
-    const command = readDebugEntryCommand(pause.resume_wire, ref, publicationControl);
+    const command = readDebugEntryCommand(pause.resume_wire, ref, publicationControl, debugLimits());
     if (command.operation_id !== pause.operation_id ||
         command.expected_control_revision !== pause.paused_revision) fail('ClientRunDebugEntryCorrupt');
     return command;
@@ -809,7 +811,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
     if (sample?.start_revision !== startRevision || sample.submitted_intent_cid !== entry.submitted_intent_cid) {
       fail('ClientRunDebugEntryOriginalUnavailable');
     }
-    return {row, entry, entryCommand: readDebugEntryResume(entry, ref, publicationControl)};
+    return {row, entry, entryCommand: readDebugEntryResume(entry, ref, publicationControl, debugLimits())};
   };
   const debugTaskPauseResult = (pause: Pick<DebugTaskOriginal, 'paused_revision' | 'control_revision' |
     'step_id' | 'next_step_id' | 'expires_at' | 'paused_at' | 'committed_generation'>): DebugTaskParked => Object.freeze({
@@ -839,13 +841,14 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
     const {runDefinition, logicalMapCid, reserve} = selection;
     if (runDefinition?.identity !== ref.runDefinitionCid || !cid(logicalMapCid) ||
         typeof reserve !== 'function') fail('ClientRunDebugEntryInvalidSelection');
-    if (typeof commandWire !== 'string' || commandWire.length > debugCommandLimits.maxWireBytes ||
-        Buffer.byteLength(commandWire) > debugCommandLimits.maxWireBytes) fail('ClientRunDebugEntryInvalidCommand');
+    if (typeof commandWire !== 'string' || commandWire.length > debugLimits().maxWireBytes ||
+        Buffer.byteLength(commandWire) > debugLimits().maxWireBytes) fail('ClientRunDebugEntryInvalidCommand');
     // The receipt reuses the admitted command's RunRef and operation ID. Its
     // fixed replacement fields and additional preimages need at most 1024
     // further UTF-8 bytes, besides the original Run ID carried in the receipt.
     const runId = control.runDefinitionRunId(runDefinition);
-    const limits = {...debugReceiptLimits, maxWireBytes: Math.min(debugReceiptLimits.maxWireBytes,
+    const evidenceLimits = debugLimits();
+    const limits = {...evidenceLimits, maxWireBytes: Math.min(evidenceLimits.maxWireBytes,
       Buffer.byteLength(commandWire) + 1024 + 6 * runId.length)};
     reserveDebugReceipt(reserve, current, control, limits, true);
     return {runDefinition, logicalMapCid, limits};
@@ -866,7 +869,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
           committed_generation: original.committed_generation, completed_step_id: original.step_id,
           next_step_id: original.next_step_id} : {}),
       });
-      const evidence = control.admitRunEvidence('control_command', commandWire, debugCommandLimits);
+      const evidence = control.admitRunEvidence('control_command', commandWire, debugLimits());
       return control.issueLocalDebugResumeReceipt(selection.runDefinition, evidence, parkWire,
         revision + 1, new Date(acceptedAt).toISOString(), selection.limits);
     } catch (cause) {fail('ClientRunDebugEntryReceiptRejected', cause);}
@@ -890,7 +893,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
           revision !== parked.resume_revision) return false;
       const commandControl = publication as typeof publication & Partial<DebugCommandControl>;
       if (typeof commandControl.admitRunEvidence !== 'function') fail('ClientRunDebugEntryOriginalUnavailable');
-      const command = readDebugEntryResume(parked, ref, commandControl as DebugCommandControl);
+      const command = readDebugEntryResume(parked, ref, commandControl as DebugCommandControl, debugLimits());
       if (command.self_cid !== selection.commandCid) fail('ClientRunDebugEntryForeignCommand');
       return Object.freeze({commandCid: command.self_cid, until: command.interval.until,
         acceptedRevision: parked.resume_revision, physicalStartRevision: revision + 1});
@@ -1650,7 +1653,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
           (capture !== undefined && typeof capture !== 'function')) fail('ClientRunDebugEntryInvalidSelection');
       requireDebugEntryAuthority(current);
       const receiptSelection = prepareDebugReceiptIssue(receiptOriginal, ref, commandWire, current, publicationControl);
-      const command = readDebugEntryCommand(commandWire, ref, publicationControl);
+      const command = readDebugEntryCommand(commandWire, ref, publicationControl, debugLimits());
       let handoff: DebugEntryAccepted | undefined;
       const result = debugEntryTransaction(() => {
         const entry = debugEntry(ref);
@@ -1693,7 +1696,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
       return debugEntryTransaction(() => {
         const entry = debugEntry(ref);
         const command = entry?.resume_wire == null ? undefined :
-          readDebugEntryResume(entry, ref, publicationControl);
+          readDebugEntryResume(entry, ref, publicationControl, debugLimits());
         const expired = entry !== undefined && command === undefined && epochClock().observed_at >= entry.expires_at;
         requireDebugEntryAuthority(current);
         if (entry === undefined) return Object.freeze({kind: 'unobserved'});
@@ -1771,7 +1774,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
           typeof current !== 'function' || typeof capture !== 'function') fail('ClientRunDebugEntryInvalidSelection');
       requireDebugEntryAuthority(current);
       const receiptSelection = prepareDebugReceiptIssue(receiptOriginal, ref, commandWire, current, publicationControl);
-      const command = readDebugEntryCommand(commandWire, ref, publicationControl);
+      const command = readDebugEntryCommand(commandWire, ref, publicationControl, debugLimits());
       let handoff: DebugTaskAccepted | undefined;
       const result = debugEntryTransaction(() => {
         // Existing acceptance remains lookup history, even if the live Driver
@@ -1823,7 +1826,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
       ensureOpen();
       requireDebugEntryAuthority(scope.current);
       if (!validDebugEntryRef(ref)) fail('ClientRunDebugEntryInvalidSelection');
-      const {expected_control_revision: revision} = readDebugEntryCommand(commandWire, ref, publicationControl);
+      const {expected_control_revision: revision} = readDebugEntryCommand(commandWire, ref, publicationControl, debugLimits());
       const restored = readUnstartedDebugOriginal(ref, revision, scope, requestControl, publicationControl);
       if (restored === undefined) fail('ClientRunDebugEntryOriginalUnavailable');
       return restored;
@@ -1888,7 +1891,7 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
       return selected?.current === 1;
     },
     readControlHistoryRow(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
-      operationId: string, receiptBytes: number, receiptCid: string, definitionBytes: number) {
+      operationId: string, receiptBytes: number, receiptCid: string | null, definitionBytes: number) {
       ensureOpen();
       // Refuse a reentrant selection on this connection's uncommitted write.
       if (database.isTransaction) fail('ClientRunDebugEntryLookupUnavailable');

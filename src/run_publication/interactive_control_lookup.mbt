@@ -7,6 +7,12 @@ pub(all) enum ControlOperationHistory {
 }
 
 ///|
+/// Shared admission limits for local Debug operation references and evidence.
+pub fn local_debug_control_evidence_limits() -> (Int32, Int32, Int32) {
+  (4096, 64, 8)
+}
+
+///|
 /// Project the selected history for an admitted control_operation_ref. The
 /// observation comes from the original receipt, independently of live state.
 pub fn project_control_operation_lookup(
