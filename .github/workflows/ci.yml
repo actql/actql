@@ -329,15 +329,15 @@ jobs:
       - name: Test release candidate assembly and public consumer controls
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test scripts/node-directory-native-inputs.test.mjs scripts/produce-native-cli-darwin-local.test.mjs scripts/test-package-release-readme.test.mjs scripts/test-native-cli-public-install.test.mjs scripts/release-candidate-ci.test.mjs scripts/release-project-sequences.test.mjs scripts/release-project-node-action.test.mjs scripts/release-project-sequence-install.test.mjs scripts/native-cli-mock-regressions.test.mjs
+      - name: Install the pinned Python SDK test dependencies
+        if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
+        run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4 pydantic==2.12.5
       - name: Test lightweight cross-language Checkpoint candidates
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
         run: node scripts/local-checks.mjs test node -- scripts/checkpoint-answer-construction.test.mjs
       - name: Check the Python source-caller CI selection
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node scripts/local-checks.mjs test node -- scripts/python-client-ci.test.mjs
-      - name: Install the pinned Python SDK test dependencies
-        if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
-        run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4 pydantic==2.12.5
       - name: Test reviewed Python SDK remote callers
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
         run: node scripts/check-python-client.mjs --remote-only
