@@ -238,25 +238,51 @@ test('Request Content runtime constructors unwrap only their registered graph, c
   assert.deepEqual(calls,['compile','plan']);
 });
 
-test('Request Content runtime retains original prefix start and cleanup without replacing a failed child',()=>{
-  const run={},program={},selected={},prefix={},prefixes=new WeakSet(),calls=[];
-  const primary=new Error('original-prefix-start');let replyLost=false,ready=false,fields=[0n,1n,0n,0n,7n,9n];
-  const moon={clientProgramPreparedInstalledSerializationPrefixRequirements:s=>{assert.equal(s,selected);return fields;},
-    clientProgramInstalledManagedSerializationPrefixStart(r,p,s){assert.equal(this,moon);assert.deepEqual([r,p,s],[run,program,selected]);
-      calls.push('start');if(replyLost)throw primary;return prefix;},
-    clientProgramInstalledManagedSerializationPrefixCleanup(r,s){assert.equal(this,moon);assert.deepEqual([r,s],[run,selected]);calls.push('cleanup');return ready;}};
-  const ports={moon,prefixes,checked:v=>v};
-  const contentSource='../host-common/content-generation-control.mjs';
-  const capacity=method(contentSource,'requestPrefixCapacity',ports),
-    start=method(contentSource,'startRequestPrefix',ports),
-    cleanup=method(contentSource,'cleanupRequestPrefix',ports);
-  assert.deepEqual(capacity(selected),{retainedBytes:7n,executionBytes:9n});
-  fields=[0n,2n,0n,0n,7n,9n];assert.throws(()=>capacity(selected),/Invalid Content prefix requirements/);
-  fields=[0n,1n,0n,0n,-1n,9n];assert.throws(()=>capacity(selected),/Invalid Content prefix requirements/);
-  assert.equal(start(run,program,selected),prefix);assert(prefixes.has(prefix));
-  replyLost=true;assert.throws(()=>start(run,program,selected),e=>e===primary);
-  assert.equal(cleanup(run,selected),false);ready=true;assert.equal(cleanup(run,selected),true);
-  assert.deepEqual(calls,['start','start','cleanup','cleanup']);
+test('Request Content runtime retains original prefix start and cleanup without replacing a failed child', () => {
+  const run = {}, program = {}, selected = {}, prefix = {}, calls = [];
+  const primary = new Error('original-prefix-start');
+  let replyLost = false, ready = false, fields = [0n, 1n, 0n, 0n, 7n, 9n];
+  const moon = {
+    clientProgramPreparedInstalledSerializationPrefixRequirements(value) {
+      assert.strictEqual(value, selected);
+      return fields;
+    },
+    clientProgramInstalledManagedSerializationPrefixStart(actualRun, actualProgram, actualSelection) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(actualRun, run);
+      assert.strictEqual(actualProgram, program);
+      assert.strictEqual(actualSelection, selected);
+      calls.push('start');
+      if (replyLost) throw primary;
+      return {$tag: 1, _0: prefix};
+    },
+    clientProgramInstalledManagedSerializationPrefixCleanup(actualRun, actualSelection) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(actualRun, run);
+      assert.strictEqual(actualSelection, selected);
+      calls.push('cleanup');
+      return {$tag: 1, _0: ready};
+    },
+    clientProgramSerializationPrefixWork(actual) {
+      assert.strictEqual(actual, prefix);
+      return {$tag: 1, _0: 3n};
+    },
+  };
+  const control = contentGenerationControl(moon, {});
+  assert.deepEqual(control.requestPrefixCapacity(selected), {retainedBytes: 7n, executionBytes: 9n});
+  fields = [0n, 2n, 0n, 0n, 7n, 9n];
+  assert.throws(() => control.requestPrefixCapacity(selected), /Invalid Content prefix requirements/);
+  fields = [0n, 1n, 0n, 0n, -1n, 9n];
+  assert.throws(() => control.requestPrefixCapacity(selected), /Invalid Content prefix requirements/);
+  assert.strictEqual(control.startRequestPrefix(run, program, selected), prefix);
+  assert.equal(control.prefixWork(prefix), 3n);
+  assert.throws(() => contentGenerationControl(moon, {}).prefixWork(prefix), /Foreign Content prefix/);
+  replyLost = true;
+  assert.throws(() => control.startRequestPrefix(run, program, selected), cause => cause === primary);
+  assert.equal(control.cleanupRequestPrefix(run, selected), false);
+  ready = true;
+  assert.equal(control.cleanupRequestPrefix(run, selected), true);
+  assert.deepEqual(calls, ['start', 'start', 'cleanup', 'cleanup']);
 });
 
 test('Request Content custody selects terminal source-free or managed source Serialization and keeps mixed purposes separate',()=>{
