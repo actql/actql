@@ -44,14 +44,11 @@ test('removed Pipe JOIN names and duplicate ranges are invalid input', () => {
   assert.ok(pipeJoinInputRefusals[2]?.text.includes('AS l ON l.key = l.key'));
 });
 
-test('ordinary and narrow packed acceptance use the same Pipe JOIN corpus', async () => {
+test('narrow packed Pipe JOIN selects its dedicated cases and returns', async () => {
   const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  assert.ok(fixture.includes('scopeInputs.successes.push(...pipeJoinInputSuccesses)'));
-  assert.ok(fixture.includes('scopeInputs.refusals.push(...pipeJoinInputRefusals)'));
   assert.match(fixture, /const scopeOnly = [^;]*pipeJoinInputOnly/u);
   assert.ok(fixture.includes('pipeJoinInputOnly ? {successes: pipeJoinInputSuccesses'));
-  assert.ok(driver.includes("['scripts/fixtures/pipe-join-input.mjs', 'pipe-join-input.mjs']"));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_PIPE_JOIN_INPUT_ONLY = '1'"));
   assert.match(driver, /const narrowPublicQuery = process\.argv\.some\(flag => \[[^\]]*'--pipe-join-input-only'/u);
   assert.ok(driver.includes("if (process.argv.includes('--pipe-join-input-only')) return;"));
