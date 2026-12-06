@@ -4262,9 +4262,8 @@ pub(all) enum ClientCompiledRunPlanIssue {
 type ClientComposedKeyedProducer
 
 pub(all) enum ClientContentKeyFile {
-  ContentKeyIntent
+  ContentKeyBinding
   ContentKeyMaterial
-  ContentKeyAdoption
 }
 
 pub(all) struct ClientContentKeyFiles[Cause] {
@@ -4276,7 +4275,7 @@ pub(all) struct ClientContentKeyFiles[Cause] {
 pub(all) enum ClientContentKeyIssue[Cause] {
   ContentKeyFileFailure(Cause)
   ContentKeyChanged
-  ContentKeyEncoding
+  ContentKeySize
 }
 
 pub(all) enum ClientContentKeySource {

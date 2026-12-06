@@ -81,24 +81,22 @@ fn[T] with_node_content_file(
 ///|
 fn node_read_content_key_file(
   path : String,
-  size : Int32,
+  maximum : Int32,
 ) -> Result[Bytes, @node_journal.HostError] {
   @node_journal.attempt(() => node_content_is_regular(path)).bind(regular => {
     guard regular else {
       return Err(node_publication_coded_error("PrivateEvidenceKeyUnavailable"))
     }
     with_node_content_file(path, "r", fd => {
-      let body = Bytes::make(size + 1, b'\x00')
+      let body = Bytes::make(maximum + 1, b'\x00')
       match
-        @node_journal.attempt(() => node_content_read(fd, body, 0, size + 1, 0)) {
-        Ok(read) if read == size => Ok(node_content_slice(body, size))
-        result => {
+        @node_journal.attempt(() => {
+          node_content_read(fd, body, 0, maximum + 1, 0)
+        }) {
+        Ok(read) => Ok(node_content_slice(body, read))
+        Err(cause) => {
           node_retire_content_key(body)
-          match result {
-            Err(cause) => Err(cause)
-            Ok(_) =>
-              Err(node_publication_coded_error("PrivateEvidenceKeyChanged"))
-          }
+          Err(cause)
         }
       }
     })
@@ -129,9 +127,8 @@ fn content_evidence_filename(
   file : @publication_host.ClientContentKeyFile,
 ) -> String {
   match file {
-    ContentKeyIntent => "private-evidence-initialization.json"
+    ContentKeyBinding => "private-evidence-binding"
     ContentKeyMaterial => "private-evidence.key"
-    ContentKeyAdoption => "private-evidence-adopted.json"
   }
 }
 
@@ -141,8 +138,9 @@ fn node_publication_content_key_issue(
 ) -> @node_journal.HostError {
   match issue {
     ContentKeyFileFailure(cause) => cause
-    ContentKeyChanged | ContentKeyEncoding =>
+    ContentKeyChanged =>
       node_publication_coded_error("PrivateEvidenceKeyUnavailable")
+    ContentKeySize => node_publication_coded_error("PrivateEvidenceKeyChanged")
   }
 }
 
@@ -210,21 +208,19 @@ pub fn client_install_node_content_evidence_key(
         temporary,
         node_content_path(path, content_evidence_filename(file)),
         body,
-      )
+      ).bind(_ => {
+        with_node_content_file(path, "r", fd => {
+          @node_journal.attempt(() => node_content_sync(fd))
+        })
+      })
     },
   })
   .map_err(node_publication_content_key_issue)
   .bind(original => {
     if fresh {
-      with_node_content_file(path, "r", fd => {
+      with_node_content_file(root, "r", fd => {
         @node_journal.attempt(() => node_content_sync(fd))
-      })
-      .bind(_ => {
-        with_node_content_file(root, "r", fd => {
-          @node_journal.attempt(() => node_content_sync(fd))
-        })
-      })
-      .map(_ => original)
+      }).map(_ => original)
     } else {
       Ok(original)
     }
