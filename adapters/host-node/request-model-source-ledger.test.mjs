@@ -594,81 +594,133 @@ test('same-stage Source admission reentry preserves the original pending Scope d
   assert.deepEqual(f.sourceCustody,['access','prepared','captured','close']);
 });
 
-function restoredComposedSourceFixture({missing, retireAfterFirst = false} = {}) {
-  const source = readFileSync(new URL('./installed-composed-infer-run.mjs', import.meta.url), 'utf8');
-  let branch;
-  (function visit(node) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'IfStatement' && source.slice(node.test.start, node.test.end) ===
-        'restoredSourceCount !== undefined && !sourceFree') {
-      assert.equal(branch, undefined); branch = node;
-    }
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) child.forEach(visit); else if (child && typeof child === 'object') visit(child);
-    }
-  })(parse(source, {ecmaVersion: 'latest', sourceType: 'module'}));
-  assert(branch);
+let restoredComposedFixtureSequence = 0;
+async function restoredComposedSourceFixture({missing, retireAfterFirst = false} = {}) {
   const prepared = {}, saved = {}, selected = [{}, {}], metadata = [{}, {}], adapters = [{}, {}],
-    accesses = [{}, {}], calls = [], boundary = new Error('same continuation authorization boundary');
-  const coordinates = [[4, 1, 0], [6, 2, 1]], token = {snapshot: {sourceContinuation: saved}};
-  let current = true;
-  const continuation = {
-    accessFor(access, occurrence) {assert.equal(access, accesses[occurrence.task]); calls.push('same access');},
-    async prepared(originals) {
-      assert.deepEqual(originals.map(value => value.preparedSource), metadata);
-      assert.deepEqual(originals.map(value => value.adapter), adapters);
-      calls.push('same original continuation'); throw boundary;
+    accesses = [{}, {}], calls = [], released = [], boundary = new Error('same continuation authorization boundary');
+  const coordinates = [[4, 1, 0], [6, 2, 1]];
+  const components = [{graph: {}}, {graph: {}}], snapshots = [{sourceContinuation: saved}, {sourceContinuation: saved}];
+  const tokens = snapshots.map(snapshot => ({snapshot}));
+  const records = components.map((_, taskIndex) => ({inventory: {taskIndex, scopeCid: `scope-${taskIndex}`}}));
+  const plan = {runDefinition: {identity: 'fixture', wire: '{"run_id":"fixture"}'}};
+  const moon = {
+    clientProgramAcquisitionCount(value) {assert.strictEqual(value, prepared); return 2;},
+    clientProgramResultCount(value) {assert.strictEqual(value, prepared); return 0;},
+    clientProgramInferPlanBoundary(graph) {
+      const index = components.findIndex(component => component.graph === graph);
+      assert.notEqual(index, -1);
+      return {_0: index};
     },
   };
+  let current = true, owner;
+  const continuation = {
+    accessFor(access, occurrence) {
+      assert.strictEqual(access, accesses[occurrence.task]);
+      calls.push('same access');
+    },
+    async prepared(originals) {
+      assert.equal(originals.length, metadata.length);
+      originals.forEach((value, index) => {
+        assert.strictEqual(value.preparedSource, metadata[index]);
+        assert.strictEqual(value.adapter, adapters[index]);
+      });
+      calls.push('same original continuation');
+      throw boundary;
+    },
+    async close() {released.push('continuation');},
+  };
   const original = {
-    sourceCoordinates: coordinates, sourceLedger() {assert.fail('No physical restore before authorization');},
+    sourceCoordinates: coordinates,
+    retain() {},
+    async retire() {released.push('preparation'); return true;},
+    sourceLedger() {assert.fail('No physical restore before authorization');},
     prepareSource(occurrence, construct) {
       assert.deepEqual([occurrence.stage, occurrence.input, occurrence.task], coordinates[occurrence.task]);
-      assert(Object.isFrozen(occurrence)); calls.push('same recovery reservation');
+      assert(Object.isFrozen(occurrence));
+      calls.push('same recovery reservation');
       return construct(selected[occurrence.task]);
     },
   };
-  const ports = {restoredSourceCount: 2, sourceFree: false, originalPreparation: original,
-    acquiredInfer: undefined, historical: {token}, children: [{token}, {token}],
-    checkpoints: {}, submission: {}, declaredResults: [], principalId: 'fixture', signal: new AbortController().signal,
-    runId: 'fixture', plan: {runDefinition: {identity: 'fixture'}}, preparedProgram: prepared, moon: {}, control: {},
-    assertCurrent() {if (!current) throw boundary;}, canonicalJson: JSON.stringify,
-    prepareAcquisition() {assert.fail('No fresh ManagedRun, Source or capture preparation');},
-    prepareRetainedCaptureAcquisition(p, occurrence, source) {
-      assert.equal(p, prepared); assert.equal(source, selected[occurrence.task]);
-      calls.push('retained metadata'); if (retireAfterFirst) current = false;
-      return metadata[occurrence.task];
-    },
-    sourceAdapterFor(value) {return adapters[metadata.indexOf(value)];},
-    sourceAccessFor(value) {return accesses[metadata.indexOf(value)];},
-    acquiredEffectContinuation(options) {
-      assert.equal(options.restore.continuation, saved); assert.equal(options.acquired.prepared, prepared);
-      calls.push('retain same continuation'); return continuation;
+  const prepareRetained = (p, occurrence, source) => {
+    assert.strictEqual(p, prepared);
+    assert.strictEqual(source, selected[occurrence.task]);
+    calls.push('retained metadata');
+    if (retireAfterFirst) current = false;
+    return metadata[occurrence.task];
+  };
+  const key = `actql.test.restored-composed-source.${++restoredComposedFixtureSequence}`;
+  const target = new URL(`./installed-composed-infer-run.mjs?restored-source=${restoredComposedFixtureSequence}`, import.meta.url).href;
+  const continuationModule = 'data:text/javascript,' + encodeURIComponent(
+    `export const acquiredEffectContinuation = globalThis[Symbol.for(${JSON.stringify(key)})];`);
+  globalThis[Symbol.for(key)] = options => {
+    assert.strictEqual(options.restore.continuation, saved);
+    assert.strictEqual(options.acquired.prepared, prepared);
+    calls.push('retain same continuation');
+    return continuation;
+  };
+  const hooks = registerHooks({resolve(specifier, context, next) {
+    if (context.parentURL === target && specifier === './acquired-effect-continuation.mjs') {
+      return {url: continuationModule, shortCircuit: true};
+    }
+    return next(specifier, context);
+  }});
+  let run;
+  try {
+    ({runInstalledComposedInfers: run} = await import(target));
+  } finally {
+    hooks.deregister();
+    delete globalThis[Symbol.for(key)];
+  }
+  if (missing === 'prepareSource') delete original.prepareSource;
+  return {calls, boundary, released,
+    run: () => run({moon, control: {}, preparedProgram: prepared, plan, selected: {restoredRun: {}, components},
+      originalPreparation: original, checkpoints: {}, submission: {},
+      principalId: 'fixture', signal: new AbortController().signal,
+      assertCurrent() {if (!current) throw boundary;},
+      modelController: {
+        discover(runId) {assert.equal(runId, 'fixture'); return records;},
+        async prime(record) {return tokens[records.indexOf(record)];},
+        savedScope(_plan, actual, component, token) {
+          assert.strictEqual(actual, prepared);
+          assert.strictEqual(token, tokens[components.indexOf(component)]);
+          return token.snapshot;
+        },
+        release(token) {released.push(tokens.indexOf(token));},
+      },
+      retainExecution(actual) {assert.equal(owner, undefined); owner = actual;},
+      prepareAcquisition() {assert.fail('No fresh ManagedRun, Source or capture preparation');},
+      prepareRetainedCaptureAcquisition: missing === 'prepareRetainedCaptureAcquisition' ? undefined : prepareRetained,
+      sourceAdapterFor(value) {return adapters[metadata.indexOf(value)];},
+      sourceAccessFor(value) {return accesses[metadata.indexOf(value)];},
+    }),
+    async close() {
+      assert.equal(owner.cleanupPending(), true);
+      assert.equal(await owner.cleanup(), true);
+      assert.equal(owner.cleanupPending(), false);
     },
   };
-  if (missing === 'prepareSource') delete original.prepareSource;
-  if (missing === 'prepareRetainedCaptureAcquisition') ports.prepareRetainedCaptureAcquisition = undefined;
-  const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-  const run = new AsyncFunction(...Object.keys(ports),
-    `let sourceContinuation;try {${source.slice(branch.consequent.start, branch.consequent.end)}}
-     catch(error) {return {error, sourceContinuation};}throw new Error('Expected original boundary');`);
-  return {run: () => run(...Object.values(ports)), calls, boundary, continuation};
 }
 
 test('restored composed Model uses its existing funded retained Source metadata path', async () => {
-  const f = restoredComposedSourceFixture(), result = await f.run();
-  assert.equal(result.error, f.boundary); assert.equal(result.sourceContinuation, f.continuation);
+  const f = await restoredComposedSourceFixture();
+  await assert.rejects(f.run(), cause => cause === f.boundary);
   assert.deepEqual(f.calls, ['retain same continuation', 'same recovery reservation', 'retained metadata',
     'same access', 'same recovery reservation', 'retained metadata', 'same access', 'same original continuation']);
+  await f.close();
+  assert.deepEqual(f.released, [0, 1, 'continuation', 'preparation']);
 });
 
 test('restored composed Source missing ports or current loss never falls back to fresh preparation', async () => {
   for (const missing of ['prepareSource', 'prepareRetainedCaptureAcquisition']) {
-    const f = restoredComposedSourceFixture({missing}), result = await f.run();
-    assert.equal(result.error.message, 'ModelSourceClosureCustodyUnavailable');
-    assert.equal(result.sourceContinuation, undefined); assert.deepEqual(f.calls, []);
+    const f = await restoredComposedSourceFixture({missing});
+    await assert.rejects(f.run(), /ModelSourceClosureCustodyUnavailable/);
+    assert.deepEqual(f.calls, []);
+    await f.close();
+    assert.deepEqual(f.released, [0, 1, 'preparation']);
   }
-  const f = restoredComposedSourceFixture({retireAfterFirst: true}), result = await f.run();
-  assert.equal(result.error, f.boundary); assert.equal(result.sourceContinuation, f.continuation);
+  const f = await restoredComposedSourceFixture({retireAfterFirst: true});
+  await assert.rejects(f.run(), cause => cause === f.boundary);
   assert.deepEqual(f.calls, ['retain same continuation', 'same recovery reservation', 'retained metadata']);
+  await f.close();
+  assert.deepEqual(f.released, [0, 1, 'continuation', 'preparation']);
 });
