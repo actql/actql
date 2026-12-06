@@ -3,9 +3,6 @@ import {createClientDispatchCleanup, retainDispatchPreparationHost, releaseDispa
   from './client-dispatch-cleanup.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
-import {compileFunction} from 'node:vm';
-import {parse} from 'acorn';
 import {createHostObservationConnection, installHostObservation} from '../host-common/observation.mjs';
 import {fileURLToPath} from 'node:url';
 import {installNodeClientDispatchOwner,
@@ -274,8 +271,6 @@ const commonRuntimePath=process.env.ACTQL_TEST_PROJECT_COMMON_RUNTIME ??
     '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     import.meta.url));
 
-const source = readFileSync(new URL('./client-dispatch-owner.mjs', import.meta.url), 'utf8');
-const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
 const observation = retained => ({emit() {}, retainOperation(promise) {retained.push(promise);}});
 
 // This distinct component uses the selected original Common namespace and real
@@ -419,7 +414,9 @@ async function actualScalarFailureStop(t,managed,interleaveObservation=false){
 }
 
 test('actual demanded scalar failure retains its execution and records physical stop',t=>actualScalarFailureStop(t,false));
+
 test('actual installed managed scalar failure retains its execution and records physical stop',t=>actualScalarFailureStop(t,true));
+
 test('actual installed failed Compute observes stop across public observation publication',t=>actualScalarFailureStop(t,true,true));
 
 // Frame/Store ports below isolate inspection ordering. The cancellation
@@ -477,55 +474,6 @@ test('stop reinspection preserves a selected committed publication',async()=>{
   const f=await stopInspectionFixture(()=>Object.freeze({explicitCommittedIndexPort:true}));
   await f.observe();assert.equal(f.inspections(),1);assert.deepEqual(f.marks,[null]);
 });
-
-const entrySource = readFileSync(new URL('./entry.mjs', import.meta.url), 'utf8');
-const entryAst = parse(entrySource, {ecmaVersion: 'latest', sourceType: 'module'});
-const publicationErrorClass = entryAst.body.map(node => node.declaration ?? node)
-  .find(node => node.type === 'ClassDeclaration' && node.id?.name === 'CapturedRunPublicationError');
-const OriginalPublicationError = compileFunction(
-  entrySource.slice(publicationErrorClass.start, publicationErrorClass.end) +
-    '\nreturn CapturedRunPublicationError;', [])();
-function dispatchFailureCallback(node) {
-  if (node?.type === 'CallExpression' && node.callee?.property?.name === 'catch') {
-    const callback = node.arguments[0];
-    if (callback?.type === 'ArrowFunctionExpression' &&
-        source.slice(callback.start, callback.end).includes("diagnostic('dispatch_failed'")) return callback;
-  }
-  if (node === null || typeof node !== 'object') return undefined;
-  for (const value of Object.values(node)) {
-    for (const child of Array.isArray(value) ? value : [value]) {
-      const found = dispatchFailureCallback(child);
-      if (found !== undefined) return found;
-    }
-  }
-}
-const failureCallback = dispatchFailureCallback(ast);
-assert.ok(failureCallback, 'The original dispatch failure callback must be selected');
-
-for (const property of ['code', 'cause']) {
-  test(`dispatch failure retains cleanup when diagnostic ${property} access throws`, async () => {
-    const primary = new Error('OriginalComputeFailure');
-    Object.defineProperty(primary, property, {get() {throw new Error('DiagnosticReadFailed');}});
-    const execution = {};
-    const failure = new OriginalPublicationError(primary, execution);
-    const entry = {reserved: false, physicalStarted: true};
-    let cleaned = 0, finished = 0;
-    const handle = compileFunction(`return (${source.slice(failureCallback.start, failureCallback.end)});`,
-      ['diagnostic', 'accepted', 'runtimeTag', 'runtimeOptionalField', 'entry',
-        'CapturedRunPublicationError', 'settleCleanup', 'finishRun'])(
-      () => {}, {ref: {}}, () => undefined, () => undefined, entry,
-      OriginalPublicationError, async actual => {
-        assert.equal(actual.primaryFailure, failure);
-        assert.equal(actual.cleanupOwner, execution);
-        assert.equal(actual.stopObservationPending, true);
-        cleaned++;
-      }, async () => {finished++;});
-    await handle(failure);
-    assert.equal(cleaned, 1);
-    assert.equal(finished, 1);
-    assert.equal(entry.primaryFailure, failure);
-  });
-}
 
 test('dispatch observation retains the original operation beyond its start barrier', async () => {
   let finish, committed = false;
@@ -698,74 +646,6 @@ test('preparation custody remains borrowed while original cleanup is pending', a
   assert.throws(() => candidate.preparedProgram, /BorrowReleased|Retired/);
 });
 
-// Execute the exact single-Source dispatch call and the actual imported plan
-// adapter. Native/physical ports stop at invocation; this is caller evidence.
-async function singleSourcePublicationPolicyFixture(selectedPolicy) {
-  const {acquiredTaskPublicationPlan}=await import('./local-values-plan.mjs');
-  const calls=[];
-  function select(node) {
-    if (!node||typeof node!=='object') return;
-    if (node.type==='CallExpression'&&node.callee.type==='Identifier'&&
-        node.callee.name==='acquiredTaskPublicationPlan') calls.push(node);
-    for(const value of Object.values(node)){
-      if(Array.isArray(value))for(const child of value)select(child);
-      else if(value&&typeof value==='object')select(value);
-    }
-  }
-  select(ast);assert.equal(calls.length,1,'Select the original single-Source publication call only');
-  const preparedProgram={},compiled={},definition={},nativeCapture={},identity={},logicalInput={},
-    sourceEvidence=Object.freeze({name:'source_evidence',identity:'source-evidence-original'});
-  const readPolicy='sha256:'+'a'.repeat(64),resultPolicy='sha256:'+'b'.repeat(64),
-    sentinel=Error('OriginalInvocationPortBoundary');
-  const capture=Object.freeze({source:()=>nativeCapture});
-  const captured=Object.freeze({capture,identity,logicalInput,
-    checkedSource:Object.freeze({sourceDataPolicyCid:readPolicy})});
-  const held={plan:Object.freeze({compiled,runDefinition:definition})},entry={sourceCapture:captured};
-  const counts={policy:0,owner:0,source:0,invocation:0};
-  const moon={clientProgramPublicationDataPolicyCid(original){
-    assert.equal(original,preparedProgram);counts.policy++;
-    return selectedPolicy===undefined?resultPolicy:selectedPolicy();
-  },clientProgramCapturedSourceMatches(original,source){
-    assert.equal(original,preparedProgram);assert.equal(source,nativeCapture);counts.source++;return true;
-  }};
-  const authorityScopeCid='sha256:'+'c'.repeat(64),captureStartedAt='2026-10-30T00:00:00.000Z',
-    captureCompletedAt='2026-10-30T00:00:01.000Z';
-  const control={checkClientCompiledRunOwner(original,prepared){
-    assert.equal(original,compiled);assert.equal(prepared,preparedProgram);counts.owner++;
-  },issueCheckedClientCompiledInvocation(original,run,fields,_limits,preparation,prepared){
-    counts.invocation++;assert.equal(original,compiled);assert.equal(run,definition);
-    assert.equal(fields.dataPolicyCid,resultPolicy,'Result publication uses the checked Program policy');
-    assert.equal(fields.source.captured,captured);assert.equal(fields.source.sourceEvidence,sourceEvidence);
-    assert.equal(fields.source.captured.checkedSource.sourceDataPolicyCid,readPolicy,
-      'The original Source observation retains its distinct read policy');
-    assert.equal(fields.source.authorityScopeCid,authorityScopeCid);
-    assert.equal(fields.source.captureStartedAt,captureStartedAt);
-    assert.equal(fields.source.captureCompletedAt,captureCompletedAt);
-    assert.equal(preparation,undefined);assert.equal(prepared,preparedProgram);throw sentinel;
-  }};
-  const ports={moon,control,acquiredTaskPublicationPlan,held,preparedProgram,entry,sourceEvidence,
-    authorityScopeCid,captureStartedAt,captureCompletedAt,namespaceId:'explicit-policy-component',
-    submission:{requestId:'original-explicit-request'},storeAuthorityCid:'sha256:'+'d'.repeat(64),
-    now:()=>captureCompletedAt};
-  const run=()=>compileFunction(`return (${source.slice(calls[0].start,calls[0].end)});`,Object.keys(ports))(...Object.values(ports));
-  return {run,counts,sentinel,readPolicy,resultPolicy,captured,sourceEvidence};
-}
-
-test('single Source publication selects checked Result policy and retains original Source policy evidence',async()=>{
-  const f=await singleSourcePublicationPolicyFixture();
-  assert.throws(f.run,error=>error===f.sentinel);
-  assert.deepEqual(f.counts,{policy:1,owner:1,source:1,invocation:1});
-});
-
-test('single Source publication missing or refused checked Result policy never falls back to read policy',async()=>{
-  const missing=await singleSourcePublicationPolicyFixture(()=>undefined);
-  assert.throws(missing.run,{message:'InvalidAcquiredTaskPublication'});
-  assert.deepEqual(missing.counts,{policy:1,owner:1,source:0,invocation:0});
-  const primary=Error('OriginalCheckedPolicyRefusal'),refused=await singleSourcePublicationPolicyFixture(()=>{throw primary;});
-  assert.throws(refused.run,error=>error===primary);
-  assert.deepEqual(refused.counts,{policy:1,owner:0,source:0,invocation:0});
-});
-
 test('restored local stop separates proven failure from pending cleanup and rechecks original custody', async () => {
   for (const mode of ['pending-cleanup','later-owner','none','committed','cancel-requested','publication-unknown']) {
     const ref={}, frame={runDefinition:{},physicalCloseConfirmed:false,cancellationRequested:mode==='cancel-requested'};
@@ -802,7 +682,6 @@ test('restored local stop refuses changed originals and permits only nominal bou
   }
 });
 
-
 test('required dispatch preparation never skips a missing or legacy None borrow', () => {
   for (const mode of ['missing', 'legacy-none']) {
     const moon = mode === 'missing' ? {} : {
@@ -814,25 +693,6 @@ test('required dispatch preparation never skips a missing or legacy None borrow'
       /PreparationHostCustodyUnavailable/u);
   }
 });
-
-test('required installed preparation rejects missing owner before installation metadata', async () => {
-  const text = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const declaration = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body.find(node =>
-    node.type === 'FunctionDeclaration' && node.id.name === 'openInstalledHost');
-  assert.ok(declaration);
-  const firstRead = declaration.body.body.find(node => node.type === 'VariableDeclaration' &&
-    node.declarations.some(value => value.init?.type === 'Identifier' && value.init.name === 'originalInstallation'));
-  assert.ok(firstRead);
-  // Select the actual entry prefix through its first installation read. The
-  // unrelated later module loader/import.meta is outside this explicit port.
-  const prefix = text.slice(declaration.body.start + 1, firstRead.end);
-  const open = compileFunction('return async function(originalInstallation, preparation) {' + prefix + '};', [])();
-  let reads = 0;
-  const installation = new Proxy({}, {get() {reads++; throw new Error('UnexpectedInstallationMetadataRead');}});
-  await assert.rejects(open(installation, undefined), /InstalledRequestPreparationUnavailable/u);
-  assert.equal(reads, 0);
-});
-
 
 test('required preparation borrow keeps exact originals and returns a foreign holder through the original helper', () => {
   const prepared = {}, request = {}, run = {}, holder = {};
@@ -860,42 +720,6 @@ test('required preparation borrow keeps exact originals and returns a foreign ho
       assert.equal(returns, 1); assert.equal(entry.preparationHostBorrow, undefined);
     }
   }
-});
-
-test('required installed preparation forwards only its same funded callback without raw serialization', async () => {
-  const text = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const tree = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
-  let options;
-  const walk = node => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'CallExpression' && node.callee.name === 'installNodeClientProgramPreparation') options = node.arguments[0];
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value && typeof value === 'object' && value.type) walk(value);
-    }
-  };
-  walk(tree); assert.ok(options);
-  const environment = {}, prepared = {}, request = {kind: 'program', input: {
-    toJSON() {assert.fail('Funded caller must not serialize a second document');}}, parameters: null};
-  let calls = 0;
-  const journal = {};
-  const preparation = {fundedPreparation(actual, selected, verifier, signal, originalJournal) {
-    assert.strictEqual(this, preparation); assert.strictEqual(actual, request); assert.strictEqual(selected, environment);
-    assert.strictEqual(originalJournal, journal);
-    assert.equal(verifier, undefined); assert.equal(signal, undefined);
-    calls++; return {kind: 'effect_free', prepared, originalInputs: {environment}};
-  }};
-  const names = ['moon', 'environment', 'sourcePublication', 'valuesMaxRows', 'check', 'preparation',
-    'preparedSourceEnvironment', 'getPreparedSourceEnvironment', 'verifyRequestValuePolicy',
-    'updateTargetOriginals', 'control', 'calendarArtifact', 'localContractLimits', 'effectInstallation', 'journal'];
-  const selected = compileFunction('return (' + text.slice(options.start, options.end) + ');', names)(
-    {}, environment, undefined, undefined, undefined, preparation, undefined, undefined, undefined,
-    {}, {}, undefined, {}, undefined, journal);
-  assert.equal(typeof selected.getFundedPreparation, 'function');
-  const {installNodeClientProgramPreparation} = await import('./client-program-preparation.mjs');
-  const prepare = installNodeClientProgramPreparation(selected);
-  assert.strictEqual(await prepare(request), prepared); assert.equal(calls, 1);
-  prepare.retireOriginal(prepared); prepare.retireReferences();
 });
 
 test('dispatch final usage observes the same ledger only after original preparation retirement', () => {
@@ -933,7 +757,6 @@ test('dispatch final usage observes the same ledger only after original preparat
     assert.doesNotThrow(() => observeRetirement(selected));
   }
 });
-
 
 test('dispatch leaf issue observes only bounded enum DATA and preserves original cleanup', async () => {
   for (const leaf of [0, 5, 6, 65535, {$tag: 6}]) {

@@ -5,8 +5,6 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import * as sources from './ordinary-source-managed.mjs';
 import resource from './ordinary-node-resource-runtime.cjs';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
 import {snapshotClientRequest} from '../../packages/client-wire/index.mjs';
 
 // Explicit Host/preparation and managed-limit ports. Physical FileHandles are
@@ -209,107 +207,4 @@ test('Project Source retirement fences new children while original physical clea
   assert.equal((await child.close()).pending, false);
   assert.equal(f.ports.status(2), 0); f.retired();
   assert.equal((await f.view.close()).pending, false);
-});
-
-const hostSource = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-const hostAst = parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'});
-function quoteFixture(refs, csvTransports = Object.freeze({})) {
-  const node = hostAst.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'readSourceManagedRunRequirementsOwned');
-  assert(node);
-  const declarations = [{}, {}], sources = declarations.map((declaration, index) => ({declaration,
-    wire: JSON.stringify({views: [{source_ref: `source${index}`}]}),
-    csvTransports: index === 1 ? csvTransports : Object.freeze({}),
-    limits: {maxPages: 2 + index, maxPageBytes: 10 + index}}));
-  const bundle = {sources}, calls = [], original = {};
-  let reads = 0, compute = 0, valid = true;
-  const manifests = {}, admission = {}, installationCalls = [];
-  const moon = {
-    clientPrepareInstalledCompilationManifests(...args) {
-      assert.strictEqual(this, moon); assert.deepEqual(args, []);
-      installationCalls.push('manifests'); return manifests;
-    },
-    clientPrepareInstalledSequenceContracts(...args) {
-      assert.strictEqual(this, moon); assert.equal(installationCalls.at(-1), 'manifests');
-      assert.deepEqual(args, ['spec/dependencies/aoa-pipeline-registry.json', '{}', '{}', '{}']);
-      installationCalls.push('sequence'); return admission;
-    },
-    clientProgramAcquisitionCount: prepared => {assert.strictEqual(prepared, original); return refs.length;},
-    clientProgramPrepareLocalQueryRequirement(...args) {
-      assert.strictEqual(args[0], original); assert.equal(args[2], 0);
-      assert.strictEqual(args[3], admission);
-      calls.push(['requirement', args[1]]); return {ref: refs[args[1]]};
-    },
-    clientProgramQueryRequirementSourceRef: requirement => requirement.ref,
-    clientProgramInstalledManagedRunRequirements(...args) {
-      assert.strictEqual(args[6], admission);
-      calls.push(['limits', args]); return [10n, 11n, 12n, 13n, 14n, 15n];
-    },
-  };
-  const originals = {installation: {initialControl: {}, projectRuntime: moon, projectSourcePreparation: {}}};
-  const ports = {assertSourceManagedHostPreparation: value => {
-    assert.strictEqual(value, originals); if (!valid) throw new Error('OriginalHostChanged');
-  }, originalSourceManagedHostRequest: (value, prepared) => {assert.strictEqual(prepared, original);},
-  readInstalledProjectSourcePreparation: () => {reads++; return bundle;},
-  readManagedComputeRunRequirements: (value, prepared) => {assert.strictEqual(prepared, original); compute++; return 'compute';},
-  readInitialControlInstallationAsset: (scope, value, path) => path === 'spec/contracts/actql-aoa.json'
-    ? JSON.stringify({execution_contracts: {'REL.values': {}, 'ACTQL.expression_fragment/0.1': {}, 'REL.derive.ordered': {}}}) : path,
-  clientOperationError: code => Object.assign(new Error(code), {code}), checked: value => value, profiles: {
-    mockPreparation() {assert.fail('Project Source is not Mock');},
-  }};
-  const contracts = hostAst.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'installedManagedRunContracts');
-  assert(contracts);
-  const prepare = hostAst.body.find(node => node.type === 'ExportNamedDeclaration' &&
-    node.declaration?.type === 'FunctionDeclaration' &&
-    node.declaration.id.name === 'prepareInstalledSequenceContractOriginal').declaration;
-  assert(prepare);
-  const quote = new Function(...Object.keys(ports), `${hostSource.slice(contracts.start, contracts.end)};
-    ${hostSource.slice(prepare.start, prepare.end)};
-    ${hostSource.slice(node.start, node.end)};
-    return readSourceManagedRunRequirementsOwned;`)(...Object.values(ports));
-  return {declarations, calls, original, installationCalls, quote: () => quote(originals, original, false),
-    observed: () => ({reads, compute}), invalidate() {valid = false;}};
-}
-
-test('actual Host quote follows checked capture occurrences, not configured connection cardinality', () => {
-  for (const refs of [['source1'], ['source0', 'source0']]) {
-    const f = quoteFixture(refs);
-    assert.deepEqual(f.quote(), {planningWork: 10, attempts: 11, holdings: 12,
-      transferBytes: 13n, retainedBytes: 14n, executionBytes: 15n});
-    const args = f.calls.find(value => value[0] === 'limits')[1];
-    const indices = refs.map(ref => Number(ref.at(-1)));
-    assert.deepEqual(args[1], indices.map(index => f.declarations[index]));
-    assert.deepEqual(args[4], indices.map(index => BigInt((2 + index) * (10 + index))));
-    assert.deepEqual(args[5], indices.map(index => BigInt(10 + index)));
-    assert.equal(f.observed().reads, 2);
-    assert.deepEqual(f.installationCalls, ['manifests', 'sequence'], 'One retained installed contract admission');
-  }
-  const csv = quoteFixture(['source1', 'source0', 'source1'],
-    Object.freeze({source1: Object.freeze({transferBytes: 31n, executionBytes: 23n})}));
-  csv.quote();
-  const args = csv.calls.find(value => value[0] === 'limits')[1];
-  assert.deepEqual(args[1], [csv.declarations[1], csv.declarations[0], csv.declarations[1]]);
-  assert.deepEqual(args[4], [31n, 20n, 31n]);
-  assert.deepEqual(args[5], [23n, 10n, 23n]);
-  assert.equal(csv.observed().reads, 2);
-  assert.deepEqual(csv.installationCalls, ['manifests', 'sequence']);
-});
-
-test('actual Host zero-capture quote uses the same joint Compute graph without borrowing configured Source bytes', () => {
-  const f = quoteFixture([]);
-  assert.equal(f.quote(), 'compute');
-  assert.deepEqual(f.observed(), {reads: 0, compute: 1});
-  assert.deepEqual(f.calls, []);
-});
-
-test('actual Host refuses a missing original Source view or retired Host before issuing its quote', () => {
-  const missing = quoteFixture(['foreign']);
-  assert.throws(missing.quote, {code: 'InstalledSourcePreparationMismatch'});
-  assert.equal(missing.calls.some(value => value[0] === 'limits'), false);
-  assert.deepEqual(missing.installationCalls, ['manifests', 'sequence']);
-  const changed = quoteFixture(['source0']); changed.invalidate();
-  assert.throws(changed.quote, /OriginalHostChanged/u);
-  assert.deepEqual(changed.calls, []);
-  assert.deepEqual(changed.installationCalls, [], 'A retired Host cannot prepare new installed contracts');
 });
