@@ -57,7 +57,8 @@ export function parseNpmPackJson(output: string): unknown {
 }
 
 function git(repository: string, args: readonly string[]) {
-  const result = spawnSync('git', args, {cwd: repository, encoding: 'utf8'});
+  const result = spawnSync('git', args, {cwd: repository, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024});
+  if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
   }
@@ -103,8 +104,14 @@ function explicitTypeScriptInputs(repository: string) {
 // references read by the required, original interface validator. This is
 // acquisition DATA, not another interface classifier or admission result.
 export async function normalPackSourceInputs(repository: string, listed: readonly string[]) {
-  const root = realpathSync(repository), available = new Set(listed);
-  const selected = new Set(listed.filter(path => !path.includes('/') ||
+  const root = realpathSync(repository);
+  // The copied producer only takes files from this repository's index.
+  // Gitlinks belong to separate source trees and are not npm prepack inputs.
+  const gitlinks = new Set(git(root, ['ls-files', '--stage', '-z']).split('\0')
+    .filter(entry => entry.startsWith('160000 '))
+    .map(entry => entry.slice(entry.indexOf('\t') + 1)));
+  const available = new Set(listed.filter(path => !gitlinks.has(path)));
+  const selected = new Set([...available].filter(path => !path.includes('/') ||
     BUILD_INPUTS.some(input => path === input || path.startsWith(input + '/'))));
   const selectReference = (path: string) => {
     if (!available.has(path)) throw new Error(`UnlistedNormalPackSourceReference:${path}`);
