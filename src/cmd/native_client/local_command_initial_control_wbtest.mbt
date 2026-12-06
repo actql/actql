@@ -350,8 +350,8 @@ test "cleanup cause exposes only closed categories and leaves original family un
     "CommandApplication",
   )
   let store = CommandBusinessStore(
-    @local_store.LegacyStoreFormat("private-path"),
+    @local_store.UnknownStoreFormat("private-path"),
   )
   assert_eq(command_preparation_cleanup_kind(store), "business-store")
-  assert_eq(command_preparation_cleanup_cause(store), "LegacyStoreFormat")
+  assert_eq(command_preparation_cleanup_cause(store), "UnknownStoreFormat")
 }

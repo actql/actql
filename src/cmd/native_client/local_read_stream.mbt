@@ -527,6 +527,10 @@ fn local_admitted_result_stream(
         }
       }
     }
+    // The table writes directly to the descriptor. Drain any earlier stdio bytes first.
+    if !flush_stdout_ffi() {
+      stop("LocalResultTableOutputUnknown attempt-id=" + attempt_id)
+    }
     match receiver.write_table(local_result_row_frame_limit(max_output)) {
       Err(_) => stop("LocalResultTableOutputUnknown attempt-id=" + attempt_id)
       Ok(_) => ()

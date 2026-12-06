@@ -2658,6 +2658,10 @@ test "Native original Store restoration refuses missing marker and database with
   let marker_root = @filesystem.open_root(selected).unwrap()
   admit_store_format(marker_root, selected, true).unwrap()
   marker_root.close().unwrap()
+  assert_true(
+    admit_store_format(marker_root, selected, false) is Err(StoreFormatIo(path)) &&
+    path == selected,
+  )
   let marker = child
     .inspect_generation("publication-format.json")
     .unwrap()

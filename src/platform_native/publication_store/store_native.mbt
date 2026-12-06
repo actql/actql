@@ -921,7 +921,7 @@ fn admit_store_format(
       }
     Ok(None) if existing_only => return Err(UnknownStoreFormat(root_path))
     Ok(None) => ()
-    Err(_) => return Err(UnknownStoreFormat(root_path))
+    Err(_) => return Err(StoreFormatIo(root_path))
   }
   let lock_name = ".actql-publication.lock"
   let allowed : Array[@filesystem.NativeDirectoryMember] = match
@@ -1296,7 +1296,7 @@ fn open_store_owned_with_custody(
   let format = if canonical_storage is Some(_) {
     match root.inspect_generation("publication-format.json") {
       Ok(None) => Ok(())
-      Ok(Some(_)) => Err(LegacyStoreFormat(root_path))
+      Ok(Some(_)) => Err(UnknownStoreFormat(root_path))
       Err(issue) => Err(Filesystem(issue))
     }
   } else {

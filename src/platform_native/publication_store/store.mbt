@@ -7,7 +7,6 @@ pub(all) enum NativePublicationStoreIssue {
   PrivateCaptureRollback(NativePublicationStoreIssue, @sqlite.NativeSqliteIssue)
   Closed
   InvalidConfiguration
-  LegacyStoreFormat(String)
   UnknownStoreFormat(String)
   StoreFormatIo(String)
   Protocol(@payload.PublicationPayloadIssue)

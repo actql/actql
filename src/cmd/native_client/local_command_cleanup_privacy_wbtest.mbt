@@ -28,9 +28,9 @@ test "Native cleanup categories retain real payload families without disclosing 
       "Verification",
     ),
     (
-      CommandBusinessStore(LegacyStoreFormat(private_message)),
+      CommandBusinessStore(UnknownStoreFormat(private_message)),
       "business-store",
-      "LegacyStoreFormat",
+      "UnknownStoreFormat",
     ),
     (
       CommandAdoption(Filesystem(RootOpen(private_message))),
@@ -66,7 +66,10 @@ test "Native preparation diagnostics use closed cleanup labels for real nested f
   let cases : Array[(LocalCommandPreparationIssue, String)] = [
     (CommandFilesystemCleanup(RootOpen("PRIVATE_ROOT")), "filesystem-cleanup"),
     (CommandSignature(InvalidPrivateKey("PRIVATE_KEY")), "signature"),
-    (CommandBusinessStore(LegacyStoreFormat("PRIVATE_STORE")), "business-store"),
+    (
+      CommandBusinessStore(UnknownStoreFormat("PRIVATE_STORE")),
+      "business-store",
+    ),
     (CommandAdoption(Filesystem(Cleanup("PRIVATE_CLEANUP"))), "adoption"),
   ]
   for (issue, kind) in cases {
