@@ -509,8 +509,10 @@ type HttpHost = Readonly<{
   inspectAcquisition: unknown; diagnostic: DiagnosticDelivery;
 }>;
 type ActivatedEmbeddedHost = HttpHost & Parameters<typeof installedHostShutdown>[0] & Readonly<{
-  port: BootstrapPort; journal: ClientJournal; store: InstalledPublicationStore;
+  journal: ClientJournal; store: InstalledPublicationStore;
+  answerCheckpoint?: LocalCheckpointAnswer;
 }>;
+type InstalledLocalHost = Parameters<typeof installedHostShutdown>[0] & Readonly<{port: BootstrapPort}>;
 type HostEntry = 'connect' | 'open' | 'remote';
 type EmbeddedClient = import('@actql/sdk').Client;
 type OpenedEmbeddedClient = EmbeddedClient & Readonly<{info: Readonly<{stateDir: string}>}>;
@@ -580,6 +582,7 @@ type BootstrapRuntime = ManagedRequirementsRuntime & ClosedValuesPreparationCont
   NonNullable<Parameters<typeof selectInstalledProjectProfile>[0]> &
   NonNullable<Parameters<typeof prepareInstalledProjectLocalFiles>[0]> &
   Parameters<typeof createDeclaredFileInstallationInventory>[0]['moon'] & Readonly<{
+    clientNodeInstalledHostProfile(remote: boolean, scopeRef: string, workspace: string, debugOperations: boolean): string;
     clientProgramInstallMockProfile?(maxBytes: number, maxNodes: number, maxDepth: number,
       maxMembers: number, contractNodes: number, contractDepth: number, contractTextBytes: number,
       maxWork: number): unknown;
@@ -856,8 +859,6 @@ type BootstrapPort = ReturnType<typeof createNodeInProcessClientHost> &
   Readonly<{answerCheckpoint?: LocalCheckpointAnswer}>;
 type InProcessInstall = Parameters<typeof createNodeInProcessClientHost>[0];
 type RestoreInferArguments = Parameters<ReturnType<typeof runtimeCore>['publicationControl']['admitStoredClientInferRunOriginal']>;
-type NegotiationInput = Parameters<NonNullable<InProcessInstall['negotiate']>>[0];
-type PerformRequest = Parameters<BootstrapPort['perform']>;
 type RunDefinitionProjection = NonNullable<ReturnType<ClientJournal['lookupRunDefinition']>>['runDefinition'];
 type RunAdmissionReference = Readonly<{ref: WireRunRef; runDefinition?: RunDefinitionProjection}>;
 type AcquisitionInspection = Readonly<{state: 'not_started'} |
@@ -2345,8 +2346,23 @@ function captureInstalledManagedRunRoute({sourceProfile, preparation, moon, prep
   };
 }
 
+function bindNodeHostNegotiation(moon: BootstrapRuntime, scopeRef: string, mode: 'local' | 'remote',
+    debugOperations: boolean, limits: ReturnType<typeof localResourceResultReadLimits>,
+    issueEpoch: (request: Parameters<InProcessInstall['negotiate']>[0]) =>
+      Promise<Awaited<ReturnType<typeof issueNodeClientSubmissionEpoch>> | undefined>): InProcessInstall['negotiate'] {
+  return async request => {
+    const submissionEpoch = await issueEpoch(request);
+    const wire = moon.clientNodeInstalledHostProfile(mode === 'remote', scopeRef, request.connection.workspaceId ?? '', debugOperations);
+    return {...(JSON.parse(wire) as object), limits, ...(submissionEpoch === undefined ? {} : {submissionEpoch})};
+  };
+}
+
+function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation & {mode: 'remote'},
+    preparation: EmbeddedHostPreparation): Promise<ActivatedEmbeddedHost>;
+function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation & {mode?: 'local'},
+    preparation: EmbeddedHostPreparation): Promise<InstalledLocalHost>;
 async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation | undefined,
-    preparation: EmbeddedHostPreparation) {
+    preparation: EmbeddedHostPreparation): Promise<InstalledLocalHost | ActivatedEmbeddedHost> {
   // Both installed Local and HTTP entrances supply this same fixed owner.
   // Standalone compiler callers use their separate adapter, never this Host.
   if (preparation === undefined || typeof preparation.fundedPreparation !== 'function' ||
@@ -3792,12 +3808,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       authenticate: () => { current(); return local.principal; },
       bindOwnedRequest: preparation.bindSourceRequest,
       authorizeConnection: hostConnection,
-      async negotiate(request) {
-        const epoch = await issueNodeClientSubmissionEpoch({journal: local.journal, moon, authorizedScope}, request);
-        return {version: 'actql-client-host/0.1', mode: 'local', owner: 'local', durability: 'durable',
-          scopeRef: scope.authorityScopeCid, submissionEpoch: epoch, capabilities: ['result-jsonl'],
-          limits: resultReadLimits};
-      },
+      negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, 'local', false, resultReadLimits,
+        request => issueNodeClientSubmissionEpoch({journal: local.journal, moon, authorizedScope}, request)),
       check: checkForConnection(hostConnection, local.authorization).check, plan, staticEffectExplanation,
       submitIntent: request => withSubmissionWork(request, submission.submitAttempt),
       submitNamedIntent: request => withSubmissionWork(request, submission.submitNamedAttempt),
@@ -3958,6 +3970,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let localSnapshotConfiguration: ReturnType<typeof installLocalRetainedStore | typeof installLocalSnapshotStore> | undefined;
   let ownerViews: ReturnType<typeof installClientEffectObservations> | undefined;
   let activationFlight: Promise<ActivatedEmbeddedHost> | undefined;
+  let installedLocalIngress: InProcessInstall | undefined;
   let activationFailure: ActivationFailure | undefined;
   let publicationOpeningFailure: Readonly<{cause: unknown}> | undefined;
   try {
@@ -4043,15 +4056,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     // One installed read policy supplies negotiation and the authorized
     // delivery grant. Publication output bounds are a separate purpose.
     const resultReadLimits = localResourceResultReadLimits(moon, requestMemory);
-    const negotiate = async (value: NegotiationInput) => ({version: 'actql-client-host/0.1',
-      mode, owner: mode, durability: 'durable',
-      ...(value.connection.workspaceId === undefined ? {} : {workspaceId}),
-      scopeRef: authorityScopeCid,
-      ...(hostConnection(value) ? {submissionEpoch: await issueNodeClientSubmissionEpoch({
-        journal: journal!,moon,authorizedScope: request => hostConnection(request)
-          ? authorizedScope(request) : undefined},value)} : {}),
-      capabilities: preparation !== undefined && typeof moon.clientSubmittedIntentRequestsDebug === 'function'
-        ? ['result-jsonl', 'debug-operation-boundaries'] : ['result-jsonl'], limits: resultReadLimits});
+    const negotiate = bindNodeHostNegotiation(moon, authorityScopeCid, mode,
+      typeof moon.clientSubmittedIntentRequestsDebug === 'function', resultReadLimits,
+      request => hostConnection(request) ? issueNodeClientSubmissionEpoch({
+        journal: journal!, moon, authorizedScope: actor => hostConnection(actor) ? authorizedScope(actor) : undefined,
+      }, request) : Promise.resolve(undefined));
     const initializePublicationServices = async (): Promise<ActivatedEmbeddedHost> => {
     try {
     if (preparation !== undefined) {
@@ -8232,7 +8241,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         },
       }});
   }
-  const ingress = createNodeInProcessClientHost({
+  const installation = Object.freeze<InProcessInstall>({
     authenticate: () => principalId,
     bindOwnedRequest,
     captureResultObservation: observation === undefined ? undefined : ref => {
@@ -8246,25 +8255,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       : () => observation!.captureCurrentOperation(),
     ...hostOperations, maxRowBytes: resultReadLimits.maxRowWireBytes,
   });
-  const requestPreparation = preparation?.requestPreparation();
-  if (requestPreparation !== selectedRequestPreparation) {
+  if (preparation.requestPreparation() !== selectedRequestPreparation) {
     throw clientOperationError('InstalledSourcePreparationChanged');
   }
-  const port = observation === undefined && requestPreparation === undefined &&
-    mockAccount === undefined ? ingress : Object.freeze({
-    ...(requestPreparation === undefined ? {} : {[sourcePreparationPort]: requestPreparation}),
-    ...(mockAccount === undefined ? {} : {answerCheckpoint: answerLocalCheckpoint}),
-    perform: (operation: PerformRequest[0], request: PerformRequest[1], signal?: AbortSignal) => observation === undefined
-      ? ingress.perform(operation, request, signal)
-      : observation.run(operation, undefined, () => ingress.perform(operation, request, signal)),
-  });
-  return Object.assign(host, {port, store: store!, journal: journal!, hostOperations, checkpoints, runAcceptance, diagnostic,
+  const answerCheckpoint = mockAccount === undefined ? undefined : answerLocalCheckpoint;
+  const opened = Object.assign(host, {answerCheckpoint,
+    store: store!, journal: journal!, hostOperations, checkpoints, runAcceptance, diagnostic,
     closeRequestJournal: closeHostRequestJournal,
     observation, ownerViews,
     ...(preparation === undefined ? {} : {initialControl: preparation.initialControl}),
     dispatchOwner, inspectAcquisition, sourceProfile, installedEffect,
     retireTerminalEffects,
     stopModelRuntime() { modelRuntimeClosing = true; }, retireModelRuntime});
+  installedLocalIngress = installation;
+  return opened;
   } catch (cause) {
     diagnostic?.close();
     effectEvidenceKey?.key.fill(0);
@@ -8310,7 +8314,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
     // Local retains its deferred services. Remote preserves its existing
     // eager construction, now under the SAME selected preparation owner.
-    if (preparation === undefined || mode === 'remote') return await activate();
+    if (mode === 'remote') return await activate();
+    const runObserved = (operation: Parameters<BootstrapPort['perform']>[0], execute: () => Promise<unknown>) =>
+      observation === undefined ? execute() : observation.run(operation, undefined, execute);
     const bootstrapIngress = createNodeInProcessClientHost({
       authenticate: () => principalId,
       authorizeConnection: hostConnection,
@@ -8318,16 +8324,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       negotiate, maxRowBytes: resultReadLimits.maxRowWireBytes, observe: diagnostic,
       bindOwnedRequest: originalRequestPreparation === undefined ? undefined :
         (parent,derived) => preparation.bindSourceRequest(parent,derived),
-      async performInstalledRequest(operation,request,signal) {
-        const opened = await activate();
-        if (opened !== host) throw clientOperationError('InstalledHostPreparationChanged');
-        if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
-        preparation.beforeResultPublicationOperation(operation);
-        const result = await opened.port.perform(operation,request,signal);
-        preparation.assertResultPublicationCurrent();
-        return result;
-      },
-    });
+    }, async (operation, execute) => {
+      const opened = await activate();
+      const installed = installedLocalIngress;
+      if (opened !== host || installed === undefined) throw clientOperationError('InstalledHostPreparationChanged');
+      if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
+      preparation.beforeResultPublicationOperation(operation);
+      const result = await runObserved(operation, () => execute(installed));
+      preparation.assertResultPublicationCurrent();
+      return result;
+    }, () => installedLocalIngress);
     const bootstrapPort = Object.freeze({
       ...(originalRequestPreparation === undefined ? {} :
         {[sourcePreparationPort]: originalRequestPreparation}),
@@ -8337,16 +8343,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
           const opened = await activate();
           if (opened !== host || modelRuntimeClosing ||
-              typeof opened.port.answerCheckpoint !== 'function') {
+              typeof opened.answerCheckpoint !== 'function') {
             throw clientOperationError('CheckpointSignerUnavailable');
           }
-          return Reflect.apply(opened.port.answerCheckpoint, opened.port, [summary, decision, signal]);
+          return opened.answerCheckpoint(summary, decision, signal);
         },
       }),
       async perform(operation: Parameters<BootstrapPort['perform']>[0],
           request: Parameters<BootstrapPort['perform']>[1], signal?: AbortSignal) {
-        if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
-        return bootstrapIngress.perform(operation,request,signal);
+        if (installedLocalIngress === undefined && modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
+        const perform = () => bootstrapIngress.perform(operation, request, signal);
+        return installedLocalIngress === undefined ? perform() : runObserved(operation, perform);
       },
     });
     return Object.assign(host, {port:bootstrapPort,journal,sourceProfile,installedEffect,
@@ -10706,7 +10713,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     originalInstallation.projectRuntime = moon;
     assertInitialControlInstallationCurrent(control, originals);
     // No cwd, Project read, Local profile selection or in-process SDK Client.
-    const opened = await openInstalledHost(originalInstallation as ReadyEmbeddedInstallation, preparation) as ActivatedEmbeddedHost;
+    const opened = await openInstalledHost(originalInstallation as ReadyEmbeddedInstallation & {mode: 'remote'}, preparation);
     const shutdown = installedHostShutdown(opened);
     try {
       return installedRemoteHttpTransport(opened, {authenticate, loopbackHttp, maxRequestBytes}, shutdown,
@@ -10923,7 +10930,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       // This same registry entry now owns even a refused opening/current gate.
       adopted = true;
       assertInitialControlInstallationCurrent(control, originals);
-      return openInstalledHost(originalInstallation as ReadyEmbeddedInstallation, preparation);
+      return openInstalledHost(originalInstallation as ReadyEmbeddedInstallation & {mode?: 'local'}, preparation);
     }, clientOptions, host, releaseUnadopted, initialControl);
   return initialEntry === 'open'
     ? Object.freeze({...client, info: Object.freeze({stateDir: root})}) : client;

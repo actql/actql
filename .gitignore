@@ -261,7 +261,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/generated-content-holding.test.mjs
 !/adapters/host-node/generated-content-original-selection.integration.test.mjs
 !/adapters/host-node/generated-content-write.test.mjs
-!/adapters/host-node/host-deferred-publication-startup.test.mjs
 !/adapters/host-node/host-infer-occurrence-routing.test.mjs
 !/adapters/host-node/host-journal-ordinary-prefix.test.mjs
 !/adapters/host-node/host-original-mock-provider-caller.test.mjs
@@ -421,7 +420,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/local-original-plan-admission.test.mjs
 !/adapters/host-node/local-result-authorization.test.mjs
 !/adapters/host-node/local-result-metadata-demand.actual.test.mjs
-!/adapters/host-node/local-result-read-policy.test.mjs
+!/adapters/host-node/local-entry-boundaries.actual.test.mjs
 !/adapters/host-node/local-result-read-wire-workspace.test.mjs
 !/adapters/host-node/local-result-read-workspace.actual.test.mjs
 !/adapters/host-node/local-signing-metadata.integration.test.mjs

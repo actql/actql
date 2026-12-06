@@ -315,6 +315,8 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
+pub fn client_node_installed_host_profile(Bool, String, String, Bool) -> String
+
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool
 
 pub fn client_node_local_debug_evidence_limits() -> (Int32, Int32, Int32)

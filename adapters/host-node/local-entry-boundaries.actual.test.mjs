@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { createHostObservationConnection } from '../host-common/observation.mjs';
+import { scaffoldProject } from '../../packages/native-cli/lib/project-scaffold.mjs';
+import { createOwnedScratch } from '../../scripts/owned-scratch.mjs';
+import { connectEmbeddedLocal } from './embedded-local.mjs';
+
+const program = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
+const expectedRows = [{ id: 1 }, { id: 2 }];
+const foreignRun = { namespaceId: 'foreign', authorityScopeCid: 'sha256:' + 'a'.repeat(64),
+  runDefinitionCid: 'sha256:' + 'b'.repeat(64) };
+
+function scratch(label) {
+  return createOwnedScratch({ parent: tmpdir(), prefix: 'actql-local-entry-', label });
+}
+
+function connect(directory, profile, observation) {
+  return connectEmbeddedLocal({ mode: 'local', owner: 'local',
+    installation: { directory, observation }, profile });
+}
+
+function start(client) {
+  return client.startSource(program, { format: 'json' });
+}
+
+function observePublicationDatabases(t, publication) {
+  const originalOpen = DatabaseSync.prototype.open;
+  const databases = [];
+  t.mock.method(DatabaseSync.prototype, 'open', function () {
+    Reflect.apply(originalOpen, this, []);
+    const location = this.location();
+    if (location !== null && resolve(location).startsWith(publication + sep)) databases.push(this);
+  });
+  return databases;
+}
+
+test('installed Local Result applies the negotiated wire bound and retires narrowed reads', async () => {
+  const directory = await scratch('installed Result limits');
+  const client = await connect(directory.path);
+  try {
+    const run = await start(client);
+    assert.equal((await run.wait()).status, 'succeeded');
+    const result = run.result('answer');
+    const negotiatedWireLimit = 2 ** 31 - 2;
+    assert.throws(() => result.rows({ maxWireBytes: negotiatedWireLimit + 1 }), { code: 'InvalidReadLimit' });
+    assert.deepEqual(await Array.fromAsync(result.rows({ maxWireBytes: negotiatedWireLimit })), expectedRows);
+
+    // Typed Local frames count the JSON row bytes, without the JSONL newline.
+    const wireBytes = Buffer.byteLength('{"id":1}{"id":2}');
+    assert.deepEqual(await Array.fromAsync(result.rows({ maxWireBytes: wireBytes })), expectedRows);
+    const narrowed = result.rows({ maxWireBytes: wireBytes - 1 });
+    const received = [];
+    await assert.rejects(async () => {
+      for await (const row of narrowed) received.push(row);
+    }, { code: 'ResultWireLimit' });
+    assert.deepEqual(received, [expectedRows[0]]);
+    const attempt = await result.deliveryAttempt(narrowed.attemptId);
+    assert.equal(attempt.kind, 'found');
+    assert.equal(attempt.record.state, 'cancelled');
+    assert.deepEqual(attempt.record.cleanup_owner_cids, []);
+    assert.equal(attempt.hostReleaseReceipt, null);
+    await assert.rejects(result.all({ maxRows: 1 }), { code: 'ResultRetainedLimit' });
+    await assert.rejects(Array.fromAsync(result.rows({ maxRowWireBytes: wireBytes / 2 - 1 })),
+      { code: 'ResultRowWireLimit' });
+    assert.deepEqual(await result.all(), expectedRows);
+  } finally { await client.close(); }
+  directory.passed();
+});
+
+test('installed Local Result refuses a new read after the Account changes during delivery', async () => {
+  const directory = await scratch('installed Result Account currentness');
+  const state = join(directory.path, 'host');
+  const accountConfig = join(state, 'mock-account', 'account.json');
+  const cwd = process.cwd();
+  let client, revoke;
+  const observation = createHostObservationConnection({
+    include: ['run'], correlation: true,
+    currentContext() { revoke?.(); },
+    deliver() {},
+  });
+  try {
+    process.chdir(scaffoldProject(join(directory.path, 'project'), 'churn-risk-mock').directory);
+    client = await connect(state, 'mock', observation);
+    const original = await readFile(accountConfig, 'utf8');
+    const changed = JSON.parse(original);
+    changed.entries.find(entry => entry.entry_id === 'local-result-read').outcome = 'deny';
+    const deny = JSON.stringify(changed);
+    const run = await start(client);
+    assert.equal((await run.wait()).status, 'succeeded');
+    const result = run.result('answer');
+    await writeFile(accountConfig, deny);
+    const denied = result.rows();
+    await assert.rejects(Array.fromAsync(denied), { code: 'ResultAccessDenied' });
+
+    await writeFile(accountConfig, original);
+    assert.deepEqual(await result.deliveryAttempt(denied.attemptId), { kind: 'not_found' });
+    const active = result.rows(), received = [];
+    for await (const row of active) {
+      received.push(row);
+      if (received.length !== 1) continue;
+      // Change the actual Account through a supported application callback.
+      revoke = () => { revoke = undefined; writeFileSync(accountConfig, deny); };
+      await assert.rejects(run.status(), { code: 'ClientConnectionDenied' });
+      assert.equal(revoke, undefined);
+    }
+    // This delivery already owns its start authorization. The next attempt
+    // must observe the change, even though the existing delivery completed.
+    assert.deepEqual(received, expectedRows);
+    const next = result.rows();
+    await assert.rejects(Array.fromAsync(next), { code: 'ResultAccessDenied' });
+    await writeFile(accountConfig, original);
+    assert.deepEqual(await result.deliveryAttempt(next.attemptId), { kind: 'not_found' });
+    const completed = await result.deliveryAttempt(active.attemptId);
+    assert.equal(completed.kind, 'found');
+    assert.equal(completed.record.state, 'succeeded');
+    assert.deepEqual(completed.record.cleanup_owner_cids, []);
+    assert.deepEqual(await result.all(), expectedRows);
+  } finally {
+    try { await client?.close(); } finally { process.chdir(cwd); }
+  }
+  directory.passed();
+});
+
+for (const profile of [undefined, 'mock']) {
+  test(`Local ${profile ?? 'source-free'} opens one deferred Store for concurrent valid use`, async t => {
+    const directory = await scratch('deferred Local Publication Store');
+    const state = join(await realpath(directory.path), 'host');
+    const publication = join(state, 'publication');
+    const owner = join(publication, 'owner', 'owner.json');
+    const contract = join(publication, 'store.json');
+    const stores = observePublicationDatabases(t, publication);
+    const cwd = process.cwd();
+    let first, second;
+    try {
+      process.chdir(profile === 'mock'
+        ? scaffoldProject(join(directory.path, 'project'), 'churn-risk-mock').directory : directory.path);
+      // Select installed Local with or without Source. The unconfigured
+      // canonical Values path has a different physical Store.
+      const observation = createHostObservationConnection({ deliver() {} });
+      first = await connect(state, profile, observation);
+      await assert.rejects(stat(contract), { code: 'ENOENT' });
+      await assert.rejects(first.attach(null), { code: 'InvalidRunReference' });
+      await assert.rejects(first.attach(foreignRun), { code: 'ClientConnectionDenied' });
+      await first.close();
+      await assert.rejects(stat(owner), { code: 'ENOENT' });
+      await assert.rejects(stat(contract), { code: 'ENOENT' });
+      assert.equal(stores.length, 0);
+
+      const sharedObservation = createHostObservationConnection({ deliver() {} });
+      first = await connect(state, profile, sharedObservation);
+      second = await connect(state, profile, sharedObservation);
+      const [a, b] = await Promise.all([start(first), start(second)]);
+      assert.equal((await a.wait()).status, 'succeeded');
+      assert.equal((await b.wait()).status, 'succeeded');
+      assert.deepEqual(await a.result('answer').all(), expectedRows);
+      assert.equal(stores.length, 1);
+      assert.equal(stores[0].isOpen, true);
+      await first.close();
+      assert.equal(stores[0].isOpen, true);
+      assert.deepEqual(await b.result('answer').all(), expectedRows);
+      await second.close();
+      assert.equal(stores[0].isOpen, false);
+      await assert.rejects(stat(owner), { code: 'ENOENT' });
+    } finally {
+      try { await first?.close(); } finally {
+        try { await second?.close(); } finally { process.chdir(cwd); }
+      }
+    }
+    directory.passed();
+  });
+}
+
+test('Local startup failure holds the same physical Store until its close is confirmed', async t => {
+  const directory = await scratch('original Publication Store cleanup');
+  const state = join(await realpath(directory.path), 'host');
+  const publication = join(state, 'publication');
+  const owner = join(publication, 'owner', 'owner.json');
+  const originalPrepare = DatabaseSync.prototype.prepare;
+  const originalClose = DatabaseSync.prototype.close;
+  const opened = observePublicationDatabases(t, publication);
+  let fail = true, canClose = false, client;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+    if (fail && opened.includes(this)) throw new Error('test publication index cannot prepare');
+    return Reflect.apply(originalPrepare, this, [sql]);
+  });
+  t.mock.method(DatabaseSync.prototype, 'close', function () {
+    // A physical close call can return without confirmation. Keep the
+    // connection itself open until the original owner retries.
+    if (!canClose && opened.includes(this)) return;
+    return Reflect.apply(originalClose, this, []);
+  });
+  const cwd = process.cwd();
+  try {
+    process.chdir(scaffoldProject(join(directory.path, 'project'), 'churn-risk-mock').directory);
+    client = await connect(state, 'mock');
+    await assert.rejects(start(client), { code: 'SubmissionUnknown' });
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0].isOpen, true);
+    const ownership = await readFile(owner, 'utf8');
+    fail = false;
+    await assert.rejects(start(client), { code: 'SubmissionUnknown' });
+    await assert.rejects(client.close(), { code: 'ClientCleanupPending' });
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0].isOpen, true);
+    assert.equal(await readFile(owner, 'utf8'), ownership);
+
+    canClose = true;
+    await client.close();
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0].isOpen, false);
+    await assert.rejects(stat(owner), { code: 'ENOENT' });
+  } finally {
+    canClose = true;
+    try { await client?.close(); } finally { process.chdir(cwd); }
+  }
+  directory.passed();
+});
