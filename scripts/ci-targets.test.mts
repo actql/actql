@@ -1870,7 +1870,7 @@ test('Draft normal Python and CI changes automatically select real wheel accepta
   for (const path of ['README.md', 'docs/development.md', 'src/source_span/span.mbt',
     'packages/node-sdk/index.mjs', 'scripts/unrelated.mjs', 'packages/python-sdk-other/test.py',
     'packages/python-local-runtime/new.py', 'packages/python-product/pyproject.toml',
-    'scripts/fixtures/python-local-public-cancellation-abi.py']) {
+    'scripts/fixtures/python-local-public-success-abi.py']) {
     assert.equal(pythonWheelAcceptanceRequired(selectTargets([path], {draft: true})), false, path);
   }
   for (const paths of [[], null, ['../invalid']]) {

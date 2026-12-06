@@ -1,8 +1,0 @@
-{
-  "version": "actql-connectors/0.1",
-  "connections": {
-    "salesforce": {
-      "connector": "salesforce"
-    }
-  }
-}
