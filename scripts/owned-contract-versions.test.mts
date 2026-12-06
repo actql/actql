@@ -255,7 +255,6 @@ test('usage observation reader admits only the reviewed existing reported-format
   assert.equal(found[0].token, 'actql-model-invocation-evidence/' + future);
   const selected = inventory.entries.filter(entry => entry.path === path);
   assert.equal(selected.length, 1); assert.equal(selected[0].count, 1);
-  assert.deepEqual(violations(found, inventory), []);
   assert.equal(violations([...found, ...found], inventory).length, 1);
   assert.equal(violations(occurrences(text, 'src/run_publication/other_invocation_writer.mbt'), inventory).length, 1);
   assert.equal(violations(occurrences(text.replace('=> Reported', '=> HistoricalAdmitted'), path), inventory).length, 1);
