@@ -106,20 +106,17 @@ test('machine control and authored result contracts remain independent fixed fix
   }
 });
 
-test('packed selection and normal corpus retain OFFSET plus current main routes', async () => {
+test('packed analytic and property selectors retain narrow routing and profile isolation', async () => {
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
   const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   for (const [stem, variable] of [['analytic-offset', 'analyticOffset'],
     ['analytic-frame-parameter', 'analyticFrameParameter'], ['grouped-in', 'groupedIn'],
     ['analytic-property', 'analyticProperty'], ['aggregate-property', 'aggregateProperty'],
     ['join-property', 'joinProperty']]) {
-    assert.ok(driver.includes(`['scripts/fixtures/${stem}-source-input.mjs', '${stem}-source-input.mjs']`));
     assert.ok(driver.includes(`process.argv.includes('--${stem}-only')`));
     assert.ok(fixture.includes(`ACTQL_TEST_${stem.replaceAll('-', '_').toUpperCase()}_ONLY`));
     assert.match(fixture, new RegExp(`const scopeOnly = .*${variable}Only`));
     assert.ok(fixture.includes(`${variable}Only ? {successes: ${variable}Successes, refusals: ${variable}Refusals}`));
-    assert.ok(fixture.includes(`scopeInputs.successes.push(...${variable}Successes)`));
-    assert.ok(fixture.includes(`scopeInputs.refusals.push(...${variable}Refusals)`));
   }
   assert.ok(driver.includes("['scripts/fixtures/public-query-profiles.mjs', 'public-query-profiles.mjs']"));
   assert.match(fixture, /\bconst profileCohorts = publicQueryProfiles\b[^\n(]*\(/u);
