@@ -6,8 +6,6 @@ import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import {parse} from 'acorn';
 import {installNodeInferRun} from './installed-infer-run.mjs';
-import {sourceFreeModelPreparation} from './installed-infer-model-preparation.mjs';
-import {borrowNodeModelFirstWriteRetention} from './client-values-first-write.mjs';
 
 test('composed Model refuses missing original Request preparation before Source or publication allocation', async () => {
   const prepared = {}, graph = {}, plan = {inferGraph: graph};
@@ -422,13 +420,8 @@ test('actual complete Model dispatcher retains its original Run before borrowing
 // Execute the existing installed caller with explicit original Core ports. The
 // source-only fixture stops at the real kernel constructor boundary; it grants
 // no physical resources and claims neither provider IO nor ordinary success.
-function directCapturedModelFixture({taskCount = 1, retireBeforeRead = false, retireDuringSource = false} = {}) {
-  const source = readFileSync(new URL('./installed-infer-run.mjs', import.meta.url), 'utf8');
-  const declarations = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .map(node => node.declaration ?? node).filter(node => node.type === 'FunctionDeclaration');
-  const node = declarations.find(node => node.id.name === 'installNodeInferRun');
-  assert(node);
-  const body = source.slice(node.start, node.end);
+let directCapturedFixtureSequence = 0;
+async function directCapturedModelFixture({taskCount = 1, retireBeforeRead = false, retireDuringSource = false} = {}) {
   const calls = [], prepared = {}, graph = {}, occurrence = {}, scope = {}, read = {}, ledger = {},
     parent = {}, request = {}, provider = {}, prefix = {}, evidence = {}, capture = {source() {return originalSource;}},
     originalSource = {}, captured = {capture}, managed = {value: parent, request, prepared}, component = {bindOriginal() {
@@ -486,8 +479,7 @@ function directCapturedModelFixture({taskCount = 1, retireBeforeRead = false, re
     clientProgramSelectSingleKeyedAcquisition: () => ({$tag: 1, _0: undefined}),
     clientProgramInferPlanBoundary: g => {assert.strictEqual(g, graph); return {_0: 0};}};
   managed.runtime = moon;
-  const ports = {sourceFreeModelPreparation, borrowNodeModelFirstWriteRetention,
-    runtimeField: (v, i) => v[`_${i}`], checked: v => {assert.equal(v.$tag, 1);return v._0;},
+  const boundaries = {
     runInstalledComposedInfers: () => {throw wrong;},
     // Same explicit Source-continuation ports as the fresh singleton caller
     // fixture. They qualify identity/order, not a physical Checkpoint or grant.
@@ -525,7 +517,29 @@ function directCapturedModelFixture({taskCount = 1, retireBeforeRead = false, re
       assert.deepEqual(options.composedInput, {occurrence, prefix, inputs: [], sources: originalSources});
       calls.push('same original kernel'); throw primary;
     }};
-  const install = Function(...Object.keys(ports), `${body}\nreturn installNodeInferRun;`)(...Object.values(ports));
+  const sequence = ++directCapturedFixtureSequence;
+  const key = `actql.test.direct-captured-model.${sequence}`;
+  const target = new URL(`./installed-infer-run.mjs?direct-captured-model=${sequence}`, import.meta.url).href;
+  const exportsByModule = new Map([
+    ['./acquired-effect-continuation.mjs', 'acquiredEffectContinuation'],
+    ['./infer-operation.mjs', 'openNodeInferOperation'],
+    ['./installed-composed-infer-run.mjs', 'runInstalledComposedInfers'],
+  ]);
+  globalThis[Symbol.for(key)] = boundaries;
+  const hooks = registerHooks({resolve(specifier, context, next) {
+    const name = context.parentURL === target ? exportsByModule.get(specifier) : undefined;
+    if (name === undefined) return next(specifier, context);
+    const url = 'data:text/javascript,' + encodeURIComponent(
+      `export const ${name} = globalThis[Symbol.for(${JSON.stringify(key)})][${JSON.stringify(name)}];`);
+    return {url, shortCircuit: true};
+  }});
+  let install;
+  try {
+    ({installNodeInferRun: install} = await import(target));
+  } finally {
+    hooks.deregister();
+    delete globalThis[Symbol.for(key)];
+  }
   let cleanup;
   const run = install({moon, core: {publicationControl: control}, selections: new Map([[prepared, selected]]),
     checkpoints,
@@ -544,7 +558,7 @@ function directCapturedModelFixture({taskCount = 1, retireBeforeRead = false, re
 }
 
 test('same-stage acquired Model uses its original kernel instead of publishing a captured DAG root', async () => {
-  const f = directCapturedModelFixture();
+  const f = await directCapturedModelFixture();
   await assert.rejects(f.run(), error => error === f.primary);
   assert.deepEqual(f.calls, ['same Source evidence', 'same original prefix', 'same read', 'same original kernel']);
   assert.equal(await f.cleanup().close(), true);
@@ -555,20 +569,20 @@ test('same-stage acquired Model uses its original kernel instead of publishing a
 
 
 test('separate-stage acquired Model keeps its existing captured DAG route', async () => {
-  const f = directCapturedModelFixture({taskCount: 2});
+  const f = await directCapturedModelFixture({taskCount: 2});
   await assert.rejects(f.run(), error => error === f.wrong);
   assert.deepEqual(f.calls, []);
 });
 
 test('retired original same-stage Model cannot issue a read or enter the kernel', async () => {
-  const f = directCapturedModelFixture({retireBeforeRead: true});
+  const f = await directCapturedModelFixture({retireBeforeRead: true});
   await assert.rejects(f.run(), /InvalidInstalledRequestModelPreparation/);
   assert.deepEqual(f.calls, []);
   assert.equal(f.cleanup(), undefined);
 });
 
 test('same-stage Source admission reentry preserves the original pending Scope duty', async () => {
-  const f = directCapturedModelFixture({retireDuringSource: true});
+  const f = await directCapturedModelFixture({retireDuringSource: true});
   await assert.rejects(f.run(), /InvalidInstalledRequestModelPreparation/);
   assert.deepEqual(f.calls, ['same Source evidence']);
   assert.equal(f.cleanup().cleanupPending(), true);
