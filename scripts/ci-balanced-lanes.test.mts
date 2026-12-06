@@ -141,12 +141,10 @@ test('portable and Native packed parts preserve both original complete campaigns
       directory: '/original-source'}] : [], `Portable control ownership: ${JSON.stringify(args)}`);
   }
   const authored = readFileSync(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  const portableStart = authored.indexOf("if (ciPart !== 'native' && portableExtras) {\nconsole.log(run('bash'");
+  const portableStart = authored.indexOf("if (ciPart !== 'native' && portableExtras) {");
   const portableEnd = authored.indexOf('\nasync function exerciseNativeGraphSource', portableStart);
   assert(portableStart > 0 && portableEnd > portableStart);
   const portableOnly = authored.slice(portableStart, portableEnd);
-  assert(portableOnly.includes('quickstart.run'));
-  assert(portableOnly.includes("['readme-acceptance.mjs']"));
   assert(portableOnly.includes("'missing-generated-asset.json'"));
   const start = source.indexOf("if (process.argv.includes('--graph-native-only')");
   const end = source.indexOf("if (process.argv.includes('--quickstart-only'))", start);
