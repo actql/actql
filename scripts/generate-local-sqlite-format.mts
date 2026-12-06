@@ -219,10 +219,11 @@ const publication = {
     `namespace = '${readEvidenceRequest.namespace}' AND (${publicationEvidenceScope}) = ?1 COLLATE BINARY LIMIT ?2`,
 };
 const combinedCatalog = [...entries, publicationScopeIndex];
+const combinedReadCatalog = readCatalog(combinedCatalog);
 const pendingContent = "namespace = 'captured_content' AND revision = 0";
 const pendingContentIndex = {kind: 'index', name: 'actql_captured_content_pending', table: 'actql_records',
   ddl: `CREATE INDEX actql_captured_content_pending ON actql_records(record_key) WHERE ${pendingContent}`} as const;
-const combinedReadCatalog = readCatalog(combinedCatalog, pendingContentIndex);
+const nodeCombinedReadCatalog = readCatalog(combinedCatalog, pendingContentIndex);
 const {journalMode, lockingMode, synchronous} = connectionProfile;
 if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
   throw new Error('Invalid Local SQLite connection profile');
@@ -266,7 +267,8 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   '  ...localSqliteFormat,\n' +
   `  applicationId: ${combinedId},\n` +
   '  catalog: [...localSqliteFormat.catalog, ' + quoted(publicationScopeIndex) + '],\n' +
-  `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
+  `  pendingContentIndex: ${quoted(pendingContentIndex)},\n` +
+  `  readCatalog: ${quoted(nodeCombinedReadCatalog)},\n` +
   '  readEvidenceForScope: localSqlitePublicationFormat.readEvidenceForScope,\n' +
   '} as const;\n');
 const pythonRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, ddl}) =>
