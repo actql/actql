@@ -218,6 +218,9 @@ test "opaque payload custody uses the same durable transition owner" {
   |> ignore
   let writing = publication_payload_record_durable_json(record).unwrap()
   assert_true(writing.contains("actql-publication-payload-record/0.3"))
+  let reopened = restore_durable_publication_payload_record(
+    admit_durable_publication_payload_record(@utf8.encode(writing)).unwrap(),
+  ).unwrap()
   assert_true(
     admit_durable_publication_payload_record(
       @utf8.encode(
@@ -231,9 +234,6 @@ test "opaque payload custody uses the same durable transition owner" {
     )
     is Err(InvalidRecord),
   )
-  let reopened = restore_durable_publication_payload_record(
-    admit_durable_publication_payload_record(@utf8.encode(writing)).unwrap(),
-  ).unwrap()
   assert_true(
     prepare_publication_payload_sealed(
       reopened,

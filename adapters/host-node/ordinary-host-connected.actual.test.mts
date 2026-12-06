@@ -206,6 +206,79 @@ test('ordinary actual Host delivers the same attempt once across concurrent read
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 
+test('ordinary actual Host rejects a changed committed Result after admitting the same Store', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-original-result-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const root = join(directory, 'host');
+  const cwd = process.cwd();
+  let client;
+  process.chdir(directory);
+  try {
+    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+    const run = await client.startSource('SELECT 1 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    const result = run.result('answer');
+    const attempt = globalThis.crypto.randomUUID();
+    const lookup = () => result.deliveryAttempt(attempt);
+    assert.equal((await lookup()).kind, 'not_found');
+    assert.equal((await lookup()).kind, 'not_found');
+
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const peer = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile));
+    try {
+      const row = peer.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'committed_result'").get();
+      assert.ok(typeof row?.record_key === 'string' && row.body instanceof Uint8Array);
+      const {record_key: key, body} = row;
+      const update = peer.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'committed_result' AND record_key = ?");
+      const wrongCid = 'sha256:' + 'b'.repeat(64);
+      // Private tuple positions: program, artifact, material generation, and field order.
+      for (const [index, replacement] of [[4, wrongCid], [5, wrongCid], [12, wrongCid], [21, ['other']]] as const) {
+        const changed = JSON.parse(Buffer.from(body).toString('utf8')) as unknown[];
+        changed[index] = replacement;
+        assert.equal(update.run(Buffer.from(JSON.stringify(changed)), key).changes, 1);
+        await assert.rejects(lookup(), {code: 'ClientHostFailure'});
+        assert.equal(update.run(body, key).changes, 1);
+        assert.equal((await lookup()).kind, 'not_found');
+      }
+    } finally { peer.close(); }
+  } finally {try {await client?.close();} finally {process.chdir(cwd);}}
+});
+
+test('ordinary combined Journal retries a pending Publisher return before retiring SQLite', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-combined-return-'));
+  const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+  const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
+  t.after(async () => { await journal.close(); await rm(root, {recursive: true, force: true}); });
+  const {publisher} = await journal.openCanonicalValuesInstallation({
+    directory: join(root, 'publication'), capacityBytes: 1024 * 1024, maxObjects: 16,
+    maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64,
+  }, {moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
+    subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+  const release = Promise.withResolvers<void>(), entered = Promise.withResolvers<void>();
+  const name = 'fixture-content', bytes = Buffer.from('test result');
+  const file = join(root, 'results', name);
+  await writeFile(file, bytes);
+  const {dev: device, ino: inode, size} = await stat(file, {bigint: true});
+  const reader = publisher.preparePayloadReader(() => undefined);
+  const read = reader.start({name, device, inode, bytes: size, sha256: createHash('sha256').update(bytes).digest('hex')},
+    {maxFileBytes: 4096, maxReadBytes: 4096, windowBytes: 4096}, async chunk => {
+      assert.deepEqual(chunk, bytes);
+      entered.resolve();
+      await release.promise;
+    });
+  const returned = Promise.allSettled([read]);
+  try {
+    await Promise.race([entered.promise, read.then(() => assert.fail('the reader must offer a chunk'))]);
+    await assert.rejects(journal.close(), {code: 'PublicationStoreCleanupPending'});
+    assert.deepEqual(reader.status(), {pending: true});
+  } finally {
+    release.resolve();
+    await returned;
+    assert.equal((await journal.close()).pending, false);
+  }
+  assert.deepEqual(reader.status(), {pending: false});
+});
+
 test('ordinary actual Host reports unobserved control history on an attached Run', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-control-lookup-'));
   t.after(() => rm(directory, {recursive: true, force: true}));

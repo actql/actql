@@ -37,6 +37,24 @@ function fixture(t: TestContext) {
   return {path, database, sameFile};
 }
 
+test('both unstamped write forms invalidate the marked Store on its original connection', t => {
+  const {database} = fixture(t);
+  const store = bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile, seed(rows) {
+    rows.insert(target, wire);
+    seedUsage(rows);
+  }});
+  let invalidations = 0;
+  store.bindUnstampedWrite(() => {invalidations++;});
+  assert(store.read(rows => rows.matchExact([{key: target, revision: 0n, body: wire}])));
+  assert.equal(invalidations, 0);
+  assert.equal(store.write(rows => rows.compareExchange(target, 0n, wire)), 1n);
+  assert.equal(invalidations, 1);
+  const observed = store.writeObserved(rows => rows.compareExchange(target, 1n, wire));
+  store.confirmWrite(observed, () => assert.fail('the write must have acknowledged'));
+  assert.equal(invalidations, 2);
+  assert(store.read(rows => rows.matchExact([{key: target, revision: 2n, body: wire}])));
+});
+
 test('the fresh catalog and caller-selected seeds are durable on the original connection', t => {
   const {path, database, sameFile} = fixture(t);
   database.exec('PRAGMA journal_mode=WAL');

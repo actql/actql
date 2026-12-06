@@ -119,6 +119,7 @@ function createNodeJournalStampProjection(
 }
 
 type NodeJournalWriteStampedStore<ReadRows, WriteRows> = NodeJournalStampedStore<ReadRows> & Readonly<{
+  bindUnstampedWrite(invalidate: () => void): void;
   read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows) => Result): Result;
   writeStamped<Result extends SynchronousRuntimeData>(
     body: (rows: WriteRows, sample: NodeJournalPhysicalReadSample) => Result,
@@ -188,6 +189,7 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
   };
   const bindGeneration = () => opaque(runtime.clientBindJournalFactGeneration(connection), 'InvalidNodeJournalFactGeneration');
   let generation = bindGeneration();
+  store.bindUnstampedWrite(() => runtime.clientInvalidateJournalFacts(generation));
   let uncertainWrite: Readonly<{primary: unknown}> | undefined;
   return Object.freeze({
     read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows, stamp: NodeJournalFactStamp) => Result,

@@ -175,13 +175,6 @@ export function createLocalReadAuthorizations({moon, authorization,
       return promised(facts, operation, resource);
     },
     run(facts: ReadFacts, operation?: Operation) {return promised(facts, operation, 'run');},
-    // A completed delegated decision survives only on the same current
-    // Account and operation. These checks never start another callback.
-    resultCurrent(facts: ReadFacts, operation?: Operation) {
-      const resource = typeof facts.resultName === 'string' && facts.resultName.length > 0
-        ? `result/${facts.resultName}` : undefined;
-      return authorize(facts, operation, resource, true, true);
-    },
     runCurrent(facts: ReadFacts, operation?: Operation) {return authorize(facts, operation, 'run', true, true);},
     // Internal installed metadata consumer, never a public permission field.
     runImmediate(facts: ReadFacts, operation?: Operation) {return authorize(facts, operation, 'run', false);},

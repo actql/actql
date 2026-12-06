@@ -450,8 +450,6 @@ pub async fn deliver_result_row_batches(ResultDeliveryRowIO, ResultDeliverySeria
 
 pub async fn deliver_result_row_chunks(async (async (FixedArray[String]) -> Unit, (async (Int32) -> Double)?) -> Unit, async (Bytes, Int64) -> Unit, () -> Unit raise, ResultDeliverySerializer, ResultDeliveryRowWorkspace?, Double) -> Unit
 
-pub fn delivery_attempt_lookup_matches_evidence(PublicationContract, PublicationContract, PublicationContract, DeliveryAttemptLookupScope, String, String, String) -> Result[Bool, DeliveryIssuanceIssue]
-
 pub fn delivery_attempt_lookup_matches_scope(PublicationContract, PublicationContract, DeliveryAttemptLookupScope) -> Result[Bool, DeliveryIssuanceIssue]
 
 pub fn delivery_attempt_read_grant_cid(PublicationContract) -> Result[String, DeliveryIssuanceIssue]
@@ -1690,6 +1688,7 @@ pub(all) enum AcquisitionRelationIssue {
 }
 
 type AdmittedCommittedPublication
+pub fn AdmittedCommittedPublication::matches_head(Self, CommittedPublicationHead) -> Bool
 pub fn AdmittedCommittedPublication::select(Self, PublicationRequestContext, String, String, CommittedResultRecord, Bytes?, CommittedPublicationLimits) -> Result[CommittedResultSelection, CommittedPublicationIssue]
 
 type AuthoredEffectPreview
@@ -1806,13 +1805,13 @@ pub fn CapturedSnapshotPayload::next(Self) -> Result[String?, CapturedRunIssuanc
 
 type CheckedPublicationInventory
 
+#derive(Eq)
 type CommittedPublicationHead
 pub fn CommittedPublicationHead::attempt_cid(Self) -> String
 pub fn CommittedPublicationHead::check_retained_metadata(Self, PublicationRequestContext, String, PublicationContract, String) -> Result[Unit, CommittedPublicationIssue]
 pub fn CommittedPublicationHead::encode(Self, CommittedPublicationLimits) -> Result[Bytes, CommittedPublicationIssue]
 pub fn CommittedPublicationHead::index_cid(Self) -> String
 pub fn CommittedPublicationHead::request_cid(Self) -> String
-pub fn CommittedPublicationHead::select_result(Self, PublicationRequestContext, String, String, CommittedResultRecord, Bytes?, CommittedPublicationLimits) -> Result[CommittedResultSelection, CommittedPublicationIssue]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CommittedPublicationIssue {

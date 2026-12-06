@@ -1002,10 +1002,42 @@ fn emit_payload_record(
   if revision < 0 || actual_bytes < -1L {
     return Err(InvalidRecord)
   }
-  let is_opaque = opaque_ownership_cid is Some(_) ||
-    opaque_generation_cid is Some(_)
-  if is_opaque && (ownership is Some(_) || generation is Some(_)) {
-    return Err(InvalidRecord)
+  if opaque_ownership_cid is Some(_) || opaque_generation_cid is Some(_) {
+    if ownership is Some(_) || generation is Some(_) {
+      return Err(InvalidRecord)
+    }
+    let writer = @encode.writer(65536, 32, 2) catch {
+      _ => return Err(InvalidRecord)
+    }
+    try {
+      @encode.begin_object(writer)
+      @encode.key(writer, "actual_bytes")
+      @encode.string_value(writer, actual_bytes.to_string())
+      @encode.key(writer, "custody_generation_cid")
+      @encode.string_value(writer, opaque_generation_cid.unwrap_or(""))
+      @encode.key(writer, "custody_ownership_cid")
+      @encode.string_value(writer, opaque_ownership_cid.unwrap_or(""))
+      @encode.key(writer, "physical_digest")
+      @encode.string_value(writer, physical_digest)
+      if representation_manifest_cid is Some(cid) {
+        @encode.key(writer, "representation_manifest_cid")
+        @encode.string_value(writer, cid)
+      }
+      @encode.key(writer, "request_cid")
+      @encode.string_value(writer, request.request_cid)
+      @encode.key(writer, "request_json")
+      @encode.string_value(writer, request.body)
+      @encode.key(writer, "revision")
+      @encode.string_value(writer, revision.to_string())
+      @encode.key(writer, "state")
+      @encode.string_value(writer, state_text(state))
+      @encode.key(writer, "version")
+      @encode.string_value(writer, "actql-publication-payload-record/0.3")
+      @encode.end_object(writer)
+    } catch {
+      _ => return Err(InvalidRecord)
+    }
+    return Ok(@encode.finish(writer) catch { _ => return Err(InvalidRecord) })
   }
   let writer = @encode.writer(65536, 32, 2) catch {
     _ => return Err(InvalidRecord)
@@ -1014,33 +1046,38 @@ fn emit_payload_record(
     @encode.begin_object(writer)
     @encode.key(writer, "actual_bytes")
     @encode.string_value(writer, actual_bytes.to_string())
-    if is_opaque {
-      @encode.key(writer, "custody_generation_cid")
-      @encode.string_value(writer, opaque_generation_cid.unwrap_or(""))
-      @encode.key(writer, "custody_ownership_cid")
-      @encode.string_value(writer, opaque_ownership_cid.unwrap_or(""))
-    } else {
-      @encode.key(writer, "device")
-      @encode.string_value(
-        writer,
-        generation.map(value => value.device.to_string()).unwrap_or(""),
-      )
-      @encode.key(writer, "inode")
-      @encode.string_value(
-        writer,
-        generation.map(value => value.inode.to_string()).unwrap_or(""),
-      )
-      @encode.key(writer, "ownership_device")
-      @encode.string_value(
-        writer,
-        ownership.map(value => value.device.to_string()).unwrap_or(""),
-      )
-      @encode.key(writer, "ownership_inode")
-      @encode.string_value(
-        writer,
-        ownership.map(value => value.inode.to_string()).unwrap_or(""),
-      )
-    }
+    @encode.key(writer, "device")
+    @encode.string_value(
+      writer,
+      match generation {
+        Some(value) => value.device.to_string()
+        None => ""
+      },
+    )
+    @encode.key(writer, "inode")
+    @encode.string_value(
+      writer,
+      match generation {
+        Some(value) => value.inode.to_string()
+        None => ""
+      },
+    )
+    @encode.key(writer, "ownership_device")
+    @encode.string_value(
+      writer,
+      match ownership {
+        Some(value) => value.device.to_string()
+        None => ""
+      },
+    )
+    @encode.key(writer, "ownership_inode")
+    @encode.string_value(
+      writer,
+      match ownership {
+        Some(value) => value.inode.to_string()
+        None => ""
+      },
+    )
     @encode.key(writer, "physical_digest")
     @encode.string_value(writer, physical_digest)
     if representation_manifest_cid is Some(cid) {
@@ -1056,14 +1093,7 @@ fn emit_payload_record(
     @encode.key(writer, "state")
     @encode.string_value(writer, state_text(state))
     @encode.key(writer, "version")
-    @encode.string_value(
-      writer,
-      if is_opaque {
-        "actql-publication-payload-record/0.3"
-      } else {
-        "actql-publication-payload-record/0.2"
-      },
-    )
+    @encode.string_value(writer, "actql-publication-payload-record/0.2")
     @encode.end_object(writer)
   } catch {
     _ => return Err(InvalidRecord)

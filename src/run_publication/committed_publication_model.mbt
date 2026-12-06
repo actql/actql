@@ -37,6 +37,7 @@ priv struct CommittedMetadataRetention {
 
 ///|
 /// Private storage data. Only its original Store owner can establish visibility.
+#derive(Eq)
 struct CommittedPublicationHead {
   root : CommittedPublicationRoot
   receipt_cid : String

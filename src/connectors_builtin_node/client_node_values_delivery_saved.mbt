@@ -27,11 +27,7 @@ fn[T] with_node_values_saved_result(
   ],
   ClientNodeValuesStoredPublicationIssue,
 ] {
-  let limits : @publication.CommittedPublicationLimits = {
-    wire_bytes: 262144,
-    nodes: 65536,
-    depth: 64,
-  }
+  let limits = node_committed_result_limits()
   let (_, _, named) = @publication_host.client_local_node_values_installed_control(
     policy,
   )
@@ -42,6 +38,7 @@ fn[T] with_node_values_saved_result(
     result_name,
     limits,
     fund_body,
+    fund_construction,
     cancelled,
     shape,
     read => {
@@ -339,11 +336,7 @@ async fn drive_node_values_saved_result(
         cancelled,
         ReadResultWithSchema(at),
         (saved, original, read) => {
-          let (snapshot, _, _) = saved.originals()
-          guard @publication_host.client_saved_submission_run_identity(snapshot)
-            is Some((accepted, _)) else {
-            return Ok(Err(@publication_host.SavedResultOriginalMismatch))
-          }
+          let (_, run) = saved.run()
           let prepared = @client_local_run.prepare_local_node_values_saved_result_read(
             saved,
             original,
@@ -381,7 +374,7 @@ async fn drive_node_values_saved_result(
               } else {
                 None
               }
-              let evidence = { request: accepted, payload, schema, }
+              let evidence = { request: run.request, payload, schema, }
               @publication_host.prepare_client_saved_result_read(
                 request,
                 at,

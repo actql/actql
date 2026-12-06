@@ -68,6 +68,11 @@ fn observe_node_values_sdk_read_materials(
 }
 
 ///|
+fn node_values_sdk_read_ceiling() -> (String, String) {
+  node_values_sdk_read_hash("{\"version\":\"actql-local-read-ceiling/0.1\"}")
+}
+
+///|
 fn node_values_sdk_read_preimages(
   attempt_id : String,
 ) -> Result[
@@ -77,9 +82,7 @@ fn node_values_sdk_read_preimages(
   node_values_sdk_read_authorization_wire(attempt_id).map(wire => {
     (
       node_values_sdk_read_hash(wire),
-      node_values_sdk_read_hash(
-        "{\"version\":\"actql-local-read-ceiling/0.1\"}",
-      ),
+      node_values_sdk_read_ceiling(),
       node_values_sdk_read_hash("{\"version\":\"actql-local-egress/0.1\"}"),
     )
   })

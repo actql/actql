@@ -27,8 +27,12 @@ pub fn[E] read_client_committed_result_in_original(
     ClientJournalPhysicalRow?,
     E,
   ],
-  bind_original : (@publication.CommittedPublicationHead) -> Result[
-    CommittedReadContext,
+  bind_original : (@publication.CommittedPublicationHead, Bytes, String) -> Result[
+    (
+      CommittedReadContext,
+      @publication.AdmittedCommittedPublication,
+      ClientJournalPhysicalRow?,
+    ),
     E,
   ],
   invalid : (@publication.CommittedPublicationIssue) -> E,
@@ -61,14 +65,30 @@ pub fn[E] read_client_committed_result_in_original(
     @publication.decode_committed_publication_head(head_row.body, limits)
     .map_err(invalid)
     .bind(head => {
-      bind_original(head).bind(context => {
-        @publication.committed_result_record_key(
-          head.index_cid(),
-          result_name,
-          limits,
-        )
-        .map_err(invalid)
-        .bind(key => point(@publication.COMMITTED_RESULT_RECORD_NAMESPACE, key))
+      @publication.committed_result_record_key(
+        head.index_cid(),
+        result_name,
+        limits,
+      )
+      .map_err(invalid)
+      .bind(result_key => {
+        bind_original(head, head_row.body, result_key).map(original => {
+          (result_key, original)
+        })
+      })
+      .bind(bound => {
+        let (result_key, (context, admitted, observed)) = bound
+        if !physical_equal(context.store, store) || !admitted.matches_head(head) {
+          return Err(changed)
+        }
+        let record = match observed {
+          Some(row) if row.key == result_key && row.revision == 0L =>
+            Ok(observed)
+          Some(_) => Err(changed)
+          None =>
+            point(@publication.COMMITTED_RESULT_RECORD_NAMESPACE, result_key)
+        }
+        record
         .bind(row => {
           match row {
             Some(row) =>
@@ -79,9 +99,6 @@ pub fn[E] read_client_committed_result_in_original(
               let observed_at = match shape {
                 ReadResultWithSchema(observed_at) => observed_at
                 LookupResultAttempt(now) => now()
-              }
-              if !physical_equal(context.store, store) {
-                return Err(changed)
               }
               head
               .check_retained_metadata(
@@ -127,17 +144,27 @@ pub fn[E] read_client_committed_result_in_original(
           }
           schema
           .bind(schema => {
-            context
-            .admit_selected_result(
-              store, head, result_name, record, schema, limits,
+            admitted
+            .select(
+              context.request,
+              context.identity,
+              result_name,
+              record,
+              schema,
+              limits,
             )
             .map_err(invalid)
           })
-          .map(selected => {
-            selected,
-            request: context.request,
-            head: { namespace_name: head_namespace, row: head_row, },
-            publication_attempt_cid: head.attempt_cid(),
+          .bind(selected => {
+            if !selected.matches_retention(saved.policy.retention) {
+              return Err(invalid(CommittedPublicationRetention))
+            }
+            Ok({
+              selected: { selected, },
+              request: context.request,
+              head: { namespace_name: head_namespace, row: head_row, },
+              publication_attempt_cid: head.attempt_cid(),
+            })
           })
         })
       })

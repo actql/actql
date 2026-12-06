@@ -154,6 +154,13 @@ pub fn CommittedReadContext::prepare_publication(
 }
 
 ///|
+pub fn CommittedReadContext::publication_request(
+  self : CommittedReadContext,
+) -> @publication.PublicationRequestContext {
+  self.request
+}
+
+///|
 pub fn[E] CommittedReadContext::admit_stored_publication(
   self : CommittedReadContext,
   preparation : @publication.PublicationCommitPreparation,
@@ -170,31 +177,6 @@ pub fn[E] CommittedReadContext::admit_stored_publication(
     invalid,
     read,
   )
-}
-
-///|
-pub fn CommittedReadContext::admit_selected_result(
-  self : CommittedReadContext,
-  store : ClientLocalPublicationStoreOriginal,
-  head : @publication.CommittedPublicationHead,
-  exact_result_name : String,
-  record : @publication.CommittedResultRecord,
-  schema : Bytes?,
-  limits : @publication.CommittedPublicationLimits,
-) -> Result[AdmittedCommittedResult, @publication.CommittedPublicationIssue] {
-  if !physical_equal(self.store, store) {
-    return Err(CommittedPublicationOriginal)
-  }
-  head
-  .select_result(
-    self.request,
-    self.identity,
-    exact_result_name,
-    record,
-    schema,
-    limits,
-  )
-  .map(selected => { selected, })
 }
 
 ///|

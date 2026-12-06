@@ -79,6 +79,7 @@ export function bindLocalSqliteStore(
   const mark = (raw: number): LocalSqliteReadStamp => Object.freeze({...original!.identity, dataVersionRaw: raw});
   return Object.freeze({
     physicalIdentity: original?.identity,
+    bindUnstampedWrite: scope.bindUnstampedWrite,
     readStamped: <Result extends SynchronousRuntimeData>(
       body: (rows: ReadRows, stamp: LocalSqliteReadStamp) => Result,
       commitLost?: ObserveSqliteCommitLoss,

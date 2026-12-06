@@ -321,6 +321,14 @@ pub fn[E] PublicationCommitPreparation::admit_stored_publication(
 }
 
 ///|
+pub fn AdmittedCommittedPublication::matches_head(
+  self : AdmittedCommittedPublication,
+  head : CommittedPublicationHead,
+) -> Bool {
+  self.head == head
+}
+
+///|
 /// Once the corresponding original Store mark is admitted, select one Result
 /// without retaining or rebuilding the full publication. The record and
 /// any requested schema are read from the same snapshot as the admitted head.
@@ -339,9 +347,7 @@ pub fn AdmittedCommittedPublication::select(
 }
 
 ///|
-/// Select from the original committed Store snapshot. The caller owns Store
-/// admission and return. Audit callers admit the full publication separately.
-pub fn CommittedPublicationHead::select_result(
+fn CommittedPublicationHead::select_result(
   self : CommittedPublicationHead,
   request : PublicationRequestContext,
   context_cid : String,

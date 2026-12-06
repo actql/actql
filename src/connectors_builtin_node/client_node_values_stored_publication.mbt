@@ -220,6 +220,10 @@ fn node_values_stored_publication_row(
 ///|
 struct ClientNodeCommittedResultReader {
   store : @publication_host.ClientLocalPublicationStoreOriginal
+  mut admitted : @publication_host.ClientJournalSelectedFact[
+    String,
+    @publication.AdmittedCommittedPublication,
+  ]?
 }
 
 ///|
@@ -227,7 +231,12 @@ struct ClientNodeCommittedResultReader {
 pub fn client_bind_node_committed_result_reader(
   store : @publication_host.ClientLocalPublicationStoreOriginal,
 ) -> ClientNodeCommittedResultReader {
-  { store, }
+  { store, admitted: None, }
+}
+
+///|
+fn node_committed_result_limits() -> @publication.CommittedPublicationLimits {
+  { wire_bytes: 262144, nodes: 65536, depth: 64, }
 }
 
 ///|
@@ -240,6 +249,9 @@ fn ClientNodeCommittedResultReader::selected_in_original(
   limits : @publication.CommittedPublicationLimits,
   cancelled : () -> Bool,
   shape : @publication_host.ClientCommittedResultReadShape,
+  stamp : @publication_host.ClientJournalOriginalDataStamp,
+  fund_construction : (Int64) -> Bool,
+  retain : (String, @publication.AdmittedCommittedPublication) -> Unit,
   authorize : (
     @publication_host.ClientLocalSavedRunOriginal,
     @publication_host.CommittedReadContext,
@@ -250,13 +262,11 @@ fn ClientNodeCommittedResultReader::selected_in_original(
 ] {
   let (snapshot, _, _) = saved.originals()
   guard saved.support() is None else { return Err(OperationUnavailable) }
-  guard @publication_host.client_saved_submission_run_identity(snapshot)
-    is Some((request, definition)) &&
-    saved.publication_binding() is Some(_) else {
-    return Err(OriginalChanged)
-  }
-  let scope = @publication_host.client_request_authority_scope_cid(request)
-  let definition_cid = @publication.publication_contract_identity(definition)
+  let (_, run) = saved.run()
+  let scope = @publication_host.client_request_authority_scope_cid(run.request)
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
   guard @publication_host.local_sdk_delivery_deletion_fence_for_saved(
       snapshot, namespace_id, scope, definition_cid,
     )
@@ -298,7 +308,7 @@ fn ClientNodeCommittedResultReader::selected_in_original(
       .point(target.key.namespace_name, target.key.key, target.max_body_bytes)
       .map_err(cause => Storage(cause))
     },
-    head => {
+    (head, head_body, result_key) => {
       @publication.read_committed_publication_request(
         head,
         (namespace_name, key) => {
@@ -311,7 +321,22 @@ fn ClientNodeCommittedResultReader::selected_in_original(
         saved
         .committed_read_context(self.store, original, limits)
         .map_err(cause => MalformedCommittedPublication(cause))
-        .bind(context => authorize(saved, context).map(_ => context))
+        .bind(context => {
+          authorize(saved, context).bind(_ => {
+            if self.admitted.bind(fact => fact.read(key, stamp))
+              is Some(admitted) {
+              return Ok((context, admitted, None))
+            }
+            admit_node_values_publication(
+              key, result_key, head, head_body, context, original, physical_read,
+              cancelled, fund_construction, limits,
+            ).map(reply => {
+              let (admitted, row) = reply
+              retain(key, admitted)
+              (context, admitted, row)
+            })
+          })
+        })
       })
     },
     cause => MalformedCommittedPublication(cause),
@@ -329,6 +354,7 @@ pub fn[T] ClientNodeCommittedResultReader::read(
   result_name : String,
   limits : @publication.CommittedPublicationLimits,
   fund_body : (Int64) -> Bool,
+  fund_construction : (Int64) -> Bool,
   cancelled : () -> Bool,
   shape : @publication_host.ClientCommittedResultReadShape,
   read_saved : (ClientNodePublicationRead) -> Result[
@@ -351,6 +377,7 @@ pub fn[T] ClientNodeCommittedResultReader::read(
   ],
   ClientNodeValuesStoredPublicationIssue,
 ] {
+  let admitted = Ref(None)
   journal
   .read((rows, stamp) => {
     let physical = client_bind_node_publication_read(
@@ -358,21 +385,34 @@ pub fn[T] ClientNodeCommittedResultReader::read(
       fund_body,
       None,
     )
-    read_saved(physical).bind(saved => {
+    let value = read_saved(physical).bind(saved => {
       self
       .selected_in_original(
-        saved, namespace_id, result_name, physical, limits, cancelled, shape, authorize,
+        saved,
+        namespace_id,
+        result_name,
+        physical,
+        limits,
+        cancelled,
+        shape,
+        stamp,
+        fund_construction,
+        (key, proof) => admitted.val = Some((key, proof)),
+        authorize,
       )
-      .bind(original => {
-        consume(saved, original, physical).map(output => (stamp, output))
-      })
+      .bind(original => consume(saved, original, physical))
     })
+    (stamp, value)
   })
   .map_err(cause => PhysicalRead(cause))
-  .bind(result => result)
-  .map(value => {
-    let (stamp, original) = value
-    { original, stamp: Some(stamp), }
+  .bind(reply => {
+    let (stamp, value) = reply
+    if admitted.val is Some((key, proof)) {
+      self.admitted = Some(
+        @publication_host.retain_client_journal_selection(key, stamp, proof),
+      )
+    }
+    value.map(original => { original, stamp: Some(stamp), })
   })
 }
 
@@ -694,6 +734,79 @@ fn open_node_values_publication_audit(
     fund_inventory~,
     original_request=Some(original_request),
   ).map_err(issue => Stored(issue))
+}
+
+///|
+fn admit_node_values_publication(
+  key : String,
+  result_key : String,
+  head : @publication.CommittedPublicationHead,
+  head_body : Bytes,
+  context : @publication_host.CommittedReadContext,
+  request : @publication.PublicationContract,
+  physical : ClientNodePublicationRead,
+  cancelled : () -> Bool,
+  fund_construction : (Int64) -> Bool,
+  limits : @publication.CommittedPublicationLimits,
+) -> Result[
+  (
+    @publication.AdmittedCommittedPublication,
+    @publication_host.ClientJournalPhysicalRow?,
+  ),
+  ClientNodeValuesStoredPublicationIssue,
+] {
+  let fund = (bytes : Int32) => fund_construction(bytes.to_int64())
+  open_node_values_publication_audit(
+    head,
+    head_body.length(),
+    context.publication_request(),
+    request,
+    physical,
+    () => !cancelled(),
+    Some((8, 8388608, fund, fund)),
+    limits,
+  ).bind(owner => {
+    finish_node_values_stored_work(steps => owner.advance(steps)).bind(_ => {
+      owner
+      .finish_view()
+      .map_err(issue => ClientNodeValuesStoredPublicationIssue::Commit(issue))
+      .bind(view => {
+        let record = Ref(None)
+        let admitted = context.admit_stored_publication(
+          owner,
+          view,
+          limits,
+          issue => MalformedCommittedPublication(issue),
+          (namespace_name, target, maximum) => {
+            if namespace_name == @publication.PUBLICATION_STORE_INDEX_NAMESPACE &&
+              target == key {
+              Ok(Some(head_body))
+            } else {
+              physical
+              .point(namespace_name, target, maximum)
+              .map_err(issue => Storage(issue))
+              .bind(row => {
+                match row {
+                  Some(row) if row.revision == 0L => {
+                    if target == result_key {
+                      record.val = Some(row)
+                    }
+                    Ok(Some(row.body))
+                  }
+                  Some(_) => Err(OriginalChanged)
+                  None => Ok(None)
+                }
+              })
+            }
+          },
+        )
+        let release = owner.release_view(view)
+        admitted.bind(proof => {
+          release.map(_ => (proof, record.val)).map_err(issue => Commit(issue))
+        })
+      })
+    })
+  })
 }
 
 ///|

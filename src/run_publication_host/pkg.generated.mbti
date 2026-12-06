@@ -3482,7 +3482,7 @@ pub fn publication_capacity_preflight_fits(FixedArray[Int64]) -> Bool
 
 pub fn read_client_captured_effect_subject(ClientEffectAllowedRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedEffectPreviewInputs, @checkpoint_runtime.SealedCheckpoint) -> Result[ClientCapturedEffectSubjectRead, ClientEffectCheckpointBindingIssue]
 
-pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, String, String, @run_publication.CommittedPublicationLimits, ClientLocalSavedRunOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.CommittedPublicationHead) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape) -> Result[ClientCommittedResultRead, E]
+pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, String, String, @run_publication.CommittedPublicationLimits, ClientLocalSavedRunOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.CommittedPublicationHead, Bytes, String) -> Result[(CommittedReadContext, @run_publication.AdmittedCommittedPublication, ClientJournalPhysicalRow?), E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape) -> Result[ClientCommittedResultRead, E]
 
 pub fn read_client_effect_material_journal_packet(String) -> Result[ClientEffectMaterialJournalPacket, ClientJournalDecodingIssue]
 
@@ -8611,9 +8611,9 @@ type ClientWholeModelOutcomeRecorder
 type ClientWholeModelTerminalRecorder
 
 type CommittedReadContext
-pub fn CommittedReadContext::admit_selected_result(Self, ClientLocalPublicationStoreOriginal, @run_publication.CommittedPublicationHead, String, @run_publication.CommittedResultRecord, Bytes?, @run_publication.CommittedPublicationLimits) -> Result[AdmittedCommittedResult, @run_publication.CommittedPublicationIssue]
 pub fn[E] CommittedReadContext::admit_stored_publication(Self, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, @run_publication.CommittedPublicationLimits, (@run_publication.CommittedPublicationIssue) -> E, (String, String, Int64) -> Result[Bytes?, E]) -> Result[@run_publication.AdmittedCommittedPublication, E]
 pub fn CommittedReadContext::prepare_publication(Self, @run_publication.PublicationCommitStoreRows, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.CommittedPublicationPlan, @run_publication.CommittedPublicationIssue]
+pub fn CommittedReadContext::publication_request(Self) -> @run_publication.PublicationRequestContext
 
 type LocalSDKDeliveryDeletionFence
 pub fn LocalSDKDeliveryDeletionFence::body(Self, Bool) -> Bytes

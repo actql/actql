@@ -1,5 +1,4 @@
 import {join} from 'node:path';
-import {throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
 import {checkNodePublicationCapacity} from '../host-common/runtime-result-delivery-control.mjs';
 import {retainOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
 import {originalPublicationCapacity, validateConfiguration} from '../store-local/publication-store-inputs.mjs';
@@ -29,12 +28,6 @@ export async function openOrdinaryValuesPublisher(
         prepared.ownership === undefined) fail('PublicationStoreOwnershipLost');
   };
   let physical: Physical | undefined;
-  function closeDatabase(): undefined {
-    if (physical !== undefined) {
-      physical = undefined;
-    }
-    return undefined;
-  }
   try {
     current();
     await prepared.ownership!.assertCurrent();
@@ -55,7 +48,7 @@ export async function openOrdinaryValuesPublisher(
           if (await close() !== true) fail('PublicationStoreCleanupPending');
           payloadChildren.delete(close);
         }
-        closeDatabase();
+        physical = undefined;
       }).finally(() => {returning = undefined;});
     }
     const view = Object.freeze({
@@ -142,11 +135,8 @@ export async function openOrdinaryValuesPublisher(
       },
     });
   } catch (primary) {
-    try {
-      throwSqliteInitializationFailure({close: closeDatabase}, primary, 'publication-store');
-    } catch (failure) {
-      retainPreparedStoreAdoptionFailure(prepared, failure);
-      throw failure;
-    }
+    physical = undefined;
+    retainPreparedStoreAdoptionFailure(prepared, primary);
+    throw primary;
   }
 }

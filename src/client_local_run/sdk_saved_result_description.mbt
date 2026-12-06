@@ -31,24 +31,22 @@ pub fn prepare_local_saved_result_description(
     return Err(DescriptionInvalidClock)
   }
   let (_, expires_at) = clock.selection()
-  let context = node_values_sdk_read_hash(
-      "{\"version\":\"actql-local-read/0.1\",\"attemptId\":" +
-      @host.client_manifest_attempt_json(attempt_id) +
-      "}",
-    ).1
-  let ceiling = node_values_sdk_read_hash(
-      "{\"version\":\"actql-local-read-ceiling/0.1\"}",
-    ).1
+  let authorization = match
+    node_values_sdk_read_authorization_wire(attempt_id) {
+    Ok(wire) => node_values_sdk_read_hash(wire)
+    Err(_) => return Err(DescriptionGrantDenied)
+  }
+  let ceiling = node_values_sdk_read_ceiling()
   let grant = match
     selected.issue_manifest_grant(
       {
         principal_id: principal,
         purpose,
-        data_ceiling_cid: ceiling,
+        data_ceiling_cid: ceiling.1,
         max_bytes: maximum_bytes,
         max_uses: 1,
         expires_at,
-        authorization_context_cid: context,
+        authorization_context_cid: authorization.1,
       },
       contract_limits,
     ) {

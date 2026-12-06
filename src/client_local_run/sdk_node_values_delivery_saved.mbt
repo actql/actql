@@ -16,15 +16,8 @@ fn[E] observe_local_node_values_sdk_delivery_attempt(
   guard !result_name.is_empty() && !attempt_id.is_empty() else {
     return Err(Store(Preparation(InvalidSelection)))
   }
-  let (snapshot, policy, _) = saved.originals()
+  let (_, run) = saved.run()
   let selected = original.selected.selected()
-  guard @host.client_saved_submission_run_identity(snapshot)
-    is Some((request, _)) &&
-    selected.matches_retention(
-      @host.client_local_run_policy_original_retention(policy),
-    ) else {
-    return Err(Store(Preparation(InvalidOriginal)))
-  }
   let attempt_cid = match
     @host.read_client_publication_attempt_pointer(
       target => {
@@ -99,7 +92,7 @@ fn[E] observe_local_node_values_sdk_delivery_attempt(
   let key = @publication.delivery_attempt_storage_key(attempt_id)
   let packet = match
     encode_local_sdk_read_evidence_packet(
-      request,
+      run.request,
       authorization.0,
       ceiling.0,
       egress.0,
@@ -203,11 +196,7 @@ pub fn[E] prepare_local_node_values_saved_result_read(
     Err(issue) => return Err(Issuance(issue))
   }
   let (_, expires_at) = clock.selection()
-  let (snapshot, _, _) = saved.originals()
-  guard @host.client_saved_submission_run_identity(snapshot)
-    is Some((accepted, _)) else {
-    return Err(Store(Preparation(InvalidOriginal)))
-  }
+  let (_, run) = saved.run()
   let (authorization, ceiling, egress) = match
     node_values_sdk_read_preimages(request.attempt_id) {
     Ok(value) => value
@@ -215,7 +204,7 @@ pub fn[E] prepare_local_node_values_saved_result_read(
   }
   let read_evidence = match
     encode_local_sdk_read_evidence_packet(
-      accepted,
+      run.request,
       authorization.0,
       ceiling.0,
       egress.0,

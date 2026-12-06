@@ -41,6 +41,7 @@ pub fn client_bind_node_sqlite_scope(
   let owner = { database, prefix: "LocalSqliteStore", usable: true, }
   let busy = Ref(false)
   let current_loan : Ref[(() -> NodeSqliteLoanIdentity)?] = Ref(None)
+  let invalidate_unstamped = Ref(() => ())
   let run = fn(
     write : Bool,
     sample : Bool,
@@ -67,6 +68,10 @@ pub fn client_bind_node_sqlite_scope(
       () => {
         sqlite_check_current(current)
         sqlite_check_current(physical)
+        // SQLite data_version does not advance for writes on this connection.
+        if write && !sample {
+          (invalidate_unstamped.val)()
+        }
         owner.run(
           write,
           () => {
@@ -124,7 +129,9 @@ pub fn client_bind_node_sqlite_scope(
       Err(cause) => ScopeWriteRefused(cause)
     }
   }
-  sqlite_scope_facade(run, borrow_read, observe_write, confirm_sqlite_write)
+  sqlite_scope_facade(run, borrow_read, observe_write, confirm_sqlite_write, invalidate => {
+    invalidate_unstamped.val = invalidate
+  })
 }
 
 ///|
@@ -154,7 +161,8 @@ extern "js" fn sqlite_scope_facade(
   borrow_read : ((() -> NodeSqliteLoanIdentity) -> Unit) -> Bool,
   observe_write : (NodeSqliteBody, (SqliteCommitError, Bool) -> Unit) -> NodeSqliteWriteOutcome,
   confirm_write : (NodeSqliteWriteOutcome, () -> Unit) -> Unit,
-) -> NodeSqliteScope = "(run, borrowRead, observeWrite, confirmWrite) => ({run, borrowRead, observeWrite, confirmWrite})"
+  bind_unstamped_write : (() -> Unit) -> Unit,
+) -> NodeSqliteScope = "(run, borrowRead, observeWrite, confirmWrite, bindUnstampedWrite) => ({run, borrowRead, observeWrite, confirmWrite, bindUnstampedWrite})"
 
 ///|
 extern "js" fn sqlite_check_current(current : () -> Unit) -> Unit =

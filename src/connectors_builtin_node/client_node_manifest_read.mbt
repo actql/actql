@@ -248,10 +248,8 @@ pub fn client_read_node_values_sdk_result_description(
     Ok(stamp) => stamp
     Err(cause) => return Err(cause)
   }
-  let accept_time = @publication.bind_result_access_clock()
-  ignore(accept_time(sampled, None))
   let at = now()
-  if !accept_time(at, None) {
+  if !@publication.trusted_clock_not_before(Some(sampled), at) {
     return Err(node_description_issue(DescriptionInvalidClock))
   }
   let (wire, grant) = match
@@ -273,35 +271,33 @@ pub fn client_read_node_values_sdk_result_description(
     Ok(value) => value
     Err(issue) => return Err(node_description_issue(issue))
   }
-  fn disclose() {
-    let at = now()
+  if cancelled() {
+    return Err(cancel_cause())
+  }
+  @publication_host.prepare_client_manifest_read_use(
+    @publication.publication_contract_name(grant),
+    @publication.publication_contract_identity(grant),
+    @publication.publication_contract_json(grant),
+    attempt_id,
+    1L,
+    fund_body,
+  )
+  .map_err(node_manifest_issue)
+  .bind(plan => {
+    write_node_manifest_use(journal, clock_stamp, original.head, plan)
+  })
+  .bind(_ => {
+    let returned_at = now()
     if cancelled() {
       Err(cancel_cause())
-    } else if !accept_time(at, None) {
+    } else if !@publication.trusted_clock_not_before(Some(at), returned_at) {
       Err(node_description_issue(DescriptionInvalidClock))
-    } else if !selected.metadata_retained_at(at) {
+    } else if !selected.metadata_retained_at(returned_at) {
       Err(node_description_issue(DescriptionUnavailable))
-    } else if !@publication.manifest_read_grant_valid_at(grant, at) {
+    } else if !@publication.manifest_read_grant_valid_at(grant, returned_at) {
       Err(node_description_issue(DescriptionGrantDenied))
     } else {
-      Ok(())
+      Ok(wire)
     }
-  }
-  disclose()
-  .bind(_ => {
-    @publication_host.prepare_client_manifest_read_use(
-      @publication.publication_contract_name(grant),
-      @publication.publication_contract_identity(grant),
-      @publication.publication_contract_json(grant),
-      attempt_id,
-      1L,
-      fund_body,
-    )
-    .map_err(node_manifest_issue)
-    .bind(plan => {
-      write_node_manifest_use(journal, clock_stamp, original.head, plan)
-    })
   })
-  .bind(_ => disclose())
-  .map(_ => wire)
 }
