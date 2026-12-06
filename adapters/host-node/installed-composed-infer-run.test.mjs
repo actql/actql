@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
 import {fundedInferCaptureInventoryCount, originalInferEvidenceCopyFunding} from './infer-operation.mjs';
 import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
+import {createEffectUnitResultControls} from '../host-common/runtime-effect-unit-result-control.mjs';
 import {prepareAcquiredEffectSourceUnits, localContractLimits} from './local-values-plan.mjs';
 
 function beforeInstallation({failClose = false, retainedBytes = 0n, abort = false} = {}) {
@@ -655,21 +656,7 @@ test('upstream Source Unit preparation retains original bodies before Models and
     issuedModel, modelOriginals: [{unit: 1}, {unit: 2}]}), /ForeignEffectSourceUnitOriginal/u);
 });
 
-function originalRuntimeControlMethod(name, ports) {
-  const text = readFileSync(new URL('../host-common/runtime-effect-unit-result-control.mjs', import.meta.url), 'utf8');
-  const root = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
-  let selected;
-  const visit = value => {
-    if (value === null || typeof value !== 'object') return;
-    if (value.type === 'Property' && value.method && value.key.name === name) selected = value;
-    for (const child of Object.values(value)) {
-      if (Array.isArray(child)) child.forEach(visit);
-      else if (child !== null && typeof child === 'object') visit(child);
-    }
-  };
-  visit(root); assert(selected);
-  return Function(...Object.keys(ports), `return ({${text.slice(selected.start, selected.end)}}).${name};`)(...Object.values(ports));
-}
+const acceptedRuntimeResult = value => ({$tag: 1, _0: value});
 
 // Original runtime facade with explicit nominal Core ports. These are source
 // handoff/retirement controls, not Common ABI, provider or physical-close proof.
@@ -678,15 +665,15 @@ function originalUnitResultFacadeFixture({managed = false, gate, rowCount = 1, f
   const pins = {}, exported = {}, receipt = {}, artifact = {}, manifest = {}, events = [];
   const originalDefinition = Object.freeze({identity: 'same-definition', wire: 'same-wire'});
   let definitionReads = 0;
-  const artifactFailedResult = {};
-  const failedResult = {}, occurrence = {};
+  const artifactFailedResult = {$tag: 0, _0: artifactFailure};
+  const failedResult = {$tag: 0, _0: failure}, occurrence = {};
   const dependencies = new WeakMap([[dependency, {kind: 'combined_source', issued: source, unit: 0}]]);
   const artifacts = new WeakMap(), manifests = new WeakMap();
   let release = false;
   const moon = {
     clientProgramPinInstalledEffectModelUnitResults(actualRun, actualPlan, actualRequest, actualCaptured, unit) {
       assert.strictEqual(actualRun, run); assert.strictEqual(actualPlan, plan); assert.strictEqual(actualRequest, request);
-      assert.strictEqual(actualCaptured, captured); assert.equal(unit, 0); events.push('pin'); return {ok: pins};
+      assert.strictEqual(actualCaptured, captured); assert.equal(unit, 0); events.push('pin'); return acceptedRuntimeResult(pins);
     }, clientProgramEffectModelUnitResultCount: actual => {assert.strictEqual(actual, pins); return 1;},
     clientProgramEffectModelUnitResultRequiresManagedExport(actual, index) {
       assert.strictEqual(actual, pins); assert.equal(index, 0); return managed;
@@ -694,24 +681,24 @@ function originalUnitResultFacadeFixture({managed = false, gate, rowCount = 1, f
     clientProgramPrepareInstalledEffectModelUnitResultExport(actualRun, actualPlan, actualRequest, actualCaptured, actualPins, index) {
       assert.strictEqual(actualRun, run); assert.strictEqual(actualPlan, plan); assert.strictEqual(actualRequest, request);
       assert.strictEqual(actualCaptured, captured); assert.strictEqual(actualPins, pins); assert.equal(index, 0);
-      events.push('export'); return failure === undefined ? {ok: exported} : failedResult;
-    }, clientProgramEffectModelUnitExportReceipt(actual) {assert.strictEqual(actual, exported); events.push('receipt'); return {ok: receipt};},
+      events.push('export'); return failure === undefined ? acceptedRuntimeResult(exported) : failedResult;
+    }, clientProgramEffectModelUnitExportReceipt(actual) {assert.strictEqual(actual, exported); events.push('receipt'); return acceptedRuntimeResult(receipt);},
     clientProgramPrepareInstalledEffectModelSourceUnitArtifact(actualRun, actualPlan, actualRequest, actualPins, actualExport, actualSource, actualReceipt, actualAdmission, actualDefinition) {
       assert.strictEqual(actualRun, run); assert.strictEqual(actualPlan, plan); assert.strictEqual(actualRequest, request);
       assert.strictEqual(actualPins, pins); assert.strictEqual(actualExport, exported); assert.strictEqual(actualSource, source);
       assert.strictEqual(actualReceipt, receipt); assert.strictEqual(actualAdmission, admission); assert.strictEqual(actualDefinition, originalDefinition);
-      events.push('artifact'); return artifactFailure === undefined ? {ok: artifact} : artifactFailedResult;
+      events.push('artifact'); return artifactFailure === undefined ? acceptedRuntimeResult(artifact) : artifactFailedResult;
     }, clientProgramEffectModelUnitResultName: () => 'joined',
     clientProgramPrepareInstalledEffectModelUnitManifest(actualRun, actualPlan, actualRequest, invocation, actualArtifacts) {
       assert.strictEqual(actualRun, run); assert.strictEqual(actualPlan, plan); assert.strictEqual(actualRequest, request);
-      assert.strictEqual(invocation, dependency.invocation); assert.deepEqual(actualArtifacts, [artifact]); events.push('manifest'); return {ok: manifest};
+      assert.strictEqual(invocation, dependency.invocation); assert.deepEqual(actualArtifacts, [artifact]); events.push('manifest'); return acceptedRuntimeResult(manifest);
     }, clientProgramLocalEffectResultManifestCid: () => 'original-manifest', clientProgramLocalEffectResultManifestJson: () => '{}',
     clientProgramEffectLocalResultExportPreparation: actual => {assert.strictEqual(actual, exported); return exported;},
     clientProgramEffectInputExportCancelPreparation: actual => {assert.strictEqual(actual, exported); events.push('retire-export');},
     clientProgramEffectInputExportReleaseReceipt: actual => {assert.strictEqual(actual, receipt); events.push('retire-receipt');},
     clientProgramReleaseEffectModelUnitResults(actual) {assert.strictEqual(actual, pins); events.push('release-pin'); return release;},
     clientProgramBindInferResultArtifactInput(active, index, actualArtifact, actualManifest) {
-      assert.equal(index, 0); assert.strictEqual(actualArtifact, artifact); assert.strictEqual(actualManifest, manifest); events.push('bind'); return {ok: undefined};
+      assert.equal(index, 0); assert.strictEqual(actualArtifact, artifact); assert.strictEqual(actualManifest, manifest); events.push('bind'); return acceptedRuntimeResult(undefined);
     },
   };
   const importing = {}, completed = {}, material = {};
@@ -719,18 +706,18 @@ function originalUnitResultFacadeFixture({managed = false, gate, rowCount = 1, f
   moon.clientProgramBeginInstalledEffectModelUnitManagedExport = (r, p, q, c, actualPins, index, actualOutput, actualMaterial) => {
     assert.strictEqual(r, run); assert.strictEqual(p, plan); assert.strictEqual(q, request); assert.strictEqual(c, captured);
     assert.strictEqual(actualPins, pins); assert.equal(index, 0); assert.strictEqual(actualOutput, completed);
-    assert.strictEqual(actualMaterial, material); events.push('import'); return {ok: importing};
+    assert.strictEqual(actualMaterial, material); events.push('import'); return acceptedRuntimeResult(importing);
   };
   moon.clientProgramEffectManagedInputAppend = (actual, row) => {
     assert.strictEqual(actual, importing); assert.equal(row, '{"left":"A","right":"B"}');
-    events.push('append'); return {ok: undefined};
+    events.push('append'); return acceptedRuntimeResult(undefined);
   };
   moon.clientProgramEffectManagedInputFinish = actual => {
-    assert.strictEqual(actual, importing); events.push('finish-import'); return {ok: {}};
+    assert.strictEqual(actual, importing); events.push('finish-import'); return acceptedRuntimeResult({});
   };
   moon.clientProgramEffectModelUnitManagedExportOwner = (actual, index, imported) => {
     assert.strictEqual(actual, pins); assert.equal(index, 0); assert.strictEqual(imported, importing);
-    events.push('managed-owner'); return {ok: exported};
+    events.push('managed-owner'); return acceptedRuntimeResult(exported);
   };
   moon.clientProgramEffectManagedInputCancel = actual => {assert.strictEqual(actual, importing); events.push('retire-import');};
   const physicalSource = task => {
@@ -752,15 +739,13 @@ function originalUnitResultFacadeFixture({managed = false, gate, rowCount = 1, f
   moon.clientProgramInferOccurrenceCoordinates = actual => {
     assert.strictEqual(actual, occurrence); events.push('consumer-coordinates'); return coordinates;
   };
-  const ports = {moon, checked: value => {if (value === failedResult) throw failure; if (value === artifactFailedResult) throw artifactFailure; return value.ok;}, issuanceLimits() {},
+  const ports = {issuanceLimits() {},
     token(value) {if (value !== definition) throw new TypeError('Foreign publication contract'); definitionReads++; return originalDefinition;},
-    runtimeField: (value, index) => value?.['_' + index],
     localEffectDependencyTokens: dependencies, localEffectArtifactTokens: artifacts, localEffectManifestTokens: manifests,
     admissionToken: value => {assert.strictEqual(value, admission); return admission;},
     inspectLocalEffectArtifact: actual => {const value = Object.freeze({}); artifacts.set(value, actual); return value;}};
-  const prepare = originalRuntimeControlMethod('prepareOriginalEffectSourceUnitResults', ports);
-  const retire = originalRuntimeControlMethod('retireOriginalEffectUnitResults', ports);
-  const bind = originalRuntimeControlMethod('bindInferOriginalResultArtifact', ports);
+  const {prepareOriginalEffectSourceUnitResults: prepare, retireOriginalEffectUnitResults: retire,
+    bindInferOriginalResultArtifact: bind} = createEffectUnitResultControls(moon, ports);
   const retained = {pins: undefined, exports: [], receipts: [], artifacts: [], manifest: undefined};
   return {events, pins, retained, retire, bind, definition, originalDefinition, definitionReads: () => definitionReads, release() {release = true;},
     prepare(current = () => {}, retainedCurrent = current, suppliedDefinition = definition) {return prepare(run, plan, request, captured, dependency, admission, suppliedDefinition, {}, retained, current, undefined, occurrence, physicalSource, undefined, retainedCurrent);}};
@@ -781,10 +766,14 @@ test('original upstream Result facade retains every issued original before the n
 test('original Source Unit export failure retains same cause and pins with actual consumer diagnostic', async () => {
   const cause = Object.assign(new Error('private message'), {code: 'MoonBitHostFailure', cause: {privateBody: true}});
   const f = originalUnitResultFacadeFixture({failure: cause, projectKind: () => 'export.completed.unavailable'});
-  await assert.rejects(f.prepare(), actual => actual === cause);
-  assert.deepEqual(cause.primaryDiagnostic, {code: 'MoonBitHostFailure',
-    phase: 'original_effect_source_unit_result_export', kind: 'export.completed.unavailable', task: 4, unit: 2, step: 5});
-  assert(Object.isFrozen(cause.primaryDiagnostic));
+  await assert.rejects(f.prepare(), actual => {
+    assert.equal(actual.code, 'MoonBitHostFailure');
+    assert.strictEqual(actual.cause, cause);
+    assert.deepEqual(actual.primaryDiagnostic, {code: 'MoonBitHostFailure',
+      phase: 'original_effect_source_unit_result_export', kind: 'export.completed.unavailable', task: 4, unit: 2, step: 5});
+    assert(Object.isFrozen(actual.primaryDiagnostic));
+    return true;
+  });
   assert.deepEqual(f.events, ['pin', 'export', 'project-kind', 'consumer-coordinates']);
   assert.strictEqual(f.retained.pins, f.pins);
   assert.deepEqual(f.retained.exports, []);
@@ -804,8 +793,12 @@ test('optional Source Unit export diagnostic never masks primary failure or inve
       return mode === 'missing-kind' ? undefined : 'export.completed.unavailable';
     };
     const f = originalUnitResultFacadeFixture({failure: cause, projectKind, coordinates});
-    await assert.rejects(f.prepare(), actual => actual === cause);
-    assert.equal(Object.hasOwn(cause, 'primaryDiagnostic'), false);
+    await assert.rejects(f.prepare(), actual => {
+      assert.equal(actual.code, 'MoonBitHostFailure');
+      assert.strictEqual(actual.cause, cause);
+      assert.equal(Object.hasOwn(actual, 'primaryDiagnostic'), false);
+      return true;
+    });
     assert.strictEqual(f.retained.pins, f.pins);
     assert.deepEqual(f.retained.exports, []);
     assert.equal(f.retire(f.retained), false);
@@ -837,13 +830,13 @@ function earlierModelUnitFacadeFixture({lookupBodies = [], lookupFailure, refuse
       assert.strictEqual(h, held); assert.strictEqual(c, rawCompiled);
       assert.strictEqual(d, definition); assert.strictEqual(g, graph); return quote(3, 4);
     },
-    clientProgramPreconsumerModelUnitIdentityStart() {events.push('start'); return {ok: scan};},
+    clientProgramPreconsumerModelUnitIdentityStart() {events.push('start'); return acceptedRuntimeResult(scan);},
     clientProgramInferModelIdentityNextCapacity(actual) {assert.strictEqual(actual, scan); return quote(5, 6);},
     clientProgramInferModelIdentityAdvance(actual, quantum, r, e) {
       assert.strictEqual(actual, scan); assert.equal(quantum, 256); assert.equal(r, 5n); assert.equal(e, 6n);
-      events.push('advance'); return {ok: {_0: true}};
+      events.push('advance'); return acceptedRuntimeResult({_0: true});
     },
-    clientProgramInferModelIdentityFinish(actual) {assert.strictEqual(actual, scan); events.push('receipt'); return {ok: receipt};},
+    clientProgramInferModelIdentityFinish(actual) {assert.strictEqual(actual, scan); events.push('receipt'); return acceptedRuntimeResult(receipt);},
     clientProgramPreconsumerModelUnitObservationCapacity(h, c, d, g, original) {
       assert.strictEqual(original, receipt); assert.strictEqual(h, held); return quote(7, 8);
     },
@@ -851,18 +844,18 @@ function earlierModelUnitFacadeFixture({lookupBodies = [], lookupFailure, refuse
       assert.strictEqual(r, run); assert.strictEqual(p, plan); assert.strictEqual(q, request); assert.strictEqual(h, held);
       assert.strictEqual(c, rawCompiled); assert.strictEqual(d, definition); assert.strictEqual(g, graph);
       assert.strictEqual(original, receipt); assert.strictEqual(originalRetention, retention);
-      events.push('metadata'); return {ok: proof};
+      events.push('metadata'); return acceptedRuntimeResult(proof);
     },
-    clientProgramPreconsumerModelUnitAcquiredEvidence(original) {assert.strictEqual(original, proof); return {ok: acquired};},
+    clientProgramPreconsumerModelUnitAcquiredEvidence(original) {assert.strictEqual(original, proof); return acceptedRuntimeResult(acquired);},
     clientProgramPreconsumerModelUnitDependencyBodies(original) {
       assert.strictEqual(original, proof);
-      return {ok: [{_0: 'local_model_observation', _1: 'model', _2: 'original-model'}]};
+      return acceptedRuntimeResult([{_0: 'local_model_observation', _1: 'model', _2: 'original-model'}]);
     },
     clientProgramOriginalModelAcquiredEffectSources: () => [],
     clientProgramOriginalModelAcquiredLookupDependencyBodies(original) {
       assert.strictEqual(original, acquired); events.push('lookup-bodies');
       if (refuseLookup) throw lookupFailure;
-      return {ok: lookupBodies};
+      return acceptedRuntimeResult(lookupBodies);
     },
     clientProgramOriginalModelAcquiredScopeImportBodies: () => [{_0: 'result_import_observation', _1: 'input', _2: 'original-input'}],
     clientProgramOriginalModelAcquiredEffectScope: () => 'original-scope',
@@ -873,11 +866,9 @@ function earlierModelUnitFacadeFixture({lookupBodies = [], lookupFailure, refuse
     clientProgramInferModelIdentityReceiptCancel(original) {assert.strictEqual(original, receipt); events.push('retire-receipt');},
     clientProgramInferModelIdentityCancel(original) {assert.strictEqual(original, scan); events.push('retire-scan'); return false;},
   };
-  const ports = {moon, checked: value => value.ok, issuanceLimits() {}, compiledRunTokens: new WeakMap([[compiled, rawCompiled]]),
-    token: value => value, runtimeField: (value, index) => value[`_${index}`],
-    runtimeOptionalField: (value, index) => value?.[`_${index}`], localEffectDependencyTokens: dependencies};
-  const prepare = originalRuntimeControlMethod('prepareOriginalEffectModelUnitEvidence', ports);
-  const retire = originalRuntimeControlMethod('retireOriginalEffectUnitResults', ports);
+  const {prepareOriginalEffectModelUnitEvidence: prepare, retireOriginalEffectUnitResults: retire} =
+    createEffectUnitResultControls(moon, {issuanceLimits() {}, compiledRunTokens: new WeakMap([[compiled, rawCompiled]]),
+      token: value => value, localEffectDependencyTokens: dependencies});
   const growth = [];
   const operation = {growOriginalPublicationCapacity(r, e) {growth.push([r, e]); events.push('grow');}};
   return {events, scan, receipt, proof, invocation, retained, dependencies, growth, retire,
@@ -1017,9 +1008,13 @@ test('Source Unit artifact typed failure preserves same primary and partial orig
   const cause = Object.assign(new Error('private error body'), {code: 'MoonBitHostFailure'});
   const f = originalUnitResultFacadeFixture({artifactFailure: cause,
     projectArtifactKind: () => 'run.foreign_original'});
-  await assert.rejects(f.prepare(), actual => actual === cause);
-  assert.deepEqual(cause.primaryDiagnostic, {code: 'MoonBitHostFailure',
-    phase: 'original_effect_source_unit_artifact', kind: 'run.foreign_original', task: 4, unit: 2, step: 5});
+  await assert.rejects(f.prepare(), actual => {
+    assert.equal(actual.code, 'MoonBitHostFailure');
+    assert.strictEqual(actual.cause, cause);
+    assert.deepEqual(actual.primaryDiagnostic, {code: 'MoonBitHostFailure',
+      phase: 'original_effect_source_unit_artifact', kind: 'run.foreign_original', task: 4, unit: 2, step: 5});
+    return true;
+  });
   assert.equal(f.retained.exports.length, 1);
   assert.equal(f.retained.receipts.length, 1);
   assert.equal(f.retained.artifacts.length, 0);
