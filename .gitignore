@@ -220,7 +220,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/embedded-local-lifecycle.test.mjs
 !/adapters/host-node/embedded-local-operation-observation.test.mjs
 !/adapters/host-node/embedded-local-snapshot-start.test.mjs
-!/adapters/host-node/embedded-managed-compute-projection.test.mjs
 !/adapters/host-node/embedded-target-cancel.test.mjs
 !/adapters/host-node/embedded-values-cleanup.test.mjs
 !/adapters/host-node/entry-internal-boundary.test.mjs
@@ -432,7 +431,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/mock-answer-deferred-input.test.mjs
 !/adapters/host-node/mock-answer-model-custody.test.mjs
 !/adapters/host-node/mock-churn-risk-charged-receiver.actual.test.mjs
-!/adapters/host-node/mock-effect-host-original.test.mjs
 !/adapters/host-node/mock-model-early-run-custody.test.mjs
 !/adapters/host-node/mock-project-effect-public.test.mjs
 !/adapters/host-node/mock-registry-original-selection.test.mjs

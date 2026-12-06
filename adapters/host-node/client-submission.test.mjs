@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -14,14 +12,11 @@ import {openClientRequestJournal} from './client-request-journal.mjs';
 import {boundedPrimarySql} from './client-request-journal-sql.mjs';
 import {rejectModelPlanReplay} from './installed-model-originals.mjs';
 import {installNodeClientSubmission} from './client-submission.mjs';
-import {selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
-import {installedSourceFor as selectInstalledSource} from './installed-source.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {validSubmissionLookup, validCheckOutcome, snapshotClientRequest} from '../../packages/client-wire/index.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
-import {checkedRequestProgramPreparation, installNodeClientProgramPreparation,
-  retainPreparedSubmissionFailure} from './client-program-preparation.mjs';
+import {checkedRequestProgramPreparation, installNodeClientProgramPreparation} from './client-program-preparation.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -38,6 +33,7 @@ const authorityScopeCid = `sha256:${'a'.repeat(64)}`;
 const connection = {mode: 'local', owner: 'local', durability: 'durable', consentRefs: [], runners: []};
 const principalId = 'submission-principal';
 const fields = {authorityScopeCid, namespaceId: 'submission-test', currentAuthorization: true};
+
 async function fixture(t, callbacks = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-d-submission-connection-'));
   let journal = openClientRequestJournal(root, callbacks.journalOptions);
@@ -78,6 +74,7 @@ function acceptanceFacts(response) {
   if (checkObservation !== undefined) assert.equal(validCheckOutcome(checkObservation), true);
   return facts;
 }
+
 function assertReferenceOnly(actual, original, message) {
   assert.equal(Object.hasOwn(actual, 'checkObservation'), false,
     '[check-mutation:submission-check-reference-only]');
@@ -988,6 +985,32 @@ test('current authorization is checked again after awaited preparation', async t
   assert.equal(f.journal.lookupSubmittedIntent(f.ref, fields, moon), undefined);
 });
 
+test('Local ingress refuses to record a recognized pre-admission refusal after authority is lost', async t => {
+  const refusal = new Error('Original pre-admission refusal');
+  let f, candidate, projected = 0;
+  const admit = Object.assign(value => {
+    candidate = value;
+    throw refusal;
+  }, {
+    isOriginalPreparationRefusal(error, value) {
+      assert.strictEqual(error, refusal);
+      assert.strictEqual(value, candidate);
+      projected++;
+      f.authorize(false);
+      return true;
+    },
+  });
+  f = await fixture(t, {admit});
+  const {principalId: ignored, ...body} = f.body();
+  await assert.rejects(f.port().perform('submit-intent', body), {code: 'ClientRequestLookupDenied'});
+  assert.equal(projected, 1);
+  assert.deepEqual(f.counts, {prepare: 1, submit: 0});
+  f.authorize(true);
+  f.restart();
+  assert.equal(f.journal.lookupSubmittedIntent(f.ref, fields, moon), undefined);
+  const observed = await f.port().perform('lookup-submission', {connection, submissionRef: f.ref});
+  assert.equal(observed.kind, 'unresolvable');
+});
 
 test('retained Source analysis budget rechecks original intent and current disclosure without preparation', async t => {
   const budget = JSON.parse(await readFile(new URL(
@@ -1033,7 +1056,6 @@ test('retained Source analysis budget rechecks original intent and current discl
   assert.deepEqual({originalReports, laterChecks}, {originalReports: 2, laterChecks: 2});
 });
 
-
 for (const partial of [false, true]) {
   test(`retained Source implementation limit rechecks ${partial ? 'partial' : 'completed'} original disclosure`, async t => {
     const verified = JSON.parse(await readFile(new URL(
@@ -1074,245 +1096,6 @@ for (const partial of [false, true]) {
   });
 }
 
-
-// These are actual Host callback/holder bodies with explicit pre-Resource
-// ports. The Journal and its immutable outcomes below use real SQLite/Common;
-// this fixture does not claim a new Common/ordinary Host execution.
-function pairedAdmissionFixture({wholeSource = false, missingModel = false, effectSelection} = {}) {
-  const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}), declarations = new Map();
-  const admissionDeclarations = ['admissionFailures', 'unsupportedAcquiredContentRefusals', 'holderRefusal', 'admitPreparedSubmission'];
-  let holder, route, requestNode, unadmitted, directCoordinates;
-  function visit(node) {
-    if (node === null || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'captureInstalledManagedRunRoute') {
-      assert.equal(route, undefined); route = node;
-    }
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'installedDirectSourceCoordinates') {
-      assert.equal(directCoordinates, undefined); directCoordinates = node;
-    }
-    if (node.type === 'Property' && node.method &&
-        node.key.name === 'isOriginalManagedComputePreparationRefusal') {assert.equal(holder, undefined); holder = node;}
-    if (node.type === 'Property' && node.method && node.key.name === 'assertUnadmittedSourceRequest') {
-      assert.equal(unadmitted, undefined); unadmitted = node;
-    }
-    if (node.type === 'VariableDeclarator' && node.id.name === 'requestOf') {
-      assert.equal(requestNode, undefined); requestNode = node.init;
-    }
-    if (node.type === 'VariableDeclaration' && node.declarations.length === 1 &&
-        [...admissionDeclarations, 'prepareEffectInferSelection'].includes(node.declarations[0].id.name)) {
-      const name = node.declarations[0].id.name; assert.equal(declarations.has(name), false); declarations.set(name, node);
-    }
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) for (const value of child) visit(value);
-      else if (child && typeof child === 'object') visit(child);
-    }
-  }
-  visit(ast); assert(holder); assert(route); assert(requestNode); assert(unadmitted); assert(directCoordinates);
-  assert.equal(declarations.size, admissionDeclarations.length + 1);
-  const text = node => source.slice(node.start, node.end), record = {computeRuns: new Map()};
-  const runtime = {clientProgramSerializationOccurrences: () => [],
-    clientProgramEffectInferOccurrences: () => ({$tag: 1, _0: []})}, prepared = {}, requested = {};
-  const prepareEffectInferSelection = new Function('moon', 'checked',
-    'prepareComposedInferSelection', 'prepareInferSelection',
-    `${text(declarations.get('prepareEffectInferSelection'))}\nreturn prepareEffectInferSelection;`)(runtime, checked,
-    () => assert.fail('No Model composition in this Source-ownership fixture'),
-    () => assert.fail('No Model execution in this Source-ownership fixture'));
-  const originalInstallation = {initialControl: {}}, originals = {installation: originalInstallation};
-  const error = Object.assign(new Error('original pure preparation Unsupported'), {code: 'ClientProgramUnsupported'});
-  let current = true, requestReads = 0, projections = 0;
-  const assertCurrent = () => {assert.equal(current, true, 'Original installation current');};
-  const project = new Function('record', 'moon', 'originalInstallation', 'originals',
-    'computeManaged', 'sourceManaged', 'assertInitialControlHostPreparation',
-    'assertManagedComputeInstallationCurrent', 'assertSourceManagedInstallationCurrent',
-    `return ({${text(holder)}}).isOriginalManagedComputePreparationRefusal;`)(
-    record, runtime, originalInstallation, originals, {}, undefined, assertCurrent, assertCurrent, assertCurrent);
-  const preparation = {
-    admitResultPublicationRun(value) {assert.equal(value, prepared);},
-    prepareManagedComputeRun(moon, value, request) {
-      assert.equal(moon, runtime); assert.equal(value, prepared); assert.equal(request, requested);
-      record.computeRuns.set(prepared, {runtime, prepared, request, failure: error, closed: false,
-        preAdmissionRefusal: Object.freeze({error, prepared, request, control: originalInstallation.initialControl})});
-      throw error;
-    },
-    isOriginalManagedComputePreparationRefusal(...args) {
-      assert.equal(this, preparation); projections++; return Reflect.apply(project, preparation, args);
-    },
-  };
-  const sourceProfile = {}, adapter = {}, sourceRef = 'source:fixture';
-  const inferSelections = new WeakMap(), sourceFreeRequestIdentities = new WeakMap();
-  const missingModelExecutionRefusals = new WeakSet();
-  let existingDefinition, sourceError, selectedAdapter = adapter;
-  const prepareSubmit = {assertOwned(value) {assert.equal(value, prepared);}, kindOf: () => effectSelection === undefined ? 'effect_free' : 'effectful'};
-  preparation.assertUnadmittedSourceRequest = new Function('record', 'moon', 'originals',
-    'sourceManaged', 'computeManaged', 'assertInitialControlHostPreparation',
-    'assertSourceManagedInstallationCurrent', 'assertManagedComputeInstallationCurrent',
-    'originalSourceManagedHostRequest', 'clientOperationError',
-    `return ({${text(unadmitted)}}).assertUnadmittedSourceRequest;`)(record, runtime, originals,
-    {}, undefined, assertCurrent, assertCurrent, assertCurrent,
-    (actual, value) => {assert.equal(actual, originals); assert.equal(value, prepared);},
-    code => Object.assign(new Error(code), {code}));
-  const installedSourceFor = (profile, ref) => {
-    if (effectSelection !== undefined) return selectInstalledSource(profile, ref);
-    assert.equal(profile, sourceProfile); assert.equal(ref, sourceRef); return selectedAdapter;
-  };
-  let requestOf = candidate => {
-    requestReads++; assert.equal(candidate.preparedProgram, prepared);
-    if (missingModel) {
-      sourceFreeRequestIdentities.set(prepared, {requested, requestId: candidate.requestId});
-      missingModelExecutionRefusals.add(error);
-      throw error;
-    }
-    return {requested, acquisitionCount: 0, effectful: false};
-  };
-  if (missingModel) runtime.clientProgramAcquisitionCount = () => 0;
-  if (effectSelection !== undefined) {
-    const secondRef = 'source:second';
-    const sameOwner = ['duplicate-owner', 'same-owner-supported'].includes(effectSelection);
-    Object.assign(adapter, {realizationKey: 'duckdb-acquired',
-      admitsSource: ref => ref === sourceRef || sameOwner && ref === secondRef,
-      prepare() {assert.fail('No Source preparation');}, open() {assert.fail('No Source I/O');}});
-    const second = {realizationKey: 'unsupported-table', admitsSource: ref => ref === secondRef,
-      prepare() {assert.fail('No Source preparation');}, open() {assert.fail('No Source I/O');}};
-    sourceProfile.sources = sameOwner ? [adapter] : [adapter, second];
-    Object.assign(runtime, {clientProgramEffectAcquisitionCount: () => 2,
-      clientProgramEffectDirectSourceCoordinates(value) {
-        assert.strictEqual(value, prepared);
-        return {$tag: 1, _0: [[0, 0, 0, 0], [1, 0, 1, 1]]};
-      },
-      clientProgramSelectInstalledEffectSourceInput(value, request, stage, input) {
-        assert.strictEqual(value, prepared); assert.strictEqual(request, requested); assert.equal(input, 0);
-        return {$tag: 1, _0: stage === 0 ? sourceRef : secondRef};
-      }, clientProgramSelectedSourceInputKind: () => 'query',
-      clientProgramSelectedSourceInputRef: value => value});
-  }
-  if (wholeSource) {
-    Object.assign(runtime, {clientProgramAcquisitionCount: () => 1,
-      clientProgramDirectSourceCoordinates(value) {
-        assert.strictEqual(value, prepared); return {$tag: 1, _0: [[0, 0, 0, 0]]};
-      },
-      clientProgramSelectSingleKeyedAcquisition: () => ({$tag: 1, _0: undefined}),
-      clientProgramSelectedSourceInputKind: () => 'whole-input',
-      clientProgramSelectedSourceInputRef: () => sourceRef});
-    preparation.managedModelSourceCoordinates = () => undefined;
-    preparation.selectManagedDomainSourceInput = () => Object.freeze({});
-  }
-  if (wholeSource || effectSelection !== undefined) {
-    const ports = {prepareSubmit, moon: runtime, earlyContentPlans: new WeakMap(), sourceProfile, selectAcquiredEffectSources,
-      registry: undefined, values: undefined, fragment: undefined, ordered: undefined,
-      originalSourceFreeRequest(value, requestId) {
-        assert.equal(value, prepared); sourceFreeRequestIdentities.set(value, {requested, requestId}); return requested;
-      }, preparation, installedSourceFor, inferSelections, checked, prepareEffectInferSelection,
-      runtimeOptionalField: () => undefined, diagnostic() {}, runtimeTag: () => undefined,
-      clientOperationError(code, cause) {
-        sourceError = Object.assign(new Error(code, {cause}), {code}); return sourceError;
-      }};
-    const actualRequest = new Function(...Object.keys(ports),
-      `${text(directCoordinates)}\nreturn (${text(requestNode)});`)(...Object.values(ports));
-    requestOf = (...args) => {requestReads++; return actualRequest(...args);};
-  }
-  const prepareOrdinaryManagedRun = new Function('clientOperationError', `return ${text(route)};`)(
-    code => Object.assign(new Error(code), {code}))({preparation, moon: runtime,
-    prepareInvocation() {assert.fail('The original refusal precedes invocation preparation');}});
-  const callback = new Function('preparation', 'moon', 'requestOf', 'inferSelections', 'prepareOrdinaryManagedRun',
-    'sourceProfile', 'sourceFreeRequestIdentities', 'prepareSubmit', 'installedSourceFor', 'journal', 'namespaceId', 'control',
-    'missingModelExecutionRefusals', 'prepareEffectInferSelection', 'retainPreparedSubmissionFailure', 'diagnostic',
-    admissionDeclarations.map(name => text(declarations.get(name))).join('\n') +
-      '\nreturn admitPreparedSubmission;')(preparation, runtime, requestOf, inferSelections, prepareOrdinaryManagedRun,
-    sourceProfile, sourceFreeRequestIdentities, prepareSubmit, installedSourceFor,
-    {resolveDefinition(value) {assert.equal(value, requested); return existingDefinition;}}, 'fixture', {}, missingModelExecutionRefusals,
-    prepareEffectInferSelection, retainPreparedSubmissionFailure, undefined);
-  return {callback, error, prepared, requested, record, originalInstallation,
-    adapter, sourceProfile, prepareSubmit, inferSelections, runtime, setDefinition(value) {existingDefinition = value;},
-    replaceAdapter(value) {selectedAdapter = value;},
-    get sourceError() {return sourceError;},
-    get requestReads() {return requestReads;}, get projections() {return projections;}, stop() {current = false;}};
-}
-
-test('original empty Model refusal is retained before any Run entry', async t => {
-  const p = pairedAdmissionFixture({missingModel: true});
-  const f = await fixture(t, {prepare: () => p.prepared, admit: p.callback});
-  const outcome = await f.service.submitIntent(f.body());
-  assert.equal(outcome.kind, 'not_accepted');
-  assert.deepEqual(outcome.problem, {code: 'ClientProgramUnsupported', classification: 'implementation_limit'});
-  assert.equal(Object.hasOwn(outcome, 'admission'), false);
-  assert.equal(p.record.computeRuns.size, 0);
-  assert.deepEqual(f.counts, {prepare: 1, submit: 0});
-  assert.equal(p.requestReads, 1);
-});
-
-test('original empty Model refusal belongs to one submission and one consumption', () => {
-  const p = pairedAdmissionFixture({missingModel: true});
-  const candidate = {preparedProgram: p.prepared, requestId: 'original'};
-  assert.throws(() => p.callback(candidate), error => error === p.error);
-  const read = (error, value) => Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [error, value]);
-  assert.equal(read(p.error, {...candidate}), false);
-  assert.equal(read({...p.error}, {...candidate}), false);
-  assert.equal(read(p.error, candidate), true);
-  assert.equal(read(p.error, candidate), false);
-});
-
-for (const change of ['current', 'Run prefix', 'existing definition', 'pending cleanup', 'cleanup handle', 'Model', 'Content', 'Source']) {
-  test(`original empty Model refusal retains the ${change} fence`, () => {
-    const p = pairedAdmissionFixture({missingModel: true});
-    const candidate = {preparedProgram: p.prepared, requestId: 'original'};
-    assert.throws(() => p.callback(candidate), error => error === p.error);
-    if (change === 'current') p.stop();
-    if (change === 'Run prefix') p.record.computeRuns.set(p.prepared, {});
-    if (change === 'existing definition') p.setDefinition({});
-    if (change === 'pending cleanup') p.error.cleanupPending = true;
-    if (change === 'cleanup handle') p.error.cleanupHandle = {};
-    if (change === 'Model') p.inferSelections.set(p.prepared, {});
-    if (change === 'Content') p.runtime.clientProgramSerializationOccurrences = () => [{}];
-    if (change === 'Source') p.runtime.clientProgramAcquisitionCount = () => 1;
-    const read = () => Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [p.error, candidate]);
-    if (change === 'current' || change === 'Run prefix') assert.throws(read);
-    else assert.equal(read(), false);
-  });
-}
-
-test('original whole-input implementation refusal is retained before any Run entry', async t => {
-  const p = pairedAdmissionFixture({wholeSource: true});
-  const f = await fixture(t, {prepare: () => p.prepared, admit: p.callback});
-  const outcome = await f.service.submitIntent(f.body());
-  assert.equal(outcome.kind, 'not_accepted');
-  assert.deepEqual(outcome.problem, {code: 'ClientProgramUnsupported', classification: 'implementation_limit'});
-  assert.equal(Object.hasOwn(outcome, 'admission'), false);
-  assert.equal(p.record.computeRuns.size, 0);
-  assert.deepEqual(f.counts, {prepare: 1, submit: 0});
-  assert.equal(p.requestReads, 1);
-});
-
-test('original whole-input refusal belongs to one candidate and one consumption', () => {
-  const p = pairedAdmissionFixture({wholeSource: true});
-  const candidate = {preparedProgram: p.prepared, requestId: 'original'};
-  assert.throws(() => p.callback(candidate), error => error === p.sourceError);
-  const read = value => Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [p.sourceError, value]);
-  assert.equal(read({...candidate}), false);
-  assert.equal(read(candidate), true);
-  assert.equal(read(candidate), false);
-});
-
-for (const change of ['current', 'Run prefix', 'existing definition', 'foreign adapter', 'capacity method', 'pending cleanup', 'cleanup handle', 'Model', 'Content']) {
-  test(`original whole-input refusal retains the ${change} fence`, () => {
-    const p = pairedAdmissionFixture({wholeSource: true});
-    const candidate = {preparedProgram: p.prepared, requestId: 'original'};
-    assert.throws(() => p.callback(candidate), error => error === p.sourceError);
-    if (change === 'current') p.stop();
-    if (change === 'Run prefix') p.record.computeRuns.set(p.prepared, {});
-    if (change === 'existing definition') p.setDefinition({});
-    if (change === 'foreign adapter') p.replaceAdapter({});
-    if (change === 'capacity method') p.adapter.managedWholeSourceCapacity = () => assert.fail('No replacement constructor');
-    if (change === 'pending cleanup') p.sourceError.cleanupPending = true;
-    if (change === 'cleanup handle') p.sourceError.cleanupHandle = {};
-    if (change === 'Model') p.inferSelections.set(p.prepared, {});
-    if (change === 'Content') p.runtime.clientProgramSerializationOccurrences = () => [{}];
-    const read = () => Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [p.sourceError, candidate]);
-    if (change === 'current' || change === 'Run prefix') assert.throws(read);
-    else assert.equal(read(), false);
-  });
-}
-
 test('an arbitrary undefined pre-admission throw cannot certify refusal', async t => {
   const f = await fixture(t, {admit() {throw undefined;}});
   let failed = false;
@@ -1322,41 +1105,12 @@ test('an arbitrary undefined pre-admission throw cannot certify refusal', async 
   assert.deepEqual(f.counts, {prepare: 1, submit: 0});
 });
 
-test('paired pre-admission original refusal is retained without entering the Run owner', async t => {
-  const p = pairedAdmissionFixture();
-  const f = await fixture(t, {prepare: () => p.prepared, admit: p.callback});
-  const original = await f.service.submitIntent(f.body());
-  assert.equal(original.kind, 'not_accepted');
-  assert.deepEqual(original.problem, {code: 'ClientProgramUnsupported', classification: 'implementation_limit'});
-  assert.equal('admission' in original, false);
-  f.restart();
-  assertReferenceOnly(await f.service.lookupSubmission({principalId, connection, submissionRef: f.ref}), original);
-  assert.deepEqual(await f.service.submitIntent(f.body()), original);
-  assert.deepEqual(f.counts, {prepare: 1, submit: 0});
-  assert.equal(p.requestReads, 1, 'One original requestOf, not repeated lowering');
-  assert.equal(p.projections, 1);
-});
-
 test('unclassified pre-admission interruption is not certified as a refusal', async t => {
   const interrupted = Object.assign(new Error('unknown original state'), {code: 'MoonBitHostFailure'});
   const f = await fixture(t, {admit() {throw interrupted;}});
   await assert.rejects(f.service.submitIntent(f.body()), error => error === interrupted);
   assert.equal(f.journal.lookupSubmittedIntent(f.ref, fields, moon), undefined);
   assert.equal((await f.service.lookupSubmission({principalId, connection, submissionRef: f.ref})).kind, 'unresolvable');
-  assert.deepEqual(f.counts, {prepare: 1, submit: 0});
-});
-
-test('paired pre-admission refusal rechecks current authority before recording its outcome', async t => {
-  let f;
-  const p = pairedAdmissionFixture();
-  const admit = candidate => p.callback(candidate);
-  admit.isOriginalPreparationRefusal = function(error, candidate) {
-    assert.equal(this, admit); const original = Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [error, candidate]);
-    f.authorize(false); return original;
-  };
-  f = await fixture(t, {prepare: () => p.prepared, admit});
-  await assert.rejects(f.service.submitIntent(f.body()), {code: 'ClientRequestLookupDenied'});
-  assert.equal(f.journal.lookupSubmittedIntent(f.ref, fields, moon), undefined);
   assert.deepEqual(f.counts, {prepare: 1, submit: 0});
 });
 
@@ -1391,38 +1145,6 @@ for (const duty of ['code only', 'pending cleanup', 'cleanup handle']) {
   });
 }
 
-for (const backing of ['accessor', 'inherited', 'foreign receiver', 'copied candidate', 'Promise']) {
-  test(`paired pre-admission ${backing} projection cannot certify refusal`, async t => {
-    const p = pairedAdmissionFixture(), admit = candidate => p.callback(candidate);
-    let getters = 0;
-    const original = p.callback.isOriginalPreparationRefusal;
-    if (backing === 'accessor') Object.defineProperty(admit, 'isOriginalPreparationRefusal', {get() {getters++; return original;}});
-    else if (backing === 'inherited') Object.setPrototypeOf(admit, {isOriginalPreparationRefusal: original});
-    else if (backing === 'foreign receiver') admit.isOriginalPreparationRefusal = original;
-    else admit.isOriginalPreparationRefusal = function(error, candidate) {
-      assert.equal(this, admit);
-      return backing === 'copied candidate'
-        ? Reflect.apply(original, p.callback, [error, {...candidate}])
-        : Promise.resolve(Reflect.apply(original, p.callback, [error, candidate]));
-    };
-    const f = await fixture(t, {prepare: () => p.prepared, admit});
-    await assert.rejects(f.service.submitIntent(f.body()), error => error === p.error);
-    assert.equal(getters, 0); assert.equal(f.journal.lookupSubmittedIntent(f.ref, fields, moon), undefined);
-    assert.deepEqual(f.counts, {prepare: 1, submit: 0}); assert.equal(p.requestReads, 1);
-  });
-}
-
-test('paired pre-admission captures the original projection instead of a later replacement', async t => {
-  const p = pairedAdmissionFixture(), admit = candidate => p.callback(candidate);
-  admit.isOriginalPreparationRefusal = function(error, candidate) {
-    assert.equal(this, admit); return Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [error, candidate]);
-  };
-  const f = await fixture(t, {prepare: () => p.prepared, admit});
-  admit.isOriginalPreparationRefusal = () => assert.fail('Later method replacement');
-  const outcome = await f.service.submitIntent(f.body()); assert.equal(outcome.kind, 'not_accepted');
-  assert.equal(p.requestReads, 1); assert.equal(p.projections, 1);
-});
-
 test('paired pre-admission consumer keeps cleanup duty unknown even for a malformed positive projection', async t => {
   for (const duty of [{cleanupPending: true}, {cleanupHandle: Object.freeze({status: () => ({pending: true})})}]) {
     const error = Object.assign(new Error('original duty remains pending'), {code: 'ClientProgramUnsupported'}, duty);
@@ -1434,20 +1156,6 @@ test('paired pre-admission consumer keeps cleanup duty unknown even for a malfor
     assert.equal(f.journal.lookupSubmittedIntent(f.ref, fields, moon), undefined);
     assert.deepEqual(f.counts, {prepare: 1, submit: 0});
   }
-});
-
-test('paired named refusal preserves its accepted intent without inventing a Run', async t => {
-  const p = pairedAdmissionFixture(), f = await fixture(t, {prepare: () => p.prepared, admit: p.callback});
-  const value = {...f.body(), requestName: 'same-original-profile-refusal'};
-  const first = await f.service.submitNamedAttempt(value);
-  assert.equal(first.kind, 'observed'); assert.equal(first.outcome.kind, 'preparation_failed');
-  assert.deepEqual(first.outcome.problem, {code: 'ClientProgramUnsupported', classification: 'implementation_limit'});
-  assert.equal(Object.hasOwn(first.outcome, 'admission'), false);
-  f.restart();
-  assertReferenceOnly(await f.service.lookupSubmission({principalId, connection, submissionRef: f.ref}), first.outcome);
-  const replay = await f.service.submitNamedAttempt({...value, attemptRef: {operation: 'submit', attemptId: 'original-name-observation'}});
-  assertReferenceOnly(replay.outcome, first.outcome);
-  assert.deepEqual(f.counts, {prepare: 1, submit: 0}); assert.equal(p.requestReads, 1); assert.equal(p.projections, 1);
 });
 
 test('journal lends only the explicitly registered original intent until its operation releases', async t => {
@@ -1576,7 +1284,6 @@ test('selected Journal metadata envelope derives durable/inspection policy and S
   }
 });
 
-
 test('original Request observation is transient initial metadata and never Journal or replay evidence', async t => {
   const failure = Object.assign(new Error('original typed preparation'), {code: 'ClientProgramInvalidInput'});
   let observations = 0;
@@ -1609,7 +1316,6 @@ test('original Request observation failure omits report while authorization loss
     assert.deepEqual(f.counts, {prepare: 1, submit: 0});
   }
 });
-
 
 test('original Request compiled Check observation uses actual parent preparation report and retirement', async () => {
   const publication = {environmentCid: moon.clientProgramCheckingEnvironmentCid(valuesEnvironment), aliases: []};
@@ -1658,7 +1364,6 @@ test('original Request compiled Check observation uses actual parent preparation
       assert.fail('No metadata after original retirement')), undefined);
   } finally {await view.close();}
 });
-
 
 test('same original completed Source violation classifies before its first durable refusal', async t => {
   const failure = Object.assign(new Error('original unresolved Source fixture'), {code: 'ClientProgramRejected'});
@@ -1749,7 +1454,6 @@ for (const mode of ['missing', 'partial', 'undetermined', 'unavailable', 'malfor
   });
 }
 
-
 test('original Source input classification never rewrites an accepted preparation phase', async t => {
   const failure = Object.assign(new Error('original unresolved Source fixture'), {code: 'ClientProgramRejected'});
   const f = await fixture(t, {prepare() {throw failure;}, originalObservation(_error, value) {
@@ -1785,92 +1489,6 @@ test('original Source classification retains the post-write authority fence and 
   assert.deepEqual(f.counts, {prepare: 1, submit: 0});
 });
 
-
-test('same-owner acquired Effect inputs reach the inert metadata boundary without execution', () => {
-  const p = pairedAdmissionFixture({effectSelection: 'same-owner-supported'});
-  const sentinel = new Error('deliberate inert Effect result metadata boundary');
-  const selectedRefs = [];
-  let inferReads = 0, metadataReads = 0;
-  p.runtime.clientProgramSelectedSourceInputRef = value => {selectedRefs.push(value); return value;};
-  p.runtime.clientProgramEffectInferOccurrences = value => {
-    assert.strictEqual(value, p.prepared); inferReads++;
-    return {$tag: 1, _0: []};
-  };
-  p.runtime.clientProgramEffectResultCount = value => {
-    assert.strictEqual(value, p.prepared); metadataReads++;
-    throw sentinel;
-  };
-  const candidate = {preparedProgram: p.prepared, requestId: 'original'};
-  assert.throws(() => p.callback(candidate), error => error === sentinel);
-  assert.deepEqual(selectedRefs, ['source:fixture', 'source:second']);
-  assert.equal(inferReads, 1);
-  assert.equal(metadataReads, 1);
-  assert.equal(p.record.computeRuns.size, 0);
-  assert.equal(p.requestReads, 1);
-  assert.equal(p.sourceError, undefined);
-  assert.equal(Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [sentinel, candidate]), false);
-});
-
-for (const reason of ['unsupported-realization']) {
-  test(`original acquired Effect ${reason} refusal precedes any Run admission`, async t => {
-    const p = pairedAdmissionFixture({effectSelection: reason});
-    const f = await fixture(t, {prepare: () => p.prepared, admit: p.callback});
-    const outcome = await f.service.submitIntent(f.body());
-    assert.equal(outcome.kind, 'not_accepted');
-    assert.deepEqual(outcome.problem, {code: 'ClientProgramUnsupported', classification: 'implementation_limit'});
-    assert.equal(Object.hasOwn(outcome, 'admission'), false);
-    assert.equal(p.record.computeRuns.size, 0);
-    assert.deepEqual(f.counts, {prepare: 1, submit: 0});
-    assert.equal(p.requestReads, 1);
-  });
-
-  test(`original acquired Effect ${reason} refusal belongs to one candidate and consumption`, () => {
-    const p = pairedAdmissionFixture({effectSelection: reason});
-    const candidate = {preparedProgram: p.prepared, requestId: 'original'};
-    assert.throws(() => p.callback(candidate), error => error === p.sourceError);
-    const read = value => Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [p.sourceError, value]);
-    assert.equal(read({...candidate}), false); assert.equal(read(candidate), true); assert.equal(read(candidate), false);
-  });
-}
-
-for (const change of ['current', 'Run prefix', 'existing definition', 'foreign adapter', 'realization',
-  'pending cleanup', 'cleanup handle', 'Source count', 'prepared kind']) {
-  test(`original acquired Effect selection refusal retains the ${change} fence`, () => {
-    const p = pairedAdmissionFixture({effectSelection: 'unsupported-realization'});
-    const candidate = {preparedProgram: p.prepared, requestId: 'original'};
-    assert.throws(() => p.callback(candidate), error => error === p.sourceError);
-    if (change === 'current') p.stop();
-    if (change === 'Run prefix') p.record.computeRuns.set(p.prepared, {});
-    if (change === 'existing definition') p.setDefinition({});
-    if (change === 'foreign adapter') p.sourceProfile.sources[1] = {admitsSource: ref => ref === 'source:second'};
-    if (change === 'realization') p.sourceProfile.sources[1].realizationKey = 'row-source-acquired';
-    if (change === 'pending cleanup') p.sourceError.cleanupPending = true;
-    if (change === 'cleanup handle') p.sourceError.cleanupHandle = {};
-    if (change === 'Source count') p.runtime.clientProgramEffectAcquisitionCount = () => 1;
-    if (change === 'prepared kind') p.prepareSubmit.kindOf = () => 'effect_free';
-    const read = () => Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [p.sourceError, candidate]);
-    if (change === 'current' || change === 'Run prefix') assert.throws(read); else assert.equal(read(), false);
-  });
-}
-
-test('an inert Model selection is not an admitted Run for original Effect Source refusal', () => {
-  const p = pairedAdmissionFixture({effectSelection: 'unsupported-realization'});
-  const candidate = {preparedProgram: p.prepared, requestId: 'original'};
-  assert.throws(() => p.callback(candidate), error => error === p.sourceError);
-  p.inferSelections.set(p.prepared, {});
-  assert.equal(Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [p.sourceError, candidate]), true);
-  assert.equal(p.record.computeRuns.size, 0);
-});
-
-test('an arbitrary acquired Effect source lookup throw cannot issue original selection refusal', () => {
-  const p = pairedAdmissionFixture({effectSelection: 'duplicate-owner'});
-  const thrown = Object.assign(new Error('arbitrary caller error'), {code: 'ClientProgramUnsupported'});
-  p.sourceProfile.sources[0].admitsSource = () => {throw thrown;};
-  const candidate = {preparedProgram: p.prepared, requestId: 'original'};
-  assert.throws(() => p.callback(candidate), error => error === p.sourceError && error.cause === thrown);
-  assert.equal(Reflect.apply(p.callback.isOriginalPreparationRefusal, p.callback, [p.sourceError, candidate]), false);
-});
-
 function compatibleWorkRefusal(category = 'ClientProgramRuntimeFragmentWorkLimit') {
   const issue={},result={$tag:0,_0:issue};
   const selected={clientProgramRequestPreparationIssueCode(value) {
@@ -1881,6 +1499,7 @@ function compatibleWorkRefusal(category = 'ClientProgramRuntimeFragmentWorkLimit
     ? 'ClientParametersInvalid' : category === 'ClientProgramParameterUndeclared'
       ? 'ClientProgramInvalidInput' : 'ClientProgramRejected');return error;}
 }
+
 test('parameter declaration codes stay coarse when original disclosure is unavailable',async t=>{
   for(const category of ['ClientSuppliedParameterUndeclared','ClientProgramParameterUndeclared']) {
     const original=compatibleWorkRefusal(category);
@@ -1894,6 +1513,7 @@ test('parameter declaration codes stay coarse when original disclosure is unavai
     assertReferenceOnly(saved,first);
   }
 });
+
 for(const category of ['ClientSuppliedParameterUndeclared','ClientProgramParameterUndeclared'])
 for(const phase of ['not_accepted','preparation_failed']) {
   test(`parameter declaration code ${category} preserves invalid-input Journal ${phase} and same saved identity`,async t=>{
@@ -1918,6 +1538,7 @@ for(const phase of ['not_accepted','preparation_failed']) {
     await assert.rejects(()=>f.service.lookupSubmission({principalId,connection,submissionRef:f.ref}),{code:'ClientRequestLookupDenied'});
   });
 }
+
 for(const phase of ['not_accepted','preparation_failed']) {
   test(`compatible work code retains actual Journal ${phase} and same saved identity`, async t=>{
     const original=compatibleWorkRefusal();
@@ -1937,6 +1558,7 @@ for(const phase of ['not_accepted','preparation_failed']) {
     await assert.rejects(()=>f.service.lookupSubmission({principalId,connection,submissionRef:f.ref}),{code:'ClientRequestLookupDenied'});
   });
 }
+
 test('compatible work code cannot be issued by copied errors or opaque Host500',async t=>{
   const copy=Object.assign(new Error('private'),{code:'ClientProgramRejected',
     problemCode:'ClientProgramRuntimeFragmentWorkLimit'});

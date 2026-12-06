@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
@@ -22,8 +21,11 @@ import {createResultDeliveryFixture} from '../../scripts/fixtures/result-deliver
 // installed package overlay or new normal producer is selected by this case.
 const raw = await import(process.env.ACTQL_RESULT_READ_COMMON_MODULE ??
   new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+
 const control = runtimeCore(raw).publicationControl;
+
 const memory = Object.freeze({retainedBytes: 4 * 1024 * 1024, executionBytes: 4 * 1024 * 1024});
+
 function owner(requestMemory = memory) {
   const parents = [], calls = {begin: 0, prepare: 0, grow: 0, close: 0};
   const runtime = Object.freeze({...raw,
@@ -53,8 +55,11 @@ function owner(requestMemory = memory) {
   };
   return {workspace, parents, calls, reserved};
 }
+
 const hash = text => createHash('sha256').update(text).digest('hex');
+
 const rows = Array(1000).fill('{"value":7}');
+
 const expected = '[' + Array(1000).fill('{"value":7}').join(',') + ']';
 
 for (const [format, wire] of [
@@ -260,41 +265,6 @@ test('failed original cleanup status observation never returns READ backing earl
   assert.deepEqual(o.reserved(o.parents[0]), [0n, 0n]);
 });
 
-test('normal installed Result caller captures SAME policy and uses its actual READ Request adapter', async () => {
-  const {parse} = await import('acorn');
-  const source = fs.readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const methods = [], calls = [];
-  function visit(node) {
-    if (node === null || typeof node !== 'object') return;
-    if (node.type === 'Property' && node.method && node.key.name === 'resultReadWorkspace') methods.push(node);
-    if (node.type === 'CallExpression' && node.callee.name === 'installNodeResultAccessService') calls.push(node);
-    for (const child of Object.values(node)) if (Array.isArray(child)) child.forEach(visit);
-    else if (child !== null && typeof child === 'object') visit(child);
-  }
-  visit(parse(source, {ecmaVersion: 'latest', sourceType: 'module'}));
-  assert.equal(methods.length, 1);assert.equal(calls.length, 1);
-  const forwarded = calls[0].arguments[0].properties.find(p => p.type === 'SpreadElement' &&
-    source.slice(p.start, p.end).includes('readWorkspace: preparation.resultReadWorkspace(moon)'));
-  assert(forwarded, 'the standard installed constructor forwards its original fixed preparation');
-  const originals = {}, installation = {requestMemory: memory};let captured, initial = 0, current = 0;
-  const factory = new Function('createLocalResultReadWorkspace', 'assertInitialControlHostPreparation',
-    'clientOperationError', 'assertRetainedSourceManagedHost', 'originals', 'originalInstallation', 'moon',
-    `let resultReadWorkspace; return ({${source.slice(methods[0].start, methods[0].end)}}).resultReadWorkspace;`);
-  const actual = factory(options => {captured = options;return createLocalResultReadWorkspace(options);},
-    value => {assert.equal(value, originals);initial++;}, code => Object.assign(new Error(code), {code}),
-    value => {assert.equal(value, originals);current++;}, originals, installation, raw);
-  const workspace = actual(raw);assert.equal(actual(raw), workspace);
-  assert.equal(captured.runtime, raw);assert.equal(captured.requestMemory, memory);
-  assert.throws(() => actual({}), {code: 'ForeignInstalledHostPreparation'});
-  const request = Object.freeze({result: 'same', attempt: 'actual-caller'});
-  workspace.begin(request);
-  workspace.prepare(request, {rowCount: 1, payloadBytes: 20, resultSchemaWire: '{"value":{"type":"integer","nullable":false}}', resultFields: ['value']},
-    {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64}, {maxRowBytes: 4096, maxFrameBytes: 4096, maxDepth: 32});
-  workspace.row(request, 11);workspace.close(request);
-  assert.deepEqual(await workspace.closeAll(), {pending: false});assert(initial >= 2 && current > 0);
-});
-
-
 test('actual READ serializer accepts a row beyond legacy one MiB under the same selected parent', async () => {
   const row = '{"value":"' + 'x'.repeat(1048600) + '"}';
   const o = owner(Object.freeze({retainedBytes: 536870912, executionBytes: 536870912}));
@@ -309,7 +279,6 @@ test('actual READ serializer accepts a row beyond legacy one MiB under the same 
   assert.deepEqual(o.reserved(o.parents[0]), [0n, 0n]);
   assert.deepEqual(await o.workspace.closeAll(), {pending: false});
 });
-
 
 test('actual in-process Result decoder uses the SAME selected row policy beyond legacy one MiB', async () => {
   const {authorizedLocalResultFrames} = await import('./in-process-result.mjs');

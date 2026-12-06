@@ -166,8 +166,8 @@ Live-provider installation and authorization are not inferred from mock success.
 ## Verification
 
 `../host-node/installed-project-mock.actual.test.mjs` exercises actual managed
-Source consumption and retirement. `../host-node/mock-effect-host-original.test.mjs` checks
-shared Effect Plan and original Host/Journal custody. Generic target behavior
+Source consumption and retirement. `../host-node/installed-effect-inventory.integration.test.mjs`
+checks installed Effect owner selection and recovery through the SDK. Generic target behavior
 requires its own executed component evidence; these syntax declarations do not
 claim that test establishes it. The declaration inventory and
 fixture supplier component tests cover original construction and file transport
