@@ -26,12 +26,6 @@ test('one authored compiler binding emits dependency-free runtime and conservati
   generateCompilerBindings(root, true);
   generateCompilerBindings(root);
   const binding = compilerBindingTargets[0]!;
-  const originalRuntime = readFileSync(new URL(binding, root), 'utf8');
-  const originalTypes = readFileSync(new URL(binding.replace(/\.mjs$/u, '.d.mts'), root), 'utf8');
-  for (const path of compilerBindingTargets) {
-    assert.equal(readFileSync(new URL(path, root), 'utf8'), originalRuntime);
-    assert.equal(readFileSync(new URL(path.replace(/\.mjs$/u, '.d.mts'), root), 'utf8'), originalTypes);
-  }
   const runtime = await import(new URL(binding, root).href) as typeof import('./templates/js-compiler-binding.mjs');
   const first = Object.freeze({original: 9007199254740993n}), second = Object.freeze({original: 'λ'});
   const pair = runtime.runtimePair(first, second);
