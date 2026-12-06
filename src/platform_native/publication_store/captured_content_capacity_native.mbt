@@ -139,7 +139,7 @@ fn captured_content_record_bound(
   let fixed = 2L +
     6L +
     14L +
-    "actql-native-captured-content-custody/0.1".length().to_int64() +
+    @run_host.CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION.length().to_int64() +
     71L +
     state.length().to_int64() +
     3L * 20L

@@ -1,5 +1,6 @@
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeField, runtimeIsError, runtimeIsOk} from '../host-common/compiler-binding.generated.mjs';
+import type {NodeCommitValidation} from '../host-common/runtime-publication-validation-control.mjs';
 import type {SealedNodeValuesPayload} from './client-values-payload-storage.mjs';
 import type {NodeValuesPublicationDatabase} from './ordinary-values-journal-adoption.mjs';
 
@@ -10,10 +11,12 @@ declare const committedPublication: unique symbol;
 type CommittedPublication = Readonly<{[committedPublication]: true}>;
 type CommitReply = Readonly<{original: CommittedPublication; key: string; recovered: boolean}>;
 type PublicationWriteErrors = Readonly<{clientNodePublicationWriteError(issue: unknown): unknown}>;
+type ApplyCommit = (validation: object, first: object, originalStore: object, schemas: readonly string[],
+  sealed: readonly SealedNodeValuesPayload[], maxWireBytes: number, maxNodes: number, maxDepth: number,
+  store: Database['store'], current: () => void, authorizeCommit: () => void, authorizeReturn: () => void) => unknown;
 type Runtime = PublicationWriteErrors & Readonly<{
-  clientWithNodeLocalPublicationCommit(validation: object, first: object, originalStore: object, schemas: readonly string[],
-    sealed: readonly SealedNodeValuesPayload[], maxWireBytes: number, maxNodes: number, maxDepth: number,
-    store: Database['store'], current: () => void, authorizeCommit: () => void, authorizeReturn: () => void): unknown;
+  clientWithNodeLocalPublicationCommit: ApplyCommit;
+  clientWithNodeSerializedPublicationCommit: ApplyCommit;
   clientConfirmNodeLocalPublication(original: CommittedPublication, namespaceId: string, authorityScopeCid: string,
     runDefinitionCid: string, store: Database['store'], current: () => void, authorizeReturn: () => void): unknown;
 }>;
@@ -43,9 +46,11 @@ export function bindNodeValuesPublicationCommit(moon: unknown, database: Databas
   const authorizeReturn = () => authorize('return_committed');
   let acknowledged: CommittedPublication | undefined;
   return Object.freeze({
-    commit(validation: object, schemas: readonly string[], sealed: readonly SealedNodeValuesPayload[], limits: WireLimits) {
-      const {original, key, recovered} = checkedNodePublicationWrite(runtime, checked(runtime.clientWithNodeLocalPublicationCommit(
-        validation, first, originalStore, schemas, sealed, limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
+    commit(validation: NodeCommitValidation, schemas: readonly string[], sealed: readonly SealedNodeValuesPayload[], limits: WireLimits) {
+      const commit = validation.kind === 'program' ? runtime.clientWithNodeLocalPublicationCommit
+        : runtime.clientWithNodeSerializedPublicationCommit;
+      const {original, key, recovered} = checkedNodePublicationWrite(runtime, checked(commit(
+        validation.value, first, originalStore, schemas, sealed, limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
         store, current, () => authorize('commit'), authorizeReturn,
       ))) as CommitReply;
       acknowledged = original;

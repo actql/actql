@@ -147,6 +147,7 @@ type Held = {
   preparedSources?: readonly PreparedMember[]; managedRun?: unknown;
   valuesDispatch?: ReturnType<typeof bindNodeValuesDispatch>;
   completePublication?: NonNullable<Parameters<typeof runPublishedCapturedStrategy>[11]>;
+  runTerminalContent?: (input: Omit<PhysicalDispatch, 'store'>) => Promise<unknown>;
   selectModelJournal?: SelectNodeModelJournal;
   sampleProfile?: string;
   prepareSampleStart?: ReturnType<typeof installNodeRelationSampleStart>;
@@ -963,7 +964,9 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       return Promise.resolve('not_started');
     }
     const valuesDispatch = held!.valuesDispatch;
-    if (installedJournal === undefined && (valuesDispatch === undefined || held!.completePublication === undefined)) {
+    const runTerminalContent = held!.runTerminalContent;
+    if (installedJournal === undefined && (valuesDispatch === undefined ||
+        held!.completePublication === undefined && runTerminalContent === undefined)) {
       return Promise.resolve({refused: new Error('ClientNodeValuesDispatchOriginalUnavailable')});
     }
     let debugResumeCid = held!.debugResumeCid;
@@ -975,7 +978,10 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
     if (valuesDispatch !== undefined && (gate !== undefined || resumesDebug || retainedDebugEntry !== undefined ||
         held!.managedRun === undefined || held!.plan === undefined || held!.preparedSource !== undefined ||
         held!.preparedSources !== undefined || held!.keyedSource !== undefined ||
-        Object.hasOwn(held!, 'sampleProfile') || sourceFreeValuesPolicyOriginal(held!.plan) === undefined ||
+        Object.hasOwn(held!, 'sampleProfile') ||
+        (runTerminalContent === undefined
+          ? sourceFreeValuesPolicyOriginal(held!.plan) === undefined
+          : held!.plan.kind !== 'serialization') ||
         !valuesDispatch.matches(held!.plan, requested, accepted!.ref))) {
       return Promise.resolve({refused: new Error('ClientNodeValuesDispatchOriginalUnavailable')});
     }
@@ -1085,7 +1091,7 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
         assertInstalledModelPreflight?.(preparedProgram);
         if (typeof runInfer !== 'function') throw new Error('InstalledInferDispatchUnavailable');
       }
-      if ((serializing || generatingContent) && typeof runContent !== 'function') {
+      if ((serializing || generatingContent) && runTerminalContent === undefined && typeof runContent !== 'function') {
         // Only the Host's installed physical composition may consume this
         // checked Content plan. Never execute it as dense Relation/Values.
         throw new Error('InstalledContentDispatchUnavailable');
@@ -1831,9 +1837,8 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       entry.physicalWorkMayHaveStarted = true;
       entry.computeStartAttempted = true;
       if (serializing) {
-        const {store} = requireInstalledJournal();
-        await runContent!({preparedProgram, plan: held!.plan!, store,
-          principalId: actual, signal: entry.abort.signal, acquiredContent,
+        const content = {preparedProgram, plan: held!.plan!,
+          principalId: actual, signal: entry.abort.signal,
           retainExecution(execution: Execution) {
             if (entry.cleanupOwner !== undefined && entry.cleanupOwner !== execution) {
               throw new TypeError('ClientDispatchCleanupOwnerAlreadyRetained');
@@ -1844,14 +1849,20 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
               throw new TypeError('ClientDispatchCleanupOwnerInvalid');
             }
             entry.cleanupOwner = execution;
-          }});
-        // A byte writer or private capture alone is not a public Result. The
-        // same committed Store index and physical-close owner govern success.
-        if (entry.cleanupOwner === undefined ||
-            await store.confirmCommittedIndex(entry.ref) === undefined) {
-          throw new Error('InstalledContentPublicationIncomplete');
+            entry.valuesStop?.retainExecution?.(execution);
+          }};
+        if (runTerminalContent === undefined) {
+          const {store} = requireInstalledJournal();
+          await runContent!({...content, store, acquiredContent});
+          if (await store.confirmCommittedIndex(entry.ref) === undefined) {
+            throw new Error('InstalledContentPublicationIncomplete');
+          }
+        } else {
+          await runTerminalContent(content);
         }
+        if (entry.cleanupOwner === undefined) throw new Error('InstalledContentPublicationIncomplete');
         entry.publicationCommitted = true;
+        notifyPublication?.();
         await step('computed', {ref: accepted!.ref});
         await settleCleanup(entry);
         await finishRun(entry);

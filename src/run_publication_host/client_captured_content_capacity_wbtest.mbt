@@ -182,3 +182,25 @@ test "measured captured inventory rejects invalid extents and retains complete c
   assert_eq(receiving.0 - initial.0, 2L * (one.0 - initial.0))
   assert_eq(receiving.1 - initial.1, 2L * (one.1 - initial.1))
 }
+
+///|
+test "Content custody keeps the original sealed bytes and write bound" {
+  let body = client_captured_content_custody_body(
+    "holding",
+    "{\"name\":\"réel\"}",
+    SealedContent(("15", "33", "1024")),
+    1024,
+  ).unwrap()
+  let original =
+    #|["actql-native-captured-content-custody/0.1","holding","{\"name\":\"réel\"}","sealed","15","33","1024"]
+  assert_eq(body, @utf8.encode(original))
+  assert_true(
+    client_captured_content_custody_body(
+      "holding",
+      "{\"name\":\"réel\"}",
+      SealedContent(("15", "33", "1024")),
+      body.length() - 1,
+    )
+    is None,
+  )
+}

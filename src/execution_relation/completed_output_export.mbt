@@ -405,10 +405,12 @@ pub fn finish_completed_result_relation_export_preparation(
 pub fn completed_result_export_preparation_matches_receipt(
   value : CompletedResultRelationExportPreparation,
   receipt : CompletedRelationExportReceipt,
+  completed? : CompletedOutput,
 ) -> Bool {
   guard value.closed &&
     value.stream is Some(stream) &&
-    receipt.rows.source is Some(source) else {
+    receipt.rows.source is Some(source) &&
+    completed.map(expected => physical_equal(expected, source)).unwrap_or(true) else {
     return false
   }
   let available = completed_output_available(source)

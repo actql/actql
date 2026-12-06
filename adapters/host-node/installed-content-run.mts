@@ -130,10 +130,18 @@ type Execution = Readonly<{
 type ContentStore = Complete['store'] & Parameters<typeof retainGeneratedContentEvidence>[0]['store'] &
   Parameters<typeof issueStoredGeneratedContent>[0]['store'] &
   Pick<Store, 'createPreparedObjectWriter' | 'confirmCommittedIndex' | 'retirePhysicalHolding'>;
-type ExecuteOptions = Readonly<{
-  preparedProgram: CommonObject; plan: RunPlan; store: ContentStore; principalId: string;
-  signal?: AbortSignal; retainExecution(execution: Execution): unknown; acquiredContent?: AcquiredContent;
+type CanonicalContent = Readonly<{
+  view: Readonly<{storeAuthorityCid: string; status(): Readonly<{closed: boolean}>}>;
+  retention: NonNullable<PublicationPlan['acceptedRetention']>;
+  storage: object;
+  complete(plan: Publication, execution: ReturnType<typeof serializationPublicationExecution>, signal?: AbortSignal): Promise<unknown>;
+  confirm(key: Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>): string | undefined;
 }>;
+type ExecuteOptions = Readonly<{
+  preparedProgram: CommonObject; plan: RunPlan; principalId: string;
+  signal?: AbortSignal; retainExecution(execution: Execution): unknown; acquiredContent?: AcquiredContent;
+}> & (Readonly<{store: ContentStore; canonical?: undefined}> |
+  Readonly<{store?: undefined; canonical: CanonicalContent}>);
 type CleanupHandle = Readonly<{retry(): Readonly<{pending: boolean}> | PromiseLike<Readonly<{pending: boolean}>>}>;
 type CleanupFailure = Readonly<{cleanupPending?: unknown; cleanupHandle?: CleanupHandle}> | null | undefined;
 type EffectFacts = Readonly<{
@@ -185,7 +193,9 @@ type ContentRun = ((options: ExecuteOptions) => Promise<Generated | undefined>) 
 
 type Publications = PublicationPlan['control'] & Complete['control'] &
   Serialize['core']['publicationControl'] & CaptureSetup['publications'] & Family['publications'] &
-  RecoveryDispatch['publications'] & GeneratedRecovery['publications'] & Readonly<{
+  RecoveryDispatch['publications'] & GeneratedRecovery['publications'] &
+  Pick<ReturnType<typeof import('../host-common/runtime-core.mjs').runtimeCore>['publicationControl'],
+    'prepareNodeGeneratedContent'> & Readonly<{
     compiledSerializationPolicy(compiled: unknown): Readonly<{cid: string; wire: string}> | undefined;
     bindCheckedClientSerializationCapture(prepared: unknown, graph: PrepareGraph,
       captured: AcquiredContent['captured'], acquired: AcquiredContent): unknown;
@@ -331,12 +341,13 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
       capture_authority_cid: authorityScopeCid,
     }};
   };
-  const execute = async ({preparedProgram, plan, store, principalId, signal, retainExecution,
+  const execute = async ({preparedProgram, plan, store, canonical, principalId, signal, retainExecution,
     acquiredContent}: ExecuteOptions, intermediate = false): Promise<Generated | undefined> => {
+    const selectedStore = canonical?.view ?? store!;
     publications.checkClientCompiledRunOwner(plan.compiled, preparedProgram);
     if (plan.kind !== (intermediate ? 'infer' : 'serialization') ||
         plan.serializationGraph === undefined || principalId !== ownerPrincipal ||
-        store.storeAuthorityCid !== storeAuthorityCid || typeof retainExecution !== 'function') {
+        selectedStore.storeAuthorityCid !== storeAuthorityCid || typeof retainExecution !== 'function') {
       throw new TypeError('InvalidInstalledContentRun');
     }
     const {task, step} = plan.serializationGraph;
@@ -345,7 +356,7 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
     const definition = JSON.parse(plan.runDefinition.wire) as Readonly<{valid_until: string}>;
     const key = {namespaceId, authorityScopeCid, runDefinitionCid: plan.runDefinition.identity};
     let retired = false;
-    const live = () => !retired && store.status().closed === false &&
+    const live = () => !retired && selectedStore.status().closed === false &&
       Date.parse(now()) < Date.parse(definition.valid_until) && authorize(principalId) === true;
     if (!live()) throw new Error('InstalledContentAuthorityUnavailable');
     const managedSources = acquiredContent?.managedSources;
@@ -413,7 +424,7 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
     }
     let prefix: Prefix | undefined, input: Input | undefined, writer: Writer | undefined,
       physical: Physical | undefined, byteHolding: Holding | undefined,
-      retained: HeldEvidence | undefined, publication: Publication | undefined;
+      retained: HeldEvidence | undefined, publication: Publication | undefined, nodeHolding: object | undefined;
     let failureCleanup: CleanupHandle | undefined, cleanupFlight: Promise<boolean> | undefined,
       cleaned = false, generatedRetained = false;
     let work = 0n;
@@ -450,7 +461,7 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
         if (physical?.prepared.status().pending === true) return false;
         // Confirm the exact original index before selecting lawful retirement.
         // A failed observation retains custody; it is not proof of no commit.
-        const committed = await store.confirmCommittedIndex(key);
+        const committed = canonical === undefined ? await store!.confirmCommittedIndex(key) : canonical.confirm(key);
         for (const holding of retained?.holdings ?? []) {
           await holding.abort();
           // False can mean an already committed holding. Its original owner
@@ -464,11 +475,12 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
         // Unreturned/failed generation stays on this same cleanup record.
         if (committed === undefined && !generatedRetained) {
           retired = true;
+          if (nodeHolding !== undefined) control.retireNodeContent(nodeHolding);
           for (const cid of [byteHolding?.holding_cid,
             ...(retained?.bindings ?? []).map(binding => binding.holdingCid)].filter(Boolean) as string[]) {
             let child = retirement.get(cid);
             if (child === undefined) {
-              child = (await store.retirePhysicalHolding(cid)).cleanup;
+              child = (await store!.retirePhysicalHolding(cid)).cleanup;
               retirement.set(cid, child);
             }
             if (child.status().pending) await child.retry();
@@ -483,6 +495,7 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
         physical = undefined;
         byteHolding = undefined;
         retained = undefined;
+        nodeHolding = undefined;
         publication = undefined;
         retirement.clear();
         if (managed !== undefined) {
@@ -543,28 +556,39 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
         identityLimits: localContractLimits, remainingWork, chargeWork, signal, captured: capturedProof});
       await faultInjection?.('content_input_identified', {work, signal});
       signal?.throwIfAborted();
-      writer = store.createPreparedObjectWriter(selectedGenerationLimits.maxBytes);
-      const generated = await writeGeneratedContent({control, input, writer, remainingWork, chargeWork, signal});
+      const buffer = canonical === undefined ? undefined : control.nodeBuffer(encoder);
+      if (buffer === undefined) writer = store!.createPreparedObjectWriter(selectedGenerationLimits.maxBytes);
+      const generated = await writeGeneratedContent({control, input, remainingWork, chargeWork, signal,
+        ...(buffer === undefined ? {writer: writer!} : {buffer})});
       if (!live()) throw new Error('InstalledContentAuthorityUnavailable');
-      // The checked generation graph supplies its admitted policy; do not
-      // infer classification from a filename or synthetic data values.
+      // The checked graph supplies its admitted policy before the same
+      // generated bytes can be made available to Result publication.
       const {graphPolicy, binding} = installedBinding(plan);
       const candidate = control.candidate(encoder, binding, referenceLimits);
-      const description = control.inspect(candidate);
-      physical = await writer.seal(generated.contentCid);
-      byteHolding = {version: 'actql-local-physical-holding/0.1', namespace: 'content',
-        holding_cid: publications.checkedClientSerializationByteHoldingCid(plan.compiled,
-          plan.runDefinition, storeAuthorityCid), manifest_cid: description.identity,
-        objects: [{cid: physical.cid, byte_count: physical.bytes}]};
-      await store.commitPhysicalHolding(byteHolding, [physical.prepared]);
-      const content = await issueStoredGeneratedContent({store, control, candidate,
-        holdingCid: byteHolding.holding_cid, workspaceScopeCid: authorityScopeCid,
-        effectiveDataPolicyCid: graphPolicy.cid, available: live,
-        authorize: () => live(), limits: referenceLimits});
+      const description = canonical === undefined ? control.inspect(candidate) : undefined;
+      let content;
+      if (canonical === undefined) {
+        physical = await writer!.seal(generated.contentCid);
+        byteHolding = {version: 'actql-local-physical-holding/0.1', namespace: 'content',
+          holding_cid: publications.checkedClientSerializationByteHoldingCid(plan.compiled,
+            plan.runDefinition, storeAuthorityCid), manifest_cid: description!.identity,
+          objects: [{cid: physical.cid, byte_count: physical.bytes}]};
+        await store!.commitPhysicalHolding(byteHolding, [physical.prepared]);
+        content = await issueStoredGeneratedContent({store: store!, control, candidate,
+          holdingCid: byteHolding.holding_cid, workspaceScopeCid: authorityScopeCid,
+          effectiveDataPolicyCid: graphPolicy.cid, available: live,
+          authorize: () => live(), limits: referenceLimits});
+      } else {
+        nodeHolding = publications.prepareNodeGeneratedContent(canonical.storage, plan.compiled,
+          plan.runDefinition, candidate);
+        content = control.persistNodeContent(nodeHolding, buffer!, live, referenceLimits);
+      }
       const generation = control.complete(plan.compiled, plan.runDefinition, input,
         inputEvidence, candidate, content, live, completionLimits);
-      await retainGeneratedContentEvidence({store, publications, compiled: plan.compiled,
-        generation, signal, retainHoldings(_holdings, recovery) { retained = recovery; }});
+      if (canonical === undefined) {
+        await retainGeneratedContentEvidence({store: store!, publications, compiled: plan.compiled,
+          generation, signal, retainHoldings(_holdings, recovery) { retained = recovery; }});
+      }
       if (intermediate) {
         generatedRetained = true;
         const capturedContentRecovery = acquiredContent?.keyedContent?.recoveryInventory();
@@ -578,17 +602,21 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
           recoveryBindings: retained!.bindings,
           // The Model fixed-input receipt authenticates this exact inventory
           // together with its original rows. It is not fresh generation proof.
-          recovery: Object.freeze({referenceWire: description.wire,
-            binding: Object.freeze({...binding}), byteHoldingCid: byteHolding.holding_cid,
+          recovery: Object.freeze({referenceWire: description!.wire,
+            binding: Object.freeze({...binding}), byteHoldingCid: byteHolding!.holding_cid,
             bindings: Object.freeze(retained!.bindings.map(value => Object.freeze({...value})))})});
       }
       publication = serializationTaskPublicationPlan<Complete['results'][number]['retention']>({moon, control: publications,
         preparedProgram, admitted: plan, generation, authorityScopeCid,
         namespaceId, storeAuthorityCid, now, managedPublication: managed, assertCurrent: assertRunCurrent,
-        sourceEvidence}) as Publication;
+        sourceEvidence, acceptedRetention: canonical?.retention}) as Publication;
       const execution = serializationPublicationExecution({moon, core, compiled: plan.compiled,
         preparedProgram, generation, contractLimits: localContractLimits, remainingWork, chargeWork});
-      await publishCompletedEffectFreeRun({...publication, execution, store, control: publications, signal});
+      if (canonical === undefined) {
+        await publishCompletedEffectFreeRun({...publication, execution, store: store!, control: publications, signal});
+      } else {
+        await canonical.complete(publication, execution, signal);
+      }
     } catch (error) {
       if ((error as CleanupFailure)?.cleanupPending === true && (error as NonNullable<CleanupFailure>).cleanupHandle !== undefined) {
         failureCleanup = (error as NonNullable<CleanupFailure>).cleanupHandle;

@@ -930,8 +930,8 @@ pub fn cleanup_installed_managed_serialization_prefix(
 }
 
 ///|
-/// Pure nominal admission for the Native first-start boundary.
-pub fn terminal_serialization_run_matches(
+/// Bind the serialization plan on the adopted Request and Run.
+pub fn installed_managed_serialization_run_matches(
   owner : ClientInstalledManagedRun,
   request : @publication_host.ClientRequestIdentity,
   prepared : @publication_host.PreparedClientProgram,
@@ -944,12 +944,27 @@ pub fn terminal_serialization_run_matches(
   physical_equal(prepared, current) &&
   physical_equal(owner.request, request) &&
   owner.content is SerializationContent(plan) &&
-  plan.terminal_output is Some(demand) &&
-  demand.result_limits is Some(_) &&
   physical_equal(plan.prepared, prepared) &&
   physical_equal(plan.request, request) &&
   physical_equal(plan._observed_compiled, compiled) &&
   physical_equal(plan._observed_definition, definition)
+}
+
+///|
+/// The Native terminal writer also borrows the original funded output demand.
+pub fn terminal_serialization_run_matches(
+  owner : ClientInstalledManagedRun,
+  request : @publication_host.ClientRequestIdentity,
+  prepared : @publication_host.PreparedClientProgram,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  installed_managed_serialization_run_matches(
+    owner, request, prepared, compiled, definition,
+  ) &&
+  owner.content is SerializationContent(plan) &&
+  plan.terminal_output is Some(demand) &&
+  demand.result_limits is Some(_)
 }
 
 ///|

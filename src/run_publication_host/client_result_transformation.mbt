@@ -262,6 +262,28 @@ pub fn ClientResultTransformationPreparation::finish(
 }
 
 ///|
+/// The receipt must be from this named Result view of the live generation
+/// for the same Run definition. Matching rows or a matching CID are insufficient.
+pub fn ClientResultTransformationPreparation::matches_serialization_export(
+  self : ClientResultTransformationPreparation,
+  exported : PublicationOutputExport,
+  generation : ClientSerializationGeneration,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  guard generation.output is Some(completed) &&
+    exported.receipt is Some(receipt) &&
+    @publication.publication_contract_identity(generation.definition) ==
+    @publication.publication_contract_identity(definition) else {
+    return false
+  }
+  @execution.completed_result_export_preparation_matches_receipt(
+    self.preparation,
+    receipt,
+    completed~,
+  )
+}
+
+///|
 pub fn ClientResultTransformationPreparation::cancel(
   self : ClientResultTransformationPreparation,
 ) -> Bool {

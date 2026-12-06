@@ -54,6 +54,8 @@ import {
 // Values
 pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int32 = 262144
 
+pub const CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION : String = "actql-native-captured-content-custody/0.1"
+
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
 
 pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
@@ -517,6 +519,8 @@ pub fn client_cancellation_lookup_wire(ClientCancellationJournalEncoding) -> Str
 pub fn[E] client_cancellation_rejection_wire(ClientCancellationIdentity, String, ClientCancellationJournalOperationIssue[E]) -> String?
 
 pub fn client_captured_content_candidate(ClientCapturedContent) -> @run_publication.CapturedContentReference
+
+pub fn client_captured_content_custody_body(String, String, ClientCapturedContentCustodyState, Int32) -> Bytes?
 
 pub fn client_captured_content_holding_cid(ClientCapturedContent) -> String?
 
@@ -2998,6 +3002,8 @@ pub fn prepare_client_cancellation_operation(ClientCancellationIdentity, ClientC
 
 pub fn prepare_client_captured_content(ClientKeyedAcquisition, ClientKeyedRequest, String, String, String, Int32, @value_admission.ReferenceLimits) -> Result[ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
 
+pub fn prepare_client_captured_content_storage(String, String, Int32) -> Result[ClientCapturedContentStoragePlan, ClientCapturedContentStorageIssue]
+
 pub fn[E] prepare_client_captured_task_first_run_rows(ClientSavedSubmissionSnapshot, ClientSubmittedIntent, ClientCapturedTaskRunMaterials, ClientLocalRunPolicyOriginal, Double, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, (Int64, Int64) -> Result[Unit, E], ClientRunPolicyCollectionFunding, (Int64, Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64, Int64) -> Result[Unit, E], definition_presence? : ((String) -> Result[Bool?, E])?, task_material_count? : ((Int32) -> Result[Bool?, E])?, observation_plan? : ClientRunObservationPlan?, before_observation_write? : ((Int64, Int64) -> Result[Int32, E])?, indexed_store? : Bool) -> Result[ClientCapturedTaskFirstRunRows, ClientRunJournalAppendIssue[E]]
 
 pub fn prepare_client_compiled_result_transformation(ClientCompiledRun, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
@@ -3134,7 +3140,7 @@ pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCaptu
 
 pub fn prepare_client_local_node_infer_first_write_materials(ClientCapturedInferRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue]
 
-pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientCompiledRun, ClientRunCompilation, @run_publication.PublicationContract, ClientRequestIdentity, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, String, Double, (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], infer_materials? : ClientCapturedInferRunMaterials?, captured_task_materials? : ClientCapturedTaskRunMaterials?, compiled_plan_view? : String?) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue]
+pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientCompiledRun, ClientRunCompilation?, @run_publication.PublicationContract, ClientRequestIdentity, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, String, Double, (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], infer_materials? : ClientCapturedInferRunMaterials?, captured_task_materials? : ClientCapturedTaskRunMaterials?, terminal_content? : ClientSerializationPlanGraph?, compiled_plan_view? : String?) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue]
 
 pub fn prepare_client_local_node_values_execution_owner_receipt(ClientLocalNodeValuesStartStep, ClientLocalExecutionOwnerOriginal) -> Result[ClientLocalNodeValuesExecutionOwnerReceipt, ClientLocalOriginalCodecIssue]
 
@@ -3716,6 +3722,8 @@ pub fn seal_client_static_pure_explanation_facts(ClientStaticPureExplanationOrig
 
 pub fn seal_client_structural_explanation_facts(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, ClientExplanationFactsIssue]
 
+pub fn[E] select_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, ClientContentKeyFiles[E]) -> Result[Bytes, ClientContentKeyIssue[E]]
+
 pub fn select_client_direct_acquisition_occurrences(PreparedClientProgram, Int32) -> Result[ClientDirectAcquisitionOccurrences, ClientDirectAcquisitionOccurrenceIssue]
 
 pub fn select_client_effect_composed_model_keyed_acquisition(PreparedClientEffectComputation, ClientInferPlanGraph) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue]
@@ -4062,6 +4070,26 @@ pub(all) struct ClientCancellationRunOperationFacts {
 
 type ClientCapturedContent
 
+pub(all) enum ClientCapturedContentCustodyState {
+  PendingContent
+  SealedContent((String, String, String))
+  RetiringContent((String, String, String))
+  RetiredContent
+}
+
+pub(all) enum ClientCapturedContentStorageIssue {
+  CapturedContentHoldingInvalid
+  CapturedContentRecordEncoding
+}
+
+pub struct ClientCapturedContentStoragePlan {
+  quota_key : String
+  staging_name : String
+  file_name : String
+  pending : Bytes
+  retired : Bytes
+}
+
 pub(all) enum ClientCapturedEffectPreviewIssue {
   Unavailable
   ForeignInput
@@ -4232,6 +4260,30 @@ pub(all) enum ClientCompiledRunPlanIssue {
 }
 
 type ClientComposedKeyedProducer
+
+pub(all) enum ClientContentKeyFile {
+  ContentKeyIntent
+  ContentKeyMaterial
+  ContentKeyAdoption
+}
+
+pub(all) struct ClientContentKeyFiles[Cause] {
+  random : () -> Result[Bytes, Cause]
+  read : (ClientContentKeyFile, Int32) -> Result[Bytes, Cause]
+  create : (ClientContentKeyFile, Bytes) -> Result[Unit, Cause]
+}
+
+pub(all) enum ClientContentKeyIssue[Cause] {
+  ContentKeyFileFailure(Cause)
+  ContentKeyChanged
+  ContentKeyEncoding
+}
+
+pub(all) enum ClientContentKeySource {
+  SuppliedContentKey(Bytes)
+  CreateContentKey
+  ReopenContentKey
+}
 
 pub(all) enum ClientDirectAcquisitionOccurrenceIssue {
   InvalidLimits
@@ -7281,6 +7333,7 @@ pub fn ClientResultTransformationPreparation::advance(Self, Int32, before_metada
 pub fn ClientResultTransformationPreparation::advance_progress(Self, Int32) -> (Bool, Int32, ClientResultTransformationIssue?)
 pub fn ClientResultTransformationPreparation::cancel(Self) -> Bool
 pub fn ClientResultTransformationPreparation::finish(Self) -> Result[PublicationOutputExport, ClientResultTransformationIssue]
+pub fn ClientResultTransformationPreparation::matches_serialization_export(Self, PublicationOutputExport, ClientSerializationGeneration, @run_publication.PublicationContract) -> Bool
 
 pub struct ClientRetainedExplanationContext {
   plan : @canonical_json.CanonicalValue

@@ -57,7 +57,7 @@ test "Node first Values admission retains the original Preparing and clock" {
     prepare_client_local_node_values_admission(
       prepared,
       compiled,
-      fixture.compilation,
+      Some(fixture.compilation),
       definition,
       request,
       reference,
@@ -129,7 +129,7 @@ test "Node first Values admission retains the original Preparing and clock" {
     prepare_client_local_node_values_admission(
       prepared,
       compiled,
-      other_compiler.compilation,
+      Some(other_compiler.compilation),
       definition,
       request,
       reference,
@@ -153,7 +153,7 @@ test "Node first Values admission retains the original Preparing and clock" {
     prepare_client_local_node_values_admission(
       prepared,
       compiled,
-      fixture.compilation,
+      Some(fixture.compilation),
       copied,
       request,
       reference,
@@ -163,6 +163,68 @@ test "Node first Values admission retains the original Preparing and clock" {
       1500.0,
       fund,
     )
+    is Err(ForeignValues),
+  )
+}
+
+///|
+test "Node admission accepts the same source-free terminal Content original" {
+  let prepared = serialization_preparation_test_program()
+  let compiled = serialization_generation_test_run(prepared, 2, 128)
+  let foreign = serialization_generation_test_run(prepared, 2, 128)
+  let start = "2026-10-12T00:00:00.000Z"
+  let definition = issue_client_compiled_run_definition(
+    compiled, "local", "terminal-content", start, "2026-10-13T00:00:00.000Z",
+  ).unwrap()
+  let reference = prepare_client_submission_reference_record(
+    admit_client_submission_epoch_token(original_submission_token).unwrap(),
+    "content-submit",
+  ).unwrap()
+  let key = client_submission_reference_record_request_id(reference)
+  let request = prepare_source_free_client_request_identity(
+    prepared,
+    "sha256:" + "b".repeat(64),
+    key,
+  ).unwrap()
+  let intent_wire =
+    #|{"kind":"aql","input":{"format":"aql","text":"SELECT 1 AS id |> SERIALIZE FORMAT JSONL PRESERVE ORDER OPTIONS (name = 'out.jsonl', max_rows = 2, max_bytes = 128) |> RESULT file;"},"parameters":null}
+  let intent = prepare_client_submitted_intent(intent_wire, 65536, 8192, 64).unwrap()
+  let preparing : ClientJournalPhysicalRow = {
+    key,
+    revision: 0L,
+    body: client_submitted_intent_journal_row_body(
+      client_submission_reference_record_wire(reference),
+      intent,
+    ).unwrap(),
+  }
+  fn admit(
+    content : ClientSerializationPlanGraph?,
+    compilation : ClientRunCompilation?,
+  ) {
+    prepare_client_local_node_values_admission(
+      prepared,
+      compiled,
+      compilation,
+      definition,
+      request,
+      reference,
+      intent,
+      preparing,
+      start,
+      1500.0,
+      _ => Ok(()),
+      terminal_content=content,
+    )
+  }
+  let content = client_compiled_run_serialization(compiled)
+  assert_true(content is Some(_))
+  let admission = admit(content, None).unwrap()
+  assert_true(physical_equal(admission.definition, definition))
+  assert_true(physical_equal(admission.preparing.body, preparing.body))
+  assert_true(admit(None, None) is Err(ForeignValues))
+  assert_true(admit(None, Some(compiled.compilation)) is Err(ForeignValues))
+  assert_true(
+    admit(client_compiled_run_serialization(foreign), None)
     is Err(ForeignValues),
   )
 }

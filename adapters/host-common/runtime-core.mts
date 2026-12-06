@@ -1281,7 +1281,8 @@ function publicationControl(moon: RuntimeBindings) {
       model?: Readonly<{material: object; prepared: unknown; request: unknown}>,
     ): Value {
       const value = compiledRunTokens.get(compiled);
-      const eligible = model === undefined ? compiled.kind === 'values' || compiled.kind === 'tasks'
+      const eligible = model === undefined
+        ? compiled.kind === 'values' || compiled.kind === 'tasks' || compiled.kind === 'serialization'
         : compiled.kind === 'infer';
       if (!eligible || typeof value !== 'object' || value === null) {
         throw new TypeError(model === undefined ? 'Foreign Client Values compiled Run' : 'Foreign Client Model compiled Run');

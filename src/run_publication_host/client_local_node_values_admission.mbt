@@ -49,7 +49,7 @@ pub fn client_local_node_values_preparing_point(
 pub fn prepare_client_local_node_values_admission(
   prepared : PreparedClientProgram,
   compiled : ClientCompiledRun,
-  original_compilation : ClientRunCompilation,
+  original_compilation : ClientRunCompilation?,
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity,
   reference : ClientSubmissionReferenceRecord,
@@ -63,36 +63,50 @@ pub fn prepare_client_local_node_values_admission(
   ],
   infer_materials~ : ClientCapturedInferRunMaterials? = None,
   captured_task_materials~ : ClientCapturedTaskRunMaterials? = None,
+  terminal_content~ : ClientSerializationPlanGraph? = None,
   compiled_plan_view~ : String? = None,
 ) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue] {
-  if !client_compiled_run_matches_pure_compilation(
-      compiled, prepared, original_compilation,
-    ) ||
-    !client_compiled_run_has_original_definition(compiled, definition) {
+  if !client_compiled_run_has_original_definition(compiled, definition) {
     return Err(ForeignValues)
   }
-  let matches_materials = match (infer_materials, captured_task_materials) {
-    (None, None) =>
+  let matches_materials = match (original_compilation, terminal_content) {
+    (Some(original), None) if client_compiled_run_matches_pure_compilation(
+        compiled, prepared, original,
+      ) =>
+      match (infer_materials, captured_task_materials) {
+        (None, None) =>
+          client_request_input_cid(request) ==
+          source_free_caller_input_intent_cid() &&
+          (
+            original is Values(_) ||
+            (
+              original is Tasks(_) &&
+              client_compiled_local_execution_owner(compiled, definition)
+            )
+          )
+        (Some(material), None) =>
+          original is Tasks(_) &&
+          physical_equal(material.request, request) &&
+          physical_equal(material.compiled, compiled) &&
+          physical_equal(material.definition, definition) &&
+          client_compiled_run_has_infers(compiled)
+        (None, Some(material)) =>
+          captured_task_input_matches_submission(request, intent) &&
+          physical_equal(material.request, request) &&
+          physical_equal(material.compiled, compiled) &&
+          physical_equal(material.definition, definition)
+        (Some(_), Some(_)) => false
+      }
+    (None, Some(content)) =>
+      infer_materials is None &&
+      captured_task_materials is None &&
       client_request_input_cid(request) == source_free_caller_input_intent_cid() &&
-      (
-        original_compilation is Values(_) ||
-        (
-          original_compilation is Tasks(_) &&
-          client_compiled_local_execution_owner(compiled, definition)
-        )
-      )
-    (Some(material), None) =>
-      original_compilation is Tasks(_) &&
-      physical_equal(material.request, request) &&
-      physical_equal(material.compiled, compiled) &&
-      physical_equal(material.definition, definition) &&
-      client_compiled_run_has_infers(compiled)
-    (None, Some(material)) =>
-      captured_task_input_matches_submission(request, intent) &&
-      physical_equal(material.request, request) &&
-      physical_equal(material.compiled, compiled) &&
-      physical_equal(material.definition, definition)
-    (Some(_), Some(_)) => false
+      client_compiled_local_source_free(compiled) &&
+      @strategy.graph_source_free_inputs_complete(compiled.owner.graph) &&
+      compiled.compilation is Tasks(tasks) &&
+      tasks.serialization is Some(selected) &&
+      physical_equal(selected, content)
+    _ => false
   }
   if !matches_materials ||
     validate_client_run_binding(request, prepared, compiled, definition)

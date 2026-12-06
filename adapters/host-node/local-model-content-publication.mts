@@ -54,7 +54,9 @@ type ContentGraphOptions = {
   resultDataPolicy?: unknown;
   prepareSerializationGraph?: (selected: ContentSelection, component: boolean) => unknown;
 };
-type ContentAdmission = AdmissionOptions & ContentGraphOptions;
+type ContentAdmission = AdmissionOptions & ContentGraphOptions & Readonly<{
+  compileSerialization?(graph: unknown): AdmissionOptions['compilationOriginal'];
+}>;
 type PlanOptions<Retention> = Parameters<typeof localPublicationPlan<Retention>>[0];
 type ManagedPublication = Parameters<typeof managedProgramInitialRetention>[4];
 type PublicationControl<Retention> = PlanOptions<Retention>['control'] &
@@ -87,6 +89,7 @@ type ContentPublication<Retention> = TaskPublication<Retention> & {
   };
   generation: unknown;
   outputLimits?: PlanOptions<Retention>['outputLimits'];
+  acceptedRetention?: Retention;
 };
 type InferPublication<Retention, Issued extends IssuedPublication & {binding: unknown}> =
   TaskPublication<Retention> & {
@@ -170,7 +173,9 @@ export function restoreInferTaskRunAdmission({control, preparedProgram, restored
 // input/generation observations before publication can issue an Invocation.
 export function serializationTaskRunAdmission(options: ContentAdmission) {
   const serializationGraph = options.serializationGraph ?? selectInstalledSerializationGraph(options);
-  return checkedTaskRunAdmission({...options, serializationGraph}, 'serialization');
+  const compilationOriginal = options.compileSerialization === undefined
+    ? options.compilationOriginal : options.compileSerialization(serializationGraph);
+  return checkedTaskRunAdmission({...options, serializationGraph, compilationOriginal}, 'serialization');
 }
 
 // Both terminal publication and an intermediate Model input select the same
@@ -208,7 +213,8 @@ export function selectInstalledSerializationGraph(options: ContentGraphOptions, 
 // typed Content proofs. No caller-composed observation or second Run is used.
 export function serializationTaskPublicationPlan<Retention>({moon, control, preparedProgram,
   admitted, generation, authorityScopeCid, namespaceId, storeAuthorityCid, now,
-  sourceEvidence = [], outputLimits = localOutputLimits, managedPublication, assertCurrent}: ContentPublication<Retention>) {
+  sourceEvidence = [], outputLimits = localOutputLimits, managedPublication, assertCurrent,
+  acceptedRetention}: ContentPublication<Retention>) {
   if (managedPublication !== undefined) {
     managedProgramPublicationCurrent(moon, preparedProgram, admitted, managedPublication,
       managedPublication.value, managedPublication.request);
@@ -225,9 +231,9 @@ export function serializationTaskPublicationPlan<Retention>({moon, control, prep
   const input = bindings.find(binding => binding.name === 'content_input_artifact');
   if (input === undefined) throw new TypeError('ContentPublicationInputMissing');
   const observation = JSON.parse(issued.observation.wire) as {data_policy_cid: string};
-  const originalRetention = managedPublication === undefined ? undefined :
+  const originalRetention = acceptedRetention ?? (managedPublication === undefined ? undefined :
     managedProgramInitialRetention(moon, control, preparedProgram, admitted, managedPublication,
-      observation.data_policy_cid, now, assertCurrent);
+      observation.data_policy_cid, now, assertCurrent));
   const plan = localPublicationPlan({control, originalRetention, admission: admitted.admission,
     runDefinition: admitted.runDefinition, invocation: issued.invocation,
     observation: issued.observation, compiledPlanCid: admitted.compiledPlan.identity,

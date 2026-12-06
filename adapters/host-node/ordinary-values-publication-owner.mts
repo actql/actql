@@ -5,9 +5,10 @@ import {originalPublicationCapacity, validateConfiguration} from '../store-local
 import {fail} from '../store-local/publication-store-io.mjs';
 import {beginPreparedStoreAdoption, releasePreparedOwnership, retainPreparedStoreAdoptionFailure}
   from '../store-local/prepared-publication-store-ownership.mjs';
-import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {bindNodeValuesPayloadStorage} from './client-values-payload-storage.mjs';
 import type {openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
+import type {bindScopedNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
@@ -34,6 +35,7 @@ export async function openOrdinaryValuesPublisher(
     current();
     const original = state.borrowDatabase();
     physical = original;
+    state.prepareContentEvidenceKey(moon, authorityCid).fill(0);
     await prepared.ownership!.qualifyExecutionOwner();
     current();
     if (prepared.ownership!.executionReceipt() === undefined) fail('PublicationStoreOwnershipLost');
@@ -92,6 +94,16 @@ export async function openOrdinaryValuesPublisher(
       authorityInScope() {
         assertOwnerCurrent();
         return authorityCid;
+      },
+      bindGeneratedContentStorage(journal: ReturnType<typeof bindScopedNodeValuesJournal>) {
+        assertOwnerCurrent();
+        const runtime = moon as Readonly<{clientBindNodeGeneratedContentStore(
+          journal: ReturnType<typeof bindScopedNodeValuesJournal>, root: string,
+          authority: string, maxBytes: bigint, maxObjects: bigint, maxReservations: bigint,
+          current: () => undefined): object}>;
+        return runtime.clientBindNodeGeneratedContentStore(journal,
+          join(state.root, localSqlitePublicationFormat.storeLocation.resultsDirectory),
+          authorityCid, capacity.maxBytes, capacity.maxObjects, capacity.maxReservations, assertOwnerCurrent);
       },
       preparePayloadReader(requireCurrent: () => undefined, transaction?: true) {
         assertOwnerCurrent();

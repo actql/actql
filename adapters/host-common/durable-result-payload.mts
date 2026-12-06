@@ -420,6 +420,7 @@ export async function retainCompletedResultPublicationPayload<Retained extends o
   signal?: AbortSignal,
   beginResult?: BeginResult,
   publicationResource?: unknown,
+  readBatch?: ReadBatch,
 ) {
   if (!validResultControl(control) || typeof control.issueResultEvidence !== 'function' ||
       typeof publication.control?.issueResultArtifact !== 'function' ||
@@ -436,7 +437,9 @@ export async function retainCompletedResultPublicationPayload<Retained extends o
   try {
     for (;;) {
       signal?.throwIfAborted();
-      const part = control.next(original);
+      const part = readBatch === undefined
+        ? control.next(original)
+        : await readBatch(original, signal);
       if (part === undefined) break;
       if (typeof part !== 'string') fail('InvalidDurableResultPayloadBatch');
     }

@@ -74,7 +74,7 @@ function fixture({returnPrefix=false}={}) {
   run.prepareManagedKeyedRun({preparedProgram,request,plan,keyedAcquisition:keyed});
   assert.equal(run.prepareKeyedLedger({preparedProgram,plan,direct:{} as KeyedLedger['direct'],acquisition:keyed,capacity:{} as KeyedLedger['capacity'],capturedContent:true}),ledger);
   const acquiredContent={ledger,keyedLookup:lookup,captured:{capture:{source:()=>source}}} as NonNullable<Invocation['acquiredContent']>;
-  const store={storeAuthorityCid:'store',status:()=>({closed:false}),confirmCommittedIndex:async()=>{calls.push('index');return undefined;}} as unknown as Invocation['store'];
+  const store={storeAuthorityCid:'store',status:()=>({closed:false}),confirmCommittedIndex:async()=>{calls.push('index');return undefined;}} as unknown as NonNullable<Invocation['store']>;
   return{run,primary,calls,managed,starts:()=>starts,ready:()=>{ready=true;},
     execution:()=>execution!,invoke:()=>run({preparedProgram,plan,store,principalId:'principal',acquiredContent,
       retainExecution:original=>{execution=original;}})};

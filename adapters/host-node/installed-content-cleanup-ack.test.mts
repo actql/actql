@@ -16,6 +16,7 @@ import {localOutputLimits} from './local-values-plan.mjs';
 type Setup = Parameters<typeof installNodeContentRun>[0];
 type Run = ReturnType<typeof installNodeContentRun>;
 type Invocation = Parameters<Run>[0];
+type ConfiguredStore = NonNullable<Invocation['store']>;
 type Preparation = Parameters<Run['prepareRun']>[0];
 type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
 type Writer = ReturnType<Store['createPreparedObjectWriter']>;
@@ -167,7 +168,7 @@ test('installed Content cleanup retains a real prepared object until the same re
   } satisfies FixtureSetup as unknown as Setup);
   const plan = Object.freeze({kind: 'serialization', compiled,
     runDefinition: definition, serializationGraph: {task: 0, step: 1}}) as unknown as Preparation['plan'];
-  await assert.rejects(run({preparedProgram, plan, store: physical as Invocation['store'], principalId: 'fixture',
+  await assert.rejects(run({preparedProgram, plan, store: physical as ConfiguredStore, principalId: 'fixture',
     retainExecution() {assert.fail('Unprepared Run cannot acquire cleanup custody');}}),
   {message: 'InstalledContentRunPreparationUnavailable'});
   assert.equal(ledgerPreparations, 0);
@@ -179,7 +180,7 @@ test('installed Content cleanup retains a real prepared object until the same re
   assert.throws(() => run.prepareRun({preparedProgram, plan: {...plan}, request}),
     {message: 'ForeignInstalledContentRun'});
   await assert.rejects(run({preparedProgram, plan,
-  store: physical as Invocation['store'], principalId: 'fixture', retainExecution: value => { execution = value; }}),
+  store: physical as ConfiguredStore, principalId: 'fixture', retainExecution: value => { execution = value; }}),
   error => error === originalFailure);
   assert.throws(() => run.prepareRun({preparedProgram, plan, request}), {message: 'ForeignInstalledContentRun'});
   assert.equal(actualPrepared!.status().pending, true);

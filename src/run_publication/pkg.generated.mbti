@@ -154,6 +154,8 @@ pub fn admit_stored_publication_contract(String, String, String, Int32, Int32, I
 
 pub fn advance_content_bytes(ContentByteEncoder, Int32) -> ContentBytePoll
 
+pub fn advance_content_bytes_into(ContentByteEncoder, FixedArray[Byte], Int32, Int32) -> (Result[(Bool, Int32), ContentSerializationIssue], Int32)
+
 pub fn append_unique_result_retention_evidence(Array[PublicationContract], PublicationContract) -> Bool
 
 pub fn author_effect_preview_semantic_wire(String, String, String, Int32, Int32, Int32) -> Result[(String, EffectPreviewIdentity), EffectPreviewIdentityIssue]

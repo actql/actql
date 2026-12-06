@@ -62,10 +62,13 @@ export {admitHostRootFormat as admitOriginalHostRootFormat};
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
 import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-run-attach.mjs';
 import {bindNodeValuesPublicationInstallation, RunObservationRefusal} from './client-values-publication-installation.mjs';
+import {bindScopedNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {bindNodeValuesRunState} from './client-values-run-state.mjs';
 import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
 import {installNodeValuesCancellation} from './client-values-cancellation.mjs';
 import {installOrdinaryValuesRunSubmission} from './ordinary-values-run-submission.mjs';
+import {borrowNodeContentFirstWriteRetention} from './client-values-first-write.mjs';
 import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {physicalContentReadWindowBytes, observeOriginalLocalPublisherDatabase}
   from '../store-local/publication-store.mjs';
@@ -3380,6 +3383,37 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     Object.defineProperty(check, 'unavailable', {value: checkSource.unavailable});
     return Object.freeze({check: Object.freeze(check), checkSource});
   };
+  function installContentRunner(scope: Pick<ContentRunOptions, 'registry' | 'values' | 'fragment' | 'ordered' |
+    'namespaceId' | 'authorityScopeCid' | 'storeAuthorityCid' | 'authorize' | 'assertRunCurrent'>) {
+    return installNodeContentRun({...scope, moon, core: runtimeCore(moon),
+      ownerPrincipal: principalId, now, preparedRunRequired: true,
+      retainPreparation: (prepared, original) => preparation.retainManagedContentPreparation(moon, prepared, original),
+      prepareModelManagedRun: (prepared, request, model) => preparation.prepareManagedModelRun(
+        moon, prepared, request as object, model as LocalModelPlan) as ContentManagedRun,
+      prepareSerializationOutputDemand: (prepared, compiled, selection, generation, reference, contract, output, identitySlots) =>
+        preparation.prepareManagedSerializationOutputDemand(moon, prepared, compiled, selection,
+          generation, reference, contract, output, identitySlots),
+      prepareSerializationManagedRun: (prepared, request, plan, limits, workspace, original) => preparation.prepareManagedSerializationRun(
+        moon, prepared, request as object, plan, limits, workspace, original as ContentPreparation) as ContentManagedRun,
+      prepareKeyedManagedRun: (prepared, request, graph, recipe, original) => {
+        if (typeof sourceProfile?.prepareManagedContentRun !== 'function') {
+          throw clientOperationError('InstalledContentRunPreparationUnavailable');
+        }
+        return sourceProfile.prepareManagedContentRun(prepared, request,
+          recipe as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[2], graph,
+          original as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[4]) as ContentManagedRun;
+      },
+      borrowKeyedManagedLedger: (prepared, request, recipe,
+        direct, keyed, capacity) => {
+        if (typeof sourceProfile?.managedContentLedger !== 'function') {
+          throw clientOperationError('InstalledContentRunPreparationUnavailable');
+        }
+        return sourceProfile.managedContentLedger(prepared, request,
+          recipe as Parameters<NonNullable<InstalledHostSourceProfile['managedContentLedger']>>[2], direct, keyed, capacity) as
+          ReturnType<NonNullable<ContentRunOptions['borrowKeyedManagedLedger']>>;
+      },
+      faultInjection: authorization?.faultInjection});
+  }
   if (useCanonicalResult) {
     const local = await withStandardAccountSubjects('source-free-values', undefined, subjects =>
       preparation.openCanonicalValuesInstallation({directory: join(root, 'publication'), ...hostResultStorePolicy},
@@ -3494,6 +3528,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       localPreparationCustody.retireRetiringOriginal, () => {});
     clientProgramPreparationReferences = {owner: prepareSubmit, retire: prepareSubmit.retireReferences};
     const sequenceContracts = preparation.readSequenceContracts();
+    let contentRunner: ReturnType<typeof installNodeContentRun> | undefined;
+    const installedContent = () => contentRunner ??= installContentRunner({
+      registry: sequenceContracts.admission, values: sequenceContracts.contracts.values,
+      fragment: sequenceContracts.contracts.expression, ordered: sequenceContracts.contracts.ordered,
+      ...scope, storeAuthorityCid: authorityCid(),
+      authorize: actual => hostConnection({principalId: actual, connection: {mode, owner: mode}}),
+      assertRunCurrent() {
+        current();
+        local.publisher.authorityInScope();
+        return undefined;
+      },
+    });
     const dispatch = installNodeValuesClientDispatchOwner({moon, control: control as DispatchInstallation['control'],
       store: local.publisher.view, storeAuthorityCid: authorityCid(), ...scope, now, hostConnection, beforeDispatch,
       registry: sequenceContracts.admission, values: sequenceContracts.contracts.values,
@@ -3523,6 +3569,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const requested = moon.clientProgramRequestIdentity(prepared, scope.authorityScopeCid, submission.requestId,
           moon.clientProgramSourceFreeInputIntentCid());
         if (requested === undefined) throw clientOperationError('ClientProgramNeedsInputs');
+        if (moon.clientProgramSerializationOccurrences(prepared).length !== 0) {
+          const admitted = serializationTaskRunAdmission({moon, control, preparedProgram: prepared, requestIdentity: requested,
+            ...scope, now, resultDataPolicy: installedResultDataPolicy,
+            publicationOriginal: preparation.managedComputePublicationOriginal(moon, prepared),
+            prepareSerializationGraph: (selected, component) =>
+              preparation.prepareManagedContentGraph(moon, prepared, selected, component),
+            compileSerialization: graph => preparation.prepareManagedContentCompilation(moon, prepared, graph),
+          });
+          const managedRun = installedContent().prepareRun({
+            preparedProgram: prepared, plan: admitted as ContentPlan, request: requested,
+          })?.value;
+          if (managedRun == null) throw clientOperationError('InstalledContentRunPreparationUnavailable');
+          return {plan: admitted, requested, managedRun, terminal: true as const};
+        }
         const managedRun = preparation.prepareManagedComputeRun(moon, prepared, requested, undefined, undefined);
         const compilation = preparation.managedComputeCompilationOriginal(moon, prepared);
         if (managedRun == null || compilation == null) throw clientOperationError('NodeManagedRunAdmissionUnavailable');
@@ -3561,15 +3621,45 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (funds.current() !== true) throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
           return undefined;
         };
-        return {complete: (execution, resource, signal) => publication.publishCompleted({
-          first: accepted, execution, control, resource, signal, now,
-          bindStorage: local.publisher.bindPayloadStorage(moon, requireCurrent,
-            bytes => funds.fundBody(encodeJournalWord64(bytes, 'i64'))),
+        const publisherOptions = {
+          first: accepted, control, now,
           principal: local.principal, connection: local.connection, account: currentAccount,
           current: funds.current,
-          authorize: facts => facts.namespaceId === scope.namespaceId && facts.authorityScopeCid === scope.authorityScopeCid,
-          retainPublisher(original) {publisher = original;},
-        }), observe: ref => publisher?.confirmCommittedOriginal(ref) !== undefined};
+          authorize: (facts: Readonly<{namespaceId: string; authorityScopeCid: string}>) =>
+            facts.namespaceId === scope.namespaceId && facts.authorityScopeCid === scope.authorityScopeCid,
+          retainPublisher(original: NonNullable<typeof publisher>) {publisher = original;},
+        };
+        const bindStorage = () => local.publisher.bindPayloadStorage(moon, requireCurrent,
+          bytes => funds.fundBody(encodeJournalWord64(bytes, 'i64')));
+        return {
+          complete: (execution, resource, signal) => publication.publishCompleted({
+            ...publisherOptions, execution, resource, signal, bindStorage: bindStorage(),
+            resultSource: host => ({host}),
+          }),
+          runTerminalContent: ({preparedProgram, plan, ...dispatch}) => installedContent()({
+            ...dispatch, preparedProgram: preparedProgram as Parameters<ReturnType<typeof installNodeContentRun>>[0]['preparedProgram'],
+            plan: plan as ContentPlan,
+            canonical: {
+              retention: borrowNodeContentFirstWriteRetention(accepted, plan),
+              view: local.publisher.view,
+              storage: local.publisher.bindGeneratedContentStorage(bindScopedNodeValuesJournal(local.journal)),
+              async complete(plan, execution, signal) {
+                const publicationPreflight = prepareCompletedEffectFreeRunPublication({
+                  store: local.publisher.view, control, plan,
+                  publicationInventory: {...execution.publicationInventory,
+                    programDefinitionCid: moon.clientProgramDefinitionCid(preparedProgram)},
+                });
+                await publication.publishCompleted({
+                  ...publisherOptions, execution: {...execution, publicationPreflight},
+                  resource: undefined, signal, resultSource: original => original,
+                  bindStorage: bindStorage(),
+                });
+              },
+              confirm: ref => publisher?.confirmCommittedOriginal(ref),
+            },
+          }),
+          observe: ref => publisher?.confirmCommittedOriginal(ref) !== undefined,
+        };
       },
     });
     const submission = installNodeClientSubmission({moon, authorizedScope: request =>
@@ -5485,21 +5575,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     if (moon.clientProgramSerializationOccurrences(preparedProgram).length !== 0) {
       try {
-        // Select the component once. Its original Request compiler and the
-        // Task issuer below must consume the SAME checked graph.
-        const serializationGraph = selectInstalledSerializationGraph({...common,
+        return serializationTaskRunAdmission({...common,
           resultDataPolicy: installedResultDataPolicy,
           prepareSerializationGraph: preparation === undefined ? undefined :
             (options, intermediate) => preparation.prepareManagedContentGraph(
-              moon, preparedProgram, options, intermediate)});
-        const compilationOriginal = keyedOriginal === undefined
-          ? preparation?.prepareManagedContentCompilation?.(moon, preparedProgram, serializationGraph)
-          : preparation === undefined ? undefined : runContent.prepareManagedKeyedCompilation({
-            preparedProgram, request: requestIdentity,
-            serializationGraph: serializationGraph as Parameters<ReturnType<typeof installNodeContentRun>['prepareManagedKeyedCompilation']>[0]['serializationGraph'],
-            keyedAcquisition: keyedOriginal});
-        return serializationTaskRunAdmission({...common,
-          serializationGraph, compilationOriginal, resultDataPolicy: installedResultDataPolicy});
+              moon, preparedProgram, options, intermediate),
+          compileSerialization: graph => keyedOriginal === undefined
+            ? preparation?.prepareManagedContentCompilation?.(moon, preparedProgram, graph)
+            : preparation === undefined ? undefined : runContent.prepareManagedKeyedCompilation({
+              preparedProgram, request: requestIdentity,
+              serializationGraph: graph as Parameters<ReturnType<typeof installNodeContentRun>['prepareManagedKeyedCompilation']>[0]['serializationGraph'],
+              keyedAcquisition: keyedOriginal}),
+        });
       } catch (cause) {
         diagnostic('content_preparation_rejected', {boundary: 'task_compilation',
           code: (cause as SourceRefusal).code, cause: (cause as SourceRefusal).cause ?? cause});
@@ -5600,38 +5687,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   // Composition installs one owner for dispatch, cancellation, stop, and
   // cleanup. Checkpoint and HTTP paths share this owner.
   const observed = diagnostic;
-  const runContent = installNodeContentRun({moon, core: runtimeCore(moon),
-    registry, values, fragment, ordered, namespaceId, authorityScopeCid,
-    storeAuthorityCid, ownerPrincipal: principalId, now,
+  const runContent = installContentRunner({
+    registry, values, fragment, ordered, namespaceId, authorityScopeCid, storeAuthorityCid,
     authorize: actual => hostConnection({principalId: actual, connection: {mode, owner: mode}}),
-    preparedRunRequired: true,
     assertRunCurrent: preparation.assertContentRunCurrent.bind(preparation),
-    retainPreparation: (prepared, original) => preparation.retainManagedContentPreparation(moon, prepared, original),
-    prepareModelManagedRun: (prepared, request, model) => preparation.prepareManagedModelRun(
-      moon, prepared, request as object, model as LocalModelPlan) as ContentManagedRun,
-    prepareSerializationOutputDemand: (prepared, compiled, selection, generation, reference, contract, output, identitySlots) =>
-      preparation.prepareManagedSerializationOutputDemand(moon, prepared, compiled, selection,
-        generation, reference, contract, output, identitySlots),
-    prepareSerializationManagedRun: (prepared, request, plan, limits, workspace, original) => preparation.prepareManagedSerializationRun(
-      moon, prepared, request as object, plan, limits, workspace, original as ContentPreparation) as ContentManagedRun,
-    prepareKeyedManagedRun: (prepared, request, graph, recipe, original) => {
-      if (typeof sourceProfile?.prepareManagedContentRun !== 'function') {
-        throw clientOperationError('InstalledContentRunPreparationUnavailable');
-      }
-      return sourceProfile.prepareManagedContentRun(prepared, request,
-        recipe as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[2], graph,
-        original as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedContentRun']>>[4]) as ContentManagedRun;
-    },
-    borrowKeyedManagedLedger: (prepared, request, recipe,
-      direct, keyed, capacity) => {
-      if (typeof sourceProfile?.managedContentLedger !== 'function') {
-        throw clientOperationError('InstalledContentRunPreparationUnavailable');
-      }
-      return sourceProfile.managedContentLedger(prepared, request,
-        recipe as Parameters<NonNullable<InstalledHostSourceProfile['managedContentLedger']>>[2], direct, keyed, capacity) as
-        ReturnType<NonNullable<ContentRunOptions['borrowKeyedManagedLedger']>>;
-    },
-    faultInjection: authorization?.faultInjection});
+  });
   function prepareInstalledModelRecovery(prepared: object, plan: InstalledInferPlan, selection: EmbeddedInferSelection) {
     const restored = prepareSubmit.originalInferRun(prepared) as RestoredInferOriginal | undefined;
     const requested = sourceFreeRequestIdentities.get(prepared)?.requested;

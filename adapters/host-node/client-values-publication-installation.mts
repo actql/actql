@@ -1,3 +1,4 @@
+import type {RetainPublicationPayload, retainCompletedResultPublicationPayload} from '../host-common/durable-result-payload.mjs';
 import {createHash, randomBytes} from 'node:crypto';
 import {bindNodeValuesPublicationCommit} from './client-values-publication-commit.mjs';
 import type {SealedNodeValuesPayload} from './client-values-payload-storage.mjs';
@@ -64,7 +65,8 @@ type SavedPayloadTransfer = Readonly<{
 type StoredPublication<Value> = Readonly<{kind: 'found'; value: Value}> | Readonly<{kind: 'not_found'}>;
 type Journal = Pick<ReturnType<typeof openNodeValuesJournal>, 'withPublisherInstallation' | 'publisherInstallation' | 'facts' | 'store'>;
 type PublicationControl = Pick<ReturnType<typeof runtimeCore>['publicationControl'],
-  'withNodeValuesPublisherOriginals' | 'withNodeValuesCommitValidation' | 'withNodeResultPayloadOriginals'>;
+  'withNodeValuesPublisherOriginals' | 'withNodeValuesCommitValidation' | 'withNodeResultPayloadOriginals' |
+  'withNodeContentGenerationOriginal'>;
 type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Stage = 'request' | 'commit' | 'return_committed';
 type RunReference = Parameters<ReturnType<typeof bindNodeValuesPublicationCommit>['confirmCommittedOriginal']>[0];
@@ -88,8 +90,16 @@ type PublisherOperation = Readonly<{
   authorize(facts: PublisherFacts): boolean;
 }>;
 type BindPayloadStorage = ReturnType<Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>['bindPayloadStorage']>;
+type PayloadRequestArguments = [
+  output: object, publisher: object, request: object, attempt: object,
+  definition: object, invocation: object, retention: object, authority: string,
+  material: string, maxBytes: number,
+  accept: (material: string, body: Uint8Array, bytes: number, bodyLimit: number,
+    fileName: string, digest: string, namespace: string) => boolean,
+];
+type ResultPayloadSource = Readonly<{host: object}> | Readonly<{selection: object; generation: object}>;
 type ResultPayload = Readonly<{
-  host: object;
+  source: ResultPayloadSource;
   output: object;
   definition: object;
   invocation: object;
@@ -103,8 +113,17 @@ type CaptureEvidence = typeof captureCompletedEffectFreePublicationEvidence;
 type CapturedPlan = Omit<Parameters<CaptureEvidence>[0], 'definitions' | 'control' | 'signal'> &
   Readonly<{outputLimits: Readonly<{maxWireBytes: number}>}>;
 type OriginalPreflight = ReturnType<typeof prepareCompletedEffectFreeRunPublication>;
-type Execution = Pick<Awaited<ReturnType<typeof runInstalledStrategy>>,
-  'status' | 'resultInventory' | 'publicationInventory' | 'publicationPreflight' | 'retainPublicationResult'>;
+type StrategyExecution = Awaited<ReturnType<typeof runInstalledStrategy>>;
+type RetainResult = StrategyExecution['retainPublicationResult'];
+type Execution<Original extends object> = Pick<StrategyExecution,
+  'status' | 'resultInventory' | 'publicationPreflight'> & Readonly<{
+  publicationInventory?: Readonly<{occurrences: readonly Readonly<{definitionContract: unknown}>[]}>;
+  retainPublicationResult<Retained extends object>(result: Parameters<RetainResult>[0],
+    publication: Parameters<RetainResult>[1],
+    retain: (source: Original, ...args: Parameters<RetainPublicationPayload<Retained>>) =>
+      ReturnType<RetainPublicationPayload<Retained>>, signal?: AbortSignal, resource?: unknown):
+    ReturnType<typeof retainCompletedResultPublicationPayload<Retained>>;
+}>;
 type FullPublicationControl = ReturnType<typeof runtimeCore>['publicationControl'];
 
 function capturedContract(value: unknown): ReturnType<FullPublicationControl['inspectNodeValuesSealedBinding']> {
@@ -132,11 +151,8 @@ type Runtime = Readonly<{
       requestCid: string, indexCid?: string) => boolean): unknown;
   clientCheckNodeValuesPublication(publisher: object, request: object, attempt: object, authority: string,
     stage: Stage, index?: object): unknown;
-  clientPrepareNodeValuesResultPayload(host: object, output: object, publisher: object,
-    request: object, attempt: object, definition: object, invocation: object, retention: object,
-    authority: string, material: string, maxBytes: number,
-    accept: (material: string, body: Uint8Array, bytes: number, bodyLimit: number,
-      fileName: string, digest: string, namespace: string) => boolean): unknown;
+  clientPrepareNodeValuesResultPayload(host: object, ...args: PayloadRequestArguments): unknown;
+  clientPrepareNodeSerializedResultPayload(selection: object, generation: object, ...args: PayloadRequestArguments): unknown;
   clientWithNodeValuesStoredPublication(saved: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: PublicationRead, current: () => boolean, maxResults: number, maxCaptureBytes: number,
@@ -287,8 +303,9 @@ export function bindNodeValuesPublicationInstallation(
     };
   }
   const installation = Object.freeze({
-    async publishCompleted(operation: Omit<PublisherOperation, 'request' | 'attempt' | 'control'> & Readonly<{
-      execution: Execution; control: FullPublicationControl; resource: unknown;
+    async publishCompleted<Original extends object>(operation: Omit<PublisherOperation, 'request' | 'attempt' | 'control'> & Readonly<{
+      execution: Execution<Original>; control: FullPublicationControl; resource: unknown;
+      resultSource(original: Original): ResultPayloadSource;
       bindStorage: BindPayloadStorage; now(): string; signal?: AbortSignal;
       retainPublisher(publisher: Readonly<{confirmCommittedOriginal(ref: RunReference): string | undefined}>): void;
     }>) {
@@ -312,8 +329,8 @@ export function bindNodeValuesPublicationInstallation(
       for (const [index, result] of plan.results.entries()) {
         const selected = await execution.retainPublicationResult(index, {...result,
           runDefinition: plan.runDefinition, invocation: plan.invocation, outputLimits: plan.outputLimits,
-          contractLimits: limits}, async (host, output) => {
-          const retained = await publisher.sealResult({host, output, definition: plan.runDefinition,
+          contractLimits: limits}, async (original, output) => {
+          const retained = await publisher.sealResult({source: operation.resultSource(original), output, definition: plan.runDefinition,
             invocation: plan.invocation, retention: result.retention, limits,
             maxBytes: plan.outputLimits.maxWireBytes, bindStorage, signal});
           return {retained, binding: control.inspectNodeValuesSealedBinding(retained.binding, limits)};
@@ -392,12 +409,11 @@ export function bindNodeValuesPublicationInstallation(
       const enteredOutputs = new WeakSet<object>();
       return Object.freeze({
         check,
-        async sealResult({host, output, definition, invocation, retention, limits, maxBytes,
+        async sealResult({source, output, definition, invocation, retention, limits, maxBytes,
           bindStorage, signal}: ResultPayload) {
           signal?.throwIfAborted();
           assertCurrent();
-          if (commitEntered || enteredOutputs.has(output) ||
-              typeof runtime.clientPrepareNodeValuesResultPayload !== 'function') {
+          if (commitEntered || enteredOutputs.has(output)) {
             throw new TypeError('ClientNodeValuesResultPayloadUnavailable');
           }
           const material = 'sha256:' + createHash('sha256').update(randomBytes(32)).digest('hex');
@@ -405,13 +421,19 @@ export function bindNodeValuesPublicationInstallation(
           const selected = control.withNodeValuesPublisherOriginals(request, attempt, undefined,
             (originalRequest, originalAttempt) => control.withNodeResultPayloadOriginals(definition,
               invocation, retention, (originalDefinition, originalInvocation, originalRetention) => {
-                const value = checked(runtime.clientPrepareNodeValuesResultPayload(host, output, port,
-                  originalRequest, originalAttempt, originalDefinition, originalInvocation, originalRetention,
-                  authority, material, maxBytes, (key, body, bytes, bodyLimit, fileName, digest, namespace) => {
+                const args: PayloadRequestArguments = [output, port, originalRequest, originalAttempt,
+                  originalDefinition, originalInvocation, originalRetention, authority, material, maxBytes,
+                  (key, body, bytes, bodyLimit, fileName, digest, namespace) => {
                     if (initial !== undefined || key !== material || namespace !== 'publication_payload') return false;
                     initial = {material, body, bytes, bodyLimit, fileName, digest, namespace};
                     return true;
-                  }));
+                  }];
+                const value = 'host' in source
+                  ? checked(runtime.clientPrepareNodeValuesResultPayload(source.host, ...args))
+                  : control.withNodeContentGenerationOriginal(source.generation, generation => {
+                    return checked(runtime.clientPrepareNodeSerializedResultPayload(
+                      source.selection, generation, ...args)) as object & Readonly<{then?: never}>;
+                  });
                 if (typeof value !== 'object' || value === null || Reflect.has(value, 'then')) {
                   throw new TypeError('InvalidClientNodeValuesResultPayload');
                 }

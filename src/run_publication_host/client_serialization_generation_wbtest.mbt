@@ -487,7 +487,58 @@ test "Serialize generation closes exact compiled component policy ceilings and l
   assert_true(
     @publication.publication_contract_identity(invocation).has_prefix("sha256:"),
   )
+  let source = client_serialization_generation_output_for(generation, run).unwrap()
+  let selection = prepare_client_result_transformation(
+    owner, 0, 10000, 1000, 10,
+  ).unwrap()
+  let first = start_client_result_transformation(
+    selection,
+    source,
+    captured_selection_limits(),
+  ).unwrap()
+  let another = start_client_result_transformation(
+    selection,
+    source,
+    captured_selection_limits(),
+  ).unwrap()
+  while !first.advance(32).unwrap().0 {
+
+  }
+  while !another.advance(32).unwrap().0 {
+
+  }
+  let exported = first.finish().unwrap()
+  let unrelated = another.finish().unwrap()
+  assert_false(
+    first.matches_serialization_export(exported, generation, definition),
+  )
+  while exported.next().unwrap() is Some(_) {
+
+  }
+  exported.finish().unwrap() |> ignore
+  while unrelated.next().unwrap() is Some(_) {
+
+  }
+  unrelated.finish().unwrap() |> ignore
+  assert_true(
+    first.matches_serialization_export(exported, generation, definition),
+  )
+  assert_false(
+    another.matches_serialization_export(exported, generation, definition),
+  )
+  assert_false(
+    first.matches_serialization_export(
+      exported,
+      generation,
+      serialization_generation_test_definition(run, name="another-run"),
+    ),
+  )
   live.val = false
+  assert_false(
+    first.matches_serialization_export(exported, generation, definition),
+  )
+  exported.cancel()
+  unrelated.cancel()
   assert_true(
     client_serialization_generation_output_for(generation, run) is None,
   )

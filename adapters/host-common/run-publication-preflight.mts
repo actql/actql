@@ -97,6 +97,8 @@ function snapshotPlan(plan: DataRecord) {
   plan = ownedDataRecord(plan);
   const receiptEvidence = ownedDataRecord(plan.receiptEvidence);
   const captureEvidence = ownedDataRecord(plan.captureEvidence);
+  const receiptGenerations = receiptEvidence.contentGenerations;
+  const capturedGenerations = captureEvidence.contentGenerations;
   const outputLimits = ownedDataRecord(plan.outputLimits);
   const contractLimits = ownedDataRecord(plan.contractLimits) as ContractLimits;
   const request = ownedDataRecord(plan.request);
@@ -111,8 +113,10 @@ function snapshotPlan(plan: DataRecord) {
       !exactKeys(receiptEvidence, [
         'bindings', 'sourceEvidence', 'modelEvidence',
         'barrierAttemptReceiptCids',
+        ...(receiptGenerations === undefined ? [] : ['contentGenerations']),
       ]) || !exactKeys(captureEvidence, [
         'pendingSourceStateAdvances', 'modelEvidence',
+        ...(capturedGenerations === undefined ? [] : ['contentGenerations']),
       ]) || !Array.isArray(receiptEvidence.bindings) ||
       !Array.isArray(receiptEvidence.sourceEvidence) ||
       !Array.isArray(receiptEvidence.modelEvidence) ||
@@ -167,10 +171,12 @@ function snapshotPlan(plan: DataRecord) {
       sourceEvidence: ownedDataArray(receiptEvidence.sourceEvidence),
       modelEvidence: ownedDataArray(receiptEvidence.modelEvidence),
       barrierAttemptReceiptCids: ownedDataArray(receiptEvidence.barrierAttemptReceiptCids),
+      ...(receiptGenerations === undefined ? {} : {contentGenerations: ownedDataArray(receiptGenerations)}),
     }),
     captureEvidence: Object.freeze({
       pendingSourceStateAdvances: ownedDataArray(captureEvidence.pendingSourceStateAdvances),
       modelEvidence: ownedDataArray(captureEvidence.modelEvidence),
+      ...(capturedGenerations === undefined ? {} : {contentGenerations: ownedDataArray(capturedGenerations)}),
     }),
     request,
     attempt,

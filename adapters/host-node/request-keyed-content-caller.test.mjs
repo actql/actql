@@ -219,10 +219,15 @@ test('actual planFor forwards its original keyed selection through adoption befo
     preparation:{},moon:{clientProgramSerializationOccurrences:()=>[{}],clientProgramAcquisitionCount:()=>2},
     control:{},authorityScopeCid:'authority',namespaceId:'namespace',storeAuthorityCid:'store',now:()=> '2026-10-31T00:00:00.000Z',
     installedResultDataPolicy:{},runContent:f.content,
-    selectInstalledSerializationGraph:options=>{assert.equal(options.preparedProgram,f.prepared);return f.graph;},
-    serializationTaskRunAdmission:options=>{assert.equal(options.compilationOriginal,f.compilation);assert.equal(options.serializationGraph,f.graph);
-      assert.equal(options.requestIdentity,f.request);f.calls.push('task-run');return f.plan;},
-    diagnostic:()=>assert.fail('No successful-path diagnostic'),clientOperationError:code=>Object.assign(new Error(code),{code})};
+    serializationTaskRunAdmission: options => {
+      assert.equal(options.preparedProgram, f.prepared);
+      assert.equal(options.requestIdentity, f.request);
+      assert.equal(options.compileSerialization(f.graph), f.compilation);
+      f.calls.push('task-run');
+      return f.plan;
+    },
+    diagnostic: (_label, {cause}) => { throw cause; },
+    clientOperationError:code=>Object.assign(new Error(code),{code})};
   const planFor=Function(...Object.keys(ports),`return (${source.slice(selected.start,selected.end)});`)(...Object.values(ports));
   assert.equal(planFor({preparedProgram:f.prepared,requestId:'original-request'},undefined,f.request,f.keyed),f.plan);
   assert.deepEqual(f.calls,['selected','compile','complete','adopt','task-run']);await f.profile.close();

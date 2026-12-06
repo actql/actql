@@ -321,3 +321,99 @@ pub fn issue_client_captured_content(
   }
   @publication.issue_captured_content_reference(value.candidate, issuer, limits)
 }
+
+///|
+pub const CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION : String = "actql-native-captured-content-custody/0.1"
+
+///|
+pub(all) enum ClientCapturedContentCustodyState {
+  PendingContent
+  SealedContent((String, String, String))
+  RetiringContent((String, String, String))
+  RetiredContent
+}
+
+///|
+/// Encode the stored holding. The file port supplies the existing mark fields.
+pub fn client_captured_content_custody_body(
+  holding : String,
+  wire : String,
+  state : ClientCapturedContentCustodyState,
+  max_bytes : Int32,
+) -> Bytes? {
+  let (phase, mark) = match state {
+    PendingContent => ("pending", None)
+    SealedContent(mark) => ("sealed", Some(mark))
+    RetiringContent(mark) => ("retiring", Some(mark))
+    RetiredContent => ("retired", None)
+  }
+  try {
+    let writer = @encode.writer(max_bytes, 64, 2)
+    @encode.begin_array(writer)
+    @encode.string_value(writer, CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION)
+    @encode.string_value(writer, holding)
+    @encode.string_value(writer, wire)
+    @encode.string_value(writer, phase)
+    if mark is Some((first, second, third)) {
+      @encode.string_value(writer, first)
+      @encode.string_value(writer, second)
+      @encode.string_value(writer, third)
+    }
+    @encode.end_array(writer)
+    Some(@utf8.encode(@encode.finish(writer)))
+  } catch {
+    _ => None
+  }
+}
+
+///|
+/// Names and record bodies selected once for the original captured holding.
+/// The Store still owns its quota, file and write scope.
+pub struct ClientCapturedContentStoragePlan {
+  quota_key : String
+  staging_name : String
+  file_name : String
+  pending : Bytes
+  retired : Bytes
+}
+
+///|
+pub(all) enum ClientCapturedContentStorageIssue {
+  CapturedContentHoldingInvalid
+  CapturedContentRecordEncoding
+}
+
+///|
+pub fn prepare_client_captured_content_storage(
+  holding : String,
+  wire : String,
+  max_record_bytes : Int32,
+) -> Result[ClientCapturedContentStoragePlan, ClientCapturedContentStorageIssue] {
+  guard @publication.valid_contract_cid(holding) else {
+    return Err(CapturedContentHoldingInvalid)
+  }
+  guard client_captured_content_custody_body(
+      holding,
+      wire,
+      PendingContent,
+      max_record_bytes,
+    )
+    is Some(pending) &&
+    client_captured_content_custody_body(
+      holding,
+      wire,
+      RetiredContent,
+      max_record_bytes,
+    )
+    is Some(retired) else {
+    return Err(CapturedContentRecordEncoding)
+  }
+  let suffix = holding[7:].to_owned()
+  Ok({
+    quota_key: "captured-content:" + holding,
+    staging_name: "captured-pending-" + suffix,
+    file_name: "captured-content-" + suffix,
+    pending,
+    retired,
+  })
+}

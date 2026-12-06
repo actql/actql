@@ -522,15 +522,19 @@ test('Request acquired Model Ledger projection cannot resurrect retired Content 
 });
 
 test('installed Local and HTTP Content caller always forwards its selected preparation owner',()=>{
-  const source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');let selected;
+  const source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');
+  let selected, install;
   const walk=node=>{if(!node||typeof node!=='object')return;
     if(node.type==='VariableDeclarator'&&node.id?.name==='runContent'){
       assert.equal(selected,undefined);selected=node.init;
     }
+    if(node.type==='FunctionDeclaration'&&node.id?.name==='installContentRunner'){
+      assert.equal(install,undefined);install=node;
+    }
     for(const value of Object.values(node)){
       if(Array.isArray(value))value.forEach(walk);else if(value&&typeof value==='object')walk(value);
     }};
-  walk(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(selected);
+  walk(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(selected);assert(install);
   const calls=[],moon={},core={},originals=[{},{},{},{},{},{}];let options,constructed=0;
   const preparation=Object.fromEntries(['assertContentRunCurrent','retainManagedContentPreparation',
     'prepareManagedModelRun','prepareManagedSerializationRun','prepareManagedSerializationOutputDemand'].map(name=>[name,function(...args){
@@ -545,7 +549,8 @@ test('installed Local and HTTP Content caller always forwards its selected prepa
     preparation,sourceProfile,authorization:undefined,
     clientOperationError:code=>Object.assign(new Error(code),{code}),
     installNodeContentRun(value){constructed++;options=value;return sentinel;}};
-  const construct=Function(...Object.keys(ports),'return ('+source.slice(selected.start,selected.end)+');');
+  const construct=Function(...Object.keys(ports),
+    source.slice(install.start,install.end)+'\nreturn ('+source.slice(selected.start,selected.end)+');');
   assert.strictEqual(construct(...Object.values(ports)),sentinel);assert.equal(constructed,1);
   assert.equal(options.preparedRunRequired,true);assert.equal(options.assertRunCurrent(),'assertContentRunCurrent');
   assert.equal(options.retainPreparation(...originals.slice(0,2)),'retainManagedContentPreparation');
