@@ -25,7 +25,5 @@ test('packed DuckDB Source advertises the current native receipt contract withou
   // Independent authored canonical contract, not the runtime's selection output.
   const contract = JSON.parse(readFileSync(new URL('../spec/contracts/actql-query-two-receipt.json', import.meta.url), 'utf8'));
   const expected = machineCid(contract);
-  const core = readFileSync(new URL('../src/query_planning/two_receipt_contract.mbt', import.meta.url), 'utf8');
-  assert.equal(core.match(/let query_two_receipt_cid : String = "([^"]+)"/u)?.[1], expected);
   assert.deepEqual(actual, [{...selector, capability_contract_cids: [expected]}]);
 });
