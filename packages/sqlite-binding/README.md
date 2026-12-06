@@ -3,7 +3,7 @@
 The internal `actql/sqlite_binding` package opens a database through the fork
 revision recorded by the `vendor/sqlite` Git submodule. The checked-in
 `moon.work` resolves `mizchi/sqlite` from that local module. The build checks
-the Git link, the initialized checkout, and the commit recorded in `source.json`.
+the initialized checkout against the Git link before staging its committed tree.
 
 Use the pinned ActQL MoonBit and Node toolchains. Run `moon update` if the Moon
 registry index has not been initialized.

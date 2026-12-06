@@ -27,24 +27,22 @@ def run(command, *, cwd=None, env=None, capture=False):
 
 
 def stage_binding(workspace):
-    pin = json.loads((PACKAGE / "source.json").read_bytes())
-    pin_path = str(BINDING.relative_to(ROOT))
-    gitlink = run(["git", "ls-files", "--stage", "--", pin_path], cwd=ROOT, capture=True)
-    expected = f"160000 {pin['commit']} 0\t{pin_path}\n".encode()
-    configured_url = run([
-        "git", "config", "--file", ".gitmodules", "--get", "submodule.sqlite-binding.url",
-    ], cwd=ROOT, capture=True).decode().strip()
+    path = str(BINDING.relative_to(ROOT))
+    gitlink = run(["git", "ls-files", "--stage", "--", path], cwd=ROOT, capture=True)
+    expected = re.fullmatch(rb"160000 ([0-9a-f]{40}) 0\t" + re.escape(path.encode()) + rb"\n", gitlink)
+    if not expected:
+        raise ValueError("SQLite binding submodule requires an exact Git link")
+    commit = expected[1].decode()
     selected = run(["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=BINDING, capture=True)
-    if (gitlink != expected or configured_url != pin["repository"]
-            or selected.decode().strip() != pin["commit"]):
-        raise ValueError("SQLite binding submodule does not match its pin")
+    if selected.decode().strip() != commit:
+        raise ValueError("SQLite binding checkout does not match its Git link")
     if run(["git", "status", "--porcelain"], cwd=BINDING, capture=True):
         raise ValueError("SQLite binding submodule must have a clean working tree")
 
-    archive = run(["git", "archive", "--format=tar", pin["commit"]], cwd=BINDING, capture=True)
+    archive = run(["git", "archive", "--format=tar", commit], cwd=BINDING, capture=True)
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as source:
         source.extractall(workspace / "vendor/sqlite", filter="data")
-    print(f"SQLite binding source: {pin['commit']}", flush=True)
+    print(f"SQLite binding source: {commit}", flush=True)
     for name in ("moon.mod", "moon.work", "NOTICE"):
         shutil.copyfile(PACKAGE / name, workspace / name)
     shutil.copytree(PACKAGE / "src", workspace / "src")
