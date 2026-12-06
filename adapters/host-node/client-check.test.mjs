@@ -3593,10 +3593,10 @@ const mutations = Object.freeze({
     'const visible = await visibleAliases(signal);',
     "const visible = await visibleAliases(signal);\n" +
     "    if (visible.length === 0) return JSON.parse(moon.clientProgramCheckUnavailable('corr:mutant'));"],
-  // An unusable read owner reveals the installed publication.
+  // A failed authorization is treated as a successful read for that Source.
   'failed read owner reveals names': [
     'if (signal?.aborted)\n                throw cause;\n            return undefined;',
-    'if (signal?.aborted) throw cause;\n      return aliases;'],
+    'if (signal?.aborted) throw cause;\n            return { ...sourceAccess, sourceRef, resource };'],
   // A hidden name is checked as if it were visible.
   'hidden source is checked as visible': [
     'const wire = projectOriginal === undefined\n            ? moon.clientProgramCheckSource(input.text, input.format, environment, visiblePublication, declarations, supplied,',
