@@ -4,19 +4,21 @@
 import {readFileSync} from 'node:fs';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {generateInstallations, readHostBundles} from './connector-node-bundles.mjs';
+import {connectorManifestSelection} from './connector-manifest-selection.mjs';
+import {renderBuiltinSourceInstallations} from './connector-host-bundle-contract.mjs';
 
 import type {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 
 type BuildInputs = ReturnType<typeof resolveConnectorBuildInputs>;
 type CopyDescriptor = {source: string; destination: string; ownerRoot: string};
 export type ExternalLocalNodePackageInputs = ReturnType<typeof externalInputs>;
+export const builtinSourceInstallationModule = 'adapters/connectors-builtin/builtin-source-installations.generated.mjs';
 
 type RuntimeInput = {package: string; moduleRoot: string; namespace: string;
   qualifiedPackage: string; target: string; compiledFile: string; file: string};
 
-// These are Host infrastructure, not a second list of provider manifests.
-// DuckDB is still an explicit built-in binding (installed-source.mjs); its
-// JS bridge does not install or load the optional native transport.
+// Host infrastructure. The in-process Source binder enters the adapter
+// graph through the same static import in the normal and external Host.
 const hostRuntimes = [
   'connectors_builtin_node', 'connectors/duckdb/host_node',
   'retained_host_bridge', 'process_host_bridge', 'checkpoint_runtime_node',
@@ -100,10 +102,16 @@ const descriptors = (entries: readonly CopyDescriptor[]) => {
 // in the Core checkout.
 export function localNodePackageInputs(root: string, {buildInputs}: {buildInputs?: BuildInputs} = {}) {
   if (buildInputs !== undefined) return externalInputs(root, buildInputs);
-  const installations = readHostBundles(root);
+  const selection = connectorManifestSelection(root);
+  const installations = readHostBundles(root, {selection});
   const table = join(root, 'adapters/connectors-builtin/installations.generated.mjs');
   if (readFileSync(table, 'utf8') !== generateInstallations(installations, table, root)) {
     throw new Error('StaleLocalNodeInstallationTable');
+  }
+  const builtins = selection.flatMap(entry => entry.builtinSource === undefined ? [] : [entry.builtinSource]);
+  if (builtins.length > 0 && readFileSync(join(root, builtinSourceInstallationModule), 'utf8') !==
+      renderBuiltinSourceInstallations(builtins, installations)) {
+    throw new Error('StaleLocalNodeBuiltinSourceInstallations');
   }
   const runtimePackages = unique([...hostRuntimes,
     ...installations.map(entry => entry.providerBundle).filter(Boolean) as string[]]);

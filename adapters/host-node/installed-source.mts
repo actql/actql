@@ -46,10 +46,10 @@ import {retainInstalledHostServiceInstallation, installedSourceConfigurationRead
 import {splitSourceAliasProfile} from './source-alias-publication.mjs';
 import {createInstalledSourcePublicationRequests} from './installed-source-publication.mjs';
 import {createInstalledSourceInventoryLoader} from './installed-source-inventory.mjs';
-import {INSTALLED_DUCKDB_SOURCE_VERSION, installDuckDBSourceProfile, checkInstalledDuckDBSourceProfile, createInstalledDuckDBSource} from './installed-duckdb-source.mjs';
+import {installDuckDBSourceProfile, checkInstalledDuckDBSourceProfile, createInstalledDuckDBSource} from './installed-duckdb-source.mjs';
 
-import {installedConnectors} from
-  '../connectors-builtin/installations.generated.mjs';
+import {bindBuiltinSourceInstallations} from '../connectors-builtin/builtin-source-installations.generated.mjs';
+import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {installedConnectorFor, installedConnectorForTable, installedConnectorTable,
   loadInstalledConnectorModule, providerBundleUrl,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
@@ -86,9 +86,7 @@ type DuckDBLoadOptions = Pick<LoadOptions, 'root' | 'principalId'> & Readonly<{
   installation: Installation;
 }>;
 
-// DuckDB is the Host's built-in source binding: it needs no provider bundle
-// or credential Site. It enters the same table as every declared connector;
-// moving it behind its own manifest is a separate change.
+// Supply the original in-process implementation to its generated binding.
 const duckdbSourceModule = Object.freeze({
   check: checkInstalledDuckDBSourceProfile,
   // Logical profile canonicalization must not alias distinct provider names.
@@ -101,17 +99,9 @@ const duckdbSourceModule = Object.freeze({
       {root, principalId, installation});
   },
 });
-const duckdbInstallation = Object.freeze({
-  name: 'builtin_source',
-  registration: 'builtin_source',
-  revision: 'builtin_source/0.1',
-  source: Object.freeze({
-    profileVersion: INSTALLED_DUCKDB_SOURCE_VERSION,
-    load: async () => duckdbSourceModule,
-  }),
-});
-const installations = installedConnectorTable([duckdbInstallation,
-  ...installedConnectors]);
+const installations = installedConnectorTable([
+  ...bindBuiltinSourceInstallations({duckdbSourceModule}), ...installedConnectors,
+]);
 
 // Original adapters whose metadata generation was stable through installation.
 // This is process-local custody, not a second catalog or a durable certificate.

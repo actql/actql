@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, isAbsolute, join, relative, sep} from 'node:path';
+import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import {EventEmitter} from 'node:events';
@@ -17,7 +17,8 @@ import './local-node-declared-exports.test.mjs';
 import './external-installed-helper-types.test.mjs';
 import {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
-import {localNodePackageInputs, type ExternalLocalNodePackageInputs} from './local-node-package-inputs.mjs';
+import {builtinSourceInstallationModule, localNodePackageInputs,
+  type ExternalLocalNodePackageInputs} from './local-node-package-inputs.mjs';
 import {buildLocalNodeAdapters, inspectExternalLocalNodeAdapterGraph} from './build-local-node-adapters.mjs';
 import {buildExternalLocalNodeRuntime} from './build-runtime-packages.mjs';
 import {ownHttpRequest} from '../adapters/host-common/http-exchange.mjs';
@@ -175,6 +176,10 @@ test('external adapter graph preserves own helpers and generated installation ed
   const graph = await inspectExternalLocalNodeAdapterGraph(inputs);
   assert.ok(Object.keys(graph.metafile.inputs).some(path => path.endsWith('/external_read/host/helper.mjs')));
   assert.ok(Object.keys(graph.metafile.inputs).some(path => path.endsWith('/external_effect/host/installation.mjs')));
+  const builtinSource = Object.keys(graph.metafile.inputs).map(path => resolve(f.host, path))
+    .find(path => path === join(repository, builtinSourceInstallationModule));
+  assert.ok(builtinSource, 'external graph uses the original Core binder');
+  assert.equal(inputs.destinationForAdapter(builtinSource), builtinSourceInstallationModule);
 });
 
 test('cross-owner adapter and runtime imports refuse before a producer-relative path can be copied', async t => {
