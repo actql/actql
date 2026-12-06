@@ -1,34 +1,88 @@
 ///|
+// These are the same pinned runtime operations used by core/async/fs.realpath,
+// run synchronously before the Site starts. Recheck their ABI on a Moon upgrade.
+#cfg(not(platform="windows"))
 extern "C" fn executable_path() -> Bytes = "moonbit_rt_get_current_exe"
 
 ///|
-#borrow(path, output)
-extern "C" fn canonical_executable_path(
-  path : Bytes,
-  output : FixedArray[Byte],
-) -> UInt64 = "realpath"
+#cfg(not(platform="windows"))
+#external
+priv type RealPathJob
 
 ///|
+#cfg(not(platform="windows"))
+#external
+priv type RealPathBuffer
+
+///|
+#cfg(not(platform="windows"))
+#owned(path)
+extern "C" fn real_path_job(path : Bytes) -> RealPathJob = "moonbit_rt_make_realpath_job"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn run_real_path(job : RealPathJob) = "moonbit_rt_run_job"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn real_path_status(job : RealPathJob) -> Int32 = "moonbit_rt_job_get_ret"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn free_real_path(job : RealPathJob) = "moonbit_rt_free_job"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn real_path_result(job : RealPathJob) -> RealPathBuffer = "moonbit_rt_get_realpath_result"
+
+///|
+#cfg(not(platform="windows"))
+extern "C" fn real_path_length(
+  buffer : RealPathBuffer,
+  offset : Int32,
+) -> Int32 = "moonbit_rt_strlen"
+
+///|
+#cfg(not(platform="windows"))
+#borrow(output)
+extern "C" fn copy_real_path(
+  buffer : RealPathBuffer,
+  source_offset : Int32,
+  output : FixedArray[Byte],
+  output_offset : Int32,
+  length : Int32,
+) = "moonbit_rt_blit_from_c"
+
+///|
+#cfg(not(platform="windows"))
 fn executable_location() -> Result[(String, String), NativeProcessImageIssue] {
   let path = executable_path()
   guard !path.is_empty() else {
     return Err(Open("process image path unavailable"))
   }
-  // PATH_MAX on the supported macOS and Linux targets is at most 4096.
-  let output = FixedArray::make(4096, b'\x00')
-  guard canonical_executable_path(path + b"\x00", output) != 0UL else {
+  let job = real_path_job(path + b"\x00")
+  defer free_real_path(job)
+  run_real_path(job)
+  guard real_path_status(job) == 0 else {
     return Err(Open("process image path unavailable"))
   }
-  let bytes = Bytes::from_iter(
-    output.iter().take_while(byte => byte != b'\x00'),
-  )
-  let name = @utf8.decode(bytes) catch {
+  let resolved = real_path_result(job)
+  let length = real_path_length(resolved, 0)
+  let output = FixedArray::make(length, b'\x00')
+  copy_real_path(resolved, 0, output, 0, length)
+  let name = @utf8.decode(output.unsafe_reinterpret_as_bytes()) catch {
     _ => return Err(Open("process image path is not UTF-8"))
   }
   guard name.rev_find("/") is Some(separator) else {
     return Err(Open("process image filename unavailable"))
   }
   Ok((name[:separator + 1].to_owned(), name[separator + 1:].to_owned()))
+}
+
+///|
+#cfg(platform="windows")
+fn executable_location() -> Result[(String, String), NativeProcessImageIssue] {
+  Err(Open("process image path unavailable"))
 }
 
 ///|
