@@ -69,6 +69,7 @@ test('shared saved Result read preserves acknowledged bytes and the original att
       ['reused-grant', 'delivered', output + output, 'succeeded', [...opening, ...transfer, ...opening, ...transfer]],
       ['denied', 'denied', '', undefined, ['clock', 'read', 'authorize']],
       ['cancel', 'cancelled', '{"value":', 'cancelled', [...opening, 'open', 'chunk', 'write', 'release', 'clock', 'terminal']],
+      ['cancel-during-read', 'cancelled', '', 'cancelled', [...opening, 'open', 'chunk', 'release', 'clock', 'terminal']],
       ['start-lost', 'start-unknown', '', 'streaming', [...opening, 'read-attempt']],
       ['terminal-lost', 'recovered', output, 'succeeded', [...opening, ...transfer, 'read-attempt']],
       ['terminal-read-return-lost', 'terminal-unknown', output, 'succeeded', [...opening, ...transfer, 'read-attempt']],

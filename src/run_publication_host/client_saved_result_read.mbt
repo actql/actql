@@ -159,11 +159,14 @@ async fn[Evidence, Cause] transfer_saved_result(
       if cancelled() {
         return Err(SavedResultCancelled)
       }
-      let chunk = match (lease.read)(offset, request.chunk_bytes) {
+      let next = match (lease.read)(offset, request.chunk_bytes) {
         Err(cause) => return Err(SavedResultMaterialFailure(cause))
-        Ok(None) => break
-        Ok(Some(chunk)) => chunk
+        Ok(next) => next
       }
+      if cancelled() || @async.is_being_cancelled() {
+        return Err(SavedResultCancelled)
+      }
+      guard next is Some(chunk) else { break }
       if chunk.bytes.is_empty() ||
         chunk.bytes.length() > request.chunk_bytes ||
         chunk.rows < 0L ||

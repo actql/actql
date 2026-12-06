@@ -5,6 +5,7 @@ priv enum WorkersResultCase {
   ReuseResultGrant
   DenyResult
   CancelResult
+  CancelDuringRead
   LoseStart
   LoseTerminal
   LoseTerminalReturn
@@ -340,6 +341,9 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
           assert_eq(limit, 9)
           store.trace.push("chunk")
           @async.with_task_group(group => group.spawn(() => ()).wait())
+          if mode is CancelDuringRead {
+            cancelled.val = true
+          }
           match offset {
             0L => Ok(Some({ bytes: b"{\"value\":", rows: 0L, }))
             9L => Ok(Some({ bytes: b"7}\n", rows: 1L, }))
@@ -511,6 +515,7 @@ pub fn workers_saved_result_js(name : String) -> @js_async.Promise[String] {
     "reused-grant" => ReuseResultGrant
     "denied" => DenyResult
     "cancel" => CancelResult
+    "cancel-during-read" => CancelDuringRead
     "start-lost" => LoseStart
     "terminal-lost" => LoseTerminal
     "terminal-read-return-lost" => LoseTerminalReturn
