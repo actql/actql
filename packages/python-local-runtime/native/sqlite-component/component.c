@@ -478,23 +478,6 @@ static int component_descriptor_ack_impl(void *unused) {
     return confirmed ? ACTQL_SQLITE_COMPONENT_OK : ACTQL_SQLITE_COMPONENT_BUSY;
 }
 
-static int component_heap_wal_impl(void *original) {
-    if (!component_ready || !component_current() || original == NULL)
-        return ACTQL_SQLITE_COMPONENT_INVALID;
-    /* The existing adapter supplies the DB returned by this same API table.
-     * Serialize the observation with SQLite's own original connection mutex;
-     * an effective PRAGMA alone is not an acquired heap-backed WAL index. */
-    sqlite3 *database = original;
-    sqlite3_mutex *mutex = sqlite3_db_mutex(database);
-    sqlite3_mutex_enter(mutex);
-    Btree *tree = sqlite3DbNameToBtree(database, "main");
-    Pager *pager = tree == NULL ? NULL : sqlite3BtreePager(tree);
-    int ready = pager != NULL && pager->exclusiveMode && pager->pWal != NULL &&
-        sqlite3WalHeapMemory(pager->pWal);
-    sqlite3_mutex_leave(mutex);
-    return ready ? ACTQL_SQLITE_COMPONENT_OK : ACTQL_SQLITE_COMPONENT_BUSY;
-}
-
 static int component_readonly_heap_wal_impl(void *original) {
     if (!component_ready || !component_current() || original == NULL)
         return ACTQL_SQLITE_COMPONENT_INVALID;
@@ -565,7 +548,6 @@ COMPONENT_INT_ENTRY(bind_shared_wal,
     (void *database, uint64_t device, uint64_t inode, size_t bytes, void **selected),
     (database, device, inode, bytes, selected))
 COMPONENT_INT_ENTRY(retire_shared_wal, (void **selected), (selected))
-COMPONENT_INT_ENTRY(heap_wal, (void *database), (database))
 COMPONENT_INT_ENTRY(readonly_heap_wal, (void *database), (database))
 COMPONENT_VALUE_ENTRY(allocate, void *, (size_t bytes), (bytes), NULL)
 COMPONENT_VALUE_ENTRY(resize, void *, (void *original, size_t bytes), (original, bytes), NULL)

@@ -1128,8 +1128,7 @@ pub fn Library::open_existing_local_store_database_with_custody(
 ///|
 /// Selected original adoption Journal only. Its caller retains the same
 /// Session/Lock and resource supplier. This restriction supplies neither.
-/// The matching component must confirm actual heap-backed exclusive WAL;
-/// generic existing-only opens retain their previous behavior.
+/// The database enters SQLite's exclusive locking mode before using WAL.
 pub fn Library::open_existing_journal_database_with_custody(
   self : Library,
   path : String,
