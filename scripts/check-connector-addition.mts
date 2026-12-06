@@ -10,6 +10,7 @@ import {spawnSync} from 'node:child_process';
 import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
+import {builtinSourceInstallationModule} from './local-node-package-inputs.mjs';
 import {assertClientWireDependency} from
   './connector-addition-wire-dependency.mjs';
 import {
@@ -87,11 +88,16 @@ if (realpathSync(sdkRequire.resolve('@actql/client-wire')) !==
     realpathSync(join(isolated, 'packages/client-wire/index.mjs'))) {
   throw new Error('ForeignClientWireDependency');
 }
-// Host module-graph resolution imports the selected installation table before
-// regenerating it. Retain this input and then rebuild the isolated assembly.
+// Host module-graph resolution imports these inputs before the isolated
+// assembly regenerates them from its selected manifests.
 mkdirSync(join(isolated, 'adapters/connectors-builtin'), {recursive: true});
-cpSync(join(root, 'adapters/connectors-builtin/installations.generated.mjs'),
-  join(isolated, 'adapters/connectors-builtin/installations.generated.mjs'));
+const generatedInstallationInputs = [
+  'adapters/connectors-builtin/installations.generated.mjs',
+  builtinSourceInstallationModule,
+];
+for (const path of generatedInstallationInputs) {
+  cpSync(join(root, path), join(isolated, path));
+}
 mkdirSync(join(isolated, 'vendor/duckdb'), {recursive:true});
 cpSync(join(root, 'vendor/duckdb/1.4.3'), join(isolated, 'vendor/duckdb/1.4.3'), {
   recursive: true,

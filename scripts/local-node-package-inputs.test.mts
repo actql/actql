@@ -6,9 +6,11 @@ import {dirname, join} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {checkHostBundle, generateInstallations, readHostBundles} from './connector-node-bundles.mjs';
+import {renderBuiltinSourceInstallations} from './connector-host-bundle-contract.mjs';
+import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {localNodeAdapterSourceInputs} from './build-local-node-adapters.mjs';
 import {adapterModuleGraph} from './adapter-module-graph.mjs';
-import {localNodePackageInputs} from './local-node-package-inputs.mjs';
+import {builtinSourceInstallationModule, localNodePackageInputs} from './local-node-package-inputs.mjs';
 
 import type {TestContext} from 'node:test';
 
@@ -152,6 +154,16 @@ test('a changed declaration cannot pack with a stale installation table', t => {
   assert.throws(() => localNodePackageInputs(root), /StaleLocalNodeInstallationTable/);
   generate();
   assert.equal(localNodePackageInputs(root).providerBundles.length, 1);
+
+  const {acquisition} = JSON.parse(readFileSync(join(repository,
+    'src/connectors/duckdb/connector-bundle.json'), 'utf8'));
+  put(root, 'src/connectors/duckdb/connector-bundle.json', JSON.stringify({acquisition}));
+  const [declaration] = connectorManifestSelection(root, {names: ['duckdb']});
+  put(root, builtinSourceInstallationModule, 'export function bindBuiltinSourceInstallations() {}');
+  assert.throws(() => localNodePackageInputs(root), /StaleLocalNodeBuiltinSourceInstallations/);
+  put(root, builtinSourceInstallationModule,
+    renderBuiltinSourceInstallations([declaration.builtinSource!], readHostBundles(root)));
+  assert.equal(localNodePackageInputs(root).providerBundles.length, 1);
 });
 
 test('static assets stay finite, existing and inside their connector package', t => {
@@ -182,6 +194,9 @@ test('published adapter closure retains concrete Local helpers and their same pr
   const inputs = localNodePackageInputs(repository);
   const graph = adapterModuleGraph(repository, inputs.adapterEntries);
   const copyInputs = await localNodeAdapterSourceInputs({root: repository, inputs});
+  assert.ok(graph.includes(builtinSourceInstallationModule));
+  assert.deepEqual(copyInputs.filter(entry => entry.path === builtinSourceInstallationModule),
+    [{path: builtinSourceInstallationModule, source: join(repository, builtinSourceInstallationModule)}]);
   for (const name of ['request-preparation-adapter', 'installed-project-mock',
     'installed-project-mock-answers', 'installed-mock-row-effect',
     'declared-project-catalog', 'declared-file-installation']) {
