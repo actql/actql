@@ -9,18 +9,11 @@ import {installLocalPreparationRegistry} from './local-preparation-registry.mjs'
 import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
 import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
 import {sourceFreeModelPreparation, sourceFreeModelsPreparation} from './installed-infer-model-preparation.mjs';
-import {finishNodeInferOriginalReadScopes} from './infer-operation.mjs';
+import {finishNodeInferOriginalReadScopes, retireNodeInferOriginalRead} from './infer-operation.mjs';
 import {retainPreparedSubmissionFailure} from './client-program-preparation.mjs';
 
 // Run the original Local caller and cleanup with explicit Host/Core ports.
 // These observations are not a Common issuer, backing proof or physical ACK.
-// Execute the unchanged shared retirement body with the existing explicit
-// completion-observer port; the private runtime marker is not manufactured.
-const retirementSource = readFileSync(new URL('./infer-operation.mjs', import.meta.url), 'utf8');
-const retirementNode = parse(retirementSource, {ecmaVersion: 'latest', sourceType: 'module'}).body
-  .find(node => node.declaration?.id?.name === 'retireNodeInferOriginalRead').declaration;
-const retirementFor = observer => Function('inferOriginalReadCleanupComplete',
-  'return ' + retirementSource.slice(retirementNode.start, retirementNode.end))(observer);
 const source = readFileSync(new URL('../local-node/installed-project-mock.mjs', import.meta.url), 'utf8');
 const outer = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
   .find(node => node.declaration?.id?.name === 'installPreparedProjectMockSources').declaration;
@@ -80,7 +73,7 @@ function fixture({callback = true, refuse, missingScope = false} = {}) {
   const api = Function('current', 'records', 'fail', 'checked', 'moon', 'sources', 'closedSources',
     'retireNodeInferOriginalRead', 'prepareRequestModel',
     `let closing=false;const effectRuns=new WeakMap(),effectReads=new Set();${slices};return {prepareManagedMockModelRun,modelPreparation,close};`)(
-    current, records, fail, value => value, moon, sources, closedSources, retirementFor(() => false), prepareRequestModel);
+    current, records, fail, value => value, moon, sources, closedSources, retireNodeInferOriginalRead, prepareRequestModel);
   sources.push(...[0, 1].map(index => ({close: async () => {
     for (const record of records.values()) for (const read of record.reads) {
       if (read?.source === index && !read.closed) {
@@ -120,15 +113,19 @@ test('Local Model retains the exact Request carrier before the actual Host const
 test('Local Model pending Sources and original read settlement retain the same parent until Scope cleanup', async () => {
   const f = fixture(); f.begin(); f.attachSources();
   const model = f.model, preparation = f.preparation(); preparation.retain(); preparation.prepareRead();
+  const originalRead = model.read;
   f.sourceReady[0] = false;
   await assert.rejects(preparation.retire(), {code: 'InstalledMockSourceCleanupPending'});
+  assert(!f.calls.includes('stop-read'));
   assert(!f.calls.includes('settle-read')); assert.equal(model.scope, f.scope);
   assert.throws(() => Reflect.apply(f.release, model, []), {code: 'InstalledMockModelCleanupPending'});
   f.sourceReady[0] = true; const primary = new Error('original-read-settlement'); f.setSettleFailure(primary);
   await assert.rejects(preparation.retire(), error => error === primary);
-  assert(model.read); assert(!f.calls.includes('scope'));
+  assert.deepEqual(f.calls.slice(-2), ['stop-read', 'settle-read']);
+  assert.strictEqual(model.read, originalRead); assert(!f.calls.includes('scope'));
   f.setSettleFailure(undefined); f.setFinish(false);
   assert.equal(await preparation.retire(), false); assert.equal(model.read, undefined);
+  assert.deepEqual(f.calls.slice(-3), ['stop-read', 'settle-read', 'scope']);
   assert.equal(model.scopeFinished, undefined); assert.equal(f.records.get(f.prepared).value, f.value);
   f.setFinish(true); assert.equal(await preparation.retire(), true);
   assert.equal(model.scopeFinished, true); assert.equal(model.closed, true);
