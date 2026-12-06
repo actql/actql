@@ -337,24 +337,32 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_result(
     (prepared, confirmed) => {
       let (receipt, record, digest) = prepared
       let plan = saved_result_terminal_plan(start, record, Some(receipt))
-      @async.protect_from_cancel(() => {
-        let outcome = (journal.compare_exchange)(plan, start.evidence)
-        confirm_saved_result_write(
-          journal,
-          SavedResultTerminalWrite,
-          request.attempt_id,
-          mark,
-          plan,
-          outcome,
-        ).map(reply => {
-          attempt: start.attempt,
+      let (phase, write) = bind_saved_result_terminal_write(
+        journal,
+        request.attempt_id,
+        start.evidence,
+        mark,
+        plan,
+      )
+      let attempt = start.attempt
+      async fn retry() -> Result[
+        SavedResultCompletion,
+        ClientSavedResultReadIssue[Cause],
+      ] {
+        write().map(origin => {
+          attempt,
           record,
           receipt,
-          origin: reply.1,
+          origin,
           confirmed,
           sha256: digest,
         })
-      })
+      }
+      match retry() {
+        Err(issue) if phase.val is WriteSavedResultTerminal =>
+          Err(SavedResultCompletionUnrecorded(issue, { retry, }))
+        result => result
+      }
     },
   )
 }
@@ -375,10 +383,65 @@ fn[Evidence] saved_result_terminal_plan(
 }
 
 ///|
-priv enum SavedResultFailureState[Attempt, Cause] {
-  WriteSavedResultFailure
-  ObserveSavedResultFailure(Attempt, Cause?)
-  SavedResultFailureReturned(Result[Unit, ClientSavedResultReadIssue[Cause]])
+priv enum SavedResultTerminalState[Attempt, Cause] {
+  WriteSavedResultTerminal
+  ObserveSavedResultTerminal(Attempt, Cause?)
+  SavedResultTerminalReturned(
+    Result[
+      @publication.ResultDeliveryCompletionOrigin,
+      ClientSavedResultReadIssue[Cause],
+    ],
+  )
+}
+
+///|
+fn[Mark, Evidence, Attempt, Cause] bind_saved_result_terminal_write(
+  journal : ClientSavedResultJournal[Mark, Evidence, Attempt, Cause],
+  attempt_id : String,
+  evidence : Evidence,
+  mark : Mark?,
+  plan : ClientJournalPhysicalWritePlan,
+) -> (
+  Ref[SavedResultTerminalState[Attempt, Cause]],
+  async () -> Result[
+    @publication.ResultDeliveryCompletionOrigin,
+    ClientSavedResultReadIssue[Cause],
+  ],
+) {
+  let phase : Ref[SavedResultTerminalState[Attempt, Cause]] = Ref(
+    WriteSavedResultTerminal,
+  )
+  async fn write() -> Result[
+    @publication.ResultDeliveryCompletionOrigin,
+    ClientSavedResultReadIssue[Cause],
+  ] {
+    @async.protect_from_cancel(() => {
+      let outcome = match phase.val {
+        SavedResultTerminalReturned(value) => return value
+        ObserveSavedResultTerminal(attempt, cause) =>
+          OutcomeUnknown(Some(attempt), cause)
+        WriteSavedResultTerminal => (journal.compare_exchange)(plan, evidence)
+      }
+      let confirmed = confirm_saved_result_write(
+        journal,
+        SavedResultTerminalWrite,
+        attempt_id,
+        mark,
+        plan,
+        outcome,
+      ).map(reply => reply.1)
+      phase.val = match (outcome, confirmed) {
+        (DefinitelyNotCommitted(_) | Unavailable(_), _) =>
+          WriteSavedResultTerminal
+        (OutcomeUnknown(Some(attempt), cause), Err(_)) =>
+          ObserveSavedResultTerminal(attempt, cause)
+        (Committed(_) | Conflict(_) | OutcomeUnknown(_, _), _) =>
+          SavedResultTerminalReturned(confirmed)
+      }
+      confirmed
+    })
+  }
+  (phase, write)
 }
 
 ///|
@@ -390,41 +453,20 @@ async fn[Mark, Evidence, Attempt, Cause] record_saved_result_failure(
   record : @publication.PublicationContract,
   primary : ClientSavedResultReadIssue[Cause],
 ) -> ClientSavedResultReadIssue[Cause] {
-  let plan = saved_result_terminal_plan(start, record, None)
-  let phase : Ref[SavedResultFailureState[Attempt, Cause]] = Ref(
-    WriteSavedResultFailure,
+  let (phase, write) = bind_saved_result_terminal_write(
+    journal,
+    attempt_id,
+    start.evidence,
+    mark,
+    saved_result_terminal_plan(start, record, None),
   )
   async fn retry() -> Result[Unit, ClientSavedResultReadIssue[Cause]] {
-    @async.protect_from_cancel(() => {
-      let outcome = match phase.val {
-        SavedResultFailureReturned(value) => return value
-        ObserveSavedResultFailure(attempt, cause) =>
-          OutcomeUnknown(Some(attempt), cause)
-        WriteSavedResultFailure =>
-          (journal.compare_exchange)(plan, start.evidence)
-      }
-      let confirmed = confirm_saved_result_write(
-        journal,
-        SavedResultTerminalWrite,
-        attempt_id,
-        mark,
-        plan,
-        outcome,
-      ).map(_ => ())
-      phase.val = match (confirmed, outcome) {
-        (Ok(_), _) | (Err(_), Conflict(_) | OutcomeUnknown(None, _)) =>
-          SavedResultFailureReturned(confirmed)
-        (Err(_), OutcomeUnknown(Some(attempt), cause)) =>
-          ObserveSavedResultFailure(attempt, cause)
-        (Err(_), _) => WriteSavedResultFailure
-      }
-      confirmed
-    })
+    write().map(_ => ())
   }
   match retry() {
     Ok(_) => primary
     Err(issue) => {
-      let cleanup = if phase.val is SavedResultFailureReturned(_) {
+      let cleanup = if phase.val is SavedResultTerminalReturned(_) {
         None
       } else {
         Some({ retry, })
