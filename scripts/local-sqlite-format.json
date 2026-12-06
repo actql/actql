@@ -6,6 +6,10 @@
     "stateDirectory": "state",
     "journalDatabaseFile": "client.sqlite3"
   },
+  "combinedStore": {
+    "applicationId": 1095846995,
+    "resultRecordNamespace": "committed_result"
+  },
   "publicationStore": {
     "applicationId": 1095846992,
     "resultsDirectory": "results",

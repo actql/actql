@@ -270,7 +270,7 @@ pub fn finish_digest(h : Hasher) -> Bytes raise HashFailure {
 }
 
 ///|
-fn hex_bytes(bytes : Bytes) -> String {
+pub fn hex_bytes(bytes : Bytes) -> String {
   let builder = StringBuilder(capacity=64)
   let digits : FixedArray[Char] = [
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',

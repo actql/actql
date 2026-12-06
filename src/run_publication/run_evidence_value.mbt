@@ -331,6 +331,14 @@ pub fn run_evidence_value_json(value : RunEvidenceValue) -> String {
 }
 
 ///|
+/// Borrow the immutable value already checked by Run evidence admission.
+pub fn run_evidence_value_data(
+  value : RunEvidenceValue,
+) -> @json.CanonicalValue {
+  value.value
+}
+
+///|
 /// Original final-encoder dimensions, without parsing, hashing or authority.
 pub fn run_evidence_value_wire_usage(
   value : RunEvidenceValue,

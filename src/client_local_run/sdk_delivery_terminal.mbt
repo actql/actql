@@ -20,7 +20,6 @@ priv enum SDKTerminalStoragePhase {
 #derive(Eq)
 priv enum SDKDeliveryTerminalDisposition {
   Succeeded
-  Failed
   Cancelled
 }
 
@@ -380,58 +379,6 @@ pub fn[E] LocalSDKDeliveryTerminal::storage_mutations_from_store(
 }
 
 ///|
-priv struct SDKTerminalSuccessorRow {
-  table : String
-  key : String
-  original : (Int64, Bytes)?
-}
-
-///|
-fn SDKTerminalSuccessorRow::matches(
-  self : SDKTerminalSuccessorRow,
-  row : @host.ClientJournalPhysicalRow,
-) -> Bool {
-  self.original is Some((revision, body)) &&
-  row.key == self.key &&
-  row.revision == revision &&
-  row.body == body
-}
-
-///|
-fn LocalSDKDeliveryTerminal::original_attempt_rows(
-  self : LocalSDKDeliveryTerminal,
-) -> Array[SDKTerminalSuccessorRow] {
-  let first = self.first
-  let evidence = first.evidence
-  let contract_row = contract => SDKTerminalSuccessorRow::{
-    table: @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
-    key: @publication.publication_contract_identity(contract),
-    original: Some(
-      (0L, @utf8.encode(@publication.publication_contract_json(contract))),
-    ),
-  }
-  [
-    {
-      table: @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
-      key: first.attempt_key,
-      original: Some((0L, @utf8.encode(self.proposal.head_key))),
-    },
-    contract_row(first.attempt),
-    {
-      table: @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
-      key: evidence.key,
-      original: Some((evidence.revision, evidence.body)),
-    },
-    contract_row(first.grant),
-    {
-      table: @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
-      key: first.usage_key,
-      original: None,
-    },
-  ]
-}
-
-///|
 /// Applied revisions checked against this nominal terminal proposal.
 /// The physical writer still owns the COMMIT and its reply.
 struct LocalSDKTerminalApplied {
@@ -497,66 +444,6 @@ pub fn[E] LocalSDKDeliveryTerminal::validate_applied_for_source(
       Ok({ terminal: self, })
     Ok(_) => Err(ChangedOriginal)
   }
-}
-
-///|
-fn[E] LocalSDKDeliveryTerminal::observe_staged_successor_rows(
-  self : LocalSDKDeliveryTerminal,
-  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
-) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {
-  let first = self.first
-  for expected in self.original_attempt_rows() {
-    let limit = match expected.original {
-      Some((_, body)) => body.length()
-      None => 65536
-    }
-    let row = match read(expected.table, expected.key, limit) {
-      Err(issue) => return Err(Query(issue))
-      Ok(None) if expected.table ==
-        @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE =>
-        return Err(Current(Store(MissingEvidence)))
-      Ok(None) => return Err(MissingOriginal)
-      Ok(Some(row)) => row
-    }
-    if expected.original is Some(_) {
-      if !expected.matches(row) {
-        return Err(ChangedOriginal)
-      }
-      continue
-    }
-    match
-      observe_sdk_delivery_grant_use(
-        first.attempt,
-        first.grant,
-        expected.key,
-        row,
-      ) {
-      Err(ChangedOriginal) => return Err(ChangedOriginal)
-      Err(MissingOriginal) => return Err(MissingOriginal)
-      Err(issue) => return Err(Observation(issue))
-      Ok(_) => ()
-    }
-  }
-  self.proposal
-  .observe_successor(
-    (namespace_name, key, limit) => {
-      match read(namespace_name, key, limit.to_int()) {
-        Ok(Some(row)) if row.key == key => Ok(Some((row.revision, row.body)))
-        Ok(Some(_)) => Err(LocalSDKDeliveryTerminalIssue::ChangedOriginal)
-        Ok(None) => Ok(None)
-        Err(issue) => Err(Query(issue))
-      }
-    },
-    mismatch => {
-      match mismatch {
-        @publication.MissingHead | @publication.MissingContract =>
-          MissingOriginal
-        @publication.ChangedHead | @publication.ChangedContract =>
-          ChangedOriginal
-      }
-    },
-  )
-  .map(_ => ())
 }
 
 ///|

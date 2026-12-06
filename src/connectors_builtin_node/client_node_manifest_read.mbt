@@ -35,9 +35,6 @@ extern "js" fn node_manifest_write_rows(
 ) -> @node_journal.ReadRows = "(rows) => rows"
 
 ///|
-type NodeManifestRead = ((@node_journal.ReadRows) -> Bool) -> Bool
-
-///|
 fn node_manifest_match_exact(
   rows : @node_journal.ReadRows,
   exact : FixedArray[@publication_host.ClientJournalPhysicalExactRow],
@@ -75,108 +72,232 @@ fn node_manifest_issue(
 }
 
 ///|
-fn observe_node_manifest_use(
+fn write_node_manifest_use(
+  journal : @node_journal.Journal,
+  before : @publication_host.ClientJournalOriginalDataStamp,
+  head : @publication_host.ClientJournalPhysicalExactRow,
   plan : @publication_host.ClientManifestReadUse,
-  read : NodeManifestRead,
-) -> Result[Bool, @node_journal.HostError] {
-  @node_journal.attempt(() => {
-    read(rows => plan.observed(exact => node_manifest_match_exact(rows, exact)))
-  })
+) -> Result[Unit, @node_journal.HostError] {
+  let mut staged = false
+  let written = journal.write(
+    (rows, write) => {
+      if !write.follows(before) {
+        @node_journal.abort_write(
+          node_publication_coded_error("ResultDescriptionUnavailable"),
+        )
+      }
+      let result = plan.stage(
+        target => {
+          let (kind, key) = match target {
+            ReadKey(key) => ("key", key)
+            ReadAfter(key) => ("after", key)
+          }
+          node_manifest_observe(rows, kind, key.namespace_name, key.key, (
+            key,
+            revision,
+            body_bytes,
+          ) => { key, revision, body_bytes, })
+        },
+        exact => {
+          node_manifest_match_exact(node_manifest_write_rows(rows), exact)
+        },
+        mutation => {
+          rows.insert(
+            mutation.target.namespace_name,
+            mutation.target.key,
+            mutation.body,
+          )
+        },
+      )
+      if result is Err(issue) {
+        @node_journal.abort_write(node_manifest_issue(issue))
+      }
+      staged = true
+    },
+    () => staged = false,
+  )
+  match written {
+    Ok(_) => Ok(())
+    Err(cause) =>
+      if staged &&
+        journal.recover(cause, rows => {
+          rows.matches_exact(
+            head.namespace_name,
+            head.row.key,
+            head.row.revision,
+            head.row.body,
+          ) &&
+          plan.observed(exact => node_manifest_match_exact(rows, exact))
+        })
+        is Ok(true) {
+        Ok(())
+      } else {
+        Err(cause)
+      }
+  }
 }
 
 ///|
-#export_name("clientConsumeNodeManifestRead")
-pub fn client_consume_node_manifest_read(
-  selected : ClientNodeStoredPublicationObservation,
-  name : String,
-  cid : String,
-  grant_wire : String,
+fn node_description_issue(
+  issue : @client_local_run.LocalSavedResultDescriptionIssue,
+) -> @node_journal.HostError {
+  node_publication_coded_error(
+    match issue {
+      DescriptionUnavailable => "ResultDescriptionUnavailable"
+      DescriptionInvalidClock => "InvalidResultAccessClock"
+      DescriptionTooLarge => "ResultDescriptionTooLarge"
+      DescriptionGrantDenied => "ResultAccessDenied"
+    },
+  )
+}
+
+///|
+/// One selected metadata read, the trusted clock write, then the existing
+/// Manifest grant use. The same journal owns all three scopes.
+#export_name("clientReadNodeValuesSdkResultDescription")
+pub fn client_read_node_values_sdk_result_description(
+  reader : ClientNodeCommittedResultReader,
+  journal : @node_journal.Journal,
+  namespace_id : String,
+  authority_scope_cid : String,
+  definition_cid : String,
+  result_name : String,
+  principal : String,
+  purpose : String,
   attempt_id : String,
-  maximum_uses : Double,
-  fund : (Int64) -> Bool,
-  write : (
-    (@node_journal.WriteRows) -> Unit,
-    (@node_sqlite.NodeSqliteWriteOutcome, () -> Unit) -> Unit,
-  ) -> Unit,
-  read : NodeManifestRead,
-) -> Result[Unit, @node_journal.HostError] {
-  guard maximum_uses >= 1.0 &&
-    maximum_uses <= 9007199254740991.0 &&
-    maximum_uses.to_int64().to_double() == maximum_uses else {
-    return Err(node_manifest_issue(InvalidManifestReadGrant))
+  format : String,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  observe_account : () -> AuthorizationAccount,
+  fund_body : (Int64) -> Bool,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_run : ClientNodeJournalDecodeFunding,
+  fund_construction : (Int64) -> Bool,
+  fund_nested : (Int32, Int32, Int32) -> Bool,
+  cancelled : () -> Bool,
+  cancel_cause : () -> @node_journal.HostError,
+  now : () -> String,
+  maximum_bytes : Int64,
+  contract_wire_bytes : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  reply_wire_bytes : Int32,
+  reply_nodes : Int32,
+  reply_depth : Int32,
+) -> Result[String, @node_journal.HostError] {
+  let (_, _, named) = @publication_host.client_local_node_values_installed_control(
+    policy,
+  )
+  let (original, before) = match
+    with_node_values_saved_result(
+      reader,
+      journal,
+      namespace_id,
+      authority_scope_cid,
+      definition_cid,
+      result_name,
+      policy,
+      observe_account,
+      fund_body,
+      fund_submission,
+      fund_run,
+      fund_construction,
+      fund_nested,
+      cancelled,
+      ReadResultWithSchema(now()),
+      (_, original, _) => Ok(original),
+    ) {
+    Ok({ original, stamp: Some(before), }) => (original, before)
+    Ok(_) => return Err(node_description_issue(DescriptionUnavailable))
+    Err(OriginalMissing) =>
+      return Err(node_description_issue(DescriptionGrantDenied))
+    Err(cause) => return Err(node_committed_result_read_error(cause, named))
+  }
+  let selected = original.selected.selected()
+  guard selected.retention_clock_contract_cid() is Ok(clock) else {
+    return Err(node_description_issue(DescriptionInvalidClock))
+  }
+  let mut sampled = ""
+  let clock_stamp = match
+    journal.write(
+      (rows, write) => {
+        if cancelled() {
+          @node_journal.abort_write(cancel_cause())
+        }
+        if !write.follows(before) {
+          @node_journal.abort_write(
+            node_description_issue(DescriptionUnavailable),
+          )
+        }
+        match
+          client_write_node_publication_clock(
+            node_publication_journal_loan(node_manifest_write_rows(rows)),
+            rows.record_writer(),
+            clock,
+            now,
+            fund_body,
+          ) {
+          Ok(at) => sampled = at
+          Err(issue) =>
+            @node_journal.abort_write(
+              client_node_publication_write_error(issue),
+            )
+        }
+      },
+      () => (),
+    ) {
+    Ok(stamp) => stamp
+    Err(cause) => return Err(cause)
+  }
+  let at = now()
+  if !@publication.trusted_clock_not_before(Some(sampled), at) {
+    return Err(node_description_issue(DescriptionInvalidClock))
+  }
+  let (wire, grant) = match
+    @client_local_run.prepare_local_saved_result_description(
+      original,
+      principal,
+      purpose,
+      attempt_id,
+      format,
+      at,
+      maximum_bytes,
+      {
+        wire_bytes: contract_wire_bytes,
+        nodes: contract_nodes,
+        depth: contract_depth,
+      },
+      { wire_bytes: reply_wire_bytes, nodes: reply_nodes, depth: reply_depth, },
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(node_description_issue(issue))
+  }
+  if cancelled() {
+    return Err(cancel_cause())
   }
   @publication_host.prepare_client_manifest_read_use(
-    name,
-    cid,
-    grant_wire,
+    @publication.publication_contract_name(grant),
+    @publication.publication_contract_identity(grant),
+    @publication.publication_contract_json(grant),
     attempt_id,
-    maximum_uses.to_int64(),
-    fund,
+    1L,
+    fund_body,
   )
   .map_err(node_manifest_issue)
   .bind(plan => {
-    let mut physical = None
-    @node_journal.attempt(() => {
-      write(
-        rows => {
-          let stage = plan.stage(
-            target => {
-              let (kind, key) = match target {
-                ReadKey(key) => ("key", key)
-                ReadAfter(key) => ("after", key)
-              }
-              node_manifest_observe(rows, kind, key.namespace_name, key.key, (
-                key,
-                revision,
-                body_bytes,
-              ) => { key, revision, body_bytes, })
-            },
-            exact => {
-              node_manifest_match_exact(node_manifest_write_rows(rows), exact)
-            },
-            mutation => {
-              rows.insert(
-                mutation.target.namespace_name,
-                mutation.target.key,
-                mutation.body,
-              )
-            },
-          )
-          if stage is Err(issue) {
-            @node_journal.abort_write(node_manifest_issue(issue))
-          }
-        },
-        (outcome, return_original) => {
-          if outcome is @node_sqlite.ScopeCommitted {
-            return_original()
-          }
-          physical = Some(outcome)
-        },
-      )
-    }).bind(_ => {
-      match physical.unwrap() {
-        @node_sqlite.ScopeCommitted => ()
-        @node_sqlite.ScopeWriteRefused(cause) =>
-          return Err(node_publication_sqlite_cause(cause))
-        @node_sqlite.ScopeCommitUnknown(cause) =>
-          if !(observe_node_manifest_use(plan, read) is Ok(true)) {
-            return Err(node_publication_sqlite_cause(cause))
-          }
-      }
-      selected.manifest_use = Some(plan)
-      Ok(())
-    })
+    write_node_manifest_use(journal, clock_stamp, original.head, plan)
   })
-}
-
-///|
-#export_name("clientConfirmNodeManifestRead")
-pub fn client_confirm_node_manifest_read(
-  selected : ClientNodeStoredPublicationObservation,
-  read : NodeManifestRead,
-) -> Result[Bool, @node_journal.HostError] {
-  match selected.manifest_use {
-    Some(plan) => observe_node_manifest_use(plan, read)
-    None => Ok(false)
-  }
+  .bind(_ => {
+    let returned_at = now()
+    if cancelled() {
+      Err(cancel_cause())
+    } else if !@publication.trusted_clock_not_before(Some(at), returned_at) {
+      Err(node_description_issue(DescriptionInvalidClock))
+    } else if !selected.metadata_retained_at(returned_at) {
+      Err(node_description_issue(DescriptionUnavailable))
+    } else if !@publication.manifest_read_grant_valid_at(grant, returned_at) {
+      Err(node_description_issue(DescriptionGrantDenied))
+    } else {
+      Ok(wire)
+    }
+  })
 }

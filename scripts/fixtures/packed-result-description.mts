@@ -162,7 +162,7 @@ for (const mode of ['local', 'remote'] as const) {
     }
     if (mode === 'local') {
       const {execution, result, description} = completed[0]!;
-      const database = new DatabaseSync(resolve(directory, 'results', '.actql-publication.sqlite3'));
+      const database = new DatabaseSync(resolve(directory, 'state', 'client.sqlite3'));
       const clock = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'");
       const write = database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'trusted_clock' AND record_key = ?");
       const original = clock.get();

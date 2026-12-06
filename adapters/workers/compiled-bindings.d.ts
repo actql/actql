@@ -26,6 +26,7 @@ declare module '*_build/workers/modules/fixture.mjs' {
     workersSavedResult(mode: string): Promise<string>;
     workersCheckResourceAliases(environment: string, environmentCid: string,
       sourceRef: string, viewCid: string, catalogCid: string): number[][];
+    workersControlOperationLookup(reference: string, history: string, receipt: string, maxNodes: number): string;
     workersFailureText(cause: unknown): string;
     workersArithmeticFailure(scenario: unknown): number[];
     workersRejectInvalidProgram(): unknown;

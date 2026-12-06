@@ -43,7 +43,7 @@ type BodyLifetime = Readonly<{
   finish(terminal: Terminal): unknown;
 }>;
 type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'negotiate' | 'maxRowBytes' |
-  'bindOwnedRequest' | 'performInstalledRequest' | 'captureResultObservation' | 'captureResultOperation'> & Readonly<{
+  'bindOwnedRequest' | 'captureResultObservation' | 'captureResultOperation'> & Readonly<{
   authenticate(authorization: string | undefined): unknown;
   negotiate?: Handler<'connect'>;
   maxRequestBytes?: number;

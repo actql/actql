@@ -47,12 +47,9 @@ test('Ready initial preparations retire before Run adoption after Result refusal
     const journal = new DatabaseSync(join(stateDir, 'state', 'client.sqlite3'), {readOnly:true});
     try {
       assert.equal(journal.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get().n, 0);
+      assert.equal(journal.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'public_index'").get().n, 0);
+      assert.equal(journal.prepare("SELECT count(*) AS n FROM actql_capacity WHERE namespace = 'publication_payload'").get().n, 0);
     } finally { journal.close(); }
-    const publication = new DatabaseSync(join(stateDir, 'results', '.actql-publication.sqlite3'), {readOnly:true});
-    try {
-      assert.equal(publication.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'public_index'").get().n, 0);
-      assert.equal(publication.prepare("SELECT count(*) AS n FROM actql_capacity WHERE namespace = 'publication_payload'").get().n, 0);
-    } finally { publication.close(); }
     db = await open({stateDir});
     const run = await db.start(program(9));
     assert.equal((await run.wait({signal:AbortSignal.timeout(10000)})).status, 'succeeded');

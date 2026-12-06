@@ -163,6 +163,12 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
   const unavailable: () => never = () => {throw Object.assign(new Error('ForeignResultReadWorkspace'),
     {code: 'ForeignResultReadWorkspace'});};
   const original = (request: Request) => reads.get(request) ?? unavailable();
+  function reserveMetadata(entry: Entry, bytes: number): undefined {
+    if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 2147483647) unavailable();
+    assertCurrent();
+    checked(Reflect.apply(metadata, runtime, [entry.state.parent, entry.request, bytes]));
+    entry.metadataActive = true;
+  }
   const pending = (entry: Entry) => {
     if (entry.active) return true;
     if (entry.unknownPhysical) return true;
@@ -339,11 +345,17 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
     },
     metadata(request: Request, bytes: number): undefined {
       const entry = original(request);
-      if (!entry.active || !Number.isSafeInteger(bytes) || bytes < 0 || bytes > 2147483647) unavailable();
-      assertCurrent();
-      checked(Reflect.apply(metadata, runtime,
-        [entry.state.parent, request, bytes]));
-      entry.metadataActive = true;
+      if (!entry.active) unavailable();
+      return reserveMetadata(entry, bytes);
+    },
+    deliveryJournalFunding(request: ResultRequest) {
+      const entry = original(request);
+      if (!entry.active) unavailable();
+      // Only the ordinary delivery journal retains this loan for its terminal retry.
+      return (bytes: number) => {
+        if (!entry.active && (entry.physical.length === 0 || reads.get(request) !== entry)) unavailable();
+        return reserveMetadata(entry, bytes);
+      };
     },
     construction(request: Request, peak: number): undefined {
       const entry = original(request);

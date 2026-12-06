@@ -1,9 +1,10 @@
-"""Explicit maintainer build of one selected CLI with the derived read allocator.
+"""Explicit maintainer build of one selected CLI with the existing Read provider.
 
 Run through the existing local-check guard. This prepares a distinct artifact;
 never installs it, executes it, changes the selected toolchain, or grants capacity.
 The default remains the Remote CLI. Select --entry src/cmd/native_client for
-the Local CLI's original release/no-strip recipe, with the same derived provider.
+the Local CLI's original release/no-strip recipe with the toolchain runtime
+and the existing derived Read provider.
 Neither selection supplies an installed Host, read claim or numeric profile.
 """
 from __future__ import annotations
@@ -29,6 +30,7 @@ ENTRY = 'src/cmd/native_remote_resident_site'
 LOCAL_ENTRY = 'src/cmd/native_client'
 BUNDLE_ENTRY = 'src/cmd/native_runtime_bundle'
 SCOPED_READ_RECIPE = ROOT / 'packages/python-local-runtime/native/pre-root/prepare_scoped_read.py'
+LOCAL_PROVIDER_HEADERS = ('owned_capacity.h', 'scoped_read.h')
 scoped_read_spec = importlib.util.spec_from_file_location('remote_scoped_source', SCOPED_READ_RECIPE)
 assert scoped_read_spec is not None and scoped_read_spec.loader is not None
 scoped_read_source = importlib.util.module_from_spec(scoped_read_spec)
@@ -349,6 +351,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                  require_split_core: bool = False) -> list[list[str]]:
     """Keep the actual pinned dry-run closure; reject other targets/entries."""
     entry_package = selected_entry(entry)
+    standard_runtime = entry == LOCAL_ENTRY
     if target not in ('darwin-arm64', 'linux-x64'):
         raise ValueError('No selected scoped command for this target/entry')
     if target == 'linux-x64' and stock_file_control_bytes != 4096:
@@ -444,6 +447,8 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
         elif parts[0] == str(cc_driver or Path('/usr/bin/cc')):
             sources = [p for p in parts[1:] if p.endswith('.c')]
             final = '-c' not in parts
+            provider_arguments = [] if standard_runtime else [
+                '-I' + str(allocator), '-DACTQL_SCOPED_READ_ALLOCATOR']
             if final:
                 finals += 1
                 if output_path != executable:
@@ -485,11 +490,17 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                 runtime.add(source.stem)
                 if output_path == build_directory / f'runtime-{source.stem}.o':
                     compile_runtime_objects.add(output_path)
-                parts[parts.index(sources[0])] = str(allocator / source.name)
+                if not standard_runtime:
+                    parts[parts.index(sources[0])] = str(allocator / source.name)
             elif not final:
                 # Preserve the actual source, including relative include layout.
                 if not under(resolved, ROOT / 'src'):
                     raise ValueError('Foreign FFI source')
+                if standard_runtime:
+                    # Only checked-in FFI uses the existing Read provider. Its
+                    # public headers are staged away from copied MoonBit headers.
+                    provider_arguments = ['-I' + str(allocator / 'provider-include'),
+                        '-DACTQL_SCOPED_READ_ALLOCATOR', '-DACTQL_RUNTIME_MANAGED_VALUES=1']
                 if resolved.resolve() == (ROOT / 'src/platform_native/host_bootstrap/bootstrap_stub.c').resolve():
                     providers += 1
                     parts.append('-DACTQL_SCOPED_READ_PROVIDER="' + str(allocator / 'owned_capacity.c') + '"')
@@ -510,8 +521,6 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                         raise ValueError('Duplicate Native package version compiler input')
                     version_pins += 1
                     parts.append('-DACTQL_NATIVE_CLIENT_PACKAGE_VERSION="' + package_version + '"')
-            # Every generated Core, original FFI, and runtime source sees the
-            # same derived header first. There is exactly one provider below.
             parts[0] = str(clang)
             parts[1:1] = (["-isysroot", str(sdk), "-mmacosx-version-min=11.0"]
                           if target == 'darwin-arm64' else [
@@ -524,8 +533,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                               # Original LP64 {pointer,size_t,unsigned} record is24; its
                               # same compiled provider checks that layout and total page.
                               '-DACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS=' + str((stock_file_control_bytes - 8) // 24),
-                          ]) + ['-I' + str(allocator), '-DACTQL_SCOPED_READ_ALLOCATOR',
-                          *(['-DACTQL_RUNTIME_MANAGED_VALUES=1'] if entry == LOCAL_ENTRY else [])]
+                          ]) + provider_arguments
         elif wrapped:
             members = [ROOT / p for p in archive_files[1:]]
             if len(members) != len(set(members)):
@@ -685,6 +693,11 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         moon_home, allocator, target='x86_64-unknown-linux-gnu' if target == 'linux-x64' else None)
     if any(selection['outputs'].get(name) != identity for name, identity in RUNTIME_ORIGINALS.items()):
         raise ValueError('Prepared original runtime source changed')
+    if entry == LOCAL_ENTRY:
+        provider_include = allocator / 'provider-include'
+        provider_include.mkdir()
+        for name in LOCAL_PROVIDER_HEADERS:
+            shutil.copyfile(allocator / name, provider_include / name)
     resident_control = (command_initial_control_header(source, destination /
                         ('resident-initial-control.h' if entry == ENTRY else 'bundle-initial-control.h'), entry, target)
                         if entry in (ENTRY, BUNDLE_ENTRY) else
@@ -746,7 +759,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         command_include_paths.append(ROOT / BUNDLE_ENTRY / 'initial_control_capture_linux_x64.h')
     command_include_inputs = [original(path) for path in command_include_paths]
     cc_plan.write_text(json.dumps({'steps': c_steps, 'emission': str(emission),
-        'allocator_inputs': [original(p) for p in sorted(allocator.iterdir()) if p.is_file()]
+        'allocator_inputs': [original(p) for p in sorted(allocator.rglob('*')) if p.is_file()]
             + ([resident_control['recipe'], resident_control['header']] if resident_control else [])
             + command_include_inputs}, indent=2) + '\n')
     # Preserve all selected package sources, the original pinned Core and FFI

@@ -48,6 +48,8 @@ pub(all) struct SqliteRecordPoint {
 }
 
 type SqliteRecordWriteLoan
+pub fn SqliteRecordWriteLoan::insert_if_absent(Self, String, String, Bytes) -> Bool
+pub fn SqliteRecordWriteLoan::matches(Self, String, String, SqliteRecordPoint) -> Bool
 pub fn SqliteRecordWriteLoan::stage(Self, String, String, Int64?, Bytes) -> Bool
 
 #external

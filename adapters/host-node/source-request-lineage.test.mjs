@@ -46,17 +46,14 @@ async function fixture(t, inspect, deferredIngress = false) {
     submit() {assert.fail('NoDispatch');}, lookupRequest() {return {kind: 'not_found'};},
     bindOwnedRequest,
   });
-  const actualIngress = createNodeInProcessClientHost({authenticate: () => 'original-actor',
+  const ports = {authenticate: () => 'original-actor',
     authorizeConnection: () => true, negotiate: () => profile,
-    submitIntent: service.submitAttempt, maxRowBytes: 65536, bindOwnedRequest});
-  const ingress = deferredIngress ? createNodeInProcessClientHost({
-    authenticate: () => 'original-actor',authorizeConnection: () => true,
-    negotiate: () => profile,maxRowBytes:65536,bindOwnedRequest,
-    async performInstalledRequest(operation,body,signal) {
-      await Promise.resolve();
-      return actualIngress.perform(operation,body,signal);
-    },
-  }) : actualIngress;
+    maxRowBytes: 65536, bindOwnedRequest};
+  const installed = {...ports, submitIntent: service.submitAttempt};
+  const ingress = deferredIngress ? createNodeInProcessClientHost(ports, async (_operation, execute) => {
+    await Promise.resolve();
+    return execute(installed);
+  }) : createNodeInProcessClientHost(installed);
   const receiver = {
     captureSourceSnapshot(_receipt, value, snapshot) {return snapshot(value);},
     assertSourceSnapshotCurrent() {},
@@ -86,7 +83,7 @@ test('the original SDK packet survives Host copies and the awaited actual prepar
   assert.throws(() => f.original(f.packet()), {code: 'InstalledHostPreparationChanged'});
 });
 
-test('deferred same-Host ingress retains the actual SDK Source receipt through both admitted snapshots', async t => {
+test('deferred same-Host ingress retains the actual SDK Source receipt through installation', async t => {
   const f = await fixture(t, undefined, true);
   await assert.rejects(f.client.startSource('SELECT 1 AS n', {
     format:'sql',submissionRef:originalSubmission('deferred-same-original-lineage')}));

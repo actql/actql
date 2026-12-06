@@ -118,6 +118,7 @@ export function prepareLocalSqliteRecordRows(
   const matchExactRecord = points?.exact ?? database.prepare(format.matchExactRecord);
   const insertRecord = database.prepare(format.insertRecord);
   const replaceRecord = database.prepare(format.replaceRecord);
+  const insertRecordIfAbsent = database.prepare(format.insertRecordIfAbsent);
   const removeExactRecord = database.prepare(format.removeExactRecord);
   const readReservation = numberRows(format.readReservation);
   const readCapacityUsage = numberRows(format.readCapacityUsage);
@@ -153,7 +154,7 @@ export function prepareLocalSqliteRecordRows(
     recordWriteLoan(): NodeSqliteRecordWriteLoan {
       const loan = loans.get(this);
       if (points === undefined || loan?.write !== true) throw new Error('LocalSqliteStoreWriteScopeRequired');
-      return points.bindWrite(loan.currentScope, insertRecord, replaceRecord);
+      return points.bindWrite(loan.currentScope, insertRecord, replaceRecord, insertRecordIfAbsent);
     },
     observe(target: ReadTarget): RecordHeader | undefined {
       const scope = current(this);
@@ -235,7 +236,7 @@ export function prepareLocalSqliteRecordRows(
     },
     readPublicationEvidenceUsage(requestScope: string, limits: PublicationEvidenceInventory): PublicationEvidenceInventory {
       current(this, true);
-      if (role !== 'publication') throw new Error('LocalSqlitePublicationScopeRequired');
+      if (role !== 'publication' && role !== 'combined') throw new Error('LocalSqlitePublicationScopeRequired');
       if (typeof requestScope !== 'string' || requestScope.length === 0 ||
           typeof limits.rows !== 'bigint' || limits.rows <= 0n || limits.rows >= 0x7fff_ffff_ffff_ffffn ||
           typeof limits.bodyBytes !== 'bigint' || limits.bodyBytes <= 0n) return usageUnavailable();

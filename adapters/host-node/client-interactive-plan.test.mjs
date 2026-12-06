@@ -408,12 +408,11 @@ for (const deferred of [false, true]) {
       }}});
     const ports = {authenticate: () => 'plan-test', authorizeConnection: () => current,
       negotiate: () => profile('local'), maxRowBytes: 65536, bindOwnedRequest};
-    const ingress = createNodeInProcessClientHost({...ports, plan});
-    host.port = deferred ? createNodeInProcessClientHost({...ports,
-      async performInstalledRequest(operation, body, signal) {
-        await Promise.resolve();
-        return ingress.perform(operation, body, signal);
-      }}) : ingress;
+    const installed = {...ports, plan};
+    host.port = deferred ? createNodeInProcessClientHost(ports, async (_operation, execute) => {
+      await Promise.resolve();
+      return execute(installed);
+    }) : createNodeInProcessClientHost(installed);
     Object.assign(host, {dispatchOwner: {async drain() {}}, retireTerminalEffects() {},
       journal: {async close() {}}, store: {async close() {}}});
     registry.registerPreparation(host, installation, host);

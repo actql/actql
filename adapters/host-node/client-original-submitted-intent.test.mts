@@ -11,6 +11,7 @@ import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {installClientControlOperationLookup, installClientRunSample} from './client-run-plan.mjs';
+import {bindNodeControlHistory} from './client-control-history.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import {sourceReadAccountConfiguration} from './local-account-config.mjs';
@@ -19,7 +20,7 @@ import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {connect} from '../../packages/sdk/index.mjs';
 import {createLocalResultReadWorkspace} from './local-result-read-workspace.mjs';
-import {installNodeClientDispatchOwner, installNodeRelationSampleDebugEntry} from './client-dispatch-owner.mjs';
+import {type installNodeClientDispatchOwner, installNodeRelationSampleDebugEntry} from './client-dispatch-owner.mjs';
 import {validWireControlCommandShape} from '../../packages/client-wire/interactive-control.generated.js';
 import type {WireControlOperationLookup, WireControlOperationReceipt, WireControlOperationRef} from
   '../../packages/client-wire/interactive-control.generated.js';
@@ -34,6 +35,7 @@ const hash = (value: unknown) => `sha256:${createHash('sha256').update(canonical
 const fields = Object.freeze({authorityScopeCid: cid('a'), namespaceId: 'original-content',
   currentAuthorization: true});
 const publication = runtimeCore(moon).publicationControl;
+const debugEvidenceLimits = bindNodeControlHistory(moon).evidenceLimits;
 
 type Journal = ReturnType<typeof openClientRequestJournal>;
 type JournalOptions = NonNullable<Parameters<typeof openClientRequestJournal>[1]>;
@@ -49,7 +51,10 @@ type SampleWires = Readonly<Record<'generation' | 'capture' | 'emission' | 'refe
 type SampleVisitor = (generation: string, capture: string, emission: string, reference: string,
   relation: string, current: () => boolean, fundedBytes: number) => boolean;
 type EntryFixture = Awaited<ReturnType<typeof debugEntryFixture>>;
-type ResumeLookup = ReturnType<Journal['lookupDebugResume']>;
+type ResumeLookup = Readonly<{kind: 'unobserved'}> |
+  (Parameters<TaskResumeInput['capture']>[0] & {receipt?: WireControlOperationReceipt}) |
+  (Parameters<NonNullable<Parameters<Journal['acceptDebugEntryResume']>[1]['capture']>>[0] &
+    {receipt?: WireControlOperationReceipt});
 type RetainedResume = Extract<ResumeLookup, {kind: 'resume_accepted'}> & {receipt: WireControlOperationReceipt};
 type DispatchOptions = Parameters<typeof installNodeClientDispatchOwner>[0];
 type DebugInstallation = Parameters<typeof installNodeRelationSampleDebugEntry>;
@@ -64,13 +69,7 @@ type ControlOriginal = Readonly<{wire: string; identity: string}>;
 type ReadAccess = Pick<EntryFixture, 'ref' | 'current'> & {
   f: Pick<EntryFixture['f'], 'accepted' | 'journal' | 'path'>;
 };
-type Reserve = NonNullable<Parameters<Journal['lookupDebugResume']>[1]['reserve']>;
-
-// These fixtures select only control and receipt operations on the installed
-// owner. No Source or Compute preparation port is selected by these tests.
-function installLookupOwner(options: Pick<DispatchOptions, 'moon' | 'journal' | 'hostConnection' | 'control'>) {
-  return installNodeClientDispatchOwner(options as DispatchOptions);
-}
+type Reserve = NonNullable<Parameters<Journal['acceptDebugEntryResume']>[1]['receiptOriginal']>['reserve'];
 
 // An already-started Driver selects the task controls. Its fixture has no
 // request admission bindings and will fail if an entry operation needs one.
@@ -99,6 +98,30 @@ function controlReference(original: ControlOriginal) {
 }
 
 const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
+// Compare the private committed row with the CAS witness in tests that used to
+// receive that witness from the lookup. The public answer comes from MoonBit.
+function lookupResumeForTest(journal: Journal, operation: WireControlOperationRef,
+  current: () => boolean, reserveConstruction?: Reserve): ResumeLookup {
+  const answer = bindNodeControlHistory(moon).configured(journal, operation, limits, current,
+    bytes => assert.ok(bytes > 0), reserveConstruction ?? (bytes => assert.ok(bytes > 0)));
+  if (answer.state === 'unknown') return {kind: 'unobserved'};
+  const {namespaceId, authorityScopeCid, runDefinitionCid} = operation.run_ref;
+  const row = journal.readControlHistoryRow(namespaceId, authorityScopeCid, runDefinitionCid,
+    operation.operation_id, 0, null, 0);
+  assert.ok(row);
+  const command: unknown = JSON.parse(row.resume_wire as string);
+  assert.ok(validWireControlCommandShape(command));
+  assert.equal(command.operation, 'resume');
+  assert.ok(command.interval?.until === 'step' || command.interval?.until === 'terminal');
+  const summary = {kind: 'resume_accepted' as const,
+    revision: Number(row.resume_source === 'task' ? row.paused_revision : row.parked_revision) + 1,
+    acceptedAt: Number(row.resume_accepted_at), commandCid: command.self_cid, until: command.interval.until,
+    ...(answer.state === 'found' && reserveConstruction !== undefined ? {receipt: answer.receipt} : {})};
+  return row.resume_source === 'task' ? {...summary, controlRevision: Number(row.control_revision),
+    stepId: String(row.step_id), nextStepId: row.next_step_id === null ? null : String(row.next_step_id),
+    committedGeneration: Number(row.committed_generation)} : summary;
+}
+
 function receiptOriginal(d: ReadAccess, reserve: Reserve = bytes => assert.ok(bytes > 0)) {
   const {runDefinition} = d.f.accepted;
   assert.ok(runDefinition);
@@ -106,11 +129,7 @@ function receiptOriginal(d: ReadAccess, reserve: Reserve = bytes => assert.ok(by
 }
 function lookupRetainedResume(d: ReadAccess, command: ControlOriginal,
   reserveConstruction: Reserve = peak => assert.ok(peak > 0), current = d.current) {
-  const operation = controlReference(command);
-  return d.f.journal.lookupDebugResume(d.ref, {operationId: operation.operation_id,
-    commandCid: operation.command_cid, acceptedFromRevision: operation.accepted_from_revision,
-    current, reserve: bytes => assert.ok(bytes > 0),
-    reserveConstruction}, publication);
+  return lookupResumeForTest(d.f.journal, controlReference(command), current, reserveConstruction);
 }
 async function assertRecoveredDebugReceiptOnSdk(d: ReadAccess, command: ControlOriginal,
   recovered: RetainedResume,
@@ -119,10 +138,8 @@ async function assertRecoveredDebugReceiptOnSdk(d: ReadAccess, command: ControlO
   const workspace = createLocalResultReadWorkspace({runtime: moon,
     requestMemory: Object.freeze({retainedBytes: 4 * 1024 * 1024, executionBytes: 4 * 1024 * 1024}),
     assertCurrent() {}});
-  const dispatcher = installLookupOwner({moon, journal: d.f.journal, control: publication as DispatchOptions['control'],
-    hostConnection: actor => actor.principalId === 'original' &&
-      actor.ref.namespaceId === d.ref.namespaceId && actor.ref.authorityScopeCid === d.ref.authorityScopeCid &&
-      actor.ref.runDefinitionCid === d.ref.runDefinitionCid});
+  const history = bindNodeControlHistory(moon);
+  let authorityChecks = 0;
   const ingress = createNodeInProcessClientHost({
     authenticate: () => 'original',
     authorizeConnection: () => true,
@@ -133,7 +150,16 @@ async function assertRecoveredDebugReceiptOnSdk(d: ReadAccess, command: ControlO
     maxRowBytes: 1024,
     attach: ({ref}) => ({ref, durability: 'volatile', revision: recovered.revision}),
     lookupControlOperation: installClientControlOperationLookup({
-      authorize: d.current, lookupOriginal: dispatcher.lookupDebugResume, readWorkspace: workspace,
+      commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
+      authorize(actor) {
+        ++authorityChecks;
+        return d.current() && actor.principalId === 'original' &&
+          actor.ref.namespaceId === d.ref.namespaceId && actor.ref.authorityScopeCid === d.ref.authorityScopeCid &&
+          actor.ref.runDefinitionCid === d.ref.runDefinitionCid;
+      },
+      lookupHistory: (operation, request, actor) =>
+        history.configured(d.f.journal, operation, request, actor.authorize, actor.reserve, actor.reserveConstruction),
+      readWorkspace: workspace,
     }),
   });
   const sdk = await connectInProcess({mode: 'local', owner: 'local'}, ingress);
@@ -148,14 +174,17 @@ async function assertRecoveredDebugReceiptOnSdk(d: ReadAccess, command: ControlO
       assert.deepEqual(await run.lookupControlOperation(operation), {state: 'found', receipt: recovered.receipt,
         observation: {original_receipt_cid: recovered.receipt.self_cid, operation_ref: operation,
           outcome: 'accepted', observed_at: recovered.receipt.observed_state.updated_at}});
+      assert.equal(authorityChecks, 7);
       assert.equal(writer.isTransaction, true);
     } finally {
       if (writer.isTransaction) writer.exec('ROLLBACK');
       writer.close();
     }
     for (const changed of [{command_cid: cid('e')}, {accepted_from_revision: operation.accepted_from_revision - 1}]) {
+      authorityChecks = 0;
       assert.deepEqual(await run.lookupControlOperation({...operation, ...changed}),
         {state: 'unknown', reason: 'control_operation_unobserved'});
+      assert.equal(authorityChecks, 4);
     }
   } finally {
     await sdk.close();
@@ -185,7 +214,8 @@ function readSqlRow(statement: StatementSync, ...values: SQLInputValue[]) {
 async function fixture(t: TestContext, {selected = true, readOnly = false, link = true, debug = false,
   journalOptions, shared, runName = 'same-original', inspect = false, debugEntryProfileWire}: FixtureOptions = {}) {
   const path = shared?.path ?? await mkdtemp(join(tmpdir(), 'actql-original-submitted-intent-'));
-  let journal = shared?.journal ?? openClientRequestJournal(path, journalOptions);
+  const selectedJournalOptions = {...journalOptions, debugEvidenceLimits};
+  let journal = shared?.journal ?? openClientRequestJournal(path, selectedJournalOptions);
   if (shared === undefined) {
     t.after(async () => {journal.close(); await rm(path, {recursive: true, force: true});});
   }
@@ -264,7 +294,7 @@ async function fixture(t: TestContext, {selected = true, readOnly = false, link 
       getJournal().originalSubmittedIntent(identity, fields, requestControl, publicationControl),
     reopen() {
       if (shared !== undefined) shared.reopen();
-      else {journal.close(); journal = openClientRequestJournal(path, journalOptions);}
+      else {journal.close(); journal = openClientRequestJournal(path, selectedJournalOptions);}
     }};
 }
 
@@ -563,17 +593,17 @@ test('the original control lookup reports unsealed history without waking the Dr
   d.f.reopen();
   const original = d.f.readRow();
   const connection: WireConnection = {mode: 'local', owner: 'local', consentRefs: [], runners: []};
-  const dispatcher = installLookupOwner({moon, journal: d.f.journal, control: publication as DispatchOptions['control'],
-    hostConnection: actor => actor.connection === connection && actor.principalId === 'original' &&
-      actor.ref.runDefinitionCid === d.ref.runDefinitionCid});
+  const history = bindNodeControlHistory(moon);
   const memory = Object.freeze({retainedBytes: 4 * 1024 * 1024, executionBytes: 4 * 1024 * 1024});
   const workspace = createLocalResultReadWorkspace({runtime: moon, requestMemory: memory, assertCurrent() {}});
   let allowed = true, reservations = 0, delivered = 0;
   let changeAt: string | undefined;
   const lookup = installClientControlOperationLookup({
-    authorize: () => allowed,
-    lookupOriginal(operation, actor) {
-      const selected = dispatcher.lookupDebugResume(operation, actor);
+    commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
+    authorize: actor => allowed && actor.connection === connection && actor.principalId === 'original' &&
+      actor.ref.runDefinitionCid === d.ref.runDefinitionCid,
+    lookupHistory(operation, request, actor) {
+      const selected = history.configured(d.f.journal, operation, request, actor.authorize, actor.reserve, actor.reserveConstruction);
       if (changeAt === 'egress') allowed = false;
       return selected;
     },
@@ -704,7 +734,7 @@ test('lost Debug resume COMMIT acknowledgement recovers only the retained comman
       };
       try {
         assert.throws(() => lookupRetainedResume(d, command, undefined, () => current),
-          {code: 'ClientRunDebugEntryDenied'});
+          {code: 'RunObservationAccessDenied'});
         assert.equal(selected, true, 'current authority is revoked after the exact receipt is read');
       } finally {StatementSync.prototype.get = get;}
       assert.deepEqual(accept(), retained, 'an exact replay reads acceptance without issuing a new receipt');
@@ -712,19 +742,16 @@ test('lost Debug resume COMMIT acknowledgement recovers only the retained comman
     } else {
       assert.deepEqual(recovered, {kind: 'unobserved'});
     }
-    const client = {principalId: 'original', connection: {}, authorize: d.current};
-    const owner = installLookupOwner({moon, journal: d.f.journal, control: publication as DispatchOptions['control'],
-      hostConnection: actor => actor.principalId === client.principalId && actor.connection === client.connection});
     const operation = controlReference(command);
-    assert.deepEqual(owner.lookupDebugResume(operation, client), committed ? retained : {kind: 'unobserved'});
-    assert.deepEqual(owner.lookupDebugResume({...operation, command_cid: cid('e')}, client), {kind: 'unobserved'});
-    assert.deepEqual(owner.lookupDebugResume({...operation, operation_id: 'different-operation'}, client),
+    const lookup = (ref: WireControlOperationRef, current = d.current) => lookupResumeForTest(d.f.journal, ref, current);
+    assert.deepEqual(lookup(operation), committed ? retained : {kind: 'unobserved'});
+    assert.deepEqual(lookup({...operation, command_cid: cid('e')}), {kind: 'unobserved'});
+    assert.deepEqual(lookup({...operation, operation_id: 'different-operation'}),
       {kind: 'unobserved'});
-    assert.deepEqual(owner.lookupDebugResume({...operation, accepted_from_revision: parked.revision - 1}, client),
+    assert.deepEqual(lookup({...operation, accepted_from_revision: parked.revision - 1}),
       {kind: 'unobserved'});
     let checks = 0;
-    assert.throws(() => owner.lookupDebugResume(operation, {...client, authorize: () => ++checks === 1}),
-      {code: 'ClientRunDebugEntryDenied'});
+    assert.throws(() => lookup(operation, () => ++checks === 1), {code: 'RunObservationAccessDenied'});
     assert.equal(d.start(), false);
     assert.equal(d.f.readRow().physical_start_reserved, 0);
     if (committed) {
@@ -1333,10 +1360,8 @@ async function selectedDebugTask(t: TestContext, tuning?: JournalOptions,
   }, publication);
   const lookup = (original: ControlOriginal, scope: WireRunRef = ref,
     authorize = current, changes: Partial<WireControlOperationRef> = {}) => {
-    const operation = {...controlReference(original), ...changes};
-    return f.journal.lookupDebugResume(scope, {operationId: operation.operation_id,
-      commandCid: operation.command_cid, acceptedFromRevision: operation.accepted_from_revision,
-      current: authorize}, publication);
+    const operation = {...controlReference(original), run_ref: scope, ...changes};
+    return lookupResumeForTest(f.journal, operation, authorize);
   };
   const adopt = (wires: SampleWires) => {
     assert.ok(prepared.withAdoption && writer);
@@ -1410,7 +1435,7 @@ test('consecutive committed Step pauses share the original Run revision and each
   assert.throws(() => d.resume(d.command(first.revision, 'step-2', 'terminal'), neverWake),
     {code: 'ClientRunDebugEntryResumeConflict'});
   assert.deepEqual(d.lookup(step, {...d.ref, namespaceId: 'foreign'}), {kind: 'unobserved'});
-  assert.throws(() => d.lookup(step, d.ref, () => false), {code: 'ClientRunDebugEntryDenied'});
+  assert.throws(() => d.lookup(step, d.ref, () => false), {code: 'RunObservationAccessDenied'});
 
   const secondBoundary = {expectedRevision: adopted.revision, controlRevision: 4, stepId: cid('7'), nextStepId: null,
     committedGeneration: d.committedGeneration + 1};
@@ -1476,10 +1501,7 @@ test('control lookup reads the committed original while another WAL writer holds
       const update = writer.prepare(`UPDATE ${table} SET resume_accepted_at = resume_accepted_at + 1
         WHERE run_definition_cid = ?`).run(d.ref.runDefinitionCid);
       assert.equal(update.changes, 1);
-      const received = d.f.journal.lookupDebugResume(d.ref, {
-        operationId: operation.operation_id, commandCid: operation.command_cid,
-        acceptedFromRevision: operation.accepted_from_revision, current: d.current,
-      }, publication);
+      const received = lookupResumeForTest(d.f.journal, operation, d.current);
       assert.deepEqual(received, accepted, 'read the prior accepted timestamp, not the uncommitted update');
       assert.equal(writer.isTransaction, true);
     } finally {
@@ -1568,15 +1590,9 @@ test('the live Debug waiter wakes on the original Journal ACK and keeps Done and
     const connection: WireConnection = {mode: 'local', owner: 'local', consentRefs: [], runners: []};
     const authority = {ref: d.ref, principalId: 'original', connection};
     const abort = new AbortController();
-    const otherClient = {principalId: 'original', connection: {...connection}};
-    const lookupOwner = installLookupOwner({moon, journal: d.f.journal, control: publication as DispatchOptions['control'],
-      hostConnection: actor => actor.ref.namespaceId === d.ref.namespaceId &&
-        actor.ref.authorityScopeCid === d.ref.authorityScopeCid &&
-        actor.ref.runDefinitionCid === d.ref.runDefinitionCid &&
-        actor.principalId === otherClient.principalId && actor.connection === otherClient.connection});
     const command = d.command(d.startRevision + 1, 'continue', 'terminal');
     const operation = controlReference(command);
-    const lookup = (authorize: () => boolean) => lookupOwner.lookupDebugResume(operation, {...otherClient, authorize});
+    const lookup = (authorize: () => boolean) => lookupResumeForTest(d.f.journal, operation, authorize);
     const lookupAccepted = () => {
       const result = lookup(d.current);
       assert.equal(result.kind, 'resume_accepted');
@@ -1743,7 +1759,7 @@ test('the live Debug waiter wakes on the original Journal ACK and keeps Done and
           {code: 'ClientRunDebugEntryUnknown', outcome: 'unknown'});
       } finally {DatabaseSync.prototype.exec = exec;}
       assert.equal(injected, true);
-      assert.throws(() => lookup(() => false), {code: 'ClientRunDebugEntryDenied'});
+      assert.throws(() => lookup(() => false), {code: 'RunObservationAccessDenied'});
       assert.equal(lookupAccepted().commandCid, command.identity);
       assert.equal(receiver.observePause(d.current), undefined, 'a consumed durable pause is no longer actionable');
       assert.throws(() => receiver.resumeTask(command.wire, () => false), {code: 'ClientRunDebugEntryDenied'});
@@ -1792,9 +1808,9 @@ test('public Resume returns the funded original receipt with one live handoff ov
       assertCurrent() {}});
     const matches: DispatchOptions['hostConnection'] = selected => selected.principalId === 'original' &&
       selected.ref.runDefinitionCid === d.ref.runDefinitionCid;
-    const dispatcher = installLookupOwner({moon, journal: d.f.journal, control: publication as DispatchOptions['control'],
-      hostConnection: matches});
+    const history = bindNodeControlHistory(moon);
     const read = installClientControlOperationLookup({
+      commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
       authorize: matches,
       authorizeResume: request => matches(request) && mayResume,
       resumeOriginal(ref, actor, wire) {
@@ -1806,7 +1822,10 @@ test('public Resume returns the funded original receipt with one live handoff ov
           ++charged;
         });
       },
-      lookupOriginal(...args) {++lookups; return dispatcher.lookupDebugResume(...args);},
+      lookupHistory(operation, request, actor) {
+        ++lookups;
+        return history.configured(d.f.journal, operation, request, actor.authorize, actor.reserve, actor.reserveConstruction);
+      },
       readWorkspace: workspace,
     });
     let authenticateProbe: (() => void) | undefined;

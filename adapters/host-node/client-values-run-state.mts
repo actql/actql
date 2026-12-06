@@ -4,7 +4,7 @@ import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
 import {borrowNodeValuesSettledStop, type NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {RunObservationRefusal} from './client-values-publication-installation.mjs';
 import type {WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
-import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import {bindScopedNodeValuesJournal, type NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 
 type ReadSaved = ReturnType<typeof bindJournalSavedRunRead>;
 type Funding = Parameters<ReadSaved>[3];
@@ -30,7 +30,7 @@ type SavedStatusSource = Readonly<{
 type StatusResult = Readonly<{wire: string}> | Readonly<{kind: 'refused' | 'cancelled' | 'state'; code: string; cause: unknown}>;
 type Runtime = Readonly<{
   clientRestoreJournalSavedRunState(saved: object): unknown;
-  clientNodeStatusRun(journal: NodeValuesJournal['scopedFacts'], source: SavedStatusSource,
+  clientNodeStatusRun(journal: ReturnType<typeof bindScopedNodeValuesJournal>, source: SavedStatusSource,
     fund: Operation['commonStatus']['fund'], release: () => Promise<void>, readOnly: boolean): Promise<StatusResult>;
 }>;
 type RetainedRunState =
@@ -51,12 +51,13 @@ type Operation = Readonly<{
 const fail = (code: string) => Object.assign(new Error(code), {code});
 
 export function bindNodeValuesRunState(moon: unknown,
-  journal: Pick<NodeValuesJournal, 'scopedFacts' | 'publisherInstallation'>) {
+  journal: Pick<NodeValuesJournal, 'facts' | 'store' | 'publisherInstallation'>) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientRestoreJournalSavedRunState !== 'function' || typeof runtime.clientNodeStatusRun !== 'function') {
     throw fail('RunStateObservationUnavailable');
   }
   const readSaved = bindJournalSavedRunRead(moon);
+  const originalJournal = bindScopedNodeValuesJournal(journal);
   const {policy} = journal.publisherInstallation(moon);
   function restoreUnpublished(saved: object): RetainedRunState | undefined {
     const restored = runtime.clientRestoreJournalSavedRunState(saved);
@@ -74,7 +75,7 @@ export function bindNodeValuesRunState(moon: unknown,
     let saved: ReturnType<ReadSaved> | undefined;
     let savedStamp: DataStamp | undefined;
     let issued = false;
-    const result = await runtime.clientNodeStatusRun(journal.scopedFacts, {
+    const result = await runtime.clientNodeStatusRun(originalJournal, {
       authorize: async () => {
         signal?.throwIfAborted();
         if (await authorize() !== true) return false;

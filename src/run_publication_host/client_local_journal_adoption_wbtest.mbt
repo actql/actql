@@ -113,6 +113,90 @@ test "canonical Journal adoption distinguishes the same exclusive first file fro
   assert_eq(installation[1].target.key, row.row.key)
   assert_eq(installation[1].body, journal)
   assert_true(installation.iter().all(row => row.expected_revision is None))
+  fn select_combined(observed, size, marker) {
+    select_client_local_combined_store_adoption(
+      installed,
+      physical.root,
+      configuration_generation,
+      (11UL, 12UL, size),
+      configuration,
+      marker,
+      observed,
+      first_settings=Some(settings),
+    )
+  }
+
+  let (combined, custody_cid) = select_combined(FirstFile(current), 0L, journal).unwrap()
+  guard combined is InitializeOriginal(combined_original) else {
+    fail("expected combined first original")
+  }
+  let exact = combined_original.exact_row()
+  assert_eq(exact.namespace_name, row.namespace_name)
+  assert_eq(exact.row.key, row.row.key)
+  assert_eq(exact.row.revision, row.row.revision)
+  assert_eq(
+    custody_cid, "sha256:7ea6e70633f16c976c66cf544d70a9dad86a9ad0864d5ce78e99c6733db3ab54",
+  )
+  assert_eq(
+    exact.row.body,
+    b"{\"custody_cid\":\"sha256:7ea6e70633f16c976c66cf544d70a9dad86a9ad0864d5ce78e99c6733db3ab54\",\"device\":\"11\",\"inode\":\"12\",\"store_id\":\"sha256:a00eb9e65a316be101a7d018fb00ab0c8d386269347fcd728d974acb283dc4f5\",\"version\":\"actql-native-local-journal-custody/0.1\"}",
+  )
+  let (_, combined_installation) = prepare_client_local_journal_first_write(
+    combined_original,
+    Bytes::make(32, 0),
+  ).unwrap()
+  assert_eq(combined_installation.length(), installation.length())
+  assert_eq(combined_installation[1].body, exact.row.body)
+  assert_false(confirm_client_local_journal_adoption(combined, Some(row.row)))
+  assert_true(confirm_client_local_journal_adoption(combined, Some(exact.row)))
+  let (retained_combined, retained_custody_cid) = select_combined(
+    RetainedMarker(journal),
+    100L,
+    journal,
+  ).unwrap()
+  assert_eq(retained_custody_cid, custody_cid)
+  assert_true(
+    confirm_client_local_journal_adoption(retained_combined, Some(exact.row)),
+  )
+  assert_true(
+    select_combined(RetainedMarker(journal), 100L, b"another original")
+    is Err(ChangedOriginal),
+  )
+  let store = Ref(())
+  fn current_row(
+    contents,
+    generation,
+  ) -> Result[ClientLocalAdoptionCurrentObservation[Ref[Unit]], Unit] {
+    Ok(Observed(store, account, account_original, contents, generation))
+  }
+
+  let selected_store = (retained_combined, retained_custody_cid)
+  let material = bind_client_local_combined_adopted_host_material(
+    store,
+    () => current_row(exact.row, current),
+    selected_store,
+    current,
+  ).unwrap()
+  assert_eq(material.adoption_cid, custody_cid)
+  assert_true(client_local_adopted_current_account(material, store) is Ok(_))
+  assert_true(
+    bind_client_local_combined_adopted_host_material(
+      store,
+      () => current_row(row.row, current),
+      selected_store,
+      current,
+    )
+    is Err(InvalidOriginal),
+  )
+  assert_true(
+    bind_client_local_combined_adopted_host_material(
+      store,
+      () => current_row(exact.row, (11UL, 13UL)),
+      selected_store,
+      current,
+    )
+    is Err(InvalidOriginal),
+  )
   let foreign_file = select_client_local_journal_settings_file(
     "store.json",
     b"other",
@@ -380,6 +464,36 @@ test "retained product settings are selected by the original manifest and adopti
         markers,
         Some(adoption),
         { ..manifest, body: body + b"\n", },
+      )
+      is Err(InvalidOriginal),
+    )
+    let (selection, _) = select_client_local_combined_store_adoption(
+      original,
+      physical.root,
+      config_generation,
+      db_generation,
+      configuration,
+      journal,
+      RetainedMarker(journal),
+    ).unwrap()
+    guard selection is ObserveRetainedOriginal(combined) else {
+      fail("expected retained Store selection")
+    }
+    assert_eq(
+      select_client_local_retained_product_settings_from_adoption(
+        original,
+        selection,
+        Some(combined.row),
+        manifest,
+      ).to_option(),
+      expected,
+    )
+    assert_true(
+      select_client_local_retained_product_settings_from_adoption(
+        original,
+        selection,
+        Some(adoption),
+        manifest,
       )
       is Err(InvalidOriginal),
     )

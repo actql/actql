@@ -1,6 +1,7 @@
 supported_targets = "js"
 
 import {
+  "actql/actql/platform_node/sqlite_scope",
   "actql/actql/run_publication_host" @publication_host,
   "moonbitlang/core/async/js_async",
 }

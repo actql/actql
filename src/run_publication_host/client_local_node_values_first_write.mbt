@@ -4,6 +4,7 @@
 struct ClientLocalNodeValuesFirstWrite {
   original : ClientLocalNodeValuesAdmission
   publication : ClientLocalNodeValuesPublicationBinding
+  policy_digest : Bytes
   issued : ClientJournalPhysicalRow
   run : ClientRunJournalAppend
   locator : ClientJournalPhysicalMutation
@@ -179,6 +180,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
   Ok({
     original,
     publication,
+    policy_digest: policy.body_digest,
     issued,
     run,
     locator,

@@ -5,7 +5,8 @@ import {DatabaseSync, type DatabaseSyncOptions, type StatementSync, type SQLOutp
 import {createSqliteTransaction, throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
 import {closeOriginalSqliteFile, type SqliteFileOriginal} from '../host-common/sqlite-format-inspection.mjs';
 import {openClientObservationStorage} from './client-observation-journal.mjs';
-import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat, localSqlitePublicationFormat}
+  from '../store-local/local-sqlite-format.generated.mjs';
 import {bindLocalSqliteStore, localSqliteReadStampSql, type LocalSqliteFileIdentity, type LocalSqlitePhysicalOriginal}
   from '../store-local/local-sqlite-store.mjs';
 import {assertExistingLocalSqliteFormat, captureLocalSqliteStoreFormat,
@@ -22,7 +23,7 @@ type OriginalConnection = Pick<DatabaseSync, 'prepare' | 'exec' | 'isTransaction
 type SqlValue = string | number | bigint | null;
 type Row = Record<string, SQLOutputValue>;
 const localSqliteBlobBindings = new Map<string, number>([
-  [localSqliteFormat.insertRecord, 2], [localSqliteFormat.replaceRecord, 3],
+  [localSqliteFormat.insertRecord, 2], [localSqliteFormat.insertRecordIfAbsent, 2], [localSqliteFormat.replaceRecord, 3],
   [localSqliteFormat.matchExactRecord, 3], [localSqliteFormat.removeExactRecord, 3],
 ]);
 const localSqliteInt64Reads = new Set<string>([
@@ -325,7 +326,7 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
       },
       setReturnArrays(enabled: boolean) {
         configure(statement.setReturnArrays, evidenceRead || sql === localSqliteFormat.readCatalog ||
-          sql === localSqlitePublicationFormat.readCatalog, enabled);
+          sql === localSqlitePublicationFormat.readCatalog || sql === localSqliteCombinedFormat.readCatalog, enabled);
       },
       get(...values: LocalSqliteOperand[]) {
         beginOperation();
@@ -714,7 +715,8 @@ export function createJournalPrimaryConnection(path: string, primaryCurrent?: Cu
       } else if (inspection !== undefined || before.size !== 0n) {
         fail(formatError);
       }
-      const selected = open(limits, executionLimits, walFrames, originalFile, role === 'publication');
+      const selected = open(limits, executionLimits, walFrames, originalFile,
+        role === 'publication' || role === 'combined');
       const original = physicalOriginal!;
       const retainedGeometry = journalDatabaseGeometry(selected, maxDatabaseBytes, walFrames);
       selectJournalTemporaryStorage(selected, executionLimits);

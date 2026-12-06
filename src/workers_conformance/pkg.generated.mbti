@@ -3436,6 +3436,8 @@ pub fn strategy_trusted_clock_not_before(String?, String) -> Bool
 
 pub fn workers_check_resource_aliases(String, String, String, String, String) -> FixedArray[FixedArray[Int32]]
 
+pub fn workers_control_operation_lookup(String, String, String, Int32) -> String
+
 pub fn workers_finite_admit_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, String?) -> (@run_publication_host.PreparedClientProgram, @run_publication_host.ClientValuesCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) raise WorkersFiniteFailure
 
 pub fn workers_finite_compile(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32) -> @run_publication_host.ClientValuesCompilation raise WorkersFiniteFailure

@@ -33,7 +33,8 @@ type BodyField<Body, Key extends PropertyKey> =
 type RoutedBody = Readonly<{[Key in Exclude<BodyKeys<WireClientBody>, 'ref'>]: BodyField<WireClientBody, Key>}> &
   Readonly<{ref?: WireRunRef}>;
 type PreparedBody = NonNullable<ReturnType<typeof prepareClientHostRequest>>;
-type InstalledRequest = (operation: ClientHostOperation, body: WireClientBody, signal?: AbortSignal) => unknown;
+type StartInstalledOperation = (operation: ClientHostOperation,
+  execute: (installation: HostInstallation) => Promise<unknown>) => Promise<unknown>;
 type HostBody<Operation extends ClientHostOperation> = BodyByOperation[Operation] & Readonly<{
   principalId: string;
   signal?: AbortSignal;
@@ -114,7 +115,6 @@ type HostInstallation = HandlerPorts & Readonly<{
   deliverResult?: NodeResultDelivery;
   maxRowBytes: number;
   observe?: unknown;
-  performInstalledRequest?: InstalledRequest;
   captureResultObservation?: (ref: WireRunRef) => ObserveConsumed;
   captureResultOperation?: () => ResultObservation;
 }>;
@@ -122,10 +122,6 @@ type HostInstallation = HandlerPorts & Readonly<{
 export type {DispatchedHandler, ExplanationConsumer, Handler, HandlerPorts, HostInstallation, ReplyConsumer, RoutedBody};
 
 const localErrors = new WeakSet<ClientError>();
-// Only packets captured here before deferred service construction carry this
-// original operation's immutable shape facts into the activated ingress.
-// Authentication and authorization are never retained in this association.
-const deferredRequests = new WeakMap<object, Readonly<{operation: ClientHostOperation; prepared: PreparedBody}>>();
 const publicError = (code: string, status: number) => {
   const error = new ClientError(code, {status});
   delete error.stack;
@@ -206,21 +202,15 @@ function publicResultRows(response: ResultRows, observeConsumed: ObserveConsumed
   }});
 }
 
-export function createNodeInProcessClientHost({
-  authenticate, authorizeConnection, workspaceForPrincipal, negotiate, prepareSubmit, submit, submitIntent, submitNamedIntent, lookupSubmission,
-  bindOwnedRequest,
-  attach, lookupRequest, stateService, runStateObservation, describeResult, deliverResult, observeRun, observeOwners, wait, deliveryAttempt,
-  cancel, lookupCancellation, cancelRequest, reconcile, checkpoints, checkpointReview, resolve,
-  discovery, check, plan, staticEffectExplanation,
-  inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun, maxRowBytes, observe,
-  performInstalledRequest,
-  captureResultObservation,
-  captureResultOperation,
-}: HostInstallation) {
+export function createNodeInProcessClientHost(options: HostInstallation,
+    startInstalledOperation?: StartInstalledOperation, readInstalled?: () => HostInstallation | undefined) {
+  const installation = Object.freeze({...options});
+  const {authenticate, authorizeConnection, negotiate, bindOwnedRequest,
+    captureResultObservation, captureResultOperation, maxRowBytes} = installation;
   if (typeof authenticate !== 'function' ||
       typeof authorizeConnection !== 'function' ||
       typeof negotiate !== 'function' ||
-      performInstalledRequest !== undefined && typeof performInstalledRequest !== 'function' ||
+      startInstalledOperation !== undefined && typeof startInstalledOperation !== 'function' ||
       bindOwnedRequest !== undefined && typeof bindOwnedRequest !== 'function' ||
       captureResultObservation !== undefined && typeof captureResultObservation !== 'function' ||
       captureResultOperation !== undefined && typeof captureResultOperation !== 'function' ||
@@ -228,79 +218,57 @@ export function createNodeInProcessClientHost({
     throw new TypeError('InvalidInProcessClientHostInstallation');
   }
   return Object.freeze({async perform(operation: ClientHostOperation, body: unknown, signal?: AbortSignal) {
+    const installed = readInstalled?.();
+    return performRequest(installed ?? installation, operation, body, signal,
+      installed === undefined ? startInstalledOperation : undefined);
+  }});
+
+  async function performRequest(installation: HostInstallation, operation: ClientHostOperation,
+      body: unknown, signal: AbortSignal | undefined, start?: StartInstalledOperation) {
     try {
       if (operation === 'lookup-submission') signal?.throwIfAborted();
-      // Static preparation probes the same funded-original lookup, even
-      // though a plan read has no submission producer or execution grant.
-      const tracksSource = bindOwnedRequest !== undefined &&
-        ['plan', 'static-explanation', 'submit', 'submit-intent', 'submit-named-intent', 'restart-intent'].includes(operation);
-      const own = <Body,>(parent: unknown, derived: Body): Body => {
-        if (tracksSource && bindOwnedRequest(parent as object, derived as object) !== undefined) {
-          fail('SourceManagedPreparationUnavailable');
-        }
-        return derived;
-      };
-      // Local rows use the existing JSONL request shape for wire admission.
-      const captured = deferredRequests.get(body as object);
-      const retainSnapshot = performInstalledRequest !== undefined && operation !== 'connect';
-      const prepared = captured?.operation === operation ? captured.prepared
-        : prepareClientHostRequest(operation,
-          operation === 'read' ? {...(body as object), format: 'jsonl'} : body, retainSnapshot);
+      const needsInstallation = start !== undefined && operation !== 'connect';
+      // Keep one owned wire snapshot across the optional installation wait.
+      // Local rows use the JSONL request shape for wire admission.
+      const prepared = prepareClientHostRequest(operation,
+        operation === 'read' ? {...(body as object), format: 'jsonl'} : body, needsInstallation);
       if (prepared === undefined) fail('InvalidClientRequest');
-      if (retainSnapshot) {
-        deferredRequests.set(prepared.body as object, Object.freeze({operation, prepared}));
-      }
-      // A deferred constructor retains the wire Owner's one immutable capture.
-      // The activated ingress consumes those same shape facts, but still
-      // performs its own current authentication and connection authorization.
-      const admittedBody = own(body, prepared.body) as RoutedBody;
-      const {connection} = prepared;
-      let principalId;
-      try { principalId = await authenticate(); }
-      catch (cause) {
-        await observeClientAuthorizationFailure(observe, operation,
-          'authenticate', cause);
-        fail('ClientAuthenticationDenied');
-      }
-      if (typeof principalId !== 'string' || !principalId) {
-        fail('ClientAuthenticationDenied');
-      }
-      const ref = admittedBody.ref;
-      if (connection.workspaceId !== undefined) {
-        let workspaceId;
-        try {
-          workspaceId = typeof workspaceForPrincipal === 'function'
-            ? await workspaceForPrincipal(principalId) : undefined;
-        } catch { fail('ClientConnectionDenied'); }
-        if (!clientWorkspaceMatches(connection, workspaceId)) {
-          fail('ClientConnectionDenied');
-        }
-      }
-      let authorized;
-      try {
-        authorized = await authorizeConnection(Object.freeze({
-          principalId, connection, ref, operation,
+      const tracksSource = ['plan', 'static-explanation', 'submit', 'submit-intent',
+        'submit-named-intent', 'restart-intent'].includes(operation);
+      bindOperationRequest(installation, tracksSource, body, prepared.body);
+      if (needsInstallation) {
+        // Only the original connection is checked before starting expensive
+        // services. Account authorization stays with the installed operation,
+        // where it can observe changes made during the wait.
+        return await withOperationPrincipal(installation, operation, prepared, () => start(operation, active => {
+          if (operation === 'lookup-submission') signal?.throwIfAborted();
+          return performInstalledOperation(active, operation, prepared, tracksSource, signal);
         }));
-      } catch (cause) {
-        await observeClientAuthorizationFailure(observe, operation,
-          'authorize_connection', cause);
-        authorized = false;
       }
-      if (authorized !== true) {
-        if (operation === 'check') return await projectClientCheckUnavailable(check);
-        fail('ClientConnectionDenied');
-      }
-      if (performInstalledRequest !== undefined && operation !== 'connect') {
-        // Validation and current connection authorization precede optional
-        // service construction. Keep this admitted immutable snapshot and its
-        // original Source lineage across the wait; never reread a mutable
-        // caller packet or replace the prepared Program/permission.
-        return await performInstalledRequest(operation,admittedBody as WireClientBody,signal);
-      }
+      return await performInstalledOperation(installation, operation, prepared, tracksSource, signal);
+    } catch (error) {
+      // Input and reply diagnostics created by this ingress are already
+      // public Client errors. A handler-supplied ClientError is not proof
+      // that its code is public; classify it like any other Host failure.
+      throw publicFailure(error);
+    }
+  }
+
+  async function performInstalledOperation(installation: HostInstallation, operation: ClientHostOperation,
+      {body, connection}: PreparedBody, tracksSource: boolean, signal?: AbortSignal) {
+    const {negotiate, prepareSubmit, submit, submitIntent, submitNamedIntent, lookupSubmission,
+      attach, lookupRequest, stateService, runStateObservation, describeResult, deliverResult, observeRun, observeOwners,
+      wait, deliveryAttempt, cancel, lookupCancellation, cancelRequest, reconcile, checkpoints, checkpointReview,
+      resolve, discovery, check, plan, staticEffectExplanation, inspectRun, runPlan,
+      runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun, maxRowBytes,
+      captureResultObservation, captureResultOperation} = installation;
+    const admittedBody = body as RoutedBody;
+    const ref = admittedBody.ref;
+    return withOperationPrincipal(installation, operation, {body, connection}, async principalId => {
       const invoke = async (handler: HandlerPorts[keyof HandlerPorts] | DispatchedHandler,
         preparedProgram?: unknown, consume?: ReplyConsumer) => {
         if (typeof handler !== 'function') fail('ClientOperationUnavailable');
-        const original = own(admittedBody, Object.freeze({principalId, connection,
+        const original = bindOperationRequest(installation, tracksSource, admittedBody, Object.freeze({principalId, connection,
           ...Object.fromEntries(Object.entries(admittedBody).filter(([key]) =>
             key !== 'connection')),
           ...(signal === undefined || ['submit', 'submit-intent', 'submit-named-intent', 'restart-intent', 'lookup-submission'].includes(operation)
@@ -528,11 +496,46 @@ export function createNodeInProcessClientHost({
         }, signal, {maxRowBytes}), consumed, observation);
       }
       fail('UnknownClientOperation');
-    } catch (error) {
-      // Input and reply diagnostics created by this ingress are already
-      // public Client errors. A handler-supplied ClientError is not proof
-      // that its code is public; classify it like any other Host failure.
-      throw publicFailure(error);
-    }
-  }});
+    });
+  }
+}
+
+function bindOperationRequest<Body>(installation: HostInstallation, tracksSource: boolean,
+    parent: unknown, derived: Body): Body {
+  if (tracksSource && installation.bindOwnedRequest !== undefined &&
+      installation.bindOwnedRequest(parent as object, derived as object) !== undefined) {
+    fail('SourceManagedPreparationUnavailable');
+  }
+  return derived;
+}
+
+async function withOperationPrincipal<Result>(
+    {authenticate, authorizeConnection, workspaceForPrincipal, observe, check}: HostInstallation,
+    operation: ClientHostOperation, {connection, body}: PreparedBody,
+    perform: (principalId: string) => Result) {
+  let principalId;
+  try { principalId = await authenticate(); }
+  catch (cause) {
+    await observeClientAuthorizationFailure(observe, operation, 'authenticate', cause);
+    fail('ClientAuthenticationDenied');
+  }
+  if (typeof principalId !== 'string' || !principalId) fail('ClientAuthenticationDenied');
+  if (connection.workspaceId !== undefined) {
+    let workspaceId;
+    try { workspaceId = await workspaceForPrincipal?.(principalId); }
+    catch { fail('ClientConnectionDenied'); }
+    if (!clientWorkspaceMatches(connection, workspaceId)) fail('ClientConnectionDenied');
+  }
+  let authorized;
+  try {
+    authorized = await authorizeConnection(Object.freeze({
+      principalId, connection, ref: (body as RoutedBody).ref, operation,
+    }));
+  } catch (cause) {
+    await observeClientAuthorizationFailure(observe, operation, 'authorize_connection', cause);
+    authorized = false;
+  }
+  if (authorized === true) return perform(principalId);
+  if (operation === 'check') return projectClientCheckUnavailable(check);
+  fail('ClientConnectionDenied');
 }

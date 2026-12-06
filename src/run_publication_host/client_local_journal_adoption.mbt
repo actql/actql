@@ -54,6 +54,7 @@ pub fn client_local_journal_adoption_point() -> ClientJournalPhysicalBodyTarget 
 /// The physical owner compares the directory and holds its original lease.
 struct ClientLocalJournalInstallationOriginal {
   initialization : Bytes
+  store_id : ClientLocalStoreId
   settings_original : Bytes
   account_configuration_cid : String
   account : @authorization.AdmittedAccountConfiguration
@@ -93,6 +94,7 @@ pub fn select_client_local_journal_installation(
   }
   Ok({
     initialization: initialization_original,
+    store_id: client_local_store_id_from_nonce(physical.nonce),
     settings_original,
     account_configuration_cid: account.configuration_cid(),
     account,
@@ -100,6 +102,13 @@ pub fn select_client_local_journal_installation(
     state_identity: physical.root,
     configuration_bytes: account_original.length().to_int64(),
   })
+}
+
+///|
+pub fn client_local_journal_installation_store_id(
+  value : ClientLocalJournalInstallationOriginal,
+) -> ClientLocalStoreId {
+  value.store_id
 }
 
 ///|
@@ -198,4 +207,54 @@ pub fn confirm_client_local_journal_adoption(
   actual.key == expected.key &&
   actual.revision == expected.revision &&
   actual.body == expected.body
+}
+
+///|
+/// Select the existing singleton in the combined Store. The original physical
+/// marker and its identity remain with the installation owner.
+pub fn select_client_local_combined_store_adoption(
+  installation : ClientLocalJournalInstallationOriginal,
+  state_identity : (UInt64, UInt64),
+  configuration_generation : (UInt64, UInt64, Int64),
+  database_generation : (UInt64, UInt64, Int64),
+  configuration_original : Bytes,
+  journal_original : Bytes,
+  observation : ClientLocalJournalBootstrapObservation,
+  first_settings~ : ClientLocalJournalSettingsOriginal? = None,
+) -> Result[
+  (ClientLocalJournalAdoptionSelection, String),
+  ClientLocalJournalAdoptionIssue,
+] {
+  select_client_local_journal_adoption(
+    installation,
+    state_identity,
+    configuration_generation,
+    database_generation,
+    configuration_original,
+    journal_original,
+    observation,
+    first_settings~,
+  ).bind(original => {
+    let expected = match original {
+      InitializeOriginal(first) => first.row
+      ObserveRetainedOriginal(exact) => exact
+    }
+    let custody_cid = "sha256:" + @sha.hex(expected.row.body)
+    client_local_original_record_body([
+      ("custody_cid", custody_cid),
+      ("device", database_generation.0.to_string()),
+      ("inode", database_generation.1.to_string()),
+      ("store_id", installation.store_id.value),
+      ("version", CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION),
+    ])
+    .map_err(_ => ClientLocalJournalAdoptionIssue::ChangedOriginal)
+    .map(body => {
+      let row = { ..expected, row: { ..expected.row, body, }, }
+      let selection = match original {
+        InitializeOriginal(first) => InitializeOriginal({ ..first, row, })
+        ObserveRetainedOriginal(_) => ObserveRetainedOriginal(row)
+      }
+      (selection, custody_cid)
+    })
+  })
 }

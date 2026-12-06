@@ -5,11 +5,12 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import type {TestContext} from 'node:test';
-import {localSqliteFormat as format, localSqlitePublicationFormat as publication} from './local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat as combined, localSqliteFormat as format,
+  localSqlitePublicationFormat as publication} from './local-sqlite-format.generated.mjs';
 import {assertExistingLocalSqliteFormat, type LocalSqliteStoreProfile} from './local-sqlite-format-inspection.mjs';
 import {bindLocalSqliteStore} from './local-sqlite-store.mjs';
 
-function fixture(t: TestContext, setup: string, catalog: typeof format | typeof publication = format) {
+function fixture(t: TestContext, setup: string, catalog: typeof format | typeof publication | typeof combined = format) {
   const directory = mkdtempSync(join(tmpdir(), 'actql-s4-format-'));
   const path = join(directory, 'store.sqlite3');
   const database = new DatabaseSync(path);
@@ -30,6 +31,9 @@ function fixture(t: TestContext, setup: string, catalog: typeof format | typeof 
   };
   const inspect = (profile: LocalSqliteStoreProfile = {maxReservations: 7n}) =>
     assertExistingLocalSqliteFormat(path, {profile, maxSourceBytes: 4 * 1024 * 1024, validateSource});
+  const inspectCombined = () => assertExistingLocalSqliteFormat(path, {
+    role: 'combined', profile: {maxReservations: 7n}, maxSourceBytes: 4 * 1024 * 1024, validateSource,
+  });
   function snapshot() {
     return ['', '-wal', '-shm', '-journal'].map(suffix => {
       const file = path + suffix;
@@ -38,7 +42,7 @@ function fixture(t: TestContext, setup: string, catalog: typeof format | typeof 
       return {name: suffix, dev: stats.dev, ino: stats.ino, size: stats.size, bytes: readFileSync(file)};
     });
   }
-  return {path, database, inspect, snapshot, validateSource};
+  return {path, database, inspect, inspectCombined, snapshot, validateSource};
 }
 
 test('admit the closed current catalog and reject a changed catalog without writes', t => {
@@ -54,6 +58,48 @@ test('admit the closed current catalog and reject a changed catalog without writ
   const original = changed.snapshot();
   assert.throws(changed.inspect, {code: 'UnknownSqliteJournalFormat'});
   assert.deepEqual(changed.snapshot(), original);
+});
+
+test('the combined store reads one evidence row by both installed selectors after reopening', t => {
+  const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
+  const scope = 'sha256:' + '2'.repeat(64);
+  const request = JSON.stringify({logical_request_scope_cid: scope});
+  const body = Buffer.from(JSON.stringify({
+    authorization_context: '{}', data_ceiling: '{}', egress_admission: '{}', request,
+  }));
+  const insert = store.database.prepare(combined.insertRecord);
+  store.database.exec('BEGIN IMMEDIATE');
+  insert.run('client_runs', 'run', Buffer.from('{}'));
+  insert.run('client_local_read_evidence', 'evidence', body);
+  insert.run('public_index', 'head', Buffer.from('{}'));
+  store.database.exec('COMMIT');
+  store.database.close();
+  const before = store.snapshot();
+  store.inspectCombined();
+  assert.deepEqual(store.snapshot(), before);
+  const reopened = new DatabaseSync(store.path, {readOnly: true});
+  try {
+    const lookupRequest = reopened.prepare(combined.readEvidenceForRequest);
+    lookupRequest.setReturnArrays(true);
+    assert.deepEqual(lookupRequest.all(request, 2), [[body.byteLength]]);
+    const lookupScope = reopened.prepare(combined.readEvidenceForScope);
+    lookupScope.setReturnArrays(true);
+    assert.deepEqual(lookupScope.all(scope, 2), [[body.byteLength]]);
+    const findRecord = reopened.prepare(combined.readHeader);
+    assert(findRecord.get('client_runs', 'run'));
+    assert(findRecord.get('public_index', 'head'));
+  } finally { reopened.close(); }
+});
+
+test('the combined store refuses both split formats and an altered catalog without writes', t => {
+  for (const catalog of [format, publication, combined]) {
+    const store = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0', catalog);
+    if (catalog === combined) store.database.exec('DROP INDEX actql_publication_read_evidence_scope');
+    const before = store.snapshot();
+    assert(before[1] && before[2]);
+    assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+    assert.deepEqual(store.snapshot(), before);
+  }
 });
 
 test('inspect a retained WAL with no changes to original DB, WAL or SHM', t => {

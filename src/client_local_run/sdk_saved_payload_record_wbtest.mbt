@@ -162,7 +162,7 @@ test "saved SDK record refuses foreign material request attempt state and bytes"
     ] {
     let reads = Ref(0)
     let rejected : Result[
-      LocalSDKObservedPayload,
+      LocalSDKObservedPayload[@publication.PublicationContract],
       LocalSDKPayloadOriginalIssue[String],
     ] = observe_local_sdk_saved_payload_original(
       source,

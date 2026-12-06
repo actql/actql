@@ -27,6 +27,7 @@ struct SqliteRecordWriteLoan {
   records : SqliteRecordLoan
   insert : SqliteStatement
   replace : SqliteStatement
+  insert_if_absent : SqliteStatement
 }
 
 ///|
@@ -105,6 +106,16 @@ fn SqliteRecordLoan::require_current(self : Self) -> Unit {
 }
 
 ///|
+pub fn SqliteRecordWriteLoan::matches(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  original : SqliteRecordPoint,
+) -> Bool {
+  self.records.matches(namespace_name, key, Some(original))
+}
+
+///|
 pub fn SqliteRecordWriteLoan::stage(
   self : Self,
   namespace_name : String,
@@ -121,6 +132,17 @@ pub fn SqliteRecordWriteLoan::stage(
 }
 
 ///|
+pub fn SqliteRecordWriteLoan::insert_if_absent(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  body : Bytes,
+) -> Bool {
+  self.records.require_current()
+  sqlite_insert_record(self.insert_if_absent, namespace_name, key, body)
+}
+
+///|
 #export_name("clientBindNodeSqliteRecordPoints")
 pub fn client_bind_node_sqlite_record_points(
   database : SqliteDatabase,
@@ -133,11 +155,12 @@ pub fn client_bind_node_sqlite_record_points(
   let body = sqlite_prepare_record(database, body_sql)
   let exact = sqlite_prepare_record(database, exact_sql)
   let bind = current => { database, header, body, exact, current, }
-  sqlite_point_bindings(header, body, exact, bind, (current, insert, replace) => {
-    records: bind(current),
+  sqlite_point_bindings(header, body, exact, bind, (
+    current,
     insert,
     replace,
-  })
+    insert_if_absent,
+  ) => { records: bind(current), insert, replace, insert_if_absent, })
 }
 
 ///|
@@ -230,5 +253,10 @@ extern "js" fn sqlite_point_bindings(
   body : SqliteStatement,
   exact : SqliteStatement,
   bind : (() -> NodeSqliteLoanIdentity) -> SqliteRecordLoan,
-  bind_write : (() -> NodeSqliteLoanIdentity, SqliteStatement, SqliteStatement) -> SqliteRecordWriteLoan,
+  bind_write : (
+    () -> NodeSqliteLoanIdentity,
+    SqliteStatement,
+    SqliteStatement,
+    SqliteStatement,
+  ) -> SqliteRecordWriteLoan,
 ) -> SqlitePointBindings = "(header, body, exact, bind, bindWrite) => ({header, body, exact, bind, bindWrite})"

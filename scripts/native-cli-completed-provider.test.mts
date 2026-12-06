@@ -42,9 +42,10 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   const darwinBinaries = {'libmoonbitrun.o': {bytes: 3, sha256: 'a'.repeat(64)},
     'libbacktrace.a': {bytes: 4, sha256: 'f'.repeat(64)}};
   const recipe = {target: 'aarch64-apple-darwin', patch: {path: 'scoped-read-review.patch'},
-    required_defines: ['SELECTED'], outputs: ['allocator', 'libmoonbitrun.o', 'libbacktrace.a'],
+    required_defines: ['SELECTED'], outputs: ['allocator', 'utf.c', 'libmoonbitrun.o', 'libbacktrace.a'],
     inputs: [
       {root: 'provider', path: 'allocator', output: 'allocator'},
+      {root: 'moonbit', path: 'lib/runtime/utf.c', output: 'utf.c'},
       {root: 'moonbit', path: 'lib/libmoonbitrun.o', output: 'libmoonbitrun.o', ...darwinBinaries['libmoonbitrun.o']},
       {root: 'moonbit', path: 'lib/libbacktrace.a', output: 'libbacktrace.a', ...darwinBinaries['libbacktrace.a']},
     ],
@@ -58,20 +59,28 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   const inputs = [];
   for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'),
     join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
-    join(moon, 'bin/moon'), join(moon, 'bin/moonc'), join(moon, 'installed.json')]) {
+    join(moon, 'bin/moon'), join(moon, 'bin/moonc'), join(moon, 'installed.json'),
+    join(moon, 'include/moonbit_runtime.h')]) {
     inputs.push(await original(path, 'synthetic-not-executable\n'));
   }
   inputs.push(await original(recipePath, JSON.stringify(recipe)));
   const patch = await original(join(dirname(recipePath), recipe.patch.path), 'synthetic-patch\n');
-  const outputs = {allocator: {bytes: 9, sha256: 'c'.repeat(64)}, ...darwinBinaries};
   const build = join(provider, 'emission/native/release/build/cmd/native_client');
   const binary = await original(join(build, 'native_client.exe'), 'synthetic-not-a-binary');
   const generated = await original(join(build, 'native_client.c'), 'synthetic-generated-C');
+  const runtimeSource = await original(join(moon, 'lib/runtime/utf.c'), 'synthetic-runtime-C');
+  const runtimeObject = await original(join(build, 'runtime-utf.o'), 'synthetic-runtime-object');
+  const outputs = {allocator: {bytes: 9, sha256: 'c'.repeat(64)},
+    'utf.c': {bytes: runtimeSource.bytes, sha256: runtimeSource.sha256}, ...darwinBinaries};
+  inputs.push(runtimeSource);
   const command = ['selected-clang', '-o', binary.path, generated.path];
   const step = {original: command.slice(1), selected: command, receipt: join(provider, 'cc-0.json')};
+  const runtimeArguments = ['-I' + join(moon, 'include'), '-o', runtimeObject.path, '-c', runtimeSource.path];
+  const runtimeStep = {original: runtimeArguments, selected: ['selected-clang', ...runtimeArguments],
+    receipt: join(provider, 'cc-runtime.json')};
   const receipt: FixtureReceipt = {source, entry: 'src/cmd/native_client', target: platform === 'darwin-arm64' ? platform : 'linux-x64',
     plan_only: false, moon_build_exit: 0, providers: 1, core_modules: 1,
-    commands_completed: 1, completed_c_steps: 1, executable: binary, generated_c: generated,
+    commands_completed: 2, completed_c_steps: 2, executable: binary, generated_c: generated,
     allocator: {target: recipe.target, recipe_sha256: sha(Buffer.from(JSON.stringify(recipe))),
       patch_sha256: patch.sha256, required_defines: recipe.required_defines, outputs}};
   if (platform === 'linux-x64-gnu') {
@@ -91,12 +100,13 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   const generation = [join(moon, 'bin/moon'), 'build', '--target', 'native', '--release',
     '--target-dir', join(provider, 'emission'), '-j', '1', 'src/cmd/native_client', '--verbose'];
   await json(join(provider, 'build.json'), receipt);
-  await json(join(provider, 'commands.json'), [command]);
-  await json(join(provider, 'cc-plan.json'), {steps: [step]});
+  await json(join(provider, 'commands.json'), [command, runtimeStep.selected]);
+  await json(join(provider, 'cc-plan.json'), {steps: [step, runtimeStep]});
   await json(step.receipt, {...step, exit: 0, output: binary});
+  await json(runtimeStep.receipt, {...runtimeStep, exit: 0, output: runtimeObject});
   await json(join(provider, 'inputs.json'), inputs);
   await json(join(provider, 'moon-build-command.json'), generation);
-  return {root, repository, moon, artifact, provider, receipt, generated, binary, inputs, step, generation, json,
+  return {root, repository, moon, artifact, provider, receipt, generated, binary, inputs, step, runtimeStep, runtimeObject, generation, json,
     admit: () => admitCompletedNativeLocalProvider(artifact, source, repository, moon, {platform})};
 }
 
@@ -139,10 +149,10 @@ test('completed versioned Local provider retains the actual original version C s
   const selected = ['selected-clang', ...original, `-DACTQL_NATIVE_CLIENT_PACKAGE_VERSION=${JSON.stringify(version)}`];
   const step = {original, selected, receipt: join(f.provider, 'cc-version.json')};
   await f.json(step.receipt, {...step, exit: 0, output: object});
-  const commands = [f.step.selected, selected];
+  const commands = [f.step.selected, f.runtimeStep.selected, selected];
   await f.json(join(f.provider, 'commands.json'), commands);
-  await f.json(join(f.provider, 'cc-plan.json'), {steps: [f.step, step]});
-  Object.assign(f.receipt, {commands_completed: 2, completed_c_steps: 2});
+  await f.json(join(f.provider, 'cc-plan.json'), {steps: [f.step, f.runtimeStep, step]});
+  Object.assign(f.receipt, {commands_completed: 3, completed_c_steps: 3});
   await f.json(join(f.provider, 'build.json'), f.receipt);
   for (const name of ['scripts/release-version.mjs', 'scripts/python_release_cohort.py', 'src/cmd/native_client/version_stub.c']) {
     const path = join(f.repository, name); await mkdir(dirname(path), {recursive: true}); await writeFile(path, 'inert original version helper');
@@ -151,7 +161,7 @@ test('completed versioned Local provider retains the actual original version C s
   await f.json(join(f.provider, 'inputs.json'), f.inputs);
   assert.equal((await admit()).receipt.package_version, version);
   selected[selected.length - 1] = '-DACTQL_NATIVE_CLIENT_PACKAGE_VERSION="0.0.7"';
-  await f.json(join(f.provider, 'cc-plan.json'), {steps: [f.step, {...step, selected}]});
+  await f.json(join(f.provider, 'cc-plan.json'), {steps: [f.step, f.runtimeStep, {...step, selected}]});
   await assert.rejects(admit());
 });
 
@@ -162,6 +172,23 @@ test('foreign, planned, incomplete and wrong-entry providers cannot become fresh
     await f.json(join(f.provider, 'build.json'), {...f.receipt, ...delta});
     await assert.rejects(f.admit());
   }
+});
+
+test('completed Local provider requires the original runtime sources and header search', async t => {
+  const f = await fixture(t);
+  const copied = join(f.provider, 'other-runtime-directory');
+  for (const selected of [
+    f.runtimeStep.selected.map(value => value.endsWith('/utf.c') ? join(copied, 'utf.c') : value),
+    [...f.runtimeStep.selected, '-I' + copied],
+  ]) {
+    await f.json(join(f.provider, 'commands.json'), [f.step.selected, selected]);
+    await f.json(join(f.provider, 'cc-plan.json'), {steps: [f.step, {...f.runtimeStep, selected}]});
+    await assert.rejects(f.admit(), /original MoonBit (?:C sources|header search)/u);
+  }
+  await f.json(join(f.provider, 'commands.json'), [f.step.selected]);
+  await f.json(join(f.provider, 'cc-plan.json'), {steps: [f.step]});
+  await f.json(join(f.provider, 'build.json'), {...f.receipt, commands_completed: 1, completed_c_steps: 1});
+  await assert.rejects(f.admit(), /compile every pinned MoonBit runtime source exactly once/u);
 });
 
 test('changed input, executable and generated C each refuse completion', async t => {
@@ -209,7 +236,7 @@ test('actual Moon source spelling matches only the same original C input, never 
   const f = await fixture(t);
   const planned = {...f.step, original: ['-o', f.binary.path, '-O2', './src/platform_native/sqlite/sqlite_stub.c']};
   const original = ['-o', f.binary.path, '-O2', join(f.repository, 'src/platform_native/sqlite/sqlite_stub.c')];
-  await f.json(join(f.provider, 'cc-plan.json'), {steps: [planned]});
+  await f.json(join(f.provider, 'cc-plan.json'), {steps: [planned, f.runtimeStep]});
   const actual = {...planned, original, exit: 0, output: f.binary};
   await f.json(f.step.receipt, actual);
   assert.equal((await f.admit()).binary, f.binary.path);
@@ -226,18 +253,18 @@ test('actual Moon source spelling matches only the same original C input, never 
 test('in-checkout toolchain C spelling preserves the same completed original and exact compiler arguments', async t => {
   const f = await fixture(t, true);
   const relative = './.toolchains/moonbit-pinned/lib/runtime/utf.c';
-  const original = ['-o', f.binary.path, '-O2', join(f.moon, 'lib/runtime/utf.c')];
-  const planned = {...f.step, original: ['-o', f.binary.path, '-O2', relative]};
-  await f.json(join(f.provider, 'cc-plan.json'), {steps: [planned]});
-  const actual = {...planned, original, exit: 0, output: f.binary};
-  await f.json(f.step.receipt, actual);
+  const original = f.runtimeStep.original;
+  const planned = {...f.runtimeStep, original: [...original.slice(0, -1), relative]};
+  await f.json(join(f.provider, 'cc-plan.json'), {steps: [f.step, planned]});
+  const actual = {...planned, original, exit: 0, output: f.runtimeObject};
+  await f.json(f.runtimeStep.receipt, actual);
   assert.equal((await f.admit()).binary, f.binary.path);
   for (const changed of [
-    ['-o', f.binary.path, '-O0', original[3]],
-    ['-o', f.binary.path + '.other', '-O2', original[3]],
-    ['-o', f.binary.path, '-O2', join(f.repository, '.toolchains/foreign/lib/runtime/utf.c')],
+    [...original, '-O0'],
+    original.map(value => value === f.runtimeObject.path ? value + '.other' : value),
+    [...original.slice(0, -1), join(f.repository, '.toolchains/foreign/lib/runtime/utf.c')],
   ]) {
-    await f.json(f.step.receipt, {...actual, original: changed});
+    await f.json(f.runtimeStep.receipt, {...actual, original: changed});
     await assert.rejects(f.admit());
   }
 });
@@ -247,7 +274,7 @@ test('actual in-checkout include spelling keeps the same completed header direct
   const planned = {...f.step, original: ['-I./.toolchains/moonbit-pinned/include', '-o', f.binary.path, '-O2']};
   const actual = {...planned, original: [`-I${join(f.moon, 'include')}`, '-o', f.binary.path, '-O2'],
     exit: 0, output: f.binary};
-  await f.json(join(f.provider, 'cc-plan.json'), {steps: [planned]});
+  await f.json(join(f.provider, 'cc-plan.json'), {steps: [planned, f.runtimeStep]});
   await f.json(f.step.receipt, actual);
   assert.equal((await f.admit()).binary, f.binary.path);
   for (const original of [

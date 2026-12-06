@@ -179,6 +179,55 @@ pub fn client_local_node_values_installed_read_originals(
 }
 
 ///|
+/// Complete installed Result admission after the public Run-read gate.
+/// The selected publication and policy came from the same original Run Read.
+pub fn client_local_node_values_authorize_committed_result(
+  selected : ClientLocalNodeValuesInstalledPolicy,
+  saved : ClientLocalSavedRunOriginal,
+  original : CommittedReadContext,
+  account : @authorization.AdmittedAccountConfiguration,
+  result_name : String,
+) -> Bool {
+  let choice = selected.read
+  guard @publication.local_sdk_result_read_selection_uses_installed_result_authority(
+      choice,
+    ) &&
+    @publication.local_sdk_result_read_selection_accepts_name(
+      choice, result_name,
+    ) &&
+    !@publication.local_sdk_result_read_selection_uses_accepted_run_policy(
+      choice,
+    ) &&
+    client_local_run_policy_original_read_dependencies(saved.policy)
+    is Ok((adoption, read_cid)) &&
+    adoption == selected.adoption_cid &&
+    read_cid == @publication.local_sdk_result_read_selection_cid(choice) else {
+    return false
+  }
+  let (principal, connection, _) = client_local_node_values_installed_control(
+    selected,
+  )
+  guard client_local_authority_scope_body(
+      account, adoption, principal, connection,
+    )
+    is Ok(scope) &&
+    "sha256:" + @sha.hex(scope) == original.request.authority_scope_cid else {
+    return false
+  }
+  @authorization.local_result_read_authority_resource(
+    account,
+    {
+      principal,
+      connection,
+      resource: "result/" + result_name,
+      operation: "read",
+    },
+    true,
+  )
+  is Some(_)
+}
+
+///|
 /// Supply the existing managed issuer with the installed profile's dependencies
 /// and the exact deadlines from this Run's creation observation.
 pub fn client_local_node_values_retention_parameters(
