@@ -1467,8 +1467,8 @@ test('small policy and oracle units run during Draft while normal required gates
     const step = steps.find(value => value.name === name); assert(step); assertSmallLintProfiles(step)!;
   }
   const collection = steps.find(value => value.name === 'Test collection budget and required packed README selection')!;
-  for (const file of ['local-result-read-policy', 'client-result-collection-policy', 'request-memory-policy'])
-    {}
+  for (const file of ['client-result-collection-policy', 'request-memory-policy'])
+    assert(collection.run.split(/\s+/u).includes(`adapters/host-node/${file}.test.mjs`));
   const policy = steps.find(value => value.name === 'Test ordinary operation performance policy oracles')!;
   const rest = steps.find(value => value.name === 'Test ordinary operation performance assessment')!;
   const recipes = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
