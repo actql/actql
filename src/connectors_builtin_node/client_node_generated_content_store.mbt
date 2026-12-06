@@ -563,6 +563,124 @@ fn ClientNodeGeneratedContentHolding::remove_file(
 }
 
 ///|
+fn release_node_content_reservation(
+  rows : @node_journal.WriteRows,
+  key : String,
+  bytes : Int64,
+) -> Unit {
+  node_content_usage(rows, node_content_quota_namespace, (
+    present,
+    used_bytes,
+    objects,
+    count,
+    total,
+  ) => {
+    guard present &&
+      used_bytes >= bytes &&
+      objects >= 1L &&
+      count >= 1L &&
+      total >= 1L else {
+      node_content_abort()
+      return
+    }
+    node_content_remove_reservation(
+      rows, node_content_quota_namespace, key, bytes,
+    )
+    node_content_replace_usage(
+      rows,
+      node_content_quota_namespace,
+      used_bytes,
+      objects,
+      count,
+      used_bytes - bytes,
+      objects - 1L,
+      count - 1L,
+    )
+    node_content_replace_total(rows, total, total - 1L)
+  })
+}
+
+///|
+// The Write loan already exposes the same reservation reader within its original transaction.
+extern "js" fn node_content_write_as_read(
+  rows : @node_journal.WriteRows,
+) -> @node_journal.ReadRows = "rows => rows"
+
+///|
+fn unlink_unfinished_node_content(path : String) -> Unit {
+  if @node_journal.attempt(() => node_content_unlink(path)) is Err(cause) &&
+    !node_content_missing(cause) {
+    @node_journal.abort_write(cause)
+  }
+}
+
+///|
+/// Retire unsealed holdings under the retained publisher's exclusive opening
+/// and original SQLite Write. An interrupted cleanup still has its reservation.
+#export_name("clientRecoverNodeGeneratedContent")
+pub fn client_recover_node_generated_content(
+  journal : @node_journal.Journal,
+  root : String,
+) -> Result[Unit, @node_journal.HostError] {
+  journal
+  .write(
+    (rows, _) => {
+      let writer = rows.record_writer()
+      let next = writer.scan_revision(
+        node_content_namespace, 0L, node_content_record_limit,
+      )
+      let mut last = ""
+      while true {
+        let (holding, body) = match next(last) {
+          Ok(Some(value)) => value
+          Ok(None) => break
+          Err(_) => {
+            node_content_abort()
+            return
+          }
+        }
+        guard @publication_host.client_pending_captured_content_storage(
+            holding, body, node_content_record_limit,
+          )
+          is Some(plan) &&
+          node_read_publication_reservation(
+            node_content_write_as_read(rows),
+            node_content_quota_namespace,
+            plan.quota_key,
+            None,
+            (bytes, objects) => Some({ bytes, objects, }),
+          )
+          is Some(capacity) &&
+          capacity.objects == 1L else {
+          node_content_abort()
+          return
+        }
+        guard writer.stage(
+          node_content_namespace,
+          holding,
+          Some(0L),
+          plan.retired,
+        ) else {
+          node_content_abort()
+          return
+        }
+        release_node_content_reservation(rows, plan.quota_key, capacity.bytes)
+        unlink_unfinished_node_content(
+          node_content_path(root, plan.staging_name),
+        )
+        unlink_unfinished_node_content(node_content_path(root, plan.file_name))
+        last = holding
+      }
+      if last != "" {
+        node_content_sync_directory(root)
+      }
+    },
+    () => (),
+  )
+  .map(_ => ())
+}
+
+///|
 #export_name("clientRetireNodeGeneratedContent")
 pub fn ClientNodeGeneratedContentHolding::client_retire_node_generated_content(
   self : ClientNodeGeneratedContentHolding,
@@ -594,39 +712,7 @@ pub fn ClientNodeGeneratedContentHolding::client_retire_node_generated_content(
         self.staged = false
         self.linked = false
       }
-      node_content_usage(rows, node_content_quota_namespace, (
-        present,
-        used_bytes,
-        objects,
-        count,
-        total,
-      ) => {
-        if !present ||
-          used_bytes < bytes ||
-          objects < 1L ||
-          count < 1L ||
-          total < 1L {
-          node_content_abort()
-          return
-        }
-        node_content_remove_reservation(
-          rows,
-          node_content_quota_namespace,
-          self.plan.quota_key,
-          bytes,
-        )
-        node_content_replace_usage(
-          rows,
-          node_content_quota_namespace,
-          used_bytes,
-          objects,
-          count,
-          used_bytes - bytes,
-          objects - 1L,
-          count - 1L,
-        )
-        node_content_replace_total(rows, total, total - 1L)
-      })
+      release_node_content_reservation(rows, self.plan.quota_key, bytes)
       if !writer.stage(
           node_content_namespace,
           self.holding,

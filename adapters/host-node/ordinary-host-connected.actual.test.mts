@@ -4,6 +4,7 @@ import {mkdtemp, readdir, readFile, writeFile, rename, rm, stat} from 'node:fs/p
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
@@ -453,6 +454,96 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     finally {process.chdir(cwd);}
   }
   if (primary !== undefined) throw primary;
+});
+
+test('ordinary actual Content reopens and reclaims interrupted writes', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-content-cut-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const source = (name: string, noteLength: number) =>
+    `SELECT 2 AS id, CAST(NULL AS FLOAT64) AS p, REPEAT('é', ${noteLength}) AS note\n` +
+    `|> SERIALIZE FORMAT CSV PRESERVE ORDER OPTIONS (name = '${name}.csv', ` +
+    "header = TRUE, null_marker = r'\\N', encoding = 'UTF-8', line_ending = 'CRLF', " +
+    'max_rows = 3, max_bytes = 65536)\n|> RESULT file;';
+  const clientModule = new URL('./embedded-local.mjs', import.meta.url).href;
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const inspect = (root: string) => {
+    const db = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      return {
+        holdings: db.prepare("SELECT record_key, revision, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'captured_content'").all(),
+        quotas: db.prepare("SELECT reservation_key, reserved_bytes FROM actql_capacity WHERE namespace = 'publication_payload' " +
+          "AND reservation_key LIKE 'captured-content:%' ORDER BY reservation_key").all(),
+      };
+    } finally {db.close();}
+  };
+  const cwd = process.cwd();
+  process.chdir(directory);
+  try {
+    for (const cut of ['write', 'link']) {
+      const root = join(directory, cut);
+      const options = {mode: 'local', owner: 'local', installation: {directory: root}};
+      const seed = await connectEmbeddedLocal(options);
+      const saved = await (async () => {
+        try {
+          const run = await seed.startSource(source('saved', 3), {format: 'aql'});
+          assert.equal((await run.wait()).status, 'succeeded');
+          return {ref: structuredClone(run.ref), rows: await run.result('file').all()};
+        } finally {await seed.close();}
+      })();
+      const before = inspect(root);
+      const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+        import fs from 'node:fs';
+        import {syncBuiltinESMExports} from 'node:module';
+        const stage = path => typeof path === 'string' && path.includes('/captured-pending-');
+        const pending = new Set();
+        const {openSync, writeSync, linkSync} = fs;
+        fs.openSync = (path, ...args) => {
+          const fd = openSync(path, ...args);
+          if (stage(path)) pending.add(fd);
+          return fd;
+        };
+        fs.writeSync = (fd, ...args) => {
+          const n = writeSync(fd, ...args);
+          if (${JSON.stringify(cut)} === 'write' && pending.has(fd)) process.kill(process.pid, 'SIGKILL');
+          return n;
+        };
+        fs.linkSync = (source, target) => {
+          linkSync(source, target);
+          if (${JSON.stringify(cut)} === 'link' && stage(source)) process.kill(process.pid, 'SIGKILL');
+        };
+        syncBuiltinESMExports();
+        const {connectEmbeddedLocal} = await import(${JSON.stringify(clientModule)});
+        const client = await connectEmbeddedLocal(${JSON.stringify(options)});
+        const run = await client.startSource(${JSON.stringify(source('interrupted', 18000))}, {format: 'aql'});
+        await run.wait();
+      `], {encoding: 'utf8', timeout: 35_000});
+      if (child.error) throw child.error;
+      assert.equal(child.signal, 'SIGKILL', child.stderr);
+      const interrupted = inspect(root);
+      const record = interrupted.holdings.find(row => row.revision === 0);
+      assert.ok(record && typeof record.record_key === 'string' && typeof record.wire === 'string');
+      const pending = record.record_key;
+      assert.deepEqual(JSON.parse(record.wire), ['actql-native-captured-content-custody/0.1',
+        pending, '', 'pending']);
+      assert.equal(interrupted.quotas.length, before.quotas.length + 1);
+      const results = join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+      const stage = join(results, 'captured-pending-' + pending.slice(7));
+      const final = join(results, 'captured-content-' + pending.slice(7));
+      await stat(stage);
+      if (cut === 'link') await stat(final);
+      const reopened = await connectEmbeddedLocal(options);
+      try {
+        const after = inspect(root);
+        assert.deepEqual(after.quotas, before.quotas);
+        const retired = after.holdings.find(row => row.record_key === pending);
+        assert.equal(retired?.revision, 1);
+        assert.equal(JSON.parse(String(retired?.wire))[3], 'retired');
+        await assert.rejects(stat(stage), {code: 'ENOENT'});
+        await assert.rejects(stat(final), {code: 'ENOENT'});
+        assert.deepEqual(await (await reopened.attach(saved.ref)).result('file').all(), saved.rows);
+      } finally {await reopened.close();}
+    }
+  } finally {process.chdir(cwd);}
 });
 
 test('actual Common Mock profile creates real distinct purpose keys and respects current Deny on reopen', async () => {

@@ -143,6 +143,35 @@ pub fn SqliteRecordWriteLoan::insert_if_absent(
 }
 
 ///|
+/// Borrow each bounded record from the same Write that can retire it.
+pub fn SqliteRecordWriteLoan::scan_revision(
+  self : Self,
+  namespace_name : String,
+  revision : Int64,
+  max_body_bytes : Int32,
+) -> (String) -> Result[(String, Bytes)?, SqlitePointIssue] {
+  self.records.require_current()
+  let statement = sqlite_prepare_record(
+    self.records.database,
+    "SELECT record_key, CASE WHEN length(body) <= ? THEN body END AS body FROM main.actql_records WHERE namespace = ? AND revision = ? AND record_key >= ? ORDER BY record_key LIMIT 1",
+  )
+  after => {
+    self.records.require_current()
+    let row = sqlite_record_after(
+      statement, max_body_bytes, namespace_name, revision, after,
+    )
+    if sqlite_row_missing(row) {
+      return Ok(None)
+    }
+    let key = sqlite_header_key(row)
+    let body = sqlite_body_value(row)
+    guard sqlite_value_is_text(key) else { return Err(PointHeaderInvalid) }
+    guard sqlite_value_is_bytes(body) else { return Err(PointUnfunded) }
+    Ok(Some((sqlite_text_value(key), sqlite_bytes_value(body))))
+  }
+}
+
+///|
 #export_name("clientBindNodeSqliteRecordPoints")
 pub fn client_bind_node_sqlite_record_points(
   database : SqliteDatabase,
@@ -178,6 +207,15 @@ extern "js" fn sqlite_point_header(
   namespace_name : String,
   key : String,
 ) -> SqliteRow = "(statement, namespaceName, key) => statement.get(namespaceName, key)"
+
+///|
+extern "js" fn sqlite_record_after(
+  statement : SqliteStatement,
+  max_body_bytes : Int32,
+  namespace_name : String,
+  revision : Int64,
+  after : String,
+) -> SqliteRow = "(statement, bodyBytes, namespaceName, revision, after) => statement.get(bodyBytes, namespaceName, revision, after)"
 
 ///|
 extern "js" fn sqlite_point_body(

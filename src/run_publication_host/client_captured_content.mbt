@@ -417,3 +417,39 @@ pub fn prepare_client_captured_content_storage(
     retired,
   })
 }
+
+///|
+pub fn client_pending_captured_content_storage(
+  holding : String,
+  body : Bytes,
+  max_record_bytes : Int32,
+) -> ClientCapturedContentStoragePlan? {
+  guard @source.parse_json_bytes_preserving(body, {
+      max_input_bytes: max_record_bytes,
+      max_nodes: 5,
+      max_depth: 2,
+    })
+    is Ok(parsed) &&
+    @decode.admit(parsed, {
+      max_nodes: 5,
+      max_depth: 2,
+      max_string_bytes: max_record_bytes,
+      max_total_string_bytes: max_record_bytes,
+    })
+    is Ok(fields) &&
+    @decode.array_length(fields) == Some(4) else {
+    return None
+  }
+  let text = index => {
+    @decode.element_at(fields, index).bind(value => {
+      @decode.text(value).to_option()
+    })
+  }
+  guard text(2) is Some(wire) &&
+    prepare_client_captured_content_storage(holding, wire, max_record_bytes)
+    is Ok(plan) &&
+    plan.pending == body else {
+    return None
+  }
+  Some(plan)
+}
