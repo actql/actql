@@ -124,8 +124,6 @@ int main(int argc, char **argv) {
     fprintf(stderr, "selected writer ready=%d error=%s\n",
         actql_native_sqlite_database_ready(writer), writer->error ? writer->error : "<none>");
     assert(actql_native_sqlite_database_ready(writer));
-    assert(actql_original_journal_wal_port(library,
-        "actql_sqlite_component_heap_wal")(writer->database) == 0);
     if (!command_bounds) assert(actql_native_sqlite_database_insert(writer,
         (moonbit_bytes_t)"ns", 2, (moonbit_bytes_t)"key", 3,
         (moonbit_bytes_t)"original", 8) == 0);

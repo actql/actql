@@ -23,9 +23,6 @@ int actql_sqlite_component_free(void *original);
 /* Refuses outstanding engine/adapter buffers. Releases only this Library's
  * retained context user; the original domain Owner still confirms retirement. */
 int actql_sqlite_component_close(void);
-/* Observation of this original connection after its first WAL access. This
- * neither selects locking mode nor supplies a Journal claim or heap capacity. */
-int actql_sqlite_component_heap_wal(void *database);
 /* A failed one-shot original VFS descriptor close stays with this component.
  * This observation cannot reclose it or release any parent responsibility. */
 int actql_sqlite_component_descriptor_ack(void *unused);

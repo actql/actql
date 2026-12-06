@@ -1299,27 +1299,24 @@ static void *actql_open_database(
     actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling, "SQLite library is unavailable");
     return database;
   }
-  actql_heap_wal_fn heap_wal = journal_exclusive
-    ? actql_original_journal_wal_port(library, "actql_sqlite_component_heap_wal") : NULL;
-  if (journal_exclusive) database->journal_descriptor_ack =
-    actql_original_journal_wal_port(library, "actql_sqlite_component_descriptor_ack");
-  if (journal_exclusive && (heap_wal == NULL || database->journal_descriptor_ack == NULL)) {
-    actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
-      "selected Journal heap-WAL observation is unavailable");
-    return database;
-  }
   bool shared = journal_shared_wal_bytes > 0;
   bool journal_protected = journal_exclusive || shared;
+  if (journal_protected) {
+    database->journal_descriptor_ack = actql_original_journal_wal_port(
+      library, "actql_sqlite_component_descriptor_ack");
+    if (database->journal_descriptor_ack == NULL) {
+      actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
+        "selected Journal descriptor acknowledgement is unavailable");
+      return database;
+    }
+  }
   actql_bind_shared_wal_fn bind_shared = NULL;
   if (shared) {
     *(void **)(&bind_shared) = actql_original_journal_symbol(library,
       "actql_sqlite_component_bind_shared_wal");
     *(void **)(&database->journal_retire_shared_wal) = actql_original_journal_symbol(library,
       "actql_sqlite_component_retire_shared_wal");
-    database->journal_descriptor_ack = actql_original_journal_wal_port(library,
-      "actql_sqlite_component_descriptor_ack");
-    if (bind_shared == NULL || database->journal_retire_shared_wal == NULL ||
-        database->journal_descriptor_ack == NULL) {
+    if (bind_shared == NULL || database->journal_retire_shared_wal == NULL) {
       actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
         "selected Journal shared-WAL custody is unavailable");
       return database;
@@ -1436,12 +1433,6 @@ static void *actql_open_database(
       actql_exec(database, "PRAGMA synchronous=FULL;PRAGMA foreign_keys=ON") == SQLITE_OK
     : actql_initialize_schema(database);
   if (!admitted) {
-    actql_retire_failed_open_database(database);
-    return database;
-  }
-  if (journal_exclusive && heap_wal(database->database) != ACTQL_SQLITE_COMPONENT_OK) {
-    actql_replace_error_for(library, &database->error, database->diagnostic_ceiling,
-      "original Journal did not acquire heap-backed exclusive WAL");
     actql_retire_failed_open_database(database);
     return database;
   }
