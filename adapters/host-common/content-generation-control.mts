@@ -166,13 +166,11 @@ type CommonContentGenerationBindings = {
     validateResource: ValidateResource, validateContent: ValidateContent,
     authorize: AuthorizeReference,
   ): CommonObject;
-  clientProgramSerializationAdvance(
-    encoder: unknown, quantum: number,
-  ): readonly [boolean, string, number, unknown];
-  clientStartNodeGeneratedContentBuffer(encoder: object): object;
-  clientAdvanceNodeGeneratedContentBuffer(buffer: object, encoder: object, quantum: number):
-    readonly [boolean, string, number, unknown];
-  clientPersistNodeGeneratedContent(holding: object, buffer: object, available: Current,
+  clientWriteNodeGeneratedContentInput(holding: object, input: object,
+    maxWork: number, charge: (work: number) => boolean, cancelled: Current): Promise<unknown>;
+  clientWriteNodeSerializationInput(input: object, maxWork: number, charge: (work: number) => boolean, cancelled: Current,
+    write: (buffer: Uint8Array, start: number, size: number) => Promise<void>): Promise<unknown>;
+  clientPersistNodeGeneratedContent(holding: object, candidate: object, available: Current,
     maxBytes: number, maxNodes: number, maxDepth: number, maxTextUnits: number): unknown;
   clientRetireNodeGeneratedContent(holding: object): unknown;
   clientProgramSerializationBindInput(barrier: unknown, input: unknown, encoder: unknown): unknown;
@@ -183,7 +181,6 @@ type CommonContentGenerationBindings = {
     barrier: unknown, maxRows: number, maxBytes: number, maxValueNodes: number,
     maxValueDepth: number, maxFrames: number,
   ): unknown;
-  clientProgramSerializationFinish(encoder: unknown): unknown;
   clientProgramSerializationInputIdentityAdvance(
     scan: unknown, quantum: number,
   ): readonly [boolean, bigint, unknown];
@@ -193,8 +190,6 @@ type CommonContentGenerationBindings = {
   clientProgramSerializationInputIdentityStart(
     input: unknown, limits: unknown, maxWork: number, maxWorkspaceSlots: number,
   ): unknown;
-  clientProgramSerializationInputRow(input: unknown, row: number): unknown;
-  clientProgramSerializationInputRows(input: unknown): number;
   clientProgramSerializationOutput(
     input: unknown, candidate: unknown, content: unknown, available: Current, maxNodes: number,
     maxTextBytes: number, maxDepth: number, maxWork: number, maxNameBytes: number,
@@ -225,7 +220,6 @@ type CommonContentGenerationBindings = {
   clientProgramSerializationResultStart(
     program: unknown, result: number, output: unknown, limits: unknown,
   ): unknown;
-  clientProgramSerializationRow(barrier: unknown, input: unknown, row: number, encoder: unknown): unknown;
   clientProgramSerializationWorkspaceCapacity(
     generationBytes: number, generationNodes: number, generationDepth: number,
     generationFrames: number, identitySlots: number, referenceBytes: number, referenceNodes: number,
@@ -573,11 +567,6 @@ export function contentGenerationControl(
       encoders.add(encoder);
       return encoder;
     },
-    row(barrier: CommonObject, input: unknown, row: number, encoder: CommonObject) {
-      return checked(moon.clientProgramSerializationRow(
-        owned(barriers, barrier, 'Content barrier'), input, row,
-        owned(encoders, encoder, 'Content encoder'))) as undefined;
-    },
     bindInput(barrier: CommonObject, output: unknown, encoder: CommonObject) {
       const result = moon.clientProgramSerializationBindInput(
         owned(barriers, barrier, 'Content barrier'), output,
@@ -596,10 +585,6 @@ export function contentGenerationControl(
       }
       inputs.set(input, encoder);
       return input;
-    },
-    inputRows(input: CommonObject) {
-      if (!inputs.has(input)) throw new TypeError('Foreign Content input');
-      return moon.clientProgramSerializationInputRows(input);
     },
     inputIdentityStart(input: CommonObject, limits: unknown, maxWork: number, maxWorkspaceSlots: number) {
       if (!inputs.has(input) || !validResultOutputLimits(limits) ||
@@ -634,29 +619,30 @@ export function contentGenerationControl(
       if (!identityScans.has(scan)) throw new TypeError('Foreign Content input identity scan');
       return moon.clientProgramSerializationInputIdentityCancel(scan);
     },
-    inputRow(input: CommonObject, row: number) {
+    async writeInput(input: CommonObject, maxWork: number, chargeWork: (work: number) => unknown,
+      signal: AbortSignal | undefined, destination: {holding: object} | {append: (bytes: Uint8Array) => unknown}) {
       if (!inputs.has(input)) throw new TypeError('Foreign Content input');
-      return checked(moon.clientProgramSerializationInputRow(input, row)) as undefined;
+      const cancelled = () => signal?.aborted === true;
+      const charge = (work: number) => chargeWork(work) === true;
+      const result = 'holding' in destination
+        ? await moon.clientWriteNodeGeneratedContentInput(destination.holding, input, maxWork, charge, cancelled)
+        : await moon.clientWriteNodeSerializationInput(input, maxWork, charge, cancelled,
+          async (buffer, start, size) => { await destination.append(buffer.subarray(start, start + size)); });
+      signal?.throwIfAborted();
+      if (runtimeIsError(result)) throw runtimeField(result, 0);
+      const value = checked(result);
+      return Object.freeze({name: runtimeField(value, 0) as string, mediaType: runtimeField(value, 1) as string,
+        contentCid: runtimeField(value, 2) as string, sizeBytes: runtimeField(value, 3) as number,
+        rowCount: runtimeField(value, 4) as number});
     },
-    inputAdvance(input: CommonObject, quantum: number, buffer?: object) {
-      if (!inputs.has(input)) throw new TypeError('Foreign Content input');
-      return this.advance(inputs.get(input)!, quantum, buffer);
-    },
-    nodeBuffer(encoder: CommonObject) {
-      return moon.clientStartNodeGeneratedContentBuffer(owned(encoders, encoder, 'Content encoder'));
-    },
-    persistNodeContent(holding: object, buffer: object, available: Current, limits: ReferenceLimits) {
+    persistNodeContent(holding: object, candidate: CommonObject, available: Current, limits: ReferenceLimits) {
       const content = checked(moon.clientPersistNodeGeneratedContent(
-        holding, buffer, available, ...referenceLimits(limits))) as CommonObject;
+        holding, owned(candidates, candidate, 'Content candidate'), available, ...referenceLimits(limits))) as CommonObject;
       issued.add(content);
       return content;
     },
     retireNodeContent(holding: object) {
       checked(moon.clientRetireNodeGeneratedContent(holding));
-    },
-    inputFinish(input: CommonObject) {
-      if (!inputs.has(input)) throw new TypeError('Foreign Content input');
-      return this.finish(inputs.get(input)!);
     },
     inputCancel(input: CommonObject) {
       if (!inputs.has(input)) throw new TypeError('Foreign Content input');
@@ -763,24 +749,6 @@ export function contentGenerationControl(
     resultCancel(preparation: CommonObject) {
       return moon.clientProgramSerializationResultCancel(
         owned(resultPreparations, preparation, 'Content Result preparation'));
-    },
-    advance(encoder: CommonObject, quantum: number, buffer?: object) {
-      const original = owned(encoders, encoder, 'Content encoder');
-      const value = buffer === undefined
-        ? moon.clientProgramSerializationAdvance(original, quantum)
-        : moon.clientAdvanceNodeGeneratedContentBuffer(buffer, original, quantum);
-      // Charge the reported delta before handling failure. Converting a failed
-      // poll directly to an exception would discard its already consumed work.
-      return Object.freeze({ready: runtimeField(value, 0) as boolean, piece: runtimeField(value, 1) as string,
-        work: runtimeField(value, 2) as number,
-        issue: runtimeField(value, 3)});
-    },
-    finish(encoder: CommonObject) {
-      const value = checked(moon.clientProgramSerializationFinish(
-        owned(encoders, encoder, 'Content encoder')));
-      return Object.freeze({name: runtimeField(value, 0) as string, mediaType: runtimeField(value, 1) as string,
-        contentCid: runtimeField(value, 2) as string, sizeBytes: runtimeField(value, 3) as number,
-        rowCount: runtimeField(value, 4) as number});
     },
     candidate(encoder: CommonObject, binding: unknown, limits: ReferenceLimits) {
       const value = checked(moon.clientProgramGeneratedContentCandidate(

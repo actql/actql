@@ -5,6 +5,7 @@ fn serialization_preparation_test_program(
   ordered~ : Bool = false,
   projected~ : Bool = false,
   consumer~ : Bool = false,
+  content_text? : String,
 ) -> PreparedClientProgram raise {
   let environment = admit_client_check_environment(
     run_materials_environment_wire,
@@ -57,6 +58,16 @@ fn serialization_preparation_test_program(
   } else {
     document
   }
+  let document = match content_text {
+    None => document
+    Some(text) => {
+      let row = "{\"id\":" + Json::string(text).stringify() + "}"
+      document
+      .replace(old="\"type\":\"number\"", new="\"type\":\"string\"")
+      .replace(old="[{\"id\":2},{\"id\":1}]", new="[" + row + "," + row + "]")
+      .replace(old="\"max_bytes\":128", new="\"max_bytes\":32768")
+    }
+  }
   match
     prepare_effect_free_client_program(
       document,
@@ -73,6 +84,65 @@ fn serialization_preparation_test_program(
       }
     Err(Graph(_)) => fail("Graph preparation failure")
     Err(_) => fail("unexpected preparation failure")
+  }
+}
+
+///|
+async test "Serialize the same way into one reused bounded byte buffer" {
+  for
+    (text_size, max_bytes, buffer_bytes) in [
+      (100, 512, 512),
+      (9000, 32768, 16384),
+    ] {
+    let text = "x".repeat(text_size) + "é"
+    let owner = serialization_preparation_test_program(content_text=text)
+    let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
+    let (active, output) = serialization_completed_test_input(
+      barrier,
+      text_bytes=32768,
+      quantum=32,
+    )
+    let encoder = start_client_serialization_encoder(
+      barrier,
+      max_rows=2,
+      max_bytes~,
+      max_value_nodes=100,
+      max_value_depth=10,
+      max_frames=20,
+    ).unwrap()
+    let input = bind_client_serialization_completed_input(
+      barrier, output, encoder,
+    ).unwrap()
+    let received : Array[Byte] = []
+    let chunks : Array[Int32] = []
+    let mut backing : Bytes? = None
+    let mut same_buffer = true
+    let (result, work) = write_client_serialization_input(
+      input,
+      100000,
+      () => false,
+      piece => {
+        match backing {
+          None => backing = Some(piece.data())
+          Some(first) =>
+            same_buffer = same_buffer && physical_equal(first, piece.data())
+        }
+        chunks.push(piece.length())
+        for byte in piece {
+          received.push(byte)
+        }
+        (Ok(()) : Result[Unit, Unit])
+      },
+    )
+    guard result is Ok(complete) else { fail("Common Content writing failed") }
+    let expected = @utf8.encode(("{\"id\":\"" + text + "\"}\n").repeat(2))
+    assert_eq(Bytes::from_array(received[:]), expected)
+    assert_eq((complete.row_count, complete.size_bytes), (2, expected.length()))
+    assert_eq(complete.content_cid, "sha256:" + @sha.hex(expected))
+    assert_true(work > 0 && same_buffer)
+    assert_eq(backing.unwrap().length(), buffer_bytes)
+    assert_eq(chunks.length(), if text_size == 100 { 1 } else { 2 })
+    assert_true(@execution.cleanup_bounded_values(active).unwrap())
   }
 }
 
@@ -502,6 +572,8 @@ test "Serialize prefix follows the bound input instead of the previous step" {
 ///|
 fn serialization_completed_test_input(
   barrier : @lower.PreparedSerialization,
+  text_bytes~ : Int32 = 10000,
+  quantum~ : Int32 = 1,
 ) -> (@execution.BoundedValuesExecution, @execution.CompletedOutput) raise {
   let registry = @execution.admit_relation_registry(
     parse_plan_identity_value(
@@ -535,7 +607,7 @@ fn serialization_completed_test_input(
   ).unwrap()
   let values : @execution.ValueLimits = {
     max_nodes: 1000,
-    max_text_bytes: 10000,
+    max_text_bytes: text_bytes,
     max_depth: 100,
     max_work: 100000,
   }
@@ -554,7 +626,7 @@ fn serialization_completed_test_input(
     10000,
   ).unwrap()
   for _ in 0..<10000 {
-    match @execution.advance_bounded_values(active, 1).unwrap() {
+    match @execution.advance_bounded_values(active, quantum).unwrap() {
       BoundedValuesContinue(..) => ()
       BoundedValuesComplete(output, ..) => return (active, output)
       _ => fail("bounded Compute prefix did not complete")

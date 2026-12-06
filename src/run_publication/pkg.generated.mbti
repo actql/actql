@@ -152,6 +152,8 @@ pub fn admit_source_effect_dependency_body(String, String, Int32, Int32, Int32) 
 
 pub fn admit_stored_publication_contract(String, String, String, Int32, Int32, Int32) -> Result[PublicationContract?, PublicationContractIssue]
 
+pub fn advance_content_byte_pieces(ContentByteEncoder, Int32, (Bytes) -> Unit) -> (Result[Bool, ContentSerializationIssue], Int32)
+
 pub fn advance_content_bytes(ContentByteEncoder, Int32) -> ContentBytePoll
 
 pub fn advance_content_bytes_into(ContentByteEncoder, FixedArray[Byte], Int32, Int32) -> (Result[(Bool, Int32), ContentSerializationIssue], Int32)

@@ -14,7 +14,7 @@ type RetainedContentOutput = Readonly<{binding: string; descriptorWire: string; 
 // The checked projections below reflect the declared String, Int, Int64 and tuple outputs.
 type CommonContentPublicationBindings = Readonly<{
   clientProgramSerializationByteHoldingCid(run: unknown, definition: unknown, storeCid: string): unknown;
-  clientPrepareNodeGeneratedContent(store: object, compiled: unknown, definition: unknown, candidate: object): unknown;
+  clientPrepareNodeGeneratedContent(store: object, compiled: unknown, definition: unknown, encoder: object): unknown;
   clientCapturedContentGenerationCount(captured: unknown): unknown;
   clientCapturedContentGenerationStorage(captured: unknown, definition: unknown, storeCid: string,
     index: number): unknown;
@@ -353,9 +353,9 @@ export function createContentPublicationControls(
       serializationGenerationTokens.set(result, generation);
       return result;
     },
-    prepareNodeGeneratedContent(store: object, compiled: unknown, definition: unknown, candidate: object) {
+    prepareNodeGeneratedContent(store: object, compiled: unknown, definition: unknown, encoder: object) {
       return checked(moon.clientPrepareNodeGeneratedContent(
-        store, compiledContent(compiled), token(definition), candidate)) as CommonObject;
+        store, compiledContent(compiled), token(definition), encoder)) as CommonObject;
     },
     withNodeContentGenerationOriginal<Value extends SynchronousRuntimeData>(
       generation: object, use: (original: object) => Value,

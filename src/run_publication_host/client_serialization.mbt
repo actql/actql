@@ -129,6 +129,14 @@ pub fn client_serialization_input_rows(
 }
 
 ///|
+pub fn client_serialization_input_matches_encoder(
+  input : ClientSerializationInput,
+  encoder : @publication.ContentByteEncoder,
+) -> Bool {
+  physical_equal(input.encoder, encoder)
+}
+
+///|
 /// Only the next original row may enter this cursor. Busy, failed or repeated
 /// calls cannot advance that ordinal or duplicate/omit rows in the completion.
 pub fn start_client_serialization_input_row(

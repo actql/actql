@@ -1,45 +1,4 @@
 ///|
-struct ClientNodeGeneratedContentBuffer {
-  encoder : @publication.ContentByteEncoder
-  backing : FixedArray[Byte]
-  mut written : Int32
-}
-
-///|
-#export_name("clientStartNodeGeneratedContentBuffer")
-pub fn client_start_node_generated_content_buffer(
-  encoder : @publication.ContentByteEncoder,
-) -> ClientNodeGeneratedContentBuffer {
-  let (_, capacity) = @publication.content_byte_generation_limits(encoder)
-  { encoder, backing: FixedArray::make(capacity, 0), written: 0, }
-}
-
-///|
-#export_name("clientAdvanceNodeGeneratedContentBuffer")
-pub fn ClientNodeGeneratedContentBuffer::client_advance_node_generated_content_buffer(
-  self : ClientNodeGeneratedContentBuffer,
-  encoder : @publication.ContentByteEncoder,
-  quantum : Int32,
-) -> (Bool, String, Int32, @publication.ContentSerializationIssue?) {
-  guard physical_equal(self.encoder, encoder) else {
-    return (false, "", 0, Some(@publication.ContentClosed))
-  }
-  let (progress, work) = @publication.advance_content_bytes_into(
-    encoder,
-    self.backing,
-    self.written,
-    quantum,
-  )
-  match progress {
-    Ok((ready, written)) => {
-      self.written = written
-      (ready, "", work, None)
-    }
-    Err(cause) => (false, "", work, Some(cause))
-  }
-}
-
-///|
 struct ClientNodeGeneratedContentStore {
   journal : @node_journal.Journal
   root : String
@@ -132,6 +91,15 @@ extern "js" fn node_content_add_reservation(
 ) -> Unit = "(rows, namespace, key, bytes) => rows.insertReservation({namespace, key}, {bytes, objects: 1n})"
 
 ///|
+extern "js" fn node_content_resize_reservation(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  key : String,
+  before : Int64,
+  after : Int64,
+) -> Unit = "(rows, namespace, key, before, after) => rows.replaceReservation({namespace, key}, {bytes: before, objects: 1n}, {bytes: after, objects: 1n})"
+
+///|
 extern "js" fn node_content_remove_reservation(
   rows : @node_journal.WriteRows,
   namespace_name : String,
@@ -187,15 +155,16 @@ fn node_content_abort() -> Unit {
 struct ClientNodeGeneratedContentHolding {
   store : ClientNodeGeneratedContentStore
   holding : String
-  candidate : @publication.GeneratedContentReference
+  encoder : @publication.ContentByteEncoder
   plan : @publication_host.ClientCapturedContentStoragePlan
-  wire : String
-  size : Int32
-  mut reserved : Bool
+  max_bytes : Int64
+  mut written : Int64
+  mut reserved : Int64?
+  mut fd : Int32?
   mut file : NodeContentFileMark?
   mut staged : Bool
   mut linked : Bool
-  mut final_record : Bytes?
+  mut final_record : (Bytes, Bytes)?
 }
 
 ///|
@@ -204,33 +173,33 @@ pub fn client_prepare_node_generated_content(
   store : ClientNodeGeneratedContentStore,
   run : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  candidate : @publication.GeneratedContentReference,
+  encoder : @publication.ContentByteEncoder,
 ) -> Result[ClientNodeGeneratedContentHolding, @node_journal.HostError] {
-  let (authority, _, _, size) = @publication.generated_content_reference_storage(
-    candidate,
-  )
-  guard authority == store.authority &&
-    @publication_host.client_serialization_byte_holding_cid(
-      run, definition, authority,
+  guard @publication_host.client_serialization_byte_holding_cid(
+      run,
+      definition,
+      store.authority,
     )
     is Some(holding) else {
     return Err(node_content_refusal())
   }
-  let wire = @publication.generated_content_reference_wire(candidate)
+  // The original cell can be pending before an admitted reference exists.
   guard @publication_host.prepare_client_captured_content_storage(
-      holding, wire, node_content_record_limit,
+      holding, "", node_content_record_limit,
     )
     is Ok(plan) else {
     return Err(node_content_refusal())
   }
+  let (_, max_bytes) = @publication.content_byte_generation_limits(encoder)
   Ok({
     store,
     holding,
-    candidate,
+    encoder,
     plan,
-    wire,
-    size,
-    reserved: false,
+    max_bytes: max_bytes.to_int64(),
+    written: 0L,
+    reserved: None,
+    fd: None,
     file: None,
     staged: false,
     linked: false,
@@ -257,31 +226,78 @@ fn ClientNodeGeneratedContentHolding::write(
 }
 
 ///|
+fn ClientNodeGeneratedContentHolding::resize(
+  self : ClientNodeGeneratedContentHolding,
+  rows : @node_journal.WriteRows,
+  used : Int64,
+  objects : Int64,
+  count : Int64,
+  before : Int64,
+  after : Int64,
+) -> Unit {
+  node_content_resize_reservation(
+    rows,
+    node_content_quota_namespace,
+    self.plan.quota_key,
+    before,
+    after,
+  )
+  node_content_replace_usage(
+    rows,
+    node_content_quota_namespace,
+    used,
+    objects,
+    count,
+    used - before + after,
+    objects,
+    count,
+  )
+}
+
+///|
 fn ClientNodeGeneratedContentHolding::reserve(
   self : ClientNodeGeneratedContentHolding,
+  required : Int64,
 ) -> Result[Unit, @node_journal.HostError] {
-  let bytes = self.size.to_int64()
-  let store = self.store
+  let before = self.reserved.unwrap_or(0L)
+  if self.reserved is Some(_) && required <= before {
+    return Ok(())
+  }
+  let wanted = Int64::min(self.max_bytes, Int64::max(required, 2L * before))
+  let mut reserved = required
   self
   .write(
     rows => {
       node_content_usage(rows, node_content_quota_namespace, (
         present,
-        used_bytes,
+        used,
         objects,
         count,
         total,
       ) => {
         guard @capacity_arithmetic.journal_reservation_fits(
-            (used_bytes, objects),
-            (bytes, 1L),
-            (store.max_bytes, store.max_objects),
-          ) &&
-          @capacity_arithmetic.journal_reservation_fits(
-            (total, 0L),
-            (1L, 0L),
-            (store.max_reservations, 0L),
-          ) else {
+          (used, objects),
+          (required - before, if self.reserved is None { 1L } else { 0L }),
+          (self.store.max_bytes, self.store.max_objects),
+        ) else {
+          @node_journal.abort_write(
+            node_publication_coded_error("PublicationStoreCapacity"),
+          )
+          return
+        }
+        // Allocate spare room when available without refusing a smaller write
+        // that still fits. Return any unused bytes at seal.
+        reserved = before +
+          Int64::min(wanted - before, self.store.max_bytes - used)
+        if self.reserved is Some(_) {
+          self.resize(rows, used, objects, count, before, reserved)
+          return
+        }
+        guard @capacity_arithmetic.journal_reservation_fits(
+          (total, 0L),
+          (1L, 0L),
+          (self.store.max_reservations, 0L),
+        ) else {
           @node_journal.abort_write(
             node_publication_coded_error("PublicationStoreCapacity"),
           )
@@ -291,27 +307,27 @@ fn ClientNodeGeneratedContentHolding::reserve(
           rows,
           node_content_quota_namespace,
           self.plan.quota_key,
-          bytes,
+          reserved,
         )
         if present {
           node_content_replace_usage(
             rows,
             node_content_quota_namespace,
-            used_bytes,
+            used,
             objects,
             count,
-            used_bytes + bytes,
+            used + reserved,
             objects + 1L,
             count + 1L,
           )
         } else {
           node_content_insert_usage(
-            rows, node_content_quota_namespace, bytes, 1L, 1L,
+            rows, node_content_quota_namespace, reserved, 1L, 1L,
           )
         }
         node_content_replace_total(rows, total, total + 1L)
+        rows.insert(node_content_namespace, self.holding, self.plan.pending)
       })
-      rows.insert(node_content_namespace, self.holding, self.plan.pending)
     },
     rows => {
       rows.matches_exact(
@@ -319,10 +335,82 @@ fn ClientNodeGeneratedContentHolding::reserve(
         self.holding,
         0L,
         self.plan.pending,
+      ) &&
+      node_read_publication_reservation(
+        rows,
+        node_content_quota_namespace,
+        self.plan.quota_key,
+        None,
+        (bytes, objects) => Some({ bytes, objects, }),
       )
+      is Some(capacity) &&
+      capacity.bytes == reserved &&
+      capacity.objects == 1L
     },
   )
-  .map(_ => self.reserved = true)
+  .map(_ => self.reserved = Some(reserved))
+}
+
+///|
+fn ClientNodeGeneratedContentHolding::open_staging(
+  self : ClientNodeGeneratedContentHolding,
+) -> Int32 {
+  if self.fd is Some(fd) {
+    return fd
+  }
+  let fd = node_content_open(
+    node_content_path(self.store.root, self.plan.staging_name),
+    "wx",
+    0o600,
+  )
+  self.fd = Some(fd)
+  self.staged = true
+  self.file = Some(node_content_file_mark(fd))
+  fd
+}
+
+///|
+fn ClientNodeGeneratedContentHolding::close_staging(
+  self : ClientNodeGeneratedContentHolding,
+) -> Unit {
+  if self.fd is Some(fd) {
+    self.fd = None
+    node_content_close(fd)
+  }
+}
+
+///|
+#module("node:fs")
+extern "js" fn node_write_content_block(
+  fd : Int32,
+  body : Bytes,
+  offset : Int32,
+  length : Int32,
+) -> Int32 = "writeSync"
+
+///|
+fn ClientNodeGeneratedContentHolding::append(
+  self : ClientNodeGeneratedContentHolding,
+  bytes : BytesView,
+) -> Result[Unit, @node_journal.HostError] {
+  let required = self.written + bytes.length().to_int64()
+  self
+  .reserve(required)
+  .bind(_ => {
+    @node_journal.attempt(() => {
+      let fd = self.open_staging()
+      let body = bytes.data()
+      let end = bytes.start_offset() + bytes.length()
+      for offset = bytes.start_offset(); offset < end; {
+        let written = node_write_content_block(fd, body, offset, end - offset)
+        if written <= 0 {
+          node_content_abort()
+        }
+        continue offset + written
+      }
+      self.written = required
+    })
+  })
 }
 
 ///|
@@ -343,26 +431,16 @@ fn node_content_sync_directory(path : String) -> Unit {
 }
 
 ///|
-fn ClientNodeGeneratedContentHolding::save_file(
+fn ClientNodeGeneratedContentHolding::seal_file(
   self : ClientNodeGeneratedContentHolding,
-  body : Bytes,
+  wire : String,
 ) -> Result[Bytes, @node_journal.HostError] {
   let root = self.store.root
   let staged = node_content_path(root, self.plan.staging_name)
   let destination = node_content_path(root, self.plan.file_name)
   @node_journal.attempt(() => {
-    (self.store.current)()
-    let fd = node_content_open(staged, "wx", 0o600)
-    self.staged = true
-    let written = @node_journal.attempt(() => {
-      self.file = Some(node_content_file_mark(fd))
-      node_content_write(fd, body)
-      node_content_sync(fd)
-    })
-    node_content_close(fd)
-    if written is Err(cause) {
-      @node_journal.abort_write(cause)
-    }
+    node_content_sync(self.open_staging())
+    self.close_staging()
     node_content_link(staged, destination)
     self.linked = true
     node_content_unlink(staged)
@@ -371,10 +449,10 @@ fn ClientNodeGeneratedContentHolding::save_file(
     node_content_mark_at(destination)
   }).bind(mark => {
     guard self.same_file(mark) &&
-      mark.size() == self.size.to_int64() &&
+      mark.size() == self.written &&
       @publication_host.client_captured_content_custody_body(
         self.holding,
-        self.wire,
+        wire,
         SealedContent(
           (
             mark.device().to_string(),
@@ -395,27 +473,40 @@ fn ClientNodeGeneratedContentHolding::save_file(
 #export_name("clientPersistNodeGeneratedContent")
 pub fn ClientNodeGeneratedContentHolding::client_persist_node_generated_content(
   self : ClientNodeGeneratedContentHolding,
-  buffer : ClientNodeGeneratedContentBuffer,
+  candidate : @publication.GeneratedContentReference,
   available : () -> Bool,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   max_text_units : Int32,
 ) -> Result[@admitted.CheckedValue, @node_journal.HostError] {
-  let backing = buffer.backing.unsafe_reinterpret_as_bytes()
-  // Only this encoder's drain can fill the buffer; match its completed extent.
-  guard buffer.written == self.size &&
+  let (authority, _, _, size) = @publication.generated_content_reference_storage(
+    candidate,
+  )
+  guard authority == self.store.authority &&
+    size.to_int64() == self.written &&
     @publication.generated_content_reference_completion_for(
-      self.candidate,
-      buffer.encoder,
+      candidate,
+      self.encoder,
     )
     is Some(_) else {
     return Err(node_content_refusal())
   }
+  let wire = @publication.generated_content_reference_wire(candidate)
+  guard @publication_host.client_captured_content_custody_body(
+      self.holding,
+      wire,
+      RetiredContent,
+      node_content_record_limit,
+    )
+    is Some(retired) else {
+    return Err(node_content_refusal())
+  }
   self
-  .reserve()
-  .bind(_ => self.save_file(node_content_slice(backing, self.size)))
+  .reserve(self.written)
+  .bind(_ => self.seal_file(wire))
   .bind(body => {
+    let before = self.reserved.unwrap_or(0L)
     self
     .write(
       rows => {
@@ -427,17 +518,29 @@ pub fn ClientNodeGeneratedContentHolding::client_persist_node_generated_content(
           !writer.stage(node_content_namespace, self.holding, Some(0L), body) {
           node_content_abort()
         }
+        if before != self.written {
+          node_content_usage(rows, node_content_quota_namespace, (
+            _,
+            used,
+            objects,
+            count,
+            _,
+          ) => self.resize(rows, used, objects, count, before, self.written))
+        }
       },
       rows => rows.matches_exact(node_content_namespace, self.holding, 1L, body),
     )
-    .map(_ => self.final_record = Some(body))
+    .map(_ => {
+      self.reserved = Some(self.written)
+      self.final_record = Some((body, retired))
+    })
   })
   .bind(_ => {
     let issuer = @admitted.bind_reference_issuer(
-      (_, wire) => wire == self.wire && available(),
-      wire => wire == self.wire && available(),
+      (_, observed) => observed == wire && available(),
+      observed => observed == wire && available(),
     )
-    @publication.issue_generated_content_reference(self.candidate, issuer, {
+    @publication.issue_generated_content_reference(candidate, issuer, {
       max_bytes,
       max_nodes,
       max_depth,
@@ -464,17 +567,15 @@ fn ClientNodeGeneratedContentHolding::remove_file(
 pub fn ClientNodeGeneratedContentHolding::client_retire_node_generated_content(
   self : ClientNodeGeneratedContentHolding,
 ) -> Result[Unit, @node_journal.HostError] {
-  if !self.reserved {
-    return Ok(())
+  guard self.reserved is Some(bytes) else { return Ok(()) }
+  let (revision, original, retired) = match self.final_record {
+    Some((body, retired)) => (1L, body, retired)
+    None => (0L, self.plan.pending, self.plan.retired)
   }
-  let (revision, original) = match self.final_record {
-    Some(body) => (1L, body)
-    None => (0L, self.plan.pending)
-  }
-  let bytes = self.size.to_int64()
   self
   .write(
     rows => {
+      self.close_staging()
       let writer = rows.record_writer()
       if !writer.matches(node_content_namespace, self.holding, {
           revision,
@@ -530,7 +631,7 @@ pub fn ClientNodeGeneratedContentHolding::client_retire_node_generated_content(
           node_content_namespace,
           self.holding,
           Some(revision),
-          self.plan.retired,
+          retired,
         ) {
         node_content_abort()
       }
@@ -540,9 +641,9 @@ pub fn ClientNodeGeneratedContentHolding::client_retire_node_generated_content(
         node_content_namespace,
         self.holding,
         revision + 1L,
-        self.plan.retired,
+        retired,
       )
     },
   )
-  .map(_ => self.reserved = false)
+  .map(_ => self.reserved = None)
 }

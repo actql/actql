@@ -30,12 +30,6 @@ type IdentityScan = WorkBudget & Readonly<{
   maxWorkspaceSlots: number;
   captured?: Parameters<GenerationControl['inputIdentityFinish']>[3];
 }>;
-type ContentWrite = WorkBudget & Readonly<{
-  control: Pick<GenerationControl, 'inputRows' | 'inputRow' | 'inputAdvance' | 'inputFinish' | 'inputCancel'>;
-  input: Parameters<GenerationControl['inputRows']>[0];
-}> & (Readonly<{writer: Readonly<{append(piece: string): unknown}>; buffer?: undefined}> |
-  Readonly<{writer?: undefined; buffer: object}>);
-
 const yieldToHost = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 const failure = (code: string, cause?: unknown) => Object.assign(new Error(code, {cause}), {code});
 
@@ -172,54 +166,4 @@ export async function identifyGeneratedContentInput({control, compiled, input,
       await yieldToHost();
     }
   } finally { control.inputIdentityCancel(scan); }
-}
-
-export async function writeGeneratedContent({control, input, writer, buffer,
-  remainingWork, chargeWork, signal, quantum = 32}: ContentWrite) {
-  if (buffer === undefined && typeof writer?.append !== 'function' ||
-      typeof remainingWork !== 'function' ||
-      typeof chargeWork !== 'function' || !Number.isInteger(quantum) ||
-      quantum < 1 || quantum > 64) {
-    throw new TypeError('InvalidGeneratedContentTransport');
-  }
-  // This read requires the opaque binding to the original completed port,
-  // including for an empty Relation. Caller row arrays/counts are not accepted.
-  const rows = control.inputRows(input);
-  try {
-    for (let row = -1; row < rows; row++) {
-      signal?.throwIfAborted();
-      if (row >= 0) control.inputRow(input, row);
-      for (;;) {
-        signal?.throwIfAborted();
-        const remaining = remainingWork();
-        if (!Number.isSafeInteger(remaining) || remaining < 0) {
-          throw new TypeError('InvalidGeneratedContentWorkAllowance');
-        }
-        if (remaining === 0) throw failure('GeneratedContentWorkLimit');
-        const granted = Math.min(quantum, remaining);
-        const next = control.inputAdvance(input, granted, buffer);
-        if (!Number.isInteger(next.work) || next.work < 0 || next.work > granted ||
-            typeof next.ready !== 'boolean' || typeof next.piece !== 'string') {
-          throw failure('InvalidGeneratedContentAdvance');
-        }
-        // A failed poll can have consumed work. Report it to the same Ledger
-        // before interpreting the failure or trying the physical sink.
-        if (chargeWork(next.work) !== true) throw failure('GeneratedContentWorkLimit');
-        if (next.issue !== undefined) throw failure('GeneratedContentEncodingFailed', next.issue);
-        if (!next.ready && next.work === 0) throw failure('InvalidGeneratedContentAdvance');
-        signal?.throwIfAborted();
-        if (next.piece.length !== 0) await writer!.append(next.piece);
-        signal?.throwIfAborted();
-        if (next.ready) break;
-        await yieldToHost();
-      }
-    }
-    signal?.throwIfAborted();
-    return control.inputFinish(input);
-  } catch (error) {
-    control.inputCancel(input);
-    // Never release a possibly written/committed object here. The original
-    // installed custody owner keeps its reservation and performs lawful retry.
-    throw error;
-  }
 }

@@ -45,7 +45,7 @@ import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
 import {installNodePublicSourcePreparation} from './public-source-preparation.mjs';
-import {runGeneratedContentPrefix, writeGeneratedContent, stopGeneratedContentPrefix,
+import {runGeneratedContentPrefix, stopGeneratedContentPrefix,
   identifyGeneratedContentInput} from './generated-content-write.mjs';
 import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
 import {readGcsKeyedContent} from '../connectors/gcs/site/gcs-keyed-content.mjs';
@@ -948,12 +948,12 @@ test('original keyed lookup supplies bounded SERIALIZE input without recapture o
         remainingWork, chargeWork, captured: proof});
       assert.equal(JSON.parse(identity.wire).row_count, empty ? 0 : 1);
       const chunks = [];
-      const generated = await writeGeneratedContent({control, input,
-        writer: {async append(piece) { chunks.push(piece); }}, remainingWork, chargeWork, quantum: 7});
+      const generated = await control.writeInput(input, remainingWork(), chargeWork, undefined,
+        {append: piece => chunks.push(Buffer.from(piece))});
       // Opaque-envelope fixture only. The independently authored reference is
       // serialized canonically, not dereferenced or claimed as actual PDF bytes.
       const expected = empty ? '' : '{"name":"invoice.pdf","content":' + canonical(admittedContent) + '}\n';
-      assert.equal(chunks.join(''), expected);
+      assert.equal(Buffer.concat(chunks).toString('utf8'), expected);
       assert.equal(generated.contentCid, `sha256:${createHash('sha256').update(expected).digest('hex')}`);
       assert.equal(generated.rowCount, empty ? 0 : 1);
       assert.equal(value.listingRequests(), empty ? 0 : 1);

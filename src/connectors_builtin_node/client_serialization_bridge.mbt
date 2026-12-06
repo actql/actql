@@ -947,14 +947,6 @@ pub fn client_program_serialization_input_is_row_limit(
 }
 
 ///|
-#export_name("clientProgramSerializationInputRows")
-pub fn client_program_serialization_input_rows(
-  input : @publication_host.ClientSerializationInput,
-) -> Int32 {
-  @publication_host.client_serialization_input_rows(input)
-}
-
-///|
 #export_name("clientProgramSerializationInputIdentityStart")
 pub fn client_program_serialization_input_identity_start(
   input : @publication_host.ClientSerializationInput,
@@ -1344,65 +1336,11 @@ pub fn client_program_serialization_result_cancel(
 }
 
 ///|
-#export_name("clientProgramSerializationInputRow")
-pub fn client_program_serialization_input_row(
-  input : @publication_host.ClientSerializationInput,
-  row : Int32,
-) -> Result[Unit, @publication_host.ClientSerializationInputIssue] {
-  @publication_host.start_client_serialization_input_row(input, row)
-}
-
-///|
 #export_name("clientProgramSerializationCancel")
 pub fn client_program_serialization_cancel(
   encoder : @publication.ContentByteEncoder,
 ) -> Unit {
   @publication.cancel_content_byte_encoder(encoder)
-}
-
-///|
-#export_name("clientProgramSerializationRow")
-pub fn client_program_serialization_row(
-  barrier : @lower.PreparedSerialization,
-  input : @execution.CompletedOutput,
-  row : Int32,
-  encoder : @publication.ContentByteEncoder,
-) -> Result[Unit, @publication_host.ClientSerializationInputIssue] {
-  @publication_host.start_client_serialization_completed_row(
-    barrier, input, row, encoder,
-  )
-}
-
-///|
-#export_name("clientProgramSerializationAdvance")
-pub fn client_program_serialization_advance(
-  encoder : @publication.ContentByteEncoder,
-  quantum : Int32,
-) -> (Bool, String, Int32, @publication.ContentSerializationIssue?) {
-  match @publication.advance_content_bytes(encoder, quantum) {
-    ContentBytesContinue(piece, work~) => (false, piece, work, None)
-    ContentBytesReady(piece, work~) => (true, piece, work, None)
-    ContentBytesFailed(issue, work~) => (false, "", work, Some(issue))
-  }
-}
-
-///|
-#export_name("clientProgramSerializationFinish")
-pub fn client_program_serialization_finish(
-  encoder : @publication.ContentByteEncoder,
-) -> Result[
-  (String, String, String, Int32, Int32),
-  @publication.ContentSerializationIssue,
-] {
-  @publication.finish_content_bytes(encoder).map(value => {
-    (
-      value.name,
-      value.media_type,
-      value.content_cid,
-      value.size_bytes,
-      value.row_count,
-    )
-  })
 }
 
 ///|

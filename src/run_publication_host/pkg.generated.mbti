@@ -2038,6 +2038,8 @@ pub fn client_serialization_generation_source_observations_for(ClientSerializati
 
 pub fn client_serialization_input_artifact(ClientSerializationInputEvidence) -> @run_publication.RunEvidenceValue
 
+pub fn client_serialization_input_matches_encoder(ClientSerializationInput, @run_publication.ContentByteEncoder) -> Bool
+
 pub fn client_serialization_input_rows(ClientSerializationInput) -> Int32
 
 pub fn client_serialization_plan_direct_occurrences(ClientSerializationPlanGraph, PreparedClientProgram) -> ClientDirectAcquisitionOccurrences?
@@ -3897,6 +3899,8 @@ pub fn with_prepared_client_values_row_limit(PreparedClientProgram, Int32) -> Pr
 pub fn[E] write_client_run_observation_originals(ClientRunObservationOriginals, ClientRunObservationCodec[E]) -> Result[String, E]
 
 pub fn[E] write_client_run_observation_plan(ClientRunObservationPlan, ClientRunObservationCodec[E]) -> Result[String, E]
+
+pub async fn[Cause] write_client_serialization_input(ClientSerializationInput, Int32, () -> Bool, async (BytesView) -> Result[Unit, Cause] noraise) -> (Result[@run_publication.ContentByteCompletion, ClientSerializationWriteIssue[Cause]], Int32) noraise
 
 pub fn write_client_static_effect_explanation_context(ClientStaticEffectExplanationOriginal, PreparedClientEffectComputation, ClientEffectCompilation, @encode_core.Writer, Int32) -> Result[Unit, ClientStaticExplanationSourceIssue]
 
@@ -7969,6 +7973,15 @@ pub(all) struct ClientSerializationWholeCapture {
   source_evidence : @run_publication.RunEvidenceValue
   started_at : String
   completed_at : String
+}
+
+pub(all) enum ClientSerializationWriteIssue[Cause] {
+  Row(ClientSerializationInputIssue)
+  Encoding(@run_publication.ContentSerializationIssue)
+  Write(Cause)
+  WorkExhausted
+  Cancelled
+  Execution(Error)
 }
 
 pub(all) enum ClientSourceAcquisitionIssue {
