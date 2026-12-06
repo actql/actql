@@ -9,6 +9,7 @@ import {admitHostRootFormat, rejectLegacyHostControlRoot} from './host-root-form
 import {openFreshOrdinaryValuesState, openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 import {prepareCanonicalStandardAccount} from './ordinary-local-account.mjs';
 import {openOrdinaryValuesPublisher} from './ordinary-values-publication-owner.mjs';
+import {bindScopedNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import recipeModule from './host-journal-service-recipe.cjs';
@@ -326,11 +327,11 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     });
   }
   async function openValuesPublisherDatabase(state: ValuesState, prepared: object, options: unknown, moon: unknown,
-      selectedPrincipal: string) {
+      selectedPrincipal: string, journal: ValuesJournal) {
     const selectedAuthority = state.publisher.selectStoreAuthority(moon, selectedPrincipal);
     const selectedOptions = Object.freeze({...options as object, storeAuthorityCid: selectedAuthority});
     const publisher = await openOrdinaryValuesPublisher(state.publisher, prepared, selectedOptions,
-      selectedAuthority, current, moon);
+      selectedAuthority, current, moon, bindScopedNodeValuesJournal(journal));
     valuesPublisher = publisher;
     return publisher;
   }
@@ -375,7 +376,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       current();
       const {authorityScopeCid, principal, connection} = valuesPolicy(journal, moon);
       const selectedAuthorization = authorization ?? noAccountOriginal();
-      valuesPublisherFlight = openValuesPublisherDatabase(state, prepared, options, moon, principal);
+      valuesPublisherFlight = openValuesPublisherDatabase(state, prepared, options, moon, principal, journal);
       const publisher = await valuesPublisherFlight;
       current();
       return Object.freeze({publisher, journal, authorityScopeCid, principal, connection,
@@ -422,7 +423,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         state.publisher.prepareFreshProjectSource(moon, account, principal, subjects.controlConnection, observedAt);
         const journal = await openSelectedValuesJournal(() => state.openJournal(moon, journalRecipe(epochOptions)));
         current();
-        valuesPublisherFlight = openValuesPublisherDatabase(state, prepared, options, moon, principal);
+        valuesPublisherFlight = openValuesPublisherDatabase(state, prepared, options, moon, principal, journal);
         const publisher = await valuesPublisherFlight;
         current();
         const {authorityScopeCid, connection} = valuesPolicy(journal, moon);

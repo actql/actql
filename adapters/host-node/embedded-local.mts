@@ -62,7 +62,6 @@ export {admitHostRootFormat as admitOriginalHostRootFormat};
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
 import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-run-attach.mjs';
 import {bindNodeValuesPublicationInstallation, RunObservationRefusal} from './client-values-publication-installation.mjs';
-import {bindScopedNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {bindNodeValuesRunState} from './client-values-run-state.mjs';
 import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
@@ -3642,7 +3641,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             canonical: {
               retention: borrowNodeContentFirstWriteRetention(accepted, plan),
               view: local.publisher.view,
-              storage: local.publisher.bindGeneratedContentStorage(bindScopedNodeValuesJournal(local.journal)),
+              storage: local.publisher.generatedContentStorage,
               async complete(plan, execution, signal) {
                 const publicationPreflight = prepareCompletedEffectFreeRunPublication({
                   store: local.publisher.view, control, plan,

@@ -1,5 +1,6 @@
 import {join} from 'node:path';
 import {checkNodePublicationCapacity} from '../host-common/runtime-result-delivery-control.mjs';
+import {checked} from '../host-common/runtime-result.mjs';
 import {retainOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
 import {originalPublicationCapacity, validateConfiguration} from '../store-local/publication-store-inputs.mjs';
 import {fail} from '../store-local/publication-store-io.mjs';
@@ -12,10 +13,16 @@ import type {bindScopedNodeValuesJournal} from './client-values-journal-bootstra
 
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
+type Journal = ReturnType<typeof bindScopedNodeValuesJournal>;
+type ContentRuntime = Readonly<{
+  clientRecoverNodeGeneratedContent(journal: Journal, root: string): unknown;
+  clientBindNodeGeneratedContentStore(journal: Journal, root: string, authority: string,
+    maxBytes: bigint, maxObjects: bigint, maxReservations: bigint, current: () => undefined): object;
+}>;
 
 export async function openOrdinaryValuesPublisher(
   state: State, owner: object, supplied: unknown, authorityCid: string,
-  assertHostCurrent: () => undefined, moon: unknown,
+  assertHostCurrent: () => undefined, moon: unknown, journal: Journal,
 ) {
   const configuration = validateConfiguration(supplied);
   const directory = join(state.root, 'publication');
@@ -34,11 +41,14 @@ export async function openOrdinaryValuesPublisher(
     await prepared.ownership!.assertCurrent();
     current();
     const original = state.borrowDatabase();
+    const results = join(state.root, localSqlitePublicationFormat.storeLocation.resultsDirectory);
+    const runtime = moon as ContentRuntime;
     physical = original;
     state.prepareContentEvidenceKey(moon, authorityCid).fill(0);
     await prepared.ownership!.qualifyExecutionOwner();
     current();
     if (prepared.ownership!.executionReceipt() === undefined) fail('PublicationStoreOwnershipLost');
+    if (state.kind === 'retained') checked(runtime.clientRecoverNodeGeneratedContent(journal, results));
     let closing = false, closed = false, closingFlight: Promise<true> | undefined;
     const payloadChildren = new Set<() => Promise<boolean>>();
     let returning: Promise<void> | undefined;
@@ -87,23 +97,15 @@ export async function openOrdinaryValuesPublisher(
     }
     retainOriginalLocalPublisherDatabase(view, prepared, authorityCid, assertOwnerCurrent,
       () => original.observePhysical().database);
-    prepared.phase = 'adopted';
     const capacity = Object.freeze({maxBytes: BigInt(configuration.capacityBytes),
       maxObjects: BigInt(configuration.maxObjects), maxReservations: BigInt(localSqliteFormat.ordinaryReservationLimit)});
-    return Object.freeze({view, database: original, owner, returnDatabase,
+    const generatedContentStorage = runtime.clientBindNodeGeneratedContentStore(journal, results, authorityCid,
+      capacity.maxBytes, capacity.maxObjects, capacity.maxReservations, assertOwnerCurrent);
+    prepared.phase = 'adopted';
+    return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage,
       authorityInScope() {
         assertOwnerCurrent();
         return authorityCid;
-      },
-      bindGeneratedContentStorage(journal: ReturnType<typeof bindScopedNodeValuesJournal>) {
-        assertOwnerCurrent();
-        const runtime = moon as Readonly<{clientBindNodeGeneratedContentStore(
-          journal: ReturnType<typeof bindScopedNodeValuesJournal>, root: string,
-          authority: string, maxBytes: bigint, maxObjects: bigint, maxReservations: bigint,
-          current: () => undefined): object}>;
-        return runtime.clientBindNodeGeneratedContentStore(journal,
-          join(state.root, localSqlitePublicationFormat.storeLocation.resultsDirectory),
-          authorityCid, capacity.maxBytes, capacity.maxObjects, capacity.maxReservations, assertOwnerCurrent);
       },
       preparePayloadReader(requireCurrent: () => undefined, transaction?: true) {
         assertOwnerCurrent();
