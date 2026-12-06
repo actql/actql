@@ -3880,6 +3880,23 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       observeRun: request => observeRun(request),
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
+      lookupControlOperation(request, consume) {
+        const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
+        return installClientControlOperationLookup({
+          authorize: input => hostConnection(input) &&
+            readAuthorization.runCurrent(facts, facts) === true && hostConnection(input),
+          lookupOriginal(operation, {authorize}) {
+            return local.journal.facts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+              if (policy === undefined || !authorize()) throw clientOperationError('RunObservationAccessDenied');
+              const saved = readSaved(operation.run_ref, rows, authorize, bindNodeJournalReadFunding(workspace, request), policy);
+              if (!saved.supported) throw clientOperationError('ClientOperationUnavailable');
+              // This journal has no debug-resume admission or receipt writer.
+              return undefined;
+            }));
+          },
+          readWorkspace: workspace,
+        })(request, consume);
+      },
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {
           const evidence = owner.read();

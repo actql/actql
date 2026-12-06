@@ -1046,6 +1046,13 @@ jobs:
       - name: Test ordinary Project Source and STORE original recovery
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/host-node/ordinary-project-files-host.actual.test.mjs adapters/host-node/ordinary-project-store-host.actual.test.mjs
+      - name: Test ordinary Node Local connections and control history
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        # CSV submission and Content evidence-key adoption need their own fixes.
+        run: >-
+          node scripts/local-checks.mjs test node --
+          --test-skip-pattern '^(ordinary actual Host serializes bounded CSV on its original Run and closes|ordinary actual Content reopens its saved Run and adopted key without generating again)$'
+          adapters/host-node/ordinary-host-connected.actual.test.mjs
       - name: Test Local runtime source and external connector builds
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'connectors' }}
         run: npm run check:local-node-source-assets

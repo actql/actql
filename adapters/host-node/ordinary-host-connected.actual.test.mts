@@ -66,8 +66,10 @@ test('ordinary actual Host reports unobserved control history on an attached Run
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
       installation: {directory: join(directory, 'host')}});
     const run = await client.startSource('SELECT 1 AS id', {format: 'aql'});
-    const before = await run.wait();
+    assert.equal((await run.wait()).status, 'succeeded');
     const attached = await client.attach(run.ref);
+    // Compare observations of the attached Run on both sides of the lookup.
+    const before = await attached.status();
     const operation = {run_ref: attached.ref, operation_id: 'unobserved-operation',
       command_cid: 'sha256:' + '7'.repeat(64), accepted_from_revision: before.revision};
     assert.deepEqual(await attached.lookupControlOperation(operation), {
