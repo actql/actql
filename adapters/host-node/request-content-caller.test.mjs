@@ -500,16 +500,36 @@ test('Request acquired Model Content borrows its adopted Source Ledger and start
 });
 
 test('Request acquired prefix facade forwards same opaque capture and retains only its original returned prefix', () => {
-  const run = {}, program = {}, selected = {}, capture = {}, prefix = {}, prefixes = new WeakSet();
-  const primary = new Error('original typed acquired prefix failure'); let fail = false, calls = 0;
-  const moon = {clientProgramInstalledManagedAcquiredSerializationPrefixStart(...args) {
-    assert.equal(this, moon); assert.deepEqual(args, [run, program, selected, capture]); calls++;
-    if (fail) throw primary; return prefix;
-  }};
-  const start = method('../host-common/content-generation-control.mjs', 'startRequestAcquiredPrefix', {moon, prefixes, checked: v => v});
-  assert.equal(start(run, program, selected, capture), prefix); assert(prefixes.has(prefix));
-  fail = true; assert.throws(() => start(run, program, selected, capture), cause => cause === primary);
-  assert.equal(calls, 2);
+  const run = {}, program = {}, selected = {}, capture = {}, prefix = {};
+  const primary = new Error('original typed acquired prefix failure');
+  let refuse = false, starts = 0, workReads = 0;
+  const moon = {
+    clientProgramInstalledManagedAcquiredSerializationPrefixStart(actualRun, actualProgram, actualSelection, actualCapture) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(actualRun, run);
+      assert.strictEqual(actualProgram, program);
+      assert.strictEqual(actualSelection, selected);
+      assert.strictEqual(actualCapture, capture);
+      starts++;
+      if (refuse) throw primary;
+      return {$tag: 1, _0: prefix};
+    },
+    clientProgramSerializationPrefixWork(actual) {
+      assert.strictEqual(actual, prefix);
+      workReads++;
+      return {$tag: 1, _0: 5n};
+    },
+  };
+  const control = contentGenerationControl(moon, {});
+  const start = () => control.startRequestAcquiredPrefix(run, program, selected, capture);
+  assert.strictEqual(start(), prefix);
+  assert.equal(control.prefixWork(prefix), 5n);
+  assert.throws(() => control.prefixWork({...prefix}), /Foreign Content prefix/);
+  assert.throws(() => contentGenerationControl(moon, {}).prefixWork(prefix), /Foreign Content prefix/);
+  refuse = true;
+  assert.throws(start, cause => cause === primary);
+  assert.equal(starts, 2);
+  assert.equal(workReads, 1);
 });
 
 
