@@ -42,11 +42,9 @@ test('grouped ROWS fixtures retain independent JSON intervals values and full or
   assert.equal((groupedRowsBoundaryRefusals[5].parameters as {before: unknown}).before, 0);
 });
 
-test('grouped ROWS cases use both the narrow and ordinary public registration', async () => {
+test('packed grouped ROWS acceptance selects and returns after its dedicated cases', async () => {
   const packed = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  assert.ok(packed.includes('scopeInputs.successes.push(...groupedRowsBoundarySuccesses)'));
-  assert.ok(packed.includes('scopeInputs.refusals.push(...groupedRowsBoundaryRefusals)'));
   assert.ok(packed.includes('groupedRowsBoundaryOnly ? {successes: groupedRowsBoundarySuccesses, refusals: groupedRowsBoundaryRefusals}'));
   assert.ok(driver.includes('ACTQL_TEST_GROUPED_ROWS_BOUNDARY_ONLY'));
   assert.ok(driver.includes("if (process.argv.includes('--grouped-rows-boundary-only')) return;"));

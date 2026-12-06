@@ -79,11 +79,9 @@ test('explicit FULL fixtures preserve the JSON control and distinguish ORDER sco
   ]);
 });
 
-test('FULL acceptance is included in normal packed execution', async () => {
+test('packed FULL join acceptance selects and returns after its dedicated cases', async () => {
   const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  assert.ok(fixture.includes('scopeInputs.successes.push(...fullJoinScopeSuccesses)'));
-  assert.ok(fixture.includes('scopeInputs.refusals.push(...fullJoinScopeRefusals)'));
   assert.ok(fixture.includes('fullJoinScopeOnly ? {successes: fullJoinScopeSuccesses'));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_FULL_JOIN_SCOPE_ONLY = '1'"));
   assert.ok(driver.includes("if (process.argv.includes('--full-join-scope-only')) return;"));

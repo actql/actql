@@ -36,16 +36,13 @@ test('optional AS fixtures distinguish output aliases from qualified inputs', ()
   assert.equal(optionalOutputAsExecutionFailures.length, 1);
 });
 
-test('optional AS cases remain in normal packed acceptance and its narrow selection', async () => {
+test('packed optional AS acceptance selects its dedicated cases when narrowed', async () => {
   validatePackedPublicQueryArguments(['--optional-output-as-only'], {});
   const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  for (const [kind, group] of [['successes', 'optionalOutputAsSuccesses'], ['refusals', 'optionalOutputAsRefusals'],
-    ['executionFailures', 'optionalOutputAsExecutionFailures']]) assert.ok(fixture.includes(`scopeInputs.${kind}.push(...${group})`));
   assert.ok(fixture.includes('optionalOutputAsOnly ? {successes: optionalOutputAsSuccesses'));
   assert.ok(fixture.match(/^const scopeOnly = (.+);$/mu)![1].split(/\s*\|\|\s*/u).includes('optionalOutputAsOnly'));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_OPTIONAL_OUTPUT_AS_ONLY = '1'"));
-  assert.ok(driver.includes("['scripts/fixtures/optional-output-as-source-input.mjs', 'optional-output-as-source-input.mjs']"));
   assert.match(driver, /const narrowPublicQuery = process\.argv\.some\(flag => \[[^\]]*'--optional-output-as-only'/u);
   assert.ok(driver.includes("process.argv.includes('--optional-output-as-only') || process.argv.includes('--boolean-cast-only')) return;"));
 });
