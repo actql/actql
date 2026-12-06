@@ -93,7 +93,8 @@ type TestBatch = TestInput[] & Readonly<{action?: never; waiting?: never}>;
 
 export default {
   async fetch(request: Request) {
-    if (new URL(request.url).pathname === '/core/status') {
+    const path = new URL(request.url).pathname;
+    if (path === '/core/status' || path === '/core/read') {
       let turns = 0;
       const fixture = instantiate({
         hashSeed: 0,
@@ -104,7 +105,10 @@ export default {
           }, 0);
         },
       });
-      const body = await fixture.workersSavedRunStatus(await request.text());
+      const mode = await request.text();
+      const body = await (path === '/core/status'
+        ? fixture.workersSavedRunStatus(mode)
+        : fixture.workersSavedResult(mode));
       return new Response(body, {headers: {'content-type': 'application/json', 'x-test-scheduler-turns': String(turns)}});
     }
     const input = await request.json() as TestInput | TestBatch;

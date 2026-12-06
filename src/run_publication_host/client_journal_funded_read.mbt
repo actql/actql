@@ -3,8 +3,8 @@
 /// Confirmed absence, query failure and funding refusal take no body loan.
 /// The adapter owns the original read scope and checks that the body is the
 /// exact header's row before copying, including an ordered next target.
-pub fn[Store, E, Bound] read_client_journal_funded_row(
-  port : ClientJournalPhysicalPort[Store, E],
+pub fn[Store, Mark, E, Bound] read_client_journal_funded_row(
+  port : ClientJournalPhysicalPort[Store, Mark, E],
   store : Store,
   target : ClientJournalPhysicalReadTarget,
   bound : Bound,

@@ -67,6 +67,7 @@ pub(all) struct ResultDeliveryStoreIO[Contract] {
 pub(all) enum ResultDeliveryCompletionOrigin {
   FirstDelivery
   ConfirmedDelivery
+  RecoveredDeliveryCommit
 }
 
 ///|

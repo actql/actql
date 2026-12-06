@@ -438,19 +438,19 @@ fn CapturedContentCustody::persist_extent(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  self.store.with_original_read(false, false, fn() {
-    self.persist_in_scope(bytes, count)
+  self.store.with_write(fn(store_write) {
+    self.persist_in_scope(store_write, bytes, count)
   })
 }
 
 ///|
 fn CapturedContentCustody::persist_in_scope(
   self : Self,
+  store_write : @sqlite.NativeStoreWrite,
   bytes : Bytes,
   count : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  match
-    self.store.database.insert("captured_content", self.holding, self.intent) {
+  match store_write.insert("captured_content", self.holding, self.intent) {
     Ok(0L) => self.intent_owned = true
     Ok(_) => return Err(StateCollision)
     Err(@sqlite.Collision) => {
@@ -459,7 +459,7 @@ fn CapturedContentCustody::persist_in_scope(
       // opening its bytes in confirm. Never write or reserve them a second
       // time, or reuse an unresolved record or raw-response attempt.
       guard self.original is Content(_) else { return Err(RecoveryRequired) }
-      return match self.confirm_record_in_scope() {
+      return match self.confirm_record_in_scope(store_write.read_access()) {
         Err(StateCollision) => Err(RecoveryRequired)
         result => result
       }
@@ -469,7 +469,7 @@ fn CapturedContentCustody::persist_in_scope(
   self.reservation_attempted = true
   (match
     database(
-      self.store.database.reserve_capacity(
+      store_write.reserve_capacity(
         "publication_payload",
         self.key,
         self.bytes,
@@ -517,7 +517,7 @@ fn CapturedContentCustody::persist_in_scope(
   // ambiguous failure or saved restore needs the checked record readback.
   let committed = allocation_prepare(self.store, "captured-content-terminal", fn() {
     database(
-      self.store.database.compare_exchange(
+      store_write.compare_exchange(
         "captured_content",
         self.holding,
         0L,
@@ -548,9 +548,10 @@ fn CapturedContentCustody::persist_in_scope(
 ///|
 fn CapturedContentCustody::confirm_record_in_scope(
   self : Self,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let stored = match
-    database(self.store.database.read("captured_content", self.holding)) {
+    database(store_read.read("captured_content", self.holding)) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -573,8 +574,7 @@ fn CapturedContentCustody::confirm_record_in_scope(
   if self.generation is Some(original) && original != generation {
     return Err(StateCollision)
   }
-  let quota = match
-    self.store.database.read_capacity("publication_payload", self.key) {
+  let quota = match store_read.read_capacity("publication_payload", self.key) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
@@ -596,8 +596,8 @@ pub fn CapturedContentCustody::restore(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  self.store.with_original_read(false, false, fn() {
-    self.confirm_record_in_scope()
+  self.store.with_read(fn(store_read) {
+    self.confirm_record_in_scope(store_read)
   })
 }
 
@@ -616,7 +616,7 @@ pub fn CapturedContentCustody::confirm(
     self.failed_reader is Some(_) {
     return Err(RecoveryRequired)
   }
-  self.store.with_original_read(false, false, fn() {
+  self.store.with_read(fn(_) {
     let generation = self.generation.unwrap()
     match self.store.root.open_reader_with_custody(self.name, generation) {
       Ok(reader) => self.reader = Some(reader)
@@ -749,112 +749,119 @@ fn CapturedContentCustody::retire_generated_or_close(
   if self.closed {
     return Ok(true)
   }
-  self.store.with_original_read(true, false, fn() {
-    if self.failed_reader is Some(failure) {
-      match filesystem(failure.retry_cleanup()) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      self.failed_reader = None
-    }
-    if self.reader is Some(reader) {
-      match filesystem(reader.close()) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      self.reader = None
-    }
-    if self.intent_owned && !self.committed {
-      let row = match
-        database(self.store.database.read("captured_content", self.holding)) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      if row.revision == 1L && row.body != self.retired_record {
-        // A CAS may have committed despite its returned error. Read the exact
-        // terminal before deciding whether this original Writer may cancel.
-        match self.confirm_record_in_scope() {
+  self.store.with_write(
+    fn(store_write) {
+      if self.failed_reader is Some(failure) {
+        match filesystem(failure.retry_cleanup()) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-      } else if row.revision != 0L && row.body != self.retired_record {
-        return Err(StateCollision)
+        self.failed_reader = None
       }
-    }
-    if self.failed_writer is Some(failure) {
-      match filesystem(failure.retry_cleanup()) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      self.failed_writer = None
-    }
-    if self.writer is Some(writer) {
-      if self.committed {
-        match filesystem(writer.close_retaining_files()) {
+      if self.reader is Some(reader) {
+        match filesystem(reader.close()) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-      } else {
-        match filesystem(writer.cancel()) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
+        self.reader = None
       }
-      self.writer = None
-    }
-    if self.intent_owned && !self.committed {
-      if self.reservation_attempted {
-        // This exact original reservation is idempotent after release. No
-        // runtime work, attempt or Source byte consumption is refunded.
-        (match
+      if self.intent_owned && !self.committed {
+        let row = match
           database(
-            self.store.database.release_capacity(
-              "publication_payload",
-              self.key,
-              self.bytes,
-              1L,
-            ),
+            store_write.read_access().read("captured_content", self.holding),
           ) {
           Ok(value) => value
           Err(issue) => return Err(issue)
-        })
-        |> ignore
-      }
-      match
-        self.store.database.compare_exchange(
-          "captured_content",
-          self.holding,
-          0L,
-          self.retired_record,
-        ) {
-        Ok(1L) => ()
-        Err(@sqlite.Collision) => {
-          let row = match
-            database(self.store.database.read("captured_content", self.holding)) {
+        }
+        if row.revision == 1L && row.body != self.retired_record {
+          // A CAS may have committed despite its returned error. Read the exact
+          // terminal before deciding whether this original Writer may cancel.
+          match self.confirm_record_in_scope(store_write.read_access()) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
-          if row.body != self.retired_record || row.revision != 1L {
-            return Err(StateCollision)
+        } else if row.revision != 0L && row.body != self.retired_record {
+          return Err(StateCollision)
+        }
+      }
+      if self.failed_writer is Some(failure) {
+        match filesystem(failure.retry_cleanup()) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        self.failed_writer = None
+      }
+      if self.writer is Some(writer) {
+        if self.committed {
+          match filesystem(writer.close_retaining_files()) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+        } else {
+          match filesystem(writer.cancel()) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
           }
         }
-        Ok(_) => return Err(StateCollision)
-        Err(issue) => return Err(Database(issue))
+        self.writer = None
       }
-    }
-    if discard && self.committed {
-      match self.reclaim_generated_in_scope() {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
+      if self.intent_owned && !self.committed {
+        if self.reservation_attempted {
+          // This exact original reservation is idempotent after release. No
+          // runtime work, attempt or Source byte consumption is refunded.
+          (match
+            database(
+              store_write.release_capacity(
+                "publication_payload",
+                self.key,
+                self.bytes,
+                1L,
+              ),
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          })
+          |> ignore
+        }
+        match
+          store_write.compare_exchange(
+            "captured_content",
+            self.holding,
+            0L,
+            self.retired_record,
+          ) {
+          Ok(1L) => ()
+          Err(@sqlite.Collision) => {
+            let row = match
+              database(
+                store_write.read_access().read("captured_content", self.holding),
+              ) {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
+            }
+            if row.body != self.retired_record || row.revision != 1L {
+              return Err(StateCollision)
+            }
+          }
+          Ok(_) => return Err(StateCollision)
+          Err(issue) => return Err(Database(issue))
+        }
       }
-    }
-    if self.registered {
-      self.store.active_writers.remove(self.key) |> ignore
-      self.registered = false
-    }
-    self.closed = true
-    Ok(true)
-  })
+      if discard && self.committed {
+        match self.reclaim_generated_in_scope(store_write) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
+      if self.registered {
+        self.store.active_writers.remove(self.key) |> ignore
+        self.registered = false
+      }
+      self.closed = true
+      Ok(true)
+    },
+    cleanup_work=true,
+  )
 }
 
 ///|
@@ -863,6 +870,7 @@ fn CapturedContentCustody::retire_generated_or_close(
 /// name is never removed. The original owner retains pending cleanup.
 fn CapturedContentCustody::reclaim_generated_in_scope(
   self : Self,
+  store_write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   guard self.original is Generated(_) &&
     self.intent_owned &&
@@ -871,7 +879,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
   }
   self.verified = false
   let row = match
-    database(self.store.database.read("captured_content", self.holding)) {
+    database(store_write.read_access().read("captured_content", self.holding)) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -908,7 +916,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
   if row.revision == 1L {
     match
       database(
-        self.store.database.compare_exchange(
+        store_write.compare_exchange(
           "captured_content",
           self.holding,
           1L,
@@ -928,7 +936,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
   }
   match
     database(
-      self.store.database.release_capacity(
+      store_write.release_capacity(
         "publication_payload",
         self.key,
         self.bytes,
@@ -940,7 +948,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
   }
   match
     database(
-      self.store.database.compare_exchange(
+      store_write.compare_exchange(
         "captured_content",
         self.holding,
         2L,
@@ -959,12 +967,14 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
 // Only its retained original Writer can cancel a partial file. This scan
 // creates neither a cleanup capability nor a new read of Source data.
 fn recover_captured_content_records(
+  store_write : @sqlite.NativeStoreWrite,
   store : Store,
 ) -> Result[Int32, NativePublicationStoreIssue] {
   let mut cursor = ""
   let mut retained = 0
   while true {
-    let row = match store.database.scan_after("captured_content", cursor) {
+    let row = match
+      store_write.read_access().scan_after("captured_content", cursor) {
       Ok(value) => value
       Err(@sqlite.NotFound) => break
       Err(issue) => return Err(Database(issue))

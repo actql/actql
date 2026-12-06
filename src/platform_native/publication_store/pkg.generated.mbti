@@ -59,8 +59,6 @@ type ConfirmedPayloadDelivery
 pub fn ConfirmedPayloadDelivery::close(Self) -> Result[Unit, NativePublicationStoreIssue]
 pub fn ConfirmedPayloadDelivery::confirm_chunk(Self) -> Result[Int64, NativePublicationStoreIssue]
 pub fn ConfirmedPayloadDelivery::confirm_sink_finished(Self) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue]
-pub fn ConfirmedPayloadDelivery::fail(Self) -> Result[Int64, NativePublicationStoreIssue]
-pub fn ConfirmedPayloadDelivery::fail_chunk(Self, Int32) -> Result[Int64, NativePublicationStoreIssue]
 pub fn ConfirmedPayloadDelivery::next(Self, Int32) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue]
 
 type EffectCaptureCustody
@@ -96,7 +94,6 @@ pub fn EffectPreviewCustody::same_binding(Self, Self) -> Bool
 
 type EffectSourceCustody
 pub fn EffectSourceCustody::begin_payload(Self) -> Result[PayloadWriter, NativePublicationStoreIssue]
-pub fn EffectSourceCustody::cleanup_complete(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn EffectSourceCustody::confirm_payload(Self) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
 pub fn EffectSourceCustody::open_reader(Self) -> Result[PayloadReader, NativePublicationStoreIssue]
 pub fn EffectSourceCustody::retain(Self) -> Result[Unit, NativePublicationStoreIssue]

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {buildConformance} from './build.mjs';
 import {createTestRuntime} from './runtime.mjs';
@@ -46,6 +47,67 @@ test('shared Run status confirms a lost COMMIT reply inside the original Journal
         } else {
           assert.equal(actual.status, null);
           assert.equal(actual.cause, 'COMMIT reply lost');
+        }
+      });
+    }
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test('shared saved Result read preserves acknowledged bytes and the original attempt in workerd', async t => {
+  const {source} = await buildConformance();
+  const runtime = createTestRuntime(source);
+  const opening = ['clock', 'read', 'authorize', 'grant', 'usage', 'start'];
+  const output = '{"value":7}\n';
+  const transfer = ['open', 'chunk', 'write', 'chunk', 'write', 'chunk', 'release', 'finish', 'clock', 'terminal'];
+  const failed = ['open', 'chunk', 'write', 'chunk', 'write', 'release', 'clock', 'terminal'];
+  try {
+    for (const [mode, reply, delivered, state, trace] of [
+      ['complete', 'delivered', output, 'succeeded', [...opening, ...transfer]],
+      ['retained', 'retained', output, 'succeeded', [...opening, ...transfer, 'clock', 'read', 'authorize']],
+      ['reused-grant', 'delivered', output + output, 'succeeded', [...opening, ...transfer, ...opening, ...transfer]],
+      ['denied', 'denied', '', undefined, ['clock', 'read', 'authorize']],
+      ['cancel', 'cancelled', '{"value":', 'cancelled', [...opening, 'open', 'chunk', 'write', 'release', 'clock', 'terminal']],
+      ['cancel-during-read', 'cancelled', '', 'cancelled', [...opening, 'open', 'chunk', 'release', 'clock', 'terminal']],
+      ['start-lost', 'start-unknown', '', 'streaming', [...opening, 'read-attempt']],
+      ['terminal-lost', 'recovered', output, 'succeeded', [...opening, ...transfer, 'read-attempt']],
+      ['terminal-read-return-lost', 'terminal-unknown', output, 'succeeded', [...opening, ...transfer, 'read-attempt']],
+      ['sink-failed', 'sink-failed', '{"value":7', 'failed', [...opening, ...failed]],
+      ['material-return-lost', 'material-return-unknown', '{"value":7', 'failed', [...opening, ...failed]],
+      ['material-failure-write-refused', 'material-failure-recorded', '{"value":7', 'failed',
+        [...opening, ...failed, 'terminal']],
+      ['output-limited', 'output-limited', '', 'failed',
+        [...opening, 'open', 'chunk', 'release', 'clock', 'terminal']],
+      ['invalid-chunk-bound', 'invalid-chunk-bound', '', undefined, []],
+      ['failure-write-refused', 'failure-recorded', '{"value":7', 'failed', [...opening, ...failed, 'terminal']],
+    ] as const) {
+      await t.test(mode, async () => {
+        const response = await runtime.dispatchFetch('http://worker.test/core/read', {method: 'POST', body: mode});
+        assert.equal(response.status, 200, await response.clone().text());
+        const turns = Number(response.headers.get('x-test-scheduler-turns'));
+        assert.equal(turns > 0, [...trace].includes('chunk'));
+        const actual = await response.json() as {
+          reply: string; output: string; trace: string[];
+          usage: null | {use_count: number};
+          record: null | {state: string; confirmed_byte_count: number; delivered_sha256?: string;
+            possible_unconfirmed_max_bytes?: number; result_delivery_receipt_cid?: string};
+        };
+        assert.equal(actual.reply, reply);
+        assert.equal(actual.output, delivered);
+        assert.deepEqual(actual.trace, trace);
+        assert.equal(actual.record?.state, state);
+        assert.equal(actual.usage?.use_count ?? 0, state === undefined ? 0 : mode === 'reused-grant' ? 2 : 1);
+        if (actual.record !== null) {
+          const recordedBytes = state === 'streaming' ? 0 : Buffer.byteLength(mode === 'reused-grant' ? output : delivered);
+          assert.equal(actual.record.confirmed_byte_count, recordedBytes);
+          if (state === 'succeeded') {
+            assert.equal(actual.record.delivered_sha256, createHash('sha256').update(output).digest('hex'));
+            assert.match(actual.record.result_delivery_receipt_cid ?? '', /^sha256:[a-f0-9]{64}$/u);
+          } else {
+            assert.equal(actual.record.result_delivery_receipt_cid ?? null, null);
+            assert.equal(actual.record.possible_unconfirmed_max_bytes ?? null, state === 'failed' && mode !== 'output-limited' ? 2 : null);
+          }
         }
       });
     }

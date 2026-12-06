@@ -131,6 +131,7 @@ fn Store::commit_delivery_terminal_write(
 ///|
 fn Store::apply_canonical_terminal_delivery(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   original : NativeDeliveryTerminalOriginal,
   record_revision : Int64,
 ) -> Result[NativeDeliveryTerminalWrite, NativePublicationStoreIssue] {
@@ -138,9 +139,10 @@ fn Store::apply_canonical_terminal_delivery(
   guard revision == record_revision else { return Err(StateCollision) }
   let rows = original.proposal.mutations()
   let (head_namespace, _, _, next_body) = rows[rows.length() - 1]
-  let database = self.database
   let head = match
-    database.read_with_body_limit(
+    store_write
+    .read_access()
+    .read_with_body_limit(
       head_namespace,
       head_key,
       Int32::max(streaming_body.length(), next_body.length()).to_int64(),
@@ -152,7 +154,9 @@ fn Store::apply_canonical_terminal_delivery(
   if head.revision == revision + 1L {
     return observe_native_delivery_terminal(
       original,
-      (scope, key, limit) => database.read_with_body_limit(scope, key, limit),
+      (scope, key, limit) => {
+        store_write.read_access().read_with_body_limit(scope, key, limit)
+      },
       observed_head=Some((head.revision, head.body)),
     ).map(revision => Observed(revision))
   }
@@ -162,8 +166,9 @@ fn Store::apply_canonical_terminal_delivery(
   self.invalidate_publication_read_generation()
   for (namespace_name, key, expected, body) in rows {
     let written = match expected {
-      Some(prior) => database.compare_exchange(namespace_name, key, prior, body)
-      None => database.insert(namespace_name, key, body)
+      Some(prior) =>
+        store_write.compare_exchange(namespace_name, key, prior, body)
+      None => store_write.insert(namespace_name, key, body)
     }
     match written {
       Ok(actual) if actual == expected.map(prior => prior + 1L).unwrap_or(0L) =>
@@ -178,6 +183,7 @@ fn Store::apply_canonical_terminal_delivery(
 ///|
 fn ResultDelivery::commit_canonical_terminal_delivery(
   self : ResultDelivery,
+  store_write : @sqlite.NativeStoreWrite,
   terminal : @publication.PublicationContract,
   receipt : @publication.PublicationContract?,
 ) -> Result[Int64, NativePublicationStoreIssue] {
@@ -204,7 +210,7 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
     }
     return store.with_canonical_publication_snapshot(() => {
       observe_native_delivery_terminal(original, (scope, key, limit) => {
-        store.database.read_with_body_limit(scope, key, limit)
+        store_write.read_access().read_with_body_limit(scope, key, limit)
       })
     })
   }
@@ -220,6 +226,7 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
   }
   store
   .stage_canonical_delivery_terminal(
+    store_write,
     self.index,
     original,
     self.record_revision,
@@ -237,6 +244,7 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
 ///|
 fn Store::stage_canonical_delivery_terminal(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   index : @publication.PublicationContract,
   original : NativeDeliveryTerminalOriginal,
   record_revision : Int64,
@@ -252,8 +260,12 @@ fn Store::stage_canonical_delivery_terminal(
     Err(issue) => return Err(Database(issue.issue))
   }
   let applied = self
-    .require_indexed_delivery_available(index)
-    .bind(_ => self.apply_canonical_terminal_delivery(original, record_revision))
+    .require_indexed_delivery_available(store_write.read_access(), index)
+    .bind(_ => {
+      self.apply_canonical_terminal_delivery(
+        store_write, original, record_revision,
+      )
+    })
   match applied {
     Ok(Applied(_)) => {
       retain_original()
@@ -288,6 +300,7 @@ fn Store::stage_canonical_delivery_terminal(
 ///|
 fn Store::record_delivery_reader_preparation_failure(
   self : Store,
+  store_write : @sqlite.NativeStoreWrite,
   index : @publication.PublicationContract,
   started : (
     @publication.PublicationContract,
@@ -323,10 +336,9 @@ fn Store::record_delivery_reader_preparation_failure(
   )
   terminal.bind(terminal => {
     if !self.canonical_publication {
-      return append_next_delivery_record(self, attempt, revision, terminal).map(_ => {
-          ()
-        },
-      )
+      return append_next_delivery_record(
+        store_write, attempt, revision, terminal,
+      ).map(_ => ())
     }
     let original : NativeDeliveryTerminalOriginal = {
       proposal: @publication.publication_store_terminal_proposal(
@@ -339,7 +351,9 @@ fn Store::record_delivery_reader_preparation_failure(
       lookup: None,
     }
     self
-    .stage_canonical_delivery_terminal(index, original, revision, () => ())
+    .stage_canonical_delivery_terminal(store_write, index, original, revision, () => {
+      ()
+    })
     .bind(applied => {
       match applied {
         // The regular attempt lookup observes a possibly issued terminal

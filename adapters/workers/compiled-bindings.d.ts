@@ -23,6 +23,7 @@ declare module '*_build/workers/modules/fixture.mjs' {
     workersOutputIdentity(output: unknown): string;
     workersOutputRows(output: unknown): number;
     workersSavedRunStatus(mode: string): Promise<string>;
+    workersSavedResult(mode: string): Promise<string>;
     workersFailureText(cause: unknown): string;
     workersArithmeticFailure(scenario: unknown): number[];
     workersRejectInvalidProgram(): unknown;

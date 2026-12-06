@@ -603,9 +603,28 @@ test "private head and selected Result match the live commit and preserve issued
     @run_publication.publication_contract_json(legacy_manifest_grant),
   )
   let at = "2026-09-18T01:00:00.000Z"
+  let scope : @run_publication.DeliveryAttemptLookupScope = {
+    namespace_id: request.namespace_id,
+    authority_scope_cid: request.authority_scope_cid,
+    run_definition_cid: request.run_definition_cid,
+    principal_id: terms.principal_id,
+    purpose: terms.purpose,
+    result_name: "answer",
+    attempt_id: "attempt-1",
+  }
   let attempt = selected
-    .issue_attempt(grant, "json", "attempt-1", at, limits)
+    .issue_attempt_in_scope(grant, scope, "json", at, limits)
     .unwrap()
+  assert_true(
+    selected.issue_attempt_in_scope(
+      grant,
+      { ..scope, run_definition_cid: ordering_test_cid("f"), },
+      "json",
+      at,
+      limits,
+    )
+    is Err(DeliveryIssuanceReferenceMismatch("delivery_scope")),
+  )
   let legacy_attempt = @run_publication.issue_delivery_attempt(
     index, manifest, legacy_grant, "answer", "json", "attempt-1", at, 65536, 4096,
     32,
@@ -614,6 +633,31 @@ test "private head and selected Result match the live commit and preserve issued
     @run_publication.publication_contract_json(attempt),
     @run_publication.publication_contract_json(legacy_attempt),
   )
+  let streamed = @run_publication.issue_delivery_start_record(
+    attempt, at, 65536, 4096, 32,
+  ).unwrap()
+  let digest = "b".repeat(64)
+  let (receipt, terminal) = selected
+    .prepare_delivery_success(grant, attempt, streamed, 32L, digest, at, limits)
+    .unwrap()
+  let (legacy_receipt, legacy_terminal) = @run_publication.prepare_result_delivery_success(
+    index, manifest, legacy_grant, legacy_attempt, streamed, 32L, digest, at, 65536,
+    4096, 32,
+  ).unwrap()
+  for
+    (actual, expected) in [
+      (receipt, legacy_receipt),
+      (terminal, legacy_terminal),
+    ] {
+    assert_eq(
+      @run_publication.publication_contract_identity(actual),
+      @run_publication.publication_contract_identity(expected),
+    )
+    assert_eq(
+      @run_publication.publication_contract_json(actual),
+      @run_publication.publication_contract_json(expected),
+    )
+  }
   assert_true(
     selected.issue_attempt(grant, "csv", "attempt-1", at, limits)
     is Err(DeliveryIssuanceUnsupportedFormat("csv")),

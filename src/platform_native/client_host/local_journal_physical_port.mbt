@@ -412,6 +412,7 @@ fn NativeLocalJournalReadQueries::physical_match_exact_rows(
 // transaction decision. The caller funds bounded copies and applies outcomes.
 let native_local_journal_physical_port : @host.ClientJournalPhysicalPort[
   NativeLocalJournalReadQueries,
+  @host.ClientJournalPhysicalReadStamp,
   NativeLocalJournalPhysicalIssue,
 ] = {
   observe_read_stamp: NativeLocalJournalReadQueries::physical_read_stamp,

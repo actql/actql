@@ -120,8 +120,8 @@ test('Node isolation cannot pass before its last child has succeeded', t => {
   assert.ok(existsSync(join(path, 'diagnostic')));
 });
 
-// Exercise the original generators with tiny authored preparation DATA. No
-// compiler, runtime, result oracle or replacement projection engine is used.
+// Exercise the original generators with preparation data and the authored
+// publication fixtures. The test needs no compiler or runtime.
 function nodeFixtureInputs(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'actql-node-fixture-input-'));
   t.diagnostic(`source-only generator fixture retained: ${root}`);
@@ -142,6 +142,12 @@ function nodeFixtureInputs(t: TestContext) {
     'let client_saved_manifest_manifest : String = "manifest"',
     'let client_saved_manifest_state : String = "state"',
   ].join('\n///|\n') + '\n');
+  const publicationFixtures = new URL('../src/run_publication/', import.meta.url);
+  const publicationDirectory = join(root, 'src/run_publication');
+  mkdirSync(publicationDirectory, {recursive: true});
+  for (const name of readdirSync(publicationFixtures).filter(name => name.endsWith('_test.mbt'))) {
+    copyFileSync(new URL(name, publicationFixtures), join(publicationDirectory, name));
+  }
   put('src/query_integration/moon.pkg', `supported_targets = "+js+wasm+native"
 
 options(

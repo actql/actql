@@ -54,13 +54,6 @@ pub fn EffectSourceCustody::open_reader(
 }
 
 ///|
-pub fn EffectSourceCustody::cleanup_complete(
-  _self : EffectSourceCustody,
-) -> Result[Bool, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn EffectSourceCustody::retry_cleanup(
   _self : EffectSourceCustody,
 ) -> Result[Bool, NativePublicationStoreIssue] {

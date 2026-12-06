@@ -38,22 +38,33 @@ test "Native Model Raw custody encrypts exact binary response and confirms the o
   let selection = (cid, holding, descriptor, content, 6)
   let baseline = store.capacity_usage().unwrap().reserved_bytes
   assert_true(
-    store.prepare_model_raw_payload_in_scope(
-      selection, b"\x00\xff\x80\xa0x!", crypto, key,
-    )
+    store.with_read(_ => {
+      store.prepare_model_raw_payload_in_scope(
+        selection, b"\x00\xff\x80\xa0x!", crypto, key,
+      )
+    })
     is Err(DigestMismatch),
   )
   assert_true(
-    store.prepare_model_raw_payload_in_scope(selection, b"", crypto, key)
+    store.with_read(_ => {
+      store.prepare_model_raw_payload_in_scope(selection, b"", crypto, key)
+    })
     is Err(DigestMismatch),
   )
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, baseline)
   let custody = store
-    .prepare_model_raw_payload_in_scope(selection, bytes, crypto, key)
+    .with_read(_ => {
+      store.prepare_model_raw_payload_in_scope(selection, bytes, crypto, key)
+    })
     .unwrap()
-  assert_true(custody.read() is Err(Database(@sqlite.NotFound)))
-  custody.persist().unwrap()
-  let (encrypted, retired) = custody.read().unwrap()
+  assert_true(
+    custody.store.with_read(store_read => custody.read(store_read))
+    is Err(Database(@sqlite.NotFound)),
+  )
+  custody.store.with_write(store_write => custody.persist(store_write)).unwrap()
+  let (encrypted, retired) = custody.store
+    .with_read(store_read => custody.read(store_read))
+    .unwrap()
   assert_false(retired)
   let expected = b"{\"http_status\":429}\nAP+AoHgK"
   assert_true(encrypted.body != expected)
@@ -79,10 +90,16 @@ test "Native Model Raw custody encrypts exact binary response and confirms the o
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
   let original = reopened
-    .prepare_model_raw_payload_in_scope(selection, bytes, crypto, key)
+    .with_read(_ => {
+      reopened.prepare_model_raw_payload_in_scope(selection, bytes, crypto, key)
+    })
     .unwrap()
-  original.persist().unwrap()
-  let (confirmed, retired) = original.read().unwrap()
+  original.store
+  .with_write(store_write => original.persist(store_write))
+  .unwrap()
+  let (confirmed, retired) = original.store
+    .with_read(store_read => original.read(store_read))
+    .unwrap()
   assert_false(retired)
   assert_eq(confirmed.body, encrypted.body)
   assert_eq(
@@ -118,9 +135,13 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
     is Err(Database(@sqlite.NotFound)),
   )
   let original = store
-    .prepare_model_raw_payload_in_scope(selected, bytes, crypto, key)
+    .with_read(_ => {
+      store.prepare_model_raw_payload_in_scope(selected, bytes, crypto, key)
+    })
     .unwrap()
-  original.persist().unwrap()
+  original.store
+  .with_write(store_write => original.persist(store_write))
+  .unwrap()
   let committed = store.database.read(table, holding).unwrap()
   assert_eq(committed.revision, 0L)
   let usage = store.capacity_usage().unwrap()
@@ -220,14 +241,16 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
     is Err(StateCollision),
   )
   let raw = store
-    .prepare_model_raw_payload_in_scope(
-      (cid, entered, wire, content, bytes.length()),
-      bytes,
-      crypto,
-      key,
-    )
+    .with_read(_ => {
+      store.prepare_model_raw_payload_in_scope(
+        (cid, entered, wire, content, bytes.length()),
+        bytes,
+        crypto,
+        key,
+      )
+    })
     .unwrap()
-  raw.persist().unwrap()
+  raw.store.with_write(store_write => raw.persist(store_write)).unwrap()
   assert_true(
     store.model_settlement_restore_construction(
       definition,
@@ -245,7 +268,9 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
     store, settled, model_raw_descriptor_aad_role, cid, wire, "model_evidence_custody",
     "model-evidence", "{\"cleanup_complete\":true}", crypto, key,
   ).unwrap()
-  descriptor.persist().unwrap()
+  descriptor.store
+  .with_write(store_write => descriptor.persist(store_write))
+  .unwrap()
   let full_size = raw.reservation_bytes
   let usage = store.capacity_usage().unwrap()
   assert_true(store.close().unwrap())
@@ -310,7 +335,14 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
     usage.reserved_objects,
   )
   let retired = { ..descriptor, store: reopened, }
-  assert_true(retired.retry_cleanup().unwrap())
+  assert_true(
+    retired.store
+    .with_write(
+      store_write => retired.retry_cleanup(store_write),
+      cleanup_work=true,
+    )
+    .unwrap(),
+  )
   assert_true(extent.read_original_wire(crypto, key) is Err(Database(_)))
   assert_true(reopened.close().unwrap())
   crypto.close_checked().unwrap()

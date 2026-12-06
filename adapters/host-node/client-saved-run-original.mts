@@ -80,7 +80,8 @@ export function bindJournalSavedRunRead(moon: unknown) {
 }
 
 export function installJournalSavedRunAttach(moon: unknown,
-  journal: Pick<NodeValuesJournal, 'store' | 'withPublisherInstallation'>) {
+  journal: Pick<NodeValuesJournal, 'withPublisherInstallation'> &
+    Readonly<{store: Pick<NodeValuesJournal['store'], 'readStamped'>}>) {
   const runtime = journalRuntime(moon);
   return (ref: Reference, current: () => boolean, fund: Funding) => {
     let refused: {cause: unknown} | undefined;
