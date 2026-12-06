@@ -194,13 +194,16 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
   return Object.freeze({
     read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows, stamp: NodeJournalFactStamp) => Result,
       commitLost?: ObserveSqliteCommitLoss): Result {
+      // An unresolved write fences the writer. A read observes the current
+      // physical Store without reusing a proof from the retired generation.
+      const reader = uncertainWrite === undefined ? generation : bindGeneration();
       try {
         return store.readStamped((rows, sample) => {
-          const original = checked(runtime.clientReadJournalFactStamp(generation, observe(sample)));
+          const original = checked(runtime.clientReadJournalFactStamp(reader, observe(sample)));
           return body(rows, opaque(original, 'InvalidNodeJournalFactStamp') as NodeJournalFactStamp);
         }, commitLost);
       } catch (primary) {
-        runtime.clientInvalidateJournalFacts(generation);
+        runtime.clientInvalidateJournalFacts(reader);
         throw primary;
       }
     },
@@ -243,14 +246,14 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
         return Object.freeze({result, stamp: opaque(stamp, 'InvalidNodeJournalFactStamp') as NodeJournalFactStamp});
       } catch (primary) {
         try {
-          if (write !== undefined && rollbackAcknowledged) {
-            runtime.clientAcknowledgeJournalFactRollback(generation, write);
-            onRollbackAcknowledged?.();
-          } else {
-            // An exception can follow COMMIT. Only the physical owner can
-            // acknowledge that this same write instead rolled back.
-            runtime.clientInvalidateJournalFacts(generation);
-            if (write !== undefined) uncertainWrite = {primary};
+          if (write !== undefined) {
+            if (rollbackAcknowledged) {
+              runtime.clientAcknowledgeJournalFactRollback(generation, write);
+              onRollbackAcknowledged?.();
+            } else {
+              runtime.clientInvalidateJournalFacts(generation);
+              uncertainWrite = {primary};
+            }
           }
         } finally {
           throw primary;

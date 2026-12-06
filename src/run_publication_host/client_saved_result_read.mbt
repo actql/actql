@@ -79,6 +79,7 @@ async fn[Mark, Evidence, Attempt, Cause] confirm_saved_result_write(
     Cause,
     ClientSavedResultReadIssue[Cause],
   ],
+  on_read_return~ : () -> Unit = () => (),
 ) -> Result[
   (Mark?, @publication.ResultDeliveryCompletionOrigin),
   ClientSavedResultReadIssue[Cause],
@@ -90,15 +91,23 @@ async fn[Mark, Evidence, Attempt, Cause] confirm_saved_result_write(
     OutcomeUnknown(attempt, cause) => {
       let unknown = SavedResultCommitUnknown(phase, attempt_id, cause)
       guard attempt is Some(attempt) else { return Err(unknown) }
+      let mut inspected = false
       let observed = (journal.read_attempt)(
         attempt,
         ObserveSavedResultWrite(mark, plan.mutations),
         reply => {
-          reply.original is SavedResultWriteOriginal(rows) &&
+          guard reply.original is SavedResultWriteOriginal(rows) &&
+            rows.length() == plan.mutations.length() else {
+            return false
+          }
+          inspected = true
           matches_saved_result_successor(plan.mutations, rows)
         },
       ) catch {
-        _ => Ok(false)
+        _ => return Err(unknown)
+      }
+      if inspected && observed is Ok(_) {
+        on_read_return()
       }
       // A START recovered by lookup does not reopen the fenced writer.
       if phase is SavedResultTerminalWrite && observed is Ok(true) {
@@ -115,9 +124,6 @@ fn matches_saved_result_successor(
   changes : FixedArray[ClientJournalPhysicalMutation],
   rows : FixedArray[ClientJournalPhysicalRow?],
 ) -> Bool {
-  if changes.length() != rows.length() {
-    return false
-  }
   for i, change in changes {
     if !(rows[i] is Some(row) &&
       row.key == change.target.key &&
@@ -422,6 +428,7 @@ fn[Mark, Evidence, Attempt, Cause] bind_saved_result_terminal_write(
           OutcomeUnknown(Some(attempt), cause)
         WriteSavedResultTerminal => (journal.compare_exchange)(plan, evidence)
       }
+      let mut read_returned = false
       let confirmed = confirm_saved_result_write(
         journal,
         SavedResultTerminalWrite,
@@ -429,11 +436,12 @@ fn[Mark, Evidence, Attempt, Cause] bind_saved_result_terminal_write(
         mark,
         plan,
         outcome,
+        on_read_return=() => read_returned = true,
       ).map(reply => reply.1)
       phase.val = match (outcome, confirmed) {
         (DefinitelyNotCommitted(_) | Unavailable(_), _) =>
           WriteSavedResultTerminal
-        (OutcomeUnknown(Some(attempt), cause), Err(_)) =>
+        (OutcomeUnknown(Some(attempt), cause), Err(_)) if !read_returned =>
           ObserveSavedResultTerminal(attempt, cause)
         (Committed(_) | Conflict(_) | OutcomeUnknown(_, _), _) =>
           SavedResultTerminalReturned(confirmed)

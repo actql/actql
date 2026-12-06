@@ -13,7 +13,7 @@ import {createRequire} from 'node:module';
 import {createHash, createHmac, generateKeyPairSync} from 'node:crypto';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
-import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {join} from 'node:path';
 import test, {after} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -162,14 +162,14 @@ function observeCheckOnly(t, root) {
     return Reflect.apply(original, this, [database, ...args]);
   });
   const counts = () => {
-    const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
     const canonicalPath = join(root, 'state', stateDirectory, journalDatabaseFile);
     const canonical = existsSync(canonicalPath);
     const journal = new DatabaseSync(canonical ? canonicalPath :
       join(root, 'state', 'requests', 'client-requests.sqlite3'), {readOnly: true});
     try {
       if (canonical) {
-        assert.equal(journal.prepare('PRAGMA application_id').get().application_id, localSqliteFormat.applicationId);
+        assert.equal(journal.prepare('PRAGMA application_id').get().application_id, localSqliteCombinedFormat.applicationId);
         const runs = journal.prepare(`SELECT COUNT(*) AS runs,
           COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.dispatch_reserved')), 0) AS dispatchReservations,
           COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.physical_start_claimed')), 0) AS physicalReservations

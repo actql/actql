@@ -7,7 +7,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
-import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+const storePath = root => join(root, stateDirectory, journalDatabaseFile);
 let open,getSubmissionInput,coherence;
 before(async()=>{
  coherence=await verifyLocalSourceRuntime(fileURLToPath(new URL('../../',import.meta.url)));
@@ -89,7 +91,7 @@ for (const applied of [false, true]) {
     });
     t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
       const statement = Reflect.apply(prepare, this, [sql]);
-      if (sql === localSqliteFormat.insertRecord) inserts.set(statement, this);
+      if (sql === localSqliteFormat.insertRecordIfAbsent) inserts.set(statement, this);
       return statement;
     });
     t.mock.method(StatementSync.prototype, 'run', function (...args) {
@@ -116,7 +118,7 @@ for (const applied of [false, true]) {
     });
     const completed = await original.wait({signal: AbortSignal.timeout(15000)});
     assert.equal(completed.status, applied ? 'succeeded' : 'needs_reconciliation');
-    const publication = new DatabaseSync(join(stateDir, 'results', '.actql-publication.sqlite3'), {readOnly: true});
+    const publication = new DatabaseSync(storePath(stateDir), {readOnly: true});
     try {
       const indexes = publication.prepare("SELECT revision FROM actql_records WHERE namespace = 'public_index'").all();
       assert.deepEqual(indexes.map(row => row.revision), applied ? [0] : []);
@@ -138,9 +140,9 @@ for (const applied of [false, true]) {
 for (const failure of ['before', 'after', 'stage', 'journal-return']) {
   const refused = failure === 'stage';
   const journalReturn = failure === 'journal-return';
-  const applied = failure === 'after' || journalReturn;
+  const applied = failure === 'after';
   const name = refused ? 'ordinary Local rolls back the original START if the record head is refused'
-    : journalReturn ? 'ordinary Local preserves START when the admission Journal COMMIT reply is lost'
+    : journalReturn ? 'ordinary Local refuses START when the admission read COMMIT reply is lost'
     : `ordinary Local preserves the original START when a COMMIT reply is lost ${failure} execution`;
   test(name, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-start-reply-'));
@@ -148,18 +150,28 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
     const execute = DatabaseSync.prototype.exec;
     const runStatement = StatementSync.prototype.run;
     const inserts = new WeakMap();
+    const points = new WeakMap();
     const starts = new WeakSet();
-    const journalPath = join(stateDir, 'state', 'client.sqlite3');
-    let client, startWrites = 0, faults = 0;
+    const admission = new WeakSet();
+    let client, reading = false, startWrites = 0, faults = 0;
     t.after(async () => {
       try { await client?.close(); }
       finally { await rm(stateDir, {recursive: true, force: true}); }
     });
     t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
       const statement = Reflect.apply(prepare, this, [sql]);
-      if (sql === localSqliteFormat.insertRecord) inserts.set(statement, this);
+      if (sql === localSqliteFormat.insertRecordIfAbsent) inserts.set(statement, this);
+      if (journalReturn && sql === localSqliteFormat.copyExactRecord) points.set(statement, this);
       return statement;
     });
+    if (journalReturn) {
+      const get = StatementSync.prototype.get;
+      t.mock.method(StatementSync.prototype, 'get', function (...args) {
+        const database = points.get(this);
+        if (reading && database !== undefined && (args[0]?.['?1'] ?? args[0]) === 'committed_result') admission.add(database);
+        return Reflect.apply(get, this, args);
+      });
+    }
     t.mock.method(StatementSync.prototype, 'run', function (...args) {
       const namespace = args[0]?.['?1'] ?? args[0];
       const database = inserts.get(this);
@@ -175,11 +187,10 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
       return result;
     });
     t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
-      if (journalReturn && sql === 'COMMIT' && startWrites === 1 && faults === 0 &&
-          this.location() === journalPath) {
+      if (journalReturn && sql === 'COMMIT' && admission.delete(this) && faults === 0) {
         Reflect.apply(execute, this, [sql]);
         faults++;
-        throw new Error('test lost the admission Journal COMMIT reply');
+        throw new Error('test lost the original admission read COMMIT reply');
       }
       if (journalReturn || sql !== 'COMMIT' || !starts.delete(this) || refused || faults !== 0) {
         return Reflect.apply(execute, this, [sql]);
@@ -194,17 +205,19 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
     assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
     const reader = run.result('answer').rows();
     const rows = [];
+    reading = true;
     await assert.rejects(async () => {
       for await (const row of reader) rows.push(row);
     }, {attemptId: reader.attemptId, rowsYielded: 0,
       ...(journalReturn ? {code: 'ClientHostFailure'} : {})});
+    reading = false;
     assert.deepEqual(rows, []);
     assert.equal(reader.state(), 'open_unknown');
     assert.equal(reader.rowsYielded(), 0);
     await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});
-    assert.deepEqual({startWrites, faults}, {startWrites: 1, faults: 1});
+    assert.deepEqual({startWrites, faults}, {startWrites: journalReturn ? 0 : 1, faults: 1});
 
-    const publication = new DatabaseSync(join(stateDir, 'results', '.actql-publication.sqlite3'), {readOnly: true});
+    const publication = new DatabaseSync(storePath(stateDir), {readOnly: true});
     try {
       const names = publication.prepare(`SELECT namespace, revision FROM actql_records
         WHERE namespace IN ('client_local_read_evidence', 'delivery_attempt', 'delivery_record_head',
@@ -240,7 +253,7 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
 
 test('ordinary Local retries a refused failure record without writing the sink again', {timeout: 30000}, async t => {
   const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-failure-lock-'));
-  const publicationPath = join(stateDir, 'results', '.actql-publication.sqlite3');
+  const publicationPath = storePath(stateDir);
   const exec = DatabaseSync.prototype.exec;
   let client, blocker, refused = 0, sinkWrites = 0;
   t.after(async () => {
@@ -305,8 +318,8 @@ for (const loss of ['before-publication', 'after-publication']) {
     const exec = DatabaseSync.prototype.exec;
     const runStatement = StatementSync.prototype.run;
     const replacements = new WeakMap();
-    const journalPath = join(stateDir, 'state', 'client.sqlite3');
-    let client, terminalDatabase, terminalWrites = 0, lost = 0, journalCommits = 0;
+    const combinedPath = storePath(stateDir);
+    let client, terminalDatabase, terminalWrites = 0, lost = 0, storeCommits = 0;
     let reading = false;
     t.after(async () => {
       try { await client?.close(); }
@@ -328,7 +341,7 @@ for (const loss of ['before-publication', 'after-publication']) {
       return result;
     });
     t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
-      if (reading && sql === 'COMMIT' && this.location() === journalPath) journalCommits++;
+      if (reading && sql === 'COMMIT' && this.location() === combinedPath) storeCommits++;
       if (sql === 'COMMIT' && this === terminalDatabase && lost === 0) {
         if (loss !== 'before-publication') Reflect.apply(exec, this, [sql]);
         lost++;
@@ -354,13 +367,16 @@ for (const loss of ['before-publication', 'after-publication']) {
     }
     reading = false;
     assert.deepEqual(rows, [{x: 9}]);
-    assert.deepEqual({terminalWrites, lost, journalCommits}, {terminalWrites: 1, lost: 1, journalCommits: 1});
+    assert.deepEqual({terminalWrites, lost, storeCommits}, {
+      terminalWrites: 1, lost: 1, storeCommits: 4,
+    });
     const observed = await result.deliveryAttempt(reader.attemptId);
     assert.equal(observed.kind, 'found');
     assert.equal(observed.attempt.attempt_id, reader.attemptId);
     if (loss === 'before-publication') {
       assert.equal(observed.record.state, 'streaming');
       assert.equal(observed.hostReleaseReceipt, null);
+      await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
     } else {
       assert.equal(observed.record.state, 'succeeded');
       assert.equal(observed.record.sequence, 1);
@@ -415,7 +431,7 @@ for (const applied of [false, true]) {
     else await assert.rejects(description, {code: 'ClientHostFailure'});
     assert.deepEqual({writes, faults}, {writes: 1, faults: 1});
 
-    const publication = new DatabaseSync(join(stateDir, 'results', '.actql-publication.sqlite3'), {readOnly: true});
+    const publication = new DatabaseSync(storePath(stateDir), {readOnly: true});
     try {
       const uses = publication.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'manifest_read_grant_use'").all();
       assert.equal(uses.length, applied ? 1 : 0);
@@ -444,7 +460,7 @@ test('funded adopted but undispatched preparations retire after journal write fa
  const stateDir=await mkdtemp(join(tmpdir(),'actql-prepared-journal-failure-'));
  let db=await open({stateDir}), storage, successful=false;
  try {
-  storage=new DatabaseSync(join(stateDir,'state','client.sqlite3'));
+  storage=new DatabaseSync(storePath(stateDir));
   storage.exec(`CREATE TRIGGER test_prepared_journal_failure BEFORE INSERT ON actql_records
     WHEN NEW.namespace = 'client_runs' BEGIN SELECT RAISE(ABORT, 'test_after_prepared_adoption'); END`);
   const outcomes=await Promise.allSettled([db.start(program(1)),db.start(program(2))]);
@@ -457,7 +473,7 @@ test('funded adopted but undispatched preparations retire after journal write fa
   // Handler finally is complete but dispatch never began. Only the fixed
   // registry close path may return these original manager/handler holders.
   await db.close();db=undefined;
-  const publication=new DatabaseSync(join(stateDir,'results','.actql-publication.sqlite3'),{readOnly:true});
+  const publication=new DatabaseSync(storePath(stateDir),{readOnly:true});
   try {
    assert.equal(publication.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'public_index'").get().n,0);
   } finally { publication.close(); }

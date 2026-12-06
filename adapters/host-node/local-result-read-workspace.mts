@@ -339,7 +339,9 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
     },
     metadata(request: Request, bytes: number): undefined {
       const entry = original(request);
-      if (!entry.active || !Number.isSafeInteger(bytes) || bytes < 0 || bytes > 2147483647) unavailable();
+      // The original durability retry still owns its retained READ until it returns.
+      if ((!entry.active && entry.physical.length === 0) ||
+          !Number.isSafeInteger(bytes) || bytes < 0 || bytes > 2147483647) unavailable();
       assertCurrent();
       checked(Reflect.apply(metadata, runtime,
         [entry.state.parent, request, bytes]));
