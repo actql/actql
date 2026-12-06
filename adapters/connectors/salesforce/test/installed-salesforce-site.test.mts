@@ -526,10 +526,10 @@ test('installed Salesforce peek reads a bounded prefix under its own grant',
       item.path!.startsWith('/services/data/v62.0/query'));
     const preview = await site.peek({decision, resource: 'Test_Record__c',
       fields: ['Id', 'Name'], maxRows: 2});
-    assert.deepEqual(preview.rows, [
+    assert.equal(preview.rowsJson, JSON.stringify([
       {Id: 'a00000000000001', Name: 'record-1'},
       {Id: 'a00000000000002', Name: 'record-2'},
-    ]);
+    ]));
     assert.equal(preview.limited, true);
     // Id is not described as sortable here, so no order is imposed.
     assert.equal(preview.order, 'provider');
@@ -539,7 +539,7 @@ test('installed Salesforce peek reads a bounded prefix under its own grant',
     ]);
     const all = await site.peek({decision, resource: 'Test_Record__c',
       fields: ['Id'], maxRows: 5});
-    assert.equal(all.rows.length, 3);
+    assert.equal(JSON.parse(all.rowsJson).length, 3);
     assert.equal(all.limited, false);
     // Only the installed gate's read dispatch for this Resource reads rows.
     const sent = queries().length;
@@ -585,7 +585,7 @@ test('installed Salesforce peek describes only its Resource in a larger org',
     const before = setup.org.seen.length;
     const preview = await site.peek({decision, resource: 'Test_Record__c',
       fields: ['Id'], maxRows: 2});
-    assert.equal(preview.rows.length, 2);
+    assert.equal(JSON.parse(preview.rowsJson).length, 2);
     // The plan and the recheck each describe only the previewed Resource,
     // then one query; the sObject listing is never read.
     assert.deepEqual(setup.org.seen.slice(before).map(item =>
@@ -613,8 +613,8 @@ test('installed Salesforce peek orders by Id only where Id is sortable',
     const preview = await site.peek({decision, resource: 'Test_Record__c',
       fields: ['Id'], maxRows: 2});
     assert.equal(preview.order, 'id');
-    assert.deepEqual(preview.rows, [{Id: 'a00000000000001'},
-      {Id: 'a00000000000002'}]);
+    assert.equal(preview.rowsJson, JSON.stringify([{Id: 'a00000000000001'},
+      {Id: 'a00000000000002'}]));
     assert.equal(preview.limited, true);
     assert.deepEqual(setup.org.seen.filter(item =>
       item.path!.startsWith('/services/data/v62.0/query'))

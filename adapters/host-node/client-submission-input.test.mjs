@@ -16,6 +16,7 @@ import * as moon from
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
+import {sourceAliasPublication} from './source-alias-publication.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {openFundedClientPreparation} from './funded-client-preparation.fixture.mjs';
@@ -133,7 +134,8 @@ const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local'
     maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
     maxRows: 10, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048}};
 
-async function fixture(t, entrance, loss, {checkingEnvironment = environment, publication, sourceAccesses = []} = {}) {
+async function fixture(t, entrance, loss, {checkingEnvironment = environment, publication,
+  sourceAccesses = [], mapOriginalReport} = {}) {
   const directory = await mkdtemp(join(scratch, 'request-'));
   const journal = openClientRequestJournal(directory);
   const submissionEpoch = journal.issueSubmissionEpoch({...scope, currentAuthorization: true}, moon);
@@ -255,7 +257,8 @@ async function fixture(t, entrance, loss, {checkingEnvironment = environment, pu
       const outcome = await funded.manager.observeOriginalCheckOutcome(request, failure, project =>
         check.projectOriginal({principalId: value.principalId, connection: value.connection,
           kind: value.kind === 'program' ? 'program' : 'text', scope: 'bound_input',
-          input: value.input, parameters: value.parameters, signal: value.signal}, project));
+          input: value.input, parameters: value.parameters, signal: value.signal},
+        mapOriginalReport === undefined ? project : metadata => mapOriginalReport(project(metadata))));
       current();
       diagnose({port: 'observeOriginalCheckOutcome.return', defined: outcome !== undefined});
       return outcome;
@@ -321,6 +324,81 @@ async function fixture(t, entrance, loss, {checkingEnvironment = environment, pu
       authority_scope_cid, program_definition_cid, run_definition_cid,
       dispatch_reserved, physical_start_reserved FROM client_requests`).all().map(row => ({...row}))};
 }
+
+test('local: original submission disclosure waits for the current Source read decision', async t => {
+  const wire = JSON.parse(await readFile(new URL('./fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
+  const checkingEnvironment = moon.clientProgramCheckEnvironment(canonicalText(wire), wire.evidence_bundle_cid,
+    false, false, true, false, false, false, false);
+  assert.ok(checkingEnvironment);
+  const view = wire.source_views[0], sourceRef = 'connector://crm/main/r#v';
+  const publication = sourceAliasPublication(moon, checkingEnvironment, [{name: 'records', sourceRef,
+    sourceViewContractCid: view.contract_cid, schemaContractCid: view.output.schema.cid}]);
+  const gate = await createNodeAuthorizationGate({configuration: JSON.stringify({
+    version: 'actql-execution-account-config/0.1', account_id: 'original-observation-test', entries: [{
+      entry_id: 'source-read', outcome: 'allow', principal: {all: true}, connection: {all: true},
+      resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]}),
+    context: {principal: 'principal-a', contextCid: cid('3')}});
+  t.after(() => gate.close());
+  const started = Promise.withResolvers(), release = Promise.withResolvers();
+  let projected = 0;
+  const f = await fixture(t, 'local', undefined, {checkingEnvironment, publication,
+    sourceAccesses: [{sourceRef, connection: 'source', resource: 'r', authorization: {
+      async authorize(...args) {
+        started.resolve();
+        await release.promise;
+        return gate.authorize(...args);
+      },
+    }}],
+    mapOriginalReport(wire) {projected++; return wire;},
+  });
+  const rejected = assert.rejects(f.client.startSource('SELECT (', {format: 'sql'}), error => {
+    assert.equal(error.code, 'SubmissionNotAccepted');
+    assert.equal(sdk.getSubmissionCheckObservation(error)?.report.verdict, 'invalid');
+    return true;
+  });
+  try {
+    await Promise.race([started.promise, rejected.then(() => assert.fail('Submission completed before the read decision'))]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(projected, 0, 'Do not project the original report while the read decision is pending');
+  } finally {
+    release.resolve();
+    await rejected;
+  }
+  assert.ok(projected > 0);
+  assert.deepEqual(f.counts(), {submits: 0, issues: 0});
+});
+
+test('local: a stale context cannot disclose a genuine original submission report', async t => {
+  let earlier, inject = false, substituted = 0;
+  const f = await fixture(t, 'local', undefined, {mapOriginalReport(wire) {
+    if (wire === undefined) return wire;
+    const actual = JSON.parse(wire);
+    if (!inject) {
+      earlier = actual.report.context_ref;
+      return wire;
+    }
+    assert.notEqual(actual.report.context_ref, earlier);
+    substituted++;
+    // Keep the current report's verdict and exact document bindings.
+    // Substitute only a context that the real owner issued earlier.
+    actual.report.context_ref = earlier;
+    return JSON.stringify(actual);
+  }});
+  await assert.rejects(f.client.startSource('SELECT', {format: 'sql'}), error => {
+    assert.equal(error.code, 'SubmissionNotAccepted');
+    assert.equal(sdk.getSubmissionCheckObservation(error)?.report.context_ref, earlier);
+    assert.match(earlier, /^ctx:[0-9a-f]{64}$/u);
+    return true;
+  });
+  inject = true;
+  await assert.rejects(f.client.startSource('SELECT (', {format: 'sql'}), error => {
+    assert.equal(error.code, 'SubmissionNotAccepted');
+    assert.equal(sdk.getSubmissionCheckObservation(error), undefined);
+    return true;
+  });
+  assert.ok(substituted > 0, 'Exercise a real original report with the stale context');
+  assert.deepEqual(f.counts(), {submits: 0, issues: 0});
+});
 
 for (const entrance of ['local', 'https']) {
   for (const kind of ['program', 'aql-json']) {
@@ -610,9 +688,9 @@ for (const entrance of ['local', 'https']) {
       false, false, true, false, false, false, false);
     assert.ok(checkingEnvironment);
     const view = wire.source_views[0];
-    const publication = {environmentCid: wire.evidence_bundle_cid, aliases: [{name: 'records',
+    const publication = sourceAliasPublication(moon, checkingEnvironment, [{name: 'records',
       sourceRef: 'connector://crm/main/r#v', sourceViewContractCid: view.contract_cid,
-      schemaContractCid: view.output.schema.cid}]};
+      schemaContractCid: view.output.schema.cid}]);
     const denied = await createNodeAuthorizationGate({configuration: JSON.stringify({
       version: 'actql-execution-account-config/0.1', account_id: 'structured-test', entries: [{
         entry_id: 'read-denied', outcome: 'deny', principal: {all: true}, connection: {all: true},

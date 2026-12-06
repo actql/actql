@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
@@ -169,6 +170,27 @@ test('shared saved Result read preserves acknowledged bytes and the original att
         }
       });
     }
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test('workerd Check exposes only aliases confirmed by the authorized Catalog', async () => {
+  const wire = JSON.parse(await readFile(new URL('../host-node/fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
+  const {source} = await buildConformance();
+  const runtime = createTestRuntime(source);
+  try {
+    const reply = await runtime.dispatchFetch('http://worker.test/core/resource-aliases', {method: 'POST',
+      body: JSON.stringify({environment: canonicalText(wire), environmentCid: wire.evidence_bundle_cid,
+        sourceRef: wire.connector_capabilities[0].source_ref, viewCid: wire.source_views[0].contract_cid,
+        catalogCid: wire.connector_catalogs[0].catalog_cid})});
+    assert.equal(reply.status, 200, await reply.clone().text());
+    assert.deepEqual(await reply.json(), [
+      [0],    // The Catalog confirms the matching view, even with its view CID followed by an unknown one.
+      [],     // An authorized but unconfirmed view stays hidden.
+      [],     // No current authorization.
+      [0, 1], // This installed source has no Catalog requirement.
+    ]);
   } finally {
     await runtime.dispose();
   }

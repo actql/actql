@@ -1068,7 +1068,8 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
         fields, 4096)))), maxRows));
     const query = issueGrant({operation: 'salesforce:query:read', decision,
       resource, runInvocationCid, taskAttempt: 1, dispatchRequestCid, maxUses: 1});
-    const rows: unknown[] = [];
+    // A successful peek admits exactly one page, encoded with the reply byte bound.
+    let rowsJson = '[]';
     const result = await readSalesforceQuery({moon: salesforceMoon, plan,
       apiVersion: profile.apiVersion,
       limits: {maxBytes, maxNodes, maxDepth: 16, maxRows,
@@ -1077,14 +1078,13 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
       authorizationForPage: async () => fail('SalesforcePeekPageLimit'),
       credential, refreshCatalog: () => describe('recheck'),
       consumePage: async page => {
-        rows.push(...JSON.parse(checked(
-          salesforceMoon.salesforceQueryPageRowsJson(page, maxBytes,
-            maxNodes)) as string) as unknown[]);
+        rowsJson = checked(salesforceMoon.salesforceQueryPageRowsJson(page,
+          maxBytes, maxNodes)) as string;
       }, signal});
     return Object.freeze({
       observationCid: result.currentCatalog.observationCid!, resource,
-      fields: Object.freeze([...fields]), rows: Object.freeze(rows),
-      limited: rows.length === maxRows,
+      fields: Object.freeze([...fields]), rowsJson,
+      limited: result.rowCount === BigInt(maxRows),
       order: salesforceMoon.salesforceReadProjectionOrderedById(plan)
         ? 'id' : 'provider',
     });

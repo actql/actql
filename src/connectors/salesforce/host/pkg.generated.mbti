@@ -92,6 +92,8 @@ pub fn salesforce_read_requirement(SalesforceReadPreparation) -> @query_planning
 
 pub fn salesforce_resource_inspection_request(String, Int32) -> Bool
 
+pub fn salesforce_resource_peek_subject(String, String, String, FixedArray[String], Int32) -> String raise @encode_core.EncodeFailure
+
 pub fn salesforce_row_declaration(@catalog.StaticDeclaration) -> Result[@client_row_source_host.RowDeclaration, InstalledSalesforceIssue]
 
 pub fn salesforce_source_evidence_members(@catalog.StaticDeclaration) -> (Array[String], Array[String]) raise @encode_core.EncodeFailure
@@ -121,7 +123,7 @@ pub(all) enum InstalledSalesforceIssue {
 pub struct InstalledSalesforceResourceCatalog {
   // private fields
 }
-pub fn InstalledSalesforceResourceCatalog::disclosure_issue(Self, String, String) -> String?
+pub fn InstalledSalesforceResourceCatalog::disclosure_issue(Self, String, String) -> SalesforceResourceDisclosureIssue?
 pub fn InstalledSalesforceResourceCatalog::inspect(Self, String, Int32) -> Result[SalesforceResourceInspection, SalesforceResourceInspectionIssue]
 pub fn InstalledSalesforceResourceCatalog::listing_entry(Self, Int32) -> (String, String)
 pub fn InstalledSalesforceResourceCatalog::listing_flags(Self) -> (Bool, Bool)
@@ -159,6 +161,11 @@ pub(all) enum SalesforceReadPreparationIssue {
   InvalidInputSchema
   UnexpectedPrefilter
   Undeclared(@catalog.DeclarationUseIssue)
+}
+
+pub(all) enum SalesforceResourceDisclosureIssue {
+  ConnectionNotFound
+  PrincipalMismatch
 }
 
 pub(all) enum SalesforceResourceInspection {

@@ -20,11 +20,10 @@ import {installSalesforceAuthorization, installedSalesforceSiteBinding,
   retainSalesforceSiteCleanup, DEFAULT_SALESFORCE_CATALOG_LIMITS} from
   './installed-salesforce-site.mjs';
 import {restoreSalesforceGeneration, publishSalesforceGeneration, readPublicationFile} from './salesforce-publication.mjs';
-import {serveSalesforceResourceCatalog} from
-  './salesforce-resource-service.mjs';
 import {prepareSalesforceSourceReadSequence} from '../site/salesforce-query-read.mjs';
 
 import type {bindInstalledSourceConstruction} from '../../../host-node/installed-host-services.mjs';
+import type {ResourceDiscoveryHandler, ResourceDiscoveryRequest} from '../../../host-node/in-process-client.mjs';
 import type {SalesforceDeclarationConstruction, SalesforceSiteDeclaration} from './installed-salesforce-site.mjs';
 
 type ProfileInput = Readonly<{accountConfigurationWire?: unknown; connectorId?: unknown;
@@ -44,7 +43,17 @@ type RecoveryArgs = [observationJson: string, runInvocationCid: string, dispatch
   fields: number, nameUnits: number, observationBytes: number];
 type SequenceOptions = NonNullable<Parameters<typeof prepareSalesforceSourceReadSequence>[0]>;
 type QueryRuntime = SequenceOptions['queryMoon'];
-type Runtime = SequenceOptions['moon'] & Parameters<typeof serveSalesforceResourceCatalog>[0]['moon'] & Readonly<{
+type Peek = NonNullable<Parameters<Site['peek']>[0]>;
+type DiscoveryReply = Readonly<
+  {kind: 'reply'; value: object} |
+  {kind: 'refused'; code: string; cause?: unknown} |
+  {kind: 'rethrow'; cause: unknown}>;
+type Runtime = SequenceOptions['moon'] & Readonly<{
+  clientProgramDiscoverSalesforceResources(catalog: object, request: ResourceDiscoveryRequest,
+    authorize: (resource: string, subjectCid: string) => ReturnType<Authorization['authorize']>,
+    current: () => void,
+    peek: (decision: Peek['decision'], resource: string, fields: Peek['fields'], maxRows: number,
+      maxBytes: number) => ReturnType<Site['peek']>): Promise<DiscoveryReply>;
   clientProgramSalesforceSite(namespace: string, principal: string, environment: string,
     revision: string, org: string, key: string, generation: number, origin: string): unknown;
   clientProgramSalesforceRecoverObservation(site: unknown, ...args: [...recovery: RecoveryArgs,
@@ -75,7 +84,7 @@ type SiteSetup = Readonly<{providerMoon: Provider; runtimeBundleCid: string;
 type PublicationSetup = SiteSetup & SignalOptions & Readonly<{root: string; principalId: string; moon: unknown}>;
 type Install = SiteSetup & Readonly<{moon: Runtime; construction: Construction}>;
 type LoadAdapter = Readonly<{moon: Runtime; queryMoon: QueryRuntime; site: Site; authorization: Authorization;
-  declaration: unknown; recover: SequenceOptions['recover']; discovery: ReturnType<typeof serveSalesforceResourceCatalog>;
+  declaration: unknown; recover: SequenceOptions['recover']; discovery: ResourceDiscoveryHandler;
   resourceCatalog: object;
   construction: Construction; readerPolicy: readonly number[]; resources: readonly string[];
   generationCid: string; catalogCid: string; connectorId: string}>;
@@ -285,7 +294,18 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
   }));
   const {discovery: observation, resourceCatalog} = projected as unknown as
     Readonly<{discovery: object; resourceCatalog: object}>;
-  const discovery = serveSalesforceResourceCatalog({moon, site, resourceCatalog: observation});
+  const discovery: ResourceDiscoveryHandler = async input => {
+    const {signal} = input.request;
+    const reply = await moon.clientProgramDiscoverSalesforceResources(observation, input,
+      (resource, subjectCid) => site.authorization.authorize('acquisition',
+        {connection: site.connection, resource, operation: 'read'}, {subjectCid, signal}),
+      () => signal?.throwIfAborted(),
+      (decision, resource, fields, maxRows, maxBytes) =>
+        site.peek({decision, resource, fields, maxRows, maxBytes, signal}));
+    if (reply.kind === 'rethrow') throw reply.cause;
+    if (reply.kind === 'refused') fail(reply.code, reply.cause);
+    return reply.value;
+  };
   return installedSalesforceAdapter({moon, queryMoon, site, authorization,
     declaration, recover: recover!, discovery, resourceCatalog, construction, readerPolicy, resources: checkedProfile.resources, generationCid,
     catalogCid: loaded.declared.catalog_cid, connectorId: checkedProfile.connectorId});
@@ -364,8 +384,7 @@ async function installedSalesforceAdapter({moon, queryMoon, site, authorization,
   return construction.createRowSource({bindingCid: binding.bindingCid, providerReader,
     directReadIdentity, grantBeforeBegin: true,
     realizationKey: 'salesforce-acquired',
-    publication: Object.freeze({generationCid, resourceCatalog, discovery: Object.freeze({resources: discovery.resources,
-      inspectResource: discovery.inspectResource, peekResource: discovery.peekResource})}),
+    publication: Object.freeze({generationCid, resourceCatalog, discovery}),
     publicationSurface: Object.freeze(['realizationKey', 'supportsRetainedRelationOutput',
       'connectorRegistration', 'connectorRevision', 'environmentWire', 'connectorBindings',
       'readAuthorization', 'sourceAccess', 'sourceReadAccesses', 'admitsSource',

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checkReasonSchemaCid, checkOutcomeSchemaCid} from '../../packages/client-wire/index.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
+import {sourceAliasPublication} from './source-alias-publication.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const table = Object.freeze({name: 'analytics.report',
@@ -27,7 +28,18 @@ async function check({write = 'dispatch', read = 'dispatch', binding = table,
       correlation_ref: args.at(-2), problem: {code: 'check_internal'},
       reason_schema_cid: checkReasonSchemaCid, outcome_schema_cid: checkOutcomeSchemaCid});
   };
+  const prepared = Object.freeze({});
+  const environment = Object.freeze({});
   const moon = {
+    clientProgramPreparePublicSourceEnvironment: () => prepared,
+    clientProgramCheckResourceAliases: (owner, original, sources, authorized, aliases) => {
+      assert.equal(owner, environment);
+      assert.equal(original, prepared);
+      assert.deepEqual(sources, []);
+      assert.deepEqual(aliases, [alias]);
+      assert.deepEqual(authorized.map(access => access.sourceRef), read === 'dispatch' ? [alias.sourceRef] : []);
+      return read === 'dispatch' ? [0] : [];
+    },
     clientProgramCheckingEnvironmentCid: () => cid('6'),
     clientProgramCheckCompilerIdentity: () => '{}',
     clientProgramCheckContextIdentity: () => '{}',
@@ -37,9 +49,9 @@ async function check({write = 'dispatch', read = 'dispatch', binding = table,
     clientProgramCheckSource: (...args) => respond(args),
     clientProgramCheckProgram: (...args) => respond(args),
   };
-  const owner = installNodeClientCheck({moon, environment: {},
+  const owner = installNodeClientCheck({moon, environment,
     contextKey: new Uint8Array(32).fill(7),
-    publication: {environmentCid: cid('6'), aliases: [alias], tableWrites: [binding]},
+    publication: sourceAliasPublication(moon, environment, [alias], [binding]),
     sourceAccesses: [{authorization: authorization('read'), connection: 'source',
       resource: 'records', sourceRef: alias.sourceRef}],
     tableWriteAccesses: [{authorization: authorization('write'), connection: 'catalog',
