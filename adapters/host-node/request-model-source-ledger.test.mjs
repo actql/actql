@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
 import {parse} from 'acorn';
 import {installNodeInferRun} from './installed-infer-run.mjs';
 import {sourceFreeModelPreparation} from './installed-infer-model-preparation.mjs';
@@ -269,27 +270,67 @@ test('same Model cleanup keeps the first nullable physical failure while retaini
 
 
 test('fixed Node entry forwards only the original installed cleanup envelope beside its captured runtime composition', async () => {
-  const text = readFileSync(new URL('./entry.mjs', import.meta.url), 'utf8');
-  const node = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .map(node => node.declaration ?? node).find(node => node.type === 'FunctionDeclaration' && node.id.name === 'createNodeHostEntry');
-  assert(node);
-  const native = {}, holder = {}, owner = {}, setup = {}, signal = new AbortController().signal;
-  const cleanup = Object.freeze({preparationHolder: holder, retainPreflightCleanup(actual) {assert.strictEqual(actual, owner);}});
-  const poison = {preparationHolder: {}, retainPreflightCleanup() {assert.fail('Program options are not installed custody');}};
-  let loads = 0;
-  const install = () => assert.fail('this Source test does not install a runtime');
-  const entry = Function('runCapturedStrategyTarget', `return (${text.slice(node.start, node.end)});`)(facts => {
-    assert.strictEqual(facts.setup, setup); assert.strictEqual(facts.control.signal, signal);
-    assert.strictEqual(facts.cleanup, cleanup); assert.strictEqual(facts.composition.install, install);
-    assert.notStrictEqual(facts.cleanup, facts.options.cleanup);
-    facts.cleanup.retainPreflightCleanup(owner); return facts;
-  })(async () => {loads++; return native;}, install);
-  const facts = entry.runCapturedStrategy(setup, {cleanup: poison}, signal, undefined, cleanup);
-  assert.equal(loads, 0);
-  assert.strictEqual(await facts.composition.loadRuntime(), native);
-  assert.strictEqual(await facts.composition.loadRuntime(), native); assert.equal(loads, 1);
+  const setup = {}, holder = {}, owner = {}, contributions = [], installed = {};
+  const signal = new AbortController().signal;
+  let loads = 0, installs = 0, handoffs = 0;
+  const cleanup = Object.freeze({preparationHolder: holder, retainPreflightCleanup(actual) {
+    assert.strictEqual(actual, owner);
+    handoffs++;
+  }});
+  const poison = {preparationHolder: {}, retainPreflightCleanup() {
+    assert.fail('Program options cannot replace installed custody');
+  }};
+  const moon = {
+    strategyRemoteManagedOutputEvidenceKind: () => 'fixture metadata',
+    strategyHostHasEffects(actual) {
+      assert.strictEqual(actual, setup);
+      return false;
+    },
+    strategyHostConfigureManagedIdentity(actual, publishCheckedResults) {
+      assert.strictEqual(actual, setup);
+      assert.equal(publishCheckedResults, true);
+      return true;
+    },
+    strategyHostRequireActivation(actual) {assert.strictEqual(actual, setup);},
+  };
+  const key = 'actql.test.node-entry-original-cleanup';
+  const target = new URL('./entry.mjs?source-ledger-cleanup', import.meta.url).href;
+  const strategy = 'data:text/javascript,' + encodeURIComponent(
+    `export const runInstalledStrategy = facts => globalThis[Symbol.for(${JSON.stringify(key)})](facts);`);
+  const hooks = registerHooks({resolve(specifier, context, next) {
+    if (context.parentURL === target && specifier === '../host-common/strategy.mjs') {
+      return {url: strategy, shortCircuit: true};
+    }
+    return next(specifier, context);
+  }});
+  globalThis[Symbol.for(key)] = facts => {
+    assert.strictEqual(facts.setup, setup);
+    assert.strictEqual(facts.control.signal, signal);
+    assert.strictEqual(facts.runtime.contributions, contributions);
+    assert.strictEqual(facts.cleanup.preparationHolder, holder);
+    assert.strictEqual(facts.cleanup.retainPreflightCleanup, cleanup.retainPreflightCleanup);
+    facts.cleanup.retainPreflightCleanup(owner);
+    return installed;
+  };
+  try {
+    const {createNodeHostEntry} = await import(target);
+    const entry = createNodeHostEntry(async () => {loads++; return moon;},
+      (runtime, actual, _check, _config, actualSignal) => {
+        assert.strictEqual(runtime, moon);
+        assert.strictEqual(actual, setup);
+        assert.strictEqual(actualSignal, signal);
+        installs++;
+        return contributions;
+      });
+    assert.equal(loads, 0);
+    assert.strictEqual(await entry.runCapturedStrategy(setup, {cleanup: poison}, signal, undefined, cleanup), installed);
+    assert.strictEqual(await entry.runCapturedStrategy(setup, {cleanup: poison}, signal, undefined, cleanup), installed);
+    assert.deepEqual([loads, installs, handoffs], [1, 2, 2]);
+  } finally {
+    hooks.deregister();
+    delete globalThis[Symbol.for(key)];
+  }
 });
-
 
 test('complete Model Source getter borrows all original captures from the same adopted Ledger once', () => {
   const f = modelLedgerFixture({multiple: true});
