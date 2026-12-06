@@ -29,6 +29,7 @@ priv struct NativePublicationCommitFixture {
   request : @publication.PublicationContract
   attempt : @publication.PublicationContract
   index : @publication.PublicationContract
+  payload_request : @payload.PublicationPayloadRequest
   material_generation_cid : String
   schema_wire : String
 }
@@ -378,6 +379,7 @@ fn store_result_commit_fixture(
     request,
     attempt,
     index,
+    payload_request,
     material_generation_cid: payload.material_generation_cid,
     schema_wire,
   }
