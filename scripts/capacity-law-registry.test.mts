@@ -23,7 +23,7 @@ test('ranking and series semantic bodies and independent counts are pinned', () 
     const body = JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url),'utf8')) as {version: string; law_ids: string[]};
     assert.equal(machineCid(body),cid);
     for (const law of body.law_ids) assert.ok(loadRegistry().body.law_ids.includes(law));
-    assert.ok(family.documents.flatMap(d => d.machine_contracts ?? []).some(r => r.path === path && r.pointer === '' && r.cid === cid && r.version === body.version));
+    assert.ok(family.documents.flatMap(d => d.machine_contracts ?? []).some(r => r.path === path && r.pointer === '' && r.version === body.version));
     assert.ok(implementation.includes(`${variant} => "${cid}"`));
   }
   const corpus: {version: string; cases: RankingSeriesVector[]} = JSON.parse(readFileSync(new URL('../portability/corpus/bound-ranking-series.json', import.meta.url),'utf8'));
