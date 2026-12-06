@@ -228,6 +228,13 @@ class RemoteTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SyncTests(unittest.TestCase):
+    def test_https_connect_rejects_retired_local_options(self):
+        for option in ('installation', 'model_deployment'):
+            with self.subTest(option=option):
+                with self.assertRaises(ClientError) as failure:
+                    Client.connect('https://host.invalid', 'secret', **{option: None})
+                self.assertEqual(failure.exception.code, 'InvalidConnectionOptions')
+
     def test_existing_runner_consumes_the_same_embedded_credential_and_target(self):
         def handler(request):
             self.assertEqual(json.loads(request.content)['connection']['workspaceId'], 'w')

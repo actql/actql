@@ -189,7 +189,8 @@ class Client:
     def test_current_normal_python_projects_are_discovered(self):
         result = source_projects(Path(__file__).resolve().parent.parent)
         discovered = {value['name'] for value in result['roots']}
-        self.assertTrue({'actql', 'actql-sdk', 'actql-local-runtime'} <= discovered)
+        self.assertIn('actql-sdk', discovered)
+        self.assertTrue({'actql', 'actql-local-runtime'}.isdisjoint(discovered))
         self.assertTrue(any(value['module'].endswith('/_wire.py') for value in result['modules']))
 
 

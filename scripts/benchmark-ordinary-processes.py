@@ -9,6 +9,7 @@ import argparse
 import base64
 import csv
 from contextlib import contextmanager
+from functools import cache
 import hashlib
 import io
 import json
@@ -17,7 +18,6 @@ from pathlib import Path
 import platform
 import re
 import resource
-import runpy
 import sqlite3
 import stat
 import subprocess
@@ -904,10 +904,40 @@ def collect_native_operations(args):
     return 1 if report.get('firstFailure')or report['packageFailure']or not report['cleanup']['closed']else 0
 
 
+@cache
 def current_sqlite_format():
-    generated = Path(__file__).resolve().parent.parent / (
-        'packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py')
-    return runpy.run_path(str(generated))
+    root = Path(__file__).resolve().parent.parent
+    generated = root / 'adapters/store-local/local-sqlite-format.generated.mts'
+    read_formats = (
+        'const {localSqliteFormat, localSqlitePublicationFormat} = await import(process.argv[1]);'
+        'process.stdout.write(JSON.stringify([localSqliteFormat, localSqlitePublicationFormat]));'
+    )
+    journal, publication = json.loads(subprocess.check_output([
+        'node', '--experimental-strip-types', '--input-type=module',
+        '-e', read_formats, generated.as_uri(),
+    ], timeout=10))
+    specification = json.loads((root / 'scripts/local-sqlite-format.json').read_bytes())
+
+    def catalog(physical):
+        return tuple(tuple(entry[key] for key in ('kind', 'name', 'table', 'ddl'))
+                     for entry in physical['catalog'])
+
+    return {
+        'APPLICATION_ID': journal['applicationId'],
+        'STATE_DIRECTORY': journal['storeLocation']['stateDirectory'],
+        'JOURNAL_DATABASE_FILE': journal['storeLocation']['journalDatabaseFile'],
+        'JOURNAL_MODE': journal['connectionProfile']['journalMode'],
+        'LOCKING_MODE': journal['connectionProfile']['lockingMode'],
+        'SYNCHRONOUS': journal['connectionProfile']['synchronous'],
+        'RUN_DEFINITION_EXPRESSION': specification['selector']['runDefinition']['expression'],
+        'CATALOG': catalog(journal),
+        'READ_CATALOG': journal['readCatalog'],
+        'PUBLICATION_APPLICATION_ID': publication['applicationId'],
+        'PUBLICATION_RESULTS_DIRECTORY': publication['storeLocation']['resultsDirectory'],
+        'PUBLICATION_DATABASE_FILE': publication['storeLocation']['publicationDatabaseFile'],
+        'PUBLICATION_CATALOG': catalog(publication),
+        'READ_PUBLICATION_CATALOG': publication['readCatalog'],
+    }
 
 
 class ClosedRunRows:

@@ -103,7 +103,7 @@ class CheckpointConvenienceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([op for op, _ in peer.operations], ['connect', 'connect'])
         self.assertEqual(peer.signatures, [])
 
-    async def test_invalid_configured_signer_has_no_transport_or_local_host(self):
+    async def test_invalid_configured_signer_has_no_transport(self):
         peer = Peer()
         good = peer.signer()
         invalid = [True, Signer(7, good.reviewer_id, good.sign),
@@ -114,10 +114,6 @@ class CheckpointConvenienceTests(unittest.IsolatedAsyncioTestCase):
                 with patch('actql_sdk._async.httpx.AsyncHTTPTransport', side_effect=AssertionError('No transport')):
                     with self.assertRaises(ClientError) as failure:
                         await AsyncClient.connect('https://host.invalid/', 'token', signer=signer)
-                self.assertEqual(failure.exception.code, 'InvalidCheckpointSigner')
-                with patch('actql_sdk._local_product.InstalledLocalHost.installed', side_effect=AssertionError('No Host')):
-                    with self.assertRaises(ClientError) as failure:
-                        await AsyncClient.open(signer=signer)
                 self.assertEqual(failure.exception.code, 'InvalidCheckpointSigner')
         self.assertEqual(peer.signatures, [])
 

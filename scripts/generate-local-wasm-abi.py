@@ -2,18 +2,16 @@
 
 This reads declarations, not function bodies or transition rules. Unsupported
 syntax/types fail closed; actual compiled imports/exports remain an independent
-check. Generation and --check cover Python, C and the neutral contract.
+check. Generation and --check cover the compiler header and neutral contract.
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / 'packages/python-sdk/src/actql_sdk/_local_wasm_abi.py'
 COMPILER_OUTPUT = ROOT / 'packages/python-local-runtime/native/pre-root/compiler_core_abi.generated.h'
 CONTRACT_OUTPUT = ROOT / 'spec/contracts/core-wasm-abi.generated.json'
 SCALAR = {'Int': 'i32', 'Int32': 'i32', 'Int64': 'i64'}
@@ -457,9 +455,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
-    rendered = render()
     outputs = [
-        (OUTPUT, rendered, 'Local Wasm ABI binding is stale'),
         (COMPILER_OUTPUT, render_compiler_header(), 'Local image compiler ABI binding is stale'),
         (CONTRACT_OUTPUT, render_contract(), 'Common Core Wasm ABI contract is stale'),
     ]
@@ -470,4 +466,4 @@ if __name__ == '__main__':
     else:
         for path, body, _ in outputs:
             path.write_text(body)
-    print('Local Wasm ABI binding SHA256 ' + hashlib.sha256(rendered.encode()).hexdigest())
+    print('Core Wasm ABI contract and compiler header are current')

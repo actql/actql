@@ -12,9 +12,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 ENTRY = Path('src/platform_native/installed_arena_entry')
-OUTPUT = Path('packages/python-sdk/src/actql_sdk/_local_native_shim_abi.py')
 HEADER = ENTRY / 'shim_abi.generated.h'
-INITIAL_OUTPUT = Path('packages/python-sdk/src/actql_sdk/_local_native_initial_abi.py')
 INITIAL_HEADER = ENTRY / 'python_initial_abi.generated.h'
 INITIAL_SOURCE = Path('src/platform_native/host_bootstrap/python_initial_platform.c')
 INITIAL_SYMBOLS = frozenset('actql_native_python_initial_platform_' + name
@@ -150,14 +148,12 @@ if __name__ == '__main__':
     parser.add_argument('--python-initial', action='store_true',
                         help='Only the explicitly selected private Python initial-entry ABI')
     args = parser.parse_args()
-    outputs = (INITIAL_OUTPUT, INITIAL_HEADER) if args.python_initial else (OUTPUT, HEADER)
-    for relative, rendered in zip(outputs, (render(python_initial=args.python_initial),
-                                          render_header(python_initial=args.python_initial))):
-        path = ROOT / relative
-        if args.check:
-            if path.read_text() != rendered:
-                raise SystemExit('Private Native shim binding is stale: ' + str(relative))
-        else:
-            path.write_text(rendered)
-    print('Private Native shim C/ctypes declarations are current: ' +
+    path = ROOT / (INITIAL_HEADER if args.python_initial else HEADER)
+    rendered = render_header(python_initial=args.python_initial)
+    if args.check:
+        if path.read_text() != rendered:
+            raise SystemExit('Private Native shim binding is stale: ' + str(path))
+    else:
+        path.write_text(rendered)
+    print('Private Native shim C declarations are current: ' +
           str(len(declarations(python_initial=args.python_initial))))

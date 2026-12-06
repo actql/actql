@@ -15,6 +15,7 @@ import platform
 import re
 import shlex
 import stat
+import struct
 import subprocess
 import sys
 import time
@@ -22,8 +23,6 @@ from typing import Any, cast
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'packages/python-local-runtime/native/sqlite-component'
-sys.path.insert(0, str(ROOT / 'packages/python-sdk/src'))
-from actql_sdk._local_distribution import _hex, _pairs, _read_file  # noqa: E402
 
 
 def load_recipe(name: str, path: Path) -> Any:
@@ -36,7 +35,6 @@ def load_recipe(name: str, path: Path) -> Any:
 
 
 STAGE = load_recipe('sqlite_source_stage', SOURCE / 'prepare.py')
-METADATA = load_recipe('sqlite_native_metadata', ROOT / 'scripts/prepare-python-local-runtime.py')
 LIBRARY = 'libactql_sqlite_component.dylib'
 PROVIDER = 'libactql_native_control.dylib'
 NOTICE = 'SQLITE-NOTICE'
@@ -51,24 +49,58 @@ def require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
-def identity(path: Path, maximum: int) -> dict[str, Any]:
-    # The selected compiler is larger than a runtime member. Hash bounded
-    # blocks without retaining that executable in a second Python buffer.
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as source:
-        before = os.fstat(source.fileno())
-        require(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= maximum,
+def _hex(value: object, length: int) -> bool:
+    return type(value) is str and re.fullmatch('[0-9a-f]{' + str(length) + '}', value) is not None
+
+
+def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    value: dict[str, Any] = {}
+    for key, item in pairs:
+        require(key not in value, 'Duplicate SQLite producer manifest field')
+        value[key] = item
+    return value
+
+
+def observe_file(path: Path, maximum: int, *, expected: int | None = None,
+                 digest: str | None = None, capture: int = 0) -> tuple[dict[str, Any], bytes]:
+    # Stream the checked extent from one descriptor. Retain bytes only for a
+    # copied member or a manifest/header the producer must inspect.
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        before = os.fstat(descriptor)
+        require(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= maximum
+                and (expected is None or before.st_size == expected),
                 'Invalid SQLite producer input size')
         checksum, remaining = hashlib.sha256(), before.st_size
+        captured = bytearray()
         while remaining:
-            block = source.read(min(65536, remaining))
+            block = os.read(descriptor, min(65536, remaining))
             require(bool(block), 'Incomplete SQLite producer input')
             checksum.update(block)
             remaining -= len(block)
-        after = os.fstat(source.fileno())
+            if len(captured) < capture:
+                captured.extend(block[:capture - len(captured)])
+        after = os.fstat(descriptor)
         fields = ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
-        require(not source.read(1) and all(getattr(before, field) == getattr(after, field)
-                for field in fields), 'SQLite producer input changed')
-        return {'bytes': before.st_size, 'sha256': checksum.hexdigest()}
+        observed = checksum.hexdigest()
+        require(not os.read(descriptor, 1) and all(getattr(before, field) == getattr(after, field)
+                for field in fields) and (digest is None or digest == observed),
+                'SQLite producer input changed or digest mismatched')
+        return {'bytes': before.st_size, 'sha256': observed}, bytes(captured)
+    finally:
+        os.close(descriptor)
+
+
+def identity(path: Path, maximum: int) -> dict[str, Any]:
+    return observe_file(path, maximum)[0]
+
+
+def _read_file(path: Path, *, maximum: int, expected: int | None = None,
+               digest: str | None = None, capture: bool = False, prefix: int = 0) -> bytes:
+    require(type(prefix) is int and 0 <= prefix <= maximum and not (capture and prefix),
+            'Invalid SQLite producer read extent')
+    capture_bytes = prefix or (maximum if capture or digest is None else 0)
+    return observe_file(path, maximum, expected=expected, digest=digest, capture=capture_bytes)[1]
 
 
 def checked_copy(source: Path, target: Path, expected: dict[str, Any], maximum: int) -> None:
@@ -120,6 +152,84 @@ def selected_provider(record: Any, source: str, retained_source: str | None) -> 
     return Path(library['path']), library
 
 
+def darwin_library_target(path: Path, *, identity: bytes | None = None,
+                          bundled: tuple[bytes, ...] = (), rpaths: tuple[bytes, ...] | None = None) -> None:
+    """Inspect the selected macOS library metadata without loading it."""
+    with path.open('rb') as source:
+        header = source.read(32)
+        if header[:4] == b'\xca\xfe\xba\xbe':
+            count = struct.unpack_from('>I', header, 4)[0]
+            if not 1 <= count <= 8:
+                raise ValueError('Invalid installed DuckDB architecture table')
+            source.seek(8)
+            entries = [struct.unpack('>IIIII', source.read(20)) for _ in range(count)]
+            selected = [entry for entry in entries if entry[0] == 0x0100000c]
+            if len(selected) != 1:
+                raise ValueError('Installed DuckDB has no unique arm64 slice')
+            offset, size = selected[0][2:4]
+            if size < 32 or offset + size > path.stat().st_size:
+                raise ValueError('Invalid installed DuckDB slice bounds')
+            source.seek(offset)
+            header = source.read(32)
+        elif header[:4] == b'\xcf\xfa\xed\xfe':
+            size = path.stat().st_size
+        else:
+            raise ValueError('Invalid installed DuckDB binary format')
+        magic, cpu, _, _, count, command_bytes, _, _ = struct.unpack('<8I', header)
+        if (magic != 0xfeedfacf or cpu != 0x0100000c or not 1 <= count <= 4096
+                or not 8 <= command_bytes <= min(size - 32, 1048576)):
+            raise ValueError('Invalid installed DuckDB arm64 metadata')
+        commands = source.read(command_bytes)
+        if len(commands) != command_bytes:
+            raise ValueError('Incomplete installed DuckDB metadata')
+        position = 0
+        minimum = []
+        identities: list[bytes] = []
+        observed_rpaths: list[bytes] = []
+        observed_bundled: list[bytes] = []
+        for _ in range(count):
+            command, length = struct.unpack_from('<II', commands, position)
+            if length < 8 or length % 4 or position + length > len(commands):
+                raise ValueError('Invalid installed DuckDB load command')
+            if command == 0x32:
+                if length < 24 or struct.unpack_from('<I', commands, position + 8)[0] != 1:
+                    raise ValueError('Invalid installed DuckDB build target')
+                minimum.append(struct.unpack_from('<I', commands, position + 12)[0])
+            if command == 0x24:
+                if length < 16:
+                    raise ValueError('Invalid installed DuckDB minimum OS')
+                minimum.append(struct.unpack_from('<I', commands, position + 8)[0])
+            if command in (0xc, 0x18 | 0x80000000, 0x1f | 0x80000000, 0x20, 0x23 | 0x80000000):
+                if length < 24:
+                    raise ValueError('Invalid installed DuckDB dependency command')
+                start = struct.unpack_from('<I', commands, position + 8)[0]
+                if not 24 <= start < length:
+                    raise ValueError('Invalid installed DuckDB dependency path')
+                name = commands[position + start:position + length].split(b'\0', 1)[0]
+                if name in bundled:
+                    observed_bundled.append(name)
+                elif not name.startswith((b'/usr/lib/', b'/System/Library/Frameworks/')):
+                    raise ValueError('Installed DuckDB requires an unbundled non-system library')
+            if command in (0xd, 0x8000001c):
+                fixed = 24 if command == 0xd else 12
+                if length < fixed:
+                    raise ValueError('Invalid installed native library identity/search path')
+                start = struct.unpack_from('<I', commands, position + 8)[0]
+                if not fixed <= start < length:
+                    raise ValueError('Invalid installed native library path offset')
+                name = commands[position + start:position + length].split(b'\0', 1)[0]
+                (identities if command == 0xd else observed_rpaths).append(name)
+            position += length
+        if position != len(commands) or len(minimum) != 1 or minimum[0] > 11 << 16:
+            raise ValueError('Installed DuckDB does not support the selected macOS11 profile')
+        if identity is not None and identities != [identity]:
+            raise ValueError('Installed native library identity differs from the selected package')
+        if sorted(observed_bundled) != sorted(bundled):
+            raise ValueError('Installed native library bundled dependency inventory differs')
+        if rpaths is not None and sorted(observed_rpaths) != sorted(rpaths):
+            raise ValueError('Installed native library search path differs from the selected package')
+
+
 def verify_bundle(directory: Path, *, source: str, provider_source: str,
                   provider_sha256: str) -> dict[str, Any]:
     """Inspect copied bytes/metadata only. This does not load or grant use."""
@@ -154,9 +264,9 @@ def verify_bundle(directory: Path, *, source: str, provider_source: str,
         _read_file(directory / filename, maximum=maximum, expected=item['bytes'], digest=item['sha256'])
     require(body['provider']['sha256'] == provider_sha256,
             'SQLite bundle uses a different original provider')
-    METADATA.library_target(directory / LIBRARY, identity=('@rpath/' + LIBRARY).encode(),
-                            bundled=(('@loader_path/' + PROVIDER).encode(),), rpaths=())
-    METADATA.library_target(directory / PROVIDER, identity=('@rpath/' + PROVIDER).encode(), rpaths=())
+    darwin_library_target(directory / LIBRARY, identity=('@rpath/' + LIBRARY).encode(),
+                          bundled=(('@loader_path/' + PROVIDER).encode(),), rpaths=())
+    darwin_library_target(directory / PROVIDER, identity=('@rpath/' + PROVIDER).encode(), rpaths=())
     return cast(dict[str, Any], body)
 
 
@@ -172,7 +282,7 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path, sdk: 
     receipt_raw = _read_file(provider_receipt, maximum=65536, capture=True)
     provider_record = json.loads(receipt_raw, object_pairs_hook=_pairs)
     provider, provider_item = selected_provider(provider_record, source, retained_provider_source)
-    METADATA.library_target(provider, identity=('@rpath/' + PROVIDER).encode(), rpaths=())
+    darwin_library_target(provider, identity=('@rpath/' + PROVIDER).encode(), rpaths=())
     destination.mkdir(parents=True, exist_ok=False)
     bundle = destination / 'bundle'
     bundle.mkdir()
@@ -188,7 +298,6 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path, sdk: 
         (Path('/usr/bin/codesign'), 16 * 1024 * 1024),
         (provider_receipt, 65536), (SOURCE / 'source.json', 65536),
         (ROOT / 'scripts/produce-python-sqlite-component.py', 65536),
-        (ROOT / 'scripts/prepare-python-local-runtime.py', 65536),
         (ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h', 65536))}
     (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
     deadline = time.monotonic() + seconds

@@ -255,26 +255,6 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
   '  readEvidenceForScope: localSqlitePublicationFormat.readEvidenceForScope,\n' +
   '} as const;\n');
-const pythonRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, ddl}) =>
-  `    (${[kind, name, table, ddl].map(value => quoted(value)).join(', ')}),`).join('\n');
-generated('packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py',
-  '# Generated from scripts/local-sqlite-format.json.\n' +
-  `APPLICATION_ID = ${applicationId}\nORDINARY_RESERVATION_LIMIT = ${ordinaryReservationLimit}\n` +
-  `STATE_DIRECTORY = ${quoted(stateDirectory)}\nJOURNAL_DATABASE_FILE = ${quoted(journalDatabaseFile)}\n` +
-  `JOURNAL_MODE = ${quoted(journalMode)}\nLOCKING_MODE = ${quoted(lockingMode)}\nSYNCHRONOUS = ${synchronous}\n` +
-  `RUN_DEFINITION_NAMESPACE = ${quoted(runDefinition.namespace)}\n` +
-  `RUN_ID_LOCATOR_NAMESPACE = ${quoted(runIdLocator.namespace)}\n` +
-  `RUN_DEFINITION_EXPRESSION = ${quoted(runDefinition.expression)}\n` +
-  'CATALOG = (\n' + pythonRows(entries) + '\n)\n' +
-  `READ_CATALOG = ${quoted(statements.readCatalog)}\n\n` +
-  `PUBLICATION_APPLICATION_ID = ${publicationId}\nPUBLICATION_RESULTS_DIRECTORY = ${quoted(resultsDirectory)}\n` +
-  `PUBLICATION_DATABASE_FILE = ${quoted(publicationDatabaseFile)}\n` +
-  'PUBLICATION_CATALOG = (\n' + pythonRows(publicationEntries) + '\n)\n' +
-  `READ_PUBLICATION_CATALOG = ${quoted(publication.readCatalog)}\n` +
-  `PUBLICATION_READ_EVIDENCE_FOR_SCOPE = ${quoted(publication.readEvidenceForScope)}\n\n` +
-  `COMBINED_APPLICATION_ID = ${combinedId}\n` +
-  'COMBINED_CATALOG = CATALOG + (\n' + pythonRows([publicationScopeIndex]) + '\n)\n' +
-  `READ_COMBINED_CATALOG = ${quoted(combinedReadCatalog)}\n`);
 const cRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, ddl}) =>
   `  {${[kind, name, table, ddl].map(value => quoted(value)).join(', ')}},`).join('\n');
 generated('src/platform_native/sqlite/local_sqlite_format_generated.h',

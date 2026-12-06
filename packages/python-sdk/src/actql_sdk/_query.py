@@ -160,15 +160,10 @@ class AsyncQueryReader(_OriginalQueryHandle):
         self._returning = True
         try:
             self._advance = asyncio.create_task(self._next())
-            try:
-                row = await self._advance
-            except StopAsyncIteration:
-                if self._reader is not None:
-                    await self._reader._verify_terminal()
-                raise
+            row = await self._advance
             if self._closed:
                 raise StopAsyncIteration
-            return await self._reader._return_row(row)
+            return self._reader._return_row(row)
         finally:
             self._returning = False
 

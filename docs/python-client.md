@@ -1,14 +1,9 @@
 # Python Remote Client
 
-The development `actql-sdk` wheel talks directly to an existing ActQL HTTPS
-Host. It contains no Local engine, DuckDB, Node runtime, or CLI subprocess.
-The lightweight installation is `uv add actql-sdk`, using `from actql_sdk`.
-The standard product is `uv add actql`, using `from actql`; its same-cohort
-runtime supplies Local components. Public Local execution/recovery acceptance
-is still in progress and is separate from package metadata/import checks.
-Install the reviewed wheel cohort into your application environment; PyPI publication
-is a separate release step. Python 3.11 is the declared minimum. Acceptance
-records identify the Python/platform combinations actually tested.
+The `actql-sdk` wheel connects to an existing ActQL HTTPS Host. Install it
+with `uv add actql-sdk` and import from `actql_sdk`. Python 3.11 or later is
+required. Acceptance records identify the Python and platform combinations
+tested for each wheel.
 
 ## Connection and lifetime
 
@@ -190,7 +185,3 @@ separate facts. Reattach the original Run after a Host restart and observe its
 state. `ResolutionUnknown` retains the exact signed items; do not manufacture a
 new approval or assume the write did not happen. Unknown external outcomes stay
 unknown until the existing Host's authorized reconciliation establishes more.
-
-The separate Wasm/DuckDB feasibility experiment is not a Local Client and is
-not included in this Remote wheel. Its findings, actual module digest, ownership
-limits, and missing portable Client ABI are separate handoff material.
