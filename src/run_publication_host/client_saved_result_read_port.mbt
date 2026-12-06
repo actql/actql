@@ -66,16 +66,10 @@ pub(all) enum ClientSavedResultReadIssue[Cause] {
   SavedResultFailureUnrecorded(
     ClientSavedResultReadIssue[Cause],
     ClientSavedResultReadIssue[Cause],
-    ClientSavedResultFailureCleanup[Cause]?,
+    ClientSavedResultTerminalCleanup[Unit, Cause]?,
   )
   SavedResultExecutionFailure(Error)
 }
-
-///|
-pub type ClientSavedResultFailureCleanup[Cause] = ClientSavedResultTerminalCleanup[
-  Unit,
-  Cause,
-]
 
 ///|
 /// Resume the original terminal write or its lookup.

@@ -359,7 +359,7 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_result(
         })
       }
       match retry() {
-        Err(issue) if phase.val is WriteSavedResultTerminal =>
+        Err(issue) if !(phase.val is SavedResultTerminalReturned(_)) =>
           Err(SavedResultCompletionUnrecorded(issue, { retry, }))
         result => result
       }

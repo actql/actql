@@ -12,6 +12,7 @@ priv enum WorkersResultCase {
   UnavailableSuccessfulWrite
   AbortedSuccessfulWrite
   ConflictingSuccessfulWrite
+  ConflictingSuccessfulRetry
   FailSink
   LoseMaterialReturn
   RefuseMaterialFailureWrite
@@ -214,6 +215,7 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
   }
   let at = "2026-09-18T00:30:00.000Z"
   let refused = Ref(false)
+  let lose_attempt_return = Ref(mode is LoseTerminalReturn)
   let journal : @publication_host.ClientSavedResultJournal[
     WorkersStatusMark,
     WorkersStatusStore,
@@ -297,9 +299,25 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
         is (RefuseFailureWrite
         | RefuseMaterialFailureWrite
         | UnavailableSuccessfulWrite
-        | AbortedSuccessfulWrite) &&
+        | AbortedSuccessfulWrite
+        | ConflictingSuccessfulRetry) &&
         !refused.val {
         refused.val = true
+        if mode is ConflictingSuccessfulRetry {
+          guard plan.mutations
+            .iter()
+            .find_first(change => {
+              change.target.namespace_name ==
+              @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE
+            })
+            is Some(change) &&
+            store.rows.get(change.target) is Some(row) else {
+            abort("Missing existing delivery head")
+          }
+          // Another writer advances the version while this write is refused.
+          store.rows[change.target] = { ..row, revision: row.revision + 1L, }
+          store.version += 1U
+        }
         let issue = @publication_host.SavedResultStorageFailure(
           "write not issued",
         )
@@ -333,7 +351,7 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
         ),
         stamp: Some({ owner: store, version: store.version, }),
       })
-      if mode is LoseTerminalReturn {
+      if lose_attempt_return.val {
         Err(SavedResultStorageFailure("read return lost"))
       } else {
         Ok(matched)
@@ -441,6 +459,42 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
     Err(SavedResultInvalidChunkBound) => "invalid-chunk-bound"
     Err(SavedResultOriginalMismatch) if mode is ConflictingSuccessfulWrite =>
       "terminal-conflict"
+    Err(
+      SavedResultCompletionUnrecorded(
+        SavedResultCommitUnknown(
+          SavedResultTerminalWrite,
+          _,
+          Some("commit reply lost"),
+        ),
+        cleanup,
+      ),
+    ) => {
+      assert_true(
+        cleanup.retry_write()
+        is Err(
+          SavedResultCommitUnknown(
+            SavedResultTerminalWrite,
+            _,
+            Some("commit reply lost"),
+          ),
+        ),
+      )
+      lose_attempt_return.val = false
+      let completion = cleanup.retry_write().unwrap()
+      assert_true(completion.origin is @publication.RecoveredDeliveryCommit)
+      assert_eq(completion.confirmed, 12L)
+      "terminal-read-recovered"
+    }
+    Err(
+      SavedResultCompletionUnrecorded(
+        SavedResultStorageFailure("write not issued"),
+        cleanup,
+      ),
+    ) if mode is ConflictingSuccessfulRetry => {
+      assert_true(cleanup.retry_write() is Err(SavedResultOriginalMismatch))
+      assert_true(cleanup.retry_write() is Err(SavedResultOriginalMismatch))
+      "terminal-retry-conflict"
+    }
     Err(
       SavedResultCompletionUnrecorded(
         SavedResultStorageFailure("write not issued"),
@@ -555,6 +609,7 @@ pub fn workers_saved_result_js(name : String) -> @js_async.Promise[String] {
     "terminal-write-unavailable" => UnavailableSuccessfulWrite
     "terminal-write-aborted" => AbortedSuccessfulWrite
     "terminal-write-conflict" => ConflictingSuccessfulWrite
+    "terminal-retry-conflict" => ConflictingSuccessfulRetry
     "sink-failed" => FailSink
     "material-return-lost" => LoseMaterialReturn
     "material-failure-write-refused" => RefuseMaterialFailureWrite

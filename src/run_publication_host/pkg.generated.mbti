@@ -8722,8 +8722,6 @@ pub type ClientModelResourceInvalidationRequest = @physical_resources.OriginalRe
 
 pub type ClientModelResourcePark = @physical_resources.OriginalResourcePark[ClientModelReadOrigin]
 
-pub type ClientSavedResultFailureCleanup[Cause] = ClientSavedResultTerminalCleanup[Unit, Cause]
-
 pub type ClientSavedResultJournal[Mark, Evidence, Attempt, Cause] = ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]]
 
 pub type ClientWholeLocalResultArtifact = ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff]
