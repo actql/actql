@@ -23,21 +23,15 @@ pub fn project_control_operation_lookup(
     let output = @encode.writer(max_bytes, max_nodes, max_depth)
     @encode.begin_ordered_object(output)
     match history {
-      ControlOperationUnobserved | ControlOperationReceiptUnavailable => {
-        // The API counts the root, two keys and their two scalar values.
-        if max_nodes < 5 || max_depth < 2 {
-          raise @encode.OutputLimit
-        }
-        let (state, reason) = if history is ControlOperationUnobserved {
-          ("unknown", "control_operation_unobserved")
-        } else {
-          ("history_unavailable", "control_receipt_not_retained")
-        }
-        @encode.ordered_key(output, "reason")
-        @encode.string_value(output, reason)
-        @encode.ordered_key(output, "state")
-        @encode.string_value(output, state)
-      }
+      ControlOperationUnobserved =>
+        emit_control_lookup_without_receipt(
+          output, "unknown", "control_operation_unobserved", max_nodes, max_depth,
+        )
+      ControlOperationReceiptUnavailable =>
+        emit_control_lookup_without_receipt(
+          output, "history_unavailable", "control_receipt_not_retained", max_nodes,
+          max_depth,
+        )
       ControlOperationReceiptRetained(receipt) => {
         let mismatch = ControlReadContract(InvalidField("operation_ref"))
         guard receipt.name == "control_operation_receipt" &&
@@ -60,6 +54,7 @@ pub fn project_control_operation_lookup(
             return Err(mismatch)
           }
         }
+        // admit_run_evidence_value and receipt sealing require outcome, observed_state and its updated_at.
         let outcome = evidence_string(receipt.value, "outcome").unwrap()
         let observed = @json.object_field(receipt.value, "observed_state").unwrap()
         if outcome == "accepted" &&
@@ -69,15 +64,22 @@ pub fn project_control_operation_lookup(
           evidence_string(original, "command_cid") {
           return Err(ControlReadContract(InvalidField("resume_origin")))
         }
-        // Count the public envelope and observation, including their keys.
-        // The two embedded trees start at receipt depth 2 and ref depth 3.
+        // Root and observation objects, their seven keys, and four scalar values.
+        let envelope_nodes = 13
+        // The receipt is under the root. The reference is also under observation.
+        let receipt_ancestors = 1
+        let reference_ancestors = 2
         let remaining = control_lookup_remaining_nodes(
           receipt.value,
-          max_nodes - 13,
-          max_depth - 1,
+          max_nodes - envelope_nodes,
+          max_depth - receipt_ancestors,
         )
         ignore(
-          control_lookup_remaining_nodes(original, remaining, max_depth - 2),
+          control_lookup_remaining_nodes(
+            original,
+            remaining,
+            max_depth - reference_ancestors,
+          ),
         )
         @encode.ordered_key(output, "observation")
         @encode.begin_ordered_object(output)
@@ -104,6 +106,26 @@ pub fn project_control_operation_lookup(
   } catch {
     _ => Err(ControlReadContract(Encoding))
   }
+}
+
+///|
+fn emit_control_lookup_without_receipt(
+  output : @encode.Writer,
+  state : String,
+  reason : String,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Unit raise @encode.EncodeFailure {
+  // The root object has two keys, each with a scalar one level below it.
+  let reply_nodes = 5
+  let reply_depth = 2
+  if max_nodes < reply_nodes || max_depth < reply_depth {
+    raise @encode.OutputLimit
+  }
+  @encode.ordered_key(output, "reason")
+  @encode.string_value(output, reason)
+  @encode.ordered_key(output, "state")
+  @encode.string_value(output, state)
 }
 
 ///|
