@@ -35,10 +35,6 @@ type RoutedBody = Readonly<{[Key in Exclude<BodyKeys<WireClientBody>, 'ref'>]: B
 type PreparedBody = NonNullable<ReturnType<typeof prepareClientHostRequest>>;
 type StartInstalledOperation = (operation: ClientHostOperation,
   execute: (installation: HostInstallation) => Promise<unknown>) => Promise<unknown>;
-type InstalledHostOperations = Readonly<{
-  installation: HostInstallation;
-  run(operation: ClientHostOperation, execute: () => Promise<unknown>): Promise<unknown>;
-}>;
 type HostBody<Operation extends ClientHostOperation> = BodyByOperation[Operation] & Readonly<{
   principalId: string;
   signal?: AbortSignal;
@@ -117,8 +113,7 @@ type HostInstallation = HandlerPorts & Readonly<{
   captureResultOperation?: () => ResultObservation;
 }>;
 
-export type {DispatchedHandler, ExplanationConsumer, Handler, HandlerPorts, HostInstallation, InstalledHostOperations,
-  ReplyConsumer, RoutedBody};
+export type {DispatchedHandler, ExplanationConsumer, Handler, HandlerPorts, HostInstallation, ReplyConsumer, RoutedBody};
 
 const localErrors = new WeakSet<ClientError>();
 const publicError = (code: string, status: number) => {
@@ -202,7 +197,7 @@ function publicResultRows(response: ResultRows, observeConsumed: ObserveConsumed
 }
 
 export function createNodeInProcessClientHost(options: HostInstallation,
-    startInstalledOperation?: StartInstalledOperation, readInstalled?: () => InstalledHostOperations | undefined) {
+    startInstalledOperation?: StartInstalledOperation, readInstalled?: () => HostInstallation | undefined) {
   const installation = Object.freeze({...options});
   const {authenticate, authorizeConnection, negotiate, bindOwnedRequest,
     captureResultObservation, captureResultOperation, maxRowBytes} = installation;
@@ -218,10 +213,8 @@ export function createNodeInProcessClientHost(options: HostInstallation,
   }
   return Object.freeze({async perform(operation: ClientHostOperation, body: unknown, signal?: AbortSignal) {
     const installed = readInstalled?.();
-    if (installed !== undefined) {
-      return installed.run(operation, () => performRequest(installed.installation, operation, body, signal));
-    }
-    return performRequest(installation, operation, body, signal, startInstalledOperation);
+    return performRequest(installed ?? installation, operation, body, signal,
+      installed === undefined ? startInstalledOperation : undefined);
   }});
 
   async function performRequest(installation: HostInstallation, operation: ClientHostOperation,
@@ -234,24 +227,17 @@ export function createNodeInProcessClientHost(options: HostInstallation,
       const prepared = prepareClientHostRequest(operation,
         operation === 'read' ? {...(body as object), format: 'jsonl'} : body, needsInstallation);
       if (prepared === undefined) fail('InvalidClientRequest');
-      const admittedBody = prepared.body as RoutedBody;
       const tracksSource = ['plan', 'static-explanation', 'submit', 'submit-intent',
         'submit-named-intent', 'restart-intent'].includes(operation);
-      bindOperationRequest(installation, tracksSource, body, admittedBody);
+      bindOperationRequest(installation, tracksSource, body, prepared.body);
       if (needsInstallation) {
         // Only the original connection is checked before starting expensive
         // services. Account authorization stays with the installed operation,
         // where it can observe changes made during the wait.
-        return await withOperationPrincipal(installation, operation, prepared, principalId => {
-          if (principalId === undefined) {
-            if (operation === 'check') return projectClientCheckUnavailable(installation.check);
-            fail('ClientConnectionDenied');
-          }
-          return start(operation, active => {
-            if (operation === 'lookup-submission') signal?.throwIfAborted();
-            return performInstalledOperation(active, operation, prepared, tracksSource, signal);
-          });
-        });
+        return await withOperationPrincipal(installation, operation, prepared, () => start(operation, active => {
+          if (operation === 'lookup-submission') signal?.throwIfAborted();
+          return performInstalledOperation(active, operation, prepared, tracksSource, signal);
+        }));
       }
       return await performInstalledOperation(installation, operation, prepared, tracksSource, signal);
     } catch (error) {
@@ -273,10 +259,6 @@ export function createNodeInProcessClientHost(options: HostInstallation,
     const admittedBody = body as RoutedBody;
     const ref = admittedBody.ref;
     return withOperationPrincipal(installation, operation, {body, connection}, async principalId => {
-      if (principalId === undefined) {
-        if (operation === 'check') return await projectClientCheckUnavailable(check);
-        fail('ClientConnectionDenied');
-      }
       const invoke = async (handler: HandlerPorts[keyof HandlerPorts], preparedProgram?: unknown, consume?: ReplyConsumer) => {
         if (typeof handler !== 'function') fail('ClientOperationUnavailable');
         const original = bindOperationRequest(installation, tracksSource, admittedBody, Object.freeze({principalId, connection,
@@ -521,9 +503,9 @@ function bindOperationRequest<Body>(installation: HostInstallation, tracksSource
 }
 
 async function withOperationPrincipal<Result>(
-    {authenticate, authorizeConnection, workspaceForPrincipal, observe}: HostInstallation,
+    {authenticate, authorizeConnection, workspaceForPrincipal, observe, check}: HostInstallation,
     operation: ClientHostOperation, {connection, body}: PreparedBody,
-    perform: (principalId: string | undefined) => Result) {
+    perform: (principalId: string) => Result) {
   let principalId;
   try { principalId = await authenticate(); }
   catch (cause) {
@@ -546,5 +528,7 @@ async function withOperationPrincipal<Result>(
     await observeClientAuthorizationFailure(observe, operation, 'authorize_connection', cause);
     authorized = false;
   }
-  return perform(authorized === true ? principalId : undefined);
+  if (authorized === true) return perform(principalId);
+  if (operation === 'check') return projectClientCheckUnavailable(check);
+  fail('ClientConnectionDenied');
 }
