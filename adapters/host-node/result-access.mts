@@ -7,34 +7,30 @@ import {
   describeAuthorizedResult,
   inspectAuthorizedDeliveryAttempt,
   installResultAccessAuthority,
-  installResultDescription,
   installResultAccessService,
-  ResultAccessError,
 } from '../host-common/result-access.mjs';
-import {journalNonnegativeI64, selectLocalNodeReadClock} from '../host-common/runtime-result-delivery-control.mjs';
-import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
+import {finishResultDeliverySink, ResultDeliveryError, sinkWriteFailure, writeResultDeliverySink}
+  from '../host-common/result-delivery.mjs';
 import type {bindNodeValuesPublicationInstallation} from './client-values-publication-installation.mjs';
 import type {Handler} from './in-process-client.mjs';
 import type {NodeResultDelivery} from './in-process-result.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import type {createLocalResultReadWorkspace} from './local-result-read-workspace.mjs';
+import type {openOrdinaryValuesPublisher} from './ordinary-values-publication-owner.mjs';
 
 type AttemptReader = ReturnType<typeof bindNodeValuesPublicationInstallation>['readDeliveryAttemptWire'];
-type ResultAuthorization = Pick<ReturnType<typeof createLocalReadAuthorizations>, 'result' | 'resultCurrent'>;
+type ResultAuthorization = Pick<ReturnType<typeof createLocalReadAuthorizations>, 'result'>;
 type AttemptRequest = Parameters<Handler<'delivery-attempt'>>[0];
 type Publication = ReturnType<typeof bindNodeValuesPublicationInstallation>;
-type DescriptionRead = Publication['readResultDescriptionOriginals'];
-type DescriptionInstallation = Parameters<typeof installResultDescription>[0];
-type DescriptionStore = DescriptionInstallation['store'];
-type DescriptionRequest = Parameters<DescriptionStore['read']>[0];
-type DescriptionObservation = ReturnType<DescriptionRead>;
+type DescriptionRead = Publication['describeResultWire'];
+type DescriptionRequest = Parameters<typeof describeAuthorizedResult>[1];
 type ResultReadWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'metadata' | 'journalDecode' | 'journalConstruction' | 'construction' | 'close'>;
-type PayloadIO = Parameters<Publication['deliverPayload']>[3];
-type DeliveryFunding = Parameters<Publication['stageFirstDelivery']>[2];
+type PayloadReader = ReturnType<Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>['preparePayloadReader']>;
 type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'close' | 'journalDecode' | 'journalConstruction' | 'construction' | 'metadata' |
-  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'rows' | 'withCaptureScratch'>;
+  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'rows'>;
 type DeliveryLimits = Parameters<DeliveryWorkspace['prepare']>[2];
 type FrameLimits = Parameters<DeliveryWorkspace['prepare']>[3];
 
@@ -111,14 +107,13 @@ export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
   };
 }
 
-export function installNodeValuesDeliveryAttempt({read, authorization, workspace, maxResults}: Readonly<{
+export function installNodeValuesDeliveryAttempt({read, authorization, now, workspace}: Readonly<{
   read: AttemptReader;
-  authorization: ResultAuthorization;
+  authorization: Pick<ResultAuthorization, 'result'>;
+  now(): string;
   workspace: ResultReadWorkspace;
-  maxResults: number;
 }>): Handler<'delivery-attempt'> {
-  if (typeof read !== 'function' ||
-      !Number.isSafeInteger(maxResults) || maxResults < 1) {
+  if (typeof read !== 'function') {
     throw new TypeError('InvalidNodeResultAccessService');
   }
   return async request => {
@@ -129,21 +124,15 @@ export function installNodeValuesDeliveryAttempt({read, authorization, workspace
     try { allowed = await authorization.result(facts, facts); }
     catch { return denyResultAccess(); }
     if (!allowed) return denyResultAccess();
-    const current = () => {
-      request.signal?.throwIfAborted();
-      try {
-        if (authorization.resultCurrent(facts, facts) === true) return true;
-      } catch { /* The original current Account could not be admitted. */ }
-      return denyResultAccess();
-    };
-    current();
+    request.signal?.throwIfAborted();
     workspace.begin(request);
     let failure;
     try {
-      const wire = read(request.ref, current, bindNodeJournalReadFunding(workspace, request), {
+      const wire = read(request.ref, () => request.signal?.aborted === true, bindNodeJournalReadFunding(workspace, request), {
         principal: facts.principalId, purpose: facts.purpose,
-        resultName: facts.resultName, attemptId: facts.attemptId, maxResults,
-      });
+        resultName: facts.resultName, attemptId: facts.attemptId,
+      }, now);
+      request.signal?.throwIfAborted();
       workspace.metadata(request, Buffer.byteLength(wire));
       return JSON.parse(wire) as unknown;
     } catch (cause) {
@@ -153,167 +142,121 @@ export function installNodeValuesDeliveryAttempt({read, authorization, workspace
   };
 }
 
-export function installNodeValuesResultDescription({read, control, authority, authorization, now, limits,
-  maxResults, workspace}: Readonly<{
+export function installNodeValuesResultDescription({read, authorization, now, limits,
+  maximumBytes, workspace}: Readonly<{
   read: DescriptionRead;
-  control: DescriptionInstallation['control'] & Parameters<DescriptionRead>[3]['control'];
-  authority: DescriptionInstallation['authority'];
-  authorization: Pick<ResultAuthorization, 'resultCurrent'>;
+  authorization: Pick<ResultAuthorization, 'result'>;
   now(): string;
-  limits: DescriptionInstallation['limits'];
-  maxResults: number;
+  limits: Parameters<DescriptionRead>[4];
+  maximumBytes: number;
   workspace: ResultReadWorkspace;
-}>): ReturnType<typeof installResultDescription> {
+}>): (request: DescriptionRequest, signal?: AbortSignal) => ReturnType<typeof describeAuthorizedResult> {
   return async (input, signal) => {
-    let selected: Readonly<{request: DescriptionRequest; observation: DescriptionObservation}> | undefined;
-    let workspaceRequest: DescriptionRequest | undefined;
-    let failure;
-    const current = (request: DescriptionRequest) => {
+    const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
+    signal?.throwIfAborted();
+    let allowed: boolean;
+    try { allowed = await authorization.result(request, request); }
+    catch { return denyResultAccess(); }
+    if (!allowed) return denyResultAccess();
+    signal?.throwIfAborted();
+    workspace.begin(request);
+    let failure: unknown;
+    try {
+      const wire = read(request.indexKey, () => signal?.aborted === true, bindNodeJournalReadFunding(workspace, request),
+        request, limits, maximumBytes, now, () => signal?.reason);
       signal?.throwIfAborted();
-      try {
-        if (authorization.resultCurrent(request, request) === true) return true;
-      } catch { /* The original current Account could not be admitted. */ }
-      return denyResultAccess();
-    };
-    const describe = installResultDescription({authority, control, limits, now,
-      store: {
-        read(request) {
-          current(request);
-          workspace.begin(request, control);
-          workspaceRequest = request;
-          const observation = read(request.indexKey, () => current(request), bindNodeJournalReadFunding(workspace, request),
-            {resultName: request.resultName, maxResults, control});
-          selected = {request, observation};
-          return observation.stored.kind === 'found' ? observation.stored.value : undefined;
-        },
-        consume(original, grant, request, maximumUses) {
-          if (selected?.request !== request || selected.observation.stored.kind !== 'found' ||
-              selected.observation.stored.value !== original) denyResultAccess();
-          try { return selected.observation.consumeManifestRead(grant, request.attemptId, maximumUses); }
-          catch (cause) {
-            if ((cause as {code?: unknown} | undefined)?.code === 'RunStateObservationChanged') {
-              throw new ResultAccessError('ResultDescriptionUnavailable', cause);
-            }
-            throw cause;
-          }
-        },
-        current(original, request) {
-          if (selected?.request !== request || selected.observation.stored.kind !== 'found' ||
-              selected.observation.stored.value !== original) return false;
-          try { return selected.observation.manifestReadCurrent(); }
-          catch (cause) {
-            if ((cause as {code?: unknown} | undefined)?.code === 'RunStateObservationChanged') return false;
-            throw cause;
-          }
-        },
-      },
-      sampleClock(clockContractCid) {
-        const observation = selected?.observation;
-        if (observation?.stored.kind !== 'found' ||
-            control.resultRetentionClockContractCid(observation.stored.value.retention) !== clockContractCid) {
-          throw new ResultAccessError('InvalidResultAccessClock');
-        }
-        return observation.sampleClock(now);
-      },
-    });
-    try { return await describe(input, signal); }
-    catch (cause) { failure = cause; throw cause; }
-    finally { if (workspaceRequest !== undefined) workspace.close(workspaceRequest, failure); }
+      return JSON.parse(wire) as Awaited<ReturnType<typeof describeAuthorizedResult>>;
+    } catch (cause) {
+      failure = cause;
+      throw cause;
+    } finally { workspace.close(request, failure); }
   };
 }
 
-export function installNodeValuesResultDelivery({publication, moon, authorization, account, now, prepareReader,
-  workspace, limits, frameLimits, payloadLimits, maxResults}: Readonly<{
-  publication: Pick<Publication, 'stageFirstDelivery' | 'preparePayload' | 'deliverPayload' | 'failBeforePayload'>;
-  moon: unknown;
+export function installNodeValuesResultDelivery({publication, authorization, now, prepareReader,
+  workspace, limits, frameLimits, payloadLimits}: Readonly<{
+  publication: Pick<Publication, 'deliverSavedResult'>;
   authorization: ResultAuthorization;
-  account(): unknown;
   now(): string;
-  prepareReader: PayloadIO['prepareReader'];
+  prepareReader: (assertCurrent: () => undefined) => PayloadReader;
   workspace: DeliveryWorkspace;
   limits: DeliveryLimits;
   frameLimits: FrameLimits;
-  payloadLimits: PayloadIO['limits'];
-  maxResults: number;
+  payloadLimits: Parameters<PayloadReader['start']>[1];
 }>): NodeResultDelivery {
   return async (input, sink, signal) => {
     const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
-    const fund = Object.freeze<DeliveryFunding>({...bindNodeJournalReadFunding(workspace, request),
-      withCaptureScratch: <Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value) =>
-        workspace.withCaptureScratch(request, use),
-    });
-    let workspaceOpened = false;
-    let failure;
-    const checkCancellation = () => {
-      signal?.throwIfAborted();
-      return true;
-    };
+    signal?.throwIfAborted();
+    let allowed: boolean;
+    try { allowed = await authorization.result(request, request); }
+    catch { return denyResultAccess(); }
+    if (!allowed) return denyResultAccess();
+    signal?.throwIfAborted();
+    workspace.begin(request);
+    let failure: unknown;
+    let window = payloadLimits.windowBytes;
+    const checkCancellation = (): undefined => { signal?.throwIfAborted(); };
     try {
-      checkCancellation();
-      let allowed: boolean;
-      try { allowed = await authorization.result(request, request); }
-      catch { return denyResultAccess(); }
-      if (!allowed) return denyResultAccess();
-      checkCancellation();
-      const operation = {attemptId: request.attemptId, maxResults};
-      const requestedAt = now();
-      workspace.begin(request);
-      workspaceOpened = true;
-      const clock = selectLocalNodeReadClock(moon, requestedAt).original;
-      const first = publication.stageFirstDelivery(request.indexKey, checkCancellation, fund, {
-        ...operation, clock, requestedAt, account,
-        resultName: request.resultName, format: request.format,
+      return await publication.deliverSavedResult(request.indexKey, bindNodeJournalReadFunding(workspace, request), {
+        attemptId: request.attemptId, resultName: request.resultName, format: request.format,
         principal: request.principalId, purpose: request.purpose, maxBytes: limits.maxWireBytes,
-      });
-      const unavailable = (): never => {
-        throw Object.assign(new Error('ResultUnavailable'), {code: 'ResultUnavailable'});
-      };
-      if (first.kind !== 'found') return unavailable();
-      let windowBytes = payloadLimits.windowBytes;
-      let serializer: unknown;
-      let payload;
-      try {
-        checkCancellation();
-        payload = publication.preparePayload(first.value, fund, {
-          maxRowBytes: frameLimits.maxRowBytes, inputChunkBytes: windowBytes,
-          prepareCodecs(payloadBytes, rowCount, resultSchemaWire, resultFields) {
-            // The first delivery and the current codec's inputs are still
-            // live. Transfer their paid hold to the same READ before framing.
-            workspace.metadataFinish(request, true);
-            windowBytes = workspace.prepare(request, {payloadBytes: Number(payloadBytes), rowCount: Number(rowCount), resultSchemaWire, resultFields},
-              limits, frameLimits, windowBytes);
-            return windowBytes;
-          },
-          serializer(original) {
-            serializer = original;
-            return true;
-          },
-        });
-        if (serializer === undefined) return unavailable();
-        workspace.metadataFinish(request, true);
-        workspace.serializer(request, serializer);
-      } catch (cause) {
-        publication.failBeforePayload(first.value, fund, cause, now, signal?.aborted === true);
-        throw cause;
-      }
-      return await publication.deliverPayload(first.value, payload, fund, {
-        prepareReader, limits: {...payloadLimits, windowBytes},
-        fundOffer(bytes) {
-          if (bytes > 2147483647n) return false;
-          workspace.metadata(request, Number(bytes));
-          return true;
+        maxRowBytes: frameLimits.maxRowBytes, maxChunkBytes: window,
+      }, {
+        prepare(payloadBytes, rowCount, resultSchemaWire, resultFields) {
+          workspace.metadataFinish(request, true);
+          window = workspace.prepare(request, {payloadBytes: Number(payloadBytes), rowCount: Number(rowCount),
+            resultSchemaWire, resultFields}, limits, frameLimits, window);
+          return window;
         },
-        fundFrame(units) { return workspace.row(request, units).window === windowBytes; },
-        fundRows(rows) { workspace.rows(request, rows); },
-        finishReadFunding() { workspace.metadataFinish(request); },
-        holdTerminalReadMetadata(bytes) {
-          // A retained holding backs the original successor during reconciliation.
-          workspace.metadata(request, bytes);
-          workspace.metadataData(request, 10, bytes, 4 * bytes);
+        retain(serializer) { workspace.serializer(request, serializer); },
+        open(payload) {
+          const reader = prepareReader(checkCancellation);
+          return {checkCancellation,
+            fundFrame(units) { return workspace.row(request, units).window === window; },
+            fundRows(rows) { workspace.rows(request, rows); },
+            async receive(offer) {
+              await reader.start(payload, {...payloadLimits, windowBytes: window}, async chunk => {
+                const refusal = await offer(chunk);
+                if (refusal !== undefined) throw refusal.cause;
+              }, signal);
+            },
+            async close() {
+              let closed = false, closeFailure: unknown;
+              try { closed = await reader.close(); }
+              catch (cause) { closeFailure = cause; }
+              if (!closed) throw Object.assign(new Error('PublicationStoreCleanupPending', {
+                cause: closeFailure,
+              }), {code: 'PublicationStoreCleanupPending', cleanupPending: true, cleanupHandle: Object.freeze({
+                status: reader.status,
+                async retry() { await reader.close(); return reader.status(); },
+              })});
+            },
+          };
         },
-        signal, now, sink,
-      });
+        releaseOutput() { workspace.metadataFinish(request); },
+        fundOutput(size) { workspace.metadata(request, size); },
+        write(bytes) {
+          return writeResultDeliverySink(sink, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), signal);
+        },
+        writeFailed: sinkWriteFailure,
+        finish() { return finishResultDeliverySink(sink, signal); },
+        cancelled() { return signal?.aborted === true; },
+        cancelledError() { return signal?.reason ?? new DOMException('The read was cancelled', 'AbortError'); },
+        cleanupError(primary, cleanup, retry) {
+          const error = Object.assign(new ResultDeliveryError('ResultDeliveryFailed', primary),
+            {cleanupErrors: Object.freeze([cleanup])});
+          if (retry === undefined) return error;
+          let pending = true;
+          return Object.assign(error, {cleanupPending: true, cleanupHandle: Object.freeze({
+            status: () => Object.freeze({pending}),
+            async retry() {
+              if (pending) pending = !await retry();
+              return Object.freeze({pending});
+            },
+          })});
+        },
+      }, now);
     } catch (cause) { failure = cause; throw cause; }
-    finally { if (workspaceOpened) workspace.close(request, failure, true); }
+    finally { workspace.close(request, failure, true); }
   };
 }

@@ -19,7 +19,9 @@ export interface NodeSqliteWriteOutcome {
 type NodeSqliteScope = Readonly<{
   run(write: boolean, stamped: boolean, use: SqliteScopeBody, rolledBack: () => void,
     commitLost: ObserveSqliteCommitLoss): void;
+  borrowRead(use: (loan: SqliteLoan) => undefined): boolean;
   observeWrite(use: SqliteScopeBody, commitLost: ObserveSqliteCommitLoss): NodeSqliteWriteOutcome;
+  confirmWrite(outcome: NodeSqliteWriteOutcome, observe: () => undefined): void;
 }>;
 declare const nodeSqliteRecordLoan: unique symbol;
 export interface NodeSqliteRecordLoan {
@@ -34,7 +36,8 @@ type RecordStatement = ReturnType<LocalSqliteConnection['prepare']>;
 export type NodeSqliteRecordBindings = Readonly<{
   header: RecordStatement; body: RecordStatement; exact: RecordStatement;
   bind(loan: SqliteLoan): NodeSqliteRecordLoan;
-  bindWrite(loan: SqliteLoan, insert: RecordStatement, replace: RecordStatement): NodeSqliteRecordWriteLoan;
+  bindWrite(loan: SqliteLoan, insert: RecordStatement, replace: RecordStatement,
+    insertIfAbsent: RecordStatement): NodeSqliteRecordWriteLoan;
 }>;
 type NodeSqliteRuntime = Readonly<{
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{

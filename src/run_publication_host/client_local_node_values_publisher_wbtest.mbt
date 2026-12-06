@@ -68,11 +68,35 @@ fn verify_node_values_publisher(
     nodes: 4096,
     depth: 32,
   }
+  let read_context = bind_client_committed_read_context(
+    selected, saved, accepted, request, limits,
+  ).unwrap()
+  let write_context = bind_client_committed_node_write_context(
+    selected, first, request, limits,
+  ).unwrap()
+  assert_eq(write_context.identity, read_context.identity)
+  let policy_wire = @utf8.decode(accepted.body)
+  let captured_context = bind_client_committed_run_write_context(
+    selected,
+    saved.run.request,
+    saved.run.definition,
+    policy_wire,
+    saved.run.publication_binding,
+    request,
+    limits,
+  ).unwrap()
+  assert_eq(captured_context.identity, read_context.identity)
   assert_true(
-    bind_client_committed_read_context(
-      selected, saved, accepted, request, limits,
+    bind_client_committed_run_write_context(
+      selected,
+      saved.run.request,
+      saved.run.definition,
+      policy_wire,
+      None,
+      request,
+      limits,
     )
-    is Ok(_),
+    is Err(CommittedPublicationOriginal),
   )
   let foreign = select_client_local_publication_store(
     installation,

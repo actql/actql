@@ -59,7 +59,7 @@ type AdmittedJournalAdoption =
   | Readonly<{kind: 'fresh'; first: FirstNodeJournalAdoption}>
   | Readonly<{kind: 'retained'}>;
 const originalAdoptions = new WeakMap<object, AdmittedJournalAdoption & Readonly<{
-  state: LocalSqliteFileIdentity; database: LocalSqliteFileIdentity; profile: JournalAdoption;
+  state: LocalSqliteFileIdentity; database: LocalSqliteFileIdentity; profile: JournalAdoption; custody: Uint8Array;
   runtime: unknown; installation: SelectedNodeJournalInstallation;
 }>>();
 const sameIdentity = (a: LocalSqliteFileIdentity, b: LocalSqliteFileIdentity) =>
@@ -85,7 +85,8 @@ export function originalNodeJournalAdoption<Kind extends ActiveAdoption>(
   const actual = originalAdoptions.get(selected);
   if (actual === undefined || actual.kind !== kind || actual.runtime !== runtime ||
       !sameIdentity(actual.state, state) || !sameIdentity(actual.database, database)) return fail();
-  const held = {installation: actual.installation, profile: {...actual.profile, body: ownedBytes(actual.profile.body)}};
+  const held = {installation: actual.installation, custody: actual.custody,
+    profile: {...actual.profile, body: ownedBytes(actual.profile.body)}};
   return actual.kind === 'fresh' ? Object.freeze({...held, kind: actual.kind, first: actual.first})
     : Object.freeze({...held, kind: actual.kind});
 }
@@ -117,6 +118,7 @@ export function installNodeJournalAdoption(moon: unknown) {
       const originalState = Object.freeze({device: state.device, inode: state.inode});
       const originalDatabase = Object.freeze({device: database.device, inode: database.inode, size: database.size});
       let profile: JournalAdoption | undefined;
+      let custody: Uint8Array | undefined;
       let kindMatches = false;
       const outcome = runtime.clientSelectNodeLocalJournalAdoption(installation, kind,
         [...identityWords(originalState), ...fileWords(configuration), ...fileWords(originalDatabase)],
@@ -125,8 +127,9 @@ export function installNodeJournalAdoption(moon: unknown) {
           kindMatches = original.kind === kind;
           if (original.kind !== 'unknown' && !kindMatches) return fail();
           const marker = original.kind === 'retained' ? ownedBytes(original.marker) : new Uint8Array(0);
+          custody = ownedBytes(original.journal);
           return runtimeTupleFromFields({0: original.kind, 1: ownedBytes(original.configuration),
-            2: ownedBytes(original.journal), 3: marker});
+            2: custody, 3: marker});
         },
         (namespace, key, low, high, body) => {
           if (profile !== undefined || !kindMatches) return false;
@@ -137,7 +140,7 @@ export function installNodeJournalAdoption(moon: unknown) {
           return true;
         });
       const first = runtimeUnboxedReferenceOption(checked(outcome));
-      if (profile === undefined) return fail();
+      if (profile === undefined || custody === undefined) return fail();
       let admitted: AdmittedJournalAdoption;
       if (kind === 'fresh') {
         if (typeof first !== 'object' || first === null) return fail();
@@ -147,7 +150,7 @@ export function installNodeJournalAdoption(moon: unknown) {
         admitted = {kind};
       }
       const selected = Object.freeze(Object.create(null)) as SelectedNodeJournalAdoption<Kind>;
-      originalAdoptions.set(selected, Object.freeze({...admitted, profile, state: originalState, database: originalDatabase,
+      originalAdoptions.set(selected, Object.freeze({...admitted, profile, custody, state: originalState, database: originalDatabase,
         runtime: moon, installation}));
       return selected;
     },

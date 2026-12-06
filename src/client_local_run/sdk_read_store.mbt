@@ -5,19 +5,28 @@
 pub fn local_sdk_read_evidence_packet(
   original : LocalSDKReadOriginals,
 ) -> Result[(String, Bytes), LocalSDKReadOriginalsIssue] {
-  let request = match
-    @host.client_request_identity_record_wire(original.request) {
+  encode_local_sdk_read_evidence_packet(
+    original.request,
+    original.authorization.0,
+    original.ceiling.0,
+    original.egress.0,
+  ).map(body => (original.attempt_key, body))
+}
+
+///|
+fn encode_local_sdk_read_evidence_packet(
+  request : @host.ClientRequestIdentity,
+  authorization : String,
+  ceiling : String,
+  egress : String,
+) -> Result[Bytes, LocalSDKReadOriginalsIssue] {
+  let request = match @host.client_request_identity_record_wire(request) {
     Ok(wire) => wire
     Err(_) => return Err(InvalidOriginal)
   }
   @host.encode_client_local_read_evidence_body(
-    request,
-    original.authorization.0,
-    original.ceiling.0,
-    original.egress.0,
-  )
-  .map(body => (original.attempt_key, body))
-  .map_err(issue => Codec(issue))
+    request, authorization, ceiling, egress,
+  ).map_err(issue => Codec(issue))
 }
 
 ///|

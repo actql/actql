@@ -196,6 +196,7 @@ test "opaque payload custody uses the same durable transition owner" {
   let record = prepare_publication_payload_record(payload_request())
   let custody = payload_cid("9")
   let digest = payload_cid("a")
+  let manifest = payload_cid("c")
   commit_publication_payload_transition(
     prepare_publication_payload_reserved(record).unwrap(),
     true,
@@ -217,6 +218,19 @@ test "opaque payload custody uses the same durable transition owner" {
   |> ignore
   let writing = publication_payload_record_durable_json(record).unwrap()
   assert_true(writing.contains("actql-publication-payload-record/0.3"))
+  assert_true(
+    admit_durable_publication_payload_record(
+      @utf8.encode(
+        writing.replace(
+          old="\"request_cid\":",
+          new="\"representation_manifest_cid\":\"" +
+            manifest +
+            "\",\"request_cid\":",
+        ),
+      ),
+    )
+    is Err(InvalidRecord),
+  )
   let reopened = restore_durable_publication_payload_record(
     admit_durable_publication_payload_record(@utf8.encode(writing)).unwrap(),
   ).unwrap()
@@ -238,7 +252,13 @@ test "opaque payload custody uses the same durable transition owner" {
     is Err(InvalidTransition),
   )
   commit_publication_payload_transition(
-    prepare_publication_payload_opaque_sealed(reopened, custody, 12L, digest).unwrap(),
+    prepare_publication_payload_opaque_sealed(
+      reopened,
+      custody,
+      12L,
+      digest,
+      representation_manifest_cid=Some(manifest),
+    ).unwrap(),
     true,
   )
   |> ignore
@@ -251,6 +271,7 @@ test "opaque payload custody uses the same durable transition owner" {
     Some(custody),
   )
   assert_eq(publication_payload_record_digest(restored), digest)
+  assert_eq(restored.representation_manifest_cid, Some(manifest))
   assert_true(
     admit_durable_publication_payload_record(
       @utf8.encode(
@@ -277,4 +298,5 @@ test "opaque payload custody uses the same durable transition owner" {
   )
   |> ignore
   assert_eq(publication_payload_record_state(restored), Reclaimed)
+  assert_eq(restored.representation_manifest_cid, Some(manifest))
 }

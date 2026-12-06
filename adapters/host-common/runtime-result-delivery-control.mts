@@ -127,6 +127,8 @@ type NodeJournalWriteStampedStore<ReadRows, WriteRows> = NodeJournalStampedStore
 }>;
 declare const nodeJournalFactStamp: unique symbol;
 export type NodeJournalFactStamp = Readonly<{[nodeJournalFactStamp]: true}>;
+declare const nodeJournalStampedWrite: unique symbol;
+type NodeJournalStampedWrite = Readonly<{[nodeJournalStampedWrite]: true}>;
 const readOriginalAfterUncertainWrite = Symbol('readOriginalAfterUncertainWrite');
 export type NodeJournalFactStore<ReadRows, WriteRows> = Readonly<{
   read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows, stamp: NodeJournalFactStamp) => Result,
@@ -134,7 +136,7 @@ export type NodeJournalFactStore<ReadRows, WriteRows> = Readonly<{
   [readOriginalAfterUncertainWrite]<Result extends SynchronousRuntimeData>(body: (rows: ReadRows) => Result): Result;
   recoverConfirmedWrite(primary: unknown, confirm: (rows: ReadRows) => boolean): boolean;
   write<Result extends SynchronousRuntimeData>(
-    body: (rows: WriteRows) => Result,
+    body: (rows: WriteRows, write: NodeJournalStampedWrite) => Result,
     onRollbackAcknowledged?: () => undefined,
   ): Readonly<{result: Result; stamp: NodeJournalFactStamp}>;
 }>;
@@ -218,7 +220,7 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
       return true;
     },
     write<Result extends SynchronousRuntimeData>(
-      body: (rows: WriteRows) => Result,
+      body: (rows: WriteRows, write: NodeJournalStampedWrite) => Result,
       onRollbackAcknowledged?: () => undefined,
     ) {
       let write: object | undefined;
@@ -227,7 +229,7 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
         const result = store.writeStamped((rows, sample) => {
           const original = checked(runtime.clientBeginJournalFactWrite(generation, observe(sample)));
           write = opaque(original, 'InvalidNodeJournalFactWrite');
-          return body(rows);
+          return body(rows, write as NodeJournalStampedWrite);
         }, () => {
           rollbackAcknowledged = true;
           return undefined;

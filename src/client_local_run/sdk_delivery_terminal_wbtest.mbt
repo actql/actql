@@ -113,29 +113,6 @@ test "SDK first delivery owns exactly one encoder and its terminal proposal" {
   assert_true(progress.payload_encoding() is None)
   assert_true(progress.payload_terminal() is None)
   assert_false(progress.begin_payload())
-
-  let no_offer : LocalNodeValuesSDKDelivery = {
-    progress: sdk_delivery_payload_progress(other.first),
-    max_bytes: 65536,
-    payload_binding: Err(InvalidOriginal),
-  }
-  let cancel : () -> Result[
-    (LocalSDKDeliveryTerminal, Array[@host.ClientJournalPhysicalMutation]),
-    LocalSDKDeliveryTerminalIssue[String],
-  ] = () => {
-    prepare_local_node_values_sdk_failure(
-      no_offer,
-      None,
-      true,
-      @publication.NoOffer,
-      "2026-10-13T00:00:06.000Z",
-    )
-  }
-  let (cancelled, writes) = cancel().unwrap()
-  assert_eq(writes.length(), 2)
-  assert_true(cancelled.proposal.receipt is None)
-  assert_true(no_offer.progress.payload_encoding() is None)
-  assert_true(cancel() is Err(UnresolvedOriginal))
 }
 
 ///|

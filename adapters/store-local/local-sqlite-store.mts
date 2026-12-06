@@ -93,10 +93,23 @@ export function bindLocalSqliteStore(
     read: <Result extends SynchronousRuntimeData>(body: (rows: ReadRows) => Result,
       commitLost?: ObserveSqliteCommitLoss): Result =>
       run(false, false, loan => body(borrow.read(loan)), undefined, commitLost),
+    readCurrent: <Result extends SynchronousRuntimeData>(body: (rows: ReadRows) => Result,
+      commitLost?: ObserveSqliteCommitLoss): Result => {
+      let result!: Result;
+      if (scope.borrowRead(loan => {
+        result = requireSynchronousBody(body(borrow.read(loan)));
+        return undefined;
+      })) return result;
+      return run(false, false, loan => body(borrow.read(loan)), undefined, commitLost);
+    },
     write: <Result extends SynchronousRuntimeData>(body: (rows: WriteRows) => Result,
       commitLost?: ObserveSqliteCommitLoss): Result =>
       run(true, false, loan => body(borrow.write(loan)), undefined, commitLost),
-    writeObserved: (body: (rows: WriteRows) => undefined, commitLost: ObserveSqliteCommitLoss = unchanged) =>
-      scope.observeWrite(loan => requireSynchronousBody(body(borrow.write(loan))), commitLost),
+    writeObserved: (body: (rows: WriteRows) => SynchronousRuntimeData,
+      commitLost: ObserveSqliteCommitLoss = unchanged) => scope.observeWrite(loan => {
+      requireSynchronousBody(body(borrow.write(loan)));
+      return undefined;
+    }, commitLost),
+    confirmWrite: scope.confirmWrite,
   });
 }

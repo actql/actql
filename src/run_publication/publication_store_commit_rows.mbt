@@ -140,22 +140,32 @@ pub fn[E] PublicationCommitStoreRows::visit(
     Ok(value) => value
     Err(_) => return Err(invalid(CommitEncoding))
   }
-  let count = match preparation.view_count(view) {
-    Ok(value) => value
-    Err(issue) => return Err(invalid(issue))
-  }
-  if retain_publication_store_materials(
-      count,
-      ordinal => preparation.view_contract(view, ordinal).map_err(invalid),
-      self.schemas.length(),
-      ordinal => Ok(self.schemas[ordinal]),
-      visit,
-    )
-    is Err(issue) {
+  if self.visit_materials(invalid, visit) is Err(issue) {
     return Err(issue)
   }
   if preparation.read_view_inputs(view) is Err(issue) {
     return Err(invalid(issue))
   }
   visit(ScopeIndexPointer, key, pointer)
+}
+
+///|
+fn[E] PublicationCommitStoreRows::visit_materials(
+  self : PublicationCommitStoreRows,
+  invalid : (PublicationCommitIssue) -> E,
+  visit : (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  let preparation = self.preparation
+  let view = self.view
+  let count = match preparation.view_count(view) {
+    Ok(value) => value
+    Err(issue) => return Err(invalid(issue))
+  }
+  retain_publication_store_materials(
+    count,
+    ordinal => preparation.view_contract(view, ordinal).map_err(invalid),
+    self.schemas.length(),
+    ordinal => Ok(self.schemas[ordinal]),
+    visit,
+  )
 }

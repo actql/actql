@@ -57,6 +57,11 @@ pub async fn[Issue] drive_local_saved_payload(
         confirmed.val = total
         (port.acknowledged)(total)
       }
+      Err(Sink(DeliverySinkHashFailure) as issue) => {
+        // The byte count is already retained, even though the hash failed.
+        ignore((port.acknowledged)(encoding.sink.confirmed_bytes()))
+        Err(encoding_issue(issue))
+      }
       Err(issue) => Err(encoding_issue(issue))
     }
   }

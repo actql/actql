@@ -274,7 +274,11 @@ pub fn bind_captured_client_effect_preview(ClientEffectRunMaterials, @physical_s
 
 pub fn bind_client_acquired_serialization_input_identity(ClientCompiledRun, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, ClientSerializationCapturedInput, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
 
+pub fn bind_client_committed_node_write_context(ClientLocalPublicationStoreOriginal, ClientLocalNodeValuesFirstWrite, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
+
 pub fn bind_client_committed_read_context(ClientLocalPublicationStoreOriginal, ClientSavedRunOriginal, ClientLocalRunPolicyOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
+
+pub fn bind_client_committed_run_write_context(ClientLocalPublicationStoreOriginal, ClientRequestIdentity, @run_publication.PublicationContract, String, String?, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 
 pub fn bind_client_effect_compiled_run(PreparedClientEffectComputation, ClientEffectAllowedRun, @run_publication.PublicationContract) -> Result[PreparedClientEffectRun, ClientEffectCompiledRunIssue]
 
@@ -305,6 +309,8 @@ pub fn bind_client_keyed_query_source_metadata(ClientKeyedLookupInput, Int32, @q
 pub fn bind_client_keyed_whole_source_metadata(ClientKeyedLookupInput, Int32, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
 
 pub fn[Store, E] bind_client_local_adopted_host_material(Store, () -> Result[ClientLocalAdoptionCurrentObservation[Store], E]) -> Result[ClientLocalAdoptedHostMaterial[Store, E], ClientLocalAdoptedCurrentIssue[E]]
+
+pub fn[Store, E] bind_client_local_combined_adopted_host_material(Store, () -> Result[ClientLocalAdoptionCurrentObservation[Store], E], (ClientLocalJournalAdoptionSelection, String), (UInt64, UInt64)) -> Result[ClientLocalAdoptedHostMaterial[Store, E], ClientLocalAdoptedCurrentIssue[E]]
 
 pub fn bind_client_local_node_values_policy(ClientLocalNodeValuesAdmission, ClientLocalNodeValuesInstalledPolicy, @run_publication.PublicationContract) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
@@ -1392,9 +1398,13 @@ pub fn client_local_journal_database_filename() -> String
 
 pub fn client_local_journal_installation_state(ClientLocalJournalInstallationOriginal) -> (UInt64, UInt64)
 
+pub fn client_local_journal_installation_store_id(ClientLocalJournalInstallationOriginal) -> ClientLocalStoreId
+
 pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBodyTarget
 
 pub fn client_local_journal_state_directory() -> String
+
+pub fn client_local_logical_evidence_key_preimage(ClientPublicationLogicalStoreBinding, ClientLocalPrivateEvidenceKeyPurpose) -> Result[Bytes, ClientPublicationStoreBindingIssue]
 
 pub fn client_local_model_configuration_file_limit(Int32) -> Int32
 
@@ -1405,6 +1415,8 @@ pub fn client_local_node_infer_first_write_matches_run(ClientCapturedInferRunMat
 pub fn client_local_node_values_admission_originals(ClientLocalNodeValuesAdmission) -> (ClientJournalPhysicalRow, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, ClientSubmittedIntent, ClientRunObservationOriginals)
 
 pub fn client_local_node_values_allows_submission(ClientLocalNodeValuesInstalledPolicy, @execution_authorization.AdmittedAccountConfiguration, String) -> Bool
+
+pub fn client_local_node_values_authorize_committed_result(ClientLocalNodeValuesInstalledPolicy, ClientLocalSavedRunOriginal, CommittedReadContext, @execution_authorization.AdmittedAccountConfiguration, String) -> Bool
 
 pub fn client_local_node_values_execution_owner_original(ClientLocalNodeValuesExecutionOwnerReceipt) -> ClientLocalExecutionOwnerOriginal
 
@@ -1553,6 +1565,8 @@ pub fn client_logical_task_boundary_output_port_id(ClientLogicalTaskBoundary, Cl
 pub fn client_logical_task_boundary_relation_output(ClientLogicalTaskBoundary, ClientCompiledRun, PreparedClientProgram, @physical_strategy_host.CapturedDAG, String) -> Result[(String, String, String)?, ClientLogicalTaskBoundaryIssue]
 
 pub fn client_logical_task_boundary_step_id(ClientLogicalTaskBoundary, ClientCompiledRun, PreparedClientProgram) -> Result[String, ClientLogicalTaskBoundaryIssue]
+
+pub fn client_manifest_attempt_json(String) -> String
 
 pub fn client_model_current_state_match_current(@physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin], @physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin]?
 
@@ -1741,6 +1755,8 @@ pub fn client_project_profile_matches(ClientProjectProfileSelection, ClientProje
 pub fn client_protocol_metadata_construction_bytes(Int32, Int64, extra_controls? : Int64, copies? : Int32) -> (Int64, Int64)?
 
 pub fn client_publication_clock_not_before(Bytes?, String) -> Bool
+
+pub fn client_publication_logical_store_binding(ClientLocalStoreId, String, String) -> Result[ClientPublicationLogicalStoreBinding, ClientPublicationStoreBindingIssue]
 
 pub fn client_publication_plan_fact_bindings(ClientPublicationPlanFacts) -> Array[String]
 
@@ -3466,6 +3482,8 @@ pub fn publication_capacity_preflight_fits(FixedArray[Int64]) -> Bool
 
 pub fn read_client_captured_effect_subject(ClientEffectAllowedRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedEffectPreviewInputs, @checkpoint_runtime.SealedCheckpoint) -> Result[ClientCapturedEffectSubjectRead, ClientEffectCheckpointBindingIssue]
 
+pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, String, String, @run_publication.CommittedPublicationLimits, ClientLocalSavedRunOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.CommittedPublicationHead) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape) -> Result[ClientCommittedResultRead, E]
+
 pub fn read_client_effect_material_journal_packet(String) -> Result[ClientEffectMaterialJournalPacket, ClientJournalDecodingIssue]
 
 pub fn read_client_infer_occurrence_model_execution(ClientInferOccurrence, Bytes, String, @check_environment.Limits, Int32) -> Result[@check_environment.ModelExecutionContract, ClientInferPlanGraphIssue]
@@ -3710,6 +3728,8 @@ pub fn select_client_effect_single_keyed_acquisition(PreparedClientEffectComputa
 
 pub fn[Record] select_client_journal_run_row(ClientJournalRunRowObservation[Record]?, String) -> ClientJournalRunRowObservation[Record]?
 
+pub fn select_client_local_combined_store_adoption(ClientLocalJournalInstallationOriginal, (UInt64, UInt64), (UInt64, UInt64, Int64), (UInt64, UInt64, Int64), Bytes, Bytes, ClientLocalJournalBootstrapObservation, first_settings? : ClientLocalJournalSettingsOriginal?) -> Result[(ClientLocalJournalAdoptionSelection, String), ClientLocalJournalAdoptionIssue]
+
 pub fn select_client_local_journal_adoption(ClientLocalJournalInstallationOriginal, (UInt64, UInt64), (UInt64, UInt64, Int64), (UInt64, UInt64, Int64), Bytes, Bytes, ClientLocalJournalBootstrapObservation, first_settings? : ClientLocalJournalSettingsOriginal?) -> Result[ClientLocalJournalAdoptionSelection, ClientLocalJournalAdoptionIssue]
 
 pub fn select_client_local_journal_installation(@execution_authorization.AdmittedAccountConfiguration, Bytes, Bytes, ClientLocalInitializationPhysical, Bytes, selected_state_name? : String) -> Result[ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionIssue]
@@ -3727,6 +3747,8 @@ pub fn select_client_local_node_values_publication_binding(@run_publication.Publ
 pub fn select_client_local_publication_store(ClientLocalJournalInstallationOriginal, String, String, String, ClientLocalPublicationStorePhysical) -> Result[ClientLocalPublicationStoreOriginal, ClientLocalPublicationStoreIssue]
 
 pub fn select_client_local_retained_product_settings(ClientLocalJournalInstallationOriginal, ClientLocalRetainedJournalMarkers, ClientJournalPhysicalRow?, ClientJournalPhysicalRow) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
+
+pub fn select_client_local_retained_product_settings_from_adoption(ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?, ClientJournalPhysicalRow) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
 
 pub fn select_client_node_submission_epoch_clock(ClientSubmissionEpochCustody, ClientSubmissionEpochToken, Int64, ClientNodeSubmissionEpochClock?) -> Result[ClientNodeSubmissionEpochClock, ClientNodeSubmissionEpochClockIssue]
 
@@ -3887,6 +3909,7 @@ pub fn AdmittedCommittedResult::describe(Self, String, @run_publication.Committe
 pub fn AdmittedCommittedResult::issue_attempt(Self, @run_publication.PublicationContract, String, String, String, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.PublicationContract, @run_publication.DeliveryIssuanceIssue]
 pub fn AdmittedCommittedResult::issue_manifest_grant(Self, @run_publication.PublicationReadGrantTerms, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.PublicationContract, @run_publication.DeliveryIssuanceIssue]
 pub fn AdmittedCommittedResult::issue_result_grant(Self, FixedArray[String], @run_publication.PublicationReadGrantTerms, String, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.PublicationContract, @run_publication.DeliveryIssuanceIssue]
+pub fn AdmittedCommittedResult::selected(Self) -> @run_publication.CommittedResultSelection
 
 pub struct CapturedClientResultTransformation {
   preparation : ClientResultTransformationPreparation
@@ -4147,6 +4170,18 @@ pub(all) struct ClientCheckpointJournalRecord {
   settlement_only : Bool
   effect_ledger : Array[@effect_application.EffectLedgerEntry]
   binding : @checkpoint_runtime.ResumeBinding
+}
+
+pub struct ClientCommittedResultRead {
+  selected : AdmittedCommittedResult
+  request : @run_publication.PublicationRequestContext
+  head : ClientJournalPhysicalExactRow
+  publication_attempt_cid : String
+}
+
+pub(all) enum ClientCommittedResultReadShape {
+  ReadResultWithSchema(String)
+  LookupResultAttempt(() -> String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -5685,6 +5720,7 @@ pub(all) enum ClientJournalSnapshotInvalidation {
 }
 
 type ClientJournalStampedWrite
+pub fn ClientJournalStampedWrite::follows(Self, ClientJournalOriginalDataStamp) -> Bool
 
 pub(all) enum ClientJournalTransactionDisposition {
   TransactionAcknowledged
@@ -6263,6 +6299,7 @@ pub struct ClientLocalSDKReadPreimages {
 
 type ClientLocalSavedRunOriginal
 pub fn ClientLocalSavedRunOriginal::cancellation_run(Self) -> ClientRequestCancellationRun
+pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
 pub fn ClientLocalSavedRunOriginal::publication_binding(Self) -> String?
 pub fn ClientLocalSavedRunOriginal::publication_policy_original(Self) -> String?
@@ -6294,6 +6331,8 @@ pub fn ClientLocalSigningBootstrapPolicy::issuer_identity(Self, String) -> Resul
 pub fn ClientLocalSigningBootstrapPolicy::max_uses(Self) -> Int32
 pub fn ClientLocalSigningBootstrapPolicy::original_wire(Self) -> String
 pub fn ClientLocalSigningBootstrapPolicy::prepare_first_issue(Self, Int64, Int64?) -> Result[ClientLocalSigningBootstrapIssue, ClientLocalSigningBootstrapIssueError]
+
+type ClientLocalStoreId
 
 type ClientLocalUnitInvocation[Owner]
 
@@ -6867,6 +6906,9 @@ pub(all) enum ClientPublicationLimitSetIssue {
   MissingLimit
 }
 
+type ClientPublicationLogicalStoreBinding
+pub fn ClientPublicationLogicalStoreBinding::wire(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ClientPublicationPlanFactGeometry {
   limits : Array[(Int32, Int32, Int32)]
@@ -6894,7 +6936,7 @@ pub(all) struct ClientPublicationReadEvidenceReservation {
 }
 
 pub(all) enum ClientPublicationReadPlan {
-  ReadPublicationIndex(String)
+  ReadPublicationHead(String, Int64)
   ReadPublicationContract(String, Int64, Int64?)
   ReadPublicationSchema(String, Int64, Int64?)
   ReadPublicationAttemptPointer(String)
@@ -8569,7 +8611,8 @@ type ClientWholeModelOutcomeRecorder
 type ClientWholeModelTerminalRecorder
 
 type CommittedReadContext
-pub fn CommittedReadContext::admit_selected_result(Self, ClientLocalPublicationStoreOriginal, @run_publication.CommittedPublicationPlan, String, Bytes, Bytes, Bytes) -> Result[AdmittedCommittedResult, @run_publication.CommittedPublicationIssue]
+pub fn CommittedReadContext::admit_selected_result(Self, ClientLocalPublicationStoreOriginal, @run_publication.CommittedPublicationHead, String, @run_publication.CommittedResultRecord, Bytes?, @run_publication.CommittedPublicationLimits) -> Result[AdmittedCommittedResult, @run_publication.CommittedPublicationIssue]
+pub fn[E] CommittedReadContext::admit_stored_publication(Self, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, @run_publication.CommittedPublicationLimits, (@run_publication.CommittedPublicationIssue) -> E, (String, String, Int64) -> Result[Bytes?, E]) -> Result[@run_publication.AdmittedCommittedPublication, E]
 pub fn CommittedReadContext::prepare_publication(Self, @run_publication.PublicationCommitStoreRows, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.CommittedPublicationPlan, @run_publication.CommittedPublicationIssue]
 
 type LocalSDKDeliveryDeletionFence

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp, readFile, writeFile, rename, rm, stat} from 'node:fs/promises';
+import {mkdtemp, readdir, readFile, writeFile, rename, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
@@ -13,6 +14,7 @@ import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../local-node/request-preparation-adapter.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
 
@@ -40,20 +42,168 @@ function describeFailure(cause: unknown, depth = 0): Failure | undefined {
 
 // Actual Common/Host/SQLite/Store/crypto/FS, in a source checkout. This is not
 // a packed public-facade qualification or a permission for a live provider.
-test('ordinary actual Host SELECT all close reopen and independent instances without a preload', async () => {
+test('ordinary actual Host SELECT all close reopen and independent instances without a preload', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-host-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
   const cwd = process.cwd(); let a, b;
   process.chdir(directory);
   try {
+    const exec = DatabaseSync.prototype.exec;
+    let publishing = false, lostPayload = false, describing = false, lostManifestUse = false;
+    const manifestUse = "SELECT count(*) AS total FROM actql_records WHERE namespace = 'manifest_read_grant_use'";
+    const payloadReply = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      if (publishing && !lostPayload && sql === 'COMMIT' && this.prepare(
+        "SELECT 1 AS present FROM actql_records WHERE namespace = 'publication_payload' LIMIT 1",
+      ).get()?.present === 1) {
+        exec.call(this, sql);
+        lostPayload = true;
+        throw new Error('Lost payload COMMIT acknowledgement');
+      }
+      if (describing && !lostManifestUse && sql === 'COMMIT' && this.prepare(manifestUse).get()?.total === 1) {
+        exec.call(this, sql);
+        lostManifestUse = true;
+        throw new Error('Lost Manifest grant use COMMIT acknowledgement');
+      }
+      return exec.call(this, sql);
+    });
     a = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: join(directory, 'a')}});
     b = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: join(directory, 'b')}});
-    assert.deepEqual(await a.sql('SELECT 1 AS id').all(), [{id: 1}]);
+    publishing = true;
+    const saved = await a.startSource('SELECT 1 AS id\n|> RESULT answer;', {format: 'aql'});
+    try {
+      assert.equal((await saved.wait()).status, 'succeeded');
+      assert.equal(lostPayload, true);
+    } finally {
+      publishing = false;
+    }
+    assert.deepEqual(await saved.result('answer').all(), [{id: 1}]);
+    await assert.rejects(saved.result('answer').describe({maxNodes: 5}), {code: 'ResultDescriptionTooLarge'});
+    let described;
+    describing = true;
+    try {described = await saved.result('answer').describe();}
+    finally {
+      describing = false;
+      payloadReply.mock.restore();
+    }
+    assert.equal(lostManifestUse, true);
+    assert.equal(described.resultName, 'answer');
+    assert.deepEqual(described.columns.map(column => column.name), ['id']);
+    const results = join(directory, 'a', 'results');
+    const payloads = (await readdir(results)).filter(name => name.startsWith('payload-'));
+    assert.equal(payloads.length, 1);
+    const payload = join(results, payloads[0]);
+    const withheld = join(directory, 'withheld-result');
+    await rename(payload, withheld);
+    try {
+      const result = saved.result('answer');
+      const reader = result.rows();
+      await assert.rejects(reader[Symbol.asyncIterator]().next(), {attemptId: reader.attemptId});
+      const failed = await result.deliveryAttempt(reader.attemptId);
+      assert.equal(failed.kind, 'found');
+      assert.equal(failed.record?.state, 'failed');
+      assert.equal(failed.record?.confirmed_byte_count, 0);
+    } finally {
+      await rename(withheld, payload);
+    }
     assert.deepEqual(await a.sql('SELECT 2 AS id').all(), [{id: 2}]);
     await a.close(); a = undefined;
+    const combined = new DatabaseSync(join(directory, 'a', 'state', 'client.sqlite3'), {readOnly: true});
+    const countTerminals = "SELECT count(*) AS total FROM actql_records WHERE namespace = 'delivery_record_head' AND revision = 1";
+    let priorTerminals: number;
+    try {
+      assert.equal(combined.prepare('PRAGMA application_id').get()?.application_id, localSqliteCombinedFormat.applicationId);
+      const rows = combined.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
+      assert.equal(rows.get('client_local_adoption')?.total, 1);
+      assert.equal(combined.prepare(
+        "SELECT 1 AS present FROM actql_records WHERE namespace = 'public_index' LIMIT 1",
+      ).get()?.present, 1);
+      assert.equal(combined.prepare(
+        "SELECT 1 AS present FROM actql_records WHERE namespace = 'committed_result' LIMIT 1",
+      ).get()?.present, 1);
+      assert.equal(combined.prepare(manifestUse).get()?.total, 1);
+      priorTerminals = Number(combined.prepare(countTerminals).get()?.total);
+    } finally {combined.close();}
+    await assert.rejects(stat(join(directory, 'a', 'results', '.actql-publication.sqlite3')), {code: 'ENOENT'});
     assert.deepEqual(await b.sql('SELECT 3 AS id').all(), [{id: 3}]);
+    let reading = false, lostTerminal = false;
+    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      if (reading && sql === 'COMMIT' && !lostTerminal &&
+          Number(this.prepare(countTerminals).get()?.total) > priorTerminals) {
+        exec.call(this, sql);
+        lostTerminal = true;
+        throw new Error('Lost terminal COMMIT acknowledgement');
+      }
+      return exec.call(this, sql);
+    });
     a = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: join(directory, 'a')}});
+    const attached = await a.attach(saved.ref);
+    assert.equal((await attached.status()).status, 'succeeded');
+    const result = attached.result('answer');
+    assert.deepEqual(await result.describe(), described);
+    const reader = result.rows();
+    const restored = [];
+    reading = true;
+    try {
+      for await (const row of reader) restored.push(row);
+    } finally {
+      reading = false;
+    }
+    assert.equal(lostTerminal, true);
+    assert.deepEqual(restored, [{id: 1}]);
+    const attempt = await result.deliveryAttempt(reader.attemptId);
+    assert.equal(attempt.kind, 'found');
+    assert.equal(attempt.record?.state, 'succeeded');
+    assert.deepEqual(await result.deliveryAttempt('never-issued-result'), {kind: 'not_found'});
+    await assert.rejects(attached.result('absent').deliveryAttempt(reader.attemptId), {code: 'ClientHostFailure'});
     assert.deepEqual(await a.sql('SELECT 4 AS id').all(), [{id: 4}]);
   } finally {try {await a?.close();} finally {try {await b?.close();} finally {process.chdir(cwd);}}}
+});
+
+test('ordinary actual Host delivers the same attempt once across concurrent readers', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-delivery-attempt-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const cwd = process.cwd(), root = join(directory, 'host');
+  let client;
+  process.chdir(directory);
+  try {
+    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+    const run = await client.startSource('SELECT 1 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    const result = run.result('answer');
+    const attemptId = globalThis.crypto.randomUUID();
+    const uuid = t.mock.method(globalThis.crypto, 'randomUUID', () => attemptId);
+    let readers;
+    try {readers = [result.rows(), result.rows()];}
+    finally {uuid.mock.restore();}
+
+    const rows: unknown[][] = [[], []];
+    const deliveries = await Promise.allSettled(readers.map(async (reader, index) => {
+      assert.equal(reader.attemptId, attemptId);
+      for await (const row of reader) rows[index].push(row);
+    }));
+    const winner = deliveries.findIndex(delivery => delivery.status === 'fulfilled');
+    assert.notEqual(winner, -1);
+    assert.deepEqual(rows[winner], [{id: 1}]);
+    assert.deepEqual(rows[1 - winner], []);
+    const refused = deliveries[1 - winner];
+    assert.equal(refused.status, 'rejected');
+    assert.equal(refused.reason.code, 'ClientHostFailure');
+    const retained = await result.deliveryAttempt(attemptId);
+    assert.equal(retained.kind, 'found');
+    assert.equal(retained.record?.state, 'succeeded');
+
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const original = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const heads = original.prepare("SELECT revision FROM actql_records WHERE namespace = 'delivery_record_head'").all();
+      assert.deepEqual(heads.map(head => head.revision), [1]);
+      const receipts = original.prepare(
+        "SELECT count(*) AS total FROM actql_records WHERE namespace = 'publication_contract' AND " +
+        "json_extract(CAST(body AS TEXT), '$.version') = 'actql-result-delivery-receipt/0.1'",
+      ).get();
+      assert.equal(receipts?.total, 1);
+    } finally {original.close();}
+  } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 
 test('ordinary actual Host reports unobserved control history on an attached Run', async t => {

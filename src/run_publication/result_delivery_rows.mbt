@@ -121,6 +121,27 @@ pub async fn deliver_result_row_batches(
   workspace : ResultDeliveryRowWorkspace?,
   limit : Double,
 ) -> Unit {
+  deliver_result_row_chunks(
+    io.read,
+    (chunk, _) => (io.write)(chunk),
+    io.check_cancellation,
+    serializer,
+    workspace,
+    limit,
+  )
+}
+
+///|
+/// Deliver the encoded bytes and the number of whole rows each chunk ends.
+/// Framing writes never add to the row count.
+pub async fn deliver_result_row_chunks(
+  read : async (async (FixedArray[String]) -> Unit, (async (Int32) -> Double)?) -> Unit,
+  write : async (Bytes, Int64) -> Unit,
+  check_cancellation : () -> Unit raise,
+  serializer : ResultDeliverySerializer,
+  workspace : ResultDeliveryRowWorkspace?,
+  limit : Double,
+) -> Unit {
   if workspace is Some(funding) &&
     !(funding.window >= 1.0 && funding.window <= limit) {
     raise InvalidDeliveryWorkspace
@@ -134,6 +155,7 @@ pub async fn deliver_result_row_batches(
   let mut window = workspace.map(funding => funding.window).unwrap_or(limit)
   let mut units = 0.0
   let mut bytes = 0
+  let mut count_rows = 0L
   let mut parts : Array[Bytes] = []
   defer {
     parts = []
@@ -156,9 +178,11 @@ pub async fn deliver_result_row_batches(
       return
     }
     let chunk = join_result_delivery_chunks(parts[:], bytes)
+    let rows = count_rows
     parts = []
     bytes = 0
-    (io.write)(chunk)
+    count_rows = 0L
+    write(chunk, rows)
   }
   async fn drain() {
     while true {
@@ -167,7 +191,7 @@ pub async fn deliver_result_row_batches(
         Ok(DeliveryRowInput) => break
         Ok(DeliveryRowFraming(chunk)) => {
           flush()
-          (io.write)(chunk)
+          write(chunk, 0L)
         }
         Ok(DeliveryRowBytes(chunk)) => {
           let count = chunk.length()
@@ -176,22 +200,23 @@ pub async fn deliver_result_row_batches(
           }
           if count.to_double() > window {
             flush()
-            (io.write)(chunk)
+            write(chunk, 1L)
           } else {
             if count.to_double() > window - bytes.to_double() {
               flush()
             }
             parts.push(chunk)
             bytes += count
+            count_rows += 1L
           }
         }
       }
     }
   }
   drain()
-  (io.read)(
+  read(
     batch => {
-      (io.check_cancellation)()
+      check_cancellation()
       if workspace is Some(funding) {
         let needed = batch
           .iter()

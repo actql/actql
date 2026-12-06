@@ -11,12 +11,11 @@ import {bindNodeValuesPayloadStorage} from './client-values-payload-storage.mjs'
 import type {openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
-type Physical = ReturnType<State['openDatabase']>;
+type Physical = ReturnType<State['borrowDatabase']>;
 
 export async function openOrdinaryValuesPublisher(
   state: State, owner: object, supplied: unknown, authorityCid: string,
-  support: Parameters<State['openDatabase']>[0], assertHostCurrent: () => undefined,
-  moon: unknown,
+  assertHostCurrent: () => undefined, moon: unknown,
 ) {
   const configuration = validateConfiguration(supplied);
   const directory = join(state.root, 'publication');
@@ -32,7 +31,6 @@ export async function openOrdinaryValuesPublisher(
   let physical: Physical | undefined;
   function closeDatabase(): undefined {
     if (physical !== undefined) {
-      physical.close();
       physical = undefined;
     }
     return undefined;
@@ -41,13 +39,25 @@ export async function openOrdinaryValuesPublisher(
     current();
     await prepared.ownership!.assertCurrent();
     current();
-    const original = state.openDatabase(support);
+    const original = state.borrowDatabase();
     physical = original;
     await prepared.ownership!.qualifyExecutionOwner();
     current();
     if (prepared.ownership!.executionReceipt() === undefined) fail('PublicationStoreOwnershipLost');
     let closing = false, closed = false, closingFlight: Promise<true> | undefined;
     const payloadChildren = new Set<() => Promise<boolean>>();
+    let returning: Promise<void> | undefined;
+    function returnDatabase(): Promise<void> {
+      if (physical === undefined) return Promise.resolve();
+      closing = true;
+      return returning ??= Promise.resolve().then(async () => {
+        for (const close of payloadChildren) {
+          if (await close() !== true) fail('PublicationStoreCleanupPending');
+          payloadChildren.delete(close);
+        }
+        closeDatabase();
+      }).finally(() => {returning = undefined;});
+    }
     const view = Object.freeze({
       storeAuthorityCid: authorityCid,
       publicationCapacitySupports(requirement: unknown) {
@@ -66,11 +76,7 @@ export async function openOrdinaryValuesPublisher(
         if (closingFlight !== undefined) return closingFlight;
         closing = true;
         closingFlight = Promise.resolve().then(async () => {
-          for (const close of payloadChildren) {
-            if (await close() !== true) fail('PublicationStoreCleanupPending');
-            payloadChildren.delete(close);
-          }
-          closeDatabase();
+          await returnDatabase();
           if (await releasePreparedOwnership(prepared) !== true) fail('PublicationStoreCleanupPending');
           closed = true;
           return true as const;
@@ -89,7 +95,7 @@ export async function openOrdinaryValuesPublisher(
     prepared.phase = 'adopted';
     const capacity = Object.freeze({maxBytes: BigInt(configuration.capacityBytes),
       maxObjects: BigInt(configuration.maxObjects), maxReservations: BigInt(localSqliteFormat.ordinaryReservationLimit)});
-    return Object.freeze({view, database: original, owner,
+    return Object.freeze({view, database: original, owner, returnDatabase,
       authorityInScope() {
         assertOwnerCurrent();
         return authorityCid;

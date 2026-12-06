@@ -87,6 +87,7 @@ import {
   "actql/actql/query_syntax",
   "actql/actql/run_publication_js" @publication_js,
   "moonbitlang/core/async/js_async",
+  "moonbitlang/core/async",
 }
 
 import {

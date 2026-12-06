@@ -17,6 +17,7 @@ pub(all) enum CommittedPublicationIssue {
 }
 
 ///|
+#derive(Eq)
 priv struct CommittedPublicationRoot {
   namespace_id : String
   authority_scope_cid : String
@@ -269,6 +270,34 @@ pub fn decode_committed_publication_head(
     metadata: { policy_cid, delete_by, clock_cid, },
     context_cid,
   })
+}
+
+///|
+pub fn CommittedPublicationHead::index_cid(
+  self : CommittedPublicationHead,
+) -> String {
+  self.root.index_cid
+}
+
+///|
+pub fn CommittedPublicationHead::request_cid(
+  self : CommittedPublicationHead,
+) -> String {
+  self.request_cid
+}
+
+///|
+pub fn CommittedPublicationHead::attempt_cid(
+  self : CommittedPublicationHead,
+) -> String {
+  self.attempt_cid
+}
+
+///|
+pub fn CommittedResultRecord::schema_cid(
+  self : CommittedResultRecord,
+) -> String {
+  self.result.result_schema_cid
 }
 
 ///|

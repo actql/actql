@@ -112,6 +112,44 @@ pub fn delivery_attempt_lookup_matches_evidence(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  delivery_attempt_lookup_with_preimages(
+    attempt, grant, scope, authorization_context_cid, data_ceiling_cid, egress_admission_cid,
+  )
+}
+
+///|
+/// The admitted record already binds the original Manifest and named Result.
+pub fn CommittedResultSelection::delivery_attempt_matches_evidence(
+  self : Self,
+  attempt : PublicationContract,
+  grant : PublicationContract,
+  scope : DeliveryAttemptLookupScope,
+  authorization_context_cid : String,
+  data_ceiling_cid : String,
+  egress_admission_cid : String,
+) -> Result[Bool, DeliveryIssuanceIssue] {
+  let record = self.record
+  if contract_string(attempt, "result_manifest_cid") !=
+    Some(record.root.manifest_cid) ||
+    contract_string(attempt, "result_artifact_cid") !=
+    Some(record.result.result_artifact_cid) ||
+    scope.result_name != record.result.result_name {
+    return Err(DeliveryIssuanceReferenceMismatch("committed_result"))
+  }
+  delivery_attempt_lookup_with_preimages(
+    attempt, grant, scope, authorization_context_cid, data_ceiling_cid, egress_admission_cid,
+  )
+}
+
+///|
+fn delivery_attempt_lookup_with_preimages(
+  attempt : PublicationContract,
+  grant : PublicationContract,
+  scope : DeliveryAttemptLookupScope,
+  authorization_context_cid : String,
+  data_ceiling_cid : String,
+  egress_admission_cid : String,
+) -> Result[Bool, DeliveryIssuanceIssue] {
   delivery_attempt_lookup_matches_scope(attempt, grant, scope).map(matches => {
     matches &&
     contract_string(grant, "authorization_context_cid") ==

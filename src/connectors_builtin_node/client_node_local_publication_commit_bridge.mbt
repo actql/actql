@@ -18,13 +18,6 @@ pub enum ClientNodePublicationWriteIssue {
   ClockRegression
   ClockReadRefused(@node_sqlite.SqlitePointIssue)
   RecordWriteRefused
-  DeliveryReservationRefused
-  DeliveryStartFailure(
-    @client_local_run.LocalSDKReadDeliveryIssue[ClientNodePublicationIssue],
-  )
-  DeliveryTerminalFailure(
-    @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
-  )
   CommitPlanFailure(@publication.PublicationCommitIssue)
   HostFailure(@node_journal.HostError)
   SqliteFailure(@node_sqlite.SqliteError)
@@ -34,7 +27,7 @@ pub enum ClientNodePublicationWriteIssue {
 struct NodeCommittedPublication {
   scope : @publication.PublicIndexRead
   key : String
-  pointer : Bytes
+  head : Bytes
   identity : String
   contract : Bytes
   payloads : FixedArray[NodePublicationSeal]
@@ -116,32 +109,18 @@ fn NodeCommittedPublication::inspect(
 }
 
 ///|
-fn NodeCommittedPublication::stage(
-  self : Self,
-  rows : @publication.PublicationCommitStoreRows,
-  read : @node_sqlite.SqliteRecordLoan,
-  write : @node_sqlite.SqliteRecordWriteLoan,
-) -> Result[Unit, ClientNodePublicationWriteIssue] {
-  if !read.matches(
-      @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
-      self.key,
-      None,
-    ) {
-    return Err(IndexConflict)
+fn node_committed_publication_issue(
+  issue : @publication.CommittedPublicationIssue,
+) -> ClientNodePublicationWriteIssue {
+  let cause : @publication.PublicationCommitIssue = match issue {
+    CommittedPublicationValidation(cause) => cause
+    CommittedPublicationBounds | CommittedPublicationWire => CommitEncoding
+    CommittedPublicationOriginal =>
+      CommitReferenceMismatch("store.original_commit")
+    CommittedPublicationRetention | CommittedPublicationDelivery(_) =>
+      CommitInventoryMismatch
   }
-  rows.visit(issue => CommitPlanFailure(issue), (kind, key, body) => {
-    let namespace_name = kind.namespace_name()
-    if kind is @publication.ScopeIndexPointer ||
-      read.matches(namespace_name, key, None) {
-      if write.stage(namespace_name, key, None, body) {
-        Ok(())
-      } else {
-        Err(RecordWriteRefused)
-      }
-    } else {
-      exact_publication_row(read, namespace_name, key, body)
-    }
-  })
+  CommitPlanFailure(cause)
 }
 
 ///|
@@ -178,15 +157,26 @@ fn[T] node_publication_sqlite_outcome(
 ///|
 fn NodeCommittedPublication::apply(
   self : Self,
-  rows : @publication.PublicationCommitStoreRows,
+  plan : @publication.CommittedPublicationPlan,
   store : NodePublicationStore,
   current : () -> Unit,
 ) -> Result[Bool, ClientNodePublicationWriteIssue] {
   let written = store.write((original, read, write) => {
-    if self
+    let staged = self
       .verify_payloads(original, read, current)
-      .bind(_ => self.stage(rows, read, write))
-      is Err(issue) {
+      .bind(_ => {
+        plan.apply(
+          node_committed_publication_issue,
+          IndexConflict,
+          (namespace_name, key, body) => {
+            Ok(write.insert_if_absent(namespace_name, key, body))
+          },
+          (namespace_name, key, body) => {
+            exact_publication_row(read, namespace_name, key, body)
+          },
+        )
+      })
+    if staged is Err(issue) {
       @node_journal.abort_write(client_node_publication_write_error(issue))
       return
     }
@@ -200,9 +190,11 @@ fn NodeCommittedPublication::apply(
     confirm_attempt=Some(() => {
       self
       .inspect(store, current, loan => {
-        rows.visit(issue => CommitPlanFailure(issue), (kind, key, body) => {
-          exact_publication_row(loan, kind.namespace_name(), key, body)
-        })
+        plan.visit_store_rows(node_committed_publication_issue, (
+          namespace_name,
+          key,
+          body,
+        ) => exact_publication_row(loan, namespace_name, key, body))
       })
       .map(_ => true)
     }),
@@ -215,6 +207,8 @@ fn NodeCommittedPublication::apply(
 #export_name("clientWithNodeLocalPublicationCommit")
 pub fn client_with_node_local_publication_commit(
   validation : @client_local_host.ClientProgramValidation,
+  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
   schemas : FixedArray[String],
   payloads : FixedArray[NodePublicationSeal],
   max_wire_bytes : Int32,
@@ -238,33 +232,45 @@ pub fn client_with_node_local_publication_commit(
     let outcome = if node_local_commit_originals_match(
         preparation, view, payloads,
       ) &&
+      preparation.view_contract(view, 5) is Ok(request) &&
       preparation.view_contract(view, 7) is Ok(index) &&
-      @publication.project_public_index_read(index) is Ok(scope) &&
-      @publication.publication_store_index_row(
-        index, max_wire_bytes, max_nodes, max_depth,
-      )
-      is Ok((key, pointer)) {
+      @publication.project_public_index_read(index) is Ok(scope) {
       preparation
       .prepare_store_commit_rows_from_fixed_schemas(
         view, schemas, max_wire_bytes, max_nodes, max_depth,
       )
       .map(rows => {
-        let original = {
-          scope,
-          key,
-          pointer,
-          payloads,
-          identity: @publication.publication_contract_identity(index),
-          contract: @utf8.encode(@publication.publication_contract_json(index)),
+        let limits : @publication.CommittedPublicationLimits = {
+          wire_bytes: max_wire_bytes,
+          nodes: max_nodes,
+          depth: max_depth,
         }
-        original
-        .apply(rows, store, current)
-        .bind(recovered => {
-          @node_journal.attempt(() => {
-            current()
-            authorize_return()
-            node_publication_commit_reply(original, key, recovered)
-          }).map_err(cause => HostFailure(cause))
+        @publication_host.bind_client_committed_node_write_context(
+          original_store, first, request, limits,
+        )
+        .bind(context => context.prepare_publication(rows, limits))
+        .map_err(node_committed_publication_issue)
+        .bind(plan => {
+          let (key, head) = plan.head_row()
+          let original = {
+            scope,
+            key,
+            head,
+            payloads,
+            identity: @publication.publication_contract_identity(index),
+            contract: @utf8.encode(
+              @publication.publication_contract_json(index),
+            ),
+          }
+          original
+          .apply(plan, store, current)
+          .bind(recovered => {
+            @node_journal.attempt(() => {
+              current()
+              authorize_return()
+              node_publication_commit_reply(original, key, recovered)
+            }).map_err(cause => HostFailure(cause))
+          })
         })
       })
     } else {
@@ -304,7 +310,7 @@ pub fn client_confirm_node_local_publication(
       loan,
       @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
       original.key,
-      original.pointer,
+      original.head,
     ).bind(_ => {
       exact_publication_row(
         loan,
@@ -384,10 +390,6 @@ pub fn client_node_publication_write_error(
     ClockReadRefused(cause) => node_publication_point_error(cause)
     RecordWriteRefused =>
       node_publication_plain_error("LocalSqliteRecordWriteNotApplied")
-    DeliveryReservationRefused =>
-      node_publication_coded_error("ClientNodeDeliveryStorageOriginalChanged")
-    DeliveryStartFailure(cause) => node_delivery_start_error(cause)
-    DeliveryTerminalFailure(cause) => node_delivery_terminal_error(cause)
     CommitPlanFailure(cause) => node_publication_plan_error(cause)
     HostFailure(cause) => cause
     SqliteFailure(cause) => node_publication_sqlite_cause(cause)
@@ -422,20 +424,6 @@ extern "js" fn node_publication_capacity_error() -> @node_journal.HostError = "(
 ///|
 extern "js" fn node_publication_plan_error(
   cause : @publication.PublicationCommitIssue,
-) -> @node_journal.HostError = "(cause) => Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'})"
-
-///|
-extern "js" fn node_delivery_start_error(
-  cause : @client_local_run.LocalSDKReadDeliveryIssue[
-    ClientNodePublicationIssue,
-  ],
-) -> @node_journal.HostError = "(cause) => Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'})"
-
-///|
-extern "js" fn node_delivery_terminal_error(
-  cause : @client_local_run.LocalSDKDeliveryTerminalIssue[
-    ClientNodePublicationIssue,
-  ],
 ) -> @node_journal.HostError = "(cause) => Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'})"
 
 ///|

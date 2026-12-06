@@ -16,6 +16,7 @@ test "bounded payload transport fits both admitted records with maximal scalar w
     None,
     maximum,
     cid,
+    Some(cid),
   ).unwrap()
   let opaque_wire = emit_payload_record(
     request,
@@ -27,6 +28,7 @@ test "bounded payload transport fits both admitted records with maximal scalar w
     Some(cid),
     maximum,
     cid,
+    Some(cid),
   ).unwrap()
   for wire in [request.body, native, opaque_wire] {
     assert_true(
@@ -36,5 +38,6 @@ test "bounded payload transport fits both admitted records with maximal scalar w
   for wire in [native, opaque_wire] {
     let original = admit_durable_publication_payload_record(@utf8.encode(wire)).unwrap()
     assert_eq(original.body, wire)
+    assert_eq(original.representation_manifest_cid, Some(cid))
   }
 }
