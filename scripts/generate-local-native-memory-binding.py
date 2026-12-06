@@ -1,4 +1,4 @@
-"""Derive private memory ctypes from the existing C headers and Rust forwarders."""
+"""Generate private memory declarations from the existing C headers and Rust forwarders."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,6 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = Path('packages/python-local-runtime/native/pre-root')
-OUTPUT = Path('packages/python-sdk/src/actql_sdk/_local_native_memory_abi.py')
 HEADER = NATIVE / 'memory_abi.generated.h'
 spec = importlib.util.spec_from_file_location('native_shim_types', ROOT / 'scripts/generate-local-native-shim-bindings.py')
 TYPES = importlib.util.module_from_spec(spec)
@@ -61,34 +60,15 @@ def declarations(root: Path = ROOT):
     return functions
 
 
-def memory_ctype(kind: str) -> str:
-    # One exact C callback typedef, not a data pointer or another calling convention.
-    return '_CFUNCTYPE(None, c_void_p)' if kind == 'actql_owned_thread_entry' else TYPES.ctype(kind)
-
-
 def outputs(root: Path = ROOT):
     functions = declarations(root)
-    python = ['"""Generated private C/Rust memory declarations; do not edit."""',
-              'from ctypes import CFUNCTYPE as _CFUNCTYPE, POINTER, c_int, c_int64, c_uint64, c_size_t, c_ubyte, c_void_p',
-              'from typing import Any', '', 'SIGNATURES: dict[str, tuple[list[Any], Any]] = {']
     header = ['/* Generated from existing C headers and checked Rust forwarders. */',
               '#ifndef ACTQL_PRIVATE_MEMORY_ABI_GENERATED_H', '#define ACTQL_PRIVATE_MEMORY_ABI_GENERATED_H',
               '#include "owned_capacity.h"', '#include "owned_domain_borrow.h"', '#include "owned_thread.h"']
     for name, (result, parameters, _) in sorted(functions.items()):
-        python.append('    ' + repr(name) + ': ([' + ', '.join(memory_ctype(p[1]) for p in parameters) + '], ' + TYPES.ctype(result) + '),')
         arguments = ', '.join(p[1] + ' ' + p[0] for p in parameters) or 'void'
         header.append(result + ' ' + name + '(' + arguments + ');')
-    python += ['}', '', 'PARAMETERS = {']
-    for name, (_, parameters, _) in sorted(functions.items()):
-        python.append('    ' + repr(name) + ': ' + repr(parameters) + ',')
-    python += ['}', '', 'ORIGINS = {']
-    for name, (_, _, origin) in sorted(functions.items()):
-        python.append('    ' + repr(name) + ': ' + repr(origin) + ',')
-    python += ['}', '', 'def bind(library: Any, symbol: str) -> Any:',
-               '    """No loader, allocation, adoption, transfer or permission."""',
-               '    arguments, result = SIGNATURES[symbol]', '    call = getattr(library, symbol)',
-               '    call.argtypes, call.restype = list(arguments), result', '    return call', '']
-    return {ROOT / OUTPUT: '\n'.join(python), ROOT / HEADER: '\n'.join([*header, '#endif', ''])}
+    return {root / HEADER: '\n'.join([*header, '#endif', ''])}
 
 
 if __name__ == '__main__':

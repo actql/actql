@@ -143,33 +143,16 @@ qualified separately from these component checks.
 
 ## Python backends and platforms
 
-This is the canonical implementation matrix for the Python package READMEs.
-The overview's Python column describes the standard `actql` product; the shared
-facade also exposes Remote operations that its Local backend does not implement.
-Experimental Local marks below cover only the finite cases stated here, not all
-queries, connectors or recovery. Documentation elsewhere describes the v0.1 target.
-
-| Backend | OS / architecture | Required packages | Open / connect | Normal Run and Result | Saved | Cancel / Checkpoint | Known limits and evidence |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Ordinary Local (in-process Wasmtime / DuckDB) | macOS 11+ arm64; Python 3.11+ | `actql`, same-cohort `actql-sdk` and `actql-local-runtime` | `actql.open`, `Client.open`, `AsyncClient.open`; no diagnostic resource argument | Experimental source-free, Effect-free, checkpoint-free SQL and Result | Finite separate-process lookup/attach/read evidence; not general recovery | Core-owned cancel/lookup-cancellation routes; Checkpoint list/review/resolve suppliers are not connected | Candidate evidence below; no blanket connector, repeated-read, pressure or performance acceptance |
-| Candidate Ordinary Local on Linux | Linux x86-64/glibc 2.28+; Python 3.11+ | Same-cohort `actql`, `actql-sdk` and `actql-local-runtime` | Same public Local entry points; normal installed CI candidate below | Finite source-free SQL, typed parameters, Result and first close | Sync/async separate-process lookup/attach/read | Finite active cancellation, same cancellation lookup and Saved read; Checkpoint suppliers are not connected | Accepted on Ubuntu 24.04 at the exact candidate below; not a published Linux release or every supported glibc host |
-| Ordinary Local on other platforms | Linux arm64, musl, Windows and other macOS architectures | No matching normal runtime installation accepted | Unverified | Unverified | Unverified | Unverified | Refuses unsupported Local platforms; Remote remains available where its dependencies are supported |
-| Optional owned-Native preparation | Requires matching original physical suppliers | Matching private Native/runtime cohort in addition to its original preparation | Incomplete supplier; refuses without its original funding | Not established by ordinary Local evidence | Not established | Not established | Separate from ordinary platform startup; no fallback to diagnostic resources |
-| Remote HTTPS Client | Python 3.11+ where its Python dependencies are supported; platform combinations require their own acceptance | `actql-sdk` only, or the standard `actql` facade | `Client.connect` / `AsyncClient.connect` to an existing Host | Shared wire Client; execution depends on the selected Host | Explicit lookup/attach/read depends on retained Host history | Shared Client routes exist; Host support and current authorization are still required | No Local engine required; no automatic resend, redirect or Local fallback; full Checkpoint/recovery acceptance is incomplete |
-
-The installed Local operation dispatcher currently connects `connect`, `check`,
-`lookup-submission`, `attach`, `submit-intent`, `status`, restricted `wait`, `read`,
-`delivery-attempt`, `cancel` and `lookup-cancellation`. A connected route is not
-an acceptance result. Named submission, Checkpoint operations and reconciliation are not
-implemented there. Explicit `wait(since=...)` and nonterminal conditions refuse
-rather than being ignored. These limits must not be inferred from the shared
-Remote facade's method list. See the actual
-[Local dispatcher](../../packages/python-sdk/src/actql_sdk/_local_product.py)
-and [Client](../../packages/python-sdk/src/actql_sdk/_async.py).
+The `actql-sdk` package supports Python 3.11 or later. Use
+`Client.connect` or `AsyncClient.connect` to reach an existing HTTPS Host.
+Run, Result, cancellation and Checkpoint operations depend on that Host's
+capabilities and the account's authorization. Installed SDK verification
+covers synchronous and asynchronous HTTPS Result reads on Linux x64 and
+macOS arm64. See the [Python guide](../guides/python.md) for the API.
 
 ### Python candidate evidence and its limits
 
-The existing normal-wheel observations remain tied to their original candidates:
+The earlier Python Local wheel observations describe the candidates listed below.
 
 - `7629cfd0edd4d819ecbf387c1b417d7d7e984001`: clean three-wheel installation,
   public import, fresh Local `open`, `SELECT 1 AS id` returning `[{"id": 1}]`,

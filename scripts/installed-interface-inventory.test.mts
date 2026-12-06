@@ -86,8 +86,10 @@ test('unknown executable helpers and noncode commands refuse at the policy asser
   assert.throws(() => installedInterfaceInventory(root), /Unregistered executable interface: policy\.json/u);
 });
 
-test('normal Python source roots are parsed without importing product or Local engines', () => {
+test('the installed Python SDK root and wire declarations are discovered', () => {
   const result = pythonInterfaceSources(process.cwd());
-  assert(result.roots.length >= 3);
-  assert(result.modules.some(value => value.module.endsWith('/_local_core.py')));
+  const names = result.roots.map(value => value.name);
+  assert(names.includes('actql-sdk'));
+  assert(!names.includes('actql') && !names.includes('actql-local-runtime'));
+  assert(result.modules.some(value => value.module.endsWith('/_wire.py')));
 });

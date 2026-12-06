@@ -8,7 +8,6 @@ def sync(endpoint: str, token: str, signer: Signer) -> None:
         client.reject('original-id')
         client.approve(None)  # type: ignore[arg-type]
         client.reject({})  # type: ignore[arg-type]
-    Client.open(signer=signer)
     Client.connect(endpoint, token, signer=True)  # type: ignore[arg-type]
 
 
@@ -18,5 +17,4 @@ async def asynchronous(endpoint: str, token: str, signer: Signer) -> None:
         await client.reject('original-id')
         await client.approve(None)  # type: ignore[arg-type]
         await client.reject({})  # type: ignore[arg-type]
-    await AsyncClient.open(signer=signer)
     await AsyncClient.connect(endpoint, token, signer=True)  # type: ignore[arg-type]

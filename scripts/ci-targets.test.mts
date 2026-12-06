@@ -1647,7 +1647,7 @@ test('main CLI selects full checks from a fresh checkout without API token or pr
 
 test('neutral ABI and existing Host source changes retain required current families and unknown fallback', () => {
   for (const path of ['src/client_host_wasm/host.mbt', 'spec/contracts/core-wasm-abi.generated.json',
-    'scripts/generate-local-wasm-abi.py', 'packages/python-sdk/src/actql_sdk/_local_wasm_abi.py']) {
+    'scripts/generate-local-wasm-abi.py', 'packages/python-sdk/src/actql_sdk/_wire.py']) {
     const selection = selectTargets([path]);
     assert.equal(selection.profile, 'full', path);
     assert.deepEqual(selection.targets, ['js', 'wasm', 'native'], path);
@@ -1675,7 +1675,7 @@ test('SQLite binding and its acceptance inputs select actual macOS workloads', (
 
 test('select Mac wheel and workload platforms from affected inputs and event scope', () => {
   const ordinary = ['src/source_frontend/lower.mbt'];
-  const loader = ['packages/python-sdk/src/actql_sdk/_local_distribution.py'];
+  const loader = ['packages/python-sdk/src/actql_sdk/_connection.py'];
   const releaseVersion = ['scripts/release-version.mts'];
   const physical = ['src/platform_native/sqlite/moon.pkg'];
   const both = ['toolchain.json', 'scripts/ci-python-sdk-wheel.py'];
@@ -1930,7 +1930,7 @@ test('a pull request runs the differential for an input of its workspace only', 
     'adapters/store-local/new-owner.mts', 'adapters/host-node/infer-original-installation.mts',
     'adapters/connectors/duckdb/node/test/standard-host.test.mjs', 'adapters/workers/wrangler.toml',
     'packages/sdk/resource-control.mts', 'packages/sdk/tsconfig.json',
-    'packages/python-sdk/src/actql_sdk/_local_core.py', 'scripts/new-tool.mts', 'scripts/owned-scratch.test.mts',
+    'packages/python-sdk/src/actql_sdk/_async.py', 'scripts/new-tool.mts', 'scripts/owned-scratch.test.mts',
     'scripts/fixtures/node-wait-cpu.actor.mts', 'spec/contracts/example.json', 'portability/corpus/bound-join.json',
     'benchmarks/retained-results/fixtures.mts', 'examples/sheets/acceptance.mts',
     '.github/workflows/release-candidate.yml', 'unknown/config']) {

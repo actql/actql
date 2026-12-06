@@ -18,6 +18,8 @@ def verify(version, fixture_path):
     assert Path(actql_sdk.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
     distributions = {value.metadata['Name'] for value in importlib.metadata.distributions()}
     assert {'actql', 'actql-local-runtime'}.isdisjoint(distributions)
+    assert not hasattr(actql_sdk.Client, 'open')
+    assert not hasattr(actql_sdk.AsyncClient, 'open')
 
     fixture = runpy.run_path(fixture_path)
     operations = []

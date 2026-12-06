@@ -51,7 +51,7 @@ on:
         type: string
         default: ''
       performance_process_package_jobs:
-        description: JSON object naming the exact native and python normal package jobs
+        description: JSON object naming the exact Native package job under the native key
         type: string
         default: '{}'
       native_macos:
