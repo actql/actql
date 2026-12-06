@@ -54,7 +54,7 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(
             )
           }) {
           Ok((mark, _)) => mark
-          Err(issue) => return Err(issue)
+          Err((issue, _)) => return Err(issue)
         }
         complete_saved_result(
           request, journal, material, sink, clock, cancelled, start, mark, progress,
@@ -79,41 +79,33 @@ async fn[Mark, Evidence, Attempt, Cause] confirm_saved_result_write(
     Cause,
     ClientSavedResultReadIssue[Cause],
   ],
-  on_read_return~ : () -> Unit = () => (),
 ) -> Result[
   (Mark?, @publication.ResultDeliveryCompletionOrigin),
-  ClientSavedResultReadIssue[Cause],
+  (ClientSavedResultReadIssue[Cause], Attempt?),
 ] {
   match outcome {
     Committed(mark) => Ok((mark, FirstDelivery))
     Conflict(issue) | DefinitelyNotCommitted(issue) | Unavailable(issue) =>
-      Err(issue)
+      Err((issue, None))
     OutcomeUnknown(attempt, cause) => {
       let unknown = SavedResultCommitUnknown(phase, attempt_id, cause)
-      guard attempt is Some(attempt) else { return Err(unknown) }
-      let mut inspected = false
+      guard attempt is Some(attempt) else { return Err((unknown, None)) }
       let observed = (journal.read_attempt)(
         attempt,
         ObserveSavedResultWrite(mark, plan.mutations),
         reply => {
-          guard reply.original is SavedResultWriteOriginal(rows) &&
-            rows.length() == plan.mutations.length() else {
-            return false
-          }
-          inspected = true
+          reply.original is SavedResultWriteOriginal(rows) &&
           matches_saved_result_successor(plan.mutations, rows)
         },
       ) catch {
-        _ => return Err(unknown)
+        _ => return Err((unknown, Some(attempt)))
       }
-      if inspected && observed is Ok(_) {
-        on_read_return()
-      }
-      // A START recovered by lookup does not reopen the fenced writer.
-      if phase is SavedResultTerminalWrite && observed is Ok(true) {
-        Ok((None, RecoveredDeliveryCommit))
-      } else {
-        Err(unknown)
+      // A lookup can finish the terminal response. Delivery cannot resume after a lost START response.
+      match observed {
+        Ok(true) if phase is SavedResultTerminalWrite =>
+          Ok((None, RecoveredDeliveryCommit))
+        Ok(_) => Err((unknown, None))
+        Err(_) => Err((unknown, Some(attempt)))
       }
     }
   }
@@ -124,6 +116,9 @@ fn matches_saved_result_successor(
   changes : FixedArray[ClientJournalPhysicalMutation],
   rows : FixedArray[ClientJournalPhysicalRow?],
 ) -> Bool {
+  if changes.length() != rows.length() {
+    return false
+  }
   for i, change in changes {
     if !(rows[i] is Some(row) &&
       row.key == change.target.key &&
@@ -428,20 +423,21 @@ fn[Mark, Evidence, Attempt, Cause] bind_saved_result_terminal_write(
           OutcomeUnknown(Some(attempt), cause)
         WriteSavedResultTerminal => (journal.compare_exchange)(plan, evidence)
       }
-      let mut read_returned = false
-      let confirmed = confirm_saved_result_write(
+      let confirmation = confirm_saved_result_write(
         journal,
         SavedResultTerminalWrite,
         attempt_id,
         mark,
         plan,
         outcome,
-        on_read_return=() => read_returned = true,
-      ).map(reply => reply.1)
-      phase.val = match (outcome, confirmed) {
+      )
+      let confirmed = confirmation
+        .map(reply => reply.1)
+        .map_err(failure => failure.0)
+      phase.val = match (outcome, confirmation) {
         (DefinitelyNotCommitted(_) | Unavailable(_), _) =>
           WriteSavedResultTerminal
-        (OutcomeUnknown(Some(attempt), cause), Err(_)) if !read_returned =>
+        (OutcomeUnknown(_, cause), Err((_, Some(attempt)))) =>
           ObserveSavedResultTerminal(attempt, cause)
         (Committed(_) | Conflict(_) | OutcomeUnknown(_, _), _) =>
           SavedResultTerminalReturned(confirmed)

@@ -29,7 +29,7 @@ type ResultReadWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace
   'begin' | 'metadata' | 'journalDecode' | 'journalConstruction' | 'construction' | 'close'>;
 type PayloadReader = ReturnType<Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>['preparePayloadReader']>;
 type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
-  'begin' | 'close' | 'journalDecode' | 'journalConstruction' | 'construction' | 'metadata' |
+  'begin' | 'close' | 'deliveryJournalFunding' | 'journalDecode' | 'journalConstruction' | 'construction' | 'metadata' |
   'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'rows'>;
 type DeliveryLimits = Parameters<DeliveryWorkspace['prepare']>[2];
 type FrameLimits = Parameters<DeliveryWorkspace['prepare']>[3];
@@ -81,7 +81,9 @@ export function bindNodeResultAccess(service: Parameters<typeof deliverAuthorize
 }
 
 export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
-  request: Parameters<ResultReadWorkspace['journalDecode']>[0]): Parameters<DescriptionRead>[2] {
+  request: Parameters<ResultReadWorkspace['journalDecode']>[0],
+  reserveBody = (bytes: number) => workspace.metadata(request, bytes),
+): Parameters<DescriptionRead>[2] {
   return {
     submission(phase, bytes, low, high, nodes, depth) {
       return workspace.journalDecode(request, true, phase, bytes,
@@ -101,7 +103,7 @@ export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
     },
     body(bytes) {
       if (bytes > 2147483647n) return false;
-      workspace.metadata(request, Number(bytes));
+      reserveBody(Number(bytes));
       return true;
     },
   };
@@ -197,7 +199,8 @@ export function installNodeValuesResultDelivery({publication, authorization, now
     let window = payloadLimits.windowBytes;
     const checkCancellation = (): undefined => { signal?.throwIfAborted(); };
     try {
-      return await publication.deliverSavedResult(request.indexKey, bindNodeJournalReadFunding(workspace, request), {
+      const fund = bindNodeJournalReadFunding(workspace, request, workspace.deliveryJournalFunding(request));
+      return await publication.deliverSavedResult(request.indexKey, fund, {
         attemptId: request.attemptId, resultName: request.resultName, format: request.format,
         principal: request.principalId, purpose: request.purpose, maxBytes: limits.maxWireBytes,
         maxRowBytes: frameLimits.maxRowBytes, maxChunkBytes: window,

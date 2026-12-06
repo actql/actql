@@ -203,7 +203,8 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
     client = await open({stateDir});
     const run = await client.start(program(9));
     assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
-    const reader = run.result('answer').rows();
+    const result = run.result('answer');
+    const reader = result.rows();
     const rows = [];
     reading = true;
     await assert.rejects(async () => {
@@ -232,6 +233,14 @@ for (const failure of ['before', 'after', 'stage', 'journal-return']) {
       assert.equal(evidence.count, applied ? 1 : 0);
     } finally {
       publication.close();
+    }
+    if (journalReturn) {
+      assert.deepEqual(await result.deliveryAttempt(reader.attemptId), {kind: 'not_found'});
+      const next = result.rows();
+      assert.notEqual(next.attemptId, reader.attemptId);
+      assert.deepEqual(await Array.fromAsync(next), [{x: 9}]);
+      assert.equal(next.state(), 'complete');
+      assert.deepEqual({startWrites, faults}, {startWrites: 1, faults: 1});
     }
     await client.close();
     client = await open({stateDir});
@@ -319,6 +328,7 @@ for (const loss of ['before-publication', 'after-publication']) {
     const runStatement = StatementSync.prototype.run;
     const replacements = new WeakMap();
     const combinedPath = storePath(stateDir);
+    const scopes = [];
     let client, terminalDatabase, terminalWrites = 0, lost = 0, storeCommits = 0;
     let reading = false;
     t.after(async () => {
@@ -341,7 +351,10 @@ for (const loss of ['before-publication', 'after-publication']) {
       return result;
     });
     t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
-      if (reading && sql === 'COMMIT' && this.location() === combinedPath) storeCommits++;
+      if (reading && this.location() === combinedPath) {
+        if (sql === 'BEGIN' || sql === 'BEGIN IMMEDIATE') scopes.push(sql);
+        if (sql === 'COMMIT') storeCommits++;
+      }
       if (sql === 'COMMIT' && this === terminalDatabase && lost === 0) {
         if (loss !== 'before-publication') Reflect.apply(exec, this, [sql]);
         lost++;
@@ -370,6 +383,7 @@ for (const loss of ['before-publication', 'after-publication']) {
     assert.deepEqual({terminalWrites, lost, storeCommits}, {
       terminalWrites: 1, lost: 1, storeCommits: 4,
     });
+    assert.deepEqual(scopes, ['BEGIN', 'BEGIN IMMEDIATE', 'BEGIN IMMEDIATE', 'BEGIN']);
     const observed = await result.deliveryAttempt(reader.attemptId);
     assert.equal(observed.kind, 'found');
     assert.equal(observed.attempt.attempt_id, reader.attemptId);
@@ -377,12 +391,22 @@ for (const loss of ['before-publication', 'after-publication']) {
       assert.equal(observed.record.state, 'streaming');
       assert.equal(observed.hostReleaseReceipt, null);
       await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+      await client.close();
+      client = await open({stateDir});
+      const restarted = (await client.attach(run.ref)).result('answer');
+      assert.equal((await restarted.describe()).resultName, 'answer');
+      const next = restarted.rows();
+      assert.notEqual(next.attemptId, reader.attemptId);
+      assert.deepEqual(await Array.fromAsync(next), [{x: 9}]);
+      assert.equal(next.state(), 'complete');
+      assert.equal((await restarted.deliveryAttempt(reader.attemptId)).record.state, 'streaming');
     } else {
       assert.equal(observed.record.state, 'succeeded');
       assert.equal(observed.record.sequence, 1);
       assert.equal(observed.record.confirmed_byte_count, 8);
       assert.equal(observed.hostReleaseReceipt.delivered_sha256,
         createHash('sha256').update('{"x":9}\n').digest('hex'));
+      assert.equal((await result.describe()).resultName, 'answer');
     }
     assertSourceRuntimeReceiptCurrent(coherence);
   });
