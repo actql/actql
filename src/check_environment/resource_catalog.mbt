@@ -50,7 +50,7 @@ pub(all) enum ResourceCatalogDescribe {
 ///|
 /// B carries the original checked observation binding supplied by its owner.
 pub struct ResourceCatalogSnapshot[B] {
-  catalog : Catalog
+  catalog_cid : String
   observation_cid : String
   coverage : ResourceCatalogCoverage
   priv binding : B
@@ -60,13 +60,13 @@ pub struct ResourceCatalogSnapshot[B] {
 ///|
 /// The caller transfers ownership of the resource map to this snapshot.
 pub fn[B] resource_catalog_snapshot(
-  catalog : Catalog,
+  catalog_cid : String,
   binding~ : B,
   observation_cid~ : String,
   coverage~ : ResourceCatalogCoverage,
   resources~ : Map[String, ResourceCatalogDescribe],
 ) -> ResourceCatalogSnapshot[B] {
-  { catalog, binding, observation_cid, coverage, resources, }
+  { catalog_cid, binding, observation_cid, coverage, resources, }
 }
 
 ///|
@@ -88,13 +88,13 @@ pub(all) enum ResourceCatalogLookupIssue {
 /// The owner supplies its current observation and checks disclosure separately.
 pub fn[B : Eq] resource_catalog_lookup(
   snapshot : ResourceCatalogSnapshot[B],
-  catalog~ : Catalog,
+  catalog_cid~ : String,
   binding~ : B,
   current_observation_cid~ : String,
   name~ : String,
   required_fields~ : ArrayView[String],
 ) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue] {
-  if catalog_identity(snapshot.catalog) != catalog_identity(catalog) {
+  if snapshot.catalog_cid != catalog_cid {
     return Err(ForeignCatalog)
   }
   if snapshot.binding != binding {
@@ -103,23 +103,79 @@ pub fn[B : Eq] resource_catalog_lookup(
   if snapshot.observation_cid != current_observation_cid {
     return Err(SupersededObservation)
   }
-  let metadata = match snapshot.resources.get(name) {
-    Some(Described(metadata)) => metadata
-    Some(DescribeUnavailable) => return Err(DescribeUnavailable)
-    Some(DescribeNotFound) => return Err(DescribeNotFound)
-    None =>
-      return Err(
-        match snapshot.coverage {
-          CompleteListing => NotVisible
-          TruncatedListing => ListingTruncated
-          NamedResources => NotObserved
-        },
-      )
+  resource_catalog_describe(snapshot, name).bind(metadata => {
+    for field in required_fields {
+      if !metadata.columns.contains(field) {
+        return Err(FieldUnconfirmed(field))
+      }
+    }
+    Ok(metadata)
+  })
+}
+
+///|
+/// Read from the snapshot already bound by its installation owner.
+pub fn[B] resource_catalog_describe(
+  snapshot : ResourceCatalogSnapshot[B],
+  name : String,
+) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue] {
+  match snapshot.resources.get(name) {
+    Some(Described(metadata)) => Ok(metadata)
+    Some(DescribeUnavailable) => Err(DescribeUnavailable)
+    Some(DescribeNotFound) => Err(DescribeNotFound)
+    None => Err(resource_catalog_absence(snapshot.coverage))
   }
-  for field in required_fields {
-    if !metadata.columns.contains(field) {
-      return Err(FieldUnconfirmed(field))
+}
+
+///|
+pub fn resource_catalog_absence(
+  coverage : ResourceCatalogCoverage,
+) -> ResourceCatalogLookupIssue {
+  match coverage {
+    CompleteListing => NotVisible
+    TruncatedListing => ListingTruncated
+    NamedResources => NotObserved
+  }
+}
+
+///|
+/// Metadata borrowed from one verified installation under a separate read
+/// decision. The current Check still supplies the selected static Catalog.
+pub struct InstalledResourceCatalogReader {
+  catalog_cid : String
+  priv describe : (String) -> Result[
+    ResourceCatalogMetadata,
+    ResourceCatalogLookupIssue,
+  ]
+}
+
+///|
+pub fn[B] installed_resource_catalog_reader(
+  snapshot : ResourceCatalogSnapshot[B],
+) -> InstalledResourceCatalogReader {
+  {
+    catalog_cid: snapshot.catalog_cid,
+    describe: name => resource_catalog_describe(snapshot, name),
+  }
+}
+
+///|
+pub fn InstalledResourceCatalogReader::check_view(
+  self : InstalledResourceCatalogReader,
+  catalog_cid : String,
+  name : String,
+  schema : @row.Schema,
+) -> ResourceCatalogMetadata? {
+  guard self.catalog_cid == catalog_cid &&
+    (self.describe)(name) is Ok(metadata) &&
+    metadata.queryable else {
+    return None
+  }
+  for index in 0..<@row.field_count(schema) {
+    guard @row.field_reference_name_at(schema, index) is Some(field) &&
+      metadata.columns.contains(field) else {
+      return None
     }
   }
-  Ok(metadata)
+  Some(metadata)
 }

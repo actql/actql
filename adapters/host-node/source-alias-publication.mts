@@ -29,6 +29,9 @@ type SourceEnvironmentOriginal = Readonly<{wire: string}>;
 type InstalledSource = Readonly<{
   environmentWire?: unknown;
   environmentOriginal?: SourceEnvironmentOriginal;
+  sourceAccess?: Readonly<{authorization?: unknown; connection?: string}>;
+  admitsSource?(sourceRef: string): boolean;
+  resourceCatalog?: object;
 }>;
 type PublicationFacts = Readonly<{path: string; revision: string; aliases: readonly SourceAlias[]}>;
 type Registration = Readonly<{source: InstalledSource; facts: PublicationFacts}>;
@@ -56,7 +59,8 @@ type PublicationOptions = Readonly<{
   readEnvironment?: ReadEnvironment;
 }>;
 type PublicationOriginal = Readonly<{wire: string; preparedEnvironment: unknown}>;
-type RetainedPublication = Readonly<{moon: Runtime; environment: unknown; original: PublicationOriginal}>;
+type RetainedPublication = Readonly<{moon: Runtime; environment: unknown; original: PublicationOriginal;
+  installedSources: readonly InstalledSource[]}>;
 type AliasNamespace = NonNullable<ReturnType<typeof namespaceFromRange>>;
 type SelectorNamespace = NonNullable<ReturnType<typeof selectorNamespaceFromRange>>;
 type NamespaceProofs = Readonly<{queryAlias?: AliasNamespace; sourceSelector?: SelectorNamespace}>;
@@ -337,9 +341,17 @@ export function sourceAliasPublication(moon: Runtime, environment: unknown,
   if (queryAlias !== undefined || sourceSelector !== undefined) {
     namespaces.set(publication, Object.freeze({queryAlias, sourceSelector}));
   }
-  publicationOriginals.set(publication, {moon, environment,
+  publicationOriginals.set(publication, {moon, environment, installedSources,
     original: Object.freeze({wire, preparedEnvironment})});
   return publication;
+}
+
+export function borrowSourceAliasCheckPublication(moon: Runtime, environment: unknown,
+  publication: object | undefined) {
+  const retained = publication === undefined ? undefined : publicationOriginals.get(publication);
+  if (retained?.moon !== moon || retained.environment !== environment) return undefined;
+  return Object.freeze({sources: retained.installedSources,
+    prepared: retained.original.preparedEnvironment});
 }
 
 // Only the owned declaration in its original runtime/Environment carries this

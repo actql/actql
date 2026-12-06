@@ -8611,29 +8611,6 @@ pub fn client_program_salesforce_recover_observation(
 }
 
 ///|
-#export_name("clientProgramSalesforceRestoreDeclaration")
-pub fn client_program_salesforce_restore_declaration(
-  site : @salesforce_host.InstalledSalesforceSite,
-  observation : @salesforce_catalog.CatalogObservation,
-  connector_id : String,
-  catalog_cid : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @salesforce_host.InstalledSalesforceDeclaration,
-  @salesforce_host.InstalledSalesforceIssue,
-] {
-  @salesforce_host.restore_installed_salesforce_declaration(
-    site,
-    observation,
-    connector_id,
-    catalog_cid,
-    { max_bytes, max_nodes, max_depth, },
-  )
-}
-
-///|
 /// The declared Resource and fields the checked source reads, as
 /// `[resource, ...fields]`.
 pub fn client_program_salesforce_source_target(

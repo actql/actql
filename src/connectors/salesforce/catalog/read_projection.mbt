@@ -90,7 +90,7 @@ fn sortable_record_id(resource : ResourceMetadata) -> Bool {
   resource.fields
   .iter()
   .any(field => {
-    field.name == "Id" && field.native_type == "id" && field.sortable
+    field.name == "Id" && field.native_type == "id" && field.sortable.enabled()
   })
 }
 
@@ -191,7 +191,7 @@ pub fn with_exact_int_comparison(
   for field in plan.fields {
     if field.name == field_name &&
       field.native_type == "int" &&
-      field.filterable {
+      field.filterable.enabled() {
       eligible = true
     }
   }
@@ -290,8 +290,8 @@ fn same_read_field_meaning(
   before.native_type == after.native_type &&
   after.nullability_confirmed &&
   before.nullable == after.nullable &&
-  before.filterable == after.filterable &&
-  before.sortable == after.sortable &&
+  before.filterable.enabled() == after.filterable.enabled() &&
+  before.sortable.enabled() == after.sortable.enabled() &&
   before.precision == after.precision &&
   before.scale == after.scale &&
   before.compound_field_name == after.compound_field_name &&

@@ -215,6 +215,73 @@ test "row-limited preview appends one LIMIT and admits no later filter" {
 }
 
 ///|
+test "unobserved and unsupported pushdown keep the same Salesforce query and rows" {
+  let catalog_cid = "sha256:" + "e".repeat(64)
+  let binding = observation_test_binding()
+  let response = @utf8.encode(
+    (
+      #|{"totalSize":1,"done":true,"records":[{"attributes":{"type":"Account"},"Score__c":8}]}
+    ),
+  )
+  for flag in [None, Some(false)] {
+    let options = if flag is None {
+      ""
+    } else {
+      ",\"filterable\":false,\"sortable\":false"
+    }
+    let description = @utf8.encode(
+      "{\"name\":\"Account\",\"queryable\":true,\"fields\":[{\"name\":\"Score__c\",\"type\":\"int\",\"nillable\":true\{options}}]}",
+    )
+    let sync = begin_named_catalog_sync(["Account"]).unwrap()
+    catalog_sync_describe(sync, "Account", description, {
+      max_bytes: 1000,
+      max_nodes: 100,
+      max_depth: 10,
+      max_fields: 10,
+      max_name_units: 100,
+    }).unwrap()
+    finish_catalog_sync(sync).unwrap()
+    let observation = prepare_catalog_observation(
+      sync,
+      binding,
+      "",
+      [Some("sha256:" + "d".repeat(64))],
+      [Some(catalog_response_sha256(description))],
+      4096,
+    ).unwrap()
+    let observed = project_resource_catalog(observation, catalog_cid)
+    let metadata = @environment.resource_catalog_lookup(
+      observed,
+      catalog_cid~,
+      binding=SiteCatalog(binding),
+      current_observation_cid=catalog_observation_identity(observation),
+      name="Account",
+      required_fields=["Score__c"],
+    ).unwrap()
+    let column = @environment.resource_catalog_column(metadata, "Score__c").unwrap()
+    assert_eq(column.filterable, flag)
+    assert_eq(column.sortable, flag)
+    let plan = prepare_read_projection(
+      observation,
+      binding,
+      "Account",
+      ["Score__c"],
+      100,
+    ).unwrap()
+    assert_true(
+      with_exact_int_comparison(plan, "Score__c", GreaterEqual, 4) is None,
+    )
+    assert_eq(read_projection_soql(plan), "SELECT Score__c FROM Account")
+    let page = project_query_page(response, plan, "v62.0", query_test_limits()).unwrap()
+    assert_eq(query_page_row_count(page), 1)
+    assert_eq(query_page_field_names(page), ["Score__c"])
+    assert_true(
+      query_page_cell(page, 0, 0).unwrap().value is @admitted.Number(8.0),
+    )
+  }
+}
+
+///|
 test "read projection rechecks a new observation without reusing its dispatch" {
   let (observation, binding) = read_test_observation()
   let plan = prepare_read_projection(

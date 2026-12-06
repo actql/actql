@@ -5,7 +5,7 @@ import {types} from 'node:util';
 
 type Limits = Readonly<{maxBytes: number; maxNodes: number; maxDepth: number}>;
 type Initialization = Readonly<{generation: unknown; siteBinding: unknown; declarationLimits?: Limits}>;
-type Declaration = Initialization & Readonly<{dimensions: readonly unknown[]}>;
+type Declaration = Initialization & Readonly<{dimensions: readonly unknown[]; resourceCatalog?: boolean}>;
 type Mapping = Readonly<{generation: unknown; write: unknown; mappingLimits?: Limits}>;
 type Constructor = 'clientProgramSalesforceOriginalInitializationConstructionCapacity' |
   'clientProgramSalesforceObservationConstructionCapacity' | 'clientProgramSalesforceDeclarationConstructionCapacity' |
@@ -120,11 +120,12 @@ export function salesforceDeclarationConstructionCapacity(common: unknown, optio
     measured.push(integer(own(dimensions, String(index))));
   }
   return initializationCapacity(common, options,
-    'clientProgramSalesforceDeclarationConstructionCapacity', measured);
+    'clientProgramSalesforceDeclarationConstructionCapacity', measured, options.resourceCatalog ?? false);
 }
 
 function initializationCapacity(common: unknown,
-  {generation, siteBinding, declarationLimits = defaultDeclarationLimits}: Initialization, exportName: Constructor, dimensions?: readonly number[]) {
+  {generation, siteBinding, declarationLimits = defaultDeclarationLimits}: Initialization,
+  exportName: Constructor, dimensions?: readonly number[], resourceCatalog = false) {
   const geometry = evidenceGeometry(generation);
   // The observation's original text bounds its binding without JSON.parse.
   // Current Site string fields are independent: a mismatched binding can fail
@@ -138,6 +139,7 @@ function initializationCapacity(common: unknown,
     dimensions ?? geometry.encodedBodies, geometry.observationUnits,
     geometry.nameLengths, bindingUnits, geometry.connectorUnits, revision.length,
     ...geometry.describeLimits, geometry.maxObservationBytes, ...limits(declarationLimits),
+    ...(dimensions === undefined ? [] : [resourceCatalog]),
   ]);
 }
 

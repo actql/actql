@@ -856,8 +856,8 @@ fn same_field_meaning(
   declared.default_on_create_confirmed == current.default_on_create_confirmed &&
   declared.createable == current.createable &&
   declared.updateable == current.updateable &&
-  declared.filterable == current.filterable &&
-  declared.sortable == current.sortable &&
+  declared.filterable.enabled() == current.filterable.enabled() &&
+  declared.sortable.enabled() == current.sortable.enabled() &&
   declared.external_id == current.external_id &&
   declared.unique == current.unique &&
   declared.case_sensitive == current.case_sensitive &&

@@ -1,34 +1,37 @@
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
-import {createServer} from 'node:http';
+import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import {tmpdir} from 'node:os';
+import {tmpdir, userInfo} from 'node:os';
+import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
-import {createClientHttpHandler} from '../../../host-node/client-http.mjs';
-import {openFundedClientPreparation} from '../../../host-node/funded-client-preparation.fixture.mjs';
+import {openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
+import {createInstalledConnectorTable, loadInstalledConnectorModule} from '../../../host-node/installed-connectors.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {installedConnectors} from '../../../connectors-builtin/installations.generated.mjs';
 import {connect} from '../../../../packages/sdk/index.mjs';
-import {INSTALLED_SALESFORCE_SITE_VERSION, installSalesforceAuthorization,
-  loadInstalledSalesforceSite} from '../host/installed-salesforce-site.mjs';
-import {installSalesforceResourceService} from
-  '../host/salesforce-resource-service.mjs';
-import {loadSalesforceGeneration, publishSalesforceGeneration} from
-  '../host/salesforce-publication.mjs';
+import {INSTALLED_SALESFORCE_SITE_VERSION} from '../host/installed-salesforce-site.mjs';
+import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource} from '../host/installed-salesforce-source.mjs';
+import type {serveSalesforceResourceCatalog} from '../host/salesforce-resource-service.mjs';
 import {openSalesforceEffectSiteFixture} from
   './salesforce-effect-site.fixture.mjs';
 
-type RequestMoon = Parameters<typeof openFundedClientPreparation>[0]['moon'];
-type SiteRuntime = NonNullable<Parameters<typeof loadInstalledSalesforceSite>[1]>['salesforceMoon'];
-type DiscoveryRuntime = Parameters<typeof installSalesforceResourceService>[0]['salesforceMoon'];
-type DiscoveryOptions = {changes?: Record<string, unknown>; principalId?: string; readable?: string[]};
-const commonMoon = generatedCommon as typeof generatedCommon & RequestMoon;
-const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & SiteRuntime & DiscoveryRuntime;
+type Publish = Parameters<typeof publishInstalledSalesforceSource>[1];
+type DiscoveryOptions = {changes?: Record<string, unknown>; readable?: string[];
+  resources?: string[]; connectorId?: string};
+const commonMoon = generatedCommon as typeof generatedCommon & Parameters<typeof openSalesforceEffectSiteFixture>[1]['commonMoon'];
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & Publish['providerMoon'];
+const owner = userInfo().username;
+const runtimeBundleCid = `sha256:${createHash('sha256').update(await readFile(new URL(
+  '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url))).digest('hex')}`;
+const resolveSecret = async () => 'test-only-secret';
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
@@ -38,21 +41,23 @@ async function discoveryHost(t: TestContext) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2')});
   const root = await mkdtemp(join(tmpdir(), 'actql-salesforce-discovery-'));
-  const sites: Awaited<ReturnType<typeof loadInstalledSalesforceSite>>[] = [];
-  const servers: ReturnType<typeof createServer>[] = [];
-  const requestPreparations: Array<{close(): Promise<void>}> = [];
+  const closers: (() => Promise<void>)[] = [];
+  const defaultCertificates = getCACertificates('default');
   t.after(async () => {
-    for (const server of servers) {
-      await new Promise(resolve => server.close(resolve));
-    }
-    for (const preparation of requestPreparations.reverse()) await preparation.close();
-    for (const site of sites) site.close();
+    for (const close of closers.reverse()) await close();
+    setDefaultCACertificates(defaultCertificates);
     if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
       t.diagnostic(`Retained Salesforce discovery fixture: ${root}`);
     } else {
       await rm(root, {recursive: true, force: true});
     }
   });
+  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+    '-keyout', 'server.key', '-out', 'server.crt', '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, stdio: 'ignore'});
+  const key = await readFile(join(root, 'server.key'));
+  const cert = await readFile(join(root, 'server.crt'));
+  setDefaultCACertificates([...defaultCertificates, cert.toString('utf8')]);
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}));
@@ -76,84 +81,84 @@ async function discoveryHost(t: TestContext) {
       connection: {any_of: [`salesforce:${org.orgId}`]},
       resource: {any_of: [...readable].sort()},
       operation: {any_of: ['read']}}]});
-  // Each open plays one Host process with the profile and account
-  // configuration as installed then.
+  const state = join(root, 'state');
+  const sourceProfilePath = join(root, 'source-profile.json');
   const generationPath = join(root, 'generation.json');
   const targets = ['Test_Record__c', 'Missing__c'];
-  const open = async ({changes = {}, principalId = 'owner-principal',
-    readable = ['Test_Record__c', 'Missing__c', 'Contact']}: DiscoveryOptions = {}) => {
+  const authorization = {accountConfiguration: canonicalJson({
+    version: 'actql-execution-account-config/0.1', account_id: 'discovery-host-account',
+    entries: [{entry_id: 'run-read', outcome: 'allow', exclusions: [],
+      principal: {all: true}, connection: {any_of: ['actql-remote-host']},
+      resource: {any_of: ['run']}, operation: {any_of: ['read']}}],
+  })};
+  const configure = async ({changes = {}, readable = ['Test_Record__c', 'Missing__c', 'Contact'],
+    resources = targets, connectorId = 'crm-main'}: DiscoveryOptions = {}) => {
     await writeFile(profilePath, JSON.stringify({...profile, ...changes}));
-    const authorization = await installSalesforceAuthorization({
-      accountConfiguration: accountConfiguration(readable), principalId,
-      root});
-    const site = await loadInstalledSalesforceSite(profilePath, {commonMoon,
-      salesforceMoon, authorization, runtimeBundleCid: cid('b'),
-      resolveSecret: async () => 'test-only-secret'});
-    sites.push(site);
-    const service = installSalesforceResourceService({salesforceMoon,
-      sites: [site]});
-    // Metadata operations use the same real HTTP Request registry/Resource
-    // owner as existing Host caller fixtures, without granting provider I/O.
-    const environmentWire = (await readFile(new URL(
-      '../../../../spec/local-check-environment.json', import.meta.url), 'utf8')).trimEnd();
-    const environment = commonMoon.clientProgramCheckEnvironment(environmentWire,
-      JSON.parse(environmentWire).evidence_bundle_cid,
-      false, false, true, true, false, false, false);
-    assert.ok(environment);
-    const funded = await openFundedClientPreparation({moon: commonMoon, environment, http: true});
-    requestPreparations.push(funded);
-    const server = createServer(createClientHttpHandler({
-      prepareRequest: funded.prepareRequest,
-      authenticate: header => ({'Bearer owner-token': 'owner-principal',
-        'Bearer other-token': 'other-principal'})[header as 'Bearer owner-token' | 'Bearer other-token'],
-      authorizeConnection: facts => facts.connection.mode === 'local' &&
-        facts.connection.owner === 'local',
-      negotiate: ({principalId}) => ({
-        version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
-        durability: 'durable', scopeRef: principalId,
-        capabilities: ['result-jsonl'],
-        limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
-          maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
-          maxRows: 100, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048},
-      }),
-      resources: service.resources,
-      inspectResource: service.inspectResource,
-      peekResource: service.peekResource,
-    }));
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    servers.push(server);
-    const client = (token: string) => connect({mode: 'local', owner: 'local',
-      endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, token});
-    // The explicit publication step, and a Host start from it.
-    const publish = async () => {
-      const published = await publishSalesforceGeneration({site,
-        path: generationPath, connectorId: 'crm-main', resources: targets});
-      service.installPublished(site.connection, published.declared);
-      return published;
-    };
-    const load = async () => {
-      const loaded = await loadSalesforceGeneration({site,
-        path: generationPath, connectorId: 'crm-main', resources: targets});
-      service.installPublished(site.connection, loaded.declared);
-      return loaded;
-    };
-    return {site, service, client, publish, load};
+    const source = {version: INSTALLED_SALESFORCE_SOURCE_VERSION, siteProfilePath: profilePath,
+      publicationPath: generationPath, connectorId, resources,
+      accountConfigurationWire: accountConfiguration(readable)};
+    await writeFile(sourceProfilePath, JSON.stringify(source));
+    return source;
   };
-  return {org, open, generationPath, connection: `salesforce:${org.orgId}`};
+  const publish = async (options?: DiscoveryOptions, principalId = owner) => {
+    const source = await configure(options);
+    const published = await publishInstalledSalesforceSource(source, {root: state, principalId,
+      moon: commonMoon, providerMoon: salesforceMoon, runtimeBundleCid, resolveSecret});
+    const views = published.declared.source_views.map(body => JSON.parse(body));
+    const declaration = published.declared as typeof published.declared &
+      {views: readonly {resource: string; source_ref: string; view_cid: string}[]};
+    const queryAliases = declaration.views.map(view => ({name: `crm_main.${view.resource}`,
+      sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
+      schemaContractCid: views.find(body => body.contract_cid === view.view_cid).output.schema.cid}));
+    await writeFile(sourceProfilePath, JSON.stringify({...source, queryAliases}));
+    return published;
+  };
+  const open = async (options?: DiscoveryOptions,
+    connectorTable?: Parameters<typeof openInstalledRemoteHttpHost>[0]['connectorTable']) => {
+    if (options !== undefined) await configure(options);
+    const installed = await openInstalledRemoteHttpHost({directory: state, sourceProfilePath, connectorTable,
+      resolveSourceSecret: resolveSecret, authorization,
+      authenticate: header => ({'Bearer owner-token': owner,
+        'Bearer other-token': 'other-principal'})[header as 'Bearer owner-token' | 'Bearer other-token']});
+    const server = createServer({key, cert}, installed.handler);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    let closed = false;
+    const close = async () => {
+      if (closed) return;
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      await installed.close();
+      closed = true;
+    };
+    closers.push(close);
+    const client = (token: string) => connect({mode: 'remote', durability: 'durable',
+      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`, token});
+    return {client, close};
+  };
+  return {org, open, publish, configure, generationPath, connection: `salesforce:${org.orgId}`};
+}
+
+type StartupError = Error & {code: string; primaryFailure?: {code: string};
+  cleanupHandle?: {retry(): Promise<{pending: boolean}>}};
+async function rejectsStartup(start: Promise<unknown>, code: string) {
+  let failure: StartupError | undefined;
+  await assert.rejects(start, error => {
+    failure = error as StartupError;
+    return failure.code === 'InstalledHostInitializationFailed' && failure.primaryFailure?.code === code;
+  });
+  if (failure?.cleanupHandle !== undefined) assert.equal((await failure.cleanupHandle.retry()).pending, false);
 }
 
 test('public Client discovers, inspects and previews a published org',
   async t => {
     const host = await discoveryHost(t);
-    const {client: connectAs, publish} = await host.open();
+    const before = host.org.seen.length;
+    await rejectsStartup(host.open({}), 'SalesforcePublicationMissing');
+    assert.equal(host.org.seen.length, before);
+    const published = await host.publish();
+    const {client: connectAs} = await host.open();
     const client = await connectAs('owner-token');
     t.after(() => client.close());
-    // Nothing is published yet: discovery does not sync the org itself.
-    const before = host.org.seen.length;
-    await assert.rejects(client.resources(host.connection),
-      {code: 'ResourceCatalogUnavailable'});
-    assert.equal(host.org.seen.length, before);
-    const published = await publish();
     // The publication described exactly its targets: no listing.
     assert.deepEqual(host.org.seen.slice(before).map(item => item.path), [
       '/services/data/v62.0/sobjects/Test_Record__c/describe',
@@ -165,6 +170,11 @@ test('public Client discovers, inspects and previews a published org',
       {name: 'Missing__c', outcome: 'not_found'}]);
     assert.equal(listing.snapshotComplete, false);
     assert.equal(listing.resultTruncated, false);
+    assert.deepEqual((await client.resources(host.connection, {limit: 1})).resources,
+      [{name: 'Test_Record__c', outcome: 'described'}]);
+    assert.equal((await client.resources(host.connection, {limit: 1})).resultTruncated, true);
+    assert.deepEqual((await client.resources(host.connection, {query: 'missing'})).resources,
+      [{name: 'Missing__c', outcome: 'not_found'}]);
     const inspected = await client.inspectResource(host.connection,
       'Test_Record__c');
     assert.equal(inspected.status, 'ready');
@@ -195,10 +205,7 @@ test('public Client discovers, inspects and previews a published org',
     // Another principal, an unknown connection and an unconfigured
     // Resource are refused before any provider request.
     const requests = host.org.seen.length;
-    const other = await connectAs('other-token');
-    t.after(() => other.close());
-    await assert.rejects(other.resources(host.connection),
-      {code: 'ResourceDiscoveryDenied'});
+    await assert.rejects(connectAs('other-token'), {code: 'ClientConnectionDenied'});
     await assert.rejects(client.resources('salesforce:00D000000000009EAA'),
       {code: 'ResourceConnectionNotFound'});
     await assert.rejects(client.peekResource(host.connection, 'Account',
@@ -208,167 +215,129 @@ test('public Client discovers, inspects and previews a published org',
     assert.equal(host.org.seen.length, requests);
   });
 
-test('a restarted Host restores discovery from the published generation',
-  async t => {
-    const host = await discoveryHost(t);
-    const first = await host.open();
-    const published = await first.publish();
-    first.site.close();
-    const second = await host.open();
-    const requests = host.org.seen.length;
-    const loaded = await second.load();
-    assert.equal(loaded.generationCid, published.generationCid);
-    assert.deepEqual(loaded.resourceStates, [
-      {name: 'Test_Record__c', state: 'described'},
-      {name: 'Missing__c', state: 'not_found'}]);
-    const client = await second.client('owner-token');
-    t.after(() => client.close());
-    const listing = await client.resources(host.connection);
-    assert.equal(listing.observationCid, published.declared.observationCid);
-    assert.equal((await client.inspectResource(host.connection,
-      'Test_Record__c')).status, 'ready');
-    // Restoring and answering from the generation used no provider request.
-    assert.equal(host.org.seen.length, requests);
-    // A declaration of another Site is never installed.
-    assert.throws(() => second.service.installPublished(host.connection,
-      published.declared), {code: 'ForeignSalesforceDeclaration'});
-    assert.equal((await client.resources(host.connection)).observationCid,
-      published.declared.observationCid);
-  });
+test('a restarted Host restores discovery and rejects an altered static Catalog', async t => {
+  const host = await discoveryHost(t);
+  const published = await host.publish();
+  const requests = host.org.seen.length;
+  const first = await host.open();
+  await first.close();
+  const second = await host.open();
+  const client = await second.client('owner-token');
+  assert.equal((await client.resources(host.connection)).observationCid, published.declared.observationCid);
+  assert.equal((await client.inspectResource(host.connection, 'Test_Record__c')).status, 'ready');
+  await client.close();
+  await second.close();
+  const edited = JSON.parse(await readFile(host.generationPath, 'utf8'));
+  edited.catalog_cid = cid('f');
+  await writeFile(host.generationPath, JSON.stringify(edited));
+  await rejectsStartup(host.open(), 'ForeignSalesforceDeclaration');
+  assert.equal(host.org.seen.length, requests);
+});
 
-test('a generation of another Site installation never becomes current discovery',
-  async t => {
-    const host = await discoveryHost(t);
-    const first = await host.open();
-    await first.publish();
-    first.site.close();
-    for (const [name, options] of [
-      ['namespace_id', {changes: {namespaceId: 'namespace-other'}}],
-      ['environment', {changes: {environment: 'staging'}}],
-      ['Site key', {changes: {siteKey: 'other-site'}}],
-      ['Site generation', {changes: {siteGeneration: 99}}],
-      ['connection revision', {changes: {
-        connectionRevision: 'connection-revision-b'}}],
-      ['origin', {changes: {instanceOrigin: 'https://127.0.0.1:1'}}],
-      ['principal', {principalId: 'other-principal'}],
-      ['org', {changes: {orgId: '00D000000000009EAA'}}],
-    ] satisfies [string, DiscoveryOptions][]) {
-      const reopened = await host.open(options);
-      const requests = host.org.seen.length;
-      await assert.rejects(reopened.load(),
-        {code: 'ForeignSalesforceDeclaration'}, name);
-      assert.equal(host.org.seen.length, requests, name);
-      reopened.site.close();
-    }
-  });
-
-test('discovery refuses another principal before any Catalog request',
-  async t => {
-    const host = await discoveryHost(t);
-    const {client: connectAs, publish} = await host.open();
-    await publish();
-    const before = host.org.seen.length;
-    const other = await connectAs('other-token');
-    t.after(() => other.close());
-    await assert.rejects(other.resources(host.connection),
-      {code: 'ResourceDiscoveryDenied'});
-    await assert.rejects(other.inspectResource(host.connection,
-      'Test_Record__c'), {code: 'ResourceDiscoveryDenied'});
-    const owner = await connectAs('owner-token');
-    t.after(() => owner.close());
-    await assert.rejects(owner.resources('salesforce:00D000000000009EAA'),
-      {code: 'ResourceConnectionNotFound'});
-    // No describe or query reached the org.
-    assert.equal(host.org.seen.length, before);
-  });
-
-test('a restored generation is disclosed only under current read authority',
-  async t => {
-    const host = await discoveryHost(t);
-    const first = await host.open();
-    await first.publish();
-    first.site.close();
-    // The same installation, now configured to read nothing on this org.
-    const revoked = await host.open({readable: ['Other_Object__c']});
-    const requests = host.org.seen.length;
-    await revoked.load();
-    const client = await revoked.client('owner-token');
-    t.after(() => client.close());
-    // The generation is bound to this Site, but binding is not permission:
-    // the Resources it described are no longer disclosed or described.
-    assert.deepEqual((await client.resources(host.connection)).resources, []);
-    await assert.rejects(client.inspectResource(host.connection,
-      'Test_Record__c'), {code: 'ResourceDiscoveryDenied'});
-    await assert.rejects(client.peekResource(host.connection,
-      'Test_Record__c', {fields: ['Id']}), {code: 'ResourcePeekDenied'});
-    await assert.rejects(publishSalesforceGeneration({site: revoked.site,
-      path: host.generationPath, connectorId: 'crm-main',
-      resources: ['Test_Record__c']}),
-    {code: 'SalesforceCatalogDescribeNotAuthorized'});
-    assert.equal(host.org.seen.length, requests);
-  });
-
-test('a published generation is replaced whole and checked against its targets',
-  async t => {
-    const host = await discoveryHost(t);
-    const first = await host.open();
-    await first.publish();
-    const {readFile: read, writeFile: write} = await import(
-      'node:fs/promises');
-    const body = await read(host.generationPath, 'utf8');
-    // Another target set or connector id is another publication.
-    await assert.rejects(loadSalesforceGeneration({site: first.site,
-      path: host.generationPath, connectorId: 'crm-main',
-      resources: ['Test_Record__c']}),
-    {code: 'SalesforcePublicationTargetMismatch'});
-    await assert.rejects(loadSalesforceGeneration({site: first.site,
-      path: host.generationPath, connectorId: 'crm-other',
-      resources: ['Test_Record__c', 'Missing__c']}),
-    {code: 'SalesforcePublicationTargetMismatch'});
-    // Reformatted or edited text is not the published generation.
-    await write(host.generationPath, JSON.stringify(JSON.parse(body),
-      null, 2));
-    await assert.rejects(first.load(), {code: 'InvalidSalesforcePublication'});
-    const edited = JSON.parse(body);
-    edited.catalog_cid = cid('7');
-    await write(host.generationPath, JSON.stringify(edited));
-    await assert.rejects(first.load(), {code: 'ForeignSalesforceDeclaration'});
-    await write(host.generationPath, body);
-    await first.load();
-    const {rm: remove} = await import('node:fs/promises');
-    await remove(host.generationPath);
-    await assert.rejects(first.load(), {code: 'SalesforcePublicationMissing'});
-  });
-
-test('a non-disclosed target leaks neither existence nor absence',
-  async t => {
-    const host = await discoveryHost(t);
-    const first = await host.open();
-    await first.publish();
-    first.site.close();
-    // Missing__c was published as not found; the caller may no longer read
-    // it, so neither the listing nor inspection says anything about it.
-    const narrowed = await host.open({readable: ['Test_Record__c']});
-    await narrowed.load();
-    const client = await narrowed.client('owner-token');
-    t.after(() => client.close());
-    assert.deepEqual((await client.resources(host.connection)).resources, [
-      {name: 'Test_Record__c', outcome: 'described'}]);
-    await assert.rejects(client.inspectResource(host.connection,
-      'Missing__c'), {code: 'ResourceDiscoveryDenied'});
-  });
-
-test('catalog_required reasons map the five observation states', async () => {
-  const {catalogRequiredReason} = await import(
-    '../host/salesforce-resource-resolver.mjs');
-  // Named (targeted) observations never report a cut-off listing.
-  assert.equal(catalogRequiredReason(-2, true), 'not_observed');
-  assert.equal(catalogRequiredReason(-2, false), 'listing_truncated');
-  assert.equal(catalogRequiredReason(-1, false), 'not_visible');
-  assert.equal(catalogRequiredReason(8, true), 'not_found');
-  // Pending, permission denied (provider 403), rate limited, unavailable,
-  // interrupted, invalid metadata and cancelled are all unknown states.
-  for (const state of [0, 2, 3, 4, 5, 6, 7]) {
-    assert.equal(catalogRequiredReason(state, true), 'describe_unavailable');
+test('a generation of another Site installation never becomes current discovery', async t => {
+  const host = await discoveryHost(t);
+  await host.publish();
+  const requests = host.org.seen.length;
+  for (const changes of [
+    {namespaceId: 'namespace-other'}, {environment: 'staging'}, {siteKey: 'other-site'},
+    {siteGeneration: 99}, {connectionRevision: 'connection-revision-b'},
+    {instanceOrigin: 'https://127.0.0.1:1'}, {orgId: '00D000000000009EAA'},
+  ]) {
+    await rejectsStartup(host.open({changes}), 'ForeignSalesforceDeclaration');
   }
+  assert.equal(host.org.seen.length, requests);
+});
+
+test('a foreign principal is refused at generation restore and at discovery', async t => {
+  const host = await discoveryHost(t);
+  const principalId = `${owner}-other`;
+  const foreign = await host.publish(undefined, principalId);
+  const beforeRestore = host.org.seen.length;
+  await rejectsStartup(host.open(), 'ForeignSalesforceDeclaration');
+  assert.equal(host.org.seen.length, beforeRestore);
+
+  const published = await host.publish();
+  assert.notEqual(published.declared.observationCid, foreign.declared.observationCid);
+  const registration = installedConnectors.find(entry => entry.registration === 'salesforce');
+  assert.ok(registration?.source);
+  const original = await loadInstalledConnectorModule(registration);
+  type Discovery = ReturnType<typeof serveSalesforceResourceCatalog>;
+  let discovery: Discovery | undefined;
+  // Capture the real discovery service to check its principal gate after
+  // the installed HTTP Host's earlier connection gate.
+  const table = createInstalledConnectorTable([{...registration, source: {
+    ...registration.source,
+    load: () => ({...original, async load(...args: unknown[]) {
+      const installed = await original.load(...args) as {discovery: Discovery};
+      discovery = installed.discovery;
+      return installed;
+    }}),
+  }}]);
+  const beforeDiscovery = host.org.seen.length;
+  await host.open(undefined, table);
+  assert.ok(discovery);
+  const scope = {principalId, resourceConnection: host.connection};
+  await assert.rejects(discovery.resources(scope), {code: 'ResourceDiscoveryDenied'});
+  await assert.rejects(discovery.inspectResource({...scope, resource: 'Test_Record__c',
+    maxBytes: 10000}), {code: 'ResourceDiscoveryDenied'});
+  assert.equal(host.org.seen.length, beforeDiscovery);
+});
+
+test('a restored generation is disclosed only under current read authority', async t => {
+  const host = await discoveryHost(t);
+  await host.publish();
+  const requests = host.org.seen.length;
+  const revoked = await host.open({readable: ['Other_Object__c']});
+  const client = await revoked.client('owner-token');
+  t.after(() => client.close());
+  assert.deepEqual((await client.resources(host.connection)).resources, []);
+  await assert.rejects(client.inspectResource(host.connection, 'Test_Record__c'), {code: 'ResourceDiscoveryDenied'});
+  await assert.rejects(client.peekResource(host.connection, 'Test_Record__c', {fields: ['Id']}), {code: 'ResourcePeekDenied'});
+  await assert.rejects(host.publish({readable: ['Other_Object__c']}), {code: 'SalesforceCatalogDescribeNotAuthorized'});
+  assert.equal(host.org.seen.length, requests);
+});
+
+test('a published generation is checked against the current targets and canonical bytes', async t => {
+  const host = await discoveryHost(t);
+  await host.publish();
+  const body = await readFile(host.generationPath, 'utf8');
+  await rejectsStartup(host.open({resources: ['Test_Record__c']}), 'SalesforcePublicationTargetMismatch');
+  await rejectsStartup(host.open({connectorId: 'crm-other'}), 'SalesforcePublicationTargetMismatch');
+  await host.configure();
+  await writeFile(host.generationPath, JSON.stringify(JSON.parse(body), null, 2));
+  await rejectsStartup(host.open(), 'InvalidSalesforcePublication');
+  await writeFile(host.generationPath, body);
+  const reopened = await host.open();
+  await reopened.close();
+  await rm(host.generationPath);
+  await rejectsStartup(host.open(), 'SalesforcePublicationMissing');
+});
+
+test('Check hides an unconfirmed resource and discovery hides a non-disclosed target', async t => {
+  const host = await discoveryHost(t);
+  await host.publish();
+  const first = await host.open();
+  const ownerClient = await first.client('owner-token');
+  const check = (resource: string) => ownerClient.check({version: 'actql/0.1', id: 'installed-resource-check',
+    stages: [{id: 'read', inputs: {remote: {connector: 'crm-main', resource, view: 'records'}},
+      steps: [{select: ['Id'], as: 'selected'}], results: {r: {from: 'selected', fields: ['Id']}}}],
+    results: {rows: {from: {stage: 'read', result: 'r'}}}}, {kind: 'program', scope: 'bound_input'});
+  const before = host.org.seen.length;
+  const described = await check('Test_Record__c');
+  assert.equal(described.outcome, 'completed');
+  assert.equal(described.report.verdict, 'verified');
+  const absent = await check('Missing__c');
+  assert.equal(absent.outcome, 'completed');
+  assert.equal(absent.report.verdict, 'undetermined');
+  assert.deepEqual(absent.report.coverage.unresolved,
+    [{boundary: 'source_resolution', reason: 'unresolved_protected'}]);
+  await ownerClient.close();
+  await first.close();
+  const narrowed = await host.open({readable: ['Test_Record__c']});
+  const client = await narrowed.client('owner-token');
+  t.after(() => client.close());
+  assert.deepEqual((await client.resources(host.connection)).resources,
+    [{name: 'Test_Record__c', outcome: 'described'}]);
+  await assert.rejects(client.inspectResource(host.connection, 'Missing__c'), {code: 'ResourceDiscoveryDenied'});
+  assert.equal(host.org.seen.length, before);
 });

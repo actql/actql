@@ -88,7 +88,21 @@ fn salesforce_whole_declaration(
     ["Account"],
     limits,
   ).unwrap()
-  let site = @salesforce_host.installed_salesforce_site(
+  let site = salesforce_whole_site(binding)
+  @salesforce_host.restore_installed_salesforce_declaration(
+    site,
+    observation,
+    connector_id,
+    declared.catalog_cid,
+    limits,
+  ).unwrap()
+}
+
+///|
+fn salesforce_whole_site(
+  binding : @salesforce_catalog.CatalogObservationBinding,
+) -> @salesforce_host.InstalledSalesforceSite {
+  @salesforce_host.installed_salesforce_site(
     binding.namespace_id,
     binding.principal,
     binding.environment,
@@ -97,13 +111,6 @@ fn salesforce_whole_declaration(
     binding.site_key,
     binding.site_generation,
     binding.resource_origin,
-  ).unwrap()
-  @salesforce_host.restore_installed_salesforce_declaration(
-    site,
-    observation,
-    connector_id,
-    declared.catalog_cid,
-    limits,
   ).unwrap()
 }
 
@@ -188,6 +195,87 @@ fn salesforce_whole_environment(
   client_program_check_environment(
     wire, evidence, false, false, true, false, false, false, false,
   ).unwrap()
+}
+
+///|
+test "Check matches the installed Salesforce Catalog under the SourceView contract CID" {
+  let (observation, binding) = salesforce_whole_observation()
+  let declaration = salesforce_whole_declaration(observation, binding)
+  let rows = client_program_salesforce_row_declaration(declaration).unwrap()
+  let environment = salesforce_whole_environment(rows)
+  let environment_cid = @program_check.checking_environment_cid(environment)
+  let prepared = client_program_prepare_public_source_environment(
+    environment,
+    "{\"environmentCid\":\"" + environment_cid + "\",\"aliases\":[]}",
+  ).unwrap()
+  let view = rows.views[0]
+  let limits : @salesforce_catalog.DeclarationLimits = {
+    max_bytes: 200000,
+    max_nodes: 20000,
+    max_depth: 32,
+  }
+  let site = salesforce_whole_site(binding)
+  let (_, installed) = @salesforce_host.restore_installed_salesforce_resource_catalog(
+    site,
+    observation,
+    rows.connector_id,
+    rows.catalog_cid,
+    limits,
+  ).unwrap()
+  assert_true(installed.inspect(view.resource, 10000) is Ok(Ready(_)))
+  let reader = installed.reader()
+  let whole_view_cid = "sha256:" +
+    @salesforce_catalog.catalog_response_sha256(
+      @utf8.encode(rows.view_bodies[0]),
+    )
+  assert_true(whole_view_cid != view.view_cid)
+  let aliases : Array[@local_preparation.ClientCheckResourceAlias] = [
+    { source_ref: view.source_ref, view_cid: view.view_cid, },
+    { source_ref: view.source_ref, view_cid: whole_view_cid, },
+  ]
+  let access : (@check_environment.InstalledResourceCatalogReader, String) -> @local_preparation.ClientCheckResourceAccess = (
+    catalog,
+    name,
+  ) => { source_ref: view.source_ref, name, catalog: Some(catalog), }
+  let visible = accesses => {
+    @local_preparation.client_check_resource_aliases(
+      environment, prepared, aliases, accesses,
+    ).unwrap()
+  }
+  let account = access(reader, view.resource)
+  let contact = access(reader, "Contact")
+  assert_eq(visible([account]), [0])
+  assert_eq(visible([contact]), [])
+  assert_eq(visible([account, contact]), [0])
+  assert_eq(visible([contact, account]), [0])
+  assert_eq(visible([account, account]), [0])
+  let other = salesforce_whole_declaration(
+    observation,
+    binding,
+    connector_id="other-crm",
+  )
+  let other_rows = client_program_salesforce_row_declaration(other).unwrap()
+  let (_, foreign) = @salesforce_host.restore_installed_salesforce_resource_catalog(
+    site,
+    observation,
+    other_rows.connector_id,
+    other_rows.catalog_cid,
+    limits,
+  ).unwrap()
+  assert_eq(visible([access(foreign.reader(), view.resource)]), [])
+  let (other_site, _) = salesforce_whole_observation(
+    connection_revision="connection-b",
+  )
+  assert_true(
+    @salesforce_host.restore_installed_salesforce_resource_catalog(
+      site,
+      other_site,
+      rows.connector_id,
+      rows.catalog_cid,
+      limits,
+    )
+    is Err(ForeignBinding),
+  )
 }
 
 ///|

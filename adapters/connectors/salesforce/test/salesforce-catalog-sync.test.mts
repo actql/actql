@@ -27,14 +27,8 @@ import {callHttpsCredentialResource} from
 import {signRemoteCredentialGrant} from
   '../../../site-node/remote-credential-signature.mjs';
 import {syncSalesforceCatalog} from '../site/salesforce-catalog-sync.mjs';
-import {resolveSalesforceResource} from
-  '../host/salesforce-resource-resolver.mjs';
-import {installSalesforceResourceDiscovery} from
-  '../host/salesforce-resource-discovery.mjs';
 import {recoverRetainedSalesforceCatalog} from
   '../site/salesforce-catalog-recovery.mjs';
-import {accountEntry, fixtureAuthorization} from
-  '../../../host-node/authorization-fixture.mjs';
 import {createSalesforceCliSecretResolver} from '../site/salesforce-cli-secret.mjs';
 import {readSalesforceManagedQuery,
   readSalesforceQuery} from
@@ -68,8 +62,6 @@ type FixtureOptions = {
   collectionStatus?: number; collectionResponse?: string; targetStatus?: number; targetResponse?: string;
 };
 type GeneratedRuntime = CatalogRequest['moon'] & QueryRequest['moon'] & ManagedRequest['moon'] &
-  Parameters<typeof resolveSalesforceResource>[0]['moon'] &
-  Parameters<typeof installSalesforceResourceDiscovery>[0]['moon'] &
   Parameters<typeof recoverRetainedSalesforceCatalog>[0]['moon'] &
   Parameters<typeof writeSalesforceSingleRecord>[0]['moon'] &
   Parameters<typeof writeSalesforceContinueCollection>[0]['moon'] &
@@ -77,7 +69,6 @@ type GeneratedRuntime = CatalogRequest['moon'] & QueryRequest['moon'] & ManagedR
     salesforceCatalogResourceState(sync: unknown, name: string): number;
     salesforceReadProjectionSoql(plan: unknown): string;
     salesforceReadProjectionObservationCid(plan: unknown): string;
-    salesforceRecheckWriteProjection(projection: unknown, observation: unknown): unknown;
     salesforceSingleWriteRequestCid(request: unknown, origin: string, maxWireBytes: number): unknown;
     salesforceSingleWriteRequestTargetIdentity(request: unknown, maxIdentityBytes: number): unknown;
     salesforcePrepareWriteTargetIdentity(projection: unknown, code: number, text: string,
@@ -351,13 +342,14 @@ test('Catalog owns the original binding across the HTTPS response',
     assert.equal(result.status, 'complete');
     assert.equal(setup.seen.length, 3);
     assert.equal(setup.journal.recover().length, 3);
-    assert.equal(checked(salesforceMoon.salesforceCatalogObservedResourceState(
-      result.observation, original.namespaceId, original.principal,
-      original.environment, 'connection-revision-a', setup.orgId,
-      original.siteKey, original.siteGeneration,
-      original.connectorRegistration, original.connectorRevision,
-      original.resourceOrigin, original.runInvocationCid,
-      original.dispatchRequestCid, 'catalog-sync-a', 'Account')), 1);
+    const observation = JSON.parse(result.observationJson);
+    assert.equal(observation.binding.namespace_id, original.namespaceId);
+    assert.equal(observation.binding.principal, original.principal);
+    assert.equal(observation.binding.site_generation, original.siteGeneration);
+    assert.equal(observation.binding.resource_origin, original.resourceOrigin);
+    assert.equal(observation.binding.run_invocation_cid, original.runInvocationCid);
+    assert.deepEqual(observation.listed_resources.map((entry: CatalogEntry) => entry.outcome),
+      ['described', 'described']);
   });
 
 test('Site HTTPS catalog sync completes with scoped credential uses',
@@ -379,17 +371,13 @@ test('Site HTTPS catalog sync completes with scoped credential uses',
     assert.equal(salesforceMoon.salesforceCatalogResourceState(
       result.sync, 'Test_Record__c'), 1);
     const scope = setup.list.scope;
-    const observedState = (name: string, generation = scope.siteGeneration) =>
-      checked(salesforceMoon.salesforceCatalogObservedResourceState(
-        result.observation, scope.namespaceId, scope.principal, scope.environment,
-        'connection-revision-a', setup.orgId, scope.siteKey, generation,
-        scope.connectorRegistration, scope.connectorRevision,
-        scope.resourceOrigin, scope.runInvocationCid,
-        scope.dispatchRequestCid, 'catalog-sync-a', name));
-    assert.equal(observedState('Account'), 1);
-    assert.equal(observedState('Test_Record__c'), 1);
-    assert.equal(observedState('Unlisted__c'), -1);
-    assert.throws(() => observedState('Account', scope.siteGeneration + 1));
+    const project = (name: string, generation: number) => checked(salesforceMoon.salesforcePrepareReadProjection(
+      result.observation, scope.namespaceId, scope.principal, scope.environment,
+      'connection-revision-a', setup.orgId, scope.siteKey, generation,
+      scope.connectorRegistration, scope.connectorRevision, scope.resourceOrigin,
+      scope.runInvocationCid, scope.dispatchRequestCid, 'catalog-sync-a', name, ['Id'], 4096));
+    assert.throws(() => project('Unlisted__c', scope.siteGeneration), {code: 'MoonBitHostFailure'});
+    assert.throws(() => project('Account', scope.siteGeneration + 1), {code: 'MoonBitHostFailure'});
     assert.deepEqual(setup.seen.map(({method, path}) => [method, path]), [
       ['GET', '/services/data/v62.0/sobjects/'],
       ['GET', '/services/data/v62.0/sobjects/Account/describe'],
@@ -422,155 +410,6 @@ test('Site HTTPS catalog sync completes with scoped credential uses',
       ['Id'], 22)), {code: 'MoonBitHostFailure'});
   });
 
-test('Resource resolution uses only the supplied authorized Catalog snapshot',
-  async t => {
-    const setup = await fixture(t);
-    const catalog = await syncSalesforceCatalog(request(setup));
-    const binding = JSON.parse(catalog.observationJson).binding;
-    const authorization = await fixtureAuthorization([
-      accountEntry('account-read', 'allow', {resource: 'Account',
-        operation: 'read'}),
-      accountEntry('record-read', 'deny', {resource: 'Test_Record__c',
-        operation: 'read'}),
-    ], {context: {principal: binding.principal, contextCid: cid('d')}});
-    const resolve = (resource: string, overrides: Partial<Parameters<typeof resolveSalesforceResource>[0]> = {}) => resolveSalesforceResource({
-      moon: salesforceMoon, catalog, binding, authorization,
-      connection: `salesforce:${setup.orgId}`, resource, operation: 'read',
-      fieldNames: ['Id'], ...overrides,
-    });
-    const requests = setup.seen.length;
-    const uses = setup.journal.recover().length;
-    const account = await resolve('Account');
-    assert.equal(account.status, 'ready');
-    assert.equal(account.observationCid, catalog.observationCid);
-    assert.equal(salesforceMoon.salesforceReadProjectionSoql(
-      account.projection), 'SELECT Id FROM Account');
-    const mutableBinding = {...binding};
-    const mutatingAuthorization = {
-      principal: authorization.principal,
-      async authorize(...args: Parameters<typeof authorization.authorize>) {
-        const decision = await authorization.authorize(...args);
-        mutableBinding.namespace_id = 'foreign-namespace';
-        mutableBinding.site_generation++;
-        return decision;
-      },
-    };
-    assert.equal((await resolve('Account', {binding: mutableBinding,
-      authorization: mutatingAuthorization})).status, 'ready');
-    await assert.rejects(resolve('Test_Record__c'),
-      {code: 'ExecutionAuthorizationDenied'});
-    await assert.rejects(resolve('Account', {
-      connection: 'salesforce:foreign-org',
-    }), {code: 'InvalidSalesforceResourceResolution'});
-    await assert.rejects(resolve('Account', {binding: {...binding,
-      site_generation: binding.site_generation + 1}}),
-    {code: 'MoonBitHostFailure'});
-    const writeAuthorization = await fixtureAuthorization([
-      accountEntry('record-metadata', 'allow',
-        {resource: 'Test_Record__c', operation: 'read'}),
-    ], {context: {principal: binding.principal, contextCid: cid('d')}});
-    const candidate = await resolve('Test_Record__c', {
-      operation: 'create', fieldNames: ['External_Key__c'],
-      authorization: writeAuthorization,
-    });
-    assert.equal(candidate.status, 'ready');
-    assert.equal(checked(salesforceMoon.salesforceRecheckWriteProjection(
-      candidate.projection, catalog.observation)), true);
-    assert.deepEqual(await resolve('Test_Record__c', {
-      fieldNames: ['Undisclosed_Field__c'],
-      authorization: writeAuthorization,
-    }), {status: 'catalog_required', reason: 'field_unconfirmed',
-      field: 'Undisclosed_Field__c', observationCid: catalog.observationCid});
-    assert.equal(setup.seen.length, requests);
-    assert.equal(setup.journal.recover().length, uses);
-  });
-
-test('installed Resource discovery filters current disclosure without provider I/O',
-  async t => {
-    const setup = await fixture(t);
-    const catalog = await syncSalesforceCatalog(request(setup));
-    const binding = JSON.parse(catalog.observationJson).binding;
-    const authorization = await fixtureAuthorization([
-      accountEntry('account-read', 'allow', {resource: 'Account',
-        operation: 'read'}),
-      accountEntry('record-read', 'deny', {resource: 'Test_Record__c',
-        operation: 'read'}),
-    ], {context: {principal: binding.principal, contextCid: cid('d')}});
-    const suppliedCatalog = {...catalog};
-    const discovery = installSalesforceResourceDiscovery({moon: salesforceMoon,
-      catalog: suppliedCatalog, binding, authorization,
-      connection: `salesforce:${setup.orgId}`});
-    const requests = setup.seen.length;
-    const uses = setup.journal.recover().length;
-    assert.deepEqual(await discovery.list(), {
-      observationCid: catalog.observationCid,
-      resources: [{name: 'Account', outcome: 'described'}],
-      snapshotTruncated: false, snapshotComplete: true,
-      resultTruncated: false,
-    });
-    assert.deepEqual((await discovery.search('test')).resources, []);
-    suppliedCatalog.observationCid = cid('f');
-    suppliedCatalog.observationJson = '{}';
-    const inspected = await discovery.inspect({resource: 'Account'});
-    assert.equal(inspected.status, 'ready');
-    assert.equal(inspected.observationCid, catalog.observationCid);
-    assert.deepEqual((inspected.summary as {fields: {name: string; nullable: boolean}[]}).fields.map(field => field.name),
-      ['Id']);
-    assert.equal((inspected.summary as {fields: {name: string; nullable: boolean}[]}).fields[0]!.nullable, false);
-    await assert.rejects(discovery.inspect({resource: 'Test_Record__c'}),
-      {code: 'ExecutionAuthorizationDenied'});
-    assert.equal((await discovery.resolve({resource: 'Account',
-      operation: 'read', fieldNames: ['Id']})).status, 'ready');
-    await assert.rejects(discovery.resolve({resource: 'Test_Record__c',
-      operation: 'read', fieldNames: ['Id']}),
-    {code: 'ExecutionAuthorizationDenied'});
-    assert.equal(setup.seen.length, requests);
-    assert.equal(setup.journal.recover().length, uses);
-    await assert.rejects(async () => installSalesforceResourceDiscovery({
-      moon: salesforceMoon, catalog, binding: {...binding,
-        site_generation: binding.site_generation + 1}, authorization,
-      connection: `salesforce:${setup.orgId}`}),
-    {code: 'InvalidSalesforceResourceDiscovery'});
-  });
-
-test('Resource discovery preserves snapshot and display truncation separately',
-  async t => {
-    const setup = await fixture(t);
-    const catalog = await syncSalesforceCatalog(request(setup));
-    const binding = JSON.parse(catalog.observationJson).binding;
-    const authorization = await fixtureAuthorization([
-      accountEntry('all-read', 'allow', {operation: 'read'}),
-    ], {context: {principal: binding.principal, contextCid: cid('d')}});
-    const discovery = installSalesforceResourceDiscovery({moon: salesforceMoon,
-      catalog, binding, authorization,
-      connection: `salesforce:${setup.orgId}`});
-    assert.deepEqual(await discovery.list({maxResults: 1}), {
-      observationCid: catalog.observationCid,
-      resources: [{name: 'Account', outcome: 'described'}],
-      snapshotTruncated: false, snapshotComplete: true,
-      resultTruncated: true,
-    });
-    const partial = await syncSalesforceCatalog(request(setup, {
-      listLimits: {...listLimits, maxSelected: 1},
-      listAuthorization: {...setup.list, useId: 'partial-list'},
-      describeAuthorization: () => ({...setup.describe,
-        useId: 'partial-describe'}),
-    }));
-    const partialDiscovery = installSalesforceResourceDiscovery({
-      moon: salesforceMoon, catalog: partial,
-      binding: JSON.parse(partial.observationJson).binding, authorization,
-      connection: `salesforce:${setup.orgId}`,
-    });
-    const listed = await partialDiscovery.list();
-    assert.equal(listed.snapshotTruncated, true);
-    assert.equal(listed.snapshotComplete, false);
-    assert.equal(listed.resultTruncated, false);
-    assert.deepEqual(await partialDiscovery.inspect({
-      resource: 'Test_Record__c',
-    }), {status: 'catalog_required',
-      observationCid: partial.observationCid, reason: 'listing_truncated'});
-  });
-
 test('a retained catalog with a not_found describe is recovered exactly',
   async t => {
     const setup = await fixture(t, {customStatus: 404});
@@ -588,95 +427,30 @@ test('a retained catalog with a not_found describe is recovered exactly',
     assert.equal(recovered.observationJson, observed.observationJson);
   });
 
-test('recovered Resource discovery keeps partial metadata and current authority',
-  async t => {
-    const setup = await fixture(t, {customStatus: 403});
-    const observed = await syncSalesforceCatalog(request(setup, {
-      retainResponses: true, maxRetainedBytes: 20000,
-    }));
-    const recovered = recoverRetainedSalesforceCatalog({
-      moon: salesforceMoon, retained: observed.retainedResponses! as RetainedCatalog,
-      expectedObservationCid: observed.observationCid,
-      maxRetainedBytes: 20000,
-    });
-    const binding = JSON.parse(observed.observationJson).binding;
-    const authorization = await fixtureAuthorization([
-      accountEntry('account-read', 'allow', {resource: 'Account',
-        operation: 'read'}),
-      accountEntry('record-read', 'deny', {resource: 'Test_Record__c',
-        operation: 'read'}),
-    ], {context: {principal: binding.principal, contextCid: cid('d')}});
-    const discovery = installSalesforceResourceDiscovery({moon: salesforceMoon,
-      catalog: recovered,
-      binding, authorization, connection: `salesforce:${setup.orgId}`});
-    const requests = setup.seen.length;
-    const uses = setup.journal.recover().length;
-    const listed = await discovery.list();
-    assert.deepEqual(listed.resources,
-      [{name: 'Account', outcome: 'described'}]);
-    assert.equal(listed.snapshotTruncated, false);
-    assert.equal(listed.snapshotComplete, false);
-    assert.deepEqual(await discovery.inspect({resource: 'Account'}), {
-      status: 'ready', observationCid: observed.observationCid,
-      summary: {name: 'Account', queryable: true, createable: false,
-        updateable: false, fields: [{name: 'Id', native_type: 'id',
-          nullable: false, nullability_confirmed: true,
-          defaulted_on_create: false, default_on_create_confirmed: false,
-          createable: false, updateable: false, filterable: false,
-          sortable: false, external_id: false, unique: false,
-          case_sensitive: null, reference_to: []}]},
-    });
-    await assert.rejects(discovery.inspect({resource: 'Test_Record__c'}),
-      {code: 'ExecutionAuthorizationDenied'});
-    assert.equal(setup.seen.length, requests);
-    assert.equal(setup.journal.recover().length, uses);
+test('Catalog originals retain denied Describe and cut-off listing separately', async t => {
+  const deniedSetup = await fixture(t, {customStatus: 403});
+  const denied = await syncSalesforceCatalog(request(deniedSetup, {
+    retainResponses: true, maxRetainedBytes: 20000,
+  }));
+  const recovered = recoverRetainedSalesforceCatalog({
+    moon: salesforceMoon, retained: denied.retainedResponses! as RetainedCatalog,
+    expectedObservationCid: denied.observationCid, maxRetainedBytes: 20000,
   });
+  assert.equal(recovered.observationJson, denied.observationJson);
+  assert.deepEqual(JSON.parse(recovered.observationJson).listed_resources.map(
+    ({outcome}: CatalogEntry) => outcome), ['described', 'permission_denied']);
+  assert.equal(JSON.parse(recovered.observationJson).truncated, false);
+  assert.equal(deniedSetup.seen.length, 3);
 
-test('Resource resolution keeps partial metadata as a typed requirement',
-  async t => {
-    const setup = await fixture(t, {customStatus: 403});
-    const catalog = await syncSalesforceCatalog(request(setup));
-    const binding = JSON.parse(catalog.observationJson).binding;
-    const authorization = await fixtureAuthorization([
-      accountEntry('record-read', 'allow', {resource: 'Test_Record__c',
-        operation: 'read'}),
-    ], {context: {principal: binding.principal, contextCid: cid('d')}});
-    const response = await resolveSalesforceResource({moon: salesforceMoon,
-      catalog, binding, authorization,
-      connection: `salesforce:${setup.orgId}`,
-      resource: 'Test_Record__c', operation: 'create',
-      fieldNames: ['External_Key__c']});
-    assert.deepEqual(response, {
-      status: 'catalog_required', reason: 'describe_unavailable',
-      observationCid: catalog.observationCid,
-    });
-    assert.equal(setup.seen.length, 3);
-  });
-
-test('Resource resolution does not infer absence from a truncated listing',
-  async t => {
-    const setup = await fixture(t);
-    const catalog = await syncSalesforceCatalog(request(setup, {
-      listLimits: {...listLimits, maxSelected: 1},
-    }));
-    const binding = JSON.parse(catalog.observationJson).binding;
-    const authorization = await fixtureAuthorization([
-      accountEntry('record-read', 'allow', {resource: 'Test_Record__c',
-        operation: 'read'}),
-    ], {context: {principal: binding.principal, contextCid: cid('d')}});
-    assert.deepEqual(await resolveSalesforceResource({moon: salesforceMoon,
-      catalog, binding, authorization,
-      connection: `salesforce:${setup.orgId}`,
-      resource: 'Test_Record__c', operation: 'read',
-      fieldNames: ['Id']}), {
-      status: 'catalog_required', reason: 'listing_truncated',
-      observationCid: catalog.observationCid,
-    });
-    assert.deepEqual(setup.seen.map(({path}) => path), [
-      '/services/data/v62.0/sobjects/',
-      '/services/data/v62.0/sobjects/Account/describe',
-    ]);
-  });
+  const partialSetup = await fixture(t);
+  const partial = await syncSalesforceCatalog(request(partialSetup, {
+    listLimits: {...listLimits, maxSelected: 1},
+  }));
+  assert.equal(JSON.parse(partial.observationJson).truncated, true);
+  assert.deepEqual(partialSetup.seen.map(({path}) => path), [
+    '/services/data/v62.0/sobjects/', '/services/data/v62.0/sobjects/Account/describe',
+  ]);
+});
 
 test('Catalog org binding is fixed before any scoped metadata request',
   async t => {
@@ -1802,13 +1576,6 @@ test('rate-limited describe remains partial with its physical use failed',
       result.sync, 'Account'), 1);
     assert.equal(salesforceMoon.salesforceCatalogResourceState(
       result.sync, 'Test_Record__c'), 3);
-    const scope = setup.list.scope;
-    assert.equal(checked(salesforceMoon.salesforceCatalogObservedResourceState(
-      result.observation, scope.namespaceId, scope.principal, scope.environment,
-      'connection-revision-a', setup.orgId, scope.siteKey,
-      scope.siteGeneration, scope.connectorRegistration,
-      scope.connectorRevision, scope.resourceOrigin, scope.runInvocationCid,
-      scope.dispatchRequestCid, 'catalog-sync-a', 'Test_Record__c')), 3);
     assert.equal(setup.journal.inspect(result.describeUseCids[1]!)!.outcome,
       'failed');
     assert.equal(setup.seen.length, 3);
@@ -1875,13 +1642,9 @@ test('truncated discovery never requests or implies an unseen describe',
     assert.equal(setup.seen.length, 2);
     assert.equal(salesforceMoon.salesforceCatalogResourceState(
       result.sync, 'Test_Record__c'), -1);
-    const scope = setup.list.scope;
-    assert.equal(checked(salesforceMoon.salesforceCatalogObservedResourceState(
-      result.observation, scope.namespaceId, scope.principal, scope.environment,
-      'connection-revision-a', setup.orgId, scope.siteKey,
-      scope.siteGeneration, scope.connectorRegistration,
-      scope.connectorRevision, scope.resourceOrigin, scope.runInvocationCid,
-      scope.dispatchRequestCid, 'catalog-sync-a', 'Test_Record__c')), -2);
+    const observation = JSON.parse(result.observationJson);
+    assert.equal(observation.truncated, true);
+    assert.deepEqual(observation.listed_resources.map((entry: {name: string}) => entry.name), ['Account']);
   });
 
 test('list rejection keeps the provider reason without starting describes',

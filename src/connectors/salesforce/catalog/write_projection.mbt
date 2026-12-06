@@ -174,8 +174,8 @@ fn same_write_field(before : FieldMetadata, after : FieldMetadata) -> Bool {
     before.default_on_create_confirmed != after.default_on_create_confirmed ||
     before.createable != after.createable ||
     before.updateable != after.updateable ||
-    before.filterable != after.filterable ||
-    before.sortable != after.sortable ||
+    before.filterable.enabled() != after.filterable.enabled() ||
+    before.sortable.enabled() != after.sortable.enabled() ||
     before.external_id != after.external_id ||
     before.unique != after.unique ||
     before.case_sensitive != after.case_sensitive ||
