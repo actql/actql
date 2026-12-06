@@ -5,7 +5,7 @@ import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
-import {nativeCoreScopedAllocationProfile, nativeRelationWorkTestFile}
+import {nativeCoreScopedAllocationProfile, nativeRelationWorkTestFile, nativeScopedTestFiles}
   from './native-core-test-selection.mjs';
 import {nativeRelationOriginalWorkFixture, nativeRelationWorkBackingBytes,
   nativeRelationWorkInputVariant, nativeRelationWorkModes, prepareNativeCoreRelationRuntime,
@@ -32,9 +32,12 @@ function bundleMetadata(target: string) {
   return {components, bundle};
 }
 
-test('Native relation Work and Local fixtures select their intended allocation profiles', () => {
+test('Native relation Work selects only its exact scoped file without moving Local allocation profiles', () => {
+  assert(nativeScopedTestFiles.includes(nativeRelationWorkTestFile));
+  assert.equal(nativeScopedTestFiles.filter(file => file === nativeRelationWorkTestFile).length, 1);
   assert.equal(nativeCoreScopedAllocationProfile(nativeRelationWorkTestFile), 'scoped-review-values');
   const requestEffect = 'src/platform_native/client_host/native_test/request_effect_test.mbt';
+  assert.equal(nativeScopedTestFiles.filter(file => file === requestEffect).length, 1);
   assert.equal(nativeCoreScopedAllocationProfile(requestEffect), 'scoped-review-values');
   for (const file of ['src/platform_native/relation_file_work_tests/unrelated_test.mbt',
     'src/platform_native/client_host/local_store_execution_wbtest.mbt',
