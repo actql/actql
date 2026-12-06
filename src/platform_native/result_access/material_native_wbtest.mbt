@@ -128,3 +128,37 @@ test "Native material retains typed rows only from the original admitted session
 test "Native bounded SDK row receiver separates delivery from stdout authorization" {
   check_native_material_session("jsonl", "python-local-read")
 }
+
+///|
+test "Native table output continues only the unwritten suffix" {
+  let offers : Array[(Bytes, UInt64)] = []
+  assert_eq(
+    write_material_table_with(b"abcde-extra", 5, (bytes, length) => {
+      offers.push((bytes, length))
+      if offers.length() == 1 {
+        2L
+      } else {
+        3L
+      }
+    }),
+    0,
+  )
+  assert_eq(offers, [(b"abcde-extra", 5UL), (b"cde", 3UL)])
+}
+
+///|
+test "Native table output stops when the next write makes no progress" {
+  let mut writes = 0
+  assert_eq(
+    write_material_table_with(b"xyz", 3, (_, _) => {
+      writes += 1
+      if writes == 1 {
+        1L
+      } else {
+        0L
+      }
+    }),
+    -1,
+  )
+  assert_eq(writes, 2)
+}

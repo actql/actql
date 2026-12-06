@@ -95,7 +95,6 @@ test "Store close retains original owners and durable reservation through databa
         Database(@sqlite.DatabaseOpen(detail)) => fail(detail)
         Filesystem(@filesystem.RootOpen(detail)) => fail(detail)
         Filesystem(@filesystem.Lock(detail)) => fail(detail)
-        LegacyStoreFormat(detail) => fail("legacy original: " + detail)
         UnknownStoreFormat(detail) => fail("unidentified original: " + detail)
         StoreFormatIo(detail) => fail("original format I/O: " + detail)
         _ => fail("restoring the retained original holds acquired cleanup")

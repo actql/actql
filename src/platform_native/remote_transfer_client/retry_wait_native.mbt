@@ -1,7 +1,7 @@
 ///|
-extern "C" fn physical_reconciliation_wait_ffi(milliseconds : Int32) -> Unit = "actql_native_remote_transfer_reconciliation_wait"
+extern "C" fn reconciliation_sleep(microseconds : UInt32) -> Int32 = "usleep"
 
 ///|
-fn physical_reconciliation_wait(milliseconds : Int32) -> Unit {
-  physical_reconciliation_wait_ffi(milliseconds)
+fn physical_reconciliation_wait() -> Unit {
+  ignore(reconciliation_sleep(50000U))
 }

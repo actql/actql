@@ -18,7 +18,6 @@ import {
 } for "wbtest"
 
 options(
-  "native-stub": [ "material_stdout_stub.c" ],
   targets: {
     "material_stdout_native.mbt": [ "native" ],
     "material_stdout_unsupported.mbt": [ "js", "wasm" ],

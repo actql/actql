@@ -47,10 +47,8 @@ FOREIGN_SOURCES = (
     ('platform_native/sqlite/sqlite_stub.c', 'sqlite'),
     ('platform_native/client_host/local_journal_shim.c', 'local-journal'),
     ('physical_resources/capacity_observation_stub.c', 'capacity-observation'),
-    ('platform_native/publication_store/store_format_stub.c', 'publication-store'),
     ('platform_native/remote_journal/inspection_stub.c', 'journal'),
     ('connectors/duckdb/adapters/native/duckdb_stub.c', 'duckdb'),
-    ('platform_native/remote_transfer_client/retry_wait_stub.c', 'transfer'),
 )
 
 # The Python operational entrance must be able to refuse before the first

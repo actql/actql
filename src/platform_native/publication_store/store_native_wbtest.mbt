@@ -108,7 +108,7 @@ test "native publication Store refuses old and unidentified roots without writes
   let library = @sqlite.load_library(library_path).unwrap()
   let authority = native_payload_cid("format-test-authority")
   guard open_store(library, legacy_root, authority, 64L, 8L, 65536L)
-    is Err(LegacyStoreFormat(path)) &&
+    is Err(UnknownStoreFormat(path)) &&
     path == legacy_root else {
     fail("legacy Store root was accepted or relabeled")
   }
@@ -2655,7 +2655,13 @@ test "Native original Store restoration refuses missing marker and database with
   assert_true(
     child.inspect_generation(".actql-publication.sqlite3").unwrap() is None,
   )
-  admit_store_format(selected, true).unwrap()
+  let marker_root = @filesystem.open_root(selected).unwrap()
+  admit_store_format(marker_root, selected, true).unwrap()
+  marker_root.close().unwrap()
+  assert_true(
+    admit_store_format(marker_root, selected, false) is Err(StoreFormatIo(path)) &&
+    path == selected,
+  )
   let marker = child
     .inspect_generation("publication-format.json")
     .unwrap()

@@ -1,36 +1,61 @@
 ///|
-priv type Reader
+#cfg(not(platform="windows"))
+#borrow(output)
+extern "C" fn executable_path(
+  output : FixedArray[Byte],
+  capacity : Int32,
+) -> Int32 = "actql_native_process_image_path"
 
 ///|
-#borrow(reader)
-extern "C" fn reader_ready_ffi(reader : Reader) -> Bool = "actql_native_process_image_reader_ready"
+#cfg(not(platform="windows"))
+fn executable_location() -> Result[(String, String), NativeProcessImageIssue] {
+  let output = FixedArray::make(4096, b'\x00')
+  let length = executable_path(output, output.length())
+  guard length > 0 else { return Err(Open("process image path unavailable")) }
+  let name = @utf8.decode(output.unsafe_reinterpret_as_bytes()[:length]) catch {
+    _ => return Err(Open("process image path is not UTF-8"))
+  }
+  guard name.rev_find("/") is Some(separator) else {
+    return Err(Open("process image filename unavailable"))
+  }
+  Ok((name[:separator + 1].to_owned(), name[separator + 1:].to_owned()))
+}
 
 ///|
-#borrow(reader)
-extern "C" fn reader_error_ffi(reader : Reader) -> Bytes = "actql_native_process_image_reader_error"
+#cfg(platform="windows")
+fn executable_location() -> Result[(String, String), NativeProcessImageIssue] {
+  Err(Open("process image path unavailable"))
+}
 
 ///|
-extern "C" fn open_reader_ffi(max_bytes : Int64) -> Reader = "actql_native_process_image_open_reader"
-
-///|
-#borrow(reader)
-extern "C" fn reader_next_ffi(reader : Reader, max_bytes : Int32) -> Int32 = "actql_native_process_image_reader_next"
-
-///|
-#borrow(reader)
-extern "C" fn reader_chunk_ffi(reader : Reader) -> Bytes = "actql_native_process_image_reader_chunk"
-
-///|
-#borrow(reader)
-extern "C" fn reader_eof_ffi(reader : Reader) -> Bool = "actql_native_process_image_reader_eof"
-
-///|
-#borrow(reader)
-extern "C" fn reader_close_ffi(reader : Reader) -> Int32 = "actql_native_process_image_reader_close"
-
-///|
-fn reader_message(reader : Reader) -> String {
-  @utf8.decode_lossy(reader_error_ffi(reader))
+fn hash_executable_image(
+  reader : @filesystem.Reader,
+  max_bytes : Int64,
+  max_chunk_bytes : Int32,
+) -> Result[String, NativeProcessImageIssue] {
+  let hash = @sha.hasher()
+  let mut total = 0L
+  while true {
+    guard reader.next(max_chunk_bytes) is Ok(chunk) else {
+      return Err(Read("process image read failed"))
+    }
+    total += chunk.bytes.length().to_int64()
+    if total > max_bytes {
+      return Err(CapacityExceeded)
+    }
+    @sha.update(hash, chunk.bytes) catch {
+      _ => return Err(Read("process image hash failed"))
+    }
+    if chunk.eof {
+      break
+    }
+  }
+  if total == 0L {
+    return Err(EmptyImage)
+  }
+  Ok("sha256:" + @sha.finish_hex(hash)) catch {
+    _ => Err(Read("process image hash failed"))
+  }
 }
 
 ///|
@@ -41,48 +66,26 @@ pub fn current_executable_cid(
   if max_bytes < 1L || max_chunk_bytes < 1 || max_chunk_bytes > 1048576 {
     return Err(InvalidLimit)
   }
-  let reader = open_reader_ffi(max_bytes)
-  if !reader_ready_ffi(reader) {
-    let message = reader_message(reader)
-    ignore(reader_close_ffi(reader))
-    if message == "capacity exceeded" {
-      return Err(CapacityExceeded)
-    }
-    return Err(Open(message))
+  let (directory, name) = match executable_location() {
+    Ok(location) => location
+    Err(issue) => return Err(issue)
   }
-  let hash = @sha.hasher()
-  let mut total = 0L
-  let mut issue : NativeProcessImageIssue? = None
-  while issue is None && !reader_eof_ffi(reader) {
-    match reader_next_ffi(reader, max_chunk_bytes) {
-      0 => {
-        let chunk = reader_chunk_ffi(reader)
-        if chunk.length() > max_chunk_bytes {
-          issue = Some(Read("oversized process image chunk"))
-        } else if chunk.length() == 0 && !reader_eof_ffi(reader) {
-          issue = Some(Read("empty process image chunk"))
-        } else {
-          total += chunk.length().to_int64()
-          if total > max_bytes {
-            issue = Some(CapacityExceeded)
-          } else {
-            @sha.update(hash, chunk) catch {
-              _ => issue = Some(Read("process image hash failed"))
-            }
-          }
-        }
-      }
-      _ => issue = Some(Read(reader_message(reader)))
-    }
+  guard @filesystem.open_root(directory) is Ok(root) else {
+    return Err(Open("process image directory unavailable"))
   }
-  let close_code = reader_close_ffi(reader)
-  match issue {
-    Some(value) => Err(value)
-    None if close_code != 0 => Err(Close(reader_message(reader)))
-    None if total == 0L => Err(EmptyImage)
-    None =>
-      Ok("sha256:" + @sha.finish_hex(hash)) catch {
-        _ => Err(Read("process image hash failed"))
-      }
+  defer ignore(root.close())
+  guard root.inspect_file_generation(name) is Ok(Some(generation)) else {
+    return Err(Open("process image file unavailable"))
+  }
+  if generation.size < 1L || generation.size > max_bytes {
+    return Err(CapacityExceeded)
+  }
+  guard root.open_file_reader_with_custody(name, generation) is Ok(reader) else {
+    return Err(Open("process image reader unavailable"))
+  }
+  let result = hash_executable_image(reader, max_bytes, max_chunk_bytes)
+  match (result, reader.close()) {
+    (Ok(_), Err(_)) => Err(Close("process image close failed"))
+    _ => result
   }
 }

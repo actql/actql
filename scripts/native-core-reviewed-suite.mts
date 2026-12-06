@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {nativeCoreReleaseArguments} from './ci-core-partitions.mjs';
 import {nativeCoreTestCaseInventory} from './native-core-test-selection.mjs';
@@ -15,7 +15,6 @@ import {commandSource} from './packed-query-evidence.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 export const reviewedNativeCoreSource = 'src/platform_native/row_source/capacity_wbtest.mbt';
-const packageName = 'actql/actql/platform_native/row_source';
 export const reviewedNativeCoreNames = Object.freeze([
   'Native transport quote rejects each invalid layout fact and overflow',
   'relation file preflight quotes the same complete constructor overlap without acquisition',
@@ -46,6 +45,9 @@ export const reviewedNativeCoreFiles = Object.freeze([
     'Native file Content preserves decomposed Unicode CRLF empty bytes and the exact byte ceiling',
     'Native file Content refuses unavailable fields retired originals and invalid constructor bounds',
   ])}),
+  Object.freeze({source: 'src/platform_native/process_image/image_native_wbtest.mbt', names: Object.freeze([
+    'native process image identity is bounded and stable',
+  ])}),
 ]);
 type LocalCheckConfig = Parameters<typeof runLocalCheck>[0];
 type CompilerRecord = ReturnType<typeof nativeCoreTestCaseInventory>['records'][number];
@@ -66,9 +68,11 @@ export function selectReviewedNativeCoreCases(inventory: {records: readonly Comp
     const [driver, file, test] = record.entry;
     const reviewed = reviewedNativeCoreFiles.find(file => file.source === record.source);
     const nameKey = caseKey(record.source, test.name), indexKey = caseKey(record.source, test.index);
+    const directory = dirname(reviewed!.source);
+    const packageName = 'actql/actql/' + directory.slice('src/'.length);
     assert.deepEqual(JSON.parse(driver), [packageName, 'whitebox'], 'Foreign reviewed Native driver');
     assert.equal(file, record.source.split('/').at(-1));
-    assert.equal(record.directory, 'src/platform_native/row_source');
+    assert.equal(record.directory, directory);
     assert.equal(record.benchmark, false, 'Reviewed Native cases cannot become benchmarks');
     assert.deepEqual(test.attrs, [], 'Reviewed Native cases cannot be skipped or reclassified');
     assert(Number.isSafeInteger(test.index) && test.index >= 0 && !indexes.has(indexKey),

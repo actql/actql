@@ -1,9 +1,28 @@
 ///|
 #borrow(path)
-extern "C" fn diagnostic_cleanup_access(path : Bytes, allow : Bool) -> Bool = "actql_probe_cleanup_access"
+extern "C" fn diagnostic_chmod(path : Bytes, mode : UInt32) -> Int32 = "chmod"
 
 ///|
-extern "C" fn diagnostic_expiry_wait() -> Unit = "actql_probe_expiry_wait"
+extern "C" fn diagnostic_sleep(microseconds : UInt32) -> Int32 = "usleep"
+
+///|
+fn diagnostic_cleanup_access(path : String, allow : Bool) -> Bool {
+  !path.contains("\u0000") &&
+  diagnostic_chmod(
+    @utf8.encode(path + "\u0000"),
+    if allow {
+      0o700U
+    } else {
+      0U
+    },
+  ) ==
+  0
+}
+
+///|
+fn diagnostic_expiry_wait() -> Unit {
+  ignore(diagnostic_sleep(5000U))
+}
 
 ///|
 /// Native registered-case product path. The wrapper supplies the checked
@@ -1754,15 +1773,11 @@ fn main {
     operational_require(retained_task_root == root + "/retained-task")
     emit_owner_observation("before-close", task, run, ledger)
     let before = @resources.ledger_usage(ledger)
-    operational_require(
-      diagnostic_cleanup_access(@utf8.encode(retained_task_root), false),
-    )
+    operational_require(diagnostic_cleanup_access(retained_task_root, false))
     let pending = @host.close_native_standard_strategy_run(run)
     // Restore the caller-owned directory before inspecting the failure, even
     // when the diagnostic discovers an unexpected cleanup result.
-    operational_require(
-      diagnostic_cleanup_access(@utf8.encode(retained_task_root), true),
-    )
+    operational_require(diagnostic_cleanup_access(retained_task_root, true))
     operational_require(pending is Err(_) || pending is Ok(false))
     let held = @resources.ledger_usage(ledger)
     operational_require(

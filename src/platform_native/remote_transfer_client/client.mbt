@@ -15,7 +15,7 @@ pub(all) enum NativeRemoteTransferClientIssue {
 /// Bound a native control-channel retry after a transient disconnect. This
 /// changes no dispatch, holding, or cleanup state.
 pub fn wait_for_remote_control_retry() -> Unit {
-  physical_reconciliation_wait(50)
+  physical_reconciliation_wait()
 }
 
 ///|
@@ -659,7 +659,7 @@ fn await_store_destination_commit(
     match await_store_destination_commit_once(client, origin, request) {
       Err(Physical(_)) if retries > 0 => {
         retries -= 1
-        physical_reconciliation_wait(50)
+        physical_reconciliation_wait()
       }
       outcome => return outcome
     }
