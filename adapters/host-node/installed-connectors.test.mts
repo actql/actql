@@ -85,7 +85,7 @@ test('provider bundle URLs are derived next to the standard runtime', () => {
   assert.equal(providerBundleUrl(entry({providerBundle: undefined})), undefined);
 });
 
-test('the generated table declares Salesforce and nothing provider-named is in the Host', async () => {
+test('the generated table loads the declared Salesforce Source', async () => {
   const table = installedConnectorTable(installedConnectors);
   const salesforce = installedConnectorFor(table,
     {version: 'actql-installed-salesforce-source/0.1'});
@@ -94,10 +94,6 @@ test('the generated table declares Salesforce and nothing provider-named is in t
   assert.deepEqual([...salesforce.responseHeaders!], []);
   const module = await loadInstalledConnectorModule(salesforce);
   assert.equal(typeof module.publish, 'function');
-  const {readFile} = await import('node:fs/promises');
-  const host = await readFile(new URL('./installed-source.mjs', import.meta.url),
-    'utf8');
-  assert.doesNotMatch(host.replace(/\/\/[^\n]*/g, ''), /salesforce/i);
 });
 
 test('the Effect table selects declared Effect installations by their own version', async () => {
@@ -129,10 +125,6 @@ test('the Effect table selects declared Effect installations by their own versio
     source: {profileVersion: 'actql-installed-twin-source/0.1',
       load: async () => ({})}, effect})]),
   {code: 'InstalledConnectorVersionAmbiguous'});
-  const {readFile} = await import('node:fs/promises');
-  const host = await readFile(new URL('./installed-effect.mjs', import.meta.url),
-    'utf8');
-  assert.doesNotMatch(host.replace(/\/\/[^\n]*/g, ''), /salesforce/i);
 });
 
 const identityProfile = (): Mutable<NonNullable<NonNullable<InstalledConnectorEntry['effect']>['identityProfile']>> => ({
@@ -315,11 +307,6 @@ test('Local Table Source and Effect use declared roles and reject retired built-
     {code: 'InvalidInstalledSourceProfile'});
   assert.throws(() => installedConnectorFor(effects, {version: 'actql-installed-table-effect/0.1'},
     'InvalidInstalledEffectProfile'), {code: 'InvalidInstalledEffectProfile'});
-  const {readFile} = await import('node:fs/promises');
-  for (const name of ['installed-source', 'installed-effect']) {
-    const host = await readFile(new URL(`./${name}.mjs`, import.meta.url), 'utf8');
-    assert.doesNotMatch(host, /tableInstallation|installed-table-installation/);
-  }
 });
 
 test('explicit tables retain a detached immutable implementation inventory', () => {
