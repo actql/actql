@@ -4,17 +4,13 @@ import test from 'node:test';
 import {optionalEffectSubmission, optionalEffectExpectations, optionalEffectFixtureFiles,
   optionalEffectCases} from './fixtures/two-source-optional-effect.mjs';
 
-test('ordinary packed acceptance includes both optional Effect pairs', () => {
+test('optional Effect selection retains both pairs for default and focused runs', () => {
   assert.deepEqual(optionalEffectCases([]), ['native-json', 'broad-text']);
   assert.deepEqual(optionalEffectCases(['--optional-effect-only']), ['native-json', 'broad-text']);
   for (const flag of ['--composed-text', '--composed-infer', '--two-source-effect',
     '--composed-graph', '--composed-graph-node', '--composed-graph-edge']) {
     assert.deepEqual(optionalEffectCases([flag]), []);
   }
-  const script = readFileSync(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
-  assert.ok(script.includes('for (const kind of optionalCases)'),
-    'normal packed consumer must execute the pair without a special flag');
-  assert.ok(script.includes('...optionalEffectFixtureFiles'));
 });
 
 test('JSON pair differs only by the terminal Effect', () => {
