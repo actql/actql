@@ -33,8 +33,9 @@ pub fn client_node_lookup_control_operation(
   max_depth : Int32,
 ) -> Result[String, String] {
   guard current() else { return Err("RunObservationAccessDenied") }
+  let (bytes, nodes, depth) = @publication.local_debug_control_evidence_limits()
   guard @publication.parse_interactive_run_control_shape(
-      "control_operation_ref", operation_wire, 4096, 64, 8,
+      "control_operation_ref", operation_wire, bytes, nodes, depth,
     )
     is Ok(reference) else {
     return Err("InvalidClientHostControlOperationLookup")
@@ -43,8 +44,7 @@ pub fn client_node_lookup_control_operation(
     Ok(history) => history
     Err(issue) => return Err(issue)
   }
-  guard current() else { return Err("RunObservationAccessDenied") }
-  let response = @publication.project_control_operation_lookup(
+  @publication.project_control_operation_lookup(
     reference, history, max_wire_bytes, max_nodes, max_depth,
   ).map_err(issue => {
     match issue {
@@ -55,11 +55,29 @@ pub fn client_node_lookup_control_operation(
         } else {
           "InvalidClientHostControlOperationLookup"
         }
-      _ => "InvalidClientHostControlOperationLookup"
+      @publication.ControlReadContract(
+        UnknownContract
+        | InvalidLimits
+        | InvalidWire
+        | InvalidObject
+        | MissingField(_)
+        | UnknownField(_)
+        | IdentityAlreadyPresent
+        | IdentityMissing
+        | IdentityMismatch
+        | ConditionalField(_),
+      )
+      | @publication.RunStateVersionUnsupported
+      | @publication.LegacyProjectionMismatch(_) =>
+        "InvalidClientHostControlOperationLookup"
     }
   })
-  guard current() else { return Err("RunObservationAccessDenied") }
-  response
+}
+
+///|
+#export_name("clientNodeLocalDebugEvidenceLimits")
+pub fn client_node_local_debug_evidence_limits() -> (Int32, Int32, Int32) {
+  @publication.local_debug_control_evidence_limits()
 }
 
 ///|
@@ -84,7 +102,7 @@ extern "js" fn NodeControlHistoryRead::select(
   absent : () -> NodeControlHistoryRow?,
 ) -> NodeControlHistoryRow? =
   #|(read, namespace, scope, run, operation, bytes, cid, definitionBytes, present, absent) => {
-  #|  const row = read(namespace, scope, run, operation, bytes, cid, definitionBytes);
+  #|  const row = read(namespace, scope, run, operation, bytes, bytes === 0 ? null : cid, definitionBytes);
   #|  return row === undefined ? absent() : present(row);
   #|}
 
@@ -107,11 +125,16 @@ extern "js" fn NodeControlHistoryRow::is_null(
 ) -> Bool = "(row, field) => row[field] === null"
 
 ///|
+extern "js" fn NodeControlHistoryRow::columns(
+  self : Self,
+) -> FixedArray[String] = "(row) => Object.keys(row)"
+
+///|
 extern "js" fn NodeControlHistoryRow::same_field(
   self : Self,
   other : Self,
   field : String,
-) -> Bool = "(before, after, field) => before[field] === after[field]"
+) -> Bool = "(before, after, field) => Object.hasOwn(after, field) && before[field] === after[field]"
 
 ///|
 fn control_history_text(
@@ -152,39 +175,44 @@ fn valid_control_history_row(row : NodeControlHistoryRow) -> Bool {
     }) else {
     return false
   }
-  if row.text("resume_source") == "task" {
-    let control_revision = row.integer("control_revision")
-    let paused_revision = row.integer("paused_revision")
-    let start_revision = row.integer("start_revision")
-    let generation = row.integer("committed_generation")
-    control_revision >= 2L &&
-    control_revision <= 2147483646L &&
-    control_revision % 2L == 0L &&
-    @publication.valid_contract_cid(row.text("step_id")) &&
-    (
-      row.is_null("next_step_id") ||
-      @publication.valid_contract_cid(row.text("next_step_id"))
-    ) &&
-    generation >= 1L &&
-    generation <= 2147483647L &&
-    start_revision >= 1L &&
-    paused_revision > start_revision &&
-    paused_revision <= 2147483646L &&
-    (if parked {
-      row.is_null("operation_id")
-    } else {
-      row.text("operation_id") != ""
-    })
-  } else {
-    let revision = row.integer("parked_revision")
-    @publication.valid_contract_cid(row.text("submitted_intent_cid")) &&
-    revision >= 1L &&
-    revision <= 2147483645L &&
-    (if parked {
-      row.is_null("resume_revision")
-    } else {
-      row.integer("resume_revision") == revision + 1L
-    })
+  // The SQL tags both sides of the selection, including an entry-only store.
+  match row.text("resume_source") {
+    "task" => {
+      let control_revision = row.integer("control_revision")
+      let paused_revision = row.integer("paused_revision")
+      let start_revision = row.integer("start_revision")
+      let generation = row.integer("committed_generation")
+      control_revision >= 2L &&
+      control_revision <= 2147483646L &&
+      control_revision % 2L == 0L &&
+      @publication.valid_contract_cid(row.text("step_id")) &&
+      (
+        row.is_null("next_step_id") ||
+        @publication.valid_contract_cid(row.text("next_step_id"))
+      ) &&
+      generation >= 1L &&
+      generation <= 2147483647L &&
+      start_revision >= 1L &&
+      paused_revision > start_revision &&
+      paused_revision <= 2147483646L &&
+      (if parked {
+        row.is_null("operation_id")
+      } else {
+        row.text("operation_id") != ""
+      })
+    }
+    "entry" => {
+      let revision = row.integer("parked_revision")
+      @publication.valid_contract_cid(row.text("submitted_intent_cid")) &&
+      revision >= 1L &&
+      revision <= 2147483645L &&
+      (if parked {
+        row.is_null("resume_revision")
+      } else {
+        row.integer("resume_revision") == revision + 1L
+      })
+    }
+    _ => false
   }
 }
 
@@ -201,10 +229,7 @@ pub fn client_node_read_configured_control_history(
   fund_construction : (Int64) -> Unit,
   max_definition_bytes : Int32,
 ) -> Result[@publication.ControlOperationHistory, String] {
-  let command_bytes = 4096
-  let receipt_bytes = 4096
-  let evidence_nodes = 64
-  let evidence_depth = 8
+  let (evidence_bytes, evidence_nodes, evidence_depth) = @publication.local_debug_control_evidence_limits()
   let corrupt = "ClientRunDebugEntryCorrupt"
   let denied = "RunObservationAccessDenied"
   guard @identity.object_field(reference, "run_ref") is Some(run) else {
@@ -227,8 +252,7 @@ pub fn client_node_read_configured_control_history(
       () => None,
     )
   }
-  guard current() else { return Err(denied) }
-  fund_metadata(1024 + 2 * command_bytes)
+  fund_metadata(1024 + 2 * evidence_bytes)
   guard current() else { return Err(denied) }
   let original = select(0, "", 0)
   guard current() else { return Err(denied) }
@@ -241,15 +265,12 @@ pub fn client_node_read_configured_control_history(
   }
   let command_wire = original.text("resume_wire")
   guard @publication.admit_run_evidence_value(
-      "control_command", command_wire, command_bytes, evidence_nodes, evidence_depth,
+      "control_command", command_wire, evidence_bytes, evidence_nodes, evidence_depth,
     )
-    is Ok(command) &&
-    @publication.parse_interactive_run_control_shape(
-      "control_command", command_wire, command_bytes, evidence_nodes, evidence_depth,
-    )
-    is Ok(command_value) else {
+    is Ok(command) else {
     return Err("ClientRunDebugEntryInvalidCommand")
   }
+  let command_value = @publication.run_evidence_value_data(command)
   guard @identity.object_field(command_value, "run_ref") is Some(command_run) &&
     control_history_text(command_run, "namespaceId") == namespace_name &&
     control_history_text(command_run, "authorityScopeCid") == scope &&
@@ -292,7 +313,7 @@ pub fn client_node_read_configured_control_history(
   let cid = original.text("receipt_cid")
   let definition_bytes = original.integer("definition_bytes")
   guard bytes > 0L &&
-    bytes <= receipt_bytes.to_int64() &&
+    bytes <= evidence_bytes.to_int64() &&
     definition_bytes > 0L &&
     definition_bytes <= max_definition_bytes.to_int64() &&
     @publication.valid_contract_cid(cid) else {
@@ -312,14 +333,15 @@ pub fn client_node_read_configured_control_history(
   let selected = select(bytes.to_int(), cid, definition_bytes.to_int())
   guard current() else { return Err(denied) }
   guard selected is Some(selected) else { return Err(corrupt) }
-  for
-    field in [
-      "resume_source", "receipt_bytes", "receipt_cid", "definition_bytes", "control_revision",
-      "step_id", "next_step_id", "committed_generation", "paused_revision", "start_revision",
-      "expires_at", "paused_at", "operation_id", "resume_accepted_at", "resume_wire",
-      "submitted_intent_cid", "parked_revision", "resume_revision",
-    ] {
-    guard original.same_field(selected, field) else { return Err(corrupt) }
+  // The two body columns alone differ between the probe and materialization.
+  let columns = original.columns()
+  guard selected.columns().length() == columns.length() else {
+    return Err(corrupt)
+  }
+  for field in columns {
+    if field != "receipt_wire" && field != "run_definition_wire" {
+      guard original.same_field(selected, field) else { return Err(corrupt) }
+    }
   }
   let definition_wire = selected.text("run_definition_wire")
   let receipt_wire = selected.text("receipt_wire")
@@ -342,22 +364,16 @@ pub fn client_node_read_configured_control_history(
       evidence_depth,
     )
     is Ok(receipt) &&
-    @publication.run_evidence_value_identity(receipt) == cid &&
-    @publication.parse_interactive_run_control_shape(
-      "control_operation_receipt",
-      receipt_wire,
-      bytes.to_int(),
-      evidence_nodes,
-      evidence_depth,
-    )
-    is Ok(receipt_value) &&
-    control_history_text(receipt_value, "outcome") == "accepted" &&
+    @publication.run_evidence_value_identity(receipt) == cid else {
+    return Err(corrupt)
+  }
+  let receipt_value = @publication.run_evidence_value_data(receipt)
+  guard control_history_text(receipt_value, "outcome") == "accepted" &&
     @identity.object_field(receipt_value, "observed_state") is Some(state) &&
     control_history_text(state, "run_id") == run_id &&
     control_history_text(state, "status") == "resuming" &&
     @identity.object_field(state, "resume_origin") is Some(origin) &&
     control_history_text(origin, "kind") == "manual" &&
-    control_history_text(origin, "command_cid") == command_cid &&
     control_history_revision(state, "control_revision") == revision + 1L &&
     @admitted.epoch_milliseconds_timestamp(
       original.integer("resume_accepted_at"),

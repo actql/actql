@@ -308,6 +308,7 @@ type ControlAcceptance = Readonly<{kind: 'expired'}> | Readonly<{
 }>;
 type ControlInstallation = Readonly<{
   authorize(request: ControlRequest): boolean | PromiseLike<boolean>;
+  commandMaxWireBytes: number;
   lookupHistory(ref: WireControlOperationRef, request: ControlRequest, scope: CurrentAccess & Readonly<{
     reserve: SampleReserve; reserveConstruction: SampleReserve;
   }>): WireControlOperationLookup;
@@ -326,7 +327,7 @@ type ControlInstallation = Readonly<{
 
 // Read the exact receipt retained by the accepting Journal, alongside its
 // original acceptance observation, independently of the live Driver.
-export function installClientControlOperationLookup({authorize, lookupHistory, readWorkspace,
+export function installClientControlOperationLookup({authorize, commandMaxWireBytes, lookupHistory, readWorkspace,
   authorizeResume, resumeOriginal}: ControlInstallation) {
   if (![authorize, lookupHistory, readWorkspace?.begin, readWorkspace?.metadata, readWorkspace?.construction,
     readWorkspace?.close]
@@ -360,18 +361,18 @@ export function installClientControlOperationLookup({authorize, lookupHistory, r
     readWorkspace.begin(request);
     try {
       const operationRef = resuming ? resumeControlOperationRef(request.command) : request.operationRef;
-      if (!authorizeCurrent()) throw failure('RunObservationAccessDenied');
       const scope = {
         principalId: request.principalId, connection: request.connection, authorize: authorizeCurrent,
       };
       const reserveConstruction: SampleReserve = peak => readWorkspace.construction(request, peak);
       let ambiguous = false;
       if (resuming) {
-        readWorkspace.metadata(request, 4096);
+        if (!authorizeCurrent()) throw failure('RunObservationAccessDenied');
+        readWorkspace.metadata(request, commandMaxWireBytes);
         if (!authorizeCurrent()) throw failure('RunObservationAccessDenied');
         try {
           const wire = canonicalJson(request.command);
-          if (Buffer.byteLength(wire, 'utf8') > 4096) throw failure('ClientRunDebugEntryInvalidCommand');
+          if (Buffer.byteLength(wire, 'utf8') > commandMaxWireBytes) throw failure('ClientRunDebugEntryInvalidCommand');
           const result = resumeOriginal!(request.ref, {...scope, reserve: reserveConstruction,
             reserveOriginal: bytes => readWorkspace.metadata(request, bytes), signal: request.signal}, wire);
           const accepted = result instanceof Promise ? await result : result;
@@ -382,6 +383,7 @@ export function installClientControlOperationLookup({authorize, lookupHistory, r
           }
         } catch (issue) {
           const error = issue as {code?: string; outcome?: string} | undefined;
+          if (error?.code === 'ClientRunDebugEntryDenied') throw failure('RunObservationAccessDenied');
           if (error?.outcome !== 'unknown' && error?.code !== 'ClientRunDebugEntryReconciliationRequired') throw issue;
           ambiguous = true;
         }
@@ -396,9 +398,8 @@ export function installClientControlOperationLookup({authorize, lookupHistory, r
       if (!authorizeCurrent()) throw failure('RunObservationAccessDenied');
       return await consume(answer);
     } catch (error) {
-      primary = (error as {code?: string} | undefined)?.code === 'ClientRunDebugEntryDenied'
-        ? failure('RunObservationAccessDenied') : error;
-      throw primary;
+      primary = error;
+      throw error;
     } finally {readWorkspace.close(request, primary);}
   };
 }
