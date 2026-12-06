@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 import {parse} from 'yaml';
@@ -150,16 +150,20 @@ test('reviewed Native child follows only the successful first Linux shard and pr
   assert.deepEqual(original, {PATH: '/original/tool', RUNNER_TEMP: '/original/scratch'});
 });
 
-const reviewedRecords = (): CompilerRecord[] => reviewedNativeCoreFiles.flatMap(file => file.names.map((name, index) => ({
-  source: file.source, directory: 'src/platform_native/row_source', benchmark: false,
-  entry: [JSON.stringify(['actql/actql/platform_native/row_source', 'whitebox']), file.source.split('/').at(-1)!,
-    {name, index, attrs: []}],
-})));
+const reviewedRecords = (): CompilerRecord[] => reviewedNativeCoreFiles.flatMap(file => {
+  const directory = dirname(file.source);
+  const driver = JSON.stringify(['actql/actql/' + directory.slice('src/'.length), 'whitebox']);
+  return file.names.map((name, index) => ({
+    source: file.source, directory, benchmark: false,
+    entry: [driver, file.source.split('/').at(-1)!, {name, index, attrs: []}],
+  }));
+});
 
 test('reviewed compiler selection refuses changed cases without adopting physical siblings', () => {
   const records = reviewedRecords();
   assert.deepEqual([...new Set(records.map(record => record.entry[1]))].sort(), [
-    'capacity_wbtest.mbt', 'file_content_bytes_wbtest.mbt', 'file_listing_page_wbtest.mbt', 'keyed_read_profile_wbtest.mbt',
+    'capacity_wbtest.mbt', 'file_content_bytes_wbtest.mbt', 'file_listing_page_wbtest.mbt', 'image_native_wbtest.mbt',
+    'keyed_read_profile_wbtest.mbt',
   ]);
   const sibling = {...records[0], source: 'src/platform_native/row_source/capture_physical_scoped_wbtest.mbt'};
   assert.deepEqual(selectReviewedNativeCoreCases({records: [sibling, ...records]}), records);
@@ -169,6 +173,7 @@ test('reviewed compiler selection refuses changed cases without adopting physica
     values => {values[0].entry[2].attrs = ['skip'];},
     values => {values[0].benchmark = true;},
     values => {values[0].entry[0] = JSON.stringify(['foreign/package', 'whitebox']);},
+    values => {values[0].directory = 'src/platform_native/process_image';},
     values => {values[0].entry[1] = 'keyed_read_profile_wbtest.mbt';},
     values => {values.splice(0, values.filter(value => value.source === values[0].source).length);},
     values => {values[0].entry[2].index = values[1].entry[2].index;},

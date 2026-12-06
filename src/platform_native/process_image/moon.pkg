@@ -5,3 +5,7 @@ import {
   "actql/actql/platform_native/filesystem",
   "moonbitlang/core/encoding/utf8",
 }
+
+options(
+  "native-stub": [ "process_image_stub.c" ],
+)
