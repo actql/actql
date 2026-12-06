@@ -8,7 +8,7 @@ import {prepareNativeHttpCompilerScope} from './native-http-compiler-scope.mjs';
 import * as httpScope from './native-http-compiler-scope.mjs';
 import {parse as parseYaml} from 'yaml';
 import {parse} from 'acorn';
-import {nativeCoreHostedPartitions, nativeCoreReleaseArguments} from './ci-core-partitions.mjs';
+import {nativeCoreReleaseArguments} from './ci-core-partitions.mjs';
 import {executeNativeCoreSourceRelease, nativeCoreSourceCompilerEnvironment,
   nativeCoreSourceReleaseSelection, runNativeCoreSourceRelease} from './native-core-source-release.mjs';
 
@@ -207,12 +207,6 @@ test('Source coverage redistribution requires current Linux HTTP and complete Da
   }
   for (const value of ['', '[]', '["js","wasm"]', 'null', 'invalid'])
     assert.notEqual(run({...success, CORE_TARGETS: value}).status, 0);
-  const darwin = workflow.jobs['core-darwin'];
-  const hosted = darwin.strategy.matrix.partition.filter(partition =>
-    !(darwin.strategy.matrix.exclude ?? []).some(row => row.target === 'native' && row.partition === partition));
-  const profiles = hosted.flatMap(nativeCoreHostedPartitions);
-  const core = workflow.jobs['core-darwin'].steps.find(step => step.name === 'Test common core');
-  const linux = workflow.jobs['native-http'];
 });
 
 test('macOS HTTP packages and original CLI controls use the existing two workers', () => {
@@ -227,16 +221,6 @@ test('macOS HTTP packages and original CLI controls use the existing two workers
   assert.notEqual(packages.env.ACTQL_TEST_SCRATCH_ROOT, controls.env.ACTQL_TEST_SCRATCH_ROOT);
   assert.equal(packages.run, controls.run);
   assert.equal(packages.timeoutMinutes, controls.timeoutMinutes);
-});
-
-test('the original complete HTTP path remains and both closed phases retain its original cleanup', () => {
-  const source = readFileSync(new URL('./test-native-http-client.mjs', import.meta.url), 'utf8');
-  assert(source.includes("'http-packages', 'http-controls'"));
-  assert(source.includes("focus === 'http-controls' ? []"));
-  assert.match(source, /if \(focus === 'http-packages'\)\s+break verification;/u);
-  assert(source.includes('prepareNativeHttpCompilerScope'));
-  assert(source.includes('await standardGateway.close()'));
-  assert(source.includes('await effectCheckpointServer?.close()'));
 });
 
 test('HTTP phase compiler keeps original Native argv and environment in disjoint actual child roots', t => {

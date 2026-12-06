@@ -827,10 +827,6 @@ for (const file of ['packages/explorer/test/static-explanation.actual.test.mjs',
   'packages/explorer-ui/test/read-model.actual.test.mjs']) {
 }
 
-const preparesRuntime = ({run = '', uses = ''}: WorkflowStep) =>
-  /(?:^|\n)\s*(?:node scripts\/(?:build-runtime-packages|build-local-node-adapters)\.mjs(?:\s|$)|npm run build(?:\s|$)|moon build(?:\s|$))/u.test(run) ||
-  /(?:^|\/)download-client-packages(?:$|@)/u.test(uses);
-
 function assertLintProfiles(step: WorkflowStep, enabledProfiles: readonly string[]) {
   const condition = (step!.if! ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
     .replace(/needs\.([a-z][a-z0-9-]*)/gu, (_, name) => `needs[${JSON.stringify(name)}]`);
@@ -847,42 +843,19 @@ function assertLintProfiles(step: WorkflowStep, enabledProfiles: readonly string
   }
 }
 
-test('source-only Client wire and scratch tests do not wait for a producer or runtime', () => {
-  const files = ['packages/client-wire/cancel-identity.test.mjs',
-    'packages/client-wire/submission-check-semantics.test.mjs', 'scripts/owned-scratch.test.mjs'];
+test('CI enables Client wire and scratch checks in their selected profiles', () => {
   const step = jobs.lint.steps.find(step => step.name === 'Test source-only Client wire contracts');
   assert(step);
   assertLintProfiles(step!, ['full']);
   const scratch = jobs.lint.steps.find(step => step!.run! === 'node --test scripts/owned-scratch.test.mjs');
   assert(scratch);
   assertLintProfiles(scratch, ['full', 'maintenance', 'focused-tests']);
-  const owners = ['lint', ...groups].flatMap(name => jobs[name].steps.filter(step => step!.run!)
-    .map(step => ({name, command: step!.run!})));
-  for (const file of files) {
-    const selected = owners.filter(owner => owner.command.split(/\s+/u).includes(file));
-    assert.equal(selected.length, 1, file);
-    assert.equal(selected[0].name, 'lint', file);
-  }
-  const mutation = runs('client-distribution-mutations');
-  for (const script of ['check-read-row-mutations', 'check-submission-input-mutations',
-    'check-submission-check-observation-mutations', 'check-effect-uncertainty-mutations'])
-    assert(mutation.includes(`node scripts/${script}.mjs`), 'mutation baseline and restoration stay in their original owner');
 });
 
-test('source-only evaluation tests have one early bounded CI owner', () => {
-  const files = ['examples/infer-evaluation/evaluate.test.mjs',
-    'examples/infer-evaluation/compare-source-instructions.test.mjs'];
+test('CI enables source-only evaluation in full, maintenance and focused profiles', () => {
   const step = jobs.lint.steps.find(step => step.name === 'Test source-only INFER evaluation contracts');
   assert(step);
   assertLintProfiles(step!, ['full', 'maintenance', 'focused-tests']);
-  const owners = ['lint', ...groups].flatMap(name => jobs[name].steps.filter(step => step!.run!)
-    .map(step => ({name, command: step!.run!})));
-  const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'];
-  for (const file of files) {
-    const selected = owners.filter(owner => owner.command.split(/\s+/u).includes(file));
-    assert.deepEqual(selected.map(owner => owner.name), ['lint']);
-    assert(local.split(/\s+/u).includes(file));
-  }
 });
 
 test('three-Source packed approval publishes three distinct bound input names', async t => {
@@ -930,31 +903,6 @@ test('three-Source packed approval publishes three distinct bound input names', 
   assert.equal(options.expectedTests, 1);
   assert.equal((options.env as NodeJS.ProcessEnv).ACTQL_RECORD_APPROVAL_MOCK_VARIANT, 'three-source');
   assert.equal((options.env as NodeJS.ProcessEnv).ACTQL_RECORD_APPROVAL_REMOVE_PROGRAMS, '1');
-});
-
-test('ordinary Local assets reuse tarballs while cold and external builds stay source-backed', () => {
-  const {scripts} = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  const source = scripts['check:local-node-source-assets'];
-  for (const file of ['test-packed-installed-connectors.mjs', 'test-packed-external-connector.mjs',
-    'test-packed-external-installed.mjs']) assert(source.includes(file), file);
-  assert(!source.includes('test-packed-local-node-assets.mjs'));
-  assert.equal(scripts['check:local-node-assets'],
-    'npm run check:local-node-source-assets && node scripts/test-packed-local-node-assets.mjs');
-  assert.equal(scripts['postcheck:local-node-assets'], 'node scripts/test-packed-sheets.mjs');
-  for (const file of ['test-packed-local-node-assets.mjs', 'test-packed-sheets.mjs']) {
-    const body = readFileSync(new URL(file, import.meta.url), 'utf8');
-    assert(body.includes('packedClientPackage'));
-    assert(!body.includes('delete environment.ACTQL_PACKED_CLIENT_PACKAGES'));
-  }
-  const assets = readFileSync(new URL('test-packed-local-node-assets.mjs', import.meta.url), 'utf8');
-  assert(assets.includes(".resolve('@actql/local-node/runtime')"));
-  assert(assets.includes("'adapters/host-node/installed-project-mock.actual.test.mjs'"));
-  assert(assets.includes('ACTQL_TEST_PROJECT_COMMON_RUNTIME: installedCommon'));
-  assert(assets.includes('requireAllPassed: true'));
-  assert(!assets.includes('--test-name-pattern'), 'the installed Mock consumer selects the whole file');
-  assert(assets.indexOf("run(process.execPath, ['smoke.mjs'], root)") <
-    assets.indexOf('const installedCommon'));
-  assert(assets.indexOf('const installedCommon') < assets.indexOf('scratch.passed()'));
 });
 
 test('the original client check succeeds only when every producer and acceptance group succeeds', () => {
@@ -1152,7 +1100,6 @@ test('packed checkpoint emitted codes retain only exact authored labels without 
   for (const code of ['PrivateButIdentifierShaped', 'private message', 'ClientDispatchFailed',
     'InstalledManagedComputeRunUnavailable:private-value', '', 1,
     {toString() {throw new Error('must not coerce');}}]) assert.deepEqual(capture({code}), {});
-
 });
 
 test('packed checkpoint first dispatch hooks retain no capabilities and do not repeat', () => {

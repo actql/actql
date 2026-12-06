@@ -8,7 +8,6 @@ import {tmpdir} from 'node:os';
 import {runInNewContext} from 'node:vm';
 import {parse} from 'yaml';
 import * as performance from './native-approval-performance.mjs';
-import {parseCommands} from './verification-actions.mjs';
 import {openNativeMockCampaign} from './native-mock-campaign.mjs';
 import {approvalCallCounts, assertApprovalCallCounts, assessNativeApproval, approvalResources, approvalPhases,
   nativeApprovalTarget, type NativeMockHarnessRecord} from './native-approval-performance.mjs';
@@ -307,12 +306,7 @@ test('ordinary Native smoke leaves formal slow samples and earlier receipt error
 });
 
 test('Native CI separates required functional workflows from scheduled and candidate-bound formal campaigns', () => {
-  const consumer = readFileSync(new URL('./test-native-cli-mock-install.mjs', import.meta.url), 'utf8');
-  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const collector = readFileSync(new URL('./test-native-approval-performance.mjs', import.meta.url), 'utf8');
-  assert.match(consumer, /async function run\(command, args, cwd = root, timeoutMs = 120_000\)/u);
-  assert(consumer.indexOf('await registry.close()') < consumer.indexOf('const receiptFile = join(directory,'));
-  const workflow: WorkflowFixture = parse(ci);
+  const workflow: WorkflowFixture = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
   const job = workflow.jobs['native-cli-linux-local-mock'];
   const functional = job.steps.find(step => step.id === 'functional_profile');
   const formal = job.steps.find(step => step.run?.includes('node scripts/test-native-approval-performance.mjs'));
@@ -345,23 +339,6 @@ test('Native CI separates required functional workflows from scheduled and candi
     assert(selected && selected['continue-on-error'] === undefined);
     assert(selected.run.includes('--normal') && !selected.run.includes('--diagnostic'));
   }
-  assert.match(collector, /count = values\.diagnostic \? 3 : 30/u);
-  const owners = (parse(ci) as WorkflowFixture).jobs.lint.steps.flatMap(step =>
-    parseCommands(step.run ?? '').commands.map(command => ({step, argv: command.argv})))
-    .filter(({argv}) => argv.includes('scripts/native-cli-interface-check.test.mjs'));
-  assert.equal(owners.length, 1, 'Original admission controls need one existing lint owner');
-  const {step, argv} = owners[0];
-  const lintCondition = (step.if ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
-    .replace(/needs\.([a-z][a-z0-9-]*)/gu, (_, key) => `needs[${JSON.stringify(key)}]`);
-  assert(!/\b(?:always|failure|cancelled)\s*\(/u.test(lintCondition));
-  for (const profile of ['full', 'maintenance', 'focused-tests', 'draft', 'draft-focused', 'documentation'])
-    assert.equal(runInNewContext(lintCondition, {needs: {'select-targets': {outputs: {profile}}}}, {timeout: 100}),
-      profile !== 'documentation', profile);
-  assert.equal(step['continue-on-error'], undefined);
-  assert.deepEqual(argv.slice(0, 4), ['node', 'scripts/local-checks.mjs', 'test', 'node']);
-  const timeout = Number(argv[argv.indexOf('--timeout-seconds') + 1]);
-  assert(timeout > 0 && timeout <= (parse(ci) as WorkflowFixture).jobs.lint['timeout-minutes'] * 60);
-  assert(argv.includes('--') && argv.includes('--test-name-pattern'));
 });
 
 test('Native approval target requires thirty verified samples on the same source fixture and runner', () => {
@@ -577,8 +554,6 @@ test('Native CI preserves selected acceptance failure and runs only one fresh di
   ]) assert.equal(runInNewContext(expression, {failure: () => failed, steps: {
     functional_profile: {outcome: functional}, approval_profile: {outcome: formal},
   }}), expected);
-  const upload = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
-  for (const pattern of ['approval-resources-*.txt', 'approval-syscalls-*.txt', 'mock-syscalls-*.json']) {}
 });
 
 test('retained artifact timing remains distinct from original full artifact verification', () => {

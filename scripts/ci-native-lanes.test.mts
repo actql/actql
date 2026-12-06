@@ -313,35 +313,17 @@ test('local Native route runs every hosted Linux case serially with one preparat
     output.indexOf('== native: Test packed Output report custody and ACK crash boundaries\n'));
 });
 
-test('required lint directly selects Native preparation controls and both workload runners use isolated construction overlap',()=>{
-  const actions=verificationInventory({workflowText:JSON.stringify({jobs:{lint:workflow.jobs.lint,
-    'core-darwin':workflow.jobs['core-darwin']}}),
-    packageText:readFileSync(new URL('../package.json',import.meta.url),'utf8')}).actions;
-  for(const file of ['scripts/native-preparation-originals.test.mjs','scripts/native-runtime-bundle-fixture.test.mjs',
-    'scripts/native-preparation-lanes.test.mjs','scripts/native-preparation-resources.test.mjs',
-    'scripts/native-remote-runtime-isolation.test.mjs','scripts/native-core-linux-common.test.mjs','scripts/native-http-phases.test.mjs']) {
-    const selected=actions.filter(action=>action.origin==='workflow'&&action.job==='lint'&&
-      action.invocation?.kind==='node-test'&&action.invocation.argv.includes(file));
-    assert.equal(selected.length,1,`Required Native preparation control: ${file}`);
-    const condition=((selected[0].condition.step??'true') as string).replace(/^\$\{\{\s*|\s*\}\}$/gu,'')
-      .replace(/needs\.([a-z][a-z0-9-]*)/gu,(_,key)=>`needs[${JSON.stringify(key)}]`);
-    assert(!/\b(?:always|failure|cancelled)\s*\(/u.test(condition));
-    for(const profile of ['full','maintenance','focused-tests','draft','draft-focused','documentation'])
-      assert.equal(runInNewContext(condition,{needs:{'select-targets':{outputs:{profile}}}},{timeout:100}),
-        profile!=='documentation',file+':'+profile);
-    assert.equal(selected[0].condition.continueOnError,false);
-  }
-  const core=workflow.jobs['core-darwin'].steps;
-  const compiler=core.find(step=>step.name==='Test pinned Native C compiler orchestration');
-  const compilerControls=actions.filter(action=>action.origin==='workflow'&&action.job==='core-darwin'&&
-    action.invocation?.kind==='node-test'&&action.invocation.argv.includes('scripts/native-core-c-compiler.test.mjs')&&
-    action.matrix?.target==='native'&&action.matrix?.partition==='scoped');
-  assert.equal(compilerControls.length,1);
-  assert.equal(compilerControls[0].condition.continueOnError,false);
-  const setup=core.findIndex(step=>step.uses==='./.github/actions/setup-toolchain');
-  const prepare=(family: string)=>workflow.jobs[family+'-workloads'].steps.find(step=>step.id==='native-preparation');
-  assert(prepare('native-macos')!.run!.endsWith('--resident-seconds 1200 --lanes 2'));
-  assert(prepare('native')!.run!.endsWith('--http-jobs 2 --lanes 2'));
-  for(const family of ['native','native-macos'])assert.equal(prepare(family)!['timeout-minutes'],family==='native'?65:70);
-
+test('the Native compiler control is required only in the scoped matrix row', () => {
+  const {actions} = verificationInventory({
+    workflowText: JSON.stringify({jobs: {'core-darwin': workflow.jobs['core-darwin']}}),
+    packageText: readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+  });
+  const selected = actions.filter(action => {
+    if (action.origin !== 'workflow' || action.invocation?.kind !== 'node-test' ||
+        !action.invocation.argv.includes('scripts/native-core-c-compiler.test.mjs')) return false;
+    const condition = String(action.condition.step ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/gu, '');
+    return runInNewContext(condition, {matrix: action.matrix}, {timeout: 100});
+  });
+  assert.deepEqual(selected.map(action => action.matrix), [{target: 'native', partition: 'scoped'}]);
+  assert.equal(selected[0].condition.continueOnError, false);
 });

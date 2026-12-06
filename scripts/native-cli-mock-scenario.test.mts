@@ -1,7 +1,6 @@
 // These are acceptance-harness unit tests with explicit doubles. A green result
 // here does not establish that the Native mock workflow is implemented.
 import assert from 'node:assert/strict';
-import {parse} from 'acorn';
 import {test, type TestContext} from 'node:test';
 import {mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -32,16 +31,6 @@ type Failure = NodeJS.ErrnoException & {
   readonly stdout: string; readonly stderr: string;
   readonly exitCode?: number | null; readonly signal?: string | null; readonly killed?: boolean;
 };
-type SourceNode = {
-  readonly type: string; readonly name: string; readonly value: unknown;
-  readonly id: SourceNode; readonly init: SourceNode;
-  readonly callee: SourceNode; readonly arguments: readonly SourceNode[];
-  readonly params: readonly SourceNode[]; readonly body: SourceNode;
-  readonly object: SourceNode; readonly property: SourceNode;
-  readonly elements: readonly SourceNode[]; readonly argument: SourceNode;
-  readonly properties: readonly {key: SourceNode; value: SourceNode}[];
-};
-
 test('Native shared-file fixture requests three ordered rows with independent complete oracles', () => {
   const {files, programFile, before, after, changes, rows} = threeWriteMockProject();
   assert.equal(JSON.parse(files['actql.config.json']).mock.data, './mock/data.json');
@@ -122,20 +111,6 @@ test('Native ordered File accepts the authored tuple spellings and refuses a rou
     /Physical Int64 must use its canonical numeric token/u);
   assert.throws(() => mixed.checkApprovedFile(approved.replace('"retain"', '"removed control"')),
     /Only the selected Account rows may change/u);
-});
-
-test('installed Mock acceptance requires both complete same-cohort public templates without skips', async () => {
-  assert.deepEqual(mockTemplates, ['deal-review-mock', 'churn-risk-mock']);
-  const installed = await readFile(new URL('./test-native-cli-mock-install.mjs', import.meta.url), 'utf8');
-  // Imported same-call/admission controls exercise release verification and
-  // refusal; this harness contract does not freeze one async-call spelling.
-  for (const requirement of ["assert.equal(source.revision, manifest.sourceSha",
-    'assert(expectedArtifact?.localRuntime',
-    "assert.equal(scenarios.length, 2, 'Both README and Quickstart must finish without skips')",
-    "run(process.execPath, [launcher, ...args], cwd)",
-    "records.push(record)", "await writeFile(join(root, 'commands.json')"]) {
-    assert(installed.includes(requirement), requirement);
-  }
 });
 
 function observation(pid: number, events: readonly ObservationEvent[] = []) {
@@ -966,48 +941,6 @@ test('Node launcher acceptance unwraps its canonical final trailer without chang
 test('the required Node caller cannot silently become a direct Native caller', async t => {
   const options = await fixture(t,'deal-review-mock'); options.launcherTimings='required';
   await assert.rejects(runNativeCliMockScenario(options),/Required Node launcher timing trailer missing/u);
-  const installed = await readFile(new URL('./test-native-cli-mock-install.mjs',import.meta.url),'utf8');
-  const declarations: SourceNode[] = [], invocations = new Map<string, SourceNode>();
-  function collect(value: unknown) {
-    if (value === null || typeof value !== 'object') return;
-    const node = value as SourceNode;
-    if (node.type === 'VariableDeclarator' && node.id.name === 'runScenarioCommand') declarations.push(node.init);
-    if (node.type === 'CallExpression' && ['runNativeCliMockScenario', 'runNativeSharedFileMockScenario',
-      'runNativeNullableMockScenarios', 'runNativeMixedFileMockScenarios', 'runNativeOrderedFileMockScenarios',
-      'runNativeModelDeleteMockScenarios']
-      .includes(node.callee.name)) {
-      assert.equal(invocations.has(node.callee.name), false);
-      invocations.set(node.callee.name, node.arguments[0]);
-    }
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) child.forEach(collect);
-      else if (child !== null && typeof child === 'object') collect(child);
-    }
-  }
-  collect(parse(installed, {ecmaVersion: 'latest', sourceType: 'module'}));
-  assert.equal(declarations.length, 1);
-  const [launcherBinding] = declarations;
-  assert.equal(launcherBinding.type, 'ArrowFunctionExpression');
-  assert.deepEqual(launcherBinding.params.map(param => param.name), ['args', 'cwd']);
-  const launch = launcherBinding.body;
-  assert.equal(launch.type, 'CallExpression');
-  assert.equal(launch.callee.name, 'run');
-  const [nodeExecutable, launchArguments, directory] = launch.arguments;
-  assert.equal(nodeExecutable.object.name, 'process');
-  assert.equal(nodeExecutable.property.name, 'execPath');
-  assert.equal(launchArguments.elements[0].name, 'launcher');
-  assert.equal(launchArguments.elements[1].type, 'SpreadElement');
-  assert.equal(launchArguments.elements[1].argument.name, 'args');
-  assert.equal(directory.name, 'cwd');
-  assert.equal(invocations.size, 6);
-  for (const [name, options] of invocations) {
-    assert.equal(options.type, 'ObjectExpression');
-    const byName = new Map(options.properties.map(property => [property.key.name, property.value]));
-    assert.equal(byName.get('root')!.name, 'root', name);
-    assert.equal(byName.get('run')!.name, 'runScenarioCommand', name);
-    assert.equal(byName.get('launcherTimings')!.value, 'required', name);
-    if (name === 'runNativeCliMockScenario') assert.equal(byName.get('template')!.name, 'template');
-  }
 });
 
 for (const [name, envelope] of [

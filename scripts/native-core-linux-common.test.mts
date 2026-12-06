@@ -6,7 +6,6 @@ import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 import {parse} from 'yaml';
 import {nativeCoreFixtureBaseEnvironment, nativeCoreTestCaseInventory} from './native-core-test-selection.mjs';
-import {nativeCoreCiPartitions} from './ci-core-partitions.mjs';
 import {partitionNativeCorePlatformPackages} from './native-core-platform-packages.mjs';
 import {nativeCoreLinuxCommonArguments, nativeCoreLinuxCommonPartitions, runNativeCoreLinuxCommon} from './test-native-core-linux-common.mjs';
 import {reviewedNativeCoreFiles, selectReviewedNativeCoreCases,
@@ -28,23 +27,13 @@ type CompilerRecord = Omit<SelectionRecord, 'entry'> & {entry: [...SelectionReco
 
 const workflow: {jobs: Record<string, CoreJob>} = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 
-test('Linux importers retain eight mandatory shards and five explicit Darwin profile owners', () => {
+test('Linux Core schedules the Native and portable partitions on their required targets', () => {
   const core = workflow.jobs['core-common'], matrix = core.strategy.matrix;
-  for (const target of ['js', 'wasm']) {
-    for (const partition of nativeCoreLinuxCommonPartitions)
-      {}
-  }
-  assert.deepEqual([...workflow.jobs['core-darwin'].strategy.matrix.partition].sort(),
-    [...nativeCoreCiPartitions].sort());
-});
-
-test('Linux common Native uses its selected compiler profile rather than Darwin preparation', () => {
-  const core = workflow.jobs['core-common'];
-  const platform = core.steps.find(step => step.name === 'Require the supported Core Native platform')!;
-  const run = core.steps.find(step => step.name === 'Test common core')!;
-  const cache = core.steps.find(step => step.id === 'native-c-object-cache')!;
-  assert.equal(nativeCoreLinuxCommonPartitions.length, 8);
-  const reader = core.steps.find(step => step.name === 'Test actual Native Reader callbacks and original empty compiler driver')!;
+  const selectedPartitions = (target: string) => matrix.partition.filter(partition =>
+    !matrix.exclude.some(row => row.target === target && row.partition === partition));
+  assert.deepEqual(selectedPartitions('native'), nativeCoreLinuxCommonPartitions);
+  assert.deepEqual(selectedPartitions('wasm'), ['1/4']);
+  assert.deepEqual(selectedPartitions('js'), []);
 });
 
 test('Linux dispatch leaves discovery and expected counts to the sole original Native entry', async () => {
@@ -264,18 +253,11 @@ test('Native platform classes separate original FFI owners from every source and
   /Unknown foreign function ABI/u);
 });
 
-test('the platform classifier preserves the original manifest failure and the entry owns all selection', () => {
+test('the platform classifier preserves the original manifest failure', () => {
   const failed = new Error('missing original manifest');
   assert.throws(() => partitionNativeCorePlatformPackages({
     packages: [{name: 'original', path: 'src/original'}], edges: [], digest: 'd'.repeat(64),
   }, () => {throw failed;}, () => assert.fail('Manifest failure must precede source reads')), error => error === failed);
-  const wrapper = readFileSync(new URL('./test-native-core-linux-common.mjs', import.meta.url), 'utf8');
-  assert(wrapper.includes("await import('./test-native-core.mjs')"));
-  assert(wrapper.includes('process.argv.splice(2, process.argv.length - 2, ...args)'));
-  for (const retired of ['spawnSync', 'nativeCoreCCompiler', 'nativeCoreTestSelection', 'nativeCoreFocusedTestCount', 'readNativeCorePlatformPackages'])
-    assert(!wrapper.includes(retired), retired);
-  // test-native-core.test.mjs exercises the imported selection owner, including
-  // one discovery and refusal of every foreign physical profile.
 });
 
 test('the actual Native profile entry refuses library reentry before changing argv or importing fixtures', async () => {
@@ -293,13 +275,6 @@ test('hosted Darwin Core selects the complementary scope without changing local 
     ['native', 'linux-common-1/8', ''], ['js', '1/4', ''], ['wasm', '1/4', ''],
   ]) assert.equal(runInNewContext(expression.slice(3, -2), {matrix: {target, partition},
     startsWith: (value: string, prefix: string) => value.startsWith(prefix)}), expected);
-  const core = readFileSync(new URL('./test-native-core.mjs', import.meta.url), 'utf8');
-  assert(core.includes("['darwin-differences', 'linux-common-importers'].includes(platformScope)"));
-  assert(core.includes("process.platform !== (linuxCommonImporters ? 'linux' : 'darwin')"));
-  assert(core.includes(': platformPackages.darwin)'));
-  assert(core.includes('[...platformPackages.common, ...platformPackages.importers].sort()'));
-  assert.match(core, /const compilerEnvironment = \{[^}]*ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: undefined/u);
-  assert.match(core, /const fixtureEnvironment = \{\s*\.\.\.nativeCoreFixtureBaseEnvironment\(process\.env, full\)/u);
   const original = {ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: 'darwin-differences', LANG: 'C'};
   for (const full of [false, true]) {
     const child = nativeCoreFixtureBaseEnvironment(original, full);

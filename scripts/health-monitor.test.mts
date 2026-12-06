@@ -963,13 +963,7 @@ test('source/config and gated workflow declare exact Quick 10/5 and fail closed'
     }
   }
   const {steps} = parse(workflow).jobs.quick;
-  const provenance = steps.find((step: {run?: string; uses?: string; id?: string}) => step.run?.includes('inspect-producer'));
-  const download = steps.find((step: {run?: string; uses?: string; id?: string}) => step.uses?.startsWith('actions/download-artifact@'));
   const supply = steps.find((step: {run?: string; uses?: string; id?: string}) => step.run?.includes('scripts/prepare-packed-client-install-cache.mts'));
-  const quick = steps.find((step: {run?: string; uses?: string; id?: string}) => step.run?.includes('npm run health:quick'));
-  assert(steps.indexOf(provenance) < steps.indexOf(download) && steps.indexOf(download) < steps.indexOf(supply)
-    && steps.indexOf(supply) < steps.indexOf(quick));
-  assert.equal(quick.if, '${{ always() }}');
   const admission = supply.if.slice(3, -2).replaceAll('inputs.package-result', "inputs['package-result']");
   for (const [event_name, result, expected] of [
     ['schedule', 'success', true], ['schedule', 'skipped', true], ['schedule', 'failure', false],

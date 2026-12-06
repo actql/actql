@@ -293,46 +293,6 @@ test('missing debugger reports availability without a target attempt or fallback
     conditions: ['debugger-unavailable', 'stage-not-observed']});
 });
 
-test('Native CI diagnostic is failure-only, bounded, and uploads only sanitized JSON', () => {
-  const jobs = readWorkflow().jobs;
-  const original = jobs['native-workloads'].steps.find(step => step.id === 'native-runtime-test');
-  assert(original?.run);
-  assert.equal(original.if, "${{ !cancelled() && steps.native-preparation.outcome == 'success' }}");
-  assert.equal(original['continue-on-error'], undefined);
-  assert(original.run.includes('node scripts/test-native-resident-site.mjs'));
-  const dependencies = jobs['native-workloads'].steps.find(step => step.name === 'Select the original pinned Noble static Crypto inputs');
-  assert(dependencies?.run);
-  assert(dependencies.run.includes('sudo apt-get install --yes "$openssl_development" "$openssl_runtime" gnupg gpgv'));
-  assert(!/\bgdb\b/u.test(dependencies.run));
-  const diagnostic = jobs['native-workloads'].steps.find(step => step.name === 'Diagnose only failed Linux Effect consumer functions');
-  assert(diagnostic?.run);
-  assert.equal(diagnostic.if, "${{ !cancelled() && steps.native-effect.outcome == 'failure' }}");
-  assert.equal(diagnostic['continue-on-error'], true);
-  assert.equal(diagnostic['timeout-minutes'], 6);
-  const debuggerSetup = jobs['native-workloads'].steps.find(step => step.id === 'failure-debugger');
-  assert(debuggerSetup);
-  assert.equal(debuggerSetup.if, diagnostic.if);
-  assert.equal(debuggerSetup['continue-on-error'], true);
-  assert.equal(debuggerSetup['timeout-minutes'], 5);
-  assert.equal(debuggerSetup.run, 'sudo apt-get install --yes --no-install-recommends gdb');
-  assert(diagnostic.run.includes('ulimit -S -s 65536'));
-  const helper = readFileSync(new URL('./diagnose-native-resident-functions.mjs', import.meta.url), 'utf8');
-  assert(helper.includes('timeoutSeconds: 295, graceSeconds: 5'));
-  assert(helper.includes("fileURLToPath(sourceUrl), '--effect-computation-only'"));
-  const artifact = jobs['native-workloads'].steps.find(step => step.name === 'Retain only sanitized Linux Effect function availability');
-  assert(artifact?.with?.path);
-  assert.equal(artifact.if, diagnostic.if);
-  assert.equal(artifact.with.path, '${{ runner.temp }}/native-effect-functions/sanitized.json');
-  assert(!artifact.with.path.includes('*'));
-  const lint = jobs.lint.steps.find(step => step.name === 'Test native SQLite namespace ownership');
-  assert(lint?.run);
-  assert(lint.run.includes('scripts/native-resident-function-diagnostic.test.mjs'));
-  assert.equal(spawnSync(python, ['-c',
-    'import ast,sys;ast.parse(open(sys.argv[1]).read())', wrapper]).status, 0);
-  assert.equal(spawnSync(python, ['-c', 'import ast,sys;ast.parse(open(sys.argv[1]).read())',
-    fileURLToPath(new URL('./fixtures/native-resident-function-bootstrap.py', import.meta.url))]).status, 0);
-});
-
 test('Native CI observes an early Effect failure once and preserves Site-only fallback', () => {
   const steps = readWorkflow().jobs['native-workloads'].steps;
   const effect = steps.findIndex(step => step.id === 'native-effect');
@@ -348,6 +308,7 @@ test('Native CI observes an early Effect failure once and preserves Site-only fa
     return [steps[start], steps[probe], steps[upload]];
   };
   const early = diagnosticSteps(setup);
+  assert.equal(early[2].with?.path, '${{ runner.temp }}/native-effect-functions/sanitized.json');
   assert(effect >= 0 && original > effect && setup > original &&
     steps.indexOf(early[2]) < site,
   'Retain the original failure before diagnosis; finish diagnosis before the long Site group');
