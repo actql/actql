@@ -2,15 +2,17 @@
 // explicit public mode first observes exact public npm bytes. The selected
 // optional cohort adds a separate Provider consumer to the ordinary cases.
 import assert from 'node:assert/strict';
-import {spawn, execFileSync} from 'node:child_process';
+import {spawn} from 'node:child_process';
 import {createHash, generateKeyPairSync, randomUUID, type KeyObject} from 'node:crypto';
-import {createServer} from 'node:http';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir, userInfo} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {releaseInterfaceCheck} from './release-interface-check.mjs';
+import {openReleaseTestRegistry} from './release-test-registry.mjs';
+import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
+import {stageOrdinaryParityTransport, verifyInstalledOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {stageShortQueryFixtures} from './packed-fixture-support.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
@@ -45,36 +47,18 @@ if (isPublic) {
 }
 const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-release-install-',
   label: 'fixed release registry installation', preserve: true});
-const root = scratch.path, requested: string[] = [];
+const root = scratch.path;
 const nodeItems = manifest.packages.filter(item => nodePackages.includes(item.name.slice('@actql/'.length)));
-const artifacts = isPublic ? [] : await Promise.all(nodeItems.map(async item => ({item,
-  metadata: JSON.parse(execFileSync('tar', ['-xOf', join(directory, item.file), 'package/package.json'], {encoding: 'utf8'})),
-  bytes: await readFile(join(directory, item.file))})));
-const registry = isPublic ? null : createServer((request, response) => {
-  try {
-    assert.equal(request.method, 'GET', 'Read-only acceptance registry');
-    assert(typeof request.url === 'string');
-    const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname).slice(1);
-    requested.push(path);
-    const archive = artifacts.find(v => path === `archives/${v.item.file}`);
-    if (archive) {
-      response.writeHead(200, {'content-type': 'application/octet-stream'}); response.end(archive.bytes); return;
-    }
-    const artifact = artifacts.find(v => path === v.item.name || path === `${v.item.name}/${v.item.version}`);
-    if (!artifact) {response.writeHead(404); response.end('{}'); return;}
-    const metadata = {...artifact.metadata, dist: {integrity: artifact.item.integrity,
-      tarball: `${registryUrl}archives/${artifact.item.file}`}};
-    response.writeHead(200, {'content-type': 'application/json'});
-    response.end(JSON.stringify(path === artifact.item.name ? {name: artifact.item.name,
-      'dist-tags': {latest: artifact.item.version}, versions: {[artifact.item.version]: metadata}} : metadata));
-  } catch {response.writeHead(400); response.end('{}');}
-});
-if (registry) await new Promise<void>((resolve, reject) => {
-  registry.once('error', reject); registry.listen(0, '127.0.0.1', resolve);
-});
-const address = registry?.address();
-assert(!registry || (address && typeof address !== 'string'), 'The acceptance registry must use the original loopback socket');
-const registryUrl = address && typeof address !== 'string' ? `http://127.0.0.1:${address.port}/` : publicNpmRegistry;
+const transportVersion = nodeItems.find(item => item.name === '@actql/local-node')?.dependencies.undici;
+let transport: Awaited<ReturnType<typeof stageOrdinaryParityTransport>> | undefined;
+if (!isPublic && transportVersion !== undefined) {
+  const cache = join(root, 'transport-cache');
+  await preparePackedClientInstallCache(cache);
+  transport = await stageOrdinaryParityTransport(root, transportVersion, cache, repository);
+}
+const registry = isPublic ? null : await openReleaseTestRegistry([{directory, manifest: {packages: nodeItems}},
+  ...(transport ? [{directory: transport.directory, manifest: {packages: [transport.transport]}}] : [])]);
+const registryUrl = registry?.url ?? publicNpmRegistry;
 let environment: NodeJS.ProcessEnv;
 async function run(command: string, args: readonly string[], cwd: string) {
   const started = Date.now();
@@ -123,6 +107,9 @@ async function installNodeAndSdk() {
     results.push(await run('npm', isPublic ? publicInstallCommand(manifest, entry) : ['install', '--no-audit', '--no-fund',
       `@actql/${entry}@${manifest.cohort.packageVersion}`], consumer));
     if (isPublic) publicPayloads.push(await verifyPublicConsumer(consumer, manifest, entry));
+    if (registry && transport && entry === 'node') {
+      await verifyInstalledOrdinaryParityTransport(consumer, registry, transport);
+    }
     const names = entry === 'node' ? nodePackages : ['client-wire', 'sdk'];
     const {readdir} = await import('node:fs/promises');
     assert.deepEqual((await readdir(join(consumer, 'node_modules/@actql'))).sort(), [...names].sort());
@@ -196,7 +183,7 @@ async function installNodeAndSdk() {
   await copyFile(join(repository, 'scripts/fixtures/release-sdk-only.mjs'), join(root, 'sdk/remote-acceptance.mjs'));
   environment.ACTQL_SDK_ONLY_ACCEPTANCE = join(root, 'sdk/remote-acceptance.mjs');
   results.push(await run(process.execPath, ['short-queries.mjs'], local));
-  if (!isPublic) assert(nodeItems.every(v => requested.includes(`archives/${v.file}`)));
+  if (registry) assert(nodeItems.every(v => registry.requested.includes(`archives/${v.file}`)));
 }
 
 try {
@@ -245,4 +232,4 @@ try {
     `${JSON.stringify(receipt, null, 2)}\n`, {flag: 'wx'});
   scratch.passed();
   console.log(`${isPublic ? 'Public exact-version' : 'Fixed RC'} clean installation passed: ${root}`);
-} finally {if (registry) await new Promise<void>(resolve => registry.close(() => resolve()));}
+} finally {await registry?.close();}
