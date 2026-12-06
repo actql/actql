@@ -59,24 +59,28 @@ pub(all) enum ClientSavedResultReadIssue[Cause] {
   SavedResultGrantUseFailure(@publication.FirstDeliveryGrantUseIssue)
   SavedResultProgressFailure(@publication.DeliverySinkProgressIssue)
   SavedResultCommitUnknown(ClientSavedResultWritePhase, String, Cause?)
+  SavedResultCompletionUnrecorded(
+    ClientSavedResultReadIssue[Cause],
+    ClientSavedResultTerminalCleanup[SavedResultCompletion, Cause],
+  )
   SavedResultFailureUnrecorded(
     ClientSavedResultReadIssue[Cause],
     ClientSavedResultReadIssue[Cause],
-    ClientSavedResultFailureCleanup[Cause]?,
+    ClientSavedResultTerminalCleanup[Unit, Cause]?,
   )
   SavedResultExecutionFailure(Error)
 }
 
 ///|
-/// Resume the original failed delivery's terminal write or its lookup.
-pub struct ClientSavedResultFailureCleanup[Cause] {
-  retry : async () -> Result[Unit, ClientSavedResultReadIssue[Cause]]
+/// Resume the original terminal write or its lookup.
+pub struct ClientSavedResultTerminalCleanup[Value, Cause] {
+  retry : async () -> Result[Value, ClientSavedResultReadIssue[Cause]]
 }
 
 ///|
-pub async fn[Cause] ClientSavedResultFailureCleanup::retry_write(
-  self : Self[Cause],
-) -> Result[Unit, ClientSavedResultReadIssue[Cause]] {
+pub async fn[Value, Cause] ClientSavedResultTerminalCleanup::retry_write(
+  self : Self[Value, Cause],
+) -> Result[Value, ClientSavedResultReadIssue[Cause]] {
   (self.retry)()
 }
 

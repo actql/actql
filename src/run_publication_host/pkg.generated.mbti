@@ -7562,11 +7562,6 @@ pub(all) struct ClientSavedResultClock[Cause] {
   read : () -> Result[String, Cause]
 }
 
-pub struct ClientSavedResultFailureCleanup[Cause] {
-  retry : async () -> Result[Unit, ClientSavedResultReadIssue[Cause]]
-}
-pub async fn[Cause] ClientSavedResultFailureCleanup::retry_write(Self[Cause]) -> Result[Unit, ClientSavedResultReadIssue[Cause]]
-
 pub(all) struct ClientSavedResultMaterialLease[Cause] {
   read : async (Int64, Int32) -> Result[ClientSavedResultChunk?, Cause]
   release : async () -> Result[Unit, Cause]
@@ -7599,7 +7594,8 @@ pub(all) enum ClientSavedResultReadIssue[Cause] {
   SavedResultGrantUseFailure(@run_publication.FirstDeliveryGrantUseIssue)
   SavedResultProgressFailure(@run_publication.DeliverySinkProgressIssue)
   SavedResultCommitUnknown(ClientSavedResultWritePhase, String, Cause?)
-  SavedResultFailureUnrecorded(ClientSavedResultReadIssue[Cause], ClientSavedResultReadIssue[Cause], ClientSavedResultFailureCleanup[Cause]?)
+  SavedResultCompletionUnrecorded(ClientSavedResultReadIssue[Cause], ClientSavedResultTerminalCleanup[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], Cause])
+  SavedResultFailureUnrecorded(ClientSavedResultReadIssue[Cause], ClientSavedResultReadIssue[Cause], ClientSavedResultTerminalCleanup[Unit, Cause]?)
   SavedResultExecutionFailure(Error)
 }
 
@@ -7633,6 +7629,11 @@ pub(all) struct ClientSavedResultSink[Cause] {
   write : async (Bytes) -> Result[Unit, (Cause, @run_publication.DeliverySinkFailureObservation)]
   finish : async () -> Result[Unit, Cause]
 }
+
+pub struct ClientSavedResultTerminalCleanup[Value, Cause] {
+  retry : async () -> Result[Value, ClientSavedResultReadIssue[Cause]]
+}
+pub async fn[Value, Cause] ClientSavedResultTerminalCleanup::retry_write(Self[Value, Cause]) -> Result[Value, ClientSavedResultReadIssue[Cause]]
 
 pub(all) enum ClientSavedResultWritePhase {
   SavedResultStartWrite
