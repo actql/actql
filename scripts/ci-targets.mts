@@ -241,6 +241,8 @@ function darwinWheelInput(path: string) {
 
 function darwinWorkloadInput(path: string) {
   return platformBuildInputs.has(path)
+    || path.startsWith('packages/sqlite-binding/')
+    || path === 'scripts/test-sqlite-binding.py' || path === '.github/actions/test-sqlite-binding/action.yml'
     || /^src\/(?:platform_native\/|native_[^/]+\/|cmd\/native_[^/]+\/)/u.test(path)
     || /^(?:src|adapters|vendor)\/.*\.(?:c|cc|cpp|h|inc|s|a|dylib)$/iu.test(path)
     || /^src\/.+\/moon\.pkg$/u.test(path)
