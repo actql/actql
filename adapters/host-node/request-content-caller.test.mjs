@@ -5,6 +5,7 @@ import {parse} from 'acorn';
 import {installNodeContentRun} from './installed-content-run.mjs';
 import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
 import {contentGenerationControl} from '../host-common/runtime-core.mjs';
+import {createContentPublicationControls} from '../host-common/runtime-content-publication-control.mjs';
 import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
 import {cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
 import {canonical} from './fixtures/file-listing-source.fixture.mjs';
@@ -701,29 +702,44 @@ test('Model Content workspace keeps the same constructor failure without selecti
 
 
 test('Content generation projection keeps the original compiled schema and refuses foreign or invalid shape DATA', () => {
-  const compiled = {}, rawCompiled = {}, selection = {}, graph = {};
+  const compiled = {}, rawCompiled = {}, graph = {};
   let count = 3, reads = 0;
-  const getter = method('../host-common/runtime-content-publication-control.mjs', 'checkedClientSerializationGenerationLimits', {
-    compiledContent(actual) { assert.equal(actual, compiled); return rawCompiled; },
-    serializationPlanTokens: new WeakMap([[selection, graph]]),
-    runtimeField: (value, index) => value[`_${index}`],
-    moon: {
-      clientProgramCompiledRunSerializationGraph(actual) { assert.equal(actual, rawCompiled); return graph; },
-      clientProgramSerializationPlanGraphCoordinates(actual) { assert.equal(actual, graph); return {_0: 0, _1: 3}; },
-      clientProgramSerializationPlanGraphWire(actual) {
-        assert.equal(actual, graph);
-        return '{"nodes":[{"kind":"content_barrier","node_id":"task_0_serialize_3","barrier":{"serialization":{"bounds":{"max_rows":1,"max_bytes":32}}}}]}';
-      },
-      clientProgramSerializationJsonLeafFieldCount(actual) { assert.equal(actual, graph); reads++; return count; },
+  const moon = {
+    clientProgramCompiledRunSerializationGraph(actual) {
+      assert.strictEqual(actual, rawCompiled);
+      return graph;
     },
+    clientProgramSerializationPlanGraphCoordinates(actual) {
+      assert.strictEqual(actual, graph);
+      return {_0: 0, _1: 3};
+    },
+    clientProgramSerializationPlanGraphWire(actual) {
+      assert.strictEqual(actual, graph);
+      return JSON.stringify({nodes: [{kind: 'content_barrier', node_id: 'task_0_serialize_3',
+        barrier: {serialization: {bounds: {max_rows: 1, max_bytes: 32}}}}]});
+    },
+    clientProgramSerializationJsonLeafFieldCount(actual) {
+      assert.strictEqual(actual, graph);
+      reads++;
+      return count;
+    },
+  };
+  const control = createContentPublicationControls(moon, {
+    compiledContent(actual) {
+      assert.strictEqual(actual, compiled);
+      return rawCompiled;
+    },
+    serializationPlanTokens: new WeakMap(),
   });
-  assert.deepEqual(getter(compiled, selection), {maxRows: 1, maxBytes: 32, jsonLeafFields: 3});
+  const selection = control.compiledSerializationGraph(compiled);
+  const project = original => control.checkedClientSerializationGenerationLimits(compiled, original);
+  assert.deepEqual(project(selection), {maxRows: 1, maxBytes: 32, jsonLeafFields: 3});
   count = -1;
-  assert.deepEqual(getter(compiled, selection), {maxRows: 1, maxBytes: 32, jsonLeafFields: undefined});
-  assert.throws(() => getter(compiled, {...selection}), /Foreign Content compilation graph/);
+  assert.deepEqual(project(selection), {maxRows: 1, maxBytes: 32, jsonLeafFields: undefined});
+  assert.throws(() => project({...selection}), /Foreign Content compilation graph/);
   assert.equal(reads, 2);
   count = -2;
-  assert.throws(() => getter(compiled, selection), /Content compilation input shape unavailable/);
+  assert.throws(() => project(selection), /Content compilation input shape unavailable/);
 });
 
 
