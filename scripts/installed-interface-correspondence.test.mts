@@ -8,7 +8,7 @@ import {test} from 'node:test';
 import type {TestContext} from 'node:test';
 import {interfaceAttributes, javascriptInterface} from './interface-inventory.mjs';
 import {installedInterfaceCorrespondence, assertInstalledDependencyClosure, assertRemoteBrowserDependencyBoundary,
-  installedOriginalInputs} from './installed-interface-correspondence.mjs';
+  installedDeclarationEmits, installedOriginalInputs} from './installed-interface-correspondence.mjs';
 import {checkInterfaceOwners} from './check-interface-owners.mjs';
 import {typescriptInterface} from './typescript-interface-inventory.mjs';
 import {installedInterfaceInventory} from './installed-interface-inventory.mjs';
@@ -198,6 +198,47 @@ test('installed CommonJS emit retains its tracked .cts origin and rejects a fres
   put(directory, 'entry.cjs', stale);
   options.checkedSource = await checkInterfaceOwners(repository);
   assert.throws(() => installedInterfaceCorrespondence(options), /Changed checked original source interface/u);
+});
+
+test('copied declarations retain the original bytes and require their own paired runtime', t => {
+  const {options, put, commit} = fixture(t);
+  const {repository, directory} = options;
+  const fromRoot = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url));
+  for (const file of ['tsconfig.base.json', 'package-lock.json']) put(repository, file, fromRoot(file));
+  put(repository, 'tsconfig.tooling.json', JSON.stringify({extends: './tsconfig.base.json', compilerOptions: {
+    declaration: true, noLib: true,
+    paths: {'fixture-types': ['./outside/generated-shadow.d.ts', './outside/locked-types.d.ts']},
+  }, include: ['outside/**/*.mts', 'outside/**/*.d.ts']}));
+  const globals = ['Array<T>', 'Boolean', 'CallableFunction', 'Function', 'IArguments',
+    'NewableFunction', 'Number', 'Object', 'RegExp', 'String'];
+  put(repository, 'outside/globals.d.ts', globals.map(name => `interface ${name} {}\n`).join(''));
+  put(repository, '.gitignore', '/outside/generated-shadow.d.ts\n');
+  put(repository, 'outside/locked-types.d.ts', 'export declare const original: number;\n');
+  put(repository, 'outside/typed.mts', "import {original} from 'fixture-types';\nexport const value: number = original;\n");
+  const declaration = 'export declare const value: number;\n';
+  put(repository, 'outside/owner.d.mts', declaration);
+  commit();
+  put(repository, 'outside/generated-shadow.d.ts', 'export declare const original: string;\n');
+  const members = new Map([
+    ['installed/typed.d.mts', 'outside/typed.d.mts'], ['installed/typed.mjs', 'outside/typed.mjs'],
+    ['installed/entry.d.mts', 'outside/owner.d.mts'], ['installed/entry.mjs', 'outside/owner.mjs'],
+  ]);
+  const emits = installedDeclarationEmits(repository, options.source, members);
+  const emit = emits.get('outside/typed.d.mts');
+  assert(emit);
+  assert.equal(emit.author, 'outside/typed.mts');
+  assert.equal(emit.sha256, createHash('sha256').update(declaration).digest('hex'));
+  const artifacts = [{module: 'typed.d.mts', sourceSha: options.source,
+    sha256: emit.sha256, target: 'node-typescript-declaration', verification: {author: emit.author}}];
+  put(directory, 'typed.d.mts', declaration);
+  assert.equal(installedInterfaceInventory(directory, {artifacts}).artifacts.length, 1);
+  put(directory, 'typed.d.mts', 'export declare const value: string;\n');
+  assert.throws(() => installedInterfaceInventory(directory, {artifacts}), /Mixed interface artifact: typed\.d\.mts/u);
+  for (const runtime of ['installed/typed.mjs', 'installed/entry.mjs']) {
+    const unpaired = new Map(members);
+    unpaired.delete(runtime);
+    assert.throws(() => installedDeclarationEmits(repository, options.source, unpaired), /Missing original paired runtime/u);
+  }
 });
 
 test('original checked correspondence refuses copied foreign and changed originals', async t => {

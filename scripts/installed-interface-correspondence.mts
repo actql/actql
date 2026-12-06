@@ -62,9 +62,9 @@ function originalTypeScriptPreparation(repository: string, blob: (path: string) 
 // Compiled declarations use the same semantic emitter as preparation. Their
 // inferred types can depend on imported members, so they cannot be derived by
 // independently erasing or transpiling each author.
-export function installedDeclarationEmits(repository: string, source: string, members: readonly string[]) {
+export function installedDeclarationEmits(repository: string, source: string, members: ReadonlyMap<string, string>) {
   const result = new Map<string, {author: string; sha256: string}>();
-  const paths = members.filter(path => path.endsWith('.d.mts'));
+  const paths = [...members].filter(([member]) => member.endsWith('.d.mts'));
   if (!paths.length) return result;
   repository = realpathSync(repository);
   const {git, blob} = originalGitInputs(repository, source);
@@ -73,39 +73,53 @@ export function installedDeclarationEmits(repository: string, source: string, me
     const match = /^100(?:644|755) blob ([0-9a-f]{40})\t([\s\S]+)$/u.exec(entry);
     if (match) tracked.set(match[2], match[1]);
   }
-  const selected = new Set(members), inputs = new Map<string, string>();
-  for (const path of paths) {
-    assert(inside(path), `Escaped installed declaration: ${path}`);
-    if (tracked.has(path)) continue;
+  const inputs = new Map<string, string>();
+  for (const [member, path] of paths) {
+    assert(inside(member) && inside(path) && path.endsWith('.d.mts'), `Invalid installed declaration: ${member}`);
     const stem = path.slice(0, -'.d.mts'.length), author = stem + '.mts';
-    assert(tracked.has(author) && !tracked.has(stem + '.mjs') && selected.has(stem + '.mjs'),
-      `Missing original TypeScript author or paired runtime: ${path}`);
+    if (member !== path || !tracked.has(path)) {
+      const runtimeMember = member.slice(0, -'.d.mts'.length) + '.mjs';
+      assert.equal(members.get(runtimeMember), stem + '.mjs',
+        `Missing original paired runtime: ${member}`);
+    }
+    if (tracked.has(path)) continue;
+    assert(tracked.has(author) && !tracked.has(stem + '.mjs'),
+      `Missing original TypeScript author: ${member}`);
     inputs.set(path, author);
   }
   if (!inputs.size) return result;
   const config = originalTypeScriptPreparation(repository, blob);
   assert(config.options.declaration, 'Original TypeScript preparation does not emit declarations');
-  const included = new Set(config.fileNames), authors = [...inputs.values()].map(path => resolve(repository, path));
+  const included = new Set(config.fileNames);
+  const authors = new Set([...inputs.values()].map(path => resolve(repository, path)));
   for (const author of authors) assert(included.has(author), `Unselected TypeScript package source: ${author}`);
   const host = ts.createCompilerHost(config.options);
   host.getCurrentDirectory = () => repository;
   const dependencyPrefix = 'node_modules' + sep;
-  // Generated checkout outputs cannot serve as an original compiler input.
-  // The compiler can otherwise read the ordinary separately installed deps.
-  host.readFile = filename => {
-    if (!existsSync(filename)) return undefined;
+  // Resolve and read from the same original inputs. An ignored output must
+  // not take precedence over a tracked source in TypeScript path resolution.
+  const resolveInput = (filename: string) => {
+    if (!ts.sys.fileExists(filename)) return undefined;
     const path = realpathSync(filename), key = relative(repository, path);
-    if (key.startsWith(dependencyPrefix)) return ts.sys.readFile(path);
+    return key.startsWith(dependencyPrefix) || tracked.has(key) ? {path, key} : undefined;
+  };
+  host.fileExists = filename => resolveInput(filename) !== undefined;
+  host.readFile = filename => {
+    const input = resolveInput(filename);
+    if (!input) return undefined;
+    const {path, key} = input;
     const expected = tracked.get(key);
-    if (!expected) return undefined;
+    if (!expected) return ts.sys.readFile(path);
     const bytes = readFileSync(path);
     const actual = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
     assert.equal(actual, expected, `Changed original TypeScript dependency: ${key}`);
     return bytes.toString('utf8').replace(/^\uFEFF/u, '');
   };
-  // Use the preparation's complete root order. TypeScript can order inferred
-  // declarations differently when it checks only the installed members.
-  const program = ts.createProgram(config.fileNames, config.options, host);
+  // Keep the configured root order for the declaration authors and tracked
+  // declaration inputs. TypeScript loads the authors' transitive imports.
+  const roots = config.fileNames.filter(filename => authors.has(filename) ||
+    /\.d\.[cm]?ts$/u.test(filename) && tracked.has(relative(repository, filename)));
+  const program = ts.createProgram(roots, config.options, host);
   const emitted = program.emit(undefined, (filename, output, bom, _error, files) => {
     const module = relative(repository, filename), author = inputs.get(module);
     if (author === undefined) return;
