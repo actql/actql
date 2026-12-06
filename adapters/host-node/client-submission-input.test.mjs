@@ -16,6 +16,7 @@ import * as moon from
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
+import {sourceAliasPublication} from './source-alias-publication.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {openFundedClientPreparation} from './funded-client-preparation.fixture.mjs';
@@ -610,9 +611,9 @@ for (const entrance of ['local', 'https']) {
       false, false, true, false, false, false, false);
     assert.ok(checkingEnvironment);
     const view = wire.source_views[0];
-    const publication = {environmentCid: wire.evidence_bundle_cid, aliases: [{name: 'records',
+    const publication = sourceAliasPublication(moon, checkingEnvironment, [{name: 'records',
       sourceRef: 'connector://crm/main/r#v', sourceViewContractCid: view.contract_cid,
-      schemaContractCid: view.output.schema.cid}]};
+      schemaContractCid: view.output.schema.cid}]);
     const denied = await createNodeAuthorizationGate({configuration: JSON.stringify({
       version: 'actql-execution-account-config/0.1', account_id: 'structured-test', entries: [{
         entry_id: 'read-denied', outcome: 'deny', principal: {all: true}, connection: {all: true},

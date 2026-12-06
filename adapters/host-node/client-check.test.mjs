@@ -1939,7 +1939,7 @@ async function contextClient(t, entrance, wire, {aliases = [], readOutcome,
     },
   } : moon;
   const check = installNodeClientCheck({moon: observedMoon, environment: admitted, contextKey,
-    publication: sourceAliasPublication(moon, admitted, aliases),
+    publication: sourceAliasPublication(observedMoon, admitted, aliases),
     sourceAccesses: authorization === undefined ? [] : [{authorization: observations ? {
       authorize: (...args) => { observations.sourceDecisions++; return authorization.authorize(...args); },
     } : authorization,

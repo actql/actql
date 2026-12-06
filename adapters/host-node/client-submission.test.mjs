@@ -19,6 +19,7 @@ import {installedSourceFor as selectInstalledSource} from './installed-source.mj
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {validSubmissionLookup, validCheckOutcome, snapshotClientRequest} from '../../packages/client-wire/index.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
+import {sourceAliasPublication} from './source-alias-publication.mjs';
 import {checkedRequestProgramPreparation, installNodeClientProgramPreparation,
   retainPreparedSubmissionFailure} from './client-program-preparation.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
@@ -718,9 +719,8 @@ test('retained Source input problems recheck original intent and current disclos
   assert.ok(environment);
   const view = wire.source_views[0];
   const sourceRef = 'connector://crm/main/r#v';
-  const publication = {environmentCid: moon.clientProgramCheckingEnvironmentCid(environment),
-    aliases: [{name: 'records', sourceRef, sourceViewContractCid: view.contract_cid,
-      schemaContractCid: view.output.schema.cid}]};
+  const publication = sourceAliasPublication(moon, environment, [{name: 'records', sourceRef, sourceViewContractCid: view.contract_cid,
+      schemaContractCid: view.output.schema.cid}]);
   let visible = true, checks = 0;
   const checker = installNodeClientCheck({moon, environment, publication,
     sourceAccesses: [{sourceRef, resource: 'records', connection: {}, authorization: {

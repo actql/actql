@@ -62,7 +62,7 @@ type InstalledCheck = ((request: CheckRequest) => Promise<WireCheckOutcome>) & R
     project: ProjectOriginal): Promise<WireCheckOutcome | undefined>;
 }>;
 type Runtime = Readonly<{
-  clientProgramCheckResourceAliases?(environment: unknown, prepared: unknown,
+  clientProgramCheckResourceAliases(environment: unknown, prepared: unknown,
     sources: NonNullable<ReturnType<typeof borrowSourceAliasCheckPublication>>['sources'],
     authorized: readonly AuthorizedRead[], aliases: readonly Alias[]): readonly number[] | undefined;
   clientProgramCheckSource(document: string, format: string, environment: unknown,
@@ -165,8 +165,8 @@ export function installNodeClientCheck({moon, environment, publication,
   const key = Buffer.from(contextKey);
   const original = borrowSourceAliasCheckPublication(moon, environment, publication);
   const selectResourceAliases = moon.clientProgramCheckResourceAliases;
-  if (original?.sources.some(source => source.resourceCatalog !== undefined) &&
-      typeof selectResourceAliases !== 'function') {
+  if (aliases.length !== 0 &&
+      (original === undefined || typeof selectResourceAliases !== 'function')) {
     throw new TypeError('InvalidClientCheckInstallation');
   }
 
@@ -201,15 +201,10 @@ export function installNodeClientCheck({moon, environment, publication,
       const read = await authorizeSource(access, signal);
       if (read !== undefined) authorized.push(read);
     }
-    let visible: Alias[];
-    if (original !== undefined && selectResourceAliases !== undefined) {
-      const indices = selectResourceAliases(environment, original.prepared, original.sources, authorized, aliases);
-      if (indices === undefined) throw new TypeError('InvalidClientCheckResourceCatalog');
-      visible = indices.map(index => aliases[index]);
-    } else {
-      visible = authorized.flatMap(access => aliases.filter(alias => alias.sourceRef === access.sourceRef));
-    }
-    return visible.sort((left, right) =>
+    if (original === undefined || aliases.length === 0) return [];
+    const indices = selectResourceAliases(environment, original.prepared, original.sources, authorized, aliases);
+    if (indices === undefined) throw new TypeError('InvalidClientCheckResourceCatalog');
+    return indices.map(index => aliases[index]).sort((left, right) =>
       left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
   };
 

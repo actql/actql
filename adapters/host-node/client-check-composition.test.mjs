@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checkReasonSchemaCid, checkOutcomeSchemaCid} from '../../packages/client-wire/index.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
+import {sourceAliasPublication} from './source-alias-publication.mjs';
 
 const environment = Object.freeze({});
 const environmentCid = `sha256:${'1'.repeat(64)}`;
@@ -16,7 +17,18 @@ const request = (principalId = 'owner', text = 'SELECT 1 AS n') => ({
 
 function fixture(states = [], publication = aliases) {
   const calls = [], checked = [];
+  const prepared = Object.freeze({});
   const moon = {
+    clientProgramPreparePublicSourceEnvironment: () => prepared,
+    clientProgramCheckResourceAliases: (owner, original, sources, authorized, candidates) => {
+      assert.equal(owner, environment);
+      assert.equal(original, prepared);
+      assert.deepEqual(sources, []);
+      const dispatched = states.filter(state => !state.noReadTuple && state.action === 'dispatch')
+        .map(state => (publication[state.index] ?? aliases[state.index]).sourceRef);
+      assert.deepEqual(authorized.map(access => access.sourceRef), dispatched);
+      return candidates.flatMap((candidate, index) => dispatched.includes(candidate.sourceRef) ? [index] : []);
+    },
     clientProgramCheckSourceNamespace: () => { throw Error('UnexpectedNamespaceObservation'); },
     clientProgramCheckSourceSelectorNamespace: () => { throw Error('UnexpectedSelectorObservation'); },
     clientProgramCheckingEnvironmentCid: value => {
@@ -56,7 +68,7 @@ function fixture(states = [], publication = aliases) {
     }},
   }));
   const check = installNodeClientCheck({moon, environment, sourceAccesses,
-    publication: {environmentCid, aliases: publication},
+    publication: sourceAliasPublication(moon, environment, publication),
     contextKey: new Uint8Array(32).fill(7)});
   return {check, moon, calls, checked, visible: () =>
     JSON.parse(checked.at(-1)[3]).aliases};

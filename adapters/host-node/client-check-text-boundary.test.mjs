@@ -63,8 +63,7 @@ async function publicCheck(t, entrance, {program = false, environmentWire = wire
     context: {principal: principalId, contextCid: `sha256:${'3'.repeat(64)}`}}) : undefined;
   if (authorization) t.after(() => authorization.close());
   if (visibility === 'unpublished') authorization.close();
-  const publication = sourceAliasPublication(moon, selected, aliases);
-  const check = installNodeClientCheck({moon: {...moon,
+  const observedMoon = {...moon,
     clientProgramCheckProgram: (...args) => {
       assert.equal(program, true, 'Text fixture must not check a structured Program');
       counts.analysis++;
@@ -75,7 +74,9 @@ async function publicCheck(t, entrance, {program = false, environmentWire = wire
       counts.analysis++;
       const outcome = moon.clientProgramCheckSource(...args);
       return transformOwnerOutcome?.(outcome, args[10]) ?? outcome;
-    }}, environment: selected, publication,
+    }};
+  const publication = sourceAliasPublication(observedMoon, selected, aliases);
+  const check = installNodeClientCheck({moon: observedMoon, environment: selected, publication,
     ...(contextKey === undefined ? {} : {contextKey}),
     sourceAccesses: authorization ? [{authorization, connection: 'local-database',
       resource: '/records.duckdb', sourceRef}] : []});
