@@ -92,12 +92,12 @@ def build_and_test(workspace, target, sqlite_archive):
     if target == "native":
         link_native(workspace, package, sqlite_archive, env)
     result = run([
-        "moon", "test", "--target", target,
+        "moon", "test", "--target", target, "--verbose",
         "--package", "actql/sqlite_binding", "--file", "database_test.mbt",
     ], cwd=workspace, env=env, capture=True).decode()
     print(result, end="", flush=True)
-    if "Total tests: 1, passed: 1, failed: 0." not in result:
-        raise ValueError("Expected exactly one executed SQLite binding test")
+    if "Total tests: 3, passed: 3, failed: 0." not in result:
+        raise ValueError("Expected all three SQLite binding tests to pass")
     if target == "native":
         check_native_link(workspace)
 

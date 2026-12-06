@@ -1696,6 +1696,17 @@ test('neutral ABI and existing Host source changes retain required current famil
   }
 });
 
+test('SQLite binding and its acceptance inputs select actual macOS workloads', () => {
+  for (const path of ['packages/sqlite-binding/vendor/sqlite', 'packages/sqlite-binding/src/database_test.mbt',
+    'scripts/test-sqlite-binding.py', '.github/actions/test-sqlite-binding/action.yml']) {
+    const ready = selectTargets([path], {draft: false});
+    assert.equal(ready.macos, true, path);
+    assert.equal(scheduled('native-macos-workloads', pythonWheelWorkflowNeeds(ready)), true, path);
+    const draft = selectTargets([path], {draft: true});
+    assert.equal(scheduled('native-macos-workloads', pythonWheelWorkflowNeeds(draft)), false, path);
+  }
+});
+
 test('select Mac wheel and workload platforms from affected inputs and event scope', () => {
   const ordinary = ['src/source_frontend/lower.mbt'];
   const loader = ['packages/python-sdk/src/actql_sdk/_local_distribution.py'];

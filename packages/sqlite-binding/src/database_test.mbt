@@ -37,3 +37,48 @@ test "the SQLite binding preserves rows and reports the originating error" {
   }
   db.close()
 }
+
+///|
+test "the SQLite binding round-trips integers beyond JavaScript Number precision" {
+  let db = @sqlite_binding.open(":memory:").unwrap()
+  defer db.close()
+  assert_true(
+    db.exec("CREATE TABLE records (value INTEGER PRIMARY KEY) STRICT"),
+  )
+  let insert = db.prepare("INSERT INTO records VALUES (?)").unwrap()
+  defer insert.finalize()
+  let select = db.prepare("SELECT value FROM records WHERE value = ?").unwrap()
+  defer select.finalize()
+  for value in [9007199254740993L, -9007199254740993L] {
+    assert_true(insert.bind_all([Int64(value)]))
+    assert_true(insert.execute())
+    insert.reset()
+    assert_true(select.bind_all([Int64(value)]))
+    assert_true(select.step())
+    match select.column(0) {
+      Int64(actual) => assert_eq(actual, value)
+      _ => abort("Expected an exact SQLite INTEGER")
+    }
+    assert_false(select.step())
+    select.reset()
+  }
+}
+
+///|
+test "the SQLite binding delivers each row before evaluating a later failing row" {
+  let db = @sqlite_binding.open(":memory:").unwrap()
+  defer db.close()
+  // UNION ALL can emit the first two arms before evaluating the integer overflow.
+  let select = db
+    .prepare(
+      "SELECT 11 UNION ALL SELECT 22 UNION ALL SELECT abs(-9223372036854775808)",
+    )
+    .unwrap()
+  defer select.finalize()
+  for value in [11, 22] {
+    assert_true(select.step())
+    assert_eq(select.column_int(0), value)
+  }
+  assert_false(select.step())
+  assert_eq(db.errcode(), 1)
+}
