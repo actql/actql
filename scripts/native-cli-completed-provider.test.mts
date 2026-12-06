@@ -58,7 +58,8 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   const inputs = [];
   for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'),
     join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
-    join(moon, 'bin/moon'), join(moon, 'bin/moonc'), join(moon, 'installed.json')]) {
+    join(moon, 'bin/moon'), join(moon, 'bin/moonc'), join(moon, 'installed.json'),
+    join(moon, 'include/moonbit_runtime.h')]) {
     inputs.push(await original(path, 'synthetic-not-executable\n'));
   }
   inputs.push(await original(recipePath, JSON.stringify(recipe)));
@@ -70,7 +71,7 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   const command = ['selected-clang', '-o', binary.path, generated.path];
   const step = {original: command.slice(1), selected: command, receipt: join(provider, 'cc-0.json')};
   const receipt: FixtureReceipt = {source, entry: 'src/cmd/native_client', target: platform === 'darwin-arm64' ? platform : 'linux-x64',
-    plan_only: false, moon_build_exit: 0, providers: 1, core_modules: 1,
+    moonbit_runtime: 'standard', plan_only: false, moon_build_exit: 0, providers: 1, core_modules: 1,
     commands_completed: 1, completed_c_steps: 1, executable: binary, generated_c: generated,
     allocator: {target: recipe.target, recipe_sha256: sha(Buffer.from(JSON.stringify(recipe))),
       patch_sha256: patch.sha256, required_defines: recipe.required_defines, outputs}};
@@ -158,9 +159,21 @@ test('completed versioned Local provider retains the actual original version C s
 test('foreign, planned, incomplete and wrong-entry providers cannot become fresh artifacts', async t => {
   const f = await fixture(t);
   for (const delta of [{source: 'd'.repeat(40)}, {plan_only: true}, {moon_build_exit: 1},
-    {entry: 'src/cmd/native_remote'}, {providers: 2}, {commands_completed: 0}, {completed_c_steps: 0}]) {
+    {entry: 'src/cmd/native_remote'}, {providers: 2}, {commands_completed: 0}, {completed_c_steps: 0},
+    {moonbit_runtime: 'scoped'}]) {
     await f.json(join(f.provider, 'build.json'), {...f.receipt, ...delta});
     await assert.rejects(f.admit());
+  }
+});
+
+test('completed Local provider refuses a derived runtime header search or source', async t => {
+  const f = await fixture(t);
+  const staged = join(f.provider, 'derived-read-source');
+  for (const input of [`-I${staged}`, join(staged, 'runtime.c')]) {
+    const selected = [...f.step.selected, input];
+    await f.json(join(f.provider, 'commands.json'), [selected]);
+    await f.json(join(f.provider, 'cc-plan.json'), {steps: [{...f.step, selected}]});
+    await assert.rejects(f.admit(), /derived MoonBit runtime source or header directory/u);
   }
 });
 

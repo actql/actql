@@ -16,7 +16,7 @@ type Member = {path: string; bytes: number; sha256: string};
 type AllocatorSelection = {required_defines: unknown; required_source_parameters: unknown};
 type LocalStockFileControl = {source: unknown; recipe: Member; header: Member; selected: unknown;
   recipeSha256: unknown; permission: unknown; physicalAcquired: unknown};
-type Receipt = {source: string; entry: string; target: string; plan_only: boolean; moon_build_exit: number;
+type Receipt = {source: string; entry: string; target: string; moonbit_runtime: string; plan_only: boolean; moon_build_exit: number;
   providers: number; core_modules: number; commands_completed: number; completed_c_steps: number;
   package_version?: string; executable: Member; generated_c: Member;
   allocator: AllocatorSelection & {recipe_sha256: unknown; patch_sha256: unknown; target: unknown; outputs: unknown};
@@ -94,6 +94,7 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   assert.equal(receipt.source, source, 'Completed provider must have the exact current source');
   assert.equal(receipt.entry, 'src/cmd/native_client');
   assert.equal(receipt.target, target, 'Completed provider target differs from the actual producer');
+  assert.equal(receipt.moonbit_runtime, 'standard', 'Completed Local CLI must use the toolchain MoonBit runtime');
   assert.equal(receipt.plan_only, false);
   assert.equal(receipt.moon_build_exit, 0);
   assert.equal(receipt.providers, 1);
@@ -115,8 +116,12 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
       [`-DACTQL_NATIVE_CLIENT_PACKAGE_VERSION=${JSON.stringify(selectedVersion)}`]);
   }
   const executed = new Set();
+  const stagedRead = join(provider, 'derived-read-source');
   for (const step of plan.steps) {
     assert(Array.isArray(step.selected) && commandSignatures.has(JSON.stringify(step.selected)));
+    assert(!step.selected.some(value => value === `-I${stagedRead}` || value === stagedRead ||
+      (value.startsWith(stagedRead + '/') && value.endsWith('.c'))),
+      'Completed Local CLI selected a derived MoonBit runtime source or header directory');
     assert(isAbsolute(step.receipt) && resolve(step.receipt).startsWith(provider + '/'));
     assert(!executed.has(step.receipt)); executed.add(step.receipt);
     const actual = await jsonMember<CResult>(step.receipt, 1024 * 1024);
@@ -140,7 +145,8 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'),
     join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
     join(repository, 'packages/python-local-runtime/native/pre-root/scoped-read-source.json'),
-    join(moonHome, 'bin/moon'), join(moonHome, 'bin/moonc'), join(moonHome, 'installed.json')]) {
+    join(moonHome, 'bin/moon'), join(moonHome, 'bin/moonc'), join(moonHome, 'installed.json'),
+    join(moonHome, 'include/moonbit_runtime.h')]) {
     assert(paths.has(path), 'Completed provider is missing a required original input');
   }
   if (selectedVersion !== undefined) for (const path of ['scripts/release-version.mjs', 'scripts/python_release_cohort.py',
