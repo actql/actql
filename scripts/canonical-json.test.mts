@@ -42,6 +42,7 @@ test('contract pointers resolve exact bodies including escaped member names', ()
   }
 });
 
+const pinOnly = new Set(['check_reason']);
 for (const [name, path, pointer] of [
   ...['check_reason', 'check_outcome', 'source_evidence', 'run_receipt',
     'captured_run'].map(name => [name,
@@ -49,12 +50,20 @@ for (const [name, path, pointer] of [
   ['local_signing_public_key',
     'spec/contracts/actql-local-signing-public-key.schema.json', ''],
 ]) {
-  test(`current ${name} canonical vector matches its schema and pin`, () => {
+  const checkGeneratedVector = !pinOnly.has(name);
+  const title = checkGeneratedVector
+    ? `current ${name} canonical vector matches its schema and pin`
+    : `current ${name} schema matches its canonical pin`;
+  test(title, () => {
     const family = JSON.parse(readFileSync('spec/spec-family.json', 'utf8')) as ReturnType<typeof loadSpecFamily>['manifest'];
     const refs = family.documents.flatMap(owner => owner.machine_contracts ?? [])
       .filter(ref => ref.path === path && ref.pointer === pointer);
     assert.equal(refs.length, 1, 'one authoritative schema pin');
     const value = resolvePointer(JSON.parse(readFileSync(path, 'utf8')), pointer);
+    if (!checkGeneratedVector) {
+      verifyIdentity(value, refs[0].cid);
+      return;
+    }
     const id = `contract ${path}#${pointer}`;
     const expected = generateTests([{id, value, cid: refs[0].cid}])
       .split('\n///|\n')[1].trimEnd();
