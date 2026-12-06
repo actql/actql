@@ -209,8 +209,6 @@ export const installedConnectors = Object.freeze([
       Object.freeze({path: "adapters/connectors/salesforce/host/salesforce-effect-request-recovery.mjs", href: new URL("../connectors/salesforce/host/salesforce-effect-request-recovery.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/salesforce/host/salesforce-initialization-construction.mjs", href: new URL("../connectors/salesforce/host/salesforce-initialization-construction.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/salesforce/host/salesforce-publication.mjs", href: new URL("../connectors/salesforce/host/salesforce-publication.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/salesforce/host/salesforce-resource-discovery.mjs", href: new URL("../connectors/salesforce/host/salesforce-resource-discovery.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/salesforce/host/salesforce-resource-resolver.mjs", href: new URL("../connectors/salesforce/host/salesforce-resource-resolver.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/salesforce/host/salesforce-resource-service.mjs", href: new URL("../connectors/salesforce/host/salesforce-resource-service.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/salesforce/host/salesforce-write-driver.mjs", href: new URL("../connectors/salesforce/host/salesforce-write-driver.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/salesforce/site/salesforce-catalog-recovery.mjs", href: new URL("../connectors/salesforce/site/salesforce-catalog-recovery.mjs", import.meta.url).href}),

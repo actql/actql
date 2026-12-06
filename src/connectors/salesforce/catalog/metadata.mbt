@@ -21,6 +21,18 @@ pub(all) enum DescribeIssue {
 }
 
 ///|
+pub(all) enum FieldCapability {
+  Unobserved
+  Unsupported
+  Supported
+}
+
+///|
+fn FieldCapability::enabled(self : FieldCapability) -> Bool {
+  self is Supported
+}
+
+///|
 pub struct FieldMetadata {
   name : String
   native_type : String
@@ -30,8 +42,8 @@ pub struct FieldMetadata {
   default_on_create_confirmed : Bool
   createable : Bool
   updateable : Bool
-  filterable : Bool
-  sortable : Bool
+  filterable : FieldCapability
+  sortable : FieldCapability
   external_id : Bool
   unique : Bool
   case_sensitive : Bool?
@@ -82,7 +94,22 @@ fn optional_boolean(
 }
 
 ///|
-fn valid_api_name(name : String) -> Bool {
+fn reported_capability(
+  object : @decode.ObjectView,
+  name : String,
+) -> FieldCapability? {
+  guard @decode.lookup(object, name) is Some(value) else {
+    return Some(Unobserved)
+  }
+  match @decode.boolean(value) {
+    Ok(true) => Some(Supported)
+    Ok(false) => Some(Unsupported)
+    Err(_) => None
+  }
+}
+
+///|
+pub fn valid_api_name(name : String) -> Bool {
   if name.is_empty() || name.length() > 255 {
     return false
   }
@@ -161,8 +188,8 @@ fn project_field(
     is Some(defaulted_on_create) &&
     optional_boolean(object, "createable", false) is Some(createable) &&
     optional_boolean(object, "updateable", false) is Some(updateable) &&
-    optional_boolean(object, "filterable", false) is Some(filterable) &&
-    optional_boolean(object, "sortable", false) is Some(sortable) &&
+    reported_capability(object, "filterable") is Some(filterable) &&
+    reported_capability(object, "sortable") is Some(sortable) &&
     optional_boolean(object, "externalId", false) is Some(external_id) &&
     optional_boolean(object, "unique", false) is Some(unique) &&
     references(object, limits) is Some(reference_to) else {

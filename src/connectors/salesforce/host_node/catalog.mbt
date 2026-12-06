@@ -373,90 +373,11 @@ pub fn salesforce_catalog_observation_cid(
 }
 
 ///|
-#export_name("salesforceCatalogObservationMatchesBinding")
-pub fn salesforce_catalog_observation_matches_binding(
-  observation : @catalog.CatalogObservation,
-  namespace_id : String,
-  principal : String,
-  environment : String,
-  connection_revision : String,
-  org_id : String,
-  site_key : String,
-  site_generation : Int32,
-  connector_registration : String,
-  connector_revision : String,
-  resource_origin : String,
-  run_invocation_cid : String,
-  dispatch_request_cid : String,
-  sync_occurrence : String,
-) -> Bool {
-  @catalog.catalog_observation_matches_binding(observation, {
-    namespace_id,
-    principal,
-    environment,
-    connection_revision,
-    org_id,
-    site_key,
-    site_generation,
-    connector_registration,
-    connector_revision,
-    resource_origin,
-    run_invocation_cid,
-    dispatch_request_cid,
-    sync_occurrence,
-  })
-}
-
-///|
 #export_name("salesforceCatalogObservationIsComplete")
 pub fn salesforce_catalog_observation_is_complete(
   observation : @catalog.CatalogObservation,
 ) -> Bool {
   @catalog.catalog_observation_is_complete(observation)
-}
-
-///|
-#export_name("salesforceCatalogResourceSummaryJson")
-pub fn salesforce_catalog_resource_summary_json(
-  observation : @catalog.CatalogObservation,
-  namespace_id : String,
-  principal : String,
-  environment : String,
-  connection_revision : String,
-  org_id : String,
-  site_key : String,
-  site_generation : Int32,
-  connector_registration : String,
-  connector_revision : String,
-  resource_origin : String,
-  run_invocation_cid : String,
-  dispatch_request_cid : String,
-  sync_occurrence : String,
-  resource_name : String,
-  max_bytes : Int32,
-) -> String raise SalesforceCatalogBridgeIssue {
-  let binding : @catalog.CatalogObservationBinding = {
-    namespace_id,
-    principal,
-    environment,
-    connection_revision,
-    org_id,
-    site_key,
-    site_generation,
-    connector_registration,
-    connector_revision,
-    resource_origin,
-    run_invocation_cid,
-    dispatch_request_cid,
-    sync_occurrence,
-  }
-  match
-    @catalog.catalog_observation_resource_summary_json(
-      observation, binding, resource_name, max_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise Observation(issue)
-  }
 }
 
 ///|
@@ -511,49 +432,6 @@ pub fn salesforce_catalog_observed_resource_state(
       }
     Err(Resource(NotVisible)) => -1
     Err(Resource(ListingTruncated)) => -2
-    Err(issue) => raise Observation(issue)
-  }
-}
-
-///|
-pub fn salesforce_catalog_first_unconfirmed_field(
-  observation : @catalog.CatalogObservation,
-  namespace_id : String,
-  principal : String,
-  environment : String,
-  connection_revision : String,
-  org_id : String,
-  site_key : String,
-  site_generation : Int32,
-  connector_registration : String,
-  connector_revision : String,
-  resource_origin : String,
-  run_invocation_cid : String,
-  dispatch_request_cid : String,
-  sync_occurrence : String,
-  resource_name : String,
-  field_names : Array[String],
-) -> String? raise SalesforceCatalogBridgeIssue {
-  let binding : @catalog.CatalogObservationBinding = {
-    namespace_id,
-    principal,
-    environment,
-    connection_revision,
-    org_id,
-    site_key,
-    site_generation,
-    connector_registration,
-    connector_revision,
-    resource_origin,
-    run_invocation_cid,
-    dispatch_request_cid,
-    sync_occurrence,
-  }
-  match
-    @catalog.catalog_observation_first_unconfirmed_field(
-      observation, binding, resource_name, field_names,
-    ) {
-    Ok(value) => value
     Err(issue) => raise Observation(issue)
   }
 }
@@ -1171,47 +1049,6 @@ pub fn salesforce_recover_catalog_observation__js(
     js_arg_29,
     js_arg_30,
     js_arg_31,
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("salesforceCatalogFirstUnconfirmedField")
-pub fn salesforce_catalog_first_unconfirmed_field__js(
-  js_arg_0 : @catalog.CatalogObservation,
-  js_arg_1 : String,
-  js_arg_2 : String,
-  js_arg_3 : String,
-  js_arg_4 : String,
-  js_arg_5 : String,
-  js_arg_6 : String,
-  js_arg_7 : Int32,
-  js_arg_8 : String,
-  js_arg_9 : String,
-  js_arg_10 : String,
-  js_arg_11 : String,
-  js_arg_12 : String,
-  js_arg_13 : String,
-  js_arg_14 : String,
-  js_arg_15 : FixedArray[String],
-) -> String? raise SalesforceCatalogBridgeIssue {
-  let js_boundary_export_result = salesforce_catalog_first_unconfirmed_field(
-    js_arg_0,
-    js_arg_1,
-    js_arg_2,
-    js_arg_3,
-    js_arg_4,
-    js_arg_5,
-    js_arg_6,
-    js_arg_7,
-    js_arg_8,
-    js_arg_9,
-    js_arg_10,
-    js_arg_11,
-    js_arg_12,
-    js_arg_13,
-    js_arg_14,
-    Array::from_fixed_array(js_arg_15),
   )
   js_boundary_export_result
 }

@@ -28,11 +28,14 @@ test "describe projection retains exact field permissions and unique external ID
   assert_true(key.nullability_confirmed && key.default_on_create_confirmed)
   assert_false(key.defaulted_on_create)
   assert_true(
-    key.createable && key.updateable && key.filterable && key.sortable,
+    key.createable &&
+    key.updateable &&
+    key.filterable.enabled() &&
+    key.sortable.enabled(),
   )
   let read_only = described_field(resource, "Read_Only__c").unwrap()
   assert_false(read_only.createable || read_only.updateable)
-  assert_true(read_only.filterable)
+  assert_true(read_only.filterable.enabled())
   assert_true(described_field(resource, "Hidden_Field__c") is None)
 }
 
@@ -67,8 +70,8 @@ test "missing capability flags cannot grant write or pushdown authority" {
   assert_false(
     field.createable ||
     field.updateable ||
-    field.filterable ||
-    field.sortable ||
+    field.filterable.enabled() ||
+    field.sortable.enabled() ||
     field.external_id ||
     field.unique,
   )

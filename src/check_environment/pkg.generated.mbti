@@ -864,11 +864,11 @@ pub fn resolved_model_provider_defaults_work(ResolvedModelProviderDefaults) -> I
 
 pub fn resource_catalog_column(ResourceCatalogMetadata, String) -> ResourceCatalogColumnCapabilities?
 
-pub fn[B : Eq] resource_catalog_lookup(ResourceCatalogSnapshot[B], catalog~ : Catalog, binding~ : B, current_observation_cid~ : String, name~ : String, required_fields~ : ArrayView[String]) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue]
+pub fn[B : Eq] resource_catalog_lookup(ResourceCatalogSnapshot[B], catalog_cid~ : String, binding~ : B, current_observation_cid~ : String, name~ : String, required_fields~ : ArrayView[String]) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue]
 
 pub fn resource_catalog_metadata(@carrier_contract.Carrier, queryable~ : Bool, columns~ : Map[String, ResourceCatalogColumnCapabilities]) -> ResourceCatalogMetadata
 
-pub fn[B] resource_catalog_snapshot(Catalog, binding~ : B, observation_cid~ : String, coverage~ : ResourceCatalogCoverage, resources~ : Map[String, ResourceCatalogDescribe]) -> ResourceCatalogSnapshot[B]
+pub fn[B] resource_catalog_snapshot(String, binding~ : B, observation_cid~ : String, coverage~ : ResourceCatalogCoverage, resources~ : Map[String, ResourceCatalogDescribe]) -> ResourceCatalogSnapshot[B]
 
 pub fn retire_model_mock_profile(ModelMockProfile) -> Bool
 
@@ -1940,7 +1940,7 @@ pub struct ResourceCatalogMetadata {
 }
 
 pub struct ResourceCatalogSnapshot[B] {
-  catalog : Catalog
+  catalog_cid : String
   observation_cid : String
   coverage : ResourceCatalogCoverage
   // private fields

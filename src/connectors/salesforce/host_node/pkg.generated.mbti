@@ -26,10 +26,6 @@ pub fn salesforce_catalog_describe(@catalog.CatalogSync, String, Bytes, Int32, I
 
 pub fn salesforce_catalog_finish(@catalog.CatalogSync) -> Bool raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_catalog_first_unconfirmed_field(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Array[String]) -> String? raise SalesforceCatalogBridgeIssue
-
-pub fn salesforce_catalog_first_unconfirmed_field__js(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, FixedArray[String]) -> String? raise SalesforceCatalogBridgeIssue
-
 pub fn salesforce_catalog_http_failure(Int32, Bytes, Int32) -> Int32
 
 pub fn salesforce_catalog_next(@catalog.CatalogSync) -> String?
@@ -40,8 +36,6 @@ pub fn salesforce_catalog_observation_is_complete(@catalog.CatalogObservation) -
 
 pub fn salesforce_catalog_observation_json(@catalog.CatalogObservation) -> String
 
-pub fn salesforce_catalog_observation_matches_binding(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String) -> Bool
-
 pub fn salesforce_catalog_observed_resource_state(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String) -> Int32 raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_resource_names(@catalog.ResourceListing) -> Array[String]
@@ -49,8 +43,6 @@ pub fn salesforce_catalog_resource_names(@catalog.ResourceListing) -> Array[Stri
 pub fn salesforce_catalog_resource_names__js(@catalog.ResourceListing) -> FixedArray[String]
 
 pub fn salesforce_catalog_resource_state(@catalog.CatalogSync, String) -> Int32
-
-pub fn salesforce_catalog_resource_summary_json(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Int32) -> String raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_response_sha256(Bytes) -> String
 

@@ -50,7 +50,7 @@ pub(all) enum ResourceCatalogDescribe {
 ///|
 /// B carries the original checked observation binding supplied by its owner.
 pub struct ResourceCatalogSnapshot[B] {
-  catalog : Catalog
+  catalog_cid : String
   observation_cid : String
   coverage : ResourceCatalogCoverage
   priv binding : B
@@ -60,13 +60,13 @@ pub struct ResourceCatalogSnapshot[B] {
 ///|
 /// The caller transfers ownership of the resource map to this snapshot.
 pub fn[B] resource_catalog_snapshot(
-  catalog : Catalog,
+  catalog_cid : String,
   binding~ : B,
   observation_cid~ : String,
   coverage~ : ResourceCatalogCoverage,
   resources~ : Map[String, ResourceCatalogDescribe],
 ) -> ResourceCatalogSnapshot[B] {
-  { catalog, binding, observation_cid, coverage, resources, }
+  { catalog_cid, binding, observation_cid, coverage, resources, }
 }
 
 ///|
@@ -88,13 +88,13 @@ pub(all) enum ResourceCatalogLookupIssue {
 /// The owner supplies its current observation and checks disclosure separately.
 pub fn[B : Eq] resource_catalog_lookup(
   snapshot : ResourceCatalogSnapshot[B],
-  catalog~ : Catalog,
+  catalog_cid~ : String,
   binding~ : B,
   current_observation_cid~ : String,
   name~ : String,
   required_fields~ : ArrayView[String],
 ) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue] {
-  if catalog_identity(snapshot.catalog) != catalog_identity(catalog) {
+  if snapshot.catalog_cid != catalog_cid {
     return Err(ForeignCatalog)
   }
   if snapshot.binding != binding {

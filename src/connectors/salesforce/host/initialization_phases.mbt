@@ -152,6 +152,7 @@ pub fn initialization_declaration_construction_capacity(
   describe : @catalog.DescribeLimits,
   max_observation_bytes : Int32,
   limits : @catalog.DeclarationLimits,
+  resource_catalog~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   if dimensions.length() != 2 * name_lengths.length() {
     return None
@@ -182,5 +183,6 @@ pub fn initialization_declaration_construction_capacity(
     max_observation_bytes,
     limits,
     phase=Declaration(fields),
+    resource_catalog~,
   )
 }

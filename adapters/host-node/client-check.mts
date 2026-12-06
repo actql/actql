@@ -11,7 +11,7 @@ import type {sourceAliasPublication} from './source-alias-publication.mjs';
 // The common value encoding: String values stay exact (CR, LF and composed
 // or decomposed spellings differ); only object member names are canonical.
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
-import {observeSourceSelectorNamespace, sourceSelectorNamespaceObservationFacts,
+import {borrowPublishedResourceCatalog, observeSourceSelectorNamespace, sourceSelectorNamespaceObservationFacts,
   observeSourceAliasNamespace, sourceAliasNamespaceObservationFacts} from './source-alias-publication.mjs';
 
 type CheckWire = WireClientBodyByOperation['check'];
@@ -61,6 +61,8 @@ type InstalledCheck = ((request: CheckRequest) => Promise<WireCheckOutcome>) & R
     project: ProjectOriginal): Promise<WireCheckOutcome | undefined>;
 }>;
 type Runtime = Readonly<{
+  clientProgramCheckSalesforceResourceCatalog?(environment: unknown, prepared: unknown,
+    catalog: object, sourceViewContractCid: string, resource: string): unknown;
   clientProgramCheckSource(document: string, format: string, environment: unknown,
     visiblePublication: string, declarations: string | undefined, parameters: string | undefined,
     context: string, sourceRevision: string, declarationsRevision: string | undefined,
@@ -183,7 +185,12 @@ export function installNodeClientCheck({moon, environment, publication,
       return undefined;
     }
     if (decision?.action !== 'dispatch') return [];
-    return aliases.filter(alias => alias.sourceRef === sourceAccess.sourceRef);
+    const resourceCatalog = borrowPublishedResourceCatalog(moon, environment, publication,
+      {...sourceAccess, sourceRef: sourceAccess.sourceRef!});
+    return aliases.filter(alias => alias.sourceRef === sourceAccess.sourceRef &&
+      (resourceCatalog === undefined || moon.clientProgramCheckSalesforceResourceCatalog?.(
+        environment, resourceCatalog.prepared, resourceCatalog.catalog,
+        alias.sourceViewContractCid, sourceAccess.resource!) !== undefined));
   };
   const visibleAliases = async (signal: AbortSignal | undefined) => {
     const portions = [];

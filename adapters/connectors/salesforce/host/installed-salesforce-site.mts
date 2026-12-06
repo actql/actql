@@ -104,7 +104,7 @@ export type SalesforcePublicationSite = Readonly<{
   declareCatalog(options: DeclareCatalogOptions): Promise<SalesforceSiteDeclaration>;
   restoreDeclaration(options: RestoreDeclarationOptions): SalesforceSiteDeclaration;
 }>;
-type ObservationBinding = Readonly<Record<'namespace_id' | 'principal' | 'environment' | 'connection_revision' |
+export type ObservationBinding = Readonly<Record<'namespace_id' | 'principal' | 'environment' | 'connection_revision' |
   'org_id' | 'site_key' | 'connector_registration' | 'connector_revision' | 'resource_origin' |
   'run_invocation_cid' | 'dispatch_request_cid' | 'sync_occurrence', string> & {site_generation: number}>;
 type ObservationScope = [observation: unknown, namespace: string, principal: string, environment: string,

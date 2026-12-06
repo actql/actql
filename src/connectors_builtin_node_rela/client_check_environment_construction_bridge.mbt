@@ -27,6 +27,26 @@ fn client_check_environment_capacity(
 }
 
 ///|
+#export_name("clientProgramCheckSalesforceResourceCatalog")
+pub fn client_program_check_salesforce_resource_catalog(
+  environment : @program_check.CheckEnvironment,
+  prepared : @source_publication.PreparedPublishedQueryEnvironment,
+  installed : @salesforce_host.InstalledSalesforceResourceCatalog,
+  view_cid : String,
+  name : String,
+) -> @check_environment.ResourceCatalogMetadata? {
+  @local_preparation.client_check_resource_catalog(
+    environment,
+    prepared,
+    view_cid,
+    name,
+    (catalog_cid, resource) => {
+      installed.lookup(catalog_cid, resource, []).to_option()
+    },
+  )
+}
+
+///|
 /// Exact same-input geometry supplied by the funded immutable document owner.
 /// The opaque quantity is composed into its existing SourceMaterial debit;
 /// this function cannot create a reservation, parse a body or grant admission.

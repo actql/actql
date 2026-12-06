@@ -35,7 +35,7 @@ pub(all) enum CatalogObservationIssue {
 pub struct CatalogObservation {
   names : Array[String]
   outcomes : Array[ResourceDescribeOutcome]
-  truncated : Bool
+  coverage : @environment.ResourceCatalogCoverage
   binding : CatalogExecutionBinding
   body : String
   cid : String
@@ -208,12 +208,7 @@ fn emit_observation(
       @encode.begin_object(writer)
       observation_field(writer, "name", entry.name)
       @encode.key(writer, "outcome")
-      match sync.outcomes[index] {
-        Described(_) => @encode.string_value(writer, "described")
-        Unavailable(reason) =>
-          @encode.string_value(writer, observation_failure_name(reason))
-        Pending => @encode.string_value(writer, "pending")
-      }
+      @encode.string_value(writer, observation_outcome_name(sync.outcomes[index]))
       @encode.key(writer, "response_sha256")
       match describe_response_sha256[index] {
         Some(value) => @encode.string_value(writer, value)
@@ -334,7 +329,13 @@ fn prepare_owned_catalog_observation(
   Ok({
     names,
     outcomes,
-    truncated: sync.listing.truncated,
+    coverage: if !sync.listed {
+      NamedResources
+    } else if sync.listing.truncated {
+      TruncatedListing
+    } else {
+      CompleteListing
+    },
     binding,
     body,
     cid: "sha256:" + @sha.hex(@utf8.encode(body)),
@@ -367,7 +368,7 @@ pub fn catalog_observation_matches_binding(
 pub fn catalog_observation_is_complete(
   observation : CatalogObservation,
 ) -> Bool {
-  if observation.truncated {
+  if !(observation.coverage is CompleteListing) {
     return false
   }
   for outcome in observation.outcomes {
@@ -405,44 +406,33 @@ fn catalog_owned_observation_resource(
 }
 
 ///|
-/// A field omitted from an authorized describe remains unconfirmed. This
-/// check returns no field value and does not grant disclosure or execution.
-pub fn catalog_observation_first_unconfirmed_field(
+/// A bounded metadata display projection. The owner checks disclosure first.
+pub fn catalog_owned_observation_summary_json(
   observation : CatalogObservation,
-  current : CatalogObservationBinding,
-  resource_name : String,
-  field_names : Array[String],
-) -> Result[String?, CatalogObservationIssue] {
-  let resource = match
-    catalog_observation_resource(observation, current, resource_name) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let described : Map[String, Bool] = Map([])
-  for field in resource.fields {
-    described[field.name] = true
-  }
-  for name in field_names {
-    if !described.contains(name) {
-      return Ok(Some(name))
-    }
-  }
-  Ok(None)
-}
-
-///|
-/// A bounded metadata display projection, never execution authority.
-pub fn catalog_observation_resource_summary_json(
-  observation : CatalogObservation,
-  current : CatalogObservationBinding,
+  current : CatalogExecutionBinding,
   resource_name : String,
   max_bytes : Int32,
 ) -> Result[String, CatalogObservationIssue] {
-  let resource = match
-    catalog_observation_resource(observation, current, resource_name) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  if current != observation.binding {
+    return Err(ForeignBinding)
   }
+  for index in 0..<observation.names.length() {
+    if observation.names[index] == resource_name {
+      return match observation.outcomes[index] {
+        Described(resource) => resource_summary_json(resource, max_bytes)
+        Unavailable(reason) => Err(DescribeUnavailable(reason))
+        Pending => Err(IncompleteSync)
+      }
+    }
+  }
+  Err(Resource(if observation.coverage is CompleteListing { NotVisible } else { ListingTruncated }))
+}
+
+///|
+fn resource_summary_json(
+  resource : ResourceMetadata,
+  max_bytes : Int32,
+) -> Result[String, CatalogObservationIssue] {
   let writer = @encode.writer(max_bytes, 100000, 5) catch {
     _ => return Err(OutputLimit)
   }
@@ -474,9 +464,9 @@ pub fn catalog_observation_resource_summary_json(
       @encode.key(writer, "updateable")
       @encode.bool_value(writer, field.updateable)
       @encode.key(writer, "filterable")
-      @encode.bool_value(writer, field.filterable)
+      @encode.bool_value(writer, field.filterable.enabled())
       @encode.key(writer, "sortable")
-      @encode.bool_value(writer, field.sortable)
+      @encode.bool_value(writer, field.sortable.enabled())
       @encode.key(writer, "external_id")
       @encode.bool_value(writer, field.external_id)
       @encode.key(writer, "unique")
@@ -501,6 +491,25 @@ pub fn catalog_observation_resource_summary_json(
   }
   let body = @encode.finish(writer) catch { _ => return Err(OutputLimit) }
   Ok(body)
+}
+
+///|
+fn observation_outcome_name(outcome : ResourceDescribeOutcome) -> String {
+  match outcome {
+    Described(_) => "described"
+    Unavailable(reason) => observation_failure_name(reason)
+    Pending => "pending"
+  }
+}
+
+///|
+/// At an installed observation's original index, borrow only its name and
+/// the outcome label. The caller checks disclosure before returning the pair.
+pub fn catalog_observation_discovery_entry(
+  observation : CatalogObservation,
+  index : Int,
+) -> (String, String) {
+  (observation.names[index], observation_outcome_name(observation.outcomes[index]))
 }
 
 ///|
@@ -533,6 +542,12 @@ fn catalog_owned_observation_resource_outcome(
     }
   }
   Err(
-    Resource(if observation.truncated { ListingTruncated } else { NotVisible }),
+    Resource(
+      if observation.coverage is CompleteListing {
+        NotVisible
+      } else {
+        ListingTruncated
+      },
+    ),
   )
 }

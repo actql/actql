@@ -65,7 +65,7 @@ test "Resource refresh preserves the static Catalog and each observation's colum
     "Name": { filterable: Some(true), sortable: None, },
   })
   let prior = resource_catalog_snapshot(
-    catalog,
+    catalog_identity(catalog).2,
     binding~,
     observation_cid="observation-1",
     coverage=TruncatedListing,
@@ -75,17 +75,17 @@ test "Resource refresh preserves the static Catalog and each observation's colum
     "Name": { filterable: Some(false), sortable: Some(true), },
   })
   let refreshed = resource_catalog_snapshot(
-    catalog,
+    catalog_identity(catalog).2,
     binding~,
     observation_cid="observation-2",
     coverage=TruncatedListing,
     resources={ "Account": Described(refreshed_metadata) },
   )
-  assert_eq(catalog_identity(prior.catalog), identity)
-  assert_eq(catalog_identity(refreshed.catalog), identity)
+  assert_eq(prior.catalog_cid, identity.2)
+  assert_eq(refreshed.catalog_cid, identity.2)
   let selected = resource_catalog_lookup(
     prior,
-    catalog~,
+    catalog_cid=catalog_identity(catalog).2,
     binding~,
     current_observation_cid="observation-1",
     name="Account",
@@ -102,7 +102,7 @@ test "Resource refresh preserves the static Catalog and each observation's colum
   )
   let selected = resource_catalog_lookup(
     refreshed,
-    catalog~,
+    catalog_cid=catalog_identity(catalog).2,
     binding~,
     current_observation_cid="observation-2",
     name="Account",
@@ -125,7 +125,7 @@ test "Resource lookup preserves listing coverage and individual describe outcome
   ]
   for (coverage, expected) in states {
     let snapshot = resource_catalog_snapshot(
-      catalog,
+      catalog_identity(catalog).2,
       binding~,
       observation_cid="observation-1",
       coverage~,
@@ -135,7 +135,7 @@ test "Resource lookup preserves listing coverage and individual describe outcome
       resource_catalog_issue(
         resource_catalog_lookup(
           snapshot,
-          catalog~,
+          catalog_cid=catalog_identity(catalog).2,
           binding~,
           current_observation_cid="observation-1",
           name="Account",
@@ -146,7 +146,7 @@ test "Resource lookup preserves listing coverage and individual describe outcome
     )
   }
   let snapshot = resource_catalog_snapshot(
-    catalog,
+    catalog_identity(catalog).2,
     binding~,
     observation_cid="observation-2",
     coverage=NamedResources,
@@ -164,7 +164,7 @@ test "Resource lookup preserves listing coverage and individual describe outcome
     resource_catalog_issue(
       resource_catalog_lookup(
         snapshot,
-        catalog~,
+        catalog_cid=catalog_identity(catalog).2,
         binding~,
         current_observation_cid="observation-2",
         name="Contact",
@@ -177,7 +177,7 @@ test "Resource lookup preserves listing coverage and individual describe outcome
     resource_catalog_issue(
       resource_catalog_lookup(
         snapshot,
-        catalog~,
+        catalog_cid=catalog_identity(catalog).2,
         binding~,
         current_observation_cid="observation-2",
         name="Missing",
@@ -190,7 +190,7 @@ test "Resource lookup preserves listing coverage and individual describe outcome
     resource_catalog_issue(
       resource_catalog_lookup(
         snapshot,
-        catalog~,
+        catalog_cid=catalog_identity(catalog).2,
         binding~,
         current_observation_cid="observation-2",
         name="Account",
@@ -201,7 +201,7 @@ test "Resource lookup preserves listing coverage and individual describe outcome
   )
   let metadata = resource_catalog_lookup(
     snapshot,
-    catalog~,
+    catalog_cid=catalog_identity(catalog).2,
     binding~,
     current_observation_cid="observation-2",
     name="Account",
@@ -218,7 +218,7 @@ test "Resource lookup refuses another Catalog, connection, Site generation, or o
   let catalog = resource_catalog_fixture("salesforce")
   let binding = Site(key="site-A", generation=1, connection_revision="rev-1")
   let snapshot = resource_catalog_snapshot(
-    catalog,
+    catalog_identity(catalog).2,
     binding~,
     observation_cid="observation-1",
     coverage=CompleteListing,
@@ -228,7 +228,7 @@ test "Resource lookup refuses another Catalog, connection, Site generation, or o
     resource_catalog_issue(
       resource_catalog_lookup(
         snapshot,
-        catalog=resource_catalog_fixture("github"),
+        catalog_cid=catalog_identity(resource_catalog_fixture("github")).2,
         binding~,
         current_observation_cid="observation-1",
         name="Account",
@@ -247,7 +247,7 @@ test "Resource lookup refuses another Catalog, connection, Site generation, or o
       resource_catalog_issue(
         resource_catalog_lookup(
           snapshot,
-          catalog~,
+          catalog_cid=catalog_identity(catalog).2,
           binding=other,
           current_observation_cid="observation-1",
           name="Account",
@@ -261,7 +261,7 @@ test "Resource lookup refuses another Catalog, connection, Site generation, or o
     resource_catalog_issue(
       resource_catalog_lookup(
         snapshot,
-        catalog~,
+        catalog_cid=catalog_identity(catalog).2,
         binding~,
         current_observation_cid="observation-2",
         name="Account",

@@ -30,6 +30,8 @@ pub fn bind_local_input_context(@program_check.CheckEnvironment, Array[@source_f
 
 pub fn bind_local_published_input_context(@program_check.CheckEnvironment, String, String?) -> Result[LocalInputContext, LocalPreparationIssue]
 
+pub fn client_check_resource_catalog(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String, String, (String, String) -> @check_environment.ResourceCatalogMetadata?) -> @check_environment.ResourceCatalogMetadata?
+
 pub fn client_program_check_compiler_identity() -> String
 
 pub fn client_program_check_context_identity(@program_check.CheckEnvironment) -> String

@@ -11,13 +11,16 @@ import * as generatedCommon from
 import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {createClientHttpHandler} from '../../../host-node/client-http.mjs';
+import {checked} from '../../../host-common/runtime-result.mjs';
 import {openFundedClientPreparation} from '../../../host-node/funded-client-preparation.fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {connect} from '../../../../packages/sdk/index.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION, installSalesforceAuthorization,
   loadInstalledSalesforceSite} from '../host/installed-salesforce-site.mjs';
-import {installSalesforceResourceService} from
+import {serveSalesforceResourceCatalog} from
   '../host/salesforce-resource-service.mjs';
+import {recoveryArguments} from '../host/installed-salesforce-source.mjs';
+import type {SalesforceSiteDeclaration} from '../host/installed-salesforce-site.mjs';
 import {loadSalesforceGeneration, publishSalesforceGeneration} from
   '../host/salesforce-publication.mjs';
 import {openSalesforceEffectSiteFixture} from
@@ -25,10 +28,9 @@ import {openSalesforceEffectSiteFixture} from
 
 type RequestMoon = Parameters<typeof openFundedClientPreparation>[0]['moon'];
 type SiteRuntime = NonNullable<Parameters<typeof loadInstalledSalesforceSite>[1]>['salesforceMoon'];
-type DiscoveryRuntime = Parameters<typeof installSalesforceResourceService>[0]['salesforceMoon'];
 type DiscoveryOptions = {changes?: Record<string, unknown>; principalId?: string; readable?: string[]};
 const commonMoon = generatedCommon as typeof generatedCommon & RequestMoon;
-const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & SiteRuntime & DiscoveryRuntime;
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & SiteRuntime;
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
@@ -90,8 +92,25 @@ async function discoveryHost(t: TestContext) {
       salesforceMoon, authorization, runtimeBundleCid: cid('b'),
       resolveSecret: async () => 'test-only-secret'});
     sites.push(site);
-    const service = installSalesforceResourceService({salesforceMoon,
-      sites: [site]});
+    const siteHandle = checked(commonMoon.clientProgramSalesforceSite(
+      site.namespaceId, site.principal, site.environment, site.connectionRevision,
+      site.orgId, site.siteKey, site.siteGeneration, site.instanceOrigin));
+    let service: ReturnType<typeof serveSalesforceResourceCatalog> | undefined;
+    const installPublished = (declared: SalesforceSiteDeclaration) => {
+      if (!site.ownsDeclaration(declared.declaration)) {
+        throw Object.assign(new Error('ForeignSalesforceDeclaration'), {code: 'ForeignSalesforceDeclaration'});
+      }
+      const observation = checked(commonMoon.clientProgramSalesforceRecoverObservation(
+        siteHandle, ...recoveryArguments(declared.evidence), undefined));
+      const declaration = checked(commonMoon.clientProgramSalesforceRestoreDeclaration(
+        siteHandle, observation, 'crm-main', declared.catalog_cid, 4_000_000, 400_000, 64));
+      service = serveSalesforceResourceCatalog({moon: commonMoon, site,
+        resourceCatalog: checked(commonMoon.clientProgramSalesforceResourceCatalog(declaration, observation)) as object});
+    };
+    const installed = () => {
+      if (service === undefined) throw Object.assign(new Error('ResourceCatalogUnavailable'), {code: 'ResourceCatalogUnavailable'});
+      return service;
+    };
     // Metadata operations use the same real HTTP Request registry/Resource
     // owner as existing Host caller fixtures, without granting provider I/O.
     const environmentWire = (await readFile(new URL(
@@ -116,9 +135,9 @@ async function discoveryHost(t: TestContext) {
           maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
           maxRows: 100, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048},
       }),
-      resources: service.resources,
-      inspectResource: service.inspectResource,
-      peekResource: service.peekResource,
+      resources: request => installed().resources(request),
+      inspectResource: request => installed().inspectResource(request),
+      peekResource: request => installed().peekResource(request),
     }));
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     servers.push(server);
@@ -128,16 +147,16 @@ async function discoveryHost(t: TestContext) {
     const publish = async () => {
       const published = await publishSalesforceGeneration({site,
         path: generationPath, connectorId: 'crm-main', resources: targets});
-      service.installPublished(site.connection, published.declared);
+      installPublished(published.declared);
       return published;
     };
     const load = async () => {
       const loaded = await loadSalesforceGeneration({site,
         path: generationPath, connectorId: 'crm-main', resources: targets});
-      service.installPublished(site.connection, loaded.declared);
+      installPublished(loaded.declared);
       return loaded;
     };
-    return {site, service, client, publish, load};
+    return {site, installPublished, client, publish, load};
   };
   return {org, open, generationPath, connection: `salesforce:${org.orgId}`};
 }
@@ -165,6 +184,11 @@ test('public Client discovers, inspects and previews a published org',
       {name: 'Missing__c', outcome: 'not_found'}]);
     assert.equal(listing.snapshotComplete, false);
     assert.equal(listing.resultTruncated, false);
+    assert.deepEqual((await client.resources(host.connection, {limit: 1})).resources,
+      [{name: 'Test_Record__c', outcome: 'described'}]);
+    assert.equal((await client.resources(host.connection, {limit: 1})).resultTruncated, true);
+    assert.deepEqual((await client.resources(host.connection, {query: 'missing'})).resources,
+      [{name: 'Missing__c', outcome: 'not_found'}]);
     const inspected = await client.inspectResource(host.connection,
       'Test_Record__c');
     assert.equal(inspected.status, 'ready');
@@ -229,9 +253,11 @@ test('a restarted Host restores discovery from the published generation',
       'Test_Record__c')).status, 'ready');
     // Restoring and answering from the generation used no provider request.
     assert.equal(host.org.seen.length, requests);
-    // A declaration of another Site is never installed.
-    assert.throws(() => second.service.installPublished(host.connection,
-      published.declared), {code: 'ForeignSalesforceDeclaration'});
+    assert.throws(() => second.installPublished(published.declared),
+      {code: 'ForeignSalesforceDeclaration'});
+    // A substituted static Catalog is refused by the Common owner.
+    assert.throws(() => second.installPublished({...loaded.declared,
+      catalog_cid: cid('f')}), {code: 'MoonBitHostFailure'});
     assert.equal((await client.resources(host.connection)).observationCid,
       published.declared.observationCid);
   });
@@ -357,18 +383,3 @@ test('a non-disclosed target leaks neither existence nor absence',
     await assert.rejects(client.inspectResource(host.connection,
       'Missing__c'), {code: 'ResourceDiscoveryDenied'});
   });
-
-test('catalog_required reasons map the five observation states', async () => {
-  const {catalogRequiredReason} = await import(
-    '../host/salesforce-resource-resolver.mjs');
-  // Named (targeted) observations never report a cut-off listing.
-  assert.equal(catalogRequiredReason(-2, true), 'not_observed');
-  assert.equal(catalogRequiredReason(-2, false), 'listing_truncated');
-  assert.equal(catalogRequiredReason(-1, false), 'not_visible');
-  assert.equal(catalogRequiredReason(8, true), 'not_found');
-  // Pending, permission denied (provider 403), rate limited, unavailable,
-  // interrupted, invalid metadata and cancelled are all unknown states.
-  for (const state of [0, 2, 3, 4, 5, 6, 7]) {
-    assert.equal(catalogRequiredReason(state, true), 'describe_unavailable');
-  }
-});

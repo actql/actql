@@ -50,6 +50,7 @@ import {
   "actql/actql/stage_results",
   "actql/actql/stage_syntax",
   "actql/actql/value_admission",
+  "moonbitlang/core/async/js_async",
   "moonbitlang/core/debug",
 }
 
@@ -561,6 +562,8 @@ pub fn client_program_check_recovered_table_schema_wire(@run_publication_host.Re
 pub fn client_program_check_relation_sample_profile(@client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @client_local_host.ClientLogicalObservation, String, @client_local_host.InstalledRelationSampleProfileEvidence, Int32, Int32, Int32) -> Result[(@client_local_host.ClientCheckedRelationSampleProfile, String, String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, String), @client_local_host.InstalledRelationSampleProfileIssue]
 
 pub fn client_program_check_run_binding(@run_publication_host.PreparedClientProgram, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Bool
+
+pub fn client_program_check_salesforce_resource_catalog(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, @actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, String, String) -> @check_environment.ResourceCatalogMetadata?
 
 pub fn client_program_check_source_free_local_effect_preview_identities(@run_publication_host.PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, String, String, String, Array[@run_publication_host.ClientEffectLocalIdentity], Int32, Int32, Int32) -> Result[Unit, @run_publication_host.ClientEffectLocalIdentityIssue]
 
@@ -1213,6 +1216,8 @@ pub fn client_program_infer_run_materials_graphs(@run_publication_host.ClientTas
 pub fn client_program_infer_run_materials_graphs__js(@run_publication_host.ClientTaskRunMaterials) -> FixedArray[@run_publication_host.ClientInferPlanGraph]
 
 pub fn client_program_infer_run_materials_prepared(@run_publication_host.ClientTaskRunMaterials) -> @run_publication_host.PreparedClientProgram
+
+pub fn client_program_inspect_salesforce_resource(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, String, String, String, Double, (String, String) -> @js_async.Promise[Bool]) -> @js_async.Promise[SalesforceDiscoveryReply]
 
 pub fn client_program_installed_calendar_artifact_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -1983,6 +1988,8 @@ pub fn client_program_kintone_write_values(@actql/actql/connectors/kintone/catal
 pub fn client_program_kintone_write_values__js(@actql/actql/connectors/kintone/catalog.FormFieldCatalog, FixedArray[(String, @value_admission.CheckedValue)], @actql/actql/connectors/kintone/catalog.RecordWriteLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordWriteValues, @actql/actql/connectors/kintone/catalog.RecordWriteIssue]
 
 pub fn client_program_kintone_write_values_json(@actql/actql/connectors/kintone/catalog.FormFieldCatalog, Bytes, Int32, @actql/actql/connectors/kintone/catalog.RecordWriteLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordWriteValues, @actql/actql/connectors/kintone/catalog.RecordWriteJsonIssue]
+
+pub fn client_program_list_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, String, String, String, Double, (String, String) -> @js_async.Promise[Bool]) -> @js_async.Promise[SalesforceDiscoveryReply]
 
 pub fn client_program_local_aoa_steps(@run_publication_host.PreparedClientProgram, Int32) -> Result[String, @run_publication_host.ClientTaskAoAStepsIssue]
 
@@ -3044,9 +3051,9 @@ pub fn client_program_run_wait_decision(String, Bool, Int64) -> String
 
 pub fn client_program_salesforce_begin_query_read(@actql/actql/connectors/salesforce/catalog.ReadProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> Result[@actql/actql/connectors/salesforce/catalog.QueryRead, @actql/actql/connectors/salesforce/catalog.QueryReadIssue]
 
-pub fn client_program_salesforce_declaration_construction_capacity(Array[Int32], Int32, Array[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+pub fn client_program_salesforce_declaration_construction_capacity(Array[Int32], Int32, Array[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_program_salesforce_declaration_construction_capacity__js(FixedArray[Int32], Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+pub fn client_program_salesforce_declaration_construction_capacity__js(FixedArray[Int32], Int32, FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_salesforce_execution_mapping_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -3095,6 +3102,10 @@ pub fn client_program_salesforce_recheck_read_projection(@actql/actql/connectors
 pub fn client_program_salesforce_recover_observation(@actql/actql/connectors/salesforce/host.InstalledSalesforceSite, String, String, String, String, Array[String], Array[Bytes?], Array[Int32], Array[String?], Array[String?], Int32, Int32, Int32, Int32, Int32, Int32, String?) -> Result[@actql/actql/connectors/salesforce/catalog.CatalogObservation, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
 pub fn client_program_salesforce_recover_observation__js(@actql/actql/connectors/salesforce/host.InstalledSalesforceSite, String, String, String, String, FixedArray[String], FixedArray[Bytes?], FixedArray[Int32], FixedArray[String?], FixedArray[String?], Int32, Int32, Int32, Int32, Int32, Int32, String?) -> Result[@actql/actql/connectors/salesforce/catalog.CatalogObservation, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
+
+pub fn client_program_salesforce_resource_catalog(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @actql/actql/connectors/salesforce/catalog.CatalogObservation) -> Result[@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
+
+pub fn client_program_salesforce_resource_disclosure_issue(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, String, String) -> String?
 
 pub fn client_program_salesforce_restore_declaration(@actql/actql/connectors/salesforce/host.InstalledSalesforceSite, @actql/actql/connectors/salesforce/catalog.CatalogObservation, String, String, Int32, Int32, Int32) -> Result[@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
@@ -5367,6 +5378,8 @@ pub enum JsCapturedRunPreparationLimits {
 }
 
 type NativeJsonValue
+
+type SalesforceDiscoveryReply
 
 type StrategyHostManagedResultImport
 
