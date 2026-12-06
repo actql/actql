@@ -4,7 +4,7 @@ import test from 'node:test';
 import {parse} from 'acorn';
 import {installNodeContentRun} from './installed-content-run.mjs';
 import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
-import {contentGenerationControl} from '../host-common/runtime-core.mjs';
+import {contentGenerationControl, runtimeCore} from '../host-common/runtime-core.mjs';
 import {createContentPublicationControls} from '../host-common/runtime-content-publication-control.mjs';
 import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
 import {cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
@@ -214,29 +214,84 @@ test('terminal Content failed start retries only the same retained managed prefi
   assert.equal(await execution.cleanup(),true);assert.equal(cleanups,2);assert.equal(starts,1);
 });
 
-test('Request Content runtime constructors unwrap only their registered graph, compiler, Definition and workspace originals',()=>{
-  const parent={},input={},graph={},rawGraph={},contracts={},artifact={},compiled={kind:'serialization'},rawCompiled={};
-  const definition={},rawDefinition={},request={},workspace={},rawWorkspace={},selected={},calls=[];
-  const limits={maxRows:11,maxWork:12,maxEntries:13,maxValueBytes:14,maxValueNodes:15,maxValueDepth:16,maxFrames:17};
-  const moon={clientProgramPrepareRequestSerializationCompilation(...args){
-    assert.equal(this,moon);assert.deepEqual(args,[parent,input,rawGraph,contracts]);calls.push('compile');return artifact;
-  },clientProgramPrepareRequestSerializationPlan(...args){assert.equal(this,moon);
-    assert.deepEqual(args,[parent,input,request,rawCompiled,rawDefinition,11,12,13,14,15,16,17,rawWorkspace]);
-    calls.push('plan');return selected;}};
-  const ports={moon,serializationPlanTokens:new WeakMap([[graph,rawGraph]]),compiledRunTokens:new WeakMap([[compiled,rawCompiled]]),
-    compiledRunResult:v=>v,checked:v=>v,token:d=>{if(d!==definition)throw new TypeError('Foreign Definition');return rawDefinition;}};
-  const preparationSource='../host-common/runtime-model-preparation-control.mjs';
-  const compile=method(preparationSource,'prepareCheckedClientRequestSerializationCompilation',ports);
-  const plan=method(preparationSource,'prepareCheckedClientRequestSerializationPlan',ports);
-  const prepare=method('../host-common/content-generation-control.mjs','prepareRequestPrefix',{
-    publications:{prepareCheckedClientRequestSerializationPlan:plan},workspaces:new WeakMap([[workspace,rawWorkspace]])});
-  assert.equal(compile(parent,input,graph,contracts),artifact);
-  assert.throws(()=>compile(parent,input,{...graph},contracts),/Foreign Content compilation graph/);
-  assert.equal(prepare(parent,input,request,compiled,definition,limits,workspace),selected);
-  assert.throws(()=>prepare(parent,input,request,{...compiled},definition,limits,workspace),/Foreign Client compiled Content/);
-  assert.throws(()=>prepare(parent,input,request,compiled,{...definition},limits,workspace),/Foreign Definition/);
-  assert.throws(()=>prepare(parent,input,request,compiled,definition,limits,{...workspace}),/Foreign Content workspace/);
-  assert.deepEqual(calls,['compile','plan']);
+test('Request Content runtime constructors unwrap only their registered graph, compiler, Definition and workspace originals', () => {
+  const parent = {}, input = {}, allowed = {}, rawGraph = {}, contracts = {}, artifact = {}, rawCompiled = {};
+  const rawDefinition = {name: 'run_definition'}, rawPlan = {name: 'compiled_plan'};
+  const request = {}, rawWorkspace = {}, selected = {}, admission = {}, evidence = {}, calls = [];
+  const limits = {maxRows: 11, maxWork: 12, maxEntries: 13, maxValueBytes: 14,
+    maxValueNodes: 15, maxValueDepth: 16, maxFrames: 17};
+  const ok = value => ({$tag: 1, _0: value});
+  const moon = {
+    strategyRemoteManagedOutputEvidenceKind: () => 'fixture metadata',
+    strategyPublicationContractName: value => value.name,
+    strategyPublicationContractIdentityField: () => 'cid',
+    strategyPublicationContractIdentity: () => 'sha256:' + '1'.repeat(64),
+    strategyPublicationContractJson: () => '{}',
+    strategyRunEvidenceName: () => 'fixture_evidence',
+    strategyRunEvidenceIdentity: () => 'evidence',
+    strategyRunEvidenceJson: () => '{}',
+    clientProgramAllowedEffectRunAdmission(value) {
+      assert.strictEqual(value, allowed);
+      return admission;
+    },
+    clientProgramEffectAllowedSerializationRun(value) {
+      assert.strictEqual(value, allowed);
+      return ok(rawCompiled);
+    },
+    clientProgramCheckCompiledRunDefinition: (value, definition) => value === rawCompiled && definition === rawDefinition,
+    clientProgramCompiledRunHasSerialization: value => value === rawCompiled,
+    clientProgramCompiledRunTemplate: () => evidence,
+    clientProgramCompiledRunPlan: () => rawPlan,
+    clientProgramCompiledRunPrepared: () => evidence,
+    clientProgramCompiledRunAuthorization: () => evidence,
+    clientProgramCompiledRunAdmission: () => admission,
+    clientProgramCompiledRunSerializationGraph(value) {
+      assert.strictEqual(value, rawCompiled);
+      return rawGraph;
+    },
+    clientProgramSerializationPlanGraphCoordinates: () => ({_0: 0, _1: 1}),
+    clientProgramSerializationPlanGraphWire: () => '{}',
+    clientProgramEffectInputExportLimits: () => ({}),
+    clientProgramSerializationWorkspaceCapacity: () => rawWorkspace,
+    clientProgramSerializationCapacityBytes: () => ({_0: 7n, _1: 9n}),
+    clientProgramPrepareRequestSerializationCompilation(...args) {
+      assert.strictEqual(this, moon);
+      assert.equal(args.length, 4);
+      [parent, input, rawGraph, contracts].forEach((value, index) => assert.strictEqual(args[index], value));
+      calls.push('compile');
+      return ok(artifact);
+    },
+    clientProgramPrepareRequestSerializationPlan(...args) {
+      assert.strictEqual(this, moon);
+      [parent, input, request, rawCompiled, rawDefinition].forEach((value, index) => assert.strictEqual(args[index], value));
+      assert.deepEqual(args.slice(5, 12), [11, 12, 13, 14, 15, 16, 17]);
+      assert.strictEqual(args[12], rawWorkspace);
+      assert.equal(args.length, 13);
+      calls.push('plan');
+      return ok(selected);
+    },
+  };
+  // Core supplies opaque originals. The real adapter issues and unwraps all
+  // four caller-visible values using its own registrations.
+  const {publicationControl, contentGenerationControl: generation} = runtimeCore(moon);
+  const {runDefinition} = publicationControl.originalCheckedClientEffectPublication(allowed, rawDefinition, localContractLimits);
+  const compiled = publicationControl.adoptCheckedClientEffectSerializationRun(allowed, runDefinition);
+  const graph = publicationControl.compiledSerializationGraph(compiled);
+  const workspace = generation.workspaceCapacity({
+    generation: {maxBytes: 100, maxValueNodes: 100, maxValueDepth: 10, maxFrames: 10},
+    reference: {maxBytes: 100, maxNodes: 100, maxDepth: 10},
+    contract: localContractLimits, output: localOutputLimits, identitySlots: 100,
+  });
+  const compile = value => publicationControl.prepareCheckedClientRequestSerializationCompilation(parent, input, value, contracts);
+  const prepare = (owner, definition, capacity) =>
+    generation.prepareRequestPrefix(parent, input, request, owner, definition, limits, capacity);
+  assert.strictEqual(compile(graph), artifact);
+  assert.throws(() => compile({...graph}), /Foreign Content compilation graph/);
+  assert.strictEqual(prepare(compiled, runDefinition, workspace), selected);
+  assert.throws(() => prepare({...compiled}, runDefinition, workspace), /Foreign Client compiled Content/);
+  assert.throws(() => prepare(compiled, {...runDefinition}, workspace), /Foreign publication contract/);
+  assert.throws(() => prepare(compiled, runDefinition, {...workspace}), /Foreign Content workspace/);
+  assert.deepEqual(calls, ['compile', 'plan']);
 });
 
 test('Request Content runtime retains original prefix start and cleanup without replacing a failed child', () => {
