@@ -1,4 +1,4 @@
-import {constructRequestDomain, createOrdinarySourceModelMaterials} from './ordinary-source-model-materials.mjs';
+import {constructRequestDomain} from './ordinary-source-model-materials.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -12,70 +12,7 @@ import {connection, fixture as requestFixture, input, ok} from './request-prepar
 // These cases do not supply physical Model/Content construction backing.
 const source = readFileSync(new URL('./ordinary-source-managed.mjs', import.meta.url), 'utf8');
 const managerHelpers = source.slice(source.indexOf('  function constructEffectMaterials('), source.indexOf('  const view = Object.freeze({'));
-const start = source.indexOf('    async fundedPreparation(');
-const end = source.indexOf('    issueEffectMaterials(', start);
-assert(start >= 0 && end > start);
-const method = source.slice(start, end).trim().replace(/,$/u, '');
 const fail = code => {throw Object.assign(new Error(code), {code});};
-
-function fixture({infers = [], serializations = [], acquisitions = 0, refusal,
-  returned = true, foreign = false, retirementComplete = true} = {}) {
-  const parent = {}, input = {}, request = {}, prepared = {}, inventory = {}, selected = {};
-  const snapshot = {input: {}, parameters: {}}, calls = [];
-  let selectedLive = false, returnFailure = returned === true ? undefined : returned;
-  const same = (owner, receipt) => {assert.equal(owner, parent); assert.equal(receipt, input);};
-  const moon = {
-    clientProgramPrepareRequestNativeComputation(owner, receipt) {same(owner, receipt); calls.push('check');},
-    clientProgramFinishRequestComputation(owner, receipt) {same(owner, receipt); calls.push('compile'); return 'effect_free';},
-    clientProgramPrepareRequestProgramNormalization(owner, receipt) {same(owner, receipt);},
-    clientProgramRequestProgramNormalizationIssueCode() {},
-    clientProgramPrepareRequestProgramAuthoringContext(owner, receipt) {same(owner, receipt);return {};},
-    clientProgramRequestProgramAuthoringContextIssueCode() {},
-    clientProgramBorrowRequestProgramPlanInput(owner, receipt) {same(owner, receipt); calls.push('inventory'); return inventory;},
-    clientProgramPreparationBorrowRead(holder) {
-      assert(holder === inventory || holder === selected);
-      return holder === selected && foreign ? {} : prepared;
-    },
-    clientProgramAcquisitionCount(actual) {assert.equal(actual, prepared); return acquisitions;},
-    clientProgramComposedInferOccurrences(actual) {assert.equal(actual, prepared); calls.push('infer'); return infers;},
-    clientProgramSerializationOccurrences(actual) {assert.equal(actual, prepared); calls.push('serialization'); return serializations;},
-    clientProgramBorrowRequestModelPlanInput(owner, receipt) {
-      same(owner, receipt); calls.push('model'); if (refusal) throw refusal;
-      selectedLive = true; return selected;
-    },
-    clientProgramBorrowRequestContentPlanInput(owner, receipt) {
-      same(owner, receipt); calls.push('content'); if (refusal) throw refusal;
-      selectedLive = true; return selected;
-    },
-    clientProgramPreparationBorrowReturn(holder) {
-      assert.equal(holder, inventory); assert(selectedLive, 'Select and retain the domain before returning inventory');
-      calls.push('return-inventory');
-      if (returnFailure !== undefined) throw returnFailure;
-      return retirementComplete;
-    },
-    clientProgramPrepareRequestProgramModuleBody() {calls.push('ordinary-module');},
-    clientProgramRequiresQueryTime: () => false,
-    clientProgramRequestParametersOriginal: () => undefined,
-  };
-  const state = {parent, snapshot, context: {runtime: moon}};
-  const producer = {receipt: input, request, kind: 'program', body: snapshot, preparation: state};
-  const originals = {installation: {sequenceContractOriginal: {moon, admission: {}}}};
-  const current = () => {};
-  const producerForRequest = actual => {assert.equal(actual, request); return producer;};
-  const checked = value => value;
-  const checkedRequest = (_moon, value) => value;
-  const {modelMaterials} = createOrdinarySourceModelMaterials({
-    current, producerForRequest, fail, checked, checkedRequestProgramPreparation: checkedRequest,
-    runtimeCore() {assert.fail('A newly funded Request cannot use the recovery runtime');},
-  });
-  const read = Function('current', 'producerForRequest', 'fail', 'originals', 'checked',
-    'checkedRequestProgramPreparation', 'requestPreparationAvailable', 'reportCapacityRefusal', 'types', 'constructRequestDomain', 'modelMaterials',
-    `const closing=false,closed=false;const pendingRunRegistrations=new Set();${managerHelpers}return ({${method}});`)(
-    current, producerForRequest, fail, originals, checked, checkedRequest, () => true, () => {}, types, constructRequestDomain, modelMaterials);
-  return {state, calls, inventory, selected, prepared, moon, parent, input, request,
-    read: () => read.fundedPreparation(request),
-    clearReturnFailure() {returnFailure = undefined;}};
-}
 
 async function withLiveDomainRequest({infers = [], serializations = [], acquisitions = 0, refusal,
   returnFailure, foreign = false, retirementComplete = true}, verify) {
@@ -700,24 +637,28 @@ test('complete Model handoff keeps all original Scopes and sticky completion fai
 });
 
 test('Model Source coordinate projection retains the same checked Direct inventory through adoption without guessing Stage or input', async () => {
-  const f = fixture({infers: [{}, {}], acquisitions: 2}); await f.read();
-  const producer = {preparation: f.state, receipt: f.input}, coordinates = [[4, 1, 0], [6, 2, 1]];
-  let selects = 0;
-  f.moon.clientProgramRequestModelDirectSourceCoordinates = function(parent, input) {
-    assert.equal(this, f.moon); assert.equal(parent, f.parent); assert.equal(input, f.input); selects++; return coordinates;
-  };
-  const start = source.indexOf('    modelSourceCoordinates(prepared, request) {'),
-    end = source.indexOf('    selectDomainSourceInput(', start);
-  assert(start > 0 && end > start);
-  const api = Function('current', 'producerForRequest', 'checked', 'fail',
-    'return ({'+source.slice(start, end).trim().replace(/,$/u, '')+'});')(
-      () => {}, request => {assert.equal(request, f.request); return producer;}, value => value, fail);
-  assert.equal(api.modelSourceCoordinates(f.prepared, f.request), coordinates);
-  assert(Object.isFrozen(coordinates)); assert(coordinates.every(Object.isFrozen));
-  f.state.adopting = true;
-  assert.equal(api.modelSourceCoordinates(f.prepared, f.request), coordinates);
-  assert.equal(selects, 1);
-  assert.throws(() => api.modelSourceCoordinates({}, f.request), {code: 'ForeignInstalledSourceProducer'});
-  f.state.prepared = undefined;
-  assert.throws(() => api.modelSourceCoordinates(f.prepared, f.request), {code: 'ForeignInstalledSourceProducer'});
+  await withLiveModelCompletion(f => {
+    const coordinates = [[4, 1, 0], [6, 2, 1]];
+    let selects = 0, completions = 0;
+    f.moon.clientProgramRequestModelDirectSourceCoordinates = function (parent, receipt) {
+      assert.strictEqual(this, f.moon);
+      assert.strictEqual(parent, f.parent);
+      assert.strictEqual(receipt, f.receipt);
+      selects++;
+      return ok(coordinates);
+    };
+    const project = (prepared = f.prepared) => f.view.modelSourceCoordinates(prepared, f.request);
+    assert.strictEqual(project(), coordinates);
+    assert(Object.isFrozen(coordinates));
+    assert(coordinates.every(Object.isFrozen));
+    assert.throws(() => project({}), {code: 'ForeignInstalledSourceProducer'});
+    f.onComplete(() => {
+      completions++;
+      assert.strictEqual(project(), coordinates);
+      assert.throws(() => project({}), {code: 'ForeignInstalledSourceProducer'});
+    });
+    assert.throws(f.adopt, error => error === f.primary);
+    assert.throws(() => project(), error => error === f.primary);
+    assert.deepEqual([selects, completions], [1, 1]);
+  });
 });
