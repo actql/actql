@@ -1,23 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
-import {runtimeField, runtimeOptionalField} from '../host-common/compiler-binding.generated.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
+import {createEffectPreparationControls} from '../host-common/runtime-effect-preparation-control.mjs';
 import {loadAcquiredEffectModelGroup} from './fixtures/acquired-effect-model-group.fixture.mjs';
-import {withOriginalInferModelObservation} from './infer-effect-observation.mjs';
+import {acquiredInferEffectPublicationPlan, localContractLimits} from './local-values-plan.mjs';
 import {preparePrivatePublicationHolding as originalPrivateHolding} from '../host-common/private-publication-holding.mjs';
 
-// Actual publication functions with explicit typed Core/Store-plan ports.
-// No runtime source overlay, installed package, real Model or authority claim.
-const publicationBodies = readFileSync(new URL('./local-values-plan.mjs', import.meta.url), 'utf8');
-const sourceFreeBodies = readFileSync(new URL('./local-source-free-effect-publication.mjs', import.meta.url), 'utf8');
-const body = (name, source = publicationBodies) => {
-  const node = parse(source, {ecmaVersion:'latest', sourceType:'module'}).body
-    .find(node => node.declaration?.id?.name === name)?.declaration;
-  assert.ok(node);
-  return source.slice(node.start, node.end);
-};
 const limits={maxWireBytes:16384,maxNodes:1024,maxDepth:20};
 
 const deferred = () => {
@@ -397,6 +384,7 @@ function fixture({inline=true,projectionFailure,sourceCount=2,upstreamWhole=fals
     clientProgramEffectPublicationDataPolicyCid:()=> 'combined',
     clientProgramEffectDefinitionCid:()=> 'program',
     clientProgramEffectCompilationResultNames:()=>['updates'],
+    clientProgramEffectCompilationResultTransformation:()=>ok(undefined),
     clientProgramCapturedSourceLogicalCid:identity=>'logical-'+identity.index,
     clientProgramCapturedSourceSchemaCid:identity=>'schema-'+identity.index,
     clientProgramCapturedSourceDependencyBodies:()=>({_0:'{"rows":[]}',_1:'{"fields":[]}'}),
@@ -422,15 +410,27 @@ function fixture({inline=true,projectionFailure,sourceCount=2,upstreamWhole=fals
       assert.strictEqual(actual,issued);events.push('same-invocation');
       return {invocation:{},observation:{wire:'{"data_policy_cid":"combined","captured_input_artifact_cids":[]}'},owner:{}};
     },
-    captureCheckedClientInferModelObservation(actual,originalScan,originalReceipt) {
+    captureCheckedClientInferModelObservation(actual,originalScan,originalReceipt,bounds,earlier) {
       const index=issuedModels.indexOf(actual);assert(index>=0);
       assert.strictEqual(originalScan,scans[index]);
-      assert.strictEqual(originalReceipt,receipts[index]);events.push('original-model');
-      projectionHook?.(index);
+      assert.strictEqual(originalReceipt,receipts[index]);
+      assert.strictEqual(bounds,localContractLimits);events.push('original-model');
+      projectionHook?.(index,earlier);
       if(projectionFailure!==undefined)throw projectionFailure;
       return originals[index];
     },
     compiledInferSourceFreeResultPolicy:()=>({}),
+    selectLocalNodePublicationClock:()=>({
+      availableUntil:'2026-11-12T00:00:00Z', deleteBy:'2026-11-12T00:00:00Z',
+      extensionCeilingAt:'2026-11-12T00:00:00Z', metadataDeleteBy:'2026-11-12T00:00:00Z',
+    }),
+    seal(name, wire) {
+      assert.equal(name,'result_retention_policy');
+      assert.equal(JSON.parse(wire).effective_data_policy_cid,'combined');
+      events.push('plan');
+      return retention;
+    },
+    sealRunEvidence:(name,wire)=>({name,wire}),
     admitRunEvidence(){assert.fail('Transferred Source evidence is not readmitted');},
     rebindInstalledEffectResultRetention(run,prepared,request,plan,originalRetention,policy) {
       assert.equal(inline||upstreamWhole,false,'Whole input retention is issued by its typed Core owner');
@@ -451,7 +451,7 @@ function fixture({inline=true,projectionFailure,sourceCount=2,upstreamWhole=fals
       assert.strictEqual(captured,sourceObjects[slot]);assert.strictEqual(identity,source.captured.identity);
       assert.strictEqual(capacity,source.captured.wholeCapacity);assert.strictEqual(input,source.captured.logicalInput);
       assert.strictEqual(observation,source.sourceEvidence);assert.equal(scope,'authority');
-      assert.strictEqual(actualRetention,retention);assert.strictEqual(actualLimits,limits);
+      assert.strictEqual(actualRetention,retention);assert.strictEqual(actualLimits,localContractLimits);
       events.push('whole-unit-'+slot);
       if(unitFailure!==undefined)throw unitFailure;
       return {invocation:{},catalogBodies:[]};
@@ -459,7 +459,7 @@ function fixture({inline=true,projectionFailure,sourceCount=2,upstreamWhole=fals
   };
   const sourcePlan={};
   const acquired={moon,control,prepared:{},requestIdentity:{},compilation:{},admission:{},
-    definition:{},runDefinition:{wire:'{"created_at":"2026-11-11T00:00:00Z","valid_until":"2026-11-12T00:00:00Z"}'},
+    definition:{},runDefinition:{identity:'run-definition',wire:'{"created_at":"2026-11-11T00:00:00Z","valid_until":"2026-11-12T00:00:00Z"}'},
     compiledPlan:{identity:'compiled-plan'},authorityScopeCid:'authority',namespaceId:'namespace',
     storeAuthorityCid:'store',now:()=> '2026-11-11T00:00:00Z'};
   const growth=[];
@@ -471,18 +471,10 @@ function fixture({inline=true,projectionFailure,sourceCount=2,upstreamWhole=fals
     },
   }));
   const operation=operations[0];
-  const buildLocalPublicationPlan=()=>{
-    events.push('plan');return {plan:{},retention,retentionDependencies:[]};
-  };
-  const create=new Function('runtimeField','runtimeOptionalField','checked','limits',
-    'withOriginalInferModelObservation','buildLocalPublicationPlan',
-    body('sourceFreeInferEffectPublicationPlan', sourceFreeBodies)+'\n'+body('acquiredMultiEffectPublicationPlan')+'\n'+body('acquiredInferEffectPublicationPlan')+
-      '\nreturn {acquiredMultiEffectPublicationPlan,acquiredInferEffectPublicationPlan};');
-  const functions=create(runtimeField,runtimeOptionalField,checked,limits,
-    withOriginalInferModelObservation,buildLocalPublicationPlan);
-  const invoke=()=>functions.acquiredInferEffectPublicationPlan({acquired,sources,
-    compiled:{},operation,operations,issuance:{},modelEvidence:[],sourcePlan});
-  return {events,issued,issuedModels,modelOriginal,originals,functions,acquired,sources,invoke,sourcePlan,operation,operations,growth};
+  const invoke=(options={})=>acquiredInferEffectPublicationPlan({acquired,sources,
+    compiled:{},operation,operations,issuance:{},modelEvidence:[],sourcePlan,...options});
+  return {events,issued,issuedModels,modelOriginal,originals,scans,receipts,
+    acquired,sources,invoke,sourcePlan,operations,growth};
 }
 
 test('upstream Whole Units use the same Plan and original capture tuple without Query conversion',async()=>{
@@ -498,8 +490,7 @@ test('upstream Whole Units use the same Plan and original capture tuple without 
 
 test('a missing original Whole Plan cannot fall back to the Query-only issuer',async()=>{
   const f=fixture({inline:false,upstreamWhole:true});
-  await assert.rejects(f.functions.acquiredInferEffectPublicationPlan({acquired:f.acquired,sources:f.sources,
-    compiled:{},operation:f.operation,issuance:{},modelEvidence:[]}),/WholeEffectProducerUnitOriginalRequired/);
+  await assert.rejects(f.invoke({sourcePlan:undefined}),/WholeEffectProducerUnitOriginalRequired/);
   assert.equal(f.events.filter(value=>value==='release-binding').length,1);
   assert.equal(f.events.filter(value=>value.startsWith('whole-unit-')||value.startsWith('source-unit-')).length,0);
 });
@@ -571,26 +562,29 @@ test('Model projection refusal keeps original cause and releases same binding af
 });
 
 test('Whole Source Unit runtime facade forwards the original typed tuple and registers only the issued dependency',()=>{
-  const text=readFileSync(new URL('../host-common/runtime-effect-preparation-control.mjs',import.meta.url),'utf8');
-  let method;
-  (function walk(node){
-    if(!node||typeof node!=='object')return;
-    if(node.type==='Property'&&node.key?.name==='issueCheckedWholeEffectSourceUnit'){
-      assert.equal(method,undefined);method=node;
-    }
-    for(const value of Object.values(node))for(const child of Array.isArray(value)?value:[value])walk(child);
-  })(parse(text,{ecmaVersion:'latest',sourceType:'module'}));
-  assert(method);
   const plan={},prepared={},request={},captured={},identity={},capacity={},input={},observation={},retention={};
   const rawObservation={},rawRetention={},issued={},projected={},tokens=new WeakMap(),calls=[];
-  const ports={issuanceLimits(actual,label){assert.strictEqual(actual,limits);assert.equal(label,'Whole Effect Source Unit');},
-    checked,evidenceToken(actual){assert.strictEqual(actual,observation);return rawObservation;},
+  const moon={clientProgramIssueInstalledWholeEffectSourceUnit(...args){
+    calls.push(args);
+    return {$tag:1,_0:issued};
+  }};
+  const {issueCheckedWholeEffectSourceUnit: invoke}=createEffectPreparationControls(moon, {
+    issuanceLimits(actual,label){
+      assert.strictEqual(actual,limits);
+      assert.equal(label,'Whole Effect Source Unit');
+      return actual;
+    },
+    evidenceToken(actual){assert.strictEqual(actual,observation);return rawObservation;},
     token(actual){assert.strictEqual(actual,retention);return rawRetention;},
-    inspectAcquiredEffectEvidence(actual,original,bounds){
-      assert.strictEqual(actual,issued);assert.strictEqual(original,retention);assert.strictEqual(bounds,limits);return projected;
-    },localEffectDependencyTokens:tokens,
-    moon:{clientProgramIssueInstalledWholeEffectSourceUnit(...args){calls.push(args);return {$tag:1,_0:issued};}}};
-  const invoke=new Function(...Object.keys(ports),`return ({${text.slice(method.start,method.end)}}).issueCheckedWholeEffectSourceUnit;`)(...Object.values(ports));
+    inspectAcquiredEffectEvidence(actual,original,bounds,deferCatalogs){
+      assert.strictEqual(actual,issued);
+      assert.strictEqual(original,retention);
+      assert.strictEqual(bounds,limits);
+      assert.equal(deferCatalogs,false);
+      return projected;
+    },
+    localEffectDependencyTokens:tokens,
+  });
   assert.strictEqual(invoke(plan,prepared,request,2,captured,identity,capacity,input,observation,'authority',retention,limits),projected);
   assert.deepEqual(calls,[[plan,prepared,request,2,captured,identity,capacity,input,rawObservation,'authority',rawRetention,16384,1024,20]]);
   assert.deepEqual(tokens.get(projected),{kind:'acquired',issued});
@@ -635,9 +629,7 @@ test('failure at the later Model preserves the primary and retires each actual b
 test('lost current after an observation await prevents the next Model binding and publication',async()=>{
   let current=true;
   const f=fixture({modelUnits:[0,3],projectionHook(){current=false;}});
-  await assert.rejects(f.functions.acquiredInferEffectPublicationPlan({acquired:f.acquired,sources:f.sources,
-    compiled:{},operation:f.operation,operations:f.operations,issuance:{},modelEvidence:[],sourcePlan:f.sourcePlan,
-    current(){if(!current)throw new Error('OriginalCurrentLost');}}),/OriginalCurrentLost/);
+  await assert.rejects(f.invoke({current(){if(!current)throw new Error('OriginalCurrentLost');}}),/OriginalCurrentLost/);
   assert.equal(f.events.filter(event=>event==='bind').length,1);
   assert.equal(f.events.filter(event=>event==='release-binding').length,1);
   assert.equal(f.events.includes('plan'),false);
@@ -747,37 +739,27 @@ test('plural existing input path requires no replacement Result API without an o
 
 
 test('final plural publication reuses an earlier Model original scan and body under the actual final binding', async () => {
-  const operations = [{}, {}], issued = [{binding: {}}, {binding: {}}], originals = [{unit: 1}, {unit: 2}];
-  const scan = {}, receipt = {}, dependency = {}, proof = {}, events = [];
-  operations.forEach((operation, index) => {operation.bindIssuedInvocation = () => issued[index];});
-  const sourceUnitsOriginal = {byUnit: new Map([[1, {modelOperation: operations[0], value: dependency,
-    results: {modelOriginal: proof, modelScan: scan, modelReceipt: receipt,
-      identityRetainedBytes: 12n, identityExecutionBytes: 14n}}]])};
-  const final = {};
-  const acquired = {moon: {}, runDefinition: {}, control: {
-    captureCheckedClientInferModelObservation(actual, actualScan, actualReceipt, actualLimits, earlier) {
-      if (actual === issued[0]) {
-        assert.strictEqual(actualScan, scan); assert.strictEqual(actualReceipt, receipt); assert.strictEqual(earlier, dependency);
-        events.push('reuse'); return originals[0];
-      }
-      assert.strictEqual(actual, issued[1]); assert.equal(earlier, undefined); events.push('later'); return originals[1];
-    },
-  }};
-  const ports = {limits, async withOriginalInferModelObservation(facts) {
-    assert.strictEqual(facts.binding, issued[1].binding);
-    assert.equal(facts.retainedBase, 12n); assert.equal(facts.executionBase, 14n); events.push('scan-later');
-    return facts.consume({scan: {}, receipt: {}, retainedBytes: 3n, executionBytes: 4n});
-  }, acquiredMultiEffectPublicationPlan(facts) {
-    assert.deepEqual(facts.modelOriginals, originals); assert.strictEqual(facts.sourceUnitsOriginal, sourceUnitsOriginal);
-    return final;
-  }};
-  const prepare = new Function(...Object.keys(ports), `return (${body('acquiredInferEffectPublicationPlan')});`)(...Object.values(ports));
+  const dependency = {}, observations = [];
+  const f = fixture({inline: false, sourceCount: 1, upstreamWhole: true, modelUnits: [1, 2],
+    projectionHook(index, earlier) { observations.push([index, earlier]); }});
+  const retained = {modelOriginal: f.originals[0], modelScan: f.scans[0], modelReceipt: f.receipts[0],
+    identityRetainedBytes: 12n, identityExecutionBytes: 14n};
+  const sourceUnitsOriginal = {sourcePlan: f.sourcePlan, request: f.acquired.requestIdentity, sources: f.sources,
+    byUnit: new Map([[1, {modelOperation: f.operations[0], value: dependency, results: retained}]])};
   const bindings = [];
-  const publication = await prepare({acquired, sources: [{}], compiled: {}, operations, operation: operations[0],
-    sourceUnitsOriginal, retainBinding: binding => bindings.push(binding)});
-  assert.deepEqual(events, ['reuse', 'scan-later', 'later']);
-  assert.deepEqual(bindings, issued.map(value => value.binding)); assert.strictEqual(publication.plan, final);
-  assert.strictEqual(sourceUnitsOriginal.byUnit.get(1).results.modelReceipt, receipt,
+  const publication = await f.invoke({sourceUnitsOriginal, retainBinding: binding => bindings.push(binding)});
+  assert.deepEqual(observations.map(([index]) => index), [0, 1]);
+  assert.strictEqual(observations[0][1], dependency);
+  assert.equal(observations[1][1], undefined);
+  assert.deepEqual(f.events.filter(event => event === 'original-model' || event === 'scan-start'),
+    ['original-model', 'scan-start', 'original-model']);
+  assert.deepEqual(f.growth, [[15n, 18n], [15n, 18n], [20n, 24n]]);
+  assert.deepEqual(bindings, f.issuedModels.map(value => value.binding));
+  const context = publication.plan.localEvidenceContext;
+  assert.strictEqual(context.modelOriginalByUnit[1], f.originals[0]);
+  assert.strictEqual(context.modelOriginalByUnit[2], f.originals[1]);
+  assert.strictEqual(context.originalUnitResults, sourceUnitsOriginal.byUnit);
+  assert.strictEqual(sourceUnitsOriginal.byUnit.get(1).results.modelReceipt, f.receipts[0],
     'the existing group still owns its original receipt until retirement');
 });
 
