@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {parse} from 'acorn';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
+import {createInstalledRowSourcePreparation} from './installed-row-source-preparation.mjs';
 import {prepareImmutablePhysicalTargets} from './installed-row-source-targets.mjs';
 import {createInstalledRowSourceReadAuthority} from './installed-row-source-read-authority.mjs';
 
@@ -104,12 +105,70 @@ function fixture(input = inventory(), ports = {}) {
 }
 
 test('standard target snapshot retains complete original wire/CID and ordered fields', async () => {
-  const f = fixture(), prepared = f.initial();
-  assert.equal(wire(prepared.physicalBinding), wire(legacyTarget('records', ['id', 'score'])));
-  assert.equal(hash(prepared.physicalBinding), hash(legacyTarget('records', ['id', 'score'])));
-  assert(Object.isFrozen(prepared.physicalBinding));assert(Object.isFrozen(prepared.physicalBinding.fields));
+  const declaration = {}, requirement = {}, acquisition = {}, preparedProgram = {}, registry = {};
+  const installationBinding = Object.freeze({
+    connectorId: 'original', connectorRegistration: 'fixture', connectorRevision: 'fixture/0.1',
+    bindingCid: 'sha256:' + 'a'.repeat(64),
+  });
+  const site = {connection: 'fixture:records'};
+  const decisions = [];
+  const sourceAccess = {connection: site.connection, authorization: {
+    async authorize(boundary, tuple) {
+      assert.equal(boundary, 'acquisition');
+      assert.deepEqual(tuple, {connection: site.connection, resource: 'records', operation: 'read'});
+      decisions.push(tuple);
+      return {action: 'dispatch'};
+    },
+  }};
+  const immutableTargets = prepareImmutablePhysicalTargets(inventory());
+  const generation = {};
+  const ok = value => ({$tag: 1, _0: value});
+  const moon = {
+    clientProgramPrepareQueryAcquisition(owner) {
+      assert.strictEqual(owner, preparedProgram);
+      return ok(acquisition);
+    },
+    clientProgramPrepareLocalQueryRequirement(owner, stage, input, originalRegistry) {
+      assert.strictEqual(owner, preparedProgram);
+      assert.strictEqual(originalRegistry, registry);
+      assert.deepEqual([stage, input], [0, 0]);
+      return ok(requirement);
+    },
+    clientProgramQueryRequirementSourceEvidenceFacts(original) {
+      assert.strictEqual(original, requirement);
+      return ok(['records', 'source-contract', 'carrier', 'policy', 'public', 'view']);
+    },
+    clientProgramQueryRequirementCid: () => 'sha256:' + 'b'.repeat(64),
+    clientProgramQueryRequirementInputContractCid: () => 'input-contract',
+    clientProgramQueryRequirementOutputContractCid: () => 'output-contract',
+    clientProgramRowSourceTarget(originalDeclaration, originalRequirement) {
+      assert.strictEqual(originalDeclaration, declaration);
+      assert.strictEqual(originalRequirement, requirement);
+      return ok(['records', 'id', 'score']);
+    },
+  };
+  const shared = {moon, declaration, site, preparations: new WeakMap(), immutableTargets,
+    physicalTarget: (resource, fields) => immutableTargets.prepare(resource, fields),
+    currentPhysicalTargetGeneration: () => generation, valueCid: hash, cidPattern: /^sha256:[0-9a-f]{64}$/u};
+  const authority = createInstalledRowSourceReadAuthority({...shared, installationBinding, cid: hash});
+  const {prepare} = createInstalledRowSourcePreparation({...shared, ...authority, sourceAccess,
+    sourceRefs: new Set(['records']), preparingSourceReads: new Set(), reauthorizingPreparations: new WeakSet(),
+    prepareOriginalAcquisition(original) {
+      assert.strictEqual(original, requirement);
+      return acquisition;
+    },
+  });
+  const prepared = await prepare({preparedProgram, registry, values: '[]'});
+  const expected = legacyTarget('records', ['id', 'score']);
+  assert.equal(wire(prepared.physicalBinding), wire(expected));
+  assert.equal(hash(prepared.physicalBinding), hash(expected));
+  assert(Object.isFrozen(prepared.physicalBinding));
+  assert(Object.isFrozen(prepared.physicalBinding.fields));
   assert.equal(prepared.physicalBinding.path, 'e\u0301/%2F');
-  await f.verify(prepared);assert.equal(f.counts.completedChecks, 1);
+  assert.deepEqual(prepared.physicalBinding.fields, ['id', 'score']);
+  assert.deepEqual(decisions, [prepared.readTuple]);
+  assert.equal((await authority.currentRead(prepared, sourceAccess)).action, 'dispatch');
+  assert.deepEqual(decisions, [prepared.readTuple, prepared.readTuple]);
 });
 
 test('same immutable binding removes generation/hash work without removing Account or Core target observations', async t => {
