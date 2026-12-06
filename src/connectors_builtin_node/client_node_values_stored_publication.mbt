@@ -47,48 +47,27 @@ pub fn client_node_journal_points_match(
 
 ///|
 struct ClientNodeStoredPublicationObservation {
-  journal : @node_journal.Journal
-  journal_points : @publication_host.ClientJournalPointSelection?
-  publication_points : @publication_host.ClientJournalPointSelection
-  recheck_unscoped : Bool
-  recheck_on_return : Bool
+  points : @publication_host.ClientJournalPointSelection
+  unscoped : Bool
   current : () -> Bool
   denied : () -> @node_journal.HostError
   changed : () -> @node_journal.HostError
-  mut manifest_use : @publication_host.ClientManifestReadUse?
 }
 
 ///|
 #export_name("clientSelectNodeStoredPublicationObservation")
 pub fn client_select_node_stored_publication_observation(
-  journal : @node_journal.Journal,
-  required_result : String?,
   unscoped : Bool,
-  saved : Bool,
   current : () -> Bool,
   denied : () -> @node_journal.HostError,
   changed : () -> @node_journal.HostError,
 ) -> (
   ClientNodeStoredPublicationObservation,
   @publication_host.ClientJournalPointSelection,
-  @publication_host.ClientJournalPointSelection?,
 ) {
-  let publication_points = @publication_host.new_client_journal_point_selection()
-  let journal_points = required_result.map(_ => {
-    @publication_host.new_client_journal_point_selection()
-  })
-  let selected = {
-    journal,
-    journal_points,
-    publication_points,
-    recheck_unscoped: unscoped,
-    recheck_on_return: saved || unscoped,
-    current,
-    denied,
-    changed,
-    manifest_use: None,
-  }
-  (selected, publication_points, journal_points)
+  let points = @publication_host.new_client_journal_point_selection()
+  let selected = { points, unscoped, current, denied, changed, }
+  (selected, points)
 }
 
 ///|
@@ -109,52 +88,30 @@ pub fn client_with_node_stored_publication_current(
   selected : ClientNodeStoredPublicationObservation,
   borrow : ((@node_sqlite.SqliteRecordLoan, (() -> Unit) -> Unit) -> Unit) -> Unit,
 ) -> Result[Unit, @node_journal.HostError] {
-  fn confirm() {
+  @node_journal.attempt(() => {
+    selected.assert_current()
     borrow((loan, consume) => {
-      if selected.recheck_unscoped {
+      if selected.unscoped {
         selected.assert_current()
       }
-      if !client_node_journal_points_match(loan, selected.publication_points) {
+      if !client_node_journal_points_match(loan, selected.points) {
         @node_journal.abort_write((selected.changed)())
       }
       consume(() => selected.assert_current())
-      if selected.recheck_on_return {
+      if selected.unscoped {
         selected.assert_current()
       }
     })
-  }
-  @node_journal.attempt(() => {
-    selected.assert_current()
-    if selected.journal_points is Some(points) {
-      // A failed Publisher loan must still return the read-only Journal loan.
-      selected.journal
-      .read((rows, _) => {
-        if client_node_journal_points_match(
-            node_publication_journal_loan(rows),
-            points,
-          ) {
-          @node_journal.attempt(confirm)
-        } else {
-          Err((selected.changed)())
-        }
-      })
-      .bind(outcome => outcome)
-    } else {
-      confirm()
-      Ok(())
-    }
-  }).bind(outcome => outcome)
+  })
 }
 
 ///|
-#export_name("clientWriteNodePublicationClock")
-pub fn client_write_node_publication_clock(
+fn client_write_node_publication_clock(
   loan : @node_sqlite.SqliteRecordLoan,
   writer : @node_sqlite.SqliteRecordWriteLoan,
   clock : String,
   now : () -> String,
   fund : (Int64) -> Bool,
-  current : () -> Unit,
 ) -> Result[String, ClientNodePublicationWriteIssue] {
   let row = match loan.read("trusted_clock", clock, 64L, fund) {
     Ok(row) => row
@@ -172,7 +129,6 @@ pub fn client_write_node_publication_clock(
     @publication_host.MalformedClock => return Err(MalformedClock)
     @publication_host.ClockRegression => return Err(ClockRegression)
   }
-  current()
   if change is Some(change) &&
     !writer.stage(
       change.target.namespace_name,
@@ -214,9 +170,22 @@ fn ClientNodePublicationRead::point(
 ///|
 pub(all) enum ClientNodeValuesStoredPublicationIssue {
   OriginalChanged
+  OriginalMissing
+  MetadataDeleted
+  ResultMissing
+  PhysicalRead(@node_journal.HostError)
+  SavedRun(ClientNodeSavedRunIssue)
+  OperationUnavailable
+  AccessDenied
+  DeliveryAttempt(
+    @client_local_run.LocalSDKReadDeliveryObservationIssue[
+      ClientNodePublicationIssue,
+    ],
+  )
   Storage(ClientNodePublicationIssue)
   Stored(@publication.StoredPublicationReadIssue[ClientNodePublicationIssue])
   Commit(@publication.PublicationCommitIssue)
+  MalformedCommittedPublication(@publication.CommittedPublicationIssue)
 }
 
 ///|
@@ -227,7 +196,7 @@ fn node_values_stored_publication_row(
   max_contract_bytes~ : Int32 = 262144,
 ) -> Result[Bytes?, ClientNodePublicationIssue] {
   let plan = if namespace_name == @publication.PUBLICATION_STORE_INDEX_NAMESPACE {
-    @publication_host.ReadPublicationIndex(key)
+    @publication_host.ReadPublicationHead(key, max_contract_bytes.to_int64())
   } else {
     @publication_host.ReadPublicationContract(
       key,
@@ -246,6 +215,205 @@ fn node_values_stored_publication_row(
     plan,
     ReadRefused(PointChanged),
   )
+}
+
+///|
+struct ClientNodeCommittedResultReader {
+  store : @publication_host.ClientLocalPublicationStoreOriginal
+  mut admitted : @publication_host.ClientJournalSelectedFact[
+    String,
+    @publication.AdmittedCommittedPublication,
+  ]?
+}
+
+///|
+#export_name("clientBindNodeCommittedResultReader")
+pub fn client_bind_node_committed_result_reader(
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
+) -> ClientNodeCommittedResultReader {
+  { store, admitted: None, }
+}
+
+///|
+fn node_committed_result_limits() -> @publication.CommittedPublicationLimits {
+  { wire_bytes: 262144, nodes: 65536, depth: 64, }
+}
+
+///|
+fn ClientNodeCommittedResultReader::selected_in_original(
+  self : Self,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  namespace_id : String,
+  result_name : String,
+  physical_read : ClientNodePublicationRead,
+  limits : @publication.CommittedPublicationLimits,
+  cancelled : () -> Bool,
+  shape : @publication_host.ClientCommittedResultReadShape,
+  stamp : @publication_host.ClientJournalOriginalDataStamp,
+  fund_construction : (Int64) -> Bool,
+  retain : (String, @publication.AdmittedCommittedPublication) -> Unit,
+  authorize : (
+    @publication_host.ClientLocalSavedRunOriginal,
+    @publication_host.CommittedReadContext,
+  ) -> Result[Unit, ClientNodeValuesStoredPublicationIssue],
+) -> Result[
+  @publication_host.ClientCommittedResultRead,
+  ClientNodeValuesStoredPublicationIssue,
+] {
+  let (snapshot, _, _) = saved.originals()
+  guard saved.support() is None else { return Err(OperationUnavailable) }
+  let (_, run) = saved.run()
+  let scope = @publication_host.client_request_authority_scope_cid(run.request)
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
+  guard @publication_host.local_sdk_delivery_deletion_fence_for_saved(
+      snapshot, namespace_id, scope, definition_cid,
+    )
+    is Ok(fence) else {
+    return Err(OriginalChanged)
+  }
+  match
+    fence.observe(
+      (key, maximum) => {
+        physical_read.point(key.namespace_name, key.key, maximum.to_int64())
+      },
+      () => if cancelled() { Err(PublisherChanged) } else { Ok(()) },
+    ) {
+    Ok(@publication_host.LocalSDKDeliveryDeletionObservation::Absent) => ()
+    Ok(_) => return Err(MetadataDeleted)
+    Err(@publication_host.LocalSDKDeliveryDeletionIssue::Store(cause)) =>
+      return Err(Storage(cause))
+    Err(_) => return Err(OriginalChanged)
+  }
+  guard @publication.publication_index_scope_storage_key(
+      namespace_id,
+      scope,
+      definition_cid,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    is Ok(key) else {
+    return Err(OriginalChanged)
+  }
+  @publication_host.read_client_committed_result_in_original(
+    self.store,
+    key,
+    result_name,
+    limits,
+    saved,
+    target => {
+      physical_read
+      .point(target.key.namespace_name, target.key.key, target.max_body_bytes)
+      .map_err(cause => Storage(cause))
+    },
+    (head, head_body, result_key) => {
+      @publication.read_committed_publication_request(
+        head,
+        (namespace_name, key) => {
+          node_values_stored_publication_row(physical_read, namespace_name, key)
+        },
+        limits,
+      )
+      .map_err(cause => Stored(cause))
+      .bind(original => {
+        saved
+        .committed_read_context(self.store, original, limits)
+        .map_err(cause => MalformedCommittedPublication(cause))
+        .bind(context => {
+          authorize(saved, context).bind(_ => {
+            if self.admitted.bind(fact => fact.read(key, stamp))
+              is Some(admitted) {
+              return Ok((context, admitted, None))
+            }
+            admit_node_values_publication(
+              key, result_key, head, head_body, context, original, physical_read,
+              cancelled, fund_construction, limits,
+            ).map(reply => {
+              let (admitted, row) = reply
+              retain(key, admitted)
+              (context, admitted, row)
+            })
+          })
+        })
+      })
+    },
+    cause => MalformedCommittedPublication(cause),
+    OriginalMissing,
+    ResultMissing,
+    shape,
+  )
+}
+
+///|
+pub fn[T] ClientNodeCommittedResultReader::read(
+  self : Self,
+  journal : @node_journal.Journal,
+  namespace_id : String,
+  result_name : String,
+  limits : @publication.CommittedPublicationLimits,
+  fund_body : (Int64) -> Bool,
+  fund_construction : (Int64) -> Bool,
+  cancelled : () -> Bool,
+  shape : @publication_host.ClientCommittedResultReadShape,
+  read_saved : (ClientNodePublicationRead) -> Result[
+    @publication_host.ClientLocalSavedRunOriginal,
+    ClientNodeValuesStoredPublicationIssue,
+  ],
+  authorize : (
+    @publication_host.ClientLocalSavedRunOriginal,
+    @publication_host.CommittedReadContext,
+  ) -> Result[Unit, ClientNodeValuesStoredPublicationIssue],
+  consume : (
+    @publication_host.ClientLocalSavedRunOriginal,
+    @publication_host.ClientCommittedResultRead,
+    ClientNodePublicationRead,
+  ) -> Result[T, ClientNodeValuesStoredPublicationIssue],
+) -> Result[
+  @publication_host.ClientJournalReadReply[
+    T,
+    @publication_host.ClientJournalOriginalDataStamp,
+  ],
+  ClientNodeValuesStoredPublicationIssue,
+] {
+  let admitted = Ref(None)
+  journal
+  .read((rows, stamp) => {
+    let physical = client_bind_node_publication_read(
+      node_publication_journal_loan(rows),
+      fund_body,
+      None,
+    )
+    let value = read_saved(physical).bind(saved => {
+      self
+      .selected_in_original(
+        saved,
+        namespace_id,
+        result_name,
+        physical,
+        limits,
+        cancelled,
+        shape,
+        stamp,
+        fund_construction,
+        (key, proof) => admitted.val = Some((key, proof)),
+        authorize,
+      )
+      .bind(original => consume(saved, original, physical))
+    })
+    (stamp, value)
+  })
+  .map_err(cause => PhysicalRead(cause))
+  .bind(reply => {
+    let (stamp, value) = reply
+    if admitted.val is Some((key, proof)) {
+      self.admitted = Some(
+        @publication_host.retain_client_journal_selection(key, stamp, proof),
+      )
+    }
+    value.map(original => { original, stamp: Some(stamp), })
+  })
 }
 
 ///|
@@ -388,6 +556,93 @@ fn with_node_values_stored_publication_original(
       return Err(Storage(cause))
     Err(_) => return Err(OriginalChanged)
   }
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 262144,
+    nodes: 65536,
+    depth: 64,
+  }
+  guard @publication.publication_index_scope_storage_key(
+      namespace_id,
+      scope,
+      definition_cid,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    is Ok(key) else {
+    return Err(OriginalChanged)
+  }
+  let read = (namespace_name, key) => {
+    node_values_stored_publication_row(physical_read, namespace_name, key)
+  }
+  let head_body = match
+    read(@publication.PUBLICATION_STORE_INDEX_NAMESPACE, key) {
+    Ok(Some(body)) => body
+    Ok(None) => return Ok(0)
+    Err(issue) => return Err(Storage(issue))
+  }
+  guard @publication.decode_committed_publication_head(head_body, limits)
+    is Ok(head) else {
+    return Err(OriginalChanged)
+  }
+  let saved_request = match
+    @publication.read_committed_publication_request(head, read, limits) {
+    Ok(value) => value
+    Err(Read(issue)) => return Err(Storage(issue))
+    Err(issue) => return Err(Stored(issue))
+  }
+  guard @publication.project_publication_request_context(saved_request)
+    is Ok(context) &&
+    context.namespace_id == namespace_id &&
+    context.authority_scope_cid == scope &&
+    context.run_definition_cid == definition_cid &&
+    client_node_local_publication_store_matches_run(
+      store,
+      installation,
+      saved_request,
+      head.request_cid(),
+      binding,
+      observed_authority_cid,
+      coordinates,
+    ) else {
+    return Err(OriginalChanged)
+  }
+  let owner = match
+    open_node_values_publication_audit(
+      head,
+      head_body.length(),
+      context,
+      saved_request,
+      physical_read,
+      current,
+      funding,
+      limits,
+    ) {
+    Ok(owner) => owner
+    Err(issue) => return Err(issue)
+  }
+  let result = consume_node_values_stored_publication(
+    owner, definition, installation, store, binding, observed_authority_cid, coordinates,
+    current, consume,
+  )
+  owner.cancel()
+  result.map(_ => 1)
+}
+
+///|
+fn open_node_values_publication_audit(
+  head : @publication.CommittedPublicationHead,
+  head_bytes : Int32,
+  context : @publication.PublicationRequestContext,
+  original_request : @publication.PublicationContract,
+  physical_read : ClientNodePublicationRead,
+  current : () -> Bool,
+  funding : (Int32, Int32, (Int32) -> Bool, (Int32) -> Bool)?,
+  limits : @publication.CommittedPublicationLimits,
+) -> Result[
+  @publication.PublicationCommitPreparation,
+  ClientNodeValuesStoredPublicationIssue,
+] {
   let fund_inventory = funding.map(original_funding => {
     let (default_results, _, reserve, _) = original_funding
     let lend = fn(
@@ -395,15 +650,8 @@ fn with_node_values_stored_publication_original(
       extent : (Int64, Int64, Int64),
     ) -> Result[Bool, ClientNodePublicationIssue] {
       guard current() &&
-        client_node_local_publication_store_matches_run(
-          store,
-          installation,
-          original,
-          @publication.publication_contract_identity(original),
-          binding,
-          observed_authority_cid,
-          coordinates,
-        ) else {
+        @publication.publication_contract_identity(original) ==
+        context.publication_request_cid else {
         return Err(PublisherChanged)
       }
       guard @execution.preparation_representation_cost({
@@ -462,19 +710,17 @@ fn with_node_values_stored_publication_original(
     }
     (maximum, lend)
   })
-  let selected = @publication.read_stored_effect_free_publication(
-    namespace_id,
-    scope,
-    definition_cid,
+  @publication.read_committed_publication(
+    head,
+    head_bytes,
+    context,
     (namespace_name, key) => {
       node_values_stored_publication_row(physical_read, namespace_name, key)
     },
-    check,
+    () => if current() { Ok(()) } else { Err(PublisherChanged) },
     256,
     8388608,
-    262144,
-    65536,
-    64,
+    limits,
     131072,
     read_captured_run=Some((key, remaining) => {
       node_values_stored_publication_row(
@@ -486,18 +732,81 @@ fn with_node_values_stored_publication_original(
     }),
     fund_capture~,
     fund_inventory~,
-  )
-  let owner = match selected {
-    Ok(Some(owner)) => owner
-    Ok(None) => return Ok(0)
-    Err(issue) => return Err(Stored(issue))
-  }
-  let result = consume_node_values_stored_publication(
-    owner, definition, installation, store, binding, observed_authority_cid, coordinates,
-    current, consume,
-  )
-  owner.cancel()
-  result.map(_ => 1)
+    original_request=Some(original_request),
+  ).map_err(issue => Stored(issue))
+}
+
+///|
+fn admit_node_values_publication(
+  key : String,
+  result_key : String,
+  head : @publication.CommittedPublicationHead,
+  head_body : Bytes,
+  context : @publication_host.CommittedReadContext,
+  request : @publication.PublicationContract,
+  physical : ClientNodePublicationRead,
+  cancelled : () -> Bool,
+  fund_construction : (Int64) -> Bool,
+  limits : @publication.CommittedPublicationLimits,
+) -> Result[
+  (
+    @publication.AdmittedCommittedPublication,
+    @publication_host.ClientJournalPhysicalRow?,
+  ),
+  ClientNodeValuesStoredPublicationIssue,
+] {
+  let fund = (bytes : Int32) => fund_construction(bytes.to_int64())
+  open_node_values_publication_audit(
+    head,
+    head_body.length(),
+    context.publication_request(),
+    request,
+    physical,
+    () => !cancelled(),
+    Some((8, 8388608, fund, fund)),
+    limits,
+  ).bind(owner => {
+    finish_node_values_stored_work(steps => owner.advance(steps)).bind(_ => {
+      owner
+      .finish_view()
+      .map_err(issue => ClientNodeValuesStoredPublicationIssue::Commit(issue))
+      .bind(view => {
+        let record = Ref(None)
+        let admitted = context.admit_stored_publication(
+          owner,
+          view,
+          limits,
+          issue => MalformedCommittedPublication(issue),
+          (namespace_name, target, maximum) => {
+            if namespace_name == @publication.PUBLICATION_STORE_INDEX_NAMESPACE &&
+              target == key {
+              Ok(Some(head_body))
+            } else {
+              physical
+              .point(namespace_name, target, maximum)
+              .map_err(issue => Storage(issue))
+              .bind(row => {
+                match row {
+                  Some(row) if row.revision == 0L => {
+                    if target == result_key {
+                      record.val = Some(row)
+                    }
+                    Ok(Some(row.body))
+                  }
+                  Some(_) => Err(OriginalChanged)
+                  None => Ok(None)
+                }
+              })
+            }
+          },
+        )
+        let release = owner.release_view(view)
+        admitted.bind(proof => {
+          release.map(_ => (proof, record.val)).map_err(issue => Commit(issue))
+        })
+      })
+    })
+  })
 }
 
 ///|
@@ -606,169 +915,5 @@ fn observe_node_values_stored_publication(
   match result {
     Err(issue) => Err(issue)
     Ok(found) => release.map(_ => found).map_err(issue => Commit(issue))
-  }
-}
-
-///|
-/// Select metadata for the existing Manifest grant path inside the same
-/// committed AQLP read. No payload is opened and no grant is issued here.
-pub fn client_read_node_values_result_description_originals(
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  result_name : String,
-  max_results : Int32,
-  read : ClientNodePublicationRead,
-  current : () -> Bool,
-) -> Result[
-  (
-    @publication.PublicationContract,
-    @publication.PublicationContract,
-    @publication.PublicationContract,
-    Array[@publication.PublicationContract],
-    @publication.PublicationContract,
-    String,
-  ),
-  ClientNodeValuesStoredPublicationIssue,
-] {
-  guard current() else { return Err(OriginalChanged) }
-  guard owner.observed_result_read_materials(view, result_name, max_results)
-    is Ok(original) &&
-    @publication.project_public_index_read(original.index) is Ok(index) else {
-    return Err(OriginalChanged)
-  }
-  let bindings = []
-  for position in 0..<index.durable_result_binding_cids.length() {
-    match owner.view_binding(view, position) {
-      Err(issue) => return Err(Commit(issue))
-      Ok(binding) => bindings.push(binding)
-    }
-  }
-  let schema_cid = original.read.result_schema_cid
-  let schema = match
-    @publication_host.read_client_publication_store_wire(
-      target => {
-        read
-        .point(target.key.namespace_name, target.key.key, target.max_body_bytes)
-        .map_err(issue => Storage(issue))
-      },
-      @publication_host.ReadPublicationSchema(schema_cid, 65536L, Some(0L)),
-      OriginalChanged,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(Some(wire)) => wire
-    Ok(None) => return Err(OriginalChanged)
-  }
-  guard current() else { return Err(OriginalChanged) }
-  Ok(
-    (
-      original.index,
-      original.manifest,
-      original.retention,
-      bindings,
-      original.definition,
-      schema,
-    ),
-  )
-}
-
-///|
-/// Admit the protected installed SDK purpose against the actual current Account
-/// and the same committed publication and Run. The Named request path still
-/// evaluates its independent result-specific authority before this Read.
-#export_name("clientAuthorizeNodeValuesInstalledResult")
-pub fn client_authorize_node_values_installed_result(
-  selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
-  saved : @publication_host.ClientLocalSavedRunOriginal,
-  owner : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  account : AuthorizationAccount,
-  result_name : String,
-) -> Bool {
-  guard account.state is @authorization.Admitted(current) else { return false }
-  let (selection, policy, adoption) = @publication_host.client_local_node_values_installed_read_originals(
-    selected,
-  )
-  guard @publication.local_sdk_result_read_selection_uses_installed_result_authority(
-      selection,
-    ) &&
-    @publication.local_sdk_result_read_selection_accepts_name(
-      selection, result_name,
-    ) else {
-    return false
-  }
-  let (snapshot, finite, _) = saved.originals()
-  let (principal, connection, _) = @publication_host.client_local_node_values_installed_control(
-    selected,
-  )
-  guard @client_local_run.prepare_local_saved_sdk_read_source(
-      snapshot,
-      finite,
-      (
-        @publication.captured_effect_dependency_body_cid(policy),
-        @publication.captured_effect_dependency_body_json(policy),
-      ),
-      current,
-      principal,
-      connection,
-      adoption,
-      owner,
-      view,
-      selection~,
-    )
-    is Ok(source) else {
-    return false
-  }
-  @client_local_run.validate_local_sdk_read_source_current(
-    source, current, result_name,
-  )
-  is Ok(_)
-}
-
-///|
-#export_name("clientReadNodeValuesResultDescriptionOriginals")
-pub fn client_read_node_values_result_description_originals__js(
-  js_arg_0 : @publication.PublicationCommitPreparation,
-  js_arg_1 : @publication.PublicationCommitReadView,
-  js_arg_2 : String,
-  js_arg_3 : Int32,
-  js_arg_4 : ClientNodePublicationRead,
-  js_arg_5 : () -> Bool,
-) -> Result[
-  (
-    @publication.PublicationContract,
-    @publication.PublicationContract,
-    @publication.PublicationContract,
-    FixedArray[@publication.PublicationContract],
-    @publication.PublicationContract,
-    String,
-  ),
-  ClientNodeValuesStoredPublicationIssue,
-] {
-  let js_boundary_export_result = client_read_node_values_result_description_originals(
-    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5,
-  )
-  match js_boundary_export_result {
-    Ok(js_boundary_success_0) =>
-      Ok(
-        {
-          let (
-            js_boundary_field_2,
-            js_boundary_field_3,
-            js_boundary_field_4,
-            js_boundary_field_5,
-            js_boundary_field_6,
-            js_boundary_field_7,
-          ) = js_boundary_success_0
-          (
-            js_boundary_field_2,
-            js_boundary_field_3,
-            js_boundary_field_4,
-            FixedArray::from_array(js_boundary_field_5[:]),
-            js_boundary_field_6,
-            js_boundary_field_7,
-          )
-        },
-      )
-    Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }

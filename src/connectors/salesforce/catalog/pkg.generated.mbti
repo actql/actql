@@ -2,6 +2,7 @@
 package "actql/actql/connectors/salesforce/catalog"
 
 import {
+  "actql/actql/check_environment",
   "actql/actql/encode_core",
   "actql/actql/source_value",
   "actql/actql/value_admission",
@@ -24,11 +25,13 @@ pub fn bind_read_projection_contracts(ReadProjection, Array[@value_contract.Cont
 
 pub fn cancel_catalog_sync(CatalogSync) -> Result[Unit, CatalogSyncIssue]
 
+pub fn catalog_described_resource_summary_json(CatalogObservation, String, Int32) -> Result[String, CatalogSummaryIssue]
+
 pub fn catalog_http_failure(Int32, Bytes, Int32) -> DescribeFailure
 
 pub fn catalog_observation_construction_dimensions(CatalogObservation) -> Array[Int32]
 
-pub fn catalog_observation_first_unconfirmed_field(CatalogObservation, CatalogObservationBinding, String, Array[String]) -> Result[String?, CatalogObservationIssue]
+pub fn catalog_observation_discovery_entry(CatalogObservation, Int32) -> (String, String)
 
 pub fn catalog_observation_identity(CatalogObservation) -> String
 
@@ -45,8 +48,6 @@ pub fn catalog_observation_matches_local_binding(CatalogObservation, LocalCatalo
 pub fn catalog_observation_resource(CatalogObservation, CatalogObservationBinding, String) -> Result[ResourceMetadata, CatalogObservationIssue]
 
 pub fn catalog_observation_resource_outcome(CatalogObservation, CatalogObservationBinding, String) -> Result[ResourceDescribeOutcome, CatalogObservationIssue]
-
-pub fn catalog_observation_resource_summary_json(CatalogObservation, CatalogObservationBinding, String, Int32) -> Result[String, CatalogObservationIssue]
 
 pub fn catalog_response_sha256(Bytes) -> String
 
@@ -143,6 +144,8 @@ pub fn project_collection_effect_outcome_at(WriteCollectionResponse, Int32, Int3
 pub fn project_describe(Bytes, String, DescribeLimits) -> Result[ResourceMetadata, DescribeIssue]
 
 pub fn project_query_page(Bytes, ReadProjection, String, QueryPageLimits) -> Result[QueryPage, QueryPageIssue]
+
+pub fn project_resource_catalog(CatalogObservation, String) -> @check_environment.ResourceCatalogSnapshot[CatalogExecutionBinding]
 
 pub fn project_resource_listing(Bytes, ListLimits) -> Result[ResourceListing, ListingIssue]
 
@@ -300,6 +303,8 @@ pub fn target_preview_row_guard_cid(TargetPreviewRow) -> String
 
 pub fn target_preview_row_target_wire(TargetPreviewRow) -> String
 
+pub fn valid_api_name(String) -> Bool
+
 pub fn with_exact_int_comparison(ReadProjection, String, ExactIntComparison, Int32) -> ReadProjection?
 
 pub fn with_id_order(ReadProjection) -> ReadProjection?
@@ -410,7 +415,7 @@ pub(all) enum CatalogExecutionBinding {
 pub struct CatalogObservation {
   names : Array[String]
   outcomes : Array[ResourceDescribeOutcome]
-  truncated : Bool
+  coverage : @check_environment.ResourceCatalogCoverage
   binding : CatalogExecutionBinding
   body : String
   cid : String
@@ -453,6 +458,12 @@ pub(all) enum CatalogObservationRecoveryIssue {
   Listing(ListingIssue)
   Sync(CatalogSyncIssue)
   Observation(CatalogObservationIssue)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CatalogSummaryIssue {
+  SummaryUnavailable
+  SummaryOutputLimit
 }
 
 pub struct CatalogSync {
@@ -619,6 +630,12 @@ pub(all) enum ExecutionWrite {
   UpsertByExternalId(String, Array[String])
 }
 
+pub(all) enum FieldCapability {
+  Unobserved
+  Unsupported
+  Supported
+}
+
 pub struct FieldMetadata {
   name : String
   native_type : String
@@ -628,8 +645,8 @@ pub struct FieldMetadata {
   default_on_create_confirmed : Bool
   createable : Bool
   updateable : Bool
-  filterable : Bool
-  sortable : Bool
+  filterable : FieldCapability
+  sortable : FieldCapability
   external_id : Bool
   unique : Bool
   case_sensitive : Bool?

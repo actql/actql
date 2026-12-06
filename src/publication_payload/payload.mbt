@@ -61,6 +61,7 @@ struct PublicationPayloadRecord {
   mut opaque_generation_cid : String?
   mut actual_bytes : Int64
   mut physical_digest : String
+  mut representation_manifest_cid : String?
 }
 
 ///|
@@ -74,13 +75,14 @@ struct PublicationPayloadTransition {
   next_opaque_generation_cid : String?
   next_actual_bytes : Int64
   next_physical_digest : String
+  next_representation_manifest_cid : String?
 }
 
 ///|
 /// Transport for an emitted canonical request or durable record/transition.
 /// The request has eight fixed CIDs, two nonnegative Int64 decimals and a
 /// closed ASCII grammar. Nesting it escapes only its quotes. Either record
-/// grammar adds at most four further CIDs, four UInt64 decimals, one
+/// grammar adds at most five further CIDs, four UInt64 decimals, one
 /// Int64, one Int and fixed ASCII fields. Saved admission re-emits the body.
 pub let publication_payload_record_transport_bytes : Int32 = 2048
 
@@ -95,6 +97,7 @@ struct DurablePublicationPayloadRecord {
   opaque_generation_cid : String?
   actual_bytes : Int64
   physical_digest : String
+  representation_manifest_cid : String?
   body : String
 }
 
@@ -388,6 +391,7 @@ pub fn prepare_publication_payload_record(
     opaque_generation_cid: None,
     actual_bytes: -1L,
     physical_digest: "",
+    representation_manifest_cid: None,
   }
 }
 
@@ -401,6 +405,7 @@ fn prepare_payload_transition(
   next_opaque_generation_cid : String?,
   next_actual_bytes : Int64,
   next_physical_digest : String,
+  representation_manifest_cid~ : String? = None,
 ) -> PublicationPayloadTransition {
   {
     record,
@@ -412,6 +417,10 @@ fn prepare_payload_transition(
     next_opaque_generation_cid,
     next_actual_bytes,
     next_physical_digest,
+    next_representation_manifest_cid: match representation_manifest_cid {
+      Some(_) => representation_manifest_cid
+      None => record.representation_manifest_cid
+    },
   }
 }
 
@@ -534,6 +543,7 @@ pub fn prepare_publication_payload_sealed(
   record : PublicationPayloadRecord,
   generation : PublicationPayloadGeneration,
   physical_digest : String,
+  representation_manifest_cid~ : String? = None,
 ) -> Result[PublicationPayloadTransition, PublicationPayloadIssue] {
   guard record.ownership is Some(ownership) else {
     return Err(InvalidTransition)
@@ -545,6 +555,7 @@ pub fn prepare_publication_payload_sealed(
     record.opaque_generation_cid is Some(_) ||
     generation.size < 0L ||
     generation.size > record.request.max_bytes ||
+    (representation_manifest_cid is Some(cid) && !valid_sha256_cid(cid)) ||
     !valid_sha256_cid(physical_digest) {
     return Err(InvalidTransition)
   }
@@ -558,6 +569,7 @@ pub fn prepare_publication_payload_sealed(
       None,
       generation.size,
       physical_digest,
+      representation_manifest_cid~,
     ),
   )
 }
@@ -570,6 +582,7 @@ pub fn prepare_publication_payload_opaque_sealed(
   custody_cid : String,
   actual_bytes : Int64,
   physical_digest : String,
+  representation_manifest_cid~ : String? = None,
 ) -> Result[PublicationPayloadTransition, PublicationPayloadIssue] {
   if record.state != Writing ||
     record.ownership is Some(_) ||
@@ -579,6 +592,7 @@ pub fn prepare_publication_payload_opaque_sealed(
     !valid_sha256_cid(custody_cid) ||
     actual_bytes < 0L ||
     actual_bytes > record.request.max_bytes ||
+    (representation_manifest_cid is Some(cid) && !valid_sha256_cid(cid)) ||
     !valid_sha256_cid(physical_digest) {
     return Err(InvalidTransition)
   }
@@ -592,6 +606,7 @@ pub fn prepare_publication_payload_opaque_sealed(
       Some(custody_cid),
       actual_bytes,
       physical_digest,
+      representation_manifest_cid~,
     ),
   )
 }
@@ -711,6 +726,7 @@ pub fn commit_publication_payload_transition(
   record.opaque_generation_cid = transition.next_opaque_generation_cid
   record.actual_bytes = transition.next_actual_bytes
   record.physical_digest = transition.next_physical_digest
+  record.representation_manifest_cid = transition.next_representation_manifest_cid
   Ok(record)
 }
 
@@ -981,6 +997,7 @@ fn emit_payload_record(
   opaque_generation_cid : String?,
   actual_bytes : Int64,
   physical_digest : String,
+  representation_manifest_cid : String?,
 ) -> Result[String, PublicationPayloadIssue] {
   if revision < 0 || actual_bytes < -1L {
     return Err(InvalidRecord)
@@ -1002,6 +1019,10 @@ fn emit_payload_record(
       @encode.string_value(writer, opaque_ownership_cid.unwrap_or(""))
       @encode.key(writer, "physical_digest")
       @encode.string_value(writer, physical_digest)
+      if representation_manifest_cid is Some(cid) {
+        @encode.key(writer, "representation_manifest_cid")
+        @encode.string_value(writer, cid)
+      }
       @encode.key(writer, "request_cid")
       @encode.string_value(writer, request.request_cid)
       @encode.key(writer, "request_json")
@@ -1059,6 +1080,10 @@ fn emit_payload_record(
     )
     @encode.key(writer, "physical_digest")
     @encode.string_value(writer, physical_digest)
+    if representation_manifest_cid is Some(cid) {
+      @encode.key(writer, "representation_manifest_cid")
+      @encode.string_value(writer, cid)
+    }
     @encode.key(writer, "request_cid")
     @encode.string_value(writer, request.request_cid)
     @encode.key(writer, "request_json")
@@ -1090,6 +1115,7 @@ pub fn publication_payload_record_durable_json(
     record.opaque_generation_cid,
     record.actual_bytes,
     record.physical_digest,
+    record.representation_manifest_cid,
   )
 }
 
@@ -1107,6 +1133,7 @@ pub fn publication_payload_transition_durable_json(
     transition.next_opaque_generation_cid,
     transition.next_actual_bytes,
     transition.next_physical_digest,
+    transition.next_representation_manifest_cid,
   )
 }
 
@@ -1255,7 +1282,8 @@ pub fn admit_durable_publication_payload_record(
     let (object, is_opaque) = match
       @decode.closed_object(cursor, [
         "actual_bytes", "device", "inode", "physical_digest", "request_cid", "request_json",
-        "ownership_device", "ownership_inode", "revision", "state", "version",
+        "ownership_device", "ownership_inode", "representation_manifest_cid", "revision",
+        "state", "version",
       ]) {
       Ok(value) => (value, false)
       Err(_) =>
@@ -1263,8 +1291,8 @@ pub fn admit_durable_publication_payload_record(
           decoded(
             @decode.closed_object(cursor, [
               "actual_bytes", "custody_generation_cid", "custody_ownership_cid",
-              "physical_digest", "request_cid", "request_json", "revision", "state",
-              "version",
+              "physical_digest", "representation_manifest_cid", "request_cid", "request_json",
+              "revision", "state", "version",
             ]),
           ),
           true,
@@ -1388,11 +1416,22 @@ pub fn admit_durable_publication_payload_record(
     if !valid {
       raise PayloadStop
     }
+    let representation_manifest_cid = match
+      @decode.lookup(object, "representation_manifest_cid") {
+      None => None
+      Some(field) => {
+        let cid = decoded(@decode.text(field))
+        if !(native_sealed || opaque_sealed) || !valid_sha256_cid(cid) {
+          raise PayloadStop
+        }
+        Some(cid)
+      }
+    }
     let body = @utf8.decode(bytes) catch { _ => raise PayloadStop }
     let canonical = match
       emit_payload_record(
         request, revision, state, ownership, generation, opaque_ownership_cid, opaque_generation_cid,
-        actual_bytes, physical_digest,
+        actual_bytes, physical_digest, representation_manifest_cid,
       ) {
       Ok(value) => value
       Err(_) => raise PayloadStop
@@ -1410,6 +1449,7 @@ pub fn admit_durable_publication_payload_record(
       opaque_generation_cid,
       actual_bytes,
       physical_digest,
+      representation_manifest_cid,
       body,
     })
   } catch {
@@ -1448,6 +1488,7 @@ pub fn restore_durable_publication_payload_record(
   record.opaque_generation_cid = durable.opaque_generation_cid
   record.actual_bytes = durable.actual_bytes
   record.physical_digest = durable.physical_digest
+  record.representation_manifest_cid = durable.representation_manifest_cid
   match publication_payload_record_durable_json(record) {
     Ok(body) if body == durable.body => Ok(record)
     _ => Err(InvalidRecord)

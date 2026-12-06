@@ -144,13 +144,27 @@ pub fn select_client_local_retained_product_settings(
       markers.journal,
       RetainedMarker(markers.journal),
     )
-    is Ok(adoption) &&
+    is Ok(adoption) else {
+    return Err(InvalidOriginal)
+  }
+  select_client_local_retained_product_settings_from_adoption(
+    installation, adoption, adoption_row, manifest,
+  )
+}
+
+///|
+/// Select the retained role from the adoption chosen in this Store Read.
+pub fn select_client_local_retained_product_settings_from_adoption(
+  installation : ClientLocalJournalInstallationOriginal,
+  adoption : ClientLocalJournalAdoptionSelection,
+  adoption_row : ClientJournalPhysicalRow?,
+  manifest : ClientJournalPhysicalRow,
+) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue] {
+  guard adoption is ObserveRetainedOriginal(_) &&
     confirm_client_local_journal_adoption(adoption, adoption_row) &&
     manifest.key == CLIENT_LOCAL_SETTINGS_MANIFEST_KEY &&
     manifest.revision == 0L &&
-    client_local_initialization_record_settings_cid(installation.initialization)
-    is Ok(expected) &&
-    expected == "sha256:" + @sha.hex(manifest.body) else {
+    manifest.body == installation.settings_original else {
     return Err(InvalidOriginal)
   }
   let names = match local_product_manifest_names(manifest.body) {

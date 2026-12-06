@@ -37,6 +37,24 @@ function fixture(t: TestContext) {
   return {path, database, sameFile};
 }
 
+test('both unstamped write forms invalidate the marked Store on its original connection', t => {
+  const {database} = fixture(t);
+  const store = bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile, seed(rows) {
+    rows.insert(target, wire);
+    seedUsage(rows);
+  }});
+  let invalidations = 0;
+  store.bindUnstampedWrite(() => {invalidations++;});
+  assert(store.read(rows => rows.matchExact([{key: target, revision: 0n, body: wire}])));
+  assert.equal(invalidations, 0);
+  assert.equal(store.write(rows => rows.compareExchange(target, 0n, wire)), 1n);
+  assert.equal(invalidations, 1);
+  const observed = store.writeObserved(rows => rows.compareExchange(target, 1n, wire));
+  store.confirmWrite(observed, () => assert.fail('the write must have acknowledged'));
+  assert.equal(invalidations, 2);
+  assert(store.read(rows => rows.matchExact([{key: target, revision: 2n, body: wire}])));
+});
+
 test('the fresh catalog and caller-selected seeds are durable on the original connection', t => {
   const {path, database, sameFile} = fixture(t);
   database.exec('PRAGMA journal_mode=WAL');
@@ -633,7 +651,7 @@ test('an admitted Write returns its pre-mutation stamp only after its original C
   assert.equal(peer.isOpen, false);
 });
 
-test('the selected primary bootstraps and reopens the common Store at the same admitted file', t => {
+test('the selected primary bootstraps and reopens Run and Publication rows in one file', t => {
   const directory = mkdtempSync(join(tmpdir(), 'actql-sqlite-primary-'));
   const path = join(directory, 'client-requests.sqlite3');
   const original = createJournalPrimaryConnection(path, () => undefined);
@@ -648,7 +666,7 @@ test('the selected primary bootstraps and reopens the common Store at the same a
   const maxDatabaseBytes = 1024 * 1024;
   const options = () => ({file: {device, inode}, maxDatabaseBytes,
     limits: {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000},
-    executionLimits: {maxParameters: 7, maxParameterBytes: 64, maxResultRows: 10},
+    executionLimits: {maxParameters: 7, maxParameterBytes: 1024, maxResultRows: 10},
     walFrames: boundedJournalWalFrames(100000, lstatSync(path).size, maxDatabaseBytes)!});
   const admitModes = (owner: typeof original) => {
     const selected = owner.physicalOriginal!.database;
@@ -656,13 +674,23 @@ test('the selected primary bootstraps and reopens the common Store at the same a
     assert.equal(selected.prepare('PRAGMA main.locking_mode').get()?.locking_mode, 'normal');
     assert.equal(selected.prepare('PRAGMA main.synchronous').get()?.synchronous, 2);
   };
-  const first = original.openStore({...options(), selection: {kind: 'fresh', profile, seed(rows) {
+  const role = 'combined';
+  const first = original.openStore({...options(), selection: {role, kind: 'fresh', profile, seed(rows) {
     admitModes(original);
     seedUsage(rows);
   }}});
   const expected = Uint8Array.of(24);
+  const publicationHead = {namespace: 'public_index', key: 'head'};
+  const evidence = {namespace: 'client_local_read_evidence', key: 'evidence'};
+  const logicalScope = 'sha256:' + '2'.repeat(64);
+  const evidenceBody = Buffer.from(JSON.stringify({
+    authorization_context: '{}', data_ceiling: '{}', egress_admission: '{}',
+    request: JSON.stringify({logical_request_scope_cid: logicalScope}),
+  }));
   const predecessor = first.writeStamped((rows, stamp) => {
     assert.equal(rows.insert(target, expected), 0n);
+    assert.equal(rows.insert(publicationHead, expected), 0n);
+    assert.equal(rows.insert(evidence, evidenceBody), 0n);
     return stamp;
   });
   original.close();
@@ -671,22 +699,25 @@ test('the selected primary bootstraps and reopens the common Store at the same a
     const selected = lstatSync(path, {bigint: true});
     return selected.dev === device && selected.ino === inode;
   }};
-  assert.throws(() => rejected.openStore({...options(), inspection, selection: {kind: 'existing',
+  assert.throws(() => rejected.openStore({...options(), inspection, selection: {role, kind: 'existing',
     profile: {maxReservations: 10n, retained: {maxRecords: 10n, maxPayloadBytes: 64n}}}}),
   {code: 'UnknownSqliteJournalFormat'});
-  assert.throws(() => rejected.openStore({...options(), selection: {kind: 'fresh', profile, seed() {
+  assert.throws(() => rejected.openStore({...options(), selection: {role, kind: 'fresh', profile, seed() {
     assert.fail('The existing original has no fresh seed authority');
   }}}), {code: 'UnknownSqliteJournalFormat'});
   assert.equal(rejected.physicalOriginal, undefined);
   assert.equal(rejected.close(), undefined);
   assert.deepEqual(readFileSync(path), bytes);
-  const saved = cold.openStore({...options(), inspection, selection: {kind: 'existing', profile}});
+  const saved = cold.openStore({...options(), inspection, selection: {role, kind: 'existing', profile}});
   admitModes(cold);
   saved.readStamped((rows, stamp) => {
     assert.notEqual(stamp.connection, predecessor.connection);
     assert.deepEqual([stamp.device, stamp.inode], [device, inode]);
     assert(rows.matchExact([{key: target, revision: 0n, body: expected}]));
+    assert(rows.matchExact([{key: publicationHead, revision: 0n, body: expected}]));
   });
+  const usage = saved.write(rows => rows.readPublicationEvidenceUsage(logicalScope, {rows: 2n, bodyBytes: 1024n}));
+  assert.deepEqual(usage, {rows: 1n, bodyBytes: BigInt(evidenceBody.byteLength)});
   assert.equal(cold.close(), undefined);
 });
 

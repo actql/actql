@@ -60,8 +60,7 @@ type StaticDeclaration = Awaited<ReturnType<Site['declareCatalog']>> & Readonly<
 }>;
 
 const commonMoon = generatedCommon as typeof generatedCommon & SiteOptions['commonMoon'];
-const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & SourceProvider &
-  {salesforceCatalogObservationIsComplete(observation: unknown): boolean};
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & SourceProvider;
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const configuration = (entries: Entries) => canonicalJson({
   version: 'actql-execution-account-config/0.1',
@@ -628,13 +627,16 @@ test('a targeted Catalog sync is never a complete Catalog', async t => {
   const setup = await installed(t, {extraObjects: ['Account']});
   const site = await setup.load();
   const full = await site.refreshCatalog({occurrence: 'full'});
-  assert.equal(salesforceMoon.salesforceCatalogObservationIsComplete(
-    full.observation), true);
+  const listing = JSON.parse(full.observationJson);
+  assert.equal(listing.truncated, false);
+  assert.equal(typeof listing.listing_use_cid, 'string');
+  assert.ok(listing.listed_resources.every((entry: {outcome: string}) => entry.outcome === 'described'));
   const targeted = await site.refreshCatalog({occurrence: 'targeted',
     resources: ['Test_Record__c']});
-  assert.equal(JSON.parse(targeted.observationJson).truncated, true);
-  assert.equal(salesforceMoon.salesforceCatalogObservationIsComplete(
-    targeted.observation), false);
+  const subset = JSON.parse(targeted.observationJson);
+  assert.equal(subset.truncated, true);
+  assert.deepEqual(subset.listed_resources.map((entry: {name: string}) => entry.name),
+    ['Test_Record__c']);
   await assert.rejects(site.refreshCatalog({occurrence: 'retained',
     resources: ['Test_Record__c'], retainResponses: true,
     maxRetainedBytes: 30000}), {code: 'InvalidSalesforceCatalogSync'});

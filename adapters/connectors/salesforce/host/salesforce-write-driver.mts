@@ -27,8 +27,7 @@ import {projectSalesforceSingleObservation,
 import {recoverCapturedSalesforceSingleRequests} from
   './salesforce-effect-request-recovery.mjs';
 
-import type {ResourceBinding} from './salesforce-resource-resolver.mjs';
-import type {loadInstalledSalesforceSite} from './installed-salesforce-site.mjs';
+import type {ObservationBinding, loadInstalledSalesforceSite} from './installed-salesforce-site.mjs';
 
 type Rebuild = Parameters<typeof recoverCapturedSalesforceSingleRequests>[0];
 type Target = Parameters<typeof observeSalesforceTargetSet>[0];
@@ -148,7 +147,7 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
   const keyOf = (member: Member) => installedOf(member).write.key ?? '';
   const projectionOf = (member: Member, observation: unknown) => {
     const binding = JSON.parse(
-      salesforceMoon.salesforceCatalogObservationJson(observation)).binding as ResourceBinding;
+      salesforceMoon.salesforceCatalogObservationJson(observation)).binding as ObservationBinding;
     const fields = fieldsOf(member);
     return checkedSalesforceCatalogPreparation(
       salesforceMoon.salesforcePrepareWriteProjection(observation,

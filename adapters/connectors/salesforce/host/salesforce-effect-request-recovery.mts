@@ -4,7 +4,7 @@ import {recoverRetainedSalesforceCatalog} from
 import {recoverNamedSalesforceObservation} from
   '../site/salesforce-named-describe.mjs';
 
-import type {ResourceBinding, ResourceResolutionRuntime} from './salesforce-resource-resolver.mjs';
+import type {ObservationBinding} from './installed-salesforce-site.mjs';
 
 type NamedRecovery = Parameters<typeof recoverNamedSalesforceObservation>[0];
 type CatalogRecovery = Parameters<typeof recoverRetainedSalesforceCatalog>[0];
@@ -18,6 +18,13 @@ type Runtime = Readonly<{
     apiVersion: string, bodyBytes: number, bodyNodes: number, bodyDepth: number, pathBytes: number, targetBytes: number,
     requestBytes: number, identityBytes: number, origin: string, canonicalRequestCid: string): unknown;
 }>;
+type WriteProjectionRuntime = Readonly<{
+  salesforcePrepareWriteProjection(observation: unknown, namespace: string, principal: string,
+    environment: string, revision: string, org: string, site: string, generation: number,
+    registration: string, connectorRevision: string, origin: string, invocation: string,
+    dispatch: string, occurrence: string, resource: string, operation: number,
+    externalId: string, fields: readonly string[], maxFields: number): unknown;
+}>;
 type Claim = Readonly<{canonicalRequestCid?: string}>;
 type PreparedMember = Readonly<{projection: unknown; apiVersion: string; resourceOrigin: string; claims: readonly Claim[]}>;
 type RecoveryInputs = Readonly<{
@@ -30,7 +37,7 @@ type RecoveryInputs = Readonly<{
 type Prepared = RecoveryInputs & Readonly<{moon: Runtime; members: readonly PreparedMember[]; maxIdentityBytes?: number}>;
 type CaptureEntry = Readonly<{memberIndex: number; kind: string; wire: string; observationCid: string}>;
 type Captured = RecoveryInputs & Readonly<{
-  moon: Runtime & NamedRecovery['moon'] & CatalogRecovery['moon'] & Pick<ResourceResolutionRuntime, 'salesforcePrepareWriteProjection'>;
+  moon: Runtime & NamedRecovery['moon'] & CatalogRecovery['moon'] & WriteProjectionRuntime;
   recovered: Readonly<{connectorRecovery: readonly CaptureEntry[]}>;
   recorded: Readonly<{members: readonly Pick<PreparedMember, 'claims'>[]}>;
   maxRetainedBytes: number; reserveRecoveryInput?: (memberIndex: number, quote: RecoveryQuote) => unknown;
@@ -224,7 +231,7 @@ export function recoverCapturedSalesforceSingleRequests({
         reserveRecoveryInput(memberIndex, {evidence, bodies})})})}
       : (reserveRecoveryInput?.(memberIndex, {fallback: true}), recoverRetainedSalesforceCatalog({moon, retained: retained as CatalogRecovery['retained'],
         expectedObservationCid: entry.observationCid, maxRetainedBytes}));
-    const binding = JSON.parse(retained.observationJson).binding as ResourceBinding;
+    const binding = JSON.parse(retained.observationJson).binding as ObservationBinding;
     if (binding.resource_origin !== profile.resourceOrigin ||
         binding.run_invocation_cid !== previewBody!.invocation_cid) {
       fail('ForeignSalesforceCapturedRequestRecovery');

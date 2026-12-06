@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
 import {journalNonnegativeI64, prepareNodeJournalFactStore, stageSdkDeliveryStoragePlan, type NodeJournalFactStore}
   from '../host-common/runtime-result-delivery-control.mjs';
-import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {LocalSqliteInstallationRow, LocalSqliteStoreProfile} from '../store-local/local-sqlite-format-inspection.mjs';
 import {localSqliteStartupFileNames, type openLocalSqliteStateDirectory, type LocalSqliteStartupFiles}
   from '../store-local/local-sqlite-state-directory.mjs';
@@ -20,7 +20,7 @@ import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy,
   type NodeValuesInstalledPolicy, type NodeValuesPolicyFiles, type SelectedNodeJournalAdoption,
   type SelectedNodeJournalInstallation} from './client-values-journal-adoption.mjs';
 
-const canonicalSchema = Object.freeze(localSqliteFormat.catalog.map(entry => entry.ddl));
+const canonicalSchema = Object.freeze(localSqliteCombinedFormat.catalog.map(entry => entry.ddl));
 const {facilityNativeRealpath, facilityRealpath, nativePathOptions} = originalClientRequestJournalFacility;
 const {stateDirectory, journalDatabaseFile: databaseName} = localSqliteFormat.storeLocation;
 
@@ -32,14 +32,13 @@ type PublisherInstallation = Readonly<{
   installation: SelectedNodeJournalInstallation;
   policy: NodeValuesInstalledPolicy | undefined;
 }>;
-export type ScopedFacts = Pick<NodeJournalFactStore<ReadRows, Rows>, 'read' | 'write' | 'recoverConfirmedWrite'>;
 export type NodeValuesJournal = Readonly<{
   store: ReturnType<OpenStore>;
   facts: NodeJournalFactStore<ReadRows, Rows>;
-  scopedFacts: ScopedFacts;
   epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
   close(): undefined;
+  observePhysical(): LocalSqliteFileIdentity;
   publisherInstallation(runtime: unknown): PublisherInstallation;
   withPublisherInstallation<Data extends SynchronousRuntimeData>(
     runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,
@@ -47,6 +46,17 @@ export type NodeValuesJournal = Readonly<{
   issueSubmissionEpoch(scope: Parameters<ReturnType<typeof installNodeSubmissionEpochIssuer>['issueSubmissionEpoch']>[0],
     runtime: unknown): ReturnType<ReturnType<typeof installNodeSubmissionEpochIssuer>['issueSubmissionEpoch']>;
 }>;
+
+// A synchronous physical loan uses the operation's already admitted grant.
+export function bindScopedNodeValuesJournal({facts, store}: Pick<NodeValuesJournal, 'facts' | 'store'>):
+  Pick<NodeValuesJournal['facts'], 'read' | 'write' | 'recoverConfirmedWrite'> {
+  return {
+    read: (body, commitLost) => store.withTransactionCurrent(() => facts.read(body, commitLost)),
+    write: (body, rollback) => store.withTransactionCurrent(() => facts.write(body, rollback)),
+    recoverConfirmedWrite: (primary, body) =>
+      store.withTransactionCurrent(() => facts.recoverConfirmedWrite(primary, body)),
+  };
+}
 
 type VisitStorage = Parameters<typeof stageSdkDeliveryStoragePlan>[1];
 type JournalAdoption = ReturnType<typeof originalNodeJournalAdoption>;
@@ -87,7 +97,7 @@ export function bindNodeValuesJournalBootstrap(moon: unknown, maxRecords: number
   const profile: LocalSqliteStoreProfile = Object.freeze({maxReservations: BigInt(localSqliteFormat.ordinaryReservationLimit),
     epochAuthority: epoch.profile, journalAdoption: adoption.profile, installationRows});
   if (adoption.kind === 'retained') {
-    const selection: Extract<Selection, {kind: 'existing'}> = Object.freeze({kind: 'existing', profile});
+    const selection: Extract<Selection, {kind: 'existing'}> = Object.freeze({role: 'combined', kind: 'existing', profile});
     return Object.freeze({epoch, selection});
   }
   const seed = (rows: Rows): undefined => {
@@ -100,7 +110,7 @@ export function bindNodeValuesJournalBootstrap(moon: unknown, maxRecords: number
       authenticationKey.fill(0);
     }
   };
-  const selection: Extract<Selection, {kind: 'fresh'}> = Object.freeze({kind: 'fresh', profile, seed});
+  const selection: Extract<Selection, {kind: 'fresh'}> = Object.freeze({role: 'combined', kind: 'fresh', profile, seed});
   return Object.freeze({epoch, selection});
 }
 
@@ -173,7 +183,7 @@ export function openNodeValuesJournal(original: OriginalState,
     });
     const selected = bindNodeValuesJournalBootstrap(moon, maxRecords, adoption, original.installationRows);
     const policy = original.policyFiles === undefined ? undefined :
-      selectNodeValuesInstalledPolicy(moon, adoption.installation, original.policyFiles, adoption.profile.body);
+      selectNodeValuesInstalledPolicy(moon, adoption.installation, original.policyFiles, adoption.custody);
     if (original.kind === 'retained' && original.requireInstalledPolicy !== undefined) {
       if (policy === undefined || original.requireInstalledPolicy(policy) !== undefined) {
         fail('LocalAccountJournalOriginalUnavailable');
@@ -197,13 +207,6 @@ export function openNodeValuesJournal(original: OriginalState,
             },
           }});
     const facts = bindFacts(store);
-    // Operation callbacks receive the rows of this synchronous loan.
-    const scopedFacts = Object.freeze({
-      read: (body, commitLost) => store.withTransactionCurrent(() => facts.read(body, commitLost)),
-      write: (body, rollback) => store.withTransactionCurrent(() => facts.write(body, rollback)),
-      recoverConfirmedWrite: (primary, body) =>
-        store.withTransactionCurrent(() => facts.recoverConfirmedWrite(primary, body)),
-    } satisfies ScopedFacts);
     const epoch = selected.epoch;
     const {maxBodyBytes} = epoch.profile;
     // This operation borrows exactly one bounded authority record from the
@@ -219,7 +222,11 @@ export function openNodeValuesJournal(original: OriginalState,
     }
     physical.assertCurrent();
     const publisher = Object.freeze({installation: adoption.installation, policy});
-    return Object.freeze({store, facts, scopedFacts, epoch, close,
+    return Object.freeze({store, facts, epoch, close,
+      observePhysical() {
+        physical.assertCurrent();
+        return physical.identity;
+      },
       publisherInstallation(runtime: unknown) {
         if (runtime !== moon) return fail('ForeignClientNodeValuesJournalRuntime');
         return publisher;

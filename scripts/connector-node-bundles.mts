@@ -473,6 +473,9 @@ if (existsSync(executionDependencies)) {
     dependencies.set(entry.path, entry.alias);
   }
 }
+if (existsSync(join(sourceRoot, bridgePackage, 'client_node_values_read_material.mbt'))) {
+  dependencies.set('moonbitlang/core/async', 'async');
+}
 // The handwritten execution-authorization adapter lets the Host gate and the
 // activation grant share one runtime, so an evaluated dispatch action reaches
 // the captured Run without a second evaluation.
@@ -488,7 +491,7 @@ if (hasClientProgramBridge) {
 }
 // Keep numbered connector aliases stable when adding a shared bridge import.
 dependencies.set('actql/actql/run_publication_js', 'publication_js');
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_status_operation.mbt'))) {
+if (hasClientProgramBridge) {
   dependencies.set('moonbitlang/core/async/js_async', 'js_async');
 }
 if (buildInputs !== undefined) {

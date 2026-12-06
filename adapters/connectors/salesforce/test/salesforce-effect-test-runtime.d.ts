@@ -3,9 +3,10 @@
 declare module '*_build/js/release/build/connectors/salesforce/host_node/host_node.js' {
   type Loaded = typeof import('../host/installed-salesforce-site.mjs').loadInstalledSalesforceSite;
   type Runtime = NonNullable<Parameters<Loaded>[1]>['salesforceMoon'];
-  type Resolver = import('../host/salesforce-resource-resolver.mjs').ResourceResolutionRuntime;
+  type Rebuild = typeof import('../host/salesforce-effect-request-recovery.mjs').recoverCapturedSalesforceSingleRequests;
   export const salesforceCatalogObservationJson: Runtime['salesforceCatalogObservationJson'];
-  export const salesforcePrepareWriteProjection: Resolver['salesforcePrepareWriteProjection'];
+  export const salesforcePrepareReadProjection: Runtime['salesforcePrepareReadProjection'];
+  export const salesforcePrepareWriteProjection: Parameters<Rebuild>[0]['moon']['salesforcePrepareWriteProjection'];
   export function salesforcePrepareWriteBody(projection: unknown, body: Uint8Array, bytes: number,
     nodes: number, depth: number): unknown;
   export function salesforcePrepareSingleWriteRequest(body: unknown, apiVersion: string, kind: number, target: string,

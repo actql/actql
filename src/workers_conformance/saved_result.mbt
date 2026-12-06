@@ -152,14 +152,11 @@ fn workers_result_publication(
     .prepare_committed_publication(request, context, limits)
     .unwrap()
   let head_namespace = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
-  let result_namespace = "committed_result"
+  let result_namespace = @publication.COMMITTED_RESULT_RECORD_NAMESPACE
   plan
-  .visit(row => {
-    match row {
-      @publication.ResultRecord(key, data) =>
-        store.seed(result_namespace, key, 0L, data)
-      @publication.PublicationHead(key, data) =>
-        store.seed(head_namespace, key, 0L, data)
+  .visit_store_rows(issue => issue, (namespace_name, key, data) => {
+    if namespace_name == result_namespace || namespace_name == head_namespace {
+      store.seed(namespace_name, key, 0L, data)
     }
     Ok(())
   })
@@ -177,14 +174,21 @@ fn workers_result_publication(
     limits,
   ).unwrap()
   let record = store.result_point(result_namespace, record_key).unwrap()
-  let selected = plan
-    .confirm_selected(
+  let admitted = original
+    .admit_stored_publication(view, request, context, limits, issue => issue, (
+      namespace_name,
+      key,
+      _,
+    ) => Ok(store.result_point(namespace_name, key).map(row => row.body)))
+    .unwrap()
+  let selected = admitted
+    .select(
       request,
       context,
       "answer",
-      head.body,
-      record.body,
-      @utf8.encode(schema),
+      @publication.decode_committed_result_record(record.body, limits).unwrap(),
+      Some(@utf8.encode(schema)),
+      limits,
     )
     .unwrap()
   original.release_view(view).unwrap()

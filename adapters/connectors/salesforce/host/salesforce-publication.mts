@@ -14,9 +14,8 @@ import {readBoundedConfigurationText} from '../../../host-node/source-profile-js
 import {observeInstalledSalesforcePublicationCurrent, withInstalledSalesforceDeclarationOriginals} from './installed-salesforce-site.mjs';
 
 import type {recoverNamedSalesforceObservation} from '../site/salesforce-named-describe.mjs';
-import type {SalesforceDeclarationConstruction, SalesforcePublicationSite as Site,
+import type {ObservationBinding, SalesforceDeclarationConstruction, SalesforcePublicationSite as Site,
   SalesforceSiteDeclaration as Declared, SalesforceSiteOriginals as SiteFacts} from './installed-salesforce-site.mjs';
-import type {ResourceBinding} from './salesforce-resource-resolver.mjs';
 
 type NamedEvidence = Parameters<typeof recoverNamedSalesforceObservation>[0]['evidence'];
 type PublishedFacts = SiteFacts & Readonly<{generationText: string; generationCid: string}>;
@@ -26,7 +25,7 @@ type Publish = Targets & Readonly<{site: Site; path: string}>;
 type Restore = Pick<Targets, 'connectorId' | 'resources'> & Readonly<{site: Site;
   generation: PublicationGeneration | null; construction?: SalesforceDeclarationConstruction}>;
 type PublicationGeneration = Readonly<{
-  version: typeof SALESFORCE_PUBLICATION_VERSION; binding: ResourceBinding; catalog_cid: string;
+  version: typeof SALESFORCE_PUBLICATION_VERSION; binding: ObservationBinding; catalog_cid: string;
   complete: false; connector_id: string; evidence: NamedEvidence; observation_cid: string;
   resource_states: readonly Readonly<{name: string; state: string}>[]; resources: readonly string[];
 }>;

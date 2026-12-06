@@ -99,9 +99,9 @@ pub fn client_node_status_run(
     let observation_issue = cause => services.issue(cause)
     let journal = facts.bind(
       (rows, stamp, purpose) => {
-        read_node_saved_status_original(services, rows, stamp, purpose)
+        Ok(read_node_saved_status_original(services, rows, stamp, purpose))
       },
-      (evidence, write) => services.stage(evidence, write),
+      (evidence, _, _, write) => services.stage(evidence, write),
       () => services.rollback(),
       cause => {
         @node_journal.status_journal_failure(

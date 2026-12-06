@@ -67,7 +67,7 @@ fn capability_field(
   )
   capability_flag(writer, "defaulted_on_create", field.defaulted_on_create)
   capability_flag(writer, "external_id", field.external_id)
-  capability_flag(writer, "filterable", field.filterable)
+  capability_flag(writer, "filterable", field.filterable.enabled())
   observation_field(writer, "name", field.name)
   observation_field(writer, "native_type", field.native_type)
   capability_flag(writer, "nullability_confirmed", field.nullability_confirmed)
@@ -82,7 +82,7 @@ fn capability_field(
     @encode.string_value(writer, reference)
   }
   @encode.end_array(writer)
-  capability_flag(writer, "sortable", field.sortable)
+  capability_flag(writer, "sortable", field.sortable.enabled())
   capability_flag(writer, "unique", field.unique)
   capability_flag(writer, "updateable", field.updateable)
   // A written datetime is sent in whole seconds only.

@@ -414,23 +414,27 @@ test "private head and selected Result match the live commit and preserve issued
     .unwrap()
     .prepare_committed_publication(request, context, limits)
     .unwrap()
+  let head_namespace = @run_publication.PUBLICATION_STORE_INDEX_NAMESPACE
+  let result_namespace = @run_publication.COMMITTED_RESULT_RECORD_NAMESPACE
+  let rows : Map[(String, String), Bytes] = Map([])
   let heads : Array[(String, Bytes)] = []
   let records : Array[(String, Bytes)] = []
   plan
-  .visit(row => {
-    match row {
-      ResultRecord(key, data) => {
-        records.push((key, data))
-        Ok(())
-      }
-      PublicationHead(key, data) => {
-        if records.length() != 1 {
-          return Err(CommittedPublicationOriginal)
-        }
-        heads.push((key, data))
-        Ok(())
-      }
+  .visit_store_rows(issue => issue, (namespace_name, key, data) => {
+    if !heads.is_empty() {
+      return Err(CommittedPublicationOriginal)
     }
+    rows[(namespace_name, key)] = data
+    if namespace_name == result_namespace {
+      records.push((key, data))
+    }
+    if namespace_name == head_namespace {
+      if records.length() != 1 {
+        return Err(CommittedPublicationOriginal)
+      }
+      heads.push((key, data))
+    }
+    Ok(())
   })
   .unwrap()
   let index = fixture.originals[7]
@@ -438,6 +442,25 @@ test "private head and selected Result match the live commit and preserve issued
   let index_cid = @run_publication.publication_contract_identity(index)
   let (written_key, record) = records[0]
   let (head_key, head) = heads[0]
+  assert_eq(plan.head_row(), (head_key, head))
+  let existing = Ref(0)
+  let index_conflict = @run_publication.CommittedPublicationWire
+  assert_true(
+    plan.apply(issue => issue, index_conflict, (_, _, _) => Ok(false), (
+      namespace_name,
+      key,
+      body,
+    ) => {
+      if namespace_name == head_namespace ||
+        rows.get((namespace_name, key)) != Some(body) {
+        return Err(CommittedPublicationOriginal)
+      }
+      existing.val += 1
+      Ok(())
+    })
+    is Err(CommittedPublicationWire),
+  )
+  assert_eq(existing.val, rows.length() - 1)
   assert_eq(
     head_key,
     @run_publication.publication_index_storage_key(index, 65536, 4096, 32).unwrap(),
@@ -493,47 +516,250 @@ test "private head and selected Result match the live commit and preserve issued
     )
     is Err(CommittedPublicationRetention),
   )
+  let read = (namespace_name, key, limit) => {
+    let original = rows.get((namespace_name, key))
+    if original is Some(bytes) && bytes.length().to_int64() == limit {
+      Ok(original)
+    } else {
+      Err(@run_publication.CommittedPublicationBounds)
+    }
+  }
   assert_true(
-    plan.confirm_selected(
+    original.admit_stored_publication(
+      view,
+      request,
+      context,
+      limits,
+      issue => issue,
+      (namespace_name, key, limit) => {
+        if namespace_name == result_namespace {
+          Ok(None)
+        } else {
+          read(namespace_name, key, limit)
+        }
+      },
+    )
+    is Err(CommittedPublicationOriginal),
+  )
+  assert_true(
+    original.admit_stored_publication(
+      view,
+      request,
+      context,
+      limits,
+      issue => issue,
+      (namespace_name, key, limit) => {
+        if namespace_name == head_namespace {
+          Ok(Some(b"[]"))
+        } else {
+          read(namespace_name, key, limit)
+        }
+      },
+    )
+    is Err(CommittedPublicationOriginal),
+  )
+  let admitted = original
+    .admit_stored_publication(
+      view,
+      request,
+      context,
+      limits,
+      issue => issue,
+      read,
+    )
+    .unwrap()
+  original.release_view(view).unwrap()
+  assert_true(
+    original.admit_stored_publication(
+      view,
+      request,
+      context,
+      limits,
+      issue => issue,
+      read,
+    )
+    is Err(CommittedPublicationValidation(CommitEncoding)),
+  )
+  let head = @run_publication.decode_committed_publication_head(head, limits).unwrap()
+  assert_eq(head.index_cid(), index_cid)
+  let read_audit = (namespace_name, key) => {
+    if namespace_name == @run_publication.PUBLICATION_STORE_CONTRACT_NAMESPACE {
+      Ok(rows.get((namespace_name, key)))
+    } else {
+      Err(1)
+    }
+  }
+  let retained = fixture.originals[12]
+  head
+  .check_retained_metadata(
+    request, context, retained, "2026-09-18T00:00:02.000Z",
+  )
+  .unwrap()
+  assert_true(
+    head.check_retained_metadata(
+      request, context, retained, "2027-09-18T00:00:00.000Z",
+    )
+    is Err(CommittedPublicationRetention),
+  )
+  assert_true(
+    head.check_retained_metadata(
+      request,
+      ordering_test_cid("9"),
+      retained,
+      "2026-09-18T00:00:02.000Z",
+    )
+    is Err(CommittedPublicationOriginal),
+  )
+  let mut manifest_reads = 0
+  @run_publication.confirm_undeclared_committed_result(
+    head,
+    "other",
+    (namespace_name, key) => {
+      manifest_reads += 1
+      if key == @run_publication.publication_contract_identity(manifest) {
+        read_audit(namespace_name, key)
+      } else {
+        Err(2)
+      }
+    },
+    limits,
+  ).unwrap()
+  assert_eq(manifest_reads, 1)
+  assert_true(
+    @run_publication.confirm_undeclared_committed_result(
+      head, "answer", read_audit, limits,
+    )
+    is Err(References),
+  )
+  assert_true(
+    @run_publication.confirm_undeclared_committed_result(
+      head,
+      "other",
+      fn(_, _) -> Result[Bytes?, Int32] { Ok(None) },
+      limits,
+    )
+    is Err(Missing(_)),
+  )
+  assert_true(
+    @run_publication.confirm_undeclared_committed_result(
+      head,
+      "other",
+      fn(_, _) -> Result[Bytes?, Int32] { Ok(Some(b"{}")) },
+      limits,
+    )
+    is Err(Contract(_)),
+  )
+  let raw = heads[0].1
+  let reopened = @run_publication.read_committed_publication(
+    head,
+    raw.length(),
+    request,
+    (namespace_name, key) => {
+      if key == head.request_cid() {
+        Err(2)
+      } else {
+        read_audit(namespace_name, key)
+      }
+    },
+    () => Ok(()),
+    24,
+    1048576,
+    limits,
+    32768,
+    original_request=Some(fixture.originals[5]),
+  ).unwrap()
+  commit_read_complete(reopened, 32) |> ignore
+  let reopened_view = reopened.finish_view().unwrap()
+  reopened
+  .admit_stored_publication(
+    reopened_view,
+    request,
+    context,
+    limits,
+    issue => issue,
+    read,
+  )
+  .unwrap()
+  |> ignore
+  reopened.release_view(reopened_view).unwrap()
+  assert_true(
+    @run_publication.read_committed_publication(
+      head,
+      raw.length(),
+      { ..request, publication_request_cid: ordering_test_cid("9"), },
+      read_audit,
+      () => Ok(()),
+      24,
+      1048576,
+      limits,
+      32768,
+    )
+    is Err(References),
+  )
+  let record = @run_publication.decode_committed_result_record(record, limits).unwrap()
+  assert_eq(
+    rows.get(
+      (@run_publication.PUBLICATION_STORE_SCHEMA_NAMESPACE, record.schema_cid()),
+    ),
+    Some(schema_bytes),
+  )
+  assert_true(
+    rows.contains(
+      (@run_publication.PUBLICATION_STORE_CONTRACT_NAMESPACE, index_cid),
+    ),
+  )
+  assert_true(
+    admitted.select(
       { ..request, authority_scope_cid: ordering_test_cid("9"), },
       context,
       "answer",
-      head,
       record,
-      schema_bytes,
+      Some(schema_bytes),
+      limits,
     )
     is Err(CommittedPublicationOriginal),
   )
   assert_true(
-    plan.confirm_selected(
+    admitted.select(
       request,
       ordering_test_cid("1"),
       "answer",
-      head,
       record,
-      schema_bytes,
+      Some(schema_bytes),
+      limits,
     )
     is Err(CommittedPublicationOriginal),
   )
   assert_true(
-    plan.confirm_selected(request, context, "other", head, record, schema_bytes)
+    admitted.select(
+      request,
+      context,
+      "other",
+      record,
+      Some(schema_bytes),
+      limits,
+    )
     is Err(CommittedPublicationOriginal),
   )
   assert_true(
-    plan.confirm_selected(request, context, "answer", head, record, b"{}")
+    admitted.select(request, context, "answer", record, Some(b"{}"), limits)
     is Err(
       CommittedPublicationDelivery(
         DeliveryIssuanceReferenceMismatch("binding.result_schema"),
       ),
     ),
   )
-  assert_true(
-    plan.confirm_selected(request, context, "answer", head, b"[]", schema_bytes)
-    is Err(CommittedPublicationOriginal),
-  )
-  let selected = plan
-    .confirm_selected(request, context, "answer", head, record, schema_bytes)
+  let selected = admitted
+    .select(request, context, "answer", record, Some(schema_bytes), limits)
     .unwrap()
+  let attempt = admitted
+    .select(request, context, "answer", record, None, limits)
+    .unwrap()
+  assert_eq(
+    attempt.material().result_artifact_cid,
+    selected.material().result_artifact_cid,
+  )
+  assert_eq(attempt.material_schema(), None)
   assert_eq(
     selected.describe("json", limits).unwrap(),
     @run_publication.describe_committed_result(
@@ -661,12 +887,5 @@ test "private head and selected Result match the live commit and preserve issued
   assert_true(
     selected.issue_attempt(grant, "csv", "attempt-1", at, limits)
     is Err(DeliveryIssuanceUnsupportedFormat("csv")),
-  )
-  original.release_view(view).unwrap()
-  assert_true(
-    plan.confirm_selected(
-      request, context, "answer", head, record, schema_bytes,
-    )
-    is Err(CommittedPublicationValidation(CommitEncoding)),
   )
 }

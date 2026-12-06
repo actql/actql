@@ -185,6 +185,7 @@ fn sf_initialization_construction_capacity(
   max_observation_bytes : Int32,
   limits : @catalog.DeclarationLimits,
   phase~ : SfInitializationPhase = Whole,
+  resource_catalog~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   if body_lengths.is_empty() ||
     body_lengths.length() != name_lengths.length() ||
@@ -405,6 +406,27 @@ fn sf_initialization_construction_capacity(
     )
   }
   let resources = body_lengths.length().to_int64()
+  if resource_catalog {
+    // One outer Map and one column Map per described Resource. The maps
+    // borrow the original names and retain the capability records.
+    guard @shape.collection_construction_extent({
+        records: 6L + 4L * resources + 3L * total_fields,
+        record_references: 16L + 6L * resources + 2L * total_fields,
+        record_words: 4L + 4L * resources + 6L * total_fields,
+        reference_arrays: 0L,
+        reference_items: 0L,
+        scalar_arrays: 0L,
+        scalar_items: 0L,
+        maps: 1L + resources,
+        map_entries: resources + total_fields,
+      })
+      is Some(snapshot) else {
+      return None
+    }
+    let snapshot = sf_initialization_collection_units(snapshot)
+    parts.push(snapshot)
+    retained_parts.push(snapshot)
+  }
   let manifest_bytes = 128L +
     6L *
     (

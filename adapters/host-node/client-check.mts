@@ -11,7 +11,7 @@ import type {sourceAliasPublication} from './source-alias-publication.mjs';
 // The common value encoding: String values stay exact (CR, LF and composed
 // or decomposed spellings differ); only object member names are canonical.
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
-import {observeSourceSelectorNamespace, sourceSelectorNamespaceObservationFacts,
+import {borrowSourceAliasCheckPublication, observeSourceSelectorNamespace, sourceSelectorNamespaceObservationFacts,
   observeSourceAliasNamespace, sourceAliasNamespaceObservationFacts} from './source-alias-publication.mjs';
 
 type CheckWire = WireClientBodyByOperation['check'];
@@ -40,6 +40,7 @@ type SourceAccess = Readonly<{
   resource?: string;
   authorization: AccessAuthorization;
 }>;
+type AuthorizedRead = SourceAccess & Readonly<{sourceRef: string; resource: string}>;
 type TableWriteAccess = Readonly<{
   capabilityCid: string;
   connection: string;
@@ -61,6 +62,9 @@ type InstalledCheck = ((request: CheckRequest) => Promise<WireCheckOutcome>) & R
     project: ProjectOriginal): Promise<WireCheckOutcome | undefined>;
 }>;
 type Runtime = Readonly<{
+  clientProgramCheckResourceAliases?(environment: unknown, prepared: unknown,
+    sources: NonNullable<ReturnType<typeof borrowSourceAliasCheckPublication>>['sources'],
+    authorized: readonly AuthorizedRead[], aliases: readonly Alias[]): readonly number[] | undefined;
   clientProgramCheckSource(document: string, format: string, environment: unknown,
     visiblePublication: string, declarations: string | undefined, parameters: string | undefined,
     context: string, sourceRevision: string, declarationsRevision: string | undefined,
@@ -159,6 +163,12 @@ export function installNodeClientCheck({moon, environment, publication,
     throw new TypeError('InvalidClientCheckInstallation');
   }
   const key = Buffer.from(contextKey);
+  const original = borrowSourceAliasCheckPublication(moon, environment, publication);
+  const selectResourceAliases = moon.clientProgramCheckResourceAliases;
+  if (original?.sources.some(source => source.resourceCatalog !== undefined) &&
+      typeof selectResourceAliases !== 'function') {
+    throw new TypeError('InvalidClientCheckInstallation');
+  }
 
   // Consult each installed Source's own decision owner, once per check,
   // independently of published or mentioned names. Missing read tuples and
@@ -168,30 +178,38 @@ export function installNodeClientCheck({moon, environment, publication,
   // its checking environment. The checker retains protected obligations and
   // independent disclosable violations under that binding.
   const accesses = sourceAccesses.map((access: SourceAccess) => ({...access}));
-  const aliasesFor = async (sourceAccess: SourceAccess, signal: AbortSignal | undefined) => {
-    const readTuple = typeof sourceAccess.sourceRef === 'string' &&
-      typeof sourceAccess.resource === 'string';
-    if (!readTuple) return null;
+  const authorizeSource = async (sourceAccess: SourceAccess, signal: AbortSignal | undefined) => {
+    const {sourceRef, resource} = sourceAccess;
+    if (typeof sourceRef !== 'string' || typeof resource !== 'string') return undefined;
     let decision;
     try {
       decision = await sourceAccess.authorization.authorize('acquisition', {
         connection: sourceAccess.connection,
-        resource: sourceAccess.resource, operation: 'read',
+        resource, operation: 'read',
       }, {subjectCid: environmentCid, signal});
     } catch (cause) {
       if (signal?.aborted) throw cause;
       return undefined;
     }
-    if (decision?.action !== 'dispatch') return [];
-    return aliases.filter(alias => alias.sourceRef === sourceAccess.sourceRef);
+    if (decision?.action !== 'dispatch') return undefined;
+    return {...sourceAccess, sourceRef, resource};
   };
   const visibleAliases = async (signal: AbortSignal | undefined) => {
-    const portions = [];
+    const authorized: AuthorizedRead[] = [];
     for (const access of accesses) {
       signal?.throwIfAborted();
-      portions.push(await aliasesFor(access, signal));
+      const read = await authorizeSource(access, signal);
+      if (read !== undefined) authorized.push(read);
     }
-    return portions.flatMap(value => value ?? []).sort((left, right) =>
+    let visible: Alias[];
+    if (original !== undefined && selectResourceAliases !== undefined) {
+      const indices = selectResourceAliases(environment, original.prepared, original.sources, authorized, aliases);
+      if (indices === undefined) throw new TypeError('InvalidClientCheckResourceCatalog');
+      visible = indices.map(index => aliases[index]);
+    } else {
+      visible = authorized.flatMap(access => aliases.filter(alias => alias.sourceRef === access.sourceRef));
+    }
+    return visible.sort((left, right) =>
       left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
   };
 

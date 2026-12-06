@@ -15,6 +15,10 @@ pub fn feed_durable_result_row_frames(@run_publication.DurableResultRowFrames, B
 
 pub fn observe_result_delivery_sink_js(Int32, JsResultDeliverySinkReport) -> JsResultDeliverySinkProgress?
 
+pub fn result_delivery_sink_refusal_js(Int32, JsResultDeliverySinkReport) -> @run_publication.DeliverySinkWriteRefusal?
+
+pub fn sink_write_progress_js(@run_publication.DeliverySinkWriteRefusal) -> JsResultDeliverySinkProgress
+
 // Errors
 
 // Types and methods

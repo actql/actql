@@ -37,6 +37,14 @@ pub fn observe_result_delivery_sink_js(
   offered : Int32,
   source : JsResultDeliverySinkReport,
 ) -> JsResultDeliverySinkProgress? {
+  result_delivery_sink_refusal_js(offered, source).map(sink_write_progress_js)
+}
+
+///|
+pub fn result_delivery_sink_refusal_js(
+  offered : Int32,
+  source : JsResultDeliverySinkReport,
+) -> @publication.DeliverySinkWriteRefusal? {
   let report = delivery_sink_write_report(
     source,
     count => @publication.SinkWriteAcknowledged(count),
@@ -46,11 +54,20 @@ pub fn observe_result_delivery_sink_js(
   )
   match @publication.observe_delivery_sink_write(offered, report) {
     Ok(_) => None
-    Err(@publication.InvalidSinkAcknowledgement(confirmed, possible))
-    | Err(@publication.ReportedSinkWriteFailure(confirmed, Some(possible))) =>
-      Some(sink_write_bounded(confirmed, possible))
-    Err(@publication.ReportedSinkWriteFailure(confirmed, None)) =>
-      Some(sink_write_exact(confirmed))
+    Err(refusal) => Some(refusal)
+  }
+}
+
+///|
+pub fn sink_write_progress_js(
+  refusal : @publication.DeliverySinkWriteRefusal,
+) -> JsResultDeliverySinkProgress {
+  match refusal {
+    @publication.InvalidSinkAcknowledgement(confirmed, possible)
+    | @publication.ReportedSinkWriteFailure(confirmed, Some(possible)) =>
+      sink_write_bounded(confirmed, possible)
+    @publication.ReportedSinkWriteFailure(confirmed, None) =>
+      sink_write_exact(confirmed)
   }
 }
 

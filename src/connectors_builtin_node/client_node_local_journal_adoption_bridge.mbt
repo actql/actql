@@ -141,7 +141,7 @@ pub fn client_select_node_local_journal_adoption(
     "unknown" => CommitUnknown
     _ => return Err(@publication_host.ChangedOriginal)
   }
-  @publication_host.select_client_local_journal_adoption(
+  @publication_host.select_client_local_combined_store_adoption(
     selected.installation,
     state,
     config,
@@ -150,7 +150,8 @@ pub fn client_select_node_local_journal_adoption(
     journal_body,
     observation,
     first_settings=Some(selected.settings),
-  ).bind(adoption => {
+  ).bind(selected => {
+    let (adoption, _) = selected
     let (first, exact) = match adoption {
       @publication_host.InitializeOriginal(first) =>
         (Some(first), first.exact_row())

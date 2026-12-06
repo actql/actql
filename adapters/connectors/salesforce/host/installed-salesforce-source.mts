@@ -20,7 +20,7 @@ import {installSalesforceAuthorization, installedSalesforceSiteBinding,
   retainSalesforceSiteCleanup, DEFAULT_SALESFORCE_CATALOG_LIMITS} from
   './installed-salesforce-site.mjs';
 import {restoreSalesforceGeneration, publishSalesforceGeneration, readPublicationFile} from './salesforce-publication.mjs';
-import {installSalesforceResourceService} from
+import {serveSalesforceResourceCatalog} from
   './salesforce-resource-service.mjs';
 import {prepareSalesforceSourceReadSequence} from '../site/salesforce-query-read.mjs';
 
@@ -38,19 +38,19 @@ type Site = Awaited<ReturnType<typeof loadInstalledSalesforceSite>>;
 type Authorization = Awaited<ReturnType<typeof installSalesforceAuthorization>>;
 type Evidence = SalesforceSiteDeclaration['evidence'];
 type RecoveryArgs = [observationJson: string, runInvocationCid: string, dispatchRequestCid: string,
-  occurrence: string, names: readonly string[], bodies: readonly (Uint8Array | undefined)[],
-  outcomes: readonly number[], useCids: readonly (string | undefined)[],
-  responseDigests: readonly (string | undefined)[], bytes: number, nodes: number, depth: number,
+  occurrence: string, names: string[], bodies: (Uint8Array | undefined)[],
+  outcomes: number[], useCids: (string | undefined)[],
+  responseDigests: (string | undefined)[], bytes: number, nodes: number, depth: number,
   fields: number, nameUnits: number, observationBytes: number];
 type SequenceOptions = NonNullable<Parameters<typeof prepareSalesforceSourceReadSequence>[0]>;
 type QueryRuntime = SequenceOptions['queryMoon'];
-type Runtime = SequenceOptions['moon'] & Readonly<{
+type Runtime = SequenceOptions['moon'] & Parameters<typeof serveSalesforceResourceCatalog>[0]['moon'] & Readonly<{
   clientProgramSalesforceSite(namespace: string, principal: string, environment: string,
     revision: string, org: string, key: string, generation: number, origin: string): unknown;
   clientProgramSalesforceRecoverObservation(site: unknown, ...args: [...recovery: RecoveryArgs,
     expectedRun: string | undefined]): unknown;
   clientProgramSalesforceObservationConstructionDimensions(observation: unknown): readonly unknown[];
-  clientProgramSalesforceRestoreDeclaration(site: unknown, observation: unknown, connector: string,
+  clientProgramRestoreSalesforceResourceInstallation(site: unknown, observation: unknown, connector: string,
     catalogCid: string, bytes: number, nodes: number, depth: number): unknown;
   clientProgramSalesforceRowDeclaration(declaration: unknown): unknown;
   clientProgramSalesforceBeginQueryRead: QueryRuntime['salesforceBeginQueryRead'];
@@ -66,7 +66,7 @@ type Runtime = SequenceOptions['moon'] & Readonly<{
   clientProgramSalesforceReadProjectionScopeMatches: QueryRuntime['salesforceReadProjectionScopeMatches'];
   clientProgramSalesforceQueryReadValueViolation: QueryRuntime['salesforceQueryReadValueViolation'];
 }>;
-type Provider = SiteOptions['salesforceMoon'] & Parameters<typeof installSalesforceResourceService>[0]['salesforceMoon'];
+type Provider = SiteOptions['salesforceMoon'];
 type Host = ReturnType<typeof bindInstalledSourceConstruction>;
 type Construction = Omit<Host, 'prepareNativeInput'> & SalesforceDeclarationConstruction;
 type SiteSelection = Readonly<{authorization: Authorization; site: Site}>;
@@ -75,7 +75,8 @@ type SiteSetup = Readonly<{providerMoon: Provider; runtimeBundleCid: string;
 type PublicationSetup = SiteSetup & SignalOptions & Readonly<{root: string; principalId: string; moon: unknown}>;
 type Install = SiteSetup & Readonly<{moon: Runtime; construction: Construction}>;
 type LoadAdapter = Readonly<{moon: Runtime; queryMoon: QueryRuntime; site: Site; authorization: Authorization;
-  declaration: unknown; recover: SequenceOptions['recover']; discovery: ReturnType<typeof installSalesforceResourceService>;
+  declaration: unknown; recover: SequenceOptions['recover']; discovery: ReturnType<typeof serveSalesforceResourceCatalog>;
+  resourceCatalog: object;
   construction: Construction; readerPolicy: readonly number[]; resources: readonly string[];
   generationCid: string; catalogCid: string; connectorId: string}>;
 type Binding = Readonly<{catalog_cid: string; fields: readonly string[]}>;
@@ -264,22 +265,29 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
       return Object.freeze({observation, dimensions});
     },
   }));
-  construction.prepareNativeDeclaration(Object.freeze({
+  const projected = construction.prepareNativeDeclaration(Object.freeze({
     capacity: () => salesforceDeclarationConstructionCapacity(moon,
-      {generation, siteBinding: site, declarationLimits, dimensions: observed.dimensions}),
+      {generation, siteBinding: site, declarationLimits, dimensions: observed.dimensions, resourceCatalog: true}),
     project() {
       // This is the SAME Common observation; provider originals never cross
       // their distinct runtime's nominal declaration boundary.
-      declaration = checked(moon.clientProgramSalesforceRestoreDeclaration(
+      const installed = checked(moon.clientProgramRestoreSalesforceResourceInstallation(
         siteHandle, observed.observation, checkedProfile.connectorId, loaded.declared.catalog_cid,
-        declarationLimits.maxBytes, declarationLimits.maxNodes, declarationLimits.maxDepth));
-      return Object.freeze({declaration: checked(moon.clientProgramSalesforceRowDeclaration(declaration))});
+        declarationLimits.maxBytes, declarationLimits.maxNodes, declarationLimits.maxDepth)) as
+        Readonly<{declaration: object; discovery: object; resourceCatalog: object}>;
+      declaration = installed.declaration;
+      return Object.freeze({
+        declaration: checked(moon.clientProgramSalesforceRowDeclaration(declaration)),
+        discovery: installed.discovery,
+        resourceCatalog: installed.resourceCatalog,
+      });
     },
   }));
-  const discovery = installSalesforceResourceService({salesforceMoon, sites: [site]});
-  discovery.installPublished(site.connection, loaded.declared);
+  const {discovery: observation, resourceCatalog} = projected as unknown as
+    Readonly<{discovery: object; resourceCatalog: object}>;
+  const discovery = serveSalesforceResourceCatalog({moon, site, resourceCatalog: observation});
   return installedSalesforceAdapter({moon, queryMoon, site, authorization,
-    declaration, recover: recover!, discovery, construction, readerPolicy, resources: checkedProfile.resources, generationCid,
+    declaration, recover: recover!, discovery, resourceCatalog, construction, readerPolicy, resources: checkedProfile.resources, generationCid,
     catalogCid: loaded.declared.catalog_cid, connectorId: checkedProfile.connectorId});
 }
 
@@ -287,7 +295,7 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
 // Describe/query codecs stay here; the shared Row Source owns every checked
 // preparation, original acquisition, RowRun, capture and failure cleanup.
 async function installedSalesforceAdapter({moon, queryMoon, site, authorization,
-  declaration, recover, discovery, construction, readerPolicy, resources, generationCid,
+  declaration, recover, discovery, resourceCatalog, construction, readerPolicy, resources, generationCid,
   catalogCid, connectorId}: LoadAdapter) {
   const directReadIdentity = Object.freeze({
     input: 0,
@@ -356,7 +364,7 @@ async function installedSalesforceAdapter({moon, queryMoon, site, authorization,
   return construction.createRowSource({bindingCid: binding.bindingCid, providerReader,
     directReadIdentity, grantBeforeBegin: true,
     realizationKey: 'salesforce-acquired',
-    publication: Object.freeze({generationCid, discovery: Object.freeze({resources: discovery.resources,
+    publication: Object.freeze({generationCid, resourceCatalog, discovery: Object.freeze({resources: discovery.resources,
       inspectResource: discovery.inspectResource, peekResource: discovery.peekResource})}),
     publicationSurface: Object.freeze(['realizationKey', 'supportsRetainedRelationOutput',
       'connectorRegistration', 'connectorRevision', 'environmentWire', 'connectorBindings',

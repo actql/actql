@@ -2,6 +2,7 @@
 package "actql/actql/connectors/salesforce/host"
 
 import {
+  "actql/actql/check_environment",
   "actql/actql/client_row_source_host",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/salesforce/catalog",
@@ -41,7 +42,7 @@ pub fn finish_managed_query(ManagedQuery) -> Result[@execution_relation.ManagedO
 
 pub fn initialization_construction_capacity(Array[Int32], Int32, Int32, Array[Int32], Int32, Int32, Int32, @catalog.DescribeLimits, Int32, @catalog.DeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn initialization_declaration_construction_capacity(Array[Int32], Int32, Array[Int32], Int32, Int32, Int32, @catalog.DescribeLimits, Int32, @catalog.DeclarationLimits) -> @execution_relation.ExecutionCapacity?
+pub fn initialization_declaration_construction_capacity(Array[Int32], Int32, Array[Int32], Int32, Int32, Int32, @catalog.DescribeLimits, Int32, @catalog.DeclarationLimits, resource_catalog? : Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn initialization_observation_construction_capacity(Array[String?], Int32, Array[Int32], Int32, Int32, Int32, @catalog.DescribeLimits, Int32, @catalog.DeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
@@ -83,9 +84,13 @@ pub fn recover_installed_salesforce_observation(InstalledSalesforceSite, String,
 
 pub fn restore_installed_salesforce_declaration(InstalledSalesforceSite, @catalog.CatalogObservation, String, String, @catalog.DeclarationLimits) -> Result[InstalledSalesforceDeclaration, InstalledSalesforceIssue]
 
+pub fn restore_installed_salesforce_resource_catalog(InstalledSalesforceSite, @catalog.CatalogObservation, String, String, @catalog.DeclarationLimits) -> Result[(InstalledSalesforceDeclaration, InstalledSalesforceResourceCatalog), InstalledSalesforceIssue]
+
 pub fn salesforce_read_plan(SalesforceReadPreparation) -> @catalog.ReadProjection
 
 pub fn salesforce_read_requirement(SalesforceReadPreparation) -> @query_planning.QueryRequirement
+
+pub fn salesforce_resource_inspection_request(String, Int32) -> Bool
 
 pub fn salesforce_row_declaration(@catalog.StaticDeclaration) -> Result[@client_row_source_host.RowDeclaration, InstalledSalesforceIssue]
 
@@ -112,6 +117,17 @@ pub(all) enum InstalledSalesforceIssue {
   Row(@client_row_source_host.RowHostIssue)
   Source(@client_row_source_host.RowSourceIssue)
 }
+
+pub struct InstalledSalesforceResourceCatalog {
+  // private fields
+}
+pub fn InstalledSalesforceResourceCatalog::disclosure_issue(Self, String, String) -> String?
+pub fn InstalledSalesforceResourceCatalog::inspect(Self, String, Int32) -> Result[SalesforceResourceInspection, SalesforceResourceInspectionIssue]
+pub fn InstalledSalesforceResourceCatalog::listing_entry(Self, Int32) -> (String, String)
+pub fn InstalledSalesforceResourceCatalog::listing_flags(Self) -> (Bool, Bool)
+pub fn InstalledSalesforceResourceCatalog::listing_size(Self) -> Int32
+pub fn InstalledSalesforceResourceCatalog::observation_cid(Self) -> String
+pub fn InstalledSalesforceResourceCatalog::reader(Self) -> @check_environment.InstalledResourceCatalogReader
 
 pub struct InstalledSalesforceSite {
   namespace_id : String
@@ -143,6 +159,16 @@ pub(all) enum SalesforceReadPreparationIssue {
   InvalidInputSchema
   UnexpectedPrefilter
   Undeclared(@catalog.DeclarationUseIssue)
+}
+
+pub(all) enum SalesforceResourceInspection {
+  Ready(String)
+  CatalogRequired(String)
+}
+
+pub(all) enum SalesforceResourceInspectionIssue {
+  SummaryOutputLimit
+  InconsistentObservation
 }
 
 // Type aliases

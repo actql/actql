@@ -298,6 +298,18 @@ pub fn ClientJournalFactGeneration::begin_write(
 }
 
 ///|
+/// Continue a scoped observation only within the Write entered from its mark.
+pub fn ClientJournalStampedWrite::follows(
+  self : Self,
+  before : ClientJournalOriginalDataStamp,
+) -> Bool {
+  before.owner.state is Writing(current) &&
+  physical_equal(self, current) &&
+  before.owner.generation == before.generation &&
+  self.physical.same_physical_mark(before.physical)
+}
+
+///|
 /// The disposition includes the physical reply, matching scope return and
 /// the same-step transaction state. An acknowledged write advances the local
 /// generation under its pre-mutation mark, even if a peer committed later.

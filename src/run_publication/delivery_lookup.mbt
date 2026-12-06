@@ -96,21 +96,23 @@ pub fn delivery_attempt_lookup_matches_scope(
 }
 
 ///|
-/// Historical evidence ties the retained attempt to the admitted Result
-/// and to the three original grant preimages. It consumes no use and
-/// chooses neither a read clock nor a grant expiry.
-pub fn delivery_attempt_lookup_matches_evidence(
+/// The admitted record already binds the original Manifest and named Result.
+pub fn CommittedResultSelection::delivery_attempt_matches_evidence(
+  self : Self,
   attempt : PublicationContract,
   grant : PublicationContract,
-  manifest : PublicationContract,
   scope : DeliveryAttemptLookupScope,
   authorization_context_cid : String,
   data_ceiling_cid : String,
   egress_admission_cid : String,
 ) -> Result[Bool, DeliveryIssuanceIssue] {
-  match delivery_result_definition_cid(manifest, attempt) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  let record = self.record
+  if contract_string(attempt, "result_manifest_cid") !=
+    Some(record.root.manifest_cid) ||
+    contract_string(attempt, "result_artifact_cid") !=
+    Some(record.result.result_artifact_cid) ||
+    scope.result_name != record.result.result_name {
+    return Err(DeliveryIssuanceReferenceMismatch("committed_result"))
   }
   delivery_attempt_lookup_matches_scope(attempt, grant, scope).map(matches => {
     matches &&

@@ -1305,28 +1305,6 @@ function publicationControl(moon: RuntimeBindings) {
       if (selected.name !== 'durable_result_binding') throw new TypeError('Invalid Node Values sealed Result');
       return selected;
     },
-    inspectNodeValuesResultDescriptionOriginals(original: unknown) {
-      const contract = (value: unknown, name: string) => {
-        const selected = inspect(value);
-        if (selected.name !== name) throw new TypeError('Invalid Node Result description original');
-        return selected;
-      };
-      const bindings = runtimeField(original, 3);
-      const schemaWire = runtimeField(original, 5);
-      if (!Array.isArray(bindings) || typeof schemaWire !== 'string') {
-        throw new TypeError('Invalid Node Result description originals');
-      }
-      return Object.freeze({
-        index: contract(runtimeField(original, 0), 'public_index_entry'),
-        manifest: contract(runtimeField(original, 1), 'result_manifest'),
-        retention: contract(runtimeField(original, 2), 'result_retention_policy'),
-        evidence: Object.freeze({
-          bindings: Object.freeze(bindings.map(binding => contract(binding, 'durable_result_binding'))),
-          definition: contract(runtimeField(original, 4), 'result_definition'),
-          schemaWire,
-        }),
-      });
-    },
     publicationCapacityFits(...input: Parameters<PublicationCapacityFits>) {
       return checkNodePublicationCapacity(moon, ...input);
     },

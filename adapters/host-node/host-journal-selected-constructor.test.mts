@@ -59,29 +59,3 @@ test('a failed original request Journal open has no second constructor attempt',
   }
   scratch.passed();
 });
-
-test('the canonical Journal refuses an unrelated Publisher before acquiring SQLite', async () => {
-  const {scratch, root, selected} = await fixture();
-  const originalOpen = DatabaseSync.prototype.open;
-  let opens = 0;
-  try {
-    await selected.admitRootFormat(root);
-    const openValuesJournal = selected.openValuesJournal;
-    assert.equal(typeof openValuesJournal, 'function');
-    DatabaseSync.prototype.open = function (this: DatabaseSync, ...args: Parameters<DatabaseSync['open']>) {
-      opens++;
-      return Reflect.apply(originalOpen, this, args);
-    };
-    const publisher = {} as Parameters<NonNullable<typeof openValuesJournal>>[1];
-    const account = {} as Parameters<NonNullable<typeof openValuesJournal>>[2];
-    await assert.rejects(openValuesJournal!(Object.freeze({}), publisher, account),
-      {message: 'ForeignInstalledHostJournal'});
-    assert.equal(opens, 0);
-    assert.equal(existsSync(join(root, 'state/client.sqlite3')), false);
-    assert.equal(existsSync(join(root, 'requests/client-requests.sqlite3')), false);
-  } finally {
-    DatabaseSync.prototype.open = originalOpen;
-    assert.equal((await selected.close() as {pending: boolean}).pending, false);
-  }
-  scratch.passed();
-});

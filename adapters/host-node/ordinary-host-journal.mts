@@ -6,9 +6,7 @@ import {prepareCanonicalLocalPublicationOwnership, prepareLocalPublicationStoreO
   closePreparedLocalPublicationStoreOwnership, assertOriginalPreparedLocalPublicationStoreOwnership}
   from '../store-local/prepared-publication-store-ownership.mjs';
 import {admitHostRootFormat, rejectLegacyHostControlRoot} from './host-root-format.mjs';
-import {observeAdoptedOrdinaryValuesAccount, openAdoptedOrdinaryValuesJournal,
-  openFreshOrdinaryValuesJournal, openFreshOrdinaryValuesState, openOrdinaryValuesState,
-  openRetainedOrdinaryValuesJournal} from './ordinary-values-journal-adoption.mjs';
+import {openFreshOrdinaryValuesState, openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 import {prepareCanonicalStandardAccount} from './ordinary-local-account.mjs';
 import {openOrdinaryValuesPublisher} from './ordinary-values-publication-owner.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
@@ -21,17 +19,23 @@ export type HostJournalOriginals = Readonly<{
   generation: unknown;
 }>;
 type Journal = ReturnType<typeof openClientRequestJournal>;
-type ValuesJournal = ReturnType<typeof openAdoptedOrdinaryValuesJournal>;
-type ValuesPublisher = Parameters<typeof openAdoptedOrdinaryValuesJournal>[3];
-type ValuesAccount = Parameters<typeof openAdoptedOrdinaryValuesJournal>[5];
+type ValuesJournal = ReturnType<ReturnType<typeof openOrdinaryValuesState>['openJournal']>;
 type ValuesSource = Readonly<{
-  moon: Parameters<ValuesAccount['installationOriginals']>[0];
-  subjects: Parameters<ValuesAccount['installationOriginals']>[1];
+  moon: Parameters<typeof prepareCanonicalStandardAccount>[0];
+  subjects: Parameters<typeof prepareCanonicalStandardAccount>[2];
   principal: string;
   observedAt: string;
 }>;
 type ValuesState = ReturnType<typeof openOrdinaryValuesState>;
 type ValuesPublication = Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>;
+type ValuesInstallation = Readonly<{
+  publisher: ValuesPublication;
+  journal: ValuesJournal;
+  authorityScopeCid: string;
+  principal: string;
+  connection: string;
+  authorization: Readonly<{accountConfig: string; siteKey: string}>;
+}>;
 type ValuesEpochOptions = Pick<NonNullable<Parameters<typeof openClientRequestJournal>[1]>,
   'submissionEpochNow' | 'submissionEpochTtlMs'>;
 type RootAdmission = Awaited<ReturnType<typeof admitHostRootFormat>>;
@@ -50,16 +54,9 @@ type OrdinaryJournalView = Readonly<{
   close(): Promise<CloseState>;
   admitRootFormat(directory: string): Promise<RootAdmission>;
   openRequestJournal(directory: string, options: object): Promise<Journal>;
-  openValuesInstallation(account: ValuesAccount, options: unknown, source: ValuesSource,
-    epochOptions?: ValuesEpochOptions): ReturnType<typeof openOrdinaryValuesInstallation>;
   openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
     epochOptions?: ValuesEpochOptions,
-    accountConstruction?: Parameters<typeof prepareCanonicalStandardAccount>[3]): ReturnType<typeof openOrdinaryValuesInstallation>;
-  openRetainedValuesInstallation(options: unknown, moon: ValuesSource['moon'], observedPrincipal: string,
-    epochOptions?: ValuesEpochOptions): ReturnType<typeof openOrdinaryValuesInstallation>;
-  openValuesPublisher(account: ValuesAccount, options: unknown, source: ValuesSource): Promise<ValuesPublication>;
-  openValuesJournal(moon: unknown, publisher: ValuesPublisher, account: ValuesAccount,
-    epochOptions?: ValuesEpochOptions): Promise<ValuesJournal>;
+    accountConstruction?: Parameters<typeof prepareCanonicalStandardAccount>[3]): Promise<ValuesInstallation>;
   closeValuesJournal(): Promise<Readonly<{pending: boolean}>>;
   publicationOwnership(): object;
   assertInitializationCurrent(): undefined;
@@ -100,22 +97,6 @@ export function ordinaryHostJournalInstallation(originals: HostJournalOriginals)
   held.view.assertCurrent(); return held.view;
 }
 
-// The selected Host already owns the installation and both partial-open
-// duties. Freeze one Account subject selection across provisioning, adoption
-// and Journal admission, and publish the scope only from that admitted Journal.
-export async function openOrdinaryValuesInstallation(
-  owner: Pick<OrdinaryJournalView, 'openValuesPublisher' | 'openValuesJournal'>,
-  account: ValuesAccount, options: unknown, source: ValuesSource,
-  epochOptions?: ValuesEpochOptions,
-) {
-  const selected = Object.freeze({...source});
-  const publisher = await owner.openValuesPublisher(account, options, selected);
-  const authorization = await account.adopt(selected.moon, selected.subjects, publisher.view);
-  const journal = await owner.openValuesJournal(selected.moon, publisher.view, account, epochOptions);
-  const {authorityScopeCid, principal, connection} = valuesPolicy(journal, selected.moon);
-  return Object.freeze({publisher, authorization, journal, authorityScopeCid, principal, connection});
-}
-
 // The existing Host/Journal owner acquires ordinary platform resources here.
 // No preload, process-once slot or closure/allocator ancestry is required.
 // Limits restrict controlled SQL, records and work; they are not an RSS lease.
@@ -131,7 +112,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   let selectedJournal: 'request' | 'values' | undefined;
   let journalClose: Journal['close'] | undefined, openingFailure: unknown,
     openingCleanup: OpenFailure['cleanupHandle'], openingStatus: unknown, openingRetry: unknown;
-  let valuesJournal: ValuesJournal | undefined, valuesJournalView: ValuesJournal | undefined,
+  let valuesJournal: ValuesJournal | undefined,
     valuesClose: ValuesJournal['close'] | undefined,
     valuesClosed = false;
   let ownershipForwarded = false, flight: Promise<CloseState> | undefined,
@@ -139,7 +120,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   let physicalCloseFlight: Promise<Readonly<{pending: boolean}>> | undefined;
   let valuesState: ValuesState | undefined, valuesStateAttempted = false, valuesStateUnknown = false;
   let valuesPublisherFlight: Promise<ValuesPublication> | undefined, valuesPublisher: ValuesPublication | undefined;
-  let valuesInstallationFlight: ReturnType<typeof openOrdinaryValuesInstallation> | undefined;
+  let valuesInstallationFlight: Promise<ValuesInstallation> | undefined;
   let privateEvidenceInitialization: object | undefined, privateEvidenceStatus: (() => unknown) | undefined;
   let rootFormatAdmission: RootAdmission | undefined;
   let rootFormatAttempted = false;
@@ -219,7 +200,11 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       // A legacy owner first captures an unobserved failed-open handle.
       // The Values cleanup handle itself is already the scoped retry.
       if ((selectedJournal === 'values' || journal !== undefined || openingCleanup !== undefined) && nativePending()) {
-        if (valuesJournal !== undefined) closeInstalledValuesJournal();
+        if (valuesJournal !== undefined) {
+          if (valuesPublisherFlight !== undefined) {try {await valuesPublisherFlight;} catch {}}
+          await valuesPublisher?.returnDatabase();
+          closeInstalledValuesJournal();
+        }
         else if (journal !== undefined) {
           journalClose ??= journal.close;
           if (typeof journalClose !== 'function') return physicalStatus();
@@ -255,7 +240,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         ownership = undefined;
       }
       journal = journalClose = openingFailure = openingCleanup = openingStatus = openingRetry = undefined;
-      valuesJournal = valuesJournalView = valuesClose = undefined;
+      valuesJournal = valuesClose = undefined;
       privateEvidenceInitialization = privateEvidenceStatus = undefined;
       openAttempted = false; closed = true;
       if (installations.get(originals.host)?.view === view) installations.delete(originals.host);
@@ -308,16 +293,15 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     openingFlight = work;
     return work;
   }
-  const openValuesState = (account?: ValuesAccount, fresh = false) => {
+  const openValuesState = (fresh: boolean) => {
     current();
-    if ((rootFormatAdmission === undefined) !== (account === undefined) ||
-        ownership === undefined || ownershipForwarded ||
+    if (ownership === undefined || ownershipForwarded ||
         selectedJournal !== undefined || valuesStateAttempted) throw new TypeError('ForeignInstalledHostJournal');
     valuesStateAttempted = true;
     try {
       const native = localProjectFilesystem();
       valuesState = fresh ? openFreshOrdinaryValuesState(root, native, ownership)
-        : openOrdinaryValuesState(root, native, ownership, account);
+        : openOrdinaryValuesState(root, native, ownership);
       return valuesState;
     } catch (cause) {
       // A failed native close may be the only remaining holder. Keep it
@@ -338,47 +322,21 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       valuesJournal = acquire();
       valuesClose = valuesJournal.close;
       if (typeof valuesClose !== 'function') throw new TypeError('InstalledHostJournalCleanupPending');
-      valuesJournalView = Object.freeze({...valuesJournal, close: closeInstalledValuesJournal});
-      return valuesJournalView;
+      return Object.freeze({...valuesJournal, close: closeInstalledValuesJournal});
     });
   }
   async function openValuesPublisherDatabase(state: ValuesState, prepared: object, options: unknown, moon: unknown,
       selectedPrincipal: string) {
-    const physical = recipe.journal;
     const selectedAuthority = state.publisher.selectStoreAuthority(moon, selectedPrincipal);
     const selectedOptions = Object.freeze({...options as object, storeAuthorityCid: selectedAuthority});
-    const publisher = await openOrdinaryValuesPublisher(state.publisher, prepared, selectedOptions, selectedAuthority, {
-      limits: physical.primarySqlLimits, executionLimits: physical.primaryExecutionLimits,
-      maxDatabaseBytes: physical.maxDatabaseBytes, maxSourceBytes: physical.maxInspectionBytes,
-      schemaReadLimits: physical.primarySchemaLimits, maxWalFrames: physical.maxWalFrames,
-      temporaryDirectory: tmpdir(),
-    }, current, moon);
+    const publisher = await openOrdinaryValuesPublisher(state.publisher, prepared, selectedOptions,
+      selectedAuthority, current, moon);
     valuesPublisher = publisher;
     return publisher;
   }
-  function openValuesPublisher(account: ValuesAccount, options: unknown, source: ValuesSource,
-    beforeRetainedOpen?: (state: ValuesState, prepared: object) => Promise<ValuesJournal>) {
-    current();
-    const {moon, subjects, principal, observedAt} = source;
-    const state = openValuesState(account);
-    const prepared = view.publicationOwnership();
-    valuesPublisherFlight = Promise.resolve().then(async () => {
-      const original = await account.installationOriginals(moon, subjects);
-      current();
-      state.publisher.prepareProjectSource(moon, original, principal, subjects.controlConnection, observedAt);
-      let selectedPrincipal = principal;
-      if (state.kind === 'retained' && beforeRetainedOpen !== undefined) {
-        const journal = await beforeRetainedOpen(state, prepared);
-        current();
-        selectedPrincipal = valuesPolicy(journal, moon).principal;
-      }
-      return openValuesPublisherDatabase(state, prepared, options, moon, selectedPrincipal);
-    });
-    return valuesPublisherFlight;
-  }
   function openCanonicalInstallation(options: unknown, moon: ValuesSource['moon'], observedPrincipal: string,
-      epochOptions?: ValuesEpochOptions,
-      first?: (state: ValuesState, prepared: object) => ReturnType<typeof openOrdinaryValuesInstallation>) {
+      epochOptions: ValuesEpochOptions | undefined,
+      first: (state: ValuesState, prepared: object) => Promise<ValuesInstallation>): Promise<ValuesInstallation> {
     current();
     if (rootFormatAttempted || selectedJournal !== undefined || valuesStateAttempted ||
         valuesInstallationFlight !== undefined) {
@@ -388,28 +346,27 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     const flight = Promise.resolve().then(async () => {
       const directory = join(root, localSqliteFormat.storeLocation.stateDirectory);
       const beforeOwnership = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
-      if (first === undefined && beforeOwnership?.isDirectory() !== true) noAccountOriginal();
-      if (first !== undefined && beforeOwnership === undefined) {
+      if (beforeOwnership === undefined) {
         await rejectLegacyHostControlRoot(root);
         current();
       }
       await retainOwnership('canonical');
       current();
       const selected = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
-      if (selected === undefined && first !== undefined) {
+      if (selected === undefined) {
         // The active product lock already contributes the one allowed entry.
         requireDirectoryEntries(root, ['publication']);
         requireDirectoryEntries(join(root, 'publication'), ['owner', 'owner-lease']);
-        const state = openValuesState(undefined, true);
+        const state = openValuesState(true);
         return first(state, view.publicationOwnership());
       }
       if (selected?.isDirectory() !== true) noAccountOriginal();
-      const state = openValuesState();
+      const state = openValuesState(false);
       const prepared = view.publicationOwnership();
       state.publisher.readRetainedProjectSource(moon, observedPrincipal);
       let authorization: Readonly<{accountConfig: string; siteKey: string}> | undefined;
       const journal = await openSelectedValuesJournal(() =>
-        openRetainedOrdinaryValuesJournal(moon, root, state, prepared, selectedOptions, policy => {
+        state.openJournal(moon, selectedOptions, policy => {
           const accountConfig = join(root, policy.namedResultAuthority ? 'account' : 'source', 'account.json');
           if (lstatSync(accountConfig, {bigint: true, throwIfNoEntry: false})?.isFile() !== true) noAccountOriginal();
           authorization = Object.freeze({accountConfig, siteKey: policy.connection});
@@ -457,65 +414,21 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         return journal;
       });
     },
-    openValuesInstallation(account: ValuesAccount, options: unknown, source: ValuesSource,
-        epochOptions?: ValuesEpochOptions) {
-      current();
-      if (selectedJournal !== undefined || valuesStateAttempted || valuesInstallationFlight !== undefined) {
-        return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
-      }
-      const flight = Promise.resolve().then(() =>
-        openOrdinaryValuesInstallation({
-          openValuesPublisher(account, options, selected) {
-            return openValuesPublisher(account, options, selected, (state, prepared) =>
-              openSelectedValuesJournal(() =>
-                openRetainedOrdinaryValuesJournal(selected.moon, root, state, prepared, journalRecipe(epochOptions))));
-          },
-          openValuesJournal: view.openValuesJournal,
-        }, account, options, source, epochOptions));
-      valuesInstallationFlight = flight;
-      return flight;
-    },
     openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
         epochOptions?: ValuesEpochOptions, construction?: Parameters<typeof prepareCanonicalStandardAccount>[3]) {
       const {moon, principal, subjects, observedAt} = source;
       return openCanonicalInstallation(options, moon, principal, epochOptions, async (state, prepared) => {
         const account = prepareCanonicalStandardAccount(moon, principal, subjects, construction);
         state.publisher.prepareFreshProjectSource(moon, account, principal, subjects.controlConnection, observedAt);
+        const journal = await openSelectedValuesJournal(() => state.openJournal(moon, journalRecipe(epochOptions)));
+        current();
         valuesPublisherFlight = openValuesPublisherDatabase(state, prepared, options, moon, principal);
         const publisher = await valuesPublisherFlight;
-        current();
-        const journal = await openSelectedValuesJournal(() =>
-          openFreshOrdinaryValuesJournal(moon, root, state, publisher.view, prepared, journalRecipe(epochOptions)));
         current();
         const {authorityScopeCid, connection} = valuesPolicy(journal, moon);
         return Object.freeze({publisher, journal, authorityScopeCid, principal, connection,
           authorization: Object.freeze({accountConfig: join(root, 'account', 'account.json'), siteKey: connection})});
       });
-    },
-    openRetainedValuesInstallation(options: unknown, moon: ValuesSource['moon'], observedPrincipal: string,
-        epochOptions?: ValuesEpochOptions) {
-      return openCanonicalInstallation(options, moon, observedPrincipal, epochOptions);
-    },
-    openValuesPublisher(account: ValuesAccount, options: unknown, source: ValuesSource) {
-      return openValuesPublisher(account, options, source);
-    },
-    openValuesJournal(moon: unknown, publisher: ValuesPublisher, account: ValuesAccount,
-        epochOptions?: ValuesEpochOptions) {
-      current();
-      const originalOwnership = ownership;
-      const state = valuesState;
-      if (rootFormatAdmission === undefined || !ownershipForwarded || originalOwnership === undefined ||
-          state === undefined || state.account !== account || valuesPublisher?.view !== publisher) {
-        return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
-      }
-      if (valuesInstallationFlight !== undefined && state.kind === 'retained' && valuesJournalView !== undefined) {
-        observeAdoptedOrdinaryValuesAccount(state, publisher, originalOwnership, account);
-        valuesJournalView.withPublisherInstallation(moon, () => undefined);
-        return Promise.resolve(valuesJournalView);
-      }
-      return openSelectedValuesJournal(() =>
-        openAdoptedOrdinaryValuesJournal(moon, root, state, publisher, originalOwnership, account,
-          journalRecipe(epochOptions)));
     },
     closeValuesJournal() {
       return valuesInstallationFlight !== undefined || selectedJournal === 'values'

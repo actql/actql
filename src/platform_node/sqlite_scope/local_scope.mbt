@@ -40,6 +40,8 @@ pub fn client_bind_node_sqlite_scope(
   }
   let owner = { database, prefix: "LocalSqliteStore", usable: true, }
   let busy = Ref(false)
+  let current_loan : Ref[(() -> NodeSqliteLoanIdentity)?] = Ref(None)
+  let invalidate_unstamped = Ref(() => ())
   let run = fn(
     write : Bool,
     sample : Bool,
@@ -66,6 +68,10 @@ pub fn client_bind_node_sqlite_scope(
       () => {
         sqlite_check_current(current)
         sqlite_check_current(physical)
+        // SQLite data_version does not advance for writes on this connection.
+        if write && !sample {
+          (invalidate_unstamped.val)()
+        }
         owner.run(
           write,
           () => {
@@ -74,15 +80,16 @@ pub fn client_bind_node_sqlite_scope(
             } else {
               0
             }
-            consume(
-              () => {
-                if !active.val {
-                  sqlite_scope_refusal("LocalSqliteStoreScopeUnavailable")
-                }
-                identity
-              },
-              stamp,
-            )
+            let loan = () => {
+              if !active.val {
+                sqlite_scope_refusal("LocalSqliteStoreScopeUnavailable")
+              }
+              identity
+            }
+            current_loan.val = Some(loan)
+            sqlite_finally(() => consume(loan, stamp), () => {
+              current_loan.val = None
+            })
             sqlite_check_current(current)
           },
           () => {
@@ -99,7 +106,16 @@ pub fn client_bind_node_sqlite_scope(
     )
   }
   let unchanged = () => ()
-  sqlite_scope_facade(run, (consume, commit_unknown) => {
+  let borrow_read = consume => {
+    match current_loan.val {
+      None => false
+      Some(loan) => {
+        consume(loan)
+        true
+      }
+    }
+  }
+  let observe_write = (consume, commit_unknown) => {
     let unknown = Ref(false)
     match
       sqlite_attempt(() => {
@@ -112,7 +128,25 @@ pub fn client_bind_node_sqlite_scope(
       Err(cause) if unknown.val => ScopeCommitUnknown(cause)
       Err(cause) => ScopeWriteRefused(cause)
     }
+  }
+  sqlite_scope_facade(run, borrow_read, observe_write, confirm_sqlite_write, invalidate => {
+    invalidate_unstamped.val = invalidate
   })
+}
+
+///|
+fn confirm_sqlite_write(
+  outcome : NodeSqliteWriteOutcome,
+  observe : () -> Unit,
+) -> Unit {
+  match outcome {
+    ScopeCommitted => ()
+    ScopeWriteRefused(cause) => sqlite_throw(cause)
+    ScopeCommitUnknown(cause) =>
+      if sqlite_attempt(observe) is Err(_) {
+        sqlite_throw(cause)
+      }
+  }
 }
 
 ///|
@@ -124,8 +158,11 @@ extern "js" fn sqlite_scope_facade(
     () -> Unit,
     (SqliteCommitError, Bool) -> Unit,
   ) -> Unit,
+  borrow_read : ((() -> NodeSqliteLoanIdentity) -> Unit) -> Bool,
   observe_write : (NodeSqliteBody, (SqliteCommitError, Bool) -> Unit) -> NodeSqliteWriteOutcome,
-) -> NodeSqliteScope = "(run, observeWrite) => ({run, observeWrite})"
+  confirm_write : (NodeSqliteWriteOutcome, () -> Unit) -> Unit,
+  bind_unstamped_write : (() -> Unit) -> Unit,
+) -> NodeSqliteScope = "(run, borrowRead, observeWrite, confirmWrite, bindUnstampedWrite) => ({run, borrowRead, observeWrite, confirmWrite, bindUnstampedWrite})"
 
 ///|
 extern "js" fn sqlite_check_current(current : () -> Unit) -> Unit =
