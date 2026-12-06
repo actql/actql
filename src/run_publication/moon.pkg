@@ -18,6 +18,7 @@ import {
 }
 
 import {
+  "moonbitlang/core/async",
   "moonbitlang/core/debug",
 } for "wbtest"
 

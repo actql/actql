@@ -414,8 +414,6 @@ pub fn complete_effect_preview_dispatch_keys(String, Array[Array[String]], Strin
 
 pub fn complete_effect_preview_dispatch_keys_with_identity(String, Array[Array[String]], String, String, Int32, Int32, Int32) -> Result[(String, EffectPreviewIdentity), EffectPreviewIdentityIssue]
 
-pub async fn[Prepared, Receipt, Issue] complete_result_delivery_transfer(async () -> Result[Int64, Issue], async (Int64) -> Result[Unit, Issue], async (Int64) -> Result[Prepared, Issue], async (Issue) -> Issue, async (Prepared, Int64) -> Result[Receipt, Issue]) -> Result[Receipt, Issue]
-
 pub fn completed_effect_preview_retained_inventory(EffectPreviewIdentity, String) -> EffectPreviewIdentityConstructionInventory?
 
 pub fn computation_evidence_check_fixture_phase(ComputationEvidenceCheck) -> String
@@ -482,9 +480,11 @@ pub fn derive_effect_preview_row_identities(String, Int32, Int32, Int32) -> Resu
 
 pub fn describe_committed_result(PublicationContract, PublicationContract, String, Array[PublicationContract], PublicationContract, String, String, Int32, Int32, Int32) -> Result[String, DeliveryIssuanceIssue]
 
+pub async fn[Contract] drive_configured_result_delivery(ResultDeliveryPublicationIO[Contract], ResultDeliveryStoreIO[Contract]) -> ResultDeliveryCompletion[Contract]
+
 pub fn[T, E] drive_publication_publisher_request(PublicationContract, String, () -> Bool, (PublicationPublisherAuthorization) -> Bool, (PublicationPublisherIssue) -> E, () -> Result[(PublicationContract, PublicationContract, T)?, E], () -> Result[PublicationContract, E], (PublicationPublisherPort, PublicationContract) -> Result[T, E]) -> Result[T, E]
 
-pub async fn[Contract] drive_result_delivery_publication(ResultDeliveryPublicationIO[Contract], ResultDeliveryStoreIO[Contract]) -> ResultDeliveryCompletion[Contract]
+pub async fn[Selected, Started, Prepared, Receipt, Issue] drive_result_delivery_publication(async () -> Result[ResultDeliveryEntry[Selected, Receipt], Issue], async (Selected) -> Result[ResultDeliveryEntry[Started, Receipt], Issue], async (Started) -> Result[Int64, Issue], async (Started, Int64) -> Result[Unit, Issue], async (Started, Int64) -> Result[Prepared, Issue], async (Started, Issue) -> Issue, async (Started, Prepared, Int64) -> Result[Receipt, Issue]) -> Result[Receipt, Issue]
 
 pub fn durable_payload_failure_action_code(DurablePayloadFailureAction) -> Int32
 
@@ -3119,6 +3119,11 @@ pub(all) enum ResultDeliveryCompletionOrigin {
   FirstDelivery
   ConfirmedDelivery
   RecoveredDeliveryCommit
+}
+
+pub(all) enum ResultDeliveryEntry[Original, Receipt] {
+  ContinueResultDelivery(Original)
+  ReturnResultDelivery(Receipt)
 }
 
 pub(all) struct ResultDeliveryPublicationIO[Contract] {
