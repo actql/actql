@@ -59,7 +59,8 @@ function cleanupFixture({managed = {}, selectedKeyed, retained, physical,
   const ports = {control, store, key: {}, chargeWork(delta: number) {work += BigInt(delta); return false;},
     stopGeneratedContentPrefix};
   const actual = Function('initial', 'ports', `
-    let ledger;
+    let ledger,nodeHolding;
+    const canonical=undefined;
     const acquiredLedgers=new Map();
     let {prefix,input,writer,physical,byteHolding,retained,publication,failureCleanup,
       managed,selectedKeyed}=initial;
