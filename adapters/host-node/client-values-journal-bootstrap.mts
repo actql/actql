@@ -32,9 +32,11 @@ type PublisherInstallation = Readonly<{
   installation: SelectedNodeJournalInstallation;
   policy: NodeValuesInstalledPolicy | undefined;
 }>;
+export type ScopedFacts = Pick<NodeJournalFactStore<ReadRows, Rows>, 'read' | 'write' | 'recoverConfirmedWrite'>;
 export type NodeValuesJournal = Readonly<{
   store: ReturnType<OpenStore>;
   facts: NodeJournalFactStore<ReadRows, Rows>;
+  scopedFacts: ScopedFacts;
   epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
   close(): undefined;
@@ -45,17 +47,6 @@ export type NodeValuesJournal = Readonly<{
   issueSubmissionEpoch(scope: Parameters<ReturnType<typeof installNodeSubmissionEpochIssuer>['issueSubmissionEpoch']>[0],
     runtime: unknown): ReturnType<ReturnType<typeof installNodeSubmissionEpochIssuer>['issueSubmissionEpoch']>;
 }>;
-
-// A synchronous physical loan uses the operation's already admitted grant.
-export function bindScopedNodeValuesJournal({facts, store}: Pick<NodeValuesJournal, 'facts' | 'store'>):
-  Pick<NodeValuesJournal['facts'], 'read' | 'write' | 'recoverConfirmedWrite'> {
-  return {
-    read: (body, commitLost) => store.withTransactionCurrent(() => facts.read(body, commitLost)),
-    write: (body, rollback) => store.withTransactionCurrent(() => facts.write(body, rollback)),
-    recoverConfirmedWrite: (primary, body) =>
-      store.withTransactionCurrent(() => facts.recoverConfirmedWrite(primary, body)),
-  };
-}
 
 type VisitStorage = Parameters<typeof stageSdkDeliveryStoragePlan>[1];
 type JournalAdoption = ReturnType<typeof originalNodeJournalAdoption>;
@@ -206,6 +197,13 @@ export function openNodeValuesJournal(original: OriginalState,
             },
           }});
     const facts = bindFacts(store);
+    // Operation callbacks receive the rows of this synchronous loan.
+    const scopedFacts = Object.freeze({
+      read: (body, commitLost) => store.withTransactionCurrent(() => facts.read(body, commitLost)),
+      write: (body, rollback) => store.withTransactionCurrent(() => facts.write(body, rollback)),
+      recoverConfirmedWrite: (primary, body) =>
+        store.withTransactionCurrent(() => facts.recoverConfirmedWrite(primary, body)),
+    } satisfies ScopedFacts);
     const epoch = selected.epoch;
     const {maxBodyBytes} = epoch.profile;
     // This operation borrows exactly one bounded authority record from the
@@ -221,7 +219,7 @@ export function openNodeValuesJournal(original: OriginalState,
     }
     physical.assertCurrent();
     const publisher = Object.freeze({installation: adoption.installation, policy});
-    return Object.freeze({store, facts, epoch, close,
+    return Object.freeze({store, facts, scopedFacts, epoch, close,
       publisherInstallation(runtime: unknown) {
         if (runtime !== moon) return fail('ForeignClientNodeValuesJournalRuntime');
         return publisher;
