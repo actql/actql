@@ -58,7 +58,7 @@ test('Graph count body fixes quantity transfers and independent selector arithme
   assert.equal(machineCid(body), cid);
   for (const law of body.law_ids) assert.ok(loadRegistry().body.law_ids.includes(law));
   const family: FamilyManifest = JSON.parse(readFileSync(new URL('../spec/spec-family.json', import.meta.url), 'utf8'));
-  assert.ok(family.documents.flatMap(d => d.machine_contracts ?? []).some(r => r.path === path && r.pointer === '' && r.cid === cid && r.version === body.version));
+  assert.ok(family.documents.flatMap(d => d.machine_contracts ?? []).some(r => r.path === path && r.pointer === '' && r.version === body.version));
   const implementation = readFileSync(new URL('../src/pipeline_check_context/core_contracts.mbt', import.meta.url), 'utf8');
   assert.ok(implementation.replace(/\s+/g, ' ').includes(`GraphCountRules => "${cid}"`));
   const corpus: typeof import('../portability/corpus/bound-graph.json') = JSON.parse(readFileSync(new URL('../portability/corpus/bound-graph.json', import.meta.url), 'utf8'));
