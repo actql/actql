@@ -143,7 +143,6 @@ test('connector isolation retains exactly the transitive Native bootstrap and SQ
   const nativePackage = 'packages/python-local-runtime/';
   const remaining = [
     'src/platform_native/host_bootstrap/bootstrap_stub.c',
-    'src/platform_native/host_bootstrap_domain_conformance/domain_probe_stub.c',
     'src/platform_native/sqlite/sqlite_stub.c',
   ];
   const included = new Set();

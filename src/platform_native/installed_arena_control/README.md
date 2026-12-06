@@ -109,13 +109,6 @@ retirement requires that caller's separate physical acknowledgements; it does
 not acknowledge process stop, Store cleanup, descriptor close or loan return.
 The domain retains its original backing until its independent cleanup succeeds.
 
-`installed_live_channel_conformance` consumes a disposable 64-page FD and tests
-invalid-pipe partial custody through the installed public Native API. It launches
-no worker or VM. Regular generated C must establish callback prototypes and
-managed reference ownership before a transport shim is linked. The complete
-pre-spawn supplier, numerical profile, actual VM and installed Python product
-acceptance remain separate; this entry does not bypass their refusals.
-
 ### Original selected SQLite Library custody
 
 The private `prepare_sqlite_library` caller binds the existing original

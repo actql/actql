@@ -143,14 +143,6 @@ link. Its emitted C SHA256 is
 `c7654a71917ba091acd7e9092ac3b452d47946b46ed62912175836a0f1541e2f`;
 its DLL SHA256 is
 `cf763dc8979339a0762179d474830829d7e2bc21d1d86a51ca4f28d37f6e4d68`.
-A source-matching private SQLite component and the existing read-alias helper
-passed **4/4 fresh-process cases** in `run-FdYyrO`: normal Library/escaped alias
-custody, failed loader cleanup, cleanup after logical Host closing, and foreign
-Host/active-scope/one-shot refusal. The case fixture is
-`scripts/fixtures/python-native-sqlite-custody.py`; it consumes a maintainer plan
-containing exact file hashes, bundle/helper paths, source root and output path.
-Run it through the existing local-check guard with that matching provider and
-component; it is not a public factory or arbitrary-library loader.
 
 The prior partial-loader case exposed a retained child-allocated error enum in
 the permanent controller. The controller now retains only a scalar failure
@@ -250,28 +242,6 @@ The selected ordinary entry closure now includes 161 packages and nine existing
 foreign stubs. Its original Moon package registry is preserved, with only exact
 check-to-build artifact relocation; transitive trait lookup cannot be replaced
 by omitting the registry. One bootstrap provider supplies the same allocator/TLS.
-
-The private `python-original-packaged-runtime.py` fixture exercises scoped
-capture/current/close, changed members, invalid input and partial construction.
-Its three-byte package members are capture/cleanup fixtures, never executable
-libraries or an installed product. Numerical profile, Engine, worker, ordinary
-wheel and public Python acceptance remain separate and unaccepted here.
-
-The Runtime fixture uses the complete already-executed D private diagnostic
-profile from Source `0df87e9d6ff6ba9b9500fe1468363b631f6ff867`,
-`installed_product_observation_conformance/main_native.mbt`: Host8192 pages,
-domain7168, child retained32/execution6144, bootstrap retained16/execution16,
-workspace4096, read retained16/execution1024. Host Ledger work20/attempts8/
-holdings4/transfer30/retained0/execution8192pages, child work2/attempts2/holdings1/
-transfer3 and maximum holding65536 remain exact. Runtime diagnostics are128.
-This is a distinct finite diagnostic, not an enlarged version of the older
-64/48-page parent-read fixture. That fixture's 24-byte scoped allocation
-exhaustion/SIGABRT remains a failed capture, never a same-capacity pass. These
-physical limits do not adopt a normal profile or alter fuel100M/12MiB/16MiB.
-Malformed manifest capture also tests the existing constructor's automatic
-cleanup: an ACK returns Refused with no Runtime; only failed cleanup would
-retain Pending. Lost physical responses and cleanup failure are separately
-covered by Python slot counters, not asserted as injected DLL successes here.
 
 ### Same Runtime product metadata transport
 
