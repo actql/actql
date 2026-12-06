@@ -115,14 +115,26 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
       [`-DACTQL_NATIVE_CLIENT_PACKAGE_VERSION=${JSON.stringify(selectedVersion)}`]);
   }
   const executed = new Set();
+  const compiledRuntime: string[] = [];
+  const runtimeDirectory = join(moonHome, 'lib/runtime') + '/';
   for (const step of plan.steps) {
     assert(Array.isArray(step.selected) && commandSignatures.has(JSON.stringify(step.selected)));
+    const originalArguments = canonicalCArguments(step.original, repository);
+    const originalSources = originalArguments.filter(value => value.endsWith('.c'));
+    const runtimeSources = originalSources.filter(value => value.startsWith(runtimeDirectory));
+    if (runtimeSources.length > 0 || originalSources.includes(receipt.generated_c.path)) {
+      assert.deepEqual(step.selected.filter(value => value.endsWith('.c')), originalSources,
+        'Completed Local CLI must compile the original MoonBit C sources');
+      assert.deepEqual(step.selected.filter(value => value.startsWith('-I')),
+        originalArguments.filter(value => value.startsWith('-I')),
+        'Completed Local CLI must preserve the original MoonBit header search');
+    }
+    compiledRuntime.push(...runtimeSources);
     assert(isAbsolute(step.receipt) && resolve(step.receipt).startsWith(provider + '/'));
     assert(!executed.has(step.receipt)); executed.add(step.receipt);
     const actual = await jsonMember<CResult>(step.receipt, 1024 * 1024);
     assert.equal(actual.exit, 0);
-    assert.deepEqual(canonicalCArguments(actual.original, repository),
-      canonicalCArguments(step.original, repository));
+    assert.deepEqual(canonicalCArguments(actual.original, repository), originalArguments);
     assert.deepEqual(actual.selected, step.selected);
     assert(actual.output && isAbsolute(actual.output.path));
     assert(resolve(actual.output.path).startsWith(join(provider, 'emission') + '/'));
@@ -140,7 +152,8 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'),
     join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
     join(repository, 'packages/python-local-runtime/native/pre-root/scoped-read-source.json'),
-    join(moonHome, 'bin/moon'), join(moonHome, 'bin/moonc'), join(moonHome, 'installed.json')]) {
+    join(moonHome, 'bin/moon'), join(moonHome, 'bin/moonc'), join(moonHome, 'installed.json'),
+    join(moonHome, 'include/moonbit_runtime.h')]) {
     assert(paths.has(path), 'Completed provider is missing a required original input');
   }
   if (selectedVersion !== undefined) for (const path of ['scripts/release-version.mjs', 'scripts/python_release_cohort.py',
@@ -150,6 +163,13 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   const recipe = await readFile(join(allocatorSource, 'scoped-read-source.json'));
   assert.equal(receipt.allocator.recipe_sha256, digest(recipe));
   const parsed = JSON.parse(recipe.toString('utf8')) as SourceRecipe;
+  const originalRuntime = parsed.inputs
+    .filter(input => input.root === 'moonbit' && /^lib\/runtime\/[^/]+\.c$/u.test(input.path))
+    .map(input => join(moonHome, input.path));
+  assert(originalRuntime.length > 0 && originalRuntime.every(path => paths.has(path)),
+    'Completed Local CLI is missing original runtime inputs');
+  assert.deepEqual(compiledRuntime.sort(), originalRuntime.sort(),
+    'Completed Local CLI must compile every pinned MoonBit runtime source exactly once');
   // The patch and provider sources are repository files of the same source;
   // compare the receipt with the actual patch, not with a committed digest.
   assert(typeof parsed.patch.path === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(parsed.patch.path));

@@ -102,6 +102,42 @@ class RemoteScopedComposition(unittest.TestCase):
         self.assertEqual(planned[-1][:-len(exports)][-2:],
                          [str(self.home / 'lib/libmoonbitrun.o'), '-lm'])
 
+    def test_local_compiles_the_toolchain_runtime_and_keeps_the_provider_in_ffi(self):
+        commands = [[arg.replace('native_remote_resident_site', 'native_client')
+                     .replace('native_client/initial_control_stub.c', 'native_client/stdout_stub.c')
+                     for arg in step] for step in self.commands]
+        core = Path(commands[1][-1])
+        commands[-1].append(str(core.parent / 'libnative_client-0123456789abcdef.a'))
+        output = '\n'.join(shlex.join(step) for step in commands)
+        for target, options in (
+            ('darwin-arm64', {}),
+            ('linux-x64', {'local_control_header': Path('/owned/local-control.h'),
+                           'stock_file_control_bytes': 4096}),
+        ):
+            with self.subTest(target=target):
+                planned = MODULE.commands_for(output, self.home, self.emission, self.stage,
+                                               self.clang, self.sdk, entry=MODULE.LOCAL_ENTRY,
+                                               source_sha=self.source, target=target, **options)
+                selected = [step for step in planned if step[0] == str(self.clang)]
+                runtime = {arg for step in selected for arg in step
+                           if arg.startswith(str(self.home / 'lib/runtime/')) and arg.endswith('.c')}
+                self.assertEqual(runtime, {str(self.home / 'lib/runtime' / name)
+                                          for name in MODULE.RUNTIME_ORIGINALS})
+                for step in selected:
+                    self.assertNotIn('-I' + str(self.stage), step)
+                    self.assertFalse(any(arg.startswith(str(self.stage) + '/') and arg.endswith('.c')
+                                         for arg in step))
+                provider = [step for step in selected
+                            if any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for arg in step)]
+                self.assertEqual(len(provider), 1)
+                self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
+                self.assertIn('-I' + str(self.stage / 'provider-include'), provider[0])
+                self.assertIn('-DACTQL_SCOPED_READ_ALLOCATOR', provider[0])
+                self.assertIn('-DACTQL_RUNTIME_MANAGED_VALUES=1', provider[0])
+                for step in selected:
+                    if str(core) in step or runtime.intersection(step):
+                        self.assertNotIn('-DACTQL_SCOPED_READ_ALLOCATOR', step)
+
     def test_original_debug_registry_and_compiler_arguments_are_preserved(self):
         commands = [c.copy() for c in self.commands]
         commands[0] += ['-g', '-O0', '-all-pkgs', str(self.emission / 'all_pkgs.json')]
