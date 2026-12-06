@@ -41,13 +41,11 @@ type FixtureSetup = Omit<Partial<Setup>, 'moon' | 'core' | 'prepareSerialization
 // generated Result or Component. Its selected callbacks keep their real inputs.
 type FixtureControl = Pick<Control, 'workspaceCapacity' | 'requestPrefixCapacity' | 'prefixCapacity' |
   'startRequestPrefix' | 'cleanupRequestPrefix' | 'prefixWork' | 'prepare' | 'encoder' |
-  'bindInput' | 'inputRows' | 'inputCancel' | 'inputIdentityStart' | 'inputIdentityFinish' | 'candidate'> & {
+  'bindInput' | 'writeInput' | 'inputCancel' | 'inputIdentityStart' | 'inputIdentityFinish' | 'candidate'> & {
   prefixAdvance(): Pick<ReturnType<Control['prefixAdvance']>, 'work' | 'stopped' | 'output'>;
   prefixCancel(): void;
   inputIdentityAdvance(): Pick<ReturnType<Control['inputIdentityAdvance']>, 'work' | 'ready'>;
   inputIdentityCancel(): void;
-  inputAdvance(): Readonly<{work: number; ready: boolean; piece: string}>;
-  inputFinish(): Readonly<{contentCid: string}>;
   inspect(): Readonly<{identity: string}>;
 };
 
@@ -100,9 +98,13 @@ test('installed Content cleanup retains a real prepared object until the same re
     prepare: () => ({fixture: 'serialization barrier'}),
     encoder: () => ({fixture: 'encoder'}),
     bindInput: () => ({fixture: 'bound input'}),
-    inputRows: () => 0,
-    inputAdvance: () => ({work: 1, ready: true, piece: bytes}),
-    inputFinish: () => ({contentCid}),
+    async writeInput(_input, _allowance, chargeWork, _signal, destination) {
+      if (!('append' in destination)) return assert.fail('The fixture must use the original prepared writer');
+      assert.equal(chargeWork(1), true);
+      await destination.append(Buffer.from(bytes));
+      return {name: 'selected.csv', mediaType: 'text/csv', contentCid,
+        sizeBytes: Buffer.byteLength(bytes), rowCount: 1};
+    },
     inputCancel() {},
     inputIdentityStart: () => ({fixture: 'identity cursor'}),
     inputIdentityAdvance: () => ({work: 1n, ready: true}),

@@ -145,11 +145,11 @@ test('generated Content failure reports consumed work and cannot issue a candida
   try {
     const encoder = control.encoder(value.barrier, {maxRows: 1, maxBytes: 2,
       maxValueNodes: 100, maxValueDepth: 8, maxFrames: 20});
-    const failed = control.advance(encoder, 64);
-    assert.equal(failed.ready, false);
-    assert.notEqual(failed.issue, undefined);
-    assert.ok(failed.work > 0 && failed.work <= 64);
-    assert.throws(() => control.finish(encoder), {code: 'MoonBitHostFailure'});
+    let work = 0;
+    await assert.rejects(control.writeInput(value.bindInput(encoder), 64,
+      delta => { work += delta; return true; }, undefined, {append: () => assert.fail('incomplete output')}),
+    {code: 'GeneratedContentEncodingFailed'});
+    assert.ok(work > 0 && work <= 64);
     assert.throws(() => control.candidate(encoder, value.binding, limits),
       {code: 'MoonBitHostFailure'});
     assert.equal(value.authorityChecks(), 0);

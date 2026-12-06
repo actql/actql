@@ -259,7 +259,7 @@ pub fn content_byte_generation_limits(
 ///|
 fn append_content_piece(
   owner : ContentByteEncoder,
-  output : StringBuilder,
+  emit : (String, Bytes) -> Unit,
   piece : String,
 ) -> Bool {
   let bytes = @utf8.encode(piece)
@@ -274,7 +274,7 @@ fn append_content_piece(
     }
   }
   owner.bytes += bytes.length()
-  output.write_string(piece)
+  emit(piece, bytes)
   true
 }
 
@@ -352,18 +352,44 @@ pub fn advance_content_bytes(
   owner : ContentByteEncoder,
   quantum : Int32,
 ) -> ContentBytePoll {
+  let output = StringBuilder()
+  let (progress, work) = advance_content_byte_output(owner, quantum, (piece, _) => {
+    output.write_string(piece)
+  })
+  match progress {
+    Err(issue) => ContentBytesFailed(issue, work~)
+    Ok(true) => ContentBytesReady(output.to_string(), work~)
+    Ok(false) => ContentBytesContinue(output.to_string(), work~)
+  }
+}
+
+///|
+/// The selected piece is encoded and hashed once before the byte sink borrows it.
+pub fn advance_content_byte_pieces(
+  owner : ContentByteEncoder,
+  quantum : Int32,
+  emit : (Bytes) -> Unit,
+) -> (Result[Bool, ContentSerializationIssue], Int32) {
+  advance_content_byte_output(owner, quantum, (_, bytes) => emit(bytes))
+}
+
+///|
+fn advance_content_byte_output(
+  owner : ContentByteEncoder,
+  quantum : Int32,
+  emit : (String, Bytes) -> Unit,
+) -> (Result[Bool, ContentSerializationIssue], Int32) {
   if quantum < 1 || quantum > 64 {
     fail_content_bytes(owner, ContentInvalidLimits)
-    return ContentBytesFailed(ContentInvalidLimits, work=0)
+    return (Err(ContentInvalidLimits), 0)
   }
   if owner.phase >= 90 {
-    return ContentBytesFailed(owner.error.unwrap_or(ContentClosed), work=0)
+    return (Err(owner.error.unwrap_or(ContentClosed)), 0)
   }
   if owner.source_available is Some(available) && !available() {
     fail_content_bytes(owner, ContentInputUnavailableIssue)
-    return ContentBytesFailed(ContentInputUnavailableIssue, work=0)
+    return (Err(ContentInputUnavailableIssue), 0)
   }
-  let output = StringBuilder()
   let mut work = 0
   while work < quantum && owner.phase != 4 && owner.phase < 90 {
     if (owner.source_available is Some(available) && !available()) ||
@@ -375,7 +401,7 @@ pub fn advance_content_bytes(
     match owner.phase {
       0 => {
         if owner.profile.bom {
-          ignore(append_content_piece(owner, output, "\u{feff}"))
+          ignore(append_content_piece(owner, emit, "\u{feff}"))
         }
         if owner.phase < 90 {
           owner.phase = if owner.profile.format == ContentCsv &&
@@ -393,7 +419,7 @@ pub fn advance_content_bytes(
           owner.header_position = 0
           owner.header_quoted = false
           if owner.column > 0 {
-            ignore(append_content_piece(owner, output, owner.profile.delimiter))
+            ignore(append_content_piece(owner, emit, owner.profile.delimiter))
           }
           if owner.phase < 90 {
             owner.phase = 2
@@ -425,7 +451,7 @@ pub fn advance_content_bytes(
             fail_content_bytes(owner, ContentByteLimit)
           Err(_) => fail_content_bytes(owner, ContentValueEncoding)
           Ok((piece, done, _)) => {
-            ignore(append_content_piece(owner, output, piece))
+            ignore(append_content_piece(owner, emit, piece))
             if done && owner.phase < 90 {
               owner.text = None
               owner.phase = owner.next_phase
@@ -534,9 +560,7 @@ pub fn advance_content_bytes(
             fail_content_bytes(owner, ContentForeignValue(owner.column))
           } else if owner.profile.format == ContentCsv {
             if owner.printed > 0 {
-              ignore(
-                append_content_piece(owner, output, owner.profile.delimiter),
-              )
+              ignore(append_content_piece(owner, emit, owner.profile.delimiter))
             }
             if owner.phase < 90 {
               begin_content_csv_value(owner)
@@ -547,7 +571,7 @@ pub fn advance_content_bytes(
         }
       }
       7 =>
-        if append_content_piece(owner, output, "\"") {
+        if append_content_piece(owner, emit, "\"") {
           begin_content_wire(owner, owner.cell.unwrap().value)
         }
       8 => {
@@ -590,7 +614,7 @@ pub fn advance_content_bytes(
                   },
                 )
               } else {
-                ignore(append_content_piece(owner, output, piece))
+                ignore(append_content_piece(owner, emit, piece))
                 if done && owner.phase < 90 {
                   owner.phase = 10
                 }
@@ -600,7 +624,7 @@ pub fn advance_content_bytes(
         }
       }
       9 => {
-        ignore(append_content_piece(owner, output, "\""))
+        ignore(append_content_piece(owner, emit, "\""))
         if owner.phase < 90 {
           owner.phase = 10
         }
@@ -612,10 +636,10 @@ pub fn advance_content_bytes(
       }
       11 => {
         if owner.profile.format == ContentJsonl {
-          ignore(append_content_piece(owner, output, "}"))
+          ignore(append_content_piece(owner, emit, "}"))
         }
         if owner.phase < 90 &&
-          append_content_piece(owner, output, owner.profile.line_ending) {
+          append_content_piece(owner, emit, owner.profile.line_ending) {
           owner.rows += 1
           owner.cells = None
           owner.runtime_cells = None
@@ -624,15 +648,15 @@ pub fn advance_content_bytes(
         }
       }
       14 =>
-        if append_content_piece(owner, output, owner.profile.line_ending) {
+        if append_content_piece(owner, emit, owner.profile.line_ending) {
           owner.phase = 4
         }
-      15 => if append_content_piece(owner, output, "{") { owner.phase = 5 }
+      15 => if append_content_piece(owner, emit, "{") { owner.phase = 5 }
       16 => {
         // JSON object keys use the same bounded string emitter as data values.
         // Outer row punctuation is profile framing, not another JSON encoder.
         if owner.printed > 0 {
-          ignore(append_content_piece(owner, output, ","))
+          ignore(append_content_piece(owner, emit, ","))
         }
         if owner.phase < 90 {
           let field = owner.profile.fields[owner.column]
@@ -645,7 +669,7 @@ pub fn advance_content_bytes(
           ) catch {
             _ => {
               fail_content_bytes(owner, ContentByteLimit)
-              return ContentBytesFailed(ContentByteLimit, work~)
+              return (Err(ContentByteLimit), work)
             }
           }
           owner.writer = Some(writer)
@@ -673,7 +697,7 @@ pub fn advance_content_bytes(
         match progress {
           None => fail_content_bytes(owner, ContentValueEncoding)
           Some((piece, done)) => {
-            ignore(append_content_piece(owner, output, piece))
+            ignore(append_content_piece(owner, emit, piece))
             if done && owner.phase < 90 {
               owner.wire = None
               owner.writer = None
@@ -683,7 +707,7 @@ pub fn advance_content_bytes(
         }
       }
       18 =>
-        if append_content_piece(owner, output, ":") {
+        if append_content_piece(owner, emit, ":") {
           begin_content_wire(owner, owner.cell.unwrap().value)
         }
       19 =>
@@ -697,7 +721,7 @@ pub fn advance_content_bytes(
             if owner.profile.format == ContentCsv {
               if owner.printed > 0 {
                 ignore(
-                  append_content_piece(owner, output, owner.profile.delimiter),
+                  append_content_piece(owner, emit, owner.profile.delimiter),
                 )
               }
               if owner.phase < 90 {
@@ -712,11 +736,9 @@ pub fn advance_content_bytes(
     }
   }
   if owner.phase == 91 {
-    ContentBytesFailed(owner.error.unwrap(), work~)
-  } else if owner.phase == 4 {
-    ContentBytesReady(output.to_string(), work~)
+    (Err(owner.error.unwrap()), work)
   } else {
-    ContentBytesContinue(output.to_string(), work~)
+    (Ok(owner.phase == 4), work)
   }
 }
 

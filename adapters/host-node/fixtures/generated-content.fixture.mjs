@@ -7,8 +7,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import * as moon from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../../host-common/runtime-core.mjs';
+import {checked} from '../../host-common/runtime-result.mjs';
 import {openLocalPublicationStore} from '../../store-local/publication-store.mjs';
 import {issueStoredGeneratedContent} from '../generated-content-holding.mjs';
+import {runGeneratedContentPrefix, stopGeneratedContentPrefix} from '../generated-content-write.mjs';
 
 const token = byte => `sha256:${byte.repeat(64)}`;
 const hash = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -22,6 +24,15 @@ const environment = moon.clientProgramCheckEnvironment(environmentWire,
   JSON.parse(environmentWire).evidence_bundle_cid,
   false, false, true, false, false, false, false);
 assert.ok(environment);
+const registry = await readFile(new URL('../../../spec/dependencies/aoa-pipeline-registry.json',
+  import.meta.url), 'utf8');
+const contracts = JSON.parse(await readFile(new URL('../../../spec/contracts/actql-aoa.json',
+  import.meta.url), 'utf8')).execution_contracts;
+const values = JSON.stringify(contracts['REL.values']);
+const fragment = JSON.stringify(contracts['ACTQL.expression_fragment/0.1']);
+const ordered = JSON.stringify(contracts['REL.derive.ordered']);
+const bodies = {registry: checked(moon.clientPrepareInstalledSequenceContracts(registry, values, fragment, ordered)),
+  values, fragment, ordered};
 
 export async function createGeneratedContentFixture(t, options = {}) {
   const directory = options.directory ?? await mkdtemp(join(tmpdir(), 'actql-generated-content-'));
@@ -55,21 +66,19 @@ export async function createGeneratedContentFixture(t, options = {}) {
   const barrier = control.prepare(prepared, 0, 1, 3);
   const encoder = control.encoder(barrier, {maxRows: 10, maxBytes: 32,
     maxValueNodes: 100, maxValueDepth: 8, maxFrames: 20});
+  const prefixLimits = {maxRows: 1, maxWork: 1000, maxEntries: 100,
+    maxValueBytes: 4096, maxValueNodes: 100, maxValueDepth: 8, maxFrames: 20};
+  const capacity = control.prefixCapacity(prepared, 0, 1, bodies, prefixLimits);
+  const ledger = checked(moon.clientProgramAcquisitionLedger(1, 0, 0n,
+    capacity.retainedBytes, capacity.executionBytes, 0));
+  const prefix = control.prefix(prepared, 0, 1, bodies, prefixLimits, ledger);
+  let work = 0;
+  const chargeWork = delta => (work += delta) <= 1000;
+  t.after(() => assert.equal(stopGeneratedContentPrefix({control, prefix, chargeWork}), true));
+  const output = await runGeneratedContentPrefix({control, prefix, remainingWork: () => 1000 - work, chargeWork});
+  const bindInput = original => control.bindInput(barrier, output, original);
   const writer = store.createPreparedObjectWriter(32);
-  const pieces = [];
-  let totalWork = 0;
-  for (let poll = 0; poll < 100; poll++) {
-    const next = control.advance(encoder, 1);
-    totalWork += next.work;
-    assert.equal(next.issue, undefined);
-    pieces.push(next.piece);
-    await writer.append(next.piece);
-    if (next.ready) break;
-    assert.notEqual(poll, 99);
-  }
-  assert.ok(totalWork > 0);
-  assert.equal(pieces.join(''), 'id\n');
-  const completed = control.finish(encoder);
+  const completed = await control.writeInput(bindInput(encoder), 1000 - work, chargeWork, undefined, writer);
   assert.deepEqual(completed, {name: 'empty.csv', mediaType: 'text/csv',
     contentCid: hash('id\n'), sizeBytes: 3, rowCount: 0});
   const binding = {content_store_id: 'fixture', content_store_cid: token('1'),
@@ -91,7 +100,7 @@ export async function createGeneratedContentFixture(t, options = {}) {
     candidate, holdingCid: holding.holding_cid, workspaceScopeCid: token('2'),
     effectiveDataPolicyCid: token('4'), available: () => available,
     authorize: () => { authorityChecks++; return allowed; }, limits, ...overrides});
-  return {store, configuration, barrier, encoder, binding, holding, physical, candidate, description, issue,
+  return {store, configuration, barrier, encoder, bindInput, binding, holding, physical, candidate, description, issue,
     admitsContent: (media, wire) => available && store.status().closed === false &&
       media === description.mediaType && wire === description.wire,
     authorizesReference: wire => available && allowed && store.status().closed === false &&

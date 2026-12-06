@@ -12,8 +12,7 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {runGeneratedContentPrefix, identifyGeneratedContentInput,
-  writeGeneratedContent} from './generated-content-write.mjs';
+import {runGeneratedContentPrefix, identifyGeneratedContentInput} from './generated-content-write.mjs';
 import {issueStoredGeneratedContent, retainGeneratedContentEvidence} from './generated-content-holding.mjs';
 import {publishCompletedEffectFreeRun} from '../host-common/completed-run-publication.mjs';
 import {serializationPublicationExecution} from './serialization-result-publication.mjs';
@@ -23,6 +22,19 @@ import {fundedAuthoringContextOriginalFixture, openFundedClientPreparation} from
 
 const runtime = runtimeCore(moon);
 const control = runtime.contentGenerationControl;
+
+function writeOriginalContent({input, writer, remainingWork, chargeWork, signal}) {
+  return control.writeInput(input, remainingWork(), chargeWork, signal, writer);
+}
+
+function payloadRejection(causeCode) {
+  return error => {
+    assert.equal(error.code, 'DurableResultPayloadFailed');
+    assert.equal(error.cause?.code, causeCode);
+    assert.equal(error.cleanupPending, false);
+    return true;
+  };
+}
 const token = byte => `sha256:${byte.repeat(64)}`;
 const hash = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 const environmentWire = (await readFile(new URL('../../spec/local-check-environment.json',
@@ -270,7 +282,7 @@ test('actual stored Content closes only its compiled Run component and preserves
   assert.equal(inputBody.ordered_rows_cid, hash('[{"id":2,"p":null},{"id":1,"p":7}]'));
   assert.equal(inputBody.logical_relation_cid,
     hash('{"sort":"relation","value":[{"id":2,"p":null},{"id":1,"p":7}]}'));
-  const generated = await writeGeneratedContent({...value, control,
+  const generated = await writeOriginalContent({...value,
     remainingWork: () => 10000 - used,
     chargeWork: delta => { used += delta; return used <= 10000; }});
   const expectedBytes = '{"id":2,"p":null}\n{"id":1,"p":7}\n';
@@ -538,7 +550,7 @@ test('actual stored Content closes only its compiled Run component and preserves
         compiled, preparedProgram: value.prepared, generation, contractLimits: limits,
         remainingWork: () => 0, chargeWork: () => assert.fail('no work was granted')});
       await assert.rejects(deniedView.storePublicationResult(0, value.store, resultRequest),
-        {code: 'GeneratedContentWorkLimit'});
+        payloadRejection('GeneratedContentWorkLimit'));
       const aborted = new AbortController();
       aborted.abort(new Error('ContentPublicationCancelled'));
       await assert.rejects(execution.storePublicationResult(0, value.store, resultRequest,
@@ -549,7 +561,7 @@ test('actual stored Content closes only its compiled Run component and preserves
         remainingWork: () => 1000, quantum: 1,
         chargeWork(delta) { refusedWork += delta; return false; }});
       await assert.rejects(refusedCharge.storePublicationResult(0, value.store, resultRequest),
-        {code: 'GeneratedContentWorkLimit'});
+        payloadRejection('GeneratedContentWorkLimit'));
       assert.equal(refusedWork, 1, 'the first granted mapping step is retained on refusal');
       let failedViewWork = 0;
       const shortMapper = serializationPublicationExecution({moon, core: runtime,
@@ -558,7 +570,7 @@ test('actual stored Content closes only its compiled Run component and preserves
         chargeWork(delta) { failedViewWork += delta; return true; }});
       await assert.rejects(shortMapper.storePublicationResult(0, value.store,
         {...resultRequest, outputLimits: {...resultLimits, maxResultMappingWork: 5}}),
-      {code: 'GeneratedContentResultFailed'});
+      payloadRejection('GeneratedContentResultFailed'));
       // The existing Result schema uses canonical field order: content first,
       // not the authored projection's name first. One initial search frame,
       // name/content mismatch frame, then seven content spelling/binding frames
@@ -582,12 +594,7 @@ test('actual stored Content closes only its compiled Run component and preserves
         chargeWork(delta) { failedExportWork += delta; return true; }});
       await assert.rejects(shortExport.storePublicationResult(0, value.store,
         {...resultRequest, outputLimits: {...resultLimits, maxValueWork: 1}}),
-      error => {
-        assert.equal(error.code, 'DurableResultPayloadFailed');
-        assert.equal(error.cause?.code, 'GeneratedContentResultFailed');
-        assert.equal(error.cleanupPending, false);
-        return true;
-      });
+      payloadRejection('GeneratedContentResultFailed'));
       assert.ok(exportPolls > 0, 'the actual export, not the projection, refuses');
       assert.ok(failedExportWork > failedViewWork, 'failed export work reaches the same Run allowance');
       assert.equal(value.store.status().storedBytes, beforeDeniedView.storedBytes);
@@ -672,13 +679,12 @@ test('Content transport writes the actual filtered completion with exact bytes a
     {quantum: 7, format: 'csv', empty: false, expected: 'id,p\r\n2,\\N\r\n1,7\r\n'},
     {quantum: 7, format: 'csv', empty: true, expected: 'id,p\r\n'},
   ]) {
-    await t.test(`${format} ${empty ? 'empty' : 'filtered'} quantum ${quantum}`, async t => {
+    await t.test(`${format} ${empty ? 'empty' : 'filtered'} export quantum ${quantum}`, async t => {
       const value = await fixture(t, {format, empty});
       const rowCount = empty ? 0 : 2;
       const mediaType = format === 'csv' ? 'text/csv' : 'application/x-ndjson';
-      assert.equal(control.inputRows(value.input), rowCount);
       let used = 0;
-      const completed = await writeGeneratedContent({...value, control, quantum,
+      const completed = await writeOriginalContent({...value,
         remainingWork: () => 10000 - used,
         chargeWork: delta => { used += delta; return used <= 10000; }});
       assert.deepEqual(completed, {name: `selected.${format}`, mediaType,
@@ -717,7 +723,7 @@ test('Content transport writes the actual filtered completion with exact bytes a
           row_count: rowCount, size_bytes: Buffer.byteLength(expected)});
         if (format === 'jsonl' && !empty && quantum === 1) {
           const foreign = await fixture(t);
-          await writeGeneratedContent({...foreign, control,
+          await writeOriginalContent({...foreign,
             remainingWork: () => 10000, chargeWork: () => true});
           const equalCandidate = control.candidate(foreign.encoder, binding, referenceLimits);
           assert.equal(control.inspect(equalCandidate).identity, control.inspect(candidate).identity);
@@ -793,7 +799,6 @@ test('Content input identity work shortage and cancellation retain the original 
       chargeWork: delta => { used += delta; return used <= 28; }}),
     {code: 'GeneratedContentWorkLimit'});
     assert.equal(used, 28);
-    assert.equal(control.inputRows(value.input), 2);
     const abort = new AbortController();
     used = 0;
     await assert.rejects(identifyGeneratedContentInput({control, compiled: {},
@@ -802,19 +807,18 @@ test('Content input identity work shortage and cancellation retain the original 
       chargeWork: delta => { used += delta; abort.abort(); return true; }}),
     {name: 'AbortError'});
     assert.equal(used, 1);
-    assert.equal(control.inputRows(value.input), 2);
-    const generated = await writeGeneratedContent({...value, control,
+    const generated = await writeOriginalContent({...value,
       remainingWork: () => 10000 - used,
       chargeWork: delta => { used += delta; return used <= 10000; }});
+    assert.equal(generated.rowCount, 2);
     assert.equal(generated.contentCid, hash('{"id":2,"p":null}\n{"id":1,"p":7}\n'));
   }
 });
 
 test('Content transport requires the actual typed empty completion', async t => {
   const value = await fixture(t, {empty: true});
-  assert.equal(control.inputRows(value.input), 0);
   let used = 0;
-  const completed = await writeGeneratedContent({...value, control,
+  const completed = await writeOriginalContent({...value,
     remainingWork: () => 100 - used, chargeWork: delta => { used += delta; return true; }});
   assert.equal(used, 1);
   assert.equal(completed.rowCount, 0);
@@ -822,7 +826,8 @@ test('Content transport requires the actual typed empty completion', async t => 
   assert.equal(completed.contentCid, hash(''));
   await value.writer.cancel();
   assert.equal(value.store.status().reservedBytes, 0);
-  assert.throws(() => control.inputRows({}), /Foreign Content input/u);
+  await assert.rejects(control.writeInput({}, 100, () => assert.fail('work charged'),
+    undefined, {append: () => assert.fail('bytes offered')}), /Foreign Content input/u);
 });
 
 test('Content transport retains the original sink reservation after cancellation', async t => {
@@ -835,14 +840,15 @@ test('Content transport retains the original sink reservation after cancellation
     appended += Buffer.byteLength(piece);
     abort.abort(new Error('cancel after a real sink append'));
   }};
-  await assert.rejects(writeGeneratedContent({...value, writer, control,
+  await assert.rejects(writeOriginalContent({...value, writer,
     remainingWork: () => 10000 - used,
-    chargeWork: delta => { used += delta; return true; }, signal: abort.signal, quantum: 1}),
+    chargeWork: delta => { used += delta; return true; }, signal: abort.signal}),
   /cancel after a real sink append/u);
   assert.ok(used > 0);
   assert.ok(appended > 0);
   assert.equal(value.store.status().reservedBytes, 128);
-  assert.throws(() => control.finish(value.encoder), {code: 'MoonBitHostFailure'});
+  await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
+    {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   await value.writer.cancel();
   assert.equal(value.store.status().reservedBytes, 0);
 });
@@ -850,13 +856,14 @@ test('Content transport retains the original sink reservation after cancellation
 test('Content transport refuses an exhausted allowance without refunding work', async t => {
   const value = await fixture(t);
   let used = 0;
-  await assert.rejects(writeGeneratedContent({...value, control, quantum: 64,
+  await assert.rejects(writeOriginalContent({...value,
     remainingWork: () => 2 - used,
     chargeWork: delta => { used += delta; return used <= 2; }}),
   {code: 'GeneratedContentWorkLimit'});
   assert.equal(used, 2);
   assert.equal(value.store.status().reservedBytes, 128);
-  assert.throws(() => control.finish(value.encoder), {code: 'MoonBitHostFailure'});
+  await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
+    {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   await value.writer.cancel();
   assert.equal(value.store.status().reservedBytes, 0);
 });
@@ -864,13 +871,14 @@ test('Content transport refuses an exhausted allowance without refunding work', 
 test('Content transport charges a failed encoder poll before refusing completion', async t => {
   const value = await fixture(t, {generationLimits: {...generationLimits, maxBytes: 2}});
   let used = 0;
-  await assert.rejects(writeGeneratedContent({...value, control, quantum: 64,
+  await assert.rejects(writeOriginalContent({...value,
     remainingWork: () => 10000 - used,
     chargeWork: delta => { used += delta; return true; }}),
   {code: 'GeneratedContentEncodingFailed'});
   assert.ok(used > 0, 'the failing poll itself reports consumed work');
   assert.equal(value.store.status().reservedBytes, 128);
-  assert.throws(() => control.finish(value.encoder), {code: 'MoonBitHostFailure'});
+  await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
+    {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   await value.writer.cancel();
   assert.equal(value.store.status().reservedBytes, 0);
 });
@@ -893,13 +901,14 @@ test('Content sink failure retains capacity through failed cleanup and exact ret
     await value.writer.append(piece);
     throw originalFailure;
   }};
-  await assert.rejects(writeGeneratedContent({...value, writer, control, quantum: 7,
+  await assert.rejects(writeOriginalContent({...value, writer,
     remainingWork: () => 10000 - used,
     chargeWork: delta => { used += delta; return true; }}), error => error === originalFailure);
   assert.ok(used > 0);
   assert.ok(value.writer.status().bytes > 0);
   assert.equal(value.store.status().reservedBytes, 128);
-  assert.throws(() => control.finish(value.encoder), {code: 'MoonBitHostFailure'});
+  await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
+    {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
   failCleanup = true;
   await assert.rejects(value.writer.cancel(), {code: 'EIO'});
   assert.equal(value.writer.status().cleanupPending, true);

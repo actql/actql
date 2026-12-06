@@ -317,17 +317,21 @@ async function accountFixture() {
   }};
 }
 
-test('ordinary actual Host serializes bounded CSV on its original Run and closes', async t => {
+for (const noteLength of [0, 18000]) test(
+  'ordinary actual Host serializes bounded CSV on its original Run and closes' +
+    (noteLength === 0 ? '' : ' after multiple chunks'),
+  async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-content-'));
   const cwd = process.cwd(); let client, primary;
   process.chdir(directory);
   try {
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
       installation: {directory: join(directory, 'host')}});
-    const source = "SELECT 2 AS id, CAST(NULL AS FLOAT64) AS p\n" +
+    const note = noteLength === 0 ? '' : `, REPEAT('é', ${noteLength}) AS note`;
+    const source = `SELECT 2 AS id, CAST(NULL AS FLOAT64) AS p${note}\n` +
       "|> SERIALIZE FORMAT CSV PRESERVE ORDER OPTIONS (\n" +
       "     name = 'selected.csv', header = TRUE, null_marker = r'\\N',\n" +
-      "     encoding = 'UTF-8', line_ending = 'CRLF', max_rows = 3, max_bytes = 128\n" +
+      `     encoding = 'UTF-8', line_ending = 'CRLF', max_rows = 3, max_bytes = ${noteLength === 0 ? 128 : 65536}\n` +
       "   )\n|> RESULT file;";
     const execution = await client.startSource(source, {format: 'aql'});
     const state = await execution.wait();
@@ -340,8 +344,9 @@ test('ordinary actual Host serializes bounded CSV on its original Run and closes
     assert.equal(row.name, 'selected.csv');
     assert.equal(row.media_type, 'text/csv');
     assert.equal(row.row_count, 1);
-    assert.equal(row.size_bytes, Buffer.byteLength('id,p\r\n2,\\N\r\n'));
-    const expected = Buffer.from('id,p\r\n2,\\N\r\n');
+    const expected = Buffer.from(noteLength === 0 ? 'id,p\r\n2,\\N\r\n'
+      : 'id,p,note\r\n2,\\N,"' + 'é'.repeat(noteLength) + '"\r\n');
+    assert.equal(row.size_bytes, expected.length);
     const contentHash = createHash('sha256').update(expected).digest('hex');
     assert.partialDeepStrictEqual(row.content, {$actql_ref: 'content', media_type: 'text/csv',
       metadata: {truncated: false, content_cid: 'sha256:' + contentHash,
@@ -366,6 +371,13 @@ test('ordinary actual Host serializes bounded CSV on its original Run and closes
       assert.deepEqual([device, inode, size], [original.dev, original.ino, original.size].map(String));
       assert.equal(original.mode & 0o777n, 0o600n);
       assert.deepEqual(await readFile(path), expected);
+      assert.ok(!(await readdir(join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory)))
+        .some(name => name.startsWith('captured-pending-')));
+      const reservation = stored.prepare(
+        "SELECT reserved_bytes, reserved_objects FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key = ?",
+      ).get('captured-content:' + capture.record_key);
+      assert.equal(reservation?.reserved_bytes, expected.length);
+      assert.equal(reservation?.reserved_objects, 1);
     } finally {stored.close();}
   } catch (error) {primary = error;}
   finally {

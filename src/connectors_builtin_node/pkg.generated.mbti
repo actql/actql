@@ -369,7 +369,7 @@ pub fn client_prepare_installed_compilation_manifests() -> Result[@run_publicati
 
 pub fn client_prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[@client_local_host.ClientInstalledSequenceContracts, @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn client_prepare_node_generated_content(ClientNodeGeneratedContentStore, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.GeneratedContentReference) -> Result[ClientNodeGeneratedContentHolding, @journal.HostError]
+pub fn client_prepare_node_generated_content(ClientNodeGeneratedContentStore, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.ContentByteEncoder) -> Result[ClientNodeGeneratedContentHolding, @journal.HostError]
 
 pub fn client_prepare_node_model_first_write_materials(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCapturedInferRunMaterials, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeInferFirstWriteMaterials, @run_publication_host.ClientJournalEncodingIssue]
 
@@ -5473,8 +5473,6 @@ pub fn client_program_semantics_cid(@run_publication_host.PreparedClientProgram)
 
 pub fn client_program_semantics_json(@run_publication_host.PreparedClientProgram) -> Result[String, @run_publication_host.ClientIdentityMaterialIssue]
 
-pub fn client_program_serialization_advance(@run_publication.ContentByteEncoder, Int32) -> (Bool, String, Int32, @run_publication.ContentSerializationIssue?)
-
 pub fn client_program_serialization_bind_input(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, @run_publication.ContentByteEncoder) -> Result[@run_publication_host.ClientSerializationInput, @run_publication_host.ClientSerializationInputIssue]
 
 pub fn client_program_serialization_byte_holding_cid(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, String) -> Result[String, String]
@@ -5486,8 +5484,6 @@ pub fn client_program_serialization_capacity_bytes(@execution_relation.Execution
 pub fn client_program_serialization_capture(@run_publication_host.ClientSerializationGeneration) -> Result[@run_publication.BoundContentGeneration, String]
 
 pub fn client_program_serialization_encoder(@lowering_relation.PreparedSerialization, Int32, Int32, Int32, Int32, Int32) -> Result[@run_publication.ContentByteEncoder, @run_publication.ContentSerializationIssue]
-
-pub fn client_program_serialization_finish(@run_publication.ContentByteEncoder) -> Result[(String, String, String, Int32, Int32), @run_publication.ContentSerializationIssue]
 
 pub fn client_program_serialization_generation(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientSerializationInput, @run_publication_host.ClientSerializationInputEvidence, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, Int32, Int32, Int32, Int32, Int32) -> Result[@run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientSerializationGenerationIssue]
 
@@ -5513,11 +5509,7 @@ pub fn client_program_serialization_input_identity_start(@run_publication_host.C
 
 pub fn client_program_serialization_input_is_row_limit(@run_publication_host.ClientSerializationInputIssue) -> Bool
 
-pub fn client_program_serialization_input_row(@run_publication_host.ClientSerializationInput, Int32) -> Result[Unit, @run_publication_host.ClientSerializationInputIssue]
-
 pub fn client_program_serialization_input_row_bound(@run_publication_host.ClientSerializationPlanGraph) -> Int32
-
-pub fn client_program_serialization_input_rows(@run_publication_host.ClientSerializationInput) -> Int32
 
 pub fn client_program_serialization_json_leaf_field_count(@run_publication_host.ClientSerializationPlanGraph) -> Int32
 
@@ -5564,8 +5556,6 @@ pub fn client_program_serialization_result_occurrence(@run_publication_host.Prep
 pub fn client_program_serialization_result_progress(@run_publication_host.ClientResultTransformationPreparation, Int32) -> (Bool, Int32, @run_publication_host.ClientResultTransformationIssue?)
 
 pub fn client_program_serialization_result_start(@run_publication_host.PreparedClientProgram, Int32, @execution_relation.CompletedOutput, @run_publication_host.PublicationOutputExportLimits) -> Result[@run_publication_host.ClientResultTransformationPreparation, @run_publication_host.ClientResultTransformationIssue]
-
-pub fn client_program_serialization_row(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, Int32, @run_publication.ContentByteEncoder) -> Result[Unit, @run_publication_host.ClientSerializationInputIssue]
 
 pub fn client_program_serialization_workspace_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, @run_publication_host.PublicationOutputExportLimits) -> @execution_relation.ExecutionCapacity?
 
@@ -6075,8 +6065,6 @@ pub fn client_select_node_values_installed_policy(ClientNodeLocalJournalInstalla
 
 pub fn client_select_node_values_publication_binding(@run_publication.PublicationContract, String, String, Double, Double, Double, Double) -> Result[@run_publication_host.ClientLocalNodeValuesPublicationBinding, Unit]
 
-pub fn client_start_node_generated_content_buffer(@run_publication.ContentByteEncoder) -> ClientNodeGeneratedContentBuffer
-
 pub fn client_store_advance_original_validation(ClientStorePublicationValidation, Int32) -> Result[(Bool, Int32), ClientStorePublicationValidationIssue]
 
 pub fn client_store_begin_original_chain_validation(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract) -> Result[ClientStorePublicationValidation, ClientStorePublicationValidationIssue]
@@ -6158,6 +6146,10 @@ pub fn client_with_node_serialized_publication_commit(ClientStorePublicationVali
 pub fn client_with_node_stored_publication_current(ClientNodeStoredPublicationObservation, ((@sqlite_scope.SqliteRecordLoan, (() -> Unit) -> Unit) -> Unit) -> Unit) -> Result[Unit, @journal.HostError]
 
 pub fn client_with_node_values_stored_publication(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalPublicationStoreOriginal, String, String, FixedArray[Double], ClientNodePublicationRead, () -> Bool, Int32, Int32, (Int32) -> Bool, (Int32) -> Bool, (@run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, @run_publication.PublicationContract) -> Bool) -> Result[Int32, ClientNodeValuesStoredPublicationIssue]
+
+pub fn client_write_node_generated_content_input(ClientNodeGeneratedContentHolding, @run_publication_host.ClientSerializationInput, Int32, (Int32) -> Bool, () -> Bool) -> @js_async.Promise[Result[(String, String, String, Int32, Int32), @journal.HostError]]
+
+pub fn client_write_node_serialization_input(@run_publication_host.ClientSerializationInput, Int32, (Int32) -> Bool, () -> Bool, (Bytes, Int32, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[(String, String, String, Int32, Int32), @journal.HostError]]
 
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
@@ -8154,11 +8146,8 @@ type ClientLocalPreparationInputOriginal
 type ClientNodeCommittedResultReader
 pub fn[T] ClientNodeCommittedResultReader::read(Self, @journal.Journal, String, String, @run_publication.CommittedPublicationLimits, (Int64) -> Bool, (Int64) -> Bool, () -> Bool, @run_publication_host.ClientCommittedResultReadShape, (ClientNodePublicationRead) -> Result[@run_publication_host.ClientLocalSavedRunOriginal, ClientNodeValuesStoredPublicationIssue], (@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.CommittedReadContext) -> Result[Unit, ClientNodeValuesStoredPublicationIssue], (@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCommittedResultRead, ClientNodePublicationRead) -> Result[T, ClientNodeValuesStoredPublicationIssue]) -> Result[@run_publication_host.ClientJournalReadReply[T, @run_publication_host.ClientJournalOriginalDataStamp], ClientNodeValuesStoredPublicationIssue]
 
-type ClientNodeGeneratedContentBuffer
-pub fn ClientNodeGeneratedContentBuffer::client_advance_node_generated_content_buffer(Self, @run_publication.ContentByteEncoder, Int32) -> (Bool, String, Int32, @run_publication.ContentSerializationIssue?)
-
 type ClientNodeGeneratedContentHolding
-pub fn ClientNodeGeneratedContentHolding::client_persist_node_generated_content(Self, ClientNodeGeneratedContentBuffer, () -> Bool, Int32, Int32, Int32, Int32) -> Result[@value_admission.CheckedValue, @journal.HostError]
+pub fn ClientNodeGeneratedContentHolding::client_persist_node_generated_content(Self, @run_publication.GeneratedContentReference, () -> Bool, Int32, Int32, Int32, Int32) -> Result[@value_admission.CheckedValue, @journal.HostError]
 pub fn ClientNodeGeneratedContentHolding::client_retire_node_generated_content(Self) -> Result[Unit, @journal.HostError]
 
 type ClientNodeGeneratedContentStore
