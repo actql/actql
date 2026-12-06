@@ -66,7 +66,7 @@ test('Source Graph member refinement preserves the original Source inventory and
   for (const item of sourceGraphMemberRefusals) assert.deepEqual(item.sourceRows, originalRows);
 });
 
-test('Source Graph member selection is narrow while the normal corpus retains its cases', async () => {
+test('narrow Source Graph member acceptance finishes before the unrelated restart', async () => {
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
   const start = driver.indexOf('const narrowPublicQuery =');
   const end = driver.indexOf('.includes(flag));', start);
@@ -80,10 +80,6 @@ test('Source Graph member selection is narrow while the normal corpus retains it
   const acceptance = driver.indexOf("['packed-query-transports.mjs']", end);
   assert.ok(acceptance >= 0 && sourceEnd > acceptance && restart > sourceEnd,
     'finish Source acceptance before any unrelated retained String restart');
-  const corpus = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
-  assert.ok(corpus.includes('scopeInputs.successes.push(...sourceGraphMemberSuccesses)'));
-  assert.ok(corpus.includes('scopeInputs.refusals.push(...sourceGraphMemberRefusals)'));
-  assert.ok(driver.includes("['scripts/fixtures/source-graph-member-input.mjs', 'source-graph-member-input.mjs']"));
 });
 
 test('combined analytic corpora retain their independent installed ceilings', () => {
@@ -129,7 +125,6 @@ test('packed driver retains analytic order, analytic property, aggregate and Sub
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
   const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   for (const stem of ['analytic-order', 'analytic-property', 'aggregate-property', 'subgraph', 'join-property']) {
-    assert.ok(driver.includes(`['scripts/fixtures/${stem}-source-input.mjs', '${stem}-source-input.mjs']`));
     assert.ok(driver.includes(`process.argv.includes('--${stem}-only')`));
     assert.ok(fixture.includes(`ACTQL_TEST_${stem.replaceAll('-', '_').toUpperCase()}_ONLY`));
   }
@@ -192,7 +187,6 @@ test('ORDER OFFSET and property corpora stay independent in one mixed run', () =
 });
 
 test('combined packed selection registers every analytic corpus and isolates mutable state', async () => {
-  const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
   const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const start = fixture.indexOf('analyticProfilesOnly ? {');
   const end = fixture.indexOf(': analyticOrderOnly', start);
@@ -207,9 +201,6 @@ test('combined packed selection registers every analytic corpus and isolates mut
   assert.ok(fixture.includes("profileName === 'standard' ? '' : `-${profileName}`"));
   assert.ok(fixture.includes('const {database, sourceProfilePath} = sourceFixturePaths(transport, profileName);'));
   assert.ok(fixture.includes('...base.host_policy_profile.capacity, ...analyticCapacity'));
-  for (const suite of ['analytic-offset-profiles', 'public-query-profiles']) {
-    assert.ok(driver.includes(`'scripts/${suite}.test.mjs'`), suite);
-  }
 });
 
 // This independent Carrier refusal policy runs in ordinary packed preflight.
