@@ -188,12 +188,24 @@ test('public Client discovers, inspects and previews a published org',
     assert.equal((await client.inspectResource(host.connection,
       'Contact')).reason, 'not_observed');
     const describes = host.org.seen.length;
+    const fetchFromHost = globalThis.fetch;
+    let peekRowsWire: unknown;
+    const wire = t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
+      const response = await fetchFromHost(...args);
+      const request = args[0];
+      if (request instanceof URL && request.pathname === '/actql/client/0.1/resource-peek') {
+        peekRowsWire = (await response.clone().json() as {rowsJson?: unknown}).rowsJson;
+      }
+      return response;
+    });
     const preview = await client.peekResource(host.connection,
-      'Test_Record__c', {fields: ['Id', 'Name'], maxRows: 2});
-    assert.deepEqual(preview.rows, [
+      'Test_Record__c', {fields: ['Id', 'Name'], maxRows: 2}).finally(() => wire.mock.restore());
+    const expectedRows = [
       {Id: 'a00000000000001', Name: 'record-1'},
       {Id: 'a00000000000002', Name: 'record-2'},
-    ]);
+    ];
+    assert.equal(peekRowsWire, JSON.stringify(expectedRows));
+    assert.deepEqual(preview.rows, expectedRows);
     assert.equal(preview.limited, true);
     // Listing and inspection read nothing; the preview described its
     // Resource twice (plan and recheck) and queried once.

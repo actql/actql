@@ -44,12 +44,16 @@ type RecoveryArgs = [observationJson: string, runInvocationCid: string, dispatch
 type SequenceOptions = NonNullable<Parameters<typeof prepareSalesforceSourceReadSequence>[0]>;
 type QueryRuntime = SequenceOptions['queryMoon'];
 type Peek = NonNullable<Parameters<Site['peek']>[0]>;
+type DiscoveryReply = Readonly<
+  {kind: 'reply'; value: object} |
+  {kind: 'refused'; code: string; cause?: unknown} |
+  {kind: 'rethrow'; cause: unknown}>;
 type Runtime = SequenceOptions['moon'] & Readonly<{
   clientProgramDiscoverSalesforceResources(catalog: object, request: ResourceDiscoveryRequest,
     authorize: (resource: string, subjectCid: string) => ReturnType<Authorization['authorize']>,
     current: () => void,
     peek: (decision: Peek['decision'], resource: string, fields: Peek['fields'], maxRows: number,
-      maxBytes: number) => ReturnType<Site['peek']>): Promise<object | Readonly<{code: string; cause?: unknown}>>;
+      maxBytes: number) => ReturnType<Site['peek']>): Promise<DiscoveryReply>;
   clientProgramSalesforceSite(namespace: string, principal: string, environment: string,
     revision: string, org: string, key: string, generation: number, origin: string): unknown;
   clientProgramSalesforceRecoverObservation(site: unknown, ...args: [...recovery: RecoveryArgs,
@@ -298,12 +302,9 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
       () => signal?.throwIfAborted(),
       (decision, resource, fields, maxRows, maxBytes) =>
         site.peek({decision, resource, fields, maxRows, maxBytes, signal}));
-    if ('code' in reply) {
-      const {code, cause} = reply as Readonly<{code: string; cause?: unknown}>;
-      if (code === '') throw cause;
-      fail(code, cause);
-    }
-    return reply;
+    if (reply.kind === 'rethrow') throw reply.cause;
+    if (reply.kind === 'refused') fail(reply.code, reply.cause);
+    return reply.value;
   };
   return installedSalesforceAdapter({moon, queryMoon, site, authorization,
     declaration, recover: recover!, discovery, resourceCatalog, construction, readerPolicy, resources: checkedProfile.resources, generationCid,

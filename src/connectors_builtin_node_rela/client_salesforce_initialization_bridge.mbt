@@ -418,6 +418,10 @@ pub type SalesforcePeekOutput
 
 ///|
 #external
+priv type SalesforceDiscoveryValue
+
+///|
+#external
 type SalesforceDiscoveryReply
 
 ///|
@@ -429,6 +433,28 @@ priv enum SalesforceDiscoveryOperation {
   ListResources(String, Double)
   InspectResource(String, Double)
   PeekResource(String, FixedArray[String], Double, Double)
+}
+
+///|
+priv struct SalesforceDiscoveryRequest {
+  principal : String
+  connection : String
+  operation : SalesforceDiscoveryOperation
+}
+
+///|
+priv enum SalesforceDiscoveryRead {
+  ReadDispatch(SalesforceDiscoveryDecision)
+  ReadWithheld
+}
+
+///|
+priv enum SalesforceDiscoveryIssue {
+  WrongScope(@salesforce_host.SalesforceResourceDisclosureIssue)
+  InvalidRequest
+  DiscoveryDenied
+  PeekDenied
+  DiscoveryHostFailure
 }
 
 ///|
@@ -452,23 +478,72 @@ extern "js" fn SalesforceDiscoveryInput::read(
   #|}
 
 ///|
+fn SalesforceDiscoveryInput::decode(self : Self) -> SalesforceDiscoveryRequest? {
+  let selected : Ref[SalesforceDiscoveryRequest?] = Ref(None)
+  self.read((
+    operation,
+    principal,
+    connection,
+    query,
+    limit,
+    resource,
+    fields,
+    rows,
+    bytes,
+  ) => {
+    let request = match
+      (operation, query, limit, resource, fields, rows, bytes) {
+      ("resources", Some(query), limit, _, _, _, _) =>
+        Some(ListResources(query, limit))
+      ("resource-inspect", _, _, Some(resource), _, _, bytes) =>
+        Some(InspectResource(resource, bytes))
+      ("resource-peek", _, _, Some(resource), Some(fields), rows, bytes) =>
+        Some(PeekResource(resource, fields, rows, bytes))
+      _ => None
+    }
+    selected.val = request.map(operation => {
+      principal,
+      connection,
+      operation,
+    })
+  })
+  selected.val
+}
+
+///|
 extern "js" fn SalesforceDiscoveryDecision::action(self : Self) -> String? =
   #|decision => decision?.action
+
+///|
+fn SalesforceDiscoveryDecision::decode(self : Self) -> SalesforceDiscoveryRead {
+  match self.action() {
+    Some("dispatch") => ReadDispatch(self)
+    _ => ReadWithheld
+  }
+}
 
 ///|
 extern "js" fn SalesforceDiscoveryCause::code(self : Self) -> String? =
   #|cause => cause?.code
 
 ///|
-extern "js" fn SalesforcePeekOutput::wire_bytes(self : Self) -> Int32 =
-  #|peek => Buffer.byteLength(peek.rowsJson, "utf8")
+fn SalesforceDiscoveryCause::decode_peek_issue(
+  self : Self,
+) -> SalesforceDiscoveryIssue? {
+  match self.code() {
+    Some("ExecutionAuthorizationDenied" | "SalesforcePeekNotAuthorized") =>
+      Some(PeekDenied)
+    Some("InvalidSalesforcePeek") => Some(InvalidRequest)
+    _ => None
+  }
+}
 
 ///|
 extern "js" fn SalesforcePeekOutput::wire(
   self : Self,
   connection : String,
   resource : String,
-) -> SalesforceDiscoveryReply =
+) -> SalesforceDiscoveryValue =
   #|(peek, resourceConnection, resource) => Object.freeze({
   #|  resourceConnection, resource, observationCid: peek.observationCid,
   #|  fields: peek.fields, rowsJson: peek.rowsJson, limited: peek.limited,
@@ -511,6 +586,17 @@ async fn[T] salesforce_discovery_await(
 }
 
 ///|
+async fn authorize_salesforce_discovery_read(
+  authorize : (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision],
+  name : String,
+  subject : String,
+) -> Result[SalesforceDiscoveryRead, SalesforceDiscoveryCause?] {
+  salesforce_discovery_await((done, refused) => {
+    salesforce_discovery_authorize(authorize, name, subject, done, refused)
+  }).map(value => value.decode())
+}
+
+///|
 extern "js" fn salesforce_discovery_guard(
   current : () -> Unit,
   refused : (SalesforceDiscoveryCause) -> Unit,
@@ -531,30 +617,16 @@ async fn salesforce_resource_disclose(
   if !salesforce_discovery_guard(current, remember) {
     return Err(cause.val)
   }
-  match
-    salesforce_discovery_await((done, refused) => {
-      salesforce_discovery_authorize(authorize, name, subject, done, refused)
-    }) {
-    Ok(decision) if decision.action() == Some("dispatch") =>
+  match authorize_salesforce_discovery_read(authorize, name, subject) {
+    Ok(ReadDispatch(_)) =>
       if salesforce_discovery_guard(current, remember) {
         Ok(true)
       } else {
         Err(cause.val)
       }
-    Ok(_) => Ok(false)
+    Ok(ReadWithheld) => Ok(false)
     Err(cause) => Err(cause)
   }
-}
-
-///|
-priv enum SalesforceDiscoveryIssue {
-  WrongScope(@salesforce_host.SalesforceResourceDisclosureIssue)
-  InvalidRequest
-  DiscoveryDenied
-  PeekDenied
-  PeekTooLarge
-  DiscoveryHostFailure
-  PortFailure
 }
 
 ///|
@@ -564,9 +636,7 @@ fn SalesforceDiscoveryIssue::wire_code(self : Self) -> String {
     WrongScope(PrincipalMismatch) | DiscoveryDenied => "ResourceDiscoveryDenied"
     InvalidRequest => "InvalidClientRequest"
     PeekDenied => "ResourcePeekDenied"
-    PeekTooLarge => "ResourcePeekTooLarge"
     DiscoveryHostFailure => "MoonBitHostFailure"
-    PortFailure => ""
   }
 }
 
@@ -574,14 +644,26 @@ fn SalesforceDiscoveryIssue::wire_code(self : Self) -> String {
 extern "js" fn salesforce_discovery_code_wire(
   code : String,
 ) -> SalesforceDiscoveryReply =
-  #|code => ({code})
+  #|code => ({kind: "refused", code})
 
 ///|
 extern "js" fn salesforce_discovery_failure_wire(
   code : String,
   cause : SalesforceDiscoveryCause,
 ) -> SalesforceDiscoveryReply =
-  #|(code, cause) => ({code, cause})
+  #|(code, cause) => ({kind: "refused", code, cause})
+
+///|
+extern "js" fn salesforce_discovery_rethrow(
+  cause : SalesforceDiscoveryCause,
+) -> SalesforceDiscoveryReply =
+  #|cause => ({kind: "rethrow", cause})
+
+///|
+extern "js" fn salesforce_discovery_reply(
+  value : SalesforceDiscoveryValue,
+) -> SalesforceDiscoveryReply =
+  #|value => ({kind: "reply", value})
 
 ///|
 fn salesforce_discovery_code(
@@ -607,7 +689,7 @@ extern "js" fn salesforce_discovery_listing(
   snapshot_truncated : Bool,
   snapshot_complete : Bool,
   result_truncated : Bool,
-) -> SalesforceDiscoveryReply =
+) -> SalesforceDiscoveryValue =
   #|(resourceConnection, observationCid, names, outcomes, snapshotTruncated, snapshotComplete, resultTruncated) =>
   #|  Object.freeze({resourceConnection, observationCid, resources: Object.freeze(names.map((name, index) =>
   #|    Object.freeze({name, outcome: outcomes[index]}))), snapshotTruncated, snapshotComplete, resultTruncated})
@@ -619,7 +701,7 @@ extern "js" fn salesforce_discovery_summary(
   observation : String,
   summary : String?,
   reason : String,
-) -> SalesforceDiscoveryReply =
+) -> SalesforceDiscoveryValue =
   #|(resourceConnection, resource, observationCid, summaryJson, reason) => Object.freeze(summaryJson === undefined
   #|  ? {resourceConnection, resource, observationCid, status: 'catalog_required', reason}
   #|  : {resourceConnection, resource, observationCid, status: 'ready', summaryJson})
@@ -647,8 +729,7 @@ async fn list_salesforce_resources(
   for index in 0..<catalog.listing_size() {
     let (name, outcome) = catalog.listing_entry(index)
     match disclose(name, observation) {
-      Err(Some(cause)) =>
-        return salesforce_discovery_failure(PortFailure, cause)
+      Err(Some(cause)) => return salesforce_discovery_rethrow(cause)
       Err(None) => return salesforce_discovery_code(DiscoveryDenied)
       Ok(false) => continue
       Ok(true) => ()
@@ -664,14 +745,16 @@ async fn list_salesforce_resources(
     outcomes.push(outcome)
   }
   let (snapshot_truncated, complete) = catalog.listing_flags()
-  salesforce_discovery_listing(
-    connection,
-    observation,
-    FixedArray::from_array(names[:]),
-    FixedArray::from_array(outcomes[:]),
-    snapshot_truncated,
-    complete,
-    truncated,
+  salesforce_discovery_reply(
+    salesforce_discovery_listing(
+      connection,
+      observation,
+      FixedArray::from_array(names[:]),
+      FixedArray::from_array(outcomes[:]),
+      snapshot_truncated,
+      complete,
+      truncated,
+    ),
   )
 }
 
@@ -690,21 +773,31 @@ async fn inspect_salesforce_resource(
   }
   let observation = catalog.observation_cid()
   match disclose(name, observation) {
-    Err(Some(cause)) => return salesforce_discovery_failure(PortFailure, cause)
+    Err(Some(cause)) => return salesforce_discovery_rethrow(cause)
     Err(None) | Ok(false) => return salesforce_discovery_code(DiscoveryDenied)
     Ok(true) => ()
   }
   match catalog.inspect(name, bytes) {
     Ok(Ready(body)) =>
-      salesforce_discovery_summary(
-        connection,
-        name,
-        observation,
-        Some(body),
-        "",
+      salesforce_discovery_reply(
+        salesforce_discovery_summary(
+          connection,
+          name,
+          observation,
+          Some(body),
+          "",
+        ),
       )
     Ok(CatalogRequired(reason)) =>
-      salesforce_discovery_summary(connection, name, observation, None, reason)
+      salesforce_discovery_reply(
+        salesforce_discovery_summary(
+          connection,
+          name,
+          observation,
+          None,
+          reason,
+        ),
+      )
     Err(SummaryOutputLimit | InconsistentObservation) =>
       salesforce_discovery_code(DiscoveryHostFailure)
   }
@@ -734,12 +827,10 @@ async fn peek_salesforce_resource(
     _ => return salesforce_discovery_code(InvalidRequest)
   }
   let decision = match
-    salesforce_discovery_await((done, refused) => {
-      salesforce_discovery_authorize(authorize, name, subject, done, refused)
-    }) {
-    Ok(decision) if decision.action() == Some("dispatch") => decision
-    Ok(_) | Err(None) => return salesforce_discovery_code(PeekDenied)
-    Err(Some(cause)) => return salesforce_discovery_failure(PortFailure, cause)
+    authorize_salesforce_discovery_read(authorize, name, subject) {
+    Ok(ReadDispatch(decision)) => decision
+    Ok(ReadWithheld) | Err(None) => return salesforce_discovery_code(PeekDenied)
+    Err(Some(cause)) => return salesforce_discovery_rethrow(cause)
   }
   match
     salesforce_discovery_await((done, refused) => {
@@ -747,21 +838,12 @@ async fn peek_salesforce_resource(
         peek, decision, name, fields, rows, bytes, done, refused,
       )
     }) {
-    Ok(output) =>
-      if output.wire_bytes() > bytes {
-        salesforce_discovery_code(PeekTooLarge)
-      } else {
-        output.wire(connection, name)
+    Ok(output) => salesforce_discovery_reply(output.wire(connection, name))
+    Err(Some(cause)) =>
+      match cause.decode_peek_issue() {
+        Some(issue) => salesforce_discovery_failure(issue, cause)
+        None => salesforce_discovery_rethrow(cause)
       }
-    Err(Some(cause)) => {
-      let issue = match cause.code() {
-        Some("ExecutionAuthorizationDenied" | "SalesforcePeekNotAuthorized") =>
-          PeekDenied
-        Some("InvalidSalesforcePeek") => InvalidRequest
-        _ => PortFailure
-      }
-      salesforce_discovery_failure(issue, cause)
-    }
     Err(None) => salesforce_discovery_code(DiscoveryHostFailure)
   }
 }
@@ -777,34 +859,9 @@ pub fn client_program_discover_salesforce_resources(
     SalesforcePeekOutput,
   ],
 ) -> @js_async.Promise[SalesforceDiscoveryReply] {
-  let selected : Ref[(String, String, SalesforceDiscoveryOperation)?] = Ref(
-    None,
-  )
-  input.read((
-    operation,
-    principal,
-    connection,
-    query,
-    limit,
-    resource,
-    fields,
-    rows,
-    bytes,
-  ) => {
-    let request = match
-      (operation, query, limit, resource, fields, rows, bytes) {
-      ("resources", Some(query), limit, _, _, _, _) =>
-        Some(ListResources(query, limit))
-      ("resource-inspect", _, _, Some(resource), _, _, bytes) =>
-        Some(InspectResource(resource, bytes))
-      ("resource-peek", _, _, Some(resource), Some(fields), rows, bytes) =>
-        Some(PeekResource(resource, fields, rows, bytes))
-      _ => None
-    }
-    selected.val = request.map(request => (principal, connection, request))
-  })
+  let selected = input.decode()
   @js_async.Promise::from_async(() => {
-    guard selected.val is Some((principal, connection, request)) else {
+    guard selected is Some({ principal, connection, operation: request, }) else {
       return salesforce_discovery_code(InvalidRequest)
     }
     if catalog.disclosure_issue(principal, connection) is Some(issue) {

@@ -1068,6 +1068,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
         fields, 4096)))), maxRows));
     const query = issueGrant({operation: 'salesforce:query:read', decision,
       resource, runInvocationCid, taskAttempt: 1, dispatchRequestCid, maxUses: 1});
+    // A successful peek admits exactly one page, encoded with the reply byte bound.
     let rowsJson = '[]';
     const result = await readSalesforceQuery({moon: salesforceMoon, plan,
       apiVersion: profile.apiVersion,
