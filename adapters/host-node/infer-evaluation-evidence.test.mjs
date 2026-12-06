@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
+import {installNodeModelContinuation} from './installed-model-continuation.mjs';
 import {configureInferEvidence, projectInferEvidence, withPreparedInferEvidence} from './infer-evaluation-evidence.mjs';
 
 function fixture({kind, authorize = () => true, capture = async () => ({status: 'complete', references: {}}), releaseFails = false, maxBytes = 4096,
@@ -24,9 +25,10 @@ function fixture({kind, authorize = () => true, capture = async () => ({status: 
   return {trace, retained, manifests, facts, config};
 }
 
+const originalPreparedProviderInput = 'e\u0301/é/CR\r/LF\n/CRLF\r\n/\u0000/\\/"/😀';
+
 function preparedFixture(options) {
   const f = fixture(options);
-  const original = 'e\u0301/é/CR\r/LF\n/CRLF\r\n/\u0000/\\/"/😀';
   Object.assign(f.facts.moon, {
     clientProgramInferOccurrenceTargetName: () => 'named',
     clientProgramInferPreparedCallCount: () => 1,
@@ -36,33 +38,76 @@ function preparedFixture(options) {
   });
   f.facts.selected.occurrence = {};
   f.facts.preparedCallSet = {};
-  f.facts.operation.preparedPhysicalRequest = () => ({_0: {}, _1: original, _2: '{"unknown":true}'});
-  return {...f, original};
+  f.facts.operation.preparedPhysicalRequest = () => ({_0: {}, _1: originalPreparedProviderInput, _2: '{"unknown":true}'});
+  return {...f, original: originalPreparedProviderInput};
 }
 
 test('fresh Effect omission skips only optional provider input preservation and retains the mandatory snapshot', async () => {
-  const source = readFileSync(new URL('./installed-model-continuation.mjs', import.meta.url), 'utf8');
-  const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  let configuration;
-  const visit = value => {
-    if (!value || typeof value !== 'object') return;
-    if (value.type === 'CallExpression' && value.callee.name === 'withPreparedInferEvidence') {
-      configuration = value.arguments[0].properties.find(property => property.key.name === 'configuration').value;
-    }
-    for (const child of Object.values(value)) {
-      if (Array.isArray(child)) child.forEach(visit); else visit(child);
-    }
-  };
-  visit(ast); assert(configuration);
-  const select = Function('preserveEvidenceInputs', 'inferEvidence', `return (${source.slice(configuration.start, configuration.end)});`);
-  const original = {}, snapshot = {version: 'actql-installed-model-input/0.1', rows: [['same original']]};
-  assert.strictEqual(select(true, original), original);
-  assert.equal(select(false, original), undefined);
-  let retained = 0;
-  assert.strictEqual(await withPreparedInferEvidence({configuration: select(false, original),
-    selected: {step: 0}, moon: {clientProgramInferTargetName: () => 'original'},
-    consume(optional) {assert.equal(optional, undefined); retained++; return snapshot;}}), snapshot);
-  assert.equal(retained, 1);
+  const snapshots = [];
+  const rows = [['same original']];
+  for (const preserveEvidenceInputs of [true, false]) {
+    let authorizations = 0;
+    const f = preparedFixture({authorize() {authorizations++; return true;}});
+    const {moon, control, plan, selected, preparedCallSet, operation, authorityScopeCid} = f.facts;
+    Object.assign(moon, {
+      executionAuthorizationEvaluate: () => ({}),
+      executionAuthorizationEvaluationJson: () => '{"outcome":"allow","entry_id":"original-entry"}',
+      clientProgramInferPlanBoundary: () => ({_0: 0, _2: 'original-strategy', _3: 'original-barrier'}),
+    });
+    plan.runDefinition.wire = '{"run_id":"original-run"}';
+    plan.compiled = {
+      template: {wire: 'original-template'}, preparedEvidence: {wire: 'original-prepared'},
+      authorization: {wire: 'original-authorization'}, compiledPlan: {wire: 'original-plan'},
+    };
+    const inputArtifactWire = '{"original":"input-artifact"}';
+    const slotWires = ['{"original":"slot"}'];
+    Object.assign(control, {
+      admitRunEvidence(kind, wire) {return {identity: kind, wire};},
+      sealRunEvidence(kind, wire) {return {identity: kind, wire};},
+    });
+    Object.assign(selected, {observeAccount: () => ({}), providerBinding: {
+      identity: 'original-provider', wire: '{}', originals: {provider: 'original'},
+    }});
+    Object.assign(operation, {
+      preparedFacts(actual) {
+        assert.strictEqual(actual, preparedCallSet);
+        return {providerId: 'original-provider', modelTaskCid: 'original-task', inputArtifactWire,
+          slotWires, callScopeSnapshotWire: '{"original":"scope"}'};
+      },
+      exportPreparedInput(actual, binding) {
+        assert.strictEqual(actual, preparedCallSet);
+        assert.equal(JSON.parse(binding).run_definition_cid, plan.runDefinition.identity);
+        return {descriptorWire: 'original-descriptor', rows};
+      },
+    });
+    // Observe the real controller's Store handoff before a provider or Store is needed.
+    const stop = new Error('StopAfterModelInputRetention');
+    const checkpoints = {modelContext: {}, retainModelInput({runId, runDefinitionCid, bodyWire}) {
+      assert.equal(runId, 'original-run');
+      assert.equal(runDefinitionCid, plan.runDefinition.identity);
+      snapshots.push(JSON.parse(bodyWire));
+      throw stop;
+    }};
+    const controller = await installNodeModelContinuation({moon, control, authorityScopeCid,
+      getCheckpoints: () => checkpoints, inferEvidence: f.config});
+    await assert.rejects(controller.open({operation, preparedCallSet, plan, selected,
+      principalId: 'original-owner', declaredResults: ['answer'], submission: {original: 'submission'},
+      preserveEvidenceInputs, retainEvidenceCopy: value => f.retained.push(value)}), error => error === stop);
+    assert.equal(authorizations, preserveEvidenceInputs ? 1 : 0);
+    assert.equal(f.retained.length, preserveEvidenceInputs ? 1 : 0);
+    assert.deepEqual(f.trace, preserveEvidenceInputs ? ['reserved', 'serialize', 'release'] : []);
+  }
+  assert.equal(snapshots.length, 2);
+  const [{providerInputs, ...mandatory}, omitted] = snapshots;
+  assert.equal(providerInputs.length, 1);
+  assert.deepEqual(providerInputs[0], {callWire: '{"slot":"original"}', typedInputWire: '{}',
+    renderedInput: originalPreparedProviderInput, contextManifest: '{"unknown":true}'});
+  assert.equal(mandatory.version, 'actql-installed-model-input/0.1');
+  assert.deepEqual(mandatory.rows, rows);
+  assert.equal(mandatory.descriptorWire, 'original-descriptor');
+  assert.equal(mandatory.originals.preparedInvocationWire, 'original-prepared');
+  assert.equal(mandatory.callScopeSnapshotWire, '{"original":"scope"}');
+  assert.deepEqual(omitted, mandatory);
 });
 
 function partialFixture(options = {}) {
