@@ -256,7 +256,8 @@ test('missing Python retains a failed machine-readable report and raw exit evide
   const repository = fileURLToPath(new URL('../', import.meta.url));
   try {
     for (const file of ['scripts/probe-dbt-compat.mjs', 'scripts/owned-scratch.mjs',
-      'scripts/packed-client-packages.mjs', 'scripts/fixtures/dbt-compat-judge.mjs',
+      'scripts/packed-client-packages.mjs', 'scripts/gitlink-paths.mjs',
+      'scripts/fixtures/dbt-compat-judge.mjs',
       'probes/dbt-compat/cases.json', 'probes/dbt-compat/requirements.txt']) {
       const destination = join(directory, file);
       await mkdir(join(destination, '..'), {recursive: true});
@@ -272,7 +273,9 @@ test('missing Python retains a failed machine-readable report and raw exit evide
       {cwd: directory, encoding: 'utf8', env: {...process.env,
         ACTQL_PROBE_PYTHON: join(directory, 'missing-python')}, timeout: 30_000});
     assert.equal(run.status, 1, run.stderr);
-    const path = run.stdout.match(/dbt compatibility probe evidence: (.+)/u)![1];
+    const evidence = run.stdout.match(/dbt compatibility probe evidence: (.+)/u);
+    assert.ok(evidence, run.stderr);
+    const path = evidence[1];
     const report = JSON.parse(await readFile(join(path, 'summary.json'), 'utf8'));
     assert.equal(report.status, 'failed');
     assert.equal(report.scope.dbtCompile.status, 'not-attempted');
