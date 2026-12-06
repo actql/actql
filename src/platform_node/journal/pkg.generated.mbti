@@ -2,6 +2,7 @@
 package "actql/actql/platform_node/journal"
 
 import {
+  "actql/actql/platform_node/sqlite_scope",
   "actql/actql/run_publication_host",
   "moonbitlang/core/async/js_async",
 }
@@ -29,10 +30,12 @@ pub type HostError
 
 #external
 pub type Journal
-pub fn[Plan, Original, Evidence, Issue] Journal::bind(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp?, Plan) -> Original, (Evidence, () -> Unit) -> Unit, () -> Unit, (HostError) -> JournalFailure[Issue]) -> @run_publication_host.ClientOperationJournal[Plan, Original, @run_publication_host.ClientJournalOriginalDataStamp, Evidence, HostError, HostError, Issue]
+pub fn[Plan, Original, Evidence, Issue] Journal::bind(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp?, Plan) -> Result[Original, Issue], (Evidence, WriteRows, @run_publication_host.ClientJournalPhysicalWritePlan, () -> Unit) -> Unit, () -> Unit, (HostError) -> JournalFailure[Issue]) -> @run_publication_host.ClientOperationJournal[Plan, Original, @run_publication_host.ClientJournalOriginalDataStamp, Evidence, HostError, HostError, Issue]
 pub fn[T] Journal::read(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp) -> T) -> Result[T, HostError]
+pub fn Journal::recover(Self, HostError, (ReadRows) -> Bool) -> Result[Bool, HostError]
+pub fn Journal::write(Self, (WriteRows, @run_publication_host.ClientJournalStampedWrite) -> Unit, () -> Unit) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, HostError]
 
-pub enum JournalFailure[Issue] {
+pub(all) enum JournalFailure[Issue] {
   OriginalChanged(Issue)
   JournalFailed(Issue)
 }
@@ -44,6 +47,7 @@ pub fn ReadRows::matches_exact(Self, String, String, Int64, Bytes) -> Bool
 #external
 pub type WriteRows
 pub fn WriteRows::insert(Self, String, String, Bytes) -> Unit
+pub fn WriteRows::record_writer(Self) -> @sqlite_scope.SqliteRecordWriteLoan
 
 // Type aliases
 

@@ -142,9 +142,19 @@ fn s7_memory_stage_sdk_terminal(
   )
   .unwrap()
   |> ignore
-  terminal
-  .observe_staged_successor_rows((table, key, _) => read(table, key))
-  .unwrap()
+  assert_eq(
+    terminal.proposal
+    .observe_successor(
+      (table, key, _) => {
+        read(table, key).map(row => {
+          row.map(value => (value.revision, value.body))
+        })
+      },
+      _ => "terminal write did not stage the exact successor",
+    )
+    .unwrap(),
+    1L,
+  )
   @publication.publication_contract_identity(terminal.proposal.receipt.unwrap())
 }
 

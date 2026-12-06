@@ -1300,6 +1300,19 @@ pub fn validate_result_schema_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[Unit, DeliveryIssuanceIssue] {
+  read_result_schema_wire(
+    result_schema_cid, result_schema_wire, max_wire_bytes, max_nodes, max_depth,
+  ).map(_ => ())
+}
+
+///|
+fn read_result_schema_wire(
+  result_schema_cid : String,
+  result_schema_wire : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[@json.CanonicalValue, DeliveryIssuanceIssue] {
   let schema = match
     parse_contract_wire(
       result_schema_wire, max_wire_bytes, max_nodes, max_depth,
@@ -1318,7 +1331,7 @@ pub fn validate_result_schema_wire(
   if schema_cid != result_schema_cid || canonical_schema != result_schema_wire {
     return Err(DeliveryIssuanceReferenceMismatch("binding.result_schema"))
   }
-  Ok(())
+  Ok(schema)
 }
 
 ///|

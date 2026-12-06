@@ -1,9 +1,9 @@
 import {decodeJournalWord64, encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {prepareLocalPayloadArea} from '../connectors/local/site/root-payload-area.mjs';
-import type {prepareNodeValuesPublicationDatabase} from './client-values-publication-bootstrap.mjs';
+import type {NodeValuesPublicationDatabase} from './ordinary-values-journal-adoption.mjs';
 
-type Database = ReturnType<ReturnType<typeof prepareNodeValuesPublicationDatabase>['open']>;
+type Database = NodeValuesPublicationDatabase;
 type Store = Database['store'];
 type ReadRows = Parameters<Parameters<Store['read']>[0]>[0];
 type Key = Readonly<{namespace: string; key: string}>;
@@ -49,10 +49,6 @@ function physicalRevision(value: bigint) {
   return Number(value);
 }
 
-function observesCommitLoss(error: unknown): boolean {
-  return (error as {code?: unknown} | undefined)?.code === 'LocalSqliteStoreCommitOutcomeUnknown';
-}
-
 // The Common handle owns each transition. This adapter only observes or
 // writes the exact physical row on the admitted AQLP connection.
 export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, capacity: Capacity,
@@ -96,28 +92,20 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
       confirm: (rows: ReadRows, staged: Staged) => void) {
       if (attempted.has(operation)) return fail();
       attempted.add(operation);
-      let staged: Readonly<{value: Staged}> | undefined;
-      try {
-        return store.write(rows => {
-          current();
-          staged = {value: stage(rows)};
-          current();
-          return staged.value;
-        });
-      } catch (primary) {
-        if (!observesCommitLoss(primary) || staged === undefined) throw primary;
-        const exact = staged.value;
-        try {
-          return store.read(rows => {
-            current();
-            confirm(rows, exact);
-            current();
-            return exact;
-          });
-        } catch {
-          throw primary;
-        }
-      }
+      let staged!: Staged;
+      const outcome = store.writeObserved(rows => {
+        current();
+        staged = stage(rows);
+        current();
+        return staged;
+      });
+      store.confirmWrite(outcome, () => store.read(rows => {
+        current();
+        confirm(rows, staged);
+        current();
+        return undefined;
+      }));
+      return staged;
     }
     const allocation = Object.freeze({namespace: 'publication_payload_allocation', key: material});
     const identityWords = (selected: Readonly<{device: bigint; inode: bigint}>) =>

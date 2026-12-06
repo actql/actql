@@ -119,6 +119,7 @@ function createNodeJournalStampProjection(
 }
 
 type NodeJournalWriteStampedStore<ReadRows, WriteRows> = NodeJournalStampedStore<ReadRows> & Readonly<{
+  bindUnstampedWrite(invalidate: () => void): void;
   read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows) => Result): Result;
   writeStamped<Result extends SynchronousRuntimeData>(
     body: (rows: WriteRows, sample: NodeJournalPhysicalReadSample) => Result,
@@ -127,6 +128,8 @@ type NodeJournalWriteStampedStore<ReadRows, WriteRows> = NodeJournalStampedStore
 }>;
 declare const nodeJournalFactStamp: unique symbol;
 export type NodeJournalFactStamp = Readonly<{[nodeJournalFactStamp]: true}>;
+declare const nodeJournalStampedWrite: unique symbol;
+type NodeJournalStampedWrite = Readonly<{[nodeJournalStampedWrite]: true}>;
 const readOriginalAfterUncertainWrite = Symbol('readOriginalAfterUncertainWrite');
 export type NodeJournalFactStore<ReadRows, WriteRows> = Readonly<{
   read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows, stamp: NodeJournalFactStamp) => Result,
@@ -134,7 +137,7 @@ export type NodeJournalFactStore<ReadRows, WriteRows> = Readonly<{
   [readOriginalAfterUncertainWrite]<Result extends SynchronousRuntimeData>(body: (rows: ReadRows) => Result): Result;
   recoverConfirmedWrite(primary: unknown, confirm: (rows: ReadRows) => boolean): boolean;
   write<Result extends SynchronousRuntimeData>(
-    body: (rows: WriteRows) => Result,
+    body: (rows: WriteRows, write: NodeJournalStampedWrite) => Result,
     onRollbackAcknowledged?: () => undefined,
   ): Readonly<{result: Result; stamp: NodeJournalFactStamp}>;
 }>;
@@ -186,17 +189,21 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
   };
   const bindGeneration = () => opaque(runtime.clientBindJournalFactGeneration(connection), 'InvalidNodeJournalFactGeneration');
   let generation = bindGeneration();
+  store.bindUnstampedWrite(() => runtime.clientInvalidateJournalFacts(generation));
   let uncertainWrite: Readonly<{primary: unknown}> | undefined;
   return Object.freeze({
     read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows, stamp: NodeJournalFactStamp) => Result,
       commitLost?: ObserveSqliteCommitLoss): Result {
+      // An unresolved write fences the writer. A read observes the current
+      // physical Store without reusing a proof from the retired generation.
+      const reader = uncertainWrite === undefined ? generation : bindGeneration();
       try {
         return store.readStamped((rows, sample) => {
-          const original = checked(runtime.clientReadJournalFactStamp(generation, observe(sample)));
+          const original = checked(runtime.clientReadJournalFactStamp(reader, observe(sample)));
           return body(rows, opaque(original, 'InvalidNodeJournalFactStamp') as NodeJournalFactStamp);
         }, commitLost);
       } catch (primary) {
-        runtime.clientInvalidateJournalFacts(generation);
+        runtime.clientInvalidateJournalFacts(reader);
         throw primary;
       }
     },
@@ -218,7 +225,7 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
       return true;
     },
     write<Result extends SynchronousRuntimeData>(
-      body: (rows: WriteRows) => Result,
+      body: (rows: WriteRows, write: NodeJournalStampedWrite) => Result,
       onRollbackAcknowledged?: () => undefined,
     ) {
       let write: object | undefined;
@@ -227,7 +234,7 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
         const result = store.writeStamped((rows, sample) => {
           const original = checked(runtime.clientBeginJournalFactWrite(generation, observe(sample)));
           write = opaque(original, 'InvalidNodeJournalFactWrite');
-          return body(rows);
+          return body(rows, write as NodeJournalStampedWrite);
         }, () => {
           rollbackAcknowledged = true;
           return undefined;
@@ -239,14 +246,14 @@ function bindPreparedNodeJournalFactStore<ReadRows, WriteRows>(
         return Object.freeze({result, stamp: opaque(stamp, 'InvalidNodeJournalFactStamp') as NodeJournalFactStamp});
       } catch (primary) {
         try {
-          if (write !== undefined && rollbackAcknowledged) {
-            runtime.clientAcknowledgeJournalFactRollback(generation, write);
-            onRollbackAcknowledged?.();
-          } else {
-            // An exception can follow COMMIT. Only the physical owner can
-            // acknowledge that this same write instead rolled back.
-            runtime.clientInvalidateJournalFacts(generation);
-            if (write !== undefined) uncertainWrite = {primary};
+          if (write !== undefined) {
+            if (rollbackAcknowledged) {
+              runtime.clientAcknowledgeJournalFactRollback(generation, write);
+              onRollbackAcknowledged?.();
+            } else {
+              runtime.clientInvalidateJournalFacts(generation);
+              uncertainWrite = {primary};
+            }
           }
         } finally {
           throw primary;

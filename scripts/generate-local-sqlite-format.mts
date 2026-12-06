@@ -17,6 +17,7 @@ type LocalFormat = {
   readonly maximumRevision: string;
   readonly ordinaryReservationLimit: number;
   readonly storeLocation: Readonly<{stateDirectory: string; journalDatabaseFile: string}>;
+  readonly combinedStore: Readonly<{applicationId: number; resultRecordNamespace: string}>;
   readonly publicationStore: Readonly<{
     applicationId: number;
     resultsDirectory: string;
@@ -114,6 +115,7 @@ const capacityKey = keyPredicate(definition.keyColumns.capacity);
 const claimKey = keyPredicate(definition.keyColumns.claims);
 const capacityUsageKey = keyPredicate(definition.keyColumns.capacityUsage);
 const storeUsageKey = keyPredicate(definition.keyColumns.storeUsage);
+const insertRecord = 'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?1, ?2, 0, ?3)';
 const {runDefinition, readEvidenceRequest} = definition.selector;
 const storage = {
   applicationId: definition.applicationId,
@@ -139,7 +141,8 @@ const storage = {
     'AND revision = ?4 AND length(body) = ?5 AND record_key = (' + nextInNamespace + ')',
   matchExactRecord: 'SELECT 1 FROM main.actql_records WHERE ' + sameRecord,
   removeExactRecord: 'DELETE FROM main.actql_records WHERE ' + sameRecord,
-  insertRecord: 'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?1, ?2, 0, ?3)',
+  insertRecord,
+  insertRecordIfAbsent: insertRecord + ` ON CONFLICT(${definition.keyColumns.records.join(', ')}) DO NOTHING`,
   replaceRecord: 'UPDATE main.actql_records SET revision = revision + 1, body = ?4 WHERE ' + recordKey +
     ' AND revision = ?3 AND revision < ' + definition.maximumRevision,
   readRunDefinitionOwner: 'SELECT record_key, revision, length(body) FROM main.actql_records ' +
@@ -174,6 +177,7 @@ const {
   keyColumns, catalog: entries, ...statements
 } = storage;
 const {stateDirectory, journalDatabaseFile} = storeLocation;
+const {applicationId: combinedId, resultRecordNamespace} = definition.combinedStore;
 const {applicationId: publicationId, resultsDirectory, databaseFile: publicationDatabaseFile, catalogTables} =
   definition.publicationStore;
 const safeBasename = /^(?:[a-zA-Z0-9]|\.[a-zA-Z0-9])[a-zA-Z0-9._-]*$/u;
@@ -183,7 +187,8 @@ if ([stateDirectory, journalDatabaseFile, resultsDirectory, publicationDatabaseF
   throw new Error('Invalid Local SQLite store location');
 }
 const validApplicationId = (value: number) => Number.isInteger(value) && value > 0 && value <= 0x7fff_ffff;
-if (!validApplicationId(applicationId) || !validApplicationId(publicationId) || publicationId === applicationId) {
+const applicationIds = [applicationId, publicationId, combinedId];
+if (!applicationIds.every(validApplicationId) || new Set(applicationIds).size !== applicationIds.length) {
   throw new Error('Local SQLite stores require distinct application IDs');
 }
 if (!Array.isArray(catalogTables) || !catalogTables.length || new Set(catalogTables).size !== catalogTables.length) {
@@ -199,7 +204,8 @@ if (scopeIndex.kind !== 'index' || catalogNames.has(scopeIndex.name) ||
     !catalogTables.includes(scopeIndex.table)) {
   throw new Error('Invalid Publication SQLite evidence scope index');
 }
-publicationEntries.push({...scopeIndex, ddl: expandFormatReferences(scopeIndex.ddl)});
+const publicationScopeIndex = {...scopeIndex, ddl: expandFormatReferences(scopeIndex.ddl)};
+publicationEntries.push(publicationScopeIndex);
 const publication = {
   applicationId: publicationId,
   storeLocation: {resultsDirectory, publicationDatabaseFile},
@@ -209,6 +215,8 @@ const publication = {
   readEvidenceForScope: `SELECT length(body) FROM main.${scopeIndex.table} INDEXED BY ${scopeIndex.name} WHERE ` +
     `namespace = '${readEvidenceRequest.namespace}' AND (${publicationEvidenceScope}) = ?1 COLLATE BINARY LIMIT ?2`,
 };
+const combinedCatalog = [...entries, publicationScopeIndex];
+const combinedReadCatalog = readCatalog(combinedCatalog);
 const {journalMode, lockingMode, synchronous} = connectionProfile;
 if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
   throw new Error('Invalid Local SQLite connection profile');
@@ -224,7 +232,7 @@ if (stateOwnership.directory !== 'stateDirectory' ||
   throw new Error('Invalid Local SQLite record or state directory ownership');
 }
 const names = [adoption.namespace, settings.namespace, runIdLocator.namespace,
-  runReferenceLocator.namespace, publicationIndex.namespace, publicationContract.namespace];
+  runReferenceLocator.namespace, publicationIndex.namespace, publicationContract.namespace, resultRecordNamespace];
 if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
     new Set(names).size !== names.length || !/^[a-z][a-z0-9_]*$/u.test(settings.manifestKey) ||
     !/^actql-[a-z0-9-]+\/[0-9]+\.[0-9]+$/u.test(settings.manifestBodyVersion) ||
@@ -239,7 +247,14 @@ const moonConstant = (name: string, type: 'String' | 'Int32', value: string | nu
 generated('adapters/store-local/local-sqlite-format.generated.mts',
   '// Generated from scripts/local-sqlite-format.json.\nexport const localSqliteFormat = ' +
   JSON.stringify(storage, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
-  JSON.stringify(publication, null, 2) + ' as const;\n');
+  JSON.stringify(publication, null, 2) + ' as const;\n\n' +
+  'export const localSqliteCombinedFormat = {\n' +
+  '  ...localSqliteFormat,\n' +
+  `  applicationId: ${combinedId},\n` +
+  '  catalog: [...localSqliteFormat.catalog, ' + quoted(publicationScopeIndex) + '],\n' +
+  `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
+  '  readEvidenceForScope: localSqlitePublicationFormat.readEvidenceForScope,\n' +
+  '} as const;\n');
 const pythonRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, ddl}) =>
   `    (${[kind, name, table, ddl].map(value => quoted(value)).join(', ')}),`).join('\n');
 generated('packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py',
@@ -256,7 +271,10 @@ generated('packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py',
   `PUBLICATION_DATABASE_FILE = ${quoted(publicationDatabaseFile)}\n` +
   'PUBLICATION_CATALOG = (\n' + pythonRows(publicationEntries) + '\n)\n' +
   `READ_PUBLICATION_CATALOG = ${quoted(publication.readCatalog)}\n` +
-  `PUBLICATION_READ_EVIDENCE_FOR_SCOPE = ${quoted(publication.readEvidenceForScope)}\n`);
+  `PUBLICATION_READ_EVIDENCE_FOR_SCOPE = ${quoted(publication.readEvidenceForScope)}\n\n` +
+  `COMBINED_APPLICATION_ID = ${combinedId}\n` +
+  'COMBINED_CATALOG = CATALOG + (\n' + pythonRows([publicationScopeIndex]) + '\n)\n' +
+  `READ_COMBINED_CATALOG = ${quoted(combinedReadCatalog)}\n`);
 const cRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, ddl}) =>
   `  {${[kind, name, table, ddl].map(value => quoted(value)).join(', ')}},`).join('\n');
 generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
@@ -271,8 +289,10 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   `#define ACTQL_LOCAL_SQLITE_SYNCHRONOUS ${synchronous}\n` +
   `#define ACTQL_LOCAL_SQLITE_CATALOG_COUNT ${entries.length}\n` +
   'typedef struct { const char *kind, *name, *table, *ddl; } actql_local_sqlite_catalog_entry;\n' +
+  '#define ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES \\\n' +
+  cRows(entries).replaceAll('\n', ' \\\n') + '\n' +
   'static const actql_local_sqlite_catalog_entry actql_local_sqlite_catalog[] = {\n' +
-  cRows(entries) + '\n};\n' +
+  '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES\n};\n' +
   Object.entries(statements).map(([name, sql]) =>
     `#define ACTQL_LOCAL_SQLITE_${name.replace(/[A-Z]/gu, letter => '_' + letter).toUpperCase()} ${quoted(sql)}\n`).join('') +
   `#define ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID ${publicationId}\n` +
@@ -283,6 +303,12 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   `#define ACTQL_LOCAL_SQLITE_PUBLICATION_READ_EVIDENCE_FOR_SCOPE ${quoted(publication.readEvidenceForScope)}\n` +
   'static const actql_local_sqlite_catalog_entry actql_local_sqlite_publication_catalog[] = {\n' +
   cRows(publicationEntries) + '\n};\n' +
+  `#define ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID ${combinedId}\n` +
+  `#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT ${combinedCatalog.length}\n` +
+  `#define ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG ${quoted(combinedReadCatalog)}\n` +
+  '#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_ENTRIES \\\n' +
+  '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES \\\n' +
+  cRows([publicationScopeIndex]) + '\n' +
   '#endif\n');
 generated('src/run_publication_host/client_local_journal_location_generated.mbt',
   '// Generated from scripts/local-sqlite-format.json.\n\n' +
@@ -311,6 +337,7 @@ generated('src/run_publication/publication_storage_format_generated.mbt',
   ('// Generated from scripts/local-sqlite-format.json.\n\n' +
     moonConstant('PUBLICATION_STORE_INDEX_NAMESPACE', 'String', publicationIndex.namespace, 'pub ') +
     moonConstant('PUBLICATION_STORE_CONTRACT_NAMESPACE', 'String', publicationContract.namespace, 'pub ') +
+    moonConstant('COMMITTED_RESULT_RECORD_NAMESPACE', 'String', resultRecordNamespace, 'pub ') +
     moonConstant('PUBLICATION_STORE_CONTRACT_POINTER_BYTES', 'Int32', publicationIndex.pointerBytes, 'pub ') +
     moonConstant('PUBLICATION_STORE_INDEX_KEY_VERSION', 'String', publicationIndex.keyVersion) +
     moonConstant('PUBLICATION_STORE_INDEX_CONTRACT_VERSION', 'String', publicationIndex.pointedContractVersion)).trimEnd() + '\n');

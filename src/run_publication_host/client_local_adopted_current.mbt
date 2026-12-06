@@ -149,6 +149,46 @@ pub fn[Store, E] bind_client_local_adopted_host_material(
   ClientLocalAdoptedHostMaterial[Store, E],
   ClientLocalAdoptedCurrentIssue[E],
 ] {
+  bind_client_local_adopted_material(store, current, (row, generation) => {
+    if client_local_original_adoption(row, generation) {
+      Some("sha256:" + @sha.hex(row.body))
+    } else {
+      None
+    }
+  })
+}
+
+///|
+/// The combined opener already selected the singleton for its physical
+/// generation. Keep the physical custody CID used by existing authority.
+pub fn[Store, E] bind_client_local_combined_adopted_host_material(
+  store : Store,
+  current : () -> Result[ClientLocalAdoptionCurrentObservation[Store], E],
+  original : (ClientLocalJournalAdoptionSelection, String),
+  physical_generation : (UInt64, UInt64),
+) -> Result[
+  ClientLocalAdoptedHostMaterial[Store, E],
+  ClientLocalAdoptedCurrentIssue[E],
+] {
+  bind_client_local_adopted_material(store, current, (row, generation) => {
+    if generation == physical_generation &&
+      confirm_client_local_journal_adoption(original.0, Some(row)) {
+      Some(original.1)
+    } else {
+      None
+    }
+  })
+}
+
+///|
+fn[Store, E] bind_client_local_adopted_material(
+  store : Store,
+  current : () -> Result[ClientLocalAdoptionCurrentObservation[Store], E],
+  adoption_identity : (ClientJournalPhysicalRow, (UInt64, UInt64)) -> String?,
+) -> Result[
+  ClientLocalAdoptedHostMaterial[Store, E],
+  ClientLocalAdoptedCurrentIssue[E],
+] {
   let (observed, account, account_original, row, generation) = match
     client_local_observed_current(current) {
     Ok(value) => value
@@ -157,7 +197,7 @@ pub fn[Store, E] bind_client_local_adopted_host_material(
   if !physical_equal(store, observed) {
     return Err(ForeignStore)
   }
-  if !client_local_original_adoption(row, generation) {
+  guard adoption_identity(row, generation) is Some(adoption_cid) else {
     return Err(InvalidOriginal)
   }
   // Preserve the actual source bytes as well as the configuration identity.
@@ -186,7 +226,7 @@ pub fn[Store, E] bind_client_local_adopted_host_material(
     account,
     account_original,
     adoption: row,
-    adoption_cid: "sha256:" + @sha.hex(row.body),
+    adoption_cid,
     generation,
     current,
     scope_cache: None,

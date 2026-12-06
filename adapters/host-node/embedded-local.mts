@@ -3397,36 +3397,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
       principalId: local.principal, ...scope});
     const selectedAuthorization = publication.resultAuthorization(readAuthorization);
-    const readAuthority = installResultAccessAuthority({
-      authorizeResultReadRequest: selectedAuthorization.result,
-      authorizeResultRead: selectedAuthorization.result,
-      authorizeDeliveryAttemptLookup: selectedAuthorization.result,
-      authorizeResultDescription: selectedAuthorization.result,
-      async admitResultRead(facts, original) {
-        if (await selectedAuthorization.result(facts, original) !== true) {
-          throw clientOperationError('ResultAccessDenied');
-        }
-        return {
-          authorizationContextCid: cid({version: 'actql-local-read/0.1', attemptId: facts.attemptId}),
-          dataCeilingCid: cid({version: 'actql-local-read-ceiling/0.1'}),
-          egressAdmissionCid: cid({version: 'actql-local-egress/0.1'}),
-          expiresAt: selectLocalNodeReadClock(moon, now()).expiresAt,
-          maxBytes: limits.maxWireBytes, maxUses: 1,
-        };
-      },
-      async admitResultDescription(facts, original) {
-        if (await selectedAuthorization.result(facts, original) !== true) {
-          throw clientOperationError('ResultAccessDenied');
-        }
-        return {
-          authorizationContextCid: cid({version: 'actql-local-read/0.1', attemptId: facts.attemptId}),
-          dataCeilingCid: cid({version: 'actql-local-read-ceiling/0.1'}),
-          egressAdmissionCid: cid({version: 'actql-local-egress/0.1'}),
-          expiresAt: selectLocalNodeReadClock(moon, now()).expiresAt,
-          maxBytes: localOutputLimits.maxWireBytes, maxUses: 1,
-        };
-      },
-    });
     await preparation.prepareManagedCompute();
     const requestPreparation = preparation.requestPreparation();
     const readRunState = bindNodeValuesRunState(moon, local.journal);
@@ -3922,15 +3892,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return state;
       },
       describeResult: installNodeValuesResultDescription({
-        read: publication.readResultDescriptionOriginals, control, authority: readAuthority,
-        authorization: selectedAuthorization, now, limits, maxResults, workspace,
+        read: publication.describeResultWire, authorization: selectedAuthorization, now, limits,
+        maximumBytes: localOutputLimits.maxWireBytes, workspace,
       }),
       deliveryAttempt: installNodeValuesDeliveryAttempt({
-        read: publication.readDeliveryAttemptWire, authorization: selectedAuthorization, maxResults, workspace,
+        read: publication.readDeliveryAttemptWire, authorization: selectedAuthorization, now, workspace,
       }),
       deliverResult: installNodeValuesResultDelivery({
-        publication, moon, authorization: selectedAuthorization, account: currentAccount, now,
-        prepareReader: local.publisher.preparePayloadReader, workspace, limits, maxResults,
+        publication, authorization: selectedAuthorization, now,
+        prepareReader: local.publisher.preparePayloadReader, workspace, limits,
         frameLimits: {maxRowBytes: resultReadLimits.maxRowWireBytes, maxDepth: 64, maxFrameBytes: 1024 * 1024},
         payloadLimits: {maxFileBytes: hostResultStorePolicy.maxObjectBytes, maxReadBytes: hostResultStorePolicy.maxObjectBytes,
           windowBytes: Math.min(physicalContentReadWindowBytes, limits.maxWireBytes)},

@@ -56,23 +56,6 @@ type InitializationIntent = Readonly<{version: string; record_id: string; accoun
 
 const maximum = 1_000_000;
 const fail: (code: string, cause?: unknown) => never = (code, cause) => { throw Object.assign(new Error(code, {cause}), {code}); };
-const originalJournalAccounts = new WeakMap<object, Readonly<{
-  startupKind(owner: object): InstalledAccountOriginals['journalStartupKind'];
-  account(store: Store): InstalledAccountOriginals;
-}>>();
-
-export function observeOrdinaryJournalStartup(preparation: object, owner: object) {
-  const original = originalJournalAccounts.get(preparation);
-  if (original === undefined) fail('LocalAccountJournalOriginalUnavailable');
-  return original.startupKind(owner);
-}
-
-export function observeOrdinaryJournalAccount(preparation: object, publisher: Store): InstalledAccountOriginals {
-  const select = originalJournalAccounts.get(preparation);
-  if (select === undefined) fail('LocalAccountJournalOriginalUnavailable');
-  return select.account(publisher);
-}
-
 const exact = (value: unknown, fields: readonly string[]) => value !== null && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join('\0') === [...fields].sort().join('\0');
 
@@ -352,13 +335,5 @@ async function prepareOrdinaryLocalAccountOriginal<Authorization extends object>
       return result;
     },
   });
-  originalJournalAccounts.set(view, Object.freeze({
-    startupKind(owner: object): InstalledAccountOriginals['journalStartupKind'] {
-      if (owner !== preparedOriginal) fail('LocalAccountJournalOriginalUnavailable');
-      current();
-      return adopted === undefined ? 'fresh' : 'retained';
-    },
-    account: view.journalInstallationOriginals,
-  }));
   return view;
 }

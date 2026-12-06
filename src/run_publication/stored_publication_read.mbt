@@ -57,6 +57,8 @@ fn[E] load_stored_publication(
     Int32,
     (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
   )?,
+  original_request_cid : String?,
+  original_request : PublicationContract?,
 ) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[E]] {
   if max_contracts < 8 ||
     max_total_bytes <= 0 ||
@@ -73,6 +75,10 @@ fn[E] load_stored_publication(
   if projected.namespace_id != namespace_id ||
     projected.authority_scope_cid != authority_scope_cid ||
     projected.run_definition_cid != definition_cid ||
+    (
+      original_request_cid is Some(cid) &&
+      projected.publication_request_cid != cid
+    ) ||
     projected.durable_result_binding_cids.length() > max_contracts {
     return Err(References)
   }
@@ -87,6 +93,18 @@ fn[E] load_stored_publication(
   }
   retained[index.identity] = stored_index
   let mut used = index_bytes
+  if original_request is Some(request) {
+    guard publication_contract_wire_usage(request)
+      is Some((bytes, nodes, depth)) &&
+      bytes <= max_wire_bytes &&
+      bytes <= max_total_bytes - used &&
+      nodes <= max_nodes &&
+      depth <= max_depth else {
+      return Err(Bounds)
+    }
+    retained[request.identity] = request
+    used += bytes
+  }
   let mut chain_wire_bytes = max_wire_bytes
   let mut chain_nodes = max_nodes
   let mut contract_limit = max_contracts
@@ -588,6 +606,188 @@ fn[E] read_stored_publication(
   guard admit_publication_store_contract_pointer(bytes) is Some(cid) else {
     return Err(References)
   }
+  read_stored_publication_from_index(
+    cid,
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    read,
+    current,
+    max_contracts,
+    max_total_bytes - bytes.length(),
+    { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, },
+    max_workspace,
+    effect_preview,
+    read_group,
+    read_captured_run,
+    fund_capture,
+    fund_inventory,
+    None,
+    None,
+  ).map(owner => Some(owner))
+}
+
+///|
+/// Read the head's original request before admitting it against the saved Run.
+/// The same admitted contract can seed the subsequent audit load.
+pub fn[E] read_committed_publication_request(
+  head : CommittedPublicationHead,
+  read : (String, String) -> Result[Bytes?, E],
+  limits : CommittedPublicationLimits,
+) -> Result[PublicationContract, StoredPublicationReadIssue[E]] {
+  read_committed_publication_contract(
+    "publication_request",
+    head.request_cid,
+    read,
+    limits,
+  )
+}
+
+///|
+fn[E] read_committed_publication_contract(
+  contract_name : String,
+  key : String,
+  read : (String, String) -> Result[Bytes?, E],
+  limits : CommittedPublicationLimits,
+) -> Result[PublicationContract, StoredPublicationReadIssue[E]] {
+  let body = match read(PUBLICATION_STORE_CONTRACT_NAMESPACE, key) {
+    Ok(Some(body)) => body
+    Ok(None) => return Err(Missing(key))
+    Err(issue) => return Err(Read(issue))
+  }
+  let wire = @utf8.decode(body) catch { _ => return Err(References) }
+  match
+    admit_stored_publication_contract(
+      contract_name,
+      key,
+      wire,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    ) {
+    Ok(Some(request)) => Ok(request)
+    Ok(None) => Err(References)
+    Err(issue) => Err(Contract(issue))
+  }
+}
+
+///|
+/// Classify an absent projection after authorization and metadata retention
+/// have been checked in the original Read. An admitted Manifest proves only
+/// the absence of the requested name. It cannot reconstruct a missing row.
+pub fn[E] confirm_undeclared_committed_result(
+  head : CommittedPublicationHead,
+  result_name : String,
+  read : (String, String) -> Result[Bytes?, E],
+  limits : CommittedPublicationLimits,
+) -> Result[Unit, StoredPublicationReadIssue[E]] {
+  let root = head.root
+  read_committed_publication_contract(
+    "result_manifest",
+    root.manifest_cid,
+    read,
+    limits,
+  ).bind(manifest => {
+    guard contract_string(manifest, "run_definition_cid") ==
+      Some(root.run_definition_cid) &&
+      contract_string(manifest, "invocation_cid") == Some(root.invocation_cid) &&
+      @json.object_field(manifest.value, "results") is Some(results) &&
+      @json.object_field(results, result_name) is None else {
+      return Err(References)
+    }
+    Ok(())
+  })
+}
+
+///|
+/// Re-admit a publication from the head observed in the original Store Read.
+/// This reads its audit contracts without following an old index pointer.
+pub fn[E] read_committed_publication(
+  head : CommittedPublicationHead,
+  head_bytes : Int32,
+  scope : PublicationRequestContext,
+  read : (String, String) -> Result[Bytes?, E],
+  current : () -> Result[Unit, E],
+  max_contracts : Int32,
+  max_total_bytes : Int32,
+  limits : CommittedPublicationLimits,
+  max_workspace : Int32,
+  effect_preview~ : String? = None,
+  read_group~ : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])? = None,
+  read_captured_run~ : ((String, Int32) -> Result[Bytes?, E])? = None,
+  fund_capture~ : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)? = None,
+  fund_inventory~ : (
+    Int32,
+    (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
+  )? = None,
+  original_request~ : PublicationContract? = None,
+) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[E]] {
+  let root = head.root
+  if head.request_cid != scope.publication_request_cid ||
+    root.namespace_id != scope.namespace_id ||
+    root.authority_scope_cid != scope.authority_scope_cid ||
+    root.run_definition_cid != scope.run_definition_cid ||
+    (effect_preview is Some(cid) && !valid_contract_cid(cid)) ||
+    (
+      original_request is Some(request) &&
+      project_publication_request_context(request) != Ok(scope)
+    ) {
+    return Err(References)
+  }
+  if head_bytes <= 0 ||
+    head_bytes > limits.wire_bytes ||
+    head_bytes >= max_total_bytes {
+    return Err(Bounds)
+  }
+  match current() {
+    Err(issue) => return Err(Read(issue))
+    Ok(_) => ()
+  }
+  read_stored_publication_from_index(
+    root.index_cid,
+    scope.namespace_id,
+    scope.authority_scope_cid,
+    scope.run_definition_cid,
+    read,
+    current,
+    max_contracts,
+    max_total_bytes - head_bytes,
+    limits,
+    max_workspace,
+    effect_preview,
+    read_group,
+    read_captured_run,
+    fund_capture,
+    fund_inventory,
+    Some(head.request_cid),
+    original_request,
+  )
+}
+
+///|
+fn[E] read_stored_publication_from_index(
+  cid : String,
+  namespace_id : String,
+  authority_scope_cid : String,
+  definition_cid : String,
+  read : (String, String) -> Result[Bytes?, E],
+  current : () -> Result[Unit, E],
+  max_contracts : Int32,
+  max_total_bytes : Int32,
+  limits : CommittedPublicationLimits,
+  max_workspace : Int32,
+  effect_preview : String?,
+  read_group : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?,
+  read_captured_run : ((String, Int32) -> Result[Bytes?, E])?,
+  fund_capture : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
+  fund_inventory : (
+    Int32,
+    (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
+  )?,
+  original_request_cid : String?,
+  original_request : PublicationContract?,
+) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[E]] {
+  let { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, } = limits
   // Read the selected body's actual namespace once. The loader uses that same
   // immutable body at its index dependency, without another physical query.
   let index_bytes = match read(PUBLICATION_STORE_CONTRACT_NAMESPACE, cid) {
@@ -600,7 +800,7 @@ fn[E] read_stored_publication(
     Ok(_) => ()
   }
   if index_bytes.length() > max_wire_bytes ||
-    index_bytes.length() > max_total_bytes - bytes.length() {
+    index_bytes.length() > max_total_bytes {
     return Err(Bounds)
   }
   let index_wire = @utf8.decode(index_bytes) catch {
@@ -627,7 +827,7 @@ fn[E] read_stored_publication(
     read_group,
     current,
     max_contracts,
-    max_total_bytes - bytes.length(),
+    max_total_bytes,
     max_wire_bytes,
     max_nodes,
     max_depth,
@@ -636,7 +836,9 @@ fn[E] read_stored_publication(
     read_captured_run,
     fund_capture,
     fund_inventory,
-  ).map(owner => Some(owner))
+    original_request_cid,
+    original_request,
+  )
 }
 
 ///|

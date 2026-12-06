@@ -54,6 +54,19 @@ fn manifest_unpaired_attempt(value : String) -> (String, String) {
 }
 
 ///|
+pub fn client_manifest_attempt_json(attempt_id : String) -> String {
+  if @scalar.admit_utf8_length64(
+      attempt_id,
+      3L * attempt_id.length().to_int64(),
+    )
+    is Ok(_) {
+    Json::string(attempt_id).stringify()
+  } else {
+    manifest_unpaired_attempt(attempt_id).0
+  }
+}
+
+///|
 /// Select the existing use record and fund both bodies before encoding them.
 pub fn prepare_client_manifest_read_use(
   name : String,

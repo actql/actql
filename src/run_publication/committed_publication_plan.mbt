@@ -4,21 +4,23 @@
 struct CommittedPublicationPlan {
   original : PublicationCommitStoreRows
   head : CommittedPublicationHead
+  head_row : (String, Bytes)
   limits : CommittedPublicationLimits
 }
 
 ///|
-pub(all) enum CommittedPublicationRow {
-  ResultRecord(String, Bytes)
-  PublicationHead(String, Bytes)
+/// Admission does not hold the live publication view. The Store owns its
+/// lifetime and retains it only under the original Store mark after return.
+struct AdmittedCommittedPublication {
+  head : CommittedPublicationHead
 }
 
 ///|
-/// The selected projection is bound to a checked publication plan. The Host
+/// The selected projection is bound to an admitted publication. The Host
 /// separately binds its original Read and physical Store before egress.
 struct CommittedResultSelection {
   record : CommittedResultRecord
-  schema : String
+  schema : (String, @json.CanonicalValue)?
 }
 
 ///|
@@ -28,7 +30,36 @@ pub fn PublicationCommitStoreRows::prepare_committed_publication(
   context_cid : String,
   limits : CommittedPublicationLimits,
 ) -> Result[CommittedPublicationPlan, CommittedPublicationIssue] {
-  let inputs = match self.preparation.read_view_inputs(self.view) {
+  prepare_committed_publication_head(
+    self.preparation,
+    self.view,
+    request,
+    context_cid,
+  ).bind(head => {
+    committed_publication_head_row(head, limits).map(head_row => {
+      original: self,
+      head,
+      head_row,
+      limits,
+    })
+  })
+}
+
+///|
+pub fn CommittedPublicationPlan::head_row(
+  self : CommittedPublicationPlan,
+) -> (String, Bytes) {
+  self.head_row
+}
+
+///|
+fn prepare_committed_publication_head(
+  preparation : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  request : PublicationRequestContext,
+  context_cid : String,
+) -> Result[CommittedPublicationHead, CommittedPublicationIssue] {
+  let inputs = match preparation.read_view_inputs(view) {
     Ok(value) => value
     Err(issue) => return Err(CommittedPublicationValidation(issue))
   }
@@ -48,7 +79,7 @@ pub fn PublicationCommitStoreRows::prepare_committed_publication(
     committed_metadata(retention) is Some(metadata) else {
     return Err(CommittedPublicationRetention)
   }
-  let head = CommittedPublicationHead::{
+  Ok({
     root: {
       namespace_id,
       authority_scope_cid,
@@ -65,8 +96,7 @@ pub fn PublicationCommitStoreRows::prepare_committed_publication(
     result_count: inputs.bindings.length(),
     metadata,
     context_cid,
-  }
-  Ok({ original: self, head, limits, })
+  })
 }
 
 ///|
@@ -115,14 +145,17 @@ fn prepare_committed_result_record(
 ///|
 /// Derive each private record from the live plan. The existing contract and
 /// schema rows precede these rows, and the head stays the last offer.
-pub fn CommittedPublicationPlan::visit(
-  self : CommittedPublicationPlan,
-  consume : (CommittedPublicationRow) -> Result[Unit, CommittedPublicationIssue],
-) -> Result[Unit, CommittedPublicationIssue] {
-  let original = self.original
-  let inputs = match original.preparation.read_view_inputs(original.view) {
+fn[E] visit_committed_result_records(
+  preparation : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  head : CommittedPublicationHead,
+  limits : CommittedPublicationLimits,
+  invalid : (CommittedPublicationIssue) -> E,
+  consume : (String, String, Bytes) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  let inputs = match preparation.read_view_inputs(view) {
     Ok(value) => value
-    Err(issue) => return Err(CommittedPublicationValidation(issue))
+    Err(issue) => return Err(invalid(CommittedPublicationValidation(issue)))
   }
   let chain = inputs.computation
   let definitions = Map::from_array(
@@ -131,7 +164,7 @@ pub fn CommittedPublicationPlan::visit(
   let artifacts : Map[String, PublicationContract] = Map([])
   for artifact in chain.artifacts {
     guard contract_string(artifact, "result_definition_cid") is Some(key) else {
-      return Err(CommittedPublicationOriginal)
+      return Err(invalid(CommittedPublicationOriginal))
     }
     artifacts[key] = artifact
   }
@@ -145,131 +178,244 @@ pub fn CommittedPublicationPlan::visit(
       contract_string(binding, "effective_retention_policy_cid")
       is Some(retention_id) &&
       retentions.get(retention_id) is Some(retention) else {
-      return Err(CommittedPublicationOriginal)
+      return Err(invalid(CommittedPublicationOriginal))
     }
     let record = match
       prepare_committed_result_record(
-        self.head,
-        definition,
-        artifact,
-        binding,
-        retention,
+        head, definition, artifact, binding, retention,
       ) {
       Ok(value) => value
-      Err(issue) => return Err(issue)
+      Err(issue) => return Err(invalid(issue))
     }
     let offered = committed_result_record_key(
-      self.head.root.index_cid,
-      record.result.result_name,
-      self.limits,
-    ).bind(key => {
-      record.encode(self.limits).bind(body => consume(ResultRecord(key, body)))
-    })
+        head.root.index_cid,
+        record.result.result_name,
+        limits,
+      )
+      .bind(key => record.encode(limits).map(body => (key, body)))
+      .map_err(invalid)
+      .bind(row => {
+        let (key, body) = row
+        consume(COMMITTED_RESULT_RECORD_NAMESPACE, key, body)
+      })
     if offered is Err(issue) {
       return Err(issue)
     }
   }
-  if original.preparation.read_view_inputs(original.view) is Err(issue) {
-    return Err(CommittedPublicationValidation(issue))
+  if preparation.read_view_inputs(view) is Err(issue) {
+    return Err(invalid(CommittedPublicationValidation(issue)))
   }
-  let root = self.head.root
+  Ok(())
+}
+
+///|
+fn committed_publication_head_row(
+  head : CommittedPublicationHead,
+  limits : CommittedPublicationLimits,
+) -> Result[(String, Bytes), CommittedPublicationIssue] {
+  let root = head.root
   let key = match
     publication_index_scope_storage_key(
       root.namespace_id,
       root.authority_scope_cid,
       root.run_definition_cid,
-      self.limits.wire_bytes,
-      self.limits.nodes,
-      self.limits.depth,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
     ) {
     Ok(key) => key
     Err(_) => return Err(CommittedPublicationBounds)
   }
-  self.head
-  .encode(self.limits)
-  .bind(body => consume(PublicationHead(key, body)))
+  head.encode(limits).map(body => (key, body))
 }
 
 ///|
-/// Match the exact stored projection to the already checked publication.
-/// This is the comparison used by cold admission, before a Store publishes
-/// its nominal admission fact. The borrowed schema is already in the plan.
-pub fn CommittedPublicationPlan::confirm_selected(
+/// Stage the original audit materials once and offer the new head last.
+pub fn[E] CommittedPublicationPlan::visit_store_rows(
   self : CommittedPublicationPlan,
+  invalid : (CommittedPublicationIssue) -> E,
+  consume : (String, String, Bytes) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  self.original
+  .visit_materials(issue => invalid(CommittedPublicationValidation(issue)), (
+    kind,
+    key,
+    body,
+  ) => consume(kind.namespace_name(), key, body))
+  .bind(_ => {
+    visit_committed_result_records(
+      self.original.preparation,
+      self.original.view,
+      self.head,
+      self.limits,
+      invalid,
+      consume,
+    ).bind(_ => {
+      let (key, body) = self.head_row
+      consume(PUBLICATION_STORE_INDEX_NAMESPACE, key, body)
+    })
+  })
+}
+
+///|
+/// Insert once. Only an immutable existing row can be accepted after a
+/// conditional insert affected no rows. The head is always create-once.
+pub fn[E] CommittedPublicationPlan::apply(
+  self : CommittedPublicationPlan,
+  invalid : (CommittedPublicationIssue) -> E,
+  index_conflict : E,
+  insert : (String, String, Bytes) -> Result[Bool, E],
+  existing : (String, String, Bytes) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  self.visit_store_rows(invalid, (namespace_name, key, body) => {
+    insert(namespace_name, key, body).bind(inserted => {
+      if inserted {
+        Ok(())
+      } else if namespace_name == PUBLICATION_STORE_INDEX_NAMESPACE {
+        Err(index_conflict)
+      } else {
+        existing(namespace_name, key, body)
+      }
+    })
+  })
+}
+
+///|
+/// Reopen uses the fully checked audit view to compare the stored head and
+/// every Result record. Each operation validates the schema it actually uses
+/// when selecting its record. Keep this admission only after the physical
+/// Read returns with its original mark.
+pub fn[E] PublicationCommitPreparation::admit_stored_publication(
+  self : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  request : PublicationRequestContext,
+  context_cid : String,
+  limits : CommittedPublicationLimits,
+  invalid : (CommittedPublicationIssue) -> E,
+  read : (String, String, Int64) -> Result[Bytes?, E],
+) -> Result[AdmittedCommittedPublication, E] {
+  let head = match
+    prepare_committed_publication_head(self, view, request, context_cid) {
+    Ok(head) => head
+    Err(issue) => return Err(invalid(issue))
+  }
+  let compare = (namespace_name, key, expected : Bytes) => {
+    read(namespace_name, key, expected.length().to_int64()).bind(actual => {
+      if actual == Some(expected) {
+        Ok(())
+      } else {
+        Err(invalid(CommittedPublicationOriginal))
+      }
+    })
+  }
+  visit_committed_result_records(self, view, head, limits, invalid, compare)
+  .bind(_ => {
+    committed_publication_head_row(head, limits)
+    .map_err(invalid)
+    .bind(row => {
+      let (key, expected) = row
+      compare(PUBLICATION_STORE_INDEX_NAMESPACE, key, expected)
+    })
+  })
+  .map(_ => { head, })
+}
+
+///|
+pub fn AdmittedCommittedPublication::matches_head(
+  self : AdmittedCommittedPublication,
+  head : CommittedPublicationHead,
+) -> Bool {
+  self.head == head
+}
+
+///|
+/// Once the corresponding original Store mark is admitted, select one Result
+/// without retaining or rebuilding the full publication. The record and
+/// any requested schema are read from the same snapshot as the admitted head.
+pub fn AdmittedCommittedPublication::select(
+  self : AdmittedCommittedPublication,
   request : PublicationRequestContext,
   context_cid : String,
   exact_result_name : String,
-  head : Bytes,
-  record : Bytes,
-  schema : Bytes,
+  record : CommittedResultRecord,
+  schema : Bytes?,
+  limits : CommittedPublicationLimits,
 ) -> Result[CommittedResultSelection, CommittedPublicationIssue] {
-  let original = self.original
-  let inputs = match original.preparation.read_view_inputs(original.view) {
-    Ok(value) => value
-    Err(issue) => return Err(CommittedPublicationValidation(issue))
-  }
-  let root = self.head.root
-  if self.head.context_cid != context_cid ||
-    self.head.request_cid != request.publication_request_cid ||
-    root.namespace_id != request.namespace_id ||
-    root.authority_scope_cid != request.authority_scope_cid ||
-    root.run_definition_cid != request.run_definition_cid ||
-    self.head.encode(self.limits) != Ok(head) {
+  self.head.select_result(
+    request, context_cid, exact_result_name, record, schema, limits,
+  )
+}
+
+///|
+fn CommittedPublicationHead::select_result(
+  self : CommittedPublicationHead,
+  request : PublicationRequestContext,
+  context_cid : String,
+  exact_result_name : String,
+  record : CommittedResultRecord,
+  schema : Bytes?,
+  limits : CommittedPublicationLimits,
+) -> Result[CommittedResultSelection, CommittedPublicationIssue] {
+  let head = self
+  if !head.matches_request(request, context_cid) ||
+    record.context_cid != head.context_cid ||
+    record.root != head.root ||
+    record.result.result_name != exact_result_name {
     return Err(CommittedPublicationOriginal)
   }
-  let chain = inputs.computation
-  guard chain.definitions
-    .iter()
-    .find_first(contract => {
-      contract_string(contract, "result_name") == Some(exact_result_name)
-    })
-    is Some(definition) &&
-    chain.artifacts
-    .iter()
-    .find_first(contract => {
-      contract_string(contract, "result_definition_cid") ==
-      Some(definition.identity)
-    })
-    is Some(artifact) &&
-    inputs.bindings
-    .iter()
-    .find_first(contract => {
-      contract_string(contract, "result_definition_cid") ==
-      Some(definition.identity)
-    })
-    is Some(binding) &&
-    contract_string(binding, "effective_retention_policy_cid")
-    is Some(retention_cid) &&
-    observed_result_read_original(inputs.retentions, retention_cid)
-    is Some(retention) else {
-    return Err(CommittedPublicationOriginal)
+  if committed_metadata(record.retention) != Some(head.metadata) {
+    return Err(CommittedPublicationRetention)
   }
-  let selected = match
-    prepare_committed_result_record(
-      self.head,
-      definition,
-      artifact,
-      binding,
-      retention,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if selected.encode(self.limits) != Ok(record) {
-    return Err(CommittedPublicationOriginal)
-  }
-  let expected_schema = selected.result.result_schema_cid
-  if !original.schemas.any(row => row.0 == expected_schema && row.1 == schema) {
-    return Err(
-      CommittedPublicationDelivery(
-        DeliveryIssuanceReferenceMismatch("binding.result_schema"),
-      ),
-    )
+  guard schema is Some(schema) else { return Ok({ record, schema: None, }) }
+  if schema.length() > limits.wire_bytes {
+    return Err(CommittedPublicationBounds)
   }
   let schema = @utf8.decode(schema) catch {
     _ => return Err(CommittedPublicationWire)
   }
-  Ok({ record: selected, schema, })
+  read_result_schema_wire(
+    record.schema_cid(),
+    schema,
+    limits.wire_bytes,
+    limits.nodes,
+    limits.depth,
+  )
+  .map_err(issue => CommittedPublicationDelivery(issue))
+  .map(value => { record, schema: Some((schema, value)), })
+}
+
+///|
+fn CommittedPublicationHead::matches_request(
+  self : Self,
+  request : PublicationRequestContext,
+  context_cid : String,
+) -> Bool {
+  self.context_cid == context_cid &&
+  self.request_cid == request.publication_request_cid &&
+  self.root.namespace_id == request.namespace_id &&
+  self.root.authority_scope_cid == request.authority_scope_cid &&
+  self.root.run_definition_cid == request.run_definition_cid
+}
+
+///|
+/// The exact committed head and accepted retention must still permit disclosing
+/// the presence or absence of metadata for this request.
+pub fn CommittedPublicationHead::check_retained_metadata(
+  self : Self,
+  request : PublicationRequestContext,
+  context_cid : String,
+  retention : PublicationContract,
+  observed_at : String,
+) -> Result[Unit, CommittedPublicationIssue] {
+  if !self.matches_request(request, context_cid) {
+    return Err(CommittedPublicationOriginal)
+  }
+  if committed_metadata(retention) != Some(self.metadata) ||
+    !valid_timestamp(observed_at) ||
+    observed_at >= self.metadata.delete_by {
+    return Err(CommittedPublicationRetention)
+  }
+  Ok(())
 }
 
 ///|
@@ -349,4 +495,52 @@ pub fn CommittedResultSelection::issue_attempt_in_scope(
 /// Transfer the selected sealed-generation references and their bounds together.
 pub fn CommittedResultSelection::material(self : Self) -> CommittedResultRead {
   self.record.result
+}
+
+///|
+/// The index and Manifest were validated together in the original read.
+pub fn CommittedResultSelection::publication_identities(
+  self : Self,
+) -> (String, String) {
+  let root = self.record.root
+  (root.index_cid, root.manifest_cid)
+}
+
+///|
+pub fn CommittedResultSelection::material_schema(self : Self) -> String? {
+  self.schema.map(schema => schema.0)
+}
+
+///|
+pub fn CommittedResultSelection::retention_clock_contract_cid(
+  self : Self,
+) -> Result[String, DeliveryIssuanceIssue] {
+  result_retention_clock_contract_cid(self.record.retention)
+}
+
+///|
+pub fn CommittedResultSelection::metadata_retained_at(
+  self : Self,
+  observed_at : String,
+) -> Bool {
+  result_metadata_retention_state(self.record.retention, observed_at)
+  is Ok("retained")
+}
+
+///|
+pub fn CommittedResultSelection::read_available_at(
+  self : Self,
+  observed_at : String,
+) -> Result[Bool, DeliveryIssuanceIssue] {
+  retention_interval_state(self.record.retention, observed_at).map(state => {
+    state == "available"
+  })
+}
+
+///|
+pub fn CommittedResultSelection::matches_retention(
+  self : Self,
+  retention : PublicationContract,
+) -> Bool {
+  self.record.retention.wire == retention.wire
 }

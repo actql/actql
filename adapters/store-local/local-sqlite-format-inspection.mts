@@ -2,7 +2,8 @@ import {localSqliteNativeArguments, prepareLocalSqliteStoreUsage,
   type LocalSqliteConnection, type LocalSqlitePointConnection} from './local-sqlite-record-rows.mjs';
 import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
 import {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
-import {localSqliteFormat as format, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat as format,
+  localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 
 type EpochAuthorityAdmission = Readonly<{
   maxBodyBytes: bigint;
@@ -25,10 +26,10 @@ export type LocalSqliteStoreProfile = Readonly<{
   journalAdoption?: JournalAdoptionOriginal;
   installationRows?: readonly LocalSqliteInstallationRow[];
 }>;
-export type LocalSqliteStoreRole = 'journal' | 'publication';
+export type LocalSqliteStoreRole = 'journal' | 'publication' | 'combined';
 
 export type LocalSqliteStoreFormatSelection =
-  | Readonly<{role?: 'journal'; profile: LocalSqliteStoreProfile}>
+  | Readonly<{role?: 'journal' | 'combined'; profile: LocalSqliteStoreProfile}>
   | Readonly<{role: 'publication'; profile: Readonly<{maxReservations: bigint;
       retained?: never; epochAuthority?: never; journalAdoption?: never; installationRows?: never}>}>;
 
@@ -50,6 +51,8 @@ function prepareCatalog({applicationId, readCatalog, catalog}: DeclaredCatalog) 
 
 const journalCatalog = prepareCatalog(format);
 const publicationCatalog = prepareCatalog(localSqlitePublicationFormat);
+const combinedCatalog = prepareCatalog(localSqliteCombinedFormat);
+const catalogs = {journal: journalCatalog, publication: publicationCatalog, combined: combinedCatalog};
 
 export function localSqliteFormatErrorCode(role: LocalSqliteStoreRole | undefined) {
   return role === 'publication' ? 'UnknownPublicationStoreFormat' : 'UnknownSqliteJournalFormat';
@@ -59,18 +62,18 @@ export function captureLocalSqliteStoreFormat(
   requestedRole: LocalSqliteStoreRole | undefined, profile: LocalSqliteStoreProfile, fail: () => never,
 ) {
   const role = requestedRole === undefined ? 'journal' : requestedRole;
-  if (role !== 'journal' && role !== 'publication') return fail();
+  if (role !== 'journal' && role !== 'publication' && role !== 'combined') return fail();
   const original = captureLocalSqliteStoreProfile(profile, fail);
   if (role === 'publication' && (original.retained !== undefined ||
       original.epochAuthority !== undefined || original.journalAdoption !== undefined ||
       original.installationRows !== undefined)) return fail();
-  return {catalog: role === 'publication' ? publicationCatalog : journalCatalog, profile: original};
+  return {catalog: catalogs[role], profile: original};
 }
 
 export function assertLocalSqliteCatalog(
   database: LocalSqliteConnection, fail: () => never, selected = journalCatalog,
 ): void {
-  if (selected !== journalCatalog && selected !== publicationCatalog) return fail();
+  if (selected !== journalCatalog && selected !== publicationCatalog && selected !== combinedCatalog) return fail();
   if (database.prepare('PRAGMA main.application_id').get()?.application_id !== selected.applicationId) fail();
   const catalog = database.prepare(selected.readCatalog);
   catalog.setReturnArrays(true);

@@ -1,13 +1,25 @@
 ///|
 /// The sealed record and its original allocation from one physical Read.
-pub struct LocalSDKObservedPayload {
+pub struct LocalSDKObservedPayload[Binding] {
   sealed_row : @host.ClientJournalPhysicalRow
   record : @payload.PublicationPayloadRecord
   generation : @payload.PublicationPayloadGeneration
   allocation_row : @host.ClientJournalPhysicalRow
   allocation : @payload.PublicationPayloadAllocation
   directory : @payload.PublicationPayloadOwnership
-  binding : @publication.PublicationContract
+  binding : Binding
+}
+
+///|
+pub fn[Binding] LocalSDKObservedPayload::physical_original(
+  self : Self[Binding],
+) -> (String, @payload.PublicationPayloadGeneration) {
+  (
+    @payload.publication_payload_object_name(
+      @payload.publication_payload_record_request(self.record),
+    ),
+    self.generation,
+  )
 }
 
 ///|
@@ -31,7 +43,10 @@ pub fn[E] observe_local_sdk_saved_payload_original(
   key : String,
   extent : Int32,
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
-) -> Result[LocalSDKObservedPayload, LocalSDKPayloadOriginalIssue[E]] {
+) -> Result[
+  LocalSDKObservedPayload[@publication.PublicationContract],
+  LocalSDKPayloadOriginalIssue[E],
+] {
   observe_local_sdk_payload_original(key, extent, read, record => {
     validate_local_sdk_saved_payload_record(
       source, account, owner, view, result_name, record,
@@ -40,15 +55,35 @@ pub fn[E] observe_local_sdk_saved_payload_original(
 }
 
 ///|
-fn[E] observe_local_sdk_payload_original(
+pub fn[E] observe_local_sdk_committed_payload(
+  original : @host.ClientCommittedResultRead,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
+) -> Result[LocalSDKObservedPayload[Unit], LocalSDKPayloadOriginalIssue[E]] {
+  let material = original.selected.selected().material()
+  observe_local_sdk_payload_original(
+    material.material_generation_cid,
+    @payload.publication_payload_record_transport_bytes,
+    read,
+    record => {
+      check_local_sdk_payload_record_material(
+        original.publication_attempt_cid,
+        material,
+        record,
+      )
+    },
+  )
+}
+
+///|
+fn[E, Binding] observe_local_sdk_payload_original(
   key : String,
   extent : Int32,
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   admit_record : (@payload.PublicationPayloadRecord) -> Result[
-    @publication.PublicationContract,
+    Binding,
     LocalSDKReadOriginalsIssue,
   ],
-) -> Result[LocalSDKObservedPayload, LocalSDKPayloadOriginalIssue[E]] {
+) -> Result[LocalSDKObservedPayload[Binding], LocalSDKPayloadOriginalIssue[E]] {
   fn read_original(
     namespace_name : String,
   ) -> Result[@host.ClientJournalPhysicalRow, LocalSDKPayloadOriginalIssue[E]] {
@@ -193,6 +228,16 @@ fn validate_local_sdk_payload_record_material(
   record : @payload.PublicationPayloadRecord,
 ) -> Result[@publication.PublicationContract, LocalSDKReadOriginalsIssue] {
   let (attempt, binding) = source
+  check_local_sdk_payload_record_material(attempt, read, record).map(_ =>
+    binding)
+}
+
+///|
+fn check_local_sdk_payload_record_material(
+  attempt : String,
+  read : @publication.CommittedResultRead,
+  record : @payload.PublicationPayloadRecord,
+) -> Result[Unit, LocalSDKReadOriginalsIssue] {
   let request = @payload.publication_payload_record_request(record)
   guard @payload.publication_payload_record_state(record) is Sealed &&
     @payload.publication_payload_record_generation(record) is Some(generation) &&
@@ -222,5 +267,5 @@ fn validate_local_sdk_payload_record_material(
     read.material_generation_cid else {
     return Err(InvalidOriginal)
   }
-  Ok(binding)
+  Ok(())
 }
