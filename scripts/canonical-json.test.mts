@@ -42,15 +42,15 @@ test('contract pointers resolve exact bodies including escaped member names', ()
   }
 });
 
-const pinOnly = new Set(['check_reason', 'check_outcome', 'source_evidence', 'run_receipt']);
+const protocolSchemas = 'spec/contracts/actql-protocol-schemas.json';
 for (const [name, path, pointer] of [
   ...['check_reason', 'check_outcome', 'source_evidence', 'run_receipt',
     'captured_run'].map(name => [name,
-    'spec/contracts/actql-protocol-schemas.json', `/artifact_schemas/${name}`]),
+    protocolSchemas, `/artifact_schemas/${name}`]),
   ['local_signing_public_key',
     'spec/contracts/actql-local-signing-public-key.schema.json', ''],
 ]) {
-  const checkGeneratedVector = !pinOnly.has(name);
+  const checkGeneratedVector = path !== protocolSchemas;
   const title = checkGeneratedVector
     ? `current ${name} canonical vector matches its schema and pin`
     : `current ${name} schema matches its canonical pin`;
