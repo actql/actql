@@ -1837,26 +1837,6 @@ verification: try {
     'native/debug/build/cmd/native_remote_application_site/' +
       'native_remote_application_site.exe',
   );
-  const applicationVersion = await new Promise<CapturedExit>(resolve => {
-    const child = spawn(applicationExecutable, ['--version'], {
-      cwd: new URL('../', import.meta.url),
-      env: {PATH: '/usr/bin:/bin', LANG: 'C'},
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    child.stdout.on('data', chunk => stdout.push(chunk));
-    child.stderr.on('data', chunk => stderr.push(chunk));
-    child.on('exit', (code, signal) => resolve({
-      code,
-      signal,
-      stdout: Buffer.concat(stdout).toString('utf8'),
-      stderr: Buffer.concat(stderr).toString('utf8'),
-    }));
-  });
-  assert.equal(applicationVersion.code, 0, applicationVersion.stderr);
-  assert.match(applicationVersion.stdout, /0\.1/);
-
   const repositoryRoot = new URL('../', import.meta.url).pathname;
   const runCapturedIn = (
     executable_: string,
@@ -1891,7 +1871,8 @@ verification: try {
       stdoutSnapshot: () => Buffer.concat(stdout).toString('utf8'),
       stderrSnapshot: () => Buffer.concat(stderr).toString('utf8'),
       completed: (async () => {
-        const [code, signal] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
+        // Both pipes can still have unread output when the process exits.
+        const [code, signal] = await once(child, 'close') as [number | null, NodeJS.Signals | null];
         return Object.freeze({
           code,
           signal,
@@ -1901,6 +1882,10 @@ verification: try {
       })(),
     });
   };
+  const applicationVersion = await runCapturedIn(applicationExecutable, ['--version'], {}).completed;
+  assert.equal(applicationVersion.code, 0, applicationVersion.stderr);
+  assert.match(applicationVersion.stdout, /0\.1/);
+
   const runCaptured = (executable_: string, arguments_: string[], environment: NodeJS.ProcessEnv = {}) =>
     runCapturedIn(
       executable_,
