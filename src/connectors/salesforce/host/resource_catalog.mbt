@@ -16,14 +16,23 @@ pub fn restore_installed_salesforce_resource_catalog(
   connector_id : String,
   expected_catalog_cid : String,
   limits : @catalog.DeclarationLimits,
-) -> Result[(InstalledSalesforceDeclaration, InstalledSalesforceResourceCatalog), InstalledSalesforceIssue] {
+) -> Result[
+  (InstalledSalesforceDeclaration, InstalledSalesforceResourceCatalog),
+  InstalledSalesforceIssue,
+] {
   restore_installed_salesforce_declaration(
     site, observation, connector_id, expected_catalog_cid, limits,
   ).map(declaration => {
-    (declaration, {
-      observation,
-      snapshot: @catalog.project_resource_catalog(observation, declaration.declaration.catalog_cid),
-    })
+    (
+      declaration,
+      {
+        observation,
+        snapshot: @catalog.project_resource_catalog(
+          observation,
+          declaration.declaration.catalog_cid,
+        ),
+      },
+    )
   })
 }
 
@@ -109,7 +118,12 @@ pub fn InstalledSalesforceResourceCatalog::inspect(
 ) -> Result[SalesforceResourceInspection, SalesforceResourceInspectionIssue] {
   match @environment.resource_catalog_describe(self.snapshot, name) {
     Ok(_) =>
-      match @catalog.catalog_described_resource_summary_json(self.observation, name, max_bytes) {
+      match
+        @catalog.catalog_described_resource_summary_json(
+          self.observation,
+          name,
+          max_bytes,
+        ) {
         Ok(body) => Ok(Ready(body))
         Err(SummaryOutputLimit) => Err(SummaryOutputLimit)
         Err(SummaryUnavailable) => Err(InconsistentObservation)

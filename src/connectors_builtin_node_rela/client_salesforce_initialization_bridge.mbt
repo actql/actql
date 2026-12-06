@@ -388,10 +388,16 @@ pub fn client_program_restore_salesforce_resource_installation(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
-) -> Result[SalesforceResourceInstallation, @salesforce_host.InstalledSalesforceIssue] {
+) -> Result[
+  SalesforceResourceInstallation,
+  @salesforce_host.InstalledSalesforceIssue,
+] {
   @salesforce_host.restore_installed_salesforce_resource_catalog(
-    site, observation, connector, catalog_cid,
-    {max_bytes: bytes, max_nodes: nodes, max_depth: depth},
+    site,
+    observation,
+    connector,
+    catalog_cid,
+    { max_bytes: bytes, max_nodes: nodes, max_depth: depth, },
   ).map(values => {
     let (declaration, discovery) = values
     salesforce_resource_installation(declaration, discovery, discovery.reader())

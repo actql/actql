@@ -33,7 +33,8 @@ pub fn client_check_resource_aliases(
   accesses : Array[ClientCheckResourceAccess],
 ) -> Array[Int32]? {
   guard @publication.prepared_published_query_catalog(prepared, environment)
-    is Ok(catalog) && aliases.length() <= max_published_source_aliases else {
+    is Ok(catalog) &&
+    aliases.length() <= max_published_source_aliases else {
     return None
   }
   let authorized : Map[String, Array[ClientCheckResourceAccess]] = Map([])
@@ -57,20 +58,27 @@ pub fn client_check_resource_aliases(
     for index in 0..<count {
       let view = @environment.source_request_at(contracts, index).unwrap()
       let view_member = @environment.source_request_member(view)
-      guard @decode.open_object(@environment.member_body(view_member)) is Ok(body) &&
+      guard @decode.open_object(@environment.member_body(view_member))
+        is Ok(body) &&
         @decode.lookup(body, "contract_cid") is Some(cid) &&
         @decode.text(cid) is Ok(cid) &&
         views.contains(cid) &&
         @environment.source_view_carrier(carriers, view_member) is Some(output) &&
-        @carrier.relation_rows(@environment.carrier_schema_value(
-          @environment.source_view_carrier_schema(output),
-        )) is Some(rows) && @carrier.complete_schema(rows) is Some(schema) else {
+        @carrier.relation_rows(
+          @environment.carrier_schema_value(
+            @environment.source_view_carrier_schema(output),
+          ),
+        )
+        is Some(rows) &&
+        @carrier.complete_schema(rows) is Some(schema) else {
         continue
       }
       let (_, _, catalog_cid) = @environment.catalog_identity(
-        @environment.reference_catalog(@environment.source_request_reference(view)),
+        @environment.reference_catalog(
+          @environment.source_request_reference(view),
+        ),
       )
-      views[cid] = Some({ catalog_cid, schema })
+      views[cid] = Some({ catalog_cid, schema, })
     }
   }
   let visible = []

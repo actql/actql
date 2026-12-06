@@ -55,7 +55,11 @@ extern "js" fn CheckAuthorizedResourceRead::read(
 ///|
 extern "js" fn CheckPublishedResourceSource::read(
   self : Self,
-  accept : (CheckResourceReadOwner?, String?, @check_environment.InstalledResourceCatalogReader?) -> Unit,
+  accept : (
+    CheckResourceReadOwner?,
+    String?,
+    @check_environment.InstalledResourceCatalogReader?,
+  ) -> Unit,
 ) -> Unit = "(source, accept) => accept(source.sourceAccess?.authorization, source.sourceAccess?.connection, source.resourceCatalog)"
 
 ///|
@@ -76,25 +80,34 @@ pub fn client_program_check_resource_aliases(
   let access : Array[@local_preparation.ClientCheckResourceAccess] = []
   for read in authorized {
     read.read((source_ref, name, connection, owner) => {
-      let selected : Ref[@check_environment.InstalledResourceCatalogReader?] = Ref(None)
+      let selected : Ref[@check_environment.InstalledResourceCatalogReader?] = Ref(
+        None,
+      )
       for source in sources {
         source.read((authorization, installed_connection, catalog) => {
-          if authorization is Some(original) && physical_equal(owner, original) &&
-            installed_connection == Some(connection) && source.admits(source_ref) {
+          if authorization is Some(original) &&
+            physical_equal(owner, original) &&
+            installed_connection == Some(connection) &&
+            source.admits(source_ref) {
             selected.val = catalog
           }
         })
-        if selected.val is Some(_) { break }
+        if selected.val is Some(_) {
+          break
+        }
       }
-      access.push({source_ref, name, catalog: selected.val})
+      access.push({ source_ref, name, catalog: selected.val, })
     })
   }
   let published : Array[@local_preparation.ClientCheckResourceAlias] = []
   for entry in aliases {
-    entry.read((source_ref, view_cid) => published.push({source_ref, view_cid}))
+    entry.read((source_ref, view_cid) => {
+      published.push({ source_ref, view_cid, })
+    })
   }
-  @local_preparation.client_check_resource_aliases(environment, prepared, published, access)
-  .map(indices => FixedArray::from_array(indices[:]))
+  @local_preparation.client_check_resource_aliases(
+    environment, prepared, published, access,
+  ).map(indices => FixedArray::from_array(indices[:]))
 }
 
 ///|

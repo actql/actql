@@ -143,14 +143,20 @@ pub fn resource_catalog_absence(
 /// decision. The current Check still supplies the selected static Catalog.
 pub struct InstalledResourceCatalogReader {
   catalog_cid : String
-  priv describe : (String) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue]
+  priv describe : (String) -> Result[
+    ResourceCatalogMetadata,
+    ResourceCatalogLookupIssue,
+  ]
 }
 
 ///|
 pub fn[B] installed_resource_catalog_reader(
   snapshot : ResourceCatalogSnapshot[B],
 ) -> InstalledResourceCatalogReader {
-  { catalog_cid: snapshot.catalog_cid, describe: name => resource_catalog_describe(snapshot, name) }
+  {
+    catalog_cid: snapshot.catalog_cid,
+    describe: name => resource_catalog_describe(snapshot, name),
+  }
 }
 
 ///|
@@ -161,7 +167,8 @@ pub fn InstalledResourceCatalogReader::check_view(
   schema : @row.Schema,
 ) -> ResourceCatalogMetadata? {
   guard self.catalog_cid == catalog_cid &&
-    (self.describe)(name) is Ok(metadata) && metadata.queryable else {
+    (self.describe)(name) is Ok(metadata) &&
+    metadata.queryable else {
     return None
   }
   for index in 0..<@row.field_count(schema) {

@@ -208,7 +208,10 @@ fn emit_observation(
       @encode.begin_object(writer)
       observation_field(writer, "name", entry.name)
       @encode.key(writer, "outcome")
-      @encode.string_value(writer, observation_outcome_name(sync.outcomes[index]))
+      @encode.string_value(
+        writer,
+        observation_outcome_name(sync.outcomes[index]),
+      )
       @encode.key(writer, "response_sha256")
       match describe_response_sha256[index] {
         Some(value) => @encode.string_value(writer, value)
@@ -491,7 +494,9 @@ fn resource_summary_json(
   } catch {
     _ => return Err(SummaryOutputLimit)
   }
-  let body = @encode.finish(writer) catch { _ => return Err(SummaryOutputLimit) }
+  let body = @encode.finish(writer) catch {
+    _ => return Err(SummaryOutputLimit)
+  }
   Ok(body)
 }
 
@@ -509,9 +514,12 @@ fn observation_outcome_name(outcome : ResourceDescribeOutcome) -> String {
 /// the outcome label. The caller checks disclosure before returning the pair.
 pub fn catalog_observation_discovery_entry(
   observation : CatalogObservation,
-  index : Int,
+  index : Int32,
 ) -> (String, String) {
-  (observation.names[index], observation_outcome_name(observation.outcomes[index]))
+  (
+    observation.names[index],
+    observation_outcome_name(observation.outcomes[index]),
+  )
 }
 
 ///|
@@ -545,7 +553,8 @@ fn catalog_owned_observation_resource_outcome(
   }
   Err(
     Resource(
-      if @environment.resource_catalog_absence(observation.coverage) is NotVisible {
+      if @environment.resource_catalog_absence(observation.coverage)
+        is NotVisible {
         NotVisible
       } else {
         ListingTruncated

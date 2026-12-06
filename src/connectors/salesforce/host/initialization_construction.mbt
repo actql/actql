@@ -419,7 +419,10 @@ fn sf_initialization_construction_capacity(
         scalar_items: 0L,
         maps: 1L + resources,
         map_entries: resources + total_fields,
-      }) is Some(snapshot) else { return None }
+      })
+      is Some(snapshot) else {
+      return None
+    }
     let snapshot = sf_initialization_collection_units(snapshot)
     parts.push(snapshot)
     retained_parts.push(snapshot)
