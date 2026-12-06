@@ -882,36 +882,75 @@ fn reclaim_owned_allocation(
 }
 
 ///|
-#borrow(path)
-extern "C" fn store_format_ffi(
-  path : Bytes,
-  length : Int32,
-  establish : Int32,
-) -> Int32 = "actql_native_publication_store_format"
+let store_format_marker : String = "publication-format.json"
+
+///|
+let store_format_body : Bytes = b"{\"version\":\"actql-native-publication-store/0.1\",\"isolation\":\"execution-namespace\"}"
+
+///|
+fn read_store_format(
+  root : @filesystem.Root,
+  generation : @filesystem.NativeFileGeneration,
+) -> Bool {
+  guard generation.size == store_format_body.length().to_int64() else {
+    return false
+  }
+  guard root.open_reader(store_format_marker, generation) is Ok(reader) else {
+    return false
+  }
+  defer ignore(reader.close())
+  match reader.next(store_format_body.length()) {
+    Ok(chunk) => chunk.bytes == store_format_body
+    Err(_) => false
+  }
+}
 
 ///|
 fn admit_store_format(
+  root : @filesystem.Root,
   root_path : String,
   establish : Bool,
   existing_only~ : Bool = false,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  let path = @utf8.encode(root_path)
-  match
-    store_format_ffi(
-      path,
-      path.length(),
-      if existing_only {
-        -1
-      } else if establish {
-        1
+  match root.inspect_generation(store_format_marker) {
+    Ok(Some(generation)) =>
+      if read_store_format(root, generation) {
+        return Ok(())
       } else {
-        0
-      },
-    ) {
-    0 => Ok(())
-    1 => Err(LegacyStoreFormat(root_path))
-    2 => Err(UnknownStoreFormat(root_path))
-    _ => Err(StoreFormatIo(root_path))
+        return Err(UnknownStoreFormat(root_path))
+      }
+    Ok(None) if existing_only => return Err(UnknownStoreFormat(root_path))
+    Ok(None) => ()
+    Err(_) => return Err(UnknownStoreFormat(root_path))
+  }
+  let lock_name = ".actql-publication.lock"
+  let allowed : Array[@filesystem.NativeDirectoryMember] = match
+    root.inspect_generation(lock_name) {
+    Ok(Some(_)) => [{ name: lock_name, kind: File, }]
+    Ok(None) => []
+    Err(_) => return Err(StoreFormatIo(root_path))
+  }
+  match root.check_directory_members(allowed) {
+    Ok(_) => ()
+    Err(GenerationMismatch) => return Err(UnknownStoreFormat(root_path))
+    Err(_) => return Err(StoreFormatIo(root_path))
+  }
+  if !establish {
+    return Ok(())
+  }
+  guard root.create_writer(
+      ".actql-publication-format.tmp",
+      store_format_body.length().to_int64(),
+    )
+    is Ok(writer) else {
+    return Err(StoreFormatIo(root_path))
+  }
+  if writer.append(store_format_body) is Ok(_) &&
+    writer.seal_file(store_format_marker) is Ok(_) {
+    Ok(())
+  } else {
+    ignore(writer.cancel())
+    Err(StoreFormatIo(root_path))
   }
 }
 
@@ -1235,7 +1274,7 @@ fn open_store_owned_with_custody(
     }
   }
   if canonical_storage is None {
-    match admit_store_format(root_path, false, existing_only~) {
+    match admit_store_format(root, root_path, false, existing_only~) {
       Ok(_) => ()
       Err(issue) =>
         return Err(CleanupRequired(store_open_failure(issue, root=Some(root))))
@@ -1261,7 +1300,7 @@ fn open_store_owned_with_custody(
       Err(issue) => Err(Filesystem(issue))
     }
   } else {
-    admit_store_format(root_path, true, existing_only~)
+    admit_store_format(root, root_path, true, existing_only~)
   }
   match format {
     Ok(_) => ()

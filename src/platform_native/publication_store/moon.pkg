@@ -39,7 +39,6 @@ import {
 }
 
 options(
-  "native-stub": [ "store_format_stub.c" ],
   targets: {
     "store_native.mbt": [ "native" ],
     "delivery_start_native.mbt": [ "native" ],
