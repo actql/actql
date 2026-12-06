@@ -35,6 +35,10 @@ type RoutedBody = Readonly<{[Key in Exclude<BodyKeys<WireClientBody>, 'ref'>]: B
 type PreparedBody = NonNullable<ReturnType<typeof prepareClientHostRequest>>;
 type StartInstalledOperation = (operation: ClientHostOperation,
   execute: (installation: HostInstallation) => Promise<unknown>) => Promise<unknown>;
+type InstalledHostOperations = Readonly<{
+  installation: HostInstallation;
+  run(operation: ClientHostOperation, execute: () => Promise<unknown>): Promise<unknown>;
+}>;
 type HostBody<Operation extends ClientHostOperation> = BodyByOperation[Operation] & Readonly<{
   principalId: string;
   signal?: AbortSignal;
@@ -113,7 +117,8 @@ type HostInstallation = HandlerPorts & Readonly<{
   captureResultOperation?: () => ResultObservation;
 }>;
 
-export type {DispatchedHandler, ExplanationConsumer, Handler, HandlerPorts, HostInstallation, ReplyConsumer, RoutedBody};
+export type {DispatchedHandler, ExplanationConsumer, Handler, HandlerPorts, HostInstallation, InstalledHostOperations,
+  ReplyConsumer, RoutedBody};
 
 const localErrors = new WeakSet<ClientError>();
 const publicError = (code: string, status: number) => {
@@ -197,7 +202,7 @@ function publicResultRows(response: ResultRows, observeConsumed: ObserveConsumed
 }
 
 export function createNodeInProcessClientHost(options: HostInstallation,
-    startInstalledOperation?: StartInstalledOperation) {
+    startInstalledOperation?: StartInstalledOperation, readInstalled?: () => InstalledHostOperations | undefined) {
   const installation = Object.freeze({...options});
   const {authenticate, authorizeConnection, negotiate, bindOwnedRequest,
     captureResultObservation, captureResultOperation, maxRowBytes} = installation;
@@ -212,9 +217,18 @@ export function createNodeInProcessClientHost(options: HostInstallation,
     throw new TypeError('InvalidInProcessClientHostInstallation');
   }
   return Object.freeze({async perform(operation: ClientHostOperation, body: unknown, signal?: AbortSignal) {
+    const installed = readInstalled?.();
+    if (installed !== undefined) {
+      return installed.run(operation, () => performRequest(installed.installation, operation, body, signal));
+    }
+    return performRequest(installation, operation, body, signal, startInstalledOperation);
+  }});
+
+  async function performRequest(installation: HostInstallation, operation: ClientHostOperation,
+      body: unknown, signal: AbortSignal | undefined, start?: StartInstalledOperation) {
     try {
       if (operation === 'lookup-submission') signal?.throwIfAborted();
-      const needsInstallation = startInstalledOperation !== undefined && operation !== 'connect';
+      const needsInstallation = start !== undefined && operation !== 'connect';
       // Keep one owned wire snapshot across the optional installation wait.
       // Local rows use the JSONL request shape for wire admission.
       const prepared = prepareClientHostRequest(operation,
@@ -233,7 +247,7 @@ export function createNodeInProcessClientHost(options: HostInstallation,
             if (operation === 'check') return projectClientCheckUnavailable(installation.check);
             fail('ClientConnectionDenied');
           }
-          return startInstalledOperation(operation, active => {
+          return start(operation, active => {
             if (operation === 'lookup-submission') signal?.throwIfAborted();
             return performInstalledOperation(active, operation, prepared, tracksSource, signal);
           });
@@ -246,7 +260,7 @@ export function createNodeInProcessClientHost(options: HostInstallation,
       // that its code is public; classify it like any other Host failure.
       throw publicFailure(error);
     }
-  }});
+  }
 
   async function performInstalledOperation(installation: HostInstallation, operation: ClientHostOperation,
       {body, connection}: PreparedBody, tracksSource: boolean, signal?: AbortSignal) {

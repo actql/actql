@@ -65,22 +65,20 @@ test('selected deferred copies retain the same original Source lineage into inst
   for(const alias of seen)assert.strictEqual(originals.get(alias),packet);
 });
 
-test('deferred ingress serializes the same submission once without reusing connection authorization',async()=>{
+test('deferred ingress serializes once and uses only current authorization after installation',async()=>{
   const packet={connection:{...connection},kind:'aql',input:{text:'SELECT 1 AS captured_once',format:'sql'},parameters:null,
     submissionRef:originalSubmission('deferred-single-snapshot'),intentCid:'sha256:'+'f'.repeat(64),
     attemptRef:{operation:'submit' as const,attemptId:'single-snapshot-attempt'}};
   const stopped=readySubmissionAttempt(packet,{ref,durability:'durable',revision:0});
-  let snapshots=0,submits=0,checks=0,starts=0,deny=false;
-  const first=createNodeInProcessClientHost({authenticate:()=> 'actor',
-    authorizeConnection:()=>true,
-    negotiate:()=>{throw Error('No negotiation');},maxRowBytes:65536},
-  async (_operation,execute)=>{
-    starts++;
-    return execute({authenticate:()=> 'actor',
-      authorizeConnection:()=>{checks++;return !deny;},
-      negotiate:()=>{throw Error('No negotiation');},maxRowBytes:65536,
-      submitIntent(body){submits++;assert.equal((body.input as TextInput).text,'SELECT 1 AS captured_once');return stopped;}});
-  });
+  let snapshots=0,submits=0,checks=0,preflights=0,starts=0,deny=false,ready=false;
+  const base={authenticate:()=> 'actor',negotiate:()=>{throw Error('No negotiation');},maxRowBytes:65536};
+  const installation: HostInstallation={...base,
+    authorizeConnection:()=>{checks++;return !deny;},
+    submitIntent(body){submits++;assert.equal((body.input as TextInput).text,'SELECT 1 AS captured_once');return stopped;}};
+  const active={installation,run: (_operation: unknown,execute: ()=>Promise<unknown>)=>execute()};
+  const first=createNodeInProcessClientHost({...base,authorizeConnection:()=>{preflights++;return true;}},
+    async (_operation,execute)=>{starts++;ready=true;return execute(installation);},
+    ()=>ready ? active : undefined);
   const stringify=JSON.stringify;
   JSON.stringify=function(value: unknown,replacer?: unknown,...rest: unknown[]){
     if(typeof replacer==='function'&&(value as {intentCid?: unknown} | null | undefined)?.intentCid===packet.intentCid)snapshots++;
@@ -91,11 +89,16 @@ test('deferred ingress serializes the same submission once without reusing conne
     assert.equal(snapshots,1,'one real request serialization through deferred startup');
     assert.equal(submits,1);
     assert.equal(checks,1);
+    assert.equal(preflights,1);
+    assert.strictEqual(await first.perform('submit-intent',packet),stopped);
+    assert.equal(submits,2);
+    assert.equal(checks,2);
     deny=true;
     await assert.rejects(first.perform('submit-intent',packet),{code:'ClientConnectionDenied'});
-    assert.equal(submits,1);
-    assert.equal(checks,2);
-    assert.equal(starts,2);
-    assert.equal(snapshots,2,'a new public packet is captured again, not globally cached');
+    assert.equal(submits,2);
+    assert.equal(checks,3);
+    assert.equal(preflights,1);
+    assert.equal(starts,1);
+    assert.equal(snapshots,3,'each submission is captured once');
   } finally {JSON.stringify=stringify;}
 });
