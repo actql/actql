@@ -7,6 +7,7 @@ import {registerHooks} from 'node:module';
 import {parse} from 'acorn';
 import {installNodeInferRun} from './installed-infer-run.mjs';
 import {openNominalInstalledMockSource} from './fixtures/nominal-installed-mock-source.fixture.mjs';
+import {checkNodeEntryCleanupBoundary} from './fixtures/node-entry-cleanup.fixture.mjs';
 
 test('composed Model refuses missing original Request preparation before Source or publication allocation', async () => {
   const prepared = {}, graph = {}, plan = {inferGraph: graph};
@@ -316,66 +317,7 @@ test('same Model cleanup keeps the first nullable physical failure while retaini
 
 
 test('fixed Node entry forwards only the original installed cleanup envelope beside its captured runtime composition', async () => {
-  const setup = {}, holder = {}, owner = {}, contributions = [], installed = {};
-  const signal = new AbortController().signal;
-  let loads = 0, installs = 0, handoffs = 0;
-  const cleanup = Object.freeze({preparationHolder: holder, retainPreflightCleanup(actual) {
-    assert.strictEqual(actual, owner);
-    handoffs++;
-  }});
-  const poison = {preparationHolder: {}, retainPreflightCleanup() {
-    assert.fail('Program options cannot replace installed custody');
-  }};
-  const moon = {
-    strategyRemoteManagedOutputEvidenceKind: () => 'fixture metadata',
-    strategyHostHasEffects(actual) {
-      assert.strictEqual(actual, setup);
-      return false;
-    },
-    strategyHostConfigureManagedIdentity(actual, publishCheckedResults) {
-      assert.strictEqual(actual, setup);
-      assert.equal(publishCheckedResults, true);
-      return true;
-    },
-    strategyHostRequireActivation(actual) {assert.strictEqual(actual, setup);},
-  };
-  const key = 'actql.test.node-entry-original-cleanup';
-  const target = new URL('./entry.mjs?source-ledger-cleanup', import.meta.url).href;
-  const strategy = 'data:text/javascript,' + encodeURIComponent(
-    `export const runInstalledStrategy = facts => globalThis[Symbol.for(${JSON.stringify(key)})](facts);`);
-  const hooks = registerHooks({resolve(specifier, context, next) {
-    if (context.parentURL === target && specifier === '../host-common/strategy.mjs') {
-      return {url: strategy, shortCircuit: true};
-    }
-    return next(specifier, context);
-  }});
-  globalThis[Symbol.for(key)] = facts => {
-    assert.strictEqual(facts.setup, setup);
-    assert.strictEqual(facts.control.signal, signal);
-    assert.strictEqual(facts.runtime.contributions, contributions);
-    assert.strictEqual(facts.cleanup.preparationHolder, holder);
-    assert.strictEqual(facts.cleanup.retainPreflightCleanup, cleanup.retainPreflightCleanup);
-    facts.cleanup.retainPreflightCleanup(owner);
-    return installed;
-  };
-  try {
-    const {createNodeHostEntry} = await import(target);
-    const entry = createNodeHostEntry(async () => {loads++; return moon;},
-      (runtime, actual, _check, _config, actualSignal) => {
-        assert.strictEqual(runtime, moon);
-        assert.strictEqual(actual, setup);
-        assert.strictEqual(actualSignal, signal);
-        installs++;
-        return contributions;
-      });
-    assert.equal(loads, 0);
-    assert.strictEqual(await entry.runCapturedStrategy(setup, {cleanup: poison}, signal, undefined, cleanup), installed);
-    assert.strictEqual(await entry.runCapturedStrategy(setup, {cleanup: poison}, signal, undefined, cleanup), installed);
-    assert.deepEqual([loads, installs, handoffs], [1, 2, 2]);
-  } finally {
-    hooks.deregister();
-    delete globalThis[Symbol.for(key)];
-  }
+  await checkNodeEntryCleanupBoundary({publicResult: true});
 });
 
 test('complete Model Source getter borrows all original captures from the same adopted Ledger once', () => {
