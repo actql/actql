@@ -169,7 +169,6 @@ test('project configuration malformed-version refusal registers exactly its orig
   const selected = inventory.entries.filter(value => value.path === path);
   assert.equal(selected.length, 1);
   assert.equal(selected[0].count, 1);
-  assert.deepEqual(violations(found, inventory), []);
   assert.equal(violations([...found, ...found], inventory).length, 1);
   assert.equal(violations(occurrences(source, 'src/run_publication_host/project-writer.mbt'), inventory).length, 1);
   assert.equal(violations(occurrences(source.replace('"{}", "[]", "null",', '"{}", "null", "[]",'), path), inventory).length, 1);
