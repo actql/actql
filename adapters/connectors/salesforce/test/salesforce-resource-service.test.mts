@@ -277,9 +277,11 @@ test('a foreign principal is refused at generation restore and at discovery', as
   await host.open(undefined, table);
   assert.ok(discovery);
   const scope = {principalId, resourceConnection: host.connection};
-  await assert.rejects(discovery.resources(scope), {code: 'ResourceDiscoveryDenied'});
-  await assert.rejects(discovery.inspectResource({...scope, resource: 'Test_Record__c',
-    maxBytes: 10000}), {code: 'ResourceDiscoveryDenied'});
+  await assert.rejects(discovery({operation: 'resources',
+    request: {...scope, query: '', limit: 100}}), {code: 'ResourceDiscoveryDenied'});
+  await assert.rejects(discovery({operation: 'resource-inspect',
+    request: {...scope, resource: 'Test_Record__c', maxBytes: 10000}}),
+  {code: 'ResourceDiscoveryDenied'});
   assert.equal(host.org.seen.length, beforeDiscovery);
 });
 

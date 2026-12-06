@@ -5,13 +5,13 @@
 // disclosure per Resource; a preview needs its own read dispatch. The caller
 // must be the principal the Site was installed for.
 import {createHash} from 'node:crypto';
+import type {ResourceDiscoveryRequest} from '../../../host-node/in-process-client.mjs';
 import type {loadInstalledSalesforceSite} from './installed-salesforce-site.mjs';
 
 type Target = Readonly<{resource: string; maxBytes: number; signal?: AbortSignal}>;
 type Peek = Target & Readonly<{fields: readonly string[]; maxRows: number}>;
 type Site = Pick<Awaited<ReturnType<typeof loadInstalledSalesforceSite>>, 'authorization' | 'connection' | 'peek'>;
 type Scope = Readonly<{principalId: string; resourceConnection: string}>;
-type List = Scope & Readonly<{query?: string; limit?: number; signal?: AbortSignal}>;
 type ServiceError = Readonly<{code?: unknown}> | null | undefined;
 
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {
@@ -61,25 +61,28 @@ export function serveSalesforceResourceCatalog({moon, site, resourceCatalog}:
     if (decision.action === 'dispatch') signal?.throwIfAborted();
     return decision.action === 'dispatch';
   };
-  return Object.freeze({
-    async resources({principalId, resourceConnection, query = '', limit = 100, signal}: List) {
-      const listing = disclosureResult(await moon.clientProgramListSalesforceResources(
-        resourceCatalog, principalId, resourceConnection, query, limit, disclosure(signal)));
-      return Object.freeze({resourceConnection, ...listing});
-    },
-    async inspectResource({principalId, resourceConnection, resource, maxBytes, signal}: Scope & Target) {
-      const inspected = disclosureResult(await moon.clientProgramInspectSalesforceResource(
-        resourceCatalog, principalId, resourceConnection, resource, maxBytes, disclosure(signal)));
-      return Object.freeze({resourceConnection, resource, ...inspected});
-    },
-    async peekResource({principalId, resourceConnection, resource, fields,
-      maxRows, maxBytes, signal}: Scope & Peek) {
-      const code = moon.clientProgramSalesforceResourceDisclosureIssue(resourceCatalog, principalId, resourceConnection);
-      if (code !== undefined) fail(code);
-      return peekInstalledSalesforceResource(site, {principalId, resourceConnection, resource,
-        fields, maxRows, maxBytes, signal});
-    },
-  });
+  return async ({operation, request}: ResourceDiscoveryRequest) => {
+    const {principalId, resourceConnection, signal} = request;
+    switch (operation) {
+      case 'resources': {
+        const listing = disclosureResult(await moon.clientProgramListSalesforceResources(
+          resourceCatalog, principalId, resourceConnection, request.query,
+          request.limit, disclosure(signal)));
+        return Object.freeze({resourceConnection, ...listing});
+      }
+      case 'resource-inspect': {
+        const {resource, maxBytes} = request;
+        const inspected = disclosureResult(await moon.clientProgramInspectSalesforceResource(
+          resourceCatalog, principalId, resourceConnection, resource, maxBytes, disclosure(signal)));
+        return Object.freeze({resourceConnection, resource, ...inspected});
+      }
+      case 'resource-peek': {
+        const code = moon.clientProgramSalesforceResourceDisclosureIssue(resourceCatalog, principalId, resourceConnection);
+        if (code !== undefined) fail(code);
+        return peekInstalledSalesforceResource(site, request);
+      }
+    }
+  };
 }
 
 async function peekInstalledSalesforceResource(site: Site,
@@ -93,7 +96,7 @@ async function peekInstalledSalesforceResource(site: Site,
   try {
     preview = await site.peek({decision, resource, fields, maxRows, maxBytes, signal});
   } catch (error) { denied('ResourcePeekDenied', error); }
-  const rowsJson = JSON.stringify(preview.rows);
+  const {rowsJson} = preview;
   if (utf8Bytes(rowsJson) > maxBytes) fail('ResourcePeekTooLarge');
   return Object.freeze({resourceConnection, resource, observationCid: preview.observationCid,
     fields: preview.fields, rowsJson, limited: preview.limited});

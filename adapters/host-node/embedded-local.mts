@@ -252,7 +252,7 @@ type InstalledHostSourceProfile = Readonly<{
   environmentOriginal?: SourceInventoryMember['environmentOriginal'];
   connectorBindings: NonNullable<SourceInventoryMember['connectorBindings']>;
   queryAliases: SourceInventoryMember['queryAliases'];
-  discovery?: object;
+  discovery?: InProcessInstall['discovery'];
 }> & ManagedRunProfile & Partial<Pick<InstalledMockSourceProfile, 'modelPreparation' | 'prepareManagedMockModelRun'>> &
   Partial<Pick<ProjectContentSource, 'prepareManagedContentRun' | 'managedContentLedger'>> &
   ((InstalledHostSourceMember & {sources?: undefined}) | Readonly<{
@@ -8240,7 +8240,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     observeRun, observeOwners, wait, reconcile, cancel, lookupCancellation, cancelRequest,
     ...checkpointOperations,
     // Discovery of the installed source, when its adapter serves it.
-    ...(sourceProfile?.discovery ?? {}),
+    discovery: sourceProfile?.discovery,
   };
   if (checkpoints !== undefined) {
     await checkpoints.start({inspect: inspectHeld, resume: resumeHeld,

@@ -21,7 +21,8 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validWire
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {ClientHostOperation, WireClientBodyByOperation, WireConnection, WireRunRef} from '../../packages/client-wire/index.js';
-import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, ReplyConsumer, RoutedBody}
+import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, ReplyConsumer,
+  ResourceDiscoveryRequest, RoutedBody}
   from './in-process-client.mjs';
 
 type Delivery = Parameters<typeof deliverAuthorizedResult>;
@@ -283,7 +284,7 @@ export function createClientHttpHandler({
   authenticate, authorizeConnection, workspaceForPrincipal, stateService, runStateObservation, describeResult, deliverResult,
   negotiate, submit, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun, observeOwners, wait, cancel, lookupCancellation,
   reconcile, deliveryAttempt, prepareSubmit, checkpoints, checkpointReview,
-  resolve, cancelRequest, resources, inspectResource, peekResource,
+  resolve, cancelRequest, discovery,
   check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun,
   maxRequestBytes = 65536, observe, loopbackHttp = false,
   prepareRequest,
@@ -391,7 +392,7 @@ export function createClientHttpHandler({
           typeof requestLifetime.bindRequest !== 'function' ||
           typeof requestLifetime.finish !== 'function') invalid('InvalidClientHostPreparation');
       const admittedRequest = requestLifetime.body;
-      const invoke = async (handler: HandlerPorts[keyof HandlerPorts],
+      const invoke = async (handler: HandlerPorts[keyof HandlerPorts] | DispatchedHandler,
         signal?: AbortSignal, preparedProgram?: unknown, consume?: ReplyConsumer) => {
         if (typeof handler !== 'function') invalid('ClientOperationUnavailable');
         const original = Object.freeze({...admittedRequest,
@@ -625,10 +626,9 @@ export function createClientHttpHandler({
         // Aborting a discovery read ends only that read.
         const observer = observationAttempt(response);
         try {
-          const handler = operation === 'resources' ? resources
-            : operation === 'resource-inspect' ? inspectResource
-              : peekResource;
-          const answer = await invoke(handler, observer.signal);
+          const answer = await invoke(discovery === undefined ? undefined
+            : (request: Readonly<Record<string, unknown>>) =>
+              discovery({operation, request} as ResourceDiscoveryRequest), observer.signal);
           const {connection: _connection, ...expected} = body;
           if (!(operation === 'resources'
             ? validResourceListing(answer, {

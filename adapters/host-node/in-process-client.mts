@@ -44,6 +44,14 @@ type HostAttempt<Operation extends ClientHostOperation> = Operation extends 'sub
   : object;
 type Handler<Operation extends ClientHostOperation, Reply = unknown> =
   (request: HostBody<Operation> & HostAttempt<Operation>) => Reply | PromiseLike<Reply>;
+type ResourceDiscoveryOperation = 'resources' | 'resource-inspect' | 'resource-peek';
+export type ResourceDiscoveryRequest = {
+  [Operation in ResourceDiscoveryOperation]: Readonly<{
+    operation: Operation;
+    request: Omit<HostBody<Operation>, 'connection' | 'preparedProgram'>;
+  }>;
+}[ResourceDiscoveryOperation];
+export type ResourceDiscoveryHandler = (request: ResourceDiscoveryRequest) => unknown;
 type CheckHandler = Handler<'check'> & NonNullable<Parameters<typeof projectClientCheckUnavailable>[0]>;
 type ExplanationConsumer = (view: unknown) => unknown;
 type ReplyConsumer = (view: unknown, assertCurrent: () => void) => unknown;
@@ -67,9 +75,7 @@ type HandlerPorts = Readonly<{
   checkpoints?: Handler<'checkpoints'>;
   checkpointReview?: Handler<'checkpoint-review'>;
   resolve?: Handler<'resolve'>;
-  resources?: Handler<'resources'>;
-  inspectResource?: Handler<'resource-inspect'>;
-  peekResource?: Handler<'resource-peek'>;
+  discovery?: ResourceDiscoveryHandler;
   check?: CheckHandler;
   plan?: (request: HostBody<'plan'>, consume: ReplyConsumer) => unknown;
   inspectRun?: (request: HostBody<'inspect-run'>, consume: ExplanationConsumer) => unknown;
@@ -205,7 +211,7 @@ export function createNodeInProcessClientHost({
   bindOwnedRequest,
   attach, lookupRequest, stateService, runStateObservation, describeResult, deliverResult, observeRun, observeOwners, wait, deliveryAttempt,
   cancel, lookupCancellation, cancelRequest, reconcile, checkpoints, checkpointReview, resolve,
-  resources, inspectResource, peekResource, check, plan, staticEffectExplanation,
+  discovery, check, plan, staticEffectExplanation,
   inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun, maxRowBytes, observe,
   performInstalledRequest,
   captureResultObservation,
@@ -291,7 +297,8 @@ export function createNodeInProcessClientHost({
         // caller packet or replace the prepared Program/permission.
         return await performInstalledRequest(operation,admittedBody as WireClientBody,signal);
       }
-      const invoke = async (handler: HandlerPorts[keyof HandlerPorts], preparedProgram?: unknown, consume?: ReplyConsumer) => {
+      const invoke = async (handler: HandlerPorts[keyof HandlerPorts] | DispatchedHandler,
+        preparedProgram?: unknown, consume?: ReplyConsumer) => {
         if (typeof handler !== 'function') fail('ClientOperationUnavailable');
         const original = own(admittedBody, Object.freeze({principalId, connection,
           ...Object.fromEntries(Object.entries(admittedBody).filter(([key]) =>
@@ -458,9 +465,9 @@ export function createNodeInProcessClientHost({
       // Discovery shares the HTTP ingress's handlers and reply validation.
       if (operation === 'resources' || operation === 'resource-inspect' ||
           operation === 'resource-peek') {
-        const answer = await invoke(operation === 'resources' ? resources
-          : operation === 'resource-inspect' ? inspectResource
-            : peekResource);
+        const answer = await invoke(discovery === undefined ? undefined
+          : (request: Readonly<Record<string, unknown>>) =>
+            discovery({operation, request} as ResourceDiscoveryRequest));
         const {connection: _connection, ...expected} = admittedBody;
         if (!(operation === 'resources'
           ? validResourceListing(answer, {
