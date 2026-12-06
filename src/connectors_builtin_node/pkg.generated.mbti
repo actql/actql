@@ -319,7 +319,13 @@ pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_pub
 
 pub fn client_node_local_publication_store_matches_run(@run_publication_host.ClientLocalPublicationStoreOriginal, ClientNodeLocalJournalInstallation, @run_publication.PublicationContract, String, String, String, FixedArray[Double]) -> Bool
 
+pub fn client_node_lookup_control_operation(String, () -> Bool, (@canonical_json.CanonicalValue) -> Result[@run_publication.ControlOperationHistory, String], Int32, Int32, Int32) -> Result[String, String]
+
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
+
+pub fn client_node_read_configured_control_history(@canonical_json.CanonicalValue, NodeControlHistoryRead, () -> Bool, (Int32) -> Unit, (Int64) -> Unit, Int32) -> Result[@run_publication.ControlOperationHistory, String]
+
+pub fn client_node_read_ordinary_control_history(@journal.Journal, (@journal.ReadRows) -> @run_publication_host.ClientLocalSavedRunOriginal) -> Result[Result[@run_publication.ControlOperationHistory, String], @journal.HostError]
 
 pub fn client_node_saved_run_lookup_unknown(@journal.HostError) -> @journal.HostError
 
@@ -8296,6 +8302,8 @@ type JsClientSerializationOccurrences
 type NativeJsonValue
 
 type NodeCommittedPublication
+
+type NodeControlHistoryRead
 
 #external
 pub type NodePublicationCommitReply

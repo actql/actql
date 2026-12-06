@@ -279,7 +279,7 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
   assert.deepEqual(reader.status(), {pending: false});
 });
 
-test('ordinary actual Host reports unobserved control history on an attached Run', async t => {
+test('ordinary actual Host reads unobserved control history without changing the attached Run', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-control-lookup-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const cwd = process.cwd();
@@ -289,15 +289,26 @@ test('ordinary actual Host reports unobserved control history on an attached Run
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
       installation: {directory: join(directory, 'host')}});
     const run = await client.startSource('SELECT 1 AS id', {format: 'aql'});
-    const before = await run.wait();
+    assert.equal((await run.wait()).status, 'succeeded');
     const attached = await client.attach(run.ref);
+    const before = await attached.status();
+    assert.ok(before.control);
     const operation = {run_ref: attached.ref, operation_id: 'unobserved-operation',
-      command_cid: 'sha256:' + '7'.repeat(64), accepted_from_revision: before.revision};
-    assert.deepEqual(await attached.lookupControlOperation(operation), {
-      state: 'unknown', reason: 'control_operation_unobserved',
+      command_cid: 'sha256:' + '7'.repeat(64), accepted_from_revision: before.control.revision};
+    const exec = DatabaseSync.prototype.exec;
+    let writeTransactions = 0;
+    const monitor = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      if (/^BEGIN (?:IMMEDIATE|EXCLUSIVE)\b/iu.test(sql)) ++writeTransactions;
+      return exec.call(this, sql);
     });
-    await assert.rejects(attached.lookupControlOperation(operation, {maxNodes: 1}),
-      {code: 'RunControlReadLimit'});
+    try {
+      assert.deepEqual(await attached.lookupControlOperation(operation), {
+        state: 'unknown', reason: 'control_operation_unobserved',
+      });
+      await assert.rejects(attached.lookupControlOperation(operation, {maxNodes: 1}),
+        {code: 'RunControlReadLimit'});
+      assert.equal(writeTransactions, 0);
+    } finally {monitor.mock.restore();}
     const after = await attached.status();
     assert.equal(after.run_id, before.run_id);
     assert.equal(after.status, 'succeeded');
