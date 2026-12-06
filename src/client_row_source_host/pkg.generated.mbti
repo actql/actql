@@ -287,6 +287,8 @@ pub fn prepare_local_file_source_declaration(String, String, Bool, LocalFileSour
 
 pub fn prepare_project_mock_write_declarations(@json.Json, RowDeclaration) -> Result[Array[ProjectMockWriteDeclaration], RowMappingIssue]
 
+pub fn prepare_query_residual_execution(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32, Int32, max_name_bytes~ : Int32) -> Result[@local.GuardedRelationExecution, QueryResidualPreparationIssue]
+
 pub fn prepare_relation_document_contract(RowDeclaration, String, String, RowPageLimits) -> Result[RelationDocumentPreparedContract, RowMappingIssue]
 
 pub fn prepare_relation_document_key_contract(RowDeclaration, String, Array[String], RowPageLimits) -> Result[RelationDocumentPreparedKey, RowMappingIssue]
@@ -749,6 +751,12 @@ pub struct ProjectMockWriteDeclaration {
   writable_fields : Array[String]
   aliases : Array[String]
   observe_permission : String
+}
+
+pub(all) enum QueryResidualPreparationIssue {
+  Guard(@execution_relation.FixedInputGuardIssue)
+  Input(@execution_relation.ProducerReadIssue)
+  Local(@connector_sdk.FixedComputeIssue)
 }
 
 pub struct RelationDocument {

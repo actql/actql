@@ -148,44 +148,29 @@ pub fn prepare_client_query_residual(
   if !live() {
     return Err(InputUnavailable)
   }
-  let measurement_limits = measurement
-  let (sequence, measurement) = match
-    @execution.prepare_fixed_input_guard_roots(
-      @query.query_generated_sequence(query),
-      max_value_bytes,
-      true,
-      measurement,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Guard(issue))
-  }
-  let read = match
-    @execution.prepare_supplied_relation_read(
-      @query.query_sequence_owner(query),
-      @query.query_receipt_input_index(query),
-      @query.query_receipt_rows(receipt),
+  let owner = match
+    @row_source_host.prepare_query_residual_execution(
+      query,
+      receipt,
       live,
+      execution,
+      measurement,
+      max_output_rows,
+      max_value_bytes,
+      max_name_bytes~,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Input(issue))
+    Err(Guard(issue)) => return Err(Guard(issue))
+    Err(Input(issue)) => return Err(Input(issue))
+    Err(Local(issue)) => return Err(Local(issue))
   }
-  @local.prepare_guarded_supplied_relation(
-    sequence,
-    read,
-    execution,
-    measurement,
-    max_output_rows,
-    max_value_bytes,
-    max_name_bytes~,
-  )
-  .map(owner => {
+  Ok({
     query,
     receipt,
     owner,
     max_rows: max_output_rows,
     max_value_bytes,
     execution_limits: execution,
-    measurement_limits,
+    measurement_limits: measurement,
   })
-  .map_err(issue => Local(issue))
 }
