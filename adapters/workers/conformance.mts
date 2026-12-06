@@ -94,6 +94,13 @@ type TestBatch = TestInput[] & Readonly<{action?: never; waiting?: never}>;
 export default {
   async fetch(request: Request) {
     const path = new URL(request.url).pathname;
+    if (path === '/core/resource-aliases') {
+      const {environment, environmentCid, sourceRef, viewCid, catalogCid} = await request.json() as {
+        environment: string; environmentCid: string; sourceRef: string; viewCid: string; catalogCid: string;
+      };
+      const fixture = instantiate({hashSeed: 0});
+      return Response.json(fixture.workersCheckResourceAliases(environment, environmentCid, sourceRef, viewCid, catalogCid));
+    }
     if (path === '/core/status' || path === '/core/read') {
       let turns = 0;
       const fixture = instantiate({
