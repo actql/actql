@@ -14,7 +14,7 @@ import {prepareInstalledEffectManagedPlanRun, readInstalledEffectManagedPlanRun}
 import {bindInstalledManagedSources} from './installed-managed-source.mjs';
 import {selectAcquiredEffectSources, selectAcquiredEffectPlanInputs} from './acquired-effect-sources.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
-import {openSourceFreeEffectComputation as openSourceFree} from './local-values-plan.mjs';
+import {localContractLimits, openSourceFreeEffectComputation as openSourceFree} from './local-values-plan.mjs';
 import {prepareInstalledRowCaptureChild} from './installed-row-capture-cleanup.mjs';
 import {prepareInstalledEffectRequestChild} from './installed-effect-plan.mjs';
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
@@ -28,7 +28,8 @@ import {installNodeClientEffectRun} from './client-effect-run.mjs';
 import {createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import {checked as checkedRuntime} from '../host-common/runtime-result.mjs';
-import {retainUpdateTargetSelection, originalUpdateTargetSelectionsCid, updateTargetSelectionMatchesRun}
+import {installUpdateTargetOriginals} from './installed-update-originals.mjs';
+import {originalUpdateTargetSelectionsCid, updateTargetSelectionMatchesRun}
   from './update-target-original-shape.mjs';
 
 // Original runtime/admission ports are explicit. These tests exercise the real
@@ -794,78 +795,92 @@ test('recovered Effect binds its existing managed Plan to the same saved Definit
 });
 
 
-// Actual installed original-material helper and normal validateRun caller.
-// Native codec/selection/data ports are explicit; this proves JS handoff and
-// no legacy compiler fallback, not an installation or capacity admission.
-function installedOriginalCompilerFixture({available = true, refusal, forbidProjection = false} = {}) {
-  const source = readFileSync(new URL('./installed-update-originals.mjs', import.meta.url), 'utf8');
-  const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const found = new Map();
-  (function visit(node) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'VariableDeclaration' && node.declarations.length === 1 &&
-        ['admitWithCompilation', 'restoreEffectMaterials', 'restoreRun'].includes(node.declarations[0].id.name)) {
-      const name = node.declarations[0].id.name; assert(!found.has(name)); found.set(name, node);
-    }
-    if (node.type === 'Property' && node.key?.name === 'validateRun') found.set('validateRun', node);
-    for (const child of Object.values(node)) if (Array.isArray(child)) child.forEach(visit);
-    else if (child && typeof child === 'object') visit(child);
-  })(ast);
-  assert.equal(found.size, 4);
+function installedOriginalCompilerFixture({available = true, refusal} = {}) {
   const prepared = {}, compilation = {}, allowed = {}, identity = {}, definition = {};
   const materials = {}, original = {materialsWire: 'original-materials', installations: []};
-  const runDefinition = {identity: 'original-definition'}, calls = [], counts = {bindings: 0};
-  const originalSelection = {}, foreignPrepared = {};
-  let binding;
-  const fail = () => {throw Object.assign(new Error('InstalledEffectOriginalSelectionChanged'),
-    {code: 'InstalledEffectOriginalSelectionChanged'});};
-  const moon = {clientProgramAdmitEffectRunMaterials(wire, run, ...args) {
-    assert.deepEqual([wire, run], [original.materialsWire, runDefinition.identity]);
-    assert.strictEqual(args.at(-1), identity); calls.push('wire-only'); return ok(materials);
-  }, clientProgramEffectRunMaterialsPrepared: value => {assert.strictEqual(value, materials); return prepared;},
-    clientProgramEffectRunMaterialsCompilation: value => {assert.strictEqual(value, materials); return compilation;},
-    clientProgramEffectRunMaterialsAllowed: value => {assert.strictEqual(value, materials); return allowed;},
-    clientProgramEffectRunMaterialsDefinition: value => {assert.strictEqual(value, materials); return definition;},
-    clientProgramEffectRunMaterialsTargetSelections: value => {assert.strictEqual(value, materials); return ok([]);},
+  const runDefinition = {identity: 'original-definition', wire: 'original-run-wire'};
+  const selectionCid = 'original-selection', originalSelection = {}, foreignPrepared = {};
+  const evidence = {
+    prepared: 'saved-prepared',
+    authorization: 'saved-authorization',
+    updateTargetRunOriginal: original,
+  };
+  const calls = [], counts = {current: 0};
+  const unexpectedProjection = () => assert.fail('Retained Prepared materials must not be encoded again');
+  const moon = {
+    clientProgramAdmitEffectRunMaterials(wire, run, ...args) {
+      assert.deepEqual([wire, run], [original.materialsWire, runDefinition.identity]);
+      assert.strictEqual(args.at(-1), identity);
+      calls.push('wire-only');
+      return ok(materials);
+    },
+    clientProgramEffectRunMaterialsPrepared(value) {assert.strictEqual(value, materials); return prepared;},
+    clientProgramEffectRunMaterialsCompilation(value) {assert.strictEqual(value, materials); return compilation;},
+    clientProgramEffectRunMaterialsAllowed(value) {assert.strictEqual(value, materials); return allowed;},
+    clientProgramEffectRunMaterialsDefinition(value) {assert.strictEqual(value, materials); return definition;},
+    clientProgramEffectRunMaterialsTargetSelections(value) {assert.strictEqual(value, materials); return ok([]);},
     clientProgramEffectTargetSelectionOriginal: () => [originalSelection],
     clientProgramEffectTargetSelectionMatchesPrepared(value, owner) {
       return value === originalSelection && (owner === prepared || owner === foreignPrepared);
     },
     clientProgramEffectTargetSelectionWire: () => '[]',
-    clientProgramEffectTargetSelectionCid: () => 'original-selection',
+    clientProgramEffectTargetSelectionCid: () => selectionCid,
     clientProgramEffectTargetSelectionMatchesRun(value, owner, run) {
       return value === originalSelection && owner === prepared && run === definition;
-    }};
-  if (available) moon.clientProgramAdmitEffectRunMaterialsWithCompilation = function(wire, run, original, request, ...flags) {
-    assert.strictEqual(this, moon); assert.strictEqual(original, compilation); assert.strictEqual(request, identity);
-    assert.equal(wire, 'original-materials'); assert.equal(run, runDefinition.identity);
-    assert.deepEqual(flags, [false, true, true, true, true, false, false]);
-    calls.push('same-original'); if (refusal !== undefined) throw refusal; return ok(materials);
+    },
+    clientProgramEffectTargetRunSelectionCid(wire) {
+      assert.equal(wire, runDefinition.wire);
+      return ok([selectionCid]);
+    },
+    clientProgramEffectTargetRunOriginalShape(wire, sameEvidence) {
+      assert.deepEqual(JSON.parse(wire), original);
+      if (sameEvidence.length !== 0) assert.deepEqual(sameEvidence, [evidence.prepared, evidence.authorization]);
+      return true;
+    },
+    clientProgramEffectTargetInstallationsShape(wire) {
+      assert.deepEqual(JSON.parse(wire), original.installations);
+      return true;
+    },
+    clientProgramEffectTargetSelectionCurrentData(value, owner, installations, observations) {
+      assert.strictEqual(value, originalSelection);
+      assert.strictEqual(owner, prepared);
+      assert.deepEqual(installations, []);
+      assert.deepEqual(JSON.parse(observations), []);
+      counts.current++;
+      return true;
+    },
+    clientProgramEffectTargetInstallationsDataEqual(observed, saved) {
+      assert.deepEqual([observed, saved], [[], []]);
+      return true;
+    },
+    clientProgramEffectCompilationCompiledPlanWire: unexpectedProjection,
+    clientProgramIssueEffectPreparedOriginal: unexpectedProjection,
   };
-  const ports = {moon, admitMaterials: undefined, features: [false, true, true, true, true, false, false], checked, fail,
-    runUpdateSelectionCid: () => 'original-selection', updateTargetRunOriginalShape: () => true,
-    // The actual conversion creates distinct DATA arrays borrowing the SAME
-    // opaque selection. Equal wrapper identity must never stand in for it.
-    selectionsOf: value => retainUpdateTargetSelection(moon, value),
-    updateTargetSelectionsCid: originalUpdateTargetSelectionsCid,
-    updateTargetSelectionMatchesRun,
-    bind(selected) {counts.bindings++; binding = {updateTargetSelections: selected,
-      assertUpdateSelectionCurrent() {}}; return binding;}, compilations: new WeakMap(),
-    capturePrepared(value, original) {if (forbidProjection) assert.fail('Retained original must not be encoded again'); assert.strictEqual(value, prepared); assert.strictEqual(original, compilation); return binding;},
-    same: (left, right) => left === right};
-  const nodes = ['admitWithCompilation', 'restoreEffectMaterials', 'restoreRun'].map(name => found.get(name));
-  const code = nodes.map(node => source.slice(node.start, node.end)).join('\n') +
-    ';return {restoreEffectMaterials,validateRun:({' + source.slice(found.get('validateRun').start, found.get('validateRun').end) + '}).validateRun};';
-  const owner = new Function(...Object.keys(ports), code)(...Object.values(ports));
-  return {owner, moon, prepared, compilation, identity, original, runDefinition, get binding() {return binding;}, calls, counts, foreignPrepared,
-    validate() {return owner.validateRun({prepared, compilation, evidence: {updateTargetRunOriginal: original}, runDefinition, identity});}};
+  if (available) moon.clientProgramAdmitEffectRunMaterialsWithCompilation = function(wire, run, actualCompilation, request, ...features) {
+    assert.strictEqual(this, moon);
+    assert.strictEqual(actualCompilation, compilation);
+    assert.strictEqual(request, identity);
+    assert.equal(wire, original.materialsWire);
+    assert.equal(run, runDefinition.identity);
+    assert.deepEqual(features, [false, true, true, true, true, false, false]);
+    calls.push('same-original');
+    if (refusal !== undefined) throw refusal;
+    return ok(materials);
+  };
+  const owner = installUpdateTargetOriginals({moon, control: {admit: unexpectedProjection},
+    limits: localContractLimits});
+  const validate = (actualPrepared = prepared) =>
+    owner.validateRun({prepared: actualPrepared, compilation, evidence, runDefinition, identity});
+  return {owner, moon, prepared, compilation, definition, identity, runDefinition,
+    selectionCid, calls, counts, foreignPrepared, validate};
 }
 
 test('installed original Run validation binds its same compiler once and never rechecks through the wire-only codec', () => {
   const f = installedOriginalCompilerFixture();
   f.moon.clientProgramAdmitEffectRunMaterialsWithCompilation = () => assert.fail('No changed implementation lookup');
   f.moon.clientProgramAdmitEffectRunMaterials = () => assert.fail('No duplicate check or compiler');
-  assert.deepEqual(f.validate(), f.binding);
+  const validated = f.validate();
+  assert.equal(originalUpdateTargetSelectionsCid(validated.updateTargetSelections, f.moon), f.selectionCid);
   assert.deepEqual(f.calls, ['same-original']);
 });
 
@@ -881,28 +896,28 @@ test('installed original Run validation refuses a missing typed binding and pres
 test('independent wire-only material restoration remains on its existing declared codec', () => {
   const f = installedOriginalCompilerFixture({available: false});
   const restored = f.owner.restoreEffectMaterials('original-materials', f.runDefinition, f.identity);
-  assert.strictEqual(restored.prepared, f.prepared); assert.strictEqual(restored.compilation, f.compilation);
+  assert.strictEqual(restored.prepared, f.prepared);
+  assert.strictEqual(restored.compilation, f.compilation);
   assert.deepEqual(f.calls, ['wire-only']);
 });
 
 // Core already admitted the complete wire against this original compiler.
 // The caller must preserve the exact returned pair without encoding it twice.
 test('bound original Effect validation does not re-encode its Prepared materials', () => {
-  const f = installedOriginalCompilerFixture({forbidProjection: true});
+  const f = installedOriginalCompilerFixture();
   const validated = f.validate();
-  assert.deepEqual(validated, f.binding);
-  assert.strictEqual(validated.updateTargetSelections, f.binding.updateTargetSelections);
-  assert.strictEqual(validated.assertUpdateSelectionCurrent, f.binding.assertUpdateSelectionCurrent);
+  assert(updateTargetSelectionMatchesRun(validated.updateTargetSelections, f.prepared, f.definition));
   assert.deepEqual(f.calls, ['same-original']);
-  assert.equal(f.counts.bindings, 1, 'one original selection/current binding at the same boundary');
+  assert.equal(f.counts.current, 1, 'one original selection/current binding at the same boundary');
+  validated.assertUpdateSelectionCurrent();
+  assert.equal(f.counts.current, 2);
+  assert.deepEqual(f.calls, ['same-original']);
 });
 
 test('bound original Effect validation rejects a foreign Prepared despite equal selection DATA', () => {
-  const f = installedOriginalCompilerFixture({forbidProjection: true});
-  assert.throws(() => f.owner.validateRun({prepared: f.foreignPrepared, compilation: f.compilation,
-    evidence: {updateTargetRunOriginal: f.original}, runDefinition: f.runDefinition, identity: f.identity}),
-    {code: 'InstalledEffectOriginalSelectionChanged'});
-  assert.equal(f.counts.bindings, 1);
+  const f = installedOriginalCompilerFixture();
+  assert.throws(() => f.validate(f.foreignPrepared), {code: 'InstalledEffectOriginalSelectionChanged'});
+  assert.equal(f.counts.current, 1);
 });
 
 // Execute the existing retained Run owner with explicit Journal/Core ports.
