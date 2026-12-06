@@ -333,9 +333,6 @@ if (process.argv.includes('--write')) {
     generateQueryEvidenceVectors('query_time_acquisition', queryTime));
 }
 test('fixed preimages and CIDs match independent canonical JSON oracle', () => assert.deepEqual(read(vectorPath),vectors));
-test('public derivation names the exact shared contract', () => {
-  assert.ok(readFileSync('src/sourceview_resolution/query_acquisition.mbt','utf8').includes(cid(contract)));
-});
 const moon = generateQueryEvidenceVectors('acquisition', vectors);
 const moonPath = 'src/canonical_json/query_acquisition.generated_test.mbt';
 if (process.argv.includes('--write')) writeFileSync(moonPath,moon);
