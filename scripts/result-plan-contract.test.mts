@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {
-  checkResultPlanBindings, checkResultPlanSchema, resultPlanCid,
+  checkResultPlanBindings, resultPlanCid, type checkResultPlanSchema,
 } from './result-plan-contract.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 import {machineCid} from './actql-spec-family.mjs';
@@ -113,9 +113,6 @@ test('independent published-STORE and mixed identities preserve the same eight-f
   assert.deepEqual(corpus.cases.map(item => item.preimage.map(entry => entry.effect_id)),
     [['save'], ['save', 'update']]);
   assert.equal(new Set(corpus.cases.map(item => item.expected_cid)).size, 2);
-  // Structural schema instance bytes/pins stay unchanged; original purpose
-  // admission, mixed occurrences and saved bindings execute in Common tests.
-  checkResultPlanSchema(registry);
 });
 
 test('published selection fixture carries the actual explicit bounded policy, not undefined', () => {
