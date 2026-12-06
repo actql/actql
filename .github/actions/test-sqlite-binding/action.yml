@@ -1,0 +1,19 @@
+name: Verify the pinned SQLite binding
+description: Exercise the shared SQLite entry point with Node and the Native amalgamation.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        case "$(uname -s):$(uname -m)" in
+          Linux:x86_64|Darwin:arm64) ;;
+          *) exit 1 ;;
+        esac
+        git submodule update --init --depth 1 -- packages/sqlite-binding/vendor/sqlite
+        moon update
+        archive="$(mktemp "$RUNNER_TEMP/actql-sqlite-input.XXXXXX")"
+        trap 'rm -f "$archive"' EXIT
+        url="$(node -p "require('./packages/python-local-runtime/native/sqlite-component/source.json').upstream.url")"
+        curl --fail --silent --show-error --location --retry 2 --output "$archive" "$url"
+        python3 scripts/test-sqlite-binding.py --target js
+        CC=clang python3 scripts/test-sqlite-binding.py --target native --sqlite-archive "$archive"

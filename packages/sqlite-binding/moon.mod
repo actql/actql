@@ -2,6 +2,8 @@ name = "actql/sqlite_binding"
 
 version = "0.0.1"
 
+source = "src"
+
 supported_targets = "native+js"
 
 import {

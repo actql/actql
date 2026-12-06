@@ -1,0 +1,6 @@
+This workspace includes mizchi/sqlite-mbt, licensed under the MIT License.
+The pinned submodule carries its license in vendor/sqlite/LICENSE.
+
+The Native build includes the SQLite amalgamation, which SQLite contributors
+have dedicated to the public domain. Its version and upstream source identity
+are recorded in the ActQL SQLite component source recipe.

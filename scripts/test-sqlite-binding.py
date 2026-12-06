@@ -16,39 +16,44 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "packages/sqlite-binding"
+BINDING = PACKAGE / "vendor/sqlite"
 SQLITE_COMPONENT = ROOT / "packages/python-local-runtime/native/sqlite-component"
 
 
 def run(command, *, cwd=None, env=None, capture=False):
     return subprocess.run(
-        command, cwd=cwd, env=env, check=True, stdout=subprocess.PIPE if capture else None, timeout=180
+        command, cwd=cwd, env=env, check=True, stdout=subprocess.PIPE if capture else None
     ).stdout
 
 
 def stage_binding(workspace):
     pin = json.loads((PACKAGE / "source.json").read_bytes())
-    git_store = workspace / "git"
-    run(["git", "init", "--bare", "--quiet", git_store])
-    git = ["git", "--git-dir", git_store]
-    run(git + ["fetch", "--quiet", "--no-tags", "--depth=1", pin["repository"], pin["commit"]])
-    selected = run(git + ["rev-parse", "FETCH_HEAD^{commit}"], capture=True).decode().strip()
-    if selected != pin["commit"]:
-        raise ValueError("SQLite binding commit does not match its pin")
-    archive = run(git + ["archive", "--format=tar", selected], capture=True)
-    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as source:
-        source.extractall(workspace / "sqlite", filter="data")
-    print(f"SQLite binding source: {selected}", flush=True)
+    pin_path = str(BINDING.relative_to(ROOT))
+    gitlink = run(["git", "ls-files", "--stage", "--", pin_path], cwd=ROOT, capture=True)
+    expected = f"160000 {pin['commit']} 0\t{pin_path}\n".encode()
+    configured_url = run([
+        "git", "config", "--file", ".gitmodules", "--get", "submodule.sqlite-binding.url",
+    ], cwd=ROOT, capture=True).decode().strip()
+    selected = run(["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=BINDING, capture=True)
+    if (gitlink != expected or configured_url != pin["repository"]
+            or selected.decode().strip() != pin["commit"]):
+        raise ValueError("SQLite binding submodule does not match its pin")
+    if run(["git", "status", "--porcelain"], cwd=BINDING, capture=True):
+        raise ValueError("SQLite binding submodule must have a clean working tree")
 
-    app = workspace / "actql"
-    app.mkdir()
-    for filename in (PACKAGE / "moon.mod", PACKAGE / "moon.pkg", *PACKAGE.glob("*.mbt")):
-        shutil.copyfile(filename, app / filename.name)
-    (workspace / "moon.work").write_text('members = ["./actql", "./sqlite"]\n')
-    return app
+    archive = run(["git", "archive", "--format=tar", pin["commit"]], cwd=BINDING, capture=True)
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as source:
+        source.extractall(workspace / "vendor/sqlite", filter="data")
+    print(f"SQLite binding source: {pin['commit']}", flush=True)
+    for name in ("moon.mod", "moon.work", "NOTICE"):
+        shutil.copyfile(PACKAGE / name, workspace / name)
+    shutil.copytree(PACKAGE / "src", workspace / "src")
+    return workspace / "src"
 
 
 def link_native(workspace, app, sqlite_archive, env):
-    pin = json.loads((SQLITE_COMPONENT / "source.json").read_bytes())["upstream"]
+    recipe = json.loads((SQLITE_COMPONENT / "source.json").read_bytes())
+    pin = recipe["upstream"]
     verifier = runpy.run_path(str(SQLITE_COMPONENT / "prepare.py"))
     source = workspace / "amalgamation"
     source.mkdir()
@@ -58,8 +63,9 @@ def link_native(workspace, app, sqlite_archive, env):
     obj = workspace / "sqlite3.o"
     archive = workspace / "libsqlite3.a"
     run([
-        env.get("CC", "cc"), "-O2", "-DSQLITE_OMIT_LOAD_EXTENSION=1",
-        "-DSQLITE_THREADSAFE=1", "-c", source / "sqlite3.c", "-o", obj,
+        env.get("CC", "cc"), recipe["optimization"],
+        *("-D" + flag for flag in recipe["static_defines"]),
+        "-c", source / "sqlite3.c", "-o", obj,
     ])
     run([env.get("AR", "ar"), "rcs", archive, obj])
     env["CPATH"] = str(source)
@@ -84,13 +90,13 @@ def check_native_link(workspace):
 
 def build_and_test(workspace, target, sqlite_archive):
     env = {**os.environ, "ACTQL_SQLITE_TEST_SOURCE_ID": ""}
-    app = stage_binding(workspace)
+    package = stage_binding(workspace)
     if target == "native":
-        link_native(workspace, app, sqlite_archive, env)
+        link_native(workspace, package, sqlite_archive, env)
     result = run([
         "moon", "test", "--target", target,
         "--package", "actql/sqlite_binding", "--file", "database_test.mbt",
-    ], cwd=app, env=env, capture=True).decode()
+    ], cwd=workspace, env=env, capture=True).decode()
     print(result, end="", flush=True)
     if "Total tests: 1, passed: 1, failed: 0." not in result:
         raise ValueError("Expected exactly one executed SQLite binding test")

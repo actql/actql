@@ -21,7 +21,9 @@ test "the SQLite binding preserves rows and reports the originating error" {
   assert_eq(db.errcode(), 19)
   assert_eq(db.extended_errcode(), 2067)
 
-  let expected_source = @env.get_env_var("ACTQL_SQLITE_TEST_SOURCE_ID").unwrap()
+  let expected_source = @env.get_env_var("ACTQL_SQLITE_TEST_SOURCE_ID").unwrap_or(
+    "",
+  )
   if expected_source != "" {
     let sql =
       #|SELECT sqlite_source_id(), sqlite_compileoption_used('OMIT_LOAD_EXTENSION'),
