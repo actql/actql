@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createHostObservationConnection } from '../host-common/observation.mjs';
@@ -26,6 +26,17 @@ function connect(directory, profile, observation) {
 
 function start(client) {
   return client.startSource(program, { format: 'json' });
+}
+
+function observePublicationDatabases(t, publication) {
+  const originalOpen = DatabaseSync.prototype.open;
+  const databases = [];
+  t.mock.method(DatabaseSync.prototype, 'open', function () {
+    Reflect.apply(originalOpen, this, []);
+    const location = this.location();
+    if (location !== null && resolve(location).startsWith(publication + sep)) databases.push(this);
+  });
+  return databases;
 }
 
 test('installed Local Result applies the negotiated wire bound and retires narrowed reads', async () => {
@@ -118,16 +129,11 @@ test('installed Local Result refuses a new read after the Account changes during
 for (const profile of [undefined, 'mock']) {
   test(`Local ${profile ?? 'source-free'} opens one deferred Store for concurrent valid use`, async t => {
     const directory = await scratch('deferred Local Publication Store');
-    const state = join(directory.path, 'host');
+    const state = join(await realpath(directory.path), 'host');
     const publication = join(state, 'publication');
     const owner = join(publication, 'owner', 'owner.json');
     const contract = join(publication, 'store.json');
-    const originalOpen = DatabaseSync.prototype.open;
-    const stores = [];
-    t.mock.method(DatabaseSync.prototype, 'open', function () {
-      Reflect.apply(originalOpen, this, []);
-      if (this.location()?.endsWith(join(publication, 'delivery-attempts.sqlite3'))) stores.push(this);
-    });
+    const stores = observePublicationDatabases(t, publication);
     const cwd = process.cwd();
     let first, second;
     try {
@@ -171,18 +177,13 @@ for (const profile of [undefined, 'mock']) {
 
 test('Local startup failure holds the same physical Store until its close is confirmed', async t => {
   const directory = await scratch('original Publication Store cleanup');
-  const state = join(directory.path, 'host');
-  const location = join(state, 'publication', 'delivery-attempts.sqlite3');
-  const owner = join(state, 'publication', 'owner', 'owner.json');
-  const originalOpen = DatabaseSync.prototype.open;
+  const state = join(await realpath(directory.path), 'host');
+  const publication = join(state, 'publication');
+  const owner = join(publication, 'owner', 'owner.json');
   const originalPrepare = DatabaseSync.prototype.prepare;
   const originalClose = DatabaseSync.prototype.close;
-  const opened = [];
+  const opened = observePublicationDatabases(t, publication);
   let fail = true, canClose = false, client;
-  t.mock.method(DatabaseSync.prototype, 'open', function () {
-    Reflect.apply(originalOpen, this, []);
-    if (this.location()?.endsWith(location)) opened.push(this);
-  });
   t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
     if (fail && opened.includes(this)) throw new Error('test publication index cannot prepare');
     return Reflect.apply(originalPrepare, this, [sql]);
