@@ -107,6 +107,40 @@ test('typed validation always cancels its tracked continuation after finish or f
   assert.deepEqual(seen, ['start', 'finish', 'cancel', 'cancel']);
 });
 
+test('Store publication validation rechecks currentness after each yield and cancels before rejection', async () => {
+  const handle = {}, events = [];
+  const closed = new Error('Store closed');
+  const ok = value => ({$tag: 1, _0: value});
+  let advances = 0, current = true;
+  const control = createPublicationValidationControls({
+    clientStoreBeginOriginalCommitValidation() {
+      events.push('begin');
+      return ok(handle);
+    },
+    clientStoreAdvanceOriginalValidation(value, quantum) {
+      assert.strictEqual(value, handle);
+      assert.equal(quantum, 256);
+      events.push('advance');
+      if (++advances === 2) setImmediate(() => {current = false;});
+      return ok([advances > 2, 1]);
+    },
+    clientStoreFinishOriginalValidation() {assert.fail('closed Store cannot finish validation');},
+    clientStoreCancelOriginalValidation(value) {
+      assert.strictEqual(value, handle);
+      events.push('cancel');
+    },
+  }, {
+    capturedComputationPreparations: new WeakMap(),
+    token: value => value,
+  });
+  const validating = control.effectFreeStoredCommitValid({}, {}, [], [], [], [], [], [], {}, {}, {}, {}, {}, {}, () => {
+    events.push('current');
+    if (!current) throw closed;
+  });
+  await assert.rejects(validating, error => error === closed);
+  assert.deepEqual(events, ['current', 'begin', 'current', 'advance', 'current', 'advance', 'current', 'cancel']);
+});
+
 test('all original Source publication callers retain original evidence and funded owner without wire admission', async () => {
   const {acquiredTaskPublicationPlan, acquiredMultiTaskPublicationPlan, acquiredKeyedTaskPublicationPlan,
     localOutputLimits} = await import('./local-values-plan.mjs');

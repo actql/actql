@@ -457,6 +457,65 @@ test('prepared HTTP Request uses the same registry identity and retires only its
     /InstalledHostPreparationChanged/);
 });
 
+test('prepared Request identity lookup and binding scale linearly through the registry export', async t => {
+  const measurements = [];
+  for (const count of [64, 128]) {
+    const registry = createEmbeddedHostRegistry(() => true);
+    const host = {}, installation = {};
+    registry.registerPreparation(host, installation, host);
+    const requests = Array.from({length: count}, () => ({
+      original: {}, alias: {}, pending: deferred(),
+    }));
+    try {
+      for (const {original, alias, pending} of requests) {
+        registry.retainRequest(host, installation, host, original, pending.promise);
+        registry.bindSourceRequest(host, installation, host, original, alias);
+      }
+      const mapGet = Map.prototype.get;
+      const weakMapGet = WeakMap.prototype.get;
+      const enumerators = ['entries', 'keys', 'values', 'forEach', Symbol.iterator]
+        .map(name => [name, Map.prototype[name]]);
+      let scans = 0, mapGets = 0, weakGets = 0;
+      const resolved = [];
+      // Count only the synchronous lookups and rebinding in the real registry.
+      try {
+        Map.prototype.get = function (key) {mapGets++; return mapGet.call(this, key);};
+        WeakMap.prototype.get = function (key) {weakGets++; return weakMapGet.call(this, key);};
+        for (const [name, enumerate] of enumerators) {
+          Map.prototype[name] = function (...args) {
+            scans++;
+            return Reflect.apply(enumerate, this, args);
+          };
+        }
+        for (const {original, alias} of requests) {
+          resolved.push(registry.originalSourceRequest(host, installation, host, original),
+            registry.originalSourceRequest(host, installation, host, alias));
+          registry.bindSourceRequest(host, installation, host, alias, alias);
+        }
+      } finally {
+        Map.prototype.get = mapGet;
+        WeakMap.prototype.get = weakMapGet;
+        for (const [name, enumerate] of enumerators) Map.prototype[name] = enumerate;
+      }
+      for (const [index, {original}] of requests.entries()) {
+        assert.strictEqual(resolved[2 * index], original);
+        assert.strictEqual(resolved[2 * index + 1], original);
+      }
+      measurements.push({count, scans, mapGets, weakGets});
+      assert.equal(scans, 0, 'lookups and rebinding must leave the drain inventory unscanned');
+      assert(mapGets > 0 && weakGets > 0 && mapGets + weakGets <= 12 * count);
+    } finally {
+      for (const {pending} of requests) pending.resolve();
+      await Promise.all(requests.map(({pending}) => pending.promise));
+      registry.retirePreparation(host, installation, host);
+    }
+  }
+  t.diagnostic(JSON.stringify(measurements));
+  const [small, large] = measurements;
+  assert.equal(large.mapGets, 2 * small.mapGets);
+  assert.equal(large.weakGets, 2 * small.weakGets);
+});
+
 test('prepared Request aliases refuse cross-request foreign generation and retired rebinding', async () => {
   const registry = createEmbeddedHostRegistry(() => true);
   const host = {}, installation = {}, otherHost = {}, otherInstallation = {};

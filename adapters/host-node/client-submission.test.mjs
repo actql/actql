@@ -985,6 +985,33 @@ test('current authorization is checked again after awaited preparation', async t
   assert.equal(f.journal.lookupSubmittedIntent(f.ref, fields, moon), undefined);
 });
 
+test('Local ingress refuses to record a recognized pre-admission refusal after authority is lost', async t => {
+  const refusal = new Error('Original pre-admission refusal');
+  let f, candidate, projected = 0;
+  const admit = Object.assign(value => {
+    candidate = value;
+    throw refusal;
+  }, {
+    isOriginalPreparationRefusal(error, value) {
+      assert.strictEqual(error, refusal);
+      assert.strictEqual(value, candidate);
+      projected++;
+      f.authorize(false);
+      return true;
+    },
+  });
+  f = await fixture(t, {admit});
+  const {principalId: ignored, ...body} = f.body();
+  await assert.rejects(f.port().perform('submit-intent', body), {code: 'ClientRequestLookupDenied'});
+  assert.equal(projected, 1);
+  assert.deepEqual(f.counts, {prepare: 1, submit: 0});
+  f.authorize(true);
+  f.restart();
+  assert.equal(f.journal.lookupSubmittedIntent(f.ref, fields, moon), undefined);
+  const observed = await f.port().perform('lookup-submission', {connection, submissionRef: f.ref});
+  assert.equal(observed.kind, 'unresolvable');
+});
+
 test('retained Source analysis budget rechecks original intent and current disclosure without preparation', async t => {
   const budget = JSON.parse(await readFile(new URL(
     '../../packages/client-wire/fixtures/check-outcome-pins.verified.json', import.meta.url), 'utf8'));
