@@ -77,48 +77,135 @@ function fixture({infers = [], serializations = [], acquisitions = 0, refusal,
     clearReturnFailure() {returnFailure = undefined;}};
 }
 
+async function withLiveDomainRequest({infers = [], serializations = [], acquisitions = 0, refusal,
+  returnFailure, foreign = false, retirementComplete = true}, verify) {
+  const f = await requestFixture(), moon = f.context.runtime;
+  const original = input(), request = {}, prepared = {}, inventory = {}, selected = {};
+  const live = new Set(), calls = [];
+  f.originals.installation = {sequenceContractOriginal: {moon, admission: {}}};
+  const receipt = f.view.beforeSourceSnapshot('program', original, {}, connection);
+  const same = (owner, originalReceipt) => {
+    assert.strictEqual(owner, f.parent);
+    assert.strictEqual(originalReceipt, receipt);
+  };
+  let stopped = false;
+  const finish = moon.clientProgramFinishRequestComputation;
+  const abort = moon.clientProgramAbortRequestPreparation;
+  moon.clientProgramPrepareRequestNativeComputation = (owner, originalReceipt) => {
+    same(owner, originalReceipt);
+    calls.push('check');
+    return ok(undefined);
+  };
+  moon.clientProgramFinishRequestComputation = function (...args) {
+    calls.push('compile');
+    return Reflect.apply(finish, moon, args);
+  };
+  moon.clientProgramAbortRequestPreparation = function (parent) {
+    assert.strictEqual(parent, f.parent);
+    if (stopped) return ok(undefined);
+    const result = Reflect.apply(abort, moon, [parent]);
+    stopped = true;
+    return result;
+  };
+  moon.clientProgramBorrowRequestProgramPlanInput = (owner, originalReceipt) => {
+    same(owner, originalReceipt);
+    calls.push('inventory');
+    live.add(inventory);
+    return ok(inventory);
+  };
+  moon.clientProgramPreparationBorrowRead = holder => {
+    assert(live.has(holder));
+    return holder === selected && foreign ? {} : prepared;
+  };
+  moon.clientProgramComposedInferOccurrences = actual => {
+    assert.strictEqual(actual, prepared);
+    calls.push('infer');
+    return ok(infers);
+  };
+  moon.clientProgramSerializationOccurrences = actual => {
+    assert.strictEqual(actual, prepared);
+    calls.push('serialization');
+    return serializations;
+  };
+  moon.clientProgramAcquisitionCount = actual => {
+    assert.strictEqual(actual, prepared);
+    return acquisitions;
+  };
+  const select = family => (owner, originalReceipt) => {
+    same(owner, originalReceipt);
+    calls.push(family);
+    if (refusal !== undefined) throw refusal;
+    live.add(selected);
+    return ok(selected);
+  };
+  moon.clientProgramBorrowRequestModelPlanInput = select('model');
+  moon.clientProgramBorrowRequestContentPlanInput = select('content');
+  moon.clientProgramPreparationBorrowRetirementStarted = holder => live.has(holder);
+  moon.clientProgramPreparationBorrowReturn = holder => {
+    assert(live.delete(holder), 'Core consumes each original holder only once');
+    if (holder === selected) {
+      calls.push('return-selected');
+      return ok(true);
+    }
+    assert.strictEqual(holder, inventory);
+    calls.push('return-inventory');
+    if (returnFailure !== undefined) throw returnFailure;
+    return ok(retirementComplete);
+  };
+  moon.clientProgramRequestParametersOriginal = () => ok(undefined);
+  const body = f.view.captureSourceSnapshot(receipt, {kind: 'program', input: original, parameters: {}}, snapshotClientRequest);
+  f.view.bindSourceSnapshot(receipt, body);
+  f.view.bindSourceRequest(receipt, body, request);
+  try {
+    await verify({calls, live, inventory, selected, prepared, read: () => f.view.fundedPreparation(request),
+      clearReturnFailure() {returnFailure = undefined;}});
+  } finally {
+    f.view.finishSourceProducer(receipt, 'returned');
+    assert.equal((await f.view.close()).pending, false);
+    assert.equal(live.size, 0, 'Original Request returned every remaining borrower');
+  }
+}
+
 test('original INFER and Content inventory select their own constructor borrow before ordinary ModuleBody', async () => {
   for (const family of ['model', 'content']) {
-    const f = fixture(family === 'model' ? {infers: [{}]} : {serializations: [{}], acquisitions: 1});
-    for (let index = 0; index < 2; index++) {
-      const result = await f.read(); assert.equal(result.prepared, f.prepared);
-    }
-    assert.deepEqual(f.calls, ['check', 'compile', 'inventory', 'infer', 'serialization', family, 'return-inventory']);
-    assert.equal(f.state.holder, f.selected);
-    assert.equal(f.state.inventoryHolder, undefined);
-    assert.equal(f.state.compilationFamily, family);
+    const options = family === 'model' ? {infers: [{}]} : {serializations: [{}], acquisitions: 1};
+    await withLiveDomainRequest(options, async f => {
+      for (let index = 0; index < 2; index++) assert.strictEqual((await f.read()).prepared, f.prepared);
+      assert.deepEqual(f.calls, ['check', 'compile', 'inventory', 'infer', 'serialization', family, 'return-inventory']);
+      assert.deepEqual([...f.live], [f.selected]);
+    });
   }
 });
 
 test('domain selection refuses once and a consumed inventory return keeps its original parent failure', async () => {
   const refusal = new Error('original-domain-refusal');
-  const f = fixture({infers: [{}], refusal});
-  await assert.rejects(f.read(), error => error === refusal);
-  await assert.rejects(f.read(), error => error === refusal);
-  assert.equal(f.state.holder, f.inventory);
-  assert.equal(f.calls.filter(value => value === 'model').length, 1);
+  await withLiveDomainRequest({infers: [{}], refusal}, async f => {
+    await assert.rejects(f.read(), error => error === refusal);
+    await assert.rejects(f.read(), error => error === refusal);
+    assert.deepEqual([...f.live], [f.inventory]);
+    assert.equal(f.calls.filter(value => value === 'model').length, 1);
+  });
   const returnFailure = new Error('original-inventory-return');
-  const g = fixture({serializations: [{}], acquisitions: 1, returned: returnFailure});
-  await assert.rejects(g.read(), error => error === returnFailure);
-  assert.equal(g.state.holder, g.selected);
-  assert.equal(g.state.inventoryHolder, undefined);
-  g.clearReturnFailure();
-  await assert.rejects(g.read(), error => error === returnFailure);
-  assert.equal(g.calls.filter(value => value === 'content').length, 1);
+  await withLiveDomainRequest({serializations: [{}], acquisitions: 1, returnFailure}, async f => {
+    await assert.rejects(f.read(), error => error === returnFailure);
+    assert.deepEqual([...f.live], [f.selected]);
+    f.clearReturnFailure();
+    await assert.rejects(f.read(), error => error === returnFailure);
+    assert.equal(f.calls.filter(value => value === 'content').length, 1);
+  });
 });
 
 test('mixed inventory retains the Model constructor borrow and a foreign original still refuses before domain construction', async () => {
-  const mixed = fixture({infers: [{}], serializations: [{}]});
-  assert.equal((await mixed.read()).prepared, mixed.prepared);
-  assert.equal(mixed.state.holder, mixed.selected); assert.equal(mixed.state.inventoryHolder, undefined);
-  assert.equal(mixed.state.compilationFamily, 'model');
-  assert.deepEqual(mixed.calls, ['check', 'compile', 'inventory', 'infer', 'serialization', 'model', 'return-inventory']);
-  assert(!mixed.calls.includes('ordinary-module'));
-  const foreign = fixture({infers: [{}], foreign: true});
-  await assert.rejects(foreign.read(), {code: 'ForeignInstalledSourceProducer'});
-  assert.equal(foreign.state.holder, foreign.selected);
-  assert.equal(foreign.state.inventoryHolder, foreign.inventory);
-  assert(!foreign.calls.includes('return-inventory'));
+  await withLiveDomainRequest({infers: [{}], serializations: [{}]}, async f => {
+    assert.strictEqual((await f.read()).prepared, f.prepared);
+    assert.deepEqual([...f.live], [f.selected]);
+    assert.deepEqual(f.calls, ['check', 'compile', 'inventory', 'infer', 'serialization', 'model', 'return-inventory']);
+  });
+  await withLiveDomainRequest({infers: [{}], foreign: true}, async f => {
+    await assert.rejects(f.read(), {code: 'ForeignInstalledSourceProducer'});
+    assert.deepEqual([...f.live], [f.inventory, f.selected]);
+    assert(!f.calls.includes('return-inventory'));
+  });
 });
 
 test('original Request cleanup consumes both borrows once and retries only the retained parent settlement', () => {
@@ -153,13 +240,12 @@ test('original Request cleanup consumes both borrows once and retries only the r
 });
 
 test('a false original inventory return consumes that borrow while the selected Model owner remains live', async () => {
-  const f = fixture({infers: [{}], retirementComplete: false});
-  const result = await f.read(); assert.equal(result.prepared, f.prepared);
-  assert.equal(f.state.inventoryHolder, undefined); assert.equal(f.state.holder, f.selected);
-  assert.equal(f.state.preparationFailed, undefined);
-  assert.deepEqual(f.calls, ['check', 'compile', 'inventory', 'infer', 'serialization', 'model', 'return-inventory']);
+  await withLiveDomainRequest({infers: [{}], retirementComplete: false}, async f => {
+    assert.strictEqual((await f.read()).prepared, f.prepared);
+    assert.deepEqual([...f.live], [f.selected]);
+    assert.deepEqual(f.calls, ['check', 'compile', 'inventory', 'infer', 'serialization', 'model', 'return-inventory']);
+  });
 });
-
 
 async function withModelCompilerRequest(occurrences, exercise) {
   const f = await requestFixture(), moon = f.context.runtime;
