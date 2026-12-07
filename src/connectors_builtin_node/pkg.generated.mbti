@@ -184,7 +184,7 @@ pub fn client_host_signers_original_wire(@run_publication_host.ClientHostSignerC
 
 pub fn client_host_signers_select(@run_publication_host.ClientHostSignerConfiguration, String) -> @run_publication_host.ClientHostSignerSelection?
 
-pub fn client_install_node_content_evidence_key(ClientNodeLocalJournalInstallation, String, String, String) -> Result[Bytes, @journal.HostError]
+pub fn client_install_node_content_evidence_key(ClientNodeLocalJournalInstallation, String, Bool, (String, Int32) -> @js_async.Promise[Bytes], (String, Bytes) -> @js_async.Promise[Bytes]) -> @js_async.Promise[Result[Bytes, @journal.HostError]]
 
 pub fn client_install_node_values_publisher(@run_publication_host.ClientLocalNodeValuesFirstWrite, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> AuthorizationAccount, () -> Bool, (String, String, String, String, String, String?) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 
@@ -6049,6 +6049,8 @@ pub fn client_select_authenticated_node_submission_epoch_clock(@run_publication_
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
 
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
+
+pub fn client_select_node_configured_evidence_key(String, Bool, (String, Int32) -> @js_async.Promise[Bytes], (String, Bytes) -> @js_async.Promise[Bytes]) -> @js_async.Promise[Result[Bytes, @journal.HostError]]
 
 pub fn client_select_node_local_journal_adoption(ClientNodeLocalJournalInstallation, String, FixedArray[Double], (Bytes, Bytes) -> (String, Bytes, Bytes, Bytes), (String, String, Double, Double, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalJournalFirstAdoption?, @run_publication_host.ClientLocalJournalAdoptionIssue]
 

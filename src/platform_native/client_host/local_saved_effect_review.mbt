@@ -108,7 +108,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
   }
   self.attempted = true
   let capture = self.capture
-  let (key_bytes, key_nodes, key_depth) = native_mock_model_evidence_key_codec_limits
+  let (key_bytes, key_nodes, key_depth) = native_private_evidence_read_codec_limits
   match
     capture.prepare_model_entry_construction(
       Some(key_bytes),
@@ -233,13 +233,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
       array_header,
       pointer,
     )
-    let key = match
-      native_local_private_evidence_key(
-        host,
-        binding,
-        operations.reads,
-        "actql-native-local-effect-review-key/0.1",
-      ) {
+    let key = match native_content_evidence_key(host, operations.reads) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }

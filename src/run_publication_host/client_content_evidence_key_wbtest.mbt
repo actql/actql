@@ -58,7 +58,7 @@ test "Content reopens only the independent key of its original logical Store" {
   )
   assert_eq(generated.val, 1)
   assert_true(key.val is None)
-  // The key's rename is the final file commit. Reopen needs no adoption file.
+  // Publishing the key is the final file commit.
   key.val = Some(material)
   read.clear()
   assert_eq(
@@ -75,6 +75,11 @@ test "Content reopens only the independent key of its original logical Store" {
   )
   assert_eq(read.length(), 1)
   assert_true(read[0] is ContentKeyBinding)
+  key.val = Some(Bytes::make(32, b'\x00'))
+  assert_true(
+    select_client_content_evidence_key(original, ReopenContentKey, files)
+    is Err(ContentKeyMaterialChanged),
+  )
   key.val = Some(Bytes::make(33, b'\x00'))
   assert_true(
     select_client_content_evidence_key(original, ReopenContentKey, files)
@@ -86,6 +91,14 @@ test "Content reopens only the independent key of its original logical Store" {
     is Err(ContentKeySize),
   )
   key.val = Some(material)
+  binding.val = Some(binding.val.unwrap()[:71].to_owned())
+  read.clear()
+  assert_true(
+    select_client_content_evidence_key(original, ReopenContentKey, files)
+    is Err(ContentKeyChanged),
+  )
+  assert_eq(read.length(), 1)
+  assert_true(read[0] is ContentKeyBinding)
   binding.val = None
   assert_true(
     select_client_content_evidence_key(original, ReopenContentKey, files)

@@ -47,27 +47,27 @@ async function fixture(root, forwardOwnership = true, storeAuthorityCid = author
 }
 
 test('ordinary key setup persists real owner-only material and reopens the same adopted Store generation', async () => {
-  const first = await fixture(); let saved, generation, intent, receipt;
+  const first = await fixture(); let saved, generation, binding;
   try {
     const key = await first.prepare();
     saved = await readFile(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE));
     assert.equal(saved.length, 32); assert.deepEqual(key.key, saved);
     assert.equal((await stat(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE))).mode & 0o777, 0o600);
     generation = key.keyId; assert.equal(generation, hash(saved));
-    intent = await readFile(join(first.directory, 'private-evidence-initialization.json'));
+    binding = await readFile(join(first.directory, 'private-evidence-binding'));
+    assert.equal(binding.byteLength, 142);
+    assert.equal((await stat(join(first.directory, 'private-evidence-binding'))).mode & 0o777, 0o600);
     await first.adopt();
-    receipt = await readFile(join(first.directory, 'private-evidence-adopted.json'));
   } finally {await first.close();}
   const reopened = await fixture(first.root);
   try {
     const key = await reopened.prepare(); assert.equal(key.keyId, generation); assert.deepEqual(key.key, saved);
     await reopened.adopt();
-    assert.deepEqual(await readFile(join(reopened.directory, 'private-evidence-initialization.json')), intent);
-    assert.deepEqual(await readFile(join(reopened.directory, 'private-evidence-adopted.json')), receipt);
+    assert.deepEqual(await readFile(join(reopened.directory, 'private-evidence-binding')), binding);
   } finally {saved.fill(0); await reopened.close();}
 });
 
-test('ordinary adopted key loss refuses without regenerating from absence or its retained intent', async () => {
+test('ordinary adopted key loss refuses without regenerating from absence or its retained binding', async () => {
   const first = await fixture();
   try {await first.prepare(); await first.adopt();} finally {await first.close();}
   const path = join(first.directory, PRIVATE_EVIDENCE_KEY_FILE);
@@ -104,7 +104,7 @@ test('ordinary interrupted key setup cannot generate a replacement for missing o
   try {
     await assert.rejects(reopened.prepare(), {code: 'PrivateEvidenceKeyUnavailable'});
     await assert.rejects(stat(path), {code: 'ENOENT'});
-    await assert.rejects(stat(join(first.directory, 'private-evidence-adopted.json')), {code: 'ENOENT'});
+    assert.equal((await stat(join(first.directory, 'private-evidence-binding'))).size, 142);
   } finally {await reopened.close();}
 });
 

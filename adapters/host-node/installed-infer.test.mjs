@@ -18,7 +18,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
-import {loadPrivateEvidenceKey} from './local-continuation-evidence.mjs';
+import {loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 
 // Publish Model declarations under the SAME explicit operator policy as the
 // Host. The ordinary Local default now selects its own nominal row ceiling;

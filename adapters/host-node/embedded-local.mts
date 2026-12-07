@@ -4373,6 +4373,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       siteKey: authorization?.siteKey ?? 'actql-remote-host',
       realizationKey: sourceProfile?.realizationKey ?? REALIZATION_KEY,
       environmentCid: evidenceCid,
+      contentEvidence() {
+        const assertCurrent = () => {
+          selectedJournalOwner.assertCurrent();
+          preparation.assertResultPublicationCurrent();
+        };
+        const supplied = effectInstallation?.privateEvidenceKey ?? mockAccount?.evidenceKey.key;
+        // A supplied Result key leaves Checkpoint key creation with the new Root.
+        return {storeAuthorityCid, runtime: moon, assertCurrent,
+          assertFirstInitialization: supplied !== undefined && rootCreation === 'new'
+            ? assertCurrent : undefined};
+      },
       contractControl: control,
       modelResumeVerifier: modelController?.verifier,
       ...(installedEffect?.effects === undefined

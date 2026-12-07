@@ -5,8 +5,8 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {ensureAuthorizationRuntime, ensureCheckpointRuntime} from './authorization-fixture.mjs';
-import {createPrivateEvidenceKey, loadPrivateEvidenceKey,
-  openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 
 import {openSqliteCheckpointJournal} from
   './sqlite-checkpoint-journal.mjs';

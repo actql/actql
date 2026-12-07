@@ -12,8 +12,14 @@ pub(all) enum ClientContentKeyFile {
 }
 
 ///|
-/// File creation commits exclusively in the Host's original private directory.
-/// Read returns at most one byte past the limit so the caller can detect excess.
+pub fn ClientContentKeyFile::filename(self : ClientContentKeyFile) -> String {
+  match self {
+    ContentKeyBinding => "private-evidence-binding"
+    ContentKeyMaterial => "private-evidence.key"
+  }
+}
+
+///|
 pub(all) struct ClientContentKeyFiles[Cause] {
   random : () -> Result[Bytes, Cause]
   read : (ClientContentKeyFile, Int32) -> Result[Bytes, Cause]
@@ -24,42 +30,113 @@ pub(all) struct ClientContentKeyFiles[Cause] {
 pub(all) enum ClientContentKeyIssue[Cause] {
   ContentKeyFileFailure(Cause)
   ContentKeyChanged
+  ContentKeyMaterialChanged
   ContentKeySize
 }
 
 ///|
-/// Reopen checks the logical Store binding before reading the recorded key.
-/// Supplied configuration and a mock's configured key use the same input.
+/// One sequence for synchronous and asynchronous file ports. A failed physical
+/// step ends this selection; only a fresh installation can request random bytes.
+pub(all) enum ClientContentKeyStep[E] {
+  ContentKeyDone(Result[Bytes, ClientContentKeyIssue[E]])
+  ContentKeyRandom((Result[Bytes, E]) -> ClientContentKeyStep[E])
+  ContentKeyRead(
+    ClientContentKeyFile,
+    Int32,
+    (Result[Bytes, E]) -> ClientContentKeyStep[E],
+  )
+  ContentKeyCreate(
+    ClientContentKeyFile,
+    Bytes,
+    (Result[Unit, E]) -> ClientContentKeyStep[E],
+  )
+}
+
+///|
+fn[T, E] content_key_step(
+  result : Result[T, E],
+  next : (T) -> ClientContentKeyStep[E],
+) -> ClientContentKeyStep[E] {
+  match result {
+    Ok(value) => next(value)
+    Err(cause) => ContentKeyDone(Err(ContentKeyFileFailure(cause)))
+  }
+}
+
+///|
+pub fn[E] plan_client_content_evidence_key(
+  store : ClientPublicationLogicalStoreBinding,
+  source : ClientContentKeySource,
+) -> ClientContentKeyStep[E] {
+  let prefix = @utf8.encode("sha256:" + @sha.hex(@utf8.encode(store.wire())))
+  let size = prefix.length()
+  fn key_digest(key : Bytes) {
+    @utf8.encode("sha256:" + @sha.hex(key))
+  }
+  match source {
+    SuppliedContentKey(key) =>
+      ContentKeyDone(
+        if key.length() == 32 {
+          Ok(key)
+        } else {
+          Err(ContentKeySize)
+        },
+      )
+    CreateContentKey =>
+      ContentKeyRandom(random => {
+        content_key_step(random, key => {
+          guard key.length() == 32 else {
+            return ContentKeyDone(Err(ContentKeySize))
+          }
+          // Publish the binding first and the key last.
+          ContentKeyCreate(ContentKeyBinding, prefix + key_digest(key), binding => {
+            content_key_step(binding, _ => {
+              ContentKeyCreate(ContentKeyMaterial, key, material => {
+                content_key_step(material, _ => ContentKeyDone(Ok(key)))
+              })
+            })
+          })
+        })
+      })
+    ReopenContentKey =>
+      ContentKeyRead(ContentKeyBinding, 2 * size, read => {
+        content_key_step(read, binding => {
+          guard binding.length() == 2 * size &&
+            binding[:size].to_owned() == prefix else {
+            return ContentKeyDone(Err(ContentKeyChanged))
+          }
+          ContentKeyRead(ContentKeyMaterial, 32, material => {
+            content_key_step(material, key => {
+              ContentKeyDone(
+                if key.length() != 32 {
+                  Err(ContentKeySize)
+                } else if binding[size:].to_owned() != key_digest(key) {
+                  Err(ContentKeyMaterialChanged)
+                } else {
+                  Ok(key)
+                },
+              )
+            })
+          })
+        })
+      })
+  }
+}
+
+///|
 pub fn[E] select_client_content_evidence_key(
   store : ClientPublicationLogicalStoreBinding,
   source : ClientContentKeySource,
   files : ClientContentKeyFiles[E],
 ) -> Result[Bytes, ClientContentKeyIssue[E]] {
-  let binding = @utf8.encode("sha256:" + @sha.hex(@utf8.encode(store.wire())))
-  let original = match source {
-    SuppliedContentKey(key) => Ok(key)
-    CreateContentKey => (files.random)()
-    ReopenContentKey => {
-      let saved = match (files.read)(ContentKeyBinding, binding.length()) {
-        Ok(saved) => saved
-        Err(cause) => return Err(ContentKeyFileFailure(cause))
-      }
-      guard saved == binding else { return Err(ContentKeyChanged) }
-      (files.read)(ContentKeyMaterial, 32)
+  for step = plan_client_content_evidence_key(store, source) {
+    match step {
+      ContentKeyDone(result) => break result
+      ContentKeyRandom(next) => continue next((files.random)())
+      ContentKeyRead(file, limit, next) =>
+        continue next((files.read)(file, limit))
+      ContentKeyCreate(file, bytes, next) =>
+        continue next((files.create)(file, bytes))
     }
-  }
-  let key = match original {
-    Ok(key) => key
-    Err(cause) => return Err(ContentKeyFileFailure(cause))
-  }
-  guard key.length() == 32 else { return Err(ContentKeySize) }
-  if source is CreateContentKey {
-    // A durable key is the last step once the Store binding is in place.
-    (files.create)(ContentKeyBinding, binding)
-    .bind(_ => (files.create)(ContentKeyMaterial, key))
-    .map_err(cause => ContentKeyFileFailure(cause))
-    .map(_ => key)
-  } else {
-    Ok(key)
   }
 }

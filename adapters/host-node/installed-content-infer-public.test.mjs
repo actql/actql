@@ -15,7 +15,7 @@ import {scopedModelHolding} from '../../scripts/fixtures/model-custody-fixture.m
 import {checked} from '../host-common/runtime-result.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {loadPrivateEvidenceKey} from './local-continuation-evidence.mjs';
+import {loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
 import {createGeneratedContentFixture} from './fixtures/generated-content.fixture.mjs';
 import {openContentCommandHost} from './fixtures/content-command-host.fixture.mjs';

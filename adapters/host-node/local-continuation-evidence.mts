@@ -18,10 +18,12 @@
 // time-based deletion. Key rotation is out of scope: the ledger records the
 // key id of every holding and a different installation key is refused before
 // any decryption.
-import {createHash, randomBytes, randomUUID} from 'node:crypto';
-import {mkdir, open as openFile, readFile, readdir, rename, stat, lstat} from
+import {createHash, randomUUID} from 'node:crypto';
+import {mkdir, open as openFile, readFile, readdir, rename, lstat, link, unlink} from
   'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
+import {checked} from '../host-common/runtime-result.mjs';
+import {publicationStoreContract} from '../store-local/publication-store-format.mjs';
 import {openLocalPublicationStore, readBoundedLocalMetadata,
   assertOriginalPreparedLocalPublicationStoreOwnership,
   assertOriginalPreparedLocalPublicationStoreFirstInitialization} from '../store-local/publication-store.mjs';
@@ -46,8 +48,7 @@ type Holder = Readonly<{close(): unknown}>;
 type Current = () => unknown;
 type InstallationOptions = Readonly<{storeDirectory: string; storeAuthorityCid: string;
   preparedOwnership: Parameters<typeof assertOriginalPreparedLocalPublicationStoreOwnership>[0];
-  assertCurrent: Current; assertFirstInitialization(): unknown}>;
-type InstallationIntent = Readonly<{purpose: string; attempt: string; storeAuthorityCid: string; keyId: string}>;
+  assertCurrent: Current; assertFirstInitialization(): unknown; runtime?: unknown}>;
 type AdoptedStore = Readonly<{storeAuthorityCid: unknown; status(): Readonly<{closed: boolean}>}>;
 type EvidenceOptions = Readonly<{stateDirectory: string; key: Uint8Array; keyId: string;
   contractControl?: unknown;
@@ -143,166 +144,147 @@ async function durableOriginalWrite(path: string, bytes: Uint8Array, current: Cu
   current();
 }
 
-// Installation key setup (Host work): one random 32-byte key, owner-only.
-export async function createPrivateEvidenceKey(stateDirectory: string) {
-  await mkdir(stateDirectory, {recursive: true, mode: 0o700});
-  const path = join(stateDirectory, PRIVATE_EVIDENCE_KEY_FILE);
-  const key = randomBytes(32);
+type KeyRead = (name: string, maximum: number) => Promise<Buffer>;
+type KeyCreate = (name: string, bytes: Uint8Array) => Promise<Buffer>;
+type NodeKeyRuntime = Readonly<{
+  clientSelectNodeConfiguredEvidenceKey(authority: string, fresh: boolean,
+    read: KeyRead, create: KeyCreate): Promise<unknown>;
+  clientInstallNodeContentEvidenceKey(installation: object, authority: string, fresh: boolean,
+    read: KeyRead, create: KeyCreate): Promise<unknown>;
+}>;
+
+async function readPrivateEvidenceInstallationFile(path: string, maximum: number, current: Current) {
+  current();
   try {
-    const handle = await openFile(path, 'wx', 0o600);
-    try {
-      await handle.writeFile(key);
-      await handle.sync();
-    } finally { await handle.close(); }
-  } finally { key.fill(0); }
-  const directory = await openFile(stateDirectory, 'r');
-  try { await directory.sync(); } finally { await directory.close(); }
-  return path;
+    const body = await readBoundedLocalMetadata(path, maximum, undefined, undefined, true);
+    try {current(); return body;}
+    catch (cause) {body.fill(0); throw cause;}
+  } catch (cause) {
+    const error = cause as PhysicalFailure | undefined;
+    if (error?.cleanupHandle === undefined && error?.code === 'ENOENT') fail('PrivateEvidenceKeyUnavailable', cause);
+    if (error?.cleanupHandle === undefined && error?.code === 'ELOOP') fail('PrivateEvidenceKeyExposed', cause);
+    if (error?.cleanupHandle === undefined && error?.code === 'InvalidPublicationStoreObject') {
+      fail('InvalidPrivateEvidenceKey', cause);
+    }
+    throw cause;
+  }
 }
 
-// The key and its id (`sha256:` over the key bytes). The id identifies the
-// key generation; it never reveals the key.
-export async function loadPrivateEvidenceKey(stateDirectory: string) {
-  const path = join(stateDirectory, PRIVATE_EVIDENCE_KEY_FILE);
-  let key;
-  try {
-    const info = await stat(path);
-    if (!info.isFile() || (info.mode & 0o077) !== 0) {
-      fail('PrivateEvidenceKeyExposed');
-    }
-    // The installation key already has a fixed 32-byte contract. Enforce it
-    // on the original FD before allocation/read, not after an unbounded
-    // readFile. This clamp is not the original bootstrap's complete funding.
-    key = await readBoundedLocalMetadata(path, 32, undefined, undefined, true);
-  } catch (error) {
-    // A failed original close still belongs to installed initialization;
-    // preserve its retry handle rather than replacing it with a shape error.
-    if ((error as PhysicalFailure | null | undefined)?.cleanupHandle !== undefined) throw error;
-    if ((error as PhysicalFailure | null | undefined)?.code === 'ENOENT') fail('PrivateEvidenceKeyUnavailable');
-    if ((error as PhysicalFailure | null | undefined)?.code === 'InvalidPublicationStoreObject') {
-      fail('InvalidPrivateEvidenceKey', error);
-    }
-    throw error;
+async function selectNodeEvidenceKey(stateDirectory: string, authority: string,
+    fresh: boolean, current: Current, runtime?: unknown, installation?: object) {
+  const moon = (runtime ?? await import(new URL('../../_build/js/release/build/' +
+    'connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href)) as NodeKeyRuntime;
+  const read: KeyRead = (name, maximum) =>
+    readPrivateEvidenceInstallationFile(join(stateDirectory, name), maximum, current);
+  const create: KeyCreate = async (name, bytes) => {
+    const path = join(stateDirectory, name);
+    const temporary = join(stateDirectory, `.private-evidence-${randomUUID()}`);
+    await writePrivateEvidenceInitializationFile(temporary, bytes, current);
+    current();
+    // Publish the completed original exclusively and make its name durable.
+    await link(temporary, path);
+    await unlink(temporary);
+    await syncPrivateEvidenceInitializationPath(stateDirectory, current);
+    return Buffer.alloc(0);
+  };
+  const selection = installation === undefined
+    ? await moon.clientSelectNodeConfiguredEvidenceKey(authority, fresh, read, create)
+    : await moon.clientInstallNodeContentEvidenceKey(installation, authority, fresh, read, create);
+  try {return checked(selection) as Buffer;}
+  catch (cause) {
+    if ((cause as PhysicalFailure | undefined)?.code === 'MoonBitHostFailure') throw (cause as Error).cause;
+    throw cause;
   }
-  if (key.byteLength !== 32) {
-    key.fill(0);
-    fail('InvalidPrivateEvidenceKey');
-  }
-  return Object.freeze({key, keyId: cidOf(key)});
 }
 
-// The same ordinary Host/Store initializer selects an installation key, not
-// an Account/Reviewer/Effect permission. An immutable intent precedes the key
-// write; interrupted/lost material is loaded or refused, never regenerated.
+export async function initializeConfiguredEvidenceKey(
+  stateDirectory: string, authority: string, current: Current = () => {}, runtime?: unknown,
+) {
+  return prepareNodeJournalEvidenceKey(stateDirectory, authority, true, current, runtime);
+}
+
+export async function prepareNodeJournalEvidenceKey(
+  stateDirectory: string, authority: string, fresh: boolean, current: Current,
+  runtime?: unknown, installation?: object,
+) {
+  current();
+  if (fresh) {
+    await mkdir(stateDirectory, {mode: 0o700});
+    await syncPrivateEvidenceInitializationPath(stateDirectory, current);
+  } else {
+    await assertPrivateEvidenceDirectory(stateDirectory);
+  }
+  return selectNodeEvidenceKey(stateDirectory, authority, fresh, current, runtime, installation);
+}
+
+async function assertPrivateEvidenceDirectory(directory: string) {
+  const original = await lstat(directory);
+  if (!original.isDirectory() || (original.mode & 0o077) !== 0) fail('PrivateEvidenceKeyExposed');
+}
+
+export async function reopenConfiguredEvidenceKey(stateDirectory: string, authority: string,
+  runtime?: unknown, current: Current = () => {}, assertFirstInitialization?: Current) {
+  current();
+  try {await assertPrivateEvidenceDirectory(stateDirectory);}
+  catch (cause) {
+    if ((cause as PhysicalFailure | undefined)?.code !== 'ENOENT') throw cause;
+    if (assertFirstInitialization === undefined) fail('PrivateEvidenceKeyUnavailable', cause);
+    assertFirstInitialization();
+    return initializeConfiguredEvidenceKey(stateDirectory, authority, current, runtime);
+  }
+  return selectNodeEvidenceKey(stateDirectory, authority, false, current, runtime);
+}
+
 export async function preparePrivateEvidenceKeyInstallation(stateDirectory: string,
-  {storeDirectory, storeAuthorityCid, preparedOwnership, assertCurrent, assertFirstInitialization}: InstallationOptions) {
+  {storeDirectory, storeAuthorityCid, preparedOwnership, assertCurrent, assertFirstInitialization, runtime}: InstallationOptions) {
   const current = () => {
     assertCurrent();
     assertOriginalPreparedLocalPublicationStoreOwnership(preparedOwnership, storeDirectory);
   };
   current();
-  if (!/^sha256:[0-9a-f]{64}$/u.test(storeAuthorityCid) ||
-      resolve(stateDirectory) !== resolve(storeDirectory, '..', 'checkpoints')) {
+  if (resolve(stateDirectory) !== resolve(storeDirectory, '..', 'checkpoints')) {
     fail('InvalidPrivateEvidenceInstallation');
   }
-  const intentPath = join(stateDirectory, 'private-evidence-initialization.json');
-  const adoptedPath = join(stateDirectory, 'private-evidence-adopted.json');
-  const keyPath = join(stateDirectory, PRIVATE_EVIDENCE_KEY_FILE);
-  const storePath = join(storeDirectory, 'store.json');
-  const canonical = (value: unknown) => JSON.stringify(value);
-  async function optional(path: string, maximum = 4096) {
-    current();
-    try {
-      const info = await lstat(path);
-      if (!info.isFile() || info.isSymbolicLink() || (info.mode & 0o077) !== 0) fail('PrivateEvidenceKeyExposed');
-      const bytes = await readBoundedLocalMetadata(path, maximum);
-      current(); return bytes.toString('utf8');
-    } catch (cause) {if ((cause as PhysicalFailure | null | undefined)?.code === 'ENOENT' && (cause as PhysicalFailure | null | undefined)?.cleanupHandle === undefined) return undefined; throw cause;}
-  }
-  let intentWire = await optional(intentPath), adoptedWire = await optional(adoptedPath);
-  if (intentWire === undefined) {
-    if (adoptedWire !== undefined) fail('PrivateEvidenceKeyUnavailable');
+  let fresh = false;
+  try {await assertPrivateEvidenceDirectory(stateDirectory);}
+  catch (cause) {
+    if ((cause as PhysicalFailure | undefined)?.code !== 'ENOENT') throw cause;
     try {
       assertFirstInitialization();
       await assertOriginalPreparedLocalPublicationStoreFirstInitialization(preparedOwnership, storeDirectory);
-    } catch (cause) {
-      // Old no-key Stores remain usable for plain Results. They do not gain
-      // an unproved first-adoption right merely because the key is absent.
-      if ((cause as PhysicalFailure | null | undefined)?.code === 'PublicationStoreFirstInitializationUnavailable' ||
-          (cause as PhysicalFailure | null | undefined)?.code === 'PrivateEvidenceFirstInitializationUnavailable') return undefined;
-      throw cause;
+    } catch (failure) {
+      const code = (failure as PhysicalFailure | undefined)?.code;
+      if (code === 'PublicationStoreFirstInitializationUnavailable' ||
+          code === 'PrivateEvidenceFirstInitializationUnavailable') return undefined;
+      throw failure;
     }
-    current();
-    try {await mkdir(stateDirectory, {mode: 0o700});}
-    catch (cause) {
-      if ((cause as PhysicalFailure | null | undefined)?.code === 'EEXIST') fail('PrivateEvidenceInitializationConflict', cause);
-      throw cause;
-    }
-    current();
-    await syncPrivateEvidenceInitializationPath(stateDirectory, current);
-    const bytes = randomBytes(32);
-    try {
-      intentWire = canonical({purpose: 'local-private-evidence', attempt: randomUUID(),
-        storeAuthorityCid, keyId: cidOf(bytes)});
-      await writePrivateEvidenceInitializationFile(intentPath, Buffer.from(intentWire), current);
-      await writePrivateEvidenceInitializationFile(keyPath, bytes, current);
-    } finally {bytes.fill(0);}
+    fresh = true;
   }
-  let intent: InstallationIntent;
-  try {intent = JSON.parse(intentWire);} catch (cause) {fail('InvalidPrivateEvidenceInstallation', cause);}
-  if (canonical(intent) !== intentWire || Object.keys(intent).join(',') !== 'purpose,attempt,storeAuthorityCid,keyId' ||
-      intent.purpose !== 'local-private-evidence' || intent.storeAuthorityCid !== storeAuthorityCid ||
-      typeof intent.attempt !== 'string' || !/^[0-9a-f-]{36}$/u.test(intent.attempt) ||
-      !/^sha256:[0-9a-f]{64}$/u.test(intent.keyId)) fail('InvalidPrivateEvidenceInstallation');
-  let key: Awaited<ReturnType<typeof loadPrivateEvidenceKey>> | undefined;
+  const key = fresh
+    ? await initializeConfiguredEvidenceKey(stateDirectory, storeAuthorityCid, current, runtime)
+    : await selectNodeEvidenceKey(stateDirectory, storeAuthorityCid, false, current, runtime);
+  const storePath = join(storeDirectory, 'store.json');
+  const expected = Buffer.from(JSON.stringify(publicationStoreContract(storeAuthorityCid)));
+  async function confirmStore() {
+    const wire = await readPrivateEvidenceInstallationFile(storePath, expected.byteLength, current);
+    if (!wire.equals(expected)) fail('PrivateEvidenceAdoptedStateMissing');
+  }
   try {
-    const info = await lstat(keyPath);
-    if (!info.isFile() || info.isSymbolicLink()) fail('PrivateEvidenceKeyExposed');
-    key = await loadPrivateEvidenceKey(stateDirectory);
-    current();
-    if (key.keyId !== intent.keyId) fail('PrivateEvidenceKeyGenerationMismatch');
-    // Reconcile durability of these SAME validated originals, including an
-    // interrupted sync. This never writes bytes or generates a replacement.
-    await syncPrivateEvidenceInitializationPath(intentPath, current);
-    await syncPrivateEvidenceInitializationPath(keyPath, current);
-    if (adoptedWire !== undefined) {
-      const storeWire = await optional(storePath);
-      if (storeWire === undefined || adoptedWire !== canonical({intentCid: cidOf(Buffer.from(intentWire!)),
-        storeAuthorityCid, keyId: key!.keyId, storeContractCid: cidOf(Buffer.from(storeWire))})) {
-        fail('PrivateEvidenceAdoptedStateMissing');
-      }
+    if (!fresh) {
+      await confirmStore();
+      await syncPrivateEvidenceInitializationPath(join(stateDirectory, 'private-evidence-binding'), current);
+      await syncPrivateEvidenceInitializationPath(join(stateDirectory, PRIVATE_EVIDENCE_KEY_FILE), current);
     }
-  } catch (cause) {
-    key?.key.fill(0);
-    if ((cause as PhysicalFailure | null | undefined)?.code === 'ENOENT') fail('PrivateEvidenceKeyUnavailable', cause);
-    throw cause;
-  }
-  let adoptionFlight: Promise<void> | undefined;
-  return Object.freeze({key: key.key, keyId: key.keyId,
-    adoptStore(store: AdoptedStore) {
-      if (adoptionFlight !== undefined) return adoptionFlight;
-      const status = store.status;
-      if (typeof status !== 'function' || store.storeAuthorityCid !== storeAuthorityCid) {
-        fail('InvalidPrivateEvidenceInstallation');
-      }
-      adoptionFlight = Promise.resolve().then(async () => {
-        current();
-        if (Reflect.apply(status, store, []).closed !== false) fail('PrivateEvidenceAdoptedStateMissing');
-        const storeWire = await optional(storePath);
-        if (storeWire === undefined) fail('PrivateEvidenceAdoptedStateMissing');
-        const receipt = canonical({intentCid: cidOf(Buffer.from(intentWire!)), storeAuthorityCid,
-          keyId: key!.keyId, storeContractCid: cidOf(Buffer.from(storeWire))});
-        if (adoptedWire !== undefined) {
-          if (adoptedWire !== receipt) fail('PrivateEvidenceAdoptedStateMissing');
-          await syncPrivateEvidenceInitializationPath(adoptedPath, current);
-        } else {
-          await writePrivateEvidenceInitializationFile(adoptedPath, Buffer.from(receipt), current);
-          adoptedWire = receipt;
-        }
-        current();
-      });
-      return adoptionFlight;
-    }});
+    current();
+  } catch (cause) {key.fill(0); throw cause;}
+  return Object.freeze({key, keyId: cidOf(key), async adoptStore(store: AdoptedStore) {
+    current();
+    if (store.storeAuthorityCid !== storeAuthorityCid || store.status().closed !== false) {
+      fail('InvalidPrivateEvidenceInstallation');
+    }
+    await confirmStore();
+    current();
+  }});
 }
 
 async function syncPrivateEvidenceInitializationPath(path: string, current: Current) {

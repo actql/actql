@@ -136,27 +136,16 @@ pub fn admit_client_effect_saved_review_reference(
 }
 
 ///|
-/// Coordinates of the exact waiting Checkpoint. Only an already admitted
-/// same-Store Read can obtain the private evidence key's preimage.
+/// Select the continuation and Review held by the exact waiting Checkpoint.
 pub fn ClientEffectWaitingOriginal::review_opening(
   self : ClientEffectWaitingOriginal,
-  adoption : String,
   binding : String,
-) -> Result[(String, String, String, Bytes), ClientCheckpointJournalIssue] {
+) -> Result[(String, String), ClientCheckpointJournalIssue] {
   if self.run.publication_binding != Some(binding) {
     return Err(InvalidMaterial)
   }
-  let checkpoint = self.checkpoint.artifact
-  client_local_private_evidence_key_preimage(adoption, binding, EffectReviewKey)
-  .map(preimage => {
-    (
-      checkpoint.checkpoint_cid,
-      checkpoint.checkpoint.continuation_state_cid,
-      checkpoint.checkpoint.review_projection_cid,
-      preimage,
-    )
-  })
-  .map_err(_ => InvalidMaterial)
+  let checkpoint = self.checkpoint.artifact.checkpoint
+  Ok((checkpoint.continuation_state_cid, checkpoint.review_projection_cid))
 }
 
 ///|

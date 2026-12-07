@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp, readdir, readFile, writeFile, rename, rm, stat} from 'node:fs/promises';
+import {chmod, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -467,7 +467,7 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     assert.equal(savedKey.length, 32, 'ordinary initialization selects the real key before any query');
     assert.equal((await stat(keyPath)).mode & 0o777, 0o600);
     const binding = await readFile(bindingPath, 'utf8');
-    assert.match(binding, /^sha256:[a-f0-9]{64}$/u);
+    assert.match(binding, /^(?:sha256:[a-f0-9]{64}){2}$/u);
     assert.equal((await stat(bindingPath)).mode & 0o777, 0o600);
     assert.deepEqual((await readdir(checkpoints)).sort(), ['private-evidence-binding', 'private-evidence.key']);
     await client.close(); client = undefined;
@@ -495,7 +495,24 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     assert.equal(await readFile(bindingPath, 'utf8'), binding);
     await rename(temporaryKey, keyPath);
 
-    const storeBindingCid = binding;
+    await chmod(keyPath, 0o644);
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await chmod(keyPath, 0o600);
+    await rename(keyPath, temporaryKey);
+    await symlink(temporaryKey, keyPath);
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await rm(keyPath);
+    await rename(temporaryKey, keyPath);
+    assert.deepEqual(await readFile(keyPath), savedKey);
+
+    await rename(keyPath, temporaryKey);
+    await writeFile(keyPath, Buffer.alloc(32, 7), {mode: 0o600});
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    assert.deepEqual(await readFile(keyPath), Buffer.alloc(32, 7));
+    await rm(keyPath);
+    await rename(temporaryKey, keyPath);
+
+    const storeBindingCid = binding.slice(0, 71);
     const keyId = 'sha256:' + createHash('sha256').update(savedKey).digest('hex');
     const intent = JSON.stringify({purpose: 'local-private-evidence', storeBindingCid, keyId});
     const intentCid = 'sha256:' + createHash('sha256').update(intent).digest('hex');

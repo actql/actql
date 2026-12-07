@@ -8,7 +8,7 @@ import type {HostJournalOriginals} from './ordinary-host-journal.mjs';
 
 type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
 type Subject = Readonly<{
-  root: string; control: object; storeAuthorityCid: string; privateEvidenceKey?: Uint8Array;
+  root: string; control: object; storeAuthorityCid: string; privateEvidenceKey?: Uint8Array; runtime?: unknown;
 }>;
 type StoreOptions = Readonly<{
   directory: string; storeAuthorityCid: string; privateEvidenceKey?: Uint8Array;
@@ -115,7 +115,7 @@ export function prepareOrdinaryHostResult(originals: HostJournalOriginals,
         keyOperationPending = true;
         keyInstallation = await preparePrivateEvidenceKeyInstallation(join(subject!.root, 'checkpoints'), {
           storeDirectory: join(subject!.root, 'publication'), storeAuthorityCid: subject!.storeAuthorityCid,
-          preparedOwnership: originalOwnership,
+          preparedOwnership: originalOwnership, runtime: subject!.runtime,
           assertCurrent: () => {current(); journal.assertInitializationCurrent();},
           assertFirstInitialization: () => journal.assertPrivateEvidenceFirstInitialization(),
         });

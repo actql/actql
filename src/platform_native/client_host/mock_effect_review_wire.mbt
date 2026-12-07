@@ -202,7 +202,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       @publication.publication_contract_identity(definition) {
       return Err(ForeignOriginal)
     }
-    let (key_bytes, key_nodes, key_depth) = native_mock_model_evidence_key_codec_limits
+    let (key_bytes, key_nodes, key_depth) = native_private_evidence_read_codec_limits
     mock_model_require(
       self
       .prepare_model_entry_construction(
