@@ -172,16 +172,26 @@ fn decode_client_effect_checkpoint_authorization(
 pub fn admit_client_effect_checkpoint_gate(
   body : String,
   authorization : String,
+  fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[
   (@checkpoint.SealedCheckpoint, ClientEffectCheckpointAuthorization),
-  ClientCheckpointJournalIssue,
+  ClientEffectWaitingStepIssue,
 ] {
   let limits = client_checkpoint_journal_limits()
+  guard @scalar.admit_utf8_length(body, limits.max_wire_bytes) is Ok(body_bytes) &&
+    @scalar.admit_utf8_length(authorization, 262144) is Ok(approval_bytes) else {
+    return Err(Encoding(CapacityExceeded))
+  }
+  let nodes = Int32::min(body_bytes, limits.max_nodes) +
+    Int32::min(approval_bytes, limits.max_nodes)
+  if !fund(body_bytes + approval_bytes, nodes, limits.max_depth) {
+    return Err(Encoding(CapacityExceeded))
+  }
   guard @checkpoint.seal_checkpoint_body(body, limits) is Ok(checkpoint) &&
     client_checkpoint_cursor(authorization) is Some(cursor) &&
     decode_client_effect_checkpoint_authorization(cursor, checkpoint)
     is Some(gate) else {
-    return Err(InvalidMaterial)
+    return Err(Waiting(InvalidMaterial))
   }
   Ok((checkpoint, gate))
 }

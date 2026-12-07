@@ -99,7 +99,7 @@ pub fn client_commit_node_effect_waiting(
   resume_binding : @checkpoint.ResumeBinding,
   at : String,
   fund_run : ClientNodeJournalDecodeFunding,
-  fund_checkpoint : () -> Bool,
+  fund_checkpoint : (Int32, Int32, Int32) -> Bool,
   fund_encoding : (Int32, Int32, Int32, Int32) -> Bool,
   assert_current : () -> Unit,
   effect_authorization : String,
@@ -110,19 +110,20 @@ pub fn client_commit_node_effect_waiting(
   let mut receipt = None
   let outcome = journal.commit_run_write(
     _ => {
-      if !fund_checkpoint() {
-        @node_journal.abort_write(
-          node_effect_journal_error("ClientEffectRunJournalCapacityUnavailable"),
-        )
-      }
-      guard @publication_host.admit_client_effect_checkpoint_gate(
-          checkpoint_body, effect_authorization,
-        )
-        is Ok((checkpoint, approval)) else {
-        @node_journal.abort_write(
-          node_effect_journal_error("InvalidCheckpoint"),
-        )
-        panic()
+      let (checkpoint, approval) = match
+        @publication_host.admit_client_effect_checkpoint_gate(
+          checkpoint_body, effect_authorization, fund_checkpoint,
+        ) {
+        Ok(gate) => gate
+        Err(issue) => {
+          let code = match issue {
+            @publication_host.Encoding(@publication_host.CapacityExceeded) =>
+              "ClientEffectRunJournalCapacityUnavailable"
+            _ => "InvalidCheckpoint"
+          }
+          @node_journal.abort_write(node_effect_journal_error(code))
+          panic()
+        }
       }
       let step = match
         claim.step.prepare_effect_waiting(

@@ -177,7 +177,7 @@ type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
   Readonly<{kind: 'not_entered'}>;
 
 export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBinding,
-  committed: RuntimeObject) => Output;
+  committed: RuntimeObject, assertSameOwner: () => void) => Output;
 
 // The installed dispatch supervisor owns scheduling and settlement. This
 // continuation supplies the two exact Journal boundaries for one live call.
@@ -326,6 +326,6 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
         }
       };
     };
-    return Object.freeze({kind: 'entered', output: enter(bindStop, committed)});
+    return Object.freeze({kind: 'entered', output: enter(bindStop, committed, assertSameOwner)});
   };
 }

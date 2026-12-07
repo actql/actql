@@ -5,12 +5,14 @@ import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNod
 import type {NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
+import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import type {WireRunState} from '../../packages/client-wire/index.d.ts';
 
 type Journal = ReturnType<typeof openNodeValuesJournal>;
 type Start = ReturnType<typeof installNodeClientDispatchOwner>['start'];
@@ -35,11 +37,32 @@ type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
 );
 type InstalledPolicy = NonNullable<Parameters<typeof sourceFreeValuesPlan>[0]['installedValuesPolicy']>;
 type EffectFirstWrite = Parameters<NodeValuesSubmissionOriginal['effectFirstWrite']>[0];
+type EffectCheckpointGate = Readonly<{
+  body: object | string;
+  binding: Readonly<{authorizationContextCid: string; environmentBindingCid: string}>;
+  authorities: readonly Readonly<{keyId: string; reviewerId: string}>[];
+  decisionSubjectCid: string;
+  requestedClaims: readonly string[];
+  configurationCid?: string;
+}>;
+type EffectCheckpointReceipt = Readonly<{checkpointCid: string; checkpointId: string;
+  runId: string; runState: WireRunState; runStateWire: string}>;
+type PersistEffectCheckpoint = (input: EffectCheckpointGate) => EffectCheckpointReceipt;
+type PhysicalEffect = Parameters<NodeValuesPhysicalContinuation<unknown>>;
+type EffectWaitingRuntime = Readonly<{
+  clientCommitNodeEffectWaiting(journal: Journal['scopedFacts'], claim: PhysicalEffect[1],
+    body: string, binding: Readonly<{authorization_context_cid: string; environment_binding_cid: string}>,
+    at: string, fundRun: NodeValuesSubmissionOriginal['fundRun'],
+    fundCheckpoint: NodeValuesSubmissionOriginal['fundEncode'],
+    fundEncoding: (bytes: number, nodes: number, depth: number, held: number) => boolean,
+    assertCurrent: () => void, approval: string): unknown;
+}>;
 type EffectStart = Readonly<{
   requested: object;
   definition: object;
   firstWrite: Omit<EffectFirstWrite, 'policy' | 'publisher'>;
-  track(ref: Reference, enter: (run: NodeValuesPhysicalContinuation<unknown>) => Promise<unknown>): void;
+  track(ref: Reference, enter: (run: (bindStop: PhysicalEffect[0],
+    persistCheckpoint: PersistEffectCheckpoint) => unknown) => Promise<unknown>): void;
   observePublication(ref: Reference): boolean | Promise<boolean>;
 }>;
 type PublisherSelection =
@@ -79,7 +102,7 @@ const unavailable = () => Object.assign(new Error('ClientNodeValuesSubmissionOri
 // Plan for the first write. The existing dispatch owner remains asynchronous.
 export function installOrdinaryValuesRunSubmission(original: Installation) {
   const {journal, moon, control, publisher, publicationOwner, namespaceId,
-    prepare, authorizeStart, stopFacts, start} = original;
+    now, prepare, authorizeStart, stopFacts, start} = original;
   const firstWrite = installNodeValuesPlanFirstWrite(moon, journal, control);
   const reserve = installNodeValuesDispatchReservation(moon, journal.store);
   const claim = original.observePublication === undefined
@@ -160,6 +183,33 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       : admitAndStart(submission, prepared, bound, policy);
   }
 
+  function bindEffectCheckpoint(prepared: NodeValuesSubmissionOriginal, original: PhysicalEffect[1],
+      assertSameOwner: PhysicalEffect[2]): PersistEffectCheckpoint {
+    const {current, fundRun, fundEncode} = prepared;
+    const runtime = moon as EffectWaitingRuntime;
+    return gate => {
+      const {body, binding, authorities, decisionSubjectCid, requestedClaims, configurationCid} = gate;
+      const receipt = runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, original,
+        typeof body === 'string' ? body : JSON.stringify(body), {
+          authorization_context_cid: binding.authorizationContextCid,
+          environment_binding_cid: binding.environmentBindingCid,
+        }, now(), fundRun, fundEncode, (bytes, nodes, depth, held) => fundEncode(bytes + held, nodes, depth),
+        () => {
+          if (current() !== true) throw unavailable();
+          assertSameOwner();
+        }, JSON.stringify({
+          authorities: authorities.map(({keyId, reviewerId}) => ({key_id: keyId, reviewer_id: reviewerId})),
+          configuration_cid: configurationCid ?? null,
+          decision_subject_cid: decisionSubjectCid,
+          requested_claims: [...requestedClaims].sort(),
+        }));
+      const runStateWire = runtimeField(receipt, 3) as string;
+      return Object.freeze({checkpointCid: runtimeField(receipt, 0) as string,
+        checkpointId: runtimeField(receipt, 1) as string, runId: runtimeField(receipt, 2) as string,
+        runState: JSON.parse(runStateWire) as WireRunState, runStateWire});
+    };
+  }
+
   return Object.freeze(Object.assign(submit, {
     effect(submission: Submission, prepared: NodeValuesSubmissionOriginal,
         prepare: (policy: InstalledPolicy) => EffectStart) {
@@ -182,7 +232,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       };
       effect.track(ref, async run => {
         const reservation = await reserve(input);
-        const entered = claim(reservation, input, run);
+        const entered = claim(reservation, input, (bindStop, original, assertSameOwner) =>
+          run(bindStop, bindEffectCheckpoint(prepared, original, assertSameOwner)));
         if (entered.kind !== 'entered') throw unavailable();
         return entered.output;
       });
