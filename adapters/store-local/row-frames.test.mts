@@ -1,24 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import { createRetainedRowFrames } from './row-frames.mjs';
 import {createMoonBitRetainedRowFrames, type MoonBitRetainedFrameBindings} from './moonbit-row-frames.mjs';
 
 const limits = { maxBytes: 4096, maxRows: 10, maxRowBytes: 1024, maxDepth: 10, maxFrameBytes: 4096 };
 
-test('physical framing accepts portable byte arrays without a Node Buffer global', async () => {
-  const { runInNewContext } = await import('node:vm');
-  const { readFile } = await import('node:fs/promises');
-  const source = await readFile(new URL('./row-frames.mjs', import.meta.url), 'utf8');
-  const framed = runInNewContext(`${source.replaceAll('export ', '')}\ncreateRetainedRowFrames`,
-    {Uint8Array, TextDecoder}) as typeof createRetainedRowFrames;
-  const rows: string[] = [];
-  const parser = framed(limits, row => rows.push(row));
-  const bytes = new TextEncoder().encode('[{"name":"😀"}]');
-  await parser.feed(bytes);
-  assert.equal(parser.finish().bytes, bytes.length);
-  assert.deepEqual(rows, ['{"name":"😀"}']);
-  const invalid = framed(limits, () => assert.fail('not bytes'));
-  await assert.rejects(invalid.feed([91, 93]), error => (error as {code?: unknown}).code === 'InvalidRowFrame');
+test('physical framing accepts portable byte arrays without a Node Buffer global', () => {
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    delete globalThis.Buffer;
+    assert.equal(typeof globalThis.Buffer, 'undefined');
+    const {createRetainedRowFrames} = await import(process.argv[1]);
+    const limits = JSON.parse(process.argv[2]);
+    const rows = [];
+    const parser = createRetainedRowFrames(limits, row => rows.push(row));
+    const bytes = new TextEncoder().encode('[{"name":"😀"}]');
+    await parser.feed(bytes);
+    assert.equal(parser.finish().bytes, bytes.length);
+    assert.deepEqual(rows, ['{"name":"😀"}']);
+    const invalid = createRetainedRowFrames(limits, () => assert.fail('not bytes'));
+    await assert.rejects(invalid.feed([91, 93]), {code: 'InvalidRowFrame'});
+  `, new URL('./row-frames.mjs', import.meta.url).href, JSON.stringify(limits)]);
 });
 
 test('retained rows are framed across every byte boundary without rewriting Unicode or nested values', async () => {

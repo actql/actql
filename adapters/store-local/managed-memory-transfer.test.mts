@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
 import {createManagedMemoryTransferProvider} from
   './managed-memory-transfer.mjs';
 import {registerManagedMemoryInput, withManagedInputRows} from
@@ -220,7 +219,7 @@ test('transfer counts exact UTF-8 bytes before bounded retention', async () => {
   await original.registration.close();
 });
 
-test('batch rejection does not allocate a row-sized UTF-8 array', async () => {
+test('batch rejection does not allocate a row-sized UTF-8 array', async t => {
   const cell = 'a'.repeat(900 * 1024);
   const row = JSON.stringify(Object.fromEntries(
     Array.from({length: 9}, (_, index) => [`c${index}`, cell]),
@@ -237,6 +236,16 @@ test('batch rejection does not allocate a row-sized UTF-8 array', async () => {
     maxBatchBytes: 1024 * 1024,
   });
   const charged: bigint[] = [];
+  const encode = TextEncoder.prototype.encode;
+  t.mock.method(TextEncoder.prototype, 'encode', function (this: TextEncoder, value?: string) {
+    assert.ok(value !== row, 'TextEncoder encoded the oversized row');
+    return encode.call(this, value);
+  });
+  const from = Buffer.from;
+  t.mock.method(Buffer, 'from', (value: unknown, ...args: unknown[]) => {
+    assert.ok(value !== row, 'Buffer.from encoded the oversized row');
+    return Reflect.apply(from, Buffer, [value, ...args]);
+  });
   await assert.rejects(provider.copy({
     sourceMaterial: original.material,
     input: original.input,
@@ -247,9 +256,6 @@ test('batch rejection does not allocate a row-sized UTF-8 array', async () => {
   }), {code: 'ManagedTransferBatchLimit'});
   assert.deepEqual(charged, []);
   assert.equal(original.registration.status().readers, 0);
-  const implementation = await readFile(
-    new URL('./managed-memory-transfer.mjs', import.meta.url), 'utf8');
-  assert.doesNotMatch(implementation, /TextEncoder|\.encode\(row\)/);
   await original.registration.close();
 });
 

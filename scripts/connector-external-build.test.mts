@@ -1,6 +1,6 @@
 import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
 import assert from 'node:assert/strict';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
@@ -161,11 +161,9 @@ test('existing generators emit external ownership into a separate Host namespace
   assert.equal(checkComputeAssembly(root, false, {buildInputs: f.resolved, directory: 'compute'}), 1);
   const assembly = readFileSync(join(root, 'src/compute/moon.pkg'), 'utf8');
   const bridge = readFileSync(join(root, 'src/bridge/moon.pkg'), 'utf8');
-  const adapter = readFileSync(join(root, 'adapters/portable/strategy.generated.mjs'), 'utf8');
   assert.match(assembly, /"fixture\/portable\/driver"/);
   assert.match(bridge, /"fixture\/host\/compute" @builtin/);
   assert.doesNotMatch(bridge, /actql\/actql\/compute"/);
-  assert.match(adapter, /from ".*connector's%20root%23%3F%25\/node\/strategy.mjs";/);
   await assert.rejects(import(pathToFileURL(join(root, 'adapters/portable/strategy.generated.mjs')).href),
     /NoBuildTimeImport/);
   assert.doesNotMatch(readFileSync(join(f.modules[0].root, 'moon.mod'), 'utf8'), /fixture\//);
@@ -235,7 +233,6 @@ test('external Read-only and Effect-only installations load from the checked own
   assert.equal(readHostBundles(root, {buildInputs: resolved}), resolved.hostEntries);
   const path = join(root, 'adapters/portable/installations.generated.mjs');
   const generated = readFileSync(path, 'utf8');
-  assert.match(generated, /connector's%20root%23%3F%25\/adapters\/connectors\/reader\/host\/source.mjs/);
   const {installedConnectors} = await import(pathToFileURL(path).href) as {installedConnectors: GeneratedConnector[]};
   assert.deepEqual(installedConnectors.map(entry => [entry.name, entry.revision]),
     [['reader', 'reader/0.1'], ['writer', 'writer/0.1']]);
@@ -260,26 +257,37 @@ test('external Read-only and Effect-only installations load from the checked own
 
 });
 
-test('installation generation maps packaged module destinations without changing checked ownership', t => {
+test('installation generation maps packaged module destinations without changing checked ownership', async t => {
   const f = fixture(t), root = f.modules[2].root;
   hostFixture(f, 'reader', 'source');
   const resolved = resolveConnectorBuildInputs(f.configuration);
-  const output = join(f.root, 'package/adapters/portable/installations.generated.mjs');
+  const stage = join(f.root, 'package');
+  const installationPath = 'adapters/portable/installations.generated.mjs';
+  const output = join(stage, installationPath);
   const calls: [string | undefined, string, string | undefined][] = [];
   const generated = generateInstallations(resolved.hostEntries, output, root, {
     resolveModule(entry, section, label) {
       calls.push([(entry as typeof entry & {namespace: string}).namespace, label, section.modulePath]);
-      return join(f.root, 'package', section.module);
+      return join(stage, section.module);
     },
   });
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0], ['fixture/portable', 'source',
     join(f.modules[1].root, 'adapters/connectors/reader/host/source.mjs')]);
-  assert.match(generated, /import\("\.\.\/connectors\/reader\/host\/source.mjs"\)/);
   for (const module of generated.matchAll(/import\(("[^"\n]+")\)/gu)) {
     assert.doesNotMatch(JSON.parse(module[1]), /connector's|fixture\/portable/);
   }
   assert.equal(resolved.hostEntries[0].root, f.modules[1].root);
+
+  f.put(output, generated);
+  f.put(join(stage, 'adapters/connectors/reader/host/source.mjs'),
+    'export function check() {}\nexport function identity() {}\n' +
+    'export function load() { return "packaged reader"; }\n');
+  const installed = join(f.root, 'relocated-package');
+  renameSync(stage, installed);
+  const installedURL = pathToFileURL(join(installed, installationPath));
+  const {installedConnectors} = await import(installedURL.href) as {installedConnectors: GeneratedConnector[]};
+  assert.equal((await installedConnectors[0].source!.load()).load(), 'packaged reader');
 });
 
 test('installation output aliases and colliding assembly paths fail before any write', t => {
