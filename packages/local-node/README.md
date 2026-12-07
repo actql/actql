@@ -76,7 +76,7 @@ an optional peer dependency. Before explicitly selecting a DuckDB Source or
 Compute installation, install the pinned native package in the consuming app:
 
 ```sh
-npm install @duckdb/node-api@1.5.5-r.4
+npm install @duckdb/node-api@2.0.1-r.1
 ```
 
 A selected DuckDB installation without that dependency rejects with

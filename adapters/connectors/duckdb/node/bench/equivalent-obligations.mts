@@ -128,6 +128,7 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
   const signal = suppliedSignal ? AbortSignal.any([suppliedSignal, AbortSignal.timeout(l.timeoutMs)])
     : AbortSignal.timeout(l.timeoutMs);
   let store: LocalRetainedStore | undefined, instance: DuckDBInstance | undefined, connection: DuckDBConnection | undefined, transaction = false, primary: unknown, report: Report | undefined;
+  let activeResult: Awaited<ReturnType<DuckDBConnection['stream']>> | undefined;
   let acquisitionEvidenceMetadata;
   type Scan = Awaited<ReturnType<typeof scan>>;
   const stages: StageReport[] = [], completed = new Map<Stage, Scan & {names: readonly string[]}>();
@@ -179,6 +180,7 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
       columnType(index: number): Parameters<typeof physicalType>[0];
       fetchChunk(): Promise<import('@duckdb/node-api').DuckDBDataChunk | null>;
     };
+    activeResult = result;
     assert.deepEqual(result.columnNames(), names);
     const types = names.map((name, index) => {
       const type = physicalType(result.columnType(index));
@@ -214,6 +216,8 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
         chunks++;
       }
     }
+    result.closeSync();
+    activeResult = undefined;
     const receipt = checked(moon.obligationFinish(stream)) as FinishReceipt;
     accounting.measuredGuardWork += receipt._5.work;
     accounting.measuredGuardBytes += receipt._5.bytes;
@@ -400,6 +404,7 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
     signal.removeEventListener('abort', interrupt);
     const cleanupStarted = performance.now();
     await settleObligationRun(primary, [
+      ['result-close', () => activeResult?.closeSync()],
       ['rollback', async () => { if (transaction) await connection!.run('ROLLBACK'); }],
       ['connection-close', () => connection?.closeSync()],
       ['instance-close', () => {

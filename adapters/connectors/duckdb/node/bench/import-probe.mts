@@ -37,10 +37,12 @@ for (let round = 0; round < rounds; round++) {
           }
           prepared.bindDouble(1, row);
           const result = await prepared.stream();
-          for (;;) {
-            const chunk = await result.fetchChunk();
-            if (!chunk || chunk.rowCount === 0) break;
-          }
+          try {
+            for (;;) {
+              const chunk = await result.fetchChunk();
+              if (!chunk || chunk.rowCount === 0) break;
+            }
+          } finally { result.closeSync(); }
           if (mode === 'prepare-each-row') {
             prepared.destroySync();
             prepared = undefined;

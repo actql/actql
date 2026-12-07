@@ -42,7 +42,7 @@ test('public metadata keeps the exact standard closure and optional peer capabil
   const original = {name: '@actql/local-node', version: '0.0.0-development', private: true,
     exports: {'.': {types: './index.d.ts', default: './index.mjs'}},
     dependencies: {'@actql/sdk': '0.0.0-development'},
-    peerDependencies: {'@duckdb/node-api': '1.5.5-r.4'},
+    peerDependencies: {'@duckdb/node-api': '2.0.1-r.1'},
     peerDependenciesMeta: {'@duckdb/node-api': {optional: true}},
     scripts: {prepack: 'must-not-run-in-a-consumer'}, files: ['index.mjs', 'index.d.ts']};
   const metadata = releasePackageMetadata(original, 'local-node', cohort);

@@ -1,6 +1,6 @@
 # Private DuckDB transport
 
-This optional Node transport pins `@duckdb/node-api` to `1.5.5-r.4`. It is an
+This optional Node transport pins `@duckdb/node-api` to `2.0.1-r.1`. It is an
 internal building block, not a Program SQL API or a standalone ActQL Host.
 The [execution boundary](../../docs/design/duckdb-relation-execution.md) separates
 MoonBit semantic matching and validation from Node native resource management.
@@ -906,7 +906,7 @@ may still exceed the remaining encoded frame allowance and is rejected before
 retention/delivery. A single missing chunk bound retains the whole-input policy.
 
 `bounded-vector.mjs` is a connector-private adaptation to `@duckdb/node-api`
-`1.5.5-r.4`. Its public `getItem()` cannot inspect variable-width sizes before
+`2.0.1-r.1`. Its public `getItem()` cannot inspect variable-width sizes before
 copying; this adaptation reads the SDK's 16-byte VARCHAR descriptor length and
 validity metadata without dereferencing data pointers. It refuses unknown SDK
 versions/layouts rather than falling back to unchecked decoding. SDK upgrades
@@ -915,6 +915,10 @@ rejection tests. The parent vector does not cache decoded values across batches.
 Native engine allocations remain governed separately by the native configuration;
 the policy does not resize native result chunks or certify observed allocator use.
 DuckDB memory configuration does not impose a hard whole-process memory ceiling.
+
+The Node session closes each streaming result before releasing its prepared
+statement. On DuckDB 2.0, an unfinished stream blocks the next statement on
+its connection, including `ROLLBACK` after a refusal or cancellation.
 
 Cancellation is cooperative: request, native settlement and cleanup are distinct.
 There is no forced process-termination deadline or reusable connection pool.

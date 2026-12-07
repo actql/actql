@@ -10,7 +10,7 @@ export async function loadDuckDBNativeRuntime(): Promise<{host: typeof import('.
       throw cause;
     }
     throw Object.assign(new Error(
-      'DuckDBDependencyUnavailable: install @duckdb/node-api@1.5.5-r.4 ' +
+      'DuckDBDependencyUnavailable: install @duckdb/node-api@2.0.1-r.1 ' +
       'to use the selected DuckDB installation', {cause}),
     {code: 'DuckDBDependencyUnavailable'});
   }

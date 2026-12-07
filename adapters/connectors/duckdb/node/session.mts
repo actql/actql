@@ -203,6 +203,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
   let activeAppender: DuckDBAppender | undefined;
   let appenderFailure: unknown;
   let appenderFailed = false;
+  const cleanupErrors: unknown[] = [];
   const inFlight = new Set<Promise<unknown>>();
   const recordAppenderFailure = (error: unknown) => {
     if (!appenderFailed) appenderFailure = error;
@@ -394,6 +395,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     busy = true;
     const commandStarted = performance.now();
     let prepared: DuckDBPreparedStatement | undefined;
+    let result: Awaited<ReturnType<DuckDBPreparedStatement['stream']>> | undefined;
     let succeeded = false;
     try {
       if (reuseInsert && cachedInsert?.sql === sql) {
@@ -427,7 +429,7 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
       for (let i = 0; i < bound.length; i++) bindPhysicalValue(prepared, i + 1, bound[i]);
       usage.statements++;
       pending = true;
-      const result = await prepared.stream();
+      result = await prepared.stream();
       pending = false;
       assertLive();
       if (result.columnCount > limits.maxColumns) throw new DuckDBTransportError('Columns');
@@ -513,13 +515,21 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
     } finally {
       pending = false;
       try {
-        if (prepared && reuseInsert) {
-          // Keep ownership until explicit destruction succeeds, including on a
-          // failed command. Cleanup must not forget a native statement.
-          cachedInsert = {sql, prepared};
-          if (succeeded) prepared.clearBindings();
-          else destroyCachedInsert();
-        } else prepared?.destroySync();
+        try {
+          // An unfinished stream blocks the connection's next statement, including ROLLBACK.
+          result?.closeSync();
+        } catch (error) {
+          cleanupErrors.push(error);
+          if (succeeded) throw error;
+        } finally {
+          if (prepared && reuseInsert) {
+            // Keep ownership until explicit destruction succeeds, including on a
+            // failed command. Cleanup must not forget a native statement.
+            cachedInsert = {sql, prepared};
+            if (succeeded) prepared.clearBindings();
+            else destroyCachedInsert();
+          } else prepared?.destroySync();
+        }
       } finally {
         usage.commandMilliseconds += performance.now() - commandStarted;
         busy = false;
@@ -570,7 +580,6 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
   let result!: Awaited<Value>;
   let failure: unknown;
   let failed = false;
-  const cleanupErrors: unknown[] = [];
   let cleaning = false;
   const cleanupStatus = () => Object.freeze({
     pending: activeAppender !== undefined || cachedInsert !== undefined ||
