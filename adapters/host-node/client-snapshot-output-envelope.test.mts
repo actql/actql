@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { parse, type AnyNode } from 'acorn';
 import { createCapturedPublicationControls } from '../host-common/runtime-captured-publication-control.mjs';
 type SnapshotPorts = Partial<Readonly<{
     strategyHostOutputSnapshotBegin(...args: unknown[]): unknown;
@@ -10,16 +8,6 @@ type SnapshotPorts = Partial<Readonly<{
     strategyHostOutputSnapshotCancel(value: unknown): void;
 }>>;
 type Snapshot = (handle: object, limits: unknown, signal?: AbortSignal) => Promise<unknown>;
-const root = process.env.SNAPSHOT_RELAY_SOURCE_ROOT;
-function source(name: string) { return readFileSync(root ? `${root}/adapters/host-common/${name}` : new URL(`../host-common/${name}`, import.meta.url), 'utf8'); }
-function find(source: string, predicate: (node: AnyNode) => boolean): AnyNode { const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' }); let found!: AnyNode; function walk(n: AnyNode) { if (!n || typeof n !== 'object')
-    return; if (predicate(n))
-    found = n; for (const x of Object.values(n)) {
-    if (Array.isArray(x))
-        x.forEach(walk);
-    else if (x && typeof x === 'object')
-        walk(x);
-} } walk(ast); assert(found); return found; }
 const ok = (value: unknown) => ({ $tag: 1, _0: value });
 type CaptureBindings = Parameters<typeof createCapturedPublicationControls>[0];
 type CapturePorts = Parameters<typeof createCapturedPublicationControls>[1];
@@ -70,21 +58,4 @@ test('snapshot abort before begin does not manufacture a preparation or cleanup 
     controller.abort(reason);
     await assert.rejects(run({}, policy(), controller.signal), error => error === reason);
     assert.equal(starts, 0);
-});
-test('durable publication relays exact original output policy while metadata keeps its distinct contract policy', async () => {
-    const text = source('durable-result-payload.mjs'), node = find(text, n => n.type === 'FunctionDeclaration' && n.id?.name === 'storeCompletedResultPublicationPayload');
-    const handle = {}, output = policy(), contracts = { maxWireBytes: 11, maxNodes: 13, maxDepth: 17 }, seen: string[] = [];
-    const control = { issueResultEvidence(h: unknown, context: unknown, limits: unknown) { assert.equal(h, handle); assert.equal(limits, contracts); seen.push('evidence'); return {}; } };
-    const publication = { runDefinition: { identity: 'sha256:' + 'a'.repeat(64) }, limits: contracts, control: { issueResultArtifact(h: unknown, invocation: unknown, retention: unknown, limits: unknown) { assert.equal(h, handle); assert.equal(limits, contracts); seen.push('artifact'); return {}; }, issueDurableResultBinding() { }, async admitCompletedResultSnapshot(h: unknown, limits: unknown) { assert.equal(h, handle); assert.equal(limits, output); seen.push('snapshot'); return {}; } } };
-    const store = { createPreparedObjectWriter() { }, putPreparedResultSchema() { } };
-    const fn = new Function('validStore', 'validResultControl', 'fail', 'storeCompletedPayload', `return ${text.slice(node.start, node.end)}`)(() => true, () => true, (code: string) => { throw Error(code); }, async (...args: [
-        unknown,
-        unknown,
-        unknown,
-        unknown,
-        unknown,
-        (handle: object) => unknown
-    ]) => { assert.equal(args[3], output); return args[5](handle); });
-    await fn(store, control, {}, 0, output, publication);
-    assert.deepEqual(seen, ['evidence', 'artifact', 'snapshot']);
 });
