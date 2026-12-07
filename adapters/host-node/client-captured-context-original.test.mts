@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse, type AnyNode, type FunctionExpression, type Identifier } from 'acorn';
 import { createCapturedPublicationControls } from '../host-common/runtime-captured-publication-control.mjs';
+import { createPublicationValidationControls } from '../host-common/runtime-publication-validation-control.mjs';
 type Method = Omit<FunctionExpression, 'params'> & {
     params: Identifier[];
 };
@@ -70,7 +71,8 @@ function liveCapture(vector: readonly number[] = Object.values(originalLimits), 
     const issueEffectful = () => controls.effectfulCaptureControls.issueEffectfulCapturedRun(
         chain, {...evidence, effectSources: [], localEffectSources: []}, preview, [], metadataLimits,
     );
-    return {issue, issueEffectful, original, captured, calls, retained, moon};
+    return {issue, issueEffectful, original, captured, calls, retained, moon,
+        capturedPreparationLimits: controls.capturedPreparationLimits};
 }
 
 test('captured finish consumes required original preparation envelope, retaining the same nominal owner', async () => {
@@ -123,11 +125,65 @@ test('ordinary captured issuance requires the Node original-owned entry, never t
     assert.equal(starts, 1);
     assert.equal(h.retained.get(h.captured), h.original);
 });
-test('retained chain and commit verification project the same completed original extent, not metadata limits', async () => {
+type ValidationBindings = Parameters<typeof createPublicationValidationControls>[0];
+
+async function liveValidation() {
+    const h = liveCapture();
+    const captured = await h.issue();
+    h.calls.length = 0;
+    const next = {}, events: unknown[][] = [];
+    const build = (count: number, at: (index: number) => unknown) =>
+        Array.from({length: count}, (_, index) => at(index));
+    const inspectExtent = (...args: unknown[]) => {
+        assert.deepEqual(args.slice(-4), [2000003, 300007, 73, 300008]);
+        return next;
+    };
+    const bindings = {
+        strategyPublicationEvidenceWorkspace(nodes: number) {
+            events.push(['workspace', nodes]);
+            return nodes + 1;
+        },
+        strategyBeginEffectFreeChainCheckRetained(original: unknown,
+            prepare: Parameters<ValidationBindings['strategyBeginEffectFreeChainCheckRetained']>[1]) {
+            assert.equal(original, h.original);
+            events.push(['chain']);
+            return prepare(inspectExtent, build);
+        },
+        strategyEffectFreeChainCheckAdvance(preparation: unknown, quantum: number) {
+            assert.equal(preparation, next);
+            assert.equal(quantum, 256);
+            return 1;
+        },
+        strategyEffectFreeChainCheckFinish(preparation: unknown) {
+            assert.equal(preparation, next);
+            return true;
+        },
+        strategyEffectFreeChainCheckCancel(preparation: unknown) {
+            assert.equal(preparation, next);
+        },
+    };
+    const validation = createPublicationValidationControls(bindings as unknown as ValidationBindings, {
+        capturedComputationPreparations: h.retained, capturedPreparationLimits: h.capturedPreparationLimits,
+        recoveredEffectCaptures: new WeakMap(), computationPreviewTokens: new WeakMap(),
+        token: identity, issuanceLimits: identity,
+    });
+    return {validation, captured, events, calls: h.calls};
+}
+
+test('retained chain verification uses the completed original extent', async () => {
+    const {validation, captured, events, calls} = await liveValidation();
+    const limits = {...metadataLimits};
+    assert.equal(await validation.effectFreeChainValid({}, {}, [], [], {}, {}, captured, limits), true);
+    assert.deepEqual(events, [['chain'], ['workspace', 300007]]);
+    assert.deepEqual(calls, ['limits']);
+    assert.deepEqual(limits, metadataLimits);
+});
+
+test('retained commit verification uses the completed original extent', async () => {
     const name = 'runtime-publication-validation-control.mjs';
     const validationSource = readFileSync(process.env.CAPTURE_RELAY_SOURCE_ROOT ? `${process.env.CAPTURE_RELAY_SOURCE_ROOT}/adapters/host-common/${name}` : new URL('../host-common/' + name, import.meta.url), 'utf8');
     const validationAst = parse(validationSource, { ecmaVersion: 'latest', sourceType: 'module' });
-    for (const methodName of ['effectFreeChainValid', 'effectFreeCommitValid']) {
+    for (const methodName of ['effectFreeCommitValid']) {
         let method!: Method;
         function find(n: AnyNode) { if (!n || typeof n !== 'object')
             return; if (n.type === 'Property' && (n.key as Identifier)?.name === methodName)
@@ -157,7 +213,7 @@ test('retained chain and commit verification project the same completed original
             strategyBeginEffectFreeCommitCheckRetained: verifyRetainedExtent,
         };
         const fn = new Function('issuanceLimits', 'capturedComputationPreparations', 'capturedPreparationLimits', 'token', 'moon', 'finishPublicationValidation', `return async function(${method.params.map(p => p.name).join(',')})${validationSource.slice(method.body.start, method.body.end)}`)(() => { }, originals, (owner: unknown) => { assert.equal(owner, original); seen.push(['original']); return derived; }, (x: unknown) => x, moon, async (p: unknown) => { assert.equal(p, next); return true; });
-        const args = methodName === 'effectFreeChainValid' ? [{}, {}, [], [], {}, {}, captured, metadata] : [{}, {}, [], [], [], [], [], [], {}, {}, captured, {}, {}, {}, metadata];
+        const args = [{}, {}, [], [], [], [], [], [], {}, {}, captured, {}, {}, {}, metadata];
         assert.equal(await fn(...args), true);
         assert.deepEqual(seen, [['original'], ['workspace', 300007]]);
         assert.deepEqual(metadata, { maxWireBytes: 11, maxNodes: 13, maxDepth: 17 });
