@@ -16,7 +16,7 @@ fn NativeClientRunJournal::cancellation_test_operation(
     cancel_id,
     expected_revision,
     current,
-    { binding: None, observe: _ => Ok(terminal_observed()), },
+    { binding: None, observe: (_, _) => Ok(terminal_observed()), },
   )
 }
 
@@ -34,7 +34,7 @@ fn NativeClientRunJournal::accept_fixture_cancellation(
       "fixture-cancellation",
       record.revision.to_int(),
       () => true,
-      { binding: record.publication_binding, observe: _ => Ok(false), },
+      { binding: record.publication_binding, observe: (_, _) => Ok(false), },
     )
     .unwrap()
   guard result.action == @host.AcceptCancellation else {
@@ -1023,7 +1023,7 @@ test "Native cancellation routes the same original through its actual Journal op
       "cancel-original",
       1,
       () => true,
-      { binding: None, observe: _ => Ok(false), },
+      { binding: None, observe: (_, _) => Ok(false), },
       operations=Some(operations),
     )
     .unwrap()
@@ -1076,7 +1076,7 @@ test "Native cancellation routes the same original through its actual Journal op
       "cancel-foreign",
       2,
       () => true,
-      { binding: None, observe: _ => Ok(false), },
+      { binding: None, observe: (_, _) => Ok(false), },
       operations=Some(foreign_operations),
     )
     is Err(Physical(@sqlite.Collision)),

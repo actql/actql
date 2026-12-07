@@ -413,7 +413,9 @@ pub fn Store::inspect_committed_publication(
   _max_wire_bytes : Int32,
   _max_nodes : Int32,
   _max_depth : Int32,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
+  ignore(original_read)
   Err(UnsupportedTarget)
 }
 

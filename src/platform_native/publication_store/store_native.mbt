@@ -3685,13 +3685,17 @@ pub fn Store::inspect_committed_publication(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
-    self.inspect_committed_publication_in_scope(
-      store_read, namespace_id, authority_scope_cid, run_definition_cid, max_wire_bytes,
-      max_nodes, max_depth,
-    )
-  })
+  self.with_read(
+    fn(store_read) {
+      self.inspect_committed_publication_in_scope(
+        store_read, namespace_id, authority_scope_cid, run_definition_cid, max_wire_bytes,
+        max_nodes, max_depth,
+      )
+    },
+    original_read~,
+  )
 }
 
 ///|
