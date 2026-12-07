@@ -52,14 +52,23 @@ test "Content reopens only the independent key of its original logical Store" {
   )
   assert_eq(created.length(), 1)
   assert_true(created[0] is ContentKeyBinding)
+  let original_binding = binding.val.unwrap()
+  assert_eq(original_binding.length(), 214)
+  assert_eq(original_binding[142], b'A')
   assert_true(
     select_client_content_evidence_key(original, ReopenContentKey, files)
     is Err(ContentKeyFileFailure(_)),
   )
   assert_eq(generated.val, 1)
   assert_true(key.val is None)
-  // The key's rename is the final file commit. Reopen needs no adoption file.
+  // Publishing the key is the final file commit.
   key.val = Some(material)
+  binding.val = Some(original_binding[:142].to_owned())
+  assert_true(
+    select_client_content_evidence_key(original, ReopenContentKey, files)
+    is Err(ContentKeyChanged),
+  )
+  binding.val = Some(original_binding)
   read.clear()
   assert_eq(
     select_client_content_evidence_key(original, ReopenContentKey, files).unwrap(),
@@ -75,6 +84,11 @@ test "Content reopens only the independent key of its original logical Store" {
   )
   assert_eq(read.length(), 1)
   assert_true(read[0] is ContentKeyBinding)
+  key.val = Some(Bytes::make(32, b'\x00'))
+  assert_true(
+    select_client_content_evidence_key(original, ReopenContentKey, files)
+    is Err(ContentKeyMaterialChanged),
+  )
   key.val = Some(Bytes::make(33, b'\x00'))
   assert_true(
     select_client_content_evidence_key(original, ReopenContentKey, files)
@@ -86,6 +100,14 @@ test "Content reopens only the independent key of its original logical Store" {
     is Err(ContentKeySize),
   )
   key.val = Some(material)
+  binding.val = Some(binding.val.unwrap()[:71].to_owned())
+  read.clear()
+  assert_true(
+    select_client_content_evidence_key(original, ReopenContentKey, files)
+    is Err(ContentKeyChanged),
+  )
+  assert_eq(read.length(), 1)
+  assert_true(read[0] is ContentKeyBinding)
   binding.val = None
   assert_true(
     select_client_content_evidence_key(original, ReopenContentKey, files)
@@ -109,4 +131,58 @@ test "Content reopens only the independent key of its original logical Store" {
   assert_eq((generated.val, created.length()), (2, 3))
   assert_true(created[1] is ContentKeyBinding)
   assert_true(created[2] is ContentKeyMaterial)
+}
+
+///|
+test "key startup distinguishes directory presence from the original first installation" {
+  assert_true(
+    plan_client_content_key_directory("fresh", "", false, false, "")
+    is CreateContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("fresh", "", false, true, "")
+    is ConflictingContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("retained", "", false, false, "")
+    is RefuseContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("checkpoint", "new", true, false, "")
+    is CreateContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("checkpoint", "new", false, false, "")
+    is RefuseContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("checkpoint", "current", true, false, "")
+    is RefuseContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("checkpoint", "new", true, true, "")
+    is ReadContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory(
+      "publication", "current", false, false, "",
+    )
+    is NoContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("publication", "new", false, false, "")
+    is ObserveUnopenedContentKeyStore,
+  )
+  assert_true(
+    plan_client_content_key_directory(
+      "publication", "new", false, false, "occupied",
+    )
+    is NoContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory(
+      "publication", "new", false, false, "unopened",
+    )
+    is CreateContentKeyDirectory,
+  )
 }

@@ -68,7 +68,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
     let capture_wire = @publication.publication_contract_json(
       @publication.effect_capture_holding_contract(binding),
     )
-    let (bytes, nodes, depth) = native_mock_model_evidence_key_codec_limits
+    let (bytes, nodes, depth) = native_private_evidence_read_codec_limits
     mock_model_require(
       self
       .prepare_model_entry_construction(
@@ -172,13 +172,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       if !current() {
         return Err(Journal(AuthorizationDenied))
       }
-      let key = match
-        native_local_private_evidence_key(
-          host,
-          store_binding,
-          operations.reads,
-          "actql-native-local-effect-review-key/0.1",
-        ) {
+      let key = match native_content_evidence_key(host, operations.reads) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }

@@ -89,6 +89,7 @@ export async function prepareHostJournalInstallation(sameOriginals: HostJournalO
   }
   return freeze({assertCurrent() { current(state); }, close() { return close(state); },
     openCanonicalValuesInstallation: undefined, closeValuesJournal: undefined,
+    preparePublicationEvidence: undefined,
     admitRootFormat(root: string) {
       current(state);
       return invoke(5, [state.original, state.originals, root]) as ReturnType<JournalInstallation['admitRootFormat']>;

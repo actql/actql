@@ -602,11 +602,9 @@ bounded Model steps. Core's saved-entry observation remains separate from
 current permission to dispatch. Settlement export retains the original evidence
 and output pin; Store confirmations and the original Journal COMMIT precede the
 same settlement acknowledgement, including a later cleanup-only observation.
-The Host obtains the encryption material from its existing adopted epoch secret
-and actual Store binding through the private
-`actql-native-local-model-evidence-key/0.1` preimage. This adds no key generation,
-caller key, signing permission or replacement Library. Store/Journal ambiguity
-retains the original response and cleanup duties instead of permitting resend.
+The Host uses the independent private evidence key provisioned for its adopted
+Store. The captured Journal Read still checks the original epoch custody.
+Store/Journal ambiguity retains the original response and cleanup duties.
 
 The original preparation, compiled admission and graph stay together in the same
 Host preparation membership. A private restored-membership index rejects a

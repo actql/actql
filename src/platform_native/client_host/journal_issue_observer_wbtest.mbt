@@ -22,6 +22,7 @@ fn test_observe_adoption(
     SourceChanged => emit(106)
     AmbiguousInitialization => emit(107)
     InterruptedInitialization => emit(130)
+    ContentEvidenceKeyUnavailable => emit(131)
     Closed => emit(108)
     Encoding => emit(109)
     Crypto(p0) => {

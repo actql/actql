@@ -1410,8 +1410,6 @@ pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBo
 
 pub fn client_local_journal_state_directory() -> String
 
-pub fn client_local_logical_evidence_key_preimage(ClientPublicationLogicalStoreBinding, ClientLocalPrivateEvidenceKeyPurpose) -> Result[Bytes, ClientPublicationStoreBindingIssue]
-
 pub fn client_local_model_configuration_file_limit(Int32) -> Int32
 
 pub fn client_local_model_configuration_limit() -> Int32
@@ -1467,10 +1465,6 @@ pub fn client_local_normalization_retained_extent(ClientLocalNormalizationPrepar
 pub fn client_local_original_record_body(Array[(String, String)]) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
 pub fn client_local_original_record_fields(Bytes, Array[String]) -> Result[Array[String], ClientLocalOriginalCodecIssue]
-
-pub fn client_local_private_evidence_key_codec_limits() -> (Int32, Int32, Int32)
-
-pub fn client_local_private_evidence_key_preimage(String, String, ClientLocalPrivateEvidenceKeyPurpose) -> Result[Bytes, ClientPublicationStoreBindingIssue]
 
 pub fn client_local_product_assets() -> ClientLocalProductAssets
 
@@ -1763,6 +1757,8 @@ pub fn client_project_profile_matches(ClientProjectProfileSelection, ClientProje
 pub fn client_protocol_metadata_construction_bytes(Int32, Int64, extra_controls? : Int64, copies? : Int32) -> (Int64, Int64)?
 
 pub fn client_publication_clock_not_before(Bytes?, String) -> Bool
+
+pub fn client_publication_configured_store_binding(String) -> Result[ClientPublicationLogicalStoreBinding, ClientPublicationStoreBindingIssue]
 
 pub fn client_publication_logical_store_binding(ClientLocalStoreId, String, String) -> Result[ClientPublicationLogicalStoreBinding, ClientPublicationStoreBindingIssue]
 
@@ -2975,6 +2971,10 @@ pub fn packaged_client_compilation_manifests() -> ClientCompilationManifests
 pub fn park_client_model_read_consumer(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadPreparationIssue]
 
 pub fn park_client_model_read_consumer_for_state_write(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadPreparationIssue]
+
+pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, publication_contract? : Bytes) -> ClientContentKeyStep[E]
+
+pub fn plan_client_content_key_directory(String, String, Bool, Bool, String) -> ClientContentKeyDirectoryPlan
 
 pub fn plan_fact_manifest_identity_cid(PlanFactManifestIdentity) -> String
 
@@ -4282,10 +4282,20 @@ pub(all) enum ClientCompiledRunPlanIssue {
 
 type ClientComposedKeyedProducer
 
+pub(all) enum ClientContentKeyDirectoryPlan {
+  CreateContentKeyDirectory
+  ReadContentKeyDirectory
+  ObserveUnopenedContentKeyStore
+  NoContentKeyDirectory
+  RefuseContentKeyDirectory
+  ConflictingContentKeyDirectory
+}
+
 pub(all) enum ClientContentKeyFile {
   ContentKeyBinding
   ContentKeyMaterial
 }
+pub fn ClientContentKeyFile::filename(Self) -> String
 
 pub(all) struct ClientContentKeyFiles[Cause] {
   random : () -> Result[Bytes, Cause]
@@ -4296,13 +4306,25 @@ pub(all) struct ClientContentKeyFiles[Cause] {
 pub(all) enum ClientContentKeyIssue[Cause] {
   ContentKeyFileFailure(Cause)
   ContentKeyChanged
+  ContentKeyMaterialChanged
   ContentKeySize
 }
+
+type ClientContentKeySelection
+pub fn ClientContentKeySelection::adoption_binding(Self) -> Bytes?
+pub fn ClientContentKeySelection::key(Self) -> Bytes
 
 pub(all) enum ClientContentKeySource {
   SuppliedContentKey(Bytes)
   CreateContentKey
   ReopenContentKey
+}
+
+pub(all) enum ClientContentKeyStep[E] {
+  ContentKeyDone(Result[ClientContentKeySelection, ClientContentKeyIssue[E]])
+  ContentKeyRandom((Result[Bytes, E]) -> ClientContentKeyStep[E])
+  ContentKeyRead(ClientContentKeyFile, Int32, (Result[Bytes, E]) -> ClientContentKeyStep[E])
+  ContentKeyCreate(ClientContentKeyFile, Bytes, (Result[Unit, E]) -> ClientContentKeyStep[E])
 }
 
 pub(all) enum ClientDirectAcquisitionOccurrenceIssue {
@@ -5117,7 +5139,7 @@ pub struct ClientEffectWaitingOriginal {
 }
 pub fn ClientEffectWaitingOriginal::confirm_public_review(Self, String, Int32, Int32, Int32) -> Result[String, ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::inspection(Self) -> ClientRunJournalInspection
-pub fn ClientEffectWaitingOriginal::review_opening(Self, String, String) -> Result[(String, String, String, Bytes), ClientCheckpointJournalIssue]
+pub fn ClientEffectWaitingOriginal::review_opening(Self, String) -> Result[(String, String), ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::status_wire(Self) -> Result[String, ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::write_summary(Self, @encode_core.Writer) -> Bool raise
 
@@ -6201,11 +6223,6 @@ pub(all) struct ClientLocalOriginalManagedRoot {
   path : String
 }
 
-pub(all) enum ClientLocalPrivateEvidenceKeyPurpose {
-  ModelEvidenceKey
-  EffectReviewKey
-}
-
 pub(all) struct ClientLocalProductAssets {
   environment : String
   registry : String
@@ -6557,7 +6574,7 @@ pub struct ClientModelWaitingOriginal {
   publication_binding : String
 }
 pub fn ClientModelWaitingOriginal::admit_review_continuation(Self, Bytes, Int32, (Int32, Int32, Int32) -> Bool, String, () -> Bool) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue]
-pub fn ClientModelWaitingOriginal::review_opening(Self, String, String, String, () -> Bool) -> Result[(String, String, Bytes), ClientCheckpointJournalIssue]
+pub fn ClientModelWaitingOriginal::review_opening(Self, String, String, String, () -> Bool) -> Result[(String, String), ClientCheckpointJournalIssue]
 pub fn ClientModelWaitingOriginal::write_summary(Self, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, () -> Bool, @encode_core.Writer) -> Bool raise
 
 pub struct ClientNativeLocalRuntime {

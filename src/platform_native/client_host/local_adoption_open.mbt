@@ -364,6 +364,17 @@ fn begin_native_local_host_adoption_original(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
+  let content_evidence_key = match
+    open_native_content_evidence_key(
+      root,
+      journal_installation,
+      settings.manifest_cid,
+      crypto,
+      fresh=original is None,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   if borrowed is Some((original, _)) {
     // The successful Session now owns these exact descriptors. The caller's
     // opening still holds SQLite until the Journal takes responsibility.
@@ -389,6 +400,7 @@ fn begin_native_local_host_adoption_original(
     initial_signing_eligible: Ref(original is None),
     initial_signing_failure: Ref(None),
     root_ownership: created,
+    content_evidence_key: Some(content_evidence_key),
     state_path: parent_path + "/" + state_name,
     intent_body,
     intent_generation,

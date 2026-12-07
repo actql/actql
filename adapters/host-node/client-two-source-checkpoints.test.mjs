@@ -10,11 +10,11 @@ import test from 'node:test';
 import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
 import {checkpointApprovalFacts} from '../host-common/checkpoint-approval.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {installRemoteCheckpoints} from './client-checkpoints.mjs';
+import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate} from
   './local-account-config.mjs';
-import {loadPrivateEvidenceKey, openContinuationEvidence} from
-  './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {boundSourceInventoryFixture} from './fixtures/ordinary-source-binding.fixture.mjs';
 
 const moon = await import(new URL(

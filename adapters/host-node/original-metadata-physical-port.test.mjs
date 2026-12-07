@@ -9,8 +9,8 @@ import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
-import {createPrivateEvidenceKey, loadPrivateEvidenceKey,
-  openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 
 const unavailable = {code: 'InferOriginalMetadataAcquisitionUnavailable'};
 const keyId = 'sha256:' + '2'.repeat(64);

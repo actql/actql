@@ -111,7 +111,7 @@ fn NativeLocalJournalCapture::prepare_model_raw_capture_in_original_read(
     Ok(_) => ()
     Err(issue) => return Err(Capture(issue))
   }
-  let (key_bytes, key_nodes, key_depth) = native_mock_model_evidence_key_codec_limits
+  let (key_bytes, key_nodes, key_depth) = native_private_evidence_read_codec_limits
   match
     self.prepare_model_entry_construction(
       Some(key_bytes),
@@ -154,7 +154,7 @@ fn NativeLocalJournalCapture::prepare_model_raw_capture_in_original_read(
           binding,
           operations.reads,
         ) {
-        Ok(_) => native_mock_model_evidence_key(host, binding, operations.reads)
+        Ok(_) => native_content_evidence_key(host, operations.reads)
         Err(issue) => Err(issue)
       }
     }) {
