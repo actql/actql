@@ -981,6 +981,8 @@ test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN
       assert.equal(original.prepare('DELETE FROM actql_records WHERE namespace = ? AND record_key = ?')
         .run(referenceNamespace, key).changes, 1);
       await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+      await assert.rejects(result.all(), {code: 'ClientHostFailure'});
+      await assert.rejects(result.execution.status(), {code: 'ClientHostFailure'});
       assert.equal(original.prepare(localSqliteCombinedFormat.insertRecordIfAbsent)
         .run(referenceNamespace, key, body).changes, 1);
     } finally {original.close();}
