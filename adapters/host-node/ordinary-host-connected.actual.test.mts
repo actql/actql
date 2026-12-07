@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
-import {chmod, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
+import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -467,8 +467,32 @@ async function configuredLocal(t: TestContext) {
   const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
     directory, authorization: {accountConfig, siteKey},
   }});
-  return {directory, open, writeAccount};
+  return {accountConfig, directory, open, writeAccount};
 }
+
+test('ordinary configured Local can save and reopen a Run after first startup refuses its Account', async t => {
+  const {accountConfig, directory, open, writeAccount} = await configuredLocal(t);
+  await mkdir(directory);
+  await writeFile(accountConfig, '{}');
+  await assert.rejects(open(), {code: 'MoonBitHostFailure'});
+  const entriesAfterRefusal = await readdir(directory);
+
+  await writeAccount('allow');
+  const client = await open();
+  let ref;
+  try {
+    const execution = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    await execution.wait();
+    ref = structuredClone(execution.ref);
+  } finally {await client.close();}
+
+  const reopened = await open();
+  try {
+    const saved = await reopened.attach(ref);
+    assert.deepEqual(await saved.result('answer').all(), [{id: 19}]);
+  } finally {await reopened.close();}
+  assert(!entriesAfterRefusal.includes('state'));
+});
 
 test('ordinary configured Local refuses changed Account bytes while the Host is open', async t => {
   const {open, writeAccount} = await configuredLocal(t);
