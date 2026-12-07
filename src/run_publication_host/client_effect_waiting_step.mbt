@@ -65,8 +65,17 @@ pub fn prepare_client_effect_waiting_step(
     ),
   }
   prepare_claimed_effect_waiting(
-    request, materials, before, original_checkpoint, binding, resume_binding, updated_at,
-    before_decode, before_checkpoint, before_encode,
+    request,
+    materials,
+    before,
+    original_checkpoint,
+    binding,
+    resume_binding,
+    updated_at,
+    None,
+    before_decode,
+    before_checkpoint,
+    before_encode,
   )
 }
 
@@ -78,6 +87,7 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(
   checkpoint : @checkpoint.SealedCheckpoint,
   resume_binding : @checkpoint.ResumeBinding,
   updated_at : String,
+  effect_authorization~ : ClientEffectCheckpointAuthorization? = None,
   before_decode~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
@@ -104,6 +114,7 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(
     self.pending.publication.body,
     resume_binding,
     updated_at,
+    effect_authorization,
     before_decode,
     before_checkpoint,
     before_encode,
@@ -119,6 +130,7 @@ fn prepare_claimed_effect_waiting(
   binding : String,
   resume_binding : @checkpoint.ResumeBinding,
   updated_at : String,
+  effect_authorization : ClientEffectCheckpointAuthorization?,
   before_decode : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
@@ -152,11 +164,17 @@ fn prepare_claimed_effect_waiting(
     ) else {
     return Err(ForeignOriginal)
   }
+  let requirements = [@checkpoint.EffectScopeApproved]
+  if effect_authorization is Some(gate) &&
+    gate.requested_claims.contains(@checkpoint.PartialApplicationAccepted) {
+    requirements.push(@checkpoint.PartialApplicationAccepted)
+  }
   match
     validate_client_effect_review_checkpoint_subject(
       materials.allowed,
       definition,
       original_checkpoint,
+      requirements~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(Checkpoint(issue))
@@ -182,6 +200,7 @@ fn prepare_claimed_effect_waiting(
       resume_binding,
       updated_at,
       { max_wire_bytes: 65536, max_nodes: 128, max_depth: 16, },
+      effect_authorization~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Waiting(issue))

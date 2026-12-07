@@ -14,6 +14,18 @@ pub(all) struct ClientCheckpointJournalRecord {
   settlement_only : Bool
   effect_ledger : Array[@effect.EffectLedgerEntry]
   binding : @checkpoint.ResumeBinding
+  effect_authorization : ClientEffectCheckpointAuthorization?
+}
+
+///|
+/// The installed gate's approval inputs for the original Effect decision.
+/// The Checkpoint and the decision's original authority are stored together.
+#derive(Eq, Debug)
+pub(all) struct ClientEffectCheckpointAuthorization {
+  authorities : Array[@checkpoint.ReviewerAuthority]
+  decision_subject_cid : String
+  requested_claims : Array[@checkpoint.CheckpointRequirement]
+  configuration_cid : String?
 }
 
 ///|
@@ -63,6 +75,95 @@ fn client_checkpoint_optional_text(
       .map_err(_ => InvalidMaterial)
     None => Err(InvalidMaterial)
   }
+}
+
+///|
+fn encode_client_effect_checkpoint_authorization(
+  writer : @encode.Writer,
+  value : ClientEffectCheckpointAuthorization,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  @encode.key(writer, "authorities")
+  @encode.begin_array(writer)
+  for authority in value.authorities {
+    @encode.begin_object(writer)
+    @encode.key(writer, "key_id")
+    @encode.string_value(writer, authority.key_id)
+    @encode.key(writer, "reviewer_id")
+    @encode.string_value(writer, authority.reviewer_id)
+    @encode.end_object(writer)
+  }
+  @encode.end_array(writer)
+  @encode.key(writer, "configuration_cid")
+  match value.configuration_cid {
+    Some(cid) => @encode.string_value(writer, cid)
+    None => @encode.null_value(writer)
+  }
+  @encode.key(writer, "decision_subject_cid")
+  @encode.string_value(writer, value.decision_subject_cid)
+  @encode.key(writer, "requested_claims")
+  @encode.begin_array(writer)
+  for claim in value.requested_claims {
+    @encode.string_value(
+      writer,
+      @checkpoint.checkpoint_requirement_token(claim),
+    )
+  }
+  @encode.end_array(writer)
+  @encode.end_object(writer)
+}
+
+///|
+fn decode_client_effect_checkpoint_authorization(
+  cursor : @decode.Cursor,
+  checkpoint : @checkpoint.SealedCheckpoint,
+) -> ClientEffectCheckpointAuthorization? {
+  guard checkpoint.checkpoint.kind == @checkpoint.EffectSet &&
+    @decode.closed_object(cursor, [
+      "authorities", "configuration_cid", "decision_subject_cid", "requested_claims",
+    ])
+    is Ok(object) &&
+    client_checkpoint_text(object, "decision_subject_cid")
+    is Some(decision_subject_cid) &&
+    valid_client_request_cid(decision_subject_cid) &&
+    client_checkpoint_optional_text(object, "configuration_cid")
+    is Ok(configuration_cid) &&
+    configuration_cid.map_or(true, valid_client_request_cid) &&
+    @decode.lookup(object, "authorities") is Some(reviewers) &&
+    @decode.elements(reviewers) is Ok(reviewers) &&
+    !reviewers.is_empty() &&
+    client_checkpoint_texts(object, "requested_claims") is Some(claims) else {
+    return None
+  }
+  let authorities : Array[@checkpoint.ReviewerAuthority] = []
+  for reviewer in reviewers {
+    guard @decode.closed_object(reviewer, ["key_id", "reviewer_id"])
+      is Ok(identity) &&
+      client_checkpoint_text(identity, "key_id") is Some(key_id) &&
+      client_checkpoint_text(identity, "reviewer_id") is Some(reviewer_id) &&
+      !key_id.is_empty() &&
+      !reviewer_id.is_empty() else {
+      return None
+    }
+    authorities.push({ key_id, reviewer_id, })
+  }
+  let requested_claims : Array[@checkpoint.CheckpointRequirement] = []
+  let mut prior = ""
+  for name in claims {
+    guard name > prior &&
+      @checkpoint.parse_checkpoint_requirement(name) is Some(claim) &&
+      checkpoint.checkpoint.requirements.contains(claim) else {
+      return None
+    }
+    requested_claims.push(claim)
+    prior = name
+  }
+  Some({
+    authorities,
+    decision_subject_cid,
+    requested_claims,
+    configuration_cid,
+  })
 }
 
 ///|
@@ -179,6 +280,10 @@ fn write_client_checkpoint_journal(
     @encode.string_value(writer, name)
   }
   @encode.end_array(writer)
+  if record.effect_authorization is Some(value) {
+    @encode.key(writer, "effect_authorization")
+    encode_client_effect_checkpoint_authorization(writer, value)
+  }
   @encode.key(writer, "environment_binding_cid")
   @encode.string_value(writer, record.binding.environment_binding_cid)
   @encode.key(writer, "effect_ledger")
@@ -282,7 +387,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     @decode.closed_object(cursor, [
       "version", "checkpoint", "declared_results", "unknown_effects", "state", "updated_at",
       "authorization_context_cid", "environment_binding_cid", "resolution_cid", "verified_wire",
-      "resume_intent_id", "resume_intent", "settlement_only", "effect_ledger",
+      "resume_intent_id", "resume_intent", "settlement_only", "effect_ledger", "effect_authorization",
     ])
     is Ok(object) &&
     client_checkpoint_text(object, "version") ==
@@ -315,6 +420,17 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   let state = match @checkpoint.admit_run_state_wire(state_wire, limits) {
     Ok(value) => value
     Err(_) => return Err(invalid)
+  }
+  let effect_authorization = match
+    @decode.lookup(object, "effect_authorization") {
+    None => None
+    Some(value) => {
+      guard decode_client_effect_checkpoint_authorization(value, artifact)
+        is Some(authorization) else {
+        return Err(invalid)
+      }
+      Some(authorization)
+    }
   }
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
     artifact.checkpoint.run_id() == Some(run_id) &&
@@ -496,6 +612,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     settlement_only,
     effect_ledger,
     binding: { authorization_context_cid, environment_binding_cid, },
+    effect_authorization,
   }
   guard client_checkpoint_cursor(
       @publication.publication_contract_json(definition),

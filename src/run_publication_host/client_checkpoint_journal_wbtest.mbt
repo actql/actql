@@ -117,6 +117,7 @@ fn checkpoint_journal_test_original() -> (
       settlement_only: false,
       effect_ledger: [],
       binding: checkpoint_journal_test_binding(),
+      effect_authorization: None,
     },
     definition,
   )

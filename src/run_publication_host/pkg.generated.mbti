@@ -4230,6 +4230,7 @@ pub(all) struct ClientCheckpointJournalRecord {
   settlement_only : Bool
   effect_ledger : Array[@effect_application.EffectLedgerEntry]
   binding : @checkpoint_runtime.ResumeBinding
+  effect_authorization : ClientEffectCheckpointAuthorization?
 }
 
 pub(all) struct ClientCheckpointPendingOriginal {
@@ -4432,6 +4433,14 @@ pub(all) enum ClientEffectCapturedRunIssue {
   Plan(@physical_strategy_host.CapturedEffectPlanIssue)
   Proof(@physical_strategy_host.CapturedEffectPlanInventoryIssue)
   Encoding
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ClientEffectCheckpointAuthorization {
+  authorities : Array[@checkpoint_runtime.ReviewerAuthority]
+  decision_subject_cid : String
+  requested_claims : Array[@checkpoint_runtime.CheckpointRequirement]
+  configuration_cid : String?
 }
 
 pub(all) enum ClientEffectCheckpointBindingIssue {
@@ -6227,7 +6236,7 @@ pub(all) enum ClientLocalNodeValuesStartIssue[E] {
 
 type ClientLocalNodeValuesStartStep
 pub fn ClientLocalNodeValuesStartStep::captured_result_names(Self, @run_publication.PublicationContract) -> Array[String]
-pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.ResumeBinding, String, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
+pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.ResumeBinding, String, effect_authorization? : ClientEffectCheckpointAuthorization?, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 
 type ClientLocalNodeValuesSubmission
 

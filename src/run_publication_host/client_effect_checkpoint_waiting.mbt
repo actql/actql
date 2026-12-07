@@ -70,6 +70,7 @@ fn stage_client_waiting_checkpoint_record(
   binding : @checkpoint.ResumeBinding,
   updated_at : String,
   ledger_limits : @checkpoint.WireLimits,
+  effect_authorization~ : ClientEffectCheckpointAuthorization? = None,
 ) -> Result[
   (ClientCheckpointJournalRecord, String),
   ClientWaitingCheckpointRecordIssue,
@@ -96,6 +97,7 @@ fn stage_client_waiting_checkpoint_record(
     updated_at,
     state,
     binding,
+    effect_authorization,
     resolution_cid: None,
     verified_wire: None,
     resume_intent_id: None,

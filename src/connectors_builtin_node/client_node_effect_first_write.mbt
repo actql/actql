@@ -102,6 +102,7 @@ pub fn client_commit_node_effect_waiting(
   fund_checkpoint : () -> Bool,
   fund_encoding : (Int32, Int32, Int32, Int32) -> Bool,
   assert_current : () -> Unit,
+  effect_authorization : @publication_host.ClientEffectCheckpointAuthorization?,
 ) -> (String, String, String, String) {
   let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
     claim.receipt,
@@ -114,6 +115,7 @@ pub fn client_commit_node_effect_waiting(
           checkpoint,
           resume_binding,
           at,
+          effect_authorization~,
           before_decode=Some(stage => {
             client_fund_node_run_journal_decode(stage, fund_run)
           }),

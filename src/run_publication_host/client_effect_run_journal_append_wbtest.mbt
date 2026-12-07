@@ -619,6 +619,54 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     cp_limits,
   ).unwrap()
   assert_eq(checkpoint.binding, configured)
+  assert_eq(checkpoint.effect_authorization, None)
+  let partial_review = @checkpoint.seal_checkpoint(
+    {
+      ..artifact.checkpoint,
+      requirements: [EffectScopeApproved, PartialApplicationAccepted],
+    },
+    cp_limits,
+  ).unwrap()
+  assert_true(
+    node_claim.prepare_effect_waiting(partial_review, configured, at)
+    is Err(Checkpoint(UnsupportedReview)),
+  )
+  let gate : ClientEffectCheckpointAuthorization = {
+    authorities: [{ key_id: "review-key", reviewer_id: "reviewer", }],
+    decision_subject_cid: "sha256:" + "4".repeat(64),
+    requested_claims: [PartialApplicationAccepted],
+    configuration_cid: Some("sha256:" + "5".repeat(64)),
+  }
+  assert_true(
+    node_claim.prepare_effect_waiting(
+      artifact,
+      configured,
+      at,
+      effect_authorization=Some(gate),
+    )
+    is Err(Checkpoint(UnsupportedReview)),
+  )
+  let hosted = node_claim
+    .prepare_effect_waiting(
+      partial_review,
+      configured,
+      at,
+      effect_authorization=Some(gate),
+    )
+    .unwrap()
+  let (hosted_run, _, _) = decode_client_run_journal_row_with_observation_originals(
+    hosted.body,
+  ).unwrap()
+  let hosted_checkpoint = decode_client_checkpoint_journal_row(
+    hosted_run.checkpoint.unwrap(),
+    definition,
+    cp_limits,
+  ).unwrap()
+  assert_eq(
+    hosted_checkpoint.artifact.checkpoint_cid,
+    partial_review.checkpoint_cid,
+  )
+  assert_eq(hosted_checkpoint.effect_authorization, Some(gate))
   assert_true(
     prepare_client_effect_waiting_step(
       materials,
