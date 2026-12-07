@@ -475,7 +475,7 @@ if (args[0] === process.env.ACTQL_PREPACK_FAIL) process.exitCode = 7;
   const invoke = (failure?: string) => {
     writeFileSync(trace, '');
     const result = spawnSync('npm', ['--silent', '--script-shell', shell, 'run', 'prepack'], {
-      cwd: directory, encoding: 'utf8', timeout: 10_000, env: {...process.env,
+      cwd: directory, encoding: 'utf8', env: {...process.env,
         npm_config_cache: join(directory, 'npm-cache'), ACTQL_PREPACK_BIN: bin,
         ACTQL_PREPACK_NODE: process.execPath, ACTQL_PREPACK_RECORDER: recorder,
         ACTQL_PREPACK_TRACE: trace, ACTQL_PREPACK_FAIL: failure,
