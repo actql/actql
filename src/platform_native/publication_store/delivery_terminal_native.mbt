@@ -56,6 +56,7 @@ pub fn Store::observe_saved_result_commit(
     },
     cleanup_work=true,
     final_close=true,
+    physical_cleanup=true,
   )
 }
 

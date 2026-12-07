@@ -293,6 +293,18 @@ test "native publication keeps original quota and rows after an initial COMMIT r
   first.append(b"original").unwrap()
   let first_key = record_key(first_request)
   let original = store.database.read("publication_payload", first_key).unwrap()
+  let (generated, _) = native_generated_jsonl(authority, {
+    max_bytes: 4096,
+    max_nodes: 100,
+    max_depth: 8,
+    max_text_units: 4096,
+  })
+  let content = store
+    .prepare_generated_content_custody(
+      generated,
+      native_payload_cid("unpublished-unknown-payload"),
+    )
+    .unwrap()
   let second_request = native_payload_request(authority, "unacknowledged", 8L)
   let second_key = record_key(second_request)
   let events : Array[String] = []
@@ -310,6 +322,8 @@ test "native publication keeps original quota and rows after an initial COMMIT r
   assert_true(events.is_empty())
   assert_true(store.begin_payload(second_request) is Err(CleanupPending))
   assert_true(store.inspect_payload(second_key) is Err(CleanupPending))
+  assert_true(content.abandon_unpublished_generated() is Err(CleanupPending))
+  assert_false(content.closed)
   assert_true(store.close() is Err(CleanupPending))
   assert_false(first.closed)
   assert_true(first.cancel() is Err(CleanupPending))

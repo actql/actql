@@ -266,12 +266,9 @@ pub fn NativePublicationStoreOpenFailure::retry_cleanup(
 fn Store::require_operation_ready(
   self : Store,
   cleanup_work : Bool,
-  final_close : Bool,
   physical_cleanup : Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  if self.payload_admission_failure is Some(_) &&
-    !final_close &&
-    !physical_cleanup {
+  if self.payload_admission_failure is Some(_) && !physical_cleanup {
     return Err(CleanupPending)
   }
   if !cleanup_work && self.pending_payload_verification is Some(_) {
@@ -299,7 +296,7 @@ pub fn Store::require_borrowed_journal_write(
     write.read_access().matches_original_store_operation(original) else {
     return Err(InvalidConfiguration)
   }
-  self.require_operation_ready(false, false, false)
+  self.require_operation_ready(false, false)
 }
 
 ///|
@@ -327,8 +324,7 @@ fn Store::enter_operation(
   final_close : Bool,
   physical_cleanup : Bool,
 ) -> Result[@sqlite.NativeStoreWrite, NativePublicationStoreIssue] {
-  match
-    self.require_operation_ready(cleanup_work, final_close, physical_cleanup) {
+  match self.require_operation_ready(cleanup_work, physical_cleanup) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -371,9 +367,7 @@ fn[T] Store::with_read(
       original.pending_scope() is Ok(true) else {
       return Err(InvalidConfiguration)
     }
-    return self
-      .require_operation_ready(false, false, false)
-      .bind(_ => call(read))
+    return self.require_operation_ready(false, false).bind(_ => call(read))
   }
   match self.enter_operation(false, false, false) {
     Err(issue) => Err(issue)
@@ -3865,7 +3859,7 @@ pub fn Store::inspect_committed_result_manifest_in_original_read(
     return Err(InvalidConfiguration)
   }
   self
-  .require_operation_ready(false, false, false)
+  .require_operation_ready(false, false)
   .bind(_ => {
     self.inspect_committed_result_manifest_in_scope(
       store_read, namespace_id, authority_scope_cid, run_definition_cid, limits,
@@ -6138,6 +6132,7 @@ pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
     fn(store_write) { self.close_in_scope(store_write) },
     cleanup_work=true,
     final_close=true,
+    physical_cleanup=true,
   )
 }
 
