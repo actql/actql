@@ -759,61 +759,51 @@ test('DuckDB readonly and held-read preparations share their checked target and 
 });
 
 
-test('normal Whole Effect selection borrows the exact prepared policy and keeps legacy and typed refusal', () => {
-  const text = readFileSync(new URL('./installed-row-source.mjs', import.meta.url), 'utf8');
-  const tree = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
-  let method;
-  visit(tree, node => {if (node.type === 'Property' && node.method &&
-    node.key.name === 'managedEffectPlanSelection') {assert.equal(method, undefined); method = node;}});
-  assert(method);
-  const prepared = {}, limits = {maxPages: 3, maxCaptureRows: 16, maxPageBytes: 4194304, maxPageRows: 16};
-  const declaration = {}, normal = {}, legacy = {}, cause = {};
-  const calls = [], checked = result => {
-    if (result.$tag === 1) return result._0;
-    throw Object.assign(new Error('MoonBitHostFailure', {cause: result._0}), {code: 'MoonBitHostFailure'});
-  };
+test('normal Whole Effect selection borrows the exact prepared policy and keeps legacy and typed refusal', async () => {
+  const prepared = {}, declaration = {}, normal = {}, legacy = {}, cause = {};
+  const limits = {maxPages: 3, maxCaptureRows: 16, maxPageBytes: 4194304, maxPageRows: 16};
+  const calls = [];
+  const noRead = () => assert.fail('Plan selection must not open a read');
   const moon = {
-    clientProgramInstalledRowInputPolicy(...args) {calls.push(['legacy', ...args]);return legacy;},
+    clientProgramInstalledSourceReadCheckCurrent: noRead,
+    clientProgramInstalledSourceReadBindProgram: noRead,
+    clientProgramInstalledSourceReadBindEffectProgram: noRead,
+    clientProgramInstalledSourceReadAttachAcquisition: noRead,
+    clientProgramInstalledRowInputPolicy(...args) {calls.push(['legacy', ...args]); return legacy;},
     clientProgramInstalledEffectRowInputPolicy(...args) {
       calls.push(['normal', ...args]);
       return this.refuse ? {$tag: 0, _0: cause} : {$tag: 1, _0: normal};
     },
   };
-  const sourceRef = 'source:original-table';
-  const readTransports = Object.freeze({
-    [sourceRef]: Object.freeze({transferBytes: 23n, executionBytes: 19n}),
+  const originalReadTransports = Object.freeze({
+    [originalSourceRef]: Object.freeze({transferBytes: 23n, executionBytes: 19n}),
   });
-  const defaultReadTransport = Object.freeze({transferBytes: 4194304n, executionBytes: 4194304n});
-  const transportRefs = [];
-  const readTransport = ref => {
-    transportRefs.push(ref);
-    return readTransports[ref] ?? defaultReadTransport;
-  };
-  const select = new Function('moon', 'checked', 'prepareAcquisition', 'listingPolicy', 'prepareRead',
-    'originalReader', 'prepareSourceRead', 'providerSiteCurrent', 'site', 'managedPageLimits',
-    'pageLimits', 'limits', 'declaration', 'readTransport', 'fail',
-    `return ({${text.slice(method.start, method.end)}}).managedEffectPlanSelection;`)(
-    moon, checked, undefined, undefined, undefined, undefined, () => {}, undefined, {},
-    {maxNodes: 400000, maxDepth: 32}, undefined, limits, declaration, readTransport,
-    code => {throw Object.assign(new Error(code), {code});});
-  const selected = select(Object.freeze({preparedEffect: prepared}), sourceRef);
-  assert.strictEqual(selected.inputLimits, normal);
-  assert.strictEqual(selected.declaration, declaration);
-  assert.equal(selected.transferBytes, 23n);
-  assert.equal(selected.executionBytes, 19n);
-  const regular = select();
-  assert.strictEqual(regular.inputLimits, legacy);
-  assert.equal(regular.transferBytes, 4194304n);
-  assert.equal(regular.executionBytes, 4194304n);
-  assert.deepEqual(transportRefs, [sourceRef, undefined]);
-  assert.deepEqual(calls, [
-    ['normal', 3, 16, 4194304, 400000, 32, 16], ['legacy', 16, 4194304, 400000, 32, 16],
-  ]);
-  moon.refuse = true;
-  assert.throws(() => select(Object.freeze({preparedEffect: prepared})), error => error.cause === cause);
-  let getters = 0;
-  const forged = Object.freeze({get preparedEffect() {getters++;return prepared;}});
-  assert.throws(() => select(forged), {code: 'InstalledSourcePlanConstructorUnavailable'});
-  assert.equal(getters, 0);
-  assert.throws(() => select({preparedEffect: prepared}), {code: 'InstalledSourcePlanConstructorUnavailable'});
+  const adapter = await openRowSource({
+    moon, declaration, limits, prepareSourceRead: noRead, originalReadTransports,
+  });
+  try {
+    const selected = adapter.managedEffectPlanSelection(Object.freeze({preparedEffect: prepared}), originalSourceRef);
+    assert.strictEqual(selected.inputLimits, normal);
+    assert.strictEqual(selected.declaration, declaration);
+    assert.equal(selected.transferBytes, 23n);
+    assert.equal(selected.executionBytes, 19n);
+    const regular = adapter.managedEffectPlanSelection();
+    assert.strictEqual(regular.inputLimits, legacy);
+    assert.equal(regular.transferBytes, 12582912n);
+    assert.equal(regular.executionBytes, 4194304n);
+    assert.deepEqual(calls, [
+      ['normal', 3, 16, 4194304, 400000, 32, 16], ['legacy', 16, 4194304, 400000, 32, 16],
+    ]);
+    moon.refuse = true;
+    assert.throws(() => adapter.managedEffectPlanSelection(Object.freeze({preparedEffect: prepared})),
+      error => error.cause === cause);
+    let getters = 0;
+    const forged = Object.freeze({get preparedEffect() {getters++; return prepared;}});
+    assert.throws(() => adapter.managedEffectPlanSelection(forged), {code: 'InstalledSourcePlanConstructorUnavailable'});
+    assert.equal(getters, 0);
+    assert.throws(() => adapter.managedEffectPlanSelection({preparedEffect: prepared}),
+      {code: 'InstalledSourcePlanConstructorUnavailable'});
+  } finally {
+    await adapter.close();
+  }
 });
