@@ -19,9 +19,10 @@ import './record-approval-ci-input.test.mjs';
 import './hubspot-oauth-operator.test.mjs';
 import {parse} from 'yaml';
 import {parse as parseJavaScript, type AnyNode, type AwaitExpression, type CallExpression,
-  type ForOfStatement, type VariableDeclaration, type VariableDeclarator, type ExpressionStatement,
+  type VariableDeclaration, type VariableDeclarator, type ExpressionStatement,
   type Identifier, type Literal, type MemberExpression, type ObjectExpression, type Property, type TemplateLiteral} from 'acorn';
 import {runRestActualCommon} from './ci-rest-actual-common.mjs';
+import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 import {packedRecordApprovalInvocation, stagePackedRecordApprovalFixtures} from './record-approval-ci-input.mjs';
@@ -433,40 +434,21 @@ test('packed composition retains the first original Model admission event in com
     boundary:'model_execution',code:'MoonBitHostFailure',typedCause:'missing_body',issueTag:3}]);
 });
 
-test('both packed Model consumers copy their shared diagnostic without a checkout fallback', async () => {
+test('both packed Model consumers copy their shared diagnostic without a checkout fallback', async t => {
   const name = 'packed-infer-preparation-diagnostic.mjs';
   for (const file of ['test-packed-single-infer.mjs', 'test-packed-salesforce-source.mjs']) {
-    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
-    let loop: ForOfStatement | undefined, writer: AwaitExpression | undefined;
-    const visit = (node: AnyNode) => {
-      if (!node || typeof node !== 'object') return;
-      if (node.type === 'ForOfStatement' && node.right.type === 'ArrayExpression' &&
-          node.right.elements.some(value => (value as Literal | undefined)?.value === name)) loop = node;
-      for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(visit);
-      else if (value && typeof value === 'object') visit(value);
-    };
-    visit(parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}));
-    assert(loop, file);
-    const findWriter = (node: AnyNode) => {
-      if (!node || typeof node !== 'object') return;
-      if (node.type === 'AwaitExpression' && node.argument.type === 'CallExpression' &&
-          (node.argument.callee as Identifier).name === 'writeFile') writer = node;
-      for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(findWriter);
-      else if (value && typeof value === 'object') findWriter(value);
-    };
-    findWriter(loop.body); assert(writer, file);
-    const scratch = mkdtempSync(join(tmpdir(), 'actql-packed-diagnostic-'));
-    try {
-      const copy = new Function('root', 'repository', 'join', 'writeFile', 'readFile', 'name',
-        'return (async()=>{' + source.slice(writer.start, writer.end) + ';})();');
-      await copy(scratch, root, join, writeFile, readFile, name);
-      assert.equal(readFileSync(join(scratch, name), 'utf8'),
-        readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8'));
-      const copied = await import(pathToFileURL(join(scratch, name)).href);
-      assert.deepEqual(copied.inferPreparationFailureData({boundary: 'model_provider', code: 'Original'}),
-        {boundary: 'model_provider', code: 'Original'});
-    } finally {rmSync(scratch, {recursive: true, force: true});}
+    const runner = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.match(runner, /\bawait stagePackedModelDiagnostic\s*\(/u, file);
   }
+  const scratch = mkdtempSync(join(tmpdir(), 'actql-packed-diagnostic-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  await assert.rejects(stagePackedModelDiagnostic({repository: scratch, destination: scratch}), {code: 'ENOENT'});
+  await stagePackedModelDiagnostic({repository: root, destination: scratch});
+  assert.deepEqual(readFileSync(join(scratch, name)),
+    readFileSync(new URL('./fixtures/' + name, import.meta.url)));
+  const copied = await import(pathToFileURL(join(scratch, name)).href);
+  assert.deepEqual(copied.inferPreparationFailureData({boundary: 'model_provider', code: 'Original'}),
+    {boundary: 'model_provider', code: 'Original'});
 });
 
 test('packed INFER metadata uses the same installed Local policy without reidentifying its Model', async () => {

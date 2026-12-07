@@ -15,7 +15,7 @@ import {unionGraphScenario,unionEndpointConflictScenario} from './fixtures/graph
 import {subtractionScenario} from './fixtures/graph-subtraction.mjs';
 import {graphReachSourceSuccesses} from './fixtures/graph-reach-source-input.mjs';
 import {graphShortestSourceSuccesses} from './fixtures/graph-shortest-source-input.mjs';
-import {graphMeanSourceOracles} from './fixtures/graph-mean-source-input.mjs';
+import {graphMeanSourceOracles, graphMeanSourcePartition} from './fixtures/graph-mean-source-input.mjs';
 import {graphGraftSourceSuccesses} from './fixtures/graph-graft-source-input.mjs';
 
 type SdkModule = typeof import('../packages/sdk/index.mjs');
@@ -657,8 +657,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
     if (['graph-reach', 'graph-shortest', 'graph-mean'].includes(profile)) {
       const samples = profile === 'graph-reach' ? graphReachSourceSuccesses
         : profile === 'graph-shortest' ? graphShortestSourceSuccesses
-          : partition === 'basic' ? graphMeanSourceOracles.slice(0, 4)
-            : graphMeanSourceOracles.slice(4);
+          : graphMeanSourcePartition(partition);
       for (const sample of samples as readonly GraphSample[]) {
         const submissionRef = client.newSubmission({nonce: `${sample.name}-${mode}`});
         let run;

@@ -8,7 +8,13 @@
   },
   "combinedStore": {
     "applicationId": 1095846995,
-    "resultRecordNamespace": "committed_result"
+    "resultRecordNamespace": "committed_result",
+    "pendingContentIndex": {
+      "kind": "index",
+      "name": "actql_captured_content_pending",
+      "table": "actql_records",
+      "ddl": "CREATE INDEX {{pendingContent.name}} ON {{pendingContent.table}}(record_key) WHERE {{pendingContent.predicate}}"
+    }
   },
   "publicationStore": {
     "applicationId": 1095846992,
@@ -42,6 +48,10 @@
     "release": "after-all-opened-sqlite-connections-close"
   },
   "records": {
+    "capturedContent": {
+      "store": "journal",
+      "namespace": "captured_content"
+    },
     "adoption": {
       "store": "journal",
       "namespace": "client_local_adoption",

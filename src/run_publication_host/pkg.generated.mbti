@@ -56,6 +56,8 @@ pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int32 = 262144
 
 pub const CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION : String = "actql-native-captured-content-custody/0.1"
 
+pub const CLIENT_CAPTURED_CONTENT_NAMESPACE : String = "captured_content"
+
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
 
 pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072

@@ -8,6 +8,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packClientPackages, packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
+import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {selectInstalledLocalMaterializationEnvironment} from '../adapters/host-node/installed-host-policy.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -39,11 +40,12 @@ async ({root, directory, run, recordTarball}) => {
     join(root, `actql-${name}-0.0.0-development.tgz`))],
   {cwd: root, env, timeout: 240000});
   for (const name of ['installed-infer-fixture.mjs', 'model-provider-binding-fixture.mjs',
-    'model-custody-fixture.mjs', 'packed-infer-preparation-diagnostic.mjs',
+    'model-custody-fixture.mjs',
     'packed-single-infer.mjs']) {
     await writeFile(join(root, name),
       await readFile(join(repository, 'scripts', 'fixtures', name)));
   }
+  await stagePackedModelDiagnostic({repository, destination: root});
   // Fixture publication must use the SAME Local selector as its installed
   // Host. Read the policy original from this exact normal installation's
   // public runtime export; no checkout Common or copied numerical profile.

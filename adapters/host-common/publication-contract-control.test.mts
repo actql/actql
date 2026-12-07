@@ -75,6 +75,7 @@ type CompletedResult = Parameters<CompletedPublication['execution']['storePublic
 type Delivery = Parameters<typeof deliverPublishedResult>[0];
 type DeliveryRequest = Parameters<Control['issueDeliveryAttempt']>[3];
 type PublicationFailure = ManagedFailure & {outcome?: string; publicationState?: string};
+type PublicationOptions = Parameters<typeof publishEffectFreeRun>[0];
 type LiveResult = Awaited<ReturnType<CompletedPublication['execution']['storePublicationResult']>>;
 type DispatchReadRequest = Parameters<typeof deliverAuthorizedResult>[1];
 type Mutable<Value> = {-readonly [Key in keyof Value]: Value[Key]};
@@ -122,9 +123,9 @@ test('publication metadata is bounded by its original Read before token-array co
 });
 
 test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {
-  let admissions = 0;
+  const admissions: unknown[][] = [];
   const observed = Object.freeze({...moon, strategyPublicationAdmit(...args: unknown[]) {
-    admissions++;
+    admissions.push(args);
     return Reflect.apply(moon.strategyPublicationAdmit, moon, args);
   }});
   const control = runtimeCore(observed).publicationControl;
@@ -145,13 +146,24 @@ test('publication persistence consumes its same-owner immutable contracts withou
   store = await openLocalPublicationStore({directory, storeAuthorityCid: cid('5'),
     capacityBytes: 1024 * 1024, maxObjectBytes: 64 * 1024, maxObjects: 100,
     maxContractNodes: limits.maxNodes, maxContractDepth: limits.maxDepth}, control);
-  const source = await readFile(new URL('./run-publication.mjs', import.meta.url), 'utf8');
-  const declaration = parse(source, {sourceType: 'module', ecmaVersion: 'latest'}).body
-    .find(node => node.type === 'FunctionDeclaration' && node.id?.name === 'persistContracts');
-  const persist = Function('return ('+source.slice(declaration!.start, declaration!.end)+')')();
-  await persist(store, [first, second, first]);
-  assert.equal(admissions, 0, 'the original Common issuance already admitted these unchanged bodies');
-  assert.equal(store.status().objectCount, 2);
+  const owner = store;
+  const cancellation = new AbortController();
+  let starts = 0;
+  const input = publicationStartOptions(control, {...owner,
+    async beginPublicationAttemptWithRecords(contracts, attempt, records) {
+      starts++;
+      assert.deepEqual(contracts.filter(item => item.identity === first.identity || item.identity === second.identity),
+        [first, second], 'the same bodies are selected once and in order');
+      assert.strictEqual(contracts.find(item => item.identity === first.identity), first);
+      assert.strictEqual(contracts.find(item => item.identity === second.identity), second);
+      await owner.beginPublicationAttemptWithRecords(contracts, attempt, records);
+      assert.equal(admissions.filter(args => args.includes(first.wire) || args.includes(second.wire)).length, 0,
+        'the original Common issuance already admitted these unchanged bodies');
+      cancellation.abort();
+    },
+  }, 'persist-originals', cancellation.signal, [first, second, first]);
+  await assert.rejects(publishEffectFreeRun(input), {name: 'AbortError'});
+  assert.equal(starts, 1);
   assert.equal((await store.readPublicationContract(first.identity, first.name)).wire, first.wire);
   assert.equal((await store.readPublicationContract(second.identity, second.name)).wire, second.wire);
 });
@@ -492,81 +504,71 @@ test('publication persister retains legacy receivers and waits for the selected 
 
 test('initial publication group consumes actual Common originals and keeps the post-group cancellation boundary', async t => {
   const control = runtimeCore(moon).publicationControl;
-  const attempt = control.seal('publication_attempt', JSON.stringify({
-    version:'actql-publication-attempt/0.1', publication_request_cid:cid('1'),
-    run_definition_cid:cid('2'), attempt_id:'actual-initial-group', fence_cid:cid('3'),
-    started_at:'2026-09-18T00:00:01.000Z',
-  }), limits);
   const directory = await mkdtemp(join(tmpdir(), 'actql-common-initial-group-'));
-  let store: Store | undefined;
-  t.after(async () => { if (store !== undefined) await store.close(); await rm(directory, {recursive:true}); });
-  store = await openLocalPublicationStore({directory, storeAuthorityCid:cid('5'),
+  let opened: Store | undefined;
+  t.after(async () => { if (opened !== undefined) await opened.close(); await rm(directory, {recursive: true}); });
+  const store = opened = await openLocalPublicationStore({directory, storeAuthorityCid:cid('5'),
     capacityBytes:1024*1024, maxObjectBytes:65536, maxObjects:100,
     maxContractNodes:4096, maxContractDepth:64}, control);
-  await store.createAttempt(attempt.wire);
-  const source = await readFile(new URL('./run-publication.mjs', import.meta.url), 'utf8');
-  const ast = parse(source, {sourceType:'module', ecmaVersion:'latest'});
-  const helper = ast.body.find(node=>node.type==='FunctionDeclaration' && node.id?.name==='appendInitialStates');
-  const initial = ast.body.find(node=>node.type==='FunctionDeclaration' && node.id?.name==='initialPublicationStates');
-  const member = ast.body.find(node=>node.type==='VariableDeclaration' && node.declarations.some(item=>item.id.type==='Identifier'&&item.id.name==='member'));
-  const append = Function('fail', source.slice(member!.start,member!.end)+'\n'+source.slice(initial!.start,initial!.end)+'\n'+source.slice(helper!.start,helper!.end)+'\nreturn appendInitialStates;')(
-    (code: string)=>{throw Object.assign(new Error(code),{code});});
-  let issued = 0;
+  const cancellation = new AbortController();
+  let issued = 0, groups = 0, attemptCid: string | undefined;
   const observed = {...control, issuePublicationRecord(...args: Parameters<Control['issuePublicationRecord']>) {
-    issued++; return Reflect.apply(control.issuePublicationRecord, control, args);
+    issued++;
+    return control.issuePublicationRecord(...args);
   }};
-  const committing = await append(store, observed, attempt, undefined, ()=>'2026-09-18T00:00:02.000Z', limits);
-  assert.equal(issued,2);
-  assert.equal(JSON.parse(committing.wire).state,'committing');
-  assert.equal(control.publicationAttemptAction(committing,false,false),'check_active');
-  assert.equal(control.publicationCancellationAction(committing),'cancel_committing');
-  const cancelled = control.issuePublicationRecord(attempt, committing, {
-    state:'cancelled',observedAt:'2026-09-18T00:00:03.000Z',cleanupOwnerCids:[],uncommittedConfirmed:true,
-  },limits);
-  await store.appendRecord(cancelled.wire,{uncommittedConfirmed:true});
-  assert.equal((await store.latestRecord(attempt.identity))!.state,'cancelled');
+  const input = publicationStartOptions(observed, {...store,
+    beginPublicationAttemptWithRecords: undefined,
+    async appendInitialPublicationRecords(records) {
+      groups++;
+      assert.equal(issued, 2);
+      assert.deepEqual(records.map(record => JSON.parse(record.wire).state), ['preparing', 'committing']);
+      await store.appendInitialPublicationRecords(records);
+      const committing = records[1];
+      attemptCid = JSON.parse(committing.wire).publication_attempt_cid;
+      assert.equal(control.publicationAttemptAction(committing, false, false), 'check_active');
+      assert.equal(control.publicationCancellationAction(committing), 'cancel_committing');
+      cancellation.abort();
+    },
+  }, 'actual-initial-group', cancellation.signal);
+  await assert.rejects(publishEffectFreeRun(input), {name: 'AbortError'});
+  assert.equal(groups, 1);
+  assert.equal(issued, 3);
+  assert(attemptCid);
+  assert.equal((await store.latestRecord(attemptCid))!.state, 'cancelled');
 });
 
 test('complete publication start consumes actual Common originals and preserves later cancellation', async t => {
   const control = runtimeCore(moon).publicationControl;
   const exec = DatabaseSync.prototype.exec;
   let commits = 0, armed = false;
-  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
-    if(armed && sql==='COMMIT')commits++;
-    return Reflect.apply(exec,this,[sql]);
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    if (armed && sql === 'COMMIT') commits++;
+    return Reflect.apply(exec, this, [sql]);
   });
-  const attempt = control.seal('publication_attempt', JSON.stringify({
-    version:'actql-publication-attempt/0.1', publication_request_cid:cid('1'),
-    run_definition_cid:cid('2'), attempt_id:'actual-complete-start', fence_cid:cid('3'),
-    started_at:'2026-09-18T00:00:01.000Z',
-  }), limits);
-  const directory = await mkdtemp(join(tmpdir(),'actql-common-publication-start-'));
-  let store: Store | undefined;
-  t.after(async () => {if (store !== undefined) await store.close(); await rm(directory,{recursive:true});});
-  store = await openLocalPublicationStore({directory,storeAuthorityCid:cid('5'),
-    capacityBytes:1024*1024,maxObjectBytes:65536,maxObjects:100,
-    maxContractNodes:4096,maxContractDepth:64},control);
-  const source = await readFile(new URL('./run-publication.mjs',import.meta.url),'utf8');
-  const ast = parse(source,{sourceType:'module',ecmaVersion:'latest'});
-  const declarations = ['initialPublicationStates','persistContracts','requireActiveAttempt','appendState']
-    .map(name => ast.body.find(node=>node.type==='FunctionDeclaration'&&node.id?.name===name));
-  const member = ast.body.find(node=>node.type==='VariableDeclaration'&&node.declarations.some(item=>item.id.type==='Identifier'&&item.id.name==='member'));
-  const helpers = Function('fail',source.slice(member!.start,member!.end)+'\n'+
-    declarations.map(node=>source.slice(node!.start,node!.end)).join('\n')+
-    '\nreturn {initialPublicationStates,persistContracts,requireActiveAttempt};')(
-    (code: string)=>{throw Object.assign(new Error(code),{code});});
+  const directory = await mkdtemp(join(tmpdir(), 'actql-common-publication-start-'));
+  let opened: Store | undefined;
+  t.after(async () => { if (opened !== undefined) await opened.close(); await rm(directory, {recursive: true}); });
+  const store = opened = await openLocalPublicationStore({directory, storeAuthorityCid:cid('5'),
+    capacityBytes:1024*1024, maxObjectBytes:65536, maxObjects:100,
+    maxContractNodes:4096, maxContractDepth:64}, control);
   const cancellation = new AbortController();
-  const now = ()=>'2026-09-18T00:00:02.000Z';
-  const initial = helpers.initialPublicationStates(control,attempt,cancellation.signal,now,limits);
-  armed = true;
-  assert.equal(await helpers.persistContracts(store,[],attempt,initial.records),true);
-  assert.equal(commits,1);
-  assert.equal((await store.latestRecordContract(attempt.identity))!.wire,initial.next.wire);
-  assert.equal(control.publicationAttemptAction(initial.next,false,false),'check_active');
-  cancellation.abort();
-  await assert.rejects(helpers.requireActiveAttempt(cancellation.signal,store,control,attempt,now,limits),{name:'AbortError'});
-  assert.equal(commits,2,'later cancellation remains a separate real durable mutation');
-  assert.equal((await store.latestRecord(attempt.identity))!.state,'cancelled');
+  let attemptCid: string | undefined;
+  const input = publicationStartOptions(control, {...store,
+    async beginPublicationAttemptWithRecords(contracts, attempt, records) {
+      attemptCid = attempt.identity;
+      armed = true;
+      await store.beginPublicationAttemptWithRecords(contracts, attempt, records);
+      assert.equal(commits, 1);
+      const current = await store.latestRecordContract(attempt.identity);
+      assert.equal(current?.wire, records.at(-1)!.wire);
+      assert.equal(control.publicationAttemptAction(current, false, false), 'check_active');
+      cancellation.abort();
+    },
+  }, 'actual-complete-start', cancellation.signal);
+  await assert.rejects(publishEffectFreeRun(input), {name: 'AbortError'});
+  assert.equal(commits, 2, 'later cancellation remains a separate real durable mutation');
+  assert(attemptCid);
+  assert.equal((await store.latestRecord(attemptCid))!.state, 'cancelled');
 });
 
 test('generated publication owner crosses the JS bridge as named actions', () => {
@@ -770,6 +772,41 @@ function deliveryRoot(control: Control) {
     committed_at: '2026-09-18T00:00:00.000Z',
   }), limits);
   return {artifact, manifest, index};
+}
+
+function publicationStartOptions(control: Control, store: PublicationOptions['store'],
+  attemptId: string, signal: AbortSignal, extraContracts: readonly Contract[] = []): PublicationOptions {
+  const {run, invoked} = admittedRun(control, cid('6'));
+  const definition = control.seal('result_definition', JSON.stringify({
+    version: 'actql-result-definition/0.1',
+    program_definition_cid: cid('6'),
+    result_name: 'answer',
+  }), limits);
+  const {artifact, manifest} = deliveryRoot(control);
+  let second = 1;
+  return {
+    store,
+    control: {
+      ...control,
+      // These cases stop before Index issuance. Completed evidence validation
+      // and captured computation retirement are covered by the full-chain cases.
+      effectFreeChainValid: () => true,
+      retireCapturedComputation: undefined,
+      issuePublicIndexEntry: () => assert.fail('Cancelled start cannot issue a public Index'),
+    },
+    evidence: {
+      runDefinition: run, invocation: invoked,
+      definitions: [definition], artifacts: [artifact, ...extraContracts], derivations: [],
+      orderings: [], retentions: [], durableBindings: [], manifest, receipt: manifest, capturedRun: manifest,
+    },
+    request: {namespaceId: 'namespace', authorityScopeCid: cid('a'), publicationPolicyCid: cid('b'),
+      publicationTargetCid: cid('c'), requestedAt: '2026-09-18T00:00:00.000Z'},
+    attempt: {attemptId, fenceCid: cid('d'), externalIdempotencyKey: undefined,
+      startedAt: '2026-09-18T00:00:01.000Z'},
+    limits,
+    now: () => new Date(Date.UTC(2026, 8, 18, 0, 0, ++second)).toISOString(),
+    signal,
+  };
 }
 
 async function logicalDeliveryStore(t: TestContext, control: Control, durability?: unknown) {

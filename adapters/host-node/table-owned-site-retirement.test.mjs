@@ -1,38 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
-import {types as nodeTypes} from 'node:util';
-import {parse} from 'acorn';
-import {canonicalJson} from '../../packages/sdk/host-port.mjs';
-import {checkpointApprovalFacts} from '../host-common/checkpoint-approval.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
+import {installedTableReadSite} from './installed-table-source.mjs';
 
-// Execute the actual exported Site body without importing a different Common
-// or the unrelated Table/SDK physical fixture. Authorization/current ports are
-// explicit here; this is no Account, grant or Native funding acceptance.
-function originalSite(options) {
-  const source = readFileSync(new URL('./installed-table-source.mjs', import.meta.url), 'utf8');
-  const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const pieces = [];
-  for (const item of tree.body) {
-    const node = item.type === 'ExportNamedDeclaration' ? item.declaration : item;
-    if (node?.type === 'VariableDeclaration' && node.declarations.some(declaration =>
-      ['fail', 'keys', 'identifier'].includes(declaration.id.name)) ||
-        node?.type === 'FunctionDeclaration' && node.id.name === 'installedTableReadSite') {
-      pieces.push(source.slice(node.start, node.end));
-    }
-  }
-  return Function('canonicalJson', 'checkpointApprovalFacts', 'nodeTypes',
-    pieces.join('\n') + '\nreturn installedTableReadSite;')(
-    canonicalJson, checkpointApprovalFacts, nodeTypes)(options);
-}
 const cid = value => 'sha256:' + value.repeat(64);
 function fixture(authorization, {ownAuthorization = true, targets} = {}) {
   const decision = Object.freeze({action: 'dispatch', boundary: 'acquisition',
     tuple: {connection: 'original-table', resource: 'rows', operation: 'read'}, contextCid: cid('a')});
   authorization.issued ??= original => original === decision;
   authorization.context ??= {contextCid: cid('a')};
-  const site = originalSite({connection: 'original-table', principalId: 'original-principal',
+  const site = installedTableReadSite({connection: 'original-table', principalId: 'original-principal',
     authorization, ownAuthorization, targets: targets ?? (() => [{resource: 'rows'}])});
   const request = {operation: 'table.read', decision, resource: 'rows', maxUses: 1,
     runInvocationCid: cid('b'), dispatchRequestCid: cid('c')};
@@ -72,11 +49,13 @@ test('Table owned Site captures only an own synchronous close while borrowed Sit
   const inherited = Object.create({close() {return true;}});
   const asynchronous = {async close() {return true;}};
   for (const authorization of [accessor, inherited, asynchronous, {close: new Proxy(() => true, {})}]) {
-    assert.throws(() => fixture(authorization), {code: 'InvalidInstalledTableAuthorization'});
+    assert.throws(() => fixture(authorization),
+      {code: 'InvalidInstalledTableAuthorization'});
   }
   assert.equal(gets, 0);
   const borrowed = {get close() {gets++; return () => true;}};
-  const {site, request} = fixture(borrowed, {ownAuthorization: false});
+  const {site, request} = fixture(borrowed,
+    {ownAuthorization: false});
   assert.ok(site.issueReadGrant(request)); site.close(); site.close();
   assert.equal(gets, 0);
   assert.throws(() => site.issueReadGrant(request), {code: 'InstalledTableSiteClosed'});

@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
 import type {AnyNode} from 'acorn';
 import * as core from '../host-common/ledger-usage.mjs';
-import {StrategyHostError} from '../host-common/strategy.mjs';
+import {runInstalledStrategy, StrategyHostError} from '../host-common/strategy.mjs';
 
 type AstValue = {start: number; end: number};
 function originalFunction<Callable extends (...args: never[]) => unknown>(
@@ -100,32 +100,44 @@ test('actual acquired-Effect and dispatch diagnostics preserve the complete same
   }
 });
 
-test('actual preflight cleanup retains every current counter while preserving spent history', () => {
+test('actual preflight cleanup retains every current counter while preserving spent history', async () => {
+  type Options = Parameters<typeof runInstalledStrategy>[0];
+  type PreflightOwner = Parameters<NonNullable<NonNullable<Options['cleanup']>['retainPreflightCleanup']>>[0];
   for (const index of [2, 3, 4, 5, 7, 8, 9, 10, 11]) {
     const values = [7n, 3n, 0n, 0n, 0n, 0n, 83n, 0n, 0n, 0n, 0n, 0n, 211n];
     values[index] = 1n;
-    const setup = {}, active = new WeakSet([setup]), releasedPreflightSetups = new WeakSet();
+    const setup = {}, primary = new Error('original preflight refusal');
+    const noCompute = () => assert.fail('preflight refusal must not start compute');
     let stops = 0, outputs = 0;
-    const create = originalFunction<(value: Readonly<{setup: object; core: Readonly<{
-      stop(actual: object): void;
-      closeOutputs(actual: object): void;
-      usage(actual: object): unknown;
-    }>}>) => Readonly<{cleanup(): boolean; cleanupPending(): boolean}>>('../host-common/strategy.mjs', 'preflightSetupCleanup', {
-      StrategyHostError, active, releasedPreflightSetups,
-      ledgerUsageSnapshotHasPendingResources: core.ledgerUsageSnapshotHasPendingResources,
+    let owner: PreflightOwner | undefined;
+    const options: Options = {setup, runtime: {contributions: [], core: {
+      siteControl: undefined, count: noCompute, next: noCompute, taskCapacity: noCompute,
+      completed: noCompute, finished: noCompute, explain: noCompute, output: noCompute,
+      stop(actual) {assert.strictEqual(actual, setup); stops++;},
+      closeOutputs(actual) {assert.strictEqual(actual, setup); outputs++;},
+      usage(actual) {assert.strictEqual(actual, setup); return core.ledgerUsageSnapshot(values);},
+    }}, publication: {beforeCompute() {throw primary;}}, cleanup: {
+      retainPreflightCleanup(actual) {
+        assert.equal(owner, undefined);
+        assert.equal(stops, 0);
+        owner = actual;
+      },
+    }};
+    await assert.rejects(runInstalledStrategy(options), error => {
+      assert(error instanceof StrategyHostError);
+      assert.strictEqual(error.primaryFailure, primary);
+      assert.strictEqual(error.cleanupHandle, owner);
+      assert.deepEqual(error.cleanupErrors.map(value => (value as StrategyHostError).code), ['PublicationPreflightCleanupPending']);
+      return true;
     });
-    const owner = create({setup, core: {
-      stop(actual) {assert.equal(actual, setup); stops++;},
-      closeOutputs(actual) {assert.equal(actual, setup); outputs++;},
-      usage(actual) {assert.equal(actual, setup); return core.ledgerUsageSnapshot(values);},
-    }});
-    assert.throws(() => owner.cleanup(), {code:'PublicationPreflightCleanupPending'});
+    assert(owner);
     assert.equal(owner.cleanupPending(), true);
-    assert(active.has(setup)); assert(!releasedPreflightSetups.has(setup));
+    await assert.rejects(runInstalledStrategy(options), {code: 'StrategyAlreadyRunning'});
     values[index] = 0n;
     assert.equal(owner.cleanup(), true);
     assert.equal(owner.cleanupPending(), false);
-    assert(!active.has(setup)); assert(releasedPreflightSetups.has(setup));
-    assert.equal(stops, 1); assert.equal(outputs, 1);
+    await assert.rejects(runInstalledStrategy(options), {code: 'ReleasedStrategy'});
+    assert.equal(stops, 1);
+    assert.equal(outputs, 1);
   }
 });

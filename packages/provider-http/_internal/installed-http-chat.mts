@@ -3,7 +3,7 @@ import {createHttpChatPreflight} from './model-port.mjs';
 import type {PrepareHttpTransport} from './model-port.mjs';
 import {fixedInferResponseLimits} from './bounded-response.mjs';
 import {snapshotHTTPOriginalMaterials, admitHTTPOriginalMaterials} from './original-materials.mjs';
-import type {ProjectionLimits, RequestLimits, ResponseLimits, QuantityCapacity} from '../index.d.ts';
+import type {ProjectionLimits, RequestLimits, ResponseLimits, QuantityCapacity} from './limits.d.ts';
 
 type Preflight = Parameters<typeof createHttpChatPreflight>[0];
 type Runtime = Preflight['moon'] & Parameters<typeof admitHTTPOriginalMaterials>[0];
