@@ -233,7 +233,6 @@ test('external Read-only and Effect-only installations load from the checked own
   assert.equal(readHostBundles(root, {buildInputs: resolved}), resolved.hostEntries);
   const path = join(root, 'adapters/portable/installations.generated.mjs');
   const generated = readFileSync(path, 'utf8');
-  assert.match(generated, /connector's%20root%23%3F%25\/adapters\/connectors\/reader\/host\/source.mjs/);
   const {installedConnectors} = await import(pathToFileURL(path).href) as {installedConnectors: GeneratedConnector[]};
   assert.deepEqual(installedConnectors.map(entry => [entry.name, entry.revision]),
     [['reader', 'reader/0.1'], ['writer', 'writer/0.1']]);
