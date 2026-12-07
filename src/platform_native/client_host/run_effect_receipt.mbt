@@ -13,27 +13,14 @@ fn read_client_effect_receipt(
     Err(issue) if !(issue is @sqlite.NotFound) => return Err(Physical(issue))
     _ => return Err(CustodyLost)
   }
-  let wire = @utf8.decode(stored.body) catch { _ => return Err(CustodyLost) }
-  let limits = native_client_effect_storage_profile.receipt
   match
-    @publication.admit_publication_contract(
-      "effect_row_outcome_receipt",
-      wire,
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
+    @host.admit_client_effect_outcome_receipt(
+      entry,
+      stored.body,
+      native_client_effect_storage_profile.receipt,
     ) {
-    Ok(value) if @publication.publication_contract_identity(value) == cid &&
-      @publication.effect_row_outcome_receipt_terminal_state(value) ==
-      Some(
-        match @effect.effect_ledger_entry_state_code(entry) {
-          2 => "applied"
-          3 => "accepted"
-          4 => "failed"
-          _ => return Err(CustodyLost)
-        },
-      ) => Ok(value)
-    _ => Err(CustodyLost)
+    Some(receipt) => Ok(receipt)
+    None => Err(CustodyLost)
   }
 }
 

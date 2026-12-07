@@ -199,6 +199,9 @@ pub(all) enum ClientNodeEffectResolutionIssue {
   Resolution(@publication_host.ClientEffectResolutionOriginalIssue)
   Replacement(@publication_host.ClientCheckpointReplacementIssue)
   ResumeAdmission(@publication_host.ClientEffectResumeAdmissionIssue)
+  Dispatch(
+    @publication_host.ClientEffectDispatchWriteIssue[ClientNodePublicationIssue],
+  )
   NotFound
   Changed
   Capacity
@@ -489,6 +492,30 @@ pub(all) struct ClientNodeEffectResumeAdmissionInput {
 }
 
 ///|
+fn read_node_effect_resume_original(
+  loan : @node_sqlite.SqliteRecordLoan,
+  input : ClientNodeEffectResumeAdmissionInput,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  @publication_host.ClientEffectClosedOriginal,
+  ClientNodeEffectResolutionIssue,
+] {
+  read_node_effect_checkpoint(
+    loan,
+    input.scope,
+    input.checkpoint_id,
+    access,
+    None,
+  ).bind(original => {
+    guard original is @publication_host.ClosedEffect(selected) &&
+      selected.checkpoint.artifact.checkpoint_cid == input.checkpoint_cid else {
+      return Err(Changed)
+    }
+    Ok(selected)
+  })
+}
+
+///|
 /// Read the current claimed Run in its existing physical Journal.
 #export_name("clientAdmitNodeEffectResume")
 pub fn client_admit_node_effect_resume(
@@ -503,17 +530,7 @@ pub fn client_admit_node_effect_resume(
   journal
   .read_snapshot(rows => {
     access.assert_current()
-    read_node_effect_checkpoint(
-      rows.record_reader(),
-      input.scope,
-      input.checkpoint_id,
-      access,
-      None,
-    ).bind(original => {
-      guard original is @publication_host.ClosedEffect(selected) &&
-        selected.checkpoint.artifact.checkpoint_cid == input.checkpoint_cid else {
-        return Err(Changed)
-      }
+    read_node_effect_resume_original(rows.record_reader(), input, access).bind(selected => {
       selected
       .admit_resume(input.intent_id, input.claim, input.resume_binding, clock())
       .map_err(issue => ResumeAdmission(issue))

@@ -10,9 +10,9 @@ pub(all) struct NativeClientEffectStorageLimits {
 
 ///|
 let native_client_effect_storage_profile : NativeClientEffectStorageLimits = {
-  ledger: { max_wire_bytes: 65536, max_nodes: 128, max_depth: 16, },
-  receipt: { max_wire_bytes: 65536, max_nodes: 4096, max_depth: 64, },
-  response_bytes: 1048576,
+  ledger: @host.client_effect_ledger_wire_limits(),
+  receipt: @host.client_effect_receipt_wire_limits(),
+  response_bytes: @host.CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
 }
 
 ///|

@@ -2,13 +2,7 @@
 priv struct NativeClientEffectResponseRecord {
   metadata : Bytes
   body : Bytes
-  protocol : NativeClientEffectResponseProtocol
-}
-
-///|
-priv enum NativeClientEffectResponseProtocol {
-  HttpOriginal(String, Int32)
-  FileOriginal(@publication.EffectFileOperationReceipt)
+  protocol : @host.ClientEffectResponseProtocol
 }
 
 ///|
@@ -31,49 +25,17 @@ fn read_client_effect_response_record(
     ) {
     (Err(@sqlite.NotFound), Err(@sqlite.NotFound)) => Ok(None)
     (Ok(meta), Ok(body)) if meta.revision == 0L && body.revision == 0L => {
-      // Existing HTTP framing begins with its CID. A canonical file receipt
-      // begins with an object; no old metadata/witness bytes change.
-      if meta.body.length() > 0 && meta.body[0] == 123 {
-        let wire = @utf8.decode(meta.body) catch {
-          _ => return Err(CustodyLost)
-        }
-        let limits = native_client_effect_storage_profile.receipt
-        let response = match
-          @publication.admit_saved_effect_file_operation_receipt(
-            wire,
-            body.body,
-            native_client_effect_storage_profile.response_bytes,
-            limits.max_wire_bytes,
-            limits.max_nodes,
-            limits.max_depth,
-          ) {
-          Ok(value) if value.operation.dispatch_entry_cid == dispatch_cid =>
-            value
-          _ => return Err(CustodyLost)
-        }
-        return Ok(
-          Some({
-            metadata: meta.body,
-            body: body.body,
-            protocol: FileOriginal(response),
-          }),
-        )
-      }
-      guard @journal.effect_response_record_fields(
+      guard @host.admit_client_effect_response_protocol(
           meta.body,
           body.body,
-          native_client_effect_storage_profile.response_bytes.to_int64(),
+          dispatch_cid,
+          native_client_effect_storage_profile.response_bytes,
+          native_client_effect_storage_profile.receipt,
         )
-        is Some((credential_use_cid, status_code)) else {
+        is Some(protocol) else {
         return Err(CustodyLost)
       }
-      Ok(
-        Some({
-          metadata: meta.body,
-          body: body.body,
-          protocol: HttpOriginal(credential_use_cid, status_code),
-        }),
-      )
+      Ok(Some({ metadata: meta.body, body: body.body, protocol, }))
     }
     (Err(issue), _) | (_, Err(issue)) if !(issue is @sqlite.NotFound) =>
       Err(Physical(issue))
@@ -87,19 +49,15 @@ fn require_client_file_response_binding(
   dispatch : @effect.EffectLedgerEntry,
   response : NativeClientEffectResponseRecord,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  if response.protocol is FileOriginal(saved) {
-    guard record.checkpoint is Some(checkpoint) &&
-      saved.operation.effect_preview_cid ==
-      checkpoint.artifact.checkpoint.required_artifact_cid &&
-      saved.operation.dispatch_entry_cid == dispatch.cid &&
-      saved.operation.canonical_request_cid == dispatch.canonical_request_cid &&
-      saved.operation.authorization_context_cid ==
-      @host.client_request_authority_scope_cid(record.request) &&
-      Some(saved.operation.resolution_cid) == checkpoint.resolution_cid else {
-      return Err(CustodyLost)
-    }
+  if response.protocol.matches_original_dispatch(
+      record.request,
+      record.checkpoint,
+      dispatch,
+    ) {
+    Ok(())
+  } else {
+    Err(CustodyLost)
   }
-  Ok(())
 }
 
 ///|

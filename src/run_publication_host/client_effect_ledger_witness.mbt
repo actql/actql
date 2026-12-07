@@ -6,6 +6,17 @@ pub fn client_effect_ledger_base_witness(
   definition : @publication.PublicationContract,
   checkpoint : ClientCheckpointJournalRecord,
 ) -> Bytes? {
+  client_effect_ledger_base_text(request, definition, checkpoint).map(text => {
+    @utf8.encode(text)
+  })
+}
+
+///|
+fn client_effect_ledger_base_text(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  checkpoint : ClientCheckpointJournalRecord,
+) -> String? {
   guard checkpoint.effect_ledger.length() <= 128 else { return None }
   let body = checkpoint.artifact.checkpoint_cid +
     "\n" +
@@ -16,7 +27,7 @@ pub fn client_effect_ledger_base_witness(
     checkpoint.effect_ledger
     .map(entry => @effect.effect_ledger_entry_cid(entry))
     .join("\n")
-  Some(@utf8.encode(body))
+  Some(body)
 }
 
 ///|
@@ -34,55 +45,66 @@ pub fn[E] client_effect_ledger_witness(
   ],
   custody_lost : E,
 ) -> Result[(Bytes, Int32), E] {
-  guard client_effect_ledger_base_witness(request, definition, checkpoint)
+  guard client_effect_ledger_base_text(request, definition, checkpoint)
     is Some(base) else {
     return Err(custody_lost)
   }
-  let mut body = @utf8.decode(base) catch { _ => return Err(custody_lost) }
-  let mut responses = 0
+  client_effect_ledger_original_suffix(
+    checkpoint, read_response, read_receipt, custody_lost,
+  ).map(evidence => (@utf8.encode(base + evidence.0), evidence.1))
+}
+
+///|
+fn[E] client_effect_ledger_original_suffix(
+  checkpoint : ClientCheckpointJournalRecord,
+  read_response : (@effect.EffectLedgerEntry) -> Result[Bytes?, E],
+  read_receipt : (@effect.EffectLedgerEntry) -> Result[
+    @publication.PublicationContract,
+    E,
+  ],
+  custody_lost : E,
+) -> Result[(String, Int32), E] {
+  if checkpoint.effect_ledger.is_empty() {
+    return Ok(("", 0))
+  }
+  let body = StringBuilder()
+  let responses : Map[String, @effect.EffectLedgerEntry] = Map([])
   for entry in checkpoint.effect_ledger {
-    match @effect.effect_ledger_entry_state_code(entry) {
-      1 =>
+    match entry.state {
+      @effect.Dispatching =>
         match read_response(entry) {
           Ok(Some(metadata)) => {
-            body += "\nresponse\n" + entry.cid + "\n" + @sha.hex(metadata)
-            responses += 1
+            body.write_string(
+              "\nresponse\n" + entry.cid + "\n" + @sha.hex(metadata),
+            )
+            responses[entry.cid] = entry
           }
           Ok(None) => ()
           Err(issue) => return Err(issue)
         }
-      2 | 3 | 4 => {
+      @effect.Applied | @effect.Accepted | @effect.Failed => {
         let receipt = match read_receipt(entry) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
         guard @publication.effect_row_outcome_receipt_dispatch_identity(receipt)
           is Some(dispatch_cid) &&
-          checkpoint.effect_ledger
-          .iter()
-          .find_first(original => {
-            original.cid == dispatch_cid &&
-            @effect.effect_ledger_entry_state_code(original) == 1 &&
-            original.logical_item_locator_cid == entry.logical_item_locator_cid &&
-            original.attempt_sequence == entry.attempt_sequence
-          })
-          is Some(dispatch) else {
+          responses.get(dispatch_cid) is Some(dispatch) &&
+          dispatch.logical_item_locator_cid == entry.logical_item_locator_cid &&
+          dispatch.attempt_sequence == entry.attempt_sequence else {
           return Err(custody_lost)
         }
-        match read_response(dispatch) {
-          Ok(Some(_)) => ()
-          Ok(None) => return Err(custody_lost)
-          Err(issue) => return Err(issue)
-        }
-        body += "\nreceipt\n" +
+        body.write_string(
+          "\nreceipt\n" +
           entry.cid +
           "\n" +
-          @publication.publication_contract_identity(receipt)
+          @publication.publication_contract_identity(receipt),
+        )
       }
-      _ => ()
+      @effect.Prepared | @effect.Unknown => ()
     }
   }
-  Ok((@utf8.encode(body), responses))
+  Ok((body.to_string(), responses.length()))
 }
 
 ///|

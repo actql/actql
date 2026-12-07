@@ -60,6 +60,8 @@ pub const CLIENT_CAPTURED_CONTENT_NAMESPACE : String = "captured_content"
 
 pub const CLIENT_CHECKPOINT_LOCATOR_BYTES : Int32 = 262144
 
+pub const CLIENT_EFFECT_SAVED_RESPONSE_BYTES : Int32 = 1048576
+
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
 
 pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
@@ -84,7 +86,11 @@ pub fn admit_client_effect_dependency_capture(ClientEffectRunMaterials, @physica
 
 pub fn admit_client_effect_local_source_evidence(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, ClientEffectLocalManifest, ClientLocalUnitInvocation[PreparedClientEffectComputation], ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @run_publication.CapturedEffectSourceArtifact, Int32, Int32, Int32) -> Result[@run_publication.CapturedLocalEffectSourceEvidence, @run_publication.CapturedLocalEffectSourceIssue]
 
+pub fn admit_client_effect_outcome_receipt(@effect_application.EffectLedgerEntry, Bytes, @checkpoint_runtime.WireLimits) -> @run_publication.PublicationContract?
+
 pub fn admit_client_effect_prepared_original(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientValuesRunMaterialsLimits, ClientEffectComputationLimits, request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], ClientEffectComputationIssue])?) -> Result[ClientEffectPreparedOriginal, ClientEffectRunMaterialsIssue]
+
+pub fn admit_client_effect_response_protocol(Bytes, Bytes, String, Int32, @checkpoint_runtime.WireLimits) -> ClientEffectResponseProtocol?
 
 pub fn admit_client_effect_review_checkpoint_binding(ClientEffectAllowedRun, @run_publication.PublicationContract, String, @checkpoint_runtime.WireLimits) -> Result[@checkpoint_runtime.SealedCheckpoint, ClientEffectCheckpointBindingIssue]
 
@@ -978,6 +984,8 @@ pub fn client_effect_prepared_original_prepared(ClientEffectPreparedOriginal) ->
 
 pub fn client_effect_publication_originals_match(PreparedClientEffectRun, PreparedClientEffectComputation, ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Bool
 
+pub fn client_effect_receipt_wire_limits() -> @checkpoint_runtime.WireLimits
+
 pub fn client_effect_result_import_observation_cid(ClientEffectResultImportObservation) -> String
 
 pub fn client_effect_result_import_observation_json(ClientEffectResultImportObservation) -> String
@@ -1730,7 +1738,7 @@ pub fn client_original_keyed_prefix_lookup_input(ClientOriginalKeyedPrefixLookup
 
 pub fn client_pending_captured_content_storage(String, Bytes, Int32) -> ClientCapturedContentStoragePlan?
 
-pub fn client_plan_effect_row_dispatch(ClientRequestIdentity, ClientCheckpointJournalRecord, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis) -> Result[ClientEffectRowDispatch, ClientEffectRowDispatchIssue]
+pub fn client_plan_effect_row_dispatch(ClientRequestIdentity, ClientCheckpointJournalRecord, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis) -> Result[ClientEffectRowDispatch[Array[@effect_application.EffectLedgerEntry]], ClientEffectRowDispatchIssue]
 
 pub fn client_program_query_lowering_limits(ClientProgramPreparationLimits) -> @query_program.Limits
 
@@ -4564,6 +4572,7 @@ pub struct ClientEffectClosedOriginal {
   approval : @checkpoint_runtime.ResumedApproval?
 }
 pub fn ClientEffectClosedOriginal::admit_resume(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64) -> Result[ClientEffectResumeAdmission, ClientEffectResumeAdmissionIssue]
+pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_write(Self, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectRowDispatch[ClientJournalPhysicalWritePlan], ClientEffectDispatchWriteIssue[E]]
 pub fn ClientEffectClosedOriginal::prepare_resume(Self, String, Int64, Int64, @checkpoint_runtime.ResumeBinding, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientConfiguredEffectResumeStep, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(Self, String, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientEffectUnsentRefusal, ClientJournalPhysicalWritePlan?), ClientEffectResolutionOriginalIssue]
 
@@ -4653,6 +4662,13 @@ pub(all) enum ClientEffectDependencyCaptureIssue {
 }
 
 type ClientEffectDirectSourcesPublication
+
+pub(all) enum ClientEffectDispatchWriteIssue[E] {
+  DispatchRead(E)
+  DispatchOriginalChanged
+  DispatchPlanRefused(ClientEffectRowDispatchIssue)
+  DispatchEncoding(ClientEffectResolutionOriginalIssue)
+}
 
 pub(all) struct ClientEffectFileJournalWrite {
   table : String
@@ -4946,6 +4962,12 @@ pub(all) struct ClientEffectResolutionReviewer {
   policy_cid : String
 }
 
+pub(all) enum ClientEffectResponseProtocol {
+  HttpOriginal(String, Int32)
+  FileOriginal(@run_publication.EffectFileOperationReceipt)
+}
+pub fn ClientEffectResponseProtocol::matches_original_dispatch(Self, ClientRequestIdentity, ClientCheckpointJournalRecord?, @effect_application.EffectLedgerEntry) -> Bool
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientEffectResultImportIssue {
   ForeignInput
@@ -4985,8 +5007,8 @@ pub(all) enum ClientEffectRetainedInputIssue {
 #derive(Eq)
 type ClientEffectRetainedSubmissionInput
 
-pub(all) enum ClientEffectRowDispatch {
-  AppendEffectDispatch(Array[@effect_application.EffectLedgerEntry], @effect_application.EffectLedgerEntry)
+pub(all) enum ClientEffectRowDispatch[Write] {
+  AppendEffectDispatch(Write, @effect_application.EffectLedgerEntry)
   RetainEffectDispatch(@effect_application.EffectLedgerEntry)
 }
 
