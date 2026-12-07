@@ -119,9 +119,43 @@ fn LocalCommandBusinessPreparation::observe_mock_effect_targets(
         state, run, work, connection, resource, "LocalEffectTargetObservationDenied",
       )
     },
+    () => self.require_mock_effect_target_progress(state, run, work),
     task => self.original.with_business_request(self.capture, task),
     issue => self.original.retain_primary(issue),
   )
+}
+
+///|
+fn LocalCommandBusinessPreparation::require_mock_effect_target_progress(
+  self : Self,
+  state : LocalNativeMockEffectPlan,
+  run : @local_values.ClientInstalledManagedRun,
+  work : @local_host.NativeClientMockModelWork?,
+) -> Unit raise ClientStop {
+  let issue : LocalCommandPreparationIssue? = if work is Some(model) {
+    match model.require_target_read_progress_in_original_read() {
+      Ok(_) => None
+      Err(issue) => Some(CommandBusinessModel(issue))
+    }
+  } else {
+    guard state.source_start is Some(first) else {
+      stop("LocalEffectTargetObservationDenied")
+    }
+    match
+      self.capture.require_effect_work_progress_in_original_read(
+        first,
+        state.first.request,
+        () => self.mock_effect_source_current(state, run),
+      ) {
+      Ok(Ok(_)) => None
+      Ok(Err(issue)) => Some(CommandBusinessEffectStart(issue))
+      Err(issue) => Some(CommandAdoption(issue))
+    }
+  }
+  if issue is Some(issue) {
+    self.original.retain_primary(issue)
+    stop("LocalEffectTargetObservationDenied")
+  }
 }
 
 ///|
@@ -133,6 +167,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
   proposals : LocalNativeMockEffectProposals,
   installations : Array[LocalProjectMockWriteInstallation],
   require_target_read : (String, String) -> Unit raise ClientStop,
+  require_progress : () -> Unit raise ClientStop,
   in_request : (() -> Unit raise ClientStop) -> Unit raise ClientStop,
   report : (LocalCommandPreparationIssue) -> Unit,
 ) -> Unit raise ClientStop {
@@ -197,14 +232,17 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
       // enter the file child that tests key absence under its write lock.
       continue
     }
-    let authorize = () => {
-      require_target_read(
-        installation._retained_source._retained_connection,
-        binding.view.resource,
-      )
+    if entry.rows.is_empty() {
+      continue
     }
+    require_target_read(
+      installation._retained_source._retained_connection,
+      binding.view.resource,
+    )
     for row_index, proposal in entry.rows {
-      authorize()
+      if row_index > 0 {
+        require_progress()
+      }
       in_request(() => {
         let operation = @local_values.borrow_installed_effect_operation(
             run,
@@ -342,7 +380,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
       let held = state.targets[state.targets.length() - 1]
       let mut complete = false
       while !complete {
-        authorize()
+        require_progress()
         in_request(() => {
           let result = held.child.unwrap().advance()
           // Preserve the SAME physical first cause before accounting invokes
@@ -379,7 +417,7 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
           }
         })
       }
-      authorize()
+      require_progress()
       in_request(() => {
         let request = @local_values.retain_installed_effect_operation_construction(
             run,
