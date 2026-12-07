@@ -753,7 +753,11 @@ fn native_scoped_model_credential(
 }
 
 ///|
-fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
+fn native_business_journal_loan_case(
+  name : String,
+  bind : Bool,
+  check_scope_reuse~ : Bool = false,
+) -> Unit raise {
   let fixture = journal_metadata_original_read_fixture()
   let arena = fixture.host
   let backing = arena.borrow_backing().unwrap()
@@ -826,6 +830,7 @@ fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
   let operation = prepare_native_local_store_operation(
     capture, execution, runtime, library,
   ).unwrap()
+  let scoped_material = Ref(None)
   assert_true(operation.begin_captured_journal_read() is Err(_))
   let check = fn(host : NativeLocalHostConnection) raise {
     host.packaged_runtime = Some({
@@ -905,6 +910,66 @@ fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
       arena.observe_domain_retained_execution_scope(execution)
       is Ok(@bootstrap.BackedReadUnentered),
     )
+    if check_scope_reuse {
+      let result = capture.with_current_adoption_material_in_original_read((
+        _,
+        material,
+        _,
+      ) => {
+        let read_scope = () => {
+          capture.operation_scope(host, material, "operator", "cli")
+        }
+        let expected = read_scope().unwrap()
+        let admitted = host.journal.admitted_adoption
+        guard admitted
+          is Some(
+            @host.Observed(database, account, original, row, (device, inode)),
+          ) else {
+          return Err(CustodyLost)
+        }
+        let observe = (row, generation) => {
+          host.journal.admitted_adoption = Some(
+            @host.Observed(database, account, original, row, generation),
+          )
+        }
+        // The wire record can be held in a different allocation after an audit.
+        observe(
+          { key: row.key, body: row.body, revision: row.revision, },
+          (device, inode),
+        )
+        defer {
+          host.journal.admitted_adoption = admitted
+        }
+        try {
+          let before = native_timing_counter_value(18)
+          assert_true(before > 0L)
+          assert_eq(read_scope().unwrap(), expected)
+          assert_eq(native_timing_counter_value(18), before)
+          for
+            (changed, generation) in [
+              ({ ..row, key: "foreign", }, (device, inode)),
+              ({ ..row, body: b"foreign", }, (device, inode)),
+              ({ ..row, revision: row.revision + 1L, }, (device, inode)),
+              (row, (device, inode ^ 1UL)),
+            ] {
+            observe(changed, generation)
+            let before = native_timing_counter_value(18)
+            assert_true(read_scope() is Err(CustodyLost))
+            assert_eq(native_timing_counter_value(18), before + 1L)
+          }
+          scoped_material.val = Some(material)
+        } catch {
+          error => Ok(Err(error))
+        } noraise {
+          _ => Ok(Ok(()))
+        }
+      })
+      match result {
+        Ok(Ok(_)) => ()
+        Ok(Err(error)) => raise error
+        Err(_) => fail("Scope reuse fixture could not enter the Journal Read")
+      }
+    }
   }
   match
     capture.with_original_read(host => {
@@ -923,6 +988,14 @@ fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
     Err(_) => fail("captured business Journal Read did not return")
   }
   let host = capture.original_host().unwrap()
+  if scoped_material.val is Some(material) {
+    assert_true(capture.read_material is None)
+    assert_true(host.journal.admitted_adoption is None)
+    assert_true(
+      capture.operation_scope(host, material, "operator", "cli")
+      is Err(OriginalResourceScopePending),
+    )
+  }
   let audited = capture.original_resources
     .unwrap()
     .audit_read_stage(host.database, crypto, queries => {
@@ -978,6 +1051,15 @@ fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
 ///|
 test "Native business Journal borrows its already bound SQLite under the original Read" {
   native_business_journal_loan_case("journal-business-loan", true)
+}
+
+///|
+test "Native scope CID reuse requires the same adoption row in the live Read" {
+  native_business_journal_loan_case(
+    "journal-authority-scope-reuse",
+    true,
+    check_scope_reuse=true,
+  )
 }
 
 ///|
