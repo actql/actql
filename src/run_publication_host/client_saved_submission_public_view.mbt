@@ -32,13 +32,20 @@ pub fn client_saved_submission_admission_wire(
     is Err(_) {
     return Err(CustodyLost)
   }
-  // The journal keeps the full Int64. The public JSON value domain cannot
-  // carry an unsafe integer; never round it or substitute a later revision.
-  if admission.2 < 0L || admission.2 > 9007199254740991L {
+  client_saved_run_admission_wire(run.request, run.definition, admission.2)
+}
+
+///|
+fn client_saved_run_admission_wire(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  revision : Int64,
+) -> Result[String, ClientSavedSubmissionViewIssue] {
+  // The public JSON value domain must carry the exact journal revision.
+  if revision < 0L || revision > 9007199254740991L {
     return Err(UnrepresentableRevision)
   }
-  guard @publication.run_definition_namespace(run.definition)
-    is Some(run_namespace) else {
+  guard @publication.run_definition_namespace(definition) is Some(run_namespace) else {
     return Err(CustodyLost)
   }
   if run_namespace.length() == 0 || run_namespace.length() > 256 {
@@ -57,20 +64,17 @@ pub fn client_saved_submission_admission_wire(
     @encode.key(writer, "namespaceId")
     @encode.string_value(writer, run_namespace)
     @encode.key(writer, "authorityScopeCid")
-    @encode.string_value(
-      writer,
-      client_request_authority_scope_cid(run.request),
-    )
+    @encode.string_value(writer, client_request_authority_scope_cid(request))
     @encode.key(writer, "runDefinitionCid")
     @encode.string_value(
       writer,
-      @publication.publication_contract_identity(run.definition),
+      @publication.publication_contract_identity(definition),
     )
     @encode.end_object(writer)
     @encode.key(writer, "durability")
     @encode.string_value(writer, "durable")
     @encode.key(writer, "revision")
-    @encode.decimal_number_value(writer, admission.2.to_string())
+    @encode.decimal_number_value(writer, revision.to_string())
     @encode.end_object(writer)
     Ok(@encode.finish(writer))
   } catch {

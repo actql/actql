@@ -378,7 +378,7 @@ pub fn[E] prepare_client_local_node_effect_first_write(
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
   custody_lost : E,
 ) -> Result[
-  (ClientLocalNodeValuesPendingStart, ClientJournalPhysicalWritePlan),
+  (ClientLocalNodeValuesPendingStart, String, ClientJournalPhysicalWritePlan),
   ClientRunJournalAppendIssue[E],
 ] {
   guard observed.clock.validity is Admissible &&
@@ -406,6 +406,11 @@ pub fn[E] prepare_client_local_node_effect_first_write(
   guard candidate.write_plan(locators) is Some(plan) &&
     locators.by_definition is Some(locator) else {
     return Err(ForeignRun)
+  }
+  let admission_wire = match
+    client_saved_run_admission_wire(candidate.request, candidate.definition, 0L) {
+    Ok(wire) => wire
+    Err(_) => return Err(Encoding(ClientJournalEncodingIssue::Encoding))
   }
   let deadline = match
     prepare_client_request_lookup_deadline(
@@ -452,6 +457,7 @@ pub fn[E] prepare_client_local_node_effect_first_write(
   Ok(
     (
       pending,
+      admission_wire,
       {
         guards: FixedArray::from_array(guards),
         mutations: FixedArray::from_array(mutations),

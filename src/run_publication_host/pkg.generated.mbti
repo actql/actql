@@ -3154,7 +3154,7 @@ pub fn prepare_client_local_journal_settings_original(Array[ClientLocalJournalSe
 
 pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCapturedTaskRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeCapturedTaskFirstWriteMaterials, ClientJournalEncodingIssue]
 
-pub fn[E] prepare_client_local_node_effect_first_write(ClientLocalNodeValuesSubmission, ClientEffectRunJournalAppend, String, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E) -> Result[(ClientLocalNodeValuesPendingStart, ClientJournalPhysicalWritePlan), ClientRunJournalAppendIssue[E]]
+pub fn[E] prepare_client_local_node_effect_first_write(ClientLocalNodeValuesSubmission, ClientEffectRunJournalAppend, String, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E) -> Result[(ClientLocalNodeValuesPendingStart, String, ClientJournalPhysicalWritePlan), ClientRunJournalAppendIssue[E]]
 
 pub fn prepare_client_local_node_infer_first_write_materials(ClientCapturedInferRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue]
 

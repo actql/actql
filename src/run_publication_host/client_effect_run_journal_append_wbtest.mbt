@@ -214,7 +214,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     None,
   ).unwrap()
   let observed = { snapshot, locator: None, authority, clock, }
-  let (pending, offer) = prepare_client_local_node_effect_first_write(
+  let (pending, admission_wire, offer) = prepare_client_local_node_effect_first_write(
     observed,
     candidate,
     at,
@@ -238,6 +238,29 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       inventory_row(mutation.target.key, mutation.body, revision~),
     )
   })
+  let committed = read_client_saved_run_reference(
+    "local",
+    client_request_authority_scope_cid(request),
+    locators.by_id.definition_cid,
+    (namespace_name, key) => inventory_read(successor, namespace_name, key),
+    row => {
+      let (retained, _, _) = decode_client_run_journal_row_with_observation_originals(
+        row.body,
+      ).unwrap()
+      Ok({
+        request: retained.request,
+        definition: retained.definition,
+        checkpoint: None,
+        cancellation_head: retained.cancellation_head,
+        task_materials_cid: None,
+      })
+    },
+    "custody",
+  ).unwrap()
+  assert_eq(
+    admission_wire,
+    client_saved_submission_admission_wire(committed).unwrap(),
+  )
   let matches = (namespace_name, key, revision, body) => {
     inventory_read(successor, namespace_name, key) is Ok(Some(row)) &&
     row.revision == revision &&

@@ -490,14 +490,15 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
   return Object.freeze({
     observeName,
     effectFirstWrite(input: EffectFirstWrite) {
-      return nodeValuesPendingStart(runtime.clientCommitNodeEffectFirstWrite(journal.scopedFacts, input.managedRun, input.materials,
+      const first = runtime.clientCommitNodeEffectFirstWrite(journal.scopedFacts, input.managedRun, input.materials,
         rows => {
           const observed = read(rows, input);
           if (observed === undefined) throw issue('ClientSubmittedIntentCustodyLost');
           return observed;
         }, input.policy, input.retention, input.publisher, input.startedAt, input.requestObservedAt, input.maxRecords,
         bytes => input.fundBody(encodeJournalWord64(bytes, 'i64')), input.fundCandidate, input.fundEncode,
-        () => {if (!input.current()) throw issue('ClientSubmissionEpochUnauthorized');}));
+        () => {if (!input.current()) throw issue('ClientSubmissionEpochUnauthorized');});
+      return {pending: nodeValuesPendingStart(runtimeField(first, 0)), admissionWire: runtimeField(first, 1) as string};
     },
     lookupRequest(input: Omit<Observation, 'referenceWire' | 'observedAt'> & {requestId: string}) {
       return journal.facts.read(rows => {

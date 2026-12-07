@@ -96,7 +96,7 @@ export type NodeValuesSubmissionOriginal = ValuesObservation & Readonly<{
   journal: ReturnType<typeof openNodeValuesJournal>;
   request: Submission;
   intent: ValuesPreparing['intent'];
-  effectFirstWrite(input: ValuesEffectAdmission): ReturnType<ValuesEffectWrite>;
+  effectFirstWrite(input: ValuesEffectAdmission): ReturnType<ValuesEffectWrite>['pending'];
 }>;
 type ValuesLookupInstallation = Pick<Installation, 'authorizedScope' | 'preparationCustody' | 'bindOwnedRequest'> & Readonly<{
   moon: unknown;
@@ -398,12 +398,16 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         submission: {...value.submissionRef, intentCid: value.intentCid, currentAuthorization: true}}), prepared));
       const clock = retainRequestTime(value.submissionRef);
       releaseRequestTime = clock.release;
+      let effectAdmission: string | undefined;
       let reply;
       try {
         reply = await submit(submitted, Object.freeze({...original, journal: values.journal,
           request: submitted, intent: originalIntent,
-          effectFirstWrite: (input: ValuesEffectAdmission) =>
-            submission.effectFirstWrite({...input, ...original, requestObservedAt: clock.observedAt})}));
+          effectFirstWrite(input: ValuesEffectAdmission) {
+            const committed = submission.effectFirstWrite({...input, ...original, requestObservedAt: clock.observedAt});
+            effectAdmission = committed.admissionWire;
+            return committed.pending;
+          }}));
       } catch (primary) {
         try {
           await assertScope(value, scope);
@@ -419,6 +423,12 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (!('ref' in reply) || reply.ref.namespaceId !== scope.namespaceId ||
           reply.ref.authorityScopeCid !== scope.authorityScopeCid || !Number.isSafeInteger(reply.revision)) {
         fail('InvalidClientHostSubmissionOutcome');
+      }
+      if (effectAdmission !== undefined) {
+        const outcome = ready(value, expected.intentCid, effectAdmission);
+        if (outcome.admission.ref.runDefinitionCid !== reply.ref.runDefinitionCid ||
+            outcome.admission.revision !== reply.revision) fail('InvalidClientHostSubmissionOutcome');
+        return projectAttempt(value, 'recorded', outcome);
       }
       const completed = submission.ready({...observation(value, scope), expectedPreparing: expected.snapshot,
         intentCid: expected.intentCid, definitionCid: reply.ref.runDefinitionCid,

@@ -138,6 +138,7 @@ pub fn[E] prepare_installed_node_effect_first_write(
 ) -> Result[
   (
     @publication_host.ClientLocalNodeValuesPendingStart,
+    String,
     @publication_host.ClientJournalPhysicalWritePlan,
   ),
   @publication_host.ClientRunJournalAppendIssue[E],
