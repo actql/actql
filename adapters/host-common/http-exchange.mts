@@ -185,8 +185,20 @@ const copyViewBytes = Uint8Array.prototype.set;
 // These clamps are not a ContentRef issuer, original holding or reservation.
 export function ownHttpByteRequest({method, path, query, headers, body,
   bodyBytes, bodyMediaType, maxBodyBytes}: UncheckedRequest & {bodyBytes?: unknown; bodyMediaType?: unknown; maxBodyBytes?: unknown}) {
-  if (body !== undefined || !(bodyBytes instanceof Uint8Array) ||
+  if (body !== undefined ||
       !Number.isSafeInteger(maxBodyBytes) || (maxBodyBytes as number) < 0) fail('InvalidHttpRequestBody');
+  const selected = inspectHttpBodyBytes(bodyBytes);
+  if (selected.length > (maxBodyBytes as number)) fail('InvalidHttpRequestBody');
+  checkHeaderValue(bodyMediaType, 'InvalidHttpRequestBody');
+  // Keep the legacy request policy for callers outside the credential owner.
+  const {body: _, ...request} = ownHttpRequest({method, path, query, headers, body: ''});
+  return Object.freeze({...request, bodyBytes: selected.copy(), bodyMediaType, maxBodyBytes});
+}
+
+// Measure and copy the original JS view. Request policy remains with the
+// caller so the credential owner can admit text and binary in one place.
+export function inspectHttpBodyBytes(bodyBytes: unknown) {
+  if (!(bodyBytes instanceof Uint8Array)) fail('InvalidHttpRequestBody');
   let length: number;
   try {
     // Intrinsic brands/lengths cannot be replaced by own JS properties. The
@@ -194,18 +206,14 @@ export function ownHttpByteRequest({method, path, query, headers, body,
     arrayBufferByteLength.call(viewBacking.call(bodyBytes));
     length = viewByteLength.call(bodyBytes);
   } catch { fail('InvalidHttpRequestBody'); }
-  if (length > (maxBodyBytes as number)) fail('InvalidHttpRequestBody');
-  checkHeaderValue(bodyMediaType, 'InvalidHttpRequestBody');
-  // The existing body-bearing method rules and exact target/header admission
-  // apply unchanged. The temporary empty String is shape-only, never sent.
-  const {body: _, ...request} = ownHttpRequest({method, path, query, headers, body: ''});
-  // Query/header getters run during metadata admission. They can resize or
-  // detach an unshared input; never return an incompletely initialized copy.
-  if (viewByteLength.call(bodyBytes) !== length) fail('InvalidHttpRequestBody');
-  const owned = Buffer.allocUnsafeSlow(length);
-  try { copyViewBytes.call(owned, bodyBytes); }
-  catch { fail('InvalidHttpRequestBody'); }
-  return Object.freeze({...request, bodyBytes: owned, bodyMediaType, maxBodyBytes});
+  return {length, copy() {
+    // The intervening property reads may resize or detach the original view.
+    if (viewByteLength.call(bodyBytes) !== length) fail('InvalidHttpRequestBody');
+    const owned = Buffer.allocUnsafeSlow(length);
+    try { copyViewBytes.call(owned, bodyBytes); }
+    catch { fail('InvalidHttpRequestBody'); }
+    return owned;
+  }};
 }
 
 // Whether a lowercase header name may be declared or set by a provider.

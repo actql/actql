@@ -86,6 +86,28 @@ test "Native guarded write checks execution authority after the final trusted cl
     call_native_credential_resource_guarded_request_at_path(
       service,
       grant,
+      "empty-write",
+      scope,
+      @http.Patch,
+      path,
+      b"",
+      fn() {
+        guard_calls = guard_calls + 1
+        true
+      },
+    )
+    is Err(AccessDenied),
+  )
+  assert_eq(clock_calls, 0)
+  assert_eq(guard_calls, 0)
+  let grant_cid = @credential.credential_grant_cid(grant)
+  assert_true(
+    database.read(use_scope(grant_cid), "empty-write") is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    call_native_credential_resource_guarded_request_at_path(
+      service,
+      grant,
       "final-clock",
       scope,
       @http.Patch,

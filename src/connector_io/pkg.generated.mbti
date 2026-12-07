@@ -10,7 +10,9 @@ pub const CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES : Int32 = 8192
 
 pub fn admit_credential_request_headers(Array[(String, String)]) -> Result[Unit, RequestHeaderIssue]
 
-pub fn credential_has_required_body(Method, Bool) -> Bool
+pub fn client_credential_http_admission(String, String, Bool, Double, Double, (Double, String)?, () -> (Array[(String, String)], Array[String])) -> Result[CredentialRequestTarget, CredentialHttpAdmissionIssue]
+
+pub fn credential_http_header_counts(Int32, Int32) -> Result[Unit, CredentialHttpAdmissionIssue]
 
 pub fn credential_method(String) -> Method?
 
@@ -19,8 +21,6 @@ pub fn credential_request_headers(Array[(String, String)]) -> Result[CredentialR
 pub fn credential_request_target(String) -> CredentialRequestTarget?
 
 pub fn credential_response_header_names(Array[String]) -> CredentialResponseHeaderNames?
-
-pub fn credential_response_header_values_fit(FixedArray[String]) -> Bool
 
 pub fn reserved_credential_header(String) -> Bool
 
@@ -31,6 +31,14 @@ pub fn valid_credential_response_header_names(Array[String]) -> Bool
 // Errors
 
 // Types and methods
+pub(all) enum CredentialHttpAdmissionIssue {
+  UnsupportedOperation
+  InvalidOperation
+  RequestHeaders(RequestHeaderIssue)
+  ResponseHeaderNames
+}
+pub fn CredentialHttpAdmissionIssue::code(Self) -> String
+
 pub(all) struct CredentialObservedHeader {
   name : String
   value : String
@@ -43,9 +51,15 @@ pub fn CredentialRequestHeaders::entries(Self) -> Array[(String, String)]
 type CredentialRequestTarget
 pub fn CredentialRequestTarget::text(Self) -> String
 
+type CredentialResponseHeaderCapture
+pub fn CredentialResponseHeaderCapture::accept(Self, Bytes) -> Unit
+pub fn CredentialResponseHeaderCapture::observed(Self) -> Array[CredentialObservedHeader]?
+
 type CredentialResponseHeaderNames
+pub fn CredentialResponseHeaderNames::capture(Self) -> CredentialResponseHeaderCapture
 pub fn CredentialResponseHeaderNames::names(Self) -> Array[String]
 pub fn CredentialResponseHeaderNames::observe(Self, Array[(Int32, String)]) -> Array[CredentialObservedHeader]?
+pub fn CredentialResponseHeaderNames::observe_fields(Self, Array[(String, String)]) -> Array[CredentialObservedHeader]?
 
 pub(all) enum Method {
   Get

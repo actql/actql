@@ -201,7 +201,7 @@ extern "C" fn client_request_ffi(
 ) -> Int32 = "actql_native_http_client_request"
 
 ///|
-#borrow(client, verb, url, target, headers, body, secret_path, observed_names, received)
+#borrow(client, verb, url, target, headers, body, secret_path, capture)
 extern "C" fn client_request_bearer_file_ffi(
   client : Client,
   verb : Bytes,
@@ -217,10 +217,9 @@ extern "C" fn client_request_bearer_file_ffi(
   secret_path : Bytes,
   secret_path_length : Int32,
   expires_at_milliseconds : Int64,
-  observed_names : Bytes,
-  observed_names_length : Int32,
-  received : FixedArray[Byte],
-  received_capacity : Int32,
+  capture_headers : Bool,
+  capture : @io.CredentialResponseHeaderCapture,
+  feed : FuncRef[(@io.CredentialResponseHeaderCapture, Bytes) -> Unit],
 ) -> Int32 = "actql_native_http_client_request_bearer_file"
 
 ///|
@@ -816,9 +815,10 @@ pub fn Client::request_bearer_file(
     .map(target => @utf8.encode(target.text()))
     .unwrap_or(b"")
   let encoded_secret_path = @utf8.encode(secret_path)
-  let (encoded_names, received) = prepare_native_header_capture(
-    response_headers,
+  let declaration = response_headers.unwrap_or(
+    @io.credential_response_header_names([]).unwrap(),
   )
+  let capture = declaration.capture()
   match
     client_request_bearer_file_ffi(
       self,
@@ -835,81 +835,28 @@ pub fn Client::request_bearer_file(
       encoded_secret_path,
       encoded_secret_path.length(),
       expires_at_milliseconds,
-      encoded_names,
-      encoded_names.length(),
-      received,
-      received.length(),
+      !declaration.names().is_empty(),
+      capture,
+      fn(state, line) { state.accept(line) },
     ) {
-    0 => receive_native_response(self, response_headers, received)
+    0 => receive_native_response(self, capture)
     status => Err(bearer_request_issue(self, status))
   }
 }
 
 ///|
-fn prepare_native_header_capture(
-  response_headers : @io.CredentialResponseHeaderNames?,
-) -> (Bytes, FixedArray[Byte]) {
-  let names = response_headers.map(selected => selected.names()).unwrap_or([])
-  if names.is_empty() {
-    return (b"", [])
-  }
-  // Include framing for repeated physical fields before the common owner
-  // applies its smaller limit to the selected header values.
-  (
-    @utf8.encode(names.join("\n") + "\n"),
-    FixedArray::make(4 * @io.CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES, b'\x00'),
-  )
-}
-
-///|
 fn receive_native_response(
   client : Client,
-  declaration : @io.CredentialResponseHeaderNames?,
-  received : FixedArray[Byte],
+  capture : @io.CredentialResponseHeaderCapture,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
-  let headers = if received.is_empty() {
-    []
-  } else {
-    guard declaration is Some(declared) &&
-      decode_native_response_headers(received) is Some(fields) &&
-      declared.observe(fields) is Some(headers) else {
-      return Err(CapacityExceeded)
-    }
-    headers
+  guard capture.observed() is Some(headers) else {
+    return Err(CapacityExceeded)
   }
   Ok({
     status: client_status_ffi(client),
     body: client_body_ffi(client),
     headers,
   })
-}
-
-///|
-fn decode_native_response_headers(
-  received : FixedArray[Byte],
-) -> Array[(Int32, String)]? {
-  guard received.length() >= 2 else { return None }
-  let end = 2 + received[0].to_int() + (received[1].to_int() << 8)
-  guard end <= received.length() else { return None }
-  let fields = []
-  let mut next = 2
-  while next < end {
-    guard end - next >= 3 else { return None }
-    let index = received[next].to_int()
-    let length = received[next + 1].to_int() +
-      (received[next + 2].to_int() << 8)
-    next += 3
-    guard length <= end - next else { return None }
-    let text = StringBuilder()
-    for current in next..<(next + length) {
-      // HTTP/1 header values use octets. Match Node's one-to-one string
-      // projection without replacing a byte through UTF-8 decoding.
-      text.write_char(received[current].to_int().unsafe_to_char())
-    }
-    fields.push((index, text.to_string()))
-    next += length
-  }
-  Some(fields)
 }
 
 ///|

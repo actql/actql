@@ -3,6 +3,7 @@ import {types} from 'node:util';
 import {prepareGoogleServiceAccountAssertion, googleServiceAccountAssertionRequest}
   from './google-service-account-assertion.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {credentialInvocationBindingKeys} from
   '../host-common/credential-scope-fields.generated.mjs';
 import {installationPreparationSubjectKeys} from
@@ -850,19 +851,12 @@ export function httpsCredentialResponseWindowBytes(maxResponseBytes: unknown) {
   return BigInt(maxResponseBytes) + 1n;
 }
 
-function observeCredentialResponseHeaders(received: Readonly<Record<string, unknown>>,
-  names: readonly string[], fits: ReturnType<typeof credentialHttpAdmission>['clientCredentialHttpResponseHeadersFit']) {
-  const observed: (readonly [string, string])[] = [];
-  for (const name of names) {
-    const value = received[name];
-    if (value === undefined) continue;
-    if (typeof value !== 'string') throw Object.assign(new Error('HttpHeaderObservationInvalid'),
-      {code: 'HttpHeaderObservationInvalid'});
-    observed.push(Object.freeze([name, value]));
-  }
-  if (!fits(observed.map(entry => entry[1]))) throw Object.assign(new Error('HttpHeaderObservationExceeded'),
-    {code: 'HttpHeaderObservationExceeded'});
-  return Object.freeze(observed);
+function observeCredentialResponseHeaders(received: readonly string[], names: readonly string[],
+  observe: ReturnType<typeof credentialHttpAdmission>['clientCredentialHttpObserveResponseHeaders']) {
+  const observed = observe(names, received);
+  if (runtimeIsError(observed)) fail(runtimeField(observed, 0) as string);
+  const fields = checked(observed) as Array<[string, string, string]>;
+  return Object.freeze(fields.map(([name, value]) => Object.freeze([name, value] as const)));
 }
 
 /// Execute one pre-registered HTTPS operation. Credential material is resolved
@@ -932,8 +926,7 @@ async function callCredentialResource({
   }
   const selectedScope = metadata ? (control as MetadataControl).scopeFields(scope) : scope as RunScope;
   const admission = credentialHttpAdmission(control);
-  const operation = operationFor(operations, selectedScope, maxRequestBytes, text, fail,
-    admission.clientCredentialHttpAdmission);
+  const operation = operationFor(operations, selectedScope, maxRequestBytes, text, fail, admission);
   if (metadata && (typeof currentBeforeSend !== 'function' ||
       (selectedScope as Readonly<Record<string, unknown>>).requestMethod !== 'GET' || operation.method !== 'GET' ||
       (selectedScope as Readonly<Record<string, unknown>>).requestPath !== operation.path || operation.requestBytes !== 0 ||
@@ -1086,8 +1079,8 @@ async function callCredentialResource({
     // Only the declared response headers are observed, as bounded pairs; an
     // observation beyond the caps is a refusal of this exchange, recorded
     // below like any other failure after the request started.
-    const headers = observeCredentialResponseHeaders(response.headers,
-      operation.responseHeaders, admission.clientCredentialHttpResponseHeadersFit);
+    const headers = observeCredentialResponseHeaders(response.rawHeaders,
+      operation.responseHeaders, admission.clientCredentialHttpObserveResponseHeaders);
     if (!retainRunResponseOriginal) {
       finishing = true;
       journal.finish(claimed.record.useCid, accepted ? 'succeeded' : 'failed');

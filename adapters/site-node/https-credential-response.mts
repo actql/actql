@@ -36,7 +36,7 @@ type ReceiveOptions = Pick<RequestOptions, 'port' | 'ca' | 'cert' | 'key' | 'sig
 };
 type PhysicalResponse = Readonly<{
   statusCode: IncomingMessage['statusCode'];
-  headers: IncomingMessage['headers'];
+  rawHeaders: readonly string[];
   body: Buffer;
   requestRepresentation: Readonly<{
     accept: string | undefined;
@@ -125,9 +125,8 @@ export function receive({hostname, port, path, method, body, bodyMediaType, requ
       headers: physicalHeaders,
       signal,
     }, response => {
-      // Node's normalized header object can discard duplicate singleton
-      // headers. Conditional evidence needs the actual received multiplicity,
-      // kept only in the existing private original-response projection.
+      // Conditional evidence keeps the physical occurrence counts even when
+      // the corresponding names were not declared for public observation.
       let etagCount = 0;
       let contentEncodingCount = 0;
       if (retainRunResponseOriginal) {
@@ -239,7 +238,7 @@ export function receive({hostname, port, path, method, body, bodyMediaType, requ
         chunks = undefined;
         finish(resolve, Object.freeze({
           statusCode: response.statusCode,
-          headers: response.headers,
+          rawHeaders: response.rawHeaders,
           body,
           requestRepresentation,
           responseRepresentation,

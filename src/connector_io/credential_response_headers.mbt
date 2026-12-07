@@ -29,18 +29,18 @@ pub(all) struct CredentialObservedHeader {
 }
 
 ///|
-pub fn credential_response_header_values_fit(
-  values : FixedArray[String],
-) -> Bool {
-  let mut total = 0
-  for value in values {
-    let bytes = @utf8.encode(value).length()
-    if !credential_header_append_fits(0, bytes, total) {
-      return false
+pub fn CredentialResponseHeaderNames::observe_fields(
+  self : CredentialResponseHeaderNames,
+  received : Array[(String, String)],
+) -> Array[CredentialObservedHeader]? {
+  let selected = []
+  for entry in received {
+    let (name, value) = entry
+    if self.names.search(name.to_lower()) is Some(index) {
+      selected.push((index, value))
     }
-    total += bytes
   }
-  true
+  self.observe(selected)
 }
 
 ///|

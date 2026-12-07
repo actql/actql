@@ -90,3 +90,47 @@ test "credential header declarations preserve both reserve and size checks" {
     admit_credential_request_headers(headers) is Err(InvalidRequestHeaders),
   )
 }
+
+///|
+test "credential HTTP admission refuses an empty write for either physical body shape" {
+  for present in [false, true] {
+    for verb in ["POST", "PUT", "PATCH"] {
+      assert_true(
+        client_credential_http_admission(
+          verb,
+          "/test?x=a%20b",
+          present,
+          0.0,
+          1048576.0,
+          None,
+          () => ([], []),
+        )
+        is Err(InvalidOperation),
+      )
+    }
+  }
+  assert_true(
+    client_credential_http_admission(
+      "GET",
+      "/test?x=a%20b",
+      false,
+      0.0,
+      0.0,
+      None,
+      () => ([], []),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    client_credential_http_admission(
+      "PATCH",
+      "/test",
+      true,
+      4.0,
+      10.0,
+      Some((11.0, "application/json")),
+      () => ([], []),
+    )
+    is Err(InvalidOperation),
+  )
+}

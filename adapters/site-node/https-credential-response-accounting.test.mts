@@ -280,11 +280,13 @@ test('original HTTP overflow in either header block stays Unknown without anothe
 
 test('original repeated headers preserve the selected normalized value without another response copy', async t => {
   const f = await fixture(t, (request, response) => {
-    response.writeHead(200, {'x-repeated': ['one', 'two', 'three']}); response.end('{}');
+    response.writeHead(200, ['x-repeated', 'one', 'x-repeated', 'two', 'x-repeated', 'three',
+      'ETag', 'first', 'ETag', 'second']);
+    response.end('{}');
   });
   const result = await f.call({operations: new Map([['create', {method: 'POST', path: '/create',
-    body: '{}', responseHeaders: ['x-repeated']}]])});
-  assert.deepEqual(result.headers, [['x-repeated', 'one, two, three']]);
+    body: '{}', responseHeaders: ['x-repeated', 'etag']}]])});
+  assert.deepEqual(result.headers, [['x-repeated', 'one, two, three'], ['etag', 'first']]);
   assert.equal(result.body.toString(), '{}'); assert.equal(f.claims(), 1);
   assert.equal(resource.closeHttpsCredentialBinding(f.binding), 'closed');
 });

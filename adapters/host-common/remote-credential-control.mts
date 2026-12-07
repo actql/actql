@@ -1,12 +1,13 @@
 import {checked} from './runtime-result.mjs';
 
 type AdmissionFields = [method: string, target: string, bodyPresent: boolean,
-  bodyBytes: number, bodyLimit: number, requestNames: string[], requestValues: string[],
-  responseNames: string[]];
+  bodyBytes: number, bodyLimit: number, binary: boolean, binaryLimit: number, mediaType: string,
+  acquireHeaders: () => readonly [readonly string[], ...(readonly [string, string])[]]];
 
 type CredentialHttpBindings = {
   clientCredentialHttpAdmission(...fields: AdmissionFields): string;
-  clientCredentialHttpResponseHeadersFit(values: string[]): boolean;
+  clientCredentialHttpHeaderCounts(requestCount: number, responseCount: number): string;
+  clientCredentialHttpObserveResponseHeaders(names: readonly string[], raw: readonly string[]): unknown;
 };
 
 const admissions = new WeakMap<object, CredentialHttpBindings>();
@@ -14,12 +15,13 @@ const admissions = new WeakMap<object, CredentialHttpBindings>();
 // Bind the pure policy to the same Common runtime as the grant. Only the
 // physical Host owns JS values, origin and body storage.
 export function registerCredentialHttpAdmission<Control extends object>(control: Control, moon: unknown): Control {
-  const {clientCredentialHttpAdmission, clientCredentialHttpResponseHeadersFit} =
+  const {clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts, clientCredentialHttpObserveResponseHeaders} =
     (moon ?? {}) as Partial<CredentialHttpBindings>;
   if (typeof clientCredentialHttpAdmission === 'function' &&
-      typeof clientCredentialHttpResponseHeadersFit === 'function') {
-    admissions.set(control, Object.freeze({clientCredentialHttpAdmission,
-      clientCredentialHttpResponseHeadersFit}));
+      typeof clientCredentialHttpHeaderCounts === 'function' &&
+      typeof clientCredentialHttpObserveResponseHeaders === 'function') {
+    admissions.set(control, Object.freeze({clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
+      clientCredentialHttpObserveResponseHeaders}));
   }
   return control;
 }

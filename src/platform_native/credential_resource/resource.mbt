@@ -617,13 +617,28 @@ fn call_native_credential_resource_owned_scope(
   current : (() -> Bool)?,
 ) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
   guard owned_operation_for(service, scope) is Some(operation) &&
-    @io.credential_request_target(operation.path) is Some(request_target) &&
-    operation.verb == verb &&
-    @io.valid_credential_request_bytes(
-      connector_http_method(verb),
-      body.length(),
-      operation.max_request_bytes,
-    ) else {
+    operation.verb == verb else {
+    return Err(AccessDenied)
+  }
+  guard @io.client_credential_http_admission(
+      connector_http_method(verb).name(),
+      operation.path,
+      !body.is_empty(),
+      body.length().to_double(),
+      operation.max_request_bytes.to_double(),
+      None,
+      () => {
+        (
+          operation.request_headers
+          .map(headers => headers.entries())
+          .unwrap_or([]),
+          operation.response_headers
+          .map(headers => headers.names())
+          .unwrap_or([]),
+        )
+      },
+    )
+    is Ok(request_target) else {
     return Err(AccessDenied)
   }
   let preparation_file = preparation_installation_for(service, scope)

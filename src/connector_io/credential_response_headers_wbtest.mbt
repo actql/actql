@@ -41,3 +41,41 @@ test "credential response observation refuses values and totals beyond their UTF
   assert_true(declaration.observe([(0, maximum + "x")]) is None)
   assert_true(declaration.observe([(0, maximum), (0, "")]) is None)
 }
+
+///|
+test "credential headers share final origin fields across wire and Node observations" {
+  let declared = credential_response_header_names(["etag", "link"]).unwrap()
+  let capture = declared.capture()
+  for
+    line in [
+      b"HTTP/1.1 103 Early Hints\r\n", b"Link: early\r\n", b"\r\n", b"HTTP/1.1 200 OK\r\n",
+      b"ETag: first \t\r\n", b"etag: duplicate\r\n", b"LINK: page1\r\n", b" \tpart  \r\n",
+      b"link: page2\r\n", b"\r\n", b"Link: trailer\r\n",
+    ] {
+    capture.accept(line)
+  }
+  let native = capture.observed().unwrap()
+  let node = declared
+    .observe_fields([
+      ("ETag", "first"),
+      ("etag", "duplicate"),
+      ("LINK", "page1 part"),
+      ("link", "page2"),
+    ])
+    .unwrap()
+  for observed in [native, node] {
+    assert_eq(observed.length(), 2)
+    assert_eq(observed[0].value, "first")
+    assert_eq(observed[0].occurrences, 2)
+    assert_eq(observed[1].value, "page1 part, page2")
+    assert_eq(observed[1].occurrences, 2)
+  }
+}
+
+///|
+test "native credential capture refuses embedded NUL in a declared field" {
+  let capture = credential_response_header_names(["etag"]).unwrap().capture()
+  capture.accept(b"HTTP/1.1 200 OK\r\n")
+  capture.accept(b"ETag: cannot\x00be truncated\r\n")
+  assert_true(capture.observed() is None)
+}

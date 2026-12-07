@@ -1,5 +1,5 @@
 ///|
-#borrow(client, encoded_method, url, target, headers, body, installation, observed_names, received)
+#borrow(client, encoded_method, url, target, headers, body, installation, capture)
 extern "C" fn get_local_preparation_ffi(
   client : Client,
   encoded_method : Bytes,
@@ -14,10 +14,9 @@ extern "C" fn get_local_preparation_ffi(
   body_length : Int32,
   installation : @filesystem.PrivateFileProjection,
   expires_at_milliseconds : Int64,
-  observed_names : Bytes,
-  observed_names_length : Int32,
-  received : FixedArray[Byte],
-  received_capacity : Int32,
+  capture_headers : Bool,
+  capture : @io.CredentialResponseHeaderCapture,
+  feed : FuncRef[(@io.CredentialResponseHeaderCapture, Bytes) -> Unit],
 ) -> Int32 = "actql_native_http_client_get_local_preparation"
 
 ///|
@@ -50,9 +49,10 @@ pub fn Client::get_local_preparation(
   let encoded_target = request_target
     .map(target => @utf8.encode(target.text()))
     .unwrap_or(b"")
-  let (encoded_names, received) = prepare_native_header_capture(
-    response_headers,
+  let declaration = response_headers.unwrap_or(
+    @io.credential_response_header_names([]).unwrap(),
   )
+  let capture = declaration.capture()
   match
     get_local_preparation_ffi(
       self,
@@ -68,12 +68,11 @@ pub fn Client::get_local_preparation(
       body.length(),
       installation,
       expires_at_milliseconds,
-      encoded_names,
-      encoded_names.length(),
-      received,
-      received.length(),
+      !declaration.names().is_empty(),
+      capture,
+      fn(state, line) { state.accept(line) },
     ) {
-    0 => receive_native_response(self, response_headers, received)
+    0 => receive_native_response(self, capture)
     1 => Err(CapacityExceeded)
     2 => Err(Cancelled)
     3 => Err(Closed)

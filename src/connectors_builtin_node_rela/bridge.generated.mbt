@@ -7351,53 +7351,87 @@ pub fn strategy_remote_durable_record_identity(
 }
 
 ///|
+#export_name("clientCredentialHttpHeaderCounts")
+pub fn client_credential_http_header_counts(
+  request_count : Int32,
+  response_count : Int32,
+) -> String {
+  match
+    @credential_io.credential_http_header_counts(request_count, response_count) {
+    Ok(_) => ""
+    Err(issue) => issue.code()
+  }
+}
+
+///|
 #export_name("clientCredentialHttpAdmission")
 pub fn client_credential_http_admission(
   http_method : String,
   target : String,
   body_present : Bool,
-  body_bytes : Int32,
-  body_limit : Int32,
-  request_names : FixedArray[String],
-  request_values : FixedArray[String],
-  response_names : FixedArray[String],
+  body_bytes : Double,
+  body_limit : Double,
+  binary : Bool,
+  binary_limit : Double,
+  media_type : String,
+  acquire_headers : () -> FixedArray[FixedArray[String]],
 ) -> String {
-  guard @credential_io.credential_method(http_method) is Some(verb) else {
-    return "UnsupportedRemoteCredentialOperation"
-  }
-  guard @credential_io.credential_has_required_body(verb, body_present) &&
-    @credential_io.valid_credential_request_bytes(verb, body_bytes, body_limit) else {
-    return "InvalidRemoteCredentialOperation"
-  }
-  guard request_names.length() == request_values.length() else {
-    return "InvalidHttpRequestHeaders"
-  }
-  let fields = Array::makei(request_names.length(), index => {
-    (request_names[index], request_values[index])
-  })
-  match @credential_io.admit_credential_request_headers(fields) {
-    Err(InvalidRequestHeaders) => return "InvalidHttpRequestHeaders"
-    Err(ReservedRequestHeader) => return "ReservedHttpRequestHeader"
-    Ok(_) => ()
-  }
-  guard @credential_io.valid_credential_response_header_names(
-    Array::from_iter(response_names.iter()),
-  ) else {
-    return "InvalidHttpResponseHeaderNames"
-  }
-  if @credential_io.credential_request_target(target) is None {
-    "InvalidRemoteCredentialOperation"
-  } else {
-    ""
+  match
+    @credential_io.client_credential_http_admission(
+      http_method,
+      target,
+      body_present,
+      body_bytes,
+      body_limit,
+      if binary {
+        Some((binary_limit, media_type))
+      } else {
+        None
+      },
+      () => {
+        let headers = acquire_headers()
+        let fields = Array::makei(headers.length() - 1, index => {
+          let pair = headers[index + 1]
+          (pair[0], pair[1])
+        })
+        (fields, Array::from_iter(headers[0].iter()))
+      },
+    ) {
+    Ok(_) => ""
+    Err(issue) => issue.code()
   }
 }
 
 ///|
-#export_name("clientCredentialHttpResponseHeadersFit")
-pub fn client_credential_http_response_headers_fit(
-  values : FixedArray[String],
-) -> Bool {
-  @credential_io.credential_response_header_values_fit(values)
+#export_name("clientCredentialHttpObserveResponseHeaders")
+pub fn client_credential_http_observe_response_headers(
+  names : FixedArray[String],
+  raw : FixedArray[String],
+) -> Result[FixedArray[FixedArray[String]], String] {
+  guard @credential_io.credential_response_header_names(
+      Array::from_iter(names.iter()),
+    )
+    is Some(declaration) &&
+    raw.length() % 2 == 0 else {
+    return Err("HttpHeaderObservationInvalid")
+  }
+  let fields = Array::makei(raw.length() / 2, index => {
+    (raw[2 * index], raw[2 * index + 1])
+  })
+  guard declaration.observe_fields(fields) is Some(observed) else {
+    return Err("HttpHeaderObservationExceeded")
+  }
+  Ok(
+    FixedArray::from_array(
+      observed.map(field => {
+        FixedArray::from_array([
+          field.name,
+          field.value,
+          field.occurrences.to_string(),
+        ])
+      }),
+    ),
+  )
 }
 
 ///|

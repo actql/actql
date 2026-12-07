@@ -14,6 +14,39 @@ pub(all) enum RequestHeaderIssue {
 }
 
 ///|
+pub(all) enum CredentialHttpAdmissionIssue {
+  UnsupportedOperation
+  InvalidOperation
+  RequestHeaders(RequestHeaderIssue)
+  ResponseHeaderNames
+}
+
+///|
+pub fn CredentialHttpAdmissionIssue::code(self : Self) -> String {
+  match self {
+    UnsupportedOperation => "UnsupportedRemoteCredentialOperation"
+    InvalidOperation => "InvalidRemoteCredentialOperation"
+    RequestHeaders(InvalidRequestHeaders) => "InvalidHttpRequestHeaders"
+    RequestHeaders(ReservedRequestHeader) => "ReservedHttpRequestHeader"
+    ResponseHeaderNames => "InvalidHttpResponseHeaderNames"
+  }
+}
+
+///|
+pub fn credential_http_header_counts(
+  request_count : Int32,
+  response_count : Int32,
+) -> Result[Unit, CredentialHttpAdmissionIssue] {
+  if request_count < 0 || request_count > 16 {
+    Err(RequestHeaders(InvalidRequestHeaders))
+  } else if response_count < 0 || response_count > 16 {
+    Err(ResponseHeaderNames)
+  } else {
+    Ok(())
+  }
+}
+
+///|
 struct CredentialRequestTarget {
   text : String
 }
@@ -92,12 +125,65 @@ pub fn credential_method(http_method : String) -> Method? {
 }
 
 ///|
-/// The Node credential supplier also knows whether a body was provided, even
-/// if its byte length is zero. The Native supplier receives typed bytes.
-pub fn credential_has_required_body(verb : Method, present : Bool) -> Bool {
+fn credential_has_required_body(
+  verb : Method,
+  present : Bool,
+  bytes : Double,
+) -> Bool {
   match verb {
-    Get | Delete => !present
-    Post | Put | Patch => present
+    Get | Delete => !present && bytes == 0.0
+    Post | Put | Patch => present && bytes > 0.0
+  }
+}
+
+///|
+fn whole_request_extent(value : Double) -> Bool {
+  value >= 0.0 && value <= 9007199254740991.0 && value == value.floor()
+}
+
+///|
+/// Admit the exact request supplied to the credential owner before claim or
+/// secret resolution. Both hosts measure physical bytes before invoking it.
+/// Acquire the headers after admitting the body extent so the JS host can
+/// snapshot bounded binary input before it reads any caller-owned header.
+pub fn client_credential_http_admission(
+  http_method : String,
+  target : String,
+  body_present : Bool,
+  body_bytes : Double,
+  request_limit : Double,
+  binary_body : (Double, String)?,
+  acquire_headers : () -> (Array[(String, String)], Array[String]),
+) -> Result[CredentialRequestTarget, CredentialHttpAdmissionIssue] {
+  guard credential_method(http_method) is Some(verb) else {
+    return Err(UnsupportedOperation)
+  }
+  guard whole_request_extent(body_bytes) &&
+    whole_request_extent(request_limit) &&
+    body_bytes <= request_limit &&
+    body_bytes <= CREDENTIAL_MAX_REQUEST_BYTES.to_double() &&
+    credential_has_required_body(verb, body_present, body_bytes) else {
+    return Err(InvalidOperation)
+  }
+  if binary_body is Some((limit, media)) {
+    guard whole_request_extent(limit) &&
+      limit <= request_limit &&
+      body_bytes <= limit &&
+      valid_request_header_value(media) else {
+      return Err(InvalidOperation)
+    }
+  }
+  let (request_headers, response_names) = acquire_headers()
+  match admit_credential_request_headers(request_headers) {
+    Err(issue) => return Err(RequestHeaders(issue))
+    Ok(_) => ()
+  }
+  guard valid_credential_response_header_names(response_names) else {
+    return Err(ResponseHeaderNames)
+  }
+  match credential_request_target(target) {
+    Some(target) => Ok(target)
+    None => Err(InvalidOperation)
   }
 }
 
@@ -169,7 +255,7 @@ fn valid_request_header_value(value : String) -> Bool {
 pub fn admit_credential_request_headers(
   headers : Array[(String, String)],
 ) -> Result[Unit, RequestHeaderIssue] {
-  if headers.length() > 16 {
+  if credential_http_header_counts(headers.length(), 0) is Err(_) {
     return Err(InvalidRequestHeaders)
   }
   let seen : Array[String] = []
@@ -213,7 +299,7 @@ pub fn CredentialRequestHeaders::entries(
 
 ///|
 pub fn valid_credential_response_header_names(names : Array[String]) -> Bool {
-  if names.length() > 16 {
+  if credential_http_header_counts(0, names.length()) is Err(_) {
     return false
   }
   let seen : Array[String] = []
