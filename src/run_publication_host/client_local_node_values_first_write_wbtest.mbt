@@ -229,7 +229,7 @@ fn verify_node_values_first_write(
   assert_true(confirm(original_rows) is Err("foreign"))
   original_rows[4] = public_locator
   verify_local_saved_run_original(first, installed, original_rows)
-  verify_node_values_submission_completion(first, original_rows)
+  verify_node_values_submission_completion(first, installed, original_rows)
   verify_node_values_pending_start(first, selected, original_rows)
   let other_reference = prepare_client_submission_reference_record(
     client_submission_reference_record_epoch(reference),

@@ -43,6 +43,11 @@ pub fn[E] read_client_local_node_values_submission(
     ClientJournalDecodingIssue,
   ],
   custody_lost : E,
+  retained~ : (
+    ClientLocalNodeValuesInstalledPolicy,
+    (Int32, Int32, Int32) -> Result[Unit, E],
+    (Int64) -> Result[Unit, E],
+  )? = None,
 ) -> Result[ClientLocalNodeValuesSubmission?, E] {
   let epoch = client_submission_reference_record_epoch(reference)
   if client_submission_epoch_token_wire(epoch) !=
@@ -96,6 +101,18 @@ pub fn[E] read_client_local_node_values_submission(
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
   }
+  if record.run_admission is Some((_, definition, _)) {
+    guard retained is Some((policy, fund_nested, fund_tasks)) else {
+      return Err(custody_lost)
+    }
+    return read_client_local_node_retained_submission(
+      namespace_id, scope_cid, definition, empty, run, policy, read, fund_run, fund_nested,
+      fund_tasks, custody_lost,
+    ).map(original => {
+      let (snapshot, locator) = original
+      Some({ snapshot, locator: Some(locator), authority, clock, })
+    })
+  }
   inspect_client_source_free_submission_run(
     namespace_id, record, run, read, fund_run, custody_lost,
   ).map(selected => {
@@ -108,6 +125,89 @@ pub fn[E] read_client_local_node_values_submission(
       clock,
     })
   })
+}
+
+///|
+/// The caller has authenticated the saved Reference and observed these two
+/// exact rows within one live Read. Reuse the full saved Run validator and
+/// pass its inspection to the original joint reader.
+fn[E] read_client_local_node_retained_submission(
+  namespace_id : String,
+  scope_cid : String,
+  definition_cid : String,
+  observed : ClientSavedSubmissionSnapshot,
+  run : ClientJournalPhysicalRow,
+  policy : ClientLocalNodeValuesInstalledPolicy,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund_run : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  fund_nested : (Int32, Int32, Int32) -> Result[Unit, E],
+  fund_tasks : (Int64) -> Result[Unit, E],
+  custody_lost : E,
+) -> Result[(ClientSavedSubmissionSnapshot, ClientJournalPhysicalRow), E] {
+  guard client_local_node_values_installed_scope_cid(policy) == scope_cid else {
+    return Err(custody_lost)
+  }
+  let reference = observed.record.reference
+  let key = client_saved_run_reference_locator_key(
+    namespace_id, scope_cid, definition_cid,
+  )
+  let wire = @utf8.encode(client_submission_reference_record_wire(reference))
+  let locator = match
+    read("client_run_reference_index", key, wire.length().to_int64()) {
+    Ok(Some(row)) if row.key == key && row.revision == 0L && row.body == wire =>
+      row
+    Err(issue) => return Err(issue)
+    _ => return Err(custody_lost)
+  }
+  let read_original = (namespace_name, key) => {
+    if namespace_name == "client_runs" {
+      return if key == run.key { Ok(Some(run)) } else { Err(custody_lost) }
+    }
+    guard client_saved_run_reference_point_extent(
+        namespace_name,
+        CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+      )
+      is Some(extent) else {
+      return Err(custody_lost)
+    }
+    read(namespace_name, key, extent)
+  }
+  let selection = match
+    inspect_client_local_saved_run_reference(
+      reference,
+      run,
+      observed.record.intent,
+      policy.saved_policy(),
+      read_original,
+      fund_run,
+      custody_lost,
+      fund_nested=Some(fund_nested),
+    ) {
+    Ok(selection) => selection
+    Err(issue) => return Err(issue)
+  }
+  let selected = selection.inspection
+  guard @publication.run_definition_namespace(selected.definition) ==
+    Some(namespace_id) &&
+    @publication.publication_contract_identity(selected.definition) ==
+    definition_cid else {
+    return Err(custody_lost)
+  }
+  let no_task : ClientTaskMaterialsOriginal[Unit]? = None
+  read_decoded_client_saved_submission_row(
+    observed.submission,
+    observed.record,
+    read_original,
+    (_, _) => Ok(selected),
+    custody_lost,
+    no_task,
+    fund_task_read=Some(fund_tasks),
+  )
+  .bind(selection.complete)
+  .map(original => (original.snapshot, locator))
 }
 
 ///|

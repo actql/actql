@@ -3551,6 +3551,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const readRunState = bindNodeValuesRunState(moon, local.journal);
     type JournalRequest = HostRequest<'submit-intent' | 'submit-named-intent' | 'lookup-submission' | 'lookup-request'>;
     type SubmissionWork = {readonly request: JournalRequest; readonly returned: Promise<void>;
+      readonly fund: ReturnType<typeof bindNodeJournalReadFunding>; readonly retainedRead: object;
       readonly releaseFunding: () => void; operation?: Promise<unknown>};
     const submissionWork = new WeakMap<object, SubmissionWork>();
     const requireSubmissionWork = (request: object) => {
@@ -3568,7 +3569,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     async function withSubmissionWork<Request extends JournalRequest, Value>(request: Request,
         use: (request: Request) => PromiseLike<Value> | Value) {
       workspace.begin(request);
-      let returned!: () => void;
+      let returned: (() => void) | undefined;
       let failure: unknown;
       let funded = true;
       const releaseFunding = () => {
@@ -3576,13 +3577,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         funded = false;
         workspace.close(request, failure);
       };
-      const original: SubmissionWork = {request, releaseFunding, returned: new Promise<void>(resolve => {returned = resolve;})};
-      submissionWork.set(request, original);
-      try {return await use(request);}
+      let original: SubmissionWork | undefined;
+      try {
+        const fund = bindNodeJournalReadFunding(workspace, request);
+        const retainedRead = moon.clientBindNodeValuesRetainedRead(local.policy.original, fund.nested, fund.construction);
+        original = {request, fund, retainedRead, releaseFunding,
+          returned: new Promise<void>(resolve => {returned = resolve;})};
+        submissionWork.set(request, original);
+        return await use(request);
+      }
       catch (cause) {failure = cause; throw cause;}
       finally {
-        returned();
-        if (original.operation === undefined) releaseFunding();
+        returned?.();
+        if (original?.operation === undefined) releaseFunding();
         else {
           void original.operation.then(releaseFunding, releaseFunding).catch(() => {});
         }
@@ -3738,12 +3745,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       finishNamedPreparation: request => workspace.metadataFinish(requireSubmissionWork(request).request),
       submittedIntentOriginal: request => preparation.submittedIntentOriginal(request), submit,
       values: {journal: local.journal, operation(request, selected) {
-        const original = requireSubmissionWork(request).request;
-        const fund = bindNodeJournalReadFunding(workspace, original);
+        const {fund, retainedRead} = requireSubmissionWork(request);
         return {namespaceId: selected.namespaceId, authorityScopeCid: selected.authorityScopeCid,
           ...local.journal.submissionLimits, observedAt: BigInt(Date.now()), current: () => currentSubmission(request),
           fundBody: words => fund.body(journalNonnegativeI64(words)), fundSubmission: fund.submission, fundRun: fund.run,
-          fundEncode: (bytes, nodes, depth) => workspace.journalConstruction(original, bytes, nodes, depth)};
+          fundEncode: fund.nested, retainedRead};
       }},
     });
     async function observeSelectedRun(ref: WireRunRef,

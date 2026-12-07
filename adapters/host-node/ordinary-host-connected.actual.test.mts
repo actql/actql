@@ -480,9 +480,10 @@ test('ordinary configured Local uses changed permissions to read an already save
   const {directory, open, writeAccount} = await configuredLocal(t);
   const database = join(directory, 'state', 'client.sqlite3');
   const first = await open();
+  const submissionRef = first.newSubmission({nonce: 'configured-account-result'});
   let ref;
   try {
-    const execution = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    const execution = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql', submissionRef});
     await execution.wait();
     ref = structuredClone(execution.ref);
     assert.deepEqual(await execution.result('answer').all(), [{id: 19}]);
@@ -494,6 +495,9 @@ test('ordinary configured Local uses changed permissions to read an already save
   try {
     const retained = await stat(database, {bigint: true});
     assert.deepEqual([retained.dev, retained.ino], [original.dev, original.ino]);
+    const lookup = await reopened.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, ref);
     const saved = await reopened.attach(ref);
     await assert.rejects(saved.result('answer').describe(), {code: 'ResultAccessDenied'});
     await assert.rejects(saved.result('answer').all(), {code: 'ResultAccessDenied'});

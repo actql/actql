@@ -1,6 +1,7 @@
 ///|
 fn verify_node_values_submission_completion(
   first : ClientLocalNodeValuesAdmission,
+  installed : ClientLocalNodeValuesInstalledPolicy,
   rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
   let (preparing, reference, _, definition, intent, _) = client_local_node_values_admission_originals(
@@ -43,6 +44,7 @@ fn verify_node_values_submission_completion(
       _ => Ok(()),
       _ => Ok(()),
       "custody",
+      retained=Some((installed, (_, _, _) => Ok(()), _ => Ok(()))),
     )
   }
   let only_preparing = read_original([rows[3]], namespace_id, false)
@@ -199,6 +201,9 @@ fn verify_node_values_submission_completion(
     body: writes[0].3,
   }
   let stored = read_original(advanced, namespace_id, false).unwrap().unwrap()
+  assert_eq(points.map(p => p.0), [
+    "client_submitted_intents", "client_runs", "client_run_reference_index",
+  ])
   let confirmed = confirm_client_local_node_values_ready_write(ready, stored).unwrap()
   assert_eq(client_saved_submission_admission_wire(confirmed), Ok(ready_wire))
   let observed_at = "2026-11-30T07:05:30.559Z"

@@ -38,14 +38,15 @@ type NameRuntime = Readonly<{
 }>;
 type ReadSubmissionArguments = [namespace: string, scope: string, reference: string, nowLow: number,
   nowHigh: number, withAuthority: WithAuthority, read: ReadBody, fundSubmission: FundDecode, fundRun: FundDecode];
-type ReadSubmission = (...args: [...ReadSubmissionArguments, current: () => boolean]) => unknown;
+type ReadSubmission = (...args: [...ReadSubmissionArguments, current: () => boolean,
+  retainedRead: RuntimeObject]) => unknown;
 type Problem = Extract<WireSubmissionOutcome, {kind: 'not_accepted' | 'preparation_failed'}>['problem'];
 type Runtime = NameRuntime & Readonly<{
   clientSubmittedIntentCid(intent: RuntimeObject): string;
   clientReadNodeValuesSubmission: ReadSubmission;
   clientReadNodeValuesLookup: ReadSubmission;
   clientPreflightNodeValuesSubmission(...args: [...ReadSubmissionArguments,
-    intent: RuntimeObject, current: () => boolean]): unknown;
+    intent: RuntimeObject, current: () => boolean, retainedRead: RuntimeObject]): unknown;
   clientVisitNodeValuesLookupFloorStorage(plan: RuntimeObject, ...callbacks: Parameters<VisitStorage>): boolean;
   clientNodeValuesSubmissionOriginals(observed: RuntimeObject): unknown;
   clientPrepareNodeValuesPreparationFailure(observed: RuntimeObject, intent: RuntimeObject,
@@ -70,6 +71,7 @@ type Observation = Readonly<{
   fundBody: FundBody;
   fundSubmission: FundDecode;
   fundRun: FundDecode;
+  retainedRead: RuntimeObject;
 }>;
 type Ready = Observation & Readonly<{
   expectedPreparing: RuntimeObject;
@@ -444,7 +446,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
     submissionPhysicalRead(rows, input.fundBody), input.fundSubmission, input.fundRun,
   ];
   const readSubmission = (read: ReadSubmission, rows: Rows, input: Observation) =>
-    committedData(read(...readArguments(rows, input), current(rows, input)));
+    committedData(read(...readArguments(rows, input), current(rows, input), input.retainedRead));
   const read = (rows: Rows, input: Observation) => {
     return optional(readSubmission(runtime.clientReadNodeValuesSubmission, rows, input));
   };
@@ -503,7 +505,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
         const {result} = journal.facts.write(rows => {
           const authorized = current(rows, observation);
           const decision = committedData(runtime.clientPreflightNodeValuesSubmission(
-            ...readArguments(rows, observation), input.intent, authorized));
+            ...readArguments(rows, observation), input.intent, authorized, input.retainedRead));
           const requestId = runtimeField(decision, 0), disposition = runtimeField(decision, 1);
           if (typeof requestId !== 'string') throw issue('InvalidClientNodeValuesSubmissionOriginal');
           if (disposition === 'conflict') throw conflict;
