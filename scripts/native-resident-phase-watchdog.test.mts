@@ -13,6 +13,8 @@ import {nativeResidentPortableCoreBuildArgs} from './native-resident-portable-pr
 import {residentAllocationFailureSummary, residentConsumerFailureSummary, retainResidentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
 import {crashResidentReconciliationObserver, timedResidentPreparation} from './fixtures/native-resident-lifecycle.mjs';
 
+import {runResidentPhaseWatchdog} from './fixtures/native-resident-watchdog.mjs';
+
 type Statement = Program['body'][number];
 type VariableDeclaration = Extract<Statement, {type: 'VariableDeclaration'}>;
 type Identifier = {name: string};
@@ -26,15 +28,16 @@ type Watchdog = (script: string, options: WatchdogOptions) => Promise<WatchdogRe
 type PreparationTiming = {scope: string; phase: string; milliseconds: number; succeeded: boolean};
 
 const source = readFileSync(new URL('./test-native-resident-site.mjs', import.meta.url), 'utf8');
-const syntax = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
+const watchdogSource = readFileSync(new URL('./fixtures/native-resident-watchdog.mjs', import.meta.url), 'utf8');
+const syntax = parse(watchdogSource, {ecmaVersion: 'latest', sourceType: 'module'});
 const declaration = syntax.body.find(node => node.type === 'VariableDeclaration' &&
   node.declarations.some(value => (value.id as Identifier).name === 'residentPhaseKinds')) as VariableDeclaration;
 const initializer = declaration.declarations.find(value => (value.id as Identifier).name === 'residentPhaseKinds')!.init!;
-const kinds: Set<string> = Function(`return (${source.slice(initializer.start, initializer.end)});`)();
-const original = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-  node.id!.name === 'runResidentPhaseWatchdog');
+const kinds: Set<string> = Function(`return (${watchdogSource.slice(initializer.start, initializer.end)});`)();
+const original = syntax.body.flatMap(node => node.type === 'ExportNamedDeclaration' && node.declaration ? [node.declaration] : [])
+  .find(node => node.type === 'FunctionDeclaration' && node.id?.name === 'runResidentPhaseWatchdog');
 assert(original);
-const supervise: Watchdog = Function('fork', 'residentPhaseKinds', `return (${source.slice(original.start, original.end)});`)(fork, kinds);
+const supervise: Watchdog = Function('fork', 'residentPhaseKinds', `return (${watchdogSource.slice(original.start, original.end)});`)(fork, kinds);
 
 test('Resident consumer diagnostics preserve the original refusal under relay noise without private fields',()=>{
   const refused={kind:'consumer-refused',reason:'retained-input',boundary:'producer-route',request_cid:'private-request',
@@ -122,7 +125,7 @@ test('Native Resident watchdog fails a real stalled original group and preserves
     process.on('SIGTERM',()=>{});setInterval(()=>{},1000);
     ${phase('bundle-activated', 1)}${phase('engine-contracts-enter', 2)}`);
   const reports: WatchdogObservation[] = [];
-  const result = await supervise(f.script, {phaseTimeoutMilliseconds: 100,
+  const result = await runResidentPhaseWatchdog(f.script, {phaseTimeoutMilliseconds: 100,
     killGraceMilliseconds: 100, report: value => reports.push(value)});
   assert.equal(result.code, 124);
   assert.equal(result.timedOut, true);
@@ -180,7 +183,7 @@ test('Native Resident watchdog settles after force stop precedes child close whi
     return true; // The original group remains observable, not a cleanup ACK.
   };
   const run: Watchdog = Function('fork', 'residentPhaseKinds', 'process', 'setTimeout', 'clearTimeout',
-    `return (${source.slice(original.start, original.end)});`)(() => child, kinds, supervisor,
+    `return (${watchdogSource.slice(original.start, original.end)});`)(() => child, kinds, supervisor,
       (callback: () => void) => { timers.push(callback); return callback; }, () => {});
   let completed: WatchdogResult | undefined;
   const outcome = run('original.mjs', {report: value => reports.push(value)});
@@ -224,7 +227,7 @@ test('Native Resident supervisor TERM stops only its owned group and remains non
   const wrapper = join(f.directory, 'supervisor.mjs');
   await writeFile(wrapper, `import{fork}from'node:child_process';
     const residentPhaseKinds=new Set(${JSON.stringify([...kinds])});
-    const supervise=${source.slice(original.start, original.end)};
+    const supervise=${watchdogSource.slice(original.start, original.end)};
     const result=await supervise(${JSON.stringify(f.script)},{phaseTimeoutMilliseconds:1000,killGraceMilliseconds:100,
       report:value=>{if(value.event==='phase')process.send({armed:true});}});
     process.exitCode=result.code;if(process.connected)process.disconnect();`);
