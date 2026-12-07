@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import test, {type TestContext} from 'node:test';
 import {parse, type Node} from 'acorn';
 import type {QueryParameters, SubmissionInput} from '../packages/sdk/index.mjs';
-import {openNativeGraphSourceHost} from './fixtures/native-graph-source-host.mjs';
+import {openNativeGraphSourceHost, type NativeGraphHostOptions} from './fixtures/native-graph-source-host.mjs';
 
 type SyntaxNode = Node & {
   name: string; value: unknown; expression?: SyntaxNode; argument: SyntaxNode;
@@ -15,10 +15,6 @@ type SyntaxNode = Node & {
 };
 type HostOptions = {directory: string; sourceProfilePath?: string; hostCapacityPolicy?: unknown;
   authorization: {accountConfiguration: string}; authenticate(header: string): string | undefined};
-type GraphHostCaller = (sourceOnly: boolean, installation: string, join: (...parts: string[]) => string,
-  readFile: (path: string, encoding: string) => string | Promise<string>,
-  openHost: (options: HostOptions) => Promise<object>, userInfo: () => {username: string},
-  cases?: readonly {results: object}[]) => Promise<object>;
 type SubmissionPorts = {
   client: {newSubmission(options: {nonce: string}): {nonce: string}};
   writeFile(path: string, body: string, options: {mode: number}): Promise<void>;
@@ -58,16 +54,6 @@ function nodes(value: unknown, predicate: (value: SyntaxNode) => boolean, found:
     else if (member && typeof member === 'object') nodes(member, predicate, found);
   }
   return found;
-}
-
-function nativeGraphHostCaller() {
-  const text = readFileSync(new URL('./fixtures/native-graph-source-host.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('  const sourceProfilePath = ');
-  const end = text.lastIndexOf('\n}');
-  assert(start > 0 && end > start);
-  return new Function('sourceOnly', 'installation', 'join', 'readProfile', 'openHost', 'currentUser',
-    'cases = [{results: {answer: {}}}]', 'beforeDispatch = () => {}',
-    'return (async () => {' + text.slice(start, end) + '\n})();') as GraphHostCaller;
 }
 
 test('Native Graph Source Host forwards its exact selected profile policy once', async () => {
@@ -120,12 +106,17 @@ test('Native Graph Host policy scopes observation to its original principal site
   for (const sourceOnly of [false, true]) {
     const cases = [{results: {answer: {}, second: {}}}, {results: {answer: {}}}];
     const before = structuredClone(cases);
-    let selected!: HostOptions;
-    await nativeGraphHostCaller()(sourceOnly, 'fixture-root', (...parts: string[]) => parts.join('/'),
-      async () => JSON.stringify({checkEnvironmentWire: JSON.stringify({host_policy_profile: {capacity: {selected: 1}}})}),
-      async options => { selected = options; return {}; }, () => ({username: 'fixture-owner'}), cases);
-    assert.equal(typeof selected.authorization?.accountConfiguration, 'string');
-    const account = JSON.parse(selected.authorization.accountConfiguration);
+    const selected = await openNativeGraphSourceHost({
+      sourceOnly, installation: 'fixture-root', cases, beforeDispatch() {},
+    }, async (options: NativeGraphHostOptions) => options, {
+      readProfile: async () => JSON.stringify({
+        checkEnvironmentWire: JSON.stringify({host_policy_profile: {capacity: {selected: 1}}}),
+      }),
+      currentUser: () => ({username: 'fixture-owner'}),
+    });
+    const accountConfiguration = selected.authorization?.accountConfiguration;
+    assert.ok(typeof accountConfiguration === 'string');
+    const account = JSON.parse(accountConfiguration);
     assert.deepEqual(account, {version: 'actql-execution-account-config/0.1',
       account_id: 'native-graph-http', entries: [
         {entry_id: 'read-original', outcome: 'allow', principal: {any_of: ['fixture-owner']},
@@ -143,7 +134,7 @@ test('Native Graph Host policy scopes observation to its original principal site
     assert.equal(read.operation.any_of.includes('write'), false);
     assert.equal(write.resource.any_of.includes('run'), false);
     assert.equal(write.resource.any_of.includes(sourceOnly ? 'duckdb-acquired' : 'source-free-values'), false);
-    assert.equal(selected.authenticate('Bearer foreign'), undefined);
+    assert.equal(await selected.authenticate('Bearer foreign'), undefined);
     assert.deepEqual(cases, before);
   }
 });
