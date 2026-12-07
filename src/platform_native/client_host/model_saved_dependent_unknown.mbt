@@ -14,7 +14,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let host = authority.host
   let reads = operations.reads
-  let publication_write = operations.publication_write
+  let entry = operations.publication.read
   guard authority.purpose is ReadRunMaterials &&
     authority.capture is Some(capture) &&
     physical_equal(capture, self) &&
@@ -34,8 +34,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
     self.max_snapshot_bytes < 2147483519L else {
     return Err(ForeignRun)
   }
-  match
-    require_saved_model_read_current(authority, run, store, publication_write) {
+  match require_saved_model_read_current(authority, run, store, entry) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -67,10 +66,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
   }
   for producer in dependency.producers {
     for slot in producer.slots {
-      match
-        require_saved_model_read_current(
-          authority, run, store, publication_write,
-        ) {
+      match require_saved_model_read_current(authority, run, store, entry) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
@@ -87,7 +83,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
         Err(issue) => return Err(issue)
       }
       match
-        with_saved_model_read(store, publication_write, read => {
+        with_saved_model_read(store, entry, read => {
           self.verify_saved_dependent_model_success(
             authority, resources, run, read, store_authority, original, key, reads,
           )
@@ -97,10 +93,9 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
       }
     }
   }
-  require_saved_model_read_current(authority, run, store, publication_write).bind(_ => {
-      host.journal.recheck_model_run_cut(run.request, reads)
-    },
-  )
+  require_saved_model_read_current(authority, run, store, entry).bind(_ => {
+    host.journal.recheck_model_run_cut(run.request, reads)
+  })
 }
 
 ///|

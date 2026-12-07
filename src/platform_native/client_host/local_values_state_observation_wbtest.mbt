@@ -375,15 +375,24 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   data_capture.read_operation = data_capture.read_operation.try_enter().unwrap()
   journal.operation_active = true
   let definition_cid = @publication.publication_contract_identity(definition)
+  let resolution_calls = Ref(0)
+  let observe = () => {
+    resolution_calls.val += 1
+    store.with_publication_read(read => {
+      observe_committed_result_in_read(
+        read, "local-test", scope, definition_cid, "answer",
+      )
+    })
+  }
   assert_true(
-    local_committed_result_observation(
+    read_or_reuse_committed_result(
       store,
       "local-test",
       scope,
       definition_cid,
       "answer",
       capture=Some(data_capture),
-      None,
+      observe,
     )
     is Ok(None),
   )
@@ -392,26 +401,26 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   // A real publication changes absence into a positive immutable original.
   // Repeated pure correspondence reuses the same decoded DATA, not another
   // Store resolution, grant, reader or returned scope.
-  let committed = local_committed_result_observation(
+  let committed = read_or_reuse_committed_result(
       store,
       "local-test",
       scope,
       definition_cid,
       "answer",
       capture=Some(data_capture),
-      None,
+      observe,
     )
     .unwrap()
     .unwrap()
   for _ in 0..<3 {
-    let retained = local_committed_result_observation(
+    let retained = read_or_reuse_committed_result(
         store,
         "local-test",
         scope,
         definition_cid,
         "answer",
         capture=Some(data_capture),
-        None,
+        observe,
       )
       .unwrap()
       .unwrap()
@@ -422,6 +431,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       physical_equal(committed.public_index_entry, retained.public_index_entry),
     )
   }
+  assert_eq(resolution_calls.val, 2)
   assert_eq(data_capture.read_committed_results.length(), 1)
   data_capture.read_operation = @host.client_journal_read_operation_idle()
   journal.operation_active = false
@@ -851,31 +861,33 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   // not bypass actual lifetime or revive the failed operation.
   data_capture.read_operation = data_capture.read_operation.try_enter().unwrap()
   journal.operation_active = true
+  resolution_calls.val = 0
   assert_true(
-    local_committed_result_observation(
+    read_or_reuse_committed_result(
       store,
       "local-test",
       scope,
       definition_cid,
       "answer",
       capture=Some(data_capture),
-      None,
+      observe,
     )
     is Ok(Some(_)),
   )
   assert_true(store.close().unwrap())
   assert_true(
-    local_committed_result_observation(
+    read_or_reuse_committed_result(
       store,
       "local-test",
       scope,
       definition_cid,
       "answer",
       capture=Some(data_capture),
-      None,
+      observe,
     )
     is Err(PublicationObservation(@publication_store.Closed)),
   )
+  assert_eq(resolution_calls.val, 1)
   assert_false(data_capture.read_operation.may_reuse())
   assert_eq(data_capture.read_committed_results.capacity(), 0)
   assert_true(

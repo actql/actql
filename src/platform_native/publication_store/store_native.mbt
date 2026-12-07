@@ -377,7 +377,8 @@ fn[T] Store::with_borrowed_read(
   read : @sqlite.NativeStoreRead,
   call : (@sqlite.NativeStoreRead) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
-  guard self.operation_original is Some(original) &&
+  guard read.belongs_to(self.database) &&
+    self.operation_original is Some(original) &&
     read.matches_original_store_operation(original) &&
     original.pending_scope() is Ok(true) else {
     return Err(InvalidConfiguration)
@@ -406,10 +407,10 @@ struct NativePublicationRead {
 pub fn NativePublicationRead::retained_data_current(
   self : Self,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  if !self.live {
+  let store = self.store
+  guard self.live && self.rows.belongs_to(store.database) else {
     return Err(InvalidConfiguration)
   }
-  let store = self.store
   if require_store_open(store) is Err(issue) {
     return Err(issue)
   }
@@ -418,17 +419,13 @@ pub fn NativePublicationRead::retained_data_current(
     store.pending_payload_verification is Some(_) {
     return Err(CleanupPending)
   }
-  match store.operation_original {
-    Some(original) =>
-      if self.rows.matches_original_store_operation(original) &&
-        original.pending_scope() is Ok(true) {
-        Ok(())
-      } else {
-        Err(InvalidConfiguration)
-      }
-    None =>
-      store.database.retained_data_current().map_err(issue => Database(issue))
+  guard store.operation_original is Some(original) &&
+    self.rows.matches_original_store_operation(original) &&
+    original.pending_scope() is Ok(true) &&
+    (!store.borrowed_publication_read || store.borrowed_journal_root is Some(_)) else {
+    return Err(InvalidConfiguration)
   }
+  Ok(())
 }
 
 ///|

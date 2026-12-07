@@ -193,7 +193,11 @@ fn NativeClientRunJournal::lookup_submitted_result_delivery_with_operations(
     result_name: selection.result_name,
     attempt_id: selection.attempt_id,
   }
-  let observed = observe_client_delivery_attempt(service, request, operations)
+  let observed = @result_access.lookup_native_result_delivery_attempt_with_read(
+    service,
+    request,
+    operations.publication.read,
+  )
   if !current() {
     return Err(Journal(AuthorizationDenied))
   }

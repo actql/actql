@@ -181,7 +181,7 @@ fn NativeLocalHostConnection::observe_retained_run_receipt_with_operations(
     Ok(actual) if actual == binding => ()
     _ => return Err(ForeignOriginal)
   }
-  guard operations.publication_write is Some(borrowed_journal) else {
+  guard (operations.publication.require_write)() is Ok(borrowed_journal) else {
     return Err(OriginalUnavailable)
   }
   let (index, receipt) = match

@@ -123,7 +123,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       material,
       operations,
     ) => {
-      guard operations.publication_write is Some(write) else {
+      guard (operations.publication.require_write)() is Ok(write) else {
         return Err(OriginalResourceScopePending)
       }
       let record = match

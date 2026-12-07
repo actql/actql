@@ -237,16 +237,13 @@ pub fn install_native_client_cancellation_publication(
           max_depth,
         )
       }
-      let observed = if store.uses_combined_publication() {
-        with_client_publication_read(
-          store,
-          operations.publication_write,
-          lookup,
-        )
+      let entry = if store.uses_combined_publication() {
+        operations.publication.read
       } else {
-        store.with_publication_read(lookup)
+        @publication_store.standalone_publication_read_entry()
       }
-      observed
+      entry
+      .with_read(store, lookup)
       .map(value => value is Some(_))
       .map_err(issue => PublicationObservation(issue))
     },

@@ -202,7 +202,7 @@ fn NativeLocalHostConnection::observe_original_run_availability(
     Err(issue) =>
       return Err(Journal(PublicationObservation(DeliveryIssuance(issue))))
   }
-  guard operations.publication_write is Some(write) else {
+  guard (operations.publication.require_write)() is Ok(write) else {
     return Err(Journal(CustodyLost))
   }
   let observations : Array[@publication.ResultAvailability] = []

@@ -20,7 +20,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
     Ok(value) => value
     Err(issue) => return Err(OriginalOperation(None, issue))
   }
-  let (entered, publication_write) = if original.store_operation is Some(active) {
+  let (entered, publication) = if original.store_operation is Some(active) {
     if !physical_equal(active, receiver) ||
       receiver.phase != StoreRouteRead ||
       !(original.host.observe_local_host_consuming_read_scope(
@@ -31,16 +31,18 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       !(bridge.pending_scope() is Ok(true)) {
       return Err(OriginalOperation(None, StoreOperationUnavailable))
     }
-    (false, None)
+    (false, standalone_client_publication_access())
   } else {
     match host.database.enter_store_operation(Some(bridge)) {
       Ok(access) => {
-        let write = if host.database.matches_original_store_operation(bridge) {
-          Some(access)
+        let publication = if host.database.matches_original_store_operation(
+            bridge,
+          ) {
+          borrowed_client_publication_access(host.database, access)
         } else {
-          None
+          standalone_client_publication_access()
         }
-        (true, write)
+        (true, publication)
       }
       Err(issue) => {
         let retained = receiver.primary.unwrap_or(StoreOperationSqlite(issue))
@@ -57,7 +59,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       _material,
       operations,
     ) => {
-      let result = call(host, { ..operations, publication_write, })
+      let result = call(host, { ..operations, publication, })
       output.val = Some(result)
       match result {
         Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>

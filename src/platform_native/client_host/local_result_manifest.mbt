@@ -92,7 +92,7 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
         limits,
       )
     Some(_) => {
-      guard operations.publication_write is Some(write) else {
+      guard (operations.publication.require_write)() is Ok(write) else {
         return Err(PublicationObservation(InvalidConfiguration))
       }
       store.inspect_committed_result_manifest_in_original_read(

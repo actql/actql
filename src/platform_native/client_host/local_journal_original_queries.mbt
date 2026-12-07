@@ -8,7 +8,7 @@ priv struct NativeLocalJournalReadQueries {
   crypto : @crypto.Library?
   stamp_original : (NativeLocalHostConnection, @filesystem.NativeFileGeneration)?
   write_host : NativeLocalHostConnection?
-  publication_write : @sqlite.NativeStoreWrite?
+  publication : NativeClientPublicationAccess
   mut stamped_write : @host.ClientJournalStampedWrite?
   mut failure : NativeLocalAdoptionIssue?
   invalidate_snapshot : (String?) -> Unit
@@ -445,7 +445,7 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
     defer (if auditing is Some(capture) {
       capture.read_operation = @host.client_journal_read_operation_idle()
     })
-    let acquired = match self.borrow_combined_journal_queries(database) {
+    let (_, finish) = match self.borrow_combined_journal_queries(database) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -455,13 +455,13 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
       crypto: Some(crypto),
       stamp_original,
       write_host: None,
-      publication_write: None,
+      publication: standalone_client_publication_access(),
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
     }
     let result = audit(queries)
-    let returned = return_combined_journal_queries(acquired)
+    let returned = finish()
     match (queries.failure, result, returned) {
       (
         _,
@@ -595,7 +595,7 @@ fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
       crypto: Some(crypto),
       stamp_original: None,
       write_host: None,
-      publication_write: None,
+      publication: standalone_client_publication_access(),
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
@@ -621,7 +621,7 @@ fn NativeLocalJournalReadQueries::operation_access(
 ) -> NativeClientJournalOperationAccess {
   {
     reads: self.access(),
-    publication_write: self.publication_write,
+    publication: self.publication,
     lookup_claim: (namespace_name, key) => {
       self
       .query(() => self.database.lookup_claim_ordinal(namespace_name, key))

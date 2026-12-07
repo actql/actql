@@ -2,7 +2,6 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/platform_native/publication_store" @store,
-  "actql/actql/platform_native/sqlite",
   "actql/actql/run_publication" @publication,
   "moonbitlang/core/encoding/utf8",
 }
@@ -11,6 +10,7 @@ import {
   "actql/actql/canonical_json" @json,
   "actql/actql/encode_core" @encode,
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/sqlite",
   "actql/actql/publication_payload" @payload,
   "actql/actql/sha256" @sha,
   "actql/actql/source_value" @source,

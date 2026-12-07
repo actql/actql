@@ -4,7 +4,7 @@
 // Journal, permission, initialization route or acknowledgement.
 priv struct NativeClientJournalOperationAccess {
   reads : NativeClientJournalReadAccess
-  publication_write : @sqlite.NativeStoreWrite?
+  publication : NativeClientPublicationAccess
   lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
   before_construction : ((Int32, Int32, Int32) -> Result[
     Unit,
@@ -82,7 +82,7 @@ fn standalone_journal_access(
       },
       scan: (table, key) => database.scan_after(table, key),
     },
-    publication_write: None,
+    publication: standalone_client_publication_access(),
     lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
     before_construction: None,
     read_evidence_usage: (wire, rows, bytes) => {
@@ -367,36 +367,34 @@ fn submitted_encode_construction(
 }
 
 ///|
-fn[T] with_client_publication_read(
-  store : @publication_store.Store,
-  publication_write : @sqlite.NativeStoreWrite?,
-  run : (@publication_store.NativePublicationRead) -> Result[
-    T,
-    @publication_store.NativePublicationStoreIssue,
-  ],
-) -> Result[T, @publication_store.NativePublicationStoreIssue] {
-  match publication_write {
-    Some(write) => store.with_journal_publication_read(write.read_access(), run)
-    None => store.with_publication_read(run)
+// Only the Journal owner can supply the Write. A standalone caller supplies
+// its own Read entry and refuses operations requiring Journal custody.
+priv struct NativeClientPublicationAccess {
+  read : @publication_store.NativePublicationReadEntry
+  require_write : () -> Result[
+    @sqlite.NativeStoreWrite,
+    NativeLocalAdoptionIssue,
+  ]
+}
+
+///|
+fn standalone_client_publication_access() -> NativeClientPublicationAccess {
+  {
+    read: @publication_store.standalone_publication_read_entry(),
+    require_write: () => Err(OriginalResourceScopePending),
   }
 }
 
 ///|
-fn observe_client_delivery_attempt(
-  service : @result_access.NativeResultAccessService,
-  scope : @publication.DeliveryAttemptLookupScope,
-  operations : NativeClientJournalOperationAccess,
-) -> Result[
-  @publication_store.NativeResultDeliveryLookup?,
-  @result_access.NativeResultAccessIssue,
-] {
-  match operations.publication_write {
-    Some(write) =>
-      @result_access.lookup_native_result_delivery_attempt_in_journal_read(
-        service,
-        scope,
-        write.read_access(),
-      )
-    None => @result_access.lookup_native_result_delivery_attempt(service, scope)
+fn borrowed_client_publication_access(
+  database : @sqlite.Database,
+  write : @sqlite.NativeStoreWrite,
+) -> NativeClientPublicationAccess {
+  {
+    read: @publication_store.journal_publication_read_entry(
+      database,
+      write.read_access(),
+    ),
+    require_write: () => Ok(write),
   }
 }

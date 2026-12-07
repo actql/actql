@@ -239,23 +239,13 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
       }
       Ok((key, (workspace, fallback_block)))
     }
-    let observed = match operations.publication_write {
-      Some(write) =>
-        self.store.observe_restored_effect_checkpoint_in_journal_read(
-          write.read_access(),
-          checkpoint.artifact,
-          authority,
-          capture.crypto,
-          fund,
-        )
-      None =>
-        self.store.observe_restored_effect_checkpoint(
-          checkpoint.artifact,
-          authority,
-          capture.crypto,
-          fund,
-        )
-    }
+    let observed = self.store.observe_restored_effect_checkpoint(
+      checkpoint.artifact,
+      authority,
+      capture.crypto,
+      fund,
+      operations.publication.read,
+    )
     let ((restored, persisted, continuation), (workspace, fallback_block)) = match
       observed {
       Ok(Ok(value)) => value
@@ -299,7 +289,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
 ///|
 fn NativeLocalSavedEffectReview::reobserve_saved_effect_checkpoint(
   self : Self,
-  publication_write : @sqlite.NativeStoreWrite?,
+  entry : @publication_store.NativePublicationReadEntry,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if !self.store.uses_combined_publication() {
     return Ok(())
@@ -308,22 +298,14 @@ fn NativeLocalSavedEffectReview::reobserve_saved_effect_checkpoint(
     self._retained_checkpoint is Some((custody, workspace, block)) else {
     return Err(Journal(CustodyLost))
   }
-  let observed = match publication_write {
-    Some(write) =>
-      custody.reobserve_saved_pair_in_journal_read(
-        write.read_access(),
-        self._retained_constructor_bytes,
-        workspace,
-        block,
-      )
-    None =>
-      custody.reobserve_saved_pair(
-        self._retained_constructor_bytes,
-        workspace,
-        block,
-      )
-  }
-  observed.map_err(issue => Journal(PublicationObservation(issue)))
+  custody
+  .reobserve_saved_pair(
+    self._retained_constructor_bytes,
+    workspace,
+    block,
+    entry,
+  )
+  .map_err(issue => Journal(PublicationObservation(issue)))
 }
 
 ///|
@@ -370,7 +352,11 @@ pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(
   match
     self
     .saved_capture_store_current()
-    .bind(_ => self.reobserve_saved_effect_checkpoint(None)) {
+    .bind(_ => {
+      self.reobserve_saved_effect_checkpoint(
+        @publication_store.standalone_publication_read_entry(),
+      )
+    }) {
     Err(issue) => Err(issue)
     Ok(_) => {
       self._checkpoint_approval_read = Some(observed)

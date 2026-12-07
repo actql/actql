@@ -242,18 +242,36 @@ fn NativeLocalReadPolicyBinding::resolve_policy_from_snapshot(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let resolved = match
-      observe_installed_committed_result(
-        store,
-        record,
-        facts,
-        self.scope,
-        self.capture,
-        operations,
-        committed_result,
-      ) {
-      Ok(value) => value
+    match require_installed_result_store(store, record, facts.request) {
+      Ok(_) => ()
       Err(issue) => return Err(Journal(issue))
+    }
+    let resolved = match committed_result {
+      Some(exact) => exact
+      None =>
+        match
+          read_or_reuse_committed_result(
+            store,
+            facts.request.namespace_id,
+            self.scope,
+            facts.request.run_definition_cid,
+            facts.request.result_name,
+            capture=self.capture,
+            () => {
+              operations.publication.read.with_read(store, read => {
+                observe_committed_result_in_read(
+                  read,
+                  facts.request.namespace_id,
+                  self.scope,
+                  facts.request.run_definition_cid,
+                  facts.request.result_name,
+                )
+              })
+            },
+          ).bind(require_resolved_committed_result) {
+          Ok(value) => value
+          Err(issue) => return Err(Journal(issue))
+        }
     }
     self.select_result_policy_from_run(original, facts, record, resolved)
   })

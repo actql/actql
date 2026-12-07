@@ -13,7 +13,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
 ) -> Result[@publication.BoundModelHttpFailure, NativeClientRunJournalIssue] {
   let host = authority.host
   let reads = operations.reads
-  let publication_write = operations.publication_write
+  let entry = operations.publication.read
   guard authority.purpose is ReadRunMaterials &&
     authority.capture is Some(capture) &&
     physical_equal(capture, self) &&
@@ -25,8 +25,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     !namespace_id.is_empty() else {
     return Err(ForeignRun)
   }
-  match
-    require_saved_model_read_current(authority, run, store, publication_write) {
+  match require_saved_model_read_current(authority, run, store, entry) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -52,7 +51,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     Err(issue) => return Err(issue)
   }
   let leaves = match
-    with_saved_model_read(store, publication_write, read => {
+    with_saved_model_read(store, entry, read => {
       self.read_saved_model_leaves(
         resources,
         read,
@@ -71,21 +70,20 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  require_saved_model_read_current(authority, run, store, publication_write).bind(_ => {
-      @publication.bind_retained_model_http_failure(
-        run.definition,
-        original.scope_cid,
-        store_authority,
-        locator,
-        slot,
-        original.attempt,
-        leaves[0],
-        leaves[1],
-        original.authority,
-        leaves[3],
-      ).map_err(_ => CustodyLost)
-    },
-  )
+  require_saved_model_read_current(authority, run, store, entry).bind(_ => {
+    @publication.bind_retained_model_http_failure(
+      run.definition,
+      original.scope_cid,
+      store_authority,
+      locator,
+      slot,
+      original.attempt,
+      leaves[0],
+      leaves[1],
+      original.authority,
+      leaves[3],
+    ).map_err(_ => CustodyLost)
+  })
 }
 
 ///|
@@ -227,13 +225,14 @@ fn NativeLocalJournalCapture::read_saved_model_leaves(
 // Keep Store failures as the primary cause if that return is itself refused.
 fn[T] with_saved_model_read(
   store : @publication_store.Store,
-  publication_write : @sqlite.NativeStoreWrite?,
+  entry : @publication_store.NativePublicationReadEntry,
   run : (@publication_store.NativePublicationRead) -> Result[
     T,
     NativeClientRunJournalIssue,
   ],
 ) -> Result[T, NativeClientRunJournalIssue] {
-  with_client_publication_read(store, publication_write, read => {
+  entry
+  .with_read(store, read => {
     match run(read) {
       Err(PublicationObservation(issue)) => Err(issue)
       value => Ok(value)
@@ -289,16 +288,14 @@ fn require_saved_model_read_current(
   authority : NativeLocalPolicyAuthority,
   run : NativeClientRunRecord,
   store : @publication_store.Store,
-  publication_write : @sqlite.NativeStoreWrite?,
+  entry : @publication_store.NativePublicationReadEntry,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !authority.current_for(authority.host.journal, run.request) {
     return Err(AuthorizationDenied)
   }
-  let current = match publication_write {
-    Some(_) => store.journal_publication_current(authority.host.database)
-    None => store.retained_data_current()
-  }
-  current.map_err(issue => PublicationObservation(issue))
+  entry
+  .retained_data_current(store)
+  .map_err(issue => PublicationObservation(issue))
 }
 
 ///|
@@ -596,7 +593,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
   }
   let capture = self.capture
   let wire = match
-    with_saved_model_read(http.store, operations.publication_write, read => {
+    with_saved_model_read(http.store, operations.publication.read, read => {
       let leaves = match
         capture.read_saved_model_leaves(
           resources,

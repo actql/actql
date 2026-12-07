@@ -642,9 +642,13 @@ fn combined_result_manifest_work(
     database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
   )
   assert_eq(receiver.normal_entries, normal_entries)
-  let journal_publication = store.borrow_journal_publication_write(journal_write).unwrap()
-  let (scope, nested, nested_write) = store
-    .with_journal_publication_read(read, scoped => {
+  let journal_publication = store
+    .borrow_journal_publication_write(journal_write)
+    .unwrap()
+  let journal_read = @store.journal_publication_read_entry(database, read)
+  let (scope, nested, nested_write) = journal_read
+    .with_read(store, scoped => {
+      scoped.retained_data_current().unwrap()
       Ok(
         (
           scoped,
@@ -654,6 +658,7 @@ fn combined_result_manifest_work(
       )
     })
     .unwrap()
+  assert_true(scope.retained_data_current() is Err(@store.InvalidConfiguration))
   // The owning entry reaches SQLite on the same already-entered connection.
   assert_true(nested is Err(@store.Database(@sqlite.Physical(_))))
   assert_true(nested_write is Err(@store.CleanupPending))
@@ -682,7 +687,7 @@ fn combined_result_manifest_work(
   original.leave_store().unwrap()
   assert_true(inspect_manifest() is Err(@store.InvalidConfiguration))
   assert_true(
-    store.with_journal_publication_read(read, _ => Ok(()))
+    journal_read.with_read(store, _ => Ok(()))
     is Err(@store.InvalidConfiguration),
   )
   assert_true(
@@ -693,9 +698,7 @@ fn combined_result_manifest_work(
   )
 
   let nested_owned = store
-    .with_publication_read(_ => {
-      Ok(store.with_publication_read(_ => Ok(())))
-    })
+    .with_publication_read(_ => Ok(store.with_publication_read(_ => Ok(()))))
     .unwrap()
   assert_true(nested_owned is Err(@store.CleanupPending))
   let selected = store

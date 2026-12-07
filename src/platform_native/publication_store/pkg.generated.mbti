@@ -18,6 +18,8 @@ import {
 }
 
 // Values
+pub fn journal_publication_read_entry(@sqlite.Database, @sqlite.NativeStoreRead) -> NativePublicationReadEntry
+
 pub fn open_existing_store(@sqlite.Library, String, String, Int64, Int64, Int64) -> Result[Store, NativePublicationStoreIssue]
 
 pub fn open_existing_store_with_custody(@sqlite.Library, String, String, Int64, Int64, Int64, diagnostic_ceiling? : Int32?) -> Result[Store, NativePublicationStoreOpenError]
@@ -27,6 +29,8 @@ pub fn open_original_local_store_with_custody(@sqlite.Library, @sqlite.NativeSto
 pub fn open_store(@sqlite.Library, String, String, Int64, Int64, Int64) -> Result[Store, NativePublicationStoreIssue]
 
 pub fn open_store_with_custody(@sqlite.Library, String, String, Int64, Int64, Int64, diagnostic_ceiling? : Int32?) -> Result[Store, NativePublicationStoreOpenError]
+
+pub fn standalone_publication_read_entry() -> NativePublicationReadEntry
 
 pub fn start_native_generated_content_output(@run_publication.ContentByteEncoder) -> Result[NativeGeneratedContentOutput, NativePublicationStoreIssue]
 
@@ -73,8 +77,7 @@ pub fn EffectCatalogCustody::retry_cleanup(Self) -> Result[Bool, NativePublicati
 type EffectCheckpointCustody
 pub fn EffectCheckpointCustody::confirm(Self) -> Result[(@checkpoint_runtime.PersistedCheckpoint, String), NativePublicationStoreIssue]
 pub fn EffectCheckpointCustody::persist(Self) -> Result[Unit, NativePublicationStoreIssue]
-pub fn EffectCheckpointCustody::reobserve_saved_pair(Self, Int64, Int64, Int64) -> Result[Unit, NativePublicationStoreIssue]
-pub fn EffectCheckpointCustody::reobserve_saved_pair_in_journal_read(Self, @sqlite.NativeStoreRead, Int64, Int64, Int64) -> Result[Unit, NativePublicationStoreIssue]
+pub fn EffectCheckpointCustody::reobserve_saved_pair(Self, Int64, Int64, Int64, NativePublicationReadEntry) -> Result[Unit, NativePublicationStoreIssue]
 pub fn EffectCheckpointCustody::reserved_bytes(Self) -> Int64
 pub fn EffectCheckpointCustody::retry_cleanup(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn EffectCheckpointCustody::same_binding(Self, Self) -> Bool
@@ -191,6 +194,10 @@ pub fn NativePublicationRead::read_original_wire(Self, ModelSettlementReadExtent
 pub fn NativePublicationRead::resolve_committed_result(Self, String, String, String, String, Int32, Int32, Int32) -> Result[@run_publication.StoredCommittedResult?, NativePublicationStoreIssue]
 pub fn NativePublicationRead::retained_data_current(Self) -> Result[Unit, NativePublicationStoreIssue]
 pub fn NativePublicationRead::verify_original(Self, ModelEnteredRawReadExtent, @signature.Library, Bytes) -> Result[Unit, NativePublicationStoreIssue]
+
+type NativePublicationReadEntry
+pub fn NativePublicationReadEntry::retained_data_current(Self, Store) -> Result[Unit, NativePublicationStoreIssue]
+pub fn[T] NativePublicationReadEntry::with_read(Self, Store, (NativePublicationRead) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
 
 pub(all) struct NativePublicationRecovery {
   retained : Int32
@@ -348,8 +355,7 @@ pub fn Store::model_raw_evidence_custody_construction(Self, @run_publication.Bou
 pub fn Store::observe_allocation(Self, (String) -> Unit) -> Unit
 pub fn[Issue] Store::observe_original_result_status(Self, @sqlite.NativeStoreWrite, String, String, String, String, String, @run_publication.CommittedPublicationLimits, (@run_publication.StoredCommittedResult) -> Result[Unit, Issue]) -> Result[Result[(@run_publication.PublicationContract, String)?, Issue], NativePublicationStoreIssue]
 pub fn Store::observe_publication_payload_facts(Self, Array[@run_publication.PublicationContract], Array[String], Int32, Int32, Int32) -> Result[Unit, NativePublicationStoreIssue]
-pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(Self, @checkpoint_runtime.SealedCheckpoint, String, @signature.Library, (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue]) -> Result[Result[((EffectCheckpointCustody, @checkpoint_runtime.PersistedCheckpoint, String), Plan), Issue], NativePublicationStoreIssue]
-pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint_in_journal_read(Self, @sqlite.NativeStoreRead, @checkpoint_runtime.SealedCheckpoint, String, @signature.Library, (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue]) -> Result[Result[((EffectCheckpointCustody, @checkpoint_runtime.PersistedCheckpoint, String), Plan), Issue], NativePublicationStoreIssue]
+pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(Self, @checkpoint_runtime.SealedCheckpoint, String, @signature.Library, (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue], NativePublicationReadEntry) -> Result[Result[((EffectCheckpointCustody, @checkpoint_runtime.PersistedCheckpoint, String), Plan), Issue], NativePublicationStoreIssue]
 pub fn Store::observe_saved_result_commit(Self, @sqlite.Database, FixedArray[@run_publication_host.ClientJournalPhysicalMutation], (FixedArray[@run_publication_host.ClientJournalPhysicalRow?]) -> Bool) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::observe_trusted_clock(Self, String, String) -> Result[String, NativePublicationStoreIssue]
 pub fn Store::open_confirmed_payload_delivery(Self, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int64) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue]

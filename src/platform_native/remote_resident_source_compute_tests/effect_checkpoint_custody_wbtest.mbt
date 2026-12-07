@@ -185,20 +185,27 @@ fn retained_effect_checkpoint_store(
         funding.val += 1
         Err("funding refused")
       },
+      @store.standalone_publication_read_entry(),
     )
     is Ok(Err("funding refused")),
   )
   let ((_, retained_checkpoint, retained_continuation), _) = store
-    .observe_restored_effect_checkpoint(review.checkpoint, authority, crypto, fn(
-      layout : @store.PrivateEvidenceCustodyConstruction,
-    ) -> Result[(Bytes, Unit), String] {
-      funding.val += 1
-      if layout.envelope_bytes <= 0 {
-        Err("missing custody extent")
-      } else {
-        Ok((key, ()))
-      }
-    })
+    .observe_restored_effect_checkpoint(
+      review.checkpoint,
+      authority,
+      crypto,
+      fn(
+        layout : @store.PrivateEvidenceCustodyConstruction,
+      ) -> Result[(Bytes, Unit), String] {
+        funding.val += 1
+        if layout.envelope_bytes <= 0 {
+          Err("missing custody extent")
+        } else {
+          Ok((key, ()))
+        }
+      },
+      @store.standalone_publication_read_entry(),
+    )
     .unwrap()
     .unwrap()
   assert_eq(funding.val, 2)

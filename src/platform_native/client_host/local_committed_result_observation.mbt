@@ -16,14 +16,17 @@ priv struct NativeLocalCommittedResultObservation {
 // actual Read and independent permissions. Trusted Store correspondence does
 // not create a second admission frame. Retain only positive immutable facts;
 // absence must remain observable after a real publication in this command.
-fn local_committed_result_observation(
+fn read_or_reuse_committed_result(
   store : @publication_store.Store,
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
   result_name : String,
   capture~ : NativeLocalJournalCapture? = None,
-  publication_write : @sqlite.NativeStoreWrite?,
+  observe : () -> Result[
+    @publication_store.NativeCommittedResult?,
+    @publication_store.NativePublicationStoreIssue,
+  ],
 ) -> Result[
   @publication_store.NativeCommittedResult?,
   NativeClientRunJournalIssue,
@@ -70,17 +73,10 @@ fn local_committed_result_observation(
       }
     }
   }
-  // Count an actual Store resolution, never a retained observation hit.
   if !canonical {
     native_timing_count(43)
   }
-  let result = with_client_publication_read(store, publication_write, read => {
-    read.resolve_committed_result(
-      namespace_id, authority_scope_cid, run_definition_cid, result_name, 65536,
-      8192, 64,
-    )
-  })
-  match result {
+  match observe() {
     Err(issue) => {
       let primary : NativeClientRunJournalIssue = PublicationObservation(issue)
       if capture is Some(owner) && owner.read_operation.is_entered() {
@@ -114,62 +110,65 @@ fn local_committed_result_observation(
 }
 
 ///|
-// Both policy readers resolve the Store only after their Journal admission.
-// A projection already read in that operation still needs the same binding.
-fn observe_installed_committed_result(
+// A cache miss is resolved using the Read already opened by the caller.
+fn observe_committed_result_in_read(
+  read : @publication_store.NativePublicationRead,
+  namespace_id : String,
+  scope : String,
+  definition : String,
+  name : String,
+) -> Result[
+  @publication_store.NativeCommittedResult?,
+  @publication_store.NativePublicationStoreIssue,
+] {
+  read.resolve_committed_result(
+    namespace_id, scope, definition, name, 65536, 8192, 64,
+  )
+}
+
+///|
+fn require_installed_result_store(
   store : @publication_store.Store,
   record : NativeClientRunRecord,
-  facts : @result_access.NativeResultReadFacts,
-  scope : String,
-  capture : NativeLocalJournalCapture?,
-  operations : NativeClientJournalOperationAccess,
-  committed : @publication_store.NativeCommittedResult?,
-) -> Result[
-  @publication_store.NativeCommittedResult,
-  NativeClientRunJournalIssue,
-] {
-  let request = facts.request
-  let definition = @publication.publication_contract_identity(record.definition)
-  if request.run_definition_cid != definition {
+  request : @result_access.NativeResultAccessRequest,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if request.run_definition_cid !=
+    @publication.publication_contract_identity(record.definition) {
     return Err(ForeignRun)
   }
-  let (authority, device, inode) = match store.custody_location() {
-    Ok(value) => value
-    Err(issue) => return Err(PublicationObservation(issue))
-  }
-  let binding = match
+  store
+  .custody_location()
+  .map_err(issue => PublicationObservation(issue))
+  .bind(location => {
+    let (authority, device, inode) = location
     installed_publication_binding(
       request.namespace_id,
       authority,
       device,
       inode,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if record.publication_binding != Some(binding) {
-    return Err(ForeignRun)
-  }
-  if committed is Some(committed) {
-    return Ok(committed)
-  }
-  local_committed_result_observation(
-    store,
-    request.namespace_id,
-    scope,
-    definition,
-    request.result_name,
-    capture~,
-    operations.publication_write,
-  ).bind(value => {
-    match value {
-      Some(original) => Ok(original)
-      None =>
-        Err(
-          PublicationObservation(@publication_store.DeliveryAttemptUnresolved),
-        )
+    )
+  })
+  .bind(binding => {
+    if record.publication_binding == Some(binding) {
+      Ok(())
+    } else {
+      Err(ForeignRun)
     }
   })
+}
+
+///|
+fn require_resolved_committed_result(
+  value : @publication_store.NativeCommittedResult?,
+) -> Result[
+  @publication_store.NativeCommittedResult,
+  NativeClientRunJournalIssue,
+] {
+  match value {
+    Some(original) => Ok(original)
+    None =>
+      Err(PublicationObservation(@publication_store.DeliveryAttemptUnresolved))
+  }
 }
 
 ///|

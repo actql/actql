@@ -153,7 +153,8 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
   if self.read_operation.is_invalidated() {
     return Err(OriginalResourceScopePending)
   }
-  let acquired = match original.borrow_combined_journal_queries(host.database) {
+  let (publication, finish) = match
+    original.borrow_combined_journal_queries(host.database) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -166,7 +167,7 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
     crypto: Some(host.epoch.crypto),
     stamp_original: None,
     write_host: Some(host),
-    publication_write: acquired.map(value => value.1),
+    publication,
     stamped_write: None,
     failure: None,
     invalidate_snapshot: table => {
@@ -191,7 +192,7 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
     },
   }
   let result = operation(host, queries)
-  let returned = return_combined_journal_queries(acquired)
+  let returned = finish()
   let retire_installation_snapshot = installation_written is Some(written) &&
     written.val
   if retire_installation_snapshot {
@@ -267,38 +268,34 @@ fn NativeLocalJournalOriginalResources::borrow_combined_journal_queries(
   self : Self,
   database : @sqlite.Database,
 ) -> Result[
-  (NativeLocalStoreOperation, @sqlite.NativeStoreWrite)?,
+  (NativeClientPublicationAccess, () -> Result[Unit, NativeLocalAdoptionIssue]),
   NativeLocalAdoptionIssue,
 ] {
+  let standalone = () => {
+    Ok((standalone_client_publication_access(), () => Ok(())))
+  }
   guard self.bound_journal_route(database) is Some(route) else {
-    return Ok(None)
+    return standalone()
   }
-  match self.store_operation {
-    Some(_) => {
-      guard self.has_combined_journal_read(database, route) else {
-        return Err(OriginalResourceScopePending)
-      }
-      Ok(None)
+  if self.store_operation is Some(_) {
+    guard self.has_combined_journal_read(database, route) else {
+      return Err(OriginalResourceScopePending)
     }
-    None =>
-      route
-      .begin_captured_journal_read()
-      .map(access => Some((route, access)))
-      .map_err(journal_store_operation_issue)
+    return standalone()
   }
-}
-
-///|
-fn return_combined_journal_queries(
-  acquired : (NativeLocalStoreOperation, @sqlite.NativeStoreWrite)?,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  match acquired {
-    Some((route, _)) =>
-      route
-      .finish_captured_journal_read()
-      .map_err(journal_store_operation_issue)
-    None => Ok(())
-  }
+  route
+  .begin_captured_journal_read()
+  .map_err(journal_store_operation_issue)
+  .map(write => {
+    (
+      borrowed_client_publication_access(database, write),
+      () => {
+        route
+        .finish_captured_journal_read()
+        .map_err(journal_store_operation_issue)
+      },
+    )
+  })
 }
 
 ///|

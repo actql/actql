@@ -142,7 +142,7 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
     if !current() {
       return Err(Journal(CustodyLost))
     }
-    match self.reobserve_saved_effect_checkpoint(operations.publication_write) {
+    match self.reobserve_saved_effect_checkpoint(operations.publication.read) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }

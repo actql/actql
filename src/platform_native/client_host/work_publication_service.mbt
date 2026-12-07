@@ -183,7 +183,7 @@ fn[E] install_native_client_work_publication_service(
             match committed_context {
               None => commit(standalone_commit)
               Some(context) => {
-                guard operations.publication_write is Some(write) else {
+                guard (operations.publication.require_write)() is Ok(write) else {
                   return Err(@native_publication.CommitFenceUnavailable)
                 }
                 match store.borrow_journal_publication_write(write) {

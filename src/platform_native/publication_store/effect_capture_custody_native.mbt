@@ -1272,50 +1272,6 @@ type NativeRestoredEffectCheckpoint = (
 )
 
 ///|
-pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(
-  self : Store,
-  checkpoint : @checkpoint.SealedCheckpoint,
-  store_authority : String,
-  crypto : @signature.Library,
-  fund : (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue],
-) -> Result[
-  Result[(NativeRestoredEffectCheckpoint, Plan), Issue],
-  NativePublicationStoreIssue,
-] {
-  self.observe_restored_effect_checkpoint_with_read(
-    checkpoint,
-    store_authority,
-    crypto,
-    fund,
-    run => self.with_publication_read(run),
-  )
-}
-
-///|
-pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint_in_journal_read(
-  self : Store,
-  journal_read : @sqlite.NativeStoreRead,
-  checkpoint : @checkpoint.SealedCheckpoint,
-  store_authority : String,
-  crypto : @signature.Library,
-  fund : (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue],
-) -> Result[
-  Result[(NativeRestoredEffectCheckpoint, Plan), Issue],
-  NativePublicationStoreIssue,
-] {
-  if !self.canonical_publication {
-    return Err(InvalidConfiguration)
-  }
-  self.observe_restored_effect_checkpoint_with_read(
-    checkpoint,
-    store_authority,
-    crypto,
-    fund,
-    run => self.with_journal_publication_read(journal_read, run),
-  )
-}
-
-///|
 type ObservedEffectCheckpoint[Plan] = (
   @run_host.ClientJournalOriginalDataStamp?,
   NativeRestoredEffectCheckpoint,
@@ -1325,21 +1281,13 @@ type ObservedEffectCheckpoint[Plan] = (
 ///|
 // The same entered Read supplies the extent and its body. After funding,
 // retain the canonical snapshot until both encrypted records are confirmed.
-fn[Plan, Issue] Store::observe_restored_effect_checkpoint_with_read(
+pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(
   self : Store,
   checkpoint : @checkpoint.SealedCheckpoint,
   store_authority : String,
   crypto : @signature.Library,
   fund : (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue],
-  enter : (
-    (NativePublicationRead) -> Result[
-      Result[ObservedEffectCheckpoint[Plan], Issue],
-      NativePublicationStoreIssue,
-    ],
-  ) -> Result[
-    Result[ObservedEffectCheckpoint[Plan], Issue],
-    NativePublicationStoreIssue,
-  ],
+  entry : NativePublicationReadEntry,
 ) -> Result[
   Result[(NativeRestoredEffectCheckpoint, Plan), Issue],
   NativePublicationStoreIssue,
@@ -1348,48 +1296,51 @@ fn[Plan, Issue] Store::observe_restored_effect_checkpoint_with_read(
   if canonical && self.operation_original is None {
     return Err(InvalidConfiguration)
   }
-  let observed = enter(read => {
-    let (extent, layout) = match
-      read.effect_checkpoint_restore_construction(checkpoint) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let (key, plan) = match fund(layout) {
-      Ok(value) => value
-      Err(issue) => return Ok(Err(issue))
-    }
-    let restore = (stamp, fixed_snapshot) => {
-      self
-      .restore_confirmed_effect_checkpoint_custody_in_scope(
-        read.rows,
-        checkpoint,
-        store_authority,
-        crypto,
-        key,
-        (custody, pair) => (custody, pair.0, pair.1),
-        continuation_extent=Some(extent),
-        fixed_snapshot~,
-      )
-      .bind(pair => {
-        if fixed_snapshot {
-          Ok(Ok((stamp, pair, plan)))
-        } else {
-          let (custody, _, _) = pair
-          custody
-          .confirm_in_scope(read.rows)
-          .map(pair => Ok((stamp, (custody, pair.0, pair.1), plan)))
-        }
+  let observed : Result[Result[ObservedEffectCheckpoint[Plan], Issue], _] = entry.with_read(
+    self,
+    read => {
+      let (extent, layout) = match
+        read.effect_checkpoint_restore_construction(checkpoint) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let (key, plan) = match fund(layout) {
+        Ok(value) => value
+        Err(issue) => return Ok(Err(issue))
+      }
+      let restore = (stamp, fixed_snapshot) => {
+        self
+        .restore_confirmed_effect_checkpoint_custody_in_scope(
+          read.rows,
+          checkpoint,
+          store_authority,
+          crypto,
+          key,
+          (custody, pair) => (custody, pair.0, pair.1),
+          continuation_extent=Some(extent),
+          fixed_snapshot~,
+        )
+        .bind(pair => {
+          if fixed_snapshot {
+            Ok(Ok((stamp, pair, plan)))
+          } else {
+            let (custody, _, _) = pair
+            custody
+            .confirm_in_scope(read.rows)
+            .map(pair => Ok((stamp, (custody, pair.0, pair.1), plan)))
+          }
+        })
+      }
+      if !canonical {
+        return restore(None, false)
+      }
+      self.with_canonical_publication_snapshot(() => {
+        self
+        .observe_publication_read_stamp(read.rows)
+        .bind(stamp => restore(stamp, true))
       })
-    }
-    if !canonical {
-      return restore(None, false)
-    }
-    self.with_canonical_publication_snapshot(() => {
-      self
-      .observe_publication_read_stamp(read.rows)
-      .bind(stamp => restore(stamp, true))
-    })
-  })
+    },
+  )
   match observed {
     Ok(Ok((stamp, pair, plan))) => {
       if canonical {
@@ -1414,48 +1365,7 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
   retained_bytes : Int64,
   workspace_bytes : Int64,
   contiguous_bytes : Int64,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  self.reobserve_saved_pair_with_read(
-    retained_bytes,
-    workspace_bytes,
-    contiguous_bytes,
-    run => self.checkpoint.store.with_publication_read(run),
-  )
-}
-
-///|
-pub fn EffectCheckpointCustody::reobserve_saved_pair_in_journal_read(
-  self : EffectCheckpointCustody,
-  journal_read : @sqlite.NativeStoreRead,
-  retained_bytes : Int64,
-  workspace_bytes : Int64,
-  contiguous_bytes : Int64,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  self.reobserve_saved_pair_with_read(
-    retained_bytes,
-    workspace_bytes,
-    contiguous_bytes,
-    run => {
-      self.checkpoint.store.with_journal_publication_read(journal_read, run)
-    },
-  )
-}
-
-///|
-fn EffectCheckpointCustody::reobserve_saved_pair_with_read(
-  self : EffectCheckpointCustody,
-  retained_bytes : Int64,
-  workspace_bytes : Int64,
-  contiguous_bytes : Int64,
-  enter : (
-    (NativePublicationRead) -> Result[
-      @run_host.ClientJournalOriginalDataStamp?,
-      NativePublicationStoreIssue,
-    ],
-  ) -> Result[
-    @run_host.ClientJournalOriginalDataStamp?,
-    NativePublicationStoreIssue,
-  ],
+  entry : NativePublicationReadEntry,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let store = self.checkpoint.store
   guard store.canonical_publication &&
@@ -1482,7 +1392,7 @@ fn EffectCheckpointCustody::reobserve_saved_pair_with_read(
       })
     })
   }
-  match enter(observe) {
+  match entry.with_read(store, observe) {
     Ok(stamp) => {
       self.saved_observation = Some({ stamp, })
       Ok(())
