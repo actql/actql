@@ -114,7 +114,7 @@ test('Table Site cannot issue a grant after its original target or authorization
     const f = fixture(authorization, {targets() {
       if (boundary === 'targets' && closing) site.close();
       return [{resource: 'rows'}];
-    }});
+    }, createSite: installedTableReadSite});
     site = f.site; assert.ok(site.issueReadGrant(f.request)); closing = true;
     assert.throws(() => site.issueReadGrant(f.request), {code: 'InstalledTableSiteClosed'});
   }
