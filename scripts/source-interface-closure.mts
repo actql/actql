@@ -255,12 +255,17 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
           if (ownerCall(value, 'installedConnectorFor') && (value as OwnerCallOrigin).arguments.length >= 2 && (value as OwnerCallOrigin).arguments.length <= 3) {
             return entries((value as OwnerCallOrigin).arguments[0]);
           }
-          // The Acquisition selector returns one entry from its original
-          // binder input. Require that binder and prove every input below it.
-          if (ownerCall(value, 'selectInstalledAcquisition') && (value as OwnerCallOrigin).arguments.length === 3) {
-            const [selection] = (value as OwnerCallOrigin).arguments;
-            if (ownerCall(selection, 'bindInstalledAcquisitionSelector') && (selection as OwnerCallOrigin).arguments.length === 1) {
-              return entries((selection as OwnerCallOrigin).arguments[0]);
+          // Each selector borrows one entry from its matching Owner's binder.
+          if (value?.kind === 'owner-call' && value.arguments.length === 3) {
+            const [selection] = value.arguments;
+            for (const [select, bind] of [
+              ['selectInstalledAcquisition', 'bindInstalledAcquisitionSelector'],
+              ['selectInstalledEffect', 'bindInstalledEffectSelector'],
+            ] as const) {
+              if (ownerCall(value, select) && ownerCall(selection, bind) &&
+                  (selection as OwnerCallOrigin).arguments.length === 1) {
+                return entries((selection as OwnerCallOrigin).arguments[0]);
+              }
             }
           }
           // Explicit tables are opaque, Owner-admitted runtime installations.

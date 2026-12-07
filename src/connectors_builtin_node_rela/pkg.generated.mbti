@@ -1216,7 +1216,9 @@ pub fn client_program_infer_run_materials_graphs__js(@run_publication_host.Clien
 
 pub fn client_program_infer_run_materials_prepared(@run_publication_host.ClientTaskRunMaterials) -> @run_publication_host.PreparedClientProgram
 
-pub fn client_program_install_acquisition_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledAcquisitionProfiles[Int32], String]
+pub fn client_program_install_acquisition_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledCapabilityProfiles[Int32], String]
+
+pub fn client_program_install_effect_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledCapabilityProfiles[Int32], String]
 
 pub fn client_program_installed_calendar_artifact_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -3102,11 +3104,13 @@ pub fn client_program_salesforce_source_target(@actql/actql/connectors/salesforc
 
 pub fn client_program_salesforce_source_target__js(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @query_planning.QueryRequirement) -> Result[FixedArray[String], @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
-pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledAcquisitionProfiles[Int32], String) -> Int32
+pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
 pub fn client_program_select_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, @client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionEstimate, Array[String]) -> Result[@client_local_host.ClientDuckDBAcquisitionSelection, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_select_duckdb_acquisition__js(@query_planning.QueryRequirement, String, String, String, String, String, @client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionEstimate, FixedArray[String]) -> Result[@client_local_host.ClientDuckDBAcquisitionSelection, @client_local_host.ClientDuckDBAcquisitionIssue]
+
+pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
 pub fn client_program_select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledManagedRunIssue]
 

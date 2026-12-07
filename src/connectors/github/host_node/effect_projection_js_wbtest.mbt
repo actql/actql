@@ -12,9 +12,14 @@ test "GitHub comment Effect uses the installed bundle and existing write sidecar
     installation.get("registration") is Some(String(name)) &&
     installation.get("revision") is Some(String(revision)) &&
     root.get("effect") is Some(Object(effect)) &&
-    effect.get("node") is Some(Object(_)) else {
+    effect.length() == 1 &&
+    effect.get("moonbit") is Some(Object(implementation)) &&
+    implementation.get("profileVersion") is Some(String(profile_version)) &&
+    implementation.get("ports") is Some(String(ports)) else {
     fail("Expected the GitHub Effect installation")
   }
+  assert_eq(profile_version, @catalog.installed_comment_profile_version)
+  assert_eq(ports, "adapters/connectors/github/host/github-effect-ports.mjs")
   let registry = @connector.prepare_capability_registry(
     [{ name, acquisition: false, fixed_compute: false, effect: true, }],
     1,

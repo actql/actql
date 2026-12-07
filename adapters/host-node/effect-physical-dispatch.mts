@@ -10,7 +10,8 @@ type Physical = Readonly<{observation?: Observation}>;
 type RecordedObservation = Readonly<{
   credentialUseCid: string; statusCode: number; responseBytes: Uint8Array;
 }>;
-type Ownership<Dispatching> = Readonly<{claimed: true; dispatching: Dispatching}> | Readonly<{claimed: false}>;
+type RefusedOwnership = Readonly<{claimed: false}>;
+type Ownership<Dispatching> = Readonly<{claimed: true; dispatching: Dispatching}> | RefusedOwnership;
 type LedgerFlight<Dispatching, Claims> = Readonly<{
   beginPhysicalFlight(dispatching: Dispatching, claims: Claims): () => void;
 }>;
@@ -37,6 +38,14 @@ type CaptureBatchOptions<Original extends Physical, Response, Projected, Recorde
   ExecuteOptions<Original, Response, Projected> & Readonly<{
     ledger: BatchLedger<Response, Recorded>; claims: readonly ClaimInput[];
   }>;
+
+type EffectSendRuntime = Readonly<{
+  clientDriveEffectSend<Ticket, Observed, Recorded>(ports: Readonly<{
+    acquire(): Ownership<Ticket>;
+    request(ticket: Extract<Ownership<Ticket>, {claimed: true}>): Awaitable<Observed>;
+    record(ticket: Extract<Ownership<Ticket>, {claimed: true}>, observed: Observed): Recorded;
+  }>): Promise<Readonly<{claimed: false; ownership: RefusedOwnership}> | Recorded>;
+}>;
 
 const fail: (code: string) => never = code => {
   throw Object.assign(new Error(code), {code});
@@ -76,39 +85,37 @@ export async function captureClaimedEffectResponse<Original extends Physical, Re
       (projectStored !== undefined && typeof projectStored !== 'function')) {
     fail('InvalidEffectPhysicalDispatch');
   }
-  const ownership = ledger.claimDispatch(ownedClaim);
-  if (!ownership.claimed) {
-    return Object.freeze({claimed: false, ownership});
-  }
-  // Any throw after the durable claim leaves a possible-dispatch fact. An
-  // exact retry must reconcile it; it must never invoke execute again.
-  const endFlight = ledger.beginPhysicalFlight(ownership.dispatching,
-    ownedClaim);
-  let physical;
-  try { physical = await execute(); }
-  finally { endFlight(); }
-  const observation = physical?.observation;
-  if (typeof observation?.useCid !== 'string' ||
-      !Number.isSafeInteger(observation.statusCode) ||
-      !(observation.body instanceof Uint8Array)) {
-    fail('EffectPhysicalObservationMissing');
-  }
-  const stored = ledger.recordResponse({
-    dispatching: ownership.dispatching,
-    scope: ownedClaim.scope,
-    locator: ownedClaim.locator,
-    key: ownedClaim.key,
-    canonicalRequestCid: ownedClaim.canonicalRequestCid,
-    credentialUseCid: observation.useCid,
-    statusCode: observation.statusCode as number,
-    responseBytes: observation.body,
+  const runtime = await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+    import.meta.url).href) as EffectSendRuntime;
+  return runtime.clientDriveEffectSend({
+    acquire: () => ledger.claimDispatch(ownedClaim),
+    async request(ownership) {
+      const endFlight = ledger.beginPhysicalFlight(ownership.dispatching, ownedClaim);
+      try { return await execute(); }
+      finally { endFlight(); }
+    },
+    record(ownership, physical) {
+      const observation = physical?.observation;
+      if (typeof observation?.useCid !== 'string' ||
+          !Number.isSafeInteger(observation.statusCode) ||
+          !(observation.body instanceof Uint8Array)) {
+        fail('EffectPhysicalObservationMissing');
+      }
+      const stored = ledger.recordResponse({
+        dispatching: ownership.dispatching,
+        scope: ownedClaim.scope,
+        locator: ownedClaim.locator,
+        key: ownedClaim.key,
+        canonicalRequestCid: requestCid,
+        credentialUseCid: observation.useCid,
+        statusCode: observation.statusCode as number,
+        responseBytes: observation.body,
+      });
+      // Interpret provider bytes only after they are durable.
+      const projected = projectStored === undefined ? physical : projectStored(stored.response);
+      return Object.freeze({claimed: true, ownership, physical: projected, response: stored.response});
+    },
   });
-  // Provider interpretation follows durable custody of the exact raw bytes.
-  // A projection failure leaves those bytes available for read-only recovery.
-  const projected = projectStored === undefined
-    ? physical : projectStored(stored.response);
-  return Object.freeze({claimed: true, ownership, physical: projected,
-    response: stored.response});
 }
 
 // A collection is one physical send with several logical row owners. Every

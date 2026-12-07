@@ -2,12 +2,14 @@
 // product implementation, source build or substitute Native executable.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {lstat, readFile} from 'node:fs/promises';
+import {lstat, readFile, readdir} from 'node:fs/promises';
 import {isAbsolute, join, resolve} from 'node:path';
 import {inventory, unpack} from './package-release.mjs';
 import {admitInstalledNativeArtifact, requireNativePackageVersion} from './native-cli-artifact-reader.mjs';
 import {admitInstalledBinary} from '../packages/native-cli/bin/actql.mjs';
 import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runtime.mjs';
+import {maxSdkCandidateBytes, maxSdkWheelBytes, readSdkAcceptanceReceipt, sdkPlatforms} from './release-python-sdk-candidate.mjs';
+import {releaseVersion} from './release-version.mjs';
 import type {BinaryLike} from 'node:crypto';
 
 type Artifact = Awaited<ReturnType<typeof admitInstalledNativeArtifact>>;
@@ -16,14 +18,54 @@ type Archive = Payload & {bytes: number; sha256: string; archiveRoot: string};
 type PlatformFacts = Pick<Parameters<typeof admitInstalledBinary>[0], 'glibc' | 'macOS'>;
 
 const sha = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
-export function nativeCliReleaseInstallSelection(args: readonly string[]) {
-  assert(Array.isArray(args) && (args.length === 2 || args.length === 3) &&
+export function nativeCliReleaseInstallSelection(args: readonly string[]): {
+  cliDirectory: string; sdkDirectory: string; sharedClients: boolean; verifiedRemoteHttp?: boolean;
+  pythonSdk?: {directory: string; cliSha256: string; nodeSha256: string; remotePreparation: string};
+} {
+  assert(Array.isArray(args) &&
     args.every(value => typeof value === 'string' && value.length > 0) &&
-    (args.length === 2 || ['--shared-clients', '--verified-remote-http'].includes(args[2])),
-  'usage: test-native-cli-release-install.mjs <CLI-RC> <SDK-RC> [--shared-clients|--verified-remote-http]');
+    (args.length === 2 || args.length === 3 && ['--shared-clients', '--verified-remote-http'].includes(args[2]) ||
+      args.length === 7 && args[2] === '--python-sdk'),
+  'usage: test-native-cli-release-install.mjs <CLI-RC> <Node-RC> [--shared-clients|--verified-remote-http|--python-sdk <SDK pair> <CLI manifest SHA-256> <Node manifest SHA-256> <Remote preparation>]');
+  if (args[2] === '--python-sdk') {
+    const [directory, cliSha256, nodeSha256, remotePreparation] = args.slice(3);
+    for (const pin of [cliSha256, nodeSha256]) assert.match(pin, /^[a-f0-9]{64}$/u, 'Expected a fixed release manifest digest');
+    return {cliDirectory: resolve(args[0]), sdkDirectory: resolve(args[1]), sharedClients: false,
+      pythonSdk: {directory: resolve(directory), cliSha256, nodeSha256, remotePreparation: resolve(remotePreparation)}};
+  }
   return {cliDirectory: resolve(args[0]), sdkDirectory: resolve(args[1]),
     sharedClients: args.length === 3,
     ...(args[2] === '--verified-remote-http' ? {verifiedRemoteHttp: true} : {})};
+}
+
+// Read both same-run downloads. The Release candidate workflow supplies the
+// original artifact names for its source, run, attempt and platform.
+export async function readInstalledPythonSdkPair(directory: string, source: string, version: string) {
+  const pythonVersion = releaseVersion(version).pythonVersion;
+  const file = `actql_sdk-${pythonVersion}-py3-none-any.whl`;
+  assert.deepEqual((await readdir(directory)).sort(), [...sdkPlatforms].sort(), 'Both SDK artifact downloads are required');
+  const read = async (path: string, limit: number) => {
+    const file = await lstat(path);
+    assert(file.isFile() && file.size > 0 && file.size <= limit, 'Invalid SDK artifact member');
+    const bytes = await readFile(path);
+    assert.equal(bytes.length, file.size, 'SDK artifact member changed during reading');
+    return bytes;
+  };
+  const platforms = await Promise.all(sdkPlatforms.map(async platform => {
+    const root = join(directory, platform);
+    assert((await lstat(root)).isDirectory(), 'Expected the original SDK platform directory');
+    assert.deepEqual((await readdir(root)).sort(), ['acceptance.json', file], 'Expected the original SDK receipt and wheel only');
+    const receipt = await read(join(root, 'acceptance.json'), maxSdkCandidateBytes);
+    const wheelSha256 = readSdkAcceptanceReceipt(JSON.parse(receipt.toString('utf8')), platform, source, pythonVersion, file);
+    const path = join(root, file), bytes = await read(path, maxSdkWheelBytes);
+    assert.equal(sha(bytes), wheelSha256, 'SDK wheel differs from the original receipt');
+    return {path, bytes, wheelSha256, receiptSha256: sha(receipt)};
+  }));
+  const [linux, darwin] = platforms;
+  assert(linux.wheelSha256 === darwin.wheelSha256 && linux.bytes.equals(darwin.bytes),
+    'Both Release candidate jobs must accept identical SDK wheel bytes');
+  return {path: linux.path, wheelSha256: linux.wheelSha256,
+    receiptSha256: {linux: linux.receiptSha256, darwin: darwin.receiptSha256}, pythonVersion};
 }
 
 export function admitInstalledNativeRemoteHttp(directory: string,

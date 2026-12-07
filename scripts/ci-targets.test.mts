@@ -602,6 +602,7 @@ test('manual normal dispatch retains all full-family obligations, separate from 
   results['health-quick'] = {result: 'skipped'};
   results['focused-tests'] = {result: 'skipped'};
   results['native-macos'] = {result: 'skipped'};
+  results['python-native-linux'] = {result: 'skipped'};
   results['python-wheels'].outputs = {'linux-x64': 'a'.repeat(40), 'darwin-arm64': 'a'.repeat(40)};
   verifyGate({sourceRevision: 'a'.repeat(40), selection}, results, {event: 'workflow_dispatch', sourceRevision: 'a'.repeat(40)});
   for (const status of ['failure', 'skipped', undefined]) {
@@ -1114,6 +1115,7 @@ const pythonWheelWorkflowNeeds = (selection: Selection) => {
     'select-targets': {result: 'success', outputs: {
       profile: selection.profile, targets: JSON.stringify(selection.targets), macos: String(selection.macos),
       python_wheels: String(matrix.include.length > 0), python_wheel_matrix: JSON.stringify(matrix),
+      python_native_acceptance: String(gateJobRequired(selection, 'python-native-linux')),
     }},
   };
 };
@@ -1229,6 +1231,14 @@ test('actual final gate command fails closed for missing or corrupted plans', t 
     assert.notEqual(incomplete.status, 0);
     assert.match(incomplete.stderr, /python-wheels: expected success/u);
   }
+  const cross = selectTargets(['scripts/fixtures/python-sdk-native-acceptance.py'], {draft: true});
+  const crossPlan = JSON.stringify(plan(cross));
+  const crossRun = run(crossPlan, results(cross));
+  assert.equal(crossRun.status, 0, crossRun.stderr);
+  assert.match(crossRun.stdout, /PASS python-native-linux/u);
+  const skippedCross = run(crossPlan, {...results(cross), 'python-native-linux': {result: 'skipped'}});
+  assert.notEqual(skippedCross.status, 0);
+  assert.match(skippedCross.stderr, /python-native-linux: expected success/u);
   writeFileSync(eventPath, JSON.stringify({action: 'ready_for_review', pull_request: {draft: false}}));
   assert.equal(run(JSON.stringify(plan(selection))).status, 0);
   const staleDraft = run(draftPlan, draftNeeds);
@@ -1474,7 +1484,7 @@ test('Unrelated Draft cannot start product, packed, proof or backend jobs; final
   const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-distribution', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
     'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'proof-mutations',
-    'native-macos', 'python-wheels', 'native-separated-network',
+    'native-macos', 'python-wheels', 'python-native-linux', 'native-separated-network',
     'workers', 'connector-addition', 'duckdb-node'];
   for (const profile of ['draft', 'draft-focused']) {
     const needs = {'select-targets': {outputs: {profile, targets: '["js"]', macos: 'false'}},
@@ -1707,6 +1717,27 @@ test('select Mac wheel and workload platforms from affected inputs and event sco
       assert.equal(scheduled(job, needs), !options.draft, job);
     assert.equal(scheduled('python-wheels', needs), true);
   }
+});
+
+test('cross-client changes schedule the hosted Linux consumer and both SDK wheel producers on Draft and Ready', () => {
+  const affected = ['scripts/fixtures/python-sdk-native-acceptance.py'];
+  for (const draft of [true, false]) {
+    const selection = selectTargets(affected, {draft});
+    const needs = {...pythonWheelWorkflowNeeds(selection),
+      'native-cli-linux-local': {result: 'success'}, 'python-wheels': {result: 'success'}};
+    assert.deepEqual(pythonWheelMatrix(selection).include.map(row => row.platform), ['linux-x64', 'darwin-arm64']);
+    for (const job of ['native-cli-linux-local', 'python-wheels', 'python-native-linux']) {
+      assert.equal(gateJobRequired(selection, job), true, job);
+      assert.equal(scheduled(job, needs), true, job);
+    }
+    for (const producer of ['native-cli-linux-local', 'python-wheels']) {
+      assert.equal(scheduled('python-native-linux', {...needs, [producer]: {result: 'failure'}}), false, producer);
+    }
+    assert.equal(scheduled('python-native-linux', needs, {}, true), false);
+  }
+  const unrelated = selectTargets(['scripts/ci-python-sdk-wheel.py'], {draft: true});
+  assert.equal(gateJobRequired(unrelated, 'python-native-linux'), false);
+  assert.deepEqual(pythonWheelMatrix(unrelated).include.map(row => row.platform), ['linux-x64']);
 });
 
 test('shared workflow changes select Mac runners only when the corresponding build recipe changes', () => {

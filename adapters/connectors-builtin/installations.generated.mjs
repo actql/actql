@@ -58,7 +58,7 @@ export const installedConnectors = Object.freeze([
     name: "github", registration: "github",
     revision: "github/0.1",
     implementationFiles: Object.freeze([
-      Object.freeze({path: "adapters/connectors/github/host/installed-github-effect.mjs", href: new URL("../connectors/github/host/installed-github-effect.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/github/host/github-effect-ports.mjs", href: new URL("../connectors/github/host/github-effect-ports.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/github/host/installed-github-source.mjs", href: new URL("../connectors/github/host/installed-github-source.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/github/site/github-comment-create.mjs", href: new URL("../connectors/github/site/github-comment-create.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/github/site/github-issue-graphql-read.mjs", href: new URL("../connectors/github/site/github-issue-graphql-read.mjs", import.meta.url).href}),
@@ -74,8 +74,11 @@ export const installedConnectors = Object.freeze([
     }),
     effect: Object.freeze({
       profileVersion: "actql-installed-github-effect/0.1",
-      load: () => import("../connectors/github/host/installed-github-effect.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledGitHubEffectProfile, identityParts: module.installedGitHubEffectIdentityParts, publish: module.publishInstalledGitHubEffect, load: module.loadInstalledGitHubEffect})),
+      load: async () => {
+        const [{bindEffect}, provider] = await Promise.all([import("../connectors/github/host/github-effect-ports.mjs"),
+          import(new URL("../../_build/js/release/build/connectors/github/host_node/host_node.js", import.meta.url).href)]);
+        return bindEffect(provider, Object.freeze({"registration":"github","revision":"github/0.1"}));
+      },
     }),
   }),
   Object.freeze({

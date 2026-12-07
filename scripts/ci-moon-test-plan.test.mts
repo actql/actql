@@ -413,7 +413,7 @@ test('the actual repository Native compiler retains full profiles and partitions
   assert.equal(selection.event, 'pull_request');
   assert.equal(gateJobRequired(selection, 'main-performance'), true, 'Ready full input must retain positive performance acceptance');
   for (const name of gateJobs) assert.equal(gateJobRequired(selection, name),
-    !['focused-tests', 'health-quick', 'native-macos'].includes(name), name);
+    !['focused-tests', 'health-quick', 'native-macos', 'python-native-linux'].includes(name), name);
   const executionPackages = nativeMoonPackages({CI_PLAN:JSON.stringify({sourceRevision:hash, selection})});
   assert.equal(executionPackages, undefined, 'Full fallback must not narrow the original Native entrance');
   const selected = nativeCoreTestSelection(repository, ['--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize'],

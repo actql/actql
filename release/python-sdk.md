@@ -37,6 +37,21 @@ dependencies. The fixed set preserves the selection and both ZIPs as review
 evidence and exposes a single wheel as the publishable artifact. Offline
 readback replays the byte checks. Owner approval remains a separate step.
 
+## SDK and Native release acceptance
+
+The v0.0.3 Release candidate requires Python SDK and Native Remote acceptance
+on Linux x64 and Darwin arm64. Each job stops before installation unless the
+two producer receipts identify the same wheel SHA-256 and the two wheel files
+match byte for byte. Both jobs install that wheel, the selected Native launcher
+and platform package, and the original Node Host from that run.
+The synchronous Python Client submits a Run that a new Native
+process attaches to and reads. Native submits a second Run that a new Python
+AsyncClient attaches to and reads over the same HTTPS Host. The fixture verifies
+terminal status, Result schema through the installed Node client, Python row
+validation, and zero new Compute dispatches for the saved reads. The Native
+CLI uses the verified Remote HTTPS component prepared for this test. The
+release check requires successful acceptance on both platforms.
+
 ## Fixed public consumer acceptance
 
 Run the following from the release validator checkout for each selected

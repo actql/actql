@@ -1,6 +1,7 @@
 // Actual global npm installation, installed Native/mTLS Host and wire failures.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {copyFile, mkdir, readFile, realpath, writeFile, rename} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -9,9 +10,12 @@ import {verifyNativeCliRelease, sharedRuntimeSourceDelta} from './native-cli-rel
 import {verifyPackageRelease} from './package-release.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
-import {admitInstalledNativeRemoteHttp, nativeCliReleaseInstallSelection} from './release-native-install.mjs';
+import {admitInstalledNativeRemoteHttp, nativeCliReleaseInstallSelection, readInstalledPythonSdkPair} from './release-native-install.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
+import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
+import {stageOrdinaryParityTransport, verifyInstalledOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
+import {originalDescriptor, verifiedNativeRemoteHttpPackage} from './native-preparation-originals.mjs';
 
 type SharedCommand = Awaited<ReturnType<typeof runNativeInstallCommand>>;
 type CommandRecord = {command: string; args: readonly string[]; code: number | null;
@@ -19,21 +23,49 @@ type CommandRecord = {command: string; args: readonly string[]; code: number | n
   timeoutMs: number; stdout: string; stderr: string; elapsedMs: number};
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
-const {cliDirectory, sdkDirectory, sharedClients, verifiedRemoteHttp} = nativeCliReleaseInstallSelection(process.argv.slice(2));
+const {cliDirectory, sdkDirectory, sharedClients, verifiedRemoteHttp, pythonSdk} = nativeCliReleaseInstallSelection(process.argv.slice(2));
 const cli = await verifyNativeCliRelease(cliDirectory), sdk = await verifyPackageRelease(sdkDirectory);
 const runtimeSourceDelta = sharedRuntimeSourceDelta(repository, sdk.sourceSha, cli.sourceSha);
 assert.equal(runtimeSourceDelta, '', 'This combined acceptance requires unchanged Host/protocol runtime inputs between its distinct fixed sources');
-if (sharedClients) {
+if (sharedClients || pythonSdk) {
   const selected = checkoutState(repository);
   assert(selected.clean && cli.sourceSha === selected.revision && sdk.sourceSha === selected.revision,
     'Shared Host acceptance requires both fixed packages and the fixture from the same clean Source');
 }
+const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+async function verifyPythonInputs() {
+  assert(pythonSdk);
+  for (const [directory, expected, packages] of [[cliDirectory, pythonSdk.cliSha256, cli.packages],
+    [sdkDirectory, pythonSdk.nodeSha256, sdk.packages]] as const) {
+    assert.equal(sha(await readFile(join(directory, 'release.json'))), expected, 'Release manifest differs from the original candidate');
+    for (const item of packages) {
+      const bytes = await readFile(join(directory, item.file));
+      assert.equal(bytes.length, item.bytes, `Original archive size differs: ${item.file}`);
+      assert.equal(sha(bytes), item.sha256, `Original archive SHA-256 differs: ${item.file}`);
+    }
+  }
+  assert.equal(cli.cohort.packageVersion, sdk.cohort.packageVersion, 'Cross-client acceptance requires one candidate version');
+  const wheel = await readInstalledPythonSdkPair(pythonSdk.directory, cli.sourceSha, cli.cohort.packageVersion);
+  const target = process.platform === 'darwin' && process.arch === 'arm64' ? 'darwin-arm64' : 'linux-x64';
+  const preparation = originalDescriptor(pythonSdk.remotePreparation);
+  const {library} = verifiedNativeRemoteHttpPackage({...preparation, source: cli.sourceSha}, {source: cli.sourceSha, target});
+  return {...wheel, transport: {preparation, library}};
+}
+const sdkWheel = pythonSdk && await verifyPythonInputs();
 const key = process.platform === 'darwin' && process.arch === 'arm64' ? 'darwin-arm64' : 'linux-x64-gnu';
 assert(cli.platforms[key], 'No fixed artifact for this actual platform');
 const scratch = await createOwnedScratch({parent: await realpath(tmpdir()), prefix: 'actql-cli-install-',
   label: 'Native CLI fixed release installation'});
-const root = scratch.path, registry = await openReleaseTestRegistry([
-  {directory: cliDirectory, manifest: cli}, {directory: sdkDirectory, manifest: sdk}]);
+const root = scratch.path;
+const transportVersion = pythonSdk ? sdk.packages.find(item => item.name === '@actql/local-node')?.dependencies.undici : undefined;
+let transport: Awaited<ReturnType<typeof stageOrdinaryParityTransport>> | undefined;
+if (transportVersion !== undefined) {
+  const cache = join(root, 'transport-cache');
+  await preparePackedClientInstallCache(cache);
+  transport = await stageOrdinaryParityTransport(root, transportVersion, cache, repository);
+}
+const registry = await openReleaseTestRegistry([{directory: cliDirectory, manifest: cli}, {directory: sdkDirectory, manifest: sdk},
+  ...(transport ? [{directory: transport.directory, manifest: {packages: [transport.transport]}}] : [])]);
 const prefix = join(root, 'global'), consumer = join(root, 'host'), records: (CommandRecord | SharedCommand)[] = [];
 await mkdir(consumer); await mkdir(prefix);
 await writeFile(join(root, 'npmrc'), `registry=${registry.url}\n@actql:registry=${registry.url}\n`);
@@ -45,7 +77,7 @@ delete env.NODE_PATH;
 delete env.ACTQL_TEST_NATIVE_HTTP_LIBRARY;
 const useRemoteHttp = sharedClients &&
   (verifiedRemoteHttp || cli.platforms[key].localRuntimeSha256 !== undefined);
-if (useRemoteHttp) {
+  if (useRemoteHttp || pythonSdk) {
   for (const key of Object.keys(env)) {
     if (key.startsWith('DYLD_') || key.startsWith('LD_')) delete env[key];
   }
@@ -78,7 +110,7 @@ try {
     {...cli.platforms[key], sourceSha: cli.sourceSha} as Parameters<typeof admitInstalledNativeRemoteHttp>[1], artifact);
   const remoteHttp = useRemoteHttp ? readRemoteHttp() : undefined;
   if (remoteHttp !== undefined) env.ACTQL_TEST_NATIVE_HTTP_LIBRARY = remoteHttp.libraryPath;
-  if (!sharedClients) {
+  if (!sharedClients && !pythonSdk) {
     await run(executable, ['--help']); await run(executable, ['--version']);
     // Prove that the installed wrapper detects missing and corrupted binaries.
     await rename(installedPlatform, `${installedPlatform}.held`);
@@ -91,6 +123,7 @@ try {
   }
   await writeFile(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n');
   await run('npm', ['install', '--no-audit', '--no-fund', `@actql/node@${sdk.cohort.packageVersion}`], consumer);
+  if (transport) await verifyInstalledOrdinaryParityTransport(consumer, registry, transport);
   await copyFile(join(repository, 'scripts/fixtures/release-native-host.mjs'), join(consumer, 'host-acceptance.mjs'));
   await run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'remote.key', '-out', 'remote.crt',
     '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
@@ -99,7 +132,18 @@ try {
   env.ACTQL_TEST_NATIVE_CLIENT_BINARY = installedBinary;
   env.NODE_EXTRA_CA_CERTS = join(consumer, 'remote.crt');
   let sharedHost: {original: unknown; reopened: unknown} | undefined, sourceControl: unknown[] | undefined;
-  if (sharedClients) {
+  if (sdkWheel) {
+    env.ACTQL_TEST_NATIVE_HTTP_LIBRARY = sdkWheel.transport.library.path;
+    await copyFile(join(repository, 'scripts/fixtures/python-sdk-native-acceptance.py'), join(consumer, 'python-sdk-native-acceptance.py'));
+    const venv = join(root, 'python');
+    await run('python3', ['-I', '-B', '-m', 'venv', venv]);
+    const python = join(venv, 'bin/python');
+    await run(python, ['-I', '-B', '-m', 'pip', '--disable-pip-version-check', 'install', sdkWheel.path]);
+    await run(python, ['-I', '-B', '-m', 'pip', 'check']);
+    await run(process.execPath, ['host-acceptance.mjs', executable, '--python-sdk', python, sdkWheel.pythonVersion], consumer);
+    assert.deepEqual(await verifyPythonInputs(), sdkWheel, 'Original SDK package or Remote transport changed after cross-client acceptance');
+    console.log(`Accepted original wheel SHA-256 ${sdkWheel.wheelSha256}`);
+  } else if (sharedClients) {
     // Both processes use the same state directory. The observer requires
     // the first successful close, live FD observation, ACK and process exit
     // before this test opens a second explicit owner.
@@ -145,17 +189,19 @@ try {
     await run(process.execPath, [join(repository, 'scripts/test-native-client.mjs')], root, 0, 420_000);
   }
   if (remoteHttp !== undefined) assert.deepEqual(readRemoteHttp(), remoteHttp);
-  const receipt = {version: 'actql-native-cli-install-acceptance/0.1', cliSourceSha: cli.sourceSha, hostSourceSha: sdk.sourceSha,
-    runtimeSourceDelta: [],
-    ...(remoteHttp ? {remoteHttp: remoteHttp.member} : {}),
-    platform: key, node: process.version, glibc: process.platform === 'linux'
-      ? (process.report.getReport() as {header: {glibcVersionRuntime?: string}}).header.glibcVersionRuntime : null,
-    artifact, cliPackages: cli.packages.map(({name, version, sha256}) => ({name, version, sha256})),
-    hostPackages: sdk.packages.map(({name, version, sha256}) => ({name, version, sha256})),
-    registry: 'private-loopback-fixed-RC', publicRegistryPublication: 'not-tested',
-    ...(sharedClients ? {acceptedScope: 'parallel named queries, original Saved and separate Source cancellation and crash cases',
-      ...(remoteHttp ? {transport: 'verified-packaged-synchronous-https'} : {}),
-      sharedHost, sourceControl, unexecuted: ['wire-fault-matrix']} : {}), records};
-  await writeFile(join(cliDirectory, `install-${key}-${Date.now()}.json`), `${JSON.stringify(receipt, null, 2)}\n`, {flag: 'wx'});
-  scratch.passed(); console.log(`Native Remote CLI ${sharedClients ? 'parallel shared-Host' : 'global installation'} passed: ${key}`);
+  if (!sdkWheel) {
+    const receipt = {version: 'actql-native-cli-install-acceptance/0.1', cliSourceSha: cli.sourceSha, hostSourceSha: sdk.sourceSha,
+      runtimeSourceDelta: [],
+      ...(remoteHttp ? {remoteHttp: remoteHttp.member} : {}),
+      platform: key, node: process.version, glibc: process.platform === 'linux'
+        ? (process.report.getReport() as {header: {glibcVersionRuntime?: string}}).header.glibcVersionRuntime : null,
+      artifact, cliPackages: cli.packages.map(({name, version, sha256}) => ({name, version, sha256})),
+      hostPackages: sdk.packages.map(({name, version, sha256}) => ({name, version, sha256})),
+      registry: 'private-loopback-fixed-RC', publicRegistryPublication: 'not-tested',
+      ...(sharedClients ? {acceptedScope: 'parallel named queries, original Saved and separate Source cancellation and crash cases',
+        ...(remoteHttp ? {transport: 'verified-packaged-synchronous-https'} : {}),
+        sharedHost, sourceControl, unexecuted: ['wire-fault-matrix']} : {}), records};
+    await writeFile(join(cliDirectory, `install-${key}-${Date.now()}.json`), `${JSON.stringify(receipt, null, 2)}\n`, {flag: 'wx'});
+  }
+  scratch.passed(); console.log(`Native Remote CLI ${sdkWheel ? 'Python SDK cross-client' : sharedClients ? 'parallel shared-Host' : 'global installation'} passed: ${key}`);
 } finally {await registry.close();}

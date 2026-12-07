@@ -13,7 +13,7 @@ import {createInstalledHostServices, retainInstalledHostServiceInstallation,
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
-import {loadInstalledGitHubEffect, INSTALLED_GITHUB_EFFECT_VERSION} from '../connectors/github/host/installed-github-effect.mjs';
+import {bindEffect} from '../connectors/github/host/github-effect-ports.mjs';
 
 // The mandatory common carrier preserves the exact thrown value, including
 // undefined. These domain fixtures must not require bypassing that carrier.
@@ -540,7 +540,7 @@ test('Effect construction failed Mapping reservation is sticky on the same origi
 test('GitHub Effect installer forwards original declaration Mapping and Site context before provider construction', async () => {
   const events = [], declaration = {}, declared = {}, environment = {wire: 'original-environment'}, mappings = [];
   const stop = new Error('original Site entrance'), installation = {};
-  const profile = {version: INSTALLED_GITHUB_EFFECT_VERSION, connectorId: 'authored-github',
+  const profile = {version: 'actql-installed-github-effect/0.1', connectorId: 'authored-github',
     siteProfilePath: '/UNOPENED/github-site.json', publicationPath: '/UNOPENED/github-publication.json',
     accountConfigurationWire: '{}', writes: [{resource: 'issue_comments',
       sources: [{target: 'body', field: 'body', null_behavior: 'reject'}]}]};
@@ -575,9 +575,9 @@ test('GitHub Effect installer forwards original declaration Mapping and Site con
     assert.equal(this, services);assert.equal(options.sourceInitialization, initialization);
     assert.equal(options.installation, installation);events.push('Site');throw stop;
   }});
-  const {githubReadRepositoryPublication} = await import(new URL(
+  const {githubReadRepositoryPublication, githubCheckEffectProfile, githubInstallCommentEffect} = await import(new URL(
     '../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url));
-  const providerMoon = Object.freeze({githubReadRepositoryPublication, installedStandardCreateHttpLimits() {
+  const providerMoon = Object.freeze({githubReadRepositoryPublication, githubCheckEffectProfile, githubInstallCommentEffect, installedStandardCreateHttpLimits() {
     assert.equal(this, providerMoon);
     events.push('native-http-limits');return [300000, 100000, 10000, 32];
   }, githubRepositoryAccessValid(owner, repo) {
@@ -586,7 +586,7 @@ test('GitHub Effect installer forwards original declaration Mapping and Site con
   }});
   // Actual entire installer and shared Site helper; constructor, repository
   // predicate and Site ports are explicit. No native Common, grant or I/O Site.
-  await assert.rejects(loadInstalledGitHubEffect(profile, {root: '/UNOPENED/root', principalId: 'authored',
+  await assert.rejects(bindEffect(providerMoon, {registration: 'github', revision: 'github/0.1'}).load(profile, {root: '/UNOPENED/root', principalId: 'authored',
     moon: {}, providerMoon, baseEnvironmentWire: '{}', runtimeBundleCid: 'sha256:' + 'b'.repeat(64),
     ledgerRoot: '/UNOPENED/ledger', installation, installationServices: services,
     sourceInitialization: initialization, configurationReader: reader}), cause => cause === stop);

@@ -177,15 +177,15 @@ test('ordinary Local source binds its finite native delivery images to the actua
   for (const path of new Set(native.flatMap(value => value.sourceFiles))) assert(builder.includes(`'${path}'`));
   const host = result.modules.find(value => value.module === 'adapters/host-node/embedded-local.mjs');
   assert.deepEqual(host!.unresolvedSyntax, []);
-  const installed = result.modules.find(value => value.module === 'adapters/host-node/installed-source.mjs');
-  assert.deepEqual(installed!.unresolvedSyntax, []);
-  const bindings = result.runtimeBindings.filter(value => value.module === installed!.module);
-  assert.equal(bindings.length, 1);
   const local = localNodePackageInputs(process.cwd());
-  assert.deepEqual(
-    bindings[0].targets.map(target => resolve('adapters/host-node', target)).sort(),
-    local.providerBundles.map(provider => resolve('_build/js/release/build', provider.file)).sort(),
-  );
+  const providerTargets = local.providerBundles.map(provider => resolve('_build/js/release/build', provider.file)).sort();
+  for (const name of ['installed-source', 'installed-effect']) {
+    const installed = result.modules.find(value => value.module === `adapters/host-node/${name}.mjs`);
+    assert.deepEqual(installed!.unresolvedSyntax, []);
+    const bindings = result.runtimeBindings.filter(value => value.module === installed!.module);
+    assert.equal(bindings.length, 1);
+    assert.deepEqual(bindings[0].targets.map(target => resolve('adapters/host-node', target)).sort(), providerTargets);
+  }
   const filesystem = result.modules.find(value => value.module === 'adapters/host-node/local-files-native.mjs');
   assert.deepEqual(filesystem!.unresolvedSyntax, []);
   assert.equal(filesystem!.imports.filter(path => path.endsWith('.node')).length, 6);
