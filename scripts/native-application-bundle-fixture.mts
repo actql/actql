@@ -20,7 +20,7 @@ type OriginalBundleInput = {
   publicKey: string | Uint8Array;
   targetTriple: string;
   runCaptured: (executable: string, args: string[]) => {
-    completed: Promise<{code: number | string | null; stderr: string}>;
+    completed: Promise<{code: number | string | null; stdout: string; stderr: string}>;
   };
 };
 const physicalCid=(value: Uint8Array) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
@@ -42,14 +42,12 @@ export async function installNativeApplicationBundle({repositoryRoot,root,applic
   );
   assert.equal(existsSync(duckdbLibrary), true, duckdbLibrary);
   const duckdbComponent = await readFile(duckdbLibrary);
-  const capacityBytes = 268435456;
   const bundleBytes = applicationComponent.byteLength + duckdbComponent.byteLength;
   const materializedBytes = bundleBytes + duckdbComponent.byteLength;
-  console.log('Native application bundle capacity', JSON.stringify({
+  const sizes = {
     executableBytes: applicationComponent.byteLength, duckdbBytes: duckdbComponent.byteLength,
-    bundleBytes, materializedBytes, capacityBytes,
-  }));
-  assert(materializedBytes <= capacityBytes, 'The signed bundle and its retained DuckDB copy fit the Store allowance');
+    bundleBytes, materializedBytes,
+  };
   const applicationRuntimeManifest = runtimeControl.prepare({
     issuerAuthority: 'bundle-authority-a',
     bundleName: 'native-application-site',
@@ -123,15 +121,16 @@ export async function installNativeApplicationBundle({repositoryRoot,root,applic
     '--target-triple', targetTriple,
     '--authority-root', applicationBundleInputRoot,
     '--trust-config-name', 'trust.json',
-    '--capacity-bytes', String(capacityBytes),
     '--max-bundles', '4',
     '--max-owners', '8',
     '--max-record-bytes', '1048576',
   ];
+  const installCapacity = ['--capacity-bytes', '268435456'];
   const installedApplicationBundle = await runCaptured(
     runtimeBundleExecutable,
     [
       ...applicationBundleCommon,
+      ...installCapacity,
       'install',
       '--install-id', 'native-application-install',
       '--signature-key-id', 'key-a',
@@ -152,6 +151,7 @@ export async function installNativeApplicationBundle({repositoryRoot,root,applic
     runtimeBundleExecutable,
     [
       ...applicationBundleCommon,
+      ...installCapacity,
       'activate',
       '--bundle-cid', applicationRuntimeEnvelope.runtimeBundleCid,
     ],
@@ -162,5 +162,15 @@ export async function installNativeApplicationBundle({repositoryRoot,root,applic
     activatedApplicationBundle.stderr,
   );
 
-  return {applicationRuntimeEnvelope,applicationComponentCid};
+  async function readReservedBytes(): Promise<number> {
+    const capacity = await runCaptured(runtimeBundleExecutable, [
+      ...applicationBundleCommon, 'capacity',
+    ]).completed;
+    assert.equal(capacity.code, 0, capacity.stderr);
+    const reservedBytes = Number(JSON.parse(capacity.stdout).reserved_bytes);
+    assert(Number.isSafeInteger(reservedBytes) && reservedBytes >= 0, capacity.stdout);
+    return reservedBytes;
+  }
+
+  return {applicationRuntimeEnvelope,applicationComponentCid,sizes,readReservedBytes};
 }

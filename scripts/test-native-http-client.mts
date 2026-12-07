@@ -2153,7 +2153,7 @@ verification: try {
     mkdir(productTransferRoot),
   ]);
 
-  const {applicationRuntimeEnvelope,applicationComponentCid} = await installNativeApplicationBundle({
+  const {applicationRuntimeEnvelope, applicationComponentCid, sizes, readReservedBytes} = await installNativeApplicationBundle({
     repositoryRoot,root,applicationExecutable,applicationRuntimeRoot,applicationBundleInputRoot,
     runtimeControl,runtimeKeys,targetTriple,runCaptured,
     publicKey:testEnvironment.ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY,
@@ -2735,7 +2735,6 @@ verification: try {
     '--expected-task', '1',
     '--max-polls', '32',
     '--max-rows', '100',
-    '--max-bytes', String(applicationMaxBytes),
     '--output-chunk-bytes', '4096',
   ];
   const componentCidIndex = applicationArguments.indexOf('--component-cid');
@@ -2771,6 +2770,19 @@ verification: try {
     await rm(installedBundlePath, {force: true});
     await rename(preservedBundlePath, installedBundlePath);
   }
+  // The signed original fits, but its separate materialized DuckDB copy
+  // exceeds this explicit Store limit. The Site must refuse before polling.
+  const belowMaterializedCapacity = sizes.materializedBytes - 1;
+  const beforeMaterialization = await readReservedBytes();
+  assert.equal(beforeMaterialization, sizes.bundleBytes);
+  const capacityRefusal = await runCaptured(applicationExecutable, [
+    ...applicationArguments, '--max-bytes', String(belowMaterializedCapacity),
+  ]).completed;
+  assert.notEqual(capacityRefusal.code, 0);
+  assert.match(capacityRefusal.stderr, /signed DuckDB component materialization failed/);
+  assert.equal(applicationControlRequests, requestsBeforeSubstitution);
+  assert.equal(await readReservedBytes(), beforeMaterialization);
+  console.log('Native application rejects a DuckDB copy one byte over the explicit Store limit');
   const applicationStartedAt = Date.now();
   const applicationRun = runCaptured(
     applicationExecutable,
@@ -2965,6 +2977,13 @@ verification: try {
     0,
     JSON.stringify({applicationExit, coordinatorExit}),
   );
+  const reservedBytes = await readReservedBytes();
+  assert.equal(reservedBytes, sizes.materializedBytes);
+  const capacityBytes = 536870912;
+  assert(reservedBytes <= capacityBytes);
+  console.log('Native application bundle default Store capacity', JSON.stringify({
+    ...sizes, reservedBytes, capacityBytes, remainingBytes: capacityBytes - reservedBytes,
+  }));
   assert.equal(
     coordinatorExit.code,
     0,

@@ -228,6 +228,13 @@ same MoonBit lifecycle owner used by product dispatch. A failed operation does
 not invent a cleanup decision in the command layer: installer cancellation and
 Store close report unresolved durable responsibility as cleanup pending.
 
+When the Native Remote Application Site opens the runtime bundle Store, its
+default limit is 512 MiB (536,870,912 bytes). The signed bundle and the
+materialized DuckDB library both count toward that limit. The other limits
+governed by `--max-bytes` keep their 256 MiB default. Setting `--max-bytes`
+explicitly applies that value to all of those limits and to the runtime bundle
+Store.
+
 The bundle catalog distinguishes a reserved install intent, ownership obtained
 by successful exclusive creation, and the exact sealed generation. Recovery
 may delete only a name whose device and inode match the recorded ownership; it
