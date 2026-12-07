@@ -1368,16 +1368,6 @@ test('original Ledger control view fixed inventory follows its actual thirty-one
 });
 
 
-function originalStoredProjection(read) {
-  const source = readFileSync(new URL('./effect-response-recovery.mjs', import.meta.url), 'utf8');
-  const tree = parse(source, {ecmaVersion:'latest', sourceType:'module'});
-  const declaration = tree.body.find(node => node.type === 'ExportNamedDeclaration' &&
-    node.declaration?.id?.name === 'recoverProjectedEffectResponse')?.declaration;
-  assert(declaration);
-  return Function('readAuthorizedEffectResponse', 'fail', 'return ' + source.slice(declaration.start, declaration.end))(
-    read, code => {throw Object.assign(new Error(code), {code});});
-}
-
 function storedResponseOptions(readClaimed) {
   const scope = {}, locator = {};
   const cid = digit => 'sha256:' + digit.repeat(64);
@@ -1428,8 +1418,12 @@ test('original stored caller completes Ledger control scratch before the same pr
 
 test('original stored projector failure keeps its same unfinished control prefix without another read', async () => {
   const f = controlWorkFixture(), stored = {}, outputs = [];let reads = 0, threw = false;
-  const recover = originalStoredProjection(async () => ({stored:f.work(undefined,() => {reads++;outputs.push(stored);return stored;},[])}));
-  try {await recover({projectStored:value => f.work(undefined,() => {assert.equal(value,stored);throw undefined;},[])});}
+  const options = storedResponseOptions(function() {
+    return f.work(this, () => {reads++;outputs.push(stored);return stored;}, []);
+  });
+  try {await recoverProjectedEffectResponse({
+    ...options, projectStored: value => f.work(undefined, () => {assert.equal(value,stored);throw undefined;}, []),
+  });}
   catch (cause) {threw = true;assert.equal(cause,undefined);}
   assert.equal(threw,true);assert.equal(reads,1);assert.deepEqual(outputs,[stored]);
   assert.deepEqual(f.events,['begin','complete','begin']);
