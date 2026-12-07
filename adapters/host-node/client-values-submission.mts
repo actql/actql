@@ -64,8 +64,7 @@ type Runtime = NameRuntime & Readonly<{
     fundSubmission: FundDecode, fundRun: FundDecode, current: () => boolean): unknown;
   clientNodeValuesReadyAdmissionWire(snapshot: RuntimeObject): unknown;
   clientCommitNodeEffectFirstWrite(journal: Journal['scopedFacts'], managedRun: object, materials: object,
-    intent: RuntimeObject, submission: (rows: Rows) => RuntimeObject, policy: object, retention: object,
-    publisher: NodeValuesPublicationBinding,
+    intent: RuntimeObject, submission: (rows: Rows) => RuntimeObject, policy: object, publisher: NodeValuesPublicationBinding,
     startedAt: number, observedAt: string, maxRecords: number, fundBody: (bytes: bigint) => boolean,
     fundCandidate: (held: bigint, scratch: bigint) => boolean, fundEncode: FundEncode, assertCurrent: () => void): unknown;
 }>;
@@ -89,8 +88,7 @@ type Ready = Observation & Readonly<{
   fundEncode: FundEncode;
 }>;
 type EffectFirstWrite = Observation & Readonly<{
-  managedRun: object; materials: object; intent: RuntimeObject; policy: object; retention: object;
-  publisher: NodeValuesPublicationBinding;
+  managedRun: object; materials: object; intent: RuntimeObject; policy: object; publisher: NodeValuesPublicationBinding;
   startedAt: number; requestObservedAt: string; maxRecords: number; fundEncode: FundEncode;
   fundCandidate(held: bigint, scratch: bigint): boolean;
 }>;
@@ -497,7 +495,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
           const observed = read(rows, input);
           if (observed === undefined) throw issue('ClientSubmittedIntentCustodyLost');
           return observed;
-        }, input.policy, input.retention, input.publisher, input.startedAt, input.requestObservedAt, input.maxRecords,
+        }, input.policy, input.publisher, input.startedAt, input.requestObservedAt, input.maxRecords,
         bytes => input.fundBody(encodeJournalWord64(bytes, 'i64')), input.fundCandidate, input.fundEncode,
         () => {if (!input.current()) throw issue('ClientSubmissionEpochUnauthorized');});
       return {pending: nodeValuesPendingStart(runtimeField(first, 0)), admissionWire: runtimeField(first, 1) as string};

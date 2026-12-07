@@ -121,7 +121,6 @@ pub fn[E] prepare_installed_node_effect_first_write(
   intent : @publication_host.ClientSubmittedIntent,
   observed : @publication_host.ClientLocalNodeValuesSubmission,
   installed_policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
-  retention : @publication.PublicationContract,
   publication_store : @publication_host.ClientLocalNodeValuesPublicationBinding,
   run_started_at : Double,
   request_observed_at : String,
@@ -174,6 +173,14 @@ pub fn[E] prepare_installed_node_effect_first_write(
     is Some((held, scratch)) &&
     fund(held, scratch) else {
     return Err(@publication_host.CapacityExceeded)
+  }
+  guard @publication.run_definition_lifetime(materials.run_definition)
+    is Some((created_at, _)) &&
+    @publication_host.issue_client_local_run_retention_policy(
+      profile, created_at,
+    )
+    is Ok(retention) else {
+    return Err(@publication_host.InvalidOriginal)
   }
   @publication_host.prepare_client_effect_run_journal_append(
     snapshot,
