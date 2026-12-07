@@ -7,7 +7,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
-import type {AnyNode, CallExpression, Identifier, VariableDeclarator} from 'acorn';
+import type {AnyNode, Identifier, VariableDeclarator} from 'acorn';
+import {checked, type SynchronousResultCheck} from '../host-common/runtime-result.mjs';
+import {installLocalSnapshotStore} from './retained-store.mjs';
+import {localStrategyContribution} from './strategy-bundle.mjs';
 import {checkedLocalManagedAdvance} from './managed-advance-diagnostic.mjs';
 
 type OriginalFailure = Error & {primaryDiagnostic?: unknown};
@@ -205,14 +208,21 @@ test('capture work getter uses the actual unboxed FixedArray Option and refuses 
 
 
 function managedCleanupProgressFixture() {
-  const closeOperations = 1, awaitStop = 2, settleExecution = 3, finished = 5;
+  const closeAdditional = 0, closeOperations = 1, awaitStop = 2, settleExecution = 3, finished = 5;
   let action = closeOperations;
   const progress = {};
   const observe = (actual: unknown) => {assert.strictEqual(actual, progress); return true;};
   return {
-    strategyHostBeginManagedFailureProgress: () => progress,
+    strategyHostBeginManagedFailureProgress(additionalClosed: boolean) {
+      action = additionalClosed ? closeOperations : closeAdditional;
+      return progress;
+    },
     strategyHostManagedFailureAction(actual: unknown) {observe(actual); return action;},
-    strategyHostRecordManagedFailureAdditionalClosed: observe,
+    strategyHostRecordManagedFailureAdditionalClosed(actual: unknown) {
+      observe(actual);
+      if (action === closeAdditional) action = closeOperations;
+      return true;
+    },
     strategyHostRecordManagedFailureOperationsCloseAttempted: observe,
     strategyHostRecordManagedFailureOperationsClosed(actual: unknown) {observe(actual); action = awaitStop; return true;},
     strategyHostRecordManagedFailureCleanupStopped(actual: unknown) {observe(actual); action = settleExecution; return true;},
@@ -481,29 +491,49 @@ test('original observation joins budget DATA only after confirmed failed stop an
   }
 });
 
-test('Relation snapshot errors use the same failed-result budget projector and preserve the original Unit failure',()=>{
-  const text=readFileSync(new URL('./strategy-bundle.mjs',import.meta.url),'utf8');
-  const parsed=parse(text,{ecmaVersion:'latest',sourceType:'module'});let call!: CallExpression;
-  const visit=(node: unknown)=>{if(!node||typeof node!=='object')return;
-    if((node as CallExpression).type==='CallExpression'&&((node as CallExpression).callee as Identifier | undefined)?.name==='prepareLocalRelationSnapshot')call=node as CallExpression;
-    for(const value of Object.values(node))if(Array.isArray(value))value.forEach(visit);else visit(value);
-  };visit(parsed);assert(call);const callback=call.arguments[2];
-  assert.equal(callback.type,'ArrowFunctionExpression');
-  const unitFailure=Object.freeze(runtimeFailure({original:'same failed Unit result'}));
-  const primary=Object.assign(new Error('original reload refusal'),{code:'MoonBitHostFailure'});
-  const moon={strategyModule_local_ManagedAdvanceResourceDimension(result: unknown){
-    assert.strictEqual(result,unitFailure);return 'execution_bytes';
-  },strategyModule_local_ManagedAdvanceBudget(result: unknown){
-    assert.strictEqual(result,unitFailure);return budgetTuple(['execution_bytes',true,268840096n,268840095n,1073741824n]);
-  }};
-  const observed=Function('checkedLocalManagedAdvance','moon','checked','prepared',
-    `return (${text.slice(callback.start,callback.end)});`)(checkedLocalManagedAdvance,moon,
-      (result: unknown)=>{assert.strictEqual(result,unitFailure);throw primary;},{task:41});
-  assert.throws(()=>observed(unitFailure),error=>error===primary);
-  assert.match(publicBudgetMessage(primary)!,/requested_delta=268840096; remaining=268840095; policy=1073741824;/u);
-  assert.match(publicBudgetMessage(primary)!,/setting=installation.requestMemory.executionBytes/u);
+test('Relation snapshot errors use the same failed-result budget projector and preserve the original Unit failure', async () => {
+  const unitFailure = Object.freeze(runtimeFailure({original: 'same failed Unit result'}));
+  const primary = Object.assign(new Error('original reload refusal'), {code: 'MoonBitHostFailure'});
+  const registration = {}, setup = {}, prepared = {task: 41, inputs: [], configuration: {}};
+  const ok = (value?: object) => ({$tag: 1, _0: value});
+  const calls: string[] = [];
+  const operations = {
+    inputs: [],
+    advance() {calls.push('advance'); return ok({complete: true, work: 1n, progress: 1n});},
+    prepare_carrier_snapshot() {assert.fail('Relation output must use the Relation operation');},
+    prepare_relation_snapshot() {calls.push('snapshot'); return unitFailure;},
+    close() {calls.push('close');}, settle() {calls.push('settle'); return ok();},
+  };
+  const moon: Partial<Parameters<typeof localStrategyContribution>[0]> = {
+    ...managedCleanupProgressFixture(),
+    strategyModule_local_Registration(actual) {assert.strictEqual(actual, setup); return registration;},
+    strategyHostRegistrationSelectionKey(actual) {assert.strictEqual(actual, registration); return 'local';},
+    strategyModule_local_ManagedStart(actual) {assert.strictEqual(actual, prepared.configuration); return ok(operations);},
+    strategyModule_local_ManagedAdvanceResourceDimension(result) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(result, unitFailure);
+      calls.push('dimension');
+      return 'execution_bytes';
+    },
+    strategyModule_local_ManagedAdvanceBudget(result) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(result, unitFailure);
+      calls.push('budget');
+      return budgetTuple(['execution_bytes', true, 268840096n, 268840095n, 1073741824n]);
+    },
+  };
+  const verify: SynchronousResultCheck = result => {
+    if (result === unitFailure) throw primary;
+    return checked(result) as ReturnType<SynchronousResultCheck>;
+  };
+  const configuration = installLocalSnapshotStore(() => assert.fail('failed snapshot preparation must not acquire a Store'));
+  // Only the bindings exercised at this dispatch boundary are supplied.
+  const local = localStrategyContribution(moon as Parameters<typeof localStrategyContribution>[0], setup, verify, configuration);
+  await assert.rejects(local.runPrepared(prepared), error => error === primary);
+  assert.deepEqual(calls, ['advance', 'snapshot', 'dimension', 'budget', 'close', 'settle']);
+  assert.match(publicBudgetMessage(primary)!, /requested_delta=268840096; remaining=268840095; policy=1073741824;/u);
+  assert.match(publicBudgetMessage(primary)!, /setting=installation.requestMemory.executionBytes/u);
 });
-
 
 test('managed original nonrow cause copies only Core DATA and preserves the original checked failure', () => {
   const result = runtimeFailure({}), cleanup = {}, primary = Object.assign(new Error('original'), {code: 'MoonBitHostFailure', cleanup});
