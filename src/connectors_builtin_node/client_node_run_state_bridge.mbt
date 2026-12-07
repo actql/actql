@@ -176,6 +176,24 @@ pub fn client_observe_node_values_run_availability(
   guard current() else {
     return Err(@client_local_run.Observation(PublisherChanged))
   }
+  // The reference belongs to the selected head's same physical Read.
+  // The existing head check protects the later status publication.
+  let reference_read = { ..read, selected: None, }
+  let captured_retention = match
+    @publication_host.read_client_captured_result_retention(
+      saved.captured_result_retention_key(),
+      target => {
+        reference_read.point(
+          target.key.namespace_name,
+          target.key.key,
+          target.max_body_bytes,
+        )
+      },
+      PublisherChanged,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(@client_local_run.Observation(issue))
+  }
   let observed = @client_local_run.observe_local_node_values_run_availability(
     saved,
     owner,
@@ -243,6 +261,7 @@ pub fn client_observe_node_values_run_availability(
         size.high.to_double(),
       ])
     },
+    captured_retention,
   )
   if !current() {
     return Err(@client_local_run.Observation(PublisherChanged))

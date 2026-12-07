@@ -188,6 +188,24 @@ pub fn ClientLocalSavedRunOriginal::support(
 }
 
 ///|
+/// An authenticated captured Task can project its saved state and publication.
+/// Resuming its execution still requires the original Source owner.
+pub fn ClientLocalSavedRunOriginal::check_projection(
+  self : Self,
+) -> Result[Unit, ClientLocalSavedRunSupport] {
+  match self.support() {
+    None => Ok(())
+    Some(SavedSourceOwnerRequired) =>
+      match self.snapshot.state_original {
+        Some(state) if state.requires_model_proof() =>
+          Err(SavedModelOwnerRequired)
+        _ => Ok(())
+      }
+    Some(required) => Err(required)
+  }
+}
+
+///|
 pub fn ClientLocalSavedRunOriginal::originals(
   self : ClientLocalSavedRunOriginal,
 ) -> (

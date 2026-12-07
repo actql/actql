@@ -20,11 +20,15 @@ type ValuesPlan = ReturnType<typeof sourceFreeValuesPlan>;
 type FirstWrite = ReturnType<typeof installNodeValuesPlanFirstWrite>;
 type ModelPlan = Parameters<FirstWrite['model']>[0];
 type ContentPlan = Parameters<FirstWrite['content']>[0];
+type CapturedTaskPlan = Parameters<FirstWrite['capturedTask']>[0];
+type PreparedSources = Pick<Parameters<Start>[3], 'preparedSources' | 'preparedSource' | 'preparedSourceAccess'>;
 type AuthorizeStart = Parameters<Parameters<ReturnType<typeof installNodeValuesDispatchReservation>>[0]['authorizeRunStart']>[0];
 type StopFacts = Parameters<typeof bindNodeValuesDispatch>[3];
 type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
   | Readonly<{plan: ValuesPlan; compilation: object; model?: undefined; terminal?: undefined}>
   | Readonly<{plan: ContentPlan; terminal: true; model?: undefined}>
+  | Readonly<{plan: CapturedTaskPlan; capturedTask: Parameters<FirstWrite['capturedTask']>[2];
+      prepareSources(): Promise<PreparedSources>; terminal?: undefined; model?: undefined}>
   | Readonly<{plan: ModelPlan; model: true; terminal?: undefined;
       selectModelJournal: NonNullable<Parameters<Start>[3]['selectModelJournal']>}>
 );
@@ -41,7 +45,7 @@ type Installation = Readonly<{
   publicationOwner: object;
   namespaceId: string;
   now(): string;
-  prepare(submission: Submission, installedPolicy: InstalledPolicy): BoundPlan;
+  prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSubmissionOriginal): BoundPlan;
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
@@ -74,14 +78,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     : installNodeValuesPhysicalClaim(moon, journal.store, publicationOwner, publisher, original.observePublication);
   const selectPublicationBinding = installNodeValuesPublicationBinding(moon, publisher, namespaceId);
 
-  return (submission: Submission, prepared: NodeValuesSubmissionOriginal) => {
-    if (prepared.request !== submission || prepared.journal !== journal || prepared.namespaceId !== namespaceId ||
-        prepared.current() !== true) throw unavailable();
-    const selected = journal.withPublisherInstallation(moon, (_, policy) => {
-      if (policy === undefined || prepared.authorityScopeCid !== policy.authorityScopeCid) throw unavailable();
-      return {bound: prepare(submission, policy), policy};
-    });
-    const {bound, policy} = selected;
+  function admitAndStart(submission: Submission, prepared: NodeValuesSubmissionOriginal, bound: BoundPlan,
+      policy: InstalledPolicy, sources?: PreparedSources) {
     const {plan, requested, managedRun} = bound;
     const definition = plan.runDefinition;
     if (!isDispatchDefinition(definition) ||
@@ -105,6 +103,10 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     } else if (bound.terminal === true) {
       if (typeof originalProgram !== 'object' || originalProgram === null) throw unavailable();
       accepted = firstWrite.content(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun});
+    } else if ('capturedTask' in bound) {
+      if (typeof originalProgram !== 'object' || originalProgram === null) throw unavailable();
+      accepted = firstWrite.capturedTask(bound.plan,
+        {...admission, prepared: originalProgram, installedPolicy: policy, managedRun}, bound.capturedTask);
     } else {
       if (sourceFreePlanExecutionOwner(bound.plan)?.program !== originalProgram) throw unavailable();
       accepted = firstWrite(bound.plan, {...admission, compilation: bound.compilation});
@@ -125,10 +127,21 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       return port;
     };
     void startOriginal(submission, requested, {ref, runDefinition: definition},
-      {plan, managedRun, valuesDispatch, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
+      {plan, managedRun, valuesDispatch, ...sources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(publication === undefined ? {} :
           {completePublication: publication.complete,
             runTerminalContent: bound.terminal === true ? publication.runTerminalContent : undefined})});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
+  }
+  return (submission: Submission, prepared: NodeValuesSubmissionOriginal) => {
+    if (prepared.request !== submission || prepared.journal !== journal || prepared.namespaceId !== namespaceId ||
+        prepared.current() !== true) throw unavailable();
+    const {bound, policy} = journal.withPublisherInstallation(moon, (_, policy) => {
+      if (policy === undefined || prepared.authorityScopeCid !== policy.authorityScopeCid) throw unavailable();
+      return {bound: prepare(submission, policy, prepared), policy};
+    });
+    return 'capturedTask' in bound
+      ? bound.prepareSources().then(sources => admitAndStart(submission, prepared, bound, policy, sources))
+      : admitAndStart(submission, prepared, bound, policy);
   };
 }

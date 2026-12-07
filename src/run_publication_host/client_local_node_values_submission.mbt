@@ -101,29 +101,15 @@ pub fn[E] read_client_local_node_values_submission(
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
   }
-  if record.run_admission is Some((_, definition, _)) {
-    guard retained is Some((policy, fund_nested, fund_tasks)) else {
-      return Err(custody_lost)
-    }
-    return read_client_local_node_retained_submission(
-      namespace_id, scope_cid, definition, empty, run, policy, read, fund_run, fund_nested,
-      fund_tasks, custody_lost,
-    ).map(original => {
-      let (snapshot, locator) = original
-      Some({ snapshot, locator: Some(locator), authority, clock, })
-    })
+  guard retained is Some((policy, fund_nested, fund_tasks)) else {
+    return Err(custody_lost)
   }
-  inspect_client_source_free_submission_run(
-    namespace_id, record, run, read, fund_run, custody_lost,
-  ).map(selected => {
-    let (original, locator, _, _) = selected
-    let inspection = client_saved_source_free_run_inspection(original)
-    Some({
-      snapshot: { ..empty, run: Some(run), inspection: Some(inspection), },
-      locator: Some(locator),
-      authority,
-      clock,
-    })
+  read_client_local_node_retained_submission(
+    namespace_id, scope_cid, empty, run, policy, read, fund_run, fund_nested, fund_tasks,
+    custody_lost,
+  ).map(original => {
+    let (snapshot, locator) = original
+    Some({ snapshot, locator: Some(locator), authority, clock, })
   })
 }
 
@@ -134,7 +120,6 @@ pub fn[E] read_client_local_node_values_submission(
 fn[E] read_client_local_node_retained_submission(
   namespace_id : String,
   scope_cid : String,
-  definition_cid : String,
   observed : ClientSavedSubmissionSnapshot,
   run : ClientJournalPhysicalRow,
   policy : ClientLocalNodeValuesInstalledPolicy,
@@ -151,16 +136,25 @@ fn[E] read_client_local_node_retained_submission(
     return Err(custody_lost)
   }
   let reference = observed.record.reference
-  let key = client_saved_run_reference_locator_key(
-    namespace_id, scope_cid, definition_cid,
-  )
   let wire = @utf8.encode(client_submission_reference_record_wire(reference))
-  let locator = match
-    read("client_run_reference_index", key, wire.length().to_int64()) {
-    Ok(Some(row)) if row.key == key && row.revision == 0L && row.body == wire =>
-      row
-    Err(issue) => return Err(issue)
-    _ => return Err(custody_lost)
+  let read_locator = definition_cid => {
+    let key = client_saved_run_reference_locator_key(
+      namespace_id, scope_cid, definition_cid,
+    )
+    match read("client_run_reference_index", key, wire.length().to_int64()) {
+      Ok(Some(row)) if row.key == key && row.revision == 0L && row.body == wire =>
+        Ok(row)
+      Err(issue) => Err(issue)
+      _ => Err(custody_lost)
+    }
+  }
+  let retained_locator = match observed.record.run_admission {
+    Some((_, definition_cid, _)) =>
+      match read_locator(definition_cid) {
+        Ok(locator) => Some((definition_cid, locator))
+        Err(issue) => return Err(issue)
+      }
+    None => None
   }
   let read_original = (namespace_name, key) => {
     if namespace_name == "client_runs" {
@@ -191,10 +185,20 @@ fn[E] read_client_local_node_retained_submission(
   }
   let selected = selection.inspection
   guard @publication.run_definition_namespace(selected.definition) ==
-    Some(namespace_id) &&
-    @publication.publication_contract_identity(selected.definition) ==
-    definition_cid else {
+    Some(namespace_id) else {
     return Err(custody_lost)
+  }
+  let definition_cid = @publication.publication_contract_identity(
+    selected.definition,
+  )
+  let locator = match retained_locator {
+    Some((expected, locator)) if expected == definition_cid => locator
+    Some(_) => return Err(custody_lost)
+    None =>
+      match read_locator(definition_cid) {
+        Ok(locator) => locator
+        Err(issue) => return Err(issue)
+      }
   }
   let no_task : ClientTaskMaterialsOriginal[Unit]? = None
   read_decoded_client_saved_submission_row(
@@ -205,6 +209,7 @@ fn[E] read_client_local_node_retained_submission(
     custody_lost,
     no_task,
     fund_task_read=Some(fund_tasks),
+    internally_accepted=Some((run, selected)),
   )
   .bind(selection.complete)
   .map(original => (original.snapshot, locator))

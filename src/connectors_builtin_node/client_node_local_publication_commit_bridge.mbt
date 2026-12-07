@@ -31,6 +31,7 @@ struct NodeCommittedPublication {
   identity : String
   contract : Bytes
   payloads : FixedArray[NodePublicationSeal]
+  captured_retention : @publication_host.ClientJournalPhysicalMutation?
 }
 
 ///|
@@ -98,7 +99,21 @@ fn NodeCommittedPublication::inspect(
 ) -> Result[Unit, ClientNodePublicationWriteIssue] {
   @node_journal.attempt(() => {
     store.read((original, loan) => {
-      if self.verify_payloads(original, loan, current).bind(_ => confirm(loan))
+      if self
+        .verify_payloads(original, loan, current)
+        .bind(_ => {
+          match self.captured_retention {
+            None => Ok(())
+            Some(reference) =>
+              exact_publication_row(
+                loan,
+                reference.target.namespace_name,
+                reference.target.key,
+                reference.body,
+              )
+          }
+        })
+        .bind(_ => confirm(loan))
         is Err(issue) {
         @node_journal.abort_write(client_node_publication_write_error(issue))
         return
@@ -175,6 +190,17 @@ fn NodeCommittedPublication::apply(
             exact_publication_row(read, namespace_name, key, body)
           },
         )
+      })
+      .bind(_ => {
+        match self.captured_retention {
+          None => Ok(())
+          Some(reference) if write.insert_if_absent(
+              reference.target.namespace_name,
+              reference.target.key,
+              reference.body,
+            ) => Ok(())
+          Some(_) => Err(OriginalChanged)
+        }
       })
     if staged is Err(issue) {
       @node_journal.abort_write(client_node_publication_write_error(issue))
@@ -305,12 +331,17 @@ fn apply_node_local_publication_commit(
       .bind(context => context.prepare_publication(rows, limits))
       .map_err(node_committed_publication_issue)
       .bind(plan => {
+        let captured_retention = match first.captured_result_retention(rows) {
+          Ok(value) => value
+          Err(issue) => return Err(node_committed_publication_issue(issue))
+        }
         let (key, head) = plan.head_row()
         let original = {
           scope,
           key,
           head,
           payloads,
+          captured_retention,
           identity: @publication.publication_contract_identity(index),
           contract: @utf8.encode(@publication.publication_contract_json(index)),
         }

@@ -236,7 +236,9 @@ fn select_node_committed_result_in_original(
   ClientNodeValuesStoredPublicationIssue,
 ] {
   let (snapshot, policy, _) = saved.originals()
-  guard saved.support() is None else { return Err(OperationUnavailable) }
+  guard saved.check_projection() is Ok(_) else {
+    return Err(OperationUnavailable)
+  }
   let (_, run) = saved.run()
   let scope = @publication_host.client_request_authority_scope_cid(run.request)
   let definition_cid = @publication.publication_contract_identity(
@@ -282,6 +284,7 @@ fn select_node_committed_result_in_original(
     OriginalMissing,
     ResultMissing,
     shape,
+    captured_retention_key=saved.captured_result_retention_key(),
   )
 }
 

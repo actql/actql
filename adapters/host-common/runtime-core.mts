@@ -1275,6 +1275,17 @@ function publicationControl(moon: RuntimeBindings) {
         throw new TypeError('Foreign Client compiled Run Definition');
       }
     },
+    withNodeCapturedTaskJournalOriginals<Value extends SynchronousRuntimeData>(
+      compiled: CompiledRun, definition: unknown, use: (compiled: object, definition: object) => Value,
+    ): Value {
+      const value = compiledRunTokens.get(compiled);
+      const originalDefinition = token(definition);
+      if (compiled.kind !== 'tasks' || typeof value !== 'object' || value === null ||
+          typeof originalDefinition !== 'object' || originalDefinition === null) {
+        throw new TypeError('Foreign Client captured Task original');
+      }
+      return use(value, originalDefinition);
+    },
     withNodeValuesFirstWriteOriginals<Value extends SynchronousRuntimeData>(
       compiled: CompiledRun, definition: unknown, retention: unknown,
       write: (compiled: object, definition: object, retention: object, modelCompilation?: object) => Value,

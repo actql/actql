@@ -784,7 +784,7 @@ function selectedSampleAdoption(entry: Entry | undefined, visit: SampleProfile['
 type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection' | 'beforeDispatch' |
   'observed' | 'registry' | 'values' | 'fragment' | 'ordered' | 'namespaceId' | 'authorityScopeCid' |
   'storeAuthorityCid' | 'now' | 'preparationCustody' | 'beforePublication' |
-  'retainedRelationOutput' | 'computeConfigurations'> & Readonly<{store: object}>;
+  'retainedRelationOutput' | 'computeConfigurations' | 'sourceProfile'> & Readonly<{store: object}>;
 
 export function installNodeClientDispatchOwner(options: Options) {
   return installClientDispatchOwner(options, options);
@@ -797,8 +797,8 @@ export function installNodeValuesClientDispatchOwner(options: ValuesDispatchOpti
 function installClientDispatchOwner(options: Options | ValuesDispatchOptions, installedJournal: Options | undefined) {
   const {moon, control, store, hostConnection, beforeDispatch, observed, registry, values, fragment,
     ordered, namespaceId, authorityScopeCid, storeAuthorityCid, now, preparationCustody, beforePublication,
-    computeConfigurations = {}, retainedRelationOutput = false} = options;
-  const {checkpoints, sourceProfile, faultInjection, runInfer, runContent, observation,
+    computeConfigurations = {}, retainedRelationOutput = false, sourceProfile} = options;
+  const {checkpoints, faultInjection, runInfer, runContent, observation,
     authorizeLogicalObservation, authorizeSampleCapture, prepareSampleStart, prepareDebugEntryResume,
     assertInstalledModelPreflight, managedComputeRequired = installedJournal === undefined,
     runPublished = runPublishedCapturedStrategy} = installedJournal ?? {};
@@ -875,14 +875,14 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       entry.primaryFailure, control?.executionFailureExplanation);
   };
 
-  const sourceAcquisition = installedJournal === undefined ? undefined : createClientDispatchSourceAcquisition({
+  const acquireSource = createClientDispatchSourceAcquisition({
     sourceProfile, now, step, observation, registry, values, fragment, ordered,
-    store: installedJournal.store, journal: installedJournal.journal, retainedRelationOutput, authorityScopeCid, control,
+    bindOperation(scope, prepared, source, occurrence) {
+      const {journal, store} = requireInstalledJournal();
+      return bindClientSourceOperation(scope, journal, store, prepared, source, occurrence);
+    },
+    retainedRelationOutput, authorityScopeCid, control,
   });
-  const acquireSource: NonNullable<typeof sourceAcquisition> = (...args) => {
-    if (sourceAcquisition === undefined) throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
-    return sourceAcquisition(...args);
-  };
   const acquireKeyedSources = installedJournal === undefined ? undefined : createClientDispatchKeyedAcquisition({
     moon, control, runContent, store: installedJournal.store, registry, values, fragment, ordered,
     step, resourceUsage, now, authorityScopeCid, namespaceId, storeAuthorityCid, retainedRelationOutput,
@@ -975,12 +975,13 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
     delete held!.retainedDebugEntry;
     const parkDebugEntry = debugEntryExpiresAt !== undefined;
     const resumesDebug = parkDebugEntry || debugResumeCid !== undefined;
+    const captures = held!.preparedSource !== undefined || held!.preparedSources !== undefined;
     if (valuesDispatch !== undefined && (gate !== undefined || resumesDebug || retainedDebugEntry !== undefined ||
-        held!.managedRun === undefined || held!.plan === undefined || held!.preparedSource !== undefined ||
-        held!.preparedSources !== undefined || held!.keyedSource !== undefined ||
+        held!.managedRun === undefined || held!.plan === undefined || held!.keyedSource !== undefined ||
         Object.hasOwn(held!, 'sampleProfile') ||
         (runTerminalContent === undefined
-          ? sourceFreeValuesPolicyOriginal(held!.plan) === undefined
+          ? captures ? sourceProfile === undefined || held!.plan.kind !== 'tasks'
+            : sourceFreeValuesPolicyOriginal(held!.plan) === undefined
           : held!.plan.kind !== 'serialization') ||
         !valuesDispatch.matches(held!.plan, requested, accepted!.ref))) {
       return Promise.resolve({refused: new Error('ClientNodeValuesDispatchOriginalUnavailable')});

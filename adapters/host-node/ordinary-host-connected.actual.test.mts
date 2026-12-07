@@ -875,10 +875,67 @@ test('actual Mock adopted Store cannot be recreated from surviving config or key
   } finally {await f.close();}
 });
 
-test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN', async () => {
+test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-join-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
   const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
   const cwd = process.cwd(); let client;
+  const publicationTime = Date.now();
+  t.mock.timers.enable({apis: ['Date'], now: publicationTime});
+  const referenceNamespace = 'client_captured_result_retention';
+  const reads = {observe: 0, copy: 0, match: 0};
+  const {observeRecord, copyExactRecord, matchExactRecord, insertRecordIfAbsent, storeLocation} = localSqliteCombinedFormat;
+  const headWrites = new WeakSet<DatabaseSync>();
+  let referenceWrite: DatabaseSync | undefined;
+  let lostReplies = 0;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    const committingHead = sql === 'COMMIT' && headWrites.has(this);
+    exec.call(this, sql);
+    if (sql === 'COMMIT' || sql === 'ROLLBACK') headWrites.delete(this);
+    if (this === referenceWrite && sql === 'COMMIT' && lostReplies === 0) {
+      assert.equal(committingHead, true);
+      lostReplies++;
+      throw new Error('Captured publication COMMIT reply lost');
+    }
+  });
+  const prepare = DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    const statement = prepare.call(this, sql);
+    const phase = sql === observeRecord ? 'observe' : sql === copyExactRecord ? 'copy'
+      : sql === matchExactRecord ? 'match' : undefined;
+    if (phase !== undefined) {
+      statement.get = new Proxy(statement.get, {
+        apply(get, receiver, parameters: unknown[]) {
+          const bindings = parameters[0] as Record<string, unknown> | undefined;
+          if (bindings?.['?1'] === referenceNamespace) reads[phase]++;
+          return Reflect.apply(get, receiver, parameters);
+        },
+      });
+    }
+    if (sql === insertRecordIfAbsent) {
+      const connection = this;
+      statement.run = new Proxy(statement.run, {
+        apply(run, receiver, parameters: unknown[]) {
+          const bindings = parameters[0] as Record<string, unknown> | undefined;
+          const result = Reflect.apply(run, receiver, parameters);
+          if (bindings?.['?1'] === 'public_index') headWrites.add(connection);
+          if (bindings?.['?1'] === referenceNamespace && lostReplies === 0) {
+            assert.equal(connection.isTransaction, true);
+            referenceWrite = connection;
+          }
+          return result;
+        },
+      });
+    }
+    return statement;
+  });
+  async function checkSingleReference<T>(operation: () => Promise<T>): Promise<T> {
+    const before = {...reads};
+    const value = await operation();
+    assert.deepEqual(reads, {observe: before.observe + 1, copy: before.copy + 1, match: before.match});
+    return value;
+  }
   process.chdir(project.directory);
   try {
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
@@ -887,10 +944,40 @@ test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN
     const query = source.slice(0, source.indexOf('|> INFER')).trimEnd() + ';';
     // The original catalogue declares int64, whose schema-directed JSON wire
     // is canonical decimal String, not Number (language signed64-values).
-    assert.deepEqual(await client.sql(query).all(), [
+    const result = await client.sql(query);
+    assert.equal(lostReplies, 1);
+    const availableUntil = publicationTime + 3600000;
+    t.mock.timers.setTime(availableUntil - 1);
+    assert.deepEqual(await checkSingleReference(() => result.all()), [
       {id: '001Acme', notes: 'Evaluating a competitor; usage down since June.', active_users: '4', trend: 'down'},
       {id: '001Globex', notes: 'Several support tickets about the new pricing.', active_users: '12', trend: 'flat'},
     ]);
+    await checkSingleReference(() => result.execution.status());
+    await checkSingleReference(() => result.describe());
+    const original = new DatabaseSync(join('.actql', storeLocation.stateDirectory, storeLocation.journalDatabaseFile));
+    try {
+      const reference = original.prepare('SELECT record_key, body FROM actql_records WHERE namespace = ?');
+      const point = reference.get(referenceNamespace);
+      assert(typeof point?.record_key === 'string' && point.body instanceof Uint8Array);
+      const {record_key: key, body} = point;
+      const retention = original.prepare("SELECT body FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?")
+        .get(Buffer.from(body).toString());
+      assert(retention?.body instanceof Uint8Array);
+      const retained: {available_until: string} = JSON.parse(Buffer.from(retention.body).toString());
+      assert.equal(Date.parse(retained.available_until), availableUntil);
+      const set = original.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ?');
+      for (const changed of ['malformed', 'sha256:' + 'e'.repeat(64)]) {
+        assert.equal(set.run(Buffer.from(changed), referenceNamespace, key).changes, 1);
+        await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+      }
+      assert.equal(original.prepare('DELETE FROM actql_records WHERE namespace = ? AND record_key = ?')
+        .run(referenceNamespace, key).changes, 1);
+      await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+      assert.equal(original.prepare(localSqliteCombinedFormat.insertRecordIfAbsent)
+        .run(referenceNamespace, key, body).changes, 1);
+    } finally {original.close();}
+    t.mock.timers.setTime(availableUntil + 1);
+    await assert.rejects(result.all(), {code: 'ResultUnavailable'});
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 

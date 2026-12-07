@@ -1326,6 +1326,8 @@ pub fn query_evaluation_time_value(QueryEvaluationTime) -> @value_admission.Chec
 
 pub fn[E] read_committed_publication(CommittedPublicationHead, Int32, PublicationRequestContext, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, CommittedPublicationLimits, Int32, effect_preview? : String?, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int32) -> Result[Bytes?, E])?, fund_capture? : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?, fund_inventory? : (Int32, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?, original_request? : PublicationContract?) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[E]]
 
+pub fn[E] read_committed_publication_contract(String, String, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits) -> Result[PublicationContract, StoredPublicationReadIssue[E]]
+
 pub fn[E] read_committed_publication_request(CommittedPublicationHead, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits) -> Result[PublicationContract, StoredPublicationReadIssue[E]]
 
 pub fn read_installation_publication_storage_binding(String, String, Int32, Int32, Int32) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue]
@@ -2804,6 +2806,7 @@ pub fn PublicationCommitPreparation::view_store_contract_window(Self, Publicatio
 type PublicationCommitReadView
 
 type PublicationCommitStoreRows
+pub fn PublicationCommitStoreRows::captured_result_retention(Self, String) -> Result[PublicationContract, CommittedPublicationIssue]
 pub fn PublicationCommitStoreRows::prepare_committed_publication(Self, PublicationRequestContext, String, CommittedPublicationLimits) -> Result[CommittedPublicationPlan, CommittedPublicationIssue]
 pub fn[E] PublicationCommitStoreRows::visit(Self, (PublicationCommitIssue) -> E, (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
 

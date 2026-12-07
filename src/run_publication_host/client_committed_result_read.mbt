@@ -38,6 +38,7 @@ pub fn[E] read_client_committed_result_in_original(
   missing_head : E,
   missing_result : E,
   shape : ClientCommittedResultReadShape,
+  captured_retention_key~ : ClientJournalPhysicalKey? = None,
   select_policy? : (String) -> Result[
     @publication.CapturedEffectDependencyBody,
     E,
@@ -77,6 +78,15 @@ pub fn[E] read_client_committed_result_in_original(
       if !physical_equal(context.store, store) {
         return Err(changed)
       }
+      let retained = match
+        read_client_captured_result_retention(
+          captured_retention_key,
+          read,
+          invalid(CommittedPublicationRetention),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
       @publication.committed_result_record_key(
         head.index_cid(),
         result_name,
@@ -89,6 +99,17 @@ pub fn[E] read_client_committed_result_in_original(
           Ok(Some(row)) => row
           Err(issue) => return Err(issue)
           Ok(None) => {
+            let retention = match retained {
+              None => policy.retention
+              Some(cid) =>
+                match
+                  @publication.read_committed_publication_contract(
+                    "result_retention_policy", cid, body, limits,
+                  ) {
+                  Ok(original) => original
+                  Err(issue) => return Err(stored_issue(issue))
+                }
+            }
             let observed_at = match shape {
               ReadResultWithSchema(at) => at
               LookupResultAttempt(now) => now()
@@ -97,7 +118,7 @@ pub fn[E] read_client_committed_result_in_original(
               .check_retained_metadata(
                 context.request,
                 context.identity,
-                policy.retention,
+                retention,
                 observed_at,
               )
               .map_err(invalid)
@@ -146,11 +167,17 @@ pub fn[E] read_client_committed_result_in_original(
           let data_policy_cid = data_policy_original.map(original => {
             @publication.captured_effect_dependency_body_cid(original)
           })
-          if !selected.matches_retention(
-              policy.retention,
-              limits,
-              data_policy_cid?,
-            ) {
+          let same_retention = match retained {
+            Some(cid) =>
+              selected.material().effective_retention_policy_cid == cid
+            None =>
+              selected.matches_retention(
+                policy.retention,
+                limits,
+                data_policy_cid?,
+              )
+          }
+          if !same_retention {
             return Err(invalid(CommittedPublicationRetention))
           }
           Ok({
