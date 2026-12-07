@@ -398,18 +398,6 @@ extern "C" fn open_owned_shared_journal_ffi(
 ) -> Database = "actql_native_sqlite_open_owned_shared_journal"
 
 ///|
-#borrow(library, path)
-extern "C" fn open_owned_publication_bootstrap_ffi(
-  library : Library,
-  path : Bytes,
-  length : Int32,
-  device : UInt64,
-  inode : UInt64,
-  max_body_bytes : Int64,
-  shared_wal_bytes : Int64,
-) -> Database = "actql_native_sqlite_open_owned_publication_bootstrap"
-
-///|
 #borrow(database)
 extern "C" fn initialize_local_journal_catalog_ffi(
   database : Database,
@@ -1206,35 +1194,6 @@ pub fn Library::open_owned_shared_journal_with_custody(
       } else {
         0
       },
-    ),
-  )
-}
-
-///|
-/// Open the exclusively created empty Publication file inside the adoption's
-/// owned SQLite phase. Normal Publication access requires an actual Store.
-pub fn Library::open_owned_publication_bootstrap_with_custody(
-  self : Library,
-  path : String,
-  ownership : @filesystem.NativeFileOwnership,
-  max_body_bytes : Int64,
-  shared_wal_bytes : Int64,
-) -> Result[Database, NativeSqliteOpenFailure] {
-  if max_body_bytes < 0L ||
-    shared_wal_bytes <= 0L ||
-    shared_wal_bytes > 2147483647L {
-    return Err({ original_issue: InvalidLimit, database: None, })
-  }
-  let encoded = @utf8.encode(path)
-  sqlite_open_result_with_custody(
-    open_owned_publication_bootstrap_ffi(
-      self,
-      encoded,
-      encoded.length(),
-      ownership.device,
-      ownership.inode,
-      max_body_bytes,
-      shared_wal_bytes,
     ),
   )
 }

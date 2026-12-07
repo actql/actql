@@ -4,7 +4,7 @@
 // Journal, permission, initialization route or acknowledgement.
 priv struct NativeClientJournalOperationAccess {
   reads : NativeClientJournalReadAccess
-  store_write : @sqlite.NativeStoreWrite?
+  publication_route : @publication_store.NativePublicationStoreRoute
   lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
   before_construction : ((Int32, Int32, Int32) -> Result[
     Unit,
@@ -332,4 +332,14 @@ fn submitted_encode_construction(
       Some((_, _, _) => Err(@host.ClientJournalEncodingIssue::Encoding))
     }
   })
+}
+
+///|
+fn local_publication_store_route(
+  operations : NativeClientJournalOperationAccess?,
+) -> @publication_store.NativePublicationStoreRoute {
+  match operations {
+    Some(access) => access.publication_route
+    None => EnterPublicationStore
+  }
 }

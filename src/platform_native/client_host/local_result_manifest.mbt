@@ -107,7 +107,8 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
         limits,
       )
     Some(original) => {
-      guard original.store_write is Some(write) else {
+      guard original.publication_route
+        is @publication_store.BorrowPublicationJournal(write) else {
         return Err(PublicationObservation(InvalidConfiguration))
       }
       store.inspect_committed_result_manifest_in_original_read(

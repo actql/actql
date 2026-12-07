@@ -103,7 +103,11 @@ test "Native authorized metadata lookup preserves original attempt without reope
   ).unwrap()
   let clock_before = clocks.val
   let read_before = reads.val
-  guard lookup_native_result_delivery_attempt(historical, scope)
+  guard lookup_native_result_delivery_attempt(
+      historical,
+      scope,
+      @store.EnterPublicationStore,
+    )
     is Ok(Some(original)) else {
     fail("saved original attempt lost")
   }
@@ -130,19 +134,29 @@ test "Native authorized metadata lookup preserves original attempt without reope
       { ..scope, attempt_id: "absent", },
     ] {
     assert_true(
-      lookup_native_result_delivery_attempt(historical, changed) is Ok(None),
+      lookup_native_result_delivery_attempt(
+        historical,
+        changed,
+        @store.EnterPublicationStore,
+      )
+      is Ok(None),
     )
   }
   allowed.val = false
   assert_true(
-    lookup_native_result_delivery_attempt(historical, scope)
+    lookup_native_result_delivery_attempt(
+      historical,
+      scope,
+      @store.EnterPublicationStore,
+    )
     is Err(AccessDenied),
   )
   assert_true(
-    lookup_native_result_delivery_attempt(historical, {
-      ..scope,
-      attempt_id: "absent",
-    })
+    lookup_native_result_delivery_attempt(
+      historical,
+      { ..scope, attempt_id: "absent", },
+      @store.EnterPublicationStore,
+    )
     is Err(AccessDenied),
   )
   allowed.val = true
@@ -167,11 +181,20 @@ test "Native authorized metadata lookup preserves original attempt without reope
     3,
   ).unwrap()
   assert_true(
-    lookup_native_result_delivery_attempt(late_service, scope)
+    lookup_native_result_delivery_attempt(
+      late_service,
+      scope,
+      @store.EnterPublicationStore,
+    )
     is Err(AccessDenied),
   )
   assert_true(
-    lookup_native_result_delivery_attempt(historical, scope) is Ok(Some(_)),
+    lookup_native_result_delivery_attempt(
+      historical,
+      scope,
+      @store.EnterPublicationStore,
+    )
+    is Ok(Some(_)),
   )
   assert_eq(admissions.val, 1)
   assert_eq(reads.val, read_before)
@@ -219,15 +242,19 @@ test "Native lookup without a separately installed hook never borrows read permi
     3,
   ).unwrap()
   assert_true(
-    lookup_native_result_delivery_attempt(service, {
-      namespace_id: "namespace_id",
-      authority_scope_cid: native_access_cid("scope"),
-      run_definition_cid: native_access_cid("run"),
-      principal_id: "principal",
-      purpose: "download",
-      result_name: "answer",
-      attempt_id: "absent",
-    })
+    lookup_native_result_delivery_attempt(
+      service,
+      {
+        namespace_id: "namespace_id",
+        authority_scope_cid: native_access_cid("scope"),
+        run_definition_cid: native_access_cid("run"),
+        principal_id: "principal",
+        purpose: "download",
+        result_name: "answer",
+        attempt_id: "absent",
+      },
+      @store.EnterPublicationStore,
+    )
     is Err(LookupUnavailable),
   )
   assert_eq(calls.val, 0)

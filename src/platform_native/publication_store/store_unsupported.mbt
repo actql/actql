@@ -372,8 +372,8 @@ pub fn Store::require_borrowed_journal_write(
 }
 
 ///|
-pub fn Store::commit_publication(
-  _self : Store,
+pub fn NativePublicationWrite::commit_publication(
+  _self : NativePublicationWrite,
   _run_definition : @publication.PublicationContract,
   _invocation : @publication.PublicationContract,
   _definitions : Array[@publication.PublicationContract],
@@ -395,27 +395,23 @@ pub fn Store::commit_publication(
   capture~ : @local.ClientProgramCapture? = None,
   effectful~ : @publication.EffectfulFinalRunEvidence? = None,
   recover_prepared~ : (() -> Bool)? = None,
-  committed_write~ : (@sqlite.NativeStoreWrite, @run_host.CommittedReadContext)? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   ignore(capture)
   ignore(effectful)
   ignore(recover_prepared)
-  ignore(committed_write)
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn Store::inspect_committed_publication(
-  _self : Store,
+pub fn NativePublicationRead::inspect_committed_publication(
+  _scope : NativePublicationRead,
   _namespace_id : String,
   _authority_scope_cid : String,
   _run_definition_cid : String,
   _max_wire_bytes : Int32,
   _max_nodes : Int32,
   _max_depth : Int32,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
-  ignore(original_read)
   Err(UnsupportedTarget)
 }
 
@@ -515,8 +511,8 @@ pub fn Store::observe_trusted_clock(
 }
 
 ///|
-pub fn Store::resolve_committed_result(
-  _self : Store,
+pub fn NativePublicationRead::resolve_committed_result(
+  _scope : NativePublicationRead,
   _namespace_id : String,
   _authority_scope_cid : String,
   _run_definition_cid : String,
@@ -524,9 +520,7 @@ pub fn Store::resolve_committed_result(
   _max_wire_bytes : Int32,
   _max_nodes : Int32,
   _max_depth : Int32,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
-  ignore(original_read)
   Err(UnsupportedTarget)
 }
 
@@ -650,12 +644,10 @@ pub fn Store::observe_saved_result_commit(
 }
 
 ///|
-pub fn Store::lookup_result_delivery(
-  _self : Store,
+pub fn NativePublicationRead::lookup_result_delivery(
+  _scope : NativePublicationRead,
   _scope : @publication.DeliveryAttemptLookupScope,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
-  ignore(original_read)
   Err(UnsupportedTarget)
 }
 
@@ -799,5 +791,39 @@ pub fn Store::issue_public_index_entry_in_original_read(
   ],
   NativePublicationStoreIssue,
 ] {
+  Err(UnsupportedTarget)
+}
+
+///|
+/// The operation owner either enters its independent Store or supplies the
+/// actual Write already held by the same combined Journal.
+pub(all) enum NativePublicationStoreRoute {
+  EnterPublicationStore
+  BorrowPublicationJournal(@sqlite.NativeStoreWrite)
+}
+
+///|
+type NativePublicationRead
+
+///|
+pub fn[T] Store::with_publication_read(
+  _self : Store,
+  _route : NativePublicationStoreRoute,
+  _run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+type NativePublicationWrite
+
+///|
+pub fn[T] Store::with_publication_write(
+  _self : Store,
+  _route : NativePublicationStoreRoute,
+  _run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+  committed_context~ : @run_host.CommittedReadContext? = None,
+) -> Result[T, NativePublicationStoreIssue] {
+  ignore(committed_context)
   Err(UnsupportedTarget)
 }
