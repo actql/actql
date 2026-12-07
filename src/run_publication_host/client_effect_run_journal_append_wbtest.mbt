@@ -279,9 +279,9 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_true(
     start(read_committed, true, foreign_binding, None) is Err(ChangedOriginal),
   )
-  let dispatch = start(read_committed, true, binding, None).unwrap()
+  let node_dispatch = start(read_committed, true, binding, None).unwrap()
   let (guards, before_dispatch, dispatch_body) = client_local_node_values_start_step_rows(
-    dispatch,
+    node_dispatch,
   )
   assert_eq(guards[0].row.body, ready)
   assert_eq(before_dispatch.body, body)
@@ -297,15 +297,15 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     start(read_dispatched, true, binding, None) is Err(Observation("custody")),
   )
   let dispatch = observe_client_local_node_values_start_step(
-    dispatch,
+    node_dispatch,
     reference,
     read_dispatched,
     _ => Ok(()),
     "custody",
   ).unwrap()
-  let claim = start(read_dispatched, true, binding, Some(dispatch)).unwrap()
+  let node_claim = start(read_dispatched, true, binding, Some(dispatch)).unwrap()
   let (_, predecessor, claim_body) = client_local_node_values_start_step_rows(
-    claim,
+    node_claim,
   )
   assert_eq((predecessor.revision, predecessor.body), (1L, dispatch_body))
   let (claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
@@ -523,6 +523,33 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     at,
     true,
   ).unwrap()
+  assert_true(
+    node_dispatch.prepare_effect_waiting(artifact, at) is Err(ForeignOriginal),
+  )
+  let node_waiting = node_claim.prepare_effect_waiting(artifact, at).unwrap()
+  assert_eq(
+    (
+      node_waiting.before.key,
+      node_waiting.before.revision,
+      node_waiting.before.body,
+    ),
+    (
+      waiting_step.before.key,
+      waiting_step.before.revision,
+      waiting_step.before.body,
+    ),
+  )
+  assert_eq(node_waiting.body, waiting_step.body)
+  assert_eq(
+    (node_waiting.witness.key, node_waiting.witness.body),
+    (waiting_step.witness.key, waiting_step.witness.body),
+  )
+  assert_eq(
+    (node_waiting.locator.key, node_waiting.locator.body),
+    (waiting_step.locator.key, waiting_step.locator.body),
+  )
+  assert_true(node_waiting.pending.target == waiting_step.pending.target)
+  assert_eq(node_waiting.pending.body, waiting_step.pending.body)
   assert_true(
     prepare_client_effect_waiting_step(
       materials,

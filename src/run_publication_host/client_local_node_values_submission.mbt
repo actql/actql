@@ -383,7 +383,7 @@ pub fn[E] prepare_client_local_node_effect_first_write(
 ] {
   guard observed.clock.validity is Admissible &&
     physical_equal(observed.snapshot.submission, candidate.preparing) &&
-    candidate.node_publication is Some(publication) &&
+    candidate.node_original is Some((publication, materials)) &&
     client_node_submission_epoch_floor_body(
       observed.clock,
       observed.authority.revision,
@@ -447,7 +447,7 @@ pub fn[E] prepare_client_local_node_effect_first_write(
       body: candidate.ready.body,
     },
     preparing_revision: None,
-    captured_task_materials: None,
+    companion: Effect(materials),
   }
   Ok(
     (

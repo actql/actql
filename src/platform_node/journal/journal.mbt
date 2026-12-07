@@ -306,8 +306,8 @@ fn[Issue] Journal::drive_write(
 }
 
 ///|
-/// After an uncertain first COMMIT, recognize only its exact saved successors.
-pub fn Journal::commit_first_run(
+/// After an uncertain COMMIT, recognize only its exact saved successors.
+pub fn Journal::commit_run_write(
   self : Self,
   prepare : (WriteRows) -> @publication_host.ClientJournalPhysicalWritePlan,
   assert_current : () -> Unit,

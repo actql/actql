@@ -4880,7 +4880,7 @@ pub struct ClientEffectRunJournalAppend {
   preparing : ClientJournalPhysicalRow
   ready : ClientJournalPhysicalMutation
   locator : (String, Bytes)
-  node_publication : ClientLocalNodeValuesPublicationBinding?
+  node_original : (ClientLocalNodeValuesPublicationBinding, ClientEffectRunMaterials)?
 }
 pub fn ClientEffectRunJournalAppend::write_plan(Self, ClientSavedRunLocatorsPlan) -> ClientJournalPhysicalWritePlan?
 
@@ -6225,6 +6225,7 @@ pub(all) enum ClientLocalNodeValuesStartIssue[E] {
 
 type ClientLocalNodeValuesStartStep
 pub fn ClientLocalNodeValuesStartStep::captured_result_names(Self, @run_publication.PublicationContract) -> Array[String]
+pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, String, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 
 type ClientLocalNodeValuesSubmission
 

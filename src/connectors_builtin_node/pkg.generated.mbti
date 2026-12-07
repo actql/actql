@@ -6,6 +6,7 @@ import {
   "actql/actql/canonical_json",
   "actql/actql/capacity_policy",
   "actql/actql/check_environment",
+  "actql/actql/checkpoint_runtime",
   "actql/actql/client_infer_host",
   "actql/actql/client_local_host",
   "actql/actql/client_local_preparation",
@@ -143,6 +144,8 @@ pub fn client_captured_content_generation_storage(@run_publication.PublicationCo
 pub fn client_check_node_values_publication(@run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, @run_publication.PublicationContract?) -> Result[Unit, @run_publication.PublicationPublisherIssue]
 
 pub fn client_commit_node_effect_first_write(@journal.Journal, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientEffectJournalMaterials, (@journal.WriteRows) -> @run_publication_host.ClientLocalNodeValuesSubmission, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication.PublicationContract, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Double, String, Int32, (Int64) -> Bool, (Int64, Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit) -> (@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String)
+
+pub fn client_commit_node_effect_waiting(@journal.Journal, ClientNodeValuesPhysicalClaim, @checkpoint_runtime.SealedCheckpoint, String, (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool, (Int32, Int32, Int32, Int32) -> Bool, () -> Unit) -> Unit
 
 pub fn client_confirm_node_content_evidence_store(Bool, Bytes, Bytes?, Bool) -> Result[Unit, @journal.HostError]
 

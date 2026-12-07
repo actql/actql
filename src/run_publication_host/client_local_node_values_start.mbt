@@ -1,4 +1,11 @@
 ///|
+priv enum ClientLocalNodeRunCompanion {
+  NoCompanion
+  CapturedTask(ClientCapturedTaskRunMaterials)
+  Effect(ClientEffectRunMaterials)
+}
+
+///|
 /// The same live pending caller's first accepted Local Run. This observation
 /// precedes the existing async authorization and supplies no dispatch grant.
 struct ClientLocalNodeValuesPendingStart {
@@ -11,7 +18,7 @@ struct ClientLocalNodeValuesPendingStart {
   locator : ClientJournalPhysicalMutation
   submission : ClientJournalPhysicalRow
   preparing_revision : Int64?
-  captured_task_materials : ClientCapturedTaskRunMaterials?
+  companion : ClientLocalNodeRunCompanion
 }
 
 ///|
@@ -40,7 +47,7 @@ pub fn ClientLocalNodeValuesStartStep::captured_result_names(
   guard self.physical &&
     @publication.publication_contract_identity(original.definition) ==
     @publication.publication_contract_identity(definition) &&
-    original.captured_task_materials is Some(material) else {
+    original.companion is CapturedTask(material) else {
     return []
   }
   client_compiled_run_result_names(material.compiled)
@@ -83,7 +90,10 @@ pub fn[E] read_client_local_node_values_pending_start(
     locator: first.locator,
     submission: original.preparing,
     preparing_revision: Some(original.preparing.revision),
-    captured_task_materials: original.captured_task_materials,
+    companion: match original.captured_task_materials {
+      Some(material) => CapturedTask(material)
+      None => NoCompanion
+    },
   }
   read_node_values_start_submission(
     pending,

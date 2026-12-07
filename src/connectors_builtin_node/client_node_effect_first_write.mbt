@@ -20,7 +20,7 @@ pub fn client_commit_node_effect_first_write(
   assert_current : () -> Unit,
 ) -> ClientNodePendingStart {
   let mut candidate = None
-  let outcome = journal.commit_first_run(
+  let outcome = journal.commit_run_write(
     rows => {
       let submitted = select_submission(rows)
       let records = rows.record_reader()
@@ -56,7 +56,7 @@ pub fn client_commit_node_effect_first_write(
         Ok(selected) => selected
         Err(issue) => {
           @node_journal.abort_write(
-            node_effect_first_write_error(
+            node_effect_journal_error(
               match issue {
                 @publication_host.RequestCancelled => "ClientRequestCancelled"
                 @publication_host.CapacityExceeded
@@ -72,37 +72,106 @@ pub fn client_commit_node_effect_first_write(
       candidate = node_values_pending_start(pending)
       if candidate is None {
         @node_journal.abort_write(
-          node_effect_first_write_error(
-            "ClientEffectRunJournalOriginalUnavailable",
-          ),
+          node_effect_journal_error("ClientEffectRunJournalOriginalUnavailable"),
         )
       }
       plan
     },
     assert_current,
   )
-  match (outcome, candidate) {
-    (@publication_host.Committed(_), Some(accepted)) => accepted
-    (
-      @publication_host.Conflict(cause)
-      | @publication_host.DefinitelyNotCommitted(cause)
-      | @publication_host.Unavailable(cause)
-      | @publication_host.OutcomeUnknown(_, Some(cause)),
-      _,
-    ) => {
-      @node_journal.abort_write(cause)
-      panic()
-    }
+  require_node_effect_journal_commit(
+    outcome, "ClientEffectRunJournalCommitUnknown",
+  )
+  candidate.unwrap()
+}
+
+///|
+/// Commit the original waiting Run and indexes from the acknowledged physical
+/// claim. The common plan guards the exact Run, and this loan also guards its
+/// execution receipt, without copying the original Run out of SQLite again.
+#export_name("clientCommitNodeEffectWaiting")
+pub fn client_commit_node_effect_waiting(
+  journal : @node_journal.Journal,
+  claim : ClientNodeValuesPhysicalClaim,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  at : String,
+  fund_run : ClientNodeJournalDecodeFunding,
+  fund_checkpoint : () -> Bool,
+  fund_encoding : (Int32, Int32, Int32, Int32) -> Bool,
+  assert_current : () -> Unit,
+) -> Unit {
+  let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
+    claim.receipt,
+  )
+  let outcome = journal.commit_run_write(
     _ => {
-      @node_journal.abort_write(
-        node_effect_first_write_error("ClientEffectRunJournalCommitUnknown"),
-      )
-      panic()
-    }
+      let step = match
+        claim.step.prepare_effect_waiting(
+          checkpoint,
+          at,
+          before_decode=Some(stage => {
+            client_fund_node_run_journal_decode(stage, fund_run)
+          }),
+          before_checkpoint=Some(fund_checkpoint),
+          before_encode=Some((bytes, nodes, depth, held) => {
+            if fund_encoding(bytes, nodes, depth, held) {
+              Ok(())
+            } else {
+              Err(@publication_host.CapacityExceeded)
+            }
+          }),
+        ) {
+        Ok(step) => step
+        Err(issue) => {
+          @node_journal.abort_write(
+            node_effect_journal_error(
+              match issue {
+                @publication_host.Encoding(@publication_host.CapacityExceeded) =>
+                  "ClientEffectRunJournalCapacityUnavailable"
+                _ => "ClientEffectRunJournalOriginalUnavailable"
+              },
+            ),
+          )
+          panic()
+        }
+      }
+      let plan = step.write_plan()
+      let execution : @publication_host.ClientJournalPhysicalExactRow = {
+        namespace_name: key.namespace_name,
+        row: { key: key.key, revision: 0L, body, },
+      }
+      { ..plan, guards: [plan.guards[0], execution], }
+    },
+    assert_current,
+  )
+  require_node_effect_journal_commit(
+    outcome, "ClientEffectCheckpointCommitUnknown",
+  )
+}
+
+///|
+fn require_node_effect_journal_commit(
+  outcome : @publication_host.ClientJournalCommitObservation[
+    @publication_host.ClientJournalOriginalDataStamp,
+    @node_journal.HostError,
+    @node_journal.HostError,
+    @node_journal.HostError,
+  ],
+  unknown : String,
+) -> Unit {
+  match outcome {
+    @publication_host.Committed(_) => ()
+    @publication_host.Conflict(cause)
+    | @publication_host.DefinitelyNotCommitted(cause)
+    | @publication_host.Unavailable(cause)
+    | @publication_host.OutcomeUnknown(_, Some(cause)) =>
+      @node_journal.abort_write(cause)
+    @publication_host.OutcomeUnknown(_, None) =>
+      @node_journal.abort_write(node_effect_journal_error(unknown))
   }
 }
 
 ///|
-extern "js" fn node_effect_first_write_error(
+extern "js" fn node_effect_journal_error(
   code : String,
 ) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), { code })"

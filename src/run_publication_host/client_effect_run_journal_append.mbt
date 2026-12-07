@@ -10,7 +10,10 @@ pub struct ClientEffectRunJournalAppend {
   preparing : ClientJournalPhysicalRow
   ready : ClientJournalPhysicalMutation
   locator : (String, Bytes)
-  node_publication : ClientLocalNodeValuesPublicationBinding?
+  node_original : (
+    ClientLocalNodeValuesPublicationBinding,
+    ClientEffectRunMaterials,
+  )?
 }
 
 ///|
@@ -438,7 +441,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
     preparing,
     ready,
     locator,
-    node_publication: publication_store,
+    node_original: publication_store.map(binding => (binding, materials)),
   })
 }
 
