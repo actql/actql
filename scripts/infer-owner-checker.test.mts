@@ -20,7 +20,7 @@ import {installModelProviders, admitInstalledModelProvider, admitInstalledModelP
   from '../adapters/host-node/installed-model.mjs';
 import {providerBindingOriginals} from './fixtures/model-provider-binding-fixture.mjs';
 import {installNodeModelContinuation} from '../adapters/host-node/installed-model-continuation.mjs';
-import {installRemoteCheckpoints} from '../adapters/host-node/client-checkpoints.mjs';
+import {installRemoteCheckpoints} from '../adapters/host-node/fixtures/checkpoint-evidence.fixture.mjs';
 import {openNodeInferCaptureCustody} from '../adapters/host-node/infer-capture-custody.mjs';
 
 import * as originalMoon from

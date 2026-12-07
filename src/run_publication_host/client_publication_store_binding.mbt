@@ -57,6 +57,21 @@ pub fn client_publication_logical_store_binding(
 }
 
 ///|
+/// The configured Node Store already retains an authority for its original
+/// root and owner. It has no combined Journal installation id.
+pub fn client_publication_configured_store_binding(
+  authority : String,
+) -> Result[
+  ClientPublicationLogicalStoreBinding,
+  ClientPublicationStoreBindingIssue,
+] {
+  guard valid_client_request_cid(authority) else { return Err(Encoding) }
+  publication_store_binding_body(["local", authority]).map(original => {
+    original,
+  })
+}
+
+///|
 pub fn ClientPublicationLogicalStoreBinding::wire(
   self : ClientPublicationLogicalStoreBinding,
 ) -> String {
@@ -75,67 +90,6 @@ fn publication_store_binding_body(
     }
     @encode.end_array(writer)
     Ok(@encode.finish(writer))
-  } catch {
-    _ => Err(Encoding)
-  }
-}
-
-///|
-pub(all) enum ClientLocalPrivateEvidenceKeyPurpose {
-  ModelEvidenceKey
-  EffectReviewKey
-}
-
-///|
-/// Shared by the existing Host reservation and this preimage encoder.
-pub fn client_local_private_evidence_key_codec_limits() -> (Int32, Int32, Int32) {
-  (8192, 64, 4)
-}
-
-///|
-fn private_evidence_domain(
-  purpose : ClientLocalPrivateEvidenceKeyPurpose,
-) -> String {
-  match purpose {
-    ModelEvidenceKey => "actql-native-local-model-evidence-key/0.1"
-    EffectReviewKey => "actql-native-local-effect-review-key/0.1"
-  }
-}
-
-///|
-/// Model and Effect use the same installed Store binding with separate purposes.
-/// The Host retains the adopted Store loan and its epoch key.
-pub fn client_local_logical_evidence_key_preimage(
-  binding : ClientPublicationLogicalStoreBinding,
-  purpose : ClientLocalPrivateEvidenceKeyPurpose,
-) -> Result[Bytes, ClientPublicationStoreBindingIssue] {
-  client_local_original_record_body([
-    ("domain", private_evidence_domain(purpose)),
-    ("store_binding", binding.original),
-  ]).map_err(_ => Encoding)
-}
-
-///|
-/// Exact preimage for the selected Local Store evidence key. Its callers
-/// supply the adopted Host and physical binding in the original Read.
-/// The epoch key and physical HMAC remain with the Host.
-pub fn client_local_private_evidence_key_preimage(
-  adoption_cid : String,
-  store_binding : String,
-  purpose : ClientLocalPrivateEvidenceKeyPurpose,
-) -> Result[Bytes, ClientPublicationStoreBindingIssue] {
-  try {
-    let (bytes, nodes, depth) = client_local_private_evidence_key_codec_limits()
-    let writer = @encode.writer(bytes, nodes, depth)
-    @encode.begin_object(writer)
-    @encode.key(writer, "adoption_cid")
-    @encode.string_value(writer, adoption_cid)
-    @encode.key(writer, "domain")
-    @encode.string_value(writer, private_evidence_domain(purpose))
-    @encode.key(writer, "store_binding")
-    @encode.string_value(writer, store_binding)
-    @encode.end_object(writer)
-    Ok(@utf8.encode(@encode.finish(writer)))
   } catch {
     _ => Err(Encoding)
   }

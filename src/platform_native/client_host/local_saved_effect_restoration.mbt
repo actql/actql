@@ -211,7 +211,7 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
 ///|
 // The fixed probe owns the Store and original-Journal callback frames, one
 // holding/revision/extent and the scalar Capture preflight. Store location
-// encoding and original key derivation use their existing codec recipes.
+// encoding and the evidence Read retain their existing construction bounds.
 fn saved_effect_capture_probe_construction() -> (Int64, Int64, Int64)? {
   let controls = @source.json_source_preflight_control_extent()
   let fixed = @execution.preparation_representation_cost({
@@ -221,7 +221,7 @@ fn saved_effect_capture_probe_construction() -> (Int64, Int64, Int64)? {
     owned_utf16_units: 71L,
     owned_wire_bytes: 32L,
   }).unwrap()
-  let (key_bytes, key_nodes, key_depth) = native_mock_model_evidence_key_codec_limits
+  let (key_bytes, key_nodes, key_depth) = native_private_evidence_read_codec_limits
   guard journal_row_construction_working(key_bytes, key_nodes, key_depth)
     is Some((key_retained, key_peak, key_raw)) &&
     journal_row_construction_working(4096, 8, 2)
@@ -313,17 +313,12 @@ fn NativeLocalSavedEffectReview::prepare_saved_capture_reference_key(
       Err(issue) => return Err(issue)
     }
     let (authority, device, inode) = location
-    let binding = match
+    match
       installed_publication_binding(self.namespace_id, authority, device, inode) {
-      Ok(value) => value
+      Ok(_) => ()
       Err(issue) => return Err(Journal(issue))
     }
-    native_local_private_evidence_key(
-      host,
-      binding,
-      operations.reads,
-      "actql-native-local-effect-review-key/0.1",
-    )
+    native_content_evidence_key(host, operations.reads)
   })
 }
 

@@ -465,19 +465,11 @@ test "Model waiting requires the exact original Run and commits one scoped locat
   )
   @encode.string_value(denied, "untouched")
   assert_eq(@encode.finish(denied), "\"untouched\"")
-  let (chosen_checkpoint, chosen_continuation, key_preimage) = original
+  let (chosen_checkpoint, chosen_continuation) = original
     .review_opening(field_cid, store_binding, written_at, () => true)
     .unwrap()
   assert_eq(chosen_checkpoint, checkpoint.checkpoint_cid)
   assert_eq(chosen_continuation, continuation_cid)
-  assert_eq(
-    key_preimage,
-    @publication_host.client_local_private_evidence_key_preimage(
-      field_cid,
-      store_binding,
-      @publication_host.ModelEvidenceKey,
-    ).unwrap(),
-  )
   assert_true(
     original.review_opening(field_cid, "foreign-store", written_at, () => true)
     is Err(_),

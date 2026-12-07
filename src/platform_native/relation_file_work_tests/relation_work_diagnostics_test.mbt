@@ -256,6 +256,7 @@ fn relation_return_adoption_label(
     SourceChanged => "Adoption.SourceChanged; original custody retained"
     AmbiguousInitialization => "Adoption.AmbiguousInitialization"
     InterruptedInitialization => "Adoption.InterruptedInitialization"
+    ContentEvidenceKeyUnavailable => "Adoption.ContentEvidenceKeyUnavailable"
     Closed => "Adoption.Closed; original custody retained"
     Encoding => "Adoption.Encoding; original custody retained"
     Crypto(_) => "Adoption.Crypto; original custody retained"

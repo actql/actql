@@ -77,6 +77,7 @@ fn local_publisher_adoption_issue_code(
     SourceChanged => "SourceChanged"
     AmbiguousInitialization => "AmbiguousInitialization"
     InterruptedInitialization => "InterruptedInitialization"
+    ContentEvidenceKeyUnavailable => "ContentEvidenceKeyUnavailable"
     Closed => "Closed"
     Encoding => "Encoding"
     Crypto(_) => "Crypto"

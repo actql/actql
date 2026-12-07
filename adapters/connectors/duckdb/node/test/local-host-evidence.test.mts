@@ -14,8 +14,8 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { exampleAccountConfiguration } from '../examples/physical-strategy.mjs';
 import { openLocalHost } from '../examples/local-host.mjs';
 import { runtimeCore } from '../../../../host-common/runtime-core.mjs';
-import { loadPrivateEvidenceKey, openContinuationEvidence } from
-  '../../../../host-node/local-continuation-evidence.mjs';
+import {openContinuationEvidence} from '../../../../host-node/local-continuation-evidence.mjs';
+import {loadPrivateEvidenceKey} from '../../../../host-node/fixtures/raw-private-evidence-key.fixture.mjs';
 
 const root = fileURLToPath(new URL('../../../../..', import.meta.url));
 const cliPath = fileURLToPath(new URL('../examples/local-host-cli.mjs', import.meta.url));

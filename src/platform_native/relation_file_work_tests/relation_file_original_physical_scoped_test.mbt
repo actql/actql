@@ -110,6 +110,7 @@ fn relation_initial_open_adoption_issue(
     CustodyLost => "CustodyLost"
     SourceChanged => "SourceChanged"
     AmbiguousInitialization => "AmbiguousInitialization"
+    ContentEvidenceKeyUnavailable => "ContentEvidenceKeyUnavailable"
     Closed => "Closed"
     Encoding => "Encoding"
     Crypto(reason) => "Crypto: " + @debug.to_string(reason)

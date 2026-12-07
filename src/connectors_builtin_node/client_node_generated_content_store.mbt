@@ -1,4 +1,28 @@
 ///|
+#module("node:path")
+extern "js" fn node_content_path(parent : String, name : String) -> String = "join"
+
+///|
+#module("node:fs")
+extern "js" fn node_content_open(
+  path : String,
+  flags : String,
+  mode : Int32,
+) -> Int32 = "openSync"
+
+///|
+#module("node:fs")
+extern "js" fn node_content_close(fd : Int32) -> Unit = "closeSync"
+
+///|
+#module("node:fs")
+extern "js" fn node_content_sync(fd : Int32) -> Unit = "fsyncSync"
+
+///|
+#module("node:fs")
+extern "js" fn node_content_unlink(path : String) -> Unit = "unlinkSync"
+
+///|
 struct ClientNodeGeneratedContentStore {
   journal : @node_journal.Journal
   root : String

@@ -3,134 +3,7 @@
 extern "js" fn node_content_random_bytes(size : Int32) -> Bytes = "randomBytes"
 
 ///|
-#module("node:crypto")
-extern "js" fn node_content_random_name() -> String = "randomUUID"
-
-///|
-#module("node:path")
-extern "js" fn node_content_path(parent : String, name : String) -> String = "join"
-
-///|
-#module("node:fs")
-extern "js" fn node_content_mkdir(path : String, mode : Int32) -> Unit = "mkdirSync"
-
-///|
-#module("node:fs")
-extern "js" fn node_content_open(
-  path : String,
-  flags : String,
-  mode : Int32,
-) -> Int32 = "openSync"
-
-///|
-#module("node:fs")
-extern "js" fn node_content_close(fd : Int32) -> Unit = "closeSync"
-
-///|
-#module("node:fs")
-extern "js" fn node_content_sync(fd : Int32) -> Unit = "fsyncSync"
-
-///|
-#module("node:fs")
-extern "js" fn node_content_read(
-  fd : Int32,
-  buffer : Bytes,
-  offset : Int32,
-  length : Int32,
-  position : Int32,
-) -> Int32 = "readSync"
-
-///|
-#module("node:fs")
-extern "js" fn node_content_write(fd : Int32, body : Bytes) -> Unit = "writeFileSync"
-
-///|
-#module("node:fs")
-extern "js" fn node_content_rename(
-  old_path : String,
-  new_path : String,
-) -> Unit = "renameSync"
-
-///|
-#module("node:fs")
-extern "js" fn node_content_unlink(path : String) -> Unit = "unlinkSync"
-
-///|
-extern "js" fn node_content_is_regular(path : String) -> Bool =
-  #| path => process.getBuiltinModule("node:fs").statSync(path).isFile()
-
-///|
-extern "js" fn node_content_slice(body : Bytes, size : Int32) -> Bytes =
-  #| (body, size) => body.subarray(0, size)
-
-///|
 extern "js" fn node_retire_content_key(key : Bytes) -> Unit = "key => { key.fill(0); }"
-
-///|
-fn[T] with_node_content_file(
-  path : String,
-  flags : String,
-  consume : (Int32) -> Result[T, @node_journal.HostError],
-) -> Result[T, @node_journal.HostError] {
-  @node_journal.attempt(() => node_content_open(path, flags, 0o600)).bind(fd => {
-    defer ignore(@node_journal.attempt(() => node_content_close(fd)))
-    consume(fd)
-  })
-}
-
-///|
-fn node_read_content_key_file(
-  path : String,
-  maximum : Int32,
-) -> Result[Bytes, @node_journal.HostError] {
-  @node_journal.attempt(() => node_content_is_regular(path)).bind(regular => {
-    guard regular else {
-      return Err(node_publication_coded_error("PrivateEvidenceKeyUnavailable"))
-    }
-    with_node_content_file(path, "r", fd => {
-      let body = Bytes::make(maximum + 1, b'\x00')
-      match
-        @node_journal.attempt(() => {
-          node_content_read(fd, body, 0, maximum + 1, 0)
-        }) {
-        Ok(read) => Ok(node_content_slice(body, read))
-        Err(cause) => {
-          node_retire_content_key(body)
-          Err(cause)
-        }
-      }
-    })
-  })
-}
-
-///|
-fn node_write_content_key_file(
-  temporary : String,
-  path : String,
-  body : Bytes,
-) -> Result[Unit, @node_journal.HostError] {
-  with_node_content_file(temporary, "wx", fd => {
-    let result = @node_journal.attempt(() => {
-      node_content_write(fd, body)
-      node_content_sync(fd)
-      node_content_rename(temporary, path)
-    })
-    if result is Err(_) {
-      ignore(@node_journal.attempt(() => node_content_unlink(temporary)))
-    }
-    result
-  })
-}
-
-///|
-fn content_evidence_filename(
-  file : @publication_host.ClientContentKeyFile,
-) -> String {
-  match file {
-    ContentKeyBinding => "private-evidence-binding"
-    ContentKeyMaterial => "private-evidence.key"
-  }
-}
 
 ///|
 fn node_publication_content_key_issue(
@@ -140,93 +13,166 @@ fn node_publication_content_key_issue(
     ContentKeyFileFailure(cause) => cause
     ContentKeyChanged =>
       node_publication_coded_error("PrivateEvidenceKeyUnavailable")
+    ContentKeyMaterialChanged =>
+      node_publication_coded_error("PrivateEvidenceKeyGenerationMismatch")
     ContentKeySize => node_publication_coded_error("PrivateEvidenceKeyChanged")
   }
 }
 
 ///|
-#export_name("clientInstallNodeContentEvidenceKey")
-pub fn client_install_node_content_evidence_key(
-  installation : ClientNodeLocalJournalInstallation,
-  root : String,
-  authority : String,
-  startup : String,
+extern "js" fn node_content_file_call(
+  operation : () -> @js_async.Promise[Bytes],
+  accepted : (Bytes) -> Unit,
+  refused : (@node_journal.HostError) -> Unit,
+) -> @js_async.Promise[Unit] = "(operation, accepted, refused) => Promise.resolve().then(operation).then(accepted, refused)"
+
+///|
+async fn node_content_file_step(
+  operation : () -> @js_async.Promise[Bytes],
 ) -> Result[Bytes, @node_journal.HostError] {
-  let store_id = @publication_host.client_local_journal_installation_store_id(
-    installation.installation,
+  let result = Ref(
+    Err(node_publication_coded_error("PrivateEvidenceKeyUnavailable")),
   )
-  guard @publication_host.client_publication_logical_store_binding(
-      store_id, "local", authority,
-    )
-    is Ok(binding) else {
-    return Err(
-      node_publication_coded_error("InvalidPrivateEvidenceInstallation"),
-    )
+  node_content_file_call(operation, value => result.val = Ok(value), cause => {
+    result.val = Err(cause)
+  }).wait() catch {
+    _ => return result.val
   }
-  let seed : @publication_host.ClientContentKeySource = match startup {
-    "fresh" => CreateContentKey
-    "retained" => ReopenContentKey
-    _ =>
+  result.val
+}
+
+///|
+#external
+type NodeContentKeySelection
+
+///|
+extern "js" fn node_content_key_selection(
+  key : Bytes,
+  replacement : Bytes,
+) -> NodeContentKeySelection = "(key, replacement) => ({key, replacement})"
+
+///|
+#export_name("clientConfirmNodeContentEvidenceStore")
+pub fn client_confirm_node_content_evidence_store(
+  pending : Bool,
+  contract : Bytes,
+  observed_store : Bytes?,
+  adopting : Bool,
+) -> Result[Unit, @node_journal.HostError] {
+  match observed_store {
+    None if pending && !adopting => Ok(())
+    Some(wire) if wire == contract => Ok(())
+    _ => Err(node_publication_coded_error("PrivateEvidenceAdoptedStateMissing"))
+  }
+}
+
+///|
+#export_name("clientPlanNodeContentEvidenceDirectory")
+pub fn client_plan_node_content_evidence_directory(
+  mode : String,
+  root_admission : String,
+  has_supplied_result_key : Bool,
+  directory_exists : Bool,
+  store_admission : String,
+) -> Result[String, @node_journal.HostError] {
+  match
+    @publication_host.plan_client_content_key_directory(
+      mode, root_admission, has_supplied_result_key, directory_exists, store_admission,
+    ) {
+    CreateContentKeyDirectory => Ok("create")
+    ReadContentKeyDirectory => Ok("reopen")
+    ObserveUnopenedContentKeyStore => Ok("observe-store")
+    NoContentKeyDirectory => Ok("skip")
+    RefuseContentKeyDirectory =>
+      Err(node_publication_coded_error("PrivateEvidenceKeyUnavailable"))
+    ConflictingContentKeyDirectory =>
+      Err(node_publication_coded_error("PrivateEvidenceInitializationConflict"))
+  }
+}
+
+///|
+#export_name("clientSelectNodeEvidenceKey")
+pub fn client_select_node_evidence_key(
+  installation : ClientNodeLocalJournalInstallation?,
+  authority : String,
+  fresh : Bool,
+  read : (String, Int32) -> @js_async.Promise[Bytes],
+  create : (String, Bytes) -> @js_async.Promise[Bytes],
+  publication_contract : Bytes?,
+  require_adopted : Bool,
+) -> @js_async.Promise[Result[NodeContentKeySelection, @node_journal.HostError]] {
+  let store = match installation {
+    Some(journal) =>
+      @publication_host.client_publication_logical_store_binding(
+        @publication_host.client_local_journal_installation_store_id(
+          journal.installation,
+        ),
+        "local",
+        authority,
+      )
+    None =>
+      @publication_host.client_publication_configured_store_binding(authority)
+  }
+  @js_async.Promise::from_async(() => {
+    guard store is Ok(binding) else {
       return Err(
         node_publication_coded_error("InvalidPrivateEvidenceInstallation"),
       )
-  }
-  let path = node_content_path(root, "checkpoints")
-  let fresh = seed is CreateContentKey
-  if fresh {
-    guard @node_journal.attempt(() => node_content_mkdir(path, 0o700)) is Ok(_) else {
-      return Err(node_publication_coded_error("PrivateEvidenceKeyUnavailable"))
     }
-  }
-  let key : Ref[Bytes?] = Ref(None)
-  defer (if key.val is Some(original) { node_retire_content_key(original) })
-  @publication_host.select_client_content_evidence_key(binding, seed, {
-    random: () => {
-      @node_journal.attempt(() => {
-        let original = node_content_random_bytes(32)
-        key.val = Some(original)
-        original
-      })
-    },
-    read: (file, size) => {
-      node_read_content_key_file(
-        node_content_path(path, content_evidence_filename(file)),
-        size,
-      ).map(original => {
-        if file is ContentKeyMaterial {
-          key.val = Some(original)
-        }
-        original
-      })
-    },
-    create: (file, body) => {
-      let temporary = node_content_path(
-        path,
-        ".private-evidence-" + node_content_random_name(),
-      )
-      node_write_content_key_file(
-        temporary,
-        node_content_path(path, content_evidence_filename(file)),
-        body,
-      ).bind(_ => {
-        with_node_content_file(path, "r", fd => {
-          @node_journal.attempt(() => node_content_sync(fd))
-        })
-      })
-    },
-  })
-  .map_err(node_publication_content_key_issue)
-  .bind(original => {
-    if fresh {
-      with_node_content_file(root, "r", fd => {
-        @node_journal.attempt(() => node_content_sync(fd))
-      }).map(_ => original)
+    let source = if fresh {
+      @publication_host.CreateContentKey
     } else {
-      Ok(original)
+      @publication_host.ReopenContentKey
     }
-  })
-  .map(original => {
-    key.val = None
-    original
+    let material : Ref[Bytes?] = Ref(None)
+    defer (if material.val is Some(bytes) { node_retire_content_key(bytes) })
+    for step = @publication_host.plan_client_content_evidence_key(
+            binding,
+            source,
+            publication_contract?,
+          ) {
+      match step {
+        ContentKeyDone(Ok(selection)) => {
+          let replacement = selection.adoption_binding()
+          if require_adopted && replacement is Some(_) {
+            break Err(
+              node_publication_coded_error("PrivateEvidenceAdoptedStateMissing"),
+            )
+          }
+          material.val = None
+          break Ok(
+            node_content_key_selection(
+              selection.key(),
+              replacement.unwrap_or(b""),
+            ),
+          )
+        }
+        ContentKeyDone(Err(issue)) =>
+          break Err(node_publication_content_key_issue(issue))
+        ContentKeyRandom(next) =>
+          continue next(
+              @node_journal.attempt(() => {
+                let key = node_content_random_bytes(32)
+                material.val = Some(key)
+                key
+              }),
+            )
+        ContentKeyRead(file, limit, next) =>
+          continue next(
+              node_content_file_step(() => read(file.filename(), limit)).map(bytes => {
+                if file is ContentKeyMaterial {
+                  material.val = Some(bytes)
+                }
+                bytes
+              }),
+            )
+        ContentKeyCreate(file, bytes, next) =>
+          continue next(
+              node_content_file_step(() => create(file.filename(), bytes)).map(_ => {
+                ()
+              }),
+            )
+      }
+    }
   })
 }

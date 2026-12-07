@@ -536,15 +536,14 @@ pub fn ClientModelWaitingOriginal::pending_page_original(
 
 ///|
 /// Select the original Model checkpoint and its continuation under the
-/// current adopted Publication Read. The Host retains authorization and the
-/// epoch secret and opens the exact physical holding.
+/// current adopted Publication Read. The Host opens the exact physical holding.
 pub fn ClientModelWaitingOriginal::review_opening(
   self : ClientModelWaitingOriginal,
   adoption : String,
   binding : String,
   observed_at : String,
   current : () -> Bool,
-) -> Result[(String, String, Bytes), ClientCheckpointJournalIssue] {
+) -> Result[(String, String), ClientCheckpointJournalIssue] {
   let checkpoint = self.checkpoint.artifact
   guard current() &&
     valid_client_request_cid(adoption) &&
@@ -552,25 +551,13 @@ pub fn ClientModelWaitingOriginal::review_opening(
     @checkpoint.checkpoint_expired_at(checkpoint, observed_at) is Ok(false) else {
     return Err(InvalidMaterial)
   }
-  client_local_private_evidence_key_preimage(
-    adoption,
-    binding,
-    ModelEvidenceKey,
-  )
-  .map_err(_ => ClientCheckpointJournalIssue::InvalidMaterial)
-  .bind(preimage => {
-    if current() {
-      Ok(
-        (
-          checkpoint.checkpoint_cid,
-          checkpoint.checkpoint.continuation_state_cid,
-          preimage,
-        ),
-      )
-    } else {
-      Err(InvalidMaterial)
-    }
-  })
+  if current() {
+    Ok(
+      (checkpoint.checkpoint_cid, checkpoint.checkpoint.continuation_state_cid),
+    )
+  } else {
+    Err(InvalidMaterial)
+  }
 }
 
 ///|

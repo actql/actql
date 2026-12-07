@@ -2641,6 +2641,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     : installedAccountConstruction(installationServices);
   const control = runtimeCore(moon).publicationControl;
   const storeAuthorityCid = localPublicationStoreAuthorityCid(root, principalId);
+  if (!useCanonicalResult) await selectedJournalOwner.preparePublicationEvidence?.(moon, storeAuthorityCid);
   type StandardSubjects = Parameters<NonNullable<typeof standardAccountPreparation>['adopt']>[1];
   async function withStandardAccountSubjects<T>(realizationKey: string,
       projectSources: ReturnType<typeof readInstalledProjectSourcePreparation>['sources'] | undefined,
@@ -4517,6 +4518,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       siteKey: authorization?.siteKey ?? 'actql-remote-host',
       realizationKey: sourceProfile?.realizationKey ?? REALIZATION_KEY,
       environmentCid: evidenceCid,
+      contentEvidence() {
+        const assertCurrent = () => {
+          selectedJournalOwner.assertCurrent();
+          preparation.assertResultPublicationCurrent();
+        };
+        const supplied = effectInstallation?.privateEvidenceKey ?? mockAccount?.evidenceKey.key;
+        // A supplied Result key leaves Checkpoint key creation with the new Root.
+        return {storeAuthorityCid, runtime: moon, assertCurrent,
+          rootAdmission: rootCreation, hasSuppliedResultKey: supplied !== undefined};
+      },
       contractControl: control,
       modelResumeVerifier: modelController?.verifier,
       ...(installedEffect?.effects === undefined

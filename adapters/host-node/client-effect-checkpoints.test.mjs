@@ -17,9 +17,10 @@ import './acquired-effect-source-authorization.test.mjs';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {installRemoteCheckpoints} from './client-checkpoints.mjs';
+import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {canonicalJson} from './local-account-config.mjs';
-import {loadPrivateEvidenceKey, openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
 import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
 import {checkpointEffectReviewDouble} from './fixtures/checkpoint-effect-review.fixture.mjs';
@@ -756,7 +757,7 @@ test('same-stage Source waits have distinct bounded identities and cold original
       import assert from 'node:assert/strict';
       import {readFileSync} from 'node:fs';
       import {sign,createPrivateKey} from 'node:crypto';
-      import {installRemoteCheckpoints} from './adapters/host-node/client-checkpoints.mjs';
+      import {installRemoteCheckpoints} from './adapters/host-node/fixtures/checkpoint-evidence.fixture.mjs';
       import {runtimeCore} from './adapters/host-common/runtime-core.mjs';
       import {signedAnswer} from './packages/sdk/checkpoints.mjs';
       import * as moon from './_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';

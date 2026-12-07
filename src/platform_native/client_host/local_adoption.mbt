@@ -21,6 +21,7 @@ struct NativeLocalAdoptionSession {
   initial_signing_eligible : Ref[Bool]
   initial_signing_failure : Ref[NativeLocalInitialSigningFailure?]
   root_ownership : @filesystem.NativeFileOwnership
+  mut content_evidence_key : Bytes?
   state_path : String
   intent_body : Bytes
   intent_generation : @filesystem.NativeFileGeneration
@@ -49,6 +50,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   SourceChanged
   AmbiguousInitialization
   InterruptedInitialization
+  ContentEvidenceKeyUnavailable
   Closed
   Encoding
   Crypto(@crypto.NativeSignatureIssue)
@@ -177,6 +179,15 @@ fn local_adoption_read_observed(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  local_adoption_read_reader(reader, generation)
+}
+
+///|
+fn local_adoption_read_reader(
+  reader : @filesystem.Reader,
+  generation : @filesystem.NativeFileGeneration,
+  original~ : @filesystem.NativeFileObservation? = None,
+) -> Result[(Bytes, @filesystem.NativeFileGeneration), NativeLocalAdoptionIssue] {
   // Reserve a finite destination from the admitted original size before copying.
   let body : FixedArray[Byte] = FixedArray::make(generation.size.to_int(), 0)
   let mut offset = 0
@@ -196,6 +207,12 @@ fn local_adoption_read_observed(
         body.blit_from_bytes(offset, chunk.bytes, 0, chunk.bytes.length())
         offset += chunk.bytes.length()
       }
+    }
+  }
+  if failure is None && original is Some(file) {
+    match file.check_reader(reader) {
+      Ok(_) => ()
+      Err(issue) => failure = Some(issue)
     }
   }
   if failure is None {
@@ -536,6 +553,7 @@ pub fn NativeLocalAdoptionSession::close(
   // stay here. Fence new work before cleanup; do not return the adoption lock
   // while a rejected Reader still owns its original cleanup responsibility.
   self.closed = true
+  self.content_evidence_key = None
   if self.journal_open_failure is Some(original) {
     return original.retry_cleanup() is Ok(_)
   }
