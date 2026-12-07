@@ -107,7 +107,7 @@ import {createInstalledRowEffectCaptureStage} from './installed-row-effect-captu
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import {createInstalledRowEffectFootprint, createInstalledRowEffectPreview,
   createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
-import {approvalOf, createInstalledRowEffectApproval, createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
+import {approvalOf, createInstalledRowEffectCommit, createInstalledRowEffectCommitAdmission} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadChild,
   createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision,
@@ -162,6 +162,7 @@ type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityCo
   Parameters<typeof createInstalledRowEffectPreview<Member>>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectPreviewContext<RowMember, unknown>>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectCommit<RowMember>>[0]['moon'] &
+  Parameters<typeof createInstalledRowEffectCommitAdmission>[0] &
   Parameters<typeof openInstalledEffectLedger>[0] &
   Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectPhysicalOperation<RowMember>>[0]['moon'] &
@@ -520,14 +521,14 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
 
   const decideTargetRead = createInstalledRowEffectTargetAuthorization<RowMember>({ownerOf, targetPlanOf, recipeOf, fail});
 
-  const {scopeKey, commitDecisions, settle, admitRow} = createInstalledRowEffectCommit<RowMember>({
-    moon, effect, ownerOf, sameEffectValue, sameValue, targeted, fail,
+  const {scopeKey, commitDecisions, settle, admitRow, matchesPreview, matchesRequest} = createInstalledRowEffectCommit<RowMember>({
+    moon, effect, ownerOf, fail,
   });
-  const requireApproval = createInstalledRowEffectApproval(text);
+  const admitCommittedRow = createInstalledRowEffectCommitAdmission(moon);
 
   const physicalRoute = createInstalledRowEffectPhysicalRoute<RowMember>({
     recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
-    observeRows, admitCapability, routeOf, readDecision, commitDecisions, requireApproval, scopeKey,
+    observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
     admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse, settle,
   }) as ReturnType<typeof createInstalledRowEffectPhysicalRoute<RowMember>> & CaptureControls['physicalRoute'];
 
@@ -546,7 +547,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     preparePinnedEffectSourceSet, guarded, targeted, checkSubject, decideTargetRead, describeMember,
     commandContentBorrower, resourceFields, prepareInstalledCreateRows, commandContentRow, requestEntry, requestsOf,
     observeRows, checkRows, admitCapability, footprintOf, retainPinnedEffectDependencyPayloads, authorPreview,
-    sameEffectValue, sameValue, effect, preparePinnedEffectSourceHoldings, openLedger, claimsOf, physicalRoute,
+    matchesPreview, effect, preparePinnedEffectSourceHoldings, openLedger, claimsOf, physicalRoute,
     orderedSourceIndexes, basePreflight, scopes, continuationOf,
   });
 
@@ -562,7 +563,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   });
 
   const {validateRecoveredEntries, recoveredEntries} = createInstalledRowEffectRecoveryEntries<RowMember, Owner>({
-    owners, singular, ownerOf, orderedSourceIndexes, resourceFields, entryOf, sameEffectValue, sameValue, targeted, fail,
+    owners, singular, ownerOf, orderedSourceIndexes, resourceFields, entryOf, matchesRequest, fail,
   });
 
   const prepareRecoveredEntries = createInstalledRowEffectRecoveryBacking<RowMember>({

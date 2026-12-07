@@ -354,7 +354,10 @@ test('actual fresh dispatch stores the original mutation response before indepen
     describeMember: () => current, checkRows: () => undefined,
     admitCapability: () => ({identity: 'original capability'}), routeOf: () => 'single_serial',
     commitDecisions: () => new Map([['original', decision]]), scopeKey: () => 'original',
-    requireApproval(_member, original) {assert.strictEqual(original, decision);},
+    admitCommittedRow(_member, original, admitOriginal) {
+      assert.strictEqual(original, decision);
+      return admitOriginal();
+    },
     admitRow(facts) {assert.strictEqual(facts.claim, claim); assert.strictEqual(facts.entry, entry); return claim;},
     recipeOf(original) {
       assert.strictEqual(original, member);

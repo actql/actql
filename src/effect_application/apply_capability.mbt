@@ -219,3 +219,68 @@ pub fn check_effect_preview_apply_capabilities(
   }
   Ok(())
 }
+
+///|
+pub(all) enum EffectCommitRowIssue[Cause] {
+  ApprovalRequired
+  PreviewRejected(Cause)
+}
+
+///|
+/// A fresh commit admits its original Preview row only after the Mapping's
+/// approval floor. The Host supplies the already admitted commit decision.
+pub fn[Row, Cause] admit_effect_commit_row(
+  requirement : String,
+  decision_basis : String,
+  checkpoint_cid : String,
+  resolution_cid : String,
+  admit_original : () -> Result[Row, Cause],
+) -> Result[Row, EffectCommitRowIssue[Cause]] {
+  if requirement == "required" &&
+    (
+      decision_basis != "resumed" ||
+      checkpoint_cid.is_empty() ||
+      resolution_cid.is_empty()
+    ) {
+    return Err(ApprovalRequired)
+  }
+  admit_original().map_err(cause => PreviewRejected(cause))
+}
+
+///|
+pub(all) struct EffectCommitDecisionFacts {
+  connection : String
+  resource : String
+  action : String
+  boundary : String
+  subject_cid : String
+  operation : String
+}
+
+///|
+/// Associate each member with the Host's already admitted commit decision.
+pub fn effect_commit_decisions_admit(
+  members : Array[(String, String)],
+  decisions : Array[EffectCommitDecisionFacts],
+  subject_cid : String,
+) -> Bool {
+  let required : Map[(String, String), Unit] = Map([])
+  for scope in members {
+    required[scope] = ()
+  }
+  if decisions.length() != required.length() {
+    return false
+  }
+  for decision in decisions {
+    let scope = (decision.connection, decision.resource)
+    if decision.action != "dispatch" ||
+      decision.boundary != "effect_commit" ||
+      decision.subject_cid != subject_cid ||
+      decision.operation != "effect" ||
+      !required.contains(scope) {
+      return false
+    }
+    required.remove(scope)
+  }
+  true
+}

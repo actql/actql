@@ -6,7 +6,7 @@ import {selectInstalledEffectWriteBranch} from './installed-effect-recipe.mjs';
 import type {InstalledEffectPlanRecipe} from './installed-effect-recipe.mjs';
 import type {openEffectLedger} from './effect-ledger.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
-import type {createInstalledRowEffectApproval, createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
+import type {createInstalledRowEffectCommit, createInstalledRowEffectCommitAdmission} from './installed-row-effect-commit.mjs';
 import type {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision,
   createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
 import type {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
@@ -31,7 +31,8 @@ type CredentialInvocation = Parameters<typeof invokeDeclaredRowUpdate>[1];
 type ReadAuthorization<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectTargetAuthorization<Member>>;
 type TargetRead<Member extends MemberRef> = Awaited<ReturnType<ReadAuthorization<Member>>>;
 type ReadPorts<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectReadOperations<Member>>;
-type CommitPorts<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectCommit<Member>>;
+type CommitPorts<Member extends MemberRef> = Pick<ReturnType<typeof createInstalledRowEffectCommit<Member>>,
+  'scopeKey' | 'commitDecisions' | 'admitRow' | 'settle'>;
 type CapabilityPorts<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectCapability<Member>>;
 type Grant = Readonly<Record<string, unknown> & {then?: never}>;
 type GrantFacts = Readonly<{
@@ -84,14 +85,14 @@ type RouteControls<Member extends MemberRef> = Readonly<{
   decideTargetRead: ReadAuthorization<Member>;
   resourceFields(member: Member): Readonly<{runOriginal?: object}>;
   readDecision: ReturnType<typeof createInstalledRowEffectReadDecision<Member>>;
-  requireApproval: ReturnType<typeof createInstalledRowEffectApproval>;
+  admitCommittedRow: ReturnType<typeof createInstalledRowEffectCommitAdmission>;
   installedEffectWriteOperation(owned: Driver, member: Member, updateWriteSlot: UpdateSlot | undefined): unknown;
   projectOwnedResponse(member: Member, facts: object, controlConstruction: GrantControl | undefined): Projection | undefined;
 }> & ReadPorts<Member> & CommitPorts<Member> & CapabilityPorts<Member>;
 
 export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>({
   recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
-  observeRows, admitCapability, routeOf, readDecision, commitDecisions, requireApproval, scopeKey,
+  observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
   admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse, settle,
 }: RouteControls<Member>) {
   const reject: RouteControls<Member>['fail'] = fail;
@@ -275,9 +276,11 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
           const {owned, site, beforeSendCheck, updateWriteSlot} = ownerOf(member);
           const managedPlanRecipe = recipeOf(member);
           signal?.throwIfAborted();
-          requireApproval(member, commits.get(scopeKey(member)));
-          const previewRow = previewRows![memberIndex][sourceIndex!];
-          const ownedClaim = admitRow({applyPreview, memberIndex, rowIndex, claim, member, entry, previewRow});
+          const {previewRow, ownedClaim} = admitCommittedRow(member, commits.get(scopeKey(member)), () => {
+            const previewRow = previewRows![memberIndex][sourceIndex!];
+            const ownedClaim = admitRow({applyPreview, memberIndex, rowIndex, claim, member, entry, previewRow});
+            return {previewRow, ownedClaim};
+          });
           await owned.recheckRequests?.({member, entries: [entry],
             current: now[memberIndex], controlConstruction, ...resourceFields(member)});
           assertCurrent?.();

@@ -10,6 +10,7 @@ import {parse} from 'acorn';
 import {createInstalledRowEffectRunControls} from './installed-row-effect-run-controls.mjs';
 import {createInstalledRowEffectFootprint, createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
 import {createInstalledRowEffectClaims, createInstalledRowEffectRecoveryEntries} from './installed-row-effect-claims.mjs';
+import {createInstalledRowRequestMatch} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectRecoveryBacking} from './installed-row-effect-recovery-backing.mjs';
 import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
@@ -21,6 +22,7 @@ import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadC
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 import {prepareInstalledRowCaptureChild, releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
+import {clientEffectRowRequestMatches, strategyEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {registerInstalledEffectDependencyOriginal, retireInstalledEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
 import {prepareInstalledEffectRequestChild, prepareInstalledEffectCredentialChild, captureInstalledEffectPlanRecipe, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 
@@ -308,10 +310,12 @@ test('create cold request preparation receives same admitted Preview identities 
     sameEffectValue:(_kind,a,b)=>same(a,b),sameValue:same,resourceFields:()=>({}),
     commandContentRow:()=>assert.fail('No Content lookup in the recovered CREATE fixture'),fail,
   });
-  const {orderedSourceIndexes}=createInstalledRowEffectClaims({fail});
+  const {orderedSourceIndexes}=createInstalledRowEffectClaims({
+    effect:{previewSourceIndexes:strategyEffectPreviewSourceIndexes},fail,
+  });
   const {recoveredEntries}=createInstalledRowEffectRecoveryEntries({singular:{owned},ownerOf,
     resourceFields:()=>({runOriginal:{}}),orderedSourceIndexes,entryOf,
-    sameEffectValue:(_kind,a,b)=>same(a,b),sameValue:same,targeted:()=>false,fail});
+    matchesRequest:createInstalledRowRequestMatch({clientEffectRowRequestMatches}),fail});
   const result=recoveredEntries({members:[member],body:{effects:[{changes,row_order:order}]},durable:{},
     recorded:{members:[{claims}]},previewWire:'original approved Preview',runInvocationCid:cid('c'),dispatches:[cid('d')]});
   assert.equal(seen.length,3);assert.equal(result.entries[0].length,3);
@@ -511,7 +515,8 @@ test('a failed original pre-write Form check retains the claim without entering 
   const ledger={claimDispatch(original){retainedClaim=original;events.push('claim');return {claimed:true,dispatching:{}};},
     beginPhysicalFlight(){events.push('flight');return ()=>events.push('end');},recordResponse(){assert.fail('No mutation response exists');}};
   const route=routeFixture({ownerOf:()=>owner,fail,guarded:()=>false,checkRows:async()=>{},resourceFields:()=>({}),
-    admitCapability:()=>({identity:'capability'}),routeOf:()=>({}),commitDecisions:()=>new Map(),requireApproval:()=>{},scopeKey:()=> 'scope',
+    admitCapability:()=>({identity:'capability'}),routeOf:()=>({}),commitDecisions:()=>new Map(),
+    admitCommittedRow:(_member,_decision,admitOriginal)=>admitOriginal(),scopeKey:()=> 'scope',
     admitRow:()=>claim,
     installedEffectWriteOperation(driver,member,updateWriteSlot){
       assert.strictEqual(driver,owned);assert.strictEqual(member,selected);assert.equal(updateWriteSlot,undefined);

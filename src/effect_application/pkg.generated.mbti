@@ -11,6 +11,8 @@ import {
 // Values
 pub fn admit_effect_collection_batch(@run_publication.EffectPreviewIdentity, Int32, Int32, String, @logical_request_scope.LogicalRequestScope, Array[String], Array[LogicalItemLocator], Array[EffectDispatchKey], Int32, Int32) -> Result[Unit, EffectCollectionBatchIssue]
 
+pub fn[Row, Cause] admit_effect_commit_row(String, String, String, String, () -> Result[Row, Cause]) -> Result[Row, EffectCommitRowIssue[Cause]]
+
 pub fn admit_effect_ledger_entry(String, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectLedgerIssue]
 
 pub fn admit_effect_preview_apply_identity(String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[EffectDispatchKey]], Int32, Int32, Int32) -> Result[@run_publication.EffectPreviewIdentity, EffectPreviewApplyIdentityIssue]
@@ -59,6 +61,8 @@ pub fn effect_command_dispatch_correlation_retained_units() -> Int64
 
 pub fn effect_command_dispatch_correlation_workspace_units() -> Int64
 
+pub fn effect_commit_decisions_admit(Array[(String, String)], Array[EffectCommitDecisionFacts], String) -> Bool
+
 pub fn effect_dispatch_key_cid(EffectDispatchKey) -> String
 
 pub fn effect_dispatch_key_codec_limits() -> (Int32, Int32, Int32)
@@ -89,6 +93,8 @@ pub fn effect_ledger_entry_wire(EffectLedgerEntry) -> String
 
 pub fn effect_member_receipt_encoding_limits(Int32) -> (Int32, Int32, Int32)?
 
+pub fn effect_preview_source_indexes(Array[String], Array[String]) -> Array[Int32]?
+
 pub fn effect_recovered_claim_basis(EffectRecoveredClaim) -> EffectLedgerBasis
 
 pub fn effect_recovered_claim_canonical_request_cid(EffectRecoveredClaim) -> String
@@ -107,11 +113,15 @@ pub fn effect_risk_acceptance_unsigned_payload_cid(EffectRiskAcceptanceBody) -> 
 
 pub fn effect_row_action_code(EffectRowAction) -> Int32
 
+pub fn effect_row_preview_matches(String, () -> Bool, (EffectRowRequestField) -> String) -> Bool
+
 pub fn effect_row_recovery_action(LogicalItemLocator, String, EffectDispatchKey, String, EffectRowRecord?, Bool) -> EffectRowAction
 
 pub fn effect_row_recovery_action_from_entry(LogicalItemLocator, String, EffectDispatchKey, String, EffectLedgerEntry?, Bool) -> Int32
 
 pub fn effect_row_recovery_action_from_store(LogicalItemLocator, String, EffectDispatchKey, String, String, String, String, String, Int32, Bool) -> Int32
+
+pub fn effect_row_request_matches(String, String, String?, () -> Bool, (EffectRowRequestField) -> String) -> Bool
 
 pub fn effect_set_frontier(Array[EffectMemberProgress], Int32, Int32, Int32) -> Result[EffectSetFrontier, EffectSetProgressIssue]
 
@@ -246,6 +256,20 @@ pub(all) enum EffectCollectionBatchIssue {
   ForeignRow(Int32)
   ForeignKey(Int32)
   ForeignLocator(Int32)
+}
+
+pub(all) struct EffectCommitDecisionFacts {
+  connection : String
+  resource : String
+  action : String
+  boundary : String
+  subject_cid : String
+  operation : String
+}
+
+pub(all) enum EffectCommitRowIssue[Cause] {
+  ApprovalRequired
+  PreviewRejected(Cause)
 }
 
 pub struct EffectDispatchKey {
@@ -524,6 +548,14 @@ pub(all) struct EffectRowRecord {
   dispatch_key_cid : String
   canonical_request_cid : String
   state : EffectRowState
+}
+
+pub(all) enum EffectRowRequestField {
+  RequestValue
+  ApprovedAfter
+  ApprovedIntended
+  RequestTarget
+  ApprovedTarget
 }
 
 #derive(Eq, @debug.Debug)

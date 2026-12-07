@@ -141,3 +141,74 @@ test "Effect apply checks exact selected route and failure policy" {
     is Err(InvalidLimits),
   )
 }
+
+///|
+test "Effect commit admits an original Preview row only after the required approval" {
+  for
+    (basis, checkpoint, resolution) in [
+      ("account_allow", "checkpoint", "resolution"),
+      ("resumed", "", "resolution"),
+      ("resumed", "checkpoint", ""),
+    ] {
+    let rejected : Result[String, EffectCommitRowIssue[String]] = admit_effect_commit_row(
+      "required",
+      basis,
+      checkpoint,
+      resolution,
+      () => abort("Preview row inspected before approval"),
+    )
+    assert_true(rejected is Err(ApprovalRequired))
+  }
+  let admissions = Ref(0)
+  let admitted : Result[String, EffectCommitRowIssue[String]] = admit_effect_commit_row(
+    "required",
+    "resumed",
+    "checkpoint",
+    "resolution",
+    () => {
+      admissions.val += 1
+      Ok("original row")
+    },
+  )
+  assert_true(admitted is Ok("original row"))
+  assert_eq(admissions.val, 1)
+  let refused : Result[String, EffectCommitRowIssue[String]] = admit_effect_commit_row(
+    "required",
+    "resumed",
+    "checkpoint",
+    "resolution",
+    () => Err("foreign row"),
+  )
+  assert_true(refused is Err(PreviewRejected("foreign row")))
+}
+
+///|
+test "Effect commit requires one original decision per connection and resource" {
+  let members = [("primary", "rows"), ("second", "rows"), ("primary", "rows")]
+  let primary : EffectCommitDecisionFacts = {
+    connection: "primary",
+    resource: "rows",
+    action: "dispatch",
+    boundary: "effect_commit",
+    subject_cid: "preview",
+    operation: "effect",
+  }
+  let second = { ..primary, connection: "second", }
+  assert_true(
+    effect_commit_decisions_admit(members, [second, primary], "preview"),
+  )
+  assert_false(effect_commit_decisions_admit(members, [primary], "preview"))
+  assert_false(
+    effect_commit_decisions_admit(members, [primary, primary], "preview"),
+  )
+  assert_false(
+    effect_commit_decisions_admit(members, [primary, second], "foreign"),
+  )
+  assert_false(
+    effect_commit_decisions_admit(
+      members,
+      [primary, { ..second, operation: "read", }],
+      "preview",
+    ),
+  )
+}

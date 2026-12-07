@@ -1,0 +1,119 @@
+///|
+test "Effect Preview compares the proposed value and target before a request is sealed" {
+  let fields = (field : EffectRowRequestField) => {
+    match field {
+      RequestValue | ApprovedAfter => "same value"
+      RequestTarget => "wrong target"
+      ApprovedTarget => "original target"
+      ApprovedIntended => abort("unused Command field checked")
+    }
+  }
+  assert_true(effect_row_preview_matches("create", () => true, fields))
+  assert_false(effect_row_preview_matches("update", () => true, fields))
+  assert_false(
+    effect_row_preview_matches("delete", () => true, _ => {
+      abort("target inspected for a deletion with a value")
+    }),
+  )
+}
+
+///|
+test "Effect request compares the approved field for its operation" {
+  let has_value = () => true
+  let fields = (field : EffectRowRequestField) => {
+    match field {
+      RequestValue | ApprovedIntended => "body"
+      ApprovedAfter => "other"
+      RequestTarget | ApprovedTarget => "target"
+    }
+  }
+  assert_true(
+    effect_row_request_matches(
+      "command",
+      "request",
+      Some("request"),
+      has_value,
+      fields,
+    ),
+  )
+  assert_false(
+    effect_row_request_matches(
+      "update",
+      "request",
+      Some("request"),
+      has_value,
+      fields,
+    ),
+  )
+  assert_false(
+    effect_row_request_matches(
+      "delete",
+      "request",
+      Some("request"),
+      has_value,
+      fields,
+    ),
+  )
+}
+
+///|
+test "Effect request rejects a foreign CID before reading payload or target" {
+  assert_false(
+    effect_row_request_matches(
+      "command",
+      "other",
+      Some("request"),
+      () => abort("foreign payload inspected"),
+      _ => abort("foreign canonical field read"),
+    ),
+  )
+}
+
+///|
+test "Effect create compares only its approved value and delete compares only its target" {
+  let create = (field : EffectRowRequestField) => {
+    match field {
+      RequestValue | ApprovedAfter => "body"
+      _ => abort("create read an unrelated field")
+    }
+  }
+  assert_true(
+    effect_row_request_matches(
+      "create",
+      "request",
+      Some("request"),
+      () => true,
+      create,
+    ),
+  )
+  let delete = (field : EffectRowRequestField) => {
+    match field {
+      RequestTarget | ApprovedTarget => "target"
+      _ => abort("delete read an unrelated field")
+    }
+  }
+  assert_true(
+    effect_row_request_matches(
+      "delete",
+      "request",
+      Some("request"),
+      () => false,
+      delete,
+    ),
+  )
+  let foreign_target = (field : EffectRowRequestField) => {
+    match field {
+      ApprovedTarget => "other target"
+      _ => delete(field)
+    }
+  }
+  assert_false(
+    effect_row_request_matches(
+      "delete",
+      "request",
+      Some("request"),
+      () => false,
+      foreign_target,
+    ),
+  )
+}
