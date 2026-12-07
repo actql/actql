@@ -66,7 +66,7 @@ test('snapshot writer uses distinct original logical byte/node/depth fields, not
     assert.deepEqual(calls, [[handle, 2000003, 300007, 73]]);
 });
 test('snapshot policy rejects missing, negative and unrepresentable dimensions before Core', async () => {
-    const run = snapshot({ strategyHostOutputSnapshotBegin() { assert.fail('invalid policy reached Core'); } });
+    const run = liveSnapshot({ strategyHostOutputSnapshotBegin() { assert.fail('invalid policy reached Core'); } });
     for (const bad of [null, {}, { maxLogicalWireBytes: 1, maxLogicalWireNodes: -1, maxLogicalWireDepth: 1 }, { maxLogicalWireBytes: 2147483648, maxLogicalWireNodes: 1, maxLogicalWireDepth: 1 }])
         await assert.rejects(run({}, bad), TypeError);
 });
