@@ -506,21 +506,36 @@ test('Request registration reserves the final live slot across another Request c
   }
 });
 
-test('Request synchronous constructor helper latches an original null or undefined failure and clears busy once', () => {
+test('Request synchronous constructor helper latches an original null or undefined failure and clears busy once', async () => {
   for (const primary of [null, undefined]) {
-    const prepared = {}, request = {}, state = {prepared, parent: {}, compilationFamily: 'model'};
-    const producer = {preparation: state, receipt: {}}, model = {graph: {}};
-    let compiles = 0, constructs = 0;
-    const object = requestManagerMethods(['prepareModelRun'], {current() {}, fail, producerForRequest: () => producer,
-      view: {prepareModelCompilation() {compiles++; return {};}, adoptModelPreparation() {assert.fail('No adoption after constructor refusal');}}});
-    const invoke = () => object.prepareModelRun(prepared, request, {}, model, () => {
-      constructs++; assert.equal(state.preparing, true); throw primary;
+    await withLiveDomainRequest({infers: [{}]}, async f => {
+      const model = {graph: {}, scope: undefined}, compilation = {};
+      let compiles = 0, constructs = 0;
+      f.moon.clientProgramRequestProgramModuleIssueCode = () => undefined;
+      f.moon.clientProgramPrepareRequestModelCompilation = (parent, receipt, graph) => {
+        assert.strictEqual(parent, f.parent);
+        assert.strictEqual(receipt, f.receipt);
+        assert.strictEqual(graph, model.graph);
+        compiles++;
+        return ok(compilation);
+      };
+      f.moon.clientProgramPrepareRequestModelReadScope = () => assert.fail('No Scope after constructor refusal');
+      f.moon.clientProgramAdoptRequestModelPreparation = () => assert.fail('No adoption after constructor refusal');
+      await f.read();
+      const invoke = () => f.view.prepareModelRun(f.prepared, f.request, {}, model, (parent, receipt, original) => {
+        assert.strictEqual(parent, f.parent);
+        assert.strictEqual(receipt, f.receipt);
+        assert.strictEqual(original, compilation);
+        constructs++;
+        assert.throws(invoke, {code: 'ForeignInstalledSourceProducer'});
+        throw primary;
+      });
+      assert.throws(invoke, cause => cause === primary);
+      assert.throws(invoke, cause => cause === primary);
+      assert.equal(compiles, 1);
+      assert.equal(constructs, 1);
+      assert.throws(() => f.view.publicationPreparation(f.prepared), {code: 'NodeManagedRunAdmissionUnavailable'});
     });
-    for (let i = 0; i < 2; i++) {
-      let caught = false; try {invoke();} catch (cause) {caught = true; assert.equal(cause, primary);} assert(caught);
-      assert.equal(state.preparing, false); assert.equal(state.preparationFailed, true); assert.equal(state.preparationFailure, primary);
-    }
-    assert.equal(compiles, 1); assert.equal(constructs, 1);
   }
 });
 
