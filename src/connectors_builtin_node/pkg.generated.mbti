@@ -15,7 +15,6 @@ import {
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/local",
-  "actql/actql/connectors/local/table",
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
   "actql/actql/connectors_builtin",
@@ -492,8 +491,6 @@ pub fn client_program_admit_installed_effect_captured_run(@client_local_host.Cli
 pub fn client_program_admit_installed_structured_sdk_capability(@model_execution.StructuredModelCapability, @model_execution.AdmittedModelProvider, @check_environment.ModelResponseProfileInstallation) -> Result[@model_execution.AdmittedStructuredModelProvider, @model_execution.StructuredModelCapabilityIssue]
 
 pub fn client_program_admit_local_effect_source_evidence(@run_publication_host.PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, @run_publication_host.ClientEffectLocalManifest, @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation], @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication.CapturedEffectSourceArtifact, Int32, Int32, Int32) -> Result[@run_publication.CapturedLocalEffectSourceEvidence, @run_publication.CapturedLocalEffectSourceIssue]
-
-pub fn client_program_admit_local_table_storage_mapping(String, Int32, Int32, Int32) -> Result[@table.IcebergStorageMapping, @table.IcebergStorageMappingIssue]
 
 pub fn client_program_admit_local_values_aoa_identity(@run_publication_host.PreparedClientProgram, Int32, String, String) -> Result[Unit, @run_publication_host.ClientValuesAoAAdmissionIssue]
 
@@ -3701,8 +3698,6 @@ pub fn client_program_local_effect_table_definition_cid(@run_publication_host.Cl
 
 pub fn client_program_local_effect_table_definition_json(@run_publication_host.ClientEffectLocalTableDefinition) -> String
 
-pub fn client_program_local_effect_table_storage_mapping(@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], Int32, Int32, Int32) -> Result[@table.IcebergStorageMapping, @table.IcebergStorageMappingIssue]
-
 pub fn client_program_local_file_timestamp(Int64, Int32) -> String?
 
 pub fn client_program_local_mock_account_before_signing_prepared(String, String, String, Array[(String, String)], Array[String], (String, String)?, Array[(String, String)], Int32, (Int64, Int64) -> Bool) -> Bool
@@ -3734,12 +3729,6 @@ pub fn client_program_local_standard_account_configuration(String, String, Strin
 pub fn client_program_local_standard_account_configuration_prepared(String, String, String, FixedArray[String], FixedArray[(String, String)], (String, String)?, String?, (Int64, Int64) -> Bool) -> Result[String, @execution_authorization.LocalStandardProfileIssue]?
 
 pub fn client_program_local_standard_account_profile() -> (String, String, String, String)
-
-pub fn client_program_local_table_commit_response(String, Int32, Int32, Int32, Int32) -> Result[String, @effect_application.TableCommitIssue]
-
-pub fn client_program_local_table_storage_mapping_cid(@table.IcebergStorageMapping) -> String
-
-pub fn client_program_local_table_storage_mapping_json(@table.IcebergStorageMapping) -> String
 
 pub fn client_program_local_values_aoa_cid(@run_publication_host.ClientValuesAoAIdentity) -> String
 

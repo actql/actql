@@ -1117,17 +1117,8 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/client-readme-input
-      - name: Select the existing locked Table fixture interpreter
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Prepare locked physical dependencies for cold Effect restoration
-        run: |
-          python -m venv "$RUNNER_TEMP/readme-table-python"
-          "$RUNNER_TEMP/readme-table-python/bin/python" -m pip install --require-hashes -r adapters/connectors/local/iceberg/requirements.lock
       - name: Test collection, original README workflows and Effect denial/cancel/current controls
         env:
-          ACTQL_TABLE_PYTHON: ${{ runner.temp }}/readme-table-python/bin/python
           PYTHONDONTWRITEBYTECODE: '1'
         run: node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"
       - name: Test direct and CTE UNION budgets through original Results and cold Saved
@@ -1680,7 +1671,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-family-custody.test.mjs adapters/host-node/table-owned-site-retirement.test.mjs adapters/host-node/table-original-metadata.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-family-custody.test.mjs adapters/host-node/table-owned-site-retirement.test.mjs
   # Mutation checks run on schedule and manual dispatch only.
   client-distribution-mutations:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && github.event_name != 'pull_request' && needs.select-targets.outputs.profile == 'full' }}
@@ -1829,37 +1820,6 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
-      - name: Prepare locked Table physical dependencies
-        id: table-python
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        run: |
-          python -m venv "$RUNNER_TEMP/table-python"
-          "$RUNNER_TEMP/table-python/bin/python" -m pip install --require-hashes -r adapters/connectors/local/iceberg/requirements.lock
-      - name: Test packed Table Source inventory and cold Saved
-        id: packed-table-source
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' && steps.table-python.outcome == 'success' }}
-        env:
-          ACTQL_TABLE_PYTHON: ${{ runner.temp }}/table-python/bin/python
-          ACTQL_TABLE_CASE_GROUP: source-inventory
-        run: |
-          test -n "${ACTQL_PACKED_CLIENT_PACKAGES:-}"
-          test -z "${ACTQL_TABLE_NORMAL_RELEASE:-}"
-          node --test scripts/packed-table-private-input.test.mjs
-      - name: Summarize packed Table Source failure
-        id: packed-table-source-summary
-        if: ${{ always() && matrix.group == 'connectors' && (steps.table-python.outcome == 'failure' || steps.packed-table-source.outcome == 'failure') }}
-        env:
-          CLIENT_ARTIFACT_ID: ${{ needs.client-packages.outputs.artifact-id }}
-          TABLE_PYTHON_OUTCOME: ${{ steps.table-python.outcome }}
-          TABLE_TEST_OUTCOME: ${{ steps.packed-table-source.outcome }}
-        run: |
-          {
-            printf '### Packed Table Source inventory\n\n'
-            printf 'Source: `%s`; Client artifact: `%s`.\n\n' "$GITHUB_SHA" "$CLIENT_ARTIFACT_ID"
-            printf 'Selection: `source-inventory` (one required case).\n\n'
-            printf 'Python preparation: `%s`; acceptance: `%s`.\n\n' "$TABLE_PYTHON_OUTCOME" "$TABLE_TEST_OUTCOME"
-            printf 'See [this run logs](%s/%s/actions/runs/%s) for the original setup or test failure.\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
-          } >> "$GITHUB_STEP_SUMMARY"
       - name: Test packed Local runtime assets
         if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         run: node scripts/test-packed-local-node-assets.mjs

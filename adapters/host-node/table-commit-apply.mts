@@ -10,15 +10,21 @@ import {settleSavedTableCommit} from './table-commit-outcome.mjs';
 
 import type {assertAuthorizationAccountCurrent} from '../host-common/authorization-gate.mjs';
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
-import type {createIcebergPhysicalBridge} from '../connectors/local/host/iceberg-process.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 import type {prepareRecoveredTableInput} from './table-capture-recovery.mjs';
 
 type Receipt = ReturnType<ReturnType<typeof effectApplicationControl>['admitRowOutcomeReceiptFromResponse']>;
 type Settlement = Parameters<typeof settleSavedTableCommit<EffectDispatchClaim, Receipt>>[0];
 type CaptureLedger = Parameters<typeof captureClaimedEffectResponse>[0]['ledger'];
-type PhysicalBridge = Pick<ReturnType<typeof createIcebergPhysicalBridge>,
-  'prepareWrite' | 'status' | 'inspect' | 'cleanup' | 'execute'> & Settlement['bridge'];
+type PhysicalBridge = Settlement['bridge'] & Readonly<{
+  prepareWrite(input: {operation: unknown; mapping: unknown; rows: unknown; reservation: unknown; schemaWire: string}): object;
+  status(prepared: object): Readonly<{attempted: boolean; stopped: boolean}>;
+  inspect(prepared: object, signal?: AbortSignal): Promise<unknown>;
+  cleanup(prepared: object, signal?: AbortSignal): Promise<unknown>;
+  execute(prepared: object, input: {useCid: string; signal?: AbortSignal}): Promise<Readonly<{
+    observation: Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
+  }>>;
+}>;
 type PhysicalWrite = ReturnType<PhysicalBridge['prepareWrite']>;
 type Decision = Parameters<typeof assertAuthorizationAccountCurrent>[0];
 type Scope = Pick<Decision['tuple'], 'connection' | 'resource'>;

@@ -12,7 +12,6 @@ import test from 'node:test';
 import {runInNewContext} from 'node:vm';
 import './two-source-optional-effect.test.mjs';
 import './composition-release-input.test.mjs';
-import './table-ctas-result-controls.test.mjs';
 import './packed-original-submission-callers.test.mjs';
 import './record-approval-workflow.test.mjs';
 import './record-approval-ci-input.test.mjs';

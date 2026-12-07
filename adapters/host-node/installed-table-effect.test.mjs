@@ -1,6 +1,6 @@
 // Hook acceptance uses the real checked computation, private capture, Store
 // and Ledger. The physical spy proves preparation/recovery sends nothing;
-// real Iceberg commits and public installed Host acceptance are separate gates.
+// this suite exercises the common owner with an independent provider port.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
@@ -8,9 +8,9 @@ import {DatabaseSync} from 'node:sqlite';
 import {exerciseEffectSourceSet} from './client-program-bridge.test.mjs';
 import {createInstalledTableEffect} from './installed-table-effect.mjs';
 import {tableFixturePublicationPlan, tableFixtureWriteFootprint} from './fixtures/table-completed-capture.mjs';
-import {issueIcebergStorageMapping, admitIcebergStorageMapping, projectIcebergCommitResponse,
-  supportsIcebergTableOperation}
-  from '../connectors/local/host/iceberg-process.mjs';
+import {issueFixtureTableMapping, admitFixtureTableMapping, projectFixtureTableResponse,
+  supportsFixtureTableOperation}
+  from './fixtures/table-provider.fixture.mjs';
 import {recoverCompletedEffectfulComputation, suspendCompletedEffectfulComputation,
   releaseCompletedRunPreparedPayloads, retireCompletedEffectfulCapture}
   from '../host-common/completed-run-publication.mjs';
@@ -34,10 +34,10 @@ for (const kind of ['frozen', 'nested', 'primitive']) {
         const cleanupFailure = new Error('FirstTableCleanupFailure');
         let preparations = 0, cleanupCalls = 0;
         const bridge = {
-          supportsOperation: supportsIcebergTableOperation,
-          issueStorageMapping: issueIcebergStorageMapping,
-          admitStorageMapping: admitIcebergStorageMapping,
-          projectCommitResponse: projectIcebergCommitResponse,
+          supportsOperation: supportsFixtureTableOperation,
+          issueStorageMapping: issueFixtureTableMapping,
+          admitStorageMapping: admitFixtureTableMapping,
+          projectCommitResponse: projectFixtureTableResponse,
           prepareWrite() { if (++preparations === 2) throw original; return Object.freeze({}); },
           status: () => ({attempted: true, stopped: true}),
           async cleanup() {
@@ -126,10 +126,10 @@ for (const sparseTableInput of [false, true]) for (const empty of [false,true]) 
         const materials = new WeakMap();
         let cleanupCalls = 0, testCleanup = false, finishCleanup = false;
         const bridge = {
-          supportsOperation: supportsIcebergTableOperation,
-          issueStorageMapping: issueIcebergStorageMapping,
-          admitStorageMapping: admitIcebergStorageMapping,
-          projectCommitResponse: projectIcebergCommitResponse,
+          supportsOperation: supportsFixtureTableOperation,
+          issueStorageMapping: issueFixtureTableMapping,
+          admitStorageMapping: admitFixtureTableMapping,
+          projectCommitResponse: projectFixtureTableResponse,
           prepareWrite(value) {
             const token = Object.freeze({}); materials.set(token,value); return token;
           },

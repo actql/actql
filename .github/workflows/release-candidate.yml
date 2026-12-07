@@ -337,17 +337,8 @@ jobs:
           assert.equal(manifest.sourceSha, process.env.CANDIDATE_SHA);
           assert.equal(manifest.cohort.packageVersion, process.env.PACKAGE_VERSION);
           JS
-      - name: Select the existing locked Table fixture interpreter
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Prepare locked physical dependencies for cold Effect restoration
-        run: |
-          python -m venv "$RUNNER_TEMP/readme-table-python"
-          "$RUNNER_TEMP/readme-table-python/bin/python" -m pip install --require-hashes -r adapters/connectors/local/iceberg/requirements.lock
       - name: Test the original public README and File inventory lifecycles
         env:
-          ACTQL_TABLE_PYTHON: ${{ runner.temp }}/readme-table-python/bin/python
           ACTQL_EXPECTED_RC_NODE_VERSION: ${{ needs.source.outputs.package-version }}
         run: |
           : "${ACTQL_EXPECTED_RC_NODE_VERSION:?Missing authenticated RC Node version}"

@@ -40,8 +40,8 @@ import {recoverCompletedEffectfulComputation, prepareCompletedEffectfulPublicati
   confirmCompletedEffectfulApplySources, suspendCompletedEffectfulComputation} from './adapters/host-common/completed-run-publication.mjs';
 import {prepareRecoveredTableInput, readRecoveredTableInput}
   from './adapters/host-node/table-capture-recovery.mjs';
-import {admitIcebergStorageMapping}
-  from './adapters/connectors/local/host/iceberg-process.mjs';
+import {admitFixtureTableMapping, projectFixtureTableResponse}
+  from './adapters/host-node/fixtures/table-provider.fixture.mjs';
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 const control = runtimeCore(moon).publicationControl;
 const physicalStore = await openLocalPublicationStore({...input.store,
@@ -69,7 +69,7 @@ const effect = runtimeCore(moon).effectApplicationControl;
 const scope = effect.logicalRequestScope('sha256:' + 'e'.repeat(64), 'table-bind', 128);
 const options = {recovered, store, control, memberIndex: 0, requestScope: scope,
   contractLimits: input.limits, tableLimits: input.tableLimits,
-  bridge: {admitStorageMapping: admitIcebergStorageMapping}};
+  bridge: {admitStorageMapping: admitFixtureTableMapping}};
 await assert.rejects(prepareRecoveredTableInput({...options, bridge: undefined}),
   {code: 'MissingTableMappingValidator'});
 await assert.rejects(prepareRecoveredTableInput({...options,
@@ -79,10 +79,10 @@ const table = await prepareRecoveredTableInput(options);
 const tableRows = await readRecoveredTableInput({prepared: table, maxBytes: 100000});
 const tableBinding = control.tablePreviewLedgerBinding(table.tablePreview);
 assert.equal(control.tablePreviewCommitOutcome(table.tablePreview,
-  control.localTableCommitResponse(input.receipt.response, 200, input.tableLimits),
+  projectFixtureTableResponse({responseWire: input.receipt.response, statusCode: 200}),
   200, input.tableLimits), input.receipt.outcome);
 assert.throws(() => control.tablePreviewCommitOutcome(table.tablePreview,
-  control.localTableCommitResponse(input.foreignRowCount.response, 200, input.tableLimits),
+  projectFixtureTableResponse({responseWire: input.foreignRowCount.response, statusCode: 200}),
   200, input.tableLimits), {code: 'MoonBitHostFailure'});
 assert.throws(() => control.tablePreviewCommitOutcome(table.tablePreview,
   input.receipt.response, 500, input.tableLimits), {code: 'MoonBitHostFailure'});
@@ -117,7 +117,7 @@ await assert.rejects(prepareRecoveredTableInput({...options, recovered: {...reco
   connectorRecovery: [{...original, wire: JSON.stringify(changed)}]}}),
   {code: 'ForeignTableRecoveryOperation'});
 const mapping = JSON.parse(JSON.parse(original.wire).mapping_wire);
-mapping.columns[0].value_field_id = 9;
+mapping.schema_cid = 'sha256:' + '9'.repeat(64);
 const badMapping = {...JSON.parse(original.wire), mapping_wire: JSON.stringify(mapping)};
 await assert.rejects(prepareRecoveredTableInput({...options, recovered: {...recovered,
   connectorRecovery: [{...original, wire: JSON.stringify(badMapping)}]}}),
@@ -178,7 +178,7 @@ interruptInspection = undefined;
 // Receipt projection remains immutable after release; it is not availability
 // or permission to resend this operation.
 assert.equal(control.tablePreviewCommitOutcome(table.tablePreview,
-  control.localTableCommitResponse(input.receipt.response, 200, input.tableLimits),
+  projectFixtureTableResponse({responseWire: input.receipt.response, statusCode: 200}),
   200, input.tableLimits), input.receipt.outcome);
 await store.close();
 process.stdout.write(JSON.stringify(result));

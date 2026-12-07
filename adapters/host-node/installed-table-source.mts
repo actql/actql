@@ -7,7 +7,6 @@ import {checkpointApprovalFacts} from '../host-common/checkpoint-approval.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {createInstalledRowSource, rowSourceCheckEnvironment} from './installed-row-source.mjs';
-import type {createIcebergPhysicalBridge} from '../connectors/local/host/iceberg-process.mjs';
 import type {FrameLimits} from './process-frames.mjs';
 
 type Runtime = Readonly<{
@@ -20,10 +19,18 @@ type Runtime = Readonly<{
     views: string, expectedCatalogCid: undefined): unknown;
   clientProgramRowSourceDeclarationJson(declaration: unknown): string;
 }>;
-type Bridge = Pick<ReturnType<typeof createIcebergPhysicalBridge>,
-  'checkReadSelector' | 'resolveGeneration' | 'read' | 'frameLimits'>;
-type Selector = ReturnType<Bridge['checkReadSelector']>;
-type BodyGeometry = Parameters<NonNullable<Parameters<Bridge['read']>[5]>>[0];
+type Selector = Readonly<{catalog_identity_cid: string; namespace: readonly string[];
+  table_name: string; table_uuid: string; schema_cid: string}>;
+type ProcessConfiguration = Parameters<typeof import('./process-channel.mjs').prepareManagedExecution>[0];
+type BodyGeometry = Parameters<NonNullable<ProcessConfiguration['bodySnapshot']>>[0];
+type ReadCustody = [signal?: AbortSignal, beforeBodyAllocation?: ProcessConfiguration['beforeBodyAllocation'],
+  bodyReceived?: ProcessConfiguration['bodyReceived'], bodySnapshot?: ProcessConfiguration['bodySnapshot']];
+type Bridge = Readonly<{
+  checkReadSelector(selector: unknown): Selector;
+  resolveGeneration(selector: Selector, ...custody: ReadCustody): Promise<unknown>;
+  read(receipt: unknown, mapping: unknown, ...custody: ReadCustody): Promise<unknown>;
+  frameLimits: FrameLimits;
+}>;
 type PhysicalTarget = Readonly<{version: string; catalog_cid: string; selector: Selector;
   selector_cid: string; resource: string; fields: readonly string[]}>;
 type ReadTuple = Readonly<{connection?: unknown; operation?: unknown; resource?: unknown}>;

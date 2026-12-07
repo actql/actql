@@ -9,9 +9,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {checked} from '../../host-common/runtime-result.mjs';
 import {loadInstalledEffect, publishInstalledEffectProfile} from '../installed-effect.mjs';
-import {withFixtureConnector} from '../../host-common/connector-manifest.fixture.mjs';
 import {canonicalJson, contentCid, sourceReadAccountConfiguration} from '../local-account-config.mjs';
-import {loadInstalledTableEffect} from '../../connectors/local/host/installed-local-table.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../site-node/https-exchange-fixture.mjs';
 import {createInstalledHostServices, retireInstalledSourceInitialization, closeInstalledAccountConstruction}
   from '../installed-host-services.mjs';
@@ -41,37 +39,6 @@ const limits = Object.freeze({maxBytes: 8192, maxNodes: 2000, maxDepth: 24,
   maxDeclarationBytes: 200000, maxDeclarationNodes: 20000, maxCaBytes: 8192});
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
-const common = root => ({connectorId: 'table', connection: 'table-local',
-  // Installation must not invoke this nonexistent Python executable.
-  python: join(root, 'uninstalled-python'),
-  catalog: {database: join(root, 'catalog.db'), warehouse: join(root, 'warehouse'),
-    catalogCid: cid('3'), limits: {bytes: 16777216, files: 256, operations: 32}},
-  accountConfigurationWire: sourceReadAccountConfiguration({connection: 'table-local', resource: 'rows'})});
-function tableEffectValue(root, approval = 'required') {
-  const body = JSON.parse(environment);
-  const targetRef = 'connector://table/catalog', mappingRef = 'mapping:table.catalog.v1';
-  const manifestCid = withFixtureConnector(body, targetRef);
-  const schema = {additional_properties: false, fields: {
-    Id: {nullable: false, type: 'number'}, Name: {nullable: true, type: 'number'}},
-    nullable: false, type: 'object'};
-  const mapping = {connector_manifest_cid: manifestCid, conversions: [], mapping_ref: mappingRef,
-    minimum_approval: approval, permission_rules: [{effect_kind: 'store', permissions: ['scope:store'],
-      selector_class: 'none', write_fields: ['Name']}], primary_identity: 'Id',
-    required_fields: [], required_permissions: [], resource_identity_cid: cid('b'),
-    row_mapping: {Name: {field: 'id', null_behavior: 'reject'}},
-    schema: 'actql.mapping_contract/0.1', target_ref: targetRef, target_schema: schema,
-    target_schema_identity: contentCid(schema), version: 'reference-v1', writable_fields: ['Name']};
-  mapping.mapping_contract_cid = contentCid(mapping);
-  body.mapping_contracts = [mapping];
-  delete body.evidence_bundle_cid;
-  const environmentWire = canonicalJson({...body, evidence_bundle_cid: contentCid(body)});
-  return {...common(root), version: 'actql-installed-local-table-effect/0.1', environmentWire,
-    targets: [{effectId: 'save', resource: 'rows', targetRef, mappingRef,
-      mappingCid: mapping.mapping_contract_cid, action: 'create', catalogCid: cid('3'),
-      namespace: ['test'], tableName: 'rows', expectedTable: null,
-      permissions: ['scope:store'], footprint: {version: 'fixture-only'}}], limits: {}};
-}
-
 export async function boundConstructionActualFixture(t) {
   // Keep the actual module namespace shared with the Account gate. A copied
   // method facade cannot stand in for this original runtime.
@@ -332,39 +299,6 @@ export async function boundConstructionActualFixture(t) {
     assert.equal(entry.registration, provider);
     return {path, value, registration: provider, journalPath: join(site.journalRoot, 'credential-journal.sqlite3')};
   }
-  async function tableSourceProfile({invalidAccount = false, invalidSelector = false, targetCount = 1} = {}) {
-    const schemaWire = (await readFile(new URL('../../connectors/local/iceberg/fixtures/presence-schema.json', import.meta.url), 'utf8')).trimEnd();
-    const value = {...common(root), version: 'actql-installed-local-table-source/0.1',
-      targets: [{resource: 'rows', schemaWire, selector: {catalog_identity_cid: cid('3'),
-        namespace: ['test'], table_name: 'rows',
-        table_uuid: '00000000-0000-0000-0000-000000000001',
-        schema_cid: 'sha256:8f5aaf81ac549e3e1b2724b949725bffe152abbae67451b31276b17f11c74e9a'}}],
-      limits: {maxPages: 3, maxPageBytes: 65536, maxPageRows: 16, maxCaptureRows: 16}};
-    if (targetCount !== 1) {
-      assert.ok(Number.isSafeInteger(targetCount) && targetCount > 0);
-      value.targets = Array.from({length: targetCount}, (_, index) => ({...value.targets[0], resource: `rows_${index}`}));
-    }
-    if (invalidAccount) value.accountConfigurationWire = '{}';
-    if (invalidSelector) value.targets[0].selector.catalog_identity_cid = cid('4');
-    const path = join(root, `table-source-${++serial}.json`);
-    await writeFile(path, JSON.stringify(value));
-    const entry = installedConnectorForTable(createInstalledConnectorTable(installedConnectors), 'source', value);
-    assert.equal(entry.registration, 'local');
-    return {path, value, registration: 'local'};
-  }
-  async function tableEffectProfile({invalidCatalog = false, invalidTarget = false} = {}) {
-    const value = tableEffectValue(root);
-    if (invalidCatalog) value.catalog.catalogCid = 'not-a-cid';
-    if (invalidTarget) value.targets[0].namespace = ['invalid.namespace'];
-    const path = join(root, `table-effect-${++serial}.json`);
-    await writeFile(path, JSON.stringify(value));
-    const entry = installedConnectorForTable(createInstalledConnectorTable(installedConnectors), 'effect', value);
-    assert.equal(entry.registration, 'local');
-    // Generated role selection, not a hand-selected test loader.
-    const {loadInstalledEffectModule} = await import('../installed-connectors.mjs');
-    assert.equal((await loadInstalledEffectModule(entry)).load, loadInstalledTableEffect);
-    return {path, value, role: 'effect', registration: 'local'};
-  }
   async function load(selection, {connectorTable} = {}) {
     try {
       const role = selection.role === 'effect' ? 'effect' : 'source';
@@ -421,7 +355,7 @@ export async function boundConstructionActualFixture(t) {
       throw failure;
     }
   }
-  return {profile, salesforceProfile, gcsProfile, githubProfile, metadataSourceProfile, tableSourceProfile, tableEffectProfile, load, close, sources, services, moon, root, openJournalDescriptors,
+  return {profile, salesforceProfile, gcsProfile, githubProfile, metadataSourceProfile, load, close, sources, services, moon, root, openJournalDescriptors,
     baseEnvironmentWire,
     failCurrentBeforeNextConstruction() {
       assert.equal(currentFault, undefined);
@@ -429,12 +363,6 @@ export async function boundConstructionActualFixture(t) {
       return currentFault;
     },
     sourceInputOriginal: parentInput,
-    failCurrentAfterTableConstruction() {
-      assert.equal(currentFault, undefined);
-      currentFault = {path: join(root, 'state', 'effects', 'ledger'), calls: 0,
-        failure: new Error('OriginalPostTableConstructionCurrentFailure')};
-      return currentFault;
-    },
     failCurrentAfterJournal(selection) {
       assert.equal(currentFault, undefined);
       currentFault = {selection, path: selection.journalPath, journal: true, calls: 0,

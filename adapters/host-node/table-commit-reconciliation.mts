@@ -6,7 +6,6 @@ import {snapshotEffectDispatchClaim} from './effect-physical-dispatch.mjs';
 import {settleSavedTableCommit} from './table-commit-outcome.mjs';
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
-import type {createIcebergPhysicalBridge} from '../connectors/local/host/iceberg-process.mjs';
 import type {captureClaimedEffectResponse, EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 
 type EffectControl = Pick<ReturnType<typeof effectApplicationControl>, 'admitMemberRow' | 'previewMemberKind' |
@@ -20,7 +19,9 @@ type ReconciliationControl = Omit<Settlement['control'], 'tablePreviewLedgerBind
   tablePreviewLedgerBinding(preview: object): ReturnType<Settlement['control']['tablePreviewLedgerBinding']> &
     Readonly<{rowPreviewCid: string}>;
 }>;
-type Bridge = Pick<ReturnType<typeof createIcebergPhysicalBridge>, 'reconcileOperation'> & Settlement['bridge'];
+type Bridge = Settlement['bridge'] & Readonly<{
+  reconcileOperation(operation: unknown, signal?: AbortSignal): Promise<unknown>;
+}>;
 type Ledger = Settlement['ledger'] & EvidenceOptions['ledger'] &
   Pick<Parameters<typeof captureClaimedEffectResponse>[0]['ledger'], 'recordResponse'> &
   Readonly<{history(locatorCid: string, maxRevisions: number): readonly Readonly<{entryJson: string}>[]}>;

@@ -6,7 +6,6 @@ import {prepareCompletedEffectfulPublication, prepareCompletedEffectSourceMember
 import {readRecoveredEffectTableInput} from './effect-source-holdings.mjs';
 import {constructEffectfulPublication} from '../host-common/run-publication.mjs';
 
-import type {createIcebergPhysicalBridge} from '../connectors/local/host/iceberg-process.mjs';
 
 type PublicationOptions = Parameters<typeof prepareCompletedEffectfulPublication>[0];
 type PublicationInventory = ReturnType<typeof prepareCompletedEffectfulPublication>;
@@ -20,9 +19,11 @@ type CaptureControl = Readonly<{
   tableInputStorageMappingWire(input: object): string;
   tableInputSchemaWire(input: object): string;
 }>;
-type Bridge = Pick<ReturnType<typeof createIcebergPhysicalBridge>, 'admitStorageMapping'>;
+type Bridge = Readonly<{
+  admitStorageMapping(input: {control: object; mappingWire: string; limits: MaterialLimits}): Readonly<{wire: string; identity: string}>;
+}>;
 type RecoveryControl = PublicationOptions['control'] &
-  Parameters<Bridge['admitStorageMapping']>[0]['control'] & Readonly<{
+  Readonly<{
     bindRecoveredTablePreview(preview: PublicationInventory['preview'], memberIndex: number,
       invocation: PublicationInventory['chain']['invocation'], source: PublicationInventory['effectSources'][number],
       capturedRun: PublicationInventory['chain']['capturedRun'], scope: unknown, mappingWire: string,

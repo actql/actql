@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 // @ts-expect-error TS7016: the full Client Program bridge test still has a JavaScript fixture.
 import {exerciseEffectSourceSet} from './client-program-bridge.test.mjs';
 import {authorTableOperationPreview} from './table-operation-preview.mjs';
-import {issueIcebergStorageMapping, admitIcebergStorageMapping}
-  from '../connectors/local/host/iceberg-process.mjs';
+import {issueFixtureTableMapping, admitFixtureTableMapping}
+  from './fixtures/table-provider.fixture.mjs';
 
 type PreviewOptions = Parameters<typeof authorTableOperationPreview>[0];
 type Member = PreviewOptions['members'][number];
@@ -41,8 +41,8 @@ for (const [empty, privateTableInput, sparseTableInput] of [[false,false], [true
             footprint: f.template.effects[index].write_footprint},
         }));
         const options: PreviewOptions = {moon: f.moon, control: f.sourceControl,
-          bridge: {issueStorageMapping: issueIcebergStorageMapping,
-            admitStorageMapping: admitIcebergStorageMapping},
+          bridge: {issueStorageMapping: issueFixtureTableMapping,
+            admitStorageMapping: admitFixtureTableMapping},
           prepared: f.prepared, inputs: f.inputs, checkedHost: f.checkedHost,
           requestScope: f.scope,
           context: {runDefinition: f.definition, runInvocation: f.invocation,
@@ -81,7 +81,7 @@ for (const [empty, privateTableInput, sparseTableInput] of [[false,false], [true
           {code: 'InvalidTablePreviewConfiguration'});
         assert.throws(() => authorTableOperationPreview({...options,
           bridge: {...options.bridge, admitStorageMapping: values => ({
-            ...admitIcebergStorageMapping(values) as object, identity: cid('f')})}}),
+            ...admitFixtureTableMapping(values), identity: cid('f')})}}),
         {code: 'ForeignTableStorageMapping'});
         const replaceMembers = members.map(member => ({...member,
           target: {...member.target, action: 'replace', expectedTable: {

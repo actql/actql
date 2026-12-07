@@ -1,17 +1,19 @@
 import {ledgerUsageSnapshot} from '../host-common/runtime-core.mjs';
 import {ledgerUsageFieldsFor} from './fixtures/ledger-usage.mjs';
-// Real Iceberg generations -> installed row Source -> common capture. This is
-// not packed/public Effect approval acceptance: fixture publication is direct.
+// A fixture provider supplies immutable generations to the installed row Source.
+// The authorization gate and Common capture are real.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile, mkdtemp, rm} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {authorizationDispatchFacts} from '../host-common/authorization-gate.mjs';
 import {checked as checkedRuntime} from '../host-common/runtime-result.mjs';
 import {sourceReadAccountConfiguration} from './local-account-config.mjs';
 import {installRowSourceAuthorization} from './installed-row-source.mjs';
 import {createInstalledTableSource} from './installed-table-source.mjs';
-import {tablePhysicalFixture} from './fixtures/table-physical-fixture.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const read = name => readFile(new URL(`../../${name}`, import.meta.url), 'utf8');
@@ -20,20 +22,46 @@ const connection = 'local-table';
 const limits = {maxPages: 3, maxPageBytes: 65536, maxPageRows: 16, maxCaptureRows: 16};
 
 async function sourceFixture(t, rows, runtime = moon) {
-  const f = await tablePhysicalFixture(t);
-  const operation = f.operation();
-  const material = f.prepare(operation, rows);
-  const committed = await f.bridge.execute(material, {useCid: cid('7')});
-  const receipt = JSON.parse(committed.observation.body).result;
-  assert.equal(receipt.row_count, rows.length);
-  const selector = {catalog_identity_cid: f.catalog.catalogCid, namespace: ['test'],
-    table_name: 'rows', table_uuid: receipt.table_uuid, schema_cid: f.mapping.schema_cid};
+  const root = await mkdtemp(join(tmpdir(), 'actql-table-source-fixture-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const schemaWire = '{"id":{"nullable":false,"type":"number"},"p":{"contract":{"nullable":true,"type":"string"},"presence":"conditional"}}';
+  const schemaCid = 'sha256:' + createHash('sha256').update(schemaWire).digest('hex');
+  const mapping = {mapping_cid: cid('7'), schema_cid: schemaCid};
+  const receipt = {catalog_identity_cid: cid('3'), table_uuid: '11111111-2222-3333-4444-555555555555',
+    schema_cid: schemaCid, storage_mapping_cid: mapping.mapping_cid, generation_cid: cid('a'), row_count: rows.length};
+  const selector = {catalog_identity_cid: receipt.catalog_identity_cid, namespace: ['test'],
+    table_name: 'rows', table_uuid: receipt.table_uuid, schema_cid: receipt.schema_cid};
+  const versions = new Map([[receipt.generation_cid, rows]]);
+  let head = receipt;
+  const bridge = {
+    frameLimits: {maxBytes: 65536, maxNodes: 4096, maxDepth: 16},
+    checkReadSelector(value) {
+      if (Object.keys(value).length !== 5 || value.catalog_identity_cid !== receipt.catalog_identity_cid ||
+          value.table_uuid !== receipt.table_uuid) {
+        throw Object.assign(new Error('InvalidTableReadSelector'), {code: 'InvalidTableReadSelector'});
+      }
+      return structuredClone(value);
+    },
+    async resolveGeneration(target) {
+      return target.table_name === selector.table_name
+        ? {ok: true, result: {receipt: head, mapping, schema_wire: schemaWire}}
+        : {ok: false, code: 'TableReadNotFound'};
+    },
+    async read(captured) {
+      assert(versions.has(captured.generation_cid));
+      return {ok: true, result: versions.get(captured.generation_cid)};
+    },
+  };
+  function replace(replacement) {
+    head = {...receipt, generation_cid: cid('b'), row_count: replacement.length};
+    versions.set(head.generation_cid, replacement);
+  }
   const allow = await installRowSourceAuthorization({accountConfiguration:
     sourceReadAccountConfiguration({connection, resource: 'rows'}), principalId: 'table-reader',
-  root: f.root, connectorRegistration: 'local'});
+  root, connectorRegistration: 'local'});
   const deny = await installRowSourceAuthorization({accountConfiguration:
     sourceReadAccountConfiguration({connection, resource: 'rows', outcome: 'deny'}),
-  principalId: 'table-reader', root: f.root, connectorRegistration: 'local'});
+  principalId: 'table-reader', root, connectorRegistration: 'local'});
   let current = allow, checks = 0, stopAt = Infinity;
   const authorization = {...allow, authorize: async (...args) => {
     checks++;
@@ -53,11 +81,11 @@ async function sourceFixture(t, rows, runtime = moon) {
       return Object.freeze({decision});
     },
   };
-  const install = async (bridge, sourceLimits = limits) => createInstalledTableSource({moon: runtime,
+  const install = async (selectedBridge, sourceLimits = limits) => createInstalledTableSource({moon: runtime,
     baseEnvironmentWire: (await read('spec/local-check-environment.json')).trimEnd(),
     connectorId: 'table-local', connectorRegistration: 'local', connectorRevision: 'local/0.1',
-    site, authorization, bridge, limits: sourceLimits,
-    targets: [{resource: 'rows', selector, schemaWire: f.schemaWire}]});
+    site, authorization, bridge: selectedBridge, limits: sourceLimits,
+    targets: [{resource: 'rows', selector, schemaWire}]});
   const prepare = async source => {
     const environment = JSON.parse(source.environmentWire);
     const checked = moon.clientProgramCheckEnvironment(source.environmentWire,
@@ -100,12 +128,12 @@ async function sourceFixture(t, rows, runtime = moon) {
     assert.ok(ledger);
     return {...inputs, preparedSource: preparedSources[0], ledger};
   };
-  return {...f, material, receipt, selector, install, prepare,
+  return {schemaWire, mapping, bridge, replace, receipt, selector, install, prepare,
     revokeAt(check) { stopAt = check; }, checks: () => checks};
 }
 
 for (const empty of [false, true]) {
-  test(`installed Table Source freezes a real ${empty ? 'empty' : 'sparse'} generation through later replace`, async t => {
+  test(`installed Table Source freezes an immutable ${empty ? 'empty' : 'sparse'} generation through later replace`, async t => {
     const expected = empty ? [] : [{id: 1, p: 'e\u0301\r\n'}, {id: 2, p: null}, {id: 3}, {id: 3}];
     let captureResumes = 0;
     const runtime = Object.freeze({...moon,
@@ -122,12 +150,7 @@ for (const empty of [false, true]) {
         if (!replaced) {
           // This is a separate fixture publication, not replay of the old
           // operation. The acquired reader must retain the earlier generation.
-          const material = f.bridge.prepareWrite({operation: f.operation('replace', {
-            table_uuid: f.receipt.table_uuid, generation_cid: f.receipt.generation_cid}),
-          mapping: f.mapping, rows: [{id: 9}], schemaWire: f.schemaWire,
-          reservation: {bytes: 1048576, files: 16}});
-          const next = JSON.parse((await f.bridge.execute(material, {useCid: cid('7')})).observation.body);
-          assert.equal(next.ok, true);
+          f.replace([{id: 9}]);
           replaced = true;
         }
         return frozen;

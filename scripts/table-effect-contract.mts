@@ -6,13 +6,11 @@ import {pathToFileURL} from 'node:url';
 import {machineCid} from './actql-spec-family.mjs';
 
 export const tableContractPath = 'spec/contracts/actql-table-effect.json';
-export const localTableContractPath = 'spec/contracts/actql-local-table-iceberg.json';
 const cid = {type: 'string', pattern: '^sha256:[0-9a-f]{64}$'};
 const uuid = {type: 'string',
   pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'};
 const text = {type: 'string', minLength: 1, maxLength: 256};
 const nonnegative = {type: 'integer', minimum: 0, maximum: 9007199254740991};
-const fieldId = {type: 'integer', minimum: 1, maximum: 2147483647};
 const nullable = <Schema,>(schema: Schema) => ({anyOf: [schema, {type: 'null'}]});
 const object = <Properties extends object>(properties: Properties) => ({type: 'object', additionalProperties: false,
   required: Object.keys(properties), properties});
@@ -110,50 +108,6 @@ export function tableEffectContract() {
   };
 }
 
-// Connector-owned physical representation. The common operation/receipt
-// schemas above do not mandate these fields for another backend.
-export function localTablePhysicalContract() {
-  return {
-    version: 'actql-local-table-iceberg-contract/0.1',
-    operations: {create: ['relation'], replace: ['relation'], snapshot_read: ['relation']},
-    identity: {generation: 'sha256_of_exact_published_iceberg_metadata_file_bytes',
-      table: 'immutable_iceberg_table_uuid_projected_to_logical_table_identity'},
-    presence: {binding: 'sealed_logical_column_to_value_and_companion_iceberg_field_ids',
-      false_null: 'missing_logical_column', true_null: 'present_null_requires_logical_nullable',
-      true_value: 'present_value_requires_checked_type', false_value: 'reject',
-      missing_or_null_companion: 'reject_before_default_projection',
-      missing_value_field: 'reject_before_default_projection',
-      required_column: 'value_field_physically_present_without_companion_nullable_independent',
-      physical_namespace: '__actql_presence_',
-      ordinary_reader: 'physical_companions_visible_no_implicit_actql_presence_semantics'},
-    schemas: {
-      receipt: schema('iceberg-physical-receipt', {
-        version: {const: 'actql-table-receipt/0.1'}, request_cid: cid,
-        effect_identity_cid: cid, catalog_identity_cid: cid, table_uuid: uuid,
-        generation_cid: cid,
-        metadata_location: {type: 'string', minLength: 1, maxLength: 4096},
-        snapshot_id: nullable({type: 'string', pattern: '^[1-9][0-9]{0,18}$'}),
-        schema_cid: cid, storage_mapping_cid: cid, row_count: nonnegative,
-        receipt_cid: cid,
-      }),
-      storage_mapping: schema('iceberg-storage-mapping', {
-        version: {const: 'actql-table-storage-mapping/0.1'},
-        schema_cid: cid,
-        iceberg_format_version: {const: 2},
-        columns: {type: 'array', maxItems: 1024, items: object({
-          name: text,
-          value_field_id: fieldId,
-          presence_field_id: nullable(fieldId),
-          physical_type: {enum: ['boolean', 'double', 'string']},
-          nullable: {type: 'boolean'},
-          presence: {enum: ['required', 'conditional']},
-        })},
-        mapping_cid: cid,
-      }),
-    },
-  };
-}
-
 export function checkTableEffectContract(body: unknown) {
   assert.deepEqual(body, tableEffectContract());
 }
@@ -206,10 +160,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.argv.includes('--write')) {
     writeFileSync(tableContractPath,
       JSON.stringify(tableEffectContract(), null, 2) + '\n');
-    writeFileSync(localTableContractPath,
-      JSON.stringify(localTablePhysicalContract(), null, 2) + '\n');
   }
   checkTableEffectContract(JSON.parse(readFileSync(tableContractPath, 'utf8')));
-  assert.deepEqual(JSON.parse(readFileSync(localTableContractPath, 'utf8')), localTablePhysicalContract());
   console.log('Table Effect contract: exact provider envelopes; runtime acceptance not implied.');
 }

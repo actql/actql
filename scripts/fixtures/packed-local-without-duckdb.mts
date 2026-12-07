@@ -1,8 +1,8 @@
 // A fresh external consumer process, with neither source-tree resolution nor
 // a substitute Host. Expected rows and columns are independent literals.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
-import {mkdir, readFile, stat, writeFile} from 'node:fs/promises';
+import {createHash, generateKeyPairSync} from 'node:crypto';
+import {mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises';
 import {createRequire, registerHooks} from 'node:module';
 import {resolve} from 'node:path';
 import {canonicalJson} from '@actql/sdk/host-port';
@@ -94,24 +94,24 @@ const sourceNames = ['unused-first', 'unused-second', 'unused-third'];
 // The map emits one profile path for each of the three authored Sources.
 const sourceProfilePaths = await Promise.all(sourceNames
   .map(async name => {
-    const schemaWire = '{"amount":{"nullable":true,"type":"number"},"id":{"nullable":false,"type":"number"}}';
-    const catalogCid = 'sha256:' + createHash('sha256')
-      .update(canonicalJson({fixture: name})).digest('hex');
-    const path = resolve(`${name}.json`);
+    const siteProfilePath = resolve(name + '-site.json'), privateKeyPath = resolve(name + '-credential.pem'), journalRoot = resolve(name + '-journal');
+    await writeFile(privateKeyPath, generateKeyPairSync('ed25519').privateKey.export({
+      type: 'pkcs8', format: 'pem',
+    }), {mode: 0o600});
+    await writeFile(siteProfilePath, JSON.stringify({version: 'actql-installed-gcs-site/0.1',
+      credentialAuthorityId: name, credentialKeyId: 'fixture-key', credentialPrivateKeyPath: privateKeyPath,
+      environment: 'test', journalRoot, namespaceId: name, siteGeneration: 1,
+      siteKey: name, tokenEnvironment: 'UNUSED_BOUNDARY_TOKEN'}));
+    const path = resolve(name + '.json');
     await writeFile(path, JSON.stringify({
-      version: 'actql-installed-local-table-source/0.1', connectorId: name, connection: name,
-      python: resolve('uninstalled-python'),
-      catalog: {database: resolve(`${name}.db`), warehouse: resolve(name),
-        catalogCid, limits: {bytes: 1048576, files: 16, operations: 8}},
-      accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
-        account_id: name, entries: [{entry_id: 'read', outcome: 'allow',
-          principal: {all: true}, connection: {all: true}, resource: {all: true},
-          operation: {any_of: ['read']}, exclusions: []}]}),
-      targets: [{resource: 'rows', schemaWire, selector: {
-        catalog_identity_cid: catalogCid, namespace: ['unused'], table_name: 'rows',
-        table_uuid: '00000000-0000-0000-0000-000000000000',
-        schema_cid: 'sha256:' + createHash('sha256').update(schemaWire).digest('hex')}}],
-      limits: {maxPages: 1, maxPageBytes: 65536, maxPageRows: 16, maxCaptureRows: 16},
+      version: 'actql-installed-gcs-source/0.1', connectorId: name,
+      project: 'fixture-project', bucket: 'actql-fixture', prefix: 'unused/', mediaType: 'application/pdf',
+      siteProfilePath, accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
+        account_id: name, entries: [{entry_id: 'read', outcome: 'allow', principal: {all: true},
+          connection: {all: true}, resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]}),
+      limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
+        maxListingBytes: 32768, maxDurationMs: 10000, maxPathBytes: 1024,
+        maxPageBytes: 8192, maxPageItems: 9, maxRequestBytes: 4096, maxContentBytes: 4096},
     }));
     return path;
   })) as string[] & SourceProfilePaths;
@@ -159,9 +159,12 @@ try {
   assert.deepEqual(await attached.result('answer').all(), [{id: 1}, {id: 2}]);
 } finally { await reopenedInventory.close(); }
 assert.equal(sourceSecretCalls, 0, 'unused Sources must not resolve secrets');
-for (const path of [resolve('uninstalled-python'), ...sourceNames.flatMap(name =>
-  [resolve(`${name}.db`), resolve(name)])]) {
-  await assert.rejects(stat(path), {code: 'ENOENT'});
+for (const name of sourceNames) {
+  const journalRoot = resolve(name + '-journal');
+  // GCS opens its credential journal when installed. A source-free Run and
+  // its resumed read must leave no additional source artifacts behind.
+  assert.deepEqual(await readdir(journalRoot), ['credential-journal.sqlite3']);
+  assert((await stat(resolve(journalRoot, 'credential-journal.sqlite3'))).isFile());
 }
 assert.equal(networkCalls, 0, 'Local Values and retained Results must not use the network');
 assert.deepEqual(physicalLoads, [], 'unselected DuckDB must not be resolved or loaded');

@@ -13,6 +13,7 @@ pub struct ClientProjectLocalFiles {
 pub(all) enum ClientProjectLocalFilesIssue {
   InvalidLocalFilesConnection
   LocalFilesVersionUnavailable
+  LocalIcebergUnsupported
   CsvTable(@row_host.LocalCsvTableIssue)
 }
 
@@ -23,6 +24,7 @@ pub fn client_project_local_files_issue_code(
   match issue {
     InvalidLocalFilesConnection => "InvalidLocalFilesConnection"
     LocalFilesVersionUnavailable => "LocalFilesVersionUnavailable"
+    LocalIcebergUnsupported => "LocalIcebergUnsupported"
     CsvTable(table) => @row_host.local_csv_table_issue_code(table)
   }
 }
@@ -110,6 +112,9 @@ fn[E] project_local_files_from_entry(
       @decode.text(value) == Ok("content") => true
     _ => return Err(issue(LocalFilesVersionUnavailable))
   }
+  if local_project_uses_iceberg(original, "default_format") {
+    return Err(issue(LocalIcebergUnsupported))
+  }
   let csv_tables = []
   if @decode.lookup_original_field(original, "tables") is Some(tables) &&
     @decode.object_length(tables) is Some(count) {
@@ -123,6 +128,8 @@ fn[E] project_local_files_from_entry(
         if selected > @row_host.local_file_max_csv_views() {
           return Err(issue(InvalidLocalFilesConnection))
         }
+      } else if local_project_uses_iceberg(table, "format") {
+        return Err(issue(LocalIcebergUnsupported))
       } else if csv_only {
         return Err(issue(InvalidLocalFilesConnection))
       }
@@ -151,6 +158,15 @@ fn[E] project_local_files_from_entry(
     return Err(issue(InvalidLocalFilesConnection))
   }
   Ok({ connection, root, content_version, csv_tables, })
+}
+
+///|
+fn local_project_uses_iceberg(
+  configuration : @decode.Cursor,
+  field : String,
+) -> Bool {
+  @decode.lookup_original_field(configuration, field) is Some(format) &&
+  @decode.text(format) == Ok("iceberg")
 }
 
 ///|
