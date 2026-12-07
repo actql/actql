@@ -381,11 +381,14 @@ declare module '*_build/js/release/build/connectors/github/host_node/host_node.j
   export function githubClassifyFailureJson(status: number, names: string[], values: string[]): string;
   export function githubRateLimitBasisJson(names: string[], values: string[]): string;
   export function githubAddCommentRequestJson(subject: string, body: string): string;
+  export function githubCommentRequestCid(origin: string, body: string): string | undefined;
+  export function githubCommentExchangeJson(origin: string, create: boolean): string;
   export function githubCommentSubjectRequestJson(subject: string): string;
-  export function githubCommentSubjectJson(body: Uint8Array, maxBytes: number, maxNodes: number, maxDepth: number,
+  export function githubCommentSubjectExchangeJson(accepted: boolean, status: number, names: string[], values: string[],
+    body: Uint8Array, maxBytes: number, maxNodes: number, maxDepth: number,
     subject: string, nodeId: string, databaseId: number, nameWithOwner: string): string;
-  export function githubCommentOutcomeJson(status: number, names: string[], values: string[], body: Uint8Array,
-    maxBytes: number, maxNodes: number, maxDepth: number, subject: string): string;
+  export function githubCommentEffectOutcomeJson(status: number, names: string[], values: string[], body: Uint8Array,
+    maxBytes: number, maxNodes: number, maxDepth: number, subject: string, headersObserved: boolean): string;
 }
 
 declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' {

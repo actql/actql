@@ -230,32 +230,42 @@ export function providerBundleUrl(entry: Pick<DeclaredEntry, 'providerBundle'>, 
 // per linked runtime. Versions select a role there; loader references are
 // borrowed only after the selected registration is recovered.
 export function bindInstalledAcquisitionSelector(entries: readonly DeclaredEntry[]) {
-  const originals = Object.freeze(entries.map(checkEntry).filter(entry => entry.source !== undefined));
+  return bindInstalledProfileSelector(entries, 'source', 'InvalidInstalledSourceProfile',
+    'clientProgramInstallAcquisitionProfiles', 'clientProgramSelectAcquisitionProfile');
+}
+
+export function bindInstalledEffectSelector(entries: readonly DeclaredEntry[]) {
+  return bindInstalledProfileSelector(entries, 'effect', 'InvalidInstalledEffectProfile',
+    'clientProgramInstallEffectProfiles', 'clientProgramSelectEffectProfile');
+}
+
+type InstallProfiles = 'clientProgramInstallAcquisitionProfiles' | 'clientProgramInstallEffectProfiles';
+type SelectProfile = 'clientProgramSelectAcquisitionProfile' | 'clientProgramSelectEffectProfile';
+function bindInstalledProfileSelector(entries: readonly DeclaredEntry[], role: 'source' | 'effect',
+  invalid: string, install: InstallProfiles, select: SelectProfile) {
+  const originals = Object.freeze(entries.map(checkEntry).filter(entry => entry[role] !== undefined));
   const names = Object.freeze(originals.map(entry => entry.name));
-  const versions = Object.freeze(originals.map(entry => entry.source!.profileVersion));
+  const versions = Object.freeze(originals.map(entry => entry[role]!.profileVersion));
   const states = new WeakMap<object, unknown>();
-  type Runtime = Readonly<{
-    clientProgramInstallAcquisitionProfiles(names: readonly string[], versions: readonly string[]): unknown;
-    clientProgramSelectAcquisitionProfile(registry: unknown, version: string): number;
-  }>;
+  type Runtime = Readonly<Record<InstallProfiles, (names: readonly string[], versions: readonly string[]) => unknown> &
+    Record<SelectProfile, (registry: unknown, version: string) => number>>;
   return async (profile: unknown, runtime: unknown) => {
     const version = (profile as {version?: unknown} | null | undefined)?.version;
-    if (typeof version !== 'string') fail('InvalidInstalledSourceProfile');
-    // Profile validation still precedes provider operations. Inspect only
-    // own runtime exports, without invoking accessors or Proxy traps.
+    if (typeof version !== 'string') fail(invalid);
+    // Inspect own runtime exports before selecting a registry for either role.
     const hasRegistry = runtime !== null && typeof runtime === 'object' && !types.isProxy(runtime) &&
-      typeof Object.getOwnPropertyDescriptor(runtime, 'clientProgramInstallAcquisitionProfiles')?.value === 'function' &&
-      typeof Object.getOwnPropertyDescriptor(runtime, 'clientProgramSelectAcquisitionProfile')?.value === 'function';
+      typeof Object.getOwnPropertyDescriptor(runtime, install)?.value === 'function' &&
+      typeof Object.getOwnPropertyDescriptor(runtime, select)?.value === 'function';
     const moon = hasRegistry ? runtime as Runtime :
       await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
         import.meta.url).href) as Runtime;
     if (!states.has(moon)) {
-      const admitted = moon.clientProgramInstallAcquisitionProfiles(names, versions);
+      const admitted = moon[install](names, versions);
       if (runtimeIsError(admitted)) fail(runtimeField(admitted, 0) as string);
       states.set(moon, runtimeField(admitted, 0));
     }
-    const selected = originals[moon.clientProgramSelectAcquisitionProfile(states.get(moon), version)];
-    if (selected?.source === undefined) fail('InvalidInstalledSourceProfile');
+    const selected = originals[moon[select](states.get(moon), version)];
+    if (selected?.[role] === undefined) fail(invalid);
     return selected;
   };
 }
@@ -264,6 +274,12 @@ export function bindInstalledAcquisitionSelector(entries: readonly DeclaredEntry
 // interface inventory at the call site.
 export function selectInstalledAcquisition(
   select: ReturnType<typeof bindInstalledAcquisitionSelector>, profile: unknown, runtime: unknown,
+) {
+  return select(profile, runtime);
+}
+
+export function selectInstalledEffect(
+  select: ReturnType<typeof bindInstalledEffectSelector>, profile: unknown, runtime: unknown,
 ) {
   return select(profile, runtime);
 }

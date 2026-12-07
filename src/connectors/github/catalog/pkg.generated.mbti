@@ -2,7 +2,9 @@
 package "actql/actql/connectors/github/catalog"
 
 import {
+  "actql/actql/connector_io",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -22,21 +24,41 @@ pub fn begin_pull_request_page_read(Bytes, PageLimits, Int32, String, Int64, Str
 
 pub fn canonical_timestamp(String) -> String?
 
-pub fn classify_comment_response(Int32, HeaderObservation, Bytes, PageLimits, String) -> CommentOutcome
+pub fn check_comment_profile_writes(Array[CommentProfileWrite]) -> Result[Unit, CommentProfileIssue]
+
+pub fn classify_comment_response(Int32, HeaderObservation?, Bytes, PageLimits, String) -> CommentOutcome
 
 pub fn classify_failure(Int32, HeaderObservation) -> ExchangeFailure
+
+pub fn comment_binding_cids(CommentSiteBinding) -> (String, String)?
 
 pub let comment_confirmation_query : String
 
 pub fn comment_confirmation_request(String) -> Result[String, CommentRequestIssue]
 
+pub fn comment_effect_outcome(Int32, CommentOutcome) -> @json.Json
+
+pub fn comment_http_exchange(CommentExchange) -> @connector_io.Request
+
+pub let comment_http_request_bytes : Int32
+
+pub let comment_page_limits : PageLimits
+
 pub fn comment_read_query_units() -> Int32
+
+pub fn comment_request_cid(String, String) -> String?
+
+pub let comment_request_version : String
 
 pub let comment_subject_query : String
 
 pub fn comment_subject_request(String) -> Result[String, CommentRequestIssue]
 
+pub fn finalize_comment_request(String, String, String, String) -> Result[FinalizedCommentRequest, CommentRequestIssue]
+
 pub fn header_value(HeaderObservation, String) -> String?
+
+pub let installed_comment_profile_version : String
 
 pub fn issue_comment_subjects_request(String, String, Int32, String?) -> Result[String, GraphqlRequestIssue]
 
@@ -64,7 +86,13 @@ pub fn issues_request(String, Int32, String?, IssueFilters) -> Result[String, Gr
 
 pub let max_comment_characters : Int32
 
+pub let max_comment_profile_fields : Int32
+
+pub let max_comment_profile_writes : Int32
+
 pub let max_comment_subject_units : Int32
+
+pub fn observe_comment_subject(@connector_io.Response, PageLimits, String, GraphqlRepository) -> Result[CommentSubject, CommentSubjectFailure]
 
 pub fn project_comment_confirmation_response(Bytes, PageLimits, Int64, String, String, GraphqlRepository, String, String) -> Result[Unit, GraphqlResponseIssue]
 
@@ -111,6 +139,11 @@ pub let user_agent : String
 // Errors
 
 // Types and methods
+pub(all) enum CommentExchange {
+  CheckSubject
+  CreateComment
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CommentOutcome {
   Created(id~ : Int64, node_id~ : String)
@@ -119,10 +152,46 @@ pub(all) enum CommentOutcome {
   Unknown
 }
 
+#derive(Eq)
+pub(all) struct CommentProfileField {
+  target : String
+  field : String
+  null_behavior : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommentProfileIssue {
+  InvalidProfile
+  InvalidText
+}
+
+#derive(Eq)
+pub(all) struct CommentProfileWrite {
+  resource : String
+  sources : Array[CommentProfileField]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CommentRequestIssue {
   InvalidSubjectId
   InvalidBody
+  InvalidRequestTag
+  RequestIdentityUnavailable
+}
+
+pub(all) struct CommentSiteBinding {
+  context_cid : String
+  origin : String
+  repository_node_id : String
+  repository_id : Int64
+  owner : String
+  repo : String
+  site_key : String
+  site_generation : Int64
+  namespace_id : String
+  environment : String
+  credential_authority_id : String
+  credential_key_id : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -130,6 +199,11 @@ pub(all) struct CommentSubject {
   node_id : String
   number : Int64
   repository : GraphqlRepository
+}
+
+pub(all) enum CommentSubjectFailure {
+  Exchange(ExchangeFailure)
+  Graphql(GraphqlResponseIssue)
 }
 
 #derive(Eq, @debug.Debug)
@@ -141,6 +215,11 @@ pub(all) enum ExchangeFailure {
   Unprocessable
   ProviderUnavailable
   Unexpected(Int32)
+}
+
+pub(all) struct FinalizedCommentRequest {
+  body : String
+  request_cid : String
 }
 
 #derive(Eq, @debug.Debug)

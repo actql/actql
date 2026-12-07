@@ -27,6 +27,8 @@ pub let max_comment_subject_units : Int32 = 256
 pub(all) enum CommentRequestIssue {
   InvalidSubjectId
   InvalidBody
+  InvalidRequestTag
+  RequestIdentityUnavailable
 }
 
 ///|
@@ -75,6 +77,56 @@ pub fn add_comment_request(
         "variables": { "subjectId": Json(subject_id), "body": Json(body) },
       } : Json).stringify(),
   )
+}
+
+///|
+pub let comment_request_version : String = "actql-github-comment-create-request/0.1"
+
+///|
+/// Identity of the exact request body that the Effect Ledger claims. Encode
+/// each part as a decimal UTF-8 byte length, a colon and the original bytes.
+pub fn comment_request_cid(origin : String, body : String) -> String? {
+  let hash = @sha.hasher()
+  try {
+    for part in [comment_request_version, origin, "POST", "/graphql", body] {
+      let bytes = @utf8.encode(part)
+      @sha.update(hash, @utf8.encode(bytes.length().to_string() + ":"))
+      @sha.update(hash, bytes)
+    }
+    Some("sha256:" + @sha.finish_hex(hash))
+  } catch {
+    _ => None
+  }
+}
+
+///|
+pub(all) struct FinalizedCommentRequest {
+  body : String
+  request_cid : String
+}
+
+///|
+/// Finalize the authorized logical text with its already issued DispatchKey.
+/// The same marker validator is used to admit saved request and confirmation facts.
+pub fn finalize_comment_request(
+  origin : String,
+  subject_id : String,
+  logical_body : String,
+  request_tag : String,
+) -> Result[FinalizedCommentRequest, CommentRequestIssue] {
+  let marked = match original_comment_marked_body(logical_body, request_tag) {
+    Ok(body) => body
+    Err(BudgetExceeded) => return Err(InvalidBody)
+    Err(_) => return Err(InvalidRequestTag)
+  }
+  let body = match add_comment_request(subject_id, marked) {
+    Ok(body) => body
+    Err(issue) => return Err(issue)
+  }
+  guard comment_request_cid(origin, body) is Some(request_cid) else {
+    return Err(RequestIdentityUnavailable)
+  }
+  Ok({ body, request_cid, })
 }
 
 ///|
@@ -169,16 +221,22 @@ pub(all) enum CommentOutcome {
 ///   nothing was applied; rejected. A malformed error list stays unknown. A rate limit stays unknown, as GitHub does not
 ///   document that a throttled mutation was not applied.
 /// - HTTP 200 with `errors` and `data` (even null): execution began; unknown.
-/// - 403/404/410/422 without rate-limit evidence: refused, as for REST.
+/// - 403 with observed headers and no rate-limit evidence: refused. A 403
+///   recovered without headers is unknown.
+/// - Other documented HTTP refusals settle even when headers are absent.
 /// - Anything else, including a reply naming another subject: unknown.
 pub fn classify_comment_response(
   status : Int32,
-  headers : HeaderObservation,
+  headers : HeaderObservation?,
   body : Bytes,
   limits : PageLimits,
   subject_id : String,
 ) -> CommentOutcome {
   if status != 200 {
+    if status == 403 && headers is None {
+      return Unknown
+    }
+    let headers = headers.unwrap_or({ entries: [], })
     return match classify_failure(status, headers) {
       PermissionDenied | NotFound | Gone | Unprocessable => Refused(status~)
       RateLimited(_) | ProviderUnavailable | Unexpected(_) => Unknown

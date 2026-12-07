@@ -8,7 +8,7 @@ import {createInstalledRowEffectDriverControls} from './installed-row-effect-dri
 import {createInstalledRowEffectReadDecision} from './installed-row-effect-authorization.mjs';
 import {parse} from 'acorn';
 import * as providerMoon from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
-import * as provider from '../connectors/github/site/github-comment-create.mjs';
+import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {captureInstalledStandardCreateLimits, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {deriveInstalledRowWrite} from './installed-row-effect-standard-write.mjs';
@@ -34,7 +34,6 @@ function parsed(source) {
 }
 const sourceText = await readFile(new URL('./installed-row-effect.mjs', import.meta.url), 'utf8');
 const source = parsed(sourceText);
-const installed = parsed(await readFile(new URL('../connectors/github/host/installed-github-effect.mjs', import.meta.url), 'utf8'));
 const fail = source.variable('fail');
 const text = value => typeof value === 'string' && value.length > 0;
 const tag = 'sha256:' + 'a'.repeat(64);
@@ -44,22 +43,14 @@ const value = {subject_id: 'I_original', body: ' e\u0301\r\n東京 '};
 const member = {memberIndex: 0, kind: 'create', resource: 'issue_comments', mapping: Object.freeze({})};
 const evidence = Object.freeze({kind: 'CreatedComment', comment_id: 7, node_id: 'IC_original'});
 const pending = Object.freeze({kind: 'provider-response', providerEvidence: evidence});
-const writeNode = installed.nodes.filter(n => n.type === 'Property' && n.key.name === 'write' && n.value.type === 'ObjectExpression');
-assert.equal(writeNode.length, 1);
 function originalWrite() {
-  return installed.evaluate(writeNode[0].value, {...provider,
-    GITHUB_GRAPHQL_PATH: '/graphql', GITHUB_GRAPHQL_READ_OPERATION: 'github:graphql:read',
-    site: {apiOrigin: 'https://api.github.test'}, boundaryCid: tag, providerMoon,
-    commentLimits: limits, repository, fail,
-    commentValue: installed.fn('commentValue', {sameKeys: installed.variable('sameKeys'), fail}),
-    commentOutcome: installed.fn('commentOutcome'),
-  });
+  return commentWrite(providerMoon, 'https://api.github.test', repository, limits, tag);
 }
 function recipe() {
   const op = 'github:graphql:read';
   return {requestConstruction: {operationIndex: 0}, requestFinalization: {operationIndex: 1},
     rowOperations: [{operation: 'logical'}, {operation: 'finalization'},
-      {operation: provider.GITHUB_COMMENT_CREATE_OPERATION}, {operation: op}, {operation: op}],
+      {operation: 'github:issues:comment:create'}, {operation: op}, {operation: op}],
     credentialOperations: [{phase: 'write', operationIndex: 2, ...limits},
       {phase: 'apply-confirm', operationIndex: 3, ...limits},
       {phase: 'resume-confirm', operationIndex: 4, ...limits}]};
@@ -72,7 +63,7 @@ function fixture(options = {}) {
   const events = [], readCalls = [];
   let current = true, grantCount = 0, decision = {action: options.action ?? 'dispatch'};
   const readOperation = 'github:graphql:read';
-  const writeOperation = provider.GITHUB_COMMENT_CREATE_OPERATION;
+  const writeOperation = 'github:issues:comment:create';
   const grant = Object.freeze({useId: 'read authorization', grant: Object.freeze({}),
     scope: Object.freeze({operation: readOperation, resourceOrigin: 'https://api.github.test'})});
   const writeAuthorization = Object.freeze({useId: 'write authorization', grant: Object.freeze({}),
