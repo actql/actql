@@ -459,12 +459,10 @@ type ExtractedLifetime = {
   uncertainFailure(primary: unknown, reconciliation: unknown, recordFailure: unknown,
     control: Pick<Control, 'publicationUnknownRetryAction'>,
     reconcile: () => Promise<{outcome: 'uncommitted'}>, retire: () => void): PublicationFailure;
-  lookupOriginalCommit<Value>(primary: unknown, lookup: () => Promise<Value>): Promise<Value>;
 };
 function publicationLifetimeLoops() {
   const text = readFileSync(new URL('./run-publication.mjs', import.meta.url), 'utf8');
-  const names = new Set(['RunPublicationError', 'member', 'fail', 'cleanupState',
-    'uncertainFailure', 'lookupOriginalCommit']);
+  const names = new Set(['RunPublicationError', 'member', 'fail', 'cleanupState', 'uncertainFailure']);
   const declarations = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .map(node => node.type === 'ExportNamedDeclaration' ? node.declaration : node)
     .filter(node => node != null && (
@@ -472,7 +470,7 @@ function publicationLifetimeLoops() {
       node.type === 'VariableDeclaration' && node.declarations.some(item => item.id.type === 'Identifier' && names.has(item.id.name))))
     .map(node => text.slice(node!.start, node!.end)).join('\n');
   return new Function('retainFirstAndLatestCleanupError', declarations +
-    '\nreturn {uncertainFailure, lookupOriginalCommit};')(
+    '\nreturn {uncertainFailure};')(
       retainFirstAndLatestCleanupError) as ExtractedLifetime;
 }
 
@@ -657,13 +655,17 @@ test('publication original commit lookup keeps unresolved storage failure and ac
 });
 
 test('publication original commit lookup leaves generic and legacy failures on the full lookup path', async () => {
-  const {lookupOriginalCommit} = publicationLifetimeLoops();
   for (const properties of [{code: 'EIO', outcome: 'unknown'},
     {code: 'PublicationMetadataCommitOutcomeUnknown'}, {}]) {
+    let cleanupReads = 0;
     const primary = Object.assign(new Error('original'), properties, {cleanupPending: true});
-    Object.defineProperty(primary, 'cleanupHandle', {get() {assert.fail('unrelated cleanup inspected');}});
-    const actual = {}, value = await lookupOriginalCommit(primary, async () => actual);
-    assert.strictEqual(value, actual);
+    Object.defineProperty(primary, 'cleanupHandle', {get() {cleanupReads++; return undefined;}});
+    const f = publicationCommitLookupFixture(primary, () => assert.equal(cleanupReads, 0));
+    const published = await f.publish();
+    assert.equal(published.state, 'succeeded');
+    assert.strictEqual(published.index, f.index);
+    assert.equal(cleanupReads, 0);
+    assert.deepEqual(f.calls, {commits: 1, lookups: 1, validations: 1});
   }
 });
 
