@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {mkdtemp, readFile, writeFile, mkdir, readdir, rename, symlink, unlink, readlink, rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {arch, cpus, platform, release, tmpdir, totalmem} from 'node:os';
 import {dirname, join} from 'node:path';
-import {createRequire} from 'node:module';
+import {createRequire, registerHooks} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {compileFunction, runInNewContext} from 'node:vm';
 import {parse as parseJavaScript} from 'acorn';
 import {parse} from 'yaml';
 import {compareReports, finishReport, markdown, summarize, exitStatus, digest, measurementProfile, type HealthMetric, type HealthReport} from './health-monitor-report.mjs';
-import {parseArguments, requiredQuickMetrics, missingReleaseInputs, recordGuardExit, applyComparison, verifyNativeInstalledAfter, fixtureIdentities} from './health-monitor.mjs';
+import {parseArguments, requiredQuickMetrics, missingReleaseInputs, recordGuardExit, applyComparison, environmentIdentity, verifyNativeInstalledAfter, fixtureIdentities, sourceIdentity, type CollectedMetric} from './health-monitor.mjs';
 import {packDistributionPackages} from './measure-distribution-artifacts.mjs';
 import {formalCollectorVerdict} from './health-monitor-release.mjs';
 import {quickNodeMetrics,execute,distributionMetrics,mockWorkflowMetrics,observeInstalledHealthNodeModules,prepareHealthPackages} from './health-monitor-adapters.mjs';
@@ -19,7 +19,6 @@ import {twoModelDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {createHash} from 'node:crypto';
 import {inventory} from './package-release.mjs';
-import {verifyNodeBenchmarkPackages} from './benchmark-node-operations.mjs';
 import {nodeWarmSmallQueryFixtures} from './benchmark-node-operations.mjs';
 import * as releaseAdapters from './health-monitor-release.mjs';
 import {nativeOperationsData} from './fixtures/health-native-operations.mjs';
@@ -392,60 +391,83 @@ test('browser distribution invokes the installed esbuild executable and retains 
   await scratch.passed();
 });
 
+type HealthModules = {
+  'health-monitor': typeof import('./health-monitor.mjs');
+  'health-monitor-release': typeof import('./health-monitor-release.mjs');
+};
+type MonitorReport = Parameters<HealthModules['health-monitor']['executeMonitor']>[0]['report'];
+type HealthPortBindings = Record<string, Record<string, unknown>>;
+let healthModuleSequence = 0;
+
+async function withHealthPorts<Name extends keyof HealthModules, Result>(name: Name, bindings: HealthPortBindings,
+  run: (module: HealthModules[Name]) => Promise<Result>) {
+  const entry = new URL('./' + name + '.mjs', import.meta.url);
+  entry.searchParams.set('fixture', String(++healthModuleSequence));
+  const key = Symbol.for(entry.href);
+  const globals = globalThis as typeof globalThis & {[key: symbol]: HealthPortBindings};
+  globals[key] = bindings;
+  const hooks = registerHooks({resolve(specifier, context, next) {
+    const port = context.parentURL === entry.href ? bindings[specifier] : undefined;
+    if (port === undefined) return next(specifier, context);
+    const source = 'const port = globalThis[Symbol.for(' + JSON.stringify(entry.href) + ')][' +
+      JSON.stringify(specifier) + '];\n' + Object.keys(port).map(name => 'export const ' + name + ' = port.' + name + ';').join('\n');
+    return {url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true};
+  }});
+  try {
+    return await run(await import(entry.href) as HealthModules[Name]);
+  } finally {
+    hooks.deregister();
+    delete globals[key];
+  }
+}
+
+async function monitorReport(mode: 'quick' | 'release'): Promise<MonitorReport> {
+  return {format: 'actql-health/0.1', id: 'health-fixture', mode, source: sourceIdentity(),
+    environment: await environmentIdentity(), errors: [], metrics: [], artifacts: []};
+}
+
+async function monitorInstallation(root: string, sourceSha: string) {
+  const consumer = join(root, 'consumer'), product = join(consumer, 'node_modules/@actql/node');
+  await mkdir(product, {recursive: true});
+  await writeFile(join(product, 'index.mjs'), 'export const value = 1;\n');
+  const tar = Buffer.from('synthetic verifier input, never unpacked or installed');
+  await writeFile(join(root, 'node.tgz'), tar);
+  const manifest = {sourceSha, packages: [{name: '@actql/node', version: '0.0.0', file: 'node.tgz', bytes: tar.length,
+    sha256: digest(tar), integrity: 'sha512-' + createHash('sha512').update(tar).digest('base64'), files: await inventory(product)}]};
+  const manifestPath = join(root, 'manifest.json');
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  return {prepared: {consumer, manifest, manifestPath}, product};
+}
+
 test('early distribution failure retains independent installed before and after observations', async () => {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-health-early-distribution-',
     label: 'Collector failure and independent installed custody'});
-  const text = await readFile(new URL('./health-monitor.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function executeMonitor(');
-  const end = text.indexOf('\nexport async function main(', start);
-  assert.ok(start >= 0 && end > start);
-  const body = text.slice(start, end).replace('export ', '').replaceAll('import(', 'selectedImport(');
   for (const change of ['unchanged', 'payload', 'bin'] as const) {
-    const root = join(scratch.path, change), consumer = join(root, 'consumer');
-    const product = join(consumer, 'node_modules/@actql/node'); await mkdir(product, {recursive: true});
-    await writeFile(join(product, 'index.mjs'), 'export const value = 1;\n');
-    const tar = Buffer.from('synthetic verifier input, never unpacked or installed');
-    await writeFile(join(root, 'node.tgz'), tar);
-    const manifest = {packages: [{name: '@actql/node', file: 'node.tgz', bytes: tar.length, sha256: digest(tar),
-      integrity: 'sha512-' + createHash('sha512').update(tar).digest('base64'), files: await inventory(product)}]};
-    const prepared = {consumer, manifest, manifestPath: join(root, 'manifest.json')};
-    const installed = await healthAuthoringBinFixture(consumer);
-    const before = await observeInstalledHealthNodeModules(consumer);
-    const source = {sha: 'a'.repeat(40)}, environment = {scope: 'synthetic component ports'};
-    const report = {source, environment, artifacts: [], metrics: [], errors: []} as {
-      source: typeof source; environment: typeof environment; artifacts: FixtureArtifact[]; metrics: FixtureMetric[];
-      errors: {target: string; message: string}[]; installedInventoryBefore?: typeof before.files;
-      installedBinLinksBefore?: typeof before.binLinks; installedInventoryAfter?: typeof before.files;
-      installedBinLinksAfter?: typeof before.binLinks; installedPayloadsUnchanged?: boolean;
-    };
-    const primary = new Error('Original browser collector failure');
-    const selected = runInNewContext('(' + body + ')', {
-      repository: root, process, join, mkdir, structuredClone, jsonDigest: (value: unknown) => digest(JSON.stringify(value)),
-      summarize: () => assert.fail('No runtime measurements in this component'),
-      finishReport: (value: unknown) => value, saveReport: async () => {}, applyComparison: async () => {},
-      sourceIdentity: () => source, environmentIdentity: async () => environment,
-      verifyNativeInstalledAfter: async () => {},
-      selectedImport: async (specifier: string) => {
-        if (specifier === './benchmark-node-operations.mjs') return {verifyNodeBenchmarkPackages};
-        assert.equal(specifier, './health-monitor-adapters.mjs');
-        return {execute: () => assert.fail('No subprocess in this observation component'),
-          prepareHealthPackages: async () => prepared, observeInstalledHealthNodeModules,
-          distributionMetrics: async (input: Parameters<typeof distributionMetrics>[0]) => {
-            assert.equal(input.installedInventory, report.installedInventoryBefore);
-            assert.deepEqual(report.installedBinLinksBefore, before.binLinks);
-            if (change === 'payload') await writeFile(join(product, 'index.mjs'), 'export const value = 2;\n');
-            if (change === 'bin') await unlink(installed.alias);
-            throw primary;
-          }};
+    const root = join(scratch.path, change), report = await monitorReport('quick');
+    const {prepared, product} = await monitorInstallation(root, report.source.sha);
+    const installed = await healthAuthoringBinFixture(prepared.consumer);
+    const before = await observeInstalledHealthNodeModules(prepared.consumer);
+    const primary = Error('Original browser collector failure');
+    const forbidden = () => assert.fail('No secondary collection after distribution fails');
+    await withHealthPorts('health-monitor', {'./health-monitor-adapters.mjs': {
+      execute: forbidden, quickNodeMetrics: forbidden, mockWorkflowMetrics: forbidden,
+      prepareHealthPackages: async () => prepared, observeInstalledHealthNodeModules,
+      distributionMetrics: async (input: Parameters<typeof distributionMetrics>[0]) => {
+        assert.equal(input.installedInventory, report.installedInventoryBefore);
+        assert.deepEqual(report.installedBinLinksBefore, before.binLinks);
+        if (change === 'payload') await writeFile(join(product, 'index.mjs'), 'export const value = 2;\n');
+        if (change === 'bin') await unlink(installed.alias);
+        throw primary;
       },
-    });
-    await selected({mode: 'quick', options: {}, report, directory: root});
+    }}, ({executeMonitor}) => executeMonitor({mode: 'quick', options: {}, report, directory: root}));
+    const saved = JSON.parse(await readFile(join(root, 'report.json'), 'utf8'));
+    assert.deepEqual(saved.errors, report.errors);
     assert.deepEqual(report.installedInventoryBefore, before.files);
     assert.equal(report.errors[0].target, 'collector'); assert.equal(report.errors[0].message, primary.message);
     if (change !== 'unchanged') {
       assert.notEqual(report.installedPayloadsUnchanged, true);
       assert.equal(report.errors[1].target, 'package-after');
-      assert.doesNotMatch(report.errors[1].message, /Received undefined/u);
+      assert.doesNotMatch(report.errors[1].message as string, /Received undefined/u);
       if (change === 'bin') assert.match(report.errors[1].message as string, /Unexpected or missing installed command link/u);
     } else {
       assert.equal(report.installedPayloadsUnchanged, true);
@@ -457,67 +479,57 @@ test('early distribution failure retains independent installed before and after 
   await scratch.passed();
 });
 
-test('missing Node comparison retains incomplete evidence without suppressing independent Native selection', async () => {
-  const text = await readFile(new URL('./health-monitor-release.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function releaseMeasurements('); assert.ok(start >= 0);
-  for (const failure of [undefined, new Error('Original synthetic Native collector failure')] as const) {
-    const metrics: FixtureMetric[] = [], selections: {options: object}[] = [], options = {nativeManifest: '/synthetic/verified/native.json',
-      nativeConsumer: '/synthetic/verified/consumer'};
-    const selected = runInNewContext('(' + text.slice(start).replace('export ', '') + ')', {
-      platform: () => 'unit-os', arch: () => 'unit-arch', release: () => 'unit-release',
-      cpus: () => [{model: 'unit-cpu'}], totalmem: () => 1, process: {version: 'unit-node'},
-      releaseNativeOperations: async (input: {options: object}) => {selections.push(input); if (failure) throw failure;},
-    });
-    const input = {options, prepared: {}, repository: '/synthetic/repository', root: '/synthetic/report',
-      source: {sha: 'a'.repeat(40)}, command: () => assert.fail('No physical process may run in this routing test'),
-      onMetric: async (row: FixtureMetric) => metrics.push(row as FixtureMetric)};
-    if (failure) await assert.rejects(selected(input), error => error === failure);
-    else await selected(input);
-    assert.equal(selections.length, 1, 'Native selection must not depend on unrelated Node comparison controls');
-    assert.equal(selections[0].options, options);
+test('missing Node comparison retains incomplete evidence without suppressing independent Native selection', async t => {
+  for (const failure of [undefined, Error('Original synthetic Native collector failure')] as const) {
+    const native = await nativeReleaseDataCase({commandError: failure});
+    t.after(() => rm(native.root, {recursive: true, force: true}));
+    const metrics: CollectedMetric[] = [], prepared = {manifestPath: join(native.root, 'unused-node.json'),
+      consumer: join(native.root, 'unused-node'), manifest: {sourceSha: native.input.source.sha, packages: []}};
+    const run = () => releaseAdapters.releaseMeasurements({...native.input, prepared, onMetric: metric => metrics.push(metric)});
+    if (failure) await assert.rejects(run(), error => error === failure);
+    else await run();
+    assert.equal(native.commands(), 1, 'Native selection must not depend on unrelated Node comparison controls');
     assert.ok(metrics.some(row => row.id === 'formal-node-collector' && row.status === 'incomplete'));
-    const warm = metrics.filter(row => row.target === 'native');
+    const warm = metrics.filter(row => row.target === 'native' && row.temperature === 'warm');
     assert.deepEqual(warm.map(row => row.id), ['warm-select', 'warm-result', 'warm-status', 'warm-join', 'warm-union', 'warm-decimal-sum', 'warm-parameters', 'warm-unicode']);
     assert.ok(warm.every(row => row.status === 'incomplete' && row.required && row.requiredSamples === 100 &&
       row.temperature === 'warm' && row.reason!.includes('no retained-Host warm entry') && row.samples === undefined));
   }
 });
 
-test('Release selects the existing Native operations collector instead of combined CLI routes', async () => {
+test('Release selects the existing Native operations collector instead of combined CLI routes', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-native-selection-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   const manifest = join(root, 'native.json'), packages = join(root, 'node.json'), controls = join(root, 'controls.json');
   const source = {sha: 'a'.repeat(40)}, manifestBytes = '{"synthetic":"never executed Native DATA"}';
   await writeFile(manifest, manifestBytes); await writeFile(packages, '{}');
-  const environment = {platform: 'unit-os', arch: 'unit-arch', osRelease: 'unit-release', node: 'unit-node',
-    cpuModel: 'unit-cpu', logicalCpus: 1, memoryBytes: 1};
+  const environment = {platform: platform(), arch: arch(), osRelease: release(), node: process.version,
+    cpuModel: cpus()[0]!.model, logicalCpus: cpus().length, memoryBytes: totalmem()};
   await writeFile(controls, JSON.stringify({sourceSha: source.sha, cohortSha256: digest('{}'), environment, load: 'isolated'}));
-  const text = await readFile(new URL('./health-monitor-release.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function releaseMeasurements('); assert.ok(start >= 0);
-  const selected = runInNewContext('(' + text.slice(start).replace('export ', '') + ')', {
-    assert, readFile, writeFile, join, digest, jsonDigest: (value: unknown) => digest(JSON.stringify(value)),
-    platform: () => 'unit-os', arch: () => 'unit-arch', release: () => 'unit-release',
-    cpus: () => [{model: 'unit-cpu'}], totalmem: () => 1, process: {version: 'unit-node', resourceUsage: () => ({maxRSS: 1})},
-    runNodeWarmBenchmark: async () => ({latency: []}), runNodeProcessBenchmark: async () => ({latency: []}),
-    formalCollectorVerdict: releaseAdapters.formalCollectorVerdict,
-    releaseNativeOperations: releaseAdapters.releaseNativeOperations,
-  });
-  const metrics: FixtureMetric[] = [], commands = [];
-  await selected({options: {nodeControls: controls, nativeManifest: manifest, nativeConsumer: join(root, 'unused-consumer'), load: 'isolated'},
-    prepared: {manifestPath: packages, consumer: join(root, 'unused-node')}, repository: new URL('../', import.meta.url).pathname,
-    root, source, command: async (_executable: string, args: readonly string[]) => {
+  const emptyCollector = async () => ({latency: []});
+  const metrics: CollectedMetric[] = [], commands: (readonly string[])[] = [];
+  await withHealthPorts('health-monitor-release', {
+    './benchmark-node-operations.mjs': {runNodeWarmBenchmark: emptyCollector},
+    './benchmark-node-process-operations.mjs': {runNodeProcessBenchmark: emptyCollector},
+  }, ({releaseMeasurements}) => releaseMeasurements({
+    options: {nodeControls: controls, nativeManifest: manifest, nativeConsumer: join(root, 'unused-consumer'), load: 'isolated'},
+    prepared: {manifestPath: packages, consumer: join(root, 'unused-node'), manifest: {sourceSha: source.sha, packages: []}},
+    repository: new URL('../', import.meta.url).pathname,
+    root, source, command: async (_executable, args) => {
       commands.push(args);
       assert.ok(args.includes('--selection') && args.includes('native-operations'), 'Use the existing separate Native CLI operation selection');
       assert.equal(args.includes('--operation'), false, 'Do not execute the older combined routes too');
       const output = args[args.indexOf('--output') + 1]; await mkdir(output);
       await writeFile(join(output, 'measurements.json'), JSON.stringify(nativeOperationsData(source.sha, digest(manifestBytes))));
       return {stdout: ''};
-    }, onMetric: async (row: FixtureMetric) => metrics.push(row as FixtureMetric)});
+    }, onMetric: metric => metrics.push(metric),
+  }));
   assert.equal(commands.length, 1);
   assert.deepEqual(metrics.filter(row => row.target === 'native' && row.temperature === 'cold').map(row => [row.id, row.samples!.length, row.requiredSamples]),
     [['cold-new-run', 100, 100], ['cold-result', 100, 100]]);
   assert.equal(metrics.filter(row => row.target === 'native' && row.id.startsWith('warm-')).length, 8);
   assert.ok(metrics.filter(row => row.target === 'native' && row.id.startsWith('warm-')).every(row => row.status === 'incomplete'));
-  const report = fixture('release');
+  const report: HealthReport = fixture('release');
   for (const metric of metrics.filter(row => row.target === 'native')) {
     const index = report.metrics.findIndex(row => row.target === metric.target && row.id === metric.id);
     assert.ok(index >= 0); report.metrics[index] = metric;
@@ -536,7 +548,7 @@ async function nativeReleaseDataCase({make = (source: string, cohort: string) =>
   await writeFile(manifest, manifestBytes);
   const raw = make(source.sha, digest(manifestBytes)), rawBytes = JSON.stringify(raw), metrics: FixtureMetric[] = [];
   let commands = 0;
-  const run = () => releaseAdapters.releaseNativeOperations({options: {nativeManifest: manifest,
+  const input: Parameters<typeof releaseAdapters.releaseNativeOperations>[0] = {options: {nativeManifest: manifest,
     nativeConsumer: join(root, 'never-executed-consumer'), load: 'isolated'},
   root, source, repository: new URL('../', import.meta.url).pathname,
   command: async (executable, args, settings) => {
@@ -549,8 +561,9 @@ async function nativeReleaseDataCase({make = (source: string, cohort: string) =>
       await writeFile(join(output, 'measurements.json'), rawBytes);}
     if (commandError) throw commandError;
     return {stdout: ''};
-  }, onMetric: async row => metrics.push(row as FixtureMetric)});
-  return {root, raw, rawBytes, metrics, run, commands: () => commands};
+  }, onMetric: async row => metrics.push(row as FixtureMetric)};
+  const run = () => releaseAdapters.releaseNativeOperations(input);
+  return {root, raw, rawBytes, input, metrics, run, commands: () => commands};
 }
 
 test('Native Release retains separate references, exact raw evidence and existing assessment purpose', async () => {
@@ -615,18 +628,29 @@ test('Native Release rejects foreign identity and keeps incomplete and slow asse
   await cleanup.run(); assert.ok(cleanup.metrics.every(row => row.status === 'error'));
 });
 
-test('Release Native statistics retain the original 100-sample minimum without promoting Quick', async () => {
-  const text = await readFile(new URL('./health-monitor.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('const onMetric = async');
-  const end = text.indexOf('  const command =', start);
-  assert.ok(start >= 0 && end > start);
+test('Release Native statistics retain the original 100-sample minimum without promoting Quick', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-health-native-statistics-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   for (const [mode, count, requiredSamples, expectedP95] of [['release', 50, 100, null], ['quick', 10, 10, null], ['release', 100, 100, 10]] as const) {
-    const report = {metrics: [] as FixtureMetric[]};
-    const observe = await runInNewContext('(async () => {' + text.slice(start, end) + 'return onMetric;})()', {
-      report, mode, summarize, structuredClone, directory: '/unused', saveReport: async () => {}, finishReport: (value: unknown) => value,
-    });
-    await observe({id: 'cold-new-run', target: 'native', kind: 'latency', temperature: 'cold', requiredSamples, samples: samples(10, count)});
-    assert.equal(report.metrics[0].statistics!.p95Ms, expectedP95);
+    const directory = join(root, mode + '-' + count), report = await monitorReport(mode);
+    const {prepared} = await monitorInstallation(directory, report.source.sha);
+    const emit = ({onMetric}: {onMetric: (metric: CollectedMetric) => unknown}) =>
+      onMetric({id: 'cold-new-run', target: 'native', kind: 'latency', temperature: 'cold', requiredSamples,
+        samples: samples(10, count)});
+    await withHealthPorts('health-monitor', {
+      './health-monitor-adapters.mjs': {
+        execute: () => assert.fail('No physical benchmark process in this fixture'),
+        prepareHealthPackages: async () => prepared, observeInstalledHealthNodeModules,
+        distributionMetrics: async () => ({artifacts: [], metrics: []}), quickNodeMetrics: emit,
+        mockWorkflowMetrics: async () => {},
+      },
+      './health-monitor-release.mjs': {releaseArtifacts: async () => true, releaseMeasurements: emit},
+    }, ({executeMonitor}) => executeMonitor({mode, options: {}, report, directory}));
+    assert.deepEqual(report.errors, []);
+    const persisted: {metrics: CollectedMetric[]} = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+    const row = persisted.metrics.find(row => row.target === 'native' && row.id === 'cold-new-run');
+    assert.equal(row?.samples?.length, count);
+    assert.equal(row?.statistics?.p95Ms, expectedP95);
   }
 });
 function fixture(mode = 'quick'): FixtureReport {
@@ -1078,30 +1102,34 @@ test('malformed default baseline preserves its error and never becomes a measure
   }
 });
 
-test('Native artifact adapter cannot publish installed observations before consumer verification', async () => {
+async function releaseArtifactsFor(platform: string, arch: string, verifiedNativeManifest?: object) {
+  const ports: HealthPortBindings = {
+    'node:os': {platform: () => platform, arch: () => arch, cpus, release, totalmem},
+  };
+  if (verifiedNativeManifest !== undefined) {
+    ports['./native-cli-release.mjs'] = {verifyNativeCliRelease: async () => verifiedNativeManifest};
+  }
+  return withHealthPorts('health-monitor-release', ports, async module => module.releaseArtifacts);
+}
+
+type ReleaseArtifactMetric = Parameters<Parameters<typeof releaseAdapters.releaseArtifacts>[0]['onMetric']>[0];
+
+test('Native artifact adapter cannot publish installed observations before consumer verification', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-native-consumer-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   const manifestPath = join(root, 'release.json'), absent = join(root, 'absent-consumer');
   const source = 'a'.repeat(40);
   const manifest = {sourceSha: source, platforms: {'darwin-arm64': {}},
     packages: [{name: 'actql', version: '1.2.3', file: 'actql-1.2.3.tgz', bytes: 1,
       sha256: 'b'.repeat(64), files: [{path: 'package.json', bytes: 2}]}]};
   await writeFile(manifestPath, JSON.stringify(manifest));
-  const text = await readFile(new URL('./health-monitor-release.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function releaseArtifacts(');
-  const end = text.indexOf('export async function releaseMeasurements(', start);
-  assert.ok(start >= 0 && end > start);
-  // Isolate the existing adapter route. Archive verification is a fulfilled
-  // dependency here; the real installed verifier is tested with tiny tar data.
-  const selected = runInNewContext('(' + text.slice(start, end).replace('export ', '') + ')', {
-    assert, readFile, join, platform: () => 'darwin', arch: () => 'arm64',
-    verifyNativeCliRelease: async () => manifest, jsonDigest: (value: unknown) => digest(JSON.stringify(value)), digest,
-  });
-  const original = new Error('Selected installed consumer absent'), artifacts = [], metrics = [];
+  const selected = await releaseArtifactsFor('darwin', 'arm64', manifest);
+  const original = new Error('Selected installed consumer absent'), artifacts: FixtureArtifact[] = [];
   let calls = 0;
   await assert.rejects(selected({options: {nativeManifest: manifestPath, nativeConsumer: absent},
     repository: root, source: {sha: source},
     command: async (_command: string, args: readonly string[]) => {calls++; assert.ok(args.includes(absent)); throw original;},
-    onArtifact: async (row: FixtureArtifact) => artifacts.push(row), onMetric: async (row: FixtureMetric) => metrics.push(row as FixtureMetric)}), error => error === original);
+    onArtifact: row => artifacts.push(row), onMetric: () => {}}), error => error === original);
   assert.equal(calls, 1);
   assert.equal(artifacts.length, 0, 'no unverified installed-size observation');
 });
@@ -1114,8 +1142,9 @@ test('Native installed-byte inspection reuses the ordinary verifier without exec
   assert.deepEqual(JSON.parse(result.stdout), {verifiedPackages: 2, refusedControls: 5, childExecutions: 0});
 });
 
-test('Native installed metrics cover only the selected platform while acquisition totals retain every package', async () => {
+test('Native installed metrics cover only the selected platform while acquisition totals retain every package', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-native-sizes-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   const path = join(root, 'release.json'), source = 'a'.repeat(40);
   const names = ['@actql/cli-darwin-arm64', '@actql/cli-linux-x64-gnu', 'actql'];
   const manifest = {sourceSha: source, platforms: {'darwin-arm64': {}, 'linux-x64-gnu': {}},
@@ -1123,20 +1152,15 @@ test('Native installed metrics cover only the selected platform while acquisitio
       sha256: 'b'.repeat(64), files: [{path: 'package.json', bytes: 2},
         {path: name === 'actql' ? 'bin/actql.mjs' : 'bin/actql-native-client', bytes: 3, sha256: 'c'.repeat(64)}]}))};
   const bytes = JSON.stringify(manifest); await writeFile(path, bytes);
-  const text = await readFile(new URL('./health-monitor-release.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function releaseArtifacts('), end = text.indexOf('export async function releaseMeasurements(', start);
-  const selected = runInNewContext('(' + text.slice(start, end).replace('export ', '') + ')', {
-    assert, readFile, join, platform: () => 'darwin', arch: () => 'arm64',
-    verifyNativeCliRelease: async () => manifest, jsonDigest: (value: unknown) => digest(JSON.stringify(value)), digest,
-  });
+  const selected = await releaseArtifactsFor('darwin', 'arm64', manifest);
   const installed = {sourceSha: source, cohortSha256: digest(bytes), platform: 'darwin-arm64',
     packages: Object.fromEntries(['actql', names[0]].map(name => [name,
       {installedBytes: 5, payloads: 2, inventorySha256: 'd'.repeat(64)}]))};
   const run = async (observation: object) => {
-    const artifacts: FixtureArtifact[] = [], metrics: FixtureMetric[] = [];
+    const artifacts: FixtureArtifact[] = [], metrics: ReleaseArtifactMetric[] = [];
     const ready = await selected({options: {nativeManifest: path, nativeConsumer: join(root, 'consumer')},
       repository: root, source: {sha: source}, command: async () => ({stdout: JSON.stringify(observation)}),
-      onArtifact: async (row: FixtureArtifact) => artifacts.push(row), onMetric: async (row: FixtureMetric) => metrics.push(row as FixtureMetric)});
+      onArtifact: row => artifacts.push(row), onMetric: row => metrics.push(row)});
     return {ready, artifacts, metrics};
   };
   const result = await run(installed);

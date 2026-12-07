@@ -109,20 +109,6 @@ pub fn Library::open_original_local_store_database_with_custody(
 }
 
 ///|
-pub fn Library::open_original_shared_publication_with_custody(
-  _self : Library,
-  _original : NativeStoreOperationOriginal,
-  _path : String,
-  _ownership : @filesystem.NativeFileOwnership,
-  _max_body_bytes : Int64,
-  _shared_wal_bytes : Int64,
-  existing~ : Bool,
-) -> Result[Database, NativeSqliteOpenFailure] {
-  ignore(existing)
-  Err({ original_issue: UnsupportedTarget, database: None, })
-}
-
-///|
 pub fn NativeStoreOperationOriginal::enter_inspection_sql(
   _self : NativeStoreOperationOriginal,
   _library : Library,

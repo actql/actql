@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import './checkpoint-resolution.test.mjs';
@@ -153,11 +153,12 @@ test('Run observation ABI export removal refuses before any durable caller can a
   copyFileSync(new URL('./checkpoints.mjs', import.meta.url), join(root, 'checkpoints.mjs'));
   copyFileSync(new URL('./compiler-binding.generated.mjs', import.meta.url),
     join(root, 'compiler-binding.generated.mjs'));
-  const runtime = readFileSync(new URL('./dist/checkpoint_runtime_node.js', import.meta.url), 'utf8');
-  const needle = 'export function runStateObservationPrepare(';
-  assert.equal(runtime.split(needle).length, 2);
+  const runtime = new URL('./dist/checkpoint_runtime_node.js', import.meta.url);
+  const exports = Object.keys(await import(runtime.href));
+  assert.ok(exports.includes('runStateObservationPrepare'));
+  const retained = exports.filter(name => name !== 'runStateObservationPrepare');
   writeFileSync(join(root, 'dist/checkpoint_runtime_node.js'),
-    runtime.replace(needle, 'function runStateObservationPrepare('));
+    `export {${retained.join(', ')}} from ${JSON.stringify(runtime.href)};\n`);
   const missing: typeof import('./checkpoints.d.ts') = await import(pathToFileURL(join(root, 'checkpoints.mjs')).href);
   let accepted = 0;
   assert.throws(() => {

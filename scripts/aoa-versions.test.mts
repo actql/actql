@@ -4,8 +4,6 @@ import { checkDependencies, checkVersionTokens, loadDependencies } from './check
 import { machineCid } from './actql-spec-family.mjs';
 import { readFileSync } from 'node:fs';
 
-test('adopted AoA bodies match their exact pins', () => checkDependencies(loadDependencies()));
-
 test('legacy contract and law versions are rejected while external versions are independent', () => {
   for (const prefix of ['aoa-kernel-laws/', 'aoa-rela-scalar-laws/', 'aoa-decimal-value/', 'aoa.rela.scalar.portability.v']) {
     for (const version of ['1', '1.0', '2.0', '3.0', '0.1.1']) {

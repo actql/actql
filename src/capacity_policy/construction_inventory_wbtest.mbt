@@ -1,5 +1,20 @@
 ///|
 test "policy constructor inventory bounds all optional original scalar fields" {
+  // Fixed schema preimage: [required fields, optional fields], excluding version.
+  let schema = @encode.hashing_writer(4096, 100, 4)
+  @encode.begin_array(schema)
+  for group in [fields, optional_fields] {
+    @encode.begin_array(schema)
+    for field in group {
+      @encode.string_value(schema, field)
+    }
+    @encode.end_array(schema)
+  }
+  @encode.end_array(schema)
+  assert_eq(
+    @encode.finish_hash(schema),
+    "8a77a1f9054adbf7ba7acd9a5141ac85a676fa0b1308d392e2261cbce4899c66",
+  )
   let inventory = policy_construction_inventory().unwrap()
   let values : Map[String, Int64] = Map([])
   for field in fields {

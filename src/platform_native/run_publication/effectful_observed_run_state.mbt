@@ -88,14 +88,16 @@ fn NativeEffectfulRunStateOriginal::prepare_run_state_candidate(
     return Err(Publication(AccessDenied))
   }
   let index = match
-    service.store.inspect_committed_publication(
-      self.intent.namespace_id,
-      self.intent.authority_scope_cid,
-      @publication.publication_contract_identity(evidence.run_definition),
-      service.max_wire_bytes,
-      service.max_nodes,
-      service.max_depth,
-    ) {
+    service.store.with_publication_read(EnterPublicationStore, fn(read) {
+      read.inspect_committed_publication(
+        self.intent.namespace_id,
+        self.intent.authority_scope_cid,
+        @publication.publication_contract_identity(evidence.run_definition),
+        service.max_wire_bytes,
+        service.max_nodes,
+        service.max_depth,
+      )
+    }) {
     Ok(Some(value)) => value
     Ok(None) => return Err(Unavailable)
     Err(issue) => return Err(Publication(Store(issue)))
@@ -255,14 +257,16 @@ fn NativeEffectfulRunStateOriginal::finish_observed_run_state(
     Err(issue) => return Err(Publication(Store(issue)))
   }
   let current_index = match
-    self.service.store.inspect_committed_publication(
-      self.intent.namespace_id,
-      self.intent.authority_scope_cid,
-      @publication.publication_contract_identity(self.evidence.run_definition),
-      self.service.max_wire_bytes,
-      self.service.max_nodes,
-      self.service.max_depth,
-    ) {
+    self.service.store.with_publication_read(EnterPublicationStore, fn(read) {
+      read.inspect_committed_publication(
+        self.intent.namespace_id,
+        self.intent.authority_scope_cid,
+        @publication.publication_contract_identity(self.evidence.run_definition),
+        self.service.max_wire_bytes,
+        self.service.max_nodes,
+        self.service.max_depth,
+      )
+    }) {
     Ok(Some(value)) => value
     Ok(None) => return Err(Unavailable)
     Err(issue) => return Err(Publication(Store(issue)))

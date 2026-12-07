@@ -20,7 +20,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
     Ok(value) => value
     Err(issue) => return Err(OriginalOperation(None, issue))
   }
-  let (entered, write) = if original.store_operation is Some(active) {
+  let (entered, publication_route) = if original.store_operation is Some(active) {
     if !physical_equal(active, receiver) ||
       receiver.phase != StoreRouteRead ||
       !(original.host.observe_local_host_consuming_read_scope(
@@ -31,14 +31,14 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       !(bridge.pending_scope() is Ok(true)) {
       return Err(OriginalOperation(None, StoreOperationUnavailable))
     }
-    (false, None)
+    (false, @publication_store.EnterPublicationStore)
   } else {
     match host.database.enter_store_operation(Some(bridge)) {
       Ok(access) => {
         let write = if host.database.matches_original_store_operation(bridge) {
-          Some(access)
+          @publication_store.BorrowPublicationJournal(access)
         } else {
-          None
+          @publication_store.EnterPublicationStore
         }
         (true, write)
       }
@@ -57,7 +57,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       _material,
       operations,
     ) => {
-      let result = call(host, { ..operations, store_write: write, })
+      let result = call(host, { ..operations, publication_route, })
       output.val = Some(result)
       match result {
         Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>

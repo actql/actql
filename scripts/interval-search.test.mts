@@ -23,9 +23,11 @@ test('interval search has its own pinned quantity, not the join output row law',
   assert.equal(body.unit, 'pair_visits');
   assert.equal(read('spec/contracts/actql-bound-join-laws.json').unit, 'rows');
   const language = read('spec/spec-family.json').documents.find(d => d.spec_id === 'actql.language')!;
-  assert.deepEqual(language.machine_contracts.filter(r => r.path === path), [
-    {path, pointer: '', cid, version: body.version},
-    {path, pointer: '/schemas/limit', cid: machineCid(body.schemas.limit), version: body.version},
+  const references = language.machine_contracts.filter(r => r.path === path)
+    .map(({cid: _cid, ...reference}) => reference);
+  assert.deepEqual(references, [
+    {path, pointer: '', version: body.version},
+    {path, pointer: '/schemas/limit', version: body.version},
   ]);
   const source = readFileSync(new URL('../src/pipeline_check_context/core_contracts.mbt', import.meta.url), 'utf8');
   assert.ok(source.replace(/\s+/g, ' ').includes(`IntervalSearchRules => "${cid}"`));

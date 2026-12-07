@@ -33,7 +33,6 @@ static bool actql_local_catalog_scope(actql_native_sqlite_database *database) {
 
 static bool actql_local_journal_catalog_scope(actql_native_sqlite_database *database) {
   return actql_local_catalog_scope(database) && database->store_operation == NULL &&
-    !database->publication_catalog_bootstrap &&
     (database->journal_shared_wal != NULL || database->journal_inspection_observer != NULL);
 }
 
@@ -198,9 +197,7 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_read_local_journal_catalog(
 
 MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_initialize_local_publication_catalog(
     actql_native_sqlite_database *database) {
-  bool adopting = actql_local_catalog_scope(database) && database->publication_catalog_bootstrap &&
-    database->store_operation == NULL && database->journal_shared_wal != NULL;
-  if ((!adopting && !actql_local_publication_catalog_scope(database)) ||
+  if (!actql_local_publication_catalog_scope(database) ||
       !database->journal_catalog_initial_write || !database->journal_immediate_transaction) return 5;
   return actql_catalog_result(database, actql_initialize_local_catalog(database, &actql_publication_catalog_profile));
 }
