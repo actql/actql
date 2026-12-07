@@ -568,8 +568,7 @@ for (const units of [[0, 0], [0, 0, 2]]) {
       clientProgramEffectDefinitionCid: () => 'original-definition', clientProgramEffectCompilationResultNames: () => ['joined'],
       clientProgramCapturedSourceLogicalCid: identity => 'logical-' + identity.slot,
       clientProgramCapturedSourceSchemaCid: () => 'original-schema',
-      clientProgramCapturedSourceDependencyBodies: identity => ['rows-' + identity.slot, 'original-schema-body'],
-      clientProgramEffectPublicationPolicyBodies: () => ({ok: []})};
+      clientProgramCapturedSourceDependencyBodies: identity => ({_0: 'rows-' + identity.slot, _1: 'original-schema-body'})};
     acquired.control = {issueCheckedInstalledEffectDirectSourcesInvocation(plan, prepared, request, compilation, admission, definition, actual, evidence) {
       assert.strictEqual(plan, sourcePlan); assert.strictEqual(prepared, acquired.prepared); assert.strictEqual(request, acquired.requestIdentity);
       assert.strictEqual(actual, sources); assert.equal(evidence.length, sources.length); calls.push('full-invocation');
@@ -581,14 +580,13 @@ for (const units of [[0, 0], [0, 0, 2]]) {
       assert.equal(units[slot], 2, 'a contribution to the joined Unit must never enter the single-producer issuer');
       calls.push('single-2'); const value = {catalogBodies: []}; singles.set(2, value); return value;
     }};
-    const run = composedSourceFunction('./local-values-plan.mjs', 'acquiredMultiEffectPublicationPlan', {
-      limits: {}, runtimeField: (value, index) => value[index], runtimeOptionalField: (value, index) => value[index],
-      checked: value => value.ok, buildLocalPublicationPlan(facts) {
-        assert.equal(facts.sourceEvidence.length, sources.length);
-        return {plan: {}, retention, retentionDependencies: []};
-      },
-    });
-    const plan = run({acquired, sources, sourcePlan});
+    useEffectPublicationPorts(acquired, retention);
+    const plan = acquiredMultiEffectPublicationPlan({acquired, sources, sourcePlan});
+    assert.strictEqual(plan.effectInputRetention, retention);
+    assert.equal(plan.receiptEvidence.sourceEvidence.length, sources.length);
+    for (const [index, source] of sources.entries()) {
+      assert.strictEqual(plan.receiptEvidence.sourceEvidence[index], source.sourceEvidence);
+    }
     assert.deepEqual(calls, units.length === 2 ? ['full-invocation', 'combined-0'] : ['full-invocation', 'combined-0', 'single-2']);
     assert.strictEqual(plan.localEvidenceContext.acquiredEvidenceByUnit[0], combined);
     assert.equal(plan.localEvidenceContext.acquiredEvidenceByUnit[1], undefined);
