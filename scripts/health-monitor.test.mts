@@ -1332,8 +1332,9 @@ test('Native installed-byte inspection reuses the ordinary verifier without exec
   assert.deepEqual(JSON.parse(result.stdout), {verifiedPackages: 2, refusedControls: 5, childExecutions: 0});
 });
 
-test('Native installed metrics cover only the selected platform while acquisition totals retain every package', async () => {
+test('Native installed metrics cover only the selected platform while acquisition totals retain every package', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-native-sizes-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   const path = join(root, 'release.json'), source = 'a'.repeat(40);
   const names = ['@actql/cli-darwin-arm64', '@actql/cli-linux-x64-gnu', 'actql'];
   const manifest = {sourceSha: source, platforms: {'darwin-arm64': {}, 'linux-x64-gnu': {}},
@@ -1341,20 +1342,15 @@ test('Native installed metrics cover only the selected platform while acquisitio
       sha256: 'b'.repeat(64), files: [{path: 'package.json', bytes: 2},
         {path: name === 'actql' ? 'bin/actql.mjs' : 'bin/actql-native-client', bytes: 3, sha256: 'c'.repeat(64)}]}))};
   const bytes = JSON.stringify(manifest); await writeFile(path, bytes);
-  const text = await readFile(new URL('./health-monitor-release.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function releaseArtifacts('), end = text.indexOf('export async function releaseMeasurements(', start);
-  const selected = runInNewContext('(' + text.slice(start, end).replace('export ', '') + ')', {
-    assert, readFile, join, platform: () => 'darwin', arch: () => 'arm64',
-    verifyNativeCliRelease: async () => manifest, jsonDigest: (value: unknown) => digest(JSON.stringify(value)), digest,
-  });
+  const selected = await releaseArtifactsFor('darwin', 'arm64', manifest);
   const installed = {sourceSha: source, cohortSha256: digest(bytes), platform: 'darwin-arm64',
     packages: Object.fromEntries(['actql', names[0]].map(name => [name,
       {installedBytes: 5, payloads: 2, inventorySha256: 'd'.repeat(64)}]))};
   const run = async (observation: object) => {
-    const artifacts: FixtureArtifact[] = [], metrics: FixtureMetric[] = [];
+    const artifacts: FixtureArtifact[] = [], metrics: ReleaseArtifactMetric[] = [];
     const ready = await selected({options: {nativeManifest: path, nativeConsumer: join(root, 'consumer')},
       repository: root, source: {sha: source}, command: async () => ({stdout: JSON.stringify(observation)}),
-      onArtifact: async (row: FixtureArtifact) => artifacts.push(row), onMetric: async (row: FixtureMetric) => metrics.push(row as FixtureMetric)});
+      onArtifact: row => artifacts.push(row), onMetric: row => metrics.push(row)});
     return {ready, artifacts, metrics};
   };
   const result = await run(installed);
