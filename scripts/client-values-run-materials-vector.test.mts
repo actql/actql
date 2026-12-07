@@ -152,6 +152,7 @@ test('current contract inputs independently determine the Values Run and consumi
   assert.equal(current.run.run_definition_cid,
     "sha256:b9a133a19d4700f1f0b67aaf35478e59c46c6bcca317998408f0f2ca46a751d2");
   const runSource = readFileSync('src/run_publication_host/client_values_run_materials_wbtest.mbt', 'utf8');
+  assert.ok(runSource.includes(current.run.run_definition_cid));
   const consumingProgram = runSource.match(
     /prepared_client_identity\(issuer_prepared\)\.program_definition_cid,\s*"(sha256:[a-f0-9]{64})",/u);
   assert.ok(consumingProgram, 'missing fixed Values Program identity expectation');
