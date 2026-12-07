@@ -14,6 +14,7 @@ import {captureInstalledEffectPlanRecipe, selectInstalledEffectWriteBranch, prep
   from './installed-effect-plan.mjs';
 import {effectLedgerImplementationBounds} from './effect-ledger-implementation-bounds.mjs';
 import {bindEffectLedgerCodecs, bindEffectLedgerConstruction} from './effect-ledger-frames.mjs';
+import {recoverProjectedEffectResponse} from './effect-response-recovery.mjs';
 import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
 import {httpsCredentialAuthorizationPrefix, httpsCredentialResponseHeaderByteLimit}
   from '../site-node/https-credential-resource.mjs';
@@ -1377,17 +1378,50 @@ function originalStoredProjection(read) {
     read, code => {throw Object.assign(new Error(code), {code});});
 }
 
+function storedResponseOptions(readClaimed) {
+  const scope = {}, locator = {};
+  const cid = digit => 'sha256:' + digit.repeat(64);
+  const claim = Object.freeze({scope, locator, canonicalRequestCid: cid('3')});
+  const binding = {logicalRequestScopeCid: cid('1'), logicalItemLocatorCid: cid('2'), canonicalRequestCid: cid('3')};
+  const ledger = {
+    scopeCid: binding.logicalRequestScopeCid,
+    readClaimedResponse(actual) {
+      assert.strictEqual(this, ledger);
+      assert.strictEqual(actual.scope, scope);
+      assert.strictEqual(actual.locator, locator);
+      assert.equal(actual.canonicalRequestCid, claim.canonicalRequestCid);
+      return readClaimed.call(this);
+    },
+  };
+  return {ledger, claims: claim, expectedRequestCid: claim.canonicalRequestCid,
+    commonMoon: {
+      strategyRemoteManagedOutputEvidenceKind: () => 'fixture metadata',
+      strategyEffectLogicalRequestScopeCid(actual) {
+        assert.strictEqual(actual, scope); return binding.logicalRequestScopeCid;
+      },
+      strategyEffectLogicalItemLocatorCid(actual) {
+        assert.strictEqual(actual, locator); return binding.logicalItemLocatorCid;
+      },
+    },
+    authorizeEvidenceRead(actual) {
+      assert.deepEqual(actual, binding); return true;
+    },
+  };
+}
+
 // Exact original recovery caller and actual Run control frame, with explicit
 // read/Core ports. This proves call order and alias/failure behavior only; no
 // actual Ledger, response admission, Resource, permission or cold Run is issued.
 test('original stored caller completes Ledger control scratch before the same provider projector', async () => {
-  const f = controlWorkFixture(), stored = Object.freeze({original:true}), ledger = {}, provider = {};
+  const f = controlWorkFixture(), stored = Object.freeze({original:true}), provider = {};
   const outputs = [], calls = [];
-  const readMethod = function() {assert.equal(this, ledger);calls.push('read');outputs.push(stored);return stored;};
+  const readMethod = function() {assert.equal(this, options.ledger);calls.push('read');outputs.push(stored);return stored;};
   const projectMethod = function(value) {assert.equal(this, provider);assert.equal(value, stored);calls.push('project');
     assert.deepEqual(f.events, ['begin','complete','begin']);assert.deepEqual(outputs, [stored]);return 19;};
-  const recover = originalStoredProjection(async () => ({stored:f.work(ledger,readMethod,[])}));
-  assert.deepEqual(await recover({projectStored:value => f.work(provider,projectMethod,[value])}), {recovered:19});
+  const options = storedResponseOptions(function() {return f.work(this, readMethod, []);});
+  assert.deepEqual(await recoverProjectedEffectResponse({
+    ...options, projectStored: value => f.work(provider, projectMethod, [value]),
+  }), {recovered:19});
   assert.deepEqual(calls, ['read','project']);assert.deepEqual(f.events, ['begin','complete','begin','complete']);
   assert.deepEqual(outputs, [stored]);assert.equal(f.work.retire(), true);
 });
