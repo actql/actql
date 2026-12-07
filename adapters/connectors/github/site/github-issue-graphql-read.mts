@@ -26,12 +26,14 @@ type ReadSetup = Readonly<{resource: string; nonce: string; runInvocationCid: st
   dispatchRequestCid: string; signal?: AbortSignal}>;
 type SequenceOptions = Readonly<{
   moon: Runtime; site: Readonly<{credential: Credential}>; repository: Repository; preparedRead: ReadSetup;
-  originalAuthorization: Authorization; limits: Limits; responseCapacity(bytes: number, occurrences: number): unknown;
+  originalAuthorization: Authorization; limits: Limits;
+  responseCapacity(largestBodyBytes: number, occurrences: number, retainedBodyBytes: bigint): unknown;
   retireProjection: (operation: Method, receiver: Runtime, args: readonly unknown[]) => unknown;
 }>;
 type RetirableSequenceOptions = {[Key in keyof SequenceOptions]: SequenceOptions[Key] | undefined};
 type Sequence = Readonly<{
-  responseCapacity(bytes: number): unknown; read(context: unknown, initialAuthorization: Authorization): Promise<void>;
+  responseCapacity(bytes: number, body: unknown, target: unknown, retainedBodyBytes: bigint, occurrences: number): unknown;
+  read(context: unknown, initialAuthorization: Authorization): Promise<void>;
   retire(): boolean;
 }>;
 
@@ -108,14 +110,14 @@ export function prepareGitHubSourceReadSequence(options: SequenceOptions | undef
   let phase: 'prepared' | 'running' | 'finished' | 'retired' = 'prepared';
   let largest=0,responses=0,capacity: unknown;
   const sequence=Object.freeze({
-    responseCapacity(bytes: number) {
-      if(this!==sequence||phase!=='running'||!Number.isSafeInteger(bytes)||bytes<0||bytes>limits!.maxBytes||responses>=limits!.maxPages)
+    responseCapacity(bytes: number, _body: unknown, _target: unknown, retainedBodyBytes: bigint, occurrences: number) {
+      if(this!==sequence||phase!=='running'||!Number.isSafeInteger(bytes)||bytes<0||bytes>limits!.maxBytes||
+          responses>=limits!.maxPages||occurrences!==responses+1||typeof retainedBodyBytes!=='bigint')
         fail('InvalidGitHubSourceResponseExtent');
-      // Every original response remains in this reader's prefix, including
-      // equal-sized pages. Quote it before decoding, together with the next
-      // request; a peak byte size alone cannot describe the held prefix.
-      largest=Math.max(largest,bytes);responses++;
-      capacity=responseCapacity!(largest,responses);
+      // The Host's original Reader owns the retained prefix. The largest
+      // body still bounds the workspace for one physical response.
+      largest=Math.max(largest,bytes);responses=occurrences;
+      capacity=responseCapacity!(largest,responses,retainedBodyBytes);
       return capacity;
     },
     async read(context: unknown,initialAuthorization: Authorization) {

@@ -415,8 +415,9 @@ export async function loadInstalledGitHubSource(profile: unknown, {root, princip
     const originalBounds = Object.freeze((['maxBytes','maxNodes','maxDepth','maxRows','maxPages','maxSubjects'] as const)
       .map(name => readLimits[name]));
     const readerBounds = Object.freeze(installedJsonSourceReaderLimitNames.map(name => readerLimits[name]));
-    const responseCapacity = (bytes: number, responses = 0) => {
-      const domain = Reflect.apply(nativeCapacity,providerMoon,[...originalBounds,bytes,httpsCredentialResponseHeaderByteLimit,responses]);
+    const responseCapacity = (largestBodyBytes: number, responses = 0, retainedBodyBytes = 0n) => {
+      const domain = Reflect.apply(nativeCapacity,providerMoon,
+        [...originalBounds,largestBodyBytes,httpsCredentialResponseHeaderByteLimit,responses,retainedBodyBytes]);
       const capacity = Reflect.apply(readerCapacity,moon,[readerBounds,policy[2],policy[0],domain]);
       if (capacity === undefined || capacity === null) fail('InstalledSourceReaderCapacityUnavailable');
       return capacity;

@@ -61,8 +61,16 @@ pub fn github_source_read_construction_capacity(
   header_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   github_read_prefix_construction_capacity(
-    max_bytes, max_nodes, max_depth, max_rows, pages, max_subjects, response_bytes,
-    header_bytes, pages,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    max_rows,
+    pages,
+    max_subjects,
+    response_bytes,
+    header_bytes,
+    pages,
+    pages.to_int64() * response_bytes.to_int64(),
   )
 }
 
@@ -81,13 +89,11 @@ pub fn github_source_read_prefix_construction_capacity(
   response_bytes : Int32,
   header_bytes : Int32,
   responses : Int32,
+  retained_response_bytes : Int64,
 ) -> @execution.ExecutionCapacity? {
-  if responses == 0 && response_bytes != 0 {
-    return None
-  }
   github_read_prefix_construction_capacity(
     max_bytes, max_nodes, max_depth, max_rows, pages, max_subjects, response_bytes,
-    header_bytes, responses,
+    header_bytes, responses, retained_response_bytes,
   )
 }
 
@@ -102,6 +108,7 @@ fn github_read_prefix_construction_capacity(
   response_bytes : Int32,
   header_bytes : Int32,
   responses : Int32,
+  retained_response_bytes : Int64,
 ) -> @execution.ExecutionCapacity? {
   if max_bytes < 1 ||
     max_nodes < 1 ||
@@ -114,6 +121,8 @@ fn github_read_prefix_construction_capacity(
     response_bytes > max_bytes ||
     responses < 0 ||
     responses > pages ||
+    retained_response_bytes < response_bytes.to_int64() ||
+    retained_response_bytes > responses.to_int64() * response_bytes.to_int64() ||
     header_bytes < 1 ||
     header_bytes > 2147483647 / 12 {
     return None
@@ -121,25 +130,16 @@ fn github_read_prefix_construction_capacity(
   let bytes = Int32::max(1, response_bytes)
   let nodes = Int32::min(max_nodes, bytes)
   let body_pages = Int32::max(1, responses)
+  let total_bytes = Int64::max(1L, retained_response_bytes)
   // No next request can pass the unchanged original page ceiling. A request
   // can already be prepared before the following response is received.
   let pages = if responses < pages { responses + 1 } else { pages }
-  guard @execution.checked_preparation_add_product(
-      0L,
-      body_pages.to_int64(),
-      bytes.to_int64(),
-    )
-    is Some(total_bytes) &&
-    @execution.checked_preparation_add_product(
-      0L,
-      body_pages.to_int64(),
-      nodes.to_int64(),
-    )
-    is Some(total_nodes) &&
-    total_bytes <= (2147483647L - 1024L) / 6L else {
-    return None
-  }
-  // The global JS row/subject checks happen AFTER a current native page is
+  guard total_bytes <= (2147483647L - 1024L) / 6L else { return None }
+  let total_nodes = Int64::min(
+    total_bytes,
+    body_pages.to_int64() * nodes.to_int64(),
+  )
+  // The global row/subject checks happen AFTER a current native page is
   // constructed. Retained accepted rows and one offending full page coexist.
   // Every completed Issue, PullRequest, Comment and enumerated subject must
   // contain these two original text members. Their disjoint encoded objects
@@ -174,11 +174,11 @@ fn github_read_prefix_construction_capacity(
       4L * subjects +
       32L * pages.to_int64(),
       record_words: 21L * rows + subjects + 24L * pages.to_int64(),
-      // Native labels/assignees, their original pending cursor histories,
-      // page rows/progress/subjects and JS accumulated row/page arrays.
+      // Native labels/assignees, page rows, progress and subjects. Each row
+      // can own two field histories, each bounded by received responses.
       reference_arrays: 4L * rows + 5L * pages.to_int64() + 8L,
       reference_items: total_nodes +
-      2L * rows * pages.to_int64() +
+      2L * rows * body_pages.to_int64() +
       4L * rows +
       2L * subjects +
       6L * pages.to_int64(),
@@ -273,21 +273,6 @@ fn github_read_prefix_construction_capacity(
   guard @execution.compose_preparation_representation([
       github_read_collection_units(typed),
       {
-        // JS accumulated completed rows survive beside native closed pages.
-        // This complete Source constructor conservatively bounds that same
-        // plain JSON forest and backing; it is NOT another admission or parse.
-        // Native exports have fixed ASCII member names and at most five
-        // container levels (including the Comment page wrapper). Host
-        // JSON.parse preserves them; it does not normalize each body-sized
-        // hypothetical key. Raw provider parsing above keeps its original
-        // NFC mode/depth, and RowRun owns its separate Source admission.
-        record_headers: output.record_headers,
-        reference_slots: output.reference_slots,
-        scalar_words: output.scalar_words,
-        owned_utf16_units: output.owned_utf16_units,
-        owned_wire_bytes: 0L,
-      },
-      {
         record_headers: 2L * total_nodes + 4L * pages.to_int64(),
         reference_slots: 0L,
         scalar_words: 0L,
@@ -325,9 +310,9 @@ fn github_read_prefix_construction_capacity(
         owned_wire_bytes: 0L,
       },
       {
-        // Native writer + original Host stringify, with their returned wire
-        // and JS parsed tree simultaneously held before consumePage returns.
-        // The Source constructor also overbounds that plain JSON tree forest.
+        // Before consumePage returns, the Native writer, Host stringify,
+        // their wire and the current JS row tree can coexist. The installed
+        // driver does not keep earlier JS rows; RowRun owns admitted rows.
         record_headers: 2L * writer.record_headers + 2L * output.record_headers,
         reference_slots: 2L * writer.reference_slots +
         2L * output.reference_slots,
