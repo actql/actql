@@ -61,7 +61,7 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
     self._retained_continuation is Some(wire) &&
     self._retained_original is Some(_) &&
     self.retained_persisted is Some(_) &&
-    self.store.retained_data_current() is Ok(_) &&
+    self.saved_effect_store_lifetime() is Ok(_) &&
     self.take_checkpoint_approval_read(false) else {
     return Err(Journal(CustodyLost))
   }
@@ -328,9 +328,26 @@ fn NativeLocalSavedEffectReview::prepare_saved_capture_reference_key(
 }
 
 ///|
+// An approval or preview may already hold the exact combined Journal Read.
+// Use its borrower proof, or require the Store's ordinary idle lifetime.
+fn NativeLocalSavedEffectReview::saved_effect_store_lifetime(
+  self : NativeLocalSavedEffectReview,
+) -> Result[Unit, @publication_store.NativePublicationStoreIssue] {
+  if self.store.uses_combined_publication() &&
+    self.capture.opening is JournalAcquired(host) &&
+    !host.closed &&
+    !host.journal.fenced &&
+    self.capture.original_resources is Some(resources) &&
+    resources.bound_journal_route(host.database) is Some(route) &&
+    resources.has_combined_journal_read(host.database, route) {
+    return self.store.journal_publication_current(host.database)
+  }
+  self.store.retained_data_current()
+}
+
+///|
 fn NativeLocalSavedEffectReview::saved_capture_store_current(
   self : NativeLocalSavedEffectReview,
-  journal~ : @sqlite.Database? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.retired && self._retained_store_location is Some(location) else {
     return Err(Journal(CustodyLost))
@@ -340,12 +357,7 @@ fn NativeLocalSavedEffectReview::saved_capture_store_current(
     Ok(_) => return Err(Journal(CustodyLost))
     Err(issue) => return Err(Journal(PublicationObservation(issue)))
   }
-  let current = match journal {
-    Some(database) if self.store.uses_combined_publication() =>
-      self.store.journal_publication_current(database)
-    _ => self.store.retained_data_current()
-  }
-  match current {
+  match self.saved_effect_store_lifetime() {
     Ok(_) => self.capture.check_original_read_lifetime()
     Err(issue) => Err(Journal(PublicationObservation(issue)))
   }
@@ -362,7 +374,7 @@ fn NativeLocalSavedEffectReview::require_saved_capture_current(
   operations : NativeClientJournalOperationAccess,
   now : Double,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  match self.saved_capture_store_current(journal=Some(host.database)) {
+  match self.saved_capture_store_current() {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -402,7 +414,7 @@ fn NativeLocalSavedEffectReview::require_saved_capture_current(
     is Ok(@authorization.Allow(_)) else {
     return Err(Journal(AuthorizationDenied))
   }
-  self.saved_capture_store_current(journal=Some(host.database))
+  self.saved_capture_store_current()
 }
 
 ///|
@@ -769,7 +781,7 @@ pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_r
     resources.active_phase is Some(@arena.HostRead) &&
     !resources.interrupted &&
     self._retained_original is Some(metadata) &&
-    self.store.retained_data_current() is Ok(_) &&
+    self.saved_effect_store_lifetime() is Ok(_) &&
     (candidate is Err(_) || self.take_checkpoint_approval_read(true)) else {
     return Err(OriginalResourceScopePending)
   }

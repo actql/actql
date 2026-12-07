@@ -122,7 +122,7 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
   ) => {
     let current = () => {
       !self.retired &&
-      self.saved_capture_store_current(journal=Some(host.database)) is Ok(_) &&
+      self.saved_capture_store_current() is Ok(_) &&
       host.lookup_submitted_checkpoint_metadata_with_operations(
         self.capture.crypto,
         self.principal,

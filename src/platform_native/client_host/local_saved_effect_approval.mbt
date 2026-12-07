@@ -215,7 +215,7 @@ fn NativeLocalSavedEffectReview::saved_approval_original_live(
   self.approval_original is Some(actual) &&
   physical_equal(actual, original) &&
   self.retained_persisted == Some(original.checkpoint) &&
-  self.store.retained_data_current() is Ok(_)
+  self.saved_effect_store_lifetime() is Ok(_)
 }
 
 ///|
