@@ -3450,8 +3450,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   function installStaticOperations(prepare: InstalledSubmitPreparation,
       connection: (request: HostConnectionInput) => boolean,
       accountMetadata: (request: HostRequest<'plan' | 'static-explanation'>) => boolean | undefined,
-      authorizeDebugEntry?: (request: HostRequest<'plan' | 'static-explanation'>) => boolean) {
-    const model = authorizeDebugEntry === undefined ? undefined : modelInstallation;
+      profile: Readonly<{kind: 'values'} | {kind: 'configured'; model: typeof modelInstallation;
+        authorizeDebugEntry?: (request: HostRequest<'plan' | 'static-explanation'>) => boolean}>) {
+    const configured = profile.kind === 'configured';
+    const {model, authorizeDebugEntry} = configured ? profile : {};
     const plan = installClientStaticPlan<HostRequest<'plan'>, ReturnType<InstalledSubmitPreparation>>({
       moon, control, prepare, authorize: connection, authorizeDebugEntry,
       readOriginal: (request, retainEgress) => preparation.readStaticPlan({original: request, authorization: {
@@ -3459,7 +3461,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }}, environment, verifyRequestValuePolicy as OrdinaryFundedArgs[2], request.signal, model,
       authorizeDebugEntry?.(request) === true),
     });
-    const canExplain = authorizeDebugEntry === undefined ||
+    const canExplain = !configured ||
       ['clientProgramReadRequestCheckedStaticEffectExplanation',
         'clientProgramStaticEffectExplanationPlanWire', 'clientProgramStaticEffectExplanationFactsWire',
         'clientProgramStaticEffectExplanationContextWire'].every(name =>
@@ -3467,7 +3469,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const staticEffectExplanation = canExplain ? installClientStaticEffectExplanation<HostRequest<'static-explanation'>>({
       authorize: connection, authorizeDebugEntry,
       authorizeEgress(request) {
-        if (authorizeDebugEntry !== undefined && !connection(request)) return false;
+        if (configured && !connection(request)) return false;
         preparation.assertStaticEffectExplanationOriginal(request);
         return accountMetadata(request);
       },
@@ -3478,6 +3480,25 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
     }) : undefined;
     return {plan, staticEffectExplanation};
+  }
+  function installPreparationOwner(prepare: InstalledSubmitPreparation, profile: 'values' | 'configured',
+      select: (prepared: object) => boolean) {
+    const configured = profile === 'configured';
+    const canBorrow = !configured || typeof moon.clientProgramPreparationBorrowSibling === 'function';
+    const retireAliases = configured ? releaseRequestDomainAliases : undefined;
+    const owner = installLocalPreparationRegistry(prepared =>
+      preparation.canRetireManagedPreparation() && prepare.kindOf(prepared) === 'effect_free' && select(prepared),
+    prepared => {
+      const finish = preparation.retireManagedComputeRun(prepared!);
+      if (configured) releaseRequestModelAliases(prepared!);
+      prepare.retireOriginal(prepared!);
+      return finish;
+    }, canBorrow ? {runtime: moon, borrow: (prepared, request) => preparation.borrowManagedPreparation(prepared, request!) as
+      ReturnType<NonNullable<Parameters<typeof installLocalPreparationRegistry>[2]>['borrow']>} : undefined, retireAliases);
+    preparation.retainUndispatchedRetirement(owner.retireQuiescentUndispatched,
+      owner.retireRetiringOriginal, retireAliases ?? (() => {}));
+    clientProgramPreparationReferences = {owner: prepare, retire: prepare.retireReferences};
+    return owner;
   }
   if (useCanonicalResult) {
     const local = await withStandardAccountSubjects('source-free-values', undefined, subjects =>
@@ -3554,18 +3575,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const prepareSubmit = installSubmissionPreparation();
     const authorizeStaticPlan = (request: HostConnectionInput) =>
       hostConnection(request) && readAuthorization.staticPlanImmediate(request) === true;
-    const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection, authorizeStaticPlan);
-    const localPreparationCustody = installLocalPreparationRegistry(prepared =>
-      preparation.canRetireManagedPreparation() && prepareSubmit.kindOf(prepared) === 'effect_free' &&
-      moon.clientProgramAcquisitionCount(prepared) === 0, prepared => {
-      const finish = preparation.retireManagedComputeRun(prepared!);
-      prepareSubmit.retireOriginal(prepared!);
-      return finish;
-    }, {runtime: moon, borrow: (prepared, request) => preparation.borrowManagedPreparation(prepared, request!) as
-      ReturnType<NonNullable<Parameters<typeof installLocalPreparationRegistry>[2]>['borrow']>});
-    preparation.retainUndispatchedRetirement(localPreparationCustody.retireQuiescentUndispatched,
-      localPreparationCustody.retireRetiringOriginal, () => {});
-    clientProgramPreparationReferences = {owner: prepareSubmit, retire: prepareSubmit.retireReferences};
+    const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
+      authorizeStaticPlan, {kind: 'values'});
+    const localPreparationCustody = installPreparationOwner(prepareSubmit, 'values', prepared =>
+      moon.clientProgramAcquisitionCount(prepared) === 0);
     const sequenceContracts = preparation.readSequenceContracts();
     let contentRunner: ReturnType<typeof installNodeContentRun> | undefined;
     const installedContent = () => contentRunner ??= installContentRunner({
@@ -4310,9 +4323,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }});
   // The same complete dispatch retirement predicate covers installed ordinary
   // Sources using this Host's managed parent. Other purposes keep their owner.
-  const localPreparationCustody = installLocalPreparationRegistry(prepared => {
-    if (preparation?.canRetireManagedPreparation?.() !== true) return false;
-    if (prepareSubmit.kindOf(prepared) !== 'effect_free') return false;
+  const localPreparationCustody = installPreparationOwner(prepareSubmit, 'configured', prepared => {
     const serializations = moon.clientProgramSerializationOccurrences(prepared);
     const inventory = moon.clientProgramComposedInferOccurrences(prepared);
     if (!runtimeIsOk(inventory)) return false;
@@ -4328,18 +4339,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (count !== 0) return typeof moon.clientProgramPreparationBorrowSibling === 'function';
     return moon.clientProgramAcquisitionCount(prepared) === 0 ||
       preparation.managesInstalledSources?.() === true;
-  }, prepared => {
-    const finish = preparation?.retireManagedComputeRun(prepared!);
-    releaseRequestModelAliases(prepared!);
-    prepareSubmit.retireOriginal(prepared!);
-    return finish;
-  }, typeof moon.clientProgramPreparationBorrowSibling !== 'function' ? undefined : {
-    runtime: moon, borrow: (prepared, request) => preparation?.borrowManagedPreparation?.(prepared, request!) as ReturnType<NonNullable<Parameters<typeof installLocalPreparationRegistry>[2]>['borrow']>,
-  }, releaseRequestDomainAliases);
-  preparation?.retainUndispatchedRetirement(localPreparationCustody.retireQuiescentUndispatched,
-    localPreparationCustody.retireRetiringOriginal, releaseRequestDomainAliases);
-  clientProgramPreparationReferences = Object.freeze({owner: prepareSubmit,
-    retire: prepareSubmit.retireReferences});
+  });
   const prepareCapturedSubmission = async (submission: object & Pick<EmbeddedSubmission, 'updateTargetPreparedOriginal'>,
       ref?: WireRunRef) => {
     const retained = ref === undefined ? undefined : journal!.lookupRunDefinition(ref, moon, control);
@@ -4361,7 +4361,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     prepareDebugEntryResume !== undefined && hostConnection(request) && authorizeStaticPlan(request) === true &&
     debugEntryImmediate(request, sourceProfile?.realizationKey ?? REALIZATION_KEY) && hostConnection(request);
   const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
-    authorizeStaticPlan, authorizeStaticDebugEntry);
+    authorizeStaticPlan, {kind: 'configured', model: modelInstallation, authorizeDebugEntry: authorizeStaticDebugEntry});
     if (modelInstallation !== undefined && authorization !== undefined) {
       modelController = await installNodeModelContinuation({moon, control,
         store: store!, storeAuthorityCid, authorityScopeCid, namespaceId, now, observe: diagnostic,

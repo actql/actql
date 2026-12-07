@@ -40,6 +40,7 @@ type ValuesInstallation = Readonly<{
 type ValuesEpochOptions = Pick<NonNullable<Parameters<typeof openClientRequestJournal>[1]>,
   'submissionEpochNow' | 'submissionEpochTtlMs'>;
 type RootAdmission = Awaited<ReturnType<typeof admitHostRootFormat>>;
+type CanonicalRootAdmission = 'fresh' | 'retained';
 type CloseState = Readonly<{
   pending: boolean; journalPending: boolean; privateEvidencePending: boolean; ownershipPending: boolean;
 }>;
@@ -54,6 +55,7 @@ type OrdinaryJournalView = Readonly<{
   assertCurrent(): undefined;
   close(): Promise<CloseState>;
   admitRootFormat(directory: string): Promise<RootAdmission>;
+  prepareCanonicalRoot(): Promise<CanonicalRootAdmission>;
   openRequestJournal(directory: string, options: object): Promise<Journal>;
   openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
     epochOptions?: ValuesEpochOptions,
@@ -121,6 +123,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   let physicalCloseFlight: Promise<Readonly<{pending: boolean}>> | undefined;
   let valuesState: ValuesState | undefined, valuesStateAttempted = false, valuesStateUnknown = false;
   let valuesPublisherFlight: Promise<ValuesPublication> | undefined, valuesPublisher: ValuesPublication | undefined;
+  let canonicalRootFlight: Promise<CanonicalRootAdmission> | undefined;
   let valuesInstallationFlight: Promise<ValuesInstallation> | undefined;
   let privateEvidenceInitialization: object | undefined, privateEvidenceStatus: (() => unknown) | undefined;
   let rootFormatAdmission: RootAdmission | undefined;
@@ -195,7 +198,8 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   async function closePhysicalJournal() {
     if (physicalCloseFlight !== undefined) return physicalCloseFlight;
     const pending = Promise.resolve().then(async () => {
-      if (valuesInstallationFlight !== undefined) {try {await valuesInstallationFlight;} catch {}}
+      const installation = valuesInstallationFlight ?? canonicalRootFlight;
+      if (installation !== undefined) {try {await installation;} catch {}}
       if (openingFlight !== undefined) {try {await openingFlight;} catch {}}
       if (ownershipFlight !== undefined) {try {await ownershipFlight;} catch {}}
       // A legacy owner first captures an unobserved failed-open handle.
@@ -335,16 +339,13 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     valuesPublisher = publisher;
     return publisher;
   }
-  function openCanonicalInstallation(options: unknown, moon: ValuesSource['moon'], observedPrincipal: string,
-      epochOptions: ValuesEpochOptions | undefined,
-      first: (state: ValuesState, prepared: object) => Promise<ValuesInstallation>): Promise<ValuesInstallation> {
+  function prepareCanonicalRoot(): Promise<CanonicalRootAdmission> {
     current();
-    if (rootFormatAttempted || selectedJournal !== undefined || valuesStateAttempted ||
-        valuesInstallationFlight !== undefined) {
+    if (canonicalRootFlight !== undefined) return canonicalRootFlight;
+    if (rootFormatAttempted || selectedJournal !== undefined) {
       return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
     }
-    const selectedOptions = journalRecipe(epochOptions);
-    const flight = Promise.resolve().then(async () => {
+    canonicalRootFlight = Promise.resolve().then(async () => {
       const directory = join(root, localSqliteFormat.storeLocation.stateDirectory);
       const beforeOwnership = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
       if (beforeOwnership === undefined) {
@@ -358,12 +359,26 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         // The active product lock already contributes the one allowed entry.
         requireDirectoryEntries(root, ['publication']);
         requireDirectoryEntries(join(root, 'publication'), ['owner', 'owner-lease']);
-        const state = openValuesState(true);
-        return first(state, view.publicationOwnership());
+        return 'fresh';
       }
       if (selected?.isDirectory() !== true) noAccountOriginal();
-      const state = openValuesState(false);
+      return 'retained';
+    });
+    return canonicalRootFlight;
+  }
+  function openCanonicalInstallation(options: unknown, moon: ValuesSource['moon'], observedPrincipal: string,
+      epochOptions: ValuesEpochOptions | undefined,
+      first: (state: ValuesState, prepared: object) => Promise<ValuesInstallation>): Promise<ValuesInstallation> {
+    current();
+    if (rootFormatAttempted || selectedJournal !== undefined || valuesStateAttempted ||
+        valuesInstallationFlight !== undefined) {
+      return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
+    }
+    const selectedOptions = journalRecipe(epochOptions);
+    const flight = prepareCanonicalRoot().then(async admission => {
+      const state = openValuesState(admission === 'fresh');
       const prepared = view.publicationOwnership();
+      if (admission === 'fresh') return first(state, prepared);
       state.publisher.readRetainedProjectSource(moon, observedPrincipal);
       let authorization: Readonly<{accountConfig: string; siteKey: string}> | undefined;
       const journal = await openSelectedValuesJournal(() =>
@@ -387,9 +402,10 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   }
 
   const view: OrdinaryJournalView = Object.freeze({assertCurrent: current, close,
+    prepareCanonicalRoot,
     async admitRootFormat(directory: string) {
       current(); if (directory !== root) throw new TypeError('ForeignInstalledHostRoot');
-      if (!rootFormatAttempted && valuesInstallationFlight !== undefined) {
+      if (!rootFormatAttempted && canonicalRootFlight !== undefined) {
         throw new TypeError('ForeignInstalledHostJournal');
       }
       rootFormatAttempted = true;
@@ -403,7 +419,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     },
     openRequestJournal(directory: string, options: object) {
       current();
-      if (valuesInstallationFlight !== undefined || valuesStateAttempted || directory !== join(root, 'requests')) {
+      if (canonicalRootFlight !== undefined || directory !== join(root, 'requests')) {
         return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
       }
       return openOne('request', () => {
