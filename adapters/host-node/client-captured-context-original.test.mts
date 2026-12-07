@@ -114,10 +114,10 @@ test('non-retained captured finish uses the same required projection without a s
 });
 test('missing, malformed and unrepresentable original envelope cancels exactly the existing preparation', async () => {
     for (const vector of [undefined, [], [1, 2], [1, 2, 3, 4], [1, -1, 2], [1, 2, 2147483648], [1, 2, NaN]]) {
-        const h = harness(vector);
+        const h = liveCapture(vector);
         if (vector === undefined)
             h.moon.strategyCapturedRunPreparationLimits = () => undefined;
-        await assert.rejects(h.run(h.original), TypeError);
+        await assert.rejects(h.issue(), TypeError);
         assert.equal(h.calls.filter(x => x === 'cancel').length, 1);
         assert.equal(h.calls.includes('advance'), false);
     }
