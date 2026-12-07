@@ -102,13 +102,17 @@ test('Native Graph Source Host forwards its exact selected profile policy once',
 
 test('Native Graph source-only Host retains default policy without reading a profile', async () => {
   const host = {};
-  const actual = await nativeGraphHostCaller()(true, 'fixture-root', (...parts: string[]) => parts.join('/'),
-    () => {throw new Error('SourceOnlyMustNotReadProfile');}, async options => {
-      assert.equal(options.directory, 'fixture-root/sga-native-state');
-      assert.equal(Object.hasOwn(options, 'sourceProfilePath'), false);
-      assert.equal(Object.hasOwn(options, 'hostCapacityPolicy'), false);
-      return host;
-    }, () => ({username: 'fixture-owner'}));
+  const actual = await openNativeGraphSourceHost({
+    sourceOnly: true, installation: 'fixture-root', cases: [{results: {answer: {}}}], beforeDispatch() {},
+  }, async options => {
+    assert.equal(options.directory, 'fixture-root/sga-native-state');
+    assert.equal(Object.hasOwn(options, 'sourceProfilePath'), false);
+    assert.equal(Object.hasOwn(options, 'hostCapacityPolicy'), false);
+    return host;
+  }, {
+    readProfile: () => assert.fail('Source-only must not read a profile'),
+    currentUser: () => ({username: 'fixture-owner'}),
+  });
   assert.equal(actual, host);
 });
 
