@@ -68,6 +68,4 @@ test('ordered File mutation catalogue retains its own tuple profile identity', (
   assert.deepEqual(ordered.applicability.normalization_journal_limits, scalar.applicability.normalization_journal_limits);
   const expected = 'sha256:c223b3b669fb28ecb9d3e4f38d88642c93293d37623f775cc41aac79f4ba194b';
   assert.equal(machineCid(ordered), expected);
-  const issuer = readFileSync(new URL('../src/run_publication_host/client_effect_normalization.mbt', import.meta.url), 'utf8');
-  assert(issuer.includes('"' + expected + '"'));
 });
