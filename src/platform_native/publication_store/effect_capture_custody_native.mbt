@@ -758,13 +758,18 @@ fn PrivateEffectEvidenceCustody::persist(
     }
     match
       allocation_prepare(self.store, self.step_prefix + "-before-persist", () => {
-        match
+        // A prepared raw observation reserves both the descriptor and response.
+        let inserted = if self.preparation is Some(_) {
+          store_write.insert(self.table, self.holding, self.envelope)
+        } else {
           store_write.insert_with_body_extent(
             self.table,
             self.holding,
             self.envelope,
             self.reservation_bytes,
-          ) {
+          )
+        }
+        match inserted {
           Ok(_) | Err(@sqlite.Collision) => Ok(())
           Err(issue) => Err(Database(issue))
         }
