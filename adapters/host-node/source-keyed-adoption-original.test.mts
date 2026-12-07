@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {parse, type AnyNode, type Identifier} from 'acorn';
+import {runtimeCore} from '../host-common/runtime-core.mjs';
 
 // Execute the actual installed method with its closed surrounding originals.
 // Nominal Core ports below check forwarding/order only, never grant a Run.
@@ -118,37 +119,53 @@ test('Source-only keyed child refuses a replaced parent tuple before retaining a
   assert.deepEqual(f.run.children, []);
 });
 
-const runtimeSource = readFileSync(new URL('../host-common/runtime-core.mjs', import.meta.url), 'utf8');
-let captureInputMethod: string | undefined;
-function findCaptureInputMethod(node: unknown) {
-  if (!node || typeof node !== 'object') return;
-  const value = node as AnyNode;
-  if (value.type === 'Property' && value.method && (value.key as Identifier).name === 'startInstalledEffectKeyedCaptureInput') {
-    assert.equal(captureInputMethod, undefined); captureInputMethod = runtimeSource.slice(value.start, value.end);
-  }
-  for (const child of Object.values(value)) {
-    if (Array.isArray(child)) child.forEach(findCaptureInputMethod);
-    else if (child && typeof child === 'object') findCaptureInputMethod(child);
-  }
-}
-findCaptureInputMethod(parse(runtimeSource, {ecmaVersion: 'latest', sourceType: 'module'}));
-assert.equal(typeof captureInputMethod, 'string');
+const ok = (value: unknown) => ({$tag: 1, _0: value});
 
 function capturedInputFixture() {
-  const compiled = {kind: 'effect-keyed'}, native = {}, definition = {}, definitionToken = {},
+  const native = {}, definitionToken = {}, admission = {}, allowed = {},
     parent = {}, prepared = {}, request = {}, graph = {}, keyed = {}, original = {}, read = {};
-  const compiledRunTokens = new WeakMap([[compiled, native]]);
   const calls: string[] = [];
   const limits = {maxEntries: 2, maxNameBytes: 32, maxBytes: 4096, maxWork: 1000};
-  const ports = {compiledRunTokens, token: (actual: unknown) => {assert.strictEqual(actual, definition); return definitionToken;},
-    checked: <T,>(value: {_0: T}) => value._0,
-    moon: {clientProgramStartInstalledEffectKeyedCaptureInput(...args: unknown[]) {
-      assert.deepEqual(args, [parent, prepared, request, native, definitionToken, graph, keyed,
-        [original], 2, 32, 4096, 1000]); calls.push('start'); return {_0: read};
-    }}};
-  const invoke: (...args: object[]) => object = new Function(...Object.keys(ports), 'return ({' + captureInputMethod + '}).startInstalledEffectKeyedCaptureInput;')(...Object.values(ports));
+  // The runtime ports supply opaque Core originals. The real adapter owns the
+  // Definition and compilation views and unwraps them at capture ingress.
+  const control = runtimeCore({
+    strategyRemoteManagedOutputEvidenceKind: () => 'fixture metadata',
+    clientProgramAllowedEffectRunAdmission(value: unknown) {
+      assert.strictEqual(value, allowed);
+      return admission;
+    },
+    strategyPublicationContractName: () => 'run_definition',
+    strategyPublicationContractIdentityField: () => 'cid',
+    strategyPublicationContractIdentity: () => 'sha256:' + '1'.repeat(64),
+    strategyPublicationContractJson: () => '{}',
+    clientProgramEffectAllowedKeyedRun(value: unknown, plan: unknown, definition: unknown) {
+      assert.strictEqual(value, allowed);
+      assert.strictEqual(plan, graph);
+      assert.strictEqual(definition, definitionToken);
+      return ok(native);
+    },
+    clientProgramCheckCompiledRunDefinition(value: unknown, definition: unknown) {
+      return value === native && definition === definitionToken;
+    },
+    clientProgramStartInstalledEffectKeyedCaptureInput(...args: unknown[]) {
+      calls.push('start');
+      const expected = [parent, prepared, request, native, definitionToken, graph, keyed];
+      expected.forEach((value, index) => assert.strictEqual(args[index], value));
+      const captures = args[7] as readonly unknown[];
+      assert.equal(captures.length, 1);
+      assert.strictEqual(captures[0], original);
+      assert.deepEqual(args.slice(8), [2, 32, 4096, 1000]);
+      return ok(read);
+    },
+  }).publicationControl;
+  const {runDefinition} = control.originalCheckedClientEffectPublication(
+    allowed, definitionToken, {maxWireBytes: 1000, maxNodes: 100, maxDepth: 10});
+  const compiled = control.adoptCheckedClientEffectKeyedRun(allowed, runDefinition, graph);
+  type Capture = Parameters<typeof control.startInstalledEffectKeyedCaptureInput>[7];
   return {compiled, original, read, calls,
-    invoke: (captures: readonly {inputKind?: string; capture: object}[], actual = compiled) => invoke(parent, prepared, request, actual, definition, graph, keyed, captures, limits)};
+    invoke: (captures: readonly {inputKind?: string; capture: object}[], actual = compiled) =>
+      control.startInstalledEffectKeyedCaptureInput(
+        parent, prepared, request, actual, runDefinition, graph, keyed, captures as Capture, limits)};
 }
 
 test('Whole keyed capture ingress borrows its same RowSourceCapture without querying a Query original', () => {
