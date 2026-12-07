@@ -8,7 +8,6 @@ import {createCapturedPublicationControls} from './runtime-captured-publication-
 import {createPublicationValidationControls} from './runtime-publication-validation-control.mjs';
 import {publishCompletedEffectFreeRun} from './completed-run-publication.mjs';
 import {publishEffectFreeRun, RunPublicationError} from './run-publication.mjs';
-import {retainFirstAndLatestCleanupError} from './managed-failure.mjs';
 import {checkedLocalManagedAdvance} from '../local-node/managed-advance-diagnostic.mjs';
 import {prepareLocalCarrierSnapshot} from '../local-node/carrier-snapshot.mjs';
 import type {SynchronousResultCheck} from './runtime-result.mjs';
@@ -451,28 +450,6 @@ test('Local loops retain the asynchronous timer fallback outside immediate-capab
   await observeYields(t, f.counts, {immediate: false}, owner.roundtrip);
   assert.deepEqual(f.counts,{yields:0,timers:5});
 });
-
-// Execute the actual publication entry/Unknown cleanup and completed caller
-// with explicit semantic and payload ports. These counters establish managed
-// alias transfer, not a new Common issuer, physical ACK or normal Host result.
-type ExtractedLifetime = {
-  uncertainFailure(primary: unknown, reconciliation: unknown, recordFailure: unknown,
-    control: Pick<Control, 'publicationUnknownRetryAction'>,
-    reconcile: () => Promise<{outcome: 'uncommitted'}>, retire: () => void): PublicationFailure;
-};
-function publicationLifetimeLoops() {
-  const text = readFileSync(new URL('./run-publication.mjs', import.meta.url), 'utf8');
-  const names = new Set(['RunPublicationError', 'member', 'fail', 'cleanupState', 'uncertainFailure']);
-  const declarations = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .map(node => node.type === 'ExportNamedDeclaration' ? node.declaration : node)
-    .filter(node => node != null && (
-      (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') && node.id != null && names.has(node.id.name) ||
-      node.type === 'VariableDeclaration' && node.declarations.some(item => item.id.type === 'Identifier' && names.has(item.id.name))))
-    .map(node => text.slice(node!.start, node!.end)).join('\n');
-  return new Function('retainFirstAndLatestCleanupError', declarations +
-    '\nreturn {uncertainFailure};')(
-      retainFirstAndLatestCleanupError) as ExtractedLifetime;
-}
 
 test('publication caller forwards its original Index to the existing Store commit', async () => {
   const f = publicationCommitCallerFixture();
@@ -931,15 +908,13 @@ test('publication computation lifetime transfers through the actual Unknown retu
 });
 
 test('publication computation lifetime latches retry before synchronous original reconciliation reentry', async () => {
-  const loops = publicationLifetimeLoops();
   let error: PublicationFailure, nested: ReturnType<PublicationFailure['cleanupHandle']['retry']> | undefined;
   let entered = false, reconciliations = 0, retired = 0;
-  const control = {publicationUnknownRetryAction: (resolved: boolean) => resolved ? 'finished' : 'reconcile'};
-  error = loops.uncertainFailure(new Error('original Unknown'), undefined, undefined, control, async () => {
+  error = await unknownPublicationCleanupFixture(new Error('original Unknown'), async () => {
     reconciliations++;
     if (!entered) {entered = true; nested = error.cleanupHandle.retry();}
-    return Object.freeze({outcome: 'uncommitted'});
   }, () => {retired++;});
+  assert.equal(reconciliations, 0);
   const original = error.cleanupHandle.retry();
   assert.equal((await original).pending, false);
   assert.strictEqual(nested, original);
