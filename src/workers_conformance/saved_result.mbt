@@ -155,9 +155,7 @@ fn workers_result_publication(
   let result_namespace = @publication.COMMITTED_RESULT_RECORD_NAMESPACE
   plan
   .visit_store_rows(issue => issue, (namespace_name, key, data) => {
-    if namespace_name == result_namespace || namespace_name == head_namespace {
-      store.seed(namespace_name, key, 0L, data)
-    }
+    store.seed(namespace_name, key, 0L, data)
     Ok(())
   })
   .unwrap()
@@ -174,23 +172,28 @@ fn workers_result_publication(
     limits,
   ).unwrap()
   let record = store.result_point(result_namespace, record_key).unwrap()
-  let admitted = original
-    .admit_stored_publication(view, request, context, limits, issue => issue, (
-      namespace_name,
-      key,
-      _,
-    ) => Ok(store.result_point(namespace_name, key).map(row => row.body)))
-    .unwrap()
-  let selected = admitted
-    .select(
-      request,
-      context,
-      "answer",
-      @publication.decode_committed_result_record(record.body, limits).unwrap(),
-      Some(@utf8.encode(schema)),
-      limits,
-    )
-    .unwrap()
+  let selected = @publication.select_stored_committed_result(
+    @publication.decode_committed_publication_head(head.body, limits).unwrap(),
+    request,
+    context,
+    "answer",
+    record.body,
+    (namespace_name, key) => {
+      Ok(store.result_point(namespace_name, key).map(row => row.body))
+    },
+    schema_cid => {
+      Ok(
+        store
+        .result_point(
+          @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE,
+          schema_cid,
+        )
+        .map(row => row.body),
+      )
+    },
+    limits,
+    issue => issue,
+  ).unwrap()
   original.release_view(view).unwrap()
   (request, selected, { namespace_name: head_namespace, row: head, }, limits)
 }
@@ -404,6 +407,11 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
   let sink : @publication_host.ClientSavedResultSink[String] = {
     write: bytes => {
       store.trace.push("write")
+      if mode is (DeliverResult | FailSink) {
+        let offers = store.trace.length()
+        @async.pause()
+        assert_eq(store.trace.length(), offers)
+      }
       let text = @utf8.decode(bytes) catch {
         _ => abort("Invalid sink fixture")
       }

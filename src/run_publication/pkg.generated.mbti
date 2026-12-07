@@ -950,6 +950,8 @@ pub fn manifest_result_names(PublicationContract) -> Result[Array[String], Deliv
 
 pub fn manifest_result_names_json(PublicationContract, Int32, Int32, Int32) -> Result[String, DeliveryIssuanceIssue]
 
+pub fn[E] map_stored_committed_result_issue(StoredPublicationReadIssue[E], (CommittedPublicationIssue) -> E) -> E
+
 pub fn measure_fresh_source_free_run_definition_body(RunEvidenceValue, PublicationContract, String, String, String, String, String, String, body_work? : ((Int32) -> Bool)?) -> Result[@encode_core.EncodingConstructionGeometry, RunPublicationAdmissionIssue]
 
 pub fn measure_run_definition_body(RunPublicationAdmission, String, String, String, String, String, Int32, Int32, Int32) -> Result[@encode_core.EncodingConstructionGeometry, RunPublicationAdmissionIssue]
@@ -1336,6 +1338,8 @@ pub fn read_model_raw_response_store_plaintext(BoundModelRawResponse, Bytes, Int
 
 pub fn read_profile_uses_installed_rows(PublicationContract) -> Bool
 
+pub fn[E] read_stored_committed_result(CommittedPublicationHead, String, Bytes, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits, (CommittedPublicationIssue) -> E) -> Result[StoredCommittedResult, E]
+
 pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int32) -> Result[Bytes?, E])?, fund_capture? : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?, fund_inventory? : (Int32, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
 pub fn[E] read_stored_effect_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, String, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
@@ -1542,6 +1546,8 @@ pub fn select_committed_result_read(PublicationContract, PublicationContract, St
 
 pub fn[Original] select_delivery_start(DeliveryStartObservation[Original], (Original) -> Bool raise?) -> DeliveryStartSelection raise?
 
+pub fn[E] select_stored_committed_result(CommittedPublicationHead, PublicationRequestContext, String, String, Bytes, (String, String) -> Result[Bytes?, E], (String) -> Result[Bytes?, E], CommittedPublicationLimits, (CommittedPublicationIssue) -> E) -> Result[CommittedResultSelection, E]
+
 pub fn source_effect_catalog_dependencies(RunEvidenceValue) -> Result[Array[(String, String)], CapturedEffectDependencyIssue]
 
 pub fn source_unit_metadata_construction_geometry(Array[RunEvidenceValue], Array[RunEvidenceValue], Array[Int32], PublicationContract, Int32, Int32, Int32, include_union? : Bool) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], AcquisitionRelationIssue]
@@ -1698,7 +1704,6 @@ pub(all) enum AcquisitionRelationIssue {
 }
 
 type AdmittedCommittedPublication
-pub fn AdmittedCommittedPublication::matches_head(Self, CommittedPublicationHead) -> Bool
 pub fn AdmittedCommittedPublication::select(Self, PublicationRequestContext, String, String, CommittedResultRecord, Bytes?, CommittedPublicationLimits) -> Result[CommittedResultSelection, CommittedPublicationIssue]
 
 type AuthoredEffectPreview
@@ -1875,7 +1880,7 @@ pub fn CommittedResultSelection::issue_attempt(Self, PublicationContract, String
 pub fn CommittedResultSelection::issue_attempt_in_scope(Self, PublicationContract, DeliveryAttemptLookupScope, String, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::issue_manifest_grant(Self, PublicationReadGrantTerms, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::issue_result_grant(Self, FixedArray[String], PublicationReadGrantTerms, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
-pub fn CommittedResultSelection::matches_retention(Self, PublicationContract) -> Bool
+pub fn CommittedResultSelection::matches_retention(Self, PublicationContract, CommittedPublicationLimits, data_policy_cid? : String) -> Bool
 pub fn CommittedResultSelection::material(Self) -> CommittedResultRead
 pub fn CommittedResultSelection::material_schema(Self) -> String?
 pub fn CommittedResultSelection::metadata_retained_at(Self, String) -> Bool
@@ -3542,6 +3547,14 @@ pub(all) struct StaticPlanValidationConstruction {
   unique_item_bytes : Int32
   unique_item_nodes : Int32
   unique_item_depth : Int32
+}
+
+pub(all) struct StoredCommittedResult {
+  public_index_entry : PublicationContract
+  result_manifest : PublicationContract
+  retention : PublicationContract
+  binding : PublicationContract
+  read : CommittedResultRead
 }
 
 type StoredGeneratedContentReference

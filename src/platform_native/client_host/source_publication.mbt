@@ -226,13 +226,19 @@ fn NativeClientRunJournal::fence_publication(
     @native_publication.NativeRunPublicationResult,
     @native_publication.NativeRunPublicationIssue,
   ],
+  atomic_publication~ : Bool = false,
 ) -> Result[
   @native_publication.NativeRunPublicationResult,
   @native_publication.NativeRunPublicationIssue,
 ] {
   match
     self.fence_publication_outcome(
-      request, definition, binding, current, commit,
+      request,
+      definition,
+      binding,
+      current,
+      commit,
+      atomic_publication~,
     ) {
     Ok(outcome) => outcome
     Err(_) => Err(@native_publication.CommitFenceUnavailable)
@@ -254,6 +260,7 @@ fn NativeClientRunJournal::fence_publication_outcome(
     @native_publication.NativeRunPublicationIssue,
   ],
   operations~ : NativeClientJournalOperationAccess? = None,
+  atomic_publication~ : Bool = false,
 ) -> Result[
   Result[
     @native_publication.NativeRunPublicationResult,
@@ -265,7 +272,8 @@ fn NativeClientRunJournal::fence_publication_outcome(
     return Ok(Err(@native_publication.AccessDenied))
   }
   let reads = operations.map(value => value.reads)
-  self.transaction_with_reads(
+  let mut refused = None
+  let outcome = self.transaction_with_reads(
     () => {
       guard self.retained(request, reads~) is Ok(Some(run)) &&
         @publication.publication_contract_identity(run.definition) ==
@@ -278,13 +286,24 @@ fn NativeClientRunJournal::fence_publication_outcome(
       if !current() {
         return Err(AuthorizationDenied)
       }
+      if atomic_publication {
+        self.operation_record = Some(run)
+      }
       self.publication_read_locked = true
       let outcome = commit()
       self.publication_read_locked = false
+      if atomic_publication && outcome is Err(issue) {
+        refused = Some(issue)
+        return Err(ChangedIntent)
+      }
       Ok(outcome)
     },
     reads~,
   )
+  match (outcome, refused) {
+    (Err(ChangedIntent), Some(issue)) => Ok(Err(issue))
+    _ => outcome
+  }
 }
 
 ///|

@@ -102,7 +102,7 @@ fn LocalCommandPreparationOriginal::export_retained_run_receipt(
     @publication.publication_contract_json(
       retained_observation.original_receipt(),
     ),
-    crypto,
+    () => local_generation_cid(crypto),
   )
   retained_observation
   .check_current_export()

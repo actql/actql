@@ -16,11 +16,11 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
     receiver.primary is None else {
     return Err(OriginalOperation(None, StoreOperationUnavailable))
   }
-  let (_, original) = match receiver.originals(receiver.library, false) {
+  let (host, original) = match receiver.originals(receiver.library, false) {
     Ok(value) => value
     Err(issue) => return Err(OriginalOperation(None, issue))
   }
-  let borrowed = if original.store_operation is Some(active) {
+  let (entered, write) = if original.store_operation is Some(active) {
     if !physical_equal(active, receiver) ||
       receiver.phase != StoreRouteRead ||
       !(original.host.observe_local_host_consuming_read_scope(
@@ -31,17 +31,23 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       !(bridge.pending_scope() is Ok(true)) {
       return Err(OriginalOperation(None, StoreOperationUnavailable))
     }
-    true
+    (false, None)
   } else {
-    match bridge.enter_store() {
-      Ok(_) => ()
+    match host.database.enter_store_operation(Some(bridge)) {
+      Ok(access) => {
+        let write = if host.database.matches_original_store_operation(bridge) {
+          Some(access)
+        } else {
+          None
+        }
+        (true, write)
+      }
       Err(issue) => {
         let retained = receiver.primary.unwrap_or(StoreOperationSqlite(issue))
         receiver.refuse(retained) |> ignore
         return Err(OriginalOperation(None, retained))
       }
     }
-    false
   }
   // The body result is retained before later current/return can fail. A lost
   // metadata COMMIT reply remains the original Journal Unknown, never a retry.
@@ -51,7 +57,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       _material,
       operations,
     ) => {
-      let result = call(host, operations)
+      let result = call(host, { ..operations, store_write: write, })
       output.val = Some(result)
       match result {
         Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
@@ -77,7 +83,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
     (Ok(_), Some(value)) => value
     (Ok(_), None) => Err(OriginalOperation(None, StoreOperationUnavailable))
   }
-  if !borrowed {
+  if entered {
     match bridge.leave_store() {
       Err(issue) => {
         let retained = receiver.primary.unwrap_or(StoreOperationSqlite(issue))
@@ -171,52 +177,6 @@ fn NativeLocalPublisherBinding::matches_owned_journal(
   self.journal_operation is Some(operation) &&
   operation.bridge is Some(original) &&
   journal.database.matches_original_store_operation(original)
-}
-
-///|
-// Keep the SAME Journal transaction/cancellation fence while exchanging only
-// its entered routing flight for the separate physical Store's flight. Each
-// original return/reentry must acknowledge; neither is a Database close ACK.
-// A lost return after Store commit remains reconcilable through that retained
-// publication attempt, never evidence of non-publication or permission to resend.
-fn NativeLocalPublisherBinding::with_original_store_commit(
-  self : Self,
-  commit : () -> Result[
-    @native_publication.NativeRunPublicationResult,
-    @native_publication.NativeRunPublicationIssue,
-  ],
-) -> Result[
-  @native_publication.NativeRunPublicationResult,
-  @native_publication.NativeRunPublicationIssue,
-] {
-  guard self.journal_operation is Some(journal) else { return commit() }
-  let owner = self.authority.host.journal
-  guard self.store_commit_outcome is None &&
-    self.store_commit_route_issue is None &&
-    owner.transaction_active &&
-    owner.publication_read_locked &&
-    journal.pending_scope() is Ok(true) else {
-    return Err(@native_publication.CommitFenceUnavailable)
-  }
-  match journal.finish_captured_journal_read() {
-    Err(issue) => {
-      self.store_commit_route_issue = Some(issue)
-      return Err(@native_publication.CommitFenceUnavailable)
-    }
-    Ok(_) => ()
-  }
-  let outcome = commit()
-  // Retain the actual Ok OR Err before the next fallible routing operation.
-  // Missing reentry does not overwrite that known observation or permit a
-  // second commit. The existing pending publication still owns reconciliation.
-  self.store_commit_outcome = Some(outcome)
-  match journal.begin_captured_journal_read() {
-    Err(issue) => {
-      self.store_commit_route_issue = Some(issue)
-      Err(@native_publication.CommitFenceUnavailable)
-    }
-    Ok(_) => outcome
-  }
 }
 
 ///|

@@ -9,9 +9,11 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
   namespace_id : String,
   operation : NativeLocalStoreOperation,
   locator : (String, String),
-  reads : NativeClientJournalReadAccess,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[@publication.BoundModelHttpFailure, NativeClientRunJournalIssue] {
   let host = authority.host
+  let reads = operations.reads
+  let original_read = operations.store_write.map(write => write.read_access())
   guard authority.purpose is ReadRunMaterials &&
     authority.capture is Some(capture) &&
     physical_equal(capture, self) &&
@@ -23,7 +25,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     !namespace_id.is_empty() else {
     return Err(ForeignRun)
   }
-  match require_saved_model_read_current(authority, run, store) {
+  match require_saved_model_read_current(authority, run, store, original_read) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -92,7 +94,8 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
       (@publication_store.Capture, "model_slot_capture", original.capture_cid),
       (@publication_store.RawDescriptor, "model_raw_response", original.raw_cid),
     ] {
-    match require_saved_model_read_current(authority, run, store) {
+    match
+      require_saved_model_read_current(authority, run, store, original_read) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -105,6 +108,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
         role,
         cid,
         key,
+        original_read,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -121,7 +125,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  require_saved_model_read_current(authority, run, store).bind(_ => {
+  require_saved_model_read_current(authority, run, store, original_read).bind(_ => {
     @publication.bind_retained_model_http_failure(
       run.definition,
       original.scope_cid,
@@ -147,6 +151,7 @@ fn NativeLocalJournalCapture::read_saved_model_store_leaf(
   role : @publication_store.ModelSettlementReadRole,
   cid : String,
   key : Bytes,
+  original_read : @sqlite.NativeStoreRead?,
 ) -> Result[String, NativeClientRunJournalIssue] {
   let (point, layout) = match
     store.model_settlement_restore_construction(
@@ -156,6 +161,7 @@ fn NativeLocalJournalCapture::read_saved_model_store_leaf(
       @publication.run_evidence_value_identity(original.attempt),
       role,
       cid,
+      original_read~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))
@@ -166,7 +172,7 @@ fn NativeLocalJournalCapture::read_saved_model_store_leaf(
   .fund_saved_model_store_read(resources, layout, retained=true)
   .bind(_ => {
     point
-    .read_original_wire(self.crypto, key)
+    .read_original_wire(self.crypto, key, original_read~)
     .map_err(issue => PublicationObservation(issue))
   })
 }
@@ -205,11 +211,17 @@ fn require_saved_model_read_current(
   authority : NativeLocalPolicyAuthority,
   run : NativeClientRunRecord,
   store : @publication_store.Store,
+  original_read : @sqlite.NativeStoreRead?,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !authority.current_for(authority.host.journal, run.request) {
     return Err(AuthorizationDenied)
   }
-  store.retained_data_current().map_err(issue => PublicationObservation(issue))
+  let current = if original_read is Some(_) {
+    store.journal_publication_current(authority.host.database)
+  } else {
+    store.retained_data_current()
+  }
+  current.map_err(issue => PublicationObservation(issue))
 }
 
 ///|
@@ -402,7 +414,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
           match
             self.verify_completed_dependency_store(
               resources, http, scope, model, evidence, observation, original, slot,
-              limits, key, reads, remaining,
+              limits, key, operations, remaining,
             ) {
             Ok(value) => slots.push(value)
             Err(issue) => return Err(issue)
@@ -481,9 +493,11 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
   slot : Int32,
   limits : @model.ModelCaptureExportLimits,
   key : Bytes,
-  reads : NativeClientJournalReadAccess,
+  operations : NativeClientJournalOperationAccess,
   remaining_work : Ref[Int32],
 ) -> Result[NativeCompletedModelDependencySlot, NativeClientRunJournalIssue] {
+  let reads = operations.reads
+  let original_read = operations.store_write.map(write => write.read_access())
   let attempt = @model.model_attempt_identity(evidence)
   let authority = @model.model_attempt_authority(evidence)
   let accounting = @model.model_attempt_accounting(evidence)
@@ -536,6 +550,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
         role,
         cid,
         key,
+        original_read,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -578,7 +593,8 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     is Ok(_) else {
     return Err(CustodyLost)
   }
-  let (point, layout) = match store.model_entered_raw_read_construction(raw) {
+  let (point, layout) = match
+    store.model_entered_raw_read_construction(raw, original_read~) {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))
   }
@@ -586,7 +602,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match point.verify_original(capture.crypto, key) {
+  match point.verify_original(capture.crypto, key, original_read~) {
     Ok(_) => ()
     Err(issue) => return Err(PublicationObservation(issue))
   }
@@ -599,6 +615,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
       @publication_store.CaptureBundle(limits.max_bytes),
       success.bundle_cid,
       key,
+      original_read,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

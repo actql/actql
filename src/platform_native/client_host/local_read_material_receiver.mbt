@@ -80,7 +80,7 @@ pub fn NativeLocalReadPolicyBinding::prepare_material_receiver(
     SDKRows =>
       self.table_stdout is Some(_) &&
       self.selection.purpose == "python-local-read" &&
-      store.uses_stamped_publication_reads()
+      store.uses_combined_publication()
     _ => false
   }
   if !selected ||

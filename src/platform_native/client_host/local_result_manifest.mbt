@@ -93,31 +93,36 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
   if original_binding != Some(binding) {
     return Err(ForeignRun)
   }
-  let names = match
-    store.inspect_committed_publication(
-      namespace_id,
-      authority.scope,
-      definition_cid,
-      65536,
-      8192,
-      64,
-    ) {
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 8192,
+    depth: 64,
+  }
+  let manifest = match operations {
+    None =>
+      store.inspect_committed_result_manifest(
+        namespace_id,
+        authority.scope,
+        definition_cid,
+        limits,
+      )
+    Some(original) => {
+      guard original.store_write is Some(write) else {
+        return Err(PublicationObservation(InvalidConfiguration))
+      }
+      store.inspect_committed_result_manifest_in_original_read(
+        write.read_access(),
+        namespace_id,
+        authority.scope,
+        definition_cid,
+        limits,
+      )
+    }
+  }
+  let names = match manifest {
     Ok(None) => None
     Err(issue) => return Err(PublicationObservation(issue))
-    Ok(Some(index)) => {
-      let projected = match @publication.project_public_index_read(index) {
-        Ok(value) => value
-        Err(issue) =>
-          return Err(PublicationObservation(DeliveryIssuance(issue)))
-      }
-      let manifest = match
-        store.read_publication_contract(
-          "result_manifest",
-          projected.result_manifest_cid,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(PublicationObservation(issue))
-      }
+    Ok(Some((index, manifest))) =>
       match requested_name {
         None =>
           match
@@ -139,7 +144,6 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
               return Err(PublicationObservation(DeliveryIssuance(issue)))
           }
       }
-    }
   }
   if !authority.current_for(self.journal, original.request) {
     return Err(AuthorizationDenied)

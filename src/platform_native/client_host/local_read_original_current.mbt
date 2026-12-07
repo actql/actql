@@ -140,7 +140,7 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
   self : NativeLocalJournalCapture,
   policy : NativeLocalRunPolicyBinding,
   original : NativeClientOriginalRunSelection,
-  store : @publication_store.Store,
+  store : @publication_store.Store?,
   namespace_id : String,
   result_name : String,
   now : Double,
@@ -165,7 +165,8 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
     return Err(Adoption(OriginalResourceScopePending))
   }
   read_binding_in_original_read(self, (host, operations) => {
-    host.bind_result_read_policy_for_run_with_capture(
+    host
+    .bind_result_read_policy_for_run_with_capture(
       policy,
       original.reference,
       original.request,
@@ -177,5 +178,12 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
       construction=Some(prepare),
       requested_operations=Some(operations),
     )
+    .bind(binding => {
+      match (store, binding.selection.sink, file_configuration) {
+        (Some(_), _, _) | (None, Stdout, _) | (None, File, Some(_)) =>
+          Ok(binding)
+        _ => Err(SelectionMismatch)
+      }
+    })
   })
 }

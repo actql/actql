@@ -13,7 +13,7 @@ pub fn NativeLocalReadPolicyBinding::prepare_publication_read_admission(
   ),
   NativeLocalReadBindingIssue,
 ] {
-  guard store.uses_stamped_publication_reads() && self.capture is Some(capture) else {
+  guard store.uses_combined_publication() && self.capture is Some(capture) else {
     return Err(SelectionMismatch)
   }
   let policy = match self.resolve_policy_original(original, store, facts) {

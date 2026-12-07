@@ -293,6 +293,18 @@ test "native publication keeps original quota and rows after an initial COMMIT r
   first.append(b"original").unwrap()
   let first_key = record_key(first_request)
   let original = store.database.read("publication_payload", first_key).unwrap()
+  let (generated, _) = native_generated_jsonl(authority, {
+    max_bytes: 4096,
+    max_nodes: 100,
+    max_depth: 8,
+    max_text_units: 4096,
+  })
+  let content = store
+    .prepare_generated_content_custody(
+      generated,
+      native_payload_cid("unpublished-unknown-payload"),
+    )
+    .unwrap()
   let second_request = native_payload_request(authority, "unacknowledged", 8L)
   let second_key = record_key(second_request)
   let events : Array[String] = []
@@ -310,6 +322,8 @@ test "native publication keeps original quota and rows after an initial COMMIT r
   assert_true(events.is_empty())
   assert_true(store.begin_payload(second_request) is Err(CleanupPending))
   assert_true(store.inspect_payload(second_key) is Err(CleanupPending))
+  assert_true(content.abandon_unpublished_generated() is Err(CleanupPending))
+  assert_false(content.closed)
   assert_true(store.close() is Err(CleanupPending))
   assert_false(first.closed)
   assert_true(first.cancel() is Err(CleanupPending))
@@ -366,10 +380,12 @@ extern "C" fn terminal_test_lookup_count(
 ///|
 test "native terminal commit confirms only the exact original with a returned lookup" {
   for
-    (name, committed, lose_lookup_stop) in [
-      ("before", false, false),
-      ("after", true, false),
-      ("lookup-stop", true, true),
+    (name, committed, lose_lookup_stop, shared) in [
+      ("before", false, false, false),
+      ("after", true, false, false),
+      ("lookup-stop", true, true, false),
+      ("shared-after", true, false, true),
+      ("shared-lookup-stop", true, true, true),
     ] {
     let label = "terminal-" + name
     let (store, authority, library, root) = native_payload_fixture(label, 256L).unwrap()
@@ -429,25 +445,48 @@ test "native terminal commit confirms only the exact original with a returned lo
     if lose_lookup_stop {
       terminal_test_lookup_fault(database, 2)
     }
-    let result = store.commit_delivery_terminal_write(original, 1L)
-    let failure = original.commit_failure.unwrap()
-    if !committed {
-      assert_true(result is Err(DeliveryTerminalCommit(_)))
-      assert_true(failure.outcome is @sqlite.CommitNotApplied)
-    } else if lose_lookup_stop {
-      assert_true(
-        result
-        is Err(OperationCleanup(Some(DeliveryTerminalCommit(_)), Database(_))),
-      )
-      assert_true(
-        store.recover_delivery_terminal_commit(original, failure)
-        is Err(DeliveryTerminalCommit(_)),
-      )
-      original.lookup.unwrap().retry_cleanup().unwrap()
-      original.lookup = None
+    if shared {
+      let failure = database.commit_journal_write().unwrap_err()
+      assert_true(failure.outcome is @sqlite.CommitUnknown)
+      let next = @utf8.encode(@publication.publication_contract_json(terminal))
+      let mutations : FixedArray[@run_host.ClientJournalPhysicalMutation] = [
+        {
+          target: { namespace_name: head, key, },
+          expected_revision: Some(revision),
+          body: next,
+        },
+      ]
+      let result = store.observe_saved_result_commit(database, mutations, rows => {
+        rows is [Some(row)] && row.revision == 1L && row.body == next
+      })
+      if lose_lookup_stop {
+        assert_true(result is Err(OperationCleanup(None, Database(_))))
+        assert_true(store.saved_result_lookup is Some(_))
+      } else {
+        assert_true(result.unwrap())
+        assert_true(store.saved_result_lookup is None)
+      }
     } else {
-      assert_eq(result.unwrap(), 1L)
-      assert_true(original.lookup is None)
+      let result = store.commit_delivery_terminal_write(original, 1L)
+      let failure = original.commit_failure.unwrap()
+      if !committed {
+        assert_true(result is Err(DeliveryTerminalCommit(_)))
+        assert_true(failure.outcome is @sqlite.CommitNotApplied)
+      } else if lose_lookup_stop {
+        assert_true(
+          result
+          is Err(OperationCleanup(Some(DeliveryTerminalCommit(_)), Database(_))),
+        )
+        assert_true(
+          store.recover_delivery_terminal_commit(original, failure)
+          is Err(DeliveryTerminalCommit(_)),
+        )
+        original.lookup.unwrap().retry_cleanup().unwrap()
+        original.lookup = None
+      } else {
+        assert_eq(result.unwrap(), 1L)
+        assert_true(original.lookup is None)
+      }
     }
     assert_eq(
       terminal_test_lookup_count(database, 1),
@@ -1486,7 +1525,286 @@ test "native File publication preparation retains the original occurrence and st
 }
 
 ///|
-test "native publication commit is unique durable and restart-visible" {
+fn Store::read_saved_result_publication_row(
+  self : Store,
+  namespace_name : String,
+  key : String,
+  max_body_bytes : Int64,
+) -> Result[Bytes?, NativePublicationStoreIssue] {
+  self
+  .with_read(store_read => {
+    self.read_publication_point(store_read, {
+      key: { namespace_name, key, },
+      max_body_bytes,
+    })
+  })
+  .bind(row => {
+    match row {
+      Some(row) if row.revision == 0L => Ok(Some(row.body))
+      None => Ok(None)
+      _ => Err(StateCollision)
+    }
+  })
+}
+
+///|
+test "native publication wire uses its original bound on the shared SQLite loan" {
+  guard native_payload_fixture(
+      "publication-wire-bound",
+      512L,
+      max_record_bytes=@run_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+    )
+    is Some((store, _, _, _)) else {
+    return
+  }
+  let body = Bytes::make(131074, b'x')
+  let namespace_name = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  let key = "capture"
+  store
+  .with_write(write => {
+    write
+    .insert_with_body_extent(namespace_name, key, body, 131074L)
+    .map_err(issue => Database(issue))
+  })
+  .unwrap()
+  |> ignore
+  let (journal, publication, limited) = store
+    .with_read(read => {
+      Ok(
+        (
+          read.read_with_body_limit(namespace_name, key, 131074L),
+          read_publication_bounded_row(read, namespace_name, key, 131074L),
+          read_publication_bounded_row(read, namespace_name, key, 131073L),
+        ),
+      )
+    })
+    .unwrap()
+  assert_true(journal is Err(@sqlite.Physical(_)))
+  let row = publication.unwrap()
+  assert_eq(row.revision, 0L)
+  assert_eq(row.body, body)
+  assert_true(limited is Err(@sqlite.BodyTooLarge))
+  store.close().unwrap() |> ignore
+}
+
+///|
+test "native combined publication reads the common head at its exact SQLite row" {
+  guard native_payload_fixture("combined-head", 512L)
+    is Some((store, authority, library, root)) else {
+    return
+  }
+  let fixture = native_commit_fixture(store, authority, "combined-head")
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 4096,
+    depth: 32,
+  }
+  let preparation = @publication.start_effect_free_publication_commit_check(
+    fixture.run_definition,
+    fixture.invocation,
+    fixture.definitions,
+    fixture.artifacts,
+    fixture.derivations,
+    fixture.orderings,
+    fixture.retentions,
+    fixture.bindings,
+    fixture.manifest,
+    fixture.receipt,
+    fixture.captured_run,
+    fixture.request,
+    fixture.attempt,
+    fixture.index,
+    limits.wire_bytes,
+    limits.nodes,
+    limits.depth,
+    1048576,
+  )
+  while !preparation.advance(32).unwrap().0 {
+    ()
+  }
+  let view = preparation.finish_view().unwrap()
+  let rows = preparation
+    .prepare_store_commit_rows(
+      view,
+      [fixture.schema_wire],
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    .unwrap()
+  let request = @publication.project_publication_request_context(
+    fixture.request,
+  ).unwrap()
+  let context = native_payload_cid("combined-context")
+  let plan = rows
+    .prepare_committed_publication(request, context, limits)
+    .unwrap()
+  assert_true(
+    store.with_write(write => {
+      store.apply_committed_publication_rows(write, plan)
+    })
+    is Err(InvalidConfiguration),
+  )
+  let (head_key, _) = plan.head_row()
+  store.database.begin_journal_write().unwrap()
+  assert_true(
+    store.with_write(write => {
+      store.apply_committed_publication_rows(
+        write,
+        plan,
+        lease_current=Some(() => false),
+      )
+    })
+    is Err(RecoveryRequired),
+  )
+  assert_true(
+    store.database.read(
+      @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+      head_key,
+    )
+    is Err(@sqlite.NotFound),
+  )
+  store.database.rollback_journal_write().unwrap()
+  assert_true(
+    store.database.read(
+      @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+      @publication.publication_contract_identity(fixture.request),
+    )
+    is Err(@sqlite.NotFound),
+  )
+  store.database.begin_journal_write().unwrap()
+  assert_true(
+    store.with_write(write => {
+      store.apply_committed_publication_rows(write, plan)
+    })
+    is Ok(true),
+  )
+  store.database.commit_journal_write().unwrap()
+  store.database.begin_journal_write().unwrap()
+  assert_true(
+    store.with_write(write => {
+      store.apply_committed_publication_rows(write, plan)
+    })
+    is Ok(false),
+  )
+  store.database.commit_journal_write().unwrap()
+  let (_, head_body) = plan.head_row()
+  store.database.begin_journal_write().unwrap()
+  store.database
+  .compare_exchange(
+    @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+    head_key,
+    0L,
+    head_body,
+  )
+  .unwrap()
+  |> ignore
+  assert_true(
+    store.with_write(write => {
+      store.apply_committed_publication_rows(write, plan)
+    })
+    is Err(PublicationCommitConflict),
+  )
+  store.database.rollback_journal_write().unwrap()
+  let key = @publication.publication_index_storage_key(
+    fixture.index,
+    limits.wire_bytes,
+    limits.nodes,
+    limits.depth,
+  ).unwrap()
+  preparation.release_view(view).unwrap()
+  assert_true(store.close().unwrap())
+  let reopened = open_store(library, root, authority, 512L, 8L, 65536L).unwrap()
+  let (head, exact) = reopened
+    .with_read(read => store.read_combined_publication_head(read, key, limits))
+    .unwrap()
+  assert_eq(
+    head.index_cid(),
+    @publication.publication_contract_identity(fixture.index),
+  )
+  assert_eq(exact.row.key, key)
+  assert_eq(exact.row.body, head.encode(limits).unwrap())
+  let cold = @publication.read_committed_publication(
+    head,
+    exact.row.body.length(),
+    request,
+    (namespace_name, key) => {
+      if namespace_name == exact.namespace_name {
+        return Err(StateCollision)
+      }
+      reopened.read_saved_result_publication_row(
+        namespace_name,
+        key,
+        limits.wire_bytes.to_int64(),
+      )
+    },
+    () => reopened.require_original_publication_database_file(),
+    24,
+    1048576,
+    limits,
+    32768,
+  ).unwrap()
+  while !cold.advance(32).unwrap().0 {
+    ()
+  }
+  let checked = cold.finish_view().unwrap()
+  let admitted = cold
+    .admit_stored_publication(
+      checked,
+      request,
+      context,
+      limits,
+      _ => StateCollision,
+      (namespace_name, key, length) => {
+        if namespace_name == @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE {
+          return Err(StateCollision)
+        }
+        reopened.read_saved_result_publication_row(namespace_name, key, length)
+      },
+    )
+    .unwrap()
+  cold.release_view(checked).unwrap()
+  let result_key = @publication.committed_result_record_key(
+    head.index_cid(),
+    "answer",
+    limits,
+  ).unwrap()
+  let result = reopened
+    .read_saved_result_publication_row(
+      @publication.COMMITTED_RESULT_RECORD_NAMESPACE,
+      result_key,
+      limits.wire_bytes.to_int64(),
+    )
+    .unwrap()
+    .unwrap()
+  let result = @publication.decode_committed_result_record(result, limits).unwrap()
+  let schema = reopened
+    .read_saved_result_publication_row(
+      @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE,
+      result.schema_cid(),
+      limits.wire_bytes.to_int64(),
+    )
+    .unwrap()
+    .unwrap()
+  let selected = admitted
+    .select(request, context, "answer", result, Some(schema), limits)
+    .unwrap()
+  assert_eq(selected.material().result_name, "answer")
+  reopened.database
+  .compare_exchange(exact.namespace_name, key, 0L, exact.row.body)
+  .unwrap()
+  |> ignore
+  assert_true(
+    reopened.with_read(read => {
+      reopened.read_combined_publication_head(read, key, limits)
+    })
+    is Err(StateCollision),
+  )
+  assert_true(reopened.close().unwrap())
+}
+
+///|
+async test "native publication commit is unique durable and restart-visible" {
   guard native_payload_fixture("publication-commit", 512L)
     is Some((store, authority, library, root)) else {
     return
@@ -1696,6 +2014,46 @@ test "native publication commit is unique durable and restart-visible" {
     @publication.publication_contract_identity(stored_manifest),
     @publication.publication_contract_identity(fixture.manifest),
   )
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 4096,
+    depth: 32,
+  }
+  let material = reopened
+    .open_saved_result_material(
+      resolved.read,
+      "jsonl",
+      fixture.schema_wire,
+      64,
+      64,
+      limits,
+      512L,
+    )
+    .unwrap()
+  assert_true((material.read)(1L, 5) is Err(StateCollision))
+  let first = (material.read)(0L, 5).unwrap().unwrap()
+  let second = (material.read)(5L, 5).unwrap().unwrap()
+  let final_chunk = (material.read)(10L, 5).unwrap().unwrap()
+  assert_eq(first.bytes, b"{\"val")
+  assert_eq(second.bytes, b"ue\":7")
+  assert_eq(final_chunk.bytes, b"}\n")
+  assert_eq((first.rows, second.rows, final_chunk.rows), (0L, 0L, 1L))
+  assert_true((material.read)(12L, 5).unwrap() is None)
+  (material.release)().unwrap()
+  let next = reopened
+    .open_saved_result_material(
+      resolved.read,
+      "jsonl",
+      fixture.schema_wire,
+      64,
+      64,
+      limits,
+      512L,
+    )
+    .unwrap()
+  (material.release)().unwrap()
+  assert_true((next.read)(0L, 5).unwrap() is Some(_))
+  (next.release)().unwrap()
   assert_true(reopened.close().unwrap())
 }
 

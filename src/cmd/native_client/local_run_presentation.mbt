@@ -56,6 +56,96 @@ fn local_run_presentation_result(
 }
 
 ///|
+priv struct LocalCommandFilePresentation {
+  settings : LocalHostSettings
+  request : LocalResultDeliverySelection
+  prepared : LocalSavedFilesPreparation
+  response : String
+  correlation : String
+}
+
+///|
+priv enum LocalCommandPresentation {
+  PresentedCommand(String)
+  PresentSavedFiles(LocalCommandFilePresentation)
+}
+
+///|
+fn LocalCommandPresentation::map_response(
+  self : Self,
+  display : (String) -> String raise ClientStop,
+) -> Self raise ClientStop {
+  match self {
+    PresentedCommand(wire) => PresentedCommand(display(wire))
+    PresentSavedFiles(files) =>
+      PresentSavedFiles({ ..files, response: display(files.response), })
+  }
+}
+
+///|
+fn LocalCommandResultOriginal::file_presentation(
+  original : Self,
+  settings : LocalHostSettings,
+  crypto : @local_crypto.Library,
+  request : LocalResultDeliverySelection,
+  response : String,
+  correlation : String,
+) -> LocalCommandPresentation raise ClientStop {
+  guard original.owner.business is Some(business) &&
+    business.result_binding is None else {
+    stop("LocalReadOriginalCustodyUnavailable")
+  }
+  PresentSavedFiles({
+    settings,
+    request,
+    prepared: original.prepare_saved_files(business, settings, crypto, request),
+    response,
+    correlation,
+  })
+}
+
+///|
+async fn LocalCommandPreparationOriginal::present_command(
+  self : Self,
+  prepare : (
+    @local_host.NativeLocalHostConnection,
+    @local_host.NativeLocalJournalCapture,
+  ) -> LocalCommandPresentation raise ClientStop,
+) -> String raise ClientStop {
+  native_timing_begin(27)
+  defer native_timing_end(27)
+  self.with_saved_result_preparation(
+    (host, capture) => {
+      let presentation = prepare(host, capture)
+      if presentation is PresentedCommand(body) {
+        self.reply_outcome = Some(Ok(body))
+      }
+      presentation
+    },
+    (capture, presentation) => {
+      match presentation {
+        PresentedCommand(body) => body
+        PresentSavedFiles(files) => {
+          let delivered = self.present_saved_files(
+            capture,
+            files.prepared,
+            files.settings,
+            files.request,
+          ) catch {
+            ClientStop(issue) => stop(issue + files.correlation)
+          }
+          if files.request.json {
+            delivered
+          } else {
+            files.response
+          }
+        }
+      }
+    },
+  )
+}
+
+///|
 // Submit once, then use the actual same publication and independent current
 // RunRead/Result File admissions. An export failure never replays the Program.
 fn LocalCommandPreparationOriginal::execute_original_run_presentation(
@@ -69,7 +159,7 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
   runtime : LocalPackagedRuntime,
   child : @argparse.Matches,
   selection : LocalCommandBusinessPreparation,
-) -> String raise ClientStop {
+) -> LocalCommandPresentation raise ClientStop {
   let directory = @env.current_dir().unwrap_or_else(() => {
     stop("ProjectConfigurationDirectoryUnavailable")
   })
@@ -88,7 +178,7 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
     selection,
   )
   if !local_run_presentation_requested(child) {
-    return original
+    return PresentedCommand(original)
   }
   let root = @decode.open_object(local_input_cursor(original)).unwrap_or_else(() => {
     stop("LocalOriginalRunStateUnavailable")
@@ -115,7 +205,7 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
       local_write_result_receipt(
         path,
         @publication.publication_contract_json(receipt),
-        crypto,
+        () => local_generation_cid(crypto),
       )
       let current = observed
         .original_run_receipt_for_export(
@@ -130,7 +220,7 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
       }
     }
     if delivery.files.is_empty() {
-      return original
+      return PresentedCommand(original)
     }
     let (result, _) = local_run_presentation_result(child, delivery, original)
     let selected = self.prepare_original_result(
@@ -142,13 +232,15 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
       sqlite,
       result,
       publication=Some(selection),
+      preparation=SelectForSavedRead,
     )
-    let delivered = selected.deliver(settings, crypto, result)
-    if delivery.json {
-      delivered
-    } else {
-      original
-    }
+    selected.file_presentation(
+      settings,
+      crypto,
+      { ..delivery, receipt: None, },
+      original,
+      correlation,
+    )
   } catch {
     ClientStop(issue) => stop(issue + correlation)
   }
@@ -166,10 +258,10 @@ fn LocalCommandPreparationOriginal::present_retained_run(
   crypto : @local_crypto.Library,
   child : @argparse.Matches,
   retained : @local_host.NativeClientSavedRunStateSelection,
-) -> String raise ClientStop {
+) -> LocalCommandPresentation raise ClientStop {
   let original = retained.state().wire()
   if !local_run_presentation_requested(child) {
-    return original
+    return PresentedCommand(original)
   }
   let directory = @env.current_dir().unwrap_or_else(() => {
     stop("ProjectConfigurationDirectoryUnavailable")
@@ -202,7 +294,7 @@ fn LocalCommandPreparationOriginal::present_retained_run(
       )
     }
     if delivery.files.is_empty() {
-      return original
+      return PresentedCommand(original)
     }
     let (result, _) = local_run_presentation_result(child, delivery, original)
     let selected = self.prepare_original_result(
@@ -215,13 +307,15 @@ fn LocalCommandPreparationOriginal::present_retained_run(
       result,
       configuration=Some(configuration),
       retained=Some(retained),
+      preparation=SelectForSavedRead,
     )
-    let delivered = selected.deliver(configuration.settings, crypto, result)
-    if delivery.json {
-      delivered
-    } else {
-      original
-    }
+    selected.file_presentation(
+      configuration.settings,
+      crypto,
+      { ..delivery, receipt: None, },
+      original,
+      correlation,
+    )
   } catch {
     ClientStop(issue) => stop(issue + correlation)
   }
@@ -239,20 +333,22 @@ fn LocalCommandPreparationOriginal::execute_selected_run(
   input_root : String,
   operation : String,
   child : @argparse.Matches,
-) -> String raise ClientStop {
+) -> LocalCommandPresentation raise ClientStop {
   let settings = configuration.settings
   let preflight = local_explicit_submission_preflight(
     host, capture, settings, crypto, input_root, operation, child,
   )
   let json = child.flags.get("json").unwrap_or(false)
   if preflight is RetainedSubmissionRun(reply) {
-    let wire = self.present_retained_run(
+    let result = self.present_retained_run(
       host, capture, configuration, runtime, crypto, child, reply,
     )
     return if json {
-      wire
+      result
     } else {
-      self.display_saved_waiting_run(capture, configuration, wire)
+      result.map_response(wire => {
+        self.display_saved_waiting_run(capture, configuration, wire)
+      })
     }
   }
   let original_input = match preflight {
@@ -275,7 +371,7 @@ fn LocalCommandPreparationOriginal::execute_selected_run(
   let sqlite = physical
     .borrow_local_host_sqlite(pair)
     .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
-  let wire = self.execute_original_run_presentation(
+  let result = self.execute_original_run_presentation(
     host,
     capture,
     settings,
@@ -287,8 +383,8 @@ fn LocalCommandPreparationOriginal::execute_selected_run(
     selection,
   )
   if json {
-    wire
+    result
   } else {
-    self.display_fresh_waiting_run(settings, wire)
+    result.map_response(wire => self.display_fresh_waiting_run(settings, wire))
   }
 }

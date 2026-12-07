@@ -161,15 +161,14 @@ type Runtime = Readonly<{
   clientObserveNodeValuesRequestCancellationPublication(run: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: PublicationRead, current: () => boolean): unknown;
-  clientReadNodeValuesSdkResultDescription(reader: object, journal: ReturnType<typeof bindScopedNodeValuesJournal>,
+  clientReadNodeValuesSdkResultDescription(store: object, journal: ReturnType<typeof bindScopedNodeValuesJournal>,
     namespace: string, scope: string, definition: string, resultName: string, principal: string, purpose: string,
     attemptId: string, format: string, policy: object, observeAccount: () => unknown,
     fundBody: SavedFunding['body'], fundSubmission: SavedFunding['submission'], fundRun: SavedFunding['run'],
     fundConstruction: SavedFunding['construction'], fundNested: SavedFunding['nested'], cancelled: () => boolean,
     cancelCause: () => unknown, now: () => string, maximumBytes: bigint, contractWireBytes: number, contractNodes: number,
     contractDepth: number, replyWireBytes: number, replyNodes: number, replyDepth: number): unknown;
-  clientBindNodeCommittedResultReader(store: object): object;
-  clientDriveNodeSavedResult(reader: object, journal: ReturnType<typeof bindScopedNodeValuesJournal>,
+  clientDriveNodeSavedResult(store: object, journal: ReturnType<typeof bindScopedNodeValuesJournal>,
     namespace: string, scope: string, definition: string, resultName: string, principal: string, purpose: string,
     attemptId: string, format: string, policy: object, observeAccount: () => unknown,
     maxRowBytes: number, maxChunkBytes: number, maxBytes: bigint,
@@ -177,7 +176,7 @@ type Runtime = Readonly<{
     fundRun: SavedFunding['run'], fundConstruction: SavedFunding['construction'], fundNested: SavedFunding['nested'],
     io: NodeSavedResultIO, now: () => string):
     Promise<Readonly<{receipt: DeliveryReceipt}> | Readonly<{cause: unknown}>>;
-  clientReadNodeValuesSdkDeliveryAttempt(reader: object, journal: ReturnType<typeof bindScopedNodeValuesJournal>,
+  clientReadNodeValuesSdkDeliveryAttempt(store: object, journal: ReturnType<typeof bindScopedNodeValuesJournal>,
     namespace: string, scope: string, definition: string, resultName: string, principal: string, purpose: string,
     attemptId: string, policy: object, observeAccount: () => unknown,
     fundBody: SavedFunding['body'], fundSubmission: SavedFunding['submission'], fundRun: SavedFunding['run'],
@@ -216,7 +215,6 @@ export function bindNodeValuesPublicationInstallation(
     return Object.freeze({original: selected as object & Readonly<{then?: never}>,
       usesInstalledResultAuthority: !policy.namedResultAuthority});
   });
-  const committedReader = runtime.clientBindNodeCommittedResultReader(original);
   function withScopedPublication<Value extends SynchronousRuntimeData>(use: () => Value): Value {
     const value = database.store.withTransactionCurrent(use);
     database.observePhysical();
@@ -509,7 +507,7 @@ export function bindNodeValuesPublicationInstallation(
       }
       const policy = journalInstallation.policy?.original;
       if (policy === undefined) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
-      const value = runtime.clientReadNodeValuesSdkResultDescription(committedReader, scopedJournal,
+      const value = runtime.clientReadNodeValuesSdkResultDescription(original, scopedJournal,
         ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, operation.resultName,
         operation.principalId, operation.purpose, operation.attemptId, operation.format, policy, observeAccount,
         fund.body, fund.submission, fund.run, fund.construction, fund.nested, cancelled, cancelCause, now,
@@ -526,7 +524,7 @@ export function bindNodeValuesPublicationInstallation(
       const policy = journalInstallation.policy?.original;
       if (policy === undefined) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       const {resultName, principal, purpose, attemptId} = operation;
-      const value = runtime.clientReadNodeValuesSdkDeliveryAttempt(committedReader, scopedJournal,
+      const value = runtime.clientReadNodeValuesSdkDeliveryAttempt(original, scopedJournal,
         ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, resultName, principal, purpose, attemptId,
         policy, observeAccount, fund.body, fund.submission, fund.run,
         fund.construction, fund.nested, cancelled, now);
@@ -543,7 +541,7 @@ export function bindNodeValuesPublicationInstallation(
       const policy = journalInstallation.policy?.original;
       if (policy === undefined) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       const {resultName, principal, purpose, attemptId, format, maxRowBytes, maxChunkBytes, maxBytes} = operation;
-      const reply = await runtime.clientDriveNodeSavedResult(committedReader, scopedJournal,
+      const reply = await runtime.clientDriveNodeSavedResult(original, scopedJournal,
         ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, resultName, principal, purpose, attemptId,
         format, policy, observeAccount, maxRowBytes, maxChunkBytes,
         BigInt(maxBytes), BigInt(localSqliteFormat.ordinaryReservationLimit), fund.body, fund.submission,

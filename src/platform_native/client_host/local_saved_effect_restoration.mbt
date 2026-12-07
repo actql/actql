@@ -61,7 +61,7 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
     self._retained_continuation is Some(wire) &&
     self._retained_original is Some(_) &&
     self.retained_persisted is Some(_) &&
-    self.store.retained_data_current() is Ok(_) &&
+    self.saved_effect_store_lifetime() is Ok(_) &&
     self.take_checkpoint_approval_read(false) else {
     return Err(Journal(CustodyLost))
   }
@@ -328,6 +328,24 @@ fn NativeLocalSavedEffectReview::prepare_saved_capture_reference_key(
 }
 
 ///|
+// An approval or preview may already hold the exact combined Journal Read.
+// Use its borrower proof, or require the Store's ordinary idle lifetime.
+fn NativeLocalSavedEffectReview::saved_effect_store_lifetime(
+  self : NativeLocalSavedEffectReview,
+) -> Result[Unit, @publication_store.NativePublicationStoreIssue] {
+  if self.store.uses_combined_publication() &&
+    self.capture.opening is JournalAcquired(host) &&
+    !host.closed &&
+    !host.journal.fenced &&
+    self.capture.original_resources is Some(resources) &&
+    resources.bound_journal_route(host.database) is Some(route) &&
+    resources.has_combined_journal_read(host.database, route) {
+    return self.store.journal_publication_current(host.database)
+  }
+  self.store.retained_data_current()
+}
+
+///|
 fn NativeLocalSavedEffectReview::saved_capture_store_current(
   self : NativeLocalSavedEffectReview,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
@@ -339,7 +357,7 @@ fn NativeLocalSavedEffectReview::saved_capture_store_current(
     Ok(_) => return Err(Journal(CustodyLost))
     Err(issue) => return Err(Journal(PublicationObservation(issue)))
   }
-  match self.store.retained_data_current() {
+  match self.saved_effect_store_lifetime() {
     Ok(_) => self.capture.check_original_read_lifetime()
     Err(issue) => Err(Journal(PublicationObservation(issue)))
   }
@@ -401,8 +419,8 @@ fn NativeLocalSavedEffectReview::require_saved_capture_current(
 
 ///|
 /// Complete the reference on the same entered Read after the first Journal
-/// flight returns. The independent Store must return before that exact Journal
-/// can reenter to check the original checkpoint. Inline records skip this path.
+/// flight returns. The Store read must finish before the Journal can check the
+/// original checkpoint again. Inline records skip this path.
 pub fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
   self : NativeLocalSavedEffectReview,
   journal : NativeLocalStoreOperation,
@@ -427,7 +445,8 @@ pub fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
     journal.bridge is Some(bridge) &&
     capture.opening is JournalAcquired(host) &&
     host.database.matches_original_store_operation(bridge) &&
-    !self.store.matches_original_operation(bridge) else {
+    self.store.matches_original_operation(bridge) ==
+    self.store.uses_combined_publication() else {
     return Err(StoreOperationForeignOriginal)
   }
   // Consume the original key/attempt before either physical Store callback.
@@ -762,7 +781,7 @@ pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_r
     resources.active_phase is Some(@arena.HostRead) &&
     !resources.interrupted &&
     self._retained_original is Some(metadata) &&
-    self.store.retained_data_current() is Ok(_) &&
+    self.saved_effect_store_lifetime() is Ok(_) &&
     (candidate is Err(_) || self.take_checkpoint_approval_read(true)) else {
     return Err(OriginalResourceScopePending)
   }

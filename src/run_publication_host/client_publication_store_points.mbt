@@ -43,7 +43,7 @@ pub fn[E] read_client_publication_store_body(
 }
 
 ///|
-fn[E] read_client_publication_store_row(
+pub fn[E] read_client_publication_store_row(
   read : (ClientJournalPhysicalBodyTarget) -> Result[
     ClientJournalPhysicalRow?,
     E,

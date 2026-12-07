@@ -509,6 +509,7 @@ fn store_wal_physical_case(
   open_probe~ : Int32 = 0,
   publication_probe~ : Int32 = 0,
   effect_source_cleanup~ : Bool = false,
+  combined_manifest_probe~ : CombinedJournalProbe? = None,
 ) -> Unit raise {
   let root = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
   let component = @env.get_env_var("ACTQL_TEST_SQLITE_COMPONENT").unwrap()
@@ -614,6 +615,8 @@ fn store_wal_physical_case(
       publication_domain.unwrap(),
       publication_probe - 1,
     )
+  } else if combined_manifest_probe is Some(probe) {
+    combined_result_manifest_work(host, sqlite, root, probe)
   } else if open_probe == 0 {
     store_wal_original_work(
       host,

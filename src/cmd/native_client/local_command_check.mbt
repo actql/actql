@@ -805,13 +805,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     operation == "reject" ||
     operation == "reconcile" ||
     (public_run && !child.flags.get("json").unwrap_or(false)) {
-    command_preparation_result(
-      self.prepare_run_observation_operation(
-        journal=operation == "approve" ||
-          operation == "reject" ||
-          operation == "reconcile",
-      ),
-    )
+    command_preparation_result(self.prepare_run_observation_operation())
   }
   let require_configuration = fn(
     capture : @local_host.NativeLocalJournalCapture,
@@ -851,7 +845,99 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     }
     return self.read_selected_status(configuration, runtime, input_root, child)
   }
+  if operation == "read" {
+    return self.read_saved_stdout((host, capture) => {
+      require_configuration(capture)
+      guard self.host is Some(physical) &&
+        self.pair is Some(pair) &&
+        physical.borrow_local_host_sqlite(pair) is Ok(sqlite) else {
+        stop("LocalReadOriginalCustodyUnavailable")
+      }
+      let quote = local_host_metadata_price(
+        local_host_metadata_units(14L, 34L, 0L, 0L),
+      )
+      command_preparation_result(self.prepare_host_metadata(quote, quote))
+      prepare_local_saved_read(
+        host,
+        settings,
+        sqlite,
+        input_root,
+        child,
+        prepared=(self, configuration, capture),
+      )
+    })
+  }
   let crypto = self.inner_library.unwrap()
+  let selected_result = fn(
+    host : @local_host.NativeLocalHostConnection,
+    capture : @local_host.NativeLocalJournalCapture,
+  ) -> LocalCommandResultOriginal raise ClientStop {
+    let runtime = preparation_runtime.unwrap_or_else(() => {
+      stop("LocalBusinessOriginalUnavailable")
+    })
+    guard self.host is Some(physical) &&
+      self.pair is Some(pair) &&
+      physical.borrow_local_host_sqlite(pair) is Ok(sqlite) else {
+      stop("LocalBusinessOriginalUnavailable")
+    }
+    self.prepare_original_result(
+      host,
+      capture,
+      settings,
+      name,
+      runtime,
+      sqlite,
+      child,
+      configuration=Some(configuration),
+      preparation=SelectForSavedRead,
+    )
+  }
+  if operation == "result" &&
+    !child.values.contains("output") &&
+    !child.values.contains("deliver") {
+    local_result_stdout_only(child)
+    return self.read_saved_stdout((host, capture) => {
+      require_configuration(capture)
+      selected_result(host, capture).select_saved_result(
+        settings.principal,
+        local_result_format(child),
+        _ => local_generation_cid(crypto),
+      )
+    })
+  }
+  if operation == "result" {
+    let directory = @env.current_dir().unwrap_or_else(() => {
+      stop("ProjectConfigurationDirectoryUnavailable")
+    })
+    let delivery = local_result_delivery_selection(child, directory)
+    return self.read_saved_files(
+      (host, capture) => {
+        require_configuration(capture)
+        selected_result(host, capture)
+      },
+      settings,
+      crypto,
+      delivery,
+    )
+  }
+  let quick_query = local_quick_query_requested(operation, child)
+  if quick_query || (public_run && operation == local_run_original_operation()) {
+    return self.present_command((host, capture) => {
+      require_configuration(capture)
+      let runtime = preparation_runtime.unwrap_or_else(() => {
+        stop("LocalBusinessOriginalUnavailable")
+      })
+      if quick_query {
+        self.execute_original_quick_query(
+          host, capture, configuration, runtime, input_root, operation, child,
+        )
+      } else {
+        self.execute_selected_run(
+          host, capture, configuration, runtime, crypto, input_root, operation, child,
+        )
+      }
+    })
+  }
   let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
     "lookup-preparation-raw" {
     Some(Ref(None))
@@ -1108,74 +1194,6 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         } else if operation == "reconcile" {
           self.reconcile_saved_file_by_ref(
             capture, configuration, input_root, child,
-          )
-        } else if operation == "read" {
-          let physical = self.host.unwrap_or_else(() => {
-            stop("LocalReadOriginalCustodyUnavailable")
-          })
-          let pair = self.pair.unwrap_or_else(() => {
-            stop("LocalReadOriginalCustodyUnavailable")
-          })
-          let sqlite = physical
-            .borrow_local_host_sqlite(pair)
-            .unwrap_or_else(() => stop("LocalReadOriginalCustodyUnavailable"))
-          // The retained context, Run pair, selection projections and
-          // callbacks coexist in this finite Read. Fund them before passing
-          // the first new alias to the existing stream.
-          let quote = local_host_metadata_price(
-            local_host_metadata_units(14L, 34L, 0L, 0L),
-          )
-          command_preparation_result(self.prepare_host_metadata(quote, quote))
-          local_result_stream(
-            host,
-            settings,
-            sqlite,
-            input_root,
-            child,
-            prepared=(self, configuration, capture),
-          )
-        } else if local_quick_query_requested(operation, child) {
-          let runtime = preparation_runtime.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          return Ok(
-            self.execute_original_quick_query(
-              host, capture, configuration, runtime, input_root, operation, child,
-            ),
-          )
-        } else if operation == "result" {
-          let runtime = preparation_runtime.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          let physical = self.host.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          let pair = self.pair.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          let sqlite = physical
-            .borrow_local_host_sqlite(pair)
-            .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
-          let selected = self.prepare_original_result(
-            host,
-            capture,
-            settings,
-            name,
-            runtime,
-            sqlite,
-            child,
-            configuration=Some(configuration),
-          )
-          selected.deliver(settings, crypto, child)
-        } else if public_run && operation == local_run_original_operation() {
-          let runtime = preparation_runtime.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          return Ok(
-            self.execute_selected_run(
-              host, capture, configuration, runtime, crypto, input_root, operation,
-              child,
-            ),
           )
         } else {
           let runtime = self.runtime.unwrap()

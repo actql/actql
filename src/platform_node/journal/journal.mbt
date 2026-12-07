@@ -147,6 +147,20 @@ pub fn[T] Journal::read(
 }
 
 ///|
+extern "js" fn Journal::borrow_snapshot(
+  self : Journal,
+  consume : (ReadRows) -> Unit,
+) -> Unit = "(journal, consume) => { journal.readSnapshot(consume); }"
+
+///|
+pub fn[T] Journal::read_snapshot(
+  self : Self,
+  consume : (ReadRows) -> T,
+) -> Result[T, HostError] {
+  receive(accept => self.borrow_snapshot(rows => accept(consume(rows))))
+}
+
+///|
 extern "js" fn Journal::borrow_write(
   self : Journal,
   consume : (WriteRows, @publication_host.ClientJournalStampedWrite) -> Unit,

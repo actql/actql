@@ -49,9 +49,11 @@ export type NodeValuesJournal = Readonly<{
 
 // A synchronous physical loan uses the operation's already admitted grant.
 export function bindScopedNodeValuesJournal({facts, store}: Pick<NodeValuesJournal, 'facts' | 'store'>):
-  Pick<NodeValuesJournal['facts'], 'read' | 'write' | 'recoverConfirmedWrite'> {
+  Pick<NodeValuesJournal['facts'], 'read' | 'write' | 'recoverConfirmedWrite'> &
+  Readonly<{readSnapshot: ReturnType<OpenStore>['read']}> {
   return {
     read: (body, commitLost) => store.withTransactionCurrent(() => facts.read(body, commitLost)),
+    readSnapshot: (body, commitLost) => store.withTransactionCurrent(() => store.read(body, commitLost)),
     write: (body, rollback) => store.withTransactionCurrent(() => facts.write(body, rollback)),
     recoverConfirmedWrite: (primary, body) =>
       store.withTransactionCurrent(() => facts.recoverConfirmedWrite(primary, body)),

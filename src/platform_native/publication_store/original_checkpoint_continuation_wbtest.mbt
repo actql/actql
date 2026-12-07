@@ -112,11 +112,30 @@ test "Native cold Checkpoint restoration observes then bounds the exact encrypte
   let key = Bytes::makei(32, i => i.to_byte())
   let wire = "{\"original\":\"e\u0301\"}\r\n"
   let checkpoint = original_continuation_test_checkpoint(@utf8.encode(wire))
-  let saved = store
-    .prepare_effect_checkpoint_custody(checkpoint, wire, authority, crypto, key)
+  let retained : Ref[EffectCheckpointCustody?] = Ref(None)
+  let retained_before_write = Ref(false)
+  store.allocation_failure.val = Some(step => {
+    if step == "effect-continuation-before-persist" {
+      retained_before_write.val = retained.val is Some(_)
+    }
+    None
+  })
+  let persisted = store
+    .with_write(write => {
+      store.save_effect_checkpoint_in_journal_write(
+        write,
+        checkpoint,
+        wire,
+        authority,
+        crypto,
+        key,
+        custody => retained.val = Some(custody),
+      )
+    })
     .unwrap()
-  saved.persist().unwrap()
-  assert_eq(saved.confirm().unwrap().1, wire)
+  store.allocation_failure.val = None
+  assert_true(retained_before_write.val)
+  assert_eq(retained.val.unwrap().confirm().unwrap(), (persisted, wire))
   let original_usage = store.capacity_usage().unwrap()
   store.close().unwrap() |> ignore
   let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()

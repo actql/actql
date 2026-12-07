@@ -161,25 +161,6 @@ pub fn CommittedReadContext::publication_request(
 }
 
 ///|
-pub fn[E] CommittedReadContext::admit_stored_publication(
-  self : CommittedReadContext,
-  preparation : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  limits : @publication.CommittedPublicationLimits,
-  invalid : (@publication.CommittedPublicationIssue) -> E,
-  read : (String, String, Int64) -> Result[Bytes?, E],
-) -> Result[@publication.AdmittedCommittedPublication, E] {
-  preparation.admit_stored_publication(
-    view,
-    self.request,
-    self.identity,
-    limits,
-    invalid,
-    read,
-  )
-}
-
-///|
 pub fn AdmittedCommittedResult::selected(
   self : AdmittedCommittedResult,
 ) -> @publication.CommittedResultSelection {

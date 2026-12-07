@@ -696,7 +696,105 @@ test "private head and selected Result match the live commit and preserve issued
     )
     is Err(References),
   )
-  let record = @run_publication.decode_committed_result_record(record, limits).unwrap()
+  let body = record
+  let record = @run_publication.decode_committed_result_record(body, limits).unwrap()
+  let selected_reads : Array[String] = []
+  let selected_read = (namespace_name, key) => {
+    selected_reads.push(key)
+    read_audit(namespace_name, key).map_err(_ => {
+      @run_publication.CommittedPublicationOriginal
+    })
+  }
+  let stored_selection = @run_publication.select_stored_committed_result(
+    head,
+    request,
+    context,
+    "answer",
+    body,
+    selected_read,
+    key => {
+      Ok(rows.get((@run_publication.PUBLICATION_STORE_SCHEMA_NAMESPACE, key)))
+    },
+    limits,
+    issue => issue,
+  ).unwrap()
+  let retained_for_run = @run_publication.issue_result_retention_for_data_policy(
+    retained,
+    ordering_test_cid("9"),
+    limits.wire_bytes,
+    limits.nodes,
+    limits.depth,
+  ).unwrap()
+  assert_false(physical_equal(retained, retained_for_run))
+  assert_true(stored_selection.matches_retention(retained, limits))
+  assert_false(stored_selection.matches_retention(retained_for_run, limits))
+  assert_false(
+    stored_selection.matches_retention(
+      retained_for_run,
+      limits,
+      data_policy_cid=ordering_test_cid("9"),
+    ),
+  )
+  assert_true(
+    stored_selection.matches_retention(
+      retained_for_run,
+      limits,
+      data_policy_cid=stored_selection.material().effective_data_policy_cid,
+    ),
+  )
+  let changed_deadline = manifest_test_retention(
+    stored_selection.material().effective_data_policy_cid,
+    available_until="2026-09-18T01:30:00.000Z",
+  )
+  assert_false(stored_selection.matches_retention(changed_deadline, limits))
+  assert_false(
+    stored_selection.matches_retention(
+      changed_deadline,
+      limits,
+      data_policy_cid=stored_selection.material().effective_data_policy_cid,
+    ),
+  )
+  let wrong_version = @run_publication.publication_contract_json(retained).replace(
+    old="actql-result-retention-policy/0.1",
+    new="invalid-version",
+  )
+  assert_true(
+    @run_publication.admit_publication_contract(
+      "result_retention_policy",
+      wrong_version,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    is Err(InvalidField("version")),
+  )
+  assert_eq(
+    selected_reads,
+    [7, 2, 8, 9, 13, 12, 11, 10].map(index => {
+      @run_publication.publication_contract_identity(fixture.originals[index])
+    }),
+  )
+  let changed = @utf8.encode(
+    @utf8.decode(body).replace(
+      old=ordering_test_cid("2"),
+      new=ordering_test_cid("9"),
+    ),
+  )
+  assert_true(changed != body)
+  assert_true(
+    @run_publication.select_stored_committed_result(
+      head,
+      request,
+      context,
+      "answer",
+      changed,
+      selected_read,
+      _ => Ok(None),
+      limits,
+      issue => issue,
+    )
+    is Err(CommittedPublicationOriginal),
+  )
   assert_eq(
     rows.get(
       (@run_publication.PUBLICATION_STORE_SCHEMA_NAMESPACE, record.schema_cid()),
@@ -752,6 +850,10 @@ test "private head and selected Result match the live commit and preserve issued
   let selected = admitted
     .select(request, context, "answer", record, Some(schema_bytes), limits)
     .unwrap()
+  assert_eq(
+    stored_selection.material().result_artifact_cid,
+    selected.material().result_artifact_cid,
+  )
   let attempt = admitted
     .select(request, context, "answer", record, None, limits)
     .unwrap()

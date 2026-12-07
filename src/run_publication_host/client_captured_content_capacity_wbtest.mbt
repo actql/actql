@@ -195,6 +195,13 @@ test "Content custody keeps the original sealed bytes and write bound" {
     #|["actql-native-captured-content-custody/0.1","holding","{\"name\":\"réel\"}","sealed","15","33","1024"]
   assert_eq(body, @utf8.encode(original))
   assert_true(
+    read_client_captured_content_record("holding", 1L, body, 1024)
+    is Some(CapturedContentSealed("{\"name\":\"réel\"}", 15UL, 33UL, 1024L)),
+  )
+  assert_true(
+    read_client_captured_content_record("holding", 0L, body, 1024) is None,
+  )
+  assert_true(
     client_captured_content_custody_body(
       "holding",
       "{\"name\":\"réel\"}",
@@ -202,5 +209,35 @@ test "Content custody keeps the original sealed bytes and write bound" {
       body.length() - 1,
     )
     is None,
+  )
+}
+
+///|
+test "Content custody recovery preserves open reservations and retired revisions" {
+  let holding = "holding"
+  let wire = "wire"
+  for state in [PendingContent, RetiringContent(("15", "33", "1024"))] {
+    let body = client_captured_content_custody_body(holding, wire, state, 1024).unwrap()
+    assert_true(
+      read_client_captured_content_record(holding, 0L, body, 1024)
+      is Some(CapturedContentCleanupPending),
+    )
+  }
+  let retired = client_captured_content_custody_body(
+    holding,
+    wire,
+    RetiredContent,
+    1024,
+  ).unwrap()
+  assert_true(
+    read_client_captured_content_record(holding, 1L, retired, 1024)
+    is Some(CapturedContentRetired),
+  )
+  assert_true(
+    read_client_captured_content_record(holding, 3L, retired, 1024)
+    is Some(CapturedContentRetired),
+  )
+  assert_true(
+    read_client_captured_content_record(holding, 2L, retired, 1024) is None,
   )
 }

@@ -5,13 +5,20 @@
 // Read/SQLite scope and original-lifetime checks remain with their Owner.
 fn NativeLocalHostConnection::check_binding_read_prefix(
   self : NativeLocalHostConnection,
+  retained_runtime~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.closed {
     return Err(Closed)
   }
-  if self.packaged_runtime is Some(binding) &&
-    binding.current.check_current() is Err(_) {
-    return Err(CustodyLost)
+  if self.packaged_runtime is Some(binding) {
+    let current = if retained_runtime {
+      binding.current.local_runtime_require_live()
+    } else {
+      binding.current.check_current()
+    }
+    if current is Err(_) {
+      return Err(CustodyLost)
+    }
   }
   Ok(())
 }
@@ -24,6 +31,26 @@ fn NativeLocalHostConnection::check_binding_sqlite_fence(
     return Err(Fenced)
   }
   Ok(())
+}
+
+///|
+#borrow(database)
+extern "C" fn original_sqlite_transaction_fenced_ffi(
+  database : @sqlite.Database,
+) -> Bool = "actql_native_sqlite_database_transaction_fenced"
+
+///|
+// The original pair already entered HostSqlite. The physical getter checks
+// that same Library and reads only its fence bit; a second bridge entry here
+// would report a fenced database while the bridge is idle or in its callback.
+fn NativeLocalHostConnection::check_binding_fence_in_original_sqlite(
+  self : NativeLocalHostConnection,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if original_sqlite_transaction_fenced_ffi(self.database) {
+    Err(Fenced)
+  } else {
+    Ok(())
+  }
 }
 
 ///|
@@ -83,5 +110,5 @@ fn NativeLocalHostConnection::check_binding_sqlite_original(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  local_adoption_row(self.database, self.adoption_body)
+  local_adoption_row(self.database, self.adoption_row_body())
 }

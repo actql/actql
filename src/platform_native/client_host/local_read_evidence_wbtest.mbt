@@ -469,9 +469,20 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
   .insert("client_local_read_evidence", "foreign", foreign)
   .unwrap()
   |> ignore
-  host
-  .require_retained_read_evidence_target(original, operations=Some(access))
-  .unwrap()
+  let (issued, _) = host
+    .read_evidence_issuance(reads=Some(access.reads))
+    .unwrap()
+  assert_eq(issued, 1)
+  let reservation = read_client_journal_capacity(
+    host.database,
+    "client_local_read_evidence",
+    @host.client_request_scope_cid(original),
+    Some(access),
+  ).unwrap()
+  assert_eq(
+    (reservation.reserved_bytes, reservation.reserved_objects),
+    (65536L, 1L),
+  )
   let packet = host.database
     .read("client_local_read_evidence", admitted.egress_admission_cid)
     .unwrap()

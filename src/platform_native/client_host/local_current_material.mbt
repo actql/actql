@@ -65,7 +65,7 @@ fn NativeLocalHostConnection::current_adoption_material_with_reads(
     Ok(value) => value
     Err(issue) => return Err(Physical(issue))
   }
-  if row.revision != 0L || row.body != self.adoption_body {
+  if row.revision != 0L || row.body != self.adoption_row_body() {
     return Err(CustodyLost)
   }
   let observation = @host.Observed(
@@ -95,7 +95,33 @@ pub fn NativeLocalHostConnection::adopted_current_material(
   ],
   NativeLocalAdoptionIssue,
 ] {
-  @host.bind_client_local_adopted_host_material(self.database, () => {
-    self.current_adoption_material()
-  }).map_err(local_current_material_issue)
+  self.bind_current_adoption_material(() => self.current_adoption_material())
+}
+
+///|
+fn NativeLocalHostConnection::bind_current_adoption_material(
+  self : NativeLocalHostConnection,
+  current : () -> Result[
+    @host.ClientLocalAdoptionCurrentObservation[@sqlite.Database],
+    NativeLocalAdoptionIssue,
+  ],
+) -> Result[
+  @host.ClientLocalAdoptedHostMaterial[
+    @sqlite.Database,
+    NativeLocalAdoptionIssue,
+  ],
+  NativeLocalAdoptionIssue,
+] {
+  let bound = match self.combined_adoption {
+    Some(selection) =>
+      @host.bind_client_local_combined_adopted_host_material(
+        self.database,
+        current,
+        selection,
+        (self.ownership.device, self.ownership.inode),
+      )
+    None =>
+      @host.bind_client_local_adopted_host_material(self.database, current)
+  }
+  bound.map_err(local_current_material_issue)
 }

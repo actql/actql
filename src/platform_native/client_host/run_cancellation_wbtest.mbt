@@ -16,7 +16,7 @@ fn NativeClientRunJournal::cancellation_test_operation(
     cancel_id,
     expected_revision,
     current,
-    { binding: None, observe: _ => Ok(terminal_observed()), },
+    { binding: None, observe: (_, _) => Ok(terminal_observed()), },
   )
 }
 
@@ -34,7 +34,7 @@ fn NativeClientRunJournal::accept_fixture_cancellation(
       "fixture-cancellation",
       record.revision.to_int(),
       () => true,
-      { binding: record.publication_binding, observe: _ => Ok(false), },
+      { binding: record.publication_binding, observe: (_, _) => Ok(false), },
     )
     .unwrap()
   guard result.action == @host.AcceptCancellation else {
@@ -864,14 +864,23 @@ test "Native publication fence permits only original readback and blocks nested 
             () => false,
           )
           is Err(Physical(@sqlite.Busy))
+        database
+        .insert("publication_contract", "staged-before-refusal", b"audit")
+        .unwrap()
+        |> ignore
         Err(@native_publication.AccessDenied)
       },
+      atomic_publication=true,
     )
     is Err(@native_publication.AccessDenied),
   )
   assert_eq(reads.val, 1)
   assert_true(original_read.val)
   assert_true(nested_refused.val)
+  assert_true(
+    database.read("publication_contract", "staged-before-refusal")
+    is Err(@sqlite.NotFound),
+  )
   assert_true(
     journal.lookup_cancellation(
       request,
@@ -887,6 +896,57 @@ test "Native publication fence permits only original readback and blocks nested 
   }
   assert_eq(after.revision, before.revision)
   assert_false(after.cancellation_requested())
+  submitted_test_fail_commit_after(database, 0, true)
+  let staged = Ref(0)
+  let write : () -> Result[
+    @native_publication.NativeRunPublicationResult,
+    @native_publication.NativeRunPublicationIssue,
+  ] = () => {
+    staged.val += 1
+    database.insert("public_index", "unknown-publication", b"head") |> ignore
+    Ok({
+      public_index_entry_cid: "original-index",
+      publication_request_cid: "original-request",
+      publication_attempt_cid: "original-attempt",
+      committed: true,
+      idempotent: false,
+    })
+  }
+  assert_true(
+    journal.fence_publication_outcome(
+      request,
+      before.definition,
+      "private-fence-fixture",
+      () => true,
+      write,
+      atomic_publication=true,
+    )
+    is Err(
+      JournalStepFailed(
+        SqlStep(
+          @sqlite.Commit,
+          { result: Err({ reply: @sqlite.SqlReplyLost, .. }), .. },
+        ),
+        None,
+      ),
+    ),
+  )
+  assert_true(
+    journal.fence_publication_outcome(
+      request,
+      before.definition,
+      "private-fence-fixture",
+      () => true,
+      write,
+      atomic_publication=true,
+    )
+    is Err(Fenced),
+  )
+  assert_eq(staged.val, 1)
+  assert_eq(
+    database.read("public_index", "unknown-publication").unwrap().body,
+    b"head",
+  )
   database.close_checked().unwrap()
 }
 
@@ -963,7 +1023,7 @@ test "Native cancellation routes the same original through its actual Journal op
       "cancel-original",
       1,
       () => true,
-      { binding: None, observe: _ => Ok(false), },
+      { binding: None, observe: (_, _) => Ok(false), },
       operations=Some(operations),
     )
     .unwrap()
@@ -1016,7 +1076,7 @@ test "Native cancellation routes the same original through its actual Journal op
       "cancel-foreign",
       2,
       () => true,
-      { binding: None, observe: _ => Ok(false), },
+      { binding: None, observe: (_, _) => Ok(false), },
       operations=Some(foreign_operations),
     )
     is Err(Physical(@sqlite.Collision)),

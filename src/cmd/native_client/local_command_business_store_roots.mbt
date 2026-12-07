@@ -31,33 +31,6 @@ fn require_adopted_publication_parent(
 }
 
 ///|
-fn LocalCommandPreparationOriginal::canonical_publication_storage(
-  self : LocalCommandPreparationOriginal,
-  operation : @local_host.NativeLocalStoreOperation,
-) -> @local_store.NativePublicationSharedStorage? raise ClientStop {
-  guard self.native_storage.publication_snapshot_bytes is Some(snapshot) else {
-    return None
-  }
-  let shared = match operation.select_publication_shared_wal() {
-    Ok(value) if value == self.native_storage.publication_shared_wal_bytes =>
-      value
-    Ok(_) => stop("LocalPublicationOriginalStorageUnavailable")
-    Err(issue) => {
-      self.retain_primary(CommandStoreOperation(issue))
-      stop("LocalPublicationOriginalStorageUnavailable")
-    }
-  }
-  match
-    @local_store.select_native_publication_shared_storage(snapshot, shared) {
-    Ok(storage) => Some(storage)
-    Err(issue) => {
-      self.retain_primary(CommandBusinessStore(issue))
-      stop("LocalPublicationOriginalStorageUnavailable")
-    }
-  }
-}
-
-///|
 fn LocalCommandPreparationOriginal::prepare_business_store_path(
   self : LocalCommandPreparationOriginal,
   managed : String,

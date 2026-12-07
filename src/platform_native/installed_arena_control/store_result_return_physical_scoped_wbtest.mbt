@@ -413,6 +413,279 @@ fn commit_store_result_fixture(
 }
 
 ///|
+priv enum CombinedJournalProbe {
+  CommittedManifest
+  SplitPublicationDatabase
+  SplitPublicationWal
+}
+
+///|
+fn combined_result_manifest_work(
+  host : InstalledArenaHost,
+  sqlite : InstalledArenaSqliteLibrary,
+  path : String,
+  probe : CombinedJournalProbe,
+) -> Bool raise {
+  let library = sqlite.library.unwrap()
+  let journal_root = @filesystem.open_root(path).unwrap()
+  let store_ownership = journal_root
+    .inspect_directory("store")
+    .unwrap()
+    .unwrap()
+  let journal_name = @host.client_local_journal_database_filename()
+  host.enter_domain_read(sqlite.domain).unwrap()
+  let database = library
+    .open_database_with_custody(path + "/" + journal_name, 65536L)
+    .unwrap()
+  host.leave_domain_read(sqlite.domain).unwrap()
+  let generation = journal_root
+    .inspect_generation(journal_name)
+    .unwrap()
+    .unwrap()
+  let receiver : StoreWalReceiver = {
+    host,
+    domain: sqlite.domain,
+    library,
+    active: false,
+    cleanup: false,
+    sql: false,
+    sql_entries: 0,
+    normal_entries: 0,
+    fail_cleanup_return: false,
+    fail_normal_return: false,
+    return_ack_pending: false,
+    fail_cleanup_sql: false,
+    cleanup_sql_recoveries: 0,
+  }
+  let original = store_wal_prepare_original(library, receiver, fn(
+    receiver,
+    library,
+    tag,
+  ) {
+    store_wal_route(receiver, library, tag)
+  })
+  original.activate().unwrap()
+  let authority = store_result_payload_cid("combined-manifest-authority")
+  let open_store = () => {
+    @store.open_original_local_store_with_custody(
+      library,
+      original,
+      path + "/store",
+      authority,
+      256L,
+      8L,
+      65536L,
+      root_ownership=Some(store_ownership),
+      combined_journal=Some(
+        (
+          database,
+          journal_root,
+          { device: generation.device, inode: generation.inode, },
+        ),
+      ),
+    )
+  }
+  let close_journal = fn() raise {
+    original.enter_cleanup().unwrap()
+    database.close_checked().unwrap()
+    original.leave_store().unwrap()
+    original.close_checked().unwrap()
+    assert_false(database.matches_original_store_operation(original))
+    journal_root.close().unwrap()
+  }
+  let legacy = @host.client_local_publication_database_filename()
+  let legacy_name = match probe {
+    CommittedManifest => None
+    SplitPublicationDatabase => Some(legacy)
+    SplitPublicationWal => Some(legacy + "-wal")
+  }
+  if legacy_name is Some(name) {
+    let publication_root = @filesystem.open_root(path + "/store").unwrap()
+    let writer = publication_root.create_writer("old-publication", 3L).unwrap()
+    writer.append(b"old").unwrap()
+    let retained = writer.seal(name).unwrap()
+    writer.close_retaining_files().unwrap()
+    guard open_store() is Err(@store.CleanupRequired(failure)) else {
+      fail("combined Store accepted a lone legacy publication file")
+    }
+    guard failure.issue() is @store.UnknownStoreFormat(root) &&
+      root == path + "/store" else {
+      fail("expected the original format refusal for \{name}")
+    }
+    failure.retry_cleanup().unwrap()
+    assert_eq(
+      publication_root.inspect_generation(name).unwrap(),
+      Some(retained),
+    )
+    publication_root.reclaim_generation(name, retained).unwrap()
+    publication_root.close().unwrap()
+    close_journal()
+    return true
+  }
+  let store = open_store().unwrap()
+  let fixture = store_result_commit_fixture(
+    store, authority, "combined-manifest",
+  )
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 4096,
+    depth: 32,
+  }
+  let preparation = @publication.start_effect_free_publication_commit_check(
+    fixture.run_definition,
+    fixture.invocation,
+    fixture.definitions,
+    fixture.artifacts,
+    fixture.derivations,
+    fixture.orderings,
+    fixture.retentions,
+    fixture.bindings,
+    fixture.manifest,
+    fixture.receipt,
+    fixture.captured_run,
+    fixture.request,
+    fixture.attempt,
+    fixture.index,
+    limits.wire_bytes,
+    limits.nodes,
+    limits.depth,
+    1048576,
+  )
+  while !preparation.advance(32).unwrap().0 {
+    ()
+  }
+  let view = preparation.finish_view().unwrap()
+  let request = @publication.project_publication_request_context(
+    fixture.request,
+  ).unwrap()
+  let plan = preparation
+    .prepare_store_commit_rows(
+      view,
+      [fixture.schema_wire],
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    .unwrap()
+    .prepare_committed_publication(
+      request,
+      store_result_payload_cid("combined-manifest-context"),
+      limits,
+    )
+    .unwrap()
+  assert_true(
+    store.journal_publication_current(database)
+    is Err(@store.InvalidConfiguration),
+  )
+  let read = database
+    .enter_store_operation(Some(original))
+    .unwrap()
+    .read_access()
+  let inspect_manifest = () => {
+    store.inspect_committed_result_manifest_in_original_read(
+      read,
+      request.namespace_id,
+      request.authority_scope_cid,
+      @publication.publication_contract_identity(fixture.run_definition),
+      limits,
+    )
+  }
+  let normal_entries = receiver.normal_entries
+  assert_true(inspect_manifest().unwrap() is None)
+  database.begin_journal_write().unwrap()
+  let before_current = receiver.sql_entries
+  assert_true(
+    store.retained_data_current() is Err(@store.Database(@sqlite.Busy)),
+  )
+  store.journal_publication_current(database).unwrap()
+  assert_eq(receiver.sql_entries, before_current)
+  plan
+  .apply(
+    _ => @sqlite.InvalidName,
+    @sqlite.Collision,
+    (namespace_name, key, body) => {
+      database.insert(namespace_name, key, body).map(_ => true)
+    },
+    (_, _, _) => Err(@sqlite.Collision),
+  )
+  .unwrap()
+  database.commit_journal_write().unwrap()
+  preparation.release_view(view).unwrap()
+  let before_read = receiver.sql_entries
+  let (index, manifest) = inspect_manifest().unwrap().unwrap()
+  assert_eq(
+    @publication.publication_contract_identity(manifest),
+    @publication.publication_contract_identity(fixture.manifest),
+  )
+  assert_eq(
+    @publication.public_index_manifest_result_names_json(
+      index,
+      manifest,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    ).unwrap(),
+    "[\"answer\"]",
+  )
+  assert_true(
+    receiver.active && !receiver.sql && receiver.sql_entries > before_read,
+  )
+  assert_true(
+    database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
+  )
+  assert_eq(receiver.normal_entries, normal_entries)
+  original.leave_store().unwrap()
+  assert_true(inspect_manifest() is Err(@store.InvalidConfiguration))
+  let selected = store
+    .resolve_committed_result(
+      request.namespace_id,
+      request.authority_scope_cid,
+      @publication.publication_contract_identity(fixture.run_definition),
+      "answer",
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(
+    selected.read.result_artifact_cid,
+    @publication.publication_contract_identity(fixture.artifacts[0]),
+  )
+  assert_eq(
+    selected.read.material_generation_cid,
+    fixture.material_generation_cid,
+  )
+  assert_true(store.close().unwrap())
+  close_journal()
+  true
+}
+
+///|
+test "combined Journal Read observes committed Result names on its same SQLite connection" {
+  store_wal_physical_case(
+    false,
+    combined_manifest_probe=Some(CommittedManifest),
+  )
+}
+
+///|
+test "combined Store refuses a leftover split Publication database" {
+  store_wal_physical_case(
+    false,
+    combined_manifest_probe=Some(SplitPublicationDatabase),
+  )
+}
+
+///|
+test "combined Store refuses a leftover split Publication WAL" {
+  store_wal_physical_case(
+    false,
+    combined_manifest_probe=Some(SplitPublicationWal),
+  )
+}
+
+///|
 test "successful formal Result acquisition survives lost original return until child ACK" {
   store_wal_physical_case(false, open_probe=6)
 }

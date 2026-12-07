@@ -113,7 +113,6 @@ struct NativeInstalledArenaSupplier[T] {
   limits : @resources.LedgerLimits
   control_envelope_bytes : Int64
   journal_shared_wal_bytes : Int64
-  publication_shared_wal_bytes : Int64
   mut consumed : Bool
 }
 
@@ -130,7 +129,6 @@ pub fn[T] prepare_installed_arena_supplier(
   limits : @resources.LedgerLimits,
   control_envelope_bytes : Int64,
   journal_shared_wal_bytes~ : Int64 = 0L,
-  publication_shared_wal_bytes~ : Int64 = 0L,
 ) -> Result[NativeInstalledArenaSupplier[T], NativeBootstrapIssue] {
   if source.length() != 40 ||
     recipe.length() != 32 ||
@@ -139,9 +137,6 @@ pub fn[T] prepare_installed_arena_supplier(
     limits.execution_bytes < bytes ||
     journal_shared_wal_bytes < 0L ||
     journal_shared_wal_bytes > limits.execution_bytes - bytes ||
-    publication_shared_wal_bytes < 0L ||
-    publication_shared_wal_bytes >
-    limits.execution_bytes - bytes - journal_shared_wal_bytes ||
     limits.retained_bytes != 0L ||
     limits.attempts < 1 ||
     control_envelope_bytes <= 0L {
@@ -156,7 +151,6 @@ pub fn[T] prepare_installed_arena_supplier(
     limits,
     control_envelope_bytes,
     journal_shared_wal_bytes,
-    publication_shared_wal_bytes,
     consumed: false,
   })
 }
@@ -168,8 +162,6 @@ struct NativeHostBootstrap[T] {
   capacity : @resources.SharedCapacity
   mut journal_shared_wal : @resources.CapacityReservation?
   mut journal_shared_wal_selected : Bool
-  mut publication_shared_wal : @resources.CapacityReservation?
-  mut publication_shared_wal_selected : Bool
   backing : Backing
   mut control : @resources.SharedAllocation?
   mut growth : @resources.SharedCapacityGrowth?
@@ -245,27 +237,10 @@ fn[T] NativeInstalledArenaSupplier::acquire_original(
       Ok(value) => Some(value)
     }
   }
-  let publication_shared_wal = if self.publication_shared_wal_bytes == 0L {
-    None
-  } else {
-    match
-      @resources.reserve_capacity(ledger, 0L, self.publication_shared_wal_bytes) {
-      Err(issue) => {
-        if journal_shared_wal is Some(reservation) {
-          ignore(@resources.settle_capacity(ledger, reservation))
-        }
-        return Err(Resource(issue))
-      }
-      Ok(value) => Some(value)
-    }
-  }
   let capacity = match @resources.reserve_shared_capacity(ledger, self.bytes) {
     Err(issue) => {
       if journal_shared_wal is Some(reservation) {
         // No physical acquisition has occurred on either capacity.
-        ignore(@resources.settle_capacity(ledger, reservation))
-      }
-      if publication_shared_wal is Some(reservation) {
         ignore(@resources.settle_capacity(ledger, reservation))
       }
       return Err(Resource(issue))
@@ -282,8 +257,6 @@ fn[T] NativeInstalledArenaSupplier::acquire_original(
     capacity,
     journal_shared_wal,
     journal_shared_wal_selected: false,
-    publication_shared_wal,
-    publication_shared_wal_selected: false,
     backing,
     control: None,
     growth: None,
@@ -771,12 +744,6 @@ pub fn[T] NativeHostBootstrap::try_close(
   }
   // The Installed Host retires its original DB/Library before closing its
   // domains and this backing. An unresolved SHM child cannot reach this step.
-  if self.publication_shared_wal is Some(reservation) {
-    match @resources.settle_capacity(self.ledger, reservation) {
-      Err(issue) => return Err(Resource(issue))
-      Ok(_) => self.publication_shared_wal = None
-    }
-  }
   if self.journal_shared_wal is Some(reservation) {
     match @resources.settle_capacity(self.ledger, reservation) {
       Err(issue) => return Err(Resource(issue))
@@ -811,29 +778,6 @@ pub fn[T] NativeHostBootstrap::select_journal_shared_wal(
     return Err(Unavailable)
   }
   self.journal_shared_wal_selected = true
-  Ok(bytes)
-}
-
-///|
-/// Select once for the same Host's independent Publication SQLite child.
-/// The Host retains this claim through both the child close and its own close.
-pub fn[T] NativeHostBootstrap::select_publication_shared_wal(
-  self : NativeHostBootstrap[T],
-  original : T,
-) -> Result[Int64, NativeBootstrapIssue] {
-  match self.require_current(original) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  if self.publication_shared_wal_selected {
-    return Err(AlreadyConsumed)
-  }
-  let bytes = self.supplier.publication_shared_wal_bytes
-  guard self.publication_shared_wal is Some(reservation) &&
-    @resources.capacity_reservation_matches(self.ledger, reservation, 0L, bytes) else {
-    return Err(Unavailable)
-  }
-  self.publication_shared_wal_selected = true
   Ok(bytes)
 }
 

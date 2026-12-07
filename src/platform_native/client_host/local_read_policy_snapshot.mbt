@@ -180,9 +180,8 @@ fn NativeLocalReadPolicyBinding::require_current_in_snapshot(
 }
 
 ///|
-// The existing command retains one set of exact facts across trusted Store
-// metadata work. The Store never runs inside the Journal transaction. Its
-// physical return/cleanup is still actual; it is not a new permission frame.
+// The committed Result is observed after the Journal transaction ends. On
+// the combined Store, it uses the same original Read.
 fn NativeLocalReadPolicyBinding::resolve_policy_from_snapshot(
   self : NativeLocalReadPolicyBinding,
   capture : NativeLocalJournalCapture,
@@ -249,6 +248,7 @@ fn NativeLocalReadPolicyBinding::resolve_policy_from_snapshot(
       facts,
       record,
       committed_result~,
+      original_read=operations.store_write.map(write => write.read_access()),
     )
   })
 }
@@ -263,6 +263,7 @@ fn NativeLocalReadPolicyBinding::select_result_policy_from_run(
   facts : @result_access.NativeResultReadFacts,
   record : NativeClientRunRecord,
   committed_result~ : @publication_store.NativeCommittedResult? = None,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   @publication.CapturedEffectDependencyBody,
   NativeLocalReadBindingIssue,
@@ -301,6 +302,7 @@ fn NativeLocalReadPolicyBinding::select_result_policy_from_run(
           definition_cid,
           facts.request.result_name,
           capture=self.capture,
+          original_read~,
         ) {
         Ok(Some(value)) => value
         Ok(None) =>

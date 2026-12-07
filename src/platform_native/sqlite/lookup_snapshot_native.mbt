@@ -53,17 +53,28 @@ pub fn Database::prepare_lookup_read(
     retired: false,
     completed: false,
   }
-  let generation = lookup_claim_ffi(self)
-  if generation <= 0L {
-    return Err(Physical("original fenced Database cannot lend a read snapshot"))
-  }
-  child.generation = generation
-  let code = lookup_start_ffi(self, generation)
-  if code == 0 && lookup_current_ffi(self, generation) {
-    child.ready = true
-    Ok(ReadyLookupRead(child))
-  } else {
-    Ok(PendingLookupRead(child, operation_issue(self, code)))
+  let acquired = self.with_original_store_sql(true, fn() {
+    let generation = lookup_claim_ffi(self)
+    if generation <= 0L {
+      return Err(
+        Physical("original fenced Database cannot lend a read snapshot"),
+      )
+    }
+    child.generation = generation
+    let code = lookup_start_ffi(self, generation)
+    if code == 0 && lookup_current_ffi(self, generation) {
+      child.ready = true
+      Ok(ReadyLookupRead(child))
+    } else {
+      Ok(PendingLookupRead(child, operation_issue(self, code)))
+    }
+  })
+  match acquired {
+    Err(issue) if child.generation > 0L => {
+      child.ready = false
+      Ok(PendingLookupRead(child, issue))
+    }
+    result => result
   }
 }
 
@@ -103,17 +114,20 @@ pub fn NativeLookupRead::finish(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let code = lookup_stop_ffi(self.database, self.generation)
-  self.ready = false
-  if code != 0 {
-    return Err(operation_issue(self.database, code))
-  }
-  self.retired = true
-  if !lookup_stopped_current_ffi(self.database, self.generation) {
-    return Err(Physical("read snapshot stopped without a current observation"))
-  }
-  self.completed = true
-  Ok(())
+  self.database
+  .with_original_store_sql(true, fn() {
+    self
+    .stop_read_snapshot()
+    .bind(_ => {
+      if !lookup_stopped_current_ffi(self.database, self.generation) {
+        return Err(
+          Physical("read snapshot stopped without a current observation"),
+        )
+      }
+      Ok(())
+    })
+  })
+  .map(_ => self.completed = true)
 }
 
 ///|
@@ -125,6 +139,13 @@ pub fn NativeLookupRead::retry_cleanup(
   if self.retired {
     return Ok(())
   }
+  self.database.with_original_store_sql(true, fn() { self.stop_read_snapshot() })
+}
+
+///|
+fn NativeLookupRead::stop_read_snapshot(
+  self : NativeLookupRead,
+) -> Result[Unit, NativeSqliteIssue] {
   self.ready = false
   let code = lookup_stop_ffi(self.database, self.generation)
   if code != 0 {

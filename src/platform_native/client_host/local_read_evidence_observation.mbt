@@ -91,3 +91,18 @@ fn NativeLocalReadPolicyBinding::forget_read_evidence(
     owner.clear_read_evidence_observations()
   }
 }
+
+///|
+fn local_read_file_same_request(
+  left : @result_access.NativeResultAccessRequest,
+  right : @result_access.NativeResultAccessRequest,
+) -> Bool {
+  left.namespace_id == right.namespace_id &&
+  left.authority_scope_cid == right.authority_scope_cid &&
+  left.run_definition_cid == right.run_definition_cid &&
+  left.principal_id == right.principal_id &&
+  left.purpose == right.purpose &&
+  left.result_name == right.result_name &&
+  left.format == right.format &&
+  left.attempt_id == right.attempt_id
+}

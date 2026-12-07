@@ -35,6 +35,11 @@ import {
 
 #cfg(target="native")
 import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+#cfg(target="native")
+import {
   "actql/actql/map_capacity",
 }
 
@@ -43,7 +48,6 @@ options(
     "store_native.mbt": [ "native" ],
     "delivery_start_native.mbt": [ "native" ],
     "delivery_terminal_native.mbt": [ "native" ],
-    "canonical_open_native.mbt": [ "native" ],
     "committed_result_stamp_native.mbt": [ "native" ],
     "publication_construction_native.mbt": [ "native" ],
     "captured_content_custody_native.mbt": [ "native" ],

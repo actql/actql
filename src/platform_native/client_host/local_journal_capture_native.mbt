@@ -24,12 +24,6 @@ pub(all) enum NativeLocalJournalCaptureIssue {
 }
 
 ///|
-priv struct NativeLocalInitialPublication {
-  ownership : @filesystem.NativeFileOwnership
-  mut retained_wal_bytes : Int64?
-}
-
-///|
 /// Private installed caller transport of its original Session and Libraries.
 /// Preparation performs no I/O and supplies no read capacity or authority. The
 /// caller transfers operational use of that same Session; it must retain and
@@ -57,7 +51,6 @@ struct NativeLocalJournalCapture {
   mut opening_database : @sqlite.Database?
   mut opening_physical_failure : @sqlite.NativeSqliteOpenFailure?
   mut opening_inspection : @journal.CoordinatorInitializationCleanup?
-  mut initial_publication : NativeLocalInitialPublication?
   crypto : @crypto.Library
   ttl_ms : Double
   max_records : Int32
@@ -107,7 +100,6 @@ pub fn prepare_native_local_journal_capture(
     opening_database: None,
     opening_physical_failure: None,
     opening_inspection: None,
-    initial_publication: None,
     crypto,
     ttl_ms,
     max_records,

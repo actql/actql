@@ -1,6 +1,6 @@
 ///|
 fn[T] with_node_values_saved_result(
-  reader : ClientNodeCommittedResultReader,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
   journal : @node_journal.Journal,
   namespace_id : String,
   authority_scope_cid : String,
@@ -20,25 +20,20 @@ fn[T] with_node_values_saved_result(
     @publication_host.ClientCommittedResultRead,
     ClientNodePublicationRead,
   ) -> Result[T, ClientNodeValuesStoredPublicationIssue],
-) -> Result[
-  @publication_host.ClientJournalReadReply[
-    T,
-    @publication_host.ClientJournalOriginalDataStamp,
-  ],
-  ClientNodeValuesStoredPublicationIssue,
-] {
+  record_stamp~ : ((@publication_host.ClientJournalOriginalDataStamp) -> Unit)? = None,
+) -> Result[T, ClientNodeValuesStoredPublicationIssue] {
   let limits = node_committed_result_limits()
   let (_, _, named) = @publication_host.client_local_node_values_installed_control(
     policy,
   )
   let mut task_materials_peak = 0L
-  reader.read(
+  read_node_committed_result(
+    store,
     journal,
     namespace_id,
     result_name,
     limits,
     fund_body,
-    fund_construction,
     cancelled,
     shape,
     read => {
@@ -78,13 +73,14 @@ fn[T] with_node_values_saved_result(
       Ok(())
     },
     consume,
+    record_stamp~,
   )
 }
 
 ///|
 #export_name("clientReadNodeValuesSdkDeliveryAttempt")
 pub fn client_read_node_values_sdk_delivery_attempt(
-  reader : ClientNodeCommittedResultReader,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
   journal : @node_journal.Journal,
   namespace_id : String,
   authority_scope_cid : String,
@@ -107,7 +103,7 @@ pub fn client_read_node_values_sdk_delivery_attempt(
     policy,
   )
   with_node_values_saved_result(
-    reader,
+    store,
     journal,
     namespace_id,
     authority_scope_cid,
@@ -135,9 +131,7 @@ pub fn client_read_node_values_sdk_delivery_attempt(
         },
       ).map_err(cause => DeliveryAttempt(cause))
     },
-  )
-  .map(reply => reply.original)
-  .map_err(cause => node_committed_result_read_error(cause, named))
+  ).map_err(cause => node_committed_result_read_error(cause, named))
 }
 
 ///|
@@ -284,7 +278,7 @@ fn bind_node_saved_result_journal(
 
 ///|
 async fn drive_node_values_saved_result(
-  reader : ClientNodeCommittedResultReader,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
   journal : @node_journal.Journal,
   namespace_id : String,
   authority_scope_cid : String,
@@ -320,7 +314,7 @@ async fn drive_node_values_saved_result(
         return Err(SavedResultOriginalMismatch)
       }
       with_node_values_saved_result(
-        reader,
+        store,
         journal,
         namespace_id,
         authority_scope_cid,
@@ -410,9 +404,7 @@ async fn drive_node_values_saved_result(
             )
         }
       })
-      .bind(reply => {
-        reply.original.map(original => { original, stamp: reply.stamp, })
-      })
+      .bind(result => result.map(original => { original, stamp: None, }))
     },
     fund_body,
     maximum_reservations,

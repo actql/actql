@@ -18,17 +18,17 @@ fn NativeLocalValuesOriginalAccess::bind_publication(
 }
 
 ///|
-// The command returns Business to its original borrowed Read before commit.
-// The Journal fence owns that Read, not a Store C flight. Each Store method
-// therefore enters and acknowledges its own original flight independently.
+// The Journal fence owns the Write and returns its original loan. The
+// combined publication can stage its rows with that same Write.
 fn NativeLocalValuesOriginalAccess::fence_publication(
   self : NativeLocalValuesOriginalAccess,
   definition : @publication.PublicationContract,
   binding : String,
-  commit : () -> Result[
+  commit : (@sqlite.NativeStoreWrite?) -> Result[
     @native_publication.NativeRunPublicationResult,
     @native_publication.NativeRunPublicationIssue,
   ],
+  atomic_publication~ : Bool = false,
 ) -> Result[
   @native_publication.NativeRunPublicationResult,
   @native_publication.NativeRunPublicationIssue,
@@ -98,8 +98,9 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
           definition,
           binding,
           current,
-          commit,
+          () => commit(operations.store_write),
           operations=Some(operations),
+          atomic_publication~,
         ) {
         Ok(result) => {
           output.val = Some(result)

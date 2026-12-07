@@ -9,7 +9,6 @@ priv struct NativeLocalCommittedResultObservation {
   run_definition_cid : String
   result_name : String
   result : @publication_store.NativeCommittedResult
-  stamp : @publication_store.NativeCommittedResultFact?
 }
 
 ///|
@@ -24,12 +23,12 @@ fn local_committed_result_observation(
   run_definition_cid : String,
   result_name : String,
   capture~ : NativeLocalJournalCapture? = None,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   @publication_store.NativeCommittedResult?,
   NativeClientRunJournalIssue,
 ] {
-  let stamped = store.uses_stamped_publication_reads()
-  let mut prior = None
+  let canonical = store.uses_combined_publication()
   if capture is Some(owner) {
     if owner.closing ||
       owner.read_operation_issue is Some(_) ||
@@ -44,56 +43,47 @@ fn local_committed_result_observation(
         owner.clear_read_operation_facts()
         return Err(CustodyLost)
       }
-      for observed in owner.read_committed_results {
-        if physical_equal(observed.store, store) &&
-          observed.namespace_id == namespace_id &&
-          observed.authority_scope_cid == authority_scope_cid &&
-          observed.run_definition_cid == run_definition_cid &&
-          observed.result_name == result_name {
-          if stamped {
-            prior = observed.stamp
-            break
-          }
-          // Association metadata is insufficient. A closed/retiring Store or
-          // an unacknowledged original return cannot expose a retained value.
-          match store.retained_data_current() {
-            Err(issue) => {
-              let primary : NativeClientRunJournalIssue = PublicationObservation(
-                issue,
-              )
-              if owner.read_operation_issue is None {
-                owner.read_operation_issue = Some(Journal(primary))
+      if !canonical {
+        for observed in owner.read_committed_results {
+          if physical_equal(observed.store, store) &&
+            observed.namespace_id == namespace_id &&
+            observed.authority_scope_cid == authority_scope_cid &&
+            observed.run_definition_cid == run_definition_cid &&
+            observed.result_name == result_name {
+            // Association metadata is insufficient. A closed/retiring Store or
+            // an unacknowledged original return cannot expose a retained value.
+            match store.retained_data_current() {
+              Err(issue) => {
+                let primary : NativeClientRunJournalIssue = PublicationObservation(
+                  issue,
+                )
+                if owner.read_operation_issue is None {
+                  owner.read_operation_issue = Some(Journal(primary))
+                }
+                owner.clear_read_operation_facts()
+                return Err(primary)
               }
-              owner.clear_read_operation_facts()
-              return Err(primary)
+              Ok(_) => return Ok(Some(observed.result))
             }
-            Ok(_) => return Ok(Some(observed.result))
           }
         }
       }
     }
   }
-  let result = if stamped {
-    store.resolve_stamped_committed_result(
-      namespace_id,
-      authority_scope_cid,
-      run_definition_cid,
-      result_name,
-      65536,
-      8192,
-      64,
-      prior~,
-    )
-  } else {
-    // Count an actual Store resolution, never a retained observation hit.
+  // Count an actual Store resolution, never a retained observation hit.
+  if !canonical {
     native_timing_count(43)
-    store
-    .resolve_committed_result(
-      namespace_id, authority_scope_cid, run_definition_cid, result_name, 65536,
-      8192, 64,
-    )
-    .map(value => (value, None))
   }
+  let result = store.resolve_committed_result(
+    namespace_id,
+    authority_scope_cid,
+    run_definition_cid,
+    result_name,
+    65536,
+    8192,
+    64,
+    original_read~,
+  )
   match result {
     Err(issue) => {
       let primary : NativeClientRunJournalIssue = PublicationObservation(issue)
@@ -105,35 +95,13 @@ fn local_committed_result_observation(
       }
       Err(primary)
     }
-    Ok((None, _)) if !stamped => Ok(None)
-    Ok((value, stamp)) => {
+    Ok(value) => {
       if capture is Some(owner) && owner.read_operation.is_entered() {
         if !owner.read_operation.may_reuse() ||
           owner.read_operation_issue is Some(_) {
           return Err(CustodyLost)
         }
-        if stamped {
-          // The Store mark may retire all facts for this physical connection.
-          // Release each stale alias without allocating a replacement array.
-          let facts = owner.read_committed_results
-          for index = facts.length() - 1; index >= 0; index = index - 1 {
-            let observed = facts[index]
-            if physical_equal(observed.store, store) &&
-              !(observed.stamp is Some(fact) &&
-              fact.retained_generation_current()) {
-              facts.remove(index) |> ignore
-            }
-          }
-          if stamp is None ||
-            (
-              stamp is Some(current) &&
-              prior is Some(held) &&
-              physical_equal(current, held)
-            ) {
-            return Ok(value)
-          }
-        }
-        if value is Some(result) {
+        if !canonical && value is Some(result) {
           owner.read_committed_results.push({
             store,
             namespace_id,
@@ -141,7 +109,6 @@ fn local_committed_result_observation(
             run_definition_cid,
             result_name,
             result,
-            stamp,
           })
         }
       }

@@ -218,12 +218,12 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
     self.run_observation is Some(observation) &&
     observation.saved_effect_review is Some(review) &&
     observation.effect_resume is None &&
-    observation.journal_operation is Some(journal) &&
     self.journal_read_open &&
     !self.closing &&
     !self.closed else {
     stop("LocalCheckpointReadUnavailable")
   }
+  let journal = observation.operation
   let settings = configuration.settings
   let run_file = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunOriginalNotSelected")
@@ -242,6 +242,7 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
     .begin_captured_journal_read()
     .map_err(issue => CommandStoreOperation(issue)),
   )
+  |> ignore
   let wire_limits : @checkpoint.WireLimits = {
     max_wire_bytes: native_mock_effect_record_bytes(installation),
     max_nodes: policy.effects.max_admission_nodes,
@@ -350,6 +351,7 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
     .begin_captured_journal_read()
     .map_err(issue => CommandStoreOperation(issue)),
   )
+  |> ignore
   let answer = try {
     match
       review.complete_approval_restoration_in_original_read(
@@ -436,7 +438,7 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
           materials.run_definition,
           run_file,
           store,
-          journal_operation=observation.journal_operation,
+          journal_operation=Some(observation.operation),
         ) {
         Ok(value) => value
         Err(issue) => {

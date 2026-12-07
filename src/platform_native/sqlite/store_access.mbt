@@ -142,6 +142,17 @@ pub fn NativeStoreWrite::insert(
 }
 
 ///|
+pub fn NativeStoreWrite::insert_with_body_extent(
+  self : NativeStoreWrite,
+  scope : String,
+  key : String,
+  body : Bytes,
+  max_body_bytes : Int64,
+) -> Result[Int64, NativeSqliteIssue] {
+  self.0.insert_with_body_extent(scope, key, body, max_body_bytes)
+}
+
+///|
 /// Insert cleanup evidence through the same bound original operation.
 pub fn NativeStoreWrite::insert_original_store_cleanup(
   self : NativeStoreWrite,

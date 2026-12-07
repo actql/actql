@@ -1007,42 +1007,6 @@ pub fn NativeLocalStoreOperation::sqlite_original(
 }
 
 ///|
-/// Hand the same activated operation its pre-reserved Publication SHM before
-/// its first directory or SQLite acquisition. No SQLite scope is opened here.
-pub fn NativeLocalStoreOperation::select_publication_shared_wal(
-  self : NativeLocalStoreOperation,
-) -> Result[Int64, NativeLocalStoreOperationIssue] {
-  guard self.bridge is Some(_) &&
-    self.receiver.ready &&
-    self.receiver.phase == StoreRouteIdle else {
-    return Err(StoreOperationUnavailable)
-  }
-  let (_, original) = match
-    self.receiver.originals(self.receiver.library, false) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if self.receiver.capture.initial_publication is Some(publication) {
-    guard publication.retained_wal_bytes is Some(bytes) else {
-      return Err(StoreOperationUnavailable)
-    }
-    publication.retained_wal_bytes = None
-    return Ok(bytes)
-  }
-  original.host
-  .select_local_host_publication_shared_wal(original.pair)
-  .map_err(issue => StoreOperationResources(issue))
-}
-
-///|
-/// The first-use opener must still observe the original bootstrapped file.
-pub fn NativeLocalStoreOperation::initial_publication_ownership(
-  self : NativeLocalStoreOperation,
-) -> @filesystem.NativeFileOwnership? {
-  self.receiver.capture.initial_publication.map(value => value.ownership)
-}
-
-///|
 /// Observe this same routing original's outstanding scope duty. An idle result
 /// does not acknowledge Store, Database, Library, domain or Host retirement.
 pub fn NativeLocalStoreOperation::pending_scope(
@@ -1090,6 +1054,11 @@ pub fn NativeLocalStoreOperation::close_checked(
         Err(issue) => return Err(StoreOperationSqlite(issue))
         Ok(_) => ()
       }
+      if self.receiver.original is Some(original) &&
+        original.combined_store_operation is Some(operation) &&
+        physical_equal(operation, self) {
+        original.combined_store_operation = None
+      }
       self.bridge = None
       self.receiver.closed = true
       self.receiver.ready = false
@@ -1100,41 +1069,49 @@ pub fn NativeLocalStoreOperation::close_checked(
 
 ///|
 /// Use only this command's already-open Journal under its original captured
-/// Read. Keep this operation before entry, including a failed binding/return.
-/// The separate publication Store must retain its own original coordinator.
+/// Read. Business uses the same bridge already bound by the combined Store.
+/// Keep this operation before entry, including a failed binding/return.
 pub fn NativeLocalStoreOperation::begin_captured_journal_read(
   self : NativeLocalStoreOperation,
-) -> Result[Unit, NativeLocalStoreOperationIssue] {
+) -> Result[@sqlite.NativeStoreWrite, NativeLocalStoreOperationIssue] {
   let receiver = self.receiver
-  guard receiver.domain is StoreRunObservationDomain &&
-    receiver.capture.read_operation.may_reuse() &&
+  guard receiver.capture.read_operation.may_reuse() &&
     !receiver.capture.closing &&
     !receiver.closing &&
     !receiver.closed else {
     return Err(receiver.primary.unwrap_or(StoreOperationUnavailable))
   }
   if !receiver.ready {
+    guard receiver.domain is StoreRunObservationDomain else {
+      return Err(receiver.primary.unwrap_or(StoreOperationUnavailable))
+    }
     match self.activate() {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
   }
-  let (host, _) = match receiver.originals(receiver.library, false) {
+  let (host, original) = match receiver.originals(receiver.library, false) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  guard self.bridge is Some(bridge) else {
+  guard self.bridge is Some(bridge) &&
+    original.active_phase is Some(@arena.HostRead) &&
+    original.store_operation is None else {
     return Err(StoreOperationUnavailable)
   }
-  match bridge.enter_store() {
+  let bound = host.database.matches_original_store_operation(bridge)
+  if !bound && receiver.domain is StoreBusinessDomain(_) {
+    return Err(StoreOperationForeignOriginal)
+  }
+  let access = match host.database.enter_store_operation(Some(bridge)) {
     Err(issue) => {
       let retained = receiver.primary.unwrap_or(StoreOperationSqlite(issue))
       receiver.refuse(retained) |> ignore
       return Err(retained)
     }
-    Ok(_) => ()
+    Ok(access) => access
   }
-  if !host.database.matches_original_store_operation(bridge) {
+  if !bound {
     match host.database.bind_original_store_operation(bridge) {
       Err(issue) => {
         let retained = StoreOperationSqlite(issue)
@@ -1144,7 +1121,7 @@ pub fn NativeLocalStoreOperation::begin_captured_journal_read(
       Ok(_) => ()
     }
   }
-  Ok(())
+  Ok(access)
 }
 
 ///|
@@ -1154,9 +1131,9 @@ pub fn NativeLocalStoreOperation::finish_captured_journal_read(
   self : NativeLocalStoreOperation,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   let receiver = self.receiver
-  guard receiver.domain is StoreRunObservationDomain &&
-    receiver.capture.read_operation.is_entered() &&
+  guard receiver.capture.read_operation.is_entered() &&
     receiver.capture.opening is JournalAcquired(host) &&
+    receiver.origin is Some(StoreFromRead) &&
     self.bridge is Some(bridge) &&
     host.database.matches_original_store_operation(bridge) else {
     return Err(receiver.primary.unwrap_or(StoreOperationUnavailable))
@@ -1172,6 +1149,41 @@ pub fn NativeLocalStoreOperation::finish_captured_journal_read(
 }
 
 ///|
+/// Give Publication the same SQLite receiver and state-root lease that the
+/// Host already holds. The Store's original routing still governs each use.
+pub fn NativeLocalStoreOperation::combined_journal_original(
+  self : NativeLocalStoreOperation,
+) -> Result[
+  (@sqlite.Database, @filesystem.Root, @filesystem.NativeFileOwnership),
+  NativeLocalStoreOperationIssue,
+] {
+  let receiver = self.receiver
+  if !receiver.ready {
+    return Err(receiver.primary.unwrap_or(StoreOperationUnavailable))
+  }
+  receiver
+  .originals(receiver.library, false)
+  .bind(pair => {
+    let (host, original) = pair
+    if original.combined_store_operation is Some(operation) &&
+      !physical_equal(operation, self) {
+      return Err(StoreOperationForeignOriginal)
+    }
+    host
+    .observe_database_file_original()
+    .map_err(issue => StoreOperationCapture(issue))
+    .map(file => {
+      original.combined_store_operation = Some(self)
+      (
+        host.database,
+        host.session.root,
+        { device: file.device, inode: file.inode, },
+      )
+    })
+  })
+}
+
+///|
 /// Close the bound original Journal only after its public Read callback has
 /// returned. The capture keeps the same Host/Session for its later descriptor
 /// cleanup; metadata is detached only after actual Database and return ACKs.
@@ -1179,8 +1191,7 @@ pub fn NativeLocalStoreOperation::close_captured_journal_database(
   self : NativeLocalStoreOperation,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   let receiver = self.receiver
-  guard receiver.domain is StoreRunObservationDomain &&
-    !receiver.capture.read_operation.is_entered() else {
+  guard !receiver.capture.read_operation.is_entered() else {
     return Err(StoreOperationUnavailable)
   }
   guard self.bridge is Some(bridge) else { return Ok(()) }
@@ -1190,9 +1201,7 @@ pub fn NativeLocalStoreOperation::close_captured_journal_database(
   }
   if receiver.capture.opening is JournalAcquired(host) &&
     host.database.matches_original_store_operation(bridge) {
-    // A sibling Store may already have spent this same paired Host's normal
-    // scope. Closing the retained Journal is terminal cleanup regardless of
-    // whether THIS routing carrier previously needed its own cleanup flight.
+    // The Publication borrower has already returned its Store and payloads.
     match bridge.enter_cleanup() {
       Err(issue) => return Err(StoreOperationSqlite(issue))
       Ok(_) => ()
