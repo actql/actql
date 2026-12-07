@@ -99,6 +99,31 @@ fn verify_node_values_original_finite_policy(
     client_local_node_values_installed_scope_cid(selected),
     "sha256:" + @sha.hex(scope),
   )
+  let (configured_policy, _) = select_client_local_node_values_installed_policy(
+    installation,
+    configured.original.common,
+    profile_wire,
+    read_wire,
+    principal,
+    Some(connection),
+    adoption,
+    bootstrap=ConfiguredHost,
+    current_account=Some(current),
+  ).unwrap()
+  let different_scope = client_local_authority_scope_body(
+    current,
+    "sha256:" + @sha.hex(adoption),
+    principal,
+    connection,
+  ).unwrap()
+  assert_true(
+    configured_policy.matches_configured_run_scope("sha256:" + @sha.hex(scope)),
+  )
+  assert_false(
+    configured_policy.matches_configured_run_scope(
+      "sha256:" + @sha.hex(different_scope),
+    ),
+  )
 
   assert_true(
     select_client_local_node_values_installed_policy(

@@ -341,11 +341,13 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
   assert.deepEqual(reader.status(), {pending: false});
 });
 
-test('configured Account adoption reopens its combined Journal and refuses a different subject', async t => {
+test('ordinary configured Account adoption reopens its combined Journal and rejects foreign or changed originals', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-configured-account-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const newJournal = () => prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
-  const accountMoon = moon as unknown as Parameters<ReturnType<typeof newJournal>['openCanonicalValuesInstallation']>[1]['moon'];
+  const accountMoon = moon as unknown as Parameters<ReturnType<typeof newJournal>['openCanonicalValuesInstallation']>[1]['moon'] & {
+    clientAuthorizeNodeLocalSubmission(policy: object, account: object, realization: string): boolean;
+  };
   const principal = 'configured-owner', connection = 'configured-site';
   const wire = (accountId: string, allowRead = false) => canonicalJson({
     version: 'actql-execution-account-config/0.1', account_id: accountId,
@@ -353,46 +355,93 @@ test('configured Account adoption reopens its combined Journal and refuses a dif
       entry_id: 'read-result', outcome: 'allow', principal: {any_of: [principal]},
       connection: {any_of: [connection]}, resource: {any_of: ['result/answer']},
       operation: {any_of: ['read']}, exclusions: [],
+    }, {
+      entry_id: 'submit', outcome: 'allow', principal: {any_of: [principal]},
+      connection: {any_of: [connection]}, resource: {any_of: ['source-free-values']},
+      operation: {any_of: ['write']}, exclusions: [],
     }] : [],
   });
   const initial = wire('installed-account') + ' '.repeat(65536);
   const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
     maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
-  async function open(owner: ReturnType<typeof newJournal>, accountConfiguration: string, siteKey = connection) {
-    const authorization = {accountConfiguration, siteKey};
-    const account = observeInstalledAccountBinding(moon, authorization);
-    assert(account);
+  async function open(owner: ReturnType<typeof newJournal>,
+    configuration: {accountConfiguration?: string; accountConfig?: string}, siteKey = connection, observedPrincipal = principal) {
+    const authorization = {...configuration, siteKey};
     return owner.openCanonicalValuesInstallation(options, {profile: 'configured', moon: accountMoon,
-      principal, observedAt: '2026-10-13T00:00:04.000Z', authorization, account});
+      principal: observedPrincipal, observedAt: '2026-10-13T00:00:04.000Z', authorization});
   }
+  const allowsSubmit = (opened: Awaited<ReturnType<typeof open>>) => {
+    const policy = opened.journal.publisherInstallation(moon).policy;
+    const account = observeInstalledAccountBinding(accountMoon, opened.authorization);
+    assert(policy && account);
+    return accountMoon.clientAuthorizeNodeLocalSubmission(policy.original, account.account, 'source-free-values');
+  };
+  const originalRefused = (code: string) => (cause: unknown) => {
+    const failure = describeFailure(cause);
+    assert.equal(failure?.code, 'InstalledHostJournalCleanupPending');
+    assert.equal(failure?.cause?.code, code);
+    return true;
+  };
   const first = newJournal();
   let scope: string;
   try {
     assert.equal(await first.prepareCanonicalRoot(), 'fresh');
-    const opened = await open(first, initial);
+    const opened = await open(first, {accountConfiguration: initial});
     scope = opened.authorityScopeCid;
     assert.equal(opened.connection, connection);
+    assert.equal(allowsSubmit(opened), false);
     assert.equal(await readFile(join(root, 'source', 'account.json'), 'utf8'), initial);
     assert((await stat(join(root, 'state', 'client.sqlite3'))).isFile());
+    await assert.rejects(first.openRequestJournal(join(root, 'requests'), {}), /ForeignInstalledHostJournal/);
     await assert.rejects(stat(join(root, 'requests')), {code: 'ENOENT'});
     await assert.rejects(stat(join(root, 'publication', 'delivery-attempts.sqlite3')), {code: 'ENOENT'});
+    await assert.rejects(stat(join(root, 'account', 'account.json')), {code: 'ENOENT'});
   } finally {assert.equal((await first.close()).pending, false);}
+
+  const legacy = newJournal();
+  try {
+    await assert.rejects(legacy.admitRootFormat(root), {code: 'LegacyHostRootFormat'});
+  } finally {assert.equal((await legacy.close()).pending, false);}
 
   const retained = newJournal();
   try {
     assert.equal(await retained.prepareCanonicalRoot(), 'retained');
     const live = wire('installed-account', true);
-    const reopened = await open(retained, live);
+    const reopened = await open(retained, {accountConfiguration: live});
     assert.equal(reopened.authorityScopeCid, scope);
     assert.equal(reopened.authorization.accountConfiguration, live);
+    assert.equal(allowsSubmit(reopened), true);
     assert.equal(await readFile(join(root, 'source', 'account.json'), 'utf8'), initial);
   } finally {assert.equal((await retained.close()).pending, false);}
 
-  for (const [account, site] of [[wire('different-account'), connection], [initial, 'different-site']] as const) {
+  for (const [account, site, caller] of [[wire('different-account', true), connection, principal],
+    [initial, 'different-site', principal], [initial, connection, 'different-principal']] as const) {
     const foreign = newJournal();
     try {
-      await assert.rejects(open(foreign, account, site), {code: 'InstalledHostJournalCleanupPending'});
+      await assert.rejects(open(foreign, {accountConfiguration: account}, site, caller), originalRefused('MoonBitHostFailure'));
     } finally {assert.equal((await foreign.close()).pending, false);}
+  }
+  for (const [configuration, code] of [[{}, 'LocalAccountJournalOriginalUnavailable'],
+    [{accountConfig: join(root, 'missing-account.json')}, 'LocalAccountJournalOriginalUnavailable'],
+    [{accountConfiguration: '{'}, 'MoonBitHostFailure'],
+    [{accountConfiguration: initial.padEnd(1_000_001)}, 'LocalAccountJournalOriginalUnavailable']] as const) {
+    const invalid = newJournal();
+    try {
+      await assert.rejects(open(invalid, configuration), {code});
+    } finally {assert.equal((await invalid.close()).pending, false);}
+  }
+  for (const [name, code] of [['sdk-read.json', 'MoonBitHostFailure'],
+    ['account.json', 'LocalAccountJournalOriginalChanged']] as const) {
+    const path = join(root, 'source', name);
+    const original = await readFile(path, 'utf8');
+    const changed = newJournal();
+    try {
+      await writeFile(path, original + ' ');
+      await assert.rejects(open(changed, {accountConfiguration: initial}), originalRefused(code));
+    } finally {
+      assert.equal((await changed.close()).pending, false);
+      await writeFile(path, original);
+    }
   }
 });
 

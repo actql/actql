@@ -87,6 +87,16 @@ pub(all) enum ClientLocalProductBootstrapProfile {
 }
 
 ///|
+pub fn ClientLocalProductBootstrapProfile::account_byte_limit(
+  self : ClientLocalProductBootstrapProfile,
+) -> Int32 {
+  match self {
+    StandardLocal => 65536
+    ConfiguredHost => 1_000_000
+  }
+}
+
+///|
 /// Project the existing SDK bootstrap originals onto their source filesystem
 /// roles. The physical installer owns each exclusive creation and generation.
 pub fn ClientLocalProductSDKBootstrapOriginals::source_files(
@@ -217,6 +227,27 @@ pub fn client_local_product_standard_installation_control(
   read : @publication.LocalSDKResultReadSelection,
   observed_principal : String,
 ) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
+  client_local_product_named_installation_control(
+    installation,
+    account,
+    read,
+    observed_principal,
+    StandardLocal,
+    None,
+    None,
+  )
+}
+
+///|
+fn client_local_product_named_installation_control(
+  installation : ClientLocalJournalInstallationOriginal,
+  account : @authorization.AdmittedAccountConfiguration,
+  read : @publication.LocalSDKResultReadSelection,
+  observed_principal : String,
+  profile : ClientLocalProductBootstrapProfile,
+  expected_connection : String?,
+  current_account : @authorization.AdmittedAccountConfiguration?,
+) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
   let (principal, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
     read,
   )
@@ -224,13 +255,27 @@ pub fn client_local_product_standard_installation_control(
     account.configuration_cid() == installation.account_configuration_cid &&
     @publication.local_sdk_result_read_selection_uses_requested_named_authority(
       read,
-    ) &&
-    product_standard_bootstrap_account_matches_control(
-      account, principal, connection,
     ) else {
     return Err(UnsupportedAsset)
   }
-  Ok((principal, connection))
+  let matches = match profile {
+    StandardLocal =>
+      (expected_connection is None || expected_connection == Some(connection)) &&
+      product_standard_bootstrap_account_matches_control(
+        account, principal, connection,
+      )
+    ConfiguredHost =>
+      // The operator's Account is live. Its grants may change without a new
+      // installation, including changing a submit grant to a refusal.
+      expected_connection == Some(connection) &&
+      current_account is Some(current) &&
+      current.account_id() == account.account_id()
+  }
+  if matches {
+    Ok((principal, connection))
+  } else {
+    Err(UnsupportedAsset)
+  }
 }
 
 ///|
@@ -410,22 +455,19 @@ pub fn client_local_product_sdk_bootstrap_with_installed_account(
   ClientLocalProductSDKBootstrapOriginals,
   ClientLocalProductConfigurationIssue,
 ] {
-  let max_account_bytes = match profile {
-    StandardLocal => 65536
-    ConfiguredHost => 1_000_000
-  }
   guard account_original.length() > 0 &&
-    account_original.length() <= max_account_bytes else {
+    account_original.length() <= profile.account_byte_limit() else {
     return Err(ConfigurationLimit)
   }
-  guard account.retains_original_bytes(account_original) &&
-    (
-      profile is ConfiguredHost ||
-      product_standard_bootstrap_account_matches_control(
-        account, principal, control_connection,
-      )
-    ) else {
+  guard account.retains_original_bytes(account_original) else {
     return Err(UnsupportedAsset)
+  }
+  if profile is StandardLocal {
+    guard product_standard_bootstrap_account_matches_control(
+      account, principal, control_connection,
+    ) else {
+      return Err(UnsupportedAsset)
+    }
   }
   let wire = @utf8.decode(account_original) catch {
     _ => return Err(UnsupportedAsset)

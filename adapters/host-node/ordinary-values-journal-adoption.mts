@@ -12,7 +12,6 @@ import {installNodeJournalAdoption, type NodeValuesInstalledPolicy, type Selecte
 import {openLocalSqliteStateDirectory} from '../store-local/local-sqlite-state-directory.mjs';
 import {prepareOrdinaryValuesProjectSource, readOrdinaryValuesProjectSource, selectOrdinaryValuesStoreAuthority}
   from './ordinary-values-project-source.mjs';
-import type {NodeValuesBootstrapSubject} from './ordinary-values-project-source.mjs';
 import type {NodeValuesAccountSubject} from './client-values-journal-adoption.mjs';
 import {openNodeValuesJournal, type NodeValuesJournal, type NodeValuesJournalStartupScope, type NodeValuesStateLoan}
   from './client-values-journal-bootstrap.mjs';
@@ -125,23 +124,14 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
       return checked(moon.clientInstallNodeContentEvidenceKey(installation, root, authorityCid, kind)) as Uint8Array;
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,
-        subject: NodeValuesBootstrapSubject, observedAt: string) {
+        subject: NodeValuesAccountSubject, observedAt: string, standardConnection?: string) {
       if (this !== publisher || kind !== 'fresh' ||
           publicationDatabase !== undefined || project !== undefined) return fail();
       assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
       const accountBody = Buffer.from(original.accountOriginal, 'utf8');
       const staged = prepareOrdinaryValuesProjectSource(moon, root, observedAt, original.account,
-        accountBody, subject);
-      const source = lease.withProjectSourceBootstrap(files => {
-        const selected = staged.write(files);
-        if (subject.profile === 'standard') {
-          const currentAccount = files.createCurrentAccount(accountBody);
-          if (!currentAccount.body.equals(selected.account.body) ||
-              (currentAccount.identity.device === selected.account.identity.device &&
-               currentAccount.identity.inode === selected.account.identity.inode)) return fail();
-        }
-        return selected;
-      });
+        accountBody, subject, standardConnection);
+      const source = lease.withProjectSourceBootstrap(staged.write);
       selectProject({account: original.account, journalStartupKind: 'fresh'}, source);
     },
     readRetainedProjectSource(moon: Readonly<{executionAuthorizationAdmit(text: string): JournalAccount['account']}>,

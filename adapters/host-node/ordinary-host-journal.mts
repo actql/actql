@@ -13,8 +13,8 @@ import {bindScopedNodeValuesJournal} from './client-values-journal-bootstrap.mjs
 import {localProjectFilesystem} from './local-files-native.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import recipeModule from './host-journal-service-recipe.cjs';
-import type {observeInstalledAccountBinding} from './local-account-config.mjs';
-import type {NodeValuesAccountSubject} from './client-values-journal-adoption.mjs';
+import {observeInstalledAccountBinding} from './local-account-config.mjs';
+import {selectNodeValuesAccountSubject, type NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
 
 export type HostJournalOriginals = Readonly<{
   host: object;
@@ -34,8 +34,7 @@ type ValuesSource = Readonly<{
   observedAt: string;
 }> & (
   | Readonly<{profile: 'standard'; subjects: Parameters<typeof prepareCanonicalStandardAccount>[2]}>
-  | Readonly<{profile: 'configured'; account: NonNullable<ReturnType<typeof observeInstalledAccountBinding>>;
-      authorization: ValuesAuthorization}>
+  | Readonly<{profile: 'configured'; authorization: ValuesAuthorization}>
 );
 type ValuesState = ReturnType<typeof openOrdinaryValuesState>;
 type ValuesPublication = Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>;
@@ -378,41 +377,50 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   }
   function openCanonicalInstallation(options: unknown, source: ValuesSource,
       epochOptions: ValuesEpochOptions | undefined,
-      first: (state: ValuesState, prepared: object) => Promise<ValuesInstallation>): Promise<ValuesInstallation> {
+      construction: Parameters<typeof prepareCanonicalStandardAccount>[3]): Promise<ValuesInstallation> {
     current();
     if (rootFormatAttempted || selectedJournal !== undefined || valuesInstallationFlight !== undefined) {
       return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
     }
-    const {moon, principal: observedPrincipal} = source;
-    const subject: NodeValuesAccountSubject = source.profile === 'configured'
-      ? {profile: 'configured', principal: observedPrincipal, connection: source.authorization.siteKey,
-          account: source.account.account}
-      : {profile: 'standard', principal: observedPrincipal};
+    const {moon, principal: observedPrincipal, observedAt} = source;
     const selectedOptions = journalRecipe(epochOptions);
     const flight = prepareCanonicalState().then(async state => {
+      const configured = source.profile === 'configured' ? source.authorization : undefined;
+      const observed = configured === undefined ? undefined :
+        observeInstalledAccountBinding(moon, configured, construction) ?? noAccountOriginal();
+      const subject = selectNodeValuesAccountSubject(moon, observedPrincipal, configured === undefined ? undefined :
+        {connection: configured.siteKey, account: observed!.account});
       const prepared = view.publicationOwnership();
-      if (state.kind === 'fresh') return first(state, prepared);
-      state.publisher.readRetainedProjectSource(moon, subject);
+      if (state.kind === 'fresh') {
+        const subjects = source.profile === 'standard' ? source.subjects : undefined;
+        const account = observed === undefined
+          ? prepareCanonicalStandardAccount(moon, observedPrincipal, subjects!, construction)
+          : {account: observed.account, accountOriginal: observed.wire};
+        state.publisher.prepareFreshProjectSource(moon, account, subject, observedAt, subjects?.controlConnection);
+      } else state.publisher.readRetainedProjectSource(moon, subject);
       let authorization: ValuesAuthorization | undefined;
-      const journal = await openSelectedValuesJournal(() =>
-        state.openJournal(moon, selectedOptions, policy => {
-          if (source.profile === 'configured') {
-            authorization = source.authorization;
-            return undefined;
+      function selectAuthorization(policy: NodeValuesInstalledPolicy): undefined {
+        if (policy.accountFile === undefined) {
+          authorization = configured ?? noAccountOriginal();
+        } else {
+          const accountConfig = join(root, policy.accountFile);
+          if (state.kind === 'retained' && lstatSync(accountConfig, {bigint: true, throwIfNoEntry: false})?.isFile() !== true) {
+            noAccountOriginal();
           }
-          const accountConfig = join(root, policy.namedResultAuthority ? 'account' : 'source', 'account.json');
-          if (lstatSync(accountConfig, {bigint: true, throwIfNoEntry: false})?.isFile() !== true) noAccountOriginal();
           authorization = Object.freeze({accountConfig, siteKey: policy.connection});
-          return undefined;
-        }));
+        }
+        return undefined;
+      }
+      const journal = await openSelectedValuesJournal(() => state.openJournal(moon, selectedOptions, selectAuthorization));
       current();
-      const {authorityScopeCid, principal, connection} = valuesPolicy(journal, moon);
-      const selectedAuthorization = authorization ?? noAccountOriginal();
+      const policy = valuesPolicy(journal, moon);
+      if (state.kind === 'fresh') selectAuthorization(policy);
+      const {authorityScopeCid, principal, connection} = policy;
       valuesPublisherFlight = openValuesPublisherDatabase(state, prepared, options, moon, principal, journal);
       const publisher = await valuesPublisherFlight;
       current();
       return Object.freeze({publisher, journal, authorityScopeCid, principal, connection,
-        authorization: selectedAuthorization});
+        authorization: authorization ?? noAccountOriginal()});
     });
     valuesInstallationFlight = flight;
     return flight;
@@ -452,27 +460,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     },
     openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
         epochOptions?: ValuesEpochOptions, construction?: Parameters<typeof prepareCanonicalStandardAccount>[3]) {
-      const {moon, principal, observedAt} = source;
-      return openCanonicalInstallation(options, source, epochOptions, async (state, prepared) => {
-        const account = source.profile === 'configured'
-          ? {account: source.account.account, accountOriginal: source.account.wire}
-          : prepareCanonicalStandardAccount(moon, principal, source.subjects, construction);
-        const controlConnection = source.profile === 'configured'
-          ? source.authorization.siteKey : source.subjects.controlConnection;
-        const subject = source.profile === 'configured'
-          ? {profile: 'configured' as const, principal, connection: controlConnection, account: source.account.account}
-          : {profile: 'standard' as const, principal, connection: controlConnection};
-        state.publisher.prepareFreshProjectSource(moon, account, subject, observedAt);
-        const journal = await openSelectedValuesJournal(() => state.openJournal(moon, journalRecipe(epochOptions)));
-        current();
-        valuesPublisherFlight = openValuesPublisherDatabase(state, prepared, options, moon, principal, journal);
-        const publisher = await valuesPublisherFlight;
-        current();
-        const {authorityScopeCid, connection} = valuesPolicy(journal, moon);
-        const authorization = source.profile === 'configured' ? source.authorization
-          : Object.freeze({accountConfig: join(root, 'account', 'account.json'), siteKey: connection});
-        return Object.freeze({publisher, journal, authorityScopeCid, principal, connection, authorization});
-      });
+      return openCanonicalInstallation(options, source, epochOptions, construction);
     },
     closeValuesJournal() {
       return valuesInstallationFlight !== undefined || selectedJournal === 'values'

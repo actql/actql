@@ -12,7 +12,24 @@ struct ClientLocalNodeValuesInstalledPolicy {
 ///|
 priv enum ClientLocalNodePolicyAccount {
   OriginalConfiguration
-  ConfiguredAccount(String)
+  ConfiguredAccount(@authorization.AdmittedAccountConfiguration)
+}
+
+///|
+pub fn ClientLocalNodeValuesInstalledPolicy::account_file(
+  self : ClientLocalNodeValuesInstalledPolicy,
+) -> String? {
+  match self.account {
+    ConfiguredAccount(_) => None
+    OriginalConfiguration =>
+      if @publication.local_sdk_result_read_selection_uses_requested_named_authority(
+          self.read,
+        ) {
+        Some("account/account.json")
+      } else {
+        Some("source/account.json")
+      }
+  }
 }
 
 ///|
@@ -79,34 +96,28 @@ pub fn select_client_local_node_values_installed_policy(
         is Ok(read) else {
         return Err(InvalidOriginal)
       }
-      match bootstrap {
-        StandardLocal => {
-          guard client_local_product_standard_installation_control(
-              installation,
-              installation.account,
-              read,
-              observed_principal,
-            )
-            is Ok((principal, connection)) else {
-            return Err(InvalidOriginal)
-          }
-          (principal, connection, read)
-        }
-        ConfiguredHost => {
-          guard expected_connection is Some(_) &&
-            current_account is Some(current) &&
-            current.account_id() == installation.account.account_id() else {
-            return Err(InvalidOriginal)
-          }
-          (observed_principal, connection, read)
-        }
+      guard client_local_product_named_installation_control(
+          installation,
+          installation.account,
+          read,
+          observed_principal,
+          bootstrap,
+          expected_connection,
+          current_account,
+        )
+        is Ok((principal, connection)) else {
+        return Err(InvalidOriginal)
       }
+      (principal, connection, read)
     }
     None => {
       if bootstrap is ConfiguredHost {
         return Err(InvalidOriginal)
       }
       let (principal, connection) = client_local_product_default_control()
+      if expected_connection is Some(expected) && expected != connection {
+        return Err(InvalidOriginal)
+      }
       guard admit_client_local_product_installed_sdk_read(
           installation,
           read_text,
@@ -118,9 +129,6 @@ pub fn select_client_local_node_values_installed_policy(
       }
       (principal, connection, read)
     }
-  }
-  if expected_connection is Some(expected) && expected != connection {
-    return Err(InvalidOriginal)
   }
   let adoption_cid = "sha256:" + @sha.hex(adoption)
   let body = match
@@ -136,7 +144,7 @@ pub fn select_client_local_node_values_installed_policy(
   let authority_scope_cid = "sha256:" + @sha.hex(body)
   let account = match bootstrap {
     StandardLocal => OriginalConfiguration
-    ConfiguredHost => ConfiguredAccount(installation.account.account_id())
+    ConfiguredHost => ConfiguredAccount(installation.account)
   }
   Ok(
     (
@@ -159,6 +167,27 @@ pub fn client_local_node_values_installed_scope_cid(
   selected : ClientLocalNodeValuesInstalledPolicy,
 ) -> String {
   selected.authority_scope_cid
+}
+
+///|
+/// The named Result gate evaluates the live Account. The Run scope uses the
+/// adopted Account original, so editing grants cannot change the saved scope.
+pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
+  self : ClientLocalNodeValuesInstalledPolicy,
+  scope : String,
+) -> Bool {
+  guard self.account is ConfiguredAccount(adopted) else { return true }
+  let (principal, connection, _) = client_local_node_values_installed_control(
+    self,
+  )
+  client_local_authority_scope_body(
+    adopted,
+    self.adoption_cid,
+    principal,
+    connection,
+  )
+  is Ok(body) &&
+  "sha256:" + @sha.hex(body) == scope
 }
 
 ///|
@@ -187,7 +216,7 @@ pub fn client_local_node_values_allows_submission(
   named_realization : String,
 ) -> Bool {
   if selected.account is ConfiguredAccount(expected) &&
-    current_account.account_id() != expected {
+    current_account.account_id() != expected.account_id() {
     return false
   }
   let (principal, connection, named) = client_local_node_values_installed_control(
@@ -248,18 +277,13 @@ pub fn client_local_node_values_authorize_committed_result(
   let (principal, connection, _) = client_local_node_values_installed_control(
     selected,
   )
-  let scope_is_current = match selected.account {
-    OriginalConfiguration =>
-      client_local_authority_scope_body(
-        account, adoption, principal, connection,
-      )
-      is Ok(scope) &&
-      "sha256:" + @sha.hex(scope) == original.request.authority_scope_cid
-    ConfiguredAccount(expected) =>
-      account.account_id() == expected &&
-      selected.authority_scope_cid == original.request.authority_scope_cid
+  guard client_local_authority_scope_body(
+      account, adoption, principal, connection,
+    )
+    is Ok(scope) &&
+    "sha256:" + @sha.hex(scope) == original.request.authority_scope_cid else {
+    return false
   }
-  guard scope_is_current else { return false }
   @authorization.local_result_read_authority_resource(
     account,
     {

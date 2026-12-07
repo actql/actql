@@ -20,7 +20,8 @@ import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
 type NodeAuthorizationOptions = NonNullable<Parameters<typeof createNodeAuthorizationGate>[0]>;
 type AuthorizationRuntime = Awaited<ReturnType<typeof loadExecutionAuthorizationRuntime>>;
-type AccountRuntime = Pick<AuthorizationRuntime, 'executionAuthorizationAdmit' | 'executionAuthorizationMissing'>;
+type AccountAdmissionRuntime = Pick<AuthorizationRuntime, 'executionAuthorizationAdmit'>;
+type AccountRuntime = AccountAdmissionRuntime & Pick<AuthorizationRuntime, 'executionAuthorizationMissing'>;
 type Account = ReturnType<AuthorizationRuntime['executionAuthorizationAdmit']>;
 type LocalGate = Awaited<ReturnType<typeof createNodeAuthorizationGate>> & Readonly<{
   accountConfiguration?: string; context?: NodeAuthorizationOptions['context'];
@@ -74,13 +75,13 @@ function observeAccountConfigurationWire(authorization: Selection | null | undef
 // Shared by the installed Model owner and Local account gate. This reads no
 // new identity or permit and preserves the existing Model Missing fallback.
 type InstalledAccountOriginal = Readonly<{wire: string; account: Account}>;
-const installedAccountObservations = new WeakMap<AccountRuntime, WeakMap<object, InstalledAccountOriginal>>();
+const installedAccountObservations = new WeakMap<AccountAdmissionRuntime, WeakMap<object, InstalledAccountOriginal>>();
 export function observeInstalledAccount(moon: AccountRuntime, authorization?: Selection | null, construction?: Construction) {
   const original = observeInstalledAccountBinding(moon, authorization, construction);
   return original === undefined ? moon.executionAuthorizationMissing() : original.account;
 }
 
-export function observeInstalledAccountBinding(moon: AccountRuntime, authorization?: Selection | null,
+export function observeInstalledAccountBinding(moon: AccountAdmissionRuntime, authorization?: Selection | null,
   construction?: Construction): InstalledAccountOriginal | undefined {
   construction ??= authorization?.accountConstruction;
   if (construction !== undefined) {
@@ -90,7 +91,7 @@ export function observeInstalledAccountBinding(moon: AccountRuntime, authorizati
   return readInstalledAccountBinding(moon, authorization);
 }
 
-function readInstalledAccountBinding(moon: AccountRuntime, authorization?: Selection | null, frame?: Frame,
+function readInstalledAccountBinding(moon: AccountAdmissionRuntime, authorization?: Selection | null, frame?: Frame,
   construction?: Construction): InstalledAccountOriginal | undefined {
   try {
     const wire = observeAccountConfigurationWire(authorization, frame);

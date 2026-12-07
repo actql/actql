@@ -439,6 +439,18 @@ test "configured SDK bootstrap keeps the selected Account bytes and control subj
       "/project/.actql/source",
       "2026-12-07T00:00:00.000Z",
       account,
+      Bytes::make(1_000_001, b' '),
+      principal,
+      connection,
+      ConfiguredHost,
+    )
+    is Err(ConfigurationLimit),
+  )
+  assert_true(
+    client_local_product_sdk_bootstrap_with_installed_account(
+      "/project/.actql/source",
+      "2026-12-07T00:00:00.000Z",
+      account,
       @utf8.encode(wire),
       principal,
       connection,

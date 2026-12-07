@@ -3505,7 +3505,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     // The installed read policy also bounds the serializer. Core reserves the
     // actual schema, row and output constructors on the original Read Request.
     const limits = Object.freeze({
-      maxWireBytes: resultReadLimits.maxReadWireBytes,
+      maxWireBytes: Math.min(2147483647, resultReadLimits.maxReadWireBytes),
       maxNodes: resultReadLimits.maxRowWireBytes,
       maxDepth: localContractLimits.maxDepth,
     });
