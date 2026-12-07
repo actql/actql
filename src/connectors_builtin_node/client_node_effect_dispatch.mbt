@@ -17,6 +17,84 @@ pub fn client_commit_node_effect_dispatch(
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
 ) -> Result[ClientNodeEffectDispatch, ClientNodeEffectResolutionIssue] {
+  commit_node_effect_dispatch_original(journal, input, access, clock, (
+    original,
+    records,
+  ) => {
+    original
+    .prepare_dispatch_write(
+      locator,
+      key,
+      basis,
+      (namespace_name, key, bound) => records.point(namespace_name, key, bound),
+      (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+    )
+    .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
+    .map(decision => {
+      match decision {
+        @publication_host.AppendEffectDispatch(plan, entry) =>
+          (DispatchAcknowledged(entry), Some(plan))
+        @publication_host.RetainEffectDispatch(entry) =>
+          (DispatchRetained(entry), None)
+      }
+    })
+  })
+}
+
+///|
+pub(all) enum ClientNodeEffectDispatchBatch {
+  DispatchBatchAcknowledged(
+    FixedArray[@effect.EffectLedgerEntry],
+    FixedArray[@effect.EffectRowAction],
+  )
+  DispatchBatchRetained(FixedArray[@effect.EffectRowAction])
+}
+
+///|
+#export_name("clientCommitNodeEffectDispatchBatch")
+pub fn client_commit_node_effect_dispatch_batch(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  claims : FixedArray[@publication_host.ClientEffectDispatchClaim],
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[ClientNodeEffectDispatchBatch, ClientNodeEffectResolutionIssue] {
+  commit_node_effect_dispatch_original(journal, input, access, clock, (
+    original,
+    records,
+  ) => {
+    original
+    .prepare_dispatch_batch_write(
+      claims,
+      (namespace_name, key, bound) => records.point(namespace_name, key, bound),
+      (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+    )
+    .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
+    .map(decision => {
+      match decision {
+        @publication_host.AppendEffectDispatchBatch(plan, entries, actions) =>
+          (DispatchBatchAcknowledged(entries, actions), Some(plan))
+        @publication_host.RetainEffectDispatchBatch(actions) =>
+          (DispatchBatchRetained(actions), None)
+      }
+    })
+  })
+}
+
+///|
+fn[Reply] commit_node_effect_dispatch_original(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+  prepare : (
+    @publication_host.ClientEffectClosedOriginal,
+    ClientNodePublicationRead,
+  ) -> Result[
+    (Reply, @publication_host.ClientJournalPhysicalWritePlan?),
+    ClientNodeEffectResolutionIssue,
+  ],
+) -> Result[Reply, ClientNodeEffectResolutionIssue] {
   let mut proposal = None
   let outcome = journal.commit_run_write(
     rows => {
@@ -36,23 +114,12 @@ pub fn client_commit_node_effect_dispatch(
             access.fund_body,
             None,
           )
-          original
-          .prepare_dispatch_write(
-            locator,
-            key,
-            basis,
-            (namespace_name, key, bound) => {
-              records.point(namespace_name, key, bound)
-            },
-            (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
-          )
-          .map_err(issue => Dispatch(issue))
+          prepare(original, records)
         })
       })
       proposal = Some(result)
       match result {
-        Ok(@publication_host.AppendEffectDispatch(plan, _)) => Some(plan)
-        Ok(@publication_host.RetainEffectDispatch(_)) => None
+        Ok((_, plan)) => plan
         Err(_) => {
           @node_journal.abort_write(
             node_effect_journal_error("EffectDispatchOriginalUnavailable"),
@@ -76,10 +143,7 @@ pub fn client_commit_node_effect_dispatch(
   .map_err(cause => ClientNodeEffectResolutionIssue::Commit(cause))
   .bind(_ => {
     match proposal {
-      Some(Ok(@publication_host.AppendEffectDispatch(_, entry))) =>
-        Ok(DispatchAcknowledged(entry))
-      Some(Ok(@publication_host.RetainEffectDispatch(entry))) =>
-        Ok(DispatchRetained(entry))
+      Some(Ok((reply, _))) => Ok(reply)
       _ => Err(Changed)
     }
   })

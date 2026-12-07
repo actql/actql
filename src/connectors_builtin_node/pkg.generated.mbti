@@ -153,6 +153,8 @@ pub fn client_commit_node_checkpoint_replacement(@journal.Journal, ClientNodeChe
 
 pub fn client_commit_node_effect_dispatch(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, ClientNodeEffectJournalAccess, () -> Int64) -> Result[ClientNodeEffectDispatch, ClientNodeEffectResolutionIssue]
 
+pub fn client_commit_node_effect_dispatch_batch(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, () -> Int64) -> Result[ClientNodeEffectDispatchBatch, ClientNodeEffectResolutionIssue]
+
 pub fn client_commit_node_effect_first_write(@journal.Journal, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientEffectJournalMaterials, @run_publication_host.ClientSubmittedIntent, (@journal.WriteRows) -> @run_publication_host.ClientLocalNodeValuesSubmission, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Double, String, Int32, (Int64) -> Bool, (Int64, Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit) -> ((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), String)
 
 pub fn client_commit_node_effect_waiting(@journal.Journal, ClientNodeValuesPhysicalClaim, String, @checkpoint_runtime.ResumeBinding, String, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, (Int32, Int32, Int32, Int32) -> Bool, () -> Unit, String) -> (String, String, String, String)
@@ -8229,6 +8231,11 @@ pub(all) struct ClientNodeEffectCheckpointScope {
 pub(all) enum ClientNodeEffectDispatch {
   DispatchAcknowledged(@effect_application.EffectLedgerEntry)
   DispatchRetained(@effect_application.EffectLedgerEntry)
+}
+
+pub(all) enum ClientNodeEffectDispatchBatch {
+  DispatchBatchAcknowledged(FixedArray[@effect_application.EffectLedgerEntry], FixedArray[@effect_application.EffectRowAction])
+  DispatchBatchRetained(FixedArray[@effect_application.EffectRowAction])
 }
 
 pub(all) struct ClientNodeEffectHostAttestation {

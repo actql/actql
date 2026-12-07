@@ -18,6 +18,26 @@ const defaults = {maxPreparedStatements: 1000,
 const ref = {namespaceId: 'missing', authorityScopeCid: 'sha256:' + 'a'.repeat(64),
   runDefinitionCid: 'sha256:' + 'b'.repeat(64)};
 
+test('counted record replacement compares and charges both original BLOBs', () => {
+  const original = new DatabaseSync(':memory:');
+  try {
+    original.exec(localSqliteFormat.catalog[0].ddl);
+    const namespace = 'client_effect_custody', key = 'scope';
+    const before = Buffer.alloc(18, 1), after = Buffer.alloc(30, 2);
+    original.prepare(localSqliteFormat.insertRecord).run(namespace, key, before);
+    const {database} = boundedPrimarySql(original, defaults,
+      {maxParameters: 6, maxParameterBytes: 96, maxResultRows: 1});
+    const replace = database.prepare(localSqliteFormat.replaceExactRecord);
+    assert.throws(() => replace.run(namespace, key, 0n, before, 200n, Buffer.alloc(64)),
+      {code: 'ClientRequestJournalSqlUnavailable'});
+    assert.equal(replace.run(namespace, key, 0n, Buffer.alloc(18), 200n, after).changes, 0);
+    assert.equal(replace.run(namespace, key, 0n, before, 200n, after).changes, 1);
+    const saved = original.prepare('SELECT revision, body FROM actql_records').get();
+    assert.equal(saved?.revision, 200);
+    assert.deepEqual(Buffer.from(saved!.body as Uint8Array), after);
+  } finally {original.close();}
+});
+
 test('ordered Checkpoint records and originals reopen together after a lost COMMIT reply', async t => {
   const {scratch} = await fixture();
   const previous = new DatabaseSync(':memory:');

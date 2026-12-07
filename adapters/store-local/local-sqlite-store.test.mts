@@ -9,7 +9,7 @@ import type {TestContext} from 'node:test';
 import {assertExistingLocalSqliteFormat} from './local-sqlite-format-inspection.mjs';
 import type {bindLocalSqliteRecordRows} from './local-sqlite-record-rows.mjs';
 import {boundJournalDatabaseExtent, boundedJournalWalFrames, createJournalPrimaryConnection} from '../host-node/client-request-journal-sql.mjs';
-import {localSqliteFormat as format} from './local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat as format} from './local-sqlite-format.generated.mjs';
 import {bindLocalSqliteStore, localSqliteReadStampSql} from './local-sqlite-store.mjs';
 
 type Rows = ReturnType<typeof bindLocalSqliteRecordRows>;
@@ -666,7 +666,8 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
   const maxDatabaseBytes = 1024 * 1024;
   const options = () => ({file: {device, inode}, maxDatabaseBytes,
     limits: {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000},
-    executionLimits: {maxParameters: 7, maxParameterBytes: 1024, maxResultRows: 10},
+    executionLimits: {maxParameters: 7, maxParameterBytes: 1024,
+      maxResultRows: localSqliteCombinedFormat.catalog.length + 1},
     walFrames: boundedJournalWalFrames(100000, lstatSync(path).size, maxDatabaseBytes)!});
   const admitModes = (owner: typeof original) => {
     const selected = owner.physicalOriginal!.database;

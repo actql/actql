@@ -120,7 +120,8 @@ export const localSqliteFormat = {
   "replaceStoreUsage": "UPDATE main.actql_store_usage SET reservations = ?5, records = ?6, payload_bytes = ?7 WHERE singleton = ?1 AND reservations = ?2 AND records IS ?3 AND payload_bytes IS ?4",
   "readClaim": "SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 AND claim_key = ?2",
   "readLastClaim": "SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 ORDER BY ordinal DESC LIMIT 1",
-  "insertClaim": "INSERT INTO main.actql_claims(namespace, claim_key, ordinal) VALUES (?1, ?2, ?3)"
+  "insertClaim": "INSERT INTO main.actql_claims(namespace, claim_key, ordinal) VALUES (?1, ?2, ?3)",
+  "replaceExactRecord": "UPDATE main.actql_records SET revision = ?5, body = ?6 WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = length(?4) AND body = ?4 AND revision < ?5"
 } as const;
 
 export const localSqlitePublicationFormat = {

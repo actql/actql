@@ -285,7 +285,7 @@ generated('src/platform_node/sqlite_scope/content_recovery_sql_generated.mbt',
     moonConstant('REPLACE_EXACT_RECORD', 'String', replaceExactRecord)).trimEnd() + '\n');
 generated('adapters/store-local/local-sqlite-format.generated.mts',
   '// Generated from scripts/local-sqlite-format.json.\nexport const localSqliteFormat = ' +
-  JSON.stringify(storage, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
+  JSON.stringify({...storage, replaceExactRecord}, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
   JSON.stringify(publication, null, 2) + ' as const;\n\n' +
   'export const localSqliteCombinedFormat = {\n' +
   '  ...localSqliteFormat,\n' +

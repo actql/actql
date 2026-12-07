@@ -22,9 +22,10 @@ type ExecutionLimits = Readonly<{maxParameters: number; maxParameterBytes: numbe
 type OriginalConnection = Pick<DatabaseSync, 'prepare' | 'exec' | 'isTransaction'>;
 type SqlValue = string | number | bigint | null;
 type Row = Record<string, SQLOutputValue>;
-const localSqliteBlobBindings = new Map<string, number>([
-  [localSqliteFormat.insertRecord, 2], [localSqliteFormat.insertRecordIfAbsent, 2], [localSqliteFormat.replaceRecord, 3],
-  [localSqliteFormat.matchExactRecord, 3], [localSqliteFormat.removeExactRecord, 3],
+const localSqliteBlobBindings = new Map<string, readonly number[]>([
+  [localSqliteFormat.insertRecord, [2]], [localSqliteFormat.insertRecordIfAbsent, [2]],
+  [localSqliteFormat.replaceRecord, [3]], [localSqliteFormat.replaceExactRecord, [3, 5]],
+  [localSqliteFormat.matchExactRecord, [3]], [localSqliteFormat.removeExactRecord, [3]],
 ]);
 const localSqliteInt64Reads = new Set<string>([
   localSqliteFormat.observeRecord, localSqliteFormat.observeNextRecord,
@@ -273,7 +274,7 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
     }
     return size;
   };
-  const operands = (values: readonly LocalSqliteOperand[], blobSlot?: number) => {
+  const operands = (values: readonly LocalSqliteOperand[], blobSlots?: readonly number[]) => {
     checkCurrent();
     if (cursors.length !== 0) fail('ClientRequestJournalSqlCleanupPending');
     if (values.length > executionLimits!.maxParameters) fail('ClientRequestJournalSqlUnavailable');
@@ -291,7 +292,7 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
         if (!Number.isSafeInteger(size) || size < value.length) {
           fail('ClientRequestJournalSqlUnavailable');
         }
-      } else if (blobSlot === slot && utilTypes.isUint8Array(value) && sqliteBlobByteLength !== undefined) {
+      } else if (blobSlots?.includes(slot) && utilTypes.isUint8Array(value) && sqliteBlobByteLength !== undefined) {
         size = applyOriginal(sqliteBlobByteLength, value, []) as number;
       } else {
         fail('ClientRequestJournalSqlUnavailable');
@@ -311,7 +312,7 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
     if ([get, run, iterate].some(method => typeof method !== 'function')) {
       fail('ClientRequestJournalSqlUnavailable');
     }
-    const blobSlot = localSqliteBlobBindings.get(sql);
+    const blobSlots = localSqliteBlobBindings.get(sql);
     const evidenceRead = publication && sql === localSqlitePublicationFormat.readEvidenceForScope;
     const configure = (setMode: (enabled: boolean) => void, allowed: boolean, enabled: boolean) => {
       beginOperation();
@@ -332,14 +333,14 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
       get(...values: LocalSqliteOperand[]) {
         beginOperation();
         try {
-          operands(values, blobSlot); statementWal?.beforeStatement();
+          operands(values, blobSlots); statementWal?.beforeStatement();
           return applyOriginal(get, statement, localSqliteNativeArguments(sql, values));
         } finally { endOperation(); }
       },
       run(...values: LocalSqliteOperand[]) {
         beginOperation();
         try {
-          operands(values, blobSlot); statementWal?.beforeStatement();
+          operands(values, blobSlots); statementWal?.beforeStatement();
           try { return applyOriginal(run, statement, localSqliteNativeArguments(sql, values)); }
           catch (error) {
             if (sql === localSqliteFormat.insertRecord && values[0] === 'client_runs' && error instanceof Error &&
@@ -356,7 +357,7 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
       all(...values: LocalSqliteOperand[]) {
         beginOperation();
         try {
-          operands(values, blobSlot);
+          operands(values, blobSlots);
           statementWal?.beforeStatement();
           const iterator = applyOriginal(iterate, statement, localSqliteNativeArguments(sql, values));
           const cursor: CursorWork = {iterator, next: undefined, end: undefined};

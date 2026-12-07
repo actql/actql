@@ -1,4 +1,9 @@
 ///|
+// Three base CIDs, up to four entry references, one response and one receipt
+// for each of the 200 original rows. All of these fields are ASCII.
+const CLIENT_EFFECT_LEDGER_WITNESS_BYTES : Int64 = 117416L
+
+///|
 /// Original physical framing shared with the journal writer. A dispatched
 /// ledger still needs its independent response and receipt suffixes.
 pub fn client_effect_ledger_base_witness(
@@ -17,7 +22,10 @@ fn client_effect_ledger_base_text(
   definition : @publication.PublicationContract,
   checkpoint : ClientCheckpointJournalRecord,
 ) -> String? {
-  guard checkpoint.effect_ledger.length() <= 128 else { return None }
+  guard checkpoint.effect_ledger.length() <=
+    CLIENT_EFFECT_LEDGER_COMPANION_RECORDS else {
+    return None
+  }
   let body = checkpoint.artifact.checkpoint_cid +
     "\n" +
     @publication.publication_contract_identity(definition) +

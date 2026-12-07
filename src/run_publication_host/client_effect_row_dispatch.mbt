@@ -252,17 +252,185 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_write(
   guard self.current is Some((row, (run, policy, observation))) else {
     return Err(DispatchOriginalChanged)
   }
-  let witness = match
-    read(
-      "client_effect_custody",
-      row.key,
-      client_effect_ledger_wire_limits().max_wire_bytes.to_int64(),
+  let checkpoint = self.checkpoint
+  let (witness, suffix) = match
+    read_effect_dispatch_witness(run, checkpoint, row.key, read) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  client_plan_effect_row_dispatch(run.request, checkpoint, locator, key, basis)
+  .map_err(issue => DispatchPlanRefused(issue))
+  .bind(action => {
+    match action {
+      RetainEffectDispatch(entry) => Ok(RetainEffectDispatch(entry))
+      AppendEffectDispatch(entries, dispatch) => {
+        let next = { ..checkpoint, effect_ledger: entries, }
+        guard client_effect_ledger_base_text(run.request, run.definition, next)
+          is Some(next_base) else {
+          return Err(DispatchOriginalChanged)
+        }
+        encode_effect_checkpoint_on_run(
+          run,
+          policy,
+          observation,
+          next,
+          Some(before_encode),
+        )
+        .map_err(issue => DispatchEncoding(issue))
+        .map(body => {
+          let plan : ClientJournalPhysicalWritePlan = {
+            exact_replacement: None,
+            guards: [
+              { namespace_name: "client_runs", row, },
+              { namespace_name: "client_effect_custody", row: witness, },
+            ],
+            mutations: [
+              {
+                target: { namespace_name: "client_runs", key: row.key, },
+                expected_revision: Some(row.revision),
+                body,
+              },
+              {
+                target: {
+                  namespace_name: "client_effect_custody",
+                  key: row.key,
+                },
+                expected_revision: Some(witness.revision),
+                body: @utf8.encode(next_base + suffix),
+              },
+            ],
+          }
+          AppendEffectDispatch(plan, dispatch)
+        })
+      }
+    }
+  })
+}
+
+///|
+/// Stage the complete selection and the exact counted witness on one loan.
+/// The caller still owns the Run's capacity and the observed COMMIT.
+pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_write(
+  self : Self,
+  claims : FixedArray[ClientEffectDispatchClaim],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  ClientEffectDispatchBatch[ClientJournalPhysicalWritePlan],
+  ClientEffectDispatchWriteIssue[E],
+] {
+  let checkpoint = self.checkpoint
+  guard self.current is Some((row, (run, policy, observation))) &&
+    (self.companion || checkpoint.effect_ledger.is_empty()) else {
+    return Err(DispatchOriginalChanged)
+  }
+  let (witness, suffix) = match
+    read_effect_dispatch_witness(run, checkpoint, row.key, read) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let (entries, dispatching, actions) = match
+    client_plan_effect_row_dispatch_batch(run.request, checkpoint, claims) {
+    Ok(AppendEffectDispatchBatch(entries, dispatching, actions)) =>
+      (entries, dispatching, actions)
+    Ok(RetainEffectDispatchBatch(actions)) =>
+      return Ok(RetainEffectDispatchBatch(actions))
+    Err(issue) => return Err(DispatchPlanRefused(issue))
+  }
+  let history = checkpoint.effect_ledger.iter().concat(entries.iter()).collect()
+  let next = { ..checkpoint, effect_ledger: history, }
+  let capacity = DispatchPlanRefused(EffectDispatchCapacity)
+  guard client_effect_ledger_base_text(run.request, run.definition, next)
+    is Some(base) else {
+    return Err(capacity)
+  }
+  let mut extent = base.length() + suffix.length()
+  if extent.to_int64() > CLIENT_EFFECT_LEDGER_WITNESS_BYTES {
+    return Err(capacity)
+  }
+  let limits = client_effect_ledger_wire_limits()
+  for entry in entries {
+    guard @scalar.admit_utf8_length(entry.wire, limits.max_wire_bytes)
+      is Ok(bytes) else {
+      return Err(capacity)
+    }
+    extent += bytes + 3 * 71 + 2
+  }
+  if before_encode(extent, 4 * entries.length() + 4, 4) is Err(_) {
+    return Err(capacity)
+  }
+  guard client_checkpoint_journal_companion_row_body(next) is Ok(wire) else {
+    return Err(capacity)
+  }
+  let body = match
+    client_run_journal_row_body(
+      { ..run, checkpoint: Some(wire), },
+      local_run_policy_originals=policy,
+      run_observation_originals=observation,
+      checkpoint_companion=true,
+      measure_construction=true,
+      before_construction=Some((bytes, nodes, depth) => {
+        if bytes > CLIENT_RUN_JOURNAL_BODY_BYTES {
+          Err(CapacityExceeded)
+        } else {
+          before_encode(bytes, nodes, depth)
+        }
+      }),
     ) {
+    Ok(bytes) => bytes
+    Err(CapacityExceeded) => return Err(capacity)
+    Err(_) => return Err(DispatchEncoding(Encoding))
+  }
+  let scope = row.key
+  let checkpoint_cid = checkpoint.artifact.checkpoint_cid
+  let mutations : Array[ClientJournalPhysicalMutation] = [
+    {
+      target: { namespace_name: "client_runs", key: scope, },
+      expected_revision: Some(row.revision),
+      body,
+    },
+  ]
+  for entry in entries {
+    mutations.push({
+      target: {
+        namespace_name: CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE,
+        key: client_effect_ledger_entry_key(scope, checkpoint_cid, entry.cid),
+      },
+      expected_revision: None,
+      body: @utf8.encode(entry.wire),
+    })
+  }
+  let plan : ClientJournalPhysicalWritePlan = {
+    guards: [{ namespace_name: "client_runs", row, }],
+    mutations: FixedArray::from_array(mutations),
+    exact_replacement: Some({
+      original: { namespace_name: "client_effect_custody", row: witness, },
+      revision: witness.revision + dispatching.length().to_int64(),
+      body: @utf8.encode(base + suffix),
+    }),
+  }
+  Ok(AppendEffectDispatchBatch(plan, dispatching, actions))
+}
+
+///|
+fn[E] read_effect_dispatch_witness(
+  run : ClientRunJournalEncoding,
+  checkpoint : ClientCheckpointJournalRecord,
+  key : String,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+) -> Result[
+  (ClientJournalPhysicalRow, String),
+  ClientEffectDispatchWriteIssue[E],
+] {
+  let witness = match
+    read("client_effect_custody", key, CLIENT_EFFECT_LEDGER_WITNESS_BYTES) {
     Ok(Some(value)) => value
     Ok(None) => return Err(DispatchOriginalChanged)
     Err(issue) => return Err(DispatchRead(issue))
   }
-  let checkpoint = self.checkpoint
   guard client_effect_ledger_base_text(run.request, run.definition, checkpoint)
     is Some(base) else {
     return Err(DispatchOriginalChanged)
@@ -333,56 +501,10 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_write(
     Ok(evidence) => evidence
     Err(issue) => return Err(issue)
   }
-  guard witness.key == row.key &&
+  guard witness.key == key &&
     witness.revision == revision &&
     witness.body == @utf8.encode(base + suffix) else {
     return Err(DispatchOriginalChanged)
   }
-  client_plan_effect_row_dispatch(run.request, checkpoint, locator, key, basis)
-  .map_err(issue => DispatchPlanRefused(issue))
-  .bind(action => {
-    match action {
-      RetainEffectDispatch(entry) => Ok(RetainEffectDispatch(entry))
-      AppendEffectDispatch(entries, dispatch) => {
-        let next = { ..checkpoint, effect_ledger: entries, }
-        guard client_effect_ledger_base_text(run.request, run.definition, next)
-          is Some(next_base) else {
-          return Err(DispatchOriginalChanged)
-        }
-        encode_effect_checkpoint_on_run(
-          run,
-          policy,
-          observation,
-          next,
-          Some(before_encode),
-        )
-        .map_err(issue => DispatchEncoding(issue))
-        .map(body => {
-          let plan : ClientJournalPhysicalWritePlan = {
-            exact_replacement: None,
-            guards: [
-              { namespace_name: "client_runs", row, },
-              { namespace_name: "client_effect_custody", row: witness, },
-            ],
-            mutations: [
-              {
-                target: { namespace_name: "client_runs", key: row.key, },
-                expected_revision: Some(row.revision),
-                body,
-              },
-              {
-                target: {
-                  namespace_name: "client_effect_custody",
-                  key: row.key,
-                },
-                expected_revision: Some(witness.revision),
-                body: @utf8.encode(next_base + suffix),
-              },
-            ],
-          }
-          AppendEffectDispatch(plan, dispatch)
-        })
-      }
-    }
-  })
+  Ok((witness, suffix))
 }
