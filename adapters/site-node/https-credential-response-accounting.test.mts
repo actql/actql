@@ -17,7 +17,7 @@ type OpenOptions = Parameters<typeof resource.openHttpsCredentialBinding>[0];
 type RunFixture = Extract<OpenOptions, {control: {kind?: never}}>;
 type CallOptions = Parameters<typeof resource.callHttpsCredentialResource>[0];
 type CallOverrides = Pick<CallOptions, 'observeResponseBytes' | 'maxResponseBytes' |
-  'responseCustody' | 'operations' | 'retainRunResponseOriginal'>;
+  'responseCustody' | 'operations' | 'retainRunResponseOriginal' | 'isolateRunResponseBody'>;
 type Response = Awaited<ReturnType<typeof resource.callHttpsCredentialResource>>;
 type ConsumeResponse<Result> = Parameters<typeof resource.withHttpsCredentialRunResponseOriginal<Result>>[3];
 type ReceiveOptions = Parameters<typeof receive>[0];
@@ -392,12 +392,43 @@ test('successful original response retains its independent historical byte snaps
   const f = await fixture(t, (_request, response) => {response.writeHead(200); response.end('original');});
   const response = await f.call({retainRunResponseOriginal: true, observeResponseBytes() {}});
   assert.equal(response.body.toString(), 'original');
-  f.original(response, facts => {assert.equal(facts.response, response);});
+  f.original(response, facts => {
+    assert.equal(facts.response, response);
+    assert.equal(facts.isolatedBody, false);
+  });
   response.body[0] = 0;
   assert.throws(() => f.original(response, () => assert.fail('changed original')),
     {code: 'RemoteCredentialRunResponseChanged'});
   assert.deepEqual(f.outcomes, ['succeeded']); assert.equal(f.claims(), 1);
   assert.equal(resource.closeHttpsCredentialBinding(f.binding), 'closed');
+});
+
+test('isolated Run response retains its exact body through custody and private lookups', async t => {
+  const content = Buffer.from('original');
+  const f = await fixture(t, (_request, response) => {response.writeHead(200); response.end(content);});
+  let retained: {body: Buffer} | undefined;
+  const response = await f.call({retainRunResponseOriginal: true, isolateRunResponseBody: true,
+    responseCustody: Object.freeze({retain(original: {body: Buffer}) {
+      retained = original;
+      const copy = original.body;
+      assert.deepEqual(copy, content);
+      copy.fill(0);
+    }})});
+  assert.ok(retained);
+  assert.equal(resource.sameIsolatedCredentialResponseBody(retained, response), true);
+  assert.equal(resource.isolatedCredentialResponseByteLength(response), content.byteLength);
+  assert.equal(resource.sameIsolatedCredentialResponseBody({...response}, response), false);
+  const copied = response.body;
+  new Uint8Array(copied.buffer).fill(0);
+  assert.deepEqual(retained.body, content);
+  assert.deepEqual(response.body, content);
+  f.original(response, facts => {
+    assert.equal(facts.response, response);
+    assert.equal(facts.isolatedBody, true);
+  });
+  assert.throws(() => f.original({...response}, () => assert.fail('foreign response')),
+    {code: 'RemoteCredentialRunResponseOriginalUnavailable'});
+  assert.deepEqual(f.outcomes, ['succeeded']);
 });
 
 

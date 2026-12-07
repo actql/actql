@@ -543,6 +543,39 @@ test('original prefix mutation during awaited accounting or final consumption is
   }
 });
 
+test('a changed accepted page refuses the next request before it is sent or charged', async t => {
+  let original: Response | undefined;
+  const context = await setup(t, world(), {beforeAuthorize: index => {
+    if (index === 1) {
+      assert.ok(original);
+      original.body[0] ^= 1;
+    }
+  }});
+  let charges = 0;
+  const delivered: number[] = [];
+  const failure = await stopOf(context.read({
+    callResource: async (request: Request) => {
+      const response = await callHttpsCredentialResource(request);
+      original ??= response;
+      return response;
+    },
+    chargePage: () => { charges++; },
+    consumeObservation: () => {},
+    consumePage: rows => { delivered.push(rows.length); },
+  }));
+  assert.equal(failure.code, 'RemoteCredentialRunResponseChanged');
+  assert.equal(failure.stopped, true);
+  assert.deepEqual(failure.acceptedPages.map(page => page.rows), [2]);
+  assert.deepEqual(delivered, [2]);
+  assert.equal(context.fixture.seen().length, 1);
+  assert.equal(charges, 1);
+  assert.ok(original);
+  original.body[0] ^= 1;
+  assert.throws(() => withHttpsCredentialRunResponseOriginal(original!,
+    context.credential.control, context.journal, () => {}),
+  {code: 'RemoteCredentialRunResponseChanged'});
+});
+
 test('copied and another read original responses cannot substitute for this request use before charge', async t => {
   for (const kind of ['copy', 'foreign-read']) {
     const context = await setup(t, world());

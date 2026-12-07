@@ -69,6 +69,8 @@ async function readGitHubRowsByNode(options: ReadOptions, resource: Resource, ma
   return runNodeConnectorRead(options, {
     prefix,
     escaped: managed?.escaped,
+    collectRows: managed === undefined,
+    isolateBodies: managed !== undefined,
     codes: {originalChanged: 'GitHubResponseOriginalChanged', observationNotAdmitted: 'GitHubObservationNotAdmitted'},
     prepare: () => {
       const since = filters.since;

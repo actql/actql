@@ -52,7 +52,7 @@ type FrameInput = {
   currentBeforeSend(): unknown;
   responseCustody: {retain(response: object): unknown};
 };
-type FixtureOptions = {foreign?: boolean; pagePending?: Promise<void>; resource?: string;
+type FixtureOptions = {foreign?: boolean; isolatedBody?: boolean; pagePending?: Promise<void>; resource?: string;
   projectionFailure?: unknown; beforeFinish?: () => void; finishFailure?: unknown;
   closeFailure?: unknown; closeFailures?: number};
 type ReadInput = {preparedRead: PreparedRead; originalAuthorization: OriginalAuthorization};
@@ -77,7 +77,7 @@ type AccountRuntime = {
 // Actual entire GitHub protocol and actual shared Reader; native codec,
 // Site/authorization, original-response and capacity ports are explicit.
 // This is a caller/lifetime component, not real Core/IO/funding or ACK proof.
-function protocolFixture({foreign = false, pagePending, projectionFailure, resource = 'issues',
+function protocolFixture({foreign = false, isolatedBody = true, pagePending, projectionFailure, resource = 'issues',
   beforeFinish, finishFailure, closeFailure, closeFailures = 0}: FixtureOptions = {}) {
   const events: string[] = [], grant = {}, scope = Object.freeze({operation:'github:graphql:read',
     runInvocationCid:'original-run',dispatchRequestCid:'original-dispatch'});
@@ -136,7 +136,7 @@ function protocolFixture({foreign = false, pagePending, projectionFailure, resou
       assert.equal(input.maxRequestBytes,16384);assert.equal(input.operations.get(scope.operation)!.body,'original native request');
       const response=Object.freeze({accepted:true,statusCode:200,headers:[],body:Buffer.from('original native bytes'),useCid:'original-use-'+sends});
       originals.set(response, {credential, facts: Object.freeze({
-        response, method: 'POST', path: '/graphql', requestBodyText: 'original native request',
+        response, isolatedBody, method: 'POST', path: '/graphql', requestBodyText: 'original native request',
         requestBodyBytes: Buffer.byteLength('original native request'), scope: input.scope,
         use: ['original-use-' + sends, 'original-grant', input.useId],
       })});
@@ -184,6 +184,17 @@ test('GitHub native Source refuses foreign original before request or physical c
   await assert.rejects(f.reader.read(),{code:'ForeignGitHubSourceRead'});
   assert.equal(f.events.includes('request'),false);assert.equal(f.events.includes('receive'),false);
   f.reader.requestStop();assert.equal(f.factory.retire(),true);
+});
+
+test('GitHub native Source stops before decoding an original that still lends out its body', async () => {
+  const f = protocolFixture({isolatedBody: false});
+  await assert.rejects(f.reader.read(), {code: 'GitHubResponseOriginalChanged'});
+  assert.equal(f.events.filter(value => value === 'receive').length, 1);
+  assert.equal(f.events.filter(value => value === 'charge').length, 1);
+  assert.equal(f.events.includes('decode'), false);
+  assert.equal(f.events.includes('consume'), false);
+  f.reader.requestStop();
+  assert.equal(f.factory.retire(), true);
 });
 
 test('GitHub native Source keeps failed decoder prefix under original Reader until retirement', async () => {
