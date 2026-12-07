@@ -361,6 +361,7 @@ verification: try {
   issue('ca', 'destination-client', 'client.ext');
   issue('ca', 'destination-server', 'destination-server.ext');
   issue('foreign-ca', 'foreign-client', 'client.ext');
+  const durableUseRequests: Array<string | string[] | undefined> = [];
   server = createServer({
     key: await readFile(join(root, 'server.key')),
     cert: await readFile(join(root, 'server.crt')),
@@ -401,14 +402,36 @@ verification: try {
       response.end(JSON.stringify({both: authorized}));
       return;
     }
-    if (request.url === '/credential') {
+    if (request.url === '/credential-durable-use') durableUseRequests.push(request.headers['x-request-proof']);
+    if (request.url === '/credential' || request.url === '/credential-durable-use' ||
+        request.url === '/original/../credential?cursor=%2f%2B') {
       if (request.method !== 'GET' ||
           request.headers.authorization !== 'Bearer native-secret') {
         response.writeHead(403).end();
         return;
       }
-      response.writeHead(200, {'content-type': 'application/json'});
+      response.writeHead(200, {'content-type': 'application/json',
+        ...(request.headers['x-request-proof'] === 'credential' ? {'X-Proof': 'credential'} : {})});
       response.end('{"authorized":true}');
+      return;
+    }
+    if (request.url === '/declared-response-headers') {
+      if (request.method !== 'GET' || request.headers.authorization !== 'Bearer native-secret' ||
+          request.headers['x-request-proof'] !== 'bounded') {
+        response.writeHead(403).end();
+        return;
+      }
+      response.writeEarlyHints({link: '</unused>; rel=preload', 'x-interim': 'discard'});
+      response.writeHead(429, ['Retry-After', '30', 'X-RateLimit-Remaining', '0',
+        'ETag', 'first', 'ETag', 'second', 'X-Proof', 'first', 'X-Proof', 'second',
+        'X-Undeclared', 'discard', 'Trailer', 'X-Trailing']);
+      response.write('{"limited":true}');
+      response.addTrailers({'X-Trailing': 'discard'});
+      response.end();
+      return;
+    }
+    if (request.url === '/oversized-response-header') {
+      response.writeHead(200, {'X-Proof': 'x'.repeat(1025)}).end('{}');
       return;
     }
     if (request.url === '/incremental-complete' || request.url === '/incremental-stop') {
@@ -1091,6 +1114,7 @@ verification: try {
     cert: await readFile(join(root, 'server.crt')),
     root,
     allowLocalEffectRejection: true,
+    allowCredentialReturn: true,
     allowEffectCreate: focus === undefined || focus === 'core-source' || focus === 'resident-review-write' ||
       focus === 'resident-review-regressions',
   });
@@ -1676,6 +1700,22 @@ verification: try {
           join(bearerServers.directory, 'control'),
         ACTQL_TEST_NATIVE_SALESFORCE_HTTP_URL: bearerServers.origin,
       } : {};
+    const credentialReturnRoot = packagePath === 'src/platform_native/credential_resource'
+      ? nativePackageStoreRoot(root) : undefined;
+    if (credentialReturnRoot !== undefined) {
+      await mkdir(join(credentialReturnRoot, 'preparation'), {mode: 0o700});
+      await mkdir(join(credentialReturnRoot, 'remote'), {mode: 0o700});
+    }
+    const signedCredentialFixtureEnvironment = credentialReturnRoot !== undefined
+      ? {
+        ACTQL_TEST_NATIVE_PREPARATION_RETURN_URL: bearerServers.origin,
+        ACTQL_TEST_NATIVE_CREDENTIAL_RETURN_ROOT: credentialReturnRoot,
+        ACTQL_TEST_NATIVE_CREDENTIAL_GRANT_BODY: credentialEnvelope.body,
+        ACTQL_TEST_NATIVE_CREDENTIAL_GRANT_CID: credentialEnvelope.grantCid,
+        ACTQL_TEST_NATIVE_CREDENTIAL_KEY_ID: credentialEnvelope.keyId,
+        ACTQL_TEST_NATIVE_CREDENTIAL_SIGNATURE: credentialEnvelope.signature,
+        ACTQL_TEST_NATIVE_CREDENTIAL_PUBLIC_KEY: credentialPublicKey.toString(),
+      } : {};
     const options: SpawnOptions = {
       cwd: new URL('../', import.meta.url),
       env: packagePath === 'src/platform_native/filesystem'
@@ -1684,6 +1724,7 @@ verification: try {
         : {...testEnvironment,
           ...walFixtureEnvironment,
           ...localReviewFixtureEnvironment,
+          ...signedCredentialFixtureEnvironment,
           ...(packagePath === 'src/platform_native/signature'
             ? nativeOriginalSigningFixture(root) : {}),
           ACTQL_TEST_NATIVE_STORE_ROOT: packageStoreRoot},
@@ -1708,6 +1749,13 @@ verification: try {
       phase: 'execute', milliseconds: Math.round(performance.now() - executeStarted), code, signal}));
     if (code !== 0) {
       throw new Error(`native HTTP test failed: ${code ?? signal}`);
+    }
+    if (packagePath === 'src/platform_native/credential_resource') {
+      assert.deepEqual(durableUseRequests, [undefined, 'credential'],
+        'Expected only the trusted-clock request and the original use, with no request on retry or revocation');
+      console.log('native credential resource consumes one durable scoped use: 2 mTLS requests, no retry');
+      bearerServers.assertCredentialReturnRequests();
+      console.log('Native credential return: 2 Preparation GET and 4 Remote PATCH, no redirect follow or replay.');
     }
   }
   if (focus === 'http-packages') break verification;

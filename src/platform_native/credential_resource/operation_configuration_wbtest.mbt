@@ -10,6 +10,8 @@ fn catalog_operation_configuration(
     secret_path: "/private/provider-token",
     verb,
     max_request_bytes: limit,
+    request_headers: None,
+    response_headers: None,
   }
 }
 
@@ -37,7 +39,14 @@ test "Bodyless Catalog selection does not relax Resource configuration checks" {
   assert_true(
     valid_operation(catalog_operation_configuration(@http.Post, 65536)),
   )
+  assert_true(
+    valid_operation(catalog_operation_configuration(@http.Post, 1048576)),
+  )
   assert_false(
-    valid_operation(catalog_operation_configuration(@http.Post, 65537)),
+    valid_operation(catalog_operation_configuration(@http.Post, 1048577)),
+  )
+  assert_true(valid_operation({ ..operation, path: "/describe?cursor=A%2fB", }))
+  assert_false(
+    valid_operation({ ..operation, path: "/describe?cursor=A%2zB", }),
   )
 }

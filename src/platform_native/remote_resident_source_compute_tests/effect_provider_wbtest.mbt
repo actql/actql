@@ -286,6 +286,8 @@ fn resident_provider_observe(
         path: "/services/data/v66.0/sobjects/ActQL_Test_Record__c/001000000000001",
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
         secret_path: retained_runtime_required_env(
           "ACTQL_TEST_NATIVE_HTTP_BEARER_ROOT",
         ) +
@@ -459,7 +461,7 @@ fn resident_provider_observe(
       "{\"Count__c\":3}",
     )
     assert_true(rows[0].1.has_prefix("sha256:"))
-    assert_eq(stages, ["claim", "send"])
+    assert_eq(stages, ["claim", "send", "http-return"])
     let saved = @resource.query_native_credential_use(
       service, grant, "target-a", scope,
     ).unwrap()
@@ -476,7 +478,7 @@ fn resident_provider_observe(
     assert_eq(repeated.status, saved.status)
     // Current authority is still checked on the rejected second claim/query.
     assert_eq(stages, [
-      "claim", "send", "query", "return", "claim", "query", "return",
+      "claim", "send", "http-return", "query", "return", "claim", "query", "return",
     ])
   }
   assert_true(consumer.usage().held_bytes > 0L)

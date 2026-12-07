@@ -408,6 +408,9 @@ test('invalid physical method/body, reserved headers and oversized PUT stop befo
       {method: 'PUT', body: '{}', responseHeaders: ['set-cookie'],
         code: 'InvalidHttpResponseHeaderNames'},
       {method: 'DELETE', path: 'https://elsewhere.invalid/items'},
+      {method: 'GET', path: '/?q=' + 'a'.repeat(2045)},
+      {method: 'GET', path: '/items?cursor=%2z'},
+      {method: 'PUT', body: 'a'.repeat(1_048_577), maxRequestBytes: 1_048_576},
     ];
     for (const {code = 'InvalidRemoteCredentialOperation', maxRequestBytes = 16,
       ...operation} of cases) {

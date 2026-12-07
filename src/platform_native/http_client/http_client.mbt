@@ -19,6 +19,7 @@ pub(all) enum NativeHttpIssue {
 pub(all) struct NativeHttpResponse {
   status : Int32
   body : Bytes
+  headers : Array[@io.CredentialObservedHeader]
 }
 
 ///|
@@ -38,6 +39,24 @@ pub(all) enum NativeHttpMethod {
 pub(all) struct NativeHttpHeader {
   name : String
   value : String
+}
+
+///|
+pub fn native_credential_request_headers(
+  declared : @io.CredentialRequestHeaders?,
+  verb : NativeHttpMethod,
+) -> Array[NativeHttpHeader] {
+  let headers : Array[NativeHttpHeader] = declared
+    .map(headers => headers.entries())
+    .unwrap_or([])
+    .map(entry => { name: entry.0, value: entry.1, })
+  if !headers.any(header => header.name == "accept") {
+    headers.push({ name: "accept", value: "application/json", })
+  }
+  if verb != Get {
+    headers.push({ name: "content-type", value: "application/json", })
+  }
+  headers
 }
 
 ///|

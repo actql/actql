@@ -17,6 +17,7 @@ export type ColdSavedInput = Readonly<{
 }>;
 export type ColdSavedReceipt = Readonly<{
   pid: number; runId: RunState['run_id']; status: RunState['status']; rows: Rows | undefined;
+  nextAction: RunState['next_action'];
   firstClose: true;
 }>;
 
@@ -39,7 +40,7 @@ try {
   assert.deepEqual(original.ref, ref);
   const state = await original.status();
   const rows = readResult ? await original.result('answer').all() : undefined;
-  outcome = {pid: process.pid, runId: state.run_id, status: state.status, rows};
+  outcome = {pid: process.pid, runId: state.run_id, status: state.status, nextAction: state.next_action, rows};
 } catch (error) {
   primary = error;
 } finally {

@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/connector_io" @io,
   "actql/actql/remote_credential" @credential,
   "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/decode_core" @decode,

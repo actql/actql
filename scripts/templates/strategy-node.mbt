@@ -7218,6 +7218,111 @@ pub fn strategy_remote_durable_record_identity(
   @remote.durable_dispatch_record_request_identity(record)
 }
 
+// NODE_CREDENTIAL_HTTP_BEGIN
+///|
+#export_name("clientCredentialHttpHeaderCounts")
+pub fn client_credential_http_header_counts(
+  request_count : Int32,
+  response_count : Int32,
+) -> String {
+  match @credential_io.credential_http_header_counts(request_count, response_count) {
+    Ok(_) => ""
+    Err(issue) => issue.code()
+  }
+}
+
+///|
+#export_name("clientCredentialHttpAdmission")
+pub fn client_credential_http_admission(
+  http_method : String,
+  target : String,
+  body_present : Bool,
+  body_bytes : Double,
+  body_limit : Double,
+  binary : Bool,
+  binary_limit : Double,
+  media_type : String,
+  acquire_headers : () -> FixedArray[FixedArray[String]],
+) -> String {
+  match @credential_io.client_credential_http_admission(
+    http_method, target, body_present, body_bytes, body_limit,
+    if binary { Some((binary_limit, media_type)) } else { None },
+    () => {
+      let headers = acquire_headers()
+      let fields = Array::makei(headers.length() - 1, index => {
+        let pair = headers[index + 1]
+        (pair[0], pair[1])
+      })
+      (fields, Array::from_iter(headers[0].iter()))
+    },
+  ) {
+    Ok(_) => ""
+    Err(issue) => issue.code()
+  }
+}
+
+///|
+#export_name("clientCredentialHttpObserveResponseHeaders")
+pub fn client_credential_http_observe_response_headers(
+  names : FixedArray[String],
+  raw : FixedArray[String],
+) -> Result[FixedArray[FixedArray[String]], String] {
+  guard @credential_io.credential_response_header_names(Array::from_iter(names.iter()))
+    is Some(declaration) && raw.length() % 2 == 0 else {
+    return Err("HttpHeaderObservationInvalid")
+  }
+  let fields = Array::makei(raw.length() / 2, index => {
+    (raw[2 * index], raw[2 * index + 1])
+  })
+  guard declaration.observe_fields(fields) is Some(observed) else {
+    return Err("HttpHeaderObservationExceeded")
+  }
+  Ok(FixedArray::from_array(observed.map(field => {
+    FixedArray::from_array([field.name, field.value, field.occurrences.to_string()])
+  })))
+}
+///|
+#external
+pub type NodeCredentialHttpOutcome
+
+///|
+extern "js" fn node_credential_http_outcome(
+  outcome : String,
+  redirected : Bool,
+) -> NodeCredentialHttpOutcome = "(outcome, redirected) => ({outcome, redirected})"
+
+///|
+#export_name("clientCredentialHttpOutcome")
+pub fn client_credential_http_outcome(
+  http_method : String,
+  reached_transport : Bool,
+  has_response : Bool,
+  status : Int32,
+) -> Result[NodeCredentialHttpOutcome, String] {
+  guard @credential_io.credential_method(http_method) is Some(verb) else {
+    return Err("UnsupportedRemoteCredentialOperation")
+  }
+  let evidence : @credential_io.CredentialHttpEvidence = if has_response {
+    Received(status)
+  } else if reached_transport {
+    PossiblySent
+  } else {
+    DefinitelyNotSent
+  }
+  // Adapt to the existing Node Journal's outcome vocabulary. It does not
+  // persist a separate status or distinguish unsent from confirmed failure.
+  let outcome = match @credential_io.classify_credential_http_outcome(verb, evidence) {
+    Succeeded(_) => "succeeded"
+    Unsent | Failed(_) => "failed"
+    Unknown(_) => "unknown"
+  }
+  Ok(node_credential_http_outcome(
+    outcome,
+    has_response && @credential_io.credential_http_is_redirect(status),
+  ))
+}
+// NODE_CREDENTIAL_HTTP_END
+
 ///|
 #export_name("strategyRemoteCredentialGrantPrepare")
 pub fn strategy_remote_credential_grant_prepare(

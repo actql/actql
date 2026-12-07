@@ -253,7 +253,7 @@ pub fn[Cause] bind_native_saved_result_ports(
         })
         .map(lease => @host.ClientSavedResultMaterialLease::{
           read: (offset, maximum) => {
-            evidence.with_material_read(store, cause, () => {
+            evidence.with_material_read(store, cause, reading_chunk=true, () => {
               (lease.read)(offset, maximum)
             })
           },
@@ -274,6 +274,7 @@ fn[T, Cause] NativeSavedResultEvidence::with_material_read(
   self : Self,
   store : @publication_store.Store,
   cause : (NativeSavedResultCause) -> Cause,
+  reading_chunk~ : Bool = false,
   material : () -> Result[T, @publication_store.NativePublicationStoreIssue],
 ) -> Result[T, Cause] {
   let capture = self.capture
@@ -290,7 +291,13 @@ fn[T, Cause] NativeSavedResultEvidence::with_material_read(
     return Err(adoption(OriginalResourceScopePending))
   }
   capture.read_operation = entered
-  let result = original.stage(@arena.HostRead, () => Ok(material()))
+  let result = original.stage(@arena.HostRead, () => {
+    route.receiver.reading_saved_result_chunk = reading_chunk
+    defer {
+      route.receiver.reading_saved_result_chunk = false
+    }
+    Ok(material())
+  })
   capture.read_operation = @host.client_journal_read_operation_idle()
   result
   .map_err(adoption)

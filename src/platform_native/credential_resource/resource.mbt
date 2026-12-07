@@ -46,6 +46,8 @@ pub(all) struct NativeCredentialOperation {
   secret_path : String
   verb : @http.NativeHttpMethod
   max_request_bytes : Int32
+  request_headers : @io.CredentialRequestHeaders?
+  response_headers : @io.CredentialResponseHeaderNames?
 }
 
 ///|
@@ -72,6 +74,7 @@ pub(all) struct NativeCredentialResponse {
   use_cid : String
   status : Int32
   body : Bytes
+  headers : Array[@io.CredentialObservedHeader]
 }
 
 ///|
@@ -106,19 +109,27 @@ struct NativeCredentialResourceService {
 }
 
 ///|
+fn connector_http_method(verb : @http.NativeHttpMethod) -> @io.Method {
+  match verb {
+    Get => Get
+    Post => Post
+    Put => Put
+    Patch => Patch
+  }
+}
+
+///|
 fn valid_operation(value : NativeCredentialOperation) -> Bool {
-  value.max_request_bytes >= 0 &&
-  value.max_request_bytes <= 65536 &&
+  @io.valid_credential_request_bytes(
+    connector_http_method(value.verb),
+    0,
+    value.max_request_bytes,
+  ) &&
   (value.verb != @http.Get || value.max_request_bytes == 0) &&
   @credential.valid_origin(value.resource_origin) &&
   !value.operation.is_empty() &&
   value.operation.length() <= 512 &&
-  value.path.has_prefix("/") &&
-  !value.path.has_prefix("//") &&
-  value.path.length() <= 2048 &&
-  !value.path.contains("?") &&
-  !value.path.contains("#") &&
-  !value.path.contains("\u{0}") &&
+  @io.credential_request_target(value.path) is Some(_) &&
   !value.secret_path.is_empty() &&
   value.secret_path.length() <= 4096 &&
   !value.secret_path.contains("\u{0}")
@@ -353,25 +364,33 @@ fn revoke_native_owned_credential_grant(
 }
 
 ///|
-fn persist_outcome(
+fn record_credential_http_outcome(
   service : NativeCredentialResourceService,
   grant_cid : String,
   use_id : String,
-  outcome : String,
-  status : Int32?,
-) -> Result[Unit, NativeCredentialResourceIssue] {
+  verb : @io.Method,
+  evidence : @io.CredentialHttpEvidence,
+) -> Result[@io.CredentialHttpOutcome, NativeCredentialResourceIssue] {
+  let outcome = @io.classify_credential_http_outcome(verb, evidence)
+  let (name, status) = match outcome {
+    Unsent => ("failed", None)
+    Unknown(status) => ("unknown", status)
+    Succeeded(status) => ("succeeded", Some(status))
+    Failed(status) => ("failed", Some(status))
+  }
   let body = @utf8.encode(
-    outcome + "\n" + status.map(value => value.to_string()).unwrap_or(""),
+    name + "\n" + status.map(value => value.to_string()).unwrap_or(""),
   )
-  match service.database.insert(outcome_scope(grant_cid), use_id, body) {
-    Ok(_) => Ok(())
+  let record_scope = outcome_scope(grant_cid)
+  match service.database.insert(record_scope, use_id, body) {
+    Ok(_) => Ok(outcome)
     Err(@sqlite.Collision) =>
-      match service.database.read(outcome_scope(grant_cid), use_id) {
-        Ok(existing) if existing.body == body => Ok(())
-        Ok(_) => Err(Journal(@sqlite.Collision))
-        Err(issue) => Err(Journal(issue))
+      match service.database.read(record_scope, use_id) {
+        Ok(existing) if existing.body == body => Ok(outcome)
+        Ok(_) => Err(TerminalRecordFailed(name, @sqlite.Collision))
+        Err(issue) => Err(TerminalRecordFailed(name, issue))
       }
-    Err(issue) => Err(Journal(issue))
+    Err(issue) => Err(TerminalRecordFailed(name, issue))
   }
 }
 
@@ -606,8 +625,28 @@ fn call_native_credential_resource_owned_scope(
   current : (() -> Bool)?,
 ) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
   guard owned_operation_for(service, scope) is Some(operation) &&
-    operation.verb == verb &&
-    body.length() <= operation.max_request_bytes else {
+    operation.verb == verb else {
+    return Err(AccessDenied)
+  }
+  guard @io.client_credential_http_admission(
+      connector_http_method(verb).name(),
+      operation.path,
+      !body.is_empty(),
+      body.length().to_double(),
+      operation.max_request_bytes.to_double(),
+      None,
+      () => {
+        (
+          operation.request_headers
+          .map(headers => headers.entries())
+          .unwrap_or([]),
+          operation.response_headers
+          .map(headers => headers.names())
+          .unwrap_or([]),
+        )
+      },
+    )
+    is Ok(request_target) else {
     return Err(AccessDenied)
   }
   let preparation_file = preparation_installation_for(service, scope)
@@ -754,12 +793,19 @@ fn call_native_credential_resource_owned_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let http_method = connector_http_method(verb)
   if send_time >= expires_at {
-    match persist_outcome(service, grant_cid, use_id, "failed", None) {
-      Ok(_) => return Err(Credential(@credential.CredentialGrantInactive))
-      Err(Journal(issue)) => return Err(TerminalRecordFailed("failed", issue))
-      Err(issue) => return Err(issue)
+    if record_credential_http_outcome(
+        service,
+        grant_cid,
+        use_id,
+        http_method,
+        DefinitelyNotSent,
+      )
+      is Err(issue) {
+      return Err(issue)
     }
+    return Err(Credential(@credential.CredentialGrantInactive))
   }
   let authorized_by_host = authorize_owned_credential(service, scope, {
     stage: "send",
@@ -786,11 +832,17 @@ fn call_native_credential_resource_owned_scope(
     Err(issue) => return Err(issue)
   }
   if send_revoked || current_send_time >= expires_at {
-    match persist_outcome(service, grant_cid, use_id, "failed", None) {
-      Ok(_) => return Err(Credential(@credential.CredentialGrantInactive))
-      Err(Journal(issue)) => return Err(TerminalRecordFailed("failed", issue))
-      Err(issue) => return Err(issue)
+    if record_credential_http_outcome(
+        service,
+        grant_cid,
+        use_id,
+        http_method,
+        DefinitelyNotSent,
+      )
+      is Err(issue) {
+      return Err(issue)
     }
+    return Err(Credential(@credential.CredentialGrantInactive))
   }
   let authorized = authorized_by_host &&
     current_by_caller &&
@@ -799,11 +851,17 @@ fn call_native_credential_resource_owned_scope(
     )
     is Ok(_)
   if !authorized {
-    match persist_outcome(service, grant_cid, use_id, "failed", None) {
-      Ok(_) => return Err(AccessDenied)
-      Err(Journal(issue)) => return Err(TerminalRecordFailed("failed", issue))
-      Err(issue) => return Err(issue)
+    if record_credential_http_outcome(
+        service,
+        grant_cid,
+        use_id,
+        http_method,
+        DefinitelyNotSent,
+      )
+      is Err(issue) {
+      return Err(issue)
     }
+    return Err(AccessDenied)
   }
   let transport = match preparation_file {
     Some(original) =>
@@ -811,38 +869,40 @@ fn call_native_credential_resource_owned_scope(
         operation.resource_origin + operation.path,
         original,
         expires_at,
+        request_target=Some(request_target),
+        request_headers=operation.request_headers,
+        response_headers=operation.response_headers,
       )
     None =>
       service.client.request_bearer_file(
         verb,
         operation.resource_origin + operation.path,
-        if verb == @http.Get {
-          [{ name: "accept", value: "application/json", }]
-        } else {
-          [
-            { name: "accept", value: "application/json", },
-            { name: "content-type", value: "application/json", },
-          ]
-        },
+        @http.native_credential_request_headers(operation.request_headers, verb),
         saved_body,
         operation.secret_path,
         expires_at,
+        request_target=Some(request_target),
+        response_headers=operation.response_headers,
       )
   }
   let response = match transport {
     Ok(value) => value
-    Err(issue) =>
-      match persist_outcome(service, grant_cid, use_id, "unknown", None) {
-        Ok(_) => return Err(Transport(issue))
-        Err(Journal(journal_issue)) =>
-          return Err(TerminalRecordFailed("unknown", journal_issue))
-        Err(other) => return Err(other)
+    Err(issue) => {
+      if record_credential_http_outcome(
+          service,
+          grant_cid,
+          use_id,
+          http_method,
+          PossiblySent,
+        )
+        is Err(record_issue) {
+        return Err(record_issue)
       }
+      return Err(Transport(issue))
+    }
   }
   if raw_custody is Some(custody) {
-    // Even non2xx and unadmitted Catalog bytes are retained before terminal
-    // outcome/ACK. A save or readback failure keeps this original use claimed;
-    // subsequent entry cannot allocate another ordinal or repeat the GET.
+    // Preserve claimed until the same raw response is durable and readable.
     match custody.persist(response.status, response.body) {
       Ok(_) => ()
       Err(issue) => return Err(RawObservation(issue))
@@ -855,59 +915,85 @@ fn call_native_credential_resource_owned_scope(
       Err(issue) => return Err(RawObservation(issue))
     }
   }
-  if response.status < 200 || response.status >= 300 {
-    match
-      persist_outcome(
-        service,
-        grant_cid,
-        use_id,
-        "failed",
-        Some(response.status),
-      ) {
-      Ok(_) => {
-        if raw_custody is Some(_) {
-          match
-            authorize_original_raw_return(
-              service, grant, credential_use, scope, current,
-            ) {
-            Ok(_) => ()
-            Err(issue) => return Err(issue)
-          }
-        }
-        return if verb == @http.Get {
-          Err(ResourceRejected(response.status))
-        } else {
-          // Preserve the exact rejection response for the Effect Ledger.
-          // HTTP rejection is not itself a semantic Effect outcome.
-          Ok({ use_cid, status: response.status, body: response.body, })
-        }
-      }
-      Err(Journal(issue)) => return Err(TerminalRecordFailed("failed", issue))
-      Err(other) => return Err(other)
-    }
-  }
-  match
-    persist_outcome(
+  let outcome = match
+    record_credential_http_outcome(
       service,
       grant_cid,
       use_id,
-      "succeeded",
-      Some(response.status),
+      http_method,
+      Received(response.status),
     ) {
-    Err(Journal(issue)) => return Err(TerminalRecordFailed("succeeded", issue))
+    Ok(outcome) => outcome
     Err(issue) => return Err(issue)
-    Ok(_) => ()
   }
-  if raw_custody is Some(_) {
-    match
+  let authorized = match raw_custody {
+    Some(_) =>
       authorize_original_raw_return(
         service, grant, credential_use, scope, current,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
+      )
+    None =>
+      authorize_original_response_access(
+        service,
+        grant,
+        credential_use,
+        scope,
+        current.unwrap_or(() => true),
+        { ..request, body: Bytes::from_array(saved_body.to_array()), },
+        "http-return",
+      )
   }
-  Ok({ use_cid, status: response.status, body: response.body, })
+  if authorized is Err(issue) {
+    return Err(issue)
+  }
+  if @io.credential_http_is_redirect(response.status) ||
+    (verb == @http.Get && !(outcome is Succeeded(_))) {
+    return Err(ResourceRejected(response.status))
+  }
+  // Authorized Effect callers still receive provider rejections for their own
+  // verdict. HTTP status alone does not settle an Effect.
+  Ok({
+    use_cid,
+    status: response.status,
+    body: response.body,
+    headers: response.headers,
+  })
+}
+
+///|
+fn authorize_original_response_access(
+  service : NativeCredentialResourceService,
+  grant : NativeOwnedCredentialGrant,
+  credential_use : NativeOwnedCredentialUse,
+  scope : NativeOwnedCredentialScope,
+  current : () -> Bool,
+  request : NativeCredentialRequest,
+  stage : String,
+) -> Result[Unit, NativeCredentialResourceIssue] {
+  let grant_cid = owned_credential_grant_cid(grant)
+  let allowed = authorize_owned_credential(service, scope, {
+    stage,
+    grant_cid,
+    use_cid: Some(owned_credential_use_cid(credential_use)),
+    request: Some(request),
+  })
+  let current_time = match observe_trusted_clock(service) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let fence = current()
+  // Read revocation after every Host/clock/fence callback. Current read/fence
+  // failure cannot release or replace the saved original cleanup custody.
+  let revoked = match native_credential_grant_revoked(service, grant_cid) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if !allowed || !fence {
+    return Err(AccessDenied)
+  }
+  authorize_owned_credential_use(credential_use, current_time, revoked, scope).map_err(issue => {
+      Credential(issue)
+    },
+  )
 }
 
 ///|

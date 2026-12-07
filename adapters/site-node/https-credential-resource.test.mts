@@ -1447,7 +1447,7 @@ test('invalid binary limits and framing refuse before the real journal claim or 
     for (const [index, change] of [
       {maxBodyBytes: undefined}, {maxBodyBytes: 1}, {maxBodyBytes: -1},
       {maxBodyBytes: 3}, {body: '{}'}, {bodyMediaType: 'text/plain\r\nx-secret: value'},
-      {bodyBytes: new Uint8Array(new SharedArrayBuffer(2))}, {method: 'DELETE'},
+      {bodyBytes: new Uint8Array(new SharedArrayBuffer(2))}, {bodyBytes: new Uint8Array()}, {method: 'DELETE'},
       {headers: [['content-type', 'text/plain']]},
     ].entries()) {
       await assert.rejects(invoke(original, `invalid-binary-${index}`, {
@@ -1475,8 +1475,12 @@ test('binary response loss retains the original unknown use and never resends it
     }});
     const original = scope(setup.origin, 'content:upload');
     const {binding, invoke} = boundFixture(setup, original, async () => 'provider-secret');
-    const request = {method: 'PUT', path: '/upload', bodyBytes: Buffer.from([0, 255, 13, 10]),
-      bodyMediaType: 'application/octet-stream', maxBodyBytes: 4};
+    const bodyBytes = Buffer.from([0, 255, 13, 10]);
+    const request = {method: 'PUT', path: '/upload', bodyBytes,
+      bodyMediaType: 'application/octet-stream', maxBodyBytes: 4, get headers() {
+        bodyBytes.fill(42);
+        return [];
+      }};
     const options = {maxRequestBytes: 4,
       operations: new Map([[original.operation, request]])};
     await assert.rejects(invoke(original, 'binary-lost-reply', options));
@@ -1610,6 +1614,21 @@ test('Run binding current fence refuses response disclosure after the final awai
   current = true; // Restored DATA cannot clear the original unknown attempt.
   await assert.rejects(f.invoke('no-replacement', observe), error => error === cause);
   assert.equal(setup.requests(), 1); assert.equal(resolutions, 1); assert.equal(observations, 3);
+  assert.deepEqual(setup.journal.recover().map(row => row.outcome), ['unknown']);
+  assert.equal(closeHttpsCredentialBinding(f.binding), 'closed');
+});
+
+test('a callback error code cannot turn an original HTTP attempt into a definite rejection', async t => {
+  const setup = await fixture(t, {retain: true});
+  const f = fencedRun(setup, scope(setup.origin), () => {});
+  const cause = Object.assign(new Error('same code from the Host callback'),
+    {code: 'RemoteCredentialResourceRejected'});
+  let observations = 0;
+  const observe = async () => { if (++observations === 3) throw cause; };
+  await assert.rejects(f.invoke('response-refused-by-host', observe), error => error === cause);
+  await assert.rejects(f.invoke('no-second-send', observe), error => error === cause);
+  assert.equal(observations, 3);
+  assert.equal(setup.requests(), 1);
   assert.deepEqual(setup.journal.recover().map(row => row.outcome), ['unknown']);
   assert.equal(closeHttpsCredentialBinding(f.binding), 'closed');
 });

@@ -1,5 +1,47 @@
 import {checked} from './runtime-result.mjs';
 
+type AdmissionFields = [method: string, target: string, bodyPresent: boolean,
+  bodyBytes: number, bodyLimit: number, binary: boolean, binaryLimit: number, mediaType: string,
+  acquireHeaders: () => readonly [readonly string[], ...(readonly [string, string])[]]];
+
+export type CredentialHttpOutcome = Readonly<{
+  outcome: 'succeeded' | 'failed' | 'unknown';
+  redirected: boolean;
+}>;
+
+type CredentialHttpBindings = {
+  clientCredentialHttpAdmission(...fields: AdmissionFields): string;
+  clientCredentialHttpHeaderCounts(requestCount: number, responseCount: number): string;
+  clientCredentialHttpObserveResponseHeaders(names: readonly string[], raw: readonly string[]): unknown;
+  clientCredentialHttpOutcome(method: string, reachedTransport: boolean,
+    hasResponse: boolean, status: number): unknown;
+};
+
+const admissions = new WeakMap<object, CredentialHttpBindings>();
+
+// Bind the pure policy to the same Common runtime as the grant. Only the
+// physical Host owns JS values, origin and body storage.
+export function registerCredentialHttpAdmission<Control extends object>(control: Control, moon: unknown): Control {
+  const {clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
+    clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome} =
+    (moon ?? {}) as Partial<CredentialHttpBindings>;
+  if (typeof clientCredentialHttpAdmission === 'function' &&
+      typeof clientCredentialHttpHeaderCounts === 'function' &&
+      typeof clientCredentialHttpObserveResponseHeaders === 'function' &&
+      typeof clientCredentialHttpOutcome === 'function') {
+    admissions.set(control, Object.freeze({clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
+      clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome}));
+  }
+  return control;
+}
+
+export function credentialHttpAdmission(control: object) {
+  const admission = admissions.get(control);
+  if (admission === undefined) throw Object.assign(new Error('CredentialHttpAdmissionUnavailable'),
+    {code: 'CredentialHttpAdmissionUnavailable'});
+  return admission;
+}
+
 type BigIntInput = Parameters<typeof BigInt>[0];
 type GrantDeclaration = Readonly<{
   issuerAuthority: string;
@@ -85,7 +127,7 @@ const remoteCredentialControls = new WeakMap<object, ReturnType<typeof createRem
 export function remoteCredentialControl(moon: CommonCredentialBindings) {
   let control = remoteCredentialControls.get(moon);
   if (control !== undefined) return control;
-  control = createRemoteCredentialControl(moon);
+  control = registerCredentialHttpAdmission(createRemoteCredentialControl(moon), moon);
   remoteCredentialControls.set(moon, control);
   return control;
 }

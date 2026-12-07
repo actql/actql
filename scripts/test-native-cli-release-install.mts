@@ -131,6 +131,13 @@ try {
   await writeFile(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n');
   await run('npm', ['install', '--no-audit', '--no-fund', `@actql/node@${sdk.cohort.packageVersion}`], consumer);
   if (transport) await verifyInstalledOrdinaryParityTransport(consumer, registry, transport);
+  if (sdkWheel) {
+    await copyFile(join(repository, 'scripts/fixtures/native-local-evidence-binding.mjs'),
+      join(consumer, 'native-local-evidence-binding.mjs'));
+    await copyFile(join(repository, 'packages/sdk/fixtures/values.json'), join(consumer, 'evidence-values.json'));
+    await run(process.execPath, ['native-local-evidence-binding.mjs', executable,
+      join(installed, 'actql/lib/project-scaffold.mjs')], consumer);
+  }
   await copyFile(join(repository, 'scripts/fixtures/release-native-host.mjs'), join(consumer, 'host-acceptance.mjs'));
   await run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'remote.key', '-out', 'remote.crt',
     '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
