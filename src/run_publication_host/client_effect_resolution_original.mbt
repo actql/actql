@@ -81,6 +81,36 @@ fn client_effect_signed_proof(
 }
 
 ///|
+fn admit_waiting_effect_resolution(
+  original : ClientCheckpointJournalRecord,
+  resolution_wire : String,
+  approval_evidence_wire : String?,
+  authentication : @checkpoint.HostAuthentication,
+  at : String,
+  limits : @checkpoint.WireLimits,
+) -> Result[@checkpoint.AdmittedResolution, @checkpoint.ResolutionIssue] {
+  let authorities = match original.effect_authorization {
+    Some(gate) => gate.authorities
+    None =>
+      [
+        {
+          key_id: authentication.key_id,
+          reviewer_id: authentication.reviewer_id,
+        },
+      ]
+  }
+  @checkpoint.admit_checkpoint_resolution(
+    original.artifact,
+    resolution_wire,
+    approval_evidence_wire,
+    authentication,
+    authorities,
+    at,
+    limits,
+  )
+}
+
+///|
 /// Verify both existing reviewer proof preimages under the same original
 /// registration and current waiting checkpoint. No Host key is used here.
 pub fn prepare_client_effect_resolution_proof_challenge(
@@ -119,12 +149,11 @@ pub fn prepare_client_effect_resolution_proof_challenge(
     proof_preimage: preimage,
   }
   let admitted = match
-    @checkpoint.admit_checkpoint_resolution(
-      checkpoint,
+    admit_waiting_effect_resolution(
+      waiting.checkpoint,
       resolution_wire,
       approval_evidence_wire,
       authentication,
-      [authority],
       at,
       limits,
     ) {

@@ -667,6 +667,36 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     partial_review.checkpoint_cid,
   )
   assert_eq(hosted_checkpoint.effect_authorization, Some(gate))
+  let approval = first_effect_fixture_rejection_proof(
+    partial_review, definition_cid, "reviewer", at, cp_limits,
+  )
+  for key in ["review-key", "other-installed-key"] {
+    let signed = @checkpoint.seal_prepared_resolution_proof(
+      approval,
+      key,
+      "A".repeat(86) + "==",
+    ).unwrap()
+    let observed = admit_waiting_effect_resolution(
+      hosted_checkpoint,
+      signed,
+      None,
+      {
+        key_id: key,
+        reviewer_id: "reviewer",
+        expected_authority_scope_cid: scope,
+        authority_context_cid: configured.authorization_context_cid,
+        policy_cid: gate.configuration_cid.unwrap(),
+        proof_preimage: approval.preimage(),
+      },
+      at,
+      cp_limits,
+    )
+    if key == "review-key" {
+      assert_true(observed is Ok(_))
+    } else {
+      assert_true(observed is Err(AuthorityNotPermitted))
+    }
+  }
   assert_true(
     prepare_client_effect_waiting_step(
       materials,
@@ -1018,6 +1048,39 @@ fn reject_first_effect_fixture(
   let actor = "fixture-reviewer"
   let key = "fixture-reviewer-key"
   let signature = "A".repeat(86) + "=="
+  let proof = first_effect_fixture_rejection_proof(
+    artifact, definition_cid, actor, at, limits,
+  )
+  let signed = @checkpoint.seal_prepared_resolution_proof(proof, key, signature).unwrap()
+  let admitted = @checkpoint.admit_checkpoint_resolution(
+    artifact,
+    signed,
+    None,
+    {
+      key_id: key,
+      reviewer_id: actor,
+      expected_authority_scope_cid: scope,
+      authority_context_cid: scope,
+      policy_cid: "sha256:" + "5".repeat(64),
+      proof_preimage: proof.preimage(),
+    },
+    [{ key_id: key, reviewer_id: actor, }],
+    at,
+    limits,
+  ).unwrap()
+  @checkpoint.seal_verified_resolution(
+    admitted, "fixture-host-key", signature, limits,
+  ).unwrap()
+}
+
+///|
+fn first_effect_fixture_rejection_proof(
+  artifact : @checkpoint.SealedCheckpoint,
+  definition_cid : String,
+  actor : String,
+  at : String,
+  limits : @checkpoint.WireLimits,
+) -> @checkpoint.PreparedResolutionProof {
   let unsigned = try {
     let writer = @encode.writer(4096, 64, 8)
     @encode.begin_object(writer)
@@ -1043,27 +1106,7 @@ fn reject_first_effect_fixture(
   } catch {
     _ => panic()
   }
-  let proof = @checkpoint.prepare_resolution_proof(artifact, unsigned, limits).unwrap()
-  let signed = @checkpoint.seal_prepared_resolution_proof(proof, key, signature).unwrap()
-  let admitted = @checkpoint.admit_checkpoint_resolution(
-    artifact,
-    signed,
-    None,
-    {
-      key_id: key,
-      reviewer_id: actor,
-      expected_authority_scope_cid: scope,
-      authority_context_cid: scope,
-      policy_cid: "sha256:" + "5".repeat(64),
-      proof_preimage: proof.preimage(),
-    },
-    [{ key_id: key, reviewer_id: actor, }],
-    at,
-    limits,
-  ).unwrap()
-  @checkpoint.seal_verified_resolution(
-    admitted, "fixture-host-key", signature, limits,
-  ).unwrap()
+  @checkpoint.prepare_resolution_proof(artifact, unsigned, limits).unwrap()
 }
 
 ///|
