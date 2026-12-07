@@ -12,7 +12,7 @@ import * as commonMoon from '../../_build/js/release/build/connectors_builtin_no
 import {createInstalledRowEffect, composeInstalledRowEffectOwners,
   retainInstalledRowEffectAdapter} from './installed-row-effect.mjs';
 import {installedEffectFor} from './installed-effect-inventory.mjs';
-import {createInstalledRowEffectCommitAdmission} from './installed-row-effect-commit.mjs';
+import {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectPreview} from './installed-row-effect-preview.mjs';
 import {runtimePair, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
@@ -297,17 +297,36 @@ test('schema-valid Command without approval minimum reaches the actual installed
   assert.deepEqual(f.calls, ['close:owner-0']);
 });
 
-const admitCommittedRow = createInstalledRowEffectCommitAdmission(commonMoon);
+const {admitCommittedRow} = createInstalledRowEffectCommit({moon: commonMoon});
 
 test('compiled Effect bindings preserve JS row order and reject a mismatched commit decision', () => {
-  assert.deepEqual(commonMoon.strategyEffectPreviewSourceIndexes(['first', 'second'], ['second', 'first']), [1, 0]);
-  assert.equal(commonMoon.strategyEffectPreviewSourceIndexes(['first', 'second'], ['second', 'second']), undefined);
-  const scopes = [['primary', 'rows']];
-  const admitted = [['primary', 'rows', 'dispatch', 'effect_commit', 'original', 'effect']];
-  assert.equal(commonMoon.strategyEffectCommitDecisionsAdmit(scopes, admitted, 'original'), true);
-  assert.equal(commonMoon.strategyEffectCommitDecisionsAdmit(scopes, admitted, 'foreign'), false);
-  assert.equal(commonMoon.strategyEffectCommitDecisionsAdmit(scopes, [], 'original'), false);
-  assert.equal(commonMoon.strategyEffectCommitDecisionsAdmit(scopes, [['second', ...admitted[0].slice(1)]], 'original'), false);
+  const changes = [{row_preview_cid: 'first'}, {row_preview_cid: 'second'}];
+  const refuseOrder = () => {throw new Error('InstalledRowEffectPreviewOrderMismatch');};
+  assert.deepEqual(commonMoon.clientEffectPreviewSourceIndexes({changes, row_order: ['second', 'first']}, refuseOrder), [1, 0]);
+  assert.throws(() => commonMoon.clientEffectPreviewSourceIndexes({changes, row_order: ['second', 'second']}, refuseOrder),
+    /InstalledRowEffectPreviewOrderMismatch/);
+  const member = {kind: 'update', resource: 'rows'};
+  const decision = {tuple: {connection: 'primary', resource: 'rows', operation: 'effect'},
+    action: 'dispatch', boundary: 'effect_commit', subjectCid: 'original'};
+  const {commitDecisions, scopeKey} = createInstalledRowEffectCommit({moon: commonMoon,
+    ownerOf: () => ({connection: 'primary'}), fail: code => {throw Object.assign(new Error(code), {code});}});
+  assert.equal(commitDecisions([decision], 'original', [member]).get(scopeKey(member)), decision);
+  for (const [decisions, subject] of [
+    [[decision], 'foreign'],
+    [[], 'original'],
+    [[{...decision, tuple: {...decision.tuple, connection: 'second'}}], 'original'],
+  ]) {
+    assert.throws(() => commitDecisions(decisions, subject, [member]), {code: 'InstalledRowEffectCommitNotAuthorized'});
+  }
+});
+
+test('a commit decision without its original connection keeps the authorization refusal', () => {
+  const member = {kind: 'update', resource: 'rows'};
+  const decision = {tuple: {connection: undefined, resource: 'rows', operation: 'effect'},
+    action: 'dispatch', boundary: 'effect_commit', subjectCid: 'original'};
+  const {commitDecisions} = createInstalledRowEffectCommit({moon: commonMoon,
+    ownerOf: () => ({connection: 'primary'}), fail: code => {throw Object.assign(new Error(code), {code});}});
+  assert.throws(() => commitDecisions([decision], 'original', [member]), {code: 'InstalledRowEffectCommitNotAuthorized'});
 });
 
 test('Command dispatch adds no contract floor to the original Account allow or immediate permit', () => {

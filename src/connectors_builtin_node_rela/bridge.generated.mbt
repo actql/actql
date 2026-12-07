@@ -9801,36 +9801,6 @@ pub fn strategy_effect_preview_member_kind(
 }
 
 ///|
-#export_name("strategyEffectCommitDecisionsAdmit")
-pub fn strategy_effect_commit_decisions_admit(
-  members : FixedArray[FixedArray[String]],
-  decisions : FixedArray[FixedArray[String]],
-  subject_cid : String,
-) -> Bool {
-  let scopes = []
-  for scope in members {
-    guard scope is [connection, resource] else { return false }
-    scopes.push((connection, resource))
-  }
-  let facts : Array[@effect.EffectCommitDecisionFacts] = []
-  for decision in decisions {
-    guard decision
-      is [connection, resource, action, boundary, subject_cid, operation] else {
-      return false
-    }
-    facts.push({
-      connection,
-      resource,
-      action,
-      boundary,
-      subject_cid,
-      operation,
-    })
-  }
-  @effect.effect_commit_decisions_admit(scopes, facts, subject_cid)
-}
-
-///|
 #export_name("strategyEffectPreviewOrderedRowCid")
 pub fn strategy_effect_preview_ordered_row_cid(
   preview : @publication.EffectPreviewIdentity,
@@ -9840,18 +9810,6 @@ pub fn strategy_effect_preview_ordered_row_cid(
   @publication.effect_preview_ordered_row_identity(
     preview, member_index, row_index,
   )
-}
-
-///|
-#export_name("strategyEffectPreviewSourceIndexes")
-pub fn strategy_effect_preview_source_indexes(
-  changes : FixedArray[String],
-  order : FixedArray[String],
-) -> FixedArray[Int32]? {
-  @effect.effect_preview_source_indexes(
-    Array::from_fixed_array(changes),
-    Array::from_fixed_array(order),
-  ).map(indexes => FixedArray::from_array(indexes[:]))
 }
 
 ///|

@@ -22,7 +22,16 @@ type Row = Readonly<{
 type RequestEntry = Readonly<{request: unknown; requestCid: string; value?: unknown; target?: unknown}>;
 type PreviewRequestFacts = Pick<RequestEntry, 'value' | 'target'>;
 type RequestFacts = Pick<RequestEntry, 'requestCid' | 'value' | 'target'>;
-type RowEvidence = Readonly<{entry: PreviewRequestFacts; row: Row; encode(value: unknown): string}>;
+type MappedRequestRow = Readonly<{value?: unknown; selector?: unknown}>;
+type RowEvidence<Original = Row> = Readonly<{
+  entry: PreviewRequestFacts; row: Original; encode(value: unknown): string;
+}>;
+export function createInstalledMappedRequestMatch(moon: Readonly<{
+  clientEffectMappedRowMatches(kind: MemberRef['kind'], evidence: RowEvidence<MappedRequestRow>): boolean;
+}>) {
+  return (kind: MemberRef['kind'], entry: PreviewRequestFacts, row: MappedRequestRow) =>
+    moon.clientEffectMappedRowMatches(kind, {entry, row, encode});
+}
 export type InstalledRowPreviewMatches = (
   kind: MemberRef['kind'], entry: PreviewRequestFacts, previewRow: Row,
 ) => boolean;
@@ -35,8 +44,7 @@ type RowPreviewRuntime = Readonly<{
 }>;
 type RowRequestRuntime = Readonly<{
   clientEffectRowRequestMatches(kind: MemberRef['kind'], requestCid: string,
-    expectedRequestCid: string, hasExpectedRequest: boolean,
-    evidence: RowEvidence): boolean;
+    evidence: RowEvidence & Readonly<{expectedRequestCid: string | undefined}>): boolean;
 }>;
 type EffectControl = ReturnType<typeof effectApplicationControl>;
 type Ledger = ReturnType<typeof openEffectLedger>;
@@ -59,10 +67,11 @@ type Admission<Member> = Readonly<{
   previewRow: Row;
 }>;
 type CommitControls<Member extends MemberRef> = Readonly<{
-  moon: RowPreviewRuntime & RowRequestRuntime & Readonly<{
+  moon: RowPreviewRuntime & RowRequestRuntime & CommitAdmissionRuntime & Readonly<{
     strategyEffectPreviewOrderedRowCid: EffectControl['previewOrderedRowCid'];
-    strategyEffectCommitDecisionsAdmit(members: readonly (readonly string[])[],
-      decisions: readonly (readonly string[])[], subjectCid: string): boolean;
+    clientAdmitEffectCommitScopes(members: readonly (readonly string[])[],
+      decisions: readonly (Decision | undefined)[], subjectCid: string,
+      reject: () => never): ReadonlyMap<string, Decision>;
   }>;
   effect: Pick<EffectControl, 'admitMemberRow' | 'dispatchKeyCid'>;
   ownerOf(member: Member): Readonly<{
@@ -77,60 +86,31 @@ export const approvalOf = (member: MappingApproval) => member.mapping.approval;
 const encode = (value: unknown) => canonicalValueJson(value, {dataKeys: true});
 
 type CommitAdmissionRuntime = Readonly<{
-  clientAdmitEffectCommitRow<Row>(requirement: string, basis: string, checkpointCid: string,
-    resolutionCid: string, admitOriginal: () => Row, approvalRefusal: () => Error): Row;
+  clientAdmitEffectCommitRow<Row>(member: ApprovalMember, decision: ApprovalDecision | undefined,
+    admitOriginal: () => Row, approvalRefusal: () => Error): Row;
 }>;
-
-export function createInstalledRowEffectCommitAdmission(moon: CommitAdmissionRuntime) {
-  // A Mapping that requires approval is written only under a commit the Host
-  // resumed from a resolved Checkpoint of this sealed Set; an account allow
-  // alone is not an approval. Decided from the commit decision before the
-  // row's claim, so the Set's prepared intents show nothing was sent.
-  const approvalRefusal = () => refusedEffectPreparation(Object.assign(
-    new Error('InstalledRowEffectApprovalRequired'), {code: 'InstalledRowEffectApprovalRequired'}));
-  return function admitCommittedRow<Row>(member: ApprovalMember, decision: ApprovalDecision | undefined,
-    admitOriginal: () => Row): Row {
-    return moon.clientAdmitEffectCommitRow(
-      member.kind === 'command' ? '' : approvalOf(member) ?? '',
-      decision?.basis ?? '',
-      typeof decision?.checkpointCid === 'string' ? decision.checkpointCid : '',
-      typeof decision?.resolutionCid === 'string' ? decision.resolutionCid : '',
-      admitOriginal, approvalRefusal);
-  };
-}
 
 export function createInstalledRowRequestMatch(moon: RowRequestRuntime): InstalledRowRequestMatches {
   return (kind, entry, expectedRequestCid, row) =>
-    moon.clientEffectRowRequestMatches(kind, entry.requestCid, expectedRequestCid ?? '',
-      typeof expectedRequestCid === 'string', {entry, row, encode});
+    moon.clientEffectRowRequestMatches(kind, entry.requestCid, {entry, row, expectedRequestCid, encode});
 }
 
 export function createInstalledRowEffectCommit<Member extends MemberRef>({
   moon, effect, ownerOf, fail,
 }: CommitControls<Member>) {
   const reject: CommitControls<Member>['fail'] = fail;
+  const admitCommittedRow = <Original,>(member: ApprovalMember, decision: ApprovalDecision | undefined,
+    admitOriginal: () => Original) => moon.clientAdmitEffectCommitRow(member, decision, admitOriginal,
+    () => refusedEffectPreparation(Object.assign(new Error('InstalledRowEffectApprovalRequired'),
+      {code: 'InstalledRowEffectApprovalRequired'})));
   const scopeKey = (member: Member) => JSON.stringify([ownerOf(member).connection, member.resource]);
   const matchesPreview: InstalledRowPreviewMatches = (kind, entry, row) =>
     moon.clientEffectRowPreviewMatches(kind, {entry, row, encode});
   const matchesRequest = createInstalledRowRequestMatch(moon);
   const commitDecisions = (decisions: readonly (Decision | undefined)[] | undefined,
-    subjectCid: string, members: readonly Member[]) => {
-    const originals = [...(decisions ?? [])];
-    const facts = originals.map(decision => {
-      const tuple = decision?.tuple;
-      return tuple == null || decision?.subjectCid === undefined
-        ? [] : [tuple.connection, tuple.resource, decision.action,
-          decision.boundary, decision.subjectCid, tuple.operation];
-    });
-    const admitted = moon.strategyEffectCommitDecisionsAdmit(
-      members.map(member => [ownerOf(member).connection, member.resource]),
-      facts, subjectCid,
-    );
-    if (!admitted) reject('InstalledRowEffectCommitNotAuthorized');
-    return new Map(facts.map(([connection, resource], index) => [
-      JSON.stringify([connection, resource]), originals[index]!,
-    ]));
-  };
+    subjectCid: string, members: readonly Member[]) => moon.clientAdmitEffectCommitScopes(
+    members.map(member => [ownerOf(member).connection, member.resource]), decisions ?? [], subjectCid,
+    () => reject('InstalledRowEffectCommitNotAuthorized'));
 
   // Settle one row from a typed provider outcome. Anything else leaves the
   // row's possible dispatch unknown; it is never resent.
@@ -171,5 +151,5 @@ export function createInstalledRowEffectCommit<Member extends MemberRef>({
     return ownedClaim;
   };
 
-  return {scopeKey, commitDecisions, settle, admitRow, matchesPreview, matchesRequest};
+  return {scopeKey, commitDecisions, settle, admitRow, admitCommittedRow, matchesPreview, matchesRequest};
 }

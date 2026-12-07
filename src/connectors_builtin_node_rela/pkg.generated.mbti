@@ -54,7 +54,9 @@ import {
 }
 
 // Values
-pub fn client_admit_effect_commit_row(String, String, String, String, () -> JsEffectCommitRow, () -> JsEffectCommitRefusal) -> JsEffectCommitRow
+pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecision, () -> JsEffectCommitRow, () -> JsEffectCommitRefusal) -> JsEffectCommitRow
+
+pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
 
 pub fn client_calendar_events_column_names() -> FixedArray[String]
 
@@ -80,9 +82,17 @@ pub fn client_calendar_events_schema_wire(Int32, Int32, Int32) -> Result[String,
 
 pub fn client_calendar_project_events(Bytes, @actql/actql/connectors/calendar/catalog.CalendarEventsQuery, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@actql/actql/connectors/calendar/catalog.CalendarEventsPage, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
 
+pub fn client_effect_mapped_row_matches(String, JsEffectRequestRow) -> Bool
+
+pub fn client_effect_preview_source_indexes(JsEffectPreviewOrder, () -> FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn client_effect_request_facts_admit(String, JsEffectRequestFacts) -> Bool
+
 pub fn client_effect_row_preview_matches(String, JsEffectRequestRow) -> Bool
 
-pub fn client_effect_row_request_matches(String, String, String, Bool, JsEffectRequestRow) -> Bool
+pub fn client_effect_row_request_matches(String, String, JsEffectRequestRow) -> Bool
+
+pub fn client_effect_row_targets_existing(String) -> Bool
 
 pub fn client_host_signer_allows_kind(@run_publication_host.ClientHostSignerSelection, String) -> Bool
 
@@ -3610,8 +3620,6 @@ pub fn strategy_effect_collection_batch_admit(@run_publication.EffectPreviewIden
 
 pub fn strategy_effect_collection_batch_admit__js(@run_publication.EffectPreviewIdentity, Int32, Int32, String, @logical_request_scope.LogicalRequestScope, FixedArray[String], FixedArray[@effect_application.LogicalItemLocator], FixedArray[@effect_application.EffectDispatchKey], Int32, Int32) -> Bool raise NodeHostFailure
 
-pub fn strategy_effect_commit_decisions_admit(FixedArray[FixedArray[String]], FixedArray[FixedArray[String]], String) -> Bool
-
 pub fn strategy_effect_computation_capture_holding_cid(@run_publication.PublicationContract, String) -> String raise NodeHostFailure
 
 pub fn strategy_effect_computation_record_holding_cid(@run_publication.PublicationContract, String) -> String raise NodeHostFailure
@@ -3705,8 +3713,6 @@ pub fn strategy_effect_preview_row_identities(String, Int32, Int32, Int32) -> Ar
 pub fn strategy_effect_preview_row_identities__js(String, Int32, Int32, Int32) -> FixedArray[FixedArray[String]] raise NodeHostFailure
 
 pub fn strategy_effect_preview_semantic_cid(@run_publication.EffectPreviewIdentity) -> String
-
-pub fn strategy_effect_preview_source_indexes(FixedArray[String], FixedArray[String]) -> FixedArray[Int32]?
 
 pub fn strategy_effect_preview_target_guards_check(@run_publication.EffectPreviewIdentity, Array[String], Array[String], Int32, Int32) -> Bool raise NodeHostFailure
 
@@ -5388,10 +5394,25 @@ pub enum JsCapturedRunPreparationLimits {
 }
 
 #external
+pub type JsEffectCommitDecision
+
+#external
+pub type JsEffectCommitMember
+
+#external
 pub type JsEffectCommitRefusal
 
 #external
 pub type JsEffectCommitRow
+
+#external
+pub type JsEffectCommitScopes
+
+#external
+pub type JsEffectPreviewOrder
+
+#external
+pub type JsEffectRequestFacts
 
 #external
 pub type JsEffectRequestRow

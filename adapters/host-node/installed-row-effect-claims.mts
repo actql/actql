@@ -34,8 +34,10 @@ type ClaimFacts<Member> = Readonly<{
 }>;
 type Effect = ReturnType<typeof effectApplicationControl>;
 type ClaimControls<Member> = Readonly<{
-  effect: Pick<Effect, 'logicalItemLocator' | 'dispatchKeyCorrelationWire' | 'dispatchKeyCid' |
-    'ledgerBasis' | 'previewSourceIndexes'>;
+  effect: Pick<Effect, 'logicalItemLocator' | 'dispatchKeyCorrelationWire' | 'dispatchKeyCid' | 'ledgerBasis'>;
+  moon: Readonly<{
+    clientEffectPreviewSourceIndexes(member: PreviewMember, reject: () => never): readonly number[];
+  }>;
   limits: Readonly<{locator: Readonly<{maxBytes: number}>; key: Readonly<{maxBytes: number; maxNodes: number; maxDepth: number}>}>;
   ownerOf(member: Member): Readonly<{owned: Readonly<{assertRequestFinalized?(request: unknown, keyCid: string): SynchronousRuntimeData}>}>;
   recoveryCid(member: Member, dispatch: string): string;
@@ -92,16 +94,13 @@ type RecoveryControls<Member extends MemberRef, Owner extends RecoveryOwner<Memb
 }>;
 
 export function createInstalledRowEffectClaims<Member>({
-  effect, limits, ownerOf, recoveryCid, fail,
+  effect, moon, limits, ownerOf, recoveryCid, fail,
 }: ClaimControls<Member>) {
   // Project original change positions from the Common-sealed dispatch order.
   // The Plan still verifies changes against the original source cursor; neither
   // source positions nor request/observation objects are rewritten to sort it.
-  const orderedSourceIndexes = (member: PreviewMember) => {
-    const indexes = effect.previewSourceIndexes(member.changes.map(row => row.row_preview_cid), member.row_order);
-    if (indexes === undefined) return fail('InstalledRowEffectPreviewOrderMismatch');
-    return Object.freeze(indexes);
-  };
+  const orderedSourceIndexes = (member: PreviewMember) => moon.clientEffectPreviewSourceIndexes(
+    member, () => fail('InstalledRowEffectPreviewOrderMismatch'));
 
   // The Ledger claims of every row in the admitted dispatch order.
   // These three newly owned structural envelopes are final DATA for the

@@ -6,7 +6,7 @@ import {selectInstalledEffectWriteBranch} from './installed-effect-recipe.mjs';
 import type {InstalledEffectPlanRecipe} from './installed-effect-recipe.mjs';
 import type {openEffectLedger} from './effect-ledger.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
-import type {createInstalledRowEffectCommit, createInstalledRowEffectCommitAdmission} from './installed-row-effect-commit.mjs';
+import type {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
 import type {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision,
   createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
 import type {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
@@ -85,7 +85,7 @@ type RouteControls<Member extends MemberRef> = Readonly<{
   decideTargetRead: ReadAuthorization<Member>;
   resourceFields(member: Member): Readonly<{runOriginal?: object}>;
   readDecision: ReturnType<typeof createInstalledRowEffectReadDecision<Member>>;
-  admitCommittedRow: ReturnType<typeof createInstalledRowEffectCommitAdmission>;
+  admitCommittedRow: ReturnType<typeof createInstalledRowEffectCommit<Member>>['admitCommittedRow'];
   installedEffectWriteOperation(owned: Driver, member: Member, updateWriteSlot: UpdateSlot | undefined): unknown;
   projectOwnedResponse(member: Member, facts: object, controlConstruction: GrantControl | undefined): Projection | undefined;
 }> & ReadPorts<Member> & CommitPorts<Member> & CapabilityPorts<Member>;

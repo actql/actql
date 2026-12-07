@@ -10,7 +10,7 @@ import {parse} from 'acorn';
 import {createInstalledRowEffectRunControls} from './installed-row-effect-run-controls.mjs';
 import {createInstalledRowEffectFootprint, createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
 import {createInstalledRowEffectClaims, createInstalledRowEffectRecoveryEntries} from './installed-row-effect-claims.mjs';
-import {createInstalledRowRequestMatch} from './installed-row-effect-commit.mjs';
+import {createInstalledMappedRequestMatch, createInstalledRowRequestMatch} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectRecoveryBacking} from './installed-row-effect-recovery-backing.mjs';
 import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
@@ -22,7 +22,7 @@ import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadC
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 import {prepareInstalledRowCaptureChild, releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
-import {clientEffectRowRequestMatches, strategyEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {clientEffectRequestFactsAdmit, clientEffectMappedRowMatches, clientEffectRowRequestMatches, clientEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {registerInstalledEffectDependencyOriginal, retireInstalledEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
 import {prepareInstalledEffectRequestChild, prepareInstalledEffectCredentialChild, captureInstalledEffectPlanRecipe, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 
@@ -237,8 +237,8 @@ function fixture({child=false,inventoryError,managed=false,constructorFailureAt,
   const resourceFields=value=>{assert.strictEqual(value,member);return {runOriginal};};
   const commandContentRow=()=>undefined;
   const {entryOf,requestEntry,requestsOf}=createInstalledRowEffectRequests({
-    ownerOf,cidPattern:/^sha256:[0-9a-f]{64}$/u,targeted:()=>false,
-    sameEffectValue:(_kind,a,b)=>same(a,b),sameValue:same,resourceFields,commandContentRow,fail,
+    ownerOf,cidPattern:/^sha256:[0-9a-f]{64}$/u,admitRequestFacts:clientEffectRequestFactsAdmit,
+    matchesMappedRequest:createInstalledMappedRequestMatch({clientEffectMappedRowMatches}),resourceFields,commandContentRow,fail,
   });
   const ports={...readPorts(ownerOf, resourceFields),createInstalledRowEffectCaptureRows,controlConstruction:controlFrame ? (receiver, method, args) => {
     assert.equal(projecting, false);projecting = true;
@@ -306,12 +306,12 @@ test('create cold request preparation receives same admitted Preview identities 
     return {request:{value:context.value},requestCid:claims[seen.length-1].canonicalRequestCid};},requestFacts:request=>({value:request.value,target:undefined})};
   const ownerOf=()=>({owned});
   const {entryOf}=createInstalledRowEffectRequests({
-    ownerOf,cidPattern:/^sha256:[0-9a-f]{64}$/u,targeted:()=>false,
-    sameEffectValue:(_kind,a,b)=>same(a,b),sameValue:same,resourceFields:()=>({}),
+    ownerOf,cidPattern:/^sha256:[0-9a-f]{64}$/u,admitRequestFacts:clientEffectRequestFactsAdmit,
+    matchesMappedRequest:createInstalledMappedRequestMatch({clientEffectMappedRowMatches}),resourceFields:()=>({}),
     commandContentRow:()=>assert.fail('No Content lookup in the recovered CREATE fixture'),fail,
   });
   const {orderedSourceIndexes}=createInstalledRowEffectClaims({
-    effect:{previewSourceIndexes:strategyEffectPreviewSourceIndexes},fail,
+    effect:{},moon:{clientEffectPreviewSourceIndexes},fail,
   });
   const {recoveredEntries}=createInstalledRowEffectRecoveryEntries({singular:{owned},ownerOf,
     resourceFields:()=>({runOriginal:{}}),orderedSourceIndexes,entryOf,
@@ -331,8 +331,8 @@ test('non-create request preparation retains its original context without a crea
     requestFacts:request=>request};
     const {requestsOf}=createInstalledRowEffectRequests({
       ownerOf:value=>{assert.strictEqual(value,selected);return {owned};},
-      cidPattern:/^sha256:[0-9a-f]{64}$/u,targeted:()=>true,sameEffectValue:(_kind,a,b)=>a===b,
-      sameValue:(a,b)=>a===b,resourceFields:()=>({runOriginal}),
+      cidPattern:/^sha256:[0-9a-f]{64}$/u,admitRequestFacts:clientEffectRequestFactsAdmit,matchesMappedRequest:createInstalledMappedRequestMatch({clientEffectMappedRowMatches}),
+      resourceFields:()=>({runOriginal}),
       commandContentRow:()=>assert.fail('No Content lookup without original borrower'),fail,
     });
     const entries=requestsOf(selected,rows,current,undefined,undefined);

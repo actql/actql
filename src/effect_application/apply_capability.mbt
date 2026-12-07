@@ -230,12 +230,18 @@ pub(all) enum EffectCommitRowIssue[Cause] {
 /// A fresh commit admits its original Preview row only after the Mapping's
 /// approval floor. The Host supplies the already admitted commit decision.
 pub fn[Row, Cause] admit_effect_commit_row(
-  requirement : String,
+  kind : String,
+  read_requirement : () -> String,
   decision_basis : String,
   checkpoint_cid : String,
   resolution_cid : String,
   admit_original : () -> Result[Row, Cause],
 ) -> Result[Row, EffectCommitRowIssue[Cause]] {
+  let requirement = match kind {
+    "command" => ""
+    "create" | "update" | "upsert" | "delete" => read_requirement()
+    _ => return Err(ApprovalRequired)
+  }
   if requirement == "required" &&
     (
       decision_basis != "resumed" ||

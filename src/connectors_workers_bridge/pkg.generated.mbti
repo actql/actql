@@ -204,8 +204,6 @@ pub fn strategy_effect_collection_batch_admit(@run_publication.EffectPreviewIden
 
 pub fn strategy_effect_collection_batch_admit__js(@run_publication.EffectPreviewIdentity, Int32, Int32, String, @logical_request_scope.LogicalRequestScope, FixedArray[String], FixedArray[@effect_application.LogicalItemLocator], FixedArray[@effect_application.EffectDispatchKey], Int32, Int32) -> Bool raise NodeHostFailure
 
-pub fn strategy_effect_commit_decisions_admit(FixedArray[FixedArray[String]], FixedArray[FixedArray[String]], String) -> Bool
-
 pub fn strategy_effect_computation_capture_holding_cid(@run_publication.PublicationContract, String) -> String raise NodeHostFailure
 
 pub fn strategy_effect_computation_record_holding_cid(@run_publication.PublicationContract, String) -> String raise NodeHostFailure
@@ -297,8 +295,6 @@ pub fn strategy_effect_preview_row_identities(String, Int32, Int32, Int32) -> Ar
 pub fn strategy_effect_preview_row_identities__js(String, Int32, Int32, Int32) -> FixedArray[FixedArray[String]] raise NodeHostFailure
 
 pub fn strategy_effect_preview_semantic_cid(@run_publication.EffectPreviewIdentity) -> String
-
-pub fn strategy_effect_preview_source_indexes(FixedArray[String], FixedArray[String]) -> FixedArray[Int32]?
 
 pub fn strategy_effect_preview_target_guards_check(@run_publication.EffectPreviewIdentity, Array[String], Array[String], Int32, Int32) -> Bool raise NodeHostFailure
 

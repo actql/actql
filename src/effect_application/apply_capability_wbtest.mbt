@@ -151,7 +151,8 @@ test "Effect commit admits an original Preview row only after the required appro
       ("resumed", "checkpoint", ""),
     ] {
     let rejected : Result[String, EffectCommitRowIssue[String]] = admit_effect_commit_row(
-      "required",
+      "update",
+      () => "required",
       basis,
       checkpoint,
       resolution,
@@ -161,7 +162,8 @@ test "Effect commit admits an original Preview row only after the required appro
   }
   let admissions = Ref(0)
   let admitted : Result[String, EffectCommitRowIssue[String]] = admit_effect_commit_row(
-    "required",
+    "update",
+    () => "required",
     "resumed",
     "checkpoint",
     "resolution",
@@ -173,13 +175,23 @@ test "Effect commit admits an original Preview row only after the required appro
   assert_true(admitted is Ok("original row"))
   assert_eq(admissions.val, 1)
   let refused : Result[String, EffectCommitRowIssue[String]] = admit_effect_commit_row(
-    "required",
+    "update",
+    () => "required",
     "resumed",
     "checkpoint",
     "resolution",
     () => Err("foreign row"),
   )
   assert_true(refused is Err(PreviewRejected("foreign row")))
+  let command : Result[String, EffectCommitRowIssue[String]] = admit_effect_commit_row(
+    "command",
+    () => abort("Command read Mapping data"),
+    "account_allow",
+    "",
+    "",
+    () => Ok("original command"),
+  )
+  assert_true(command is Ok("original command"))
 }
 
 ///|

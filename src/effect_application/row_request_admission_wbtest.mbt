@@ -5,7 +5,8 @@ test "Effect Preview compares the proposed value and target before a request is 
       RequestValue | ApprovedAfter => "same value"
       RequestTarget => "wrong target"
       ApprovedTarget => "original target"
-      ApprovedIntended => abort("unused Command field checked")
+      ApprovedIntended | MappedValue | MappedTarget =>
+        abort("unrelated field checked")
     }
   }
   assert_true(effect_row_preview_matches("create", () => true, fields))
@@ -25,6 +26,7 @@ test "Effect request compares the approved field for its operation" {
       RequestValue | ApprovedIntended => "body"
       ApprovedAfter => "other"
       RequestTarget | ApprovedTarget => "target"
+      MappedValue | MappedTarget => abort("unrelated field checked")
     }
   }
   assert_true(
@@ -115,5 +117,28 @@ test "Effect create compares only its approved value and delete compares only it
       () => false,
       foreign_target,
     ),
+  )
+}
+
+///|
+test "Effect mapped rows use the same value and target comparison as the Preview" {
+  let field = (key : EffectRowRequestField) => {
+    match key {
+      RequestValue | MappedValue => "value"
+      RequestTarget => "selected"
+      MappedTarget => "foreign"
+      _ => abort("read a Preview field in mapped input")
+    }
+  }
+  assert_true(
+    effect_row_mapped_request_matches("create", () => true, () => true, field),
+  )
+  assert_false(
+    effect_row_mapped_request_matches("update", () => true, () => true, field),
+  )
+  assert_false(
+    effect_row_mapped_request_matches("delete", () => false, () => true, _ => {
+      abort("deletion with a mapped value read another field")
+    }),
   )
 }

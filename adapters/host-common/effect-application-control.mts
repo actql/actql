@@ -94,9 +94,6 @@ type CommonEffectBindings = {
   strategyEffectPreviewOrderedRowCid(
     preview: unknown, memberIndex: number, rowIndex: number,
   ): string | undefined;
-  strategyEffectPreviewSourceIndexes(
-    changes: readonly string[], order: readonly string[],
-  ): readonly number[] | undefined;
   strategyEffectRecoveryBindings(
     preview: unknown, scope: unknown, programId: string, nodeId: string, maxRows: number,
     maxWork: number,
@@ -267,7 +264,6 @@ function createEffectApplicationControl(moon: CommonEffectBindings) {
     ),
     previewMemberKind: moon.strategyEffectPreviewMemberKind,
     previewOrderedRowCid: moon.strategyEffectPreviewOrderedRowCid,
-    previewSourceIndexes: moon.strategyEffectPreviewSourceIndexes,
     recoveryBindings: (...args: Parameters<CommonEffectBindings['strategyEffectRecoveryBindings']>) => checked(
       moon.strategyEffectRecoveryBindings(...args)),
     recoveryBindingsFromKeys: (...args: Parameters<CommonEffectBindings['clientProgramEffectRecoveryBindingsFromKeys']>) => checked(
