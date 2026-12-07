@@ -3941,7 +3941,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               if (!(admitted = checkCurrent())) throw new RunObservationRefusal('denied');
             }},
           authorize,
-          observe(savedOriginal, retainedState, sample) {
+          observe(savedOriginal, retainedState, sample, stopped) {
             if (!(admitted = checkCurrent())) {
               throw new RunObservationRefusal('denied');
             }
@@ -3988,7 +3988,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 return Object.freeze({issue: retainedState.kind, withCurrent: observation.withCurrent});
               }
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
-                dispatch.live(ref), settled !== undefined, settled?.causes.failureObserved === true));
+                dispatch.live(ref), stopped, settled?.causes.failureObserved === true,
+                stopped === undefined ? undefined : dispatch.failureMessage(ref)));
               if (typeof wire !== 'string') throw clientOperationError('RunStateObservationUnavailable');
               return Object.freeze({wire, withCurrent: observation.withCurrent});
             }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {access, mkdir, mkdtemp, readFile, stat, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {inspect} from 'node:util';
@@ -15,16 +15,21 @@ const accountConfiguration = JSON.stringify({version: 'actql-execution-account-c
     resource: {all: true}, operation: {all: true}, exclusions: []}]});
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-test('ordinary Project Local files use one actual managed Run and preserve independent Host close/reopen', async t => {
-  const directory = await mkdtemp(join(root, '_build', 'ordinary-project-files-host-'));
-  const data = join(directory, 'data'); await mkdir(join(data, 'nested'), {recursive: true});
-  await writeFile(join(data, 'one.txt'), 'exact one\n');
-  await writeFile(join(data, 'nested/two.txt'), 'exact two\n');
+async function writeLocalProjectDeclaration(directory) {
   await writeFile(join(directory, 'actql.config.json'), JSON.stringify({version: 'actql-config/0.1',
     connectors: 'connectors.json'}));
   const connections = JSON.stringify({version: 'actql-connectors/0.1',
     connections: {local: {connector: 'local', root: './data', tables: {}}}});
   await writeFile(join(directory, 'connectors.json'), connections);
+  return connections;
+}
+
+test('ordinary Project Local files use one actual managed Run and preserve independent Host close/reopen', async t => {
+  const directory = await mkdtemp(join(root, '_build', 'ordinary-project-files-host-'));
+  const data = join(directory, 'data'); await mkdir(join(data, 'nested'), {recursive: true});
+  await writeFile(join(data, 'one.txt'), 'exact one\n');
+  await writeFile(join(data, 'nested/two.txt'), 'exact two\n');
+  const connections = await writeLocalProjectDeclaration(directory);
   const input = await stat(join(data, 'one.txt'), {bigint: true});
   const cwd = process.cwd(); let first, second, active, primary;
   const options = name => ({mode: 'local', owner: 'local', installation: {
@@ -104,5 +109,45 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
   if (primary !== undefined) throw primary;
   for (const name of ['first', 'second']) {
     await assert.rejects(access(join(directory, name, 'publication/owner/owner.json')), {code: 'ENOENT'});
+  }
+});
+
+test('ordinary Project Local retains the Source failure and declared Result after reopening', async t => {
+  const directory = await mkdtemp(join(root, '_build', 'ordinary-project-files-failure-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const data = join(directory, 'data');
+  await mkdir(data);
+  for (let index = 0; index < 800; index++) {
+    await writeFile(join(data, String(index).padStart(4, '0') + 'x'.repeat(120) + '.txt'), 'source');
+  }
+  await writeLocalProjectDeclaration(directory);
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
+    directory: join(directory, 'state'), authorization: {accountConfiguration}}});
+  function assertFailure(state) {
+    assert.equal(state.status, 'failed');
+    assert.equal(state.result_available, false);
+    assert.equal(state.result_availability.main?.reason, 'not_published');
+    assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+    assert.match(state.terminal_error.message, /cause=sequence\.input_limit/u);
+  }
+  const cwd = process.cwd();
+  let client;
+  process.chdir(directory);
+  try {
+    client = await open();
+    let ref;
+    await assert.rejects(async () => client.sql('SELECT path FROM LIST_FILES(local)'), error => {
+      assert.equal(error.code, 'ExecutionUnsuccessful');
+      assertFailure(error.observation);
+      ref = error.execution.ref;
+      return true;
+    });
+    await client.close();
+    client = undefined;
+    client = await open();
+    assertFailure(await (await client.attach(ref)).status());
+  } finally {
+    try {await client?.close();}
+    finally {process.chdir(cwd);}
   }
 });

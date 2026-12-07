@@ -40,7 +40,8 @@ type Operation = Readonly<{
   ref: WireRunRef;
   authorize(): boolean | PromiseLike<boolean>;
   current(): boolean;
-  observe(saved: object, retained: RetainedRunState | undefined, at: bigint): RunStateObservation | PromiseLike<RunStateObservation>;
+  observe(saved: object, retained: RetainedRunState | undefined, at: bigint,
+    stopped: ReturnType<SavedStatusSource['claim']>): RunStateObservation | PromiseLike<RunStateObservation>;
   fund: Funding;
   settled?: NodeValuesSettledStop;
   readOnly?: true;
@@ -74,12 +75,13 @@ export function bindNodeValuesRunState(moon: unknown,
     const {signal, release, settle, confirm, fund: fundStatus} = commonStatus;
     let saved: ReturnType<ReadSaved> | undefined;
     let savedStamp: DataStamp | undefined;
+    let stopped: ReturnType<SavedStatusSource['claim']>;
     let issued = false;
     const result = await runtime.clientNodeStatusRun(originalJournal, {
       authorize: async () => {
         signal?.throwIfAborted();
         if (await authorize() !== true) return false;
-        if (saved === undefined) claim();
+        if (saved === undefined) stopped = claim();
         return true;
       },
       refusal(cause, cancelled, denied, changed, failed) {
@@ -99,7 +101,7 @@ export function bindNodeValuesRunState(moon: unknown,
         if (saved?.snapshot !== snapshot) throw fail('RunStateObservationUnavailable');
         const {original} = saved;
         const retained = settled === undefined ? restoreUnpublished(original) : undefined;
-        const observation = await observe(original, retained, at);
+        const observation = await observe(original, retained, at, stopped);
         if ('issue' in observation) return observation.withCurrent(() => {
           throw fail(observation.issue === 'unavailable' ? 'ClientOperationUnavailable' : 'RunStateObservationUnavailable');
         });

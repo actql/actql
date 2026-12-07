@@ -23,6 +23,22 @@ struct ClientLocalNodeValuesObservedStartStep {
 }
 
 ///|
+/// Read the output inventory from the same captured Task compilation.
+pub fn ClientLocalNodeValuesStartStep::captured_result_names(
+  self : Self,
+  definition : @publication.PublicationContract,
+) -> Array[String] {
+  let original = self.pending.first.original
+  guard self.physical &&
+    @publication.publication_contract_identity(original.definition) ==
+    @publication.publication_contract_identity(definition) &&
+    original.captured_task_materials is Some(material) else {
+    return []
+  }
+  client_compiled_run_result_names(material.compiled)
+}
+
+///|
 pub(all) enum ClientLocalNodeValuesStartIssue[E] {
   Observation(E)
   Start(ClientRunStartIssue)

@@ -109,13 +109,15 @@ pub fn client_observe_node_unpublished_run_state(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   at : String,
   live : Bool,
-  settled : Bool,
+  claim : ClientNodeValuesPhysicalClaim?,
   failed : Bool,
+  failure_message : String?,
 ) -> Result[String, Int32] {
   let (_, record) = saved.run()
   guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
     return Err(2)
   }
+  let settled = claim is Some(_)
   let cancelled = record.cancellation_requested()
   let outcome = if settled && cancelled {
     Some(@publication.RunOutcomeStatus::Cancelled)
@@ -127,7 +129,9 @@ pub fn client_observe_node_unpublished_run_state(
   @publication.issue_effect_free_unpublished_run_state_wire(
     run_id,
     at,
-    [],
+    claim
+    .map(value => value.step.captured_result_names(record.definition))
+    .unwrap_or([]),
     record.dispatch_reserved,
     false,
     65536,
@@ -136,6 +140,7 @@ pub fn client_observe_node_unpublished_run_state(
     cancelled_before_start=cancelled && !record.physical_start_claimed,
     observed_terminal_outcome=outcome,
     execution_unknown=record.physical_start_claimed && !live && outcome is None,
+    failure_message~,
   ).map_err(_ => 2)
 }
 

@@ -798,7 +798,7 @@ pub fn issue_effect_free_run_receipt(RunPublicationAdmission, PublicationContrac
 
 pub fn issue_effect_free_run_receipt_from_views(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue, PublicationContract, RunEvidenceValue, EffectFreeRunReceiptViews, Int32, Int32, Int32) -> Result[PublicationContract, RunReceiptIssuanceIssue]
 
-pub fn issue_effect_free_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int32, Int32, Int32, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool) -> Result[String, RunStateIssue]
+pub fn issue_effect_free_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int32, Int32, Int32, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool, failure_message? : String?) -> Result[String, RunStateIssue]
 
 pub fn issue_effect_reconciliation_run_state_wire(EffectPreviewIdentity, String, Array[String], String, String, Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
 
