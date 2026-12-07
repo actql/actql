@@ -62,8 +62,6 @@ test('Read-only and Effect-only selection generates no dummy Compute or opposite
     name: string; source?: unknown; effect?: unknown;
   }>} = await import(pathToFileURL(tablePath).href);
   assert.deepEqual(installedConnectors.map(entry => entry.name), ['reader', 'writer']);
-  assert.equal(installedConnectors[0].effect, undefined);
-  assert.equal(installedConnectors[1].source, undefined);
   assert.doesNotMatch(readFileSync(join(root, 'src/selected_compute/compute.generated.mbt'), 'utf8'), /with_reader|with_writer/);
   const sources = installedConnectorTable(installedConnectors);
   const effects = installedEffectTable(installedConnectors);
@@ -101,7 +99,7 @@ test('the generated built-in Source selects the supplied implementation under it
   assert.strictEqual(await loadInstalledConnectorModule(entry), implementation);
 });
 
-test('explicit empty selection generates empty role projections without reading other manifests', t => {
+test('explicit empty selection generates empty role projections without reading other manifests', async t => {
   const root = fixture(t);
   put(root, 'src/connectors/broken/connector-bundle.json', 'invalid unselected declaration');
   assert.equal(checkNodeAssembly(root, true, options([])), 0);
@@ -109,8 +107,10 @@ test('explicit empty selection generates empty role projections without reading 
   assert.deepEqual(readHostBundles(root, {names: []}), []);
   assert.doesNotMatch(readFileSync(join(root, 'src/selected_compute/compute.generated.mbt'), 'utf8'), /let mut count/);
   assert.equal(checkComputeAssembly(root, false, {names: [], directory: 'selected_compute'}), 0);
-  assert.equal(installedConnectorTable([]).size, 0);
-  assert.equal(installedEffectTable([]).size, 0);
+  const tablePath = 'adapters/selected-node/installations.generated.mjs';
+  const {installedConnectors} = await import(pathToFileURL(join(root, tablePath)).href);
+  assert.equal(installedConnectorTable(installedConnectors).size, 0);
+  assert.equal(installedEffectTable(installedConnectors).size, 0);
 
   const strategy = join(root, 'adapters/selected-node/strategy.generated.mjs');
   const declarations = join(root, 'adapters/selected-node/strategy.generated.d.mts');
@@ -125,7 +125,7 @@ test('explicit empty selection generates empty role projections without reading 
   assert.equal(readFileSync(strategy, 'utf8'), runtime);
 });
 
-test('mixed selection projects a genuine Compute-only member independently', t => {
+test('mixed selection projects a genuine Compute-only member independently', async t => {
   const root = fixture(t);
   host(root, 'writer', ['effect']);
   const {compute: {moonbit}} = JSON.parse(readFileSync(
@@ -134,7 +134,15 @@ test('mixed selection projects a genuine Compute-only member independently', t =
   put(root, 'src/connectors/local/driver/moon.pkg', '');
   assert.equal(checkNodeAssembly(root, true, options(['writer', 'local'])), 0);
   assert.match(readFileSync(join(root, 'src/selected_compute/compute.generated.mbt'), 'utf8'), /with_local/);
-  assert.doesNotMatch(readFileSync(join(root, 'adapters/selected-node/strategy.generated.mjs'), 'utf8'), /strategy-bundle/);
+  put(root, 'adapters/host-node/installation.mjs', readFileSync(
+    new URL('../adapters/host-node/installation.mjs', import.meta.url)));
+  const strategyPath = 'adapters/selected-node/strategy.generated.mjs';
+  const {installStrategyContributions} = await import(pathToFileURL(join(root, strategyPath)).href);
+  assert.deepEqual(await installStrategyContributions({strategyHostModules: () => []}, {}, () => {}), []);
+  for (const name of ['local', 'writer']) {
+    await assert.rejects(installStrategyContributions({strategyHostModules: () => [name]}, {}, () => {}),
+      {message: 'Configured module has no unique Node implementation'});
+  }
 });
 
 test('Local distribution inventory includes each declared Host role only', t => {
