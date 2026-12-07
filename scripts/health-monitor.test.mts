@@ -480,26 +480,18 @@ test('early distribution failure retains independent installed before and after 
   await scratch.passed();
 });
 
-test('missing Node comparison retains incomplete evidence without suppressing independent Native selection', async () => {
-  const text = await readFile(new URL('./health-monitor-release.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function releaseMeasurements('); assert.ok(start >= 0);
-  for (const failure of [undefined, new Error('Original synthetic Native collector failure')] as const) {
-    const metrics: FixtureMetric[] = [], selections: {options: object}[] = [], options = {nativeManifest: '/synthetic/verified/native.json',
-      nativeConsumer: '/synthetic/verified/consumer'};
-    const selected = runInNewContext('(' + text.slice(start).replace('export ', '') + ')', {
-      platform: () => 'unit-os', arch: () => 'unit-arch', release: () => 'unit-release',
-      cpus: () => [{model: 'unit-cpu'}], totalmem: () => 1, process: {version: 'unit-node'},
-      releaseNativeOperations: async (input: {options: object}) => {selections.push(input); if (failure) throw failure;},
-    });
-    const input = {options, prepared: {}, repository: '/synthetic/repository', root: '/synthetic/report',
-      source: {sha: 'a'.repeat(40)}, command: () => assert.fail('No physical process may run in this routing test'),
-      onMetric: async (row: FixtureMetric) => metrics.push(row as FixtureMetric)};
-    if (failure) await assert.rejects(selected(input), error => error === failure);
-    else await selected(input);
-    assert.equal(selections.length, 1, 'Native selection must not depend on unrelated Node comparison controls');
-    assert.equal(selections[0].options, options);
+test('missing Node comparison retains incomplete evidence without suppressing independent Native selection', async t => {
+  for (const failure of [undefined, Error('Original synthetic Native collector failure')] as const) {
+    const native = await nativeReleaseDataCase({commandError: failure});
+    t.after(() => rm(native.root, {recursive: true, force: true}));
+    const metrics: CollectedMetric[] = [], prepared = {manifestPath: join(native.root, 'unused-node.json'),
+      consumer: join(native.root, 'unused-node'), manifest: {sourceSha: native.input.source.sha, packages: []}};
+    const run = () => releaseAdapters.releaseMeasurements({...native.input, prepared, onMetric: metric => metrics.push(metric)});
+    if (failure) await assert.rejects(run(), error => error === failure);
+    else await run();
+    assert.equal(native.commands(), 1, 'Native selection must not depend on unrelated Node comparison controls');
     assert.ok(metrics.some(row => row.id === 'formal-node-collector' && row.status === 'incomplete'));
-    const warm = metrics.filter(row => row.target === 'native');
+    const warm = metrics.filter(row => row.target === 'native' && row.temperature === 'warm');
     assert.deepEqual(warm.map(row => row.id), ['warm-select', 'warm-result', 'warm-status', 'warm-join', 'warm-union', 'warm-decimal-sum', 'warm-parameters', 'warm-unicode']);
     assert.ok(warm.every(row => row.status === 'incomplete' && row.required && row.requiredSamples === 100 &&
       row.temperature === 'warm' && row.reason!.includes('no retained-Host warm entry') && row.samples === undefined));
@@ -559,7 +551,7 @@ async function nativeReleaseDataCase({make = (source: string, cohort: string) =>
   await writeFile(manifest, manifestBytes);
   const raw = make(source.sha, digest(manifestBytes)), rawBytes = JSON.stringify(raw), metrics: FixtureMetric[] = [];
   let commands = 0;
-  const run = () => releaseAdapters.releaseNativeOperations({options: {nativeManifest: manifest,
+  const input: Parameters<typeof releaseAdapters.releaseNativeOperations>[0] = {options: {nativeManifest: manifest,
     nativeConsumer: join(root, 'never-executed-consumer'), load: 'isolated'},
   root, source, repository: new URL('../', import.meta.url).pathname,
   command: async (executable, args, settings) => {
@@ -572,8 +564,9 @@ async function nativeReleaseDataCase({make = (source: string, cohort: string) =>
       await writeFile(join(output, 'measurements.json'), rawBytes);}
     if (commandError) throw commandError;
     return {stdout: ''};
-  }, onMetric: async row => metrics.push(row as FixtureMetric)});
-  return {root, raw, rawBytes, metrics, run, commands: () => commands};
+  }, onMetric: async row => metrics.push(row as FixtureMetric)};
+  const run = () => releaseAdapters.releaseNativeOperations(input);
+  return {root, raw, rawBytes, input, metrics, run, commands: () => commands};
 }
 
 test('Native Release retains separate references, exact raw evidence and existing assessment purpose', async () => {
