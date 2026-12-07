@@ -181,27 +181,16 @@ fn NativeLocalHostConnection::observe_retained_run_receipt_with_operations(
     Ok(actual) if actual == binding => ()
     _ => return Err(ForeignOriginal)
   }
-  let index = match
-    store.inspect_committed_publication(
+  let (index, receipt) = match
+    store.inspect_committed_run_receipt(
       namespace_id,
       authority.scope,
       @publication.publication_contract_identity(definition),
-      65536,
-      8192,
-      64,
+      { wire_bytes: 65536, nodes: 8192, depth: 64, },
+      borrowed_journal=operations.store_write,
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Err(OriginalUnavailable)
-    Err(issue) => return Err(Journal(PublicationObservation(issue)))
-  }
-  let (receipt_cid, _) = match
-    @publication.public_index_run_observation_cids(index) {
-    Ok(value) => value
-    Err(_) => return Err(Journal(CustodyLost))
-  }
-  let receipt = match
-    store.read_publication_contract("run_receipt", receipt_cid) {
-    Ok(value) => value
     Err(issue) => return Err(Journal(PublicationObservation(issue)))
   }
   if @publication.check_original_stored_run_receipt_references(

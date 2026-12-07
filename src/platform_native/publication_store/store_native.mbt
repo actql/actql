@@ -3766,6 +3766,61 @@ fn Store::inspect_committed_publication_in_scope(
 }
 
 ///|
+/// Read the committed index and its Run receipt in one Store snapshot.
+pub fn Store::inspect_committed_run_receipt(
+  self : Store,
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+  limits : @publication.CommittedPublicationLimits,
+  borrowed_journal~ : @sqlite.NativeStoreWrite? = None,
+) -> Result[
+  (@publication.PublicationContract, @publication.PublicationContract)?,
+  NativePublicationStoreIssue,
+] {
+  let inspect = store_read => {
+    let read = () => {
+      self
+      .inspect_committed_publication_in_scope(
+        store_read,
+        namespace_id,
+        authority_scope_cid,
+        run_definition_cid,
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      )
+      .bind(index => {
+        guard index is Some(index) else { return Ok(None) }
+        guard @publication.public_index_run_observation_cids(index)
+          is Ok((receipt_cid, _)) else {
+          return Err(StateCollision)
+        }
+        self
+        .read_publication_contract_in_scope(
+          store_read, "run_receipt", receipt_cid,
+        )
+        .map(receipt => Some((index, receipt)))
+      })
+    }
+    require_store_open(self).bind(_ => {
+      if self.canonical_publication {
+        self.with_canonical_publication_snapshot(read)
+      } else {
+        read()
+      }
+    })
+  }
+  match borrowed_journal {
+    Some(original) =>
+      self.with_borrowed_journal_write(original, () => {
+        inspect(original.read_access())
+      })
+    None => self.with_read(inspect)
+  }
+}
+
+///|
 /// Read the actual committed index and its manifest under one Store snapshot.
 pub fn Store::inspect_committed_result_manifest(
   self : Store,

@@ -414,6 +414,22 @@ pub fn Store::inspect_committed_publication(
 }
 
 ///|
+pub fn Store::inspect_committed_run_receipt(
+  _self : Store,
+  _namespace_id : String,
+  _authority_scope_cid : String,
+  _run_definition_cid : String,
+  _limits : @publication.CommittedPublicationLimits,
+  borrowed_journal? : @sqlite.NativeStoreWrite?,
+) -> Result[
+  (@publication.PublicationContract, @publication.PublicationContract)?,
+  NativePublicationStoreIssue,
+] {
+  ignore(borrowed_journal)
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::inspect_committed_result_manifest(
   _self : Store,
   _namespace_id : String,
