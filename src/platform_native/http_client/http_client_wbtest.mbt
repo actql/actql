@@ -103,6 +103,65 @@ test "native HTTPS client verifies mTLS and bounds response bytes" {
     .unwrap()
   assert_eq(authorized.status, 200)
   assert_eq(authorized.body, b"{\"authorized\":true}")
+  let request_target = "/original/../credential?cursor=%2f%2B"
+  let exact = client
+    .request_bearer_file(
+      Get,
+      url + request_target,
+      [{ name: "accept", value: "application/json", }],
+      b"",
+      secret,
+      9223372036854775807L,
+      request_target=@io.credential_request_target(request_target),
+    )
+    .unwrap()
+  assert_eq(exact.status, 200)
+  assert_eq(exact.body, b"{\"authorized\":true}")
+  let declared = @io.credential_response_header_names([
+    "retry-after", "x-ratelimit-remaining", "etag", "x-proof", "x-interim", "x-trailing",
+  ]).unwrap()
+  let limited = client
+    .request_bearer_file(
+      Get,
+      url + "/declared-response-headers",
+      [{ name: "x-request-proof", value: "bounded", }],
+      b"",
+      secret,
+      9223372036854775807L,
+      response_headers=Some(declared),
+    )
+    .unwrap()
+  assert_eq(limited.status, 429)
+  assert_eq(limited.body, b"{\"limited\":true}")
+  assert_eq(
+    limited.headers.map(field => (field.name, field.value, field.occurrences)),
+    [
+      ("retry-after", "30", 1),
+      ("x-ratelimit-remaining", "0", 1),
+      ("etag", "first", 2),
+      ("x-proof", "first, second", 2),
+    ],
+  )
+  guard client.request_bearer_file(
+      Get,
+      url + "/oversized-response-header",
+      [],
+      b"",
+      secret,
+      9223372036854775807L,
+      response_headers=Some(declared),
+    )
+    is Err(CapacityExceeded) else {
+    fail("oversized response header was accepted")
+  }
+  let without_headers = client
+    .get_bearer_file(
+      url + "/oversized-response-header",
+      secret,
+      9223372036854775807L,
+    )
+    .unwrap()
+  assert_true(without_headers.headers.is_empty())
   guard client.get_bearer_file(url + "/credential", secret, 1L)
     is Err(DeadlineExpired) else {
     fail("expired credential deadline started an HTTPS request")

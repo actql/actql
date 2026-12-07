@@ -136,6 +136,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
     join(directory, 'scripts/check-interface-owners.mjs'));
   copyInput('adapters/host-common/installed-connector-declaration.mjs');
   copyInput('adapters/host-common/http-exchange.mjs');
+  copyInput('adapters/host-common/credential-http-reserved.generated.mjs');
   // Retain the actual source and runtime closure for the original scanner and builders.
   for (const path of [...finiteRuntimeModules.filter(path => !path.startsWith('_build/')),
     'adapters/workers/build.mjs', 'adapters/workers/artifact.mjs',

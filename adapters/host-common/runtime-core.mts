@@ -5,7 +5,7 @@ import {contentGenerationControl} from './content-generation-control.mjs';
 import {contentCaptureControl} from './content-capture-control.mjs';
 import {siteControl} from './site-control.mjs';
 import {remoteStandardSourceControl} from './remote-standard-source-control.mjs';
-import {remoteCredentialControl} from './remote-credential-control.mjs';
+import {registerCredentialHttpAdmission, remoteCredentialControl} from './remote-credential-control.mjs';
 import {remoteBundleControl} from './remote-bundle-control.mjs';
 import {remoteTransferControl} from './remote-transfer-control.mjs';
 import {remoteSiteControl} from './remote-site-control.mjs';
@@ -2216,7 +2216,8 @@ export function runtimeCore(moon: unknown): RuntimeFacade {
     // Explicit private DATA view, not an installed issuer or signing permit.
     // Keep older unused runtime routes lazy; actual callers require this ABI.
     localSigningMetadata: () => createLocalSigningMetadata(runtime),
-    installationPreparationMetadata: () => createInstallationPreparationMetadata(runtime),
+    installationPreparationMetadata: () => createInstallationPreparationMetadata(runtime,
+      control => { registerCredentialHttpAdmission(control, runtime); }),
     effectApplicationControl: effectApplicationControl(runtime),
     remoteBundleControl: remoteBundleControl(runtime),
     publicationControl: publications,

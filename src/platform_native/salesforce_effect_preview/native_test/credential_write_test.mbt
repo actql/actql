@@ -33,6 +33,8 @@ fn write_operation(
     secret_path: required_env("ACTQL_TEST_NATIVE_SALESFORCE_HTTP_SECRET"),
     verb: @http.Patch,
     max_request_bytes: 1024,
+    request_headers: None,
+    response_headers: None,
   }
 }
 

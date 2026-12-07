@@ -47,6 +47,8 @@ test "Remote retention failure leaves the original claim unresolved and blocks s
         secret_path: secret,
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
       },
     ],
     value => {
@@ -102,6 +104,8 @@ test "Remote retention success cannot bypass the final current execution fence" 
         secret_path: secret,
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
       },
     ],
     _ => true,

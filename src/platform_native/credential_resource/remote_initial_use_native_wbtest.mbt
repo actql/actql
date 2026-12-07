@@ -19,6 +19,8 @@ test "Remote initial claim refusal consumes no ordinal and creates no nominal us
         secret_path: secret,
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
       },
     ],
     authorization => {
@@ -91,6 +93,8 @@ test "Remote original use replay skips initial claim and preserves unresolved cu
         secret_path: secret,
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
       },
     ],
     authorization => {
@@ -165,6 +169,8 @@ test "Remote initial claim cannot bypass current permission before use selection
         secret_path: secret,
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
       },
     ],
     _ => true,

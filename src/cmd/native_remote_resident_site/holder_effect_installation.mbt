@@ -245,6 +245,8 @@ fn open_holder_effect_resume_installation(
           secret_path: read(13),
           verb: @http.Post,
           max_request_bytes: 65536,
+          request_headers: None,
+          response_headers: None,
         },
       ],
       authorization => {

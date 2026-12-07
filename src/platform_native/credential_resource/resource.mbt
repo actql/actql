@@ -46,6 +46,8 @@ pub(all) struct NativeCredentialOperation {
   secret_path : String
   verb : @http.NativeHttpMethod
   max_request_bytes : Int32
+  request_headers : @io.CredentialRequestHeaders?
+  response_headers : @io.CredentialResponseHeaderNames?
 }
 
 ///|
@@ -72,6 +74,7 @@ pub(all) struct NativeCredentialResponse {
   use_cid : String
   status : Int32
   body : Bytes
+  headers : Array[@io.CredentialObservedHeader]
 }
 
 ///|
@@ -106,19 +109,27 @@ struct NativeCredentialResourceService {
 }
 
 ///|
+fn connector_http_method(verb : @http.NativeHttpMethod) -> @io.Method {
+  match verb {
+    Get => Get
+    Post => Post
+    Put => Put
+    Patch => Patch
+  }
+}
+
+///|
 fn valid_operation(value : NativeCredentialOperation) -> Bool {
-  value.max_request_bytes >= 0 &&
-  value.max_request_bytes <= 65536 &&
+  @io.valid_credential_request_bytes(
+    connector_http_method(value.verb),
+    0,
+    value.max_request_bytes,
+  ) &&
   (value.verb != @http.Get || value.max_request_bytes == 0) &&
   @credential.valid_origin(value.resource_origin) &&
   !value.operation.is_empty() &&
   value.operation.length() <= 512 &&
-  value.path.has_prefix("/") &&
-  !value.path.has_prefix("//") &&
-  value.path.length() <= 2048 &&
-  !value.path.contains("?") &&
-  !value.path.contains("#") &&
-  !value.path.contains("\u{0}") &&
+  @io.credential_request_target(value.path) is Some(_) &&
   !value.secret_path.is_empty() &&
   value.secret_path.length() <= 4096 &&
   !value.secret_path.contains("\u{0}")
@@ -606,8 +617,28 @@ fn call_native_credential_resource_owned_scope(
   current : (() -> Bool)?,
 ) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
   guard owned_operation_for(service, scope) is Some(operation) &&
-    operation.verb == verb &&
-    body.length() <= operation.max_request_bytes else {
+    operation.verb == verb else {
+    return Err(AccessDenied)
+  }
+  guard @io.client_credential_http_admission(
+      connector_http_method(verb).name(),
+      operation.path,
+      !body.is_empty(),
+      body.length().to_double(),
+      operation.max_request_bytes.to_double(),
+      None,
+      () => {
+        (
+          operation.request_headers
+          .map(headers => headers.entries())
+          .unwrap_or([]),
+          operation.response_headers
+          .map(headers => headers.names())
+          .unwrap_or([]),
+        )
+      },
+    )
+    is Ok(request_target) else {
     return Err(AccessDenied)
   }
   let preparation_file = preparation_installation_for(service, scope)
@@ -811,22 +842,20 @@ fn call_native_credential_resource_owned_scope(
         operation.resource_origin + operation.path,
         original,
         expires_at,
+        request_target=Some(request_target),
+        request_headers=operation.request_headers,
+        response_headers=operation.response_headers,
       )
     None =>
       service.client.request_bearer_file(
         verb,
         operation.resource_origin + operation.path,
-        if verb == @http.Get {
-          [{ name: "accept", value: "application/json", }]
-        } else {
-          [
-            { name: "accept", value: "application/json", },
-            { name: "content-type", value: "application/json", },
-          ]
-        },
+        @http.native_credential_request_headers(operation.request_headers, verb),
         saved_body,
         operation.secret_path,
         expires_at,
+        request_target=Some(request_target),
+        response_headers=operation.response_headers,
       )
   }
   let response = match transport {
@@ -879,7 +908,12 @@ fn call_native_credential_resource_owned_scope(
         } else {
           // Preserve the exact rejection response for the Effect Ledger.
           // HTTP rejection is not itself a semantic Effect outcome.
-          Ok({ use_cid, status: response.status, body: response.body, })
+          Ok({
+            use_cid,
+            status: response.status,
+            body: response.body,
+            headers: response.headers,
+          })
         }
       }
       Err(Journal(issue)) => return Err(TerminalRecordFailed("failed", issue))
@@ -907,7 +941,12 @@ fn call_native_credential_resource_owned_scope(
       Err(issue) => return Err(issue)
     }
   }
-  Ok({ use_cid, status: response.status, body: response.body, })
+  Ok({
+    use_cid,
+    status: response.status,
+    body: response.body,
+    headers: response.headers,
+  })
 }
 
 ///|

@@ -1,0 +1,136 @@
+///|
+test "credential request target admits the exact bounded path and query" {
+  assert_true(valid_credential_request_target("/"))
+  assert_true(
+    valid_credential_request_target("/api/search?q=%2f%20&cursor=A%2B"),
+  )
+  let target = "/?q=" + "a".repeat(2044)
+  assert_true(valid_credential_request_target(target))
+  assert_false(valid_credential_request_target(target + "a"))
+  for
+    refused in [
+      "", "//example.test", "https://example.test/x", "/a#fragment", "/a\\b", "/a?x= ",
+      "/a?x=\n", "/a?x=\u{0}", "/a?x=é", "/a?x=%", "/a?x=%0", "/a?x=%0z",
+    ] {
+    assert_false(valid_credential_request_target(refused))
+  }
+}
+
+///|
+test "credential request bytes retain the operation bounds and the whole transport ceiling" {
+  assert_true(valid_credential_request_bytes(Get, 0, 0))
+  assert_false(valid_credential_request_bytes(Get, 1, 1024))
+  assert_false(valid_credential_request_bytes(Delete, 1, 1024))
+  assert_true(valid_credential_request_bytes(Post, 0, 0))
+  assert_true(valid_credential_request_bytes(Patch, 10, 10))
+  assert_false(valid_credential_request_bytes(Patch, 11, 10))
+  assert_true(valid_credential_request_bytes(Put, 1048576, 1048576))
+  assert_false(valid_credential_request_bytes(Put, 1048577, 1048577))
+  assert_false(valid_credential_request_bytes(Post, 0, 1048577))
+  assert_false(valid_credential_request_bytes(Post, -1, 20))
+  assert_false(valid_credential_request_bytes(Post, 0, -1))
+}
+
+///|
+test "credential header declarations preserve both reserve and size checks" {
+  assert_true(
+    admit_credential_request_headers([
+      ("accept", "application/json"),
+      ("x-provider", "a b"),
+    ])
+    is Ok(_),
+  )
+  let name = "x".repeat(64)
+  assert_true(
+    admit_credential_request_headers([(name, "v".repeat(1024))]) is Ok(_),
+  )
+  assert_true(
+    admit_credential_request_headers([(name, "v".repeat(1025))])
+    is Err(InvalidRequestHeaders),
+  )
+  assert_true(
+    admit_credential_request_headers([("x-repeat", "one"), ("x-repeat", "two")])
+    is Err(InvalidRequestHeaders),
+  )
+  for value in ["", "\tx", "x\r\ny", "x ", " x", "é"] {
+    assert_true(
+      admit_credential_request_headers([("x-provider", value)])
+      is Err(InvalidRequestHeaders),
+    )
+  }
+  for invalid in ["", "-leading", "Upper", "under_score", "x\n", name + "x"] {
+    assert_true(
+      admit_credential_request_headers([(invalid, "value")])
+      is Err(InvalidRequestHeaders),
+    )
+    assert_false(valid_credential_response_header_names([invalid]))
+  }
+  for
+    reserved in [
+      "authorization", "proxy-authorization", "cookie", "set-cookie", "host", "x-cybozu-api-token",
+      "x-cybozu-authorization", "content-length", "content-type", "transfer-encoding",
+      "connection", "upgrade", "keep-alive", "te", "trailer", "expect", "proxy-connection",
+      "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto",
+    ] {
+    assert_true(
+      admit_credential_request_headers([(reserved, "value")])
+      is Err(ReservedRequestHeader),
+    )
+    assert_false(valid_credential_response_header_names([reserved]))
+  }
+  let names = Array::makei(16, index => "x-\{index}")
+  let headers = names.map(name => (name, "a"))
+  assert_true(admit_credential_request_headers(headers) is Ok(_))
+  assert_true(valid_credential_response_header_names(names))
+  assert_false(valid_credential_response_header_names(["etag", "etag"]))
+  names.push("x-extra")
+  headers.push(("x-extra", "a"))
+  assert_false(valid_credential_response_header_names(names))
+  assert_true(
+    admit_credential_request_headers(headers) is Err(InvalidRequestHeaders),
+  )
+}
+
+///|
+test "credential HTTP admission refuses an empty write for either physical body shape" {
+  for present in [false, true] {
+    for verb in ["POST", "PUT", "PATCH"] {
+      assert_true(
+        client_credential_http_admission(
+          verb,
+          "/test?x=a%20b",
+          present,
+          0.0,
+          1048576.0,
+          None,
+          () => ([], []),
+        )
+        is Err(InvalidOperation),
+      )
+    }
+  }
+  assert_true(
+    client_credential_http_admission(
+      "GET",
+      "/test?x=a%20b",
+      false,
+      0.0,
+      0.0,
+      None,
+      () => ([], []),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    client_credential_http_admission(
+      "PATCH",
+      "/test",
+      true,
+      4.0,
+      10.0,
+      Some((11.0, "application/json")),
+      () => ([], []),
+    )
+    is Err(InvalidOperation),
+  )
+}
