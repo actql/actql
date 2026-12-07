@@ -129,7 +129,7 @@ test('Table owned Site never treats a Promise or foreign thenable as its origina
     assert.equal(this, authorization); calls++;
     return mode === 'promise' ? asynchronous : mode === 'thenable' ? foreign : true;
   }};
-  const {site, request} = fixture(authorization);
+  const {site, request} = fixture(authorization, {createSite: installedTableReadSite});
   assert.throws(() => site.close(), {code: 'InstalledSourceAuthorizationCleanupPending'});
   await new Promise(resolve => setImmediate(resolve));
   assert.throws(() => site.issueReadGrant(request), {code: 'InstalledTableSiteClosed'});
