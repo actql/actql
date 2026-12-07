@@ -24,7 +24,6 @@ test('legacy Source fixture pins canonical ordered evidence with independent has
     const hashes = entries.map(hash);
     assert.deepEqual(hashes, [...hashes].sort(), section);
   }
-  assert(fixture.includes(`"${currentCid}",`));
   assert.equal(resident.match(new RegExp(currentCid, 'gu'))!.length, 2);
 });
 

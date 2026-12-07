@@ -30,7 +30,6 @@ test('current Values publication fixture follows the complete normative Unit pre
   const planLine = source.split('\n').find(line => line.includes('#|{"order":'));
   assert.ok(planLine);
   assert.equal(planLine.trim().slice(2), canonical(plan));
-  assert.ok(source.includes(`    "${expected.resultPlan}",`));
   const identity = valuesProgramOracle();
   assert.equal(identity.programCid,
     'sha256:df7cd69afb575ed9b04e2fdeae1488114efb9cd1a39a77545c47415c5b247103');

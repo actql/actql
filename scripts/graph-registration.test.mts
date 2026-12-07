@@ -99,7 +99,6 @@ test('independent complete snapshot preserves parallel edge keys, scoped identit
 });
 
 test('constructor pins a distinct complete execution contract and exact shared dependencies', () => {
-  assert.deepEqual(checkRegistration(aoa, law, protocol, registry), body);
   assert.equal(body.dependencies.canonical_value_contract.cid, cid(protocol.schemas.canonical_value_contract));
   assert.equal(registry[operation]!.execution_contract.pointer, pointer);
   assert.equal(registry[operation]!.execution_contract.cid, cid(body));

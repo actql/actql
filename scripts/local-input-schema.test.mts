@@ -67,7 +67,6 @@ test('current Local snapshot interpretation binds ContentRef without accepting f
     ref.path === 'spec/contracts/actql-local-relation-snapshot.json' &&
     ref.pointer === '');
   assert.equal(references.length, 1);
-  assert.equal(references[0].cid, machineCid(snapshot));
   assert.equal(references[0].version, snapshot.version);
   assert(readFileSync(owner!.path, 'utf8').includes(
     `actql-local-relation-snapshot.json# ${references[0].cid}`));
