@@ -123,6 +123,11 @@ pub extern "js" fn WriteRows::record_writer(
 ) -> @sqlite_scope.SqliteRecordWriteLoan = "(rows) => rows.recordWriteLoan()"
 
 ///|
+pub extern "js" fn WriteRows::record_reader(
+  self : Self,
+) -> @sqlite_scope.SqliteRecordLoan = "(rows) => rows.recordLoan()"
+
+///|
 pub extern "js" fn WriteRows::insert(
   self : Self,
   namespace_name : String,

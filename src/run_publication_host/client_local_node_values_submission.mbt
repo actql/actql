@@ -425,22 +425,40 @@ pub fn client_local_node_values_ready_write_guards(
 ///|
 /// The first Effect Run and its Ready record share a Write along with the
 /// same epoch floor and lookup deadline as an ordinary Ready transition.
-pub fn prepare_client_local_node_effect_first_write(
+pub fn[E] prepare_client_local_node_effect_first_write(
   observed : ClientLocalNodeValuesSubmission,
   candidate : ClientEffectRunJournalAppend,
-  locators : ClientSavedRunLocatorsPlan,
   request_observed_at : String,
+  read : (ClientJournalPhysicalBodyTarget) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-) -> Result[ClientJournalPhysicalWritePlan, ClientLocalNodeValuesReadyIssue] {
+  custody_lost : E,
+) -> Result[ClientJournalPhysicalWritePlan, ClientRunJournalAppendIssue[E]] {
   guard observed.clock.validity is Admissible &&
     physical_equal(observed.snapshot.submission, candidate.preparing) &&
-    candidate.write_plan(locators) is Some(plan) &&
     client_node_submission_epoch_floor_body(
       observed.clock,
       observed.authority.revision,
     )
     is Ok(next_authority) else {
-    return Err(ChangedOriginal)
+    return Err(InvalidOriginal)
+  }
+  let locators = match
+    prepare_client_saved_run_locators(
+      observed.snapshot.record.reference,
+      candidate.request,
+      candidate.definition,
+      read,
+      _ => Err(custody_lost),
+    ) {
+    Ok(locators) => locators
+    Err(Observation(issue)) => return Err(Observation(issue))
+    Err(_) => return Err(InvalidOriginal)
+  }
+  guard candidate.write_plan(locators) is Some(plan) else {
+    return Err(ForeignRun)
   }
   let deadline = match
     prepare_client_request_lookup_deadline(

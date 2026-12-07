@@ -5,6 +5,7 @@
 /// These bytes confer neither a COMMIT acknowledgement nor a start claim.
 pub struct ClientEffectRunJournalAppend {
   request : ClientRequestIdentity
+  definition : @publication.PublicationContract
   run : ClientRunJournalAppend
   preparing : ClientJournalPhysicalRow
   ready : ClientJournalPhysicalMutation
@@ -368,7 +369,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
   }
-  Ok({ request, run, preparing, ready, locator, })
+  Ok({ request, definition, run, preparing, ready, locator, })
 }
 
 ///|

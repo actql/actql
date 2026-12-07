@@ -51,6 +51,7 @@ pub fn ReadRows::record_reader(Self) -> @sqlite_scope.SqliteRecordLoan
 #external
 pub type WriteRows
 pub fn WriteRows::insert(Self, String, String, Bytes) -> Unit
+pub fn WriteRows::record_reader(Self) -> @sqlite_scope.SqliteRecordLoan
 pub fn WriteRows::record_writer(Self) -> @sqlite_scope.SqliteRecordWriteLoan
 
 // Type aliases

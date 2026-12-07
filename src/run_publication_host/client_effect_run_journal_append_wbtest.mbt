@@ -176,9 +176,10 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   let offer = prepare_client_local_node_effect_first_write(
     observed,
     candidate,
-    locators,
     at,
+    point => read(point.key.namespace_name, point.key.key),
     (_, _, _) => Ok(()),
+    "custody",
   ).unwrap()
   assert_eq(offer.guards[1].namespace_name, "client_submission_epoch")
   assert_eq(offer.guards[1].row.body, authority.body)
@@ -215,9 +216,10 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     prepare_client_local_node_effect_first_write(
       observed,
       candidate,
-      locators,
       at,
+      point => read(point.key.namespace_name, point.key.key),
       (_, _, _) => Err(CapacityExceeded),
+      "custody",
     )
     is Err(Encoding(CapacityExceeded)),
   )
