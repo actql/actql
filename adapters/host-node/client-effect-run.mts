@@ -147,41 +147,12 @@ function checkInitialEffectPreparation(value: InitialPreparation, prepared: unkn
       moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunAuthorization(value.allowed)) !== evidence.authorization) throw denied();
 }
 
-export function installNodeClientEffectRun<Value>({moon,
-  publicationControl: control = runtimeCore(moon).publicationControl,
-  journal, authorizeRequest, authorizeRunStart, prepareExecution, execute,
-  prepareDefinition, captureDefinitionExplanation, assertRequestedStopAvailable, requestIdentityFor,
-  inferPlanFor, modelPlanBindingsFor, resultPolicyOriginalFor, validateInstallation, updateTargetOriginals, reserveOriginal,
-  localPolicySigning = false,
-  now = () => new Date().toISOString()}: Installation<Value>) {
-  if (typeof moon?.clientProgramEffectCompilationIssueCode !== 'function' ||
-      typeof authorizeRequest !== 'function' ||
-      (prepareExecution !== undefined &&
-        typeof prepareExecution !== 'function') ||
-      (prepareDefinition !== undefined && typeof prepareDefinition !== 'function') ||
-      (captureDefinitionExplanation !== undefined && typeof captureDefinitionExplanation !== 'function') ||
-      (requestIdentityFor !== undefined && typeof requestIdentityFor !== 'function') ||
-      (assertRequestedStopAvailable !== undefined &&
-        typeof assertRequestedStopAvailable !== 'function') ||
-      (inferPlanFor !== undefined && typeof inferPlanFor !== 'function') ||
-      (modelPlanBindingsFor !== undefined && typeof modelPlanBindingsFor !== 'function') ||
-      (resultPolicyOriginalFor !== undefined &&
-        typeof resultPolicyOriginalFor !== 'function') ||
-      (validateInstallation !== undefined && typeof validateInstallation !== 'function') ||
-      typeof localPolicySigning !== 'boolean' ||
-      (reserveOriginal !== undefined && typeof reserveOriginal !== 'function') ||
-      (updateTargetOriginals !== undefined &&
-        (typeof moon?.clientProgramEffectTargetSelections !== 'function' ||
-         typeof moon?.clientProgramEffectTargetSelectionOriginal !== 'function')) ||
-      typeof execute !== 'function' ||
-      typeof journal?.reservePhysicalStart !== 'function' ||
-      typeof journal?.originalSubmittedIntent !== 'function' ||
-      typeof now !== 'function' ||
-      typeof moon?.clientProgramEffectRunStartCurrent !== 'function') {
-    throw new TypeError('InvalidClientEffectRunInstallation');
-  }
-  const startRun = installNodeClientRunStart<unknown, WireConnection, Runtime, Publication, RunDefinition>({journal, requestControl: moon,
-    publicationControl: control, authorizeRunStart});
+type EffectCompilerInstallation = Pick<Installation<unknown>, 'moon' | 'validateInstallation' |
+  'updateTargetOriginals' | 'inferPlanFor' | 'resultPolicyOriginalFor'> &
+  Readonly<{control: Publication; now(): string}>;
+
+export function installNodeEffectCompiler({moon, control, validateInstallation, updateTargetOriginals,
+  inferPlanFor, resultPolicyOriginalFor, now}: EffectCompilerInstallation) {
   const queryTimeNames = ['clientProgramEffectRequiresQueryTime',
     'clientProgramPrepareEffectQueryTime', 'clientProgramQueryTimeCreatedAt',
     'clientProgramBindEffectQueryTime', 'clientProgramRestoreEffectQueryTimePreparation',
@@ -209,7 +180,6 @@ export function installNodeClientEffectRun<Value>({moon,
     if (queryTime === undefined) throw denied();
     return {queryTimePreparation, queryTime};
   };
-  const handles = new WeakMap<object, Owner>();
   const compilations = new WeakMap<object, unknown>();
   const contentPolicies = new WeakMap<object, ResultPolicy>();
   const compile = (prepared: unknown) => {
@@ -248,6 +218,69 @@ export function installNodeClientEffectRun<Value>({moon,
     compilations.set(prepared, compilation);
     return compilation;
   };
+  const issue = (prepared: unknown, namespaceId: string, identity: unknown, policy: Policy,
+      requiresQueryTime: boolean, compiled: Compile) => {
+    const queryTimePreparation = requiresQueryTime
+      ? checked(queryTimeCall(1, [prepared, identity, sampleOriginalQueryTime()]))
+      : undefined;
+    const createdAt = queryTimePreparation === undefined ? policy.createdAt
+      : queryTimeCall(2, [queryTimePreparation]) as string;
+    const resultPolicyOriginal = contentPolicies.get(prepared as object) ?? resultPolicyOriginalFor?.(prepared);
+    const compilation = compiled();
+    const allowed = checked(moon.clientProgramIssueAllowedEffectRun(
+      compilation, policy.executionContextCid, policy.hostPolicyCid, policy.expiresAt));
+    const definition = checked(moon.clientProgramIssueEffectRunDefinition(
+      allowed, namespaceId, randomUUID(), createdAt, policy.expiresAt));
+    if (queryTimePreparation !== undefined) {
+      checked(queryTimeCall(3, [queryTimePreparation, prepared, allowed, definition, identity]));
+    }
+    if (!moon.clientProgramEffectRunStartCurrent(allowed, definition, now())) throw expired();
+    const runDefinition = control.admit('run_definition',
+      moon.strategyPublicationContractJson(definition), limits) as RunDefinition;
+    return {queryTimePreparation, resultPolicyOriginal, compilation, allowed, definition, runDefinition};
+  };
+  return Object.freeze({compile, issue, queryTimeRequired, restoreQueryTime});
+}
+
+export function installNodeClientEffectRun<Value>({moon,
+  publicationControl: control = runtimeCore(moon).publicationControl,
+  journal, authorizeRequest, authorizeRunStart, prepareExecution, execute,
+  prepareDefinition, captureDefinitionExplanation, assertRequestedStopAvailable, requestIdentityFor,
+  inferPlanFor, modelPlanBindingsFor, resultPolicyOriginalFor, validateInstallation, updateTargetOriginals, reserveOriginal,
+  localPolicySigning = false,
+  now = () => new Date().toISOString()}: Installation<Value>) {
+  if (typeof moon?.clientProgramEffectCompilationIssueCode !== 'function' ||
+      typeof authorizeRequest !== 'function' ||
+      (prepareExecution !== undefined &&
+        typeof prepareExecution !== 'function') ||
+      (prepareDefinition !== undefined && typeof prepareDefinition !== 'function') ||
+      (captureDefinitionExplanation !== undefined && typeof captureDefinitionExplanation !== 'function') ||
+      (requestIdentityFor !== undefined && typeof requestIdentityFor !== 'function') ||
+      (assertRequestedStopAvailable !== undefined &&
+        typeof assertRequestedStopAvailable !== 'function') ||
+      (inferPlanFor !== undefined && typeof inferPlanFor !== 'function') ||
+      (modelPlanBindingsFor !== undefined && typeof modelPlanBindingsFor !== 'function') ||
+      (resultPolicyOriginalFor !== undefined &&
+        typeof resultPolicyOriginalFor !== 'function') ||
+      (validateInstallation !== undefined && typeof validateInstallation !== 'function') ||
+      typeof localPolicySigning !== 'boolean' ||
+      (reserveOriginal !== undefined && typeof reserveOriginal !== 'function') ||
+      (updateTargetOriginals !== undefined &&
+        (typeof moon?.clientProgramEffectTargetSelections !== 'function' ||
+         typeof moon?.clientProgramEffectTargetSelectionOriginal !== 'function')) ||
+      typeof execute !== 'function' ||
+      typeof journal?.reservePhysicalStart !== 'function' ||
+      typeof journal?.originalSubmittedIntent !== 'function' ||
+      typeof now !== 'function' ||
+      typeof moon?.clientProgramEffectRunStartCurrent !== 'function') {
+    throw new TypeError('InvalidClientEffectRunInstallation');
+  }
+  const startRun = installNodeClientRunStart<unknown, WireConnection, Runtime, Publication, RunDefinition>({journal, requestControl: moon,
+    publicationControl: control, authorizeRunStart});
+  const effectCompiler = installNodeEffectCompiler({moon, control, validateInstallation, updateTargetOriginals,
+    inferPlanFor, resultPolicyOriginalFor, now});
+  const {compile, queryTimeRequired, restoreQueryTime} = effectCompiler;
+  const handles = new WeakMap<object, Owner>();
   const admitEvidence = (name: string, wire: unknown) => checked(
     moon.strategyRunEvidenceAdmit(name, wire as string, limits.maxWireBytes,
       limits.maxNodes, limits.maxDepth));
@@ -391,27 +424,9 @@ export function installNodeClientEffectRun<Value>({moon,
           // new invocation. A policy's old creation time is not a fresh query
           // sample. Keep the one preparation before dependent compilation;
           // a race/lookup later restores the winning saved original instead.
-          const queryTimePreparation = requiresQueryTime
-            ? checked(queryTimeCall(1, [prepared, identity, sampleOriginalQueryTime()]))
-            : undefined;
-          const createdAt = queryTimePreparation === undefined ? policy.createdAt
-            : queryTimeCall(2, [queryTimePreparation]) as string;
-          // The installed Host selects an actual Result policy original before
-          // this new Run is recorded. A retained Run reuses its saved original.
-          const resultPolicyOriginal = contentPolicies.get(prepared as object) ?? resultPolicyOriginalFor?.(prepared);
-          const definitionCompilation = compiled();
-          const allowed = checked(moon.clientProgramIssueAllowedEffectRun(
-            definitionCompilation, policy.executionContextCid, policy.hostPolicyCid,
-            policy.expiresAt));
-          const definition = checked(moon.clientProgramIssueEffectRunDefinition(
-            allowed, namespaceId, randomUUID(), createdAt, policy.expiresAt));
-          if (queryTimePreparation !== undefined) {
-            checked(queryTimeCall(3, [queryTimePreparation, prepared, allowed, definition, identity]));
-          }
-          if (!moon.clientProgramEffectRunStartCurrent(allowed,
-            definition, now())) throw expired();
-          const runDefinition = control.admit('run_definition',
-            moon.strategyPublicationContractJson(definition), limits) as RunDefinition;
+          const {queryTimePreparation, resultPolicyOriginal, compilation: definitionCompilation,
+            allowed, definition, runDefinition} = effectCompiler.issue(
+            prepared, namespaceId, identity, policy, requiresQueryTime, compiled);
           const updateTargetRunOriginal = updateTargetOriginals?.captureRun({prepared,
             allowed, definition, identity, compilation: definitionCompilation, runDefinition}, reserveOriginal);
           // Selected UPDATE/STORE custody already contains this exact codec;

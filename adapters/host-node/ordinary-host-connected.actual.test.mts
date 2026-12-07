@@ -134,6 +134,7 @@ test('ordinary actual Host SELECT all close reopen and independent instances wit
       assert.equal(combined.prepare('PRAGMA application_id').get()?.application_id, localSqliteCombinedFormat.applicationId);
       const rows = combined.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
       assert.equal(rows.get('client_local_adoption')?.total, 1);
+      assert.equal(rows.get('client_captured_result_retention')?.total, 0);
       assert.equal(combined.prepare(
         "SELECT 1 AS present FROM actql_records WHERE namespace = 'public_index' LIMIT 1",
       ).get()?.present, 1);

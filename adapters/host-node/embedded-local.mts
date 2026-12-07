@@ -2798,6 +2798,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let sourcePublicationSources: readonly SourceInventoryMember[] | undefined;
   let sourceCheckpointInventory: EmbeddedInstallation['sourceCheckpointInventory'];
   let installedEffect: EffectInventory | undefined;
+  const namespaceId = 'local';
+  let authorityScopeCid: string;
+  let diagnostic!: DiagnosticDelivery;
+  let registry: DispatchInstallation['registry'];
+  let values: string;
+  let fragment: string;
+  let ordered: string;
+  let checkpoints: CheckpointServices | undefined;
+  let modelController: ConfiguredModelContinuation | undefined;
+  const missingModelExecutionRefusals = new WeakSet();
+  let prepareSubmit: InstalledSubmitPreparation;
   let environmentWire: string, effectiveHostCapacityPolicyCid;
   let environmentBody, environmentEvidenceCid, composedEnvironment, finalEnvironmentOriginal;
   let updateTargetOriginals: ReturnType<typeof installUpdateTargetOriginals>;
@@ -3581,9 +3592,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       throw cause;
     }
   }
+  updateTargetOriginals = installUpdateTargetOriginals({moon, control, installedEffect,
+    // Preserve the exact same feature selection used for this installed
+    // Environment; a generic inverse default cannot replace its profiles.
+    features: [textTimeEnabled, true, true, true, true, calendarArtifact !== undefined, false],
+    limits: localContractLimits,
+    issueMaterials: facts => preparation.issueManagedEffectMaterials(moon, facts.prepared as object,
+      facts.allowed, facts.definition, facts.identity, facts.compilation),
+    admitMaterials: facts => preparation.admitManagedEffectMaterials(moon, facts.prepared as object,
+      facts.wire, facts.runDefinitionCid, facts.compilation, facts.identity, facts.features)});
   if (useCanonicalResult) {
-    const local = projectCanonicalHost ?? await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
-    const scope = Object.freeze({namespaceId: 'local', authorityScopeCid: local.authorityScopeCid});
+    const local = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
+    authorityScopeCid = local.authorityScopeCid;
+    const scope = Object.freeze({namespaceId, authorityScopeCid});
     const current = () => {
       if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
       assertProjectRuntime();
@@ -3654,7 +3675,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
       }
     }
-    const prepareSubmit = installSubmissionPreparation();
+    prepareSubmit = installSubmissionPreparation();
     const authorizeStaticPlan = (request: HostConnectionInput) =>
       hostConnection(request) && readAuthorization.staticPlanImmediate(request) === true;
     const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
@@ -3674,9 +3695,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return undefined;
       },
     });
-    const diagnostic = createDiagnosticObserver(authorization?.observe);
-    const sequences = {registry: sequenceContracts.admission, values: sequenceContracts.contracts.values,
-      fragment: sequenceContracts.contracts.expression, ordered: sequenceContracts.contracts.ordered};
+    diagnostic = createDiagnosticObserver(authorization?.observe);
+    registry = sequenceContracts.admission;
+    values = sequenceContracts.contracts.values;
+    fragment = sequenceContracts.contracts.expression;
+    ordered = sequenceContracts.contracts.ordered;
+    const sequences = {registry, values, fragment, ordered};
     const dispatch = installNodeValuesClientDispatchOwner({moon, control: control as DispatchInstallation['control'],
       store: local.publisher.view, storeAuthorityCid: authorityCid(), ...scope, now, hostConnection, beforeDispatch,
       observed: diagnostic, ...sequences, sourceProfile: sourceProfile as DispatchInstallation['sourceProfile'],
@@ -4220,12 +4244,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     });
   }
   const controlHistory = bindNodeControlHistory(moon);
-  let registry: DispatchInstallation['registry'];
-  let values: string;
-  let fragment: string;
-  let ordered: string;
-  const namespaceId = 'local';
-  const authorityScopeCid = cid({version: 'actql-local-owner-scope/0.1',
+  authorityScopeCid = cid({version: 'actql-local-owner-scope/0.1',
     root, principalId, ...(hostCapacityPolicy === undefined ? {} :
       {hostCapacityPolicyCid: effectiveHostCapacityPolicyCid}),
     ...(hostLookupExecutionPolicy === undefined ? {} :
@@ -4248,11 +4267,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
   }
   const effectEvidenceKey = mockAccount?.evidenceKey;
-  let checkpoints: CheckpointServices | undefined;
   let runAcceptance: RunAcceptance['runAcceptance'] | undefined;
-  let modelController: ConfiguredModelContinuation | undefined;
   let dispatchOwner: ReturnType<typeof installNodeClientDispatchOwner> | undefined;
-  let diagnostic!: DiagnosticDelivery;
   let observation: ReturnType<typeof installHostObservation>;
   let localSnapshotConfiguration: ReturnType<typeof installLocalRetainedStore | typeof installLocalSnapshotStore> | undefined;
   let ownerViews: ReturnType<typeof installClientEffectObservations> | undefined;
@@ -4439,16 +4455,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       actual === principalId && ref.namespaceId === namespaceId &&
       ref.authorityScopeCid === authorityScopeCid});
   const {check, checkSource} = checkForConnection(hostConnection, authorization, observation);
-  updateTargetOriginals = installUpdateTargetOriginals({moon, control, installedEffect,
-    // Preserve the exact same feature selection used for this installed
-    // Environment; a generic inverse default cannot replace its profiles.
-    features: [textTimeEnabled, true, true, true, true, calendarArtifact !== undefined, false],
-    limits: localContractLimits,
-    issueMaterials: facts => preparation.issueManagedEffectMaterials(moon, facts.prepared as object,
-      facts.allowed, facts.definition, facts.identity, facts.compilation),
-    admitMaterials: facts => preparation.admitManagedEffectMaterials(moon, facts.prepared as object,
-      facts.wire, facts.runDefinitionCid, facts.compilation, facts.identity, facts.features)});
-  const prepareSubmit = installSubmissionPreparation({journal: journal!, restore: {
+  prepareSubmit = installSubmissionPreparation({journal: journal!, restore: {
     restoreEffectOriginal: updateTargetOriginals.restorePrepared as NonNullable<Parameters<typeof installNodeClientProgramPreparation>[0]['restoreEffectOriginal']>,
     restoreInferOriginal: (original, definition, request, evidence, restorationRequest) =>
       preparation.restoreManagedModelOriginal(moon, restorationRequest as object, original as InstalledModelRestoreArgs[1], definition as InstalledModelRestoreArgs[2], request as InstalledModelRestoreArgs[3],
@@ -4861,9 +4868,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
     }
   };
-  const missingModelExecutionRefusals = new WeakSet();
-  const prepareInferSelection = (preparedProgram: object, occurrence?: unknown, retain = true,
-      sourceCoordinates?: ModelSourceCoordinates): EmbeddedInferMember | undefined => {
+  function prepareInferSelection(preparedProgram: object, occurrence?: unknown, retain = true,
+      sourceCoordinates?: ModelSourceCoordinates): EmbeddedInferMember | undefined {
     // The Effect compiler retains this exact graph for the saved admission.
     // Current account/egress callbacks are checked again by physical dispatch.
     if (retain && occurrence !== undefined && inferSelections.has(preparedProgram)) {
@@ -5270,7 +5276,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           // The normal supplier/current resource admission is still separate.
           originalStorageDimensions: originalReadInstallation === undefined
             ? undefined : selectedInferTrustedStoreDimensions(modelRuntimeView,
-              runtimeOriginals(), store!, publicationStoreModule),
+              runtimeOriginals(), projectCanonicalHost?.publisher.view ?? store!, publicationStoreModule),
           rawCaptureSelection: physical.rawCaptureSelection,
           entryPersistence: physical.entryPersistence,
           reconcileResponse: physical.reconcileResponse,
@@ -5283,16 +5289,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         throw clientOperationError('ClientProgramUnsupported', cause);
       }
     }
-  };
+  }
   // LIVE Model preparation only, after its original managed Run is retained.
   // Stored outcome/review/approval paths never call this physical input hook.
-  const prepareMockModelInputs = async (selection: EmbeddedInferSelection | undefined) => {
+  async function prepareMockModelInputs(selection: EmbeddedInferSelection | undefined) {
     for(const member of selection?.components??(selection===undefined?[]:[selection])){
       if(member.localMock!==true)continue;
       await mockModels!.prepareAnswersForRuntime(moon,member.originalMockInstallation);
       member.currentProvider!();
     }
-  };
+  }
   // Preadmission and submission revisit the same Prepared through different
   // packet wrappers. Retain its original Request identity, not an equivalent
   // reconstruction that the live Run's exact-original fence must refuse.
@@ -5323,8 +5329,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   };
   // Both entry families retain the same complete ordered Model inventory.
   // The existing selection map owns it; quantities alone grant no execution.
-  const prepareComposedInferSelection = (preparedProgram: object, occurrences: readonly unknown[],
-      modelCoordinates?: ModelSourceCoordinates) => {
+  function prepareComposedInferSelection(preparedProgram: object, occurrences: readonly unknown[],
+      modelCoordinates?: ModelSourceCoordinates) {
     if (inferSelections.has(preparedProgram)) return;
     const components = Object.freeze(occurrences.map(occurrence =>
       prepareInferSelection(preparedProgram, occurrence, false)!)) as readonly EmbeddedInferGroupMember[];
@@ -5347,14 +5353,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     inferSelections.set(preparedProgram, Object.freeze({components, quantityCapacity, sourceCoordinates: modelCoordinates,
       ...(restoredRun === undefined ? {} : {restoredRun}), graph,
       egressFailure: components.find(component => component.egressFailure !== undefined)?.egressFailure}));
-  };
-  const prepareEffectInferSelection = (prepared: object) => {
+  }
+  function prepareEffectInferSelection(prepared: object) {
     const occurrences = typeof moon.clientProgramEffectInferOccurrences === 'function'
       ? checked(moon.clientProgramEffectInferOccurrences(prepared)) as readonly unknown[]
       : [moon.clientProgramEffectInferOccurrence(prepared)].filter(value => value !== undefined);
     if (occurrences.length > 1) prepareComposedInferSelection(prepared, occurrences);
     else if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0]);
-  };
+  }
   const requestOf = ({preparedProgram, requestId}: Readonly<{preparedProgram: object; requestId: string}>,
       retainSourceRefusal?: (error: unknown, request: unknown, adapter: unknown, sourceRef: string, selection?: EffectSelectionRefusal['selection']) => void) => {
     prepareSubmit.assertOwned(preparedProgram);
