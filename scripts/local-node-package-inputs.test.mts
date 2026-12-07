@@ -4,7 +4,7 @@ import {mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, w
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'node:test';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {checkHostBundle, generateInstallations, readHostBundles} from './connector-node-bundles.mjs';
 import {renderBuiltinSourceInstallations} from './connector-host-bundle-contract.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
@@ -14,6 +14,7 @@ import {builtinSourceInstallationModule, localNodePackageInputs} from './local-n
 import {installedConnectors} from '../adapters/connectors-builtin/installations.generated.mjs';
 
 import type {TestContext} from 'node:test';
+import type {InstalledConnectorEntry} from '../packages/local-node/index.d.ts';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const put = (root: string, path: string, content: string) => {
@@ -98,7 +99,7 @@ test('a physical Host installation needs no artificial MoonBit provider bundle',
   assert.ok(inputs.dataFiles.includes('adapters/connectors/example/io/worker.py'));
 });
 
-test('implementation inventory includes owned transitive imports and physical contracts', t => {
+test('implementation inventory includes owned transitive imports and physical contracts', async t => {
   const {root, manifest, write, generate} = fixture(t);
   put(root, 'adapters/connectors/example/host/helper.mjs', 'export const helper = 1;\n');
   put(root, 'adapters/connectors/example/host/source.mjs',
@@ -109,9 +110,13 @@ test('implementation inventory includes owned transitive imports and physical co
   manifest.installation.assets!.push(contract);
   write(); generate();
   assert.ok(localNodePackageInputs(root).dataFiles.includes(contract));
-  const generated = readFileSync(join(root, 'adapters/connectors-builtin/installations.generated.mjs'), 'utf8');
-  assert.match(generated, /path: "adapters\/connectors\/example\/host\/helper\.mjs"/);
-  assert.match(generated, /path: "spec\/contracts\/actql-example-storage\.json"/);
+  const table = pathToFileURL(join(root, 'adapters/connectors-builtin/installations.generated.mjs'));
+  const {installedConnectors} = await import(table.href) as {installedConnectors: InstalledConnectorEntry[]};
+  const members = installedConnectors[0].implementationFiles!;
+  for (const path of ['adapters/connectors/example/host/helper.mjs', contract]) {
+    assert.deepEqual(members.find(file => file.path === path),
+      {path, href: pathToFileURL(join(root, path)).href});
+  }
   // The actual import graph, not an independently maintained module list,
   // refuses a missing transitive implementation before packaging.
   renameSync(join(root, 'adapters/connectors/example/host/helper.mjs'), join(root, 'helper-backup.mjs'));
