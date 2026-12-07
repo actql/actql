@@ -2806,15 +2806,10 @@ row-level write decomposition are not used for bulk Table actions.
 
 <!-- requirement-block: table-actions.presence -->
 Storage MUST preserve logical types, duplicate rows, column order and
-Required/Conditional separately from nullable. The Local Iceberg encoding binds
-Conditional value/presence fields by field IDs: false/NULL restores omission, true/NULL restores
-present NULL and true/value restores a value. Missing or NULL companions,
-false/value, missing value fields, changed field-ID/type mappings and logical
-type/nullability violations are rejected before default projection. Unsupported
-types are refused before Table writes; sample rows and empty data do not infer
-schema or presence. Those physical fields belong to the Local Connector
-contract, not to the shared Table schema. The selected Connector validates its
-sealed storage mapping; the shared Owner retains its content and schema references.
+Required/Conditional separately from nullable. The selected Connector rejects invalid presence, type, nullability and storage mapping before default
+projection. Unsupported types are refused before Table writes, including empty
+input. The sealed storage mapping belongs to the selected Connector. The shared
+Owner retains its content and schema references.
 
 <!-- requirement-block: table-actions.custody -->
 Cleanup MUST retain potentially published files and reservations while commit
@@ -2835,6 +2830,3 @@ GC and external writers are unsupported.
 <!-- machine-import: ../../spec/contracts/actql-table-effect.json#/schemas/receipt sha256:05afe996705f41ca6fa66aa3a0fa2023b9c5e1638d7cf33babbff6d047dc0fb1 -->
 <!-- machine-import: ../../spec/contracts/actql-table-effect.json#/schemas/noncommit_receipt sha256:d9ff33a005f235cde2f6889c5f841f1e1af4a759c1cc0fc7864443781de929de -->
 <!-- machine-import: ../../spec/contracts/actql-table-effect.json#/schemas/storage_mapping sha256:f3536388d44108630672f7b9948ba25e928e8d075132c9b8f051985186891224 -->
-<!-- machine-import: ../../spec/contracts/actql-local-table-iceberg.json# sha256:6702d5387236e077b9d68e06fc182652592e45ffd428110ac71fe871c237796f -->
-<!-- machine-import: ../../spec/contracts/actql-local-table-iceberg.json#/schemas/receipt sha256:353cc74878dc9edbd93b235c0976b922a000f2cb08b96fd69aa6516b49444432 -->
-<!-- machine-import: ../../spec/contracts/actql-local-table-iceberg.json#/schemas/storage_mapping sha256:684261d68d4f3c71d357c3dd32b9cabc25abf2fa72cc125eeedd17ce4bf81dd1 -->

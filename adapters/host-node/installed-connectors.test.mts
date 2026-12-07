@@ -289,24 +289,17 @@ test('owned declarations preserve the closed identity profile and response-heade
   }
 });
 
-test('Local Table Source and Effect use declared roles and reject retired built-in profiles', async () => {
-  const {installedEffectTable, loadInstalledEffectModule} = await import('./installed-connectors.mjs');
+test('retired Local Table profiles are refused before loading an implementation', async () => {
+  const {installedEffectTable} = await import('./installed-connectors.mjs');
   const sources = installedConnectorTable(installedConnectors);
   const effects = installedEffectTable(installedConnectors);
-  const source = installedConnectorFor(sources, {version: 'actql-installed-local-table-source/0.1'});
-  const effect = installedConnectorFor(effects, {version: 'actql-installed-local-table-effect/0.1'});
-  assert.equal(source, effect, 'both roles belong to the same declared Local Connector');
-  assert.equal(source.registration, 'local');
-  assert.equal(source.revision, 'local/0.1');
-  assert.equal(providerBundleUrl(source), undefined, 'physical I/O needs no dummy MoonBit bundle');
-  const sourceModule = await loadInstalledConnectorModule(source);
-  const effectModule = await loadInstalledEffectModule(effect);
-  assert.equal(typeof sourceModule.check, 'function');
-  assert.equal(typeof effectModule.check, 'function');
-  assert.throws(() => installedConnectorFor(sources, {version: 'actql-installed-table-source/0.1'}),
-    {code: 'InvalidInstalledSourceProfile'});
-  assert.throws(() => installedConnectorFor(effects, {version: 'actql-installed-table-effect/0.1'},
-    'InvalidInstalledEffectProfile'), {code: 'InvalidInstalledEffectProfile'});
+  for (const version of ['actql-installed-local-table-source/0.1', 'actql-installed-table-source/0.1']) {
+    assert.throws(() => installedConnectorFor(sources, {version}), {code: 'InvalidInstalledSourceProfile'});
+  }
+  for (const version of ['actql-installed-local-table-effect/0.1', 'actql-installed-table-effect/0.1']) {
+    assert.throws(() => installedConnectorFor(effects, {version}, 'InvalidInstalledEffectProfile'),
+      {code: 'InvalidInstalledEffectProfile'});
+  }
 });
 
 test('explicit tables retain a detached immutable implementation inventory', () => {
@@ -332,8 +325,8 @@ test('explicit tables retain a detached immutable implementation inventory', () 
   }
 });
 
-test('explicit tables preserve the declared Local Table implementation files', () => {
-  const declared = installedConnectors.find(value => value.registration === 'local');
+test('explicit tables preserve the declared GitHub implementation files', () => {
+  const declared = installedConnectors.find(value => value.registration === 'github');
   assert.ok(declared?.implementationFiles!.length! > 0);
   const handle = createInstalledConnectorTable(installedConnectors);
   const selected = installedConnectorForTable(handle, 'source',

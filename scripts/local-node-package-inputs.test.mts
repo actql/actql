@@ -60,7 +60,7 @@ test('real declared providers supply runtime, adapter and static asset inventory
   }
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/github/host/installed-github-source.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/github/host/installed-github-effect.mjs'));
-  assert.ok(inputs.adapterEntries.includes('adapters/connectors/local/host/installed-local-table.mjs'));
+  assert.ok(!inputs.adapterEntries.includes('adapters/connectors/local/host/installed-local-table.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/sheets/host/installed-sheets.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/snowflake/host/installed-snowflake-source.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/bigquery/host/installed-bigquery-source.mjs'));
@@ -74,8 +74,8 @@ test('real declared providers supply runtime, adapter and static asset inventory
     'adapters/connectors/snowflake/site/snowflake-sql-read.mjs']) {
     assert.ok(table.includes(`path: ${JSON.stringify(path)}`));
   }
-  assert.ok(inputs.dataFiles.includes('adapters/connectors/local/iceberg/process_worker.py'));
-  assert.ok(inputs.dataFiles.includes('spec/contracts/actql-local-table-iceberg.json'));
+  assert.ok(!inputs.dataFiles.some(path => path.startsWith('adapters/connectors/local/iceberg/')));
+  assert.ok(!inputs.dataFiles.includes('spec/contracts/actql-local-table-iceberg.json'));
   assert.ok(inputs.dataFiles.includes('src/connectors/github/source-views.json'));
   assert.ok(inputs.dataFiles.includes('src/connectors/github/writes.json'));
   assert.equal(new Set(inputs.runtimeFiles).size, inputs.runtimeFiles.length);

@@ -619,7 +619,7 @@ test "funded Local Project selection retains every supported table" {
       _ => Ok(()),
       client_project_local_files_issue_code,
     )
-    is Err("InvalidLocalFilesConnection"),
+    is Err("LocalIcebergUnsupported"),
   )
-  assert_eq(original.local_files(0, 100, 2).unwrap().csv_tables.length(), 0)
+  assert_true(original.local_files(0, 100, 2) is Err(LocalIcebergUnsupported))
 }

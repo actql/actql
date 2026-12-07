@@ -6840,6 +6840,7 @@ pub fn ClientProjectLocalFiles::prepare_catalog_specification(Self, String, @cli
 pub(all) enum ClientProjectLocalFilesIssue {
   InvalidLocalFilesConnection
   LocalFilesVersionUnavailable
+  LocalIcebergUnsupported
   CsvTable(@client_row_source_host.LocalCsvTableIssue)
 }
 

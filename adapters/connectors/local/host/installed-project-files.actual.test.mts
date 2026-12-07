@@ -84,8 +84,7 @@ test('absent and unrelated connections create no Local declaration or default li
 
 test('actual Common restores distinct declared CSV views with their original schema and key',async()=>{
   const tables={small:{path:'small.csv',columns:{id:'int64',name:'string'},key:['id']},
-    other:{path:'other.csv',columns:{id:'int64',name:'string'},key:['id']},
-    events:{path:'warehouse/events',format:'iceberg'}};
+    other:{path:'other.csv',columns:{id:'int64',name:'string'},key:['id']}};
   const f=await fixture(document(JSON.stringify({connector:'local',root:'../data',tables})));
   let opens=0;
   const preparation=await prepareInstalledProjectLocalFiles(moon,f.project,{limits,assertCurrent(){},
@@ -115,6 +114,23 @@ test('actual Common restores distinct declared CSV views with their original sch
     declaration.views.find(view=>view.resource==='other')?.source_ref);
   assert.equal(Object.keys(source.csvTransports).length,2);
   preparation.retire(moon);
+});
+
+test('Local preparation rejects Iceberg even alongside an admitted CSV declaration',async()=>{
+  const small={path:'small.csv',columns:{id:'int64'},key:['id']};
+  for(const declared of [
+    {tables:{small,events:{path:'warehouse/events',format:'iceberg'}}},
+    {tables:{small},default_format:'iceberg'},
+  ]){
+    const f=await fixture(document(JSON.stringify({connector:'local',root:'../data',...declared})));
+    let opens=0;
+    await assert.rejects(prepareInstalledProjectLocalFiles(moon,f.project,{limits,assertCurrent(){},
+      openFile:async(path: string,...args: [flags: string])=>{
+        assert.equal(path,join(f.directory,'configuration/connectors.json'));
+        opens++;return open(path,...args);
+      }}),{code:'LocalIcebergUnsupported'});
+    assert.equal(opens,1,'only the Project configuration was opened');
+  }
 });
 
 test('Local preparation refuses malformed roots and unsupported version selection without guessed semantics',async()=>{

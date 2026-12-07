@@ -154,33 +154,6 @@ export const installedConnectors = Object.freeze([
     }),
   }),
   Object.freeze({
-    name: "local", registration: "local",
-    revision: "local/0.1",
-    implementationFiles: Object.freeze([
-      Object.freeze({path: "adapters/connectors/local/host/iceberg-process.mjs", href: new URL("../connectors/local/host/iceberg-process.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/host/installed-local-table.mjs", href: new URL("../connectors/local/host/installed-local-table.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/README.md", href: new URL("../connectors/local/iceberg/README.md", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/catalog.py", href: new URL("../connectors/local/iceberg/catalog.py", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/custody.py", href: new URL("../connectors/local/iceberg/custody.py", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/physical.py", href: new URL("../connectors/local/iceberg/physical.py", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/process_worker.py", href: new URL("../connectors/local/iceberg/process_worker.py", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/requirements.in", href: new URL("../connectors/local/iceberg/requirements.in", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/requirements.lock", href: new URL("../connectors/local/iceberg/requirements.lock", import.meta.url).href}),
-      Object.freeze({path: "spec/contracts/actql-local-table-iceberg.json", href: new URL("../../spec/contracts/actql-local-table-iceberg.json", import.meta.url).href}),
-    ]),
-    responseHeaders: Object.freeze([]),
-    source: Object.freeze({
-      profileVersion: "actql-installed-local-table-source/0.1",
-      load: () => import("../connectors/local/host/installed-local-table.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledTableSourceProfile, identityParts: module.installedTableSourceIdentityParts, load: module.loadInstalledTableSource})),
-    }),
-    effect: Object.freeze({
-      profileVersion: "actql-installed-local-table-effect/0.1",
-      load: () => import("../connectors/local/host/installed-local-table.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledTableEffectProfile, identityParts: module.installedTableEffectIdentityParts, load: module.loadInstalledTableEffect})),
-    }),
-  }),
-  Object.freeze({
     name: "notion", registration: "notion",
     revision: "notion/0.1",
     implementationFiles: Object.freeze([

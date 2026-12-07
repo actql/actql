@@ -4097,25 +4097,6 @@ pub fn client_program_issue_source_free_exported_local_effect_result_artifact(
 }
 
 ///|
-#export_name("clientProgramLocalEffectTableStorageMapping")
-pub fn client_program_local_effect_table_storage_mapping(
-  artifact : @publication_host.ClientEffectLocalResultArtifact,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @local_table.IcebergStorageMapping,
-  @local_table.IcebergStorageMappingIssue,
-] {
-  @local_table.issue_table_storage_mapping(
-    @publication_host.client_effect_local_relation_export_receipt(artifact),
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 #export_name("clientProgramBindTableInput")
 pub fn client_program_bind_table_input(
   owner : @publication_host.PreparedClientEffectComputation,
@@ -4147,38 +4128,6 @@ pub fn client_program_bind_table_input(
   @publication_host.bind_client_table_input(
     owner, inputs, member_index, artifact, identity, scope, operation_wire, reference,
     max_bytes, max_nodes, max_depth,
-  )
-}
-
-///|
-#export_name("clientProgramLocalTableStorageMappingJson")
-pub fn client_program_local_table_storage_mapping_json(
-  value : @local_table.IcebergStorageMapping,
-) -> String {
-  @local_table.table_storage_mapping_json(value)
-}
-
-///|
-#export_name("clientProgramLocalTableStorageMappingCid")
-pub fn client_program_local_table_storage_mapping_cid(
-  value : @local_table.IcebergStorageMapping,
-) -> String {
-  @local_table.table_storage_mapping_cid(value)
-}
-
-///|
-#export_name("clientProgramAdmitLocalTableStorageMapping")
-pub fn client_program_admit_local_table_storage_mapping(
-  wire : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @local_table.IcebergStorageMapping,
-  @local_table.IcebergStorageMappingIssue,
-] {
-  @local_table.admit_table_storage_mapping(
-    wire, max_bytes, max_nodes, max_depth,
   )
 }
 
@@ -4668,22 +4617,6 @@ pub fn client_program_table_operation_commit_outcome(
     operation, response_wire, status_code, expected_row_count, max_bytes, max_nodes,
     max_depth,
   ).map_err(issue => Commit(issue))
-}
-
-///|
-/// Local Connector physical admission is separate from the common logical
-/// commit Owner. Only the selected installation projects its saved response.
-#export_name("clientProgramLocalTableCommitResponse")
-pub fn client_program_local_table_commit_response(
-  response_wire : String,
-  status_code : Int32,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, @effect.TableCommitIssue] {
-  @local_table.project_iceberg_commit_response(
-    response_wire, status_code, max_bytes, max_nodes, max_depth,
-  )
 }
 
 ///|

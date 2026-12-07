@@ -496,8 +496,8 @@ or substitute process exit for Resource, Catalog or publication cleanup.
 
 ## Table announced-body construction inventory
 
-The existing Local Table frame reader runs native `JSON.parse` before its
-bounded `snapshot`. `maxNodes` therefore cannot limit the native tree which
+The managed process frame reader runs native `JSON.parse` before its bounded
+`snapshot`. `maxNodes` therefore cannot limit the native tree which
 already exists at shape refusal. The original checked announced body length
 bounds both value/field occurrences and decoded UTF16 units. The existing
 Source owner supplies the span-free JSON tree envelope; the snapshot keeps

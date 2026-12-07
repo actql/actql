@@ -35,7 +35,6 @@ import {assertInstalledSourceConstruction, retainInstalledSourceConstruction, cl
 
 import type {createNodeAuthorizationGate} from './authorization.mjs';
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
-import type {createIcebergPhysicalBridge} from '../connectors/local/host/iceberg-process.mjs';
 import type {applyCapturedEffectSet} from './effect-run-apply.mjs';
 
 type PreviewOptions = Parameters<typeof authorTableOperationPreview>[0];
@@ -57,8 +56,11 @@ type EffectControl = Pick<ReturnType<typeof effectApplicationControl>, 'logicalI
 type Gate = Awaited<ReturnType<typeof createNodeAuthorizationGate>>;
 type Decision = Awaited<ReturnType<Gate['authorize']>>;
 type Bridge = PhysicalOptions['bridge'] & DurableOptions['bridge'] & PreviewOptions['bridge'] &
-  ReconcileOptions['bridge'] & Pick<ReturnType<typeof createIcebergPhysicalBridge>, 'supportsOperation'> &
-  Partial<Pick<ReturnType<typeof createIcebergPhysicalBridge>, 'frameLimits' | 'effectPlanConstruction'>>;
+  ReconcileOptions['bridge'] & Readonly<{
+  supportsOperation(input: {action: string; kind: unknown}): boolean;
+  frameLimits?: import('./process-frames.mjs').FrameLimits;
+  effectPlanConstruction?: PhysicalPlanBuilder['construction'];
+}>;
 type InstalledTarget = PreviewOptions['members'][number]['target'] & Readonly<{
   effectId: string; resource: string; queryName?: string; installationBindingCid: string;
 }>;

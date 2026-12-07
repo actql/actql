@@ -7,14 +7,6 @@ import {pathToFileURL} from 'node:url';
 type HostChannel = Awaited<ReturnType<typeof startManagedExecution>>;
 type PreparedOptions = Parameters<typeof prepareManagedExecution>[0];
 type SpawnHook = NonNullable<Parameters<typeof startManagedExecution>[2]>;
-type TableBridge = ReturnType<typeof import('../connectors/local/host/iceberg-process.mjs').createIcebergPhysicalBridge>;
-type TableWriteInput = Parameters<TableBridge['prepareWrite']>[0];
-type TableInspector = Parameters<TableBridge['inspectReadSelectorConstruction']>[1];
-type ConstructionFacts = {nodes: bigint; wire: bigint; strings: bigint; serializerText: bigint};
-type Assert<Condition extends true> = Condition;
-type _AcceptSynchronousConstruction = Assert<(() => ConstructionFacts) extends TableInspector ? true : false>;
-type _RejectAsyncConstruction = Assert<(() => Promise<ConstructionFacts>) extends TableInspector ? false : true>;
-type _RejectMissingConstructionFields = Assert<(() => Omit<ConstructionFacts, 'serializerText'>) extends TableInspector ? false : true>;
 type ProcessTestError = Error & {code: string; cause?: {message?: string}; cleanupHandle: HostChannel['cleanupHandle']};
 type EchoReply = {value: unknown; pid: number};
 
@@ -292,99 +284,6 @@ test('declared async frame entry is refused during inert process preparation', (
   assert.equal(calls,0);
 });
 
-test('Table bridge forwards the same read body backing entry to the original process owner', async () => {
-  const {createIcebergPhysicalBridge}=await import('../connectors/local/host/iceberg-process.mjs');
-  const cid=(digit: string)=>`sha256:${digit.repeat(64)}`;
-  const bridge=createIcebergPhysicalBridge({python:pathToFileURL(process.execPath),run:'table-backing-read',
-    entry:new URL('./process-fixture.mjs',import.meta.url),
-    catalog:{database:'/UNOPENED/table.db',warehouse:'/UNOPENED/warehouse',catalogCid:cid('a'),limits:{bytes:1,files:1,operations:1}}});
-  const original=Object.freeze(new Error('OriginalTableBodyBackingRefusal'));let calls=0,failure!: ProcessTestError;
-  try{await bridge.read({}, {}, undefined,()=>{calls++;throw original;});}catch(error){failure=error as ProcessTestError;}
-  try{assert.equal(calls,1);assert.strictEqual(failure?.cause,original);assert.equal(failure.cleanupHandle.status().pending,false);}
-  finally{if(failure?.cleanupHandle)await failure.cleanupHandle.retry();}
-});
-
-test('Table prepared and readonly operations keep the original per-call body entry outside wire DATA', async () => {
-  const [{createIcebergPhysicalBridge},{createHash}]=await Promise.all([
-    import('../connectors/local/host/iceberg-process.mjs'),import('node:crypto')]);
-  const cid=(digit: string)=>`sha256:${digit.repeat(64)}`;
-  const original=Object.freeze(new Error('OriginalTableBodyBackingRefusal'));let calls=0;
-  const beforeBodyAllocation=(): undefined =>{calls++;throw original;};
-  const make=()=>createIcebergPhysicalBridge({python:pathToFileURL(process.execPath),run:'table-backing-prepared',
-    entry:new URL('./process-fixture.mjs',import.meta.url),
-    catalog:{database:'/UNOPENED/table.db',warehouse:'/UNOPENED/warehouse',catalogCid:cid('a'),limits:{bytes:1,files:1,operations:1}}});
-  const refused=async (action: () => unknown)=>{
-    const before=calls;let failure!: ProcessTestError;
-    try{await action();}catch(error){failure=error as ProcessTestError;}
-    try{assert.equal(calls,before+1);assert.strictEqual(failure?.cause,original);assert.equal(failure.cleanupHandle.status().pending,false);}
-    finally{if(failure?.cleanupHandle)await failure.cleanupHandle.retry();}
-  };
-  const bridge=make();
-  const selector={catalog_identity_cid:cid('a'),namespace:['analytics'],table_name:'rows',
-    table_uuid:'00000000-0000-0000-0000-000000000001',schema_cid:cid('b')};
-  await refused(()=>bridge.resolveGeneration(selector,undefined,beforeBodyAllocation));
-  await refused(()=>bridge.reconcileOperation({request_cid:cid('c')},undefined,beforeBodyAllocation));
-  // A transport-bound shape only: no Common Mapping/operation admission or
-  // Catalog command is supplied, and the first incoming ready frame refuses.
-  const schemaWire='{"fields":[]}',schemaCid=`sha256:${createHash('sha256').update(schemaWire).digest('hex')}`;
-  const input={operation:{action:'create',request_cid:cid('c'),schema_cid:schemaCid,input_carrier:{kind:'relation',cid:cid('d')}},
-    mapping:{},rows:[],reservation:{bytes:1,files:1},schemaWire,beforeBodyAllocation};
-  const prepared=bridge.prepareWrite(input);
-  input.beforeBodyAllocation=()=>assert.fail('mutated DATA cannot replace the selected original');
-  await refused(()=>bridge.inspect(prepared));
-  await refused(()=>bridge.execute(prepared,{useCid:cid('e')}));
-  assert.deepEqual(bridge.status(prepared),{attempted:true,stopped:true});
-  await refused(()=>bridge.reconcile(prepared));
-  await refused(()=>bridge.cleanup(prepared));
-  assert.equal(calls,6);
-});
-
-test('Table original pending body callback custody cannot become a stopped writer after process exit', async () => {
-  const [{createIcebergPhysicalBridge},{createHash}] = await Promise.all([
-    import('../connectors/local/host/iceberg-process.mjs'),import('node:crypto')]);
-  const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
-  const bridge = createIcebergPhysicalBridge({python:pathToFileURL(process.execPath),run:'table-pending-body',
-    entry:new URL('./process-fixture.mjs',import.meta.url),
-    catalog:{database:'/UNOPENED/table.db',warehouse:'/UNOPENED/warehouse',catalogCid:cid('a'),
-      limits:{bytes:1,files:1,operations:1}}});
-  // A foreign thenable is neither assimilated nor promoted to a settled
-  // callback. No Python/Catalog/resource/ordinary operation is supplied here.
-  const original = Object.freeze({then() {assert.fail('foreign callback result cannot be assimilated');}});
-  const schemaWire = '{"fields":[]}', schemaCid = `sha256:${createHash('sha256').update(schemaWire).digest('hex')}`;
-  const prepared = bridge.prepareWrite({operation:{action:'create',request_cid:cid('c'),schema_cid:schemaCid,
-    input_carrier:{kind:'relation',cid:cid('d')}},mapping:{},rows:[],reservation:{bytes:1,files:1},schemaWire,
-    beforeBodyAllocation() {return original;}} as unknown as TableWriteInput);
-  let failure!: ProcessTestError;
-  try {await bridge.execute(prepared,{useCid:cid('e')});} catch (error) {failure = error as ProcessTestError;}
-  assert.equal(failure?.code,'ExecutionChannelFailure');
-  assert.equal(failure.cause?.message,'InvalidFrameCapacityHandoff');
-  const cleanup = failure.cleanupHandle;
-  await cleanup.whenStopped();
-  assert.equal(cleanup.status().pending,true,'the original callback duty survives actual process exit');
-  assert.deepEqual(bridge.status(prepared),{attempted:true,stopped:false});
-  assert.strictEqual(failure.cleanupHandle,cleanup);
-  await assert.rejects(bridge.cleanup(prepared),{code:'TableWriterNotStopped'});
-  assert.equal(cleanup.status().pending,true);
-});
-
-test('Table pure body callback refusal before launcher selection has no physical cleanup debt', async () => {
-  const [{createIcebergPhysicalBridge},{createHash}] = await Promise.all([
-    import('../connectors/local/host/iceberg-process.mjs'),import('node:crypto')]);
-  const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
-  const bridge = createIcebergPhysicalBridge({python:pathToFileURL(process.execPath),run:'table-inert-body',
-    entry:new URL('./process-fixture.mjs',import.meta.url),
-    catalog:{database:'/UNOPENED/table.db',warehouse:'/UNOPENED/warehouse',catalogCid:cid('a'),
-      limits:{bytes:1,files:1,operations:1}}});
-  const schemaWire = '{"fields":[]}', schemaCid = `sha256:${createHash('sha256').update(schemaWire).digest('hex')}`;
-  let called = false;
-  const prepared = bridge.prepareWrite({operation:{action:'create',request_cid:cid('c'),schema_cid:schemaCid,
-    input_carrier:{kind:'relation',cid:cid('d')}},mapping:{},rows:[],reservation:{bytes:1,files:1},schemaWire,
-    async beforeBodyAllocation() {called = true;}} as unknown as TableWriteInput);
-  await assert.rejects(bridge.execute(prepared,{useCid:cid('e')}),{code:'InvalidExecutionConfiguration'});
-  assert.equal(called,false);
-  assert.deepEqual(bridge.status(prepared),{attempted:true,stopped:true});
-});
-
 test('same original process observes received body bytes after allocation and before its reply decoding', async () => {
   const announced: number[]=[],received: Buffer[]=[];
   const config=configuration();
@@ -428,30 +327,4 @@ test('received-body returned task stays with SAME process cleanup until original
     await cleanup.whenStopped();assert.equal(cleanup.status().pending,true);
     release();await joined;assert.equal(cleanup.status().pending,false);
   } finally {release();if(failure?.cleanupHandle)await failure.cleanupHandle.retry();}
-});
-
-test('Table actual read and prepared operations forward original received-byte observer outside wire data',async()=>{
-  const [{createIcebergPhysicalBridge},{createHash}]=await Promise.all([
-    import('../connectors/local/host/iceberg-process.mjs'),import('node:crypto')]);
-  const cid=(x: string)=>`sha256:${x.repeat(64)}`,refusal=Object.freeze(new Error('OriginalTableReceivedBody'));let received=0;
-  const bodyReceived=(body: Buffer)=>{assert(Buffer.isBuffer(body));received++;throw refusal;};
-  const bridge=createIcebergPhysicalBridge({python:pathToFileURL(process.execPath),run:'table-received-original',
-    entry:new URL('./process-fixture.mjs',import.meta.url),
-    catalog:{database:'/UNOPENED/table.db',warehouse:'/UNOPENED/warehouse',catalogCid:cid('a'),limits:{bytes:1,files:1,operations:1}}});
-  const reject=async (action: () => unknown)=>{let failure!: ProcessTestError;try{await action();}catch(error){failure=error as ProcessTestError;}
-    assert.equal(failure?.cause,refusal);await failure.cleanupHandle.retry();assert.equal(failure.cleanupHandle.status().pending,false);};
-  const selector={catalog_identity_cid:cid('a'),namespace:['analytics'],table_name:'rows',
-    table_uuid:'00000000-0000-0000-0000-000000000001',schema_cid:cid('b')};
-  await reject(()=>bridge.resolveGeneration(selector,undefined,undefined,bodyReceived));
-  await reject(()=>bridge.read({}, {},undefined,undefined,bodyReceived));
-  await reject(()=>bridge.reconcileOperation({request_cid:cid('c')},undefined,undefined,bodyReceived));
-  const schemaWire='{"fields":[]}',schemaCid=`sha256:${createHash('sha256').update(schemaWire).digest('hex')}`;
-  const input={operation:{action:'create',request_cid:cid('c'),schema_cid:schemaCid,input_carrier:{kind:'relation',cid:cid('d')}},
-    mapping:{},rows:[],reservation:{bytes:1,files:1},schemaWire,bodyReceived};
-  const prepared=bridge.prepareWrite(input);input.bodyReceived=()=>assert.fail('replacement observer');
-  await reject(()=>bridge.inspect(prepared));
-  await reject(()=>bridge.execute(prepared,{useCid:cid('e')}));
-  assert.deepEqual(bridge.status(prepared),{attempted:true,stopped:true});
-  await reject(()=>bridge.reconcile(prepared));await reject(()=>bridge.cleanup(prepared));
-  assert.equal(received,7);
 });

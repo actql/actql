@@ -103,8 +103,8 @@ test('ordinary bundled Workers sources and local Host assets remain in source co
   assert(!result.modules.some(value => conformanceOnly.has(value.module)));
   assert(!result.artifacts.some(value => conformanceOnly.has(value.module)));
   assert(result.copies.some(value => value.destination === 'packages/local-node/adapters/host-common/observation.mjs'));
-  assert(result.modules.some(value => value.module === 'adapters/connectors/local/iceberg/process_worker.py' && value.operations.length));
-  assert(result.assets.some(value => value.module === 'spec/contracts/actql-local-table-iceberg.json'));
+  assert(!result.modules.some(value => value.module.startsWith('adapters/connectors/local/iceberg/')));
+  assert(!result.assets.some(value => value.module === 'spec/contracts/actql-local-table-iceberg.json'));
 });
 
 test('source graph retains imported contract data without parsing it as executable JavaScript', async t => {

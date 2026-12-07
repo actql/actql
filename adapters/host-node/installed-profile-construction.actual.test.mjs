@@ -8,8 +8,6 @@ import {boundConstructionActualFixture} from './fixtures/bound-construction-actu
 import {installedSourceConfigurationReader} from './installed-host-services.mjs';
 import {installedEffectIdentity} from './installed-effect.mjs';
 import {snapshotProcessValue} from './process-frames.mjs';
-import {createInstalledConnectorTable, installedConnectorForTable} from './installed-connectors.mjs';
-import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 
 
 // Real Source parent/reader, runtime namespace and complete Local installer.
@@ -91,67 +89,6 @@ test('same original profile facts fund parse snapshot and inspection as distinct
   await f.close(); assert.equal(f.pending(), false); assert.equal(f.retire(), true);
 });
 
-async function table(t, extra = '') {
-  const f = await boundConstructionActualFixture(t);
-  const selection = await f.tableEffectProfile();
-  if (extra) {
-    selection.value.targets[0].footprint.extra = extra;
-    await writeFile(selection.path, JSON.stringify(selection.value));
-  }
-  const entry = installedConnectorForTable(createInstalledConnectorTable(installedConnectors), 'effect', selection.value);
-  let checked, descriptorReads = 0;
-  const connectorTable = createInstalledConnectorTable([{...entry, effect: {...entry.effect,
-    async load() {
-      const module = await entry.effect.load();
-      return {...module, check(value) {checked = module.check(value); return checked;},
-        async load(profile, options) {
-          if (extra) {
-            // A distinct actual retained input on this SAME parent. Do not
-            // replace its Ledger or raise a profile/budget to force a result.
-            const path = join(f.root, 'retained-overlap.txt'), text = 'X'.repeat(8 * 1024 * 1024);
-            await writeFile(path, text);
-            const retained = await installedSourceConfigurationReader(f.services).readText(path, {maxBytes: text.length});
-            assert.equal(retained.length, text.length);
-          }
-          return module.load(profile, options);
-        }};
-    }}}]);
-  const descriptors = Object.getOwnPropertyDescriptors;
-  t.mock.method(Object, 'getOwnPropertyDescriptors', value => {
-    if (value === checked) {
-      descriptorReads++;
-    }
-    return descriptors(value);
-  });
-  return {f, selection, connectorTable, checkedProfile: () => checked, descriptorReads: () => descriptorReads};
-}
-
-test('actual Table Effect reserves its own inspection after completed profile snapshot', async t => {
-  const c = await table(t);
-  const effect = await c.f.load(c.selection, {connectorTable: c.connectorTable});
-  assert(effect.environmentWire.length > 0); assert(c.descriptorReads() >= 1);
-  assert.equal(c.f.secretReads(), 0);
-  await c.f.close(); assert.equal(c.f.pending(), false); assert.equal(c.f.retire(), true);
-});
-
-test('actual Table inspection refuses an overlapping retained input before descriptor allocation', async t => {
-  const c = await table(t, 'A'.repeat(2050000));
-  await assert.rejects(c.f.load(c.selection, {connectorTable: c.connectorTable}));
-  assert(c.checkedProfile(), 'the actual profile check completed before inspection was refused');
-  assert.equal(c.descriptorReads(), 0);
-  assert.equal(c.f.secretReads(), 0);
-  await c.f.close(); assert.equal(c.f.pending(), false); assert.equal(c.f.retire(), true);
-});
-
-
-test('actual Table Source uses the same original profile constructor before its own inspection', async t => {
-  const f = await boundConstructionActualFixture(t);
-  const source = await f.load(await f.tableSourceProfile());
-  assert.equal(source.connectorRegistration, 'local');
-  assert.equal(f.secretReads(), 0);
-  await f.close(); assert.equal(f.pending(), false); assert.equal(f.retire(), true);
-});
-
 test('same profile reader preserves native parse failure before pending original close', async t => {
   const f = await boundConstructionActualFixture(t);
   const reader = installedSourceConfigurationReader(f.services), path = join(f.root, 'malformed-profile.json');
@@ -192,7 +129,7 @@ test('same profile reader preserves native parse failure before pending original
 
 test('funded Effect profile split preserves exact invalid update-target cause outside the read wrapper', async t => {
   const f = await boundConstructionActualFixture(t);
-  const selected = await f.tableEffectProfile();
+  const selected = await f.salesforceProfile('effect');
   selected.value.queryUpdateTargets = null;
   await writeFile(selected.path, JSON.stringify(selected.value));
   await assert.rejects(f.load(selected), {code: 'InvalidInstalledUpdateTargets'});
@@ -202,7 +139,7 @@ test('funded Effect profile split preserves exact invalid update-target cause ou
 
 test('funded Effect profile constructor preserves exact current refusal after the original read returns', async t => {
   const f = await boundConstructionActualFixture(t);
-  const selected = await f.tableEffectProfile(), original = installedSourceConfigurationReader(f.services);
+  const selected = await f.salesforceProfile('effect'), original = installedSourceConfigurationReader(f.services);
   let primary, fault;
   const configurationReader = Object.freeze({
     readJson: (...args) => original.readJson(...args),

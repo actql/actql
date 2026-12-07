@@ -10,20 +10,10 @@ Table identity and generation. They share existing approval, current authority,
 durable dispatch, uncertainty, reconciliation and cleanup governance. A Table
 driver is a physical adapter, not another Run or Effect state machine.
 
-The initial installation is a single Host with a local warehouse and a
-SQLite-backed Iceberg Catalog. PyIceberg and PyArrow are explicitly installed
-Table-feature dependencies, not dependencies of Core or the ordinary SDK.
-Iceberg metadata, manifests and Parquet files are the durable Table's source of
-truth. A private Relation snapshot, a Named Result and a durable Table have
-different identities and lifetimes. External writers, Catalog migration, schema
-evolution, incremental writes and a dbt adapter are later units.
-
-Local Table Source and Effect installation belongs to the Local Connector.
-Its `connector-bundle.json` declares the two roles and the finite physical worker
-assets. The common Host selects those declared roles; there is no second
-Table-only installation table or fallback to an older built-in profile.
-The Python Iceberg implementation stays behind the Local physical boundary,
-while shared validation, approval and Effect governance remain common.
+A private Relation snapshot, a Named Result and a durable Table have separate
+identities and lifetimes. The common Host selects the installed Connector's
+Source and Effect roles. The installed Connector owns storage and its finite
+physical assets. Shared validation, approval and Effect governance remain common.
 
 ## Operation and publication identity
 
@@ -34,8 +24,7 @@ Artifact and a closed `input_carrier: {kind, cid}` reference, schema, data polic
 and storage mapping. The reference admits Relation, Graph, Vectors and Events;
 its kind is part of the complete request preimage and must match the checked
 input and Connector-validated mapping. This does not install a writer for every
-kind. The current captured input consumer and Local physical declaration support
-Relation create/replace only; unsupported operation/kind pairs are refused
+kind. The captured input consumer handles Relation create/replace; unsupported operation/kind pairs are refused
 before writer invocation and persistent reservation. Its
 `request_cid` excludes only that root self-field. Repeated statements retain
 their distinct checked Effect identities; a table name is not an idempotency
@@ -48,13 +37,10 @@ identities and dependent receipts change with the new complete preimage; saved
 operations are not relabelled with new CIDs. Historical evidence remains bound
 to its original source revision.
 
-A Table's UUID is stable through replace. A generation is the content CID of
-the exact immutable Iceberg metadata file published by the Catalog, not a
-logical row-content CID or merely the current data snapshot ID. Empty typed
-Tables need no fabricated data file or non-null snapshot ID. A receipt identifies
-the original operation, Catalog, Table UUID, published metadata generation,
-logical schema and physical mapping. A nullable snapshot ID is represented as a
-decimal string when present, avoiding binary64 loss of Iceberg's long IDs.
+A Table's UUID is stable through replace. A generation identifies the exact
+immutable metadata published by the Catalog. An empty typed Table needs no
+fabricated data file. A receipt identifies the original operation, Catalog,
+Table UUID, metadata generation, logical schema and physical mapping.
 
 Create publishes only if the name is unused. Replace verifies the expected UUID
 and metadata generation and preserves schema CID. Conflict is a typed rejection;
@@ -65,32 +51,13 @@ head equality is neither proof of that operation's commit nor proof of failure.
 
 ## Presence and supported physical types
 
-The physical mapping is sealed and binds the complete logical Relation schema,
-including Required/Conditional independently of nullable. Field IDs, not column
-names or positions inferred on reload, bind each logical value column to its
-Iceberg value field and, for Conditional columns, a required boolean companion.
-Companion names use a reserved physical namespace and never overwrite user
-fields. The Local physical issuer selects consecutive IDs in canonical schema order,
-with each companion immediately after its value field. The pinned new-table
-writer verifies Catalog schema assignment against this sealed mapping before
-writing; silently renumbering an approved mapping is not allowed.
-
-For a Conditional column, `(false, NULL)` is absent, `(true, NULL)` is present
-NULL, and `(true, value)` is present value. `(false, value)`, a missing or NULL
-companion, an absent value field, an unexpected field-ID/type mapping, and a
-present NULL contrary to logical nullability are rejected. Physical schema and
-Parquet columns are inspected before Iceberg default projection can erase those
-distinctions. Required logical fields have no companion and cannot disappear.
-
-The first writer admits flat boolean, finite binary64 number and exact string
-columns, with nullable and column presence preserved. Other types, including
-nested objects/arrays, references, decimal and temporal types, remain explicitly
-unsupported until lossless encoding, admission and reload are implemented.
-Refusal happens before Table staging or commit, independent of actual rows or
-empty input. String values and keys are not configuration-normalized. Duplicate
-rows remain duplicates. Iceberg physical order is not a query-order guarantee.
-Generic Iceberg readers see companion fields; they do not automatically acquire
-ActQL's missing-versus-NULL semantics.
+The sealed physical mapping binds the complete logical Relation schema,
+including Required and Conditional presence independently of nullability.
+The selected Connector must preserve distinct representations for an absent
+column, present NULL and a present value. It must reject invalid value and
+presence combinations and mismatched schema or mapping before default
+projection. Unsupported types and physical-name collisions are refused before
+staging, including for empty input. Duplicate rows and exact strings are preserved.
 
 ## Binding a captured Relation
 
@@ -139,7 +106,7 @@ the complete checked schema, including conditional columns that no actual row
 contains. The same schema yields the same mapping for empty and nonempty input.
 Unsupported declarations and physical-name collisions are refused before
 staging. The schema identity preserves logical constraints that are not part of
-the physical boolean/double/string discriminator.
+the physical type discriminator.
 
 A new Table Source must use that complete logical schema, not infer one from
 the physical mapping or sample rows. Publication must retain the common owner's
@@ -147,14 +114,14 @@ canonical field-contract map under its schema CID in the durable Table metadata.
 On a later read, the common owner must re-admit that map and check its identity,
 column names, value contracts and presence against the selected generation.
 Missing logical metadata is a refusal, not permission to synthesize unconstrained
-primitive types from Iceberg fields. The Source declaration and the runtime input
+types from physical fields. The Source declaration and the runtime input
 must agree even for an empty generation.
 
 The live export supplies its exact canonical schema wire; recovery retains the
 same wire with the original mapping and operation. The common owner checks it
 against the approved schema CID before dispatch. The physical writer requires
-this material and stores it as `actql.logical-schema` in immutable Iceberg
-metadata. It checks correspondence with the sealed field-ID/presence mapping,
+this material and stores it with the immutable generation.
+It checks correspondence with the sealed storage mapping,
 but does not issue logical contracts or infer value constraints. Replace requires
 the same saved schema wire. A reader receives those exact bytes and must still
 admit the complete logical contract through the common Source owner.
@@ -325,8 +292,7 @@ Table observation path.
 Catalog head publication, the original operation's immutable commit record and
 storage reservation transfer form one durable Catalog transaction. The record
 binds request CID, old/new generation, schema, mapping and the complete owned
-file inventory. This is a provider obligation not automatically supplied by
-stock PyIceberg SQL Catalog calls. A commit implementation must demonstrate the
+file inventory. This is a provider obligation. A commit implementation must demonstrate the
 transaction and filesystem durability; a post-commit ledger write alone leaves
 an uncertainty window. The Effect Ledger receives the typed receipt afterward.
 Failure to retain/confirm that receipt remains pending and reconciles the same
@@ -417,7 +383,7 @@ inventory shared with packaging. Local observes at most 128 regular files and
 16 MiB in total, including its host modules, worker, dependency lock and physical
 machine contract. Its installation and target Capability identities include the
 content observation CID. The generic Host passes this selected declaration to
-the Connector; it does not interpret Iceberg mappings or issue physical proof.
+the Connector. The Connector validates its own physical mapping and proof.
 
 Before preparation, dispatch, original-operation observation, read and cleanup,
 the Local bridge verifies that this installed content still matches. Recovered
@@ -505,10 +471,10 @@ later commits independently of current Table head.
 
 The shared operation and logical receipt bind the original checked input,
 Catalog, immutable Table identity and generation. The logical receipt includes
-the CID of the Connector-validated original physical receipt. Metadata
-locations, Iceberg snapshot IDs and field-ID/presence encoding are owned by the
-Local Connector contract. The Local MoonBit adapter admits the saved physical
-response and projects a separately sealed logical receipt; the common Owner
+the CID of the Connector-validated original physical receipt. The installed
+Connector owns metadata locations, generation identifiers and presence encoding.
+It admits the saved physical response and projects a separately sealed logical
+receipt. The common Owner
 then checks operation correspondence and the immutable input measurement.
 Physical response bytes remain under the existing Ledger and Catalog custody.
 Logical and physical receipt CIDs are not interchangeable, and the common
@@ -517,8 +483,7 @@ receipt reader does not accept the physical envelope as a compatibility form.
 The selected installed Connector supplies `projectCommitResponse` for both live
 settlement and original-operation reconciliation. It validates its saved
 physical response using its own MoonBit contract before returning the logical
-envelope. The common Table connection has no implicit Local/Iceberg fallback;
-a missing or failed projection leaves the original response and unresolved
+envelope. A missing or failed projection leaves the original response and unresolved
 responsibility intact. The Ledger saves the original physical bytes, not the
 projected logical envelope. Projection neither authorizes another send nor
 replaces the original response during recovery.

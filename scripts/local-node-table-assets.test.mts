@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync,
+import {mkdirSync, mkdtempSync, readFileSync, existsSync, renameSync, rmSync,
   symlinkSync, unlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -9,7 +9,7 @@ import {join} from 'node:path';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-test('Local package carries the finite optional Table worker and dependency pins', () => {
+test('Local package has no retired Table worker and retains its transport dependencies', () => {
   // Exercise the actual adapter graph copier, not an independently implemented
   // packer. This prepares JS/assets only and does not pack or compile MoonBit.
   for (const args of [[], ['--check']]) {
@@ -18,25 +18,14 @@ test('Local package carries the finite optional Table worker and dependency pins
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
   }
-  const files = ['README.md', 'catalog.py', 'custody.py', 'physical.py',
-    'process_worker.py', 'requirements.in', 'requirements.lock'];
-  const destination = join(root, 'packages/local-node/adapters/connectors/local/iceberg');
-  assert.deepEqual(readdirSync(destination).sort(), files);
-  for (const name of files) {
-    assert.ok(readFileSync(join(destination, name)).equals(
-      readFileSync(join(root, 'adapters/connectors/local/iceberg', name))), name);
-  }
-  const worker = readFileSync(join(destination, 'process_worker.py'), 'utf8');
-  assert.match(worker, /from catalog import/u);
-  const requirements = readFileSync(join(destination, 'requirements.in'), 'utf8');
-  assert.match(requirements, /^pyiceberg\[sql-sqlite\]==0\.10\.0$/mu);
-  assert.match(requirements, /^pyarrow==21\.0\.0$/mu);
+  assert.equal(existsSync(join(root, 'packages/local-node/adapters/connectors/local/iceberg')), false);
+  assert.equal(existsSync(join(root, 'packages/local-node/spec/contracts/actql-local-table-iceberg.json')), false);
   const manifest = JSON.parse(readFileSync(join(root, 'packages/local-node/package.json'), 'utf8')) as {
     dependencies: Readonly<Record<string, string>>;
   };
   assert.deepEqual(Object.keys(manifest.dependencies).sort(), ['@actql/client-wire', '@actql/sdk', 'undici']);
   lockedClientTransport(manifest, JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')));
-  const installed = readFileSync(join(root, 'packages/local-node/adapters/connectors/local/host/installed-local-table.mjs'), 'utf8');
+  const installed = readFileSync(join(root, 'packages/local-node/adapters/connectors/local/host/installed-project-files.mjs'), 'utf8');
   assert.match(installed, /from '@actql\/sdk\/host-port'/u);
   assert.doesNotMatch(installed, /packages\/sdk/u);
 });
@@ -57,11 +46,11 @@ test('Local packing refuses a removed or undeclared Connector asset', () => {
   }
 });
 
-test('Local packing refuses a physical worker link before changing its target', () => {
-  const outside = mkdtempSync(join(tmpdir(), 'local-worker-target-'));
-  const sentinel = join(outside, 'process_worker.py');
+test('Local packing refuses an adapter link before changing its target', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'local-adapter-target-'));
+  const sentinel = join(outside, 'installed-project-files.mjs');
   writeFileSync(sentinel, '# independent outside worker\n');
-  const destination = join(root, 'packages/local-node/adapters/connectors/local/iceberg/process_worker.py');
+  const destination = join(root, 'packages/local-node/adapters/connectors/local/host/installed-project-files.mjs');
   const backup = `${destination}.fixture-backup`;
   renameSync(destination, backup);
   try {
@@ -71,7 +60,7 @@ test('Local packing refuses a physical worker link before changing its target', 
         {cwd: root, encoding: 'utf8', timeout: 30000});
       assert.ifError(result.error);
       assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /StaleLocalNodeAdapter:adapters\/connectors\/local\/iceberg\/process_worker.py/);
+      assert.match(result.stderr, /StaleLocalNodeAdapter:adapters\/connectors\/local\/host\/installed-project-files\.mjs/);
       assert.equal(readFileSync(sentinel, 'utf8'), '# independent outside worker\n');
     }
   } finally {

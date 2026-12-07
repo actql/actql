@@ -65,6 +65,7 @@ import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 import {applyCapturedEffectSet, applyRecoveredEffectSet} from './effect-run-apply.mjs';
 import {settleSavedTableCommit} from './table-commit-outcome.mjs';
 import {expectedLogicalTableReceipt} from './fixtures/table-logical-receipt.mjs';
+import {issueFixtureTableMapping, projectFixtureTableResponse} from './fixtures/table-provider.fixture.mjs';
 import {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {issueAuthorizedEffectSetReceipt} from './effect-response-recovery.mjs';
@@ -6238,7 +6239,6 @@ export async function exerciseEffectSourceSet(t, {distinctResults = false, disti
           Object.freeze({memberIndex: 0, sourceBindingCid: cid('c')}),
           Object.freeze({memberIndex: 1, sourceBindingCid: cid('9')}),
         ]) : undefined;
-        let mappingIssuanceCount = 0;
         const issuerName = privateTableInput ?
           'issueSourceFreeLocalEffectTableArtifact' :
           'issueSourceFreeLocalEffectResultArtifact';
@@ -6246,10 +6246,6 @@ export async function exerciseEffectSourceSet(t, {distinctResults = false, disti
           issueLocalEffectResultManifest(...args) {
             manifestArguments.push(args);
             return control.issueLocalEffectResultManifest(...args);
-          },
-          localEffectTableStorageMapping(...args) {
-            mappingIssuanceCount++;
-            return control.localEffectTableStorageMapping(...args);
           },
           [issuerName](...args) {
             if (distinctResults && issuedArguments.length === 1) {
@@ -6329,23 +6325,10 @@ export async function exerciseEffectSourceSet(t, {distinctResults = false, disti
           const artifact = sources.members[0].payload.localResultArtifact;
           const rowCount = empty ? 0 : sparseTableInput ? 3 : 2;
           assert.equal(JSON.parse(artifact.wire).actual_row_count, rowCount);
-          const storage = control.localEffectTableStorageMapping(artifact,
-            tableLimits);
+          const storage = issueFixtureTableMapping({artifact});
           const body = JSON.parse(storage.wire);
-          assert.deepEqual(body.columns, sparseTableInput ? [
-            {name: 'k', nullable: false, physical_type: 'double', presence: 'required',
-              presence_field_id: null, value_field_id: 1},
-            {name: 'p', nullable: true, physical_type: 'double', presence: 'conditional',
-              presence_field_id: 3, value_field_id: 2},
-          ] : [{name: 'id', nullable: false,
-            physical_type: 'double', presence: 'required',
-            presence_field_id: null, value_field_id: 1}]);
-          assert.equal(body.schema_cid,
-            JSON.parse(artifact.wire).result_schema_cid);
-          assert.equal(storage.identity,
-            canonicalHashWithoutSelf(body, 'mapping_cid'));
-          assert.throws(() => control.localEffectTableStorageMapping(
-            {...artifact}, tableLimits), {name: 'TypeError'});
+          assert.equal(body.schema_cid, JSON.parse(artifact.wire).result_schema_cid);
+          assert.equal(storage.identity, canonicalHashWithoutSelf(body, 'mapping_cid'));
           const identity = control.issueSourceFreeLocalEffectIdentity(
             prepared, inputs, 0, artifact, tableLimits);
           const effect = runtimeCore(moon).effectApplicationControl;
@@ -6382,8 +6365,6 @@ export async function exerciseEffectSourceSet(t, {distinctResults = false, disti
               artifact, identity, scope, canonicalJson(opaqueOperation),
               canonicalJson(opaque), tableLimits);
             assert.equal(control.tableInputStorageMappingWire(opaqueBound), canonicalJson(opaque));
-            assert.throws(() => control.admitLocalTableStorageMapping(
-              canonicalJson(opaque), tableLimits), {code: 'MoonBitHostFailure'});
             assert.equal(control.tableInputMatchesSource(boundTable,
               artifact, identity), true);
             const otherIdentity = control.issueSourceFreeLocalEffectIdentity(
@@ -6469,7 +6450,6 @@ export async function exerciseEffectSourceSet(t, {distinctResults = false, disti
             const tablePreview = control.bindTablePreview(tableInput,
               captured, 0);
             await onTablePreview?.({moon, control, sourceControl: issuerControl,
-              mappingIssuanceCount: () => mappingIssuanceCount,
               effect, prepared, inputs, artifact, identity, sources, store,
               checkedHost: owned,
               captured, tableInput, tablePreview, template, authored, bindPreview,
@@ -6505,8 +6485,7 @@ export async function exerciseEffectSourceSet(t, {distinctResults = false, disti
             };
             receipt.receipt_cid = canonicalHashWithoutSelf(receipt, 'receipt_cid');
             const responseWire = canonicalJson({ok: true, result: receipt});
-            const bridge = {projectCommitResponse: ({responseWire, statusCode, limits}) =>
-              control.localTableCommitResponse(responseWire, statusCode, limits)};
+            const bridge = {projectCommitResponse: projectFixtureTableResponse};
             const project = response => bridge.projectCommitResponse({responseWire: response,
               statusCode: 200, limits: tableLimits});
             const outcomeWire = canonicalJson({state: 'applied', result: expectedLogicalTableReceipt(receipt)});

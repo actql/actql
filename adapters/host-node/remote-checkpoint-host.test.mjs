@@ -125,27 +125,26 @@ async function installedReadFixture(directory, outcome = 'allow') {
   return profilePath;
 }
 
-// A valid non-DuckDB installation that needs no process, Catalog read or
-// credentials until selected. The absent interpreter makes accidental reads
-// fail; successful selected-source tests cannot silently use this member.
-async function unusedTableFixture(directory, name = 'unused-table') {
-  const schemaWire = '{"amount":{"nullable":true,"type":"number"},"id":{"nullable":false,"type":"number"}}';
-  const catalogCid = contentCid({fixture: name});
-  const path = join(directory, `${name}.json`);
+// An installed, unselected GCS Source must stay inert during the Run.
+async function unusedGcsFixture(directory, name = 'unused-gcs') {
+  const siteProfilePath = join(directory, name + '-site.json'), privateKeyPath = join(directory, name + '-credential.pem'), journalRoot = join(directory, name + '-journal');
+  await writeFile(privateKeyPath, generateKeyPairSync('ed25519').privateKey.export({
+    type: 'pkcs8', format: 'pem',
+  }), {mode: 0o600});
+  await writeFile(siteProfilePath, JSON.stringify({version: 'actql-installed-gcs-site/0.1',
+    credentialAuthorityId: name, credentialKeyId: 'fixture-key', credentialPrivateKeyPath: privateKeyPath,
+    environment: 'test', journalRoot, namespaceId: name, siteGeneration: 1,
+    siteKey: name, tokenEnvironment: 'UNUSED_BOUNDARY_TOKEN'}));
+  const path = join(directory, name + '.json');
   await writeFile(path, JSON.stringify({
-    version: 'actql-installed-local-table-source/0.1', connectorId: name, connection: name,
-    python: join(directory, 'uninstalled-python'),
-    catalog: {database: join(directory, `${name}.db`), warehouse: join(directory, name),
-      catalogCid, limits: {bytes: 1048576, files: 16, operations: 8}},
-    accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
-      account_id: name, entries: [{entry_id: 'read', outcome: 'allow',
-        principal: {all: true}, connection: {all: true}, resource: {all: true},
-        operation: {any_of: ['read']}, exclusions: []}]}),
-    targets: [{resource: 'rows', schemaWire, selector: {
-      catalog_identity_cid: catalogCid, namespace: ['unused'], table_name: 'rows',
-      table_uuid: '00000000-0000-0000-0000-000000000000',
-      schema_cid: 'sha256:' + createHash('sha256').update(schemaWire).digest('hex')}}],
-    limits: {maxPages: 1, maxPageBytes: 65536, maxPageRows: 16, maxCaptureRows: 16},
+    version: 'actql-installed-gcs-source/0.1', connectorId: name,
+    project: 'fixture-project', bucket: 'actql-fixture', prefix: 'unused/', mediaType: 'application/pdf',
+    siteProfilePath, accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
+      account_id: name, entries: [{entry_id: 'read', outcome: 'allow', principal: {all: true},
+        connection: {all: true}, resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]}),
+    limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
+      maxListingBytes: 32768, maxDurationMs: 10000, maxPathBytes: 1024,
+      maxPageBytes: 8192, maxPageItems: 9, maxRequestBytes: 4096, maxContentBytes: 4096},
   }));
   return path;
 }
@@ -1636,7 +1635,7 @@ test('installed Effect allow publishes without a commit Checkpoint',
       prepareRecovered: facts => managed.stage(facts, true, owned => prepareReferenceRecovery(facts, {...hooks, ...owned})),
     });
     const sourceProfilePaths = await Promise.all(['unused-first', 'unused-second', 'unused-third']
-      .map(name => unusedTableFixture(directory, name)));
+      .map(name => unusedGcsFixture(directory, name)));
     const configuration = JSON.parse(effectCommitConfiguration('allow', 'allow'));
     configuration.entries[1].resource = {any_of: ['installed-multi-acquired']};
     const account = () => protectedHost(undefined,
@@ -1745,8 +1744,8 @@ test(uncertain
     const directory = await mkdtemp(join(scratch, 'source-effect-approval-'));
     t.after(() => rm(directory, {recursive: true, force: true}));
     const sourceProfilePath = await installedReadFixture(directory, 'delegate');
-    const sourceProfilePaths = [await unusedTableFixture(directory, 'unused-first'),
-      sourceProfilePath, await unusedTableFixture(directory, 'unused-last')];
+    const sourceProfilePaths = [await unusedGcsFixture(directory, 'unused-first'),
+      sourceProfilePath, await unusedGcsFixture(directory, 'unused-last')];
     const fixture = await effectFixture();
     const program = JSON.parse(readDocument);
     delete program.params;
@@ -2006,7 +2005,7 @@ test(`acquired Effect second Source approval restores the first ${realization} c
     readAccount.entries[0].outcome = 'delegate';
     second.accountConfigurationWire = canonicalJson(readAccount);
     await writeFile(sourceProfilePaths[1], JSON.stringify(second));
-    sourceProfilePaths.splice(1, 0, await unusedTableFixture(directory));
+    sourceProfilePaths.splice(1, 0, await unusedGcsFixture(directory));
     const fixture = await effectFixture();
     const program = JSON.parse(inputs.program);
     program.stages[2].effects = JSON.parse(fixture.document).stages[0].effects;
@@ -2196,8 +2195,8 @@ test(outcome === 'cancel' || outcome === 'reject'
       execute: facts => installed.execute(checkedUnitFacts(facts)),
       resume: facts => installed.resume(checkedUnitFacts(facts))};
     const options = {directory, effectInstallation,
-      ...(outcome === 'cancel' ? {sourceProfilePaths: [await unusedTableFixture(directory, 'unused-first'),
-        sourceProfilePath, await unusedTableFixture(directory, 'unused-last')],
+      ...(outcome === 'cancel' ? {sourceProfilePaths: [await unusedGcsFixture(directory, 'unused-first'),
+        sourceProfilePath, await unusedGcsFixture(directory, 'unused-last')],
       resolveSourceSecret() { assert.fail('UnusedSourceSecret'); }} : {sourceProfilePath})};
     const account = () => {
       const configuration = JSON.parse(effectCommitConfiguration());

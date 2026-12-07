@@ -5,7 +5,6 @@ import {runInNewContext} from 'node:vm';
 import {parse} from 'yaml';
 import {parse as parseJavaScript} from 'acorn';
 import {validatePackedPublicQueryArguments} from './packed-public-query-options.mjs';
-import {tablePublicTestGroups} from './table-public-acceptance-cases.mjs';
 import './packed-public-query-profile.test.mjs';
 
 type WorkflowStep = {
@@ -28,56 +27,6 @@ const condition = (expression: string | undefined, group: string, ready = true):
       outputs: {'evidence-directory': '/owned'}})}),
   }, {timeout: 100});
 };
-
-test('packed Table Source inventory requires private locked Python and the same-run packages', () => {
-  const prepare = job.steps.find(step => step.id === 'table-python');
-  const accept = job.steps.find(step => step.id === 'packed-table-source');
-  const report = job.steps.find(step => step.id === 'packed-table-source-summary');
-  assert.ok(prepare); assert.ok(accept); assert.ok(report);
-  for (const step of [prepare, accept, report]) {
-    assert.equal(step['continue-on-error'], undefined);
-    assert.equal(step['timeout-minutes'], undefined);
-  }
-  const evaluate = (step: WorkflowStep, {group = 'connectors', inputs = 'success', python = 'success',
-    accepted = 'success', cancelled = false} = {}): boolean => {
-    assert.ok(step.if);
-    return runInNewContext(
-    step.if.replace(/^\$\{\{\s*|\s*\}\}$/gu, '').replace(/\.([a-z]+(?:-[a-z]+)+)/gu, "['$1']"), {
-      matrix: {group}, cancelled: () => cancelled, always: () => true, success: () => false,
-      steps: {'client-inputs': {outcome: inputs}, 'table-python': {outcome: python},
-        'packed-table-source': {outcome: accepted}, unrelated: {outcome: 'failure'}},
-    }, {timeout: 100});
-  };
-  assert.equal(evaluate(prepare), true); assert.equal(evaluate(accept), true);
-  for (const group of job.strategy.matrix.group.filter(group => group !== 'connectors')) {
-    assert.equal(evaluate(prepare, {group}), false);
-    assert.equal(evaluate(accept, {group}), false);
-    assert.equal(evaluate(report, {group, accepted: 'failure'}), false);
-  }
-  for (const inputs of ['failure', 'cancelled', 'skipped', undefined]) {
-    assert.equal(evaluate(prepare, {inputs: inputs ?? 'missing'}), false);
-    assert.equal(evaluate(accept, {inputs: inputs ?? 'missing'}), false);
-  }
-  for (const python of ['failure', 'cancelled', 'skipped', 'missing'])
-    assert.equal(evaluate(accept, {python}), false);
-  assert.equal(evaluate(prepare, {cancelled: true}), false);
-  assert.equal(evaluate(accept, {cancelled: true}), false);
-  assert.equal(evaluate(report), false);
-  assert.equal(evaluate(report, {python: 'failure', accepted: 'skipped'}), true);
-  assert.equal(evaluate(report, {accepted: 'failure'}), true);
-  const groups = tablePublicTestGroups(accept.env!.ACTQL_TABLE_CASE_GROUP);
-  assert.equal(groups.length, 1); assert.equal(groups[0].expected, 1);
-  const syntax = parseJavaScript(readFileSync(new URL('../adapters/host-node/table-public-commit.test.mjs',
-    import.meta.url), 'utf8'), {ecmaVersion: 'latest', sourceType: 'module'});
-  const names = syntax.body.flatMap(node => {
-    if (node.type !== 'ExpressionStatement' || node.expression.type !== 'CallExpression' ||
-        node.expression.callee.type !== 'Identifier' || node.expression.callee.name !== 'test') return [];
-    const [first] = node.expression.arguments;
-    return first?.type === 'Literal' && typeof first.value === 'string' ? [first.value] : [];
-  });
-  assert.deepEqual(names.filter(name => new RegExp(groups[0].pattern, 'u').test(name)),
-    ['Table public129 Source views read real rows and retain SAME Saved after cold first-close']);
-});
 
 test('packed CI parts refuse narrowing, duplicate parts and ambient selective campaigns', () => {
   for (const part of ['portable', 'portable-1', 'portable-2', 'portable-3', 'native']) {

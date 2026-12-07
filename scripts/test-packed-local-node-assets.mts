@@ -309,6 +309,21 @@ try {
 `);
 run(process.execPath, ['smoke.mjs'], root);
 console.log('packed Local Host source-free and acquired computation passed');
+const project = join(root, 'retired-local-format');
+await mkdir(project);
+await writeFile(join(project, 'actql.config.json'),
+  JSON.stringify({version: 'actql-config/0.1', connectors: 'connectors.json'}));
+await writeFile(join(project, 'connectors.json'),
+  JSON.stringify({version: 'actql-connectors/0.1', connections: {local: {
+    connector: 'local', root: './data', tables: {events: {path: 'events', format: 'iceberg'}},
+  }}}));
+run(process.execPath, ['--input-type=module', '--eval', [
+  "import assert from 'node:assert/strict';",
+  "import {connect} from '@actql/local-node';",
+  "await assert.rejects(connect({mode: 'local', owner: 'local', installation: {directory: '.actql'}}),",
+  "  {code: 'LocalIcebergUnsupported'});",
+].join('\n')], project);
+console.log('packed Local project rejects Iceberg during connect');
 // Use the normal installation's public runtime entry and its original assets.
 // The declaration tests pass this one namespace to every nominal consumer.
 // These tests also import SDK source. Lend it the runtime from this same pack.
