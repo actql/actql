@@ -5842,6 +5842,12 @@ pub(all) struct ClientJournalPhysicalDatabaseIdentity {
   inode : UInt64
 }
 
+pub(all) struct ClientJournalPhysicalExactReplacement {
+  original : ClientJournalPhysicalExactRow
+  revision : Int64
+  body : Bytes
+}
+
 pub(all) struct ClientJournalPhysicalExactRow {
   namespace_name : String
   row : ClientJournalPhysicalRow
@@ -5967,6 +5973,7 @@ pub(all) struct ClientJournalPhysicalWord64 {
 pub(all) struct ClientJournalPhysicalWritePlan {
   guards : FixedArray[ClientJournalPhysicalExactRow]
   mutations : FixedArray[ClientJournalPhysicalMutation]
+  exact_replacement : ClientJournalPhysicalExactReplacement?
 }
 pub fn ClientJournalPhysicalWritePlan::matches_successor(Self, (String, String, Int64, Bytes) -> Bool) -> Bool
 

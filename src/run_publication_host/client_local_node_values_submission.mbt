@@ -461,6 +461,7 @@ pub fn[E] prepare_client_local_node_effect_first_write(
       {
         guards: FixedArray::from_array(guards),
         mutations: FixedArray::from_array(mutations),
+        exact_replacement: None,
       },
     ),
   )

@@ -60,6 +60,7 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
         mutations: FixedArray::from_array(
           clock.mutations.iter().concat(plan.mutations.iter()).collect(),
         ),
+        exact_replacement: plan.exact_replacement,
       }
     _ => plan
   }

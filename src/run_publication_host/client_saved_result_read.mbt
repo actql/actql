@@ -384,7 +384,11 @@ fn[Evidence] saved_result_terminal_plan(
     record,
     receipt,
   )
-  { guards: [], mutations: saved_result_mutations(terminal.mutations()), }
+  {
+    guards: [],
+    mutations: saved_result_mutations(terminal.mutations()),
+    exact_replacement: None,
+  }
 }
 
 ///|

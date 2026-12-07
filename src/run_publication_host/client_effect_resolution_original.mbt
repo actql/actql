@@ -618,6 +618,7 @@ fn effect_run_checkpoint_plan(
 ) -> ClientJournalPhysicalWritePlan {
   {
     guards,
+    exact_replacement: None,
     mutations: [
       {
         target: { namespace_name: "client_runs", key: before.key, },

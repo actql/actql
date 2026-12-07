@@ -8,3 +8,6 @@ const READ_PENDING_CHECKPOINT_EXTENT : String = "SELECT count(*) AS rows, count(
 
 ///|
 const READ_PENDING_CHECKPOINT_BODIES : String = "SELECT p.record_key, p.revision, p.body AS pointer,\n  o.namespace AS owner_namespace, o.record_key AS owner_key,\n  o.revision AS owner_revision, o.body AS owner_body\nFROM (\n  SELECT record_key, revision, body FROM main.actql_records\n  WHERE namespace = ? AND record_key > ? ORDER BY record_key LIMIT ?\n) AS p\nLEFT JOIN json_each(CASE WHEN length(p.body) <= 4096 AND json_valid(CAST(p.body AS TEXT))\n  THEN CASE WHEN json_array_length(CAST(p.body AS TEXT)) BETWEEN 1 AND 5 THEN CAST(p.body AS TEXT) END END) AS link\nLEFT JOIN main.actql_records AS o\n  ON o.namespace = CASE WHEN link.type = 'array' THEN json_extract(link.value, '$[0]') END\n AND o.record_key = CASE WHEN link.type = 'array' THEN json_extract(link.value, '$[1]') END ORDER BY p.record_key, link.key"
+
+///|
+const REPLACE_EXACT_RECORD : String = "UPDATE main.actql_records SET revision = ?5, body = ?6 WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = length(?4) AND body = ?4 AND revision < ?5"

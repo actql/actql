@@ -199,6 +199,7 @@ pub fn prepare_client_checkpoint_replacement(
         { namespace_name: "client_checkpoint_id_index", row: locator, },
       ],
       mutations: FixedArray::from_array(mutations),
+      exact_replacement: None,
     },
     lease_expires_ms: intent.lease_expires_ms,
     next: waiting,

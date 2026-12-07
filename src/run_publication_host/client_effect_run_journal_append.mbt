@@ -96,6 +96,7 @@ pub fn ClientEffectRunJournalAppend::write_plan(
       { namespace_name: self.ready.target.namespace_name, row: self.preparing, },
     ],
     mutations: [issued, run, by_id, by_definition, self.ready],
+    exact_replacement: None,
   })
 }
 

@@ -69,11 +69,20 @@ pub(all) struct ClientJournalPhysicalExactRow {
 }
 
 ///|
+/// A counted row advances to the revision selected by its operation.
+pub(all) struct ClientJournalPhysicalExactReplacement {
+  original : ClientJournalPhysicalExactRow
+  revision : Int64
+  body : Bytes
+}
+
+///|
 /// The exact guards and changes offered in one original Journal write.
 /// Describing a plan supplies neither a transaction nor a commit observation.
 pub(all) struct ClientJournalPhysicalWritePlan {
   guards : FixedArray[ClientJournalPhysicalExactRow]
   mutations : FixedArray[ClientJournalPhysicalMutation]
+  exact_replacement : ClientJournalPhysicalExactReplacement?
 }
 
 ///|
@@ -82,7 +91,13 @@ pub fn ClientJournalPhysicalWritePlan::matches_successor(
   self : Self,
   matches : (String, String, Int64, Bytes) -> Bool,
 ) -> Bool {
-  !self.mutations.is_empty() &&
+  match self.exact_replacement {
+    Some({ original, revision, body, }) =>
+      if !matches(original.namespace_name, original.row.key, revision, body) {
+        return false
+      }
+    None => if self.mutations.is_empty() { return false }
+  }
   self.mutations.all(mutation => {
     matches(
       mutation.target.namespace_name,

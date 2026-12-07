@@ -28,6 +28,7 @@ struct SqliteRecordWriteLoan {
   records : SqliteRecordLoan
   insert : SqliteStatement
   replace : SqliteStatement
+  replace_exact : Ref[SqliteStatement?]
   insert_if_absent : SqliteStatement
   remove : SqliteStatement
 }
@@ -134,6 +135,32 @@ pub fn SqliteRecordWriteLoan::stage(
 }
 
 ///|
+pub fn SqliteRecordWriteLoan::replace_exact_at(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  original : SqliteRecordPoint,
+  revision : Int64,
+  body : Bytes,
+) -> Bool {
+  self.records.require_current()
+  let statement = match self.replace_exact.val {
+    Some(statement) => statement
+    None => {
+      let statement = sqlite_prepare_record(
+        self.records.database,
+        REPLACE_EXACT_RECORD,
+      )
+      self.replace_exact.val = Some(statement)
+      statement
+    }
+  }
+  sqlite_replace_exact_record(
+    statement, namespace_name, key, original, revision, body,
+  )
+}
+
+///|
 pub fn SqliteRecordWriteLoan::remove_exact(
   self : Self,
   namespace_name : String,
@@ -199,6 +226,7 @@ pub fn client_bind_node_sqlite_record_points(
   let body = sqlite_prepare_record(database, body_sql)
   let exact = sqlite_prepare_record(database, exact_sql)
   let linked_page = Ref(None)
+  let replace_exact = Ref(None)
   let bind = current => { database, header, body, exact, linked_page, current, }
   sqlite_point_bindings(header, body, exact, bind, (
     current,
@@ -206,7 +234,14 @@ pub fn client_bind_node_sqlite_record_points(
     replace,
     insert_if_absent,
     remove,
-  ) => { records: bind(current), insert, replace, insert_if_absent, remove, })
+  ) => {
+    records: bind(current),
+    insert,
+    replace,
+    replace_exact,
+    insert_if_absent,
+    remove,
+  })
 }
 
 ///|
@@ -266,6 +301,16 @@ extern "js" fn sqlite_change_record(
   revision : Int64,
   body : Bytes,
 ) -> Bool = "(statement, namespaceName, key, revision, body) => statement.run(namespaceName, key, revision, body).changes === 1"
+
+///|
+extern "js" fn sqlite_replace_exact_record(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  original : SqliteRecordPoint,
+  revision : Int64,
+  body : Bytes,
+) -> Bool = "(statement, namespaceName, key, original, revision, body) => statement.run(namespaceName, key, original.revision, original.body, revision, body).changes === 1"
 
 ///|
 extern "js" fn sqlite_row_missing(row : SqliteRow) -> Bool = "(row) => row === undefined"

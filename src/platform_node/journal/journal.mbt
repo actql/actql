@@ -158,7 +158,19 @@ fn WriteRows::stage(
         return Err(WriteConflict)
       }
     }
-    guard !plan.mutations.is_empty() else { return Err(EmptyPlan) }
+    match plan.exact_replacement {
+      Some({ original: { namespace_name, row, }, revision, body, }) =>
+        if !records.replace_exact_at(
+            namespace_name,
+            row.key,
+            { revision: row.revision, body: row.body, },
+            revision,
+            body,
+          ) {
+          return Err(WriteConflict)
+        }
+      None => if plan.mutations.is_empty() { return Err(EmptyPlan) }
+    }
     for mutation in plan.mutations {
       let { namespace_name, key, } = mutation.target
       let written = match mutation.expected_revision {

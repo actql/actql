@@ -1895,6 +1895,7 @@ async test "Native saved Result START refuses a replaced current source before w
     let plan : @host.ClientJournalPhysicalWritePlan = {
       guards: [],
       mutations: [],
+      exact_replacement: None,
     }
     let capture = fixture.evidence.capture
     assert_true(

@@ -230,6 +230,7 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_write(
         .map_err(issue => DispatchEncoding(issue))
         .map(body => {
           let plan : ClientJournalPhysicalWritePlan = {
+            exact_replacement: None,
             guards: [
               { namespace_name: "client_runs", row, },
               { namespace_name: "client_effect_custody", row: witness, },

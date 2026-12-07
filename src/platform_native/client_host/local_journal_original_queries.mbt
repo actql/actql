@@ -766,6 +766,9 @@ fn NativeLocalJournalReadQueries::stage_journal_write_plan(
   self : Self,
   plan : @host.ClientJournalPhysicalWritePlan,
 ) -> Result[Unit, NativeJournalStageIssue] {
+  if plan.exact_replacement is Some(_) {
+    return Err(JournalStageFailed(Physical(@sqlite.UnsupportedTarget)))
+  }
   if self.match_journal_plan_guards(plan.guards) is Err(issue) {
     return Err(issue)
   }

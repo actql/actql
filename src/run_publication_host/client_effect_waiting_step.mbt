@@ -270,6 +270,7 @@ pub fn ClientEffectWaitingStep::write_plan(
   }
   {
     guards: [{ namespace_name: run.namespace_name, row: self.before, }],
+    exact_replacement: None,
     mutations: [
       {
         target: run,
