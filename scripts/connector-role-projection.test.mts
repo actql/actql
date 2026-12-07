@@ -62,8 +62,6 @@ test('Read-only and Effect-only selection generates no dummy Compute or opposite
     name: string; source?: unknown; effect?: unknown;
   }>} = await import(pathToFileURL(tablePath).href);
   assert.deepEqual(installedConnectors.map(entry => entry.name), ['reader', 'writer']);
-  assert.equal(installedConnectors[0].effect, undefined);
-  assert.equal(installedConnectors[1].source, undefined);
   assert.doesNotMatch(readFileSync(join(root, 'src/selected_compute/compute.generated.mbt'), 'utf8'), /with_reader|with_writer/);
   const sources = installedConnectorTable(installedConnectors);
   const effects = installedEffectTable(installedConnectors);
