@@ -454,10 +454,53 @@ for (const name of Object.keys(packages)) {
   });
 }
 
+function assertRuntimePrepack(t: TestContext, name: string, stages: string[][]) {
+  const directory = mkdtempSync(join(tmpdir(), 'runtime-prepack-'));
+  t.after(() => rmSync(directory, {recursive: true, force: true}));
+  put(directory, 'package.json', readFileSync(join(root, 'packages', name, 'package.json')));
+
+  const bin = join(directory, 'bin');
+  const trace = join(directory, 'calls.jsonl');
+  const recorder = join(directory, 'record.cjs');
+  const shell = join(directory, 'script-shell');
+  mkdirSync(bin);
+  writeFileSync(recorder, `const {appendFileSync} = require('node:fs');
+const args = process.argv.slice(2);
+appendFileSync(process.env.ACTQL_PREPACK_TRACE, JSON.stringify(args) + '\\n');
+if (args[0] === process.env.ACTQL_PREPACK_FAIL) process.exitCode = 7;
+`);
+  writeFileSync(join(bin, 'node'), '#!/bin/sh\nexec "$ACTQL_PREPACK_NODE" "$ACTQL_PREPACK_RECORDER" "$@"\n', {mode: 0o700});
+  writeFileSync(shell, '#!/bin/sh\nexport PATH="$ACTQL_PREPACK_BIN:$PATH"\nexec /bin/sh "$@"\n', {mode: 0o700});
+
+  const invoke = (failure?: string) => {
+    writeFileSync(trace, '');
+    const result = spawnSync('npm', ['--silent', '--script-shell', shell, 'run', 'prepack'], {
+      cwd: directory, encoding: 'utf8', timeout: 10_000, env: {...process.env,
+        npm_config_cache: join(directory, 'npm-cache'), ACTQL_PREPACK_BIN: bin,
+        ACTQL_PREPACK_NODE: process.execPath, ACTQL_PREPACK_RECORDER: recorder,
+        ACTQL_PREPACK_TRACE: trace, ACTQL_PREPACK_FAIL: failure,
+      },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null, result.stderr);
+    const calls = readFileSync(trace, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+    return {status: result.status, calls};
+  };
+  assert.deepEqual(invoke(), {status: 0, calls: stages});
+  for (const [index, [stage]] of stages.entries()) {
+    assert.deepEqual(invoke(stage), {status: 7, calls: stages.slice(0, index + 1)});
+  }
+}
+
+const prepackThroughNpm = new Set(['run-host-core']);
 for (const name of Object.keys(packages)) {
-  test(`${name} retains its real prepack runtime preparation`, () => {
+  test(`${name} retains its real prepack runtime preparation`, t => {
     const manifest = JSON.parse(readFileSync(join(root, 'packages', name, 'package.json'), 'utf8')) as PackageManifest;
     const runtime = ['node', '../../scripts/build-runtime-packages.mjs', name];
+    if (prepackThroughNpm.has(name)) {
+      assertRuntimePrepack(t, name, [runtime.slice(1)]);
+      return;
+    }
     if (name !== 'local-node') {
       assert.equal(manifest.scripts.prepack, runtime.join(' '));
       return;
