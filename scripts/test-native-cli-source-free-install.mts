@@ -326,6 +326,17 @@ export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) 
   assert.deepEqual(human.stdout.split('\n').slice(0, 2),
     [`Run: ${JSON.stringify(fresh.run.run_id)}`, 'State: "succeeded"']);
   console.log('Native source-free progress: human Run file delivery verified');
+  const undeclared = await cli([
+    'run', input, '--json', '--submission-ref-file', submission, '--operation-attempt-id', 'file-presentation',
+    '--deliver', `${names[0]}=jsonl:unwritten.jsonl`, '--deliver', 'undeclared=jsonl:undeclared.jsonl',
+    '--receipt', 'undeclared.receipt.json',
+  ], project, 1);
+  assert.equal(undeclared.stdout, '');
+  assert.match(undeclared.stderr, /\bLocalResultNotDeclared\b/u);
+  for (const path of ['unwritten.jsonl', 'undeclared.jsonl']) {
+    await assert.rejects(lstat(join(project, path)), {code: 'ENOENT'});
+  }
+  assert.deepEqual(await readFile(join(project, 'undeclared.receipt.json')), await readFile(join(project, 'run.receipt.json')));
   for (const [index, path] of paths.entries()) {
     const after = await lstat(path, {bigint: true});
     assert.equal(after.ino, before[index].ino);

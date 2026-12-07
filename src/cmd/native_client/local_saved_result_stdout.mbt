@@ -381,7 +381,7 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
                 SavedResultNativeStore(@local_store.SelectedResultMissing),
               ),
             ),
-          ) if count == 1 => stop("LocalResultNotDeclared")
+          ) => stop("LocalResultNotDeclared")
           Err(issue) => {
             uncertain = issue
               is (SavedResultCommitUnknown(_, _, _)
