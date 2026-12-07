@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, realpath, rm, symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {registerHooks} from 'node:module';
 import test from 'node:test';
 import {parse, type AwaitExpression, type CallExpression, type Identifier, type Literal,
   type MemberExpression, type ObjectExpression, type Property} from 'acorn';
@@ -69,19 +70,55 @@ async function remoteFixture() {
   return {source, syntax, declarations};
 }
 
-function calls(node: unknown): CallExpression[] {
-  if (node === null || typeof node !== 'object') return [];
-  return [...((node as {type?: string}).type === 'CallExpression' ? [node as CallExpression] : []),
-    ...Object.values(node).filter(value => value !== null && typeof value === 'object')
-      .flatMap(value => Array.isArray(value) ? value.flatMap(calls) : calls(value))];
+type FixtureBindings = Record<string, Record<string, unknown>>;
+type Authorization = {accountConfiguration: string};
+const username = 'native-release-operator';
+let releaseFixtureSequence = 0;
+
+async function runReleaseFixture(name: 'release-native-host' | 'release-native-host-authorization', ports: FixtureBindings) {
+  const entry = new URL('./fixtures/' + name + '.mjs', import.meta.url);
+  entry.searchParams.set('test', String(++releaseFixtureSequence));
+  const key = Symbol.for(entry.href);
+  const globals = globalThis as typeof globalThis & {[key: symbol]: FixtureBindings};
+  const bindings: FixtureBindings = {'node:os': {userInfo: () => ({username})}, ...ports};
+  globals[key] = bindings;
+  const hooks = registerHooks({resolve(specifier, context, next) {
+    const port = context.parentURL === entry.href ? bindings[specifier] : undefined;
+    if (port === undefined) return next(specifier, context);
+    const source = 'const port = globalThis[Symbol.for(' + JSON.stringify(entry.href) + ')][' +
+      JSON.stringify(specifier) + '];\n' + Object.keys(port).map(name => 'export const ' + name + ' = port.' + name + ';').join('\n');
+    return {url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true};
+  }});
+  try {
+    await import(entry.href);
+  } finally {
+    hooks.deregister();
+    delete globals[key];
+  }
+}
+
+async function positiveAuthorization() {
+  const reached = Error('Original Release fixture reached Host open');
+  const originalArgv = process.argv;
+  let authorization: Authorization | undefined;
+  try {
+    process.argv = [...originalArgv.slice(0, 2), 'unused-native-executable'];
+    await assert.rejects(runReleaseFixture('release-native-host', {
+      '@actql/node': {connect: () => assert.fail('Client must follow Host open')},
+      '@actql/local-node/http-host': {openInstalledRemoteHttpHost: (options: {authorization: Authorization}) => {
+        authorization = options.authorization;
+        throw reached;
+      }},
+    }), error => error === reached);
+  } finally {
+    process.argv = originalArgv;
+  }
+  assert.ok(authorization);
+  return authorization;
 }
 
 test('Native public consumer: Remote operator grants only current-principal pure submission and separate Run/main reads', async () => {
-  const {source, declarations} = await remoteFixture();
-  const original = declarations.find(node => (node.id as Identifier).name === 'authorization');
-  assert(original);
-  const authorization = Function('userInfo', `return (${source.slice(original.init!.start, original.init!.end)});`)(
-    () => ({username: 'native-release-operator'}));
+  const authorization = await positiveAuthorization();
   assert.deepEqual(JSON.parse(authorization.accountConfiguration), {
     version: 'actql-execution-account-config/0.1', account_id: 'native-release-http',
     entries: [{entry_id: 'compute-write', outcome: 'allow',
@@ -94,10 +131,6 @@ test('Native public consumer: Remote operator grants only current-principal pure
       principal: {any_of: ['native-release-operator']}, connection: {any_of: ['actql-remote-host']},
       resource: {any_of: ['run']}, operation: {any_of: ['read']}, exclusions: []}],
   });
-  const host = (declarations.find(node => (node.id as Identifier).name === 'host')!.init as AwaitExpression).argument as CallExpression;
-  assert.equal((host.callee as Identifier).name, 'openInstalledRemoteHttpHost');
-  const selected = (host.arguments[0] as ObjectExpression).properties.filter(node => ((node as Property).key as Identifier).name === 'authorization');
-  assert.equal(selected.length, 1); assert.equal(((selected[0] as Property).value as Identifier).name, 'authorization');
 });
 
 test('Native public consumer: installed denial controls remove only the selected independent read permission', async () => {
