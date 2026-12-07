@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {checkNodeEntryCleanupBoundary} from './fixtures/node-entry-cleanup.fixture.mjs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
@@ -289,27 +290,7 @@ function composedSourceFunction(path, name, ports) {
 }
 
 test('internal composed entry preserves the original fifth cleanup envelope without public Result mode', async () => {
-  const setup = {}, holder = {}, owner = {}, signal = new AbortController().signal;
-  const cleanup = {preparationHolder: holder, retainPreflightCleanup(actual) {assert.strictEqual(actual, owner);}};
-  const poison = {retainPreflightCleanup() {assert.fail('options cannot replace installed cleanup');}};
-  const native = {}, install = () => assert.fail('no installation in this Source control');
-  let loads = 0;
-  const create = composedSourceFunction('./entry.mjs', 'createNodeHostEntry', {
-    runCapturedStrategyTarget(facts) {
-      assert.strictEqual(facts.setup, setup); assert.strictEqual(facts.control.signal, signal);
-      assert.strictEqual(facts.cleanup, cleanup); assert.strictEqual(facts.composition.install, install);
-      assert.equal(facts.results.publishCheckedResults, false);
-      assert.notStrictEqual(facts.cleanup, facts.options.cleanup);
-      facts.cleanup.retainPreflightCleanup(owner);
-      return facts;
-    },
-  });
-  const entry = create(async () => {loads++; return native;}, install);
-  const facts = await entry.runCapturedInternalStrategy(setup, {cleanup: poison}, signal, undefined, cleanup);
-  assert.equal(loads, 0);
-  assert.strictEqual(await facts.composition.loadRuntime(), native);
-  assert.strictEqual(await facts.composition.loadRuntime(), native);
-  assert.equal(loads, 1);
+  await checkNodeEntryCleanupBoundary({publicResult: false});
 });
 
 async function composedPublicationHandoff({complete = true, preflight = false} = {}) {
