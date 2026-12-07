@@ -171,6 +171,22 @@ test('an extracted Local image resolves dependencies only from the explicit prod
   assert.throws(render, /UnpreparedInitialControlDependency:undici/u);
 });
 
+test('an extracted Local image rejects a producer peer linked outside the workspace', t => {
+  const f = fixture(t);
+  f.put('packages/provider-ai-sdk/package.json', JSON.stringify({name: '@actql/provider-ai-sdk',
+    version: '0.0.0-development', type: 'module', exports: './index.mjs', files: ['index.mjs'],
+    peerDependencies: {'@actql/local-node': '0.0.0-development'}}));
+  f.put('packages/provider-ai-sdk/index.mjs', 'export const prepared = true;\n');
+  const outside = mkdtempSync(join(tmpdir(), 'actql-outside-producer-peer-'));
+  t.after(() => rmSync(outside, {recursive: true}));
+  cpSync(f.destination, outside, {recursive: true});
+  symlinkSync(outside, join(f.root, 'node_modules/@actql/local-node'));
+  const render = (producerPackageRoot: string) => renderInitialControlPackageOriginal({...f.options,
+    destination: outside, producerPackageRoot});
+  assert.throws(() => render(f.destination), /WrongInitialControlLocalDependency/u);
+  assert.throws(() => render(outside), /WrongInitialControlLocalDependency/u);
+});
+
 test('optional SDK rollback cannot leave dangling package indices in public Node coverage', t => {
   const f = fixture(t); addPublicNode(f, {'@actql/local-node': '0.0.0-development',
     '@actql/provider-ai-sdk': '0.0.0-development'});

@@ -121,10 +121,9 @@ function packageRoot(name: string, from: string, workspace?: string) {
   if (workspace !== undefined) {
     // Only the producer's ordinary ancestor node_modules directories can
     // supply a package. Ambient Node search paths cannot supply a missing one.
-    if (!inside(workspace, importer)) return undefined;
     const directories = (require.resolve.paths(name) ?? []).filter(directory =>
       directory === join(dirname(directory), 'node_modules') &&
-      inside(workspace, directory) && inside(dirname(directory), importer));
+      inside(workspace, dirname(directory)) && inside(dirname(directory), importer));
     return manifestRoot(directories);
   }
   let file;
