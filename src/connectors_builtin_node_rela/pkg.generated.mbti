@@ -88,6 +88,8 @@ pub fn client_credential_http_header_counts(Int32, Int32) -> String
 
 pub fn client_credential_http_observe_response_headers(FixedArray[String], FixedArray[String]) -> Result[FixedArray[FixedArray[String]], String]
 
+pub fn client_credential_http_outcome(String, Bool, Bool, Int32) -> Result[NodeCredentialHttpOutcome, String]
+
 pub fn client_effect_mapped_row_matches(String, JsEffectRequestRow) -> Bool
 
 pub fn client_effect_preview_source_indexes(JsEffectPreviewOrder, () -> FixedArray[Int32]) -> FixedArray[Int32]
@@ -5424,6 +5426,9 @@ pub type JsEffectRequestFacts
 pub type JsEffectRequestRow
 
 type NativeJsonValue
+
+#external
+pub type NodeCredentialHttpOutcome
 
 #external
 pub type SalesforceDiscoveryDecision

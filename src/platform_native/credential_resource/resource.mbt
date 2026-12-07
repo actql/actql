@@ -868,85 +868,121 @@ fn call_native_credential_resource_owned_scope(
         Err(other) => return Err(other)
       }
   }
-  if raw_custody is Some(custody) {
-    // Even non2xx and unadmitted Catalog bytes are retained before terminal
-    // outcome/ACK. A save or readback failure keeps this original use claimed;
-    // subsequent entry cannot allocate another ordinal or repeat the GET.
-    match custody.persist(response.status, response.body) {
-      Ok(_) => ()
-      Err(issue) => return Err(RawObservation(issue))
-    }
-    match custody.confirm() {
-      Ok(original) if original.use_cid == use_cid &&
-        original.status == response.status &&
-        original.body == response.body => ()
-      Ok(_) => return Err(RawObservation(@publication.StateCollision))
-      Err(issue) => return Err(RawObservation(issue))
-    }
-  }
-  if response.status < 200 || response.status >= 300 {
-    match
-      persist_outcome(
-        service,
-        grant_cid,
-        use_id,
-        "failed",
-        Some(response.status),
-      ) {
-      Ok(_) => {
-        if raw_custody is Some(_) {
-          match
-            authorize_original_raw_return(
-              service, grant, credential_use, scope, current,
-            ) {
-            Ok(_) => ()
-            Err(issue) => return Err(issue)
-          }
-        }
-        return if verb == @http.Get {
-          Err(ResourceRejected(response.status))
-        } else {
-          // Preserve the exact rejection response for the Effect Ledger.
-          // HTTP rejection is not itself a semantic Effect outcome.
-          Ok({
-            use_cid,
-            status: response.status,
-            body: response.body,
-            headers: response.headers,
-          })
-        }
+  let observed_use_cid = match raw_custody {
+    Some(custody) => {
+      // Preserve claimed until the same raw response is durable and readable.
+      match custody.persist(response.status, response.body) {
+        Ok(_) => ()
+        Err(issue) => return Err(RawObservation(issue))
       }
-      Err(Journal(issue)) => return Err(TerminalRecordFailed("failed", issue))
-      Err(other) => return Err(other)
+      match custody.confirm() {
+        Ok(original) if original.use_cid == use_cid &&
+          original.status == response.status &&
+          original.body == response.body => original.use_cid
+        Ok(_) => return Err(RawObservation(@publication.StateCollision))
+        Err(issue) => return Err(RawObservation(issue))
+      }
     }
+    // This response came from the transport entered for the original use above.
+    None => use_cid
   }
-  match
-    persist_outcome(
-      service,
-      grant_cid,
-      use_id,
-      "succeeded",
-      Some(response.status),
-    ) {
-    Err(Journal(issue)) => return Err(TerminalRecordFailed("succeeded", issue))
-    Err(issue) => return Err(issue)
+  guard @io.credential_http_return(
+      use_cid,
+      connector_http_method(verb),
+      response,
+      observed_use_cid~,
+      status=response.status,
+    )
+    is Ok(flow) &&
+    flow.record_original(true) is Ok(record) else {
+    return Err(Journal(@sqlite.Collision))
+  }
+  let (outcome, status) = match record.outcome {
+    Succeeded(status) => ("succeeded", Some(status))
+    Failed(status) => ("failed", Some(status))
+    Unknown(status) => ("unknown", status)
+    Unsent => return Err(Journal(@sqlite.Collision))
+  }
+  match persist_outcome(service, grant_cid, use_id, outcome, status) {
     Ok(_) => ()
+    Err(Journal(issue)) => return Err(TerminalRecordFailed(outcome, issue))
+    Err(issue) => return Err(issue)
   }
-  if raw_custody is Some(_) {
-    match
+  guard flow.check_return(Some(record)) is Ok(original_use_cid) &&
+    original_use_cid == use_cid else {
+    return Err(Journal(@sqlite.Collision))
+  }
+  let authorized = match raw_custody {
+    Some(_) =>
       authorize_original_raw_return(
         service, grant, credential_use, scope, current,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
+      )
+    None =>
+      authorize_original_response_access(
+        service,
+        grant,
+        credential_use,
+        scope,
+        current.unwrap_or(() => true),
+        { ..request, body: Bytes::from_array(saved_body.to_array()), },
+        "http-return",
+      )
   }
-  Ok({
-    use_cid,
-    status: response.status,
-    body: response.body,
-    headers: response.headers,
+  let completed = flow.finish(authorized is Ok(_))
+  if authorized is Err(issue) {
+    return Err(issue)
+  }
+  match completed {
+    Ok(original) if verb != @http.Get || record.outcome is Succeeded(_) =>
+      // Authorized Effect callers still receive provider rejections for their
+      // own verdict. HTTP status alone does not settle an Effect.
+      Ok({
+        use_cid,
+        status: original.status,
+        body: original.body,
+        headers: original.headers,
+      })
+    Ok(original) => Err(ResourceRejected(original.status))
+    Err(RedirectRefused) => Err(ResourceRejected(response.status))
+    Err(_) => Err(Journal(@sqlite.Collision))
+  }
+}
+
+///|
+fn authorize_original_response_access(
+  service : NativeCredentialResourceService,
+  grant : NativeOwnedCredentialGrant,
+  credential_use : NativeOwnedCredentialUse,
+  scope : NativeOwnedCredentialScope,
+  current : () -> Bool,
+  request : NativeCredentialRequest,
+  stage : String,
+) -> Result[Unit, NativeCredentialResourceIssue] {
+  let grant_cid = owned_credential_grant_cid(grant)
+  let allowed = authorize_owned_credential(service, scope, {
+    stage,
+    grant_cid,
+    use_cid: Some(owned_credential_use_cid(credential_use)),
+    request: Some(request),
   })
+  let current_time = match observe_trusted_clock(service) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let fence = current()
+  // Read revocation after every Host/clock/fence callback. Current read/fence
+  // failure cannot release or replace the saved original cleanup custody.
+  let revoked = match native_credential_grant_revoked(service, grant_cid) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if !allowed || !fence {
+    return Err(AccessDenied)
+  }
+  authorize_owned_credential_use(credential_use, current_time, revoked, scope).map_err(issue => {
+      Credential(issue)
+    },
+  )
 }
 
 ///|

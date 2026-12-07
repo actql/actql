@@ -316,7 +316,7 @@ test "native credential resource consumes one durable scoped use" {
   assert_eq(status.use_cid, response.use_cid)
   assert_eq(status.outcome, "succeeded")
   assert_eq(status.status, Some(200))
-  assert_eq(stages, ["claim", "send", "query", "return"])
+  assert_eq(stages, ["claim", "send", "http-return", "query", "return"])
   // While the grant is active, retries and new uses reach the durable claim.
   guard call_native_credential_resource(service, grant, "use-a", scope)
     is Err(UseAlreadyClaimed) else {
@@ -326,7 +326,9 @@ test "native credential resource consumes one durable scoped use" {
     is Err(Journal(@sqlite.CapacityExceeded)) else {
     fail("credential use ceiling was not durable")
   }
-  assert_eq(stages, ["claim", "send", "query", "return", "claim", "claim"])
+  assert_eq(stages, [
+    "claim", "send", "http-return", "query", "return", "claim", "claim",
+  ])
   revoke_native_credential_grant(service, grant).unwrap()
   for use_id in ["revoked", "use-a", "use-b"] {
     guard call_native_credential_resource(service, grant, use_id, scope)
@@ -334,7 +336,9 @@ test "native credential resource consumes one durable scoped use" {
       fail("revoked credential grant reached claim or resource I/O")
     }
   }
-  assert_eq(stages, ["claim", "send", "query", "return", "claim", "claim"])
+  assert_eq(stages, [
+    "claim", "send", "http-return", "query", "return", "claim", "claim",
+  ])
   for use_id in ["revoked", "use-b"] {
     assert_true(
       database.read(use_scope(grant_cid), use_id) is Err(@sqlite.NotFound),
@@ -416,4 +420,135 @@ test "native credential resource consumes one durable scoped use" {
   }
   ignore(reopened_client.close())
   reopened_database.close()
+}
+
+///|
+test "Native Remote records the original HTTP outcome before returning or refusing it" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_PREPARATION_RETURN_URL")
+    is Some(origin) else {
+    return
+  }
+  let directory = @env.get_env_var("ACTQL_TEST_NATIVE_CREDENTIAL_RETURN_ROOT").unwrap() +
+    "/remote"
+  let root = @filesystem.open_private_root(directory).unwrap()
+  let writer = root.create_writer("remote-credential-pending", 32L).unwrap()
+  writer.append(b"fixture-token\n").unwrap()
+  writer.seal("remote-credential").unwrap() |> ignore
+  let secret = directory + "/remote-credential"
+  let sqlite = @sqlite.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
+  ).unwrap()
+  let database = sqlite
+    .open_database(directory + "/remote-return.sqlite", 65536L)
+    .unwrap()
+  let http = @http.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY").unwrap(),
+  ).unwrap()
+  let client = http
+    .create_authenticated_client(
+      @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_CA").unwrap(),
+      @http.Bearer(secret),
+      1024L,
+      2000,
+      5000,
+    )
+    .unwrap()
+  let scope = { ..credential_test_scope(origin), operation: "records:update", }
+  let grant = @credential.prepare_grant(
+    "credential-authority-a",
+    scope.principal,
+    scope.namespace_id,
+    scope.environment,
+    scope.site_key,
+    scope.site_generation,
+    scope.runtime_bundle_cid,
+    scope.connector_registration,
+    scope.connector_revision,
+    scope.resource_origin,
+    scope.operation,
+    scope.run_invocation_cid,
+    scope.task_attempt,
+    scope.dispatch_request_cid,
+    2000000000000L,
+    4,
+  ).unwrap()
+  let grant_cid = @credential.credential_grant_cid(grant)
+  let use_id = Ref("admitted")
+  let path = "/credential-return"
+  let recorded : Array[Bytes] = []
+  let service = install_native_credential_resource_service(
+    database,
+    client,
+    [
+      {
+        resource_origin: origin,
+        operation: scope.operation,
+        path,
+        secret_path: secret,
+        verb: @http.Patch,
+        max_request_bytes: 1024,
+        request_headers: None,
+        response_headers: @io.credential_response_header_names(["etag"]),
+      },
+    ],
+    facts => {
+      if facts.stage == "http-return" {
+        guard facts.use_cid is Some(_) &&
+          facts.request is Some(request) &&
+          request.verb == @http.Patch &&
+          request.path == path &&
+          request.body == @utf8.encode(use_id.val) else {
+          return false
+        }
+        recorded.push(
+          database.read(outcome_scope(grant_cid), use_id.val).unwrap().body,
+        )
+        if use_id.val == "revoked" {
+          database
+          .insert(revocation_scope(), grant_cid, @utf8.encode(grant_cid))
+          .unwrap()
+          |> ignore
+        }
+      }
+      true
+    },
+  ).unwrap()
+  let call = () => {
+    call_native_credential_resource_guarded_request_at_path(
+      service,
+      grant,
+      use_id.val,
+      scope,
+      @http.Patch,
+      path,
+      @utf8.encode(use_id.val),
+      () => true,
+    )
+  }
+  let admitted = call().unwrap()
+  assert_eq(admitted.status, 200)
+  assert_eq(admitted.body, b"{\"retained\":true}")
+  assert_true(
+    admitted.headers
+    is [{ name: "etag", value: "\"fixture\"", occurrences: 1, }],
+  )
+  use_id.val = "rejected"
+  let rejected = call().unwrap()
+  assert_eq(rejected.status, 403)
+  assert_eq(rejected.body, b"{\"refused\":true}")
+  use_id.val = "redirected"
+  assert_true(call() is Err(ResourceRejected(302)))
+  use_id.val = "revoked"
+  for _ in 0..<2 {
+    assert_true(call() is Err(Credential(@credential.CredentialGrantInactive)))
+  }
+  assert_eq(recorded, [
+    b"succeeded\n200", b"failed\n403", b"unknown\n302", b"succeeded\n200",
+  ])
+  assert_eq(
+    database.read(outcome_scope(grant_cid), "revoked").unwrap().body,
+    b"succeeded\n200",
+  )
+  assert_true(client.close())
+  database.close_checked().unwrap()
 }

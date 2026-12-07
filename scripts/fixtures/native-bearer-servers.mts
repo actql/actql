@@ -3,6 +3,7 @@
 // is authenticated by its Authorization header alone. The fixture owns the
 // credential files it hands to the test and can replace them atomically on
 // request, which lets the test observe that every request rereads the file.
+import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {createServer, type ServerOptions} from 'node:https';
 import type {IncomingMessage, ServerResponse} from 'node:http';
@@ -50,11 +51,12 @@ async function listen(server: ReturnType<typeof createServer>, host: string) {
 
 type NativeBearerServerOptions = Required<Pick<ServerOptions, 'key' | 'cert'>> & {
   host: string; root: string; allowEffectWrite?: boolean; allowEffectCreate?: boolean;
-  allowLocalEffectRejection?: boolean;
+  allowLocalEffectRejection?: boolean; allowCredentialReturn?: boolean;
 };
 
 export async function startNativeBearerServers({host, key, cert, root,
-  allowEffectWrite = false, allowEffectCreate = false, allowLocalEffectRejection = false}: NativeBearerServerOptions) {
+  allowEffectWrite = false, allowEffectCreate = false, allowLocalEffectRejection = false,
+  allowCredentialReturn = false}: NativeBearerServerOptions) {
   const directory = join(root, 'bearer');
   await mkdir(directory, {recursive: true, mode: 0o700});
   const files = {
@@ -79,6 +81,8 @@ export async function startNativeBearerServers({host, key, cert, root,
   const effectCreatedValues: {Id: string; Count__c: number}[] = [];
   let effectTargetValue = 7;
   let localEffectRejections = 0;
+  const credentialReturnRequests: {method: string | undefined; path: string;
+    authorized: boolean; body: string}[] = [];
   const foreignRequests: {url: string | undefined; authorization: boolean}[] = [];
   const foreign = createServer({key, cert}, async (request, response) => {
     await readBody(request);
@@ -97,6 +101,32 @@ export async function startNativeBearerServers({host, key, cert, root,
     const body = await readBody(request);
     const authorization = request.headers.authorization;
     const control = authorization === `Bearer ${controlToken}`;
+    if (allowCredentialReturn && (request.url === '/services/data/v61.0/sobjects/Account/001-original' ||
+        request.url === '/credential-return' || request.url === '/credential-return-redirect')) {
+      const authorized = authorization === 'Bearer fixture-token';
+      const text = body.toString('utf8');
+      credentialReturnRequests.push({method: request.method, path: request.url, authorized, body: text});
+      if (!authorized) { reply(response, 403, {refused: true}); return; }
+      if (request.method === 'GET' &&
+          request.url === '/services/data/v61.0/sobjects/Account/001-original' && text === '') {
+        response.setHeader('etag', '"fixture"');
+        reply(response, 200, {retained: true});
+      } else if (request.method === 'PATCH' && request.url === '/credential-return') {
+        if (text === 'redirected') {
+          response.writeHead(302, {location: '/credential-return-redirect'}).end();
+        } else if (text === 'rejected') {
+          reply(response, 403, {refused: true});
+        } else if (text === 'admitted' || text === 'revoked') {
+          response.setHeader('etag', '"fixture"');
+          reply(response, 200, {retained: true});
+        } else {
+          reply(response, 422, {refused: true});
+        }
+      } else {
+        reply(response, 404, {refused: true});
+      }
+      return;
+    }
     if (allowLocalEffectRejection && request.method === 'POST' &&
         request.url === '/fixture/native-local-effect-rejection') {
       if (!control || request.headers['content-type'] !== 'application/json') {
@@ -198,6 +228,19 @@ export async function startNativeBearerServers({host, key, cert, root,
     directory,
     effectTargets() { return {reads: effectTargetReads, writes: effectTargetWrites}; },
     localEffectRejections() { return localEffectRejections; },
+    assertCredentialReturnRequests() {
+      const preparationPath = '/services/data/v61.0/sobjects/Account/001-original';
+      assert.equal(credentialReturnRequests.length, 6,
+        'Every original return case must execute without another request');
+      assert.deepEqual(credentialReturnRequests.filter(request => request.path === preparationPath), [
+        {method: 'GET', path: preparationPath, authorized: true, body: ''},
+        {method: 'GET', path: preparationPath, authorized: true, body: ''},
+      ]);
+      assert.deepEqual(credentialReturnRequests.filter(request => request.path !== preparationPath),
+        ['admitted', 'rejected', 'redirected', 'revoked'].map(body => ({
+          method: 'PATCH', path: '/credential-return', authorized: true, body,
+        })));
+    },
     effectTargetValue() { return effectTargetValue; },
     effectCreatedValues() { return effectCreatedValues.map(value => ({...value})); },
     // Authorization header value expected by the mutual TLS server's
