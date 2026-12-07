@@ -29,6 +29,7 @@ import {optionalEffectCases, optionalEffectFixtureFiles, optionalEffectExpectati
   './fixtures/two-source-optional-effect.mjs';
 import {admitCompositionRelease, compositionReleaseDirectory} from './composition-release-input.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
+import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
@@ -472,11 +473,12 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     'graph-node-infer-effect-duplicate-key.program.template.json',
     'graph-node-infer-effect-null-property.program.template.json',
     'installed-infer-fixture.mjs', 'model-provider-binding-fixture.mjs',
-    'packed-infer-preparation-diagnostic.mjs', 'two-source-public-query.mjs',
+    'two-source-public-query.mjs',
     'public-query-input.mjs', ...optionalEffectFixtureFiles]) {
     await writeFile(join(root, name), await readFile(join(repository,
       'scripts/fixtures', name)));
   }
+  await stagePackedModelDiagnostic({repository, destination: root});
   const hostBaseEnvironmentWire = await readFile(
     join(repository, 'spec/local-check-environment.json'), 'utf8');
   const hostBaseEnvironment = JSON.parse(hostBaseEnvironmentWire);
