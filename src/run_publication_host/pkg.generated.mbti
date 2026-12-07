@@ -3578,9 +3578,9 @@ pub fn[E] read_client_task_material_original(String, String, (String, String) ->
 
 pub fn[Plan, E] read_client_task_material_with_original(String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, ClientTaskMaterialsOriginal[Plan]?) -> Result[String, E]
 
-pub fn[E] read_client_waiting_effect_checkpoint_locator(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], E, (Int32, Int32, Int32) -> Result[Unit, E]) -> Result[ClientEffectWaitingOriginal, E]
+pub fn[E] read_client_waiting_effect_checkpoint_locator(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], E, (Int32, Int32, Int32) -> Result[Unit, E], resume_binding? : @checkpoint_runtime.ResumeBinding?) -> Result[ClientEffectWaitingOriginal, E]
 
-pub fn[E] read_client_waiting_effect_original(String, String, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], E, (Int32, Int32, Int32) -> Result[Unit, E]) -> Result[ClientEffectWaitingOriginal, E]
+pub fn[E] read_client_waiting_effect_original(String, String, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], E, (Int32, Int32, Int32) -> Result[Unit, E], resume_binding? : @checkpoint_runtime.ResumeBinding?) -> Result[ClientEffectWaitingOriginal, E]
 
 pub fn[E] read_client_waiting_model_checkpoint_locator(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], () -> Bool, E, (Int32, Int32, Int32) -> Result[Unit, E]) -> Result[ClientModelWaitingOriginal, E]
 
@@ -6225,7 +6225,7 @@ pub(all) enum ClientLocalNodeValuesStartIssue[E] {
 
 type ClientLocalNodeValuesStartStep
 pub fn ClientLocalNodeValuesStartStep::captured_result_names(Self, @run_publication.PublicationContract) -> Array[String]
-pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, String, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
+pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.ResumeBinding, String, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 
 type ClientLocalNodeValuesSubmission
 

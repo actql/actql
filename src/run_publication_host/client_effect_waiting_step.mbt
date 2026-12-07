@@ -49,6 +49,7 @@ pub fn prepare_client_effect_waiting_step(
   guard !claim.dispatch &&
     physical_equal(persisted.artifact, original_checkpoint) &&
     physical_equal(original, claim.original) &&
+    materials.request is Some(request) &&
     confirm_client_effect_first_start_step(claim, before) &&
     @publication.run_definition_namespace(materials.run_definition) ==
     Some(store.0) &&
@@ -56,9 +57,15 @@ pub fn prepare_client_effect_waiting_step(
     is Ok(binding) else {
     return Err(ForeignOriginal)
   }
+  let resume_binding : @checkpoint.ResumeBinding = {
+    authorization_context_cid: client_request_authority_scope_cid(request),
+    environment_binding_cid: prepared_client_effect_computation_environment_cid(
+      materials.prepared,
+    ),
+  }
   prepare_claimed_effect_waiting(
-    materials, before, original_checkpoint, binding, updated_at, before_decode, before_checkpoint,
-    before_encode,
+    request, materials, before, original_checkpoint, binding, resume_binding, updated_at,
+    before_decode, before_checkpoint, before_encode,
   )
 }
 
@@ -68,6 +75,7 @@ pub fn prepare_client_effect_waiting_step(
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(
   self : Self,
   checkpoint : @checkpoint.SealedCheckpoint,
+  resume_binding : @checkpoint.ResumeBinding,
   updated_at : String,
   before_decode~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
@@ -88,10 +96,12 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(
     body: self.body,
   }
   prepare_claimed_effect_waiting(
+    self.pending.request,
     materials,
     row,
     checkpoint,
     self.pending.publication.body,
+    resume_binding,
     updated_at,
     before_decode,
     before_checkpoint,
@@ -101,10 +111,12 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(
 
 ///|
 fn prepare_claimed_effect_waiting(
+  request : ClientRequestIdentity,
   materials : ClientEffectRunMaterials,
   before : ClientJournalPhysicalRow,
   original_checkpoint : @checkpoint.SealedCheckpoint,
   binding : String,
+  resume_binding : @checkpoint.ResumeBinding,
   updated_at : String,
   before_decode : ((ClientRunJournalConstruction) -> Result[
     Unit,
@@ -116,7 +128,6 @@ fn prepare_claimed_effect_waiting(
     ClientJournalEncodingIssue,
   ])?,
 ) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue] {
-  guard materials.request is Some(request) else { return Err(ForeignOriginal) }
   let definition = materials.run_definition
   let (run, policy, observation) = match
     decode_client_run_journal_row_with_retained_identity(
@@ -167,12 +178,7 @@ fn prepare_claimed_effect_waiting(
       original_checkpoint,
       declared_results,
       [],
-      {
-        authorization_context_cid: client_request_authority_scope_cid(request),
-        environment_binding_cid: prepared_client_effect_computation_environment_cid(
-          prepared,
-        ),
-      },
+      resume_binding,
       updated_at,
       { max_wire_bytes: 65536, max_nodes: 128, max_depth: 16, },
     ) {

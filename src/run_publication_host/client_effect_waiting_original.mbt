@@ -21,6 +21,7 @@ pub fn[E] read_client_waiting_effect_original(
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  resume_binding~ : @checkpoint.ResumeBinding? = None,
 ) -> Result[ClientEffectWaitingOriginal, E] {
   let original : Ref[
     (
@@ -83,7 +84,12 @@ pub fn[E] read_client_waiting_effect_original(
           is @checkpoint.RunUnit(run_definition_cid~, ..) &&
           run_definition_cid == definition_cid &&
           checkpoint.state.status == @publication.WaitingCheckpoint &&
-          checkpoint.binding.authorization_context_cid == authority_scope_cid &&
+          (match resume_binding {
+            Some(expected) => checkpoint.binding == expected
+            None =>
+              checkpoint.binding.authorization_context_cid ==
+              authority_scope_cid
+          }) &&
           checkpoint.resolution_cid is None &&
           checkpoint.verified_wire is None &&
           checkpoint.resume_intent is None &&
@@ -163,6 +169,7 @@ pub fn[E] read_client_waiting_effect_checkpoint_locator(
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  resume_binding~ : @checkpoint.ResumeBinding? = None,
 ) -> Result[ClientEffectWaitingOriginal, E] {
   guard locator.revision == 0L &&
     locator.body.length() > 0 &&
@@ -197,18 +204,21 @@ pub fn[E] read_client_waiting_effect_checkpoint_locator(
     authority_scope_cid,
     @publication.publication_contract_identity(run.definition),
     store_binding,
-    read,
-    observed => {
-      if observed.key == row.key &&
-        observed.revision == row.revision &&
-        observed.body == row.body {
-        Ok(run)
+    (namespace_name, key) => {
+      if namespace_name == "client_runs" {
+        if key == row.key {
+          Ok(Some(row))
+        } else {
+          Err(custody_lost)
+        }
       } else {
-        Err(custody_lost)
+        read(namespace_name, key)
       }
     },
+    _ => Ok(run),
     custody_lost,
     fund,
+    resume_binding~,
   ).bind(original => {
     if original.checkpoint.artifact.checkpoint.checkpoint_id == id &&
       original.checkpoint.artifact.checkpoint_cid == checkpoint_cid &&

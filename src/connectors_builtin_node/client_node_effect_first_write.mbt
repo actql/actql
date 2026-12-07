@@ -94,6 +94,7 @@ pub fn client_commit_node_effect_waiting(
   journal : @node_journal.Journal,
   claim : ClientNodeValuesPhysicalClaim,
   checkpoint : @checkpoint.SealedCheckpoint,
+  resume_binding : @checkpoint.ResumeBinding,
   at : String,
   fund_run : ClientNodeJournalDecodeFunding,
   fund_checkpoint : () -> Bool,
@@ -108,6 +109,7 @@ pub fn client_commit_node_effect_waiting(
       let step = match
         claim.step.prepare_effect_waiting(
           checkpoint,
+          resume_binding,
           at,
           before_decode=Some(stage => {
             client_fund_node_run_journal_decode(stage, fund_run)

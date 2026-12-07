@@ -523,10 +523,19 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     at,
     true,
   ).unwrap()
+  let resume_binding : @checkpoint.ResumeBinding = {
+    authorization_context_cid: scope,
+    environment_binding_cid: prepared_client_effect_computation_environment_cid(
+      prepared,
+    ),
+  }
   assert_true(
-    node_dispatch.prepare_effect_waiting(artifact, at) is Err(ForeignOriginal),
+    node_dispatch.prepare_effect_waiting(artifact, resume_binding, at)
+    is Err(ForeignOriginal),
   )
-  let node_waiting = node_claim.prepare_effect_waiting(artifact, at).unwrap()
+  let node_waiting = node_claim
+    .prepare_effect_waiting(artifact, resume_binding, at)
+    .unwrap()
   assert_eq(
     (
       node_waiting.before.key,
@@ -550,6 +559,30 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   )
   assert_true(node_waiting.pending.target == waiting_step.pending.target)
   assert_eq(node_waiting.pending.body, waiting_step.pending.body)
+  let configured : @checkpoint.ResumeBinding = {
+    ..resume_binding,
+    environment_binding_cid: "sha256:" + "6".repeat(64),
+  }
+  assert_true(
+    node_claim.prepare_effect_waiting(
+      artifact,
+      { ..configured, authorization_context_cid: "sha256:" + "5".repeat(64), },
+      at,
+    )
+    is Err(Waiting(InvalidMaterial)),
+  )
+  let bound = node_claim
+    .prepare_effect_waiting(artifact, configured, at)
+    .unwrap()
+  let (bound_run, _, _) = decode_client_run_journal_row_with_observation_originals(
+    bound.body,
+  ).unwrap()
+  let checkpoint = decode_client_checkpoint_journal_row(
+    bound_run.checkpoint.unwrap(),
+    definition,
+    cp_limits,
+  ).unwrap()
+  assert_eq(checkpoint.binding, configured)
   assert_true(
     prepare_client_effect_waiting_step(
       materials,
@@ -653,7 +686,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     changed[2] = ("client_runs", { ..waiting, body, })
     assert_true(observe_unsupported(changed) is Err("custody"))
   }
-  fn observe(rows, store, fund) {
+  fn observe(rows, store, fund, expected : @checkpoint.ResumeBinding?) {
     read_client_waiting_effect_original(
       "local",
       scope,
@@ -667,9 +700,21 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       },
       "custody",
       fund,
+      resume_binding=expected,
     )
   }
-  let view = observe(actual_rows, binding, (_, _, _) => Ok(())).unwrap()
+  let view = observe(actual_rows, binding, (_, _, _) => Ok(()), None).unwrap()
+  let configured_rows = actual_rows.copy()
+  configured_rows[2] = ("client_runs", { ..waiting, body: bound.body, })
+  configured_rows[3] = ("client_effect_custody", bound.witness)
+  assert_true(
+    observe(configured_rows, binding, (_, _, _) => Ok(()), Some(configured))
+    is Ok(_),
+  )
+  assert_true(
+    observe(configured_rows, binding, (_, _, _) => Ok(()), Some(resume_binding))
+    is Err("custody"),
+  )
   assert_eq(view.checkpoint.artifact.wire, artifact.wire)
   let summary = @encode.writer(8192, 50, 4)
   assert_true(view.write_summary(summary))
@@ -720,6 +765,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   }
   let page = client_checkpoint_pending_page(scope, "", 1).unwrap()
   let listing = @encode.writer(8192, 54, 8)
+  let reads : Array[String] = []
   page
   .write(
     listing,
@@ -730,7 +776,10 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         scope,
         binding,
         cp_location,
-        (table, key) => Ok(indexed.read(table, key)),
+        (table, key) => {
+          reads.push(table)
+          Ok(indexed.read(table, key))
+        },
         row => {
           decode_client_run_journal_row_with_observation_originals(row.body)
           .map(decoded => decoded.0)
@@ -749,13 +798,18 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   )
   .unwrap()
   assert_eq(@encode.finish(listing), "{\"items\":[" + body + "]}")
+  assert_eq(reads, [
+    "client_runs", "client_run_reference_index", "client_submitted_intents", "client_effect_custody",
+    "client_checkpoint_id_index",
+  ])
   assert_true(view.pending_page_original(until) is None)
   assert_true(
-    observe(actual_rows, binding + "foreign", (_, _, _) => Ok(()))
+    observe(actual_rows, binding + "foreign", (_, _, _) => Ok(()), None)
     is Err("custody"),
   )
   assert_true(
-    observe(actual_rows, binding, (_, _, _) => Err("budget")) is Err("budget"),
+    observe(actual_rows, binding, (_, _, _) => Err("budget"), None)
+    is Err("budget"),
   )
   for
     (table, original) in [
@@ -770,7 +824,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       }
     })
     assert_true(
-      observe(changed, binding, (_, _, _) => Ok(())) is Err("custody"),
+      observe(changed, binding, (_, _, _) => Ok(()), None) is Err("custody"),
     )
   }
   let decided_at = @values.epoch_milliseconds_timestamp((now + 1).to_int64()).unwrap()
@@ -833,7 +887,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_true(state.contains("\"status\":\"cancelled\""))
   assert_true(state.contains("\"revision\":4"))
   assert_true(
-    observe(decided_rows, binding, (_, _, _) => Ok(())) is Err("custody"),
+    observe(decided_rows, binding, (_, _, _) => Ok(()), None) is Err("custody"),
   )
   assert_true(
     observe_decision(waiting, actual_rows, binding, (_, _, _) => Ok(()))
