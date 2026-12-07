@@ -179,6 +179,7 @@ fn Store::read_private_evidence_wire_at_extent(
   semantic_cid : String,
   crypto : @signature.Library,
   key : Bytes,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[String, NativePublicationStoreIssue] {
   self.inspect_private_evidence_wire_at_extent(
     table,
@@ -189,6 +190,7 @@ fn Store::read_private_evidence_wire_at_extent(
     crypto,
     key,
     wire => Ok(wire),
+    original_read~,
   )
 }
 
@@ -203,8 +205,9 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
   crypto : @signature.Library,
   key : Bytes,
   consume : (String) -> Result[T, NativePublicationStoreIssue],
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  let inspect = fn(store_read : @sqlite.NativeStoreRead) {
     match require_store_open(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -220,7 +223,8 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
     }
     let wire = @utf8.decode(plain) catch { _ => return Err(StateCollision) }
     consume(wire)
-  })
+  }
+  self.with_read(inspect, original_read~)
 }
 
 ///|
