@@ -123,14 +123,14 @@ test('missing, malformed and unrepresentable original envelope cancels exactly t
     }
 });
 test('captured advance failure and abort preserve cancellation and do not retain a false completed original', async () => {
-    const h = harness(), failure = new Error('original failure');
+    const h = liveCapture(), failure = new Error('original failure');
     h.moon.strategyCapturedRunAdvance = () => ({ $tag: 0, _0: failure });
-    await assert.rejects(h.run(h.original), error => error === failure);
+    await assert.rejects(h.issue(), {code: 'MoonBitHostFailure', cause: failure});
     assert.equal(h.calls.at(-1), 'cancel');
     assert.equal(h.retained.has(h.captured), false);
-    const aborted = harness(), controller = new AbortController();
-    controller.abort();
-    await assert.rejects(aborted.run(aborted.original, controller.signal));
+    const controller = new AbortController(), reason = new Error('original cancellation');
+    const aborted = liveCapture(undefined, () => controller.abort(reason));
+    await assert.rejects(aborted.issue(controller.signal), error => error === reason);
     assert.equal(aborted.calls.at(-1), 'cancel');
     assert.equal(aborted.calls.includes('advance'), false);
 });
