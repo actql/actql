@@ -560,6 +560,10 @@ pub fn client_checkpoint_locator_body(ClientRequestIdentity, @checkpoint_runtime
 
 pub fn client_checkpoint_locator_key(String, String) -> String
 
+pub fn client_checkpoint_pending_insert(String, String, @checkpoint_runtime.SealedCheckpoint, FixedArray[ClientJournalPhysicalKey]) -> Result[ClientJournalPhysicalMutation, ClientCheckpointJournalIssue]
+
+pub fn client_checkpoint_pending_page(String, String, Int32) -> Result[ClientCheckpointPendingPage, ClientCheckpointJournalIssue]
+
 pub fn client_checkpoint_resume_row_body(@checkpoint_runtime.ResumeIntentView) -> String raise @encode_core.EncodeFailure
 
 pub fn client_compilation_barrier_manifest_cid(ClientCompilationManifests) -> String
@@ -4222,6 +4226,28 @@ pub(all) struct ClientCheckpointJournalRecord {
   binding : @checkpoint_runtime.ResumeBinding
 }
 
+pub(all) struct ClientCheckpointPendingOriginal {
+  scope : String
+  persisted_at : String
+  checkpoint : @checkpoint_runtime.SealedCheckpoint
+  request_id : String?
+  prepared_invocation_cid : String?
+  targets : FixedArray[ClientJournalPhysicalKey]
+}
+
+pub struct ClientCheckpointPendingPage {
+  namespace_name : String
+  after : String
+  count : Int32
+}
+pub fn[E] ClientCheckpointPendingPage::write(Self, @encode_core.Writer, FixedArray[ClientCheckpointPendingRow], (FixedArray[ClientJournalPhysicalExactRow]) -> Result[ClientCheckpointPendingOriginal, E], E) -> Result[Unit, E]
+
+pub(all) struct ClientCheckpointPendingRow {
+  order : ClientJournalPhysicalRow
+  originals : FixedArray[ClientJournalPhysicalExactRow]
+}
+pub fn ClientCheckpointPendingRow::read(Self, String, String) -> ClientJournalPhysicalRow?
+
 pub struct ClientCommittedResultRead {
   selected : AdmittedCommittedResult
   data_policy_original : @run_publication.CapturedEffectDependencyBody?
@@ -5123,6 +5149,7 @@ pub struct ClientEffectWaitingOriginal {
 }
 pub fn ClientEffectWaitingOriginal::confirm_public_review(Self, String, Int32, Int32, Int32) -> Result[String, ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::inspection(Self) -> ClientRunJournalInspection
+pub fn ClientEffectWaitingOriginal::pending_page_original(Self, String) -> ClientCheckpointPendingOriginal?
 pub fn ClientEffectWaitingOriginal::review_opening(Self, String, String) -> Result[(String, String, String, Bytes), ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::status_wire(Self) -> Result[String, ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::write_summary(Self, @encode_core.Writer) -> Bool raise
@@ -5132,7 +5159,9 @@ pub struct ClientEffectWaitingStep {
   body : Bytes
   witness : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalRow
+  pending : ClientJournalPhysicalMutation
 }
+pub fn ClientEffectWaitingStep::write_plan(Self) -> ClientJournalPhysicalWritePlan
 
 pub(all) enum ClientEffectWaitingStepIssue {
   NotCurrent
@@ -6574,6 +6603,7 @@ pub struct ClientModelWaitingOriginal {
   publication_binding : String
 }
 pub fn ClientModelWaitingOriginal::admit_review_continuation(Self, Bytes, Int32, (Int32, Int32, Int32) -> Bool, String, () -> Bool) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue]
+pub fn ClientModelWaitingOriginal::pending_page_original(Self, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, () -> Bool) -> ClientCheckpointPendingOriginal?
 pub fn ClientModelWaitingOriginal::review_opening(Self, String, String, String, () -> Bool) -> Result[(String, String, Bytes), ClientCheckpointJournalIssue]
 pub fn ClientModelWaitingOriginal::write_summary(Self, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, () -> Bool, @encode_core.Writer) -> Bool raise
 

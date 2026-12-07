@@ -45,6 +45,7 @@ pub(all) enum JournalFailure[Issue] {
 #external
 pub type ReadRows
 pub fn ReadRows::matches_exact(Self, String, String, Int64, Bytes) -> Bool
+pub fn ReadRows::read_pending_checkpoints(Self, @run_publication_host.ClientCheckpointPendingPage, (Int64, Int32) -> Bool) -> Result[FixedArray[@run_publication_host.ClientCheckpointPendingRow], @sqlite_scope.SqlitePointIssue]
 pub fn ReadRows::record_reader(Self) -> @sqlite_scope.SqliteRecordLoan
 
 #external

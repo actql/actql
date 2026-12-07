@@ -29,6 +29,51 @@ pub extern "js" fn ReadRows::record_reader(
 ) -> @sqlite_scope.SqliteRecordLoan = "(rows) => rows.recordLoan()"
 
 ///|
+/// Group the results of the same bounded SQL join by their original cursor.
+pub fn ReadRows::read_pending_checkpoints(
+  self : Self,
+  page : @publication_host.ClientCheckpointPendingPage,
+  fund : (Int64, Int32) -> Bool,
+) -> Result[
+  FixedArray[@publication_host.ClientCheckpointPendingRow],
+  @sqlite_scope.SqlitePointIssue,
+] {
+  self
+  .record_reader()
+  .read_linked_page(page.namespace_name, page.after, page.count, fund)
+  .map(linked => {
+    let entries : Array[@publication_host.ClientCheckpointPendingRow] = []
+    let mut owner_start = 0
+    while owner_start < linked.length() {
+      let first = linked[owner_start]
+      let rows : Array[@publication_host.ClientJournalPhysicalExactRow] = []
+      while owner_start < linked.length() &&
+            linked[owner_start].key == first.key {
+        let selected = linked[owner_start]
+        rows.push({
+          namespace_name: selected.owner_namespace,
+          row: {
+            key: selected.owner_key,
+            revision: selected.owner_revision,
+            body: selected.owner_body,
+          },
+        })
+        owner_start += 1
+      }
+      entries.push({
+        order: {
+          key: first.key,
+          revision: first.revision,
+          body: first.pointer,
+        },
+        originals: FixedArray::from_array(rows),
+      })
+    }
+    FixedArray::from_array(entries)
+  })
+}
+
+///|
 pub fn same_stamp(before : Stamp, current : Stamp) -> Bool {
   before.same_original_data(current)
 }

@@ -19,6 +19,7 @@ struct SqliteRecordLoan {
   header : SqliteStatement
   body : SqliteStatement
   exact : SqliteStatement
+  linked_page : Ref[(SqliteStatement, SqliteStatement)?]
   current : () -> NodeSqliteLoanIdentity
 }
 
@@ -179,7 +180,8 @@ pub fn client_bind_node_sqlite_record_points(
   sqlite_read_integer_columns(header)
   let body = sqlite_prepare_record(database, body_sql)
   let exact = sqlite_prepare_record(database, exact_sql)
-  let bind = current => { database, header, body, exact, current, }
+  let linked_page = Ref(None)
+  let bind = current => { database, header, body, exact, linked_page, current, }
   sqlite_point_bindings(header, body, exact, bind, (
     current,
     insert,

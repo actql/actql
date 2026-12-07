@@ -8,13 +8,14 @@ pub(all) enum ClientEffectWaitingStepIssue {
 }
 
 ///|
-/// The compare/exchange of the claimed Run and the two insert-only companions
-/// must share the caller's original transaction. These bytes claim no COMMIT.
+/// The compare/exchange of the claimed Run and its companions belongs to
+/// the caller's original transaction. These bytes claim no COMMIT.
 pub struct ClientEffectWaitingStep {
   before : ClientJournalPhysicalRow
   body : Bytes
   witness : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalRow
+  pending : ClientJournalPhysicalMutation
 }
 
 ///|
@@ -138,7 +139,18 @@ pub fn prepare_client_effect_waiting_step(
   }
   guard client_effect_ledger_base_witness(request, definition, checkpoint)
     is Some(witness) &&
-    client_checkpoint_locator_body(request, original_checkpoint) is Ok(locator) else {
+    client_checkpoint_locator_body(request, original_checkpoint) is Ok(locator) &&
+    client_checkpoint_pending_run_targets(
+      request, definition, original_checkpoint,
+    )
+    is Some(targets) &&
+    client_checkpoint_pending_insert(
+      client_request_authority_scope_cid(request),
+      updated_at,
+      original_checkpoint,
+      targets,
+    )
+    is Ok(pending) else {
     return Err(ForeignOriginal)
   }
   Ok({
@@ -153,7 +165,47 @@ pub fn prepare_client_effect_waiting_step(
       revision: 0L,
       body: locator,
     },
+    pending,
   })
+}
+
+///|
+/// Stage the waiting Run, its Ledger witness, and both Checkpoint indexes in
+/// the original physical Write.
+pub fn ClientEffectWaitingStep::write_plan(
+  self : Self,
+) -> ClientJournalPhysicalWritePlan {
+  let run : ClientJournalPhysicalKey = {
+    namespace_name: "client_runs",
+    key: self.before.key,
+  }
+  {
+    guards: [{ namespace_name: run.namespace_name, row: self.before, }],
+    mutations: [
+      {
+        target: run,
+        expected_revision: Some(self.before.revision),
+        body: self.body,
+      },
+      {
+        target: {
+          namespace_name: "client_effect_custody",
+          key: self.witness.key,
+        },
+        expected_revision: None,
+        body: self.witness.body,
+      },
+      {
+        target: {
+          namespace_name: "client_checkpoint_id_index",
+          key: self.locator.key,
+        },
+        expected_revision: None,
+        body: self.locator.body,
+      },
+      self.pending,
+    ],
+  }
 }
 
 ///|

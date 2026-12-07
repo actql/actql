@@ -31,6 +31,7 @@ const localSqliteInt64Reads = new Set<string>([
   localSqliteFormat.observeSingletonRecord, localSqliteFormat.copyExactSingletonRecord,
   localSqliteFormat.readReservation, localSqliteFormat.readCapacityUsage, localSqliteFormat.readStoreUsage,
   localSqliteFormat.readClaim, localSqliteFormat.readLastClaim, localSqliteFormat.readRunDefinitionOwner,
+  localSqliteCombinedFormat.readPendingCheckpointExtent, localSqliteCombinedFormat.readPendingCheckpointBodies,
 ]);
 const sqliteBlobByteLength = Object.getOwnPropertyDescriptor(
   Object.getPrototypeOf(Uint8Array.prototype), 'byteLength',

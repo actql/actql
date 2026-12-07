@@ -504,6 +504,55 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     until +
     "\",\"humanSummary\":\"Original Effect\"}",
   )
+  let change = waiting_step.write_plan()
+  assert_eq(change.guards[0].row.body, claimed_row.body)
+  assert_eq(change.mutations.length(), 4)
+  let pending = change.mutations[3]
+  assert_eq(pending.target.key, at + "|" + artifact.checkpoint_cid)
+  let indexed : ClientCheckpointPendingRow = {
+    order: inventory_row(pending.target.key, pending.body),
+    originals: FixedArray::from_array(
+      actual_rows.map(pair => {
+        let exact : ClientJournalPhysicalExactRow = {
+          namespace_name: pair.0,
+          row: pair.1,
+        }
+        exact
+      }),
+    ),
+  }
+  let page = client_checkpoint_pending_page(scope, "", 1).unwrap()
+  let listing = @encode.writer(8192, 54, 8)
+  page
+  .write(
+    listing,
+    [indexed],
+    _ => {
+      read_client_waiting_effect_checkpoint_locator(
+        "local",
+        scope,
+        binding,
+        cp_location,
+        (table, key) => Ok(indexed.read(table, key)),
+        row => {
+          decode_client_run_journal_row_with_observation_originals(row.body)
+          .map(decoded => decoded.0)
+          .map_err(_ => "decode")
+        },
+        "custody",
+        (_, _, _) => Ok(()),
+      ).bind(original => {
+        match original.pending_page_original(at) {
+          Some(admitted) => Ok(admitted)
+          None => Err("expired")
+        }
+      })
+    },
+    "custody",
+  )
+  .unwrap()
+  assert_eq(@encode.finish(listing), "{\"items\":[" + body + "]}")
+  assert_true(view.pending_page_original(until) is None)
   assert_true(
     observe(actual_rows, binding + "foreign", (_, _, _) => Ok(()))
     is Err("custody"),

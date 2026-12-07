@@ -9,12 +9,13 @@ pub(all) enum ClientModelWaitingCheckpointIssue {
 }
 
 ///|
-/// The Run CAS and immutable Checkpoint locator are one Journal write.
+/// The Run CAS and both Checkpoint indexes are one Journal write.
 /// The exact successor can be observed after the physical scope returns.
 struct ClientModelWaitingCheckpointWrite {
   before : ClientJournalPhysicalRow
   run : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalRow
+  pending : ClientJournalPhysicalMutation
   checkpoint : ClientCheckpointJournalRecord
 }
 
@@ -156,6 +157,12 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     return Err(NotCurrent)
   }
   let scope_cid = client_request_authority_scope_cid(request)
+  guard client_checkpoint_pending_run_targets(request, definition, artifact)
+    is Some(targets) &&
+    client_checkpoint_pending_insert(scope_cid, updated_at, artifact, targets)
+    is Ok(pending) else {
+    return Err(ForeignOriginal)
+  }
   Ok({
     before,
     run: { key: before.key, revision: before.revision + 1L, body, },
@@ -167,6 +174,7 @@ pub fn prepare_client_model_waiting_checkpoint_write(
       revision: 0L,
       body: locator_body,
     },
+    pending,
     checkpoint,
   })
 }
@@ -195,12 +203,13 @@ pub fn client_model_waiting_checkpoint_storage(
         expected_revision: None,
         body: write.locator.body,
       },
+      write.pending,
     ],
   )
 }
 
 ///|
-/// The same exact two successors are required in a fresh admitted Read after
+/// All exact successors are required in a fresh admitted Read after
 /// an uncertain COMMIT. Success exposes only the retained Checkpoint facts.
 pub fn[E] confirm_client_model_waiting_checkpoint_write(
   write : ClientModelWaitingCheckpointWrite,
@@ -211,6 +220,14 @@ pub fn[E] confirm_client_model_waiting_checkpoint_write(
     (namespace_name, expected) in [
       ("client_runs", write.run),
       ("client_checkpoint_id_index", write.locator),
+      (
+        write.pending.target.namespace_name,
+        {
+          key: write.pending.target.key,
+          revision: write.pending.successor_revision(),
+          body: write.pending.body,
+        },
+      ),
     ] {
     match
       read(namespace_name, expected.key, expected.body.length().to_int64()) {
@@ -455,19 +472,66 @@ pub fn ClientModelWaitingOriginal::write_summary(
   current : () -> Bool,
   writer : @encode.Writer,
 ) -> Bool raise {
-  guard current() else { return false }
-  let artifact = self.checkpoint.artifact
-  guard @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) &&
-    @checkpoint.bind_model_checkpoint(artifact, scope, review) is Ok(_) &&
-    current() else {
+  guard self.public_summary_invocation(scope, review, observed_at, current)
+    is Some(prepared) else {
     return false
   }
   write_client_run_checkpoint_summary(
-    artifact,
+    self.checkpoint.artifact,
     writer,
-    Some(@publication.model_invocation_scope_prepared_cid(scope)),
+    Some(prepared),
   ) &&
   current()
+}
+
+///|
+fn ClientModelWaitingOriginal::public_summary_invocation(
+  self : Self,
+  scope : @publication.BoundModelInvocationScope,
+  review : @publication.RunEvidenceValue,
+  observed_at : String,
+  current : () -> Bool,
+) -> String? {
+  let artifact = self.checkpoint.artifact
+  guard current() &&
+    @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) &&
+    @checkpoint.bind_model_checkpoint(artifact, scope, review) is Ok(_) &&
+    current() else {
+    return None
+  }
+  Some(@publication.model_invocation_scope_prepared_cid(scope))
+}
+
+///|
+/// Use the original Model summary proof before projecting an ordered entry.
+pub fn ClientModelWaitingOriginal::pending_page_original(
+  self : Self,
+  scope : @publication.BoundModelInvocationScope,
+  review : @publication.RunEvidenceValue,
+  observed_at : String,
+  current : () -> Bool,
+) -> ClientCheckpointPendingOriginal? {
+  let checkpoint = self.checkpoint
+  guard self.public_summary_invocation(scope, review, observed_at, current)
+    is Some(prepared) &&
+    client_saved_submission_run_identity(self.submission)
+    is Some((request, definition)) &&
+    client_checkpoint_pending_run_targets(
+      request,
+      definition,
+      checkpoint.artifact,
+    )
+    is Some(targets) else {
+    return None
+  }
+  Some({
+    scope: client_request_authority_scope_cid(request),
+    persisted_at: checkpoint.updated_at,
+    checkpoint: checkpoint.artifact,
+    request_id: None,
+    prepared_invocation_cid: Some(prepared),
+    targets,
+  })
 }
 
 ///|

@@ -277,23 +277,62 @@ pub fn ClientEffectWaitingOriginal::write_summary(
 }
 
 ///|
+/// The ordered listing uses the same admitted waiting Run and Ledger.
+pub fn ClientEffectWaitingOriginal::pending_page_original(
+  self : Self,
+  observed_at : String,
+) -> ClientCheckpointPendingOriginal? {
+  let checkpoint = self.checkpoint
+  guard @checkpoint.checkpoint_expired_at(checkpoint.artifact, observed_at)
+    is Ok(false) else {
+    return None
+  }
+  client_checkpoint_pending_run_targets(
+    self.run.request,
+    self.run.definition,
+    checkpoint.artifact,
+  ).map(targets => {
+    scope: client_request_authority_scope_cid(self.run.request),
+    persisted_at: checkpoint.updated_at,
+    checkpoint: checkpoint.artifact,
+    request_id: None,
+    prepared_invocation_cid: None,
+    targets,
+  })
+}
+
+///|
 fn write_client_run_checkpoint_summary(
   artifact : @checkpoint.SealedCheckpoint,
   writer : @encode.Writer,
   prepared_invocation_cid : String?,
 ) -> Bool raise {
-  let checkpoint = artifact.checkpoint
-  guard checkpoint.subject
-    is @checkpoint.RunUnit(run_id~, run_definition_cid~, ..) else {
-    return false
-  }
-  let phase = match
-    (checkpoint.kind, checkpoint.phase, prepared_invocation_cid) {
-    (EffectSet, Commit, None) => "commit"
-    (ModelInvocation, Preflight, Some(cid)) if valid_client_request_cid(cid) =>
-      "preflight"
+  match (artifact.checkpoint.kind, artifact.checkpoint.phase) {
+    (EffectSet, Commit) | (ModelInvocation, Preflight) =>
+      write_client_checkpoint_summary(
+        artifact,
+        writer,
+        None,
+        prepared_invocation_cid,
+      )
     _ => return false
   }
+}
+
+///|
+fn write_client_checkpoint_summary(
+  artifact : @checkpoint.SealedCheckpoint,
+  writer : @encode.Writer,
+  request_id : String?,
+  prepared_invocation_cid : String?,
+) -> Bool raise {
+  let checkpoint = artifact.checkpoint
+  let model_bound = match (checkpoint.kind, prepared_invocation_cid) {
+    (ModelInvocation, Some(cid)) => valid_client_request_cid(cid)
+    (ModelInvocation, None) | (_, Some(_)) => false
+    (_, None) => true
+  }
+  guard model_bound else { return false }
   @encode.begin_object(writer)
   @encode.key(writer, "checkpointId")
   @encode.string_value(writer, checkpoint.checkpoint_id)
@@ -305,15 +344,33 @@ fn write_client_run_checkpoint_summary(
     @checkpoint.checkpoint_kind_token(checkpoint.kind),
   )
   @encode.key(writer, "phase")
-  @encode.string_value(writer, phase)
+  @encode.string_value(
+    writer,
+    match checkpoint.phase {
+      Commit => "commit"
+      Preflight => "preflight"
+    },
+  )
   @encode.key(writer, "subject")
   @encode.begin_object(writer)
   @encode.key(writer, "kind")
-  @encode.string_value(writer, "run_unit")
-  @encode.key(writer, "runId")
-  @encode.string_value(writer, run_id)
-  @encode.key(writer, "runDefinitionCid")
-  @encode.string_value(writer, run_definition_cid)
+  match (checkpoint.subject, request_id) {
+    (RunUnit(run_id~, run_definition_cid~, ..), None) => {
+      @encode.string_value(writer, "run_unit")
+      @encode.key(writer, "runId")
+      @encode.string_value(writer, run_id)
+      @encode.key(writer, "runDefinitionCid")
+      @encode.string_value(writer, run_definition_cid)
+    }
+    (PrepareAttempt(prepare_attempt_id~), Some(request)) => {
+      @encode.string_value(writer, "prepare_attempt")
+      @encode.key(writer, "prepareAttemptId")
+      @encode.string_value(writer, prepare_attempt_id)
+      @encode.key(writer, "requestId")
+      @encode.string_value(writer, request)
+    }
+    _ => return false
+  }
   @encode.end_object(writer)
   @encode.key(writer, "requiredArtifact")
   @encode.begin_object(writer)
