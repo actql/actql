@@ -317,3 +317,129 @@ test "Native Preparation installation never borrows Remote or Resume authorizati
   writer.cancel().unwrap()
   database.close_checked().unwrap()
 }
+
+///|
+test "Native Preparation records HTTP success before refusing a revoked response" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_PREPARATION_RETURN_URL")
+    is Some(origin) else {
+    return
+  }
+  let directory = @env.get_env_var("ACTQL_TEST_NATIVE_CREDENTIAL_RETURN_ROOT").unwrap() +
+    "/preparation"
+  let root = @filesystem.open_private_root(directory).unwrap()
+  root.create_directory("publication").unwrap() |> ignore
+  let sqlite = @sqlite.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
+  ).unwrap()
+  let crypto = @signature.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
+  ).unwrap()
+  let database = sqlite
+    .open_database(directory + "/credential.sqlite", 65536L)
+    .unwrap()
+  let store = @publication.open_store(
+    sqlite,
+    directory + "/publication",
+    credential_test_cid("a"),
+    65536L,
+    8L,
+    65536L,
+  ).unwrap()
+  let raw = bind_native_local_preparation_raw_store(
+    store,
+    crypto,
+    Bytes::makei(32, i => i.to_byte()),
+  ).unwrap()
+  let writer = root.create_writer("credential-pending", 32L).unwrap()
+  writer.append(b"fixture-token\n").unwrap()
+  writer.seal("credential").unwrap() |> ignore
+  let file = root.adopt_private_file_projection("credential").unwrap()
+  let http = @http.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY").unwrap(),
+  ).unwrap()
+  let client = http
+    .create_authenticated_client(
+      @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_CA").unwrap(),
+      @http.Bearer(directory + "/credential"),
+      1024L,
+      2000,
+      5000,
+    )
+    .unwrap()
+  let scope = {
+    ..native_preparation_identity_scope(),
+    resource_origin: origin,
+  }
+  let grant = @credential.prepare_local_preparation_credential_grant(
+    "local-authority-a", scope, 2000000000000L, 2,
+  ).unwrap()
+  let grant_cid = @credential.local_preparation_credential_grant_cid(grant)
+  let operation : NativeCredentialOperation = {
+    resource_origin: origin,
+    operation: scope.operation,
+    path: scope.request_path,
+    secret_path: directory + "/credential",
+    verb: @http.Get,
+    max_request_bytes: 0,
+    request_headers: None,
+    response_headers: @io.credential_response_header_names(["etag"]),
+  }
+  let current_use = Ref("admitted")
+  let recorded_before_return : Array[Bytes] = []
+  let service = install_native_local_preparation_credential_resource_service(
+    database,
+    client,
+    [{ operation, file, }],
+    facts => {
+      if facts.stage == "raw-return" {
+        recorded_before_return.push(
+          database.read(outcome_scope(grant_cid), current_use.val).unwrap().body,
+        )
+        if current_use.val == "revoked" {
+          database
+          .insert(revocation_scope(), grant_cid, @utf8.encode(grant_cid))
+          .unwrap()
+          |> ignore
+        }
+      }
+      true
+    },
+    raw_store=Some(raw),
+  ).unwrap()
+  let admitted = call_native_local_preparation_credential_resource_guarded_request_at_path(
+    service,
+    grant,
+    current_use.val,
+    scope,
+    scope.request_path,
+    () => true,
+  ).unwrap()
+  assert_eq(admitted.status, 200)
+  assert_eq(admitted.body, b"{\"retained\":true}")
+  assert_true(
+    admitted.headers
+    is [{ name: "etag", value: "\"fixture\"", occurrences: 1, }],
+  )
+  current_use.val = "revoked"
+  for _ in 0..<2 {
+    assert_true(
+      call_native_local_preparation_credential_resource_guarded_request_at_path(
+        service,
+        grant,
+        current_use.val,
+        scope,
+        scope.request_path,
+        () => true,
+      )
+      is Err(Credential(@credential.CredentialGrantInactive)),
+    )
+  }
+  assert_eq(recorded_before_return, [b"succeeded\n200", b"succeeded\n200"])
+  assert_eq(
+    database.read(outcome_scope(grant_cid), "revoked").unwrap().body,
+    b"succeeded\n200",
+  )
+  assert_true(client.close())
+  database.close_checked().unwrap()
+  store.close().unwrap() |> ignore
+}

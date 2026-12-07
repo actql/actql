@@ -63,33 +63,14 @@ fn authorize_original_raw_access(
     owned_operation_for(service, scope) is Some(operation) else {
     return Err(AccessDenied)
   }
-  let grant_cid = owned_credential_grant_cid(grant)
-  let allowed = authorize_owned_credential(service, scope, {
+  authorize_original_response_access(
+    service,
+    grant,
+    credential_use,
+    scope,
+    current.unwrap_or(() => false),
+    { verb: @http.Get, path: operation.path, body: b"", },
     stage,
-    grant_cid,
-    use_cid: Some(owned_credential_use_cid(credential_use)),
-    request: Some({ verb: @http.Get, path: operation.path, body: b"", }),
-  })
-  let current_time = match observe_trusted_clock(service) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let fence = match current {
-    Some(check) => check()
-    None => false
-  }
-  // Read revocation after every Host/clock/fence callback. Current read/fence
-  // failure cannot release or replace the saved original cleanup custody.
-  let revoked = match native_credential_grant_revoked(service, grant_cid) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if !allowed || !fence {
-    return Err(AccessDenied)
-  }
-  authorize_owned_credential_use(credential_use, current_time, revoked, scope).map_err(issue => {
-      Credential(issue)
-    },
   )
 }
 

@@ -212,7 +212,7 @@ test "Native Effect target read yields Provider facts without applying a write" 
     catalog,
     target_limits(),
   ).unwrap()
-  assert_eq(stages, ["claim", "send"])
+  assert_eq(stages, ["claim", "send", "http-return"])
   assert_true(use_cid.has_prefix("sha256:"))
   assert_eq(@catalog.target_preview_row_target_wire(row), "\"001000000000001\"")
   assert_eq(
@@ -266,9 +266,9 @@ test "Native Effect target read yields Provider facts without applying a write" 
 test "Native Effect mismatched scope org path and limits consume no credential use" {
   let (request, catalog) = target_request("001000000000001")
   let (database, client) = target_physical("refusal")
-  let mut calls = 0
-  let authorize = (_ : @resource.NativeCredentialAuthorization) => {
-    calls += 1
+  let stages : Array[String] = []
+  let authorize = (facts : @resource.NativeCredentialAuthorization) => {
+    stages.push(facts.stage)
     true
   }
   let service = target_service(database, client, "/wrong-target", authorize)
@@ -338,7 +338,7 @@ test "Native Effect mismatched scope org path and limits consume no credential u
     )
     is Err(@preview.Credential(@resource.AccessDenied)),
   )
-  assert_eq(calls, 0)
+  assert_true(stages.is_empty())
   let allowed = target_service(
     database,
     client,
@@ -357,7 +357,7 @@ test "Native Effect mismatched scope org path and limits consume no credential u
       target_limits(),
     ).unwrap(),
   )
-  assert_eq(calls, 2)
+  assert_eq(stages, ["claim", "send", "http-return"])
   assert_true(client.close())
   database.close()
 }

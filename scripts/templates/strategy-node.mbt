@@ -7281,6 +7281,46 @@ pub fn client_credential_http_observe_response_headers(
     FixedArray::from_array([field.name, field.value, field.occurrences.to_string()])
   })))
 }
+///|
+#external
+pub type NodeCredentialHttpOutcome
+
+///|
+extern "js" fn node_credential_http_outcome(
+  outcome : String,
+  redirected : Bool,
+) -> NodeCredentialHttpOutcome = "(outcome, redirected) => ({outcome, redirected})"
+
+///|
+#export_name("clientCredentialHttpOutcome")
+pub fn client_credential_http_outcome(
+  http_method : String,
+  reached_transport : Bool,
+  has_response : Bool,
+  status : Int32,
+) -> Result[NodeCredentialHttpOutcome, String] {
+  guard @credential_io.credential_method(http_method) is Some(verb) else {
+    return Err("UnsupportedRemoteCredentialOperation")
+  }
+  let evidence : @credential_io.CredentialHttpEvidence = if has_response {
+    Received(status)
+  } else if reached_transport {
+    PossiblySent
+  } else {
+    DefinitelyNotSent
+  }
+  // Adapt to the existing Node Journal's outcome vocabulary. It does not
+  // persist a separate status or distinguish unsent from confirmed failure.
+  let outcome = match @credential_io.classify_credential_http_outcome(verb, evidence) {
+    Succeeded(_) => "succeeded"
+    Unsent | Failed(_) => "failed"
+    Unknown(_) => "unknown"
+  }
+  Ok(node_credential_http_outcome(
+    outcome,
+    has_response && @credential_io.credential_http_is_redirect(status),
+  ))
+}
 // NODE_CREDENTIAL_HTTP_END
 
 ///|

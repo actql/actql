@@ -13,9 +13,10 @@ export function runRestActualCommon({env = process.env, run = runFocusedTests}:
     isAbsolute(env.ACTQL_METADATA_COMMON_RUNTIME),
   'Select the original prepared Host Common through ACTQL_METADATA_COMMON_RUNTIME');
   return run('node', ['--test-name-pattern',
-    '^REST actual (?:Common|checked GET capacity preserves original reference Options$)',
-    'adapters/host-node/rest-source-page-typed.test.mjs'],
-  {cwd: root, env, expectedTests: 4, timeout: 120000});
+    '^(?:REST actual (?:Common|checked GET capacity preserves original reference Options$)|metadata control without bindControl refuses credential HTTP before claim or send$)',
+    'adapters/host-node/rest-source-page-typed.test.mjs',
+    'adapters/site-node/installation-metadata-https.integration.test.mjs'],
+  {cwd: root, env, expectedTests: 5, timeout: 120000});
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
