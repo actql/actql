@@ -82,7 +82,7 @@ pub fn client_calendar_events_schema_wire(Int32, Int32, Int32) -> Result[String,
 
 pub fn client_calendar_project_events(Bytes, @actql/actql/connectors/calendar/catalog.CalendarEventsQuery, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@actql/actql/connectors/calendar/catalog.CalendarEventsPage, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
 
-pub fn client_check_node_inline_values_journal_capacity(@run_publication_host.PreparedClientProgram, String, @run_publication_host.ClientSubmittedIntent) -> String?
+pub fn client_check_node_submission_journal_capacity(@run_publication_host.PreparedClientProgram, String, @run_publication_host.ClientSubmittedIntent) -> String?
 
 pub fn client_continue_effect_response_recovery(JsEffectSettlementValue, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue
 

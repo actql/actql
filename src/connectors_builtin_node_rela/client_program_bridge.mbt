@@ -11004,8 +11004,8 @@ pub fn client_program_select_effect_profile(
 }
 
 ///|
-#export_name("clientCheckNodeInlineValuesJournalCapacity")
-pub fn client_check_node_inline_values_journal_capacity(
+#export_name("clientCheckNodeSubmissionJournalCapacity")
+pub fn client_check_node_submission_journal_capacity(
   prepared : @publication_host.PreparedClientProgram,
   reference_wire : String,
   intent : @publication_host.ClientSubmittedIntent,
@@ -11017,7 +11017,7 @@ pub fn client_check_node_inline_values_journal_capacity(
     return Some("invalid")
   }
   match
-    @publication_host.check_client_inline_values_journal_capacity(
+    @publication_host.check_client_submission_journal_capacity(
       prepared,
       reference,
       intent,

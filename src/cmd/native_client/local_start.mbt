@@ -224,24 +224,21 @@ fn local_submission_start(
     .state()
     .wire()
   }
-  if @local_host.native_client_submitted_preparation(business.preparation)
-    is Computation(prepared) {
-    match
-      @local_host.check_native_client_inline_values_journal_capacity(
-        prepared,
-        reference,
-        business.intent,
-      ) {
-      Ok(_) => ()
-      Err(@run_host.CapacityExceeded) => {
-        if !current() {
-          stop("LocalSubmissionAuthorizationDenied")
-        }
-        command_preparation_diagnostic.val = SubmittedJournalCapacity
-        stop("LocalSubmittedIntentCapacityExceeded")
+  match
+    @local_host.check_native_client_submission_journal_capacity(
+      @local_host.native_client_submitted_preparation(business.preparation),
+      reference,
+      business.intent,
+    ) {
+    Ok(_) => ()
+    Err(@run_host.CapacityExceeded) => {
+      if !current() {
+        stop("LocalSubmissionAuthorizationDenied")
       }
-      Err(_) => stop("LocalSubmissionAdmissionUnavailable")
+      command_preparation_diagnostic.val = SubmittedJournalCapacity
+      stop("LocalSubmittedIntentCapacityExceeded")
     }
+    Err(_) => stop("LocalSubmissionAdmissionUnavailable")
   }
   try {
     let intent = business.intent

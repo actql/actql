@@ -24,17 +24,26 @@ pub fn native_client_submission_request_id(
 }
 
 ///|
-pub fn check_native_client_inline_values_journal_capacity(
-  prepared : @host.PreparedClientProgram,
+pub fn check_native_client_submission_journal_capacity(
+  prepared : NativeClientPreparation,
   reference : NativeClientSubmissionReference,
   intent : @host.ClientSubmittedIntent,
 ) -> Result[Unit, @host.ClientJournalEncodingIssue] {
-  @host.check_client_inline_values_journal_capacity(
-    prepared,
-    reference.original,
-    intent,
-    node_status=false,
-  )
+  match prepared {
+    Computation(prepared) =>
+      @host.check_client_submission_journal_capacity(
+        prepared,
+        reference.original,
+        intent,
+        node_status=false,
+      )
+    EffectComputation(prepared) =>
+      @host.check_client_effect_submission_journal_capacity(
+        prepared,
+        reference.original,
+        intent,
+      )
+  }
 }
 
 ///|

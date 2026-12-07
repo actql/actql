@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {open} from '../../packages/node/index.mjs';
+import {installNodeClientSubmission} from './client-submission.mjs';
 import {CapturedRunExecutionError, CapturedRunPublicationError} from './entry.mjs';
 
 function program(rows, steps, fields) {
@@ -51,29 +52,35 @@ async function withClient(valuesMaxRows, run, installation = {}) {
   }
 }
 
-test('Node inline VALUES admits 262144 Journal bytes and refuses 262145 before Run or Result', async () => {
+function records(directory) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    return {
+      submissions: journal.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS body
+        FROM actql_records WHERE namespace = 'client_submitted_intents' ORDER BY record_key`).all(),
+      runs: journal.prepare(`SELECT record_key FROM actql_records
+        WHERE namespace = 'client_runs' ORDER BY record_key`).all(),
+      committed: journal.prepare(`SELECT record_key FROM actql_records
+        WHERE namespace = 'public_index' ORDER BY record_key`).all(),
+    };
+  } finally {journal.close();}
+}
+
+test('Node Local submission requires the Journal capacity check', () => {
+  assert.throws(() => installNodeClientSubmission({values: {}, prepareSubmit() {}}),
+    {code: 'ClientSubmissionJournalCapacityUnavailable'});
+});
+
+test('Node inline VALUES reserves 262144 Journal bytes and refuses 262145 before Run or Result', async () => {
   await withClient(100000, async (client, directory) => {
     const source = JSON.stringify(program([{id: 1}, {id: 2}], [], ['id']));
     const submit = (padding, options) =>
       client.startSource(' '.repeat(padding) + source, {format: 'json', ...options});
-    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-    const records = () => {
-      const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
-      try {
-        return {
-          submissions: journal.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS body
-            FROM actql_records WHERE namespace = 'client_submitted_intents' ORDER BY record_key`).all(),
-          runs: journal.prepare(`SELECT record_key FROM actql_records
-            WHERE namespace = 'client_runs' ORDER BY record_key`).all(),
-          committed: journal.prepare(`SELECT record_key FROM actql_records
-            WHERE namespace = 'public_index' ORDER BY record_key`).all(),
-        };
-      } finally {journal.close();}
-    };
 
     // Calibrate from the actual saved wire. An initial Store query can return
     // unknown for the same committed Result. Both versions must fit.
-    function withStoreQueryFailure(body) {
+    function atMaximumWidths(body) {
       const row = JSON.parse(body);
       const original = JSON.parse(row.run_state_original);
       const state = JSON.parse(original.state);
@@ -83,7 +90,13 @@ test('Node inline VALUES admits 262144 Journal bytes and refuses 262145 before R
         value.result_availability.answer.reason = 'store_query_failed';
         value.result_availability.answer.state = 'unknown';
         value.result_available = false;
+        value.control.revision = 2147483647;
       }
+      state.revision = Number.MAX_SAFE_INTEGER;
+      row.run_state_revision = Number.MAX_SAFE_INTEGER;
+      const admission = JSON.parse(row.run_admission);
+      admission.admitted_revision = String(Number.MAX_SAFE_INTEGER);
+      row.run_admission = JSON.stringify(admission);
       original.state = JSON.stringify(state);
       row.run_state_key = JSON.stringify(key);
       row.run_state_original = JSON.stringify(original);
@@ -92,17 +105,17 @@ test('Node inline VALUES admits 262144 Journal bytes and refuses 262145 before R
 
     const baseline = await submit(0);
     assert.equal((await baseline.wait()).status, 'succeeded');
-    const first = records().submissions;
+    const first = records(directory).submissions;
     assert.equal(first.length, 1);
-    const padding = 262144 - withStoreQueryFailure(first[0].body);
+    const padding = 262144 - atMaximumWidths(first[0].body);
 
     const results = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
     const existing = new Set(await readdir(results));
     const accepted = await submit(padding);
-    for (let attempt = 0; records().committed.length < 2 && attempt < 3000; attempt++) {
+    for (let attempt = 0; records(directory).committed.length < 2 && attempt < 3000; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 10));
     }
-    assert.equal(records().committed.length, 2);
+    assert.equal(records(directory).committed.length, 2);
     const added = (await readdir(results)).filter(name => name.startsWith('payload-') && !existing.has(name));
     assert.equal(added.length, 1);
     const payload = join(results, added[0]), hidden = join(directory, 'temporarily-unavailable-payload');
@@ -111,13 +124,14 @@ test('Node inline VALUES admits 262144 Journal bytes and refuses 262145 before R
     await rename(payload, hidden);
     try {
       assert.equal((await accepted.wait()).status, 'succeeded');
-      const saved = records().submissions.find(row => row.record_key !== first[0].record_key);
-      assert.equal(Buffer.byteLength(saved.body), 262144);
+      const saved = records(directory).submissions.find(row => row.record_key !== first[0].record_key);
+      assert.equal(atMaximumWidths(saved.body), 262144);
+      assert.equal(Buffer.byteLength(saved.body), 262144 - 63);
       const {state} = JSON.parse(JSON.parse(saved.body).run_state_original);
       assert.equal(JSON.parse(state).result_availability.answer.reason, 'store_query_failed');
     } finally {await rename(hidden, payload);}
     assert.deepEqual(await accepted.result('answer').all(), [{id: 1}, {id: 2}]);
-    const before = records();
+    const before = records(directory);
     assert.equal(before.submissions.length, 2);
     assert.equal(before.runs.length, 2);
     assert.equal(before.committed.length, 2);
@@ -129,8 +143,25 @@ test('Node inline VALUES admits 262144 Journal bytes and refuses 262145 before R
         assert.equal(error.outcome.guarantee, 'attempt_uncommitted_unconsumed');
         return true;
       });
-      assert.deepEqual(records(), before);
+      assert.deepEqual(records(directory), before);
     }
+  });
+});
+
+test('Node bounds a named task graph before writing Preparing', async () => {
+  await withClient(undefined, async (client, directory) => {
+    const chained = program([{id: 1}, {id: 2}], [], ['id']);
+    chained.stages.push({id: 'consumer', inputs: {original: {result: {stage: 'main', result: 'rows'}}},
+      steps: [], results: {rows: {from: 'original', fields: ['id']}}});
+    chained.results.answer.from.stage = 'consumer';
+    const admitted = await client.start(chained, {requestId: 'chained-within-capacity'});
+    assert.equal((await admitted.wait()).status, 'succeeded');
+    assert.deepEqual(await admitted.result('answer').all(), [{id: 1}, {id: 2}]);
+    const before = records(directory);
+    await assert.rejects(client.startSource(' '.repeat(260000) + JSON.stringify(chained), {
+      format: 'json', requestId: 'chained-overflow',
+    }), error => error.code === 'SubmissionRefused' && error.outcome?.reason === 'admission_capacity');
+    assert.deepEqual(records(directory), before);
   });
 });
 

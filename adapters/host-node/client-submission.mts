@@ -43,8 +43,7 @@ type EpochOptions = Readonly<{journal: Pick<Journal, 'issueSubmissionEpoch'>;
 type Custody = Pick<ReturnType<typeof installLocalPreparationRegistry>,
   'copy' | 'read' | 'attach' | 'capture' | 'adopt' | 'finishHandler'>;
 type Prepare = ((request: PrepareRequest) => MaybePromise<object>) &
-  Readonly<{assertSubmittedIntent?(prepared: unknown, intent: unknown): unknown;
-    checkInlineValuesJournalCapacity?(prepared: object, reference: string, intent: unknown): boolean}>;
+  Readonly<{assertSubmittedIntent?(prepared: unknown, intent: unknown): unknown}>;
 type PreparationCheck = Readonly<Actor & {kind: 'program' | 'text'; scope: 'bound_input';
   input: SubmitRequest['input']; parameters: unknown}>;
 type Installation = Readonly<EpochOptions & {journal: Journal; moon: Core; prepareSubmit: Prepare;
@@ -105,8 +104,11 @@ type ValuesLookupInstallation = Pick<Installation, 'authorizedScope' | 'preparat
   }>;
 }>;
 type ValuesInstallation = ValuesLookupInstallation &
-  Pick<Installation, 'prepareSubmit' | 'admitPreparedSubmission'> & Readonly<{
+  Pick<Installation, 'admitPreparedSubmission'> & Readonly<{
   moon: Core;
+  prepareSubmit: Prepare & Readonly<{
+    checkSubmissionJournalCapacity(prepared: object, reference: string, intent: unknown): boolean;
+  }>;
   submittedIntentOriginal(request: Actor): unknown;
   finishNamedPreparation?(request: NamedRequest): void;
   submit(request: Submission, original: NodeValuesSubmissionOriginal): MaybePromise<WireSubmitReply>;
@@ -296,6 +298,9 @@ export function installNodeValuesSubmissionLookup(options: ValuesLookupInstallat
 function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, submit, authorizeRetainedRun,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
   finishNamedPreparation}: ValuesInstallation): ValuesSubmissionService {
+  if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
+    fail('ClientSubmissionJournalCapacityUnavailable');
+  }
   const {copyRequest, preparedValue, preparedSubmission, own, captureSnapshot, prepareOwned} =
     installOwnedSubmissionRequests({bindOwnedRequest, preparationCustody, prepareSubmit});
   const record = installNodeValuesPreparing(moon, values.journal);
@@ -314,23 +319,22 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     reason: 'admission_capacity' as const, guarantee: 'attempt_uncommitted_unconsumed' as const,
     attemptRef: {operation: 'submit' as const, attemptId: value.attemptRef.attemptId},
     submissionRef: value.submissionRef, intentCid: value.intentCid});
-  const journalCapacityAvailable = (value: AttemptRequest, prepared: unknown, intent: unknown) => {
-    const checkCapacity = prepareSubmit.checkInlineValuesJournalCapacity;
-    if (checkCapacity === undefined) return true;
-    const original = preparedValue(prepared);
-    if (typeof original !== 'object' || original === null) fail('ClientPreparedSubmissionUnavailable');
-    return checkCapacity(original, JSON.stringify(value.submissionRef), intent);
-  };
-  type OriginalPreparation = Readonly<{ready: true; value: object}> | Readonly<{ready: false; error: unknown}>;
-  const prepareOriginal = async (value: AttemptRequest, requestId: string, intent: unknown): Promise<OriginalPreparation> => {
+  type Prepared = Readonly<{kind: 'prepared'; value: object}> | Readonly<{kind: 'failed'; error: unknown}>;
+  const prepareOriginal = async (value: AttemptRequest, scope: Scope, requestId: string,
+    intent: unknown, fresh: boolean): Promise<Prepared | undefined> => {
+    let prepared: object, original: unknown;
     try {
-      const prepared = await prepareOwned(value, requestId);
-      prepareSubmit.assertSubmittedIntent?.(preparedValue(prepared), intent);
-      return {ready: true, value: prepared};
-    } catch (error) {return {ready: false, error};}
+      prepared = await prepareOwned(value, requestId);
+      original = preparedValue(prepared);
+      prepareSubmit.assertSubmittedIntent?.(original, intent);
+    } catch (error) {return {kind: 'failed', error};}
+    await assertScope(value, scope);
+    if (typeof original !== 'object' || original === null) fail('ClientPreparedSubmissionUnavailable');
+    if (fresh && !prepareSubmit.checkSubmissionJournalCapacity(original, JSON.stringify(value.submissionRef), intent)) return undefined;
+    return {kind: 'prepared', value: prepared};
   };
   const runAttempt = async (value: AttemptRequest, originalNameReturned?: true,
-    selectedPreparation?: OriginalPreparation): Promise<WireSubmissionAttempt> => {
+    selectedPreparation?: Prepared): Promise<WireSubmissionAttempt> => {
     if (!validSubmissionRef(value.submissionRef) || !validOperationAttemptRef(value.attemptRef) ||
         value.attemptRef.operation !== 'submit' || value.unresolvedHistory !== undefined) {
       fail('InvalidClientSubmissionAttempt');
@@ -370,8 +374,10 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         if (observed.kind === 'unresolvable') fail('ClientSubmissionUnresolvable');
         if (observed.kind !== 'preparing') return projectAttempt(value, 'already_satisfied', observed);
       }
-      const preparation = selectedPreparation ?? await prepareOriginal(value, requestId, originalIntent);
-      if (!preparation.ready) {
+      const preparation = selectedPreparation ??
+        await prepareOriginal(value, scope, requestId, originalIntent, retained === undefined);
+      if (preparation === undefined) return capacityRefusal(value);
+      if (preparation.kind === 'failed') {
         const {error} = preparation;
         const refusal = requestProgramPreparationRefusalCode(error);
         if (refusal === undefined || !isClientSubmitRejection(refusal) ||
@@ -395,10 +401,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         return projectAttempt(value, 'recorded', await observeOutcome(value, scope, original));
       }
       const prepared = preparation.value;
-      await assertScope(value, scope);
-      if (retained === undefined && !journalCapacityAvailable(value, prepared, originalIntent)) {
-        return capacityRefusal(value);
-      }
+      if (selectedPreparation !== undefined) await assertScope(value, scope);
       const candidate = Object.freeze(own(value, preparedSubmission(copyRequest(value, {requestId}), prepared)));
       if (admitPreparedSubmission !== undefined && admitPreparedSubmission(candidate) !== undefined) {
         fail('ClientPreparedSubmissionUnavailable');
@@ -469,16 +472,15 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       }
       return immutable(answer as WireNamedSubmissionAttempt);
     };
+    const refuse = (reason: Extract<WireNamedSubmissionAttempt, {kind: 'refused'}>['reason']) =>
+      project({...original, kind: 'refused', reason, guarantee: 'attempt_uncommitted_unconsumed'});
     try {
       if (!validSubmissionName(requestName) || !validSubmissionRef(submissionRef) ||
           !validOperationAttemptRef(attemptRef) || attemptRef.operation !== 'submit') {
         fail('InvalidClientSubmissionAttempt');
       }
       const authorized = await authorizedScope(value);
-      if (authorized === undefined) {
-        return project({...original, kind: 'refused', reason: 'authorization',
-          guarantee: 'attempt_uncommitted_unconsumed'});
-      }
+      if (authorized === undefined) return refuse('authorization');
       const scope = scopeFields(authorized);
       const intent = submittedIntentOriginal(value);
       if (typeof intent !== 'object' || intent === null || Reflect.has(intent, 'then') ||
@@ -487,33 +489,26 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       const physical = {...operation(value, scope), reference: submissionRef,
         intent: originalIntent, reauthorize: () => reauthorize(value, scope)};
       const name = {principal: principalId, name: requestName};
-      let prepared: OriginalPreparation | undefined;
-      // A retained name keeps its original outcome. For a fresh structured
-      // Program, check its actual prepared owner before the atomic name +
-      // Preparing write. The Write still selects the current name and epoch.
-      if (prepareSubmit.checkInlineValuesJournalCapacity !== undefined &&
-          (value.kind === 'program' || value.kind === 'aql' && 'format' in value.input && value.input.format === 'json') &&
-          submission.observeName({...physical, ...name}).kind === 'missing') {
-        const selected = submission.checkAttempt(physical, attemptRef, intentCid);
-        if (selected.kind === 'refused') {
-          return project({...original, kind: 'refused', reason: selected.reason, guarantee: selected.guarantee});
-        }
-        if (selected.kind === 'checked' && selected.retained === undefined) {
-          prepared = await prepareOriginal(value, selected.requestId, originalIntent);
-          await assertScope(value, scope);
-          if (prepared.ready && !journalCapacityAvailable(value, prepared.value, originalIntent)) {
-            return project({...original, kind: 'refused', reason: 'admission_capacity',
-              guarantee: 'attempt_uncommitted_unconsumed'});
-          }
-        }
+      const current = submission.observeName({...physical, ...name});
+      if (current.kind === 'retained') {
+        const outcome = await lookupSubmission(own(value, {principalId, connection, submissionRef: current.reference}));
+        await assertScope(value, scope);
+        return project({...original, kind: 'observed', outcome});
       }
+      if (current.kind === 'conflict') return project({...original, kind: 'conflict', reason: 'intent'});
+      if (current.kind === 'full') return refuse('admission_capacity');
+      if (current.kind !== 'missing') fail('ClientSubmissionNameUnresolvable');
+      const checked = submission.checkAttempt(physical, attemptRef, intentCid);
+      if (checked.kind === 'refused') return refuse(checked.reason);
+      if (checked.kind !== 'checked' || checked.retained !== undefined) fail('ClientSubmissionNameReferenceUsed');
+      const prepared = await prepareOriginal(value, scope, checked.requestId, originalIntent, true);
+      if (prepared === undefined) return refuse('admission_capacity');
+      if (prepared.kind === 'failed') await assertScope(value, scope);
       const accepted = await record.recordNamedAttempt(physical, attemptRef, intentCid, name);
       if (accepted.kind === 'conflict') {
         return project({...original, kind: accepted.kind, reason: accepted.reason});
       }
-      if (accepted.kind === 'refused') {
-        return project({...original, kind: accepted.kind, reason: accepted.reason, guarantee: accepted.guarantee});
-      }
+      if (accepted.kind === 'refused') return refuse(accepted.reason);
       const selected = accepted.preparation;
       let outcome: WireSubmissionLookup;
       if (selected.kind === 'retained-name') {

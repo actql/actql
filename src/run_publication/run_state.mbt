@@ -740,6 +740,33 @@ pub fn issue_bound_model_http_failed_run_state_wire(
 }
 
 ///|
+/// Measure the longest closed Model HTTP diagnostic emitted by this codec.
+/// No provider response text or physical Model evidence enters this candidate.
+pub fn measure_model_http_failed_run_state_wire(
+  run_id : String,
+  updated_at : String,
+  names : Array[String],
+) -> Result[String, RunStateIssue] {
+  let exemplar : BoundModelHttpFailure = {
+    run_definition_cid: "",
+    attempt_cid: "",
+    raw_cid: "",
+    diagnostic: model_http_schema_invalid_diagnostic(),
+  }
+  issue_determined_unpublished_run_state_wire(
+    run_id,
+    updated_at,
+    names,
+    Failed,
+    NoAction,
+    65536,
+    8192,
+    64,
+    model_failure=Some(exemplar),
+  )
+}
+
+///|
 fn issue_determined_unpublished_run_state_wire(
   run_id : String,
   updated_at : String,

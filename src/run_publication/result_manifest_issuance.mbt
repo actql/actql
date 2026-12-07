@@ -311,7 +311,7 @@ fn emit_result_artifact_inventory(
 /// The returned text is only for measuring nested journal string fields.
 pub fn measure_complete_result_manifest_wire(
   names : Array[String],
-  row_bounds : Array[Int32],
+  row_bounds : Array[Int64],
 ) -> String? {
   if names.length() != row_bounds.length() {
     return None
@@ -322,16 +322,7 @@ pub fn measure_complete_result_manifest_wire(
     for rows in row_bounds {
       let writer = @encode.writer(65536, 8192, 64)
       emit_complete_result_artifact_body(
-        cid,
-        cid,
-        cid,
-        cid,
-        cid,
-        rows.to_int64(),
-        cid,
-        cid,
-        cid,
-        writer,
+        cid, cid, cid, cid, cid, rows, cid, cid, cid, writer,
       )
       guard seal_publication_contract(
           "result_artifact",
