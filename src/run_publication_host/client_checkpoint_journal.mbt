@@ -52,7 +52,11 @@ fn client_checkpoint_bytes_cursor(
   wire : Bytes,
   companion : Bool,
 ) -> @decode.Cursor? {
-  let max_nodes = if companion { 1024 } else { 4096 }
+  let max_nodes = if companion {
+    CLIENT_EFFECT_LEDGER_COMPANION_NODES
+  } else {
+    4096
+  }
   let max_depth = if companion { 4 } else { 64 }
   @source.parse_json_bytes_preserving(wire, {
     max_input_bytes: 262144,
@@ -208,12 +212,13 @@ pub fn admit_client_effect_checkpoint_gate(
 fn client_checkpoint_texts(
   object : @decode.ObjectView,
   key : String,
+  maximum~ : Int32 = 128,
 ) -> Array[String]? {
   @decode.lookup(object, key).bind(value => {
     @decode.elements(value)
     .to_option()
     .bind(values => {
-      if values.length() > 128 {
+      if values.length() > maximum {
         return None
       }
       let texts : Array[String] = []
@@ -249,20 +254,24 @@ fn client_checkpoint_journal_row_body_in_format(
   record : ClientCheckpointJournalRecord,
   companion : Bool,
 ) -> Result[String, ClientCheckpointJournalIssue] {
+  let maximum = if companion {
+    CLIENT_EFFECT_LEDGER_COMPANION_RECORDS
+  } else {
+    128
+  }
   if record.declared_results.length() > 128 ||
     record.unknown_effects.length() > 128 ||
-    record.effect_ledger.length() > 128 ||
+    record.effect_ledger.length() > maximum ||
     (companion && record.effect_ledger.is_empty()) {
     return Err(InvalidMaterial)
   }
   try {
-    if companion {
-      // Keep the original expanded Checkpoint limit without making a copy of
-      // its embedded entry wires. The Run row still has its own legacy cap.
-      let measured = @encode.measuring_writer(262144, 1024, 4)
-      write_client_checkpoint_journal(record, measured, false)
+    let nodes = if companion {
+      CLIENT_EFFECT_LEDGER_COMPANION_NODES
+    } else {
+      1024
     }
-    let writer = @encode.writer(262144, 1024, 4)
+    let writer = @encode.writer(262144, nodes, 4)
     write_client_checkpoint_journal(record, writer, companion)
     Ok(@encode.finish(writer))
   } catch {
@@ -403,8 +412,13 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   invalid : E,
   load_entry : ((String, String) -> Result[@effect.EffectLedgerEntry, E])?,
 ) -> Result[(ClientCheckpointJournalRecord, @checkpoint.ResumedApproval?), E] {
-  guard client_checkpoint_cursor(wire, companion=load_entry is Some(_))
-    is Some(cursor) &&
+  let companion = load_entry is Some(_)
+  let maximum = if companion {
+    CLIENT_EFFECT_LEDGER_COMPANION_RECORDS
+  } else {
+    128
+  }
+  guard client_checkpoint_cursor(wire, companion~) is Some(cursor) &&
     @decode.closed_object(cursor, [
       "version", "checkpoint", "declared_results", "unknown_effects", "state", "updated_at",
       "authorization_context_cid", "environment_binding_cid", "resolution_cid", "verified_wire",
@@ -413,7 +427,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     is Ok(object) &&
     client_checkpoint_text(object, "version") ==
     Some(
-      if load_entry is Some(_) {
+      if companion {
         "actql-native-client-checkpoint-row-with-effect-ledger/0.1"
       } else {
         "actql-native-client-checkpoint-row/0.1"
@@ -429,7 +443,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     client_checkpoint_texts(object, "declared_results")
     is Some(declared_results) &&
     client_checkpoint_texts(object, "unknown_effects") is Some(unknown_effects) &&
-    client_checkpoint_texts(object, "effect_ledger") is Some(ledger_wires) else {
+    client_checkpoint_texts(object, "effect_ledger", maximum~)
+    is Some(ledger_wires) else {
     return Err(invalid)
   }
   let limits = client_checkpoint_journal_limits()
@@ -681,8 +696,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     is Err(_) {
     return Err(invalid)
   }
-  match
-    client_checkpoint_journal_row_body_in_format(record, load_entry is Some(_)) {
+  match client_checkpoint_journal_row_body_in_format(record, companion) {
     Ok(expected) if expected == wire => Ok((record, approval))
     _ => Err(invalid)
   }

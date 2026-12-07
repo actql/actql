@@ -60,6 +60,10 @@ pub const CLIENT_CAPTURED_CONTENT_NAMESPACE : String = "captured_content"
 
 pub const CLIENT_CHECKPOINT_LOCATOR_BYTES : Int32 = 262144
 
+pub const CLIENT_EFFECT_LEDGER_COMPANION_NODES : Int32 = 1120
+
+pub const CLIENT_EFFECT_LEDGER_COMPANION_RECORDS : Int32 = 800
+
 pub const CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE : String = "client_effect_ledger_entries"
 
 pub const CLIENT_EFFECT_SAVED_RESPONSE_BYTES : Int32 = 1048576
@@ -1749,6 +1753,8 @@ pub fn client_original_keyed_prefix_lookup_input(ClientOriginalKeyedPrefixLookup
 pub fn client_pending_captured_content_storage(String, Bytes, Int32) -> ClientCapturedContentStoragePlan?
 
 pub fn client_plan_effect_row_dispatch(ClientRequestIdentity, ClientCheckpointJournalRecord, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis) -> Result[ClientEffectRowDispatch[Array[@effect_application.EffectLedgerEntry]], ClientEffectRowDispatchIssue]
+
+pub fn client_plan_effect_row_dispatch_batch(ClientRequestIdentity, ClientCheckpointJournalRecord, FixedArray[ClientEffectDispatchClaim]) -> Result[ClientEffectDispatchBatch[Array[@effect_application.EffectLedgerEntry]], ClientEffectRowDispatchIssue]
 
 pub fn client_program_query_lowering_limits(ClientProgramPreparationLimits) -> @query_program.Limits
 
@@ -4672,6 +4678,17 @@ pub(all) enum ClientEffectDependencyCaptureIssue {
 }
 
 type ClientEffectDirectSourcesPublication
+
+pub(all) enum ClientEffectDispatchBatch[Changes] {
+  AppendEffectDispatchBatch(Changes, FixedArray[@effect_application.EffectLedgerEntry], FixedArray[@effect_application.EffectRowAction])
+  RetainEffectDispatchBatch(FixedArray[@effect_application.EffectRowAction])
+}
+
+pub(all) struct ClientEffectDispatchClaim {
+  locator : @effect_application.LogicalItemLocator
+  key : @effect_application.EffectDispatchKey
+  basis : @effect_application.EffectLedgerBasis
+}
 
 pub(all) enum ClientEffectDispatchWriteIssue[E] {
   DispatchRead(E)

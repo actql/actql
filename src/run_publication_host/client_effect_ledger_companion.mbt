@@ -2,6 +2,20 @@
 pub const CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE : String = "client_effect_ledger_entries"
 
 ///|
+const CLIENT_EFFECT_DISPATCH_RUN_ROWS : Int32 = 200
+
+///|
+/// Per row: prepared, dispatching, possible Unknown, terminal.
+pub const CLIENT_EFFECT_LEDGER_COMPANION_RECORDS : Int32 = 4 *
+  CLIENT_EFFECT_DISPATCH_RUN_ROWS
+
+///|
+/// Ledger references, the two bounded text lists, and the Checkpoint fields.
+pub const CLIENT_EFFECT_LEDGER_COMPANION_NODES : Int32 = CLIENT_EFFECT_LEDGER_COMPANION_RECORDS +
+  2 * 128 +
+  64
+
+///|
 /// The Checkpoint orders the entry CIDs; the physical originals live under
 /// the same Run and Checkpoint. The caller funds the bounded key construction.
 pub fn client_effect_ledger_entry_key(
