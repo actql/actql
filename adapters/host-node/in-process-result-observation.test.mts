@@ -99,19 +99,30 @@ test('actual Result iterator continues the one ingress context through its origi
 });
 
 test('failed row cleanup retains original observation until the same close-only retry confirms',async()=>{
-  const{observer,records}=observing();let rows!: FixtureResult,allow=false,retries=0,usage=0;
+  const{observer,records}=observing();let rows!: LiveResult,allow=false,retries=0,usage=0,starts=0;
   const handle={pending:true,status(){assert.strictEqual(this,handle);return{pending:this.pending};},
     async retry(){assert.strictEqual(this,handle);retries++;observer.diagnostic('selected_rows_observed',selected());if(allow)this.pending=false;}};
-  const failure=Object.assign(new Error('OriginalCleanup'),{cleanupPending:true,cleanupHandle:handle});
-  await observer.run('read',trace,()=>{
-    rows=wrap({frames:{async *[Symbol.asyncIterator](){observer.diagnostic('selected_rows_observed',selected());yield 1;throw failure;}}},
-      ()=>{usage++;},observer.captureCurrentOperation());
+  const failure=Object.assign(new Error('OriginalCleanup'), {
+    code: 'ResultUnavailable', cleanupPending: true, cleanupHandle: handle,
   });
-  await assert.rejects(async()=>{for await(const row of rows.frames)assert.equal(row,1);},error=>error===failure);
+  await observer.run('read', trace, async () => {
+    rows = await readLiveResult(async (_request, sink) => {
+      starts++;
+      observer.diagnostic('selected_rows_observed', selected());
+      await writeLiveRow(sink, 1);
+      throw failure;
+    }, () => {usage++;}, () => observer.captureCurrentOperation());
+  });
+  const values: Record<string, unknown>[] = [];
+  await assert.rejects(async () => {
+    for await (const row of rows.frames) values.push(row.value);
+  }, {code: 'ResultUnavailable'});
+  assert.deepEqual(values, [{id: 1}]);
   assert.equal(usage,0);assert.equal(observer.status().activeSegments,1);
   await assert.rejects(rows.close(),error=>(error as {code: string}).code==='ResultReadCleanupUnknown');
   assert.equal(retries,1);assert.equal(observer.status().activeSegments,1);
   allow=true;await rows.close();assert.equal(retries,2);assert.equal(observer.status().activeSegments,0);
+  assert.equal(starts, 1);
   await observer.close();assert.deepEqual(observer.status().loss,{});
   assert.equal(records.filter(r=>r.event==='selected_rows_observed').length,1);
 });
