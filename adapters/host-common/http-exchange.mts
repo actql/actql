@@ -50,7 +50,8 @@ export function ownRuntimeRequestValidation(runtime: unknown): HttpRequestValida
   }
   const body = method<HttpDraftBodyValidation>('clientCredentialHttpDraftBody');
   const headers = method<HttpRequestHeaderValidation>('clientCredentialHttpRequestHeaders');
-  return body === undefined && headers === undefined ? undefined : Object.freeze({body, headers});
+  if (body === undefined) return headers === undefined ? undefined : Object.freeze({headers});
+  return headers === undefined ? Object.freeze({body}) : Object.freeze({body, headers});
 }
 
 const fail: (code: string) => never = code => {
