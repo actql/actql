@@ -57,7 +57,8 @@ static int actql_observe_local_catalog(actql_native_sqlite_database *database,
   actql_native_sqlite_library *library = database->library;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, library->prepare_v2)(
     database->database, profile->query, -1, &statement, NULL);
-  bool seen[ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT] = {false};
+  bool seen[ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT >= ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT
+    ? ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT : ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT] = {false};
   size_t matches = 0;
   if (code == SQLITE_OK) {
     while ((code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, library->step)(statement)) == SQLITE_ROW) {

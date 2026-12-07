@@ -1619,11 +1619,32 @@ test "native combined publication reads the common head at its exact SQLite row"
     is Err(@sqlite.NotFound),
   )
   store.database.begin_journal_write().unwrap()
-  store
-  .with_write(write => store.apply_committed_publication_rows(write, plan))
-  .unwrap()
+  assert_true(
+    store.with_write(write => {
+      store.apply_committed_publication_rows(write, plan)
+    })
+    is Ok(true),
+  )
   store.database.commit_journal_write().unwrap()
   store.database.begin_journal_write().unwrap()
+  assert_true(
+    store.with_write(write => {
+      store.apply_committed_publication_rows(write, plan)
+    })
+    is Ok(false),
+  )
+  store.database.commit_journal_write().unwrap()
+  let (_, head_body) = plan.head_row()
+  store.database.begin_journal_write().unwrap()
+  store.database
+  .compare_exchange(
+    @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+    head_key,
+    0L,
+    head_body,
+  )
+  .unwrap()
+  |> ignore
   assert_true(
     store.with_write(write => {
       store.apply_committed_publication_rows(write, plan)

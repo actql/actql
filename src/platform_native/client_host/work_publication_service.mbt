@@ -97,7 +97,9 @@ fn[E] install_native_client_work_publication_service(
   }
 
   let committed_context = if store.uses_combined_publication() {
-    guard original_host is Some(host) && physical_equal(host.journal, journal) else {
+    guard original_host is Some(host) &&
+      physical_equal(host.journal, journal) &&
+      fence_original is Some(_) else {
       return Err(Service(@native_publication.InvalidConfiguration))
     }
     let limits : @publication.CommittedPublicationLimits = {
@@ -167,7 +169,6 @@ fn[E] install_native_client_work_publication_service(
             binding,
             current_authorization,
             () => commit(None),
-            atomic_publication=store.uses_combined_publication(),
           )
         Some(fence) => fence(binding, commit)
       }
