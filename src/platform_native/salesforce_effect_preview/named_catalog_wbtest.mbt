@@ -138,6 +138,7 @@ test "named Catalog response projects exact use and bytes and restores without a
     ),
   )
   let response : @resource.NativeCredentialResponse = {
+    headers: [],
     use_cid: "sha256:" + "e".repeat(64),
     status: 200,
     body,
@@ -173,6 +174,7 @@ test "named Catalog response projects exact use and bytes and restores without a
 test "failed metadata retains response evidence and cannot become an available Catalog" {
   let binding = named_catalog_test_binding()
   let response : @resource.NativeCredentialResponse = {
+    headers: [],
     use_cid: "sha256:" + "e".repeat(64),
     status: 403,
     body: @utf8.encode("denied"),

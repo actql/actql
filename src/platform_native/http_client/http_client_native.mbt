@@ -201,13 +201,15 @@ extern "C" fn client_request_ffi(
 ) -> Int32 = "actql_native_http_client_request"
 
 ///|
-#borrow(client, verb, url, headers, body, secret_path)
+#borrow(client, verb, url, target, headers, body, secret_path, capture)
 extern "C" fn client_request_bearer_file_ffi(
   client : Client,
   verb : Bytes,
   verb_length : Int32,
   url : Bytes,
   url_length : Int32,
+  target : Bytes,
+  target_length : Int32,
   headers : Bytes,
   headers_length : Int32,
   body : Bytes,
@@ -215,6 +217,9 @@ extern "C" fn client_request_bearer_file_ffi(
   secret_path : Bytes,
   secret_path_length : Int32,
   expires_at_milliseconds : Int64,
+  capture_headers : Bool,
+  capture : @io.CredentialResponseHeaderCapture,
+  feed : FuncRef[(@io.CredentialResponseHeaderCapture, Bytes) -> Unit],
 ) -> Int32 = "actql_native_http_client_request_bearer_file"
 
 ///|
@@ -643,7 +648,12 @@ pub fn Client::post_json(
       body,
       body.length(),
     ) {
-    0 => Ok({ status: client_status_ffi(self), body: client_body_ffi(self), })
+    0 =>
+      Ok({
+        status: client_status_ffi(self),
+        body: client_body_ffi(self),
+        headers: [],
+      })
     1 => Err(CapacityExceeded)
     2 => Err(Cancelled)
     3 => Err(Closed)
@@ -738,7 +748,12 @@ pub fn Client::request(
       body,
       body.length(),
     ) {
-    0 => Ok({ status: client_status_ffi(self), body: client_body_ffi(self), })
+    0 =>
+      Ok({
+        status: client_status_ffi(self),
+        body: client_body_ffi(self),
+        headers: [],
+      })
     1 => Err(CapacityExceeded)
     2 => Err(Cancelled)
     3 => Err(Closed)
@@ -780,6 +795,8 @@ pub fn Client::request_bearer_file(
   body : Bytes,
   secret_path : String,
   expires_at_milliseconds : Int64,
+  request_target~ : @io.CredentialRequestTarget? = None,
+  response_headers~ : @io.CredentialResponseHeaderNames? = None,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
@@ -794,7 +811,14 @@ pub fn Client::request_bearer_file(
   }
   let encoded_method = @utf8.encode(method_name(verb))
   let encoded_url = @utf8.encode(url)
+  let encoded_target = request_target
+    .map(target => @utf8.encode(target.text()))
+    .unwrap_or(b"")
   let encoded_secret_path = @utf8.encode(secret_path)
+  let declaration = response_headers.unwrap_or(
+    @io.credential_response_header_names([]).unwrap(),
+  )
+  let capture = declaration.capture()
   match
     client_request_bearer_file_ffi(
       self,
@@ -802,6 +826,8 @@ pub fn Client::request_bearer_file(
       encoded_method.length(),
       encoded_url,
       encoded_url.length(),
+      encoded_target,
+      encoded_target.length(),
       encoded_headers,
       encoded_headers.length(),
       body,
@@ -809,10 +835,28 @@ pub fn Client::request_bearer_file(
       encoded_secret_path,
       encoded_secret_path.length(),
       expires_at_milliseconds,
+      !declaration.names().is_empty(),
+      capture,
+      fn(state, line) { state.accept(line) },
     ) {
-    0 => Ok({ status: client_status_ffi(self), body: client_body_ffi(self), })
+    0 => receive_native_response(self, capture)
     status => Err(bearer_request_issue(self, status))
   }
+}
+
+///|
+fn receive_native_response(
+  client : Client,
+  capture : @io.CredentialResponseHeaderCapture,
+) -> Result[NativeHttpResponse, NativeHttpIssue] {
+  guard capture.observed() is Some(headers) else {
+    return Err(CapacityExceeded)
+  }
+  Ok({
+    status: client_status_ffi(client),
+    body: client_body_ffi(client),
+    headers,
+  })
 }
 
 ///|
@@ -938,7 +982,11 @@ fn Client::project_bearer_poll(
   match status {
     0 =>
       Ok(
-        Some({ status: client_status_ffi(self), body: client_body_ffi(self), }),
+        Some({
+          status: client_status_ffi(self),
+          body: client_body_ffi(self),
+          headers: [],
+        }),
       )
     8 => Ok(None)
     status => Err(bearer_request_issue(self, status))

@@ -15,12 +15,12 @@ else if (!existsSync(authorizationPath) || readFileSync(authorizationPath, 'utf8
 }
 checkNodeAssembly(root, process.argv.includes('--write'), {
   names:['local'], assembly:'connectors_workers', bridge:'connectors_workers_bridge',
-  adapter:'connectors-workers', loading:'static', nativeRemoteStandard:false,
+  adapter:'connectors-workers', loading:'static', nativeRemoteStandard:false, credentialHttp:false,
 });
 console.log('Local-only Workers Compute composition verified.');
 checkNodeAssembly(root, process.argv.includes('--write'), {
   names:['reference_compute'], assembly:'connectors_workers_async',
   bridge:'connectors_workers_async_bridge', adapter:'connectors-workers-async',
-  loading:'static', nativeRemoteStandard:false,
+  loading:'static', nativeRemoteStandard:false, credentialHttp:false,
 });
 console.log('Independent numeric Workers test composition verified.');

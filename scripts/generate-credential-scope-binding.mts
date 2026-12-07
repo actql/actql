@@ -7,6 +7,8 @@ import {fileURLToPath} from 'node:url';
 const repository = fileURLToPath(new URL('../', import.meta.url));
 export const credentialScopeBindingPath = 'adapters/host-common/credential-scope-fields.generated.mjs';
 const ownerPath = 'src/remote_credential/credential.mbt';
+const credentialAdmissionPath = 'src/connector_io/credential_admission.mbt';
+const credentialHeadersPath = 'adapters/host-common/credential-http-reserved.generated.mts';
 const preparationSubjectPath = 'src/remote_credential/installation_preparation_subject.mbt';
 const preparationGrantPath = 'src/remote_credential/installation_preparation_grant.mbt';
 export const installationPreparationBindingPath = 'adapters/host-common/installation-preparation-fields.generated.mjs';
@@ -68,6 +70,21 @@ export function checkCredentialScopeBinding(root = repository, source = readFile
       renderCredentialScopeBindingDeclarations(source)) {
     throw new Error('CredentialScopeBindingDeclarationsStale');
   }
+}
+
+export function checkCredentialHeaderBinding(root = repository, write = false) {
+  const source = readFileSync(join(root, credentialAdmissionPath), 'utf8');
+  const branch = /^pub fn reserved_credential_header\(name : String\) -> Bool \{\n  match name \{\n([\s\S]+?) => true\n    _ => false\n  \}\n\}/mu.exec(source)?.[1];
+  const variants = branch?.split('|').map(part => /^"([a-z0-9-]+)"$/u.exec(part.trim())?.[1]);
+  const maximum = /^pub const CREDENTIAL_MAX_REQUEST_BYTES\s*:\s*Int32\s*=\s*(\d+)$/mu.exec(source)?.[1];
+  if (variants === undefined || variants.some(name => name === undefined) ||
+      new Set(variants).size !== variants.length || maximum === undefined) throw new Error('CredentialHeaderOwnerDeclarationInvalid');
+  const expected = '// Generated from connector_io/credential_admission.mbt by generate-credential-scope-binding.\n' +
+    `export const credentialDefaultRequestBytes = ${maximum};\n` +
+    `export const reservedCredentialHeaders: readonly string[] = Object.freeze(${JSON.stringify(variants)});\n`;
+  const path = join(root, credentialHeadersPath);
+  if (write) writeFileSync(path, expected);
+  else if (readFileSync(path, 'utf8') !== expected) throw new Error('CredentialHeaderBindingStale');
 }
 
 // These are the actual Common declarations, not another scope schema. The
@@ -173,6 +190,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (process.argv.includes('--write')) writeFileSync(join(repository, declarationPath(credentialScopeBindingPath)),
     renderCredentialScopeBindingDeclarations(readFileSync(join(repository, ownerPath), 'utf8')));
   checkCredentialScopeBinding();
+  checkCredentialHeaderBinding(repository, process.argv.includes('--write'));
   if (process.argv.includes('--write')) writeFileSync(join(repository, installationPreparationBindingPath),
     renderInstallationPreparationBinding(readFileSync(join(repository, preparationSubjectPath), 'utf8'),
       readFileSync(join(repository, preparationGrantPath), 'utf8')));

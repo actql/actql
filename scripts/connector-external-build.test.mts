@@ -82,7 +82,7 @@ function fixture(t: TestContext) {
     'physical_strategy', 'physical_strategy_host', 'physical_resources', 'encode_core', 'run_publication',
     'run_publication_js', 'run_publication_host', 'publication_payload', 'execution_site',
     'remote_site_protocol',
-    'remote_credential', 'remote_bundle', 'physical_manifest', 'effect_application', 'remote_transfer']) {
+    'remote_credential', 'connector_io', 'remote_bundle', 'physical_manifest', 'effect_application', 'remote_transfer']) {
     put(join(modules[0].root, 'src', path, 'moon.pkg'), 'supported_targets = "js"\n');
   }
   put(join(modules[0].root, 'scripts/templates/strategy-node.mbt'), readFileSync(

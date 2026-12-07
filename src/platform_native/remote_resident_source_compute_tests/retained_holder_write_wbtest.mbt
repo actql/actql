@@ -324,6 +324,8 @@ fn retained_holder_write_row(
           @http.Patch
         },
         max_request_bytes: 1024,
+        request_headers: None,
+        response_headers: None,
       },
     ],
     authorization => {
