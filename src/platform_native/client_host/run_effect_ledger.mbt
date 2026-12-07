@@ -21,20 +21,13 @@ fn effect_ledger_head(
 /// Bounded independent physical custody, not another Ledger state machine.
 /// Only formal identity strings are framed; authored values are never altered.
 fn effect_ledger_custody_body(record : NativeClientRunRecord) -> Bytes? {
-  guard record.checkpoint is Some(checkpoint) &&
-    checkpoint.effect_ledger.length() <= 128 else {
-    return None
-  }
-  let body = checkpoint.artifact.checkpoint_cid +
-    "\n" +
-    @publication.publication_contract_identity(record.definition) +
-    "\n" +
-    @host.client_request_scope_cid(record.request) +
-    "\n" +
-    checkpoint.effect_ledger
-    .map(entry => @effect.effect_ledger_entry_cid(entry))
-    .join("\n")
-  Some(@utf8.encode(body))
+  record.checkpoint.bind(checkpoint => {
+    @host.client_effect_ledger_base_witness(
+      record.request,
+      record.definition,
+      checkpoint,
+    )
+  })
 }
 
 ///|

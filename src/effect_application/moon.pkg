@@ -12,6 +12,7 @@ import {
   "actql/actql/logical_request_scope" @request_scope,
   "actql/actql/carrier_contract" @carrier,
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/string",
 }
 
 import {

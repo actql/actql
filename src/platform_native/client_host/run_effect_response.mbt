@@ -111,70 +111,25 @@ fn effect_ledger_custody_with_responses(
   record : NativeClientRunRecord,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[(Bytes, Int32), NativeClientRunJournalIssue] {
-  guard effect_ledger_custody_body(record) is Some(base) &&
-    record.checkpoint is Some(checkpoint) else {
-    return Err(CustodyLost)
-  }
-  let mut body = @utf8.decode(base) catch { _ => return Err(CustodyLost) }
-  let mut count = 0
-  for entry in checkpoint.effect_ledger {
-    let state = @effect.effect_ledger_entry_state_code(entry)
-    if state >= 2 && state <= 4 {
-      let receipt = match read_client_effect_receipt(database, entry, reads~) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      guard @publication.effect_row_outcome_receipt_dispatch_identity(receipt)
-        is Some(dispatch_cid) &&
-        checkpoint.effect_ledger
-        .iter()
-        .find_first(original => {
-          original.cid == dispatch_cid &&
-          @effect.effect_ledger_entry_state_code(original) == 1 &&
-          original.logical_item_locator_cid == entry.logical_item_locator_cid &&
-          original.attempt_sequence == entry.attempt_sequence
-        })
-        is Some(original_dispatch) else {
-        return Err(CustodyLost)
-      }
-      match read_client_effect_response_record(database, dispatch_cid, reads~) {
-        Ok(Some(response)) =>
-          match
-            require_client_file_response_binding(
-              record, original_dispatch, response,
-            ) {
-            Ok(_) => ()
-            Err(issue) => return Err(issue)
-          }
-        Err(issue) => return Err(issue)
-        _ => return Err(CustodyLost)
-      }
-      body += "\nreceipt\n" +
-        entry.cid +
-        "\n" +
-        @publication.publication_contract_identity(receipt)
-    }
-    if @effect.effect_ledger_entry_state_code(entry) != 1 {
-      continue
-    }
-    let cid = @effect.effect_ledger_entry_cid(entry)
-    match read_client_effect_response_record(database, cid, reads~) {
-      Ok(Some(response)) => {
-        match require_client_file_response_binding(record, entry, response) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
+  guard record.checkpoint is Some(checkpoint) else { return Err(CustodyLost) }
+  @host.client_effect_ledger_witness(
+    record.request,
+    record.definition,
+    checkpoint,
+    entry => {
+      read_client_effect_response_record(database, entry.cid, reads~).bind(saved => {
+        match saved {
+          None => Ok(None)
+          Some(response) =>
+            require_client_file_response_binding(record, entry, response).map(_ => {
+              Some(response.metadata)
+            })
         }
-        body += "\nresponse\n" +
-          cid +
-          "\n" +
-          @journal.effect_response_body_digest(response.metadata)
-        count += 1
-      }
-      Ok(None) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok((@utf8.encode(body), count))
+      })
+    },
+    entry => read_client_effect_receipt(database, entry, reads~),
+    CustodyLost,
+  )
 }
 
 ///|

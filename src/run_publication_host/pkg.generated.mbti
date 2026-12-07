@@ -868,6 +868,8 @@ pub fn client_effect_ledger_base_witness(ClientRequestIdentity, @run_publication
 
 pub fn client_effect_ledger_wire_limits() -> @checkpoint_runtime.WireLimits
 
+pub fn[E] client_effect_ledger_witness(ClientRequestIdentity, @run_publication.PublicationContract, ClientCheckpointJournalRecord, (@effect_application.EffectLedgerEntry) -> Result[Bytes?, E], (@effect_application.EffectLedgerEntry) -> Result[@run_publication.PublicationContract, E], E) -> Result[(Bytes, Int32), E]
+
 pub fn client_effect_local_artifact_definition_cid(ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody]) -> String
 
 pub fn client_effect_local_artifact_dependency_root(ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, Int32, Int32) -> Result[@run_publication.CapturedEffectDependencyBody, @run_publication.CapturedEffectDependencyIssue]

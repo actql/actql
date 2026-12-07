@@ -109,7 +109,13 @@ pub fn effect_recovered_claim_scope(EffectRecoveredClaim) -> @logical_request_sc
 
 pub fn effect_recovery_binding_locator_cid(EffectRecoveryBinding) -> String
 
+pub fn effect_response_coordinates_valid(String, Int32) -> Bool
+
 pub fn effect_response_needs_confirmation(EffectResponseProjection, () -> Bool) -> Bool
+
+pub fn effect_response_record_fields(Bytes, Bytes, Int64) -> (String, Int32)?
+
+pub fn effect_response_record_metadata(String, Int32, Bytes, Int64) -> Bytes?
 
 pub fn effect_risk_acceptance_unsigned_payload_cid(EffectRiskAcceptanceBody) -> String
 
