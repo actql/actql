@@ -63,47 +63,12 @@ pub struct ClientEffectResolutionJournalDecision {
 }
 
 ///|
-fn client_effect_signed_proof(
-  wire : String,
-  limits : @checkpoint.WireLimits,
-) -> (String, String, String, String)? {
-  let bytes = @utf8.encode(wire)
-  guard bytes.length() <= limits.max_wire_bytes &&
-    @checkpoint.resolution_proof_preimage(wire, limits) is Ok(preimage) &&
-    @source.parse_json_bytes_preserving(bytes, {
-      max_input_bytes: limits.max_wire_bytes,
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-    })
-    is Ok(source) &&
-    @decode.admit(source, {
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-      max_string_bytes: limits.max_wire_bytes,
-      max_total_string_bytes: limits.max_wire_bytes,
-    })
-    is Ok(cursor) &&
-    @decode.open_object(cursor) is Ok(fields) &&
-    client_checkpoint_text(fields, "actor") is Some(actor) &&
-    @decode.required(fields, "proof") is Ok(raw_proof) &&
-    @decode.closed_object(raw_proof, ["scheme", "key_id", "signature"])
-    is Ok(proof) &&
-    client_checkpoint_text(proof, "scheme") == Some("ed25519-v1") &&
-    client_checkpoint_text(proof, "key_id") is Some(key) &&
-    client_checkpoint_text(proof, "signature") is Some(signature) else {
-    return None
-  }
-  Some((actor, key, preimage, signature))
-}
-
-///|
 fn admit_waiting_effect_resolution(
   original : ClientCheckpointJournalRecord,
-  resolution_wire : String,
+  signed : @checkpoint.CheckpointResolutionProofInput,
   approval_evidence_wire : String?,
   authentication : @checkpoint.HostAuthentication,
   at : String,
-  limits : @checkpoint.WireLimits,
 ) -> Result[@checkpoint.AdmittedResolution, @checkpoint.ResolutionIssue] {
   let authorities = match original.effect_authorization {
     Some(gate) => gate.authorities
@@ -115,14 +80,12 @@ fn admit_waiting_effect_resolution(
         },
       ]
   }
-  @checkpoint.admit_checkpoint_resolution(
+  signed.admit(
     original.artifact,
-    resolution_wire,
     approval_evidence_wire,
     authentication,
     authorities,
     at,
-    limits,
   )
 }
 
@@ -143,7 +106,11 @@ pub fn prepare_client_effect_resolution_proof_challenge(
 ] {
   prepare_waiting_effect_resolution_proof(
     LocalReview(review),
-    resolution_wire,
+    () => {
+      @checkpoint.read_checkpoint_resolution_proof_input(
+        resolution_wire, limits,
+      )
+    },
     approval_evidence_wire,
     selected,
     at,
@@ -153,38 +120,59 @@ pub fn prepare_client_effect_resolution_proof_challenge(
 }
 
 ///|
-/// The configured gate authenticates its own waiting record and uses the
-/// reviewer set committed with that record.
-pub fn ClientEffectWaitingOriginal::prepare_configured_resolution_proof(
-  self : Self,
+/// The configured gate selects the exact original waiting record named by
+/// the signed answer using the caller's single physical Read.
+pub fn[E] prepare_client_configured_effect_resolution(
+  checkpoint_cid : String,
   resolution_wire : String,
   approval_evidence_wire : String?,
-  selected : ClientEffectResolutionReviewer,
   at : String,
   current : () -> Bool,
   limits : @checkpoint.WireLimits,
-) -> Result[
-  ClientEffectResolutionProofChallenge,
-  ClientEffectResolutionOriginalIssue,
-] {
-  guard self.checkpoint.effect_authorization is Some(_) else {
-    return Err(InvalidOriginal)
+  select_reviewer : (String, String) -> ClientEffectResolutionReviewer?,
+  read_waiting : (String) -> Result[ClientEffectWaitingOriginal, E],
+  refuse : (ClientEffectResolutionOriginalIssue) -> E,
+) -> Result[ClientEffectResolutionProofChallenge, E] {
+  guard current() &&
+    @checkpoint.read_checkpoint_resolution_proof_input(resolution_wire, limits)
+    is Ok(signed) &&
+    signed.checkpoint_reference() is Some((checkpoint_id, signed_cid)) else {
+    return Err(refuse(ReviewerRefused))
   }
-  prepare_waiting_effect_resolution_proof(
-    ConfiguredWaiting(self),
-    resolution_wire,
-    approval_evidence_wire,
-    selected,
-    at,
-    current,
-    limits,
-  )
+  if signed_cid != checkpoint_cid {
+    return Err(
+      refuse(
+        Resolution(@checkpoint.CheckpointBindingMismatch("checkpoint_cid")),
+      ),
+    )
+  }
+  guard select_reviewer(signed.actor, signed.key_id) is Some(selected) else {
+    return Err(refuse(ReviewerRefused))
+  }
+  read_waiting(checkpoint_id).bind(waiting => {
+    guard waiting.checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
+      waiting.checkpoint.effect_authorization is Some(_) else {
+      return Err(refuse(InvalidOriginal))
+    }
+    prepare_waiting_effect_resolution_proof(
+      ConfiguredWaiting(waiting),
+      () => Ok(signed),
+      approval_evidence_wire,
+      selected,
+      at,
+      current,
+      limits,
+    ).map_err(refuse)
+  })
 }
 
 ///|
 fn prepare_waiting_effect_resolution_proof(
   original : ClientEffectResolutionSource,
-  resolution_wire : String,
+  load_proof : () -> Result[
+    @checkpoint.CheckpointResolutionProofInput,
+    @checkpoint.ResolutionIssue,
+  ],
   approval_evidence_wire : String?,
   selected : ClientEffectResolutionReviewer,
   at : String,
@@ -200,38 +188,36 @@ fn prepare_waiting_effect_resolution_proof(
   guard current() &&
     @checkpoint.checkpoint_expired_at(checkpoint, at) == Ok(false) &&
     valid_client_request_cid(selected.policy_cid) &&
-    client_effect_signed_proof(resolution_wire, limits)
-    is Some((actor, key, preimage, signature)) &&
-    actor == authority.reviewer_id &&
-    key == authority.key_id &&
+    load_proof() is Ok(signed) &&
+    signed.actor == authority.reviewer_id &&
+    signed.key_id == authority.key_id &&
     current() else {
     return Err(ReviewerRefused)
   }
   let authentication : @checkpoint.HostAuthentication = {
-    key_id: key,
-    reviewer_id: actor,
+    key_id: signed.key_id,
+    reviewer_id: signed.actor,
     expected_authority_scope_cid: client_request_authority_scope_cid(
       waiting.run.request,
     ),
     authority_context_cid: waiting.checkpoint.binding.authorization_context_cid,
     policy_cid: selected.policy_cid,
-    proof_preimage: preimage,
+    proof_preimage: signed.preimage,
   }
   let admitted = match
     admit_waiting_effect_resolution(
       waiting.checkpoint,
-      resolution_wire,
+      signed,
       approval_evidence_wire,
       authentication,
       at,
-      limits,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Resolution(issue))
   }
   let approval_proof = match admitted.approval_proof_materials(limits) {
     Err(issue) => return Err(Resolution(issue))
-    Ok(Some((approval_key, _, _))) if key != approval_key =>
+    Ok(Some((approval_key, _, _))) if signed.key_id != approval_key =>
       return Err(ReviewerRefused)
     Ok(value) => value
   }
@@ -242,8 +228,8 @@ fn prepare_waiting_effect_resolution_proof(
     original,
     admitted,
     at,
-    actor,
-    resolution_proof: (key, preimage, signature),
+    actor: signed.actor,
+    resolution_proof: (signed.key_id, signed.preimage, signed.signature),
     approval_proof,
   })
 }

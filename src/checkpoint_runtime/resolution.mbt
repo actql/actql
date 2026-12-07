@@ -213,6 +213,62 @@ pub fn resolution_proof_preimage(
 }
 
 ///|
+/// The parsed signed answer can locate its Checkpoint and supply the exact
+/// reviewer proof without parsing the same bytes again during admission.
+pub struct CheckpointResolutionProofInput {
+  actor : String
+  key_id : String
+  preimage : String
+  signature : String
+  priv value : @json.CanonicalValue
+  priv limits : WireLimits
+}
+
+///|
+pub fn read_checkpoint_resolution_proof_input(
+  wire : String,
+  limits : WireLimits,
+) -> Result[CheckpointResolutionProofInput, ResolutionIssue] {
+  if !valid_limits(limits) {
+    return Err(ResolutionInvalidLimits)
+  }
+  guard parse_wire(wire, limits) is Some(value) else {
+    return Err(ResolutionInvalidWire)
+  }
+  if string_field(value, "version") != Some(RESOLUTION_VERSION) {
+    return Err(ResolutionInvalidField("version"))
+  }
+  if @json.object_field(value, "resolution_cid") is None {
+    return Err(ResolutionMissingField("resolution_cid"))
+  }
+  try {
+    let proof = object_of(value, "proof", "")
+    resolution_shape(proof, ["scheme", "key_id", "signature"], [], "proof.")
+    guard string_field(proof, "scheme") == Some(PROOF_SCHEME) &&
+      string_field(value, "actor") is Some(actor) &&
+      string_field(proof, "key_id") is Some(key_id) &&
+      string_field(proof, "signature") is Some(signature) else {
+      return Err(ResolutionInvalidWire)
+    }
+    let preimage = unsigned_cid(value, "resolution_cid", "proof", limits)
+    Ok({ actor, key_id, signature, preimage, value, limits, })
+  } catch {
+    ResolutionFailed(issue) => Err(issue)
+  }
+}
+
+///|
+pub fn CheckpointResolutionProofInput::checkpoint_reference(
+  self : Self,
+) -> (String, String)? {
+  guard string_field(self.value, "checkpoint_id") is Some(id) &&
+    string_field(self.value, "checkpoint_cid") is Some(cid) else {
+    return None
+  }
+  Some((id, cid))
+}
+
+///|
 /// The text whose UTF-8 bytes `host_attestation.signature` signs: the CID of
 /// the `actql-verified-checkpoint-resolution/0.1` wrapper without
 /// `verified_resolution_cid` and `host_attestation`.
@@ -357,6 +413,7 @@ fn decode_resolution(
   value : @json.CanonicalValue,
   checkpoint : SealedCheckpoint,
   limits : WireLimits,
+  proof_preimage~ : String? = None,
 ) -> DecodedResolution raise ResolutionFailure {
   resolution_shape(value, resolution_fields(), resolution_optional_fields(), "")
   if string_field(value, "version") != Some(RESOLUTION_VERSION) {
@@ -380,7 +437,10 @@ fn decode_resolution(
     decided_at,
     key_id,
     approval_evidence_cid: evidence_cid,
-    proof_preimage: unsigned_cid(value, "resolution_cid", "proof", limits),
+    proof_preimage: match proof_preimage {
+      Some(preimage) => preimage
+      None => unsigned_cid(value, "resolution_cid", "proof", limits)
+    },
   }
 }
 
@@ -604,7 +664,32 @@ fn admit_resolution_body(
     Some(value) => value
     None => raise ResolutionFailed(ResolutionInvalidWire)
   }
-  let resolution = decode_resolution(value, checkpoint, limits)
+  admit_parsed_resolution_body(
+    checkpoint,
+    value,
+    approval_evidence_wire,
+    authentication,
+    authorities,
+    verified_at,
+    limits,
+    model_binding,
+    None,
+  )
+}
+
+///|
+fn admit_parsed_resolution_body(
+  checkpoint : SealedCheckpoint,
+  value : @json.CanonicalValue,
+  approval_evidence_wire : String?,
+  authentication : HostAuthentication,
+  authorities : Array[ReviewerAuthority],
+  verified_at : String,
+  limits : WireLimits,
+  model_binding : ModelCheckpointBinding?,
+  proof_preimage : String?,
+) -> AdmittedResolution raise ResolutionFailure {
+  let resolution = decode_resolution(value, checkpoint, limits, proof_preimage~)
   let request = checkpoint.checkpoint
   if resolution.decided_at < request.created_at ||
     resolution.decided_at >= request.expires_at {
@@ -734,6 +819,37 @@ pub fn admit_checkpoint_resolution(
     admit_resolution_body(
       checkpoint, resolution_wire, approval_evidence_wire, authentication, authorities,
       verified_at, limits, model_binding,
+    ),
+  ) catch {
+    ResolutionFailed(issue) => Err(issue)
+  }
+}
+
+///|
+/// Admit the same parsed answer under the selected current reviewer original.
+/// The supplied authentication must name its exact signed preimage.
+pub fn CheckpointResolutionProofInput::admit(
+  self : Self,
+  checkpoint : SealedCheckpoint,
+  approval_evidence_wire : String?,
+  authentication : HostAuthentication,
+  authorities : Array[ReviewerAuthority],
+  verified_at : String,
+) -> Result[AdmittedResolution, ResolutionIssue] {
+  if !valid_timestamp(verified_at) {
+    return Err(ResolutionInvalidField("verified_at"))
+  }
+  Ok(
+    admit_parsed_resolution_body(
+      checkpoint,
+      self.value,
+      approval_evidence_wire,
+      authentication,
+      authorities,
+      verified_at,
+      self.limits,
+      None,
+      Some(self.preimage),
     ),
   ) catch {
     ResolutionFailed(issue) => Err(issue)

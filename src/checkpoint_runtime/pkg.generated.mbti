@@ -85,6 +85,8 @@ pub fn prepare_resolution_proof(SealedCheckpoint, String, WireLimits) -> Result[
 
 pub fn prepare_waiting_run_state_body(SealedCheckpoint, String, Array[String], WireLimits) -> Result[String, RunStateWireIssue]
 
+pub fn read_checkpoint_resolution_proof_input(String, WireLimits) -> Result[CheckpointResolutionProofInput, ResolutionIssue]
+
 pub fn resolution_effect(SealedCheckpoint, ResolutionDecision, unknown_effects? : Array[String]) -> ResolutionEffect
 
 pub fn resolution_proof_preimage(String, WireLimits) -> Result[String, ResolutionIssue]
@@ -218,6 +220,16 @@ pub(all) enum CheckpointRequirement {
   InvocationScopeApproved
   PartialApplicationAccepted
 }
+
+pub struct CheckpointResolutionProofInput {
+  actor : String
+  key_id : String
+  preimage : String
+  signature : String
+  // private fields
+}
+pub fn CheckpointResolutionProofInput::admit(Self, SealedCheckpoint, String?, HostAuthentication, Array[ReviewerAuthority], String) -> Result[AdmittedResolution, ResolutionIssue]
+pub fn CheckpointResolutionProofInput::checkpoint_reference(Self) -> (String, String)?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CheckpointSubject {

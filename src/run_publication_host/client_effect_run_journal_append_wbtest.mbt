@@ -821,30 +821,72 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       registration: { key_id: key, reviewer_id: "reviewer", },
       policy_cid: gate.configuration_cid.unwrap(),
     }
-    let candidate = hosted_waiting.prepare_configured_resolution_proof(
-      signed,
-      None,
-      selected,
-      at,
-      () => true,
-      cp_limits,
-    )
+    let mut reads = 0
+    fn prepare(
+      original : ClientEffectWaitingOriginal,
+      cid : String,
+    ) -> Result[
+      ClientEffectResolutionProofChallenge,
+      ClientEffectResolutionOriginalIssue,
+    ] {
+      prepare_client_configured_effect_resolution(
+        cid,
+        signed,
+        None,
+        at,
+        () => true,
+        cp_limits,
+        (_, _) => Some(selected),
+        id => {
+          guard id == partial_review.checkpoint.checkpoint_id else {
+            return Err(ClientEffectResolutionOriginalIssue::InvalidOriginal)
+          }
+          reads += 1
+          Ok(original)
+        },
+        issue => issue,
+      )
+    }
+    let candidate = prepare(hosted_waiting, partial_review.checkpoint_cid)
+    assert_eq(reads, 1)
     if key == "review-key" {
       assert_true(
-        view.prepare_configured_resolution_proof(
-          signed,
-          None,
-          selected,
-          at,
-          () => true,
-          cp_limits,
-        )
-        is Err(InvalidOriginal),
+        prepare(view, partial_review.checkpoint_cid) is Err(InvalidOriginal),
       )
+      assert_true(
+        prepare(hosted_waiting, artifact.checkpoint_cid)
+        is Err(Resolution(CheckpointBindingMismatch("checkpoint_cid"))),
+      )
+      assert_eq(reads, 2)
+      let challenge = candidate.unwrap()
       assert_eq(
-        candidate.unwrap().proofs(),
+        challenge.proofs(),
         ("reviewer", (key, proof.preimage(), signature), None),
       )
+      let verified = challenge
+        .verified(() => true, (reviewer_key, cid, provided) => {
+          reviewer_key == key &&
+          cid == proof.preimage() &&
+          provided == signature
+        })
+        .unwrap()
+      let previous = @checkpoint.admit_checkpoint_resolution(
+        partial_review,
+        signed,
+        None,
+        {
+          key_id: key,
+          reviewer_id: "reviewer",
+          expected_authority_scope_cid: scope,
+          authority_context_cid: configured.authorization_context_cid,
+          policy_cid: gate.configuration_cid.unwrap(),
+          proof_preimage: proof.preimage(),
+        },
+        gate.authorities,
+        at,
+        cp_limits,
+      ).unwrap()
+      assert_eq(verified.attestation_preimage(), previous.attestation_preimage)
     } else {
       assert_true(candidate is Err(Resolution(AuthorityNotPermitted)))
     }
