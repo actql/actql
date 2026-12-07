@@ -12,6 +12,7 @@ import {validInstallationBinding} from './ordinary-source-binding.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {createInstalledRowSourcePreparation} from './installed-row-source-preparation.mjs';
+import {createInstalledRowSource} from './installed-row-source.mjs';
 
 test('managed Source Plan selection captures the original declaration method and receiver', () => {
   const selection = Object.freeze({declaration: {}, provider: {}, transferBytes: 1n, executionBytes: 2n});
@@ -680,19 +681,47 @@ test('DuckDB readonly metadata and explicit retained capture keep original bindi
   assert.equal(capacities, 1);
 });
 
+const originalSourceRef = 'source:original-table';
+const sourcePublicationFields = ['realizationKey','supportsRetainedRelationOutput','connectorRegistration','connectorRevision',
+  'environmentWire','connectorBindings','readAuthorization','sourceAccess','sourceReadAccesses',
+  'admitsSource','ledgerCapacity','prepare','open','close'];
+
+function openRowSource(options = {}) {
+  return createInstalledRowSource({
+    moon: {}, declaration: {},
+    declared: {views: [{resource: 'records', source_ref: originalSourceRef}]},
+    environmentWire: '{}', connectorId: 'fixture', connectorRegistration: 'fixture', connectorRevision: 'fixture/0.1',
+    site: {connection: 'fixture:records', issueReadGrant() {assert.fail('No physical read');}, close() {}},
+    authorization: {authorize() {assert.fail('No decision in construction');}},
+    readOperation: 'read',
+    readPages: () => assert.fail('No physical page'),
+    physicalTarget: () => assert.fail('No physical target is selected'),
+    limits: {maxPages: 3, maxCaptureRows: 16, maxPageBytes: 4194304, maxPageRows: 16},
+    ...options,
+  });
+}
+
 test('common row Source publication retains its readonly metadata and retirement entries', async () => {
+  const publicationSurface = Object.freeze([...sourcePublicationFields]);
+  const adapter = await openRowSource({publicationSurface});
+  try {
+    assert.deepEqual(Object.keys(adapter), [...sourcePublicationFields, 'retirePreparedSource', 'prepareRetained']);
+    assert.equal(Object.isFrozen(adapter), true);
+    assert.deepEqual(publicationSurface, sourcePublicationFields, 'Keep the original provider DATA unchanged');
+  } finally {
+    await adapter.close();
+  }
+});
+
+test('common row Source publication retains the original Environment when present', async () => {
   const {types} = await import('node:util');
   const source = readFileSync(new URL('./installed-row-source.mjs', import.meta.url), 'utf8');
   const begin = source.indexOf('  let selectedSurface;'), end = source.indexOf('  let publicationFields', begin);
   const select = new Function('publicationSurface', 'nodeTypes', 'fail', 'environment', source.slice(begin, end) + ';return selectedSurface;');
-  const required = ['realizationKey','supportsRetainedRelationOutput','connectorRegistration','connectorRevision',
-    'environmentWire','connectorBindings','readAuthorization','sourceAccess','sourceReadAccesses',
-    'admitsSource','ledgerCapacity','prepare','open','close'];
-  const original = Object.freeze(required);
-  assert.deepEqual(select(original, types, code => {throw new Error(code);}), [...required, 'retirePreparedSource', 'prepareRetained']);
+  const original = Object.freeze([...sourcePublicationFields]);
   assert.deepEqual(select(original, types, code => {throw new Error(code);}, Object.freeze({})),
-    [...required, 'retirePreparedSource', 'prepareRetained', 'environmentOriginal']);
-  assert.deepEqual(original, required, 'Do not mutate the original provider DATA selection');
+    [...sourcePublicationFields, 'retirePreparedSource', 'prepareRetained', 'environmentOriginal']);
+  assert.deepEqual(original, sourcePublicationFields, 'Keep the original provider DATA unchanged');
 });
 
 test('DuckDB readonly and held-read preparations share their checked target and policy descriptor', async () => {
