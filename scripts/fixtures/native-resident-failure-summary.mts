@@ -34,3 +34,22 @@ export function residentConsumerFailureSummary(lines: readonly (ResidentFailureL
   }
   return [...selected.values()];
 }
+
+// First exact scalar line from the existing scoped Read failure emitter only.
+// Decimal strings preserve uint64 values; this is no allocation or cleanup ACK.
+export function residentAllocationFailureSummary(stderr: string) {
+  const names = ['requested', 'known', 'depth', 'active', 'current', 'occupied',
+    'peak', 'control', 'pages', 'page_bytes', 'status', 'extent_domain',
+    'managed_prepared', 'managed_preparing', 'managed_remaining', 'managed_maximum'];
+  const pattern = new RegExp('^actql-scoped-allocation-failed' + names.map(name =>
+    ' ' + name + '=' + (name === 'status' ? '(-?(?:0|[1-9][0-9]{0,9}))'
+      : '((?:0|[1-9][0-9]{0,19}))')).join('') + '\\r?$', 'gm');
+  for (const match of stderr.matchAll(pattern)) {
+    const values = match.slice(1);
+    if (values.some((value, index) => index === 10
+      ? BigInt(value) < -2147483648n || BigInt(value) > 2147483647n
+      : BigInt(value) > 18446744073709551615n)) continue;
+    return Object.fromEntries(names.map((name, index) => [name, values[index]]));
+  }
+  return null;
+}
