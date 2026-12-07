@@ -208,86 +208,23 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
       guard record.checkpoint is Some(checkpoint) else {
         return Err(CustodyLost)
       }
-      let scope = @host.client_request_logical_scope(claim.request)
-      let limits = native_client_effect_ledger_limits()
-      let prepared = match
-        @effect.issue_prepared_effect_ledger_entry(
-          basis,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Checkpoint(Ledger(issue)))
-      }
-      let dispatching = match
-        @effect.issue_next_effect_ledger_entry(
-          prepared,
-          "dispatching",
-          None,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Checkpoint(Ledger(issue)))
-      }
-      if basis.effect_preview_cid !=
-        checkpoint.artifact.checkpoint.required_artifact_cid ||
-        !@effect.effect_ledger_entry_admits_dispatch(
-          dispatching,
-          scope,
+      let (entries, dispatching) = match
+        @host.client_plan_effect_row_dispatch(
+          claim.request,
+          checkpoint,
           locator,
           key,
-          basis.canonical_request_cid,
+          basis,
         ) {
-        return Err(Checkpoint(InvalidMaterial))
-      }
-      let prior = effect_ledger_head(
-        checkpoint.effect_ledger,
-        @effect.logical_item_locator_cid(locator),
-      )
-      if prior is Some(entry) &&
-        !@effect.effect_ledger_entry_matches_basis(entry, basis) {
-        return Err(Checkpoint(InvalidMaterial))
-      }
-      let action = @effect.effect_row_recovery_action_from_entry(
-        locator,
-        basis.intent_fingerprint_cid,
-        key,
-        basis.canonical_request_cid,
-        prior,
-        false,
-      )
-      if action >= 3 && action <= 7 {
-        return Ok(OriginalRowRetained(prior.unwrap()))
-      }
-      if action != 0 && action != 1 {
-        return Err(Checkpoint(InvalidMaterial))
-      }
-      let prior = prior.unwrap_or(prepared)
-      let dispatching = match
-        @effect.issue_next_effect_ledger_entry(
-          prior,
-          "dispatching",
-          None,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Checkpoint(Ledger(issue)))
-      }
-      if !@effect.effect_ledger_entry_follows(Some(prior), dispatching) {
-        return Err(Checkpoint(InvalidMaterial))
-      }
-      let entries = checkpoint.effect_ledger.copy()
-      if action == 0 {
-        entries.push(prior)
-      }
-      entries.push(dispatching)
-      if entries.length() > 128 {
-        return Err(CapacityExceeded)
+        Ok(@host.AppendEffectDispatch(entries, dispatching)) =>
+          (entries, dispatching)
+        Ok(@host.RetainEffectDispatch(entry)) =>
+          return Ok(OriginalRowRetained(entry))
+        Err(@host.EffectDispatchLedger(issue)) =>
+          return Err(Checkpoint(Ledger(issue)))
+        Err(@host.InvalidEffectDispatch) =>
+          return Err(Checkpoint(InvalidMaterial))
+        Err(@host.EffectDispatchCapacity) => return Err(CapacityExceeded)
       }
       match self.save_effect_ledger(record, entries, operations~) {
         Ok(_) => ()

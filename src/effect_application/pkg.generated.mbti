@@ -127,6 +127,8 @@ pub fn effect_row_preview_matches(String, () -> Bool, (EffectRowRequestField) ->
 
 pub fn effect_row_recovery_action(LogicalItemLocator, String, EffectDispatchKey, String, EffectRowRecord?, Bool) -> EffectRowAction
 
+pub fn effect_row_recovery_action_for_entry(LogicalItemLocator, String, EffectDispatchKey, String, EffectLedgerEntry?, Bool) -> EffectRowAction
+
 pub fn effect_row_recovery_action_from_entry(LogicalItemLocator, String, EffectDispatchKey, String, EffectLedgerEntry?, Bool) -> Int32
 
 pub fn effect_row_recovery_action_from_store(LogicalItemLocator, String, EffectDispatchKey, String, String, String, String, String, Int32, Bool) -> Int32
