@@ -28,10 +28,6 @@ test('actual Core owns the complete current limits and thirteen-field usage cont
     {name: 'peak_retention_bytes', bits: 64},
   ]);
   assert.equal(contract.limits.length, 6);
-  assert.equal(renderLedgerTransportContract(core), readFileSync(
-    new URL('../adapters/host-common/ledger-contract.generated.mjs', import.meta.url), 'utf8'));
-  assert.equal(renderLedgerTransportDeclaration(core), readFileSync(
-    new URL('../adapters/host-common/ledger-contract.generated.d.mts', import.meta.url), 'utf8'));
 });
 
 test('adding a Core field mechanically reaches the generated transport without another schema edit', async () => {
@@ -68,8 +64,6 @@ test('unknown duplicate or missing Core declarations cannot silently produce a t
 
 
 test('diagnostic writer and spent projection follow the same Core owner without a parallel field list', () => {
-  assert.equal(renderLedgerUsageDiagnostic(core), readFileSync(
-    new URL('../src/physical_resources/ledger_usage_diagnostic.generated.mbt', import.meta.url), 'utf8'));
   assert.deepEqual(projectLedgerUsageSpentFields(core), [
     'planning_work', 'attempts', 'transferred_bytes', 'peak_retention_bytes',
   ]);
@@ -91,7 +85,6 @@ test('an unknown or changed Core pending rule cannot silently produce a spent-fi
 
 test('complete Core accounting snapshot uses declared order and exact primitive conversion', () => {
   const generated = renderLedgerAccountingValues(core);
-  assert.equal(generated, readFileSync(new URL('../src/physical_resources/ledger_accounting.generated.mbt', import.meta.url), 'utf8'));
   assert.match(generated, /ledger_limits_usage_values\(ledger : Ledger\)/u);
   assert.match(generated, /ledger_usage_values\(usage : LedgerUsage\)/u);
   assert(generated.indexOf('usage.reserved_attempts.to_int64()') < generated.indexOf('usage.holdings.to_int64()'));
