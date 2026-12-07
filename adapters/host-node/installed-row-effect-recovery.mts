@@ -23,7 +23,7 @@ type RouteOptions<Member extends MemberRef> = Parameters<ReturnType<typeof creat
 type Route<Member extends MemberRef> = ReturnType<ReturnType<typeof createInstalledRowEffectPhysicalRoute<Member>>>;
 type MemberRef = RouteOptionsOfAnyMember['members'][number] & Readonly<{effectId: string}>;
 type RouteOptionsOfAnyMember = Parameters<ReturnType<typeof createInstalledRowEffectPhysicalRoute>>[0];
-type ReadProjection = Parameters<Route<MemberRef>['confirmResponse']>[0]['projected'];
+type ReadProjection = Parameters<Route<MemberRef>['startResponseConfirmation']>[0]['projected'];
 type RecoveredProjection = Readonly<{kind: 'retained-outcome'}> |
   Readonly<{kind: 'projection'; projected: ReadProjection}>;
 type StoredObservation = Pick<NonNullable<ReturnType<Ledger['readClaimedResponse']>>,
@@ -410,10 +410,10 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
                 assertRecoveredCurrent();
                 if (recovery.recovered?.kind === 'retained-outcome') continue;
                 let projected = recovery.recovered?.projected;
-                if (ownerOf(members[memberIndex]).responseConfirmation !== undefined &&
-                    moon.clientEffectResponseNeedsConfirmation(projected)) {
-                  projected = await route!.confirmResponse({memberIndex, rowIndex, projected,
-                    current: currents![memberIndex], signal: recoverySignal});
+                const confirmation = route!.startResponseConfirmation({memberIndex, rowIndex, projected,
+                  current: currents![memberIndex], signal: recoverySignal});
+                if (confirmation !== undefined) {
+                  projected = await confirmation;
                   assertRecoveredCurrent();
                 }
                 settle({ledger, claim: ownedClaim, applyPreview: ledgerPreview,

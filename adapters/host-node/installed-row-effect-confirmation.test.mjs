@@ -148,7 +148,11 @@ function fixture(options = {}) {
   return {route, routeControls, routeInput, driver, write, construction, owner, events, readCalls, originalRequest, credential, callResource,
     projectOwnedResponse, writeAuthorization,
     grantCount: () => grantCount, revoke: () => {current = false;},
-    confirm: projected => route.confirmResponse({memberIndex: 0, rowIndex: 0, projected, current: {}, signal: undefined})};
+    confirm: async projected => {
+      const confirmation = route.startResponseConfirmation({memberIndex: 0, rowIndex: 0, projected,
+        current: {}, signal: undefined});
+      return confirmation === undefined ? projected : confirmation;
+    }};
 }
 function readReply(request) {
   return Buffer.from(JSON.stringify({data: {node: {__typename: 'IssueComment', id: 'IC_original', databaseId: 7,
