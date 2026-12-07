@@ -951,7 +951,12 @@ fn effect_waiting_guards(
     client_request_authority_scope_cid(waiting.run.request),
     checkpoint.checkpoint_id,
   )
-  guard client_checkpoint_locator_body(waiting.run.request, artifact)
+  guard client_saved_submission_run_row(waiting.submission) is Some(run_row) &&
+    client_checkpoint_locator_body(
+      waiting.run.request,
+      artifact,
+      run_row.revision,
+    )
     is Ok(locator_body) &&
     client_effect_ledger_base_witness(
       waiting.run.request,

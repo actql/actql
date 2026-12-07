@@ -127,6 +127,37 @@ fn client_checkpoint_pending_run_targets(
 }
 
 ///|
+fn client_waiting_checkpoint_indexes(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  artifact : @checkpoint.SealedCheckpoint,
+  waiting_revision : Int64,
+  at : String,
+) -> Result[
+  (ClientJournalPhysicalRow, ClientJournalPhysicalMutation),
+  ClientCheckpointJournalIssue,
+] {
+  let scope = client_request_authority_scope_cid(request)
+  guard client_checkpoint_pending_run_targets(request, definition, artifact)
+    is Some(targets) else {
+    return Err(InvalidMaterial)
+  }
+  client_checkpoint_locator_body(request, artifact, waiting_revision).bind(body => {
+    client_checkpoint_pending_insert(scope, at, artifact, targets).map(pending => {
+      let locator : ClientJournalPhysicalRow = {
+        key: client_checkpoint_locator_key(
+          scope,
+          artifact.checkpoint.checkpoint_id,
+        ),
+        revision: 0L,
+        body,
+      }
+      (locator, pending)
+    })
+  })
+}
+
+///|
 /// Keep the original two-part opaque cursor and ask for one lookahead row.
 pub fn client_checkpoint_pending_page(
   authority_scope_cid : String,

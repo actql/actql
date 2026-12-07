@@ -560,7 +560,7 @@ pub fn client_checkpoint_journal_companion_row_body(ClientCheckpointJournalRecor
 
 pub fn client_checkpoint_journal_row_body(ClientCheckpointJournalRecord) -> Result[String, ClientCheckpointJournalIssue]
 
-pub fn client_checkpoint_locator_body(ClientRequestIdentity, @checkpoint_runtime.SealedCheckpoint) -> Result[Bytes, ClientCheckpointJournalIssue]
+pub fn client_checkpoint_locator_body(ClientRequestIdentity, @checkpoint_runtime.SealedCheckpoint, Int64) -> Result[Bytes, ClientCheckpointJournalIssue]
 
 pub fn client_checkpoint_locator_key(String, String) -> String
 
@@ -4247,8 +4247,10 @@ pub struct ClientCheckpointLocator {
   request : ClientRequestIdentity
   checkpoint_id : String
   checkpoint_cid : String
+  waiting_revision : Int64
   state : ClientCheckpointLocatorState
 }
+pub fn ClientCheckpointLocator::matches_active(Self, Bytes, ClientRequestIdentity, @checkpoint_runtime.SealedCheckpoint, Int64) -> Bool
 
 pub(all) enum ClientCheckpointLocatorIssue {
   InvalidCheckpointLocator

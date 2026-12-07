@@ -135,11 +135,18 @@ test "one Checkpoint locator codec admits current and archived originals at thei
   let active : ClientJournalPhysicalRow = {
     key,
     revision: 0L,
-    body: client_checkpoint_locator_body(request, artifact).unwrap(),
+    body: client_checkpoint_locator_body(request, artifact, 3L).unwrap(),
   }
   assert_true(
     decode_client_checkpoint_locator(active)
-    is Ok({ checkpoint_cid, state: ActiveCheckpointLocator, .. }) &&
+    is Ok(
+      {
+        checkpoint_cid,
+        waiting_revision: 3L,
+        state: ActiveCheckpointLocator,
+        ..
+      },
+    ) &&
     checkpoint_cid == artifact.checkpoint_cid,
   )
   let archived_wire = "{\"previous\":\"承認\"}"
@@ -149,6 +156,7 @@ test "one Checkpoint locator codec admits current and archived originals at thei
     body: encode_client_checkpoint_locator(
       request,
       artifact,
+      3L,
       ArchivedCheckpointLocator(archived_wire),
     ).unwrap(),
   }
@@ -160,6 +168,7 @@ test "one Checkpoint locator codec admits current and archived originals at thei
   let legacy_body = @utf8.decode(active.body)
     .replace_all(old="\"archived_checkpoint\":null,", new="")
     .replace_all(old=",\"state\":\"current\"", new="")
+    .replace_all(old=",\"waiting_revision\":\"3\"", new="")
   for
     refused in [
       { ..active, revision: 1L, },
@@ -181,6 +190,7 @@ test "Checkpoint locator capacity counts stored UTF-8 and quoted characters" {
   let envelope = encode_client_checkpoint_locator(
     request,
     artifact,
+    3L,
     ArchivedCheckpointLocator(""),
   ).unwrap()
   let remaining = CLIENT_CHECKPOINT_LOCATOR_BYTES - envelope.length() - 2
@@ -189,7 +199,9 @@ test "Checkpoint locator capacity counts stored UTF-8 and quoted characters" {
     encode_client_checkpoint_locator(
       request,
       artifact,
+      3L,
       ArchivedCheckpointLocator(wire),
+      fund=Some((_, _, _) => true),
     )
     .unwrap()
     .length(),
@@ -199,7 +211,9 @@ test "Checkpoint locator capacity counts stored UTF-8 and quoted characters" {
     encode_client_checkpoint_locator(
       request,
       artifact,
+      3L,
       ArchivedCheckpointLocator(wire + "x"),
+      fund=Some((_, _, _) => true),
     )
     is Err(CheckpointLocatorCapacityExceeded),
   )

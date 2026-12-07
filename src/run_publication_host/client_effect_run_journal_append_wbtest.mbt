@@ -1090,6 +1090,27 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       observe(changed, binding, (_, _, _) => Ok(()), None) is Err("custody"),
     )
   }
+  // The earlier revision-only replacement was rejected above. A new waiting
+  // position carries the actual successor revision in the same ID locator.
+  let next_revision = 7L
+  let next_locator = client_checkpoint_locator_body(
+    view.run.request,
+    artifact,
+    next_revision,
+  ).unwrap()
+  let later = actual_rows.map(pair => {
+    let (table, row) = pair
+    match table {
+      "client_runs" => (table, { ..row, revision: next_revision, })
+      "client_checkpoint_id_index" => (table, { ..row, body: next_locator, })
+      _ => pair
+    }
+  })
+  let later_waiting = observe(later, binding, (_, _, _) => Ok(()), None).unwrap()
+  assert_eq(
+    client_saved_submission_run_row(later_waiting.submission).unwrap().revision,
+    next_revision,
+  )
   let decided_at = @values.epoch_milliseconds_timestamp((now + 1).to_int64()).unwrap()
   let resolution = reject_first_effect_fixture(
     artifact, definition_cid, scope, decided_at, cp_limits,

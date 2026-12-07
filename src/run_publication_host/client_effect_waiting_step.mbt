@@ -226,32 +226,21 @@ fn prepare_claimed_effect_waiting(
   }
   guard client_effect_ledger_base_witness(request, definition, checkpoint)
     is Some(witness) &&
-    client_checkpoint_locator_body(request, original_checkpoint) is Ok(locator) &&
-    client_checkpoint_pending_run_targets(
-      request, definition, original_checkpoint,
-    )
-    is Some(targets) &&
-    client_checkpoint_pending_insert(
-      client_request_authority_scope_cid(request),
-      updated_at,
+    client_waiting_checkpoint_indexes(
+      request,
+      definition,
       original_checkpoint,
-      targets,
+      before.revision + 1L,
+      updated_at,
     )
-    is Ok(pending) else {
+    is Ok((locator, pending)) else {
     return Err(ForeignOriginal)
   }
   Ok({
     before,
     body,
     witness: { key: before.key, revision: 0L, body: witness, },
-    locator: {
-      key: client_checkpoint_locator_key(
-        client_request_authority_scope_cid(request),
-        original_checkpoint.checkpoint.checkpoint_id,
-      ),
-      revision: 0L,
-      body: locator,
-    },
+    locator,
     pending,
     receipt: (
       original_checkpoint.checkpoint_cid,

@@ -32,6 +32,7 @@ test "checkpoint ID lookup uses one exact same-transaction original Run locator"
     request: retained,
     checkpoint_id: retained_id,
     checkpoint_cid: cid,
+    waiting_revision,
     state,
   } = @host.decode_client_checkpoint_locator({
     key,
@@ -46,6 +47,7 @@ test "checkpoint ID lookup uses one exact same-transaction original Run locator"
   assert_eq(retained_id, id)
   assert_eq(cid, waiting.checkpoint.unwrap().artifact.checkpoint_cid)
   assert_eq(row.revision, 0L)
+  assert_eq(waiting_revision, waiting.revision)
   assert_true(
     database.scan_after(
       "client_checkpoint_id_index",

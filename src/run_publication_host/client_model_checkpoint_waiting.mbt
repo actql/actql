@@ -150,30 +150,23 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     Ok(_) => return Err(Encoding(CapacityExceeded))
     Err(issue) => return Err(Encoding(issue))
   }
-  guard client_checkpoint_locator_body(request, artifact) is Ok(locator_body) else {
-    return Err(ForeignOriginal)
-  }
   if !current() {
     return Err(NotCurrent)
   }
-  let scope_cid = client_request_authority_scope_cid(request)
-  guard client_checkpoint_pending_run_targets(request, definition, artifact)
-    is Some(targets) &&
-    client_checkpoint_pending_insert(scope_cid, updated_at, artifact, targets)
-    is Ok(pending) else {
+  guard client_waiting_checkpoint_indexes(
+      request,
+      definition,
+      artifact,
+      before.revision + 1L,
+      updated_at,
+    )
+    is Ok((locator, pending)) else {
     return Err(ForeignOriginal)
   }
   Ok({
     before,
     run: { key: before.key, revision: before.revision + 1L, body, },
-    locator: {
-      key: client_checkpoint_locator_key(
-        scope_cid,
-        artifact.checkpoint.checkpoint_id,
-      ),
-      revision: 0L,
-      body: locator_body,
-    },
+    locator,
     pending,
     checkpoint,
   })
@@ -357,6 +350,7 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
         request,
         checkpoint_id: id,
         checkpoint_cid: cid,
+        waiting_revision,
         state: ActiveCheckpointLocator,
       },
     ) &&
@@ -367,7 +361,7 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
   let scope = client_request_scope_cid(request)
   let run_row = match read("client_runs", scope) {
     Ok(Some(row)) if row.key == scope &&
-      row.revision >= 3L &&
+      row.revision >= waiting_revision &&
       !row.body.is_empty() &&
       row.body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => row
     Err(issue) => return Err(issue)
@@ -411,7 +405,11 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
     checkpoint.unknown_effects.is_empty() &&
     checkpoint.artifact.checkpoint_cid == cid &&
     checkpoint.artifact.checkpoint.checkpoint_id == id &&
-    client_checkpoint_locator_body(run.request, checkpoint.artifact)
+    client_checkpoint_locator_body(
+      run.request,
+      checkpoint.artifact,
+      waiting_revision,
+    )
     is Ok(expected) &&
     locator.body == expected else {
     return Err(custody_lost)

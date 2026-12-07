@@ -103,8 +103,7 @@ pub fn[E] observe_client_decided_effect_checkpoint(
   let original = client_saved_submission_record(saved)
   guard materials.intent_cid == client_submitted_intent_cid(original.intent) &&
     materials.submission_reference ==
-    client_submission_reference_record_wire(original.reference) &&
-    client_checkpoint_locator_body(request, checkpoint.artifact) is Ok(expected) else {
+    client_submission_reference_record_wire(original.reference) else {
     return Err(custody_lost)
   }
   let locator_key = client_checkpoint_locator_key(
@@ -113,9 +112,14 @@ pub fn[E] observe_client_decided_effect_checkpoint(
   )
   match read_journal("client_checkpoint_id_index", locator_key) {
     Err(issue) => return Err(issue)
-    Ok(Some(locator)) if locator.key == locator_key &&
-      locator.revision == 0L &&
-      locator.body == expected => ()
+    Ok(Some(original)) if decode_client_checkpoint_locator(original)
+      is Ok(locator) &&
+      locator.matches_active(
+        original.body,
+        request,
+        checkpoint.artifact,
+        row.revision,
+      ) => ()
     _ => return Err(custody_lost)
   }
   let custody = if completed {

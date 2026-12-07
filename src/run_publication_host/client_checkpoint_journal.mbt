@@ -846,6 +846,7 @@ pub struct ClientCheckpointLocator {
   request : ClientRequestIdentity
   checkpoint_id : String
   checkpoint_cid : String
+  waiting_revision : Int64
   state : ClientCheckpointLocatorState
 }
 
@@ -859,20 +860,27 @@ pub(all) enum ClientCheckpointLocatorIssue {
 pub fn client_checkpoint_locator_body(
   request : ClientRequestIdentity,
   checkpoint : @checkpoint.SealedCheckpoint,
+  waiting_revision : Int64,
 ) -> Result[Bytes, ClientCheckpointJournalIssue] {
-  encode_client_checkpoint_locator(request, checkpoint, ActiveCheckpointLocator).map_err(_ => {
-      InvalidMaterial
-    },
-  )
+  encode_client_checkpoint_locator(
+    request,
+    checkpoint,
+    waiting_revision,
+    ActiveCheckpointLocator,
+  ).map_err(_ => InvalidMaterial)
 }
 
 ///|
 fn encode_client_checkpoint_locator(
   request : ClientRequestIdentity,
   checkpoint : @checkpoint.SealedCheckpoint,
+  waiting_revision : Int64,
   state : ClientCheckpointLocatorState,
   fund~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[Bytes, ClientCheckpointLocatorIssue] {
+  if waiting_revision < 0L {
+    return Err(InvalidCheckpointLocator)
+  }
   let request_wire = match client_request_identity_record_wire(request) {
     Ok(value) => value
     Err(_) => return Err(InvalidCheckpointLocator)
@@ -889,7 +897,7 @@ fn encode_client_checkpoint_locator(
           4,
         )
         write_client_checkpoint_locator(
-          measure, request_wire, checkpoint, state,
+          measure, request_wire, checkpoint, waiting_revision, state,
         )
         let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
         if !reserve(bytes, nodes, depth) {
@@ -900,7 +908,9 @@ fn encode_client_checkpoint_locator(
       None => CLIENT_CHECKPOINT_LOCATOR_BYTES
     }
     let writer = @encode.writer(capacity, 16, 4)
-    write_client_checkpoint_locator(writer, request_wire, checkpoint, state)
+    write_client_checkpoint_locator(
+      writer, request_wire, checkpoint, waiting_revision, state,
+    )
     Ok(@utf8.encode(@encode.finish(writer)))
   } catch {
     @encode.OutputLimit => Err(CheckpointLocatorCapacityExceeded)
@@ -913,6 +923,7 @@ fn write_client_checkpoint_locator(
   writer : @encode.Writer,
   request_wire : String,
   checkpoint : @checkpoint.SealedCheckpoint,
+  waiting_revision : Int64,
   state : ClientCheckpointLocatorState,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
@@ -935,6 +946,8 @@ fn write_client_checkpoint_locator(
   @encode.string_value(writer, request_wire)
   @encode.key(writer, "state")
   @encode.string_value(writer, status)
+  @encode.key(writer, "waiting_revision")
+  @encode.string_value(writer, waiting_revision.to_string())
   @encode.end_object(writer)
 }
 
@@ -945,6 +958,7 @@ pub fn decode_client_checkpoint_locator(
   guard client_checkpoint_bytes_cursor(row.body, true) is Some(cursor) &&
     @decode.closed_object(cursor, [
       "archived_checkpoint", "checkpoint_cid", "checkpoint_id", "request", "state",
+      "waiting_revision",
     ])
     is Ok(object) else {
     return Err(InvalidMaterial)
@@ -953,6 +967,7 @@ pub fn decode_client_checkpoint_locator(
     admit_client_request_identity_record_wire(wire) is Ok(request) &&
     client_checkpoint_text(object, "checkpoint_id") is Some(id) &&
     client_checkpoint_text(object, "checkpoint_cid") is Some(cid) &&
+    client_checkpoint_text(object, "waiting_revision") is Some(revision) &&
     valid_client_request_cid(cid) &&
     row.key ==
     client_checkpoint_locator_key(
@@ -963,6 +978,12 @@ pub fn decode_client_checkpoint_locator(
     is Ok(archived) else {
     return Err(InvalidMaterial)
   }
+  let waiting_revision = @string.parse_int64(revision) catch {
+    _ => return Err(InvalidMaterial)
+  }
+  if waiting_revision < 0L || waiting_revision.to_string() != revision {
+    return Err(InvalidMaterial)
+  }
   let state = match
     (client_checkpoint_text(object, "state"), archived, row.revision) {
     (Some("current"), None, 0L) => ActiveCheckpointLocator
@@ -970,5 +991,27 @@ pub fn decode_client_checkpoint_locator(
       ArchivedCheckpointLocator(wire)
     _ => return Err(InvalidMaterial)
   }
-  Ok({ request, checkpoint_id: id, checkpoint_cid: cid, state, })
+  Ok({
+    request,
+    checkpoint_id: id,
+    checkpoint_cid: cid,
+    waiting_revision,
+    state,
+  })
+}
+
+///|
+/// Admission compares the original bytes and rejects a locator issued for a
+/// later Run revision than the current physical owner.
+pub fn ClientCheckpointLocator::matches_active(
+  self : Self,
+  body : Bytes,
+  request : ClientRequestIdentity,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  run_revision : Int64,
+) -> Bool {
+  self.state is ActiveCheckpointLocator &&
+  self.waiting_revision <= run_revision &&
+  client_checkpoint_locator_body(request, checkpoint, self.waiting_revision) ==
+  Ok(body)
 }

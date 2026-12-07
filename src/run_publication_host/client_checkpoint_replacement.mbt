@@ -57,10 +57,12 @@ pub fn prepare_client_checkpoint_replacement(
         request,
         checkpoint_id,
         checkpoint_cid,
+        waiting_revision,
         state: ActiveCheckpointLocator,
       },
     ) &&
     client_request_identity_relation(request, run.request) == SameRequest &&
+    waiting_revision < before.revision &&
     checkpoint_id != next.checkpoint.checkpoint_id else {
     return Err(ReplacementOriginalChanged)
   }
@@ -75,7 +77,11 @@ pub fn prepare_client_checkpoint_replacement(
     is Ok(previous) &&
     previous.artifact.checkpoint.checkpoint_id == checkpoint_id &&
     previous.artifact.checkpoint_cid == checkpoint_cid &&
-    client_checkpoint_locator_body(run.request, previous.artifact) ==
+    client_checkpoint_locator_body(
+      run.request,
+      previous.artifact,
+      waiting_revision,
+    ) ==
     Ok(locator.body) &&
     previous.state.status == @publication.Resuming &&
     previous.binding == binding &&
@@ -92,6 +98,7 @@ pub fn prepare_client_checkpoint_replacement(
     encode_client_checkpoint_locator(
       run.request,
       previous.artifact,
+      waiting_revision,
       ArchivedCheckpointLocator(wire),
       fund=Some(fund),
     ) {
@@ -136,12 +143,14 @@ pub fn prepare_client_checkpoint_replacement(
     Ok(_) | Err(CapacityExceeded) => return Err(ReplacementCapacityExceeded)
     Err(_) => return Err(ReplacementOriginalChanged)
   }
-  let authority = client_request_authority_scope_cid(request)
-  guard client_checkpoint_locator_body(run.request, next) is Ok(next_locator) &&
-    client_checkpoint_pending_run_targets(run.request, run.definition, next)
-    is Some(targets) &&
-    client_checkpoint_pending_insert(authority, at, next, targets)
-    is Ok(pending) else {
+  guard client_waiting_checkpoint_indexes(
+      run.request,
+      run.definition,
+      next,
+      before.revision + 1L,
+      at,
+    )
+    is Ok((next_locator, pending)) else {
     return Err(ReplacementOriginalChanged)
   }
   let mutations : Array[ClientJournalPhysicalMutation] = [
@@ -161,13 +170,10 @@ pub fn prepare_client_checkpoint_replacement(
     {
       target: {
         namespace_name: "client_checkpoint_id_index",
-        key: client_checkpoint_locator_key(
-          authority,
-          next.checkpoint.checkpoint_id,
-        ),
+        key: next_locator.key,
       },
       expected_revision: None,
-      body: next_locator,
+      body: next_locator.body,
     },
     pending,
   ]

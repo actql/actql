@@ -37,7 +37,7 @@ pub fn[E] read_client_waiting_effect_original(
       definition_cid,
       read,
       row => {
-        guard row.revision == 3L && original.val is None else {
+        guard row.revision >= 3L && original.val is None else {
           return Err(custody_lost)
         }
         let run = match decode_run(row) {
@@ -115,7 +115,8 @@ pub fn[E] read_client_waiting_effect_original(
     Err(issue) => return Err(issue)
   }
   let record = client_saved_submission_record(submission)
-  guard original.val is Some((run, checkpoint, materials)) &&
+  guard client_saved_submission_run_row(submission) is Some(run_row) &&
+    original.val is Some((run, checkpoint, materials)) &&
     materials.matches_submission(record) else {
     return Err(custody_lost)
   }
@@ -139,7 +140,8 @@ pub fn[E] read_client_waiting_effect_original(
     Err(issue) => Err(issue)
     Ok(Some(row)) if row.key == key &&
       row.revision == 0L &&
-      client_checkpoint_locator_body(run.request, artifact) is Ok(expected) &&
+      client_checkpoint_locator_body(run.request, artifact, run_row.revision)
+      is Ok(expected) &&
       row.body == expected => Ok({ submission, run, checkpoint, materials, })
     _ => Err(custody_lost)
   }
@@ -180,13 +182,13 @@ pub fn[E] read_client_waiting_effect_checkpoint_locator(
     Ok(_) => ()
   }
   guard decode_client_checkpoint_locator(locator)
-    is Ok({ request, state: ActiveCheckpointLocator, .. }) &&
+    is Ok({ request, waiting_revision, state: ActiveCheckpointLocator, .. }) &&
     client_request_authority_scope_cid(request) == authority_scope_cid else {
     return Err(custody_lost)
   }
   let scope = client_request_scope_cid(request)
   let row = match read("client_runs", scope) {
-    Ok(Some(row)) if row.key == scope && row.revision == 3L => row
+    Ok(Some(row)) if row.key == scope && row.revision == waiting_revision => row
     Ok(_) => return Err(custody_lost)
     Err(issue) => return Err(issue)
   }
@@ -250,14 +252,13 @@ pub fn ClientEffectWaitingOriginal::inspection(
 }
 
 ///|
-/// The admitted first waiting transition binds its existing Run control
+/// The admitted waiting transition binds its existing Run control
 /// generation and checkpoint state. Use the Common public observation codec
 /// after joining the same physical Run and Submission.
 pub fn ClientEffectWaitingOriginal::status_wire(
   self : ClientEffectWaitingOriginal,
 ) -> Result[String, ClientCheckpointJournalIssue] {
   guard client_saved_submission_run_row(self.submission) is Some(row) &&
-    row.revision == 3L &&
     @publication.run_definition_run_id(self.run.definition) is Ok(run_id) &&
     self.checkpoint.state.run_id == run_id &&
     self.checkpoint.state.checkpoint_cid ==
@@ -459,7 +460,15 @@ pub fn[E] read_client_effect_checkpoint_original(
     Ok(_) => ()
   }
   guard decode_client_checkpoint_locator(locator)
-    is Ok({ request, checkpoint_id: id, checkpoint_cid: cid, state, }) else {
+    is Ok(
+      {
+        request,
+        checkpoint_id: id,
+        checkpoint_cid: cid,
+        waiting_revision,
+        state,
+      },
+    ) else {
     return Err(custody_lost)
   }
   let authority = client_request_authority_scope_cid(request)
@@ -468,7 +477,7 @@ pub fn[E] read_client_effect_checkpoint_original(
   }
   let scope = client_request_scope_cid(request)
   let row = match read("client_runs", scope) {
-    Ok(Some(row)) if row.key == scope && row.revision >= 3L => row
+    Ok(Some(row)) if row.key == scope && row.revision >= waiting_revision => row
     Ok(_) => return Err(custody_lost)
     Err(issue) => return Err(issue)
   }
@@ -485,7 +494,7 @@ pub fn[E] read_client_effect_checkpoint_original(
     run.effect_material_originals is Some(_) else {
     return Err(custody_lost)
   }
-  if state is ActiveCheckpointLocator && row.revision == 3L {
+  if state is ActiveCheckpointLocator && row.revision == waiting_revision {
     return read_active_effect_waiting(
       namespace_id, authority_scope_cid, store_binding, locator, row, run, read,
       custody_lost, fund, resume_binding,
@@ -518,7 +527,11 @@ pub fn[E] read_client_effect_checkpoint_original(
     return Err(custody_lost)
   }
   if current is Some(_) &&
-    client_checkpoint_locator_body(run.request, checkpoint.artifact) !=
+    client_checkpoint_locator_body(
+      run.request,
+      checkpoint.artifact,
+      waiting_revision,
+    ) !=
     Ok(locator.body) {
     return Err(custody_lost)
   }

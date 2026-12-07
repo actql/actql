@@ -34,12 +34,18 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
       Err(@sqlite.NotFound) => ()
       Err(issue) => return Err(Physical(issue))
       Ok(row) => {
-        let expected = match
-          @host.client_checkpoint_locator_body(before.request, original) {
-          Ok(value) => value
-          Err(_) => return Err(Encoding)
-        }
-        if row.revision != 0L || row.body != expected {
+        guard @host.decode_client_checkpoint_locator({
+            key,
+            revision: row.revision,
+            body: row.body,
+          })
+          is Ok(locator) &&
+          locator.matches_active(
+            row.body,
+            before.request,
+            original,
+            before.revision,
+          ) else {
           return Err(CustodyLost)
         }
         match
@@ -63,7 +69,11 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
       original.checkpoint.checkpoint_id,
     )
     let body = match
-      @host.client_checkpoint_locator_body(after.request, original) {
+      @host.client_checkpoint_locator_body(
+        after.request,
+        original,
+        after.revision,
+      ) {
       Ok(value) => value
       Err(_) => return Err(Encoding)
     }
@@ -124,29 +134,24 @@ fn NativeClientRunJournal::checkpoint_request_by_id_locked(
       revision: row.revision,
       body: row.body,
     })
-    is Ok(
-      {
-        request,
-        checkpoint_id: retained_id,
-        checkpoint_cid: cid,
-        state: @host.ActiveCheckpointLocator,
-      },
-    ) &&
-    retained_id == id &&
-    @host.client_request_authority_scope_cid(request) == scope else {
+    is Ok(locator) &&
+    locator.state is @host.ActiveCheckpointLocator &&
+    locator.checkpoint_id == id &&
+    @host.client_request_authority_scope_cid(locator.request) == scope else {
     return Err(CustodyLost)
   }
-  let record = match self.retained(request, reads~) {
+  let record = match self.retained(locator.request, reads~) {
     Ok(Some(value)) => value
     Ok(None) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
   }
   guard record.checkpoint is Some(checkpoint) &&
-    checkpoint.artifact.checkpoint.checkpoint_id == id &&
-    checkpoint.artifact.checkpoint_cid == cid &&
-    @host.client_checkpoint_locator_body(record.request, checkpoint.artifact)
-    is Ok(body) &&
-    body == row.body else {
+    locator.matches_active(
+      row.body,
+      record.request,
+      checkpoint.artifact,
+      record.revision,
+    ) else {
     return Err(CustodyLost)
   }
   Ok(Some(record.request))
