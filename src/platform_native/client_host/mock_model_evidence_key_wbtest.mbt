@@ -77,6 +77,35 @@ test "Native evidence reopens with the independent key of its adopted Store" {
 }
 
 ///|
+test "Native interrupted key setup refuses reopening without replacing its binding" {
+  let state = "interrupted-content-key"
+  let (path, source, parent, _) = local_selected_source(state)
+  let crypto = epoch_test_crypto()
+  let session = begin_native_local_host_adoption(
+    path, state, path, source, "operator", crypto,
+  ).unwrap()
+  let root = parent.open_child(state).unwrap()
+  let key = "private-evidence.key"
+  let binding = "private-evidence-binding"
+  let original = root.inspect_generation(binding).unwrap().unwrap()
+  root
+  .reclaim_generation(key, root.inspect_generation(key).unwrap().unwrap())
+  .unwrap()
+  root.sync_directory().unwrap()
+  assert_true(session.close())
+  assert_true(
+    begin_native_local_host_adoption(
+      path, state, path, source, "operator", crypto,
+    )
+    is Err(ContentEvidenceKeyUnavailable),
+  )
+  assert_eq(root.inspect_generation(key).unwrap(), None)
+  assert_eq(root.inspect_generation(binding).unwrap(), Some(original))
+  root.close().unwrap()
+  parent.close().unwrap()
+}
+
+///|
 test "Native independent evidence key still refuses absent original epoch custody" {
   let host = policy_host_fixture("independent-evidence-missing-epoch")
   let calls : Array[String] = []

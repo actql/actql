@@ -490,24 +490,24 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
 
     const temporaryKey = join(checkpoints, '.private-evidence-interrupted');
     await rename(keyPath, temporaryKey);
-    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); }, {code: 'PrivateEvidenceKeyUnavailable'});
     await assert.rejects(stat(keyPath), {code: 'ENOENT'});
     assert.equal(await readFile(bindingPath, 'utf8'), binding);
     await rename(temporaryKey, keyPath);
 
     await chmod(keyPath, 0o644);
-    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); }, {code: 'PrivateEvidenceKeyExposed'});
     await chmod(keyPath, 0o600);
     await rename(keyPath, temporaryKey);
     await symlink(temporaryKey, keyPath);
-    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); }, {code: 'PrivateEvidenceKeyExposed'});
     await rm(keyPath);
     await rename(temporaryKey, keyPath);
     assert.deepEqual(await readFile(keyPath), savedKey);
 
     await rename(keyPath, temporaryKey);
     await writeFile(keyPath, Buffer.alloc(32, 7), {mode: 0o600});
-    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); }, {code: 'PrivateEvidenceKeyGenerationMismatch'});
     assert.deepEqual(await readFile(keyPath), Buffer.alloc(32, 7));
     await rm(keyPath);
     await rename(temporaryKey, keyPath);
@@ -520,7 +520,7 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     await writeFile(join(checkpoints, 'private-evidence-adopted.json'),
       JSON.stringify({intentCid, storeBindingCid, keyId}));
     await rm(bindingPath);
-    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); }, {code: 'PrivateEvidenceKeyUnavailable'});
     await assert.rejects(stat(bindingPath), {code: 'ENOENT'});
     assert.deepEqual(await readFile(keyPath), savedKey);
   } catch (error) {primary = error;}

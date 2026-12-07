@@ -102,18 +102,38 @@ test('ordinary lost Store and key directories cannot become another first key in
   } finally {await reopened.close();}
 });
 
-test('ordinary interrupted key setup refuses the partial installation with a reinstall message', async () => {
-  const first = await fixture();
-  try {await first.prepare();} finally {await first.close();}
-  const path = join(first.directory, PRIVATE_EVIDENCE_KEY_FILE);
-  await rename(path, path + '.test-owned-original');
-  const reopened = await fixture(first.root);
-  try {
-    await assert.rejects(reopened.prepare(), {code: 'PrivateEvidenceKeyUnavailable', message: /reinstall the Local Host/iu});
-    await assert.rejects(stat(path), {code: 'ENOENT'});
-    assert.equal((await stat(join(first.directory, 'private-evidence-binding'))).size, 142);
-  } finally {await reopened.close();}
-});
+const privateEvidenceFiles = ['private-evidence-binding', PRIVATE_EVIDENCE_KEY_FILE];
+for (const [interruption, retained] of [
+  ['missing key', [privateEvidenceFiles[0]]],
+  ['missing binding', [privateEvidenceFiles[1]]],
+  ['empty directory', []],
+]) {
+  test(`ordinary interrupted key setup refuses ${interruption} with a reinstall message`, async () => {
+    const first = await fixture();
+    try {await first.prepare();} finally {await first.close();}
+    const fingerprints = [];
+    for (const name of privateEvidenceFiles) {
+      const path = join(first.directory, name);
+      if (retained.includes(name)) {
+        const bytes = await readFile(path);
+        fingerprints.push([path, hash(bytes)]);
+        bytes.fill(0);
+      } else {
+        await rename(path, join(first.root, `${name}.test-owned-original`));
+      }
+    }
+    const reopened = await fixture(first.root);
+    try {
+      await assert.rejects(reopened.prepare(), {code: 'PrivateEvidenceKeyUnavailable', message: /reinstall the Local Host/iu});
+      assert.deepEqual(await readdir(first.directory), retained);
+      for (const [path, expected] of fingerprints) {
+        const bytes = await readFile(path);
+        assert.equal(hash(bytes), expected);
+        bytes.fill(0);
+      }
+    } finally {await reopened.close();}
+  });
+}
 
 test('ordinary adopted key corruption refuses the changed generation without overwriting it', async () => {
   const first = await fixture();
