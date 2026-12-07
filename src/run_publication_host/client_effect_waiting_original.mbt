@@ -426,6 +426,7 @@ pub struct ClientEffectClosedOriginal {
     (ClientRunJournalEncoding, String?, String?),
   )?
   checkpoint : ClientCheckpointJournalRecord
+  approval : @checkpoint.ResumedApproval?
 }
 
 ///|
@@ -513,12 +514,12 @@ pub fn[E] read_client_effect_checkpoint_original(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard decode_client_checkpoint_journal_row(
+  guard decode_client_checkpoint_journal_row_and_approval(
       checkpoint_wire,
       run.definition,
       client_effect_ledger_wire_limits(),
     )
-    is Ok(checkpoint) &&
+    is Ok((checkpoint, approval)) &&
     checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
     checkpoint.state.status != @publication.WaitingCheckpoint &&
     (resume_binding is None || resume_binding == Some(checkpoint.binding)) &&
@@ -535,7 +536,7 @@ pub fn[E] read_client_effect_checkpoint_original(
     Ok(locator.body) {
     return Err(custody_lost)
   }
-  Ok(Some(ClosedEffect({ request, current, checkpoint, })))
+  Ok(Some(ClosedEffect({ request, current, checkpoint, approval, })))
 }
 
 ///|

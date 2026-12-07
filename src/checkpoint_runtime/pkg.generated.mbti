@@ -53,6 +53,8 @@ pub fn decide_resume_fence(ResumeIntentView, ResumeClaim, Int64) -> ResumeFenceA
 
 pub fn effect_settlement_completion_allowed(@run_publication.RunOutcomeStatus) -> Bool
 
+pub fn inspect_stored_checkpoint_decision(String, WireLimits) -> Result[StoredCheckpointDecision, ResolutionIssue]
+
 pub fn issue_lifecycle_run_state(String, @run_publication.RunOutcomeStatus, String, Array[String], WireLimits) -> Result[String, RunStateWireIssue]
 
 pub fn issue_revalidation_failed_run_state(String, String, Array[String], Array[String], WireLimits) -> Result[String, RunStateWireIssue]
@@ -423,6 +425,13 @@ pub struct SealedCheckpoint {
   checkpoint : CheckpointRequest
   checkpoint_cid : String
   wire : String
+}
+
+pub struct StoredCheckpointDecision {
+  checkpoint_cid : String
+  resolution_cid : String
+  decision : ResolutionDecision
+  approval : ResumedApproval?
 }
 
 #derive(Eq, @debug.Debug)

@@ -205,37 +205,6 @@ pub fn admit_client_effect_checkpoint_gate(
 }
 
 ///|
-fn client_checkpoint_wrapper_identity_valid(wire : String) -> Bool {
-  try {
-    let source = match
-      @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-        max_input_bytes: 65536,
-        max_nodes: 4096,
-        max_depth: 64,
-      }) {
-      Ok(value) => value
-      Err(_) => return false
-    }
-    let wrapper = @canonical.from_source(source, 4096, 64, 65536)
-    guard @canonical.object_field(wrapper, "verified_resolution_cid")
-      is Some(String(wrapper_cid)) &&
-      @canonical.object_without_field(wrapper, "verified_resolution_cid")
-      is Some(body) &&
-      @canonical.object_field(wrapper, "resolution") is Some(resolution) &&
-      @canonical.object_field(resolution, "resolution_cid")
-      is Some(String(resolution_cid)) &&
-      @canonical.object_without_field(resolution, "resolution_cid")
-      is Some(resolution_body) else {
-      return false
-    }
-    @canonical.cid_value(body, 65536, 4096, 64) == wrapper_cid &&
-    @canonical.cid_value(resolution_body, 65536, 4096, 64) == resolution_cid
-  } catch {
-    _ => false
-  }
-}
-
-///|
 fn client_checkpoint_texts(
   object : @decode.ObjectView,
   key : String,
@@ -383,6 +352,20 @@ pub fn decode_client_checkpoint_journal_row(
   definition : @publication.PublicationContract,
   ledger_limits : @checkpoint.WireLimits,
 ) -> Result[ClientCheckpointJournalRecord, ClientCheckpointJournalIssue] {
+  decode_client_checkpoint_journal_row_and_approval(
+    wire, definition, ledger_limits,
+  ).map(decoded => decoded.0)
+}
+
+///|
+fn decode_client_checkpoint_journal_row_and_approval(
+  wire : String,
+  definition : @publication.PublicationContract,
+  ledger_limits : @checkpoint.WireLimits,
+) -> Result[
+  (ClientCheckpointJournalRecord, @checkpoint.ResumedApproval?),
+  ClientCheckpointJournalIssue,
+] {
   decode_client_checkpoint_journal_row_in_format(
     wire,
     definition,
@@ -409,7 +392,7 @@ pub fn[E] decode_client_checkpoint_journal_companion_row(
     client_checkpoint_journal_limits(),
     invalid,
     Some(load_entry),
-  )
+  ).map(decoded => decoded.0)
 }
 
 ///|
@@ -419,7 +402,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   ledger_limits : @checkpoint.WireLimits,
   invalid : E,
   load_entry : ((String, String) -> Result[@effect.EffectLedgerEntry, E])?,
-) -> Result[ClientCheckpointJournalRecord, E] {
+) -> Result[(ClientCheckpointJournalRecord, @checkpoint.ResumedApproval?), E] {
   guard client_checkpoint_cursor(wire, companion=load_entry is Some(_))
     is Some(cursor) &&
     @decode.closed_object(cursor, [
@@ -522,6 +505,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     ) {
     return Err(invalid)
   }
+  let mut approval = None
   let expected = match (resolution_cid, verified_wire) {
     (None, None) if resume_intent_id is None &&
       effect_authorization is Some(_) &&
@@ -539,20 +523,15 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
       )
     }
     (Some(cid), Some(verified)) => {
-      guard client_checkpoint_wrapper_identity_valid(verified) &&
-        @checkpoint.verified_resolution_attestation_preimage(verified, limits)
-        is Ok(_) &&
-        client_checkpoint_cursor(verified) is Some(wrapper) &&
-        @decode.open_object(wrapper) is Ok(wrapper) &&
-        @decode.lookup(wrapper, "resolution") is Some(resolution) &&
-        @decode.open_object(resolution) is Ok(resolution) &&
-        client_checkpoint_text(resolution, "resolution_cid") == Some(cid) &&
-        client_checkpoint_text(resolution, "checkpoint_cid") ==
-        Some(artifact.checkpoint_cid) else {
+      guard @checkpoint.inspect_stored_checkpoint_decision(verified, limits)
+        is Ok(decision) &&
+        decision.resolution_cid == cid &&
+        decision.checkpoint_cid == artifact.checkpoint_cid else {
         return Err(invalid)
       }
-      match client_checkpoint_text(resolution, "decision") {
-        Some("approved") if resume_intent_id is Some(_) &&
+      approval = decision.approval
+      match decision.decision {
+        @checkpoint.Approved if resume_intent_id is Some(_) &&
           resume_intent_id ==
           @checkpoint.resume_intent_id(artifact.checkpoint_cid, cid, limits) =>
           if resume_intent.map(value => value.state) !=
@@ -585,7 +564,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             }
             Ok(state.wire)
           }
-        Some("rejected") if resume_intent_id is None =>
+        @checkpoint.Rejected if resume_intent_id is None =>
           @checkpoint.issue_waiting_exit_run_state(
             run_id, updated_at, declared_results, unknown_effects, limits,
           )
@@ -691,7 +670,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   }
   match
     client_checkpoint_journal_row_body_in_format(record, load_entry is Some(_)) {
-    Ok(expected) if expected == wire => Ok(record)
+    Ok(expected) if expected == wire => Ok((record, approval))
     _ => Err(invalid)
   }
 }

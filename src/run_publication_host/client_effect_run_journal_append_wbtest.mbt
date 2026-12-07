@@ -1170,6 +1170,32 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_true(inspection.checkpoint is Some(entries) && entries.is_empty())
   assert_true(state.contains("\"status\":\"cancelled\""))
   assert_true(state.contains("\"revision\":4"))
+  let successor = decode_client_checkpoint_journal_row(
+    checkpoint, definition, cp_limits,
+  ).unwrap()
+  let (later_before, later_body) = later_waiting
+    .rewrite_checkpoint(successor, None, None)
+    .unwrap()
+  assert_eq(later_before.revision, next_revision)
+  let later_decided = {
+    ..decided,
+    revision: next_revision + 1L,
+    body: later_body,
+  }
+  let later_decided_rows = later.map(pair => {
+    if pair.0 == "client_runs" {
+      (pair.0, later_decided)
+    } else {
+      pair
+    }
+  })
+  let (_, later_state) = observe_decision(
+    later_decided,
+    later_decided_rows,
+    binding,
+    (_, _, _) => Ok(()),
+  ).unwrap()
+  assert_true(later_state.contains("\"revision\":8"))
   assert_true(
     observe(decided_rows, binding, (_, _, _) => Ok(()), None) is Err("custody"),
   )

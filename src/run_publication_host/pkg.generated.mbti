@@ -4369,6 +4369,8 @@ pub(all) enum ClientConfiguredEffectAnswer {
 pub struct ClientConfiguredEffectResumeOffer {
   write : ClientJournalPhysicalWritePlan
   claim : @checkpoint_runtime.ResumeClaim
+  intent_id : String
+  checkpoint : @checkpoint_runtime.SealedCheckpoint
   lease_expires_ms : Int64
   settlement_only : Bool
 }
@@ -4555,7 +4557,9 @@ pub struct ClientEffectClosedOriginal {
   request : ClientRequestIdentity
   current : (ClientJournalPhysicalRow, (ClientRunJournalEncoding, String?, String?))?
   checkpoint : ClientCheckpointJournalRecord
+  approval : @checkpoint_runtime.ResumedApproval?
 }
+pub fn ClientEffectClosedOriginal::admit_resume(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64) -> Result[ClientEffectResumeAdmission, ClientEffectResumeAdmissionIssue]
 pub fn ClientEffectClosedOriginal::prepare_resume(Self, String, Int64, Int64, @checkpoint_runtime.ResumeBinding, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientConfiguredEffectResumeStep, ClientEffectResolutionOriginalIssue]
 
 type ClientEffectCombinedSourceUnit
@@ -4947,6 +4951,23 @@ pub(all) enum ClientEffectResultImportIssue {
 }
 
 type ClientEffectResultImportObservation
+
+pub struct ClientEffectResumeAdmission {
+  intent_id : String
+  claim : @checkpoint_runtime.ResumeClaim
+  checkpoint : @checkpoint_runtime.SealedCheckpoint
+  approval : @checkpoint_runtime.ResumedApproval
+  authorization : ClientEffectCheckpointAuthorization
+  lease_expires_ms : Int64
+  admitted_at : String
+}
+
+pub(all) enum ClientEffectResumeAdmissionIssue {
+  ResumeOriginalUnavailable
+  ResumeClaimStale
+  ResumeSettlementOnly
+  ResumeApprovalExpired
+}
 
 pub(all) enum ClientEffectRetainedInputIssue {
   Binding(ClientEffectCompiledRunIssue)

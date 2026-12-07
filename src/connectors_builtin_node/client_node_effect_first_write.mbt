@@ -198,6 +198,7 @@ pub(all) enum ClientNodeEffectResolutionIssue {
   Decode(@publication_host.ClientJournalDecodingIssue)
   Resolution(@publication_host.ClientEffectResolutionOriginalIssue)
   Replacement(@publication_host.ClientCheckpointReplacementIssue)
+  ResumeAdmission(@publication_host.ClientEffectResumeAdmissionIssue)
   NotFound
   Changed
   Capacity
@@ -475,6 +476,51 @@ pub fn client_claim_node_effect_resume(
   )
   require_node_effect_journal_commit(outcome, "CheckpointResumeCommitUnknown")
   claimed.unwrap()
+}
+
+///|
+pub(all) struct ClientNodeEffectResumeAdmissionInput {
+  scope : ClientNodeEffectCheckpointScope
+  checkpoint_id : String
+  checkpoint_cid : String
+  intent_id : String
+  claim : @checkpoint.ResumeClaim
+  resume_binding : @checkpoint.ResumeBinding
+}
+
+///|
+/// Read the current claimed Run in its existing physical Journal.
+#export_name("clientAdmitNodeEffectResume")
+pub fn client_admit_node_effect_resume(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[
+  @publication_host.ClientEffectResumeAdmission,
+  ClientNodeEffectResolutionIssue,
+] {
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    read_node_effect_checkpoint(
+      rows.record_reader(),
+      input.scope,
+      input.checkpoint_id,
+      access,
+      None,
+    ).bind(original => {
+      guard original is @publication_host.ClosedEffect(selected) &&
+        selected.checkpoint.artifact.checkpoint_cid == input.checkpoint_cid else {
+        return Err(Changed)
+      }
+      selected
+      .admit_resume(input.intent_id, input.claim, input.resume_binding, clock())
+      .map_err(issue => ResumeAdmission(issue))
+    })
+  })
+  .map_err(cause => Loan(cause))
+  .bind(value => value)
 }
 
 ///|

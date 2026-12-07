@@ -286,6 +286,55 @@ pub fn verified_resolution_attestation_preimage(
 }
 
 ///|
+/// Original decision coordinates read from a committed Journal record.
+/// Admission here checks identities and framing. The Host owns authentication.
+pub struct StoredCheckpointDecision {
+  checkpoint_cid : String
+  resolution_cid : String
+  decision : ResolutionDecision
+  approval : ResumedApproval?
+}
+
+///|
+pub fn inspect_stored_checkpoint_decision(
+  wire : String,
+  limits : WireLimits,
+) -> Result[StoredCheckpointDecision, ResolutionIssue] {
+  guard parse_wire(wire, limits) is Some(value) &&
+    string_field(value, "version") == Some(VERIFIED_VERSION) &&
+    @json.object_field(value, "host_attestation") is Some(_) else {
+    return Err(ResolutionInvalidWire)
+  }
+  try {
+    let resolution = object_of(value, "resolution", "")
+    if !self_cid(value, "verified_resolution_cid", limits) ||
+      !self_cid(resolution, "resolution_cid", limits) {
+      return Err(ResolutionIdentityMismatch)
+    }
+    let decision = match string_field(resolution, "decision") {
+      Some("approved") => Approved
+      Some("rejected") => Rejected
+      _ => return Err(ResolutionInvalidField("resolution.decision"))
+    }
+    let approval = if decision == Approved {
+      Some(resumed_approval_value(value, resolution)) catch {
+        ResolutionFailed(_) => None
+      }
+    } else {
+      None
+    }
+    Ok({
+      checkpoint_cid: cid_field(resolution, "checkpoint_cid", "resolution."),
+      resolution_cid: cid_field(resolution, "resolution_cid", "resolution."),
+      decision,
+      approval,
+    })
+  } catch {
+    ResolutionFailed(issue) => Err(issue)
+  }
+}
+
+///|
 /// Recover the signed Resolution carried by the original Verified wrapper.
 /// The returned bytes carry no permission. The consumer still authenticates
 /// both the Reviewer proof and the original Host attestation.
@@ -1087,6 +1136,14 @@ fn resumed_approval_body(
   if string_field(resolution, "decision") != Some("approved") {
     raise ResolutionFailed(ResolutionInvalidField("resolution.decision"))
   }
+  resumed_approval_value(value, resolution)
+}
+
+///|
+fn resumed_approval_value(
+  value : @json.CanonicalValue,
+  resolution : @json.CanonicalValue,
+) -> ResumedApproval raise ResolutionFailure {
   let evidence = match @json.object_field(value, "approval_evidence") {
     Some(item) => item
     None => raise ResolutionFailed(EvidenceRequired)

@@ -18,8 +18,7 @@ pub fn[E] observe_client_decided_effect_checkpoint(
     run.definition,
   )
   let request = run.request
-  guard (if completed { row.revision >= 9L } else { row.revision == 4L }) &&
-    row.key == client_request_scope_cid(request) &&
+  guard row.key == client_request_scope_cid(request) &&
     client_request_authority_scope_cid(request) == authority_scope_cid &&
     @publication.run_definition_namespace(run.definition) == Some(namespace_id) &&
     run.publication_binding == Some(store_binding) &&
@@ -110,7 +109,8 @@ pub fn[E] observe_client_decided_effect_checkpoint(
     authority_scope_cid,
     checkpoint.artifact.checkpoint.checkpoint_id,
   )
-  match read_journal("client_checkpoint_id_index", locator_key) {
+  let waiting_revision = match
+    read_journal("client_checkpoint_id_index", locator_key) {
     Err(issue) => return Err(issue)
     Ok(Some(original)) if decode_client_checkpoint_locator(original)
       is Ok(locator) &&
@@ -119,12 +119,13 @@ pub fn[E] observe_client_decided_effect_checkpoint(
         request,
         checkpoint.artifact,
         row.revision,
-      ) => ()
+      ) => locator.waiting_revision
     _ => return Err(custody_lost)
   }
+  let revisions_since_waiting = row.revision - waiting_revision
   let custody = if completed {
     confirm_client_completed_file_effect(
-      row, run, checkpoint, read_journal, fund, custody_lost,
+      revisions_since_waiting, run, checkpoint, read_journal, fund, custody_lost,
     ).bind(_ => {
       observe_client_effect_completion_index(
         namespace_id,
@@ -139,6 +140,9 @@ pub fn[E] observe_client_decided_effect_checkpoint(
       )
     })
   } else {
+    if revisions_since_waiting != 1L {
+      return Err(custody_lost)
+    }
     confirm_client_empty_effect_ledger_witness(
       request,
       run.definition,

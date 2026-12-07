@@ -529,6 +529,26 @@ test "approved effect resolution produces the verified wrapper and intent" {
     verified_resolution_attestation_preimage(verified.wire, limits()),
     Ok(admitted.attestation_preimage),
   )
+  let stored = inspect_stored_checkpoint_decision(verified.wire, limits()).unwrap()
+  assert_eq(stored.decision, Approved)
+  assert_eq(stored.checkpoint_cid, checkpoint.checkpoint_cid)
+  assert_eq(stored.resolution_cid, verified.resolution_cid)
+  assert_eq(
+    stored.approval,
+    Some(resumed_approval(verified.wire, limits()).unwrap()),
+  )
+  let unsigned_wrapper = @json.object_with_string_field(
+    without_attestation,
+    "verified_resolution_cid",
+    admitted.attestation_preimage,
+  ).unwrap()
+  assert_true(
+    inspect_stored_checkpoint_decision(
+      wire_of(unsigned_wrapper, limits()).unwrap(),
+      limits(),
+    )
+    is Err(ResolutionInvalidWire),
+  )
   assert_eq(
     verified.resume_intent_id,
     resume_intent_id(

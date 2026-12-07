@@ -486,8 +486,7 @@ fn ClientEffectWaitingOriginal::rewrite_checkpoint(
   (ClientJournalPhysicalRow, Bytes),
   ClientEffectResolutionOriginalIssue,
 ] {
-  guard client_saved_submission_run_row(self.submission) is Some(before) &&
-    before.revision == 3L else {
+  guard client_saved_submission_run_row(self.submission) is Some(before) else {
     return Err(InvalidOriginal)
   }
   guard decode_client_run_journal_row_with_retained_identity(
@@ -824,6 +823,8 @@ fn effect_resume_claimed_checkpoint(
 pub struct ClientConfiguredEffectResumeOffer {
   write : ClientJournalPhysicalWritePlan
   claim : @checkpoint.ResumeClaim
+  intent_id : String
+  checkpoint : @checkpoint.SealedCheckpoint
   lease_expires_ms : Int64
   settlement_only : Bool
 }
@@ -858,6 +859,7 @@ pub fn ClientEffectClosedOriginal::prepare_resume(
   }
   let (run, policy, observation) = decoded
   guard checkpoint.effect_authorization is Some(_) &&
+    checkpoint.resume_intent_id is Some(intent_id) &&
     checkpoint.resume_intent is Some(intent) else {
     return Err(InvalidOriginal)
   }
@@ -896,6 +898,8 @@ pub fn ClientEffectClosedOriginal::prepare_resume(
   ).map(body => {
     ReserveEffectResume({
       claim,
+      intent_id,
+      checkpoint: checkpoint.artifact,
       lease_expires_ms: expires,
       settlement_only,
       write: effect_run_checkpoint_plan(row, body, [
