@@ -6057,6 +6057,8 @@ pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> 
 
 pub fn client_recover_node_generated_content(@journal.Journal, String) -> Result[Unit, @journal.HostError]
 
+pub fn client_refuse_unsent_node_effect_resume(@journal.Journal, ClientNodeEffectCheckpointScope, String, String, String, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientEffectUnsentRefusal, ClientNodeEffectResolutionIssue]
+
 pub fn client_render_static_explanation_narrative(String, String) -> Result[String, Int32]
 
 pub fn client_request_admit_record(String, String, String, String, String, String, String) -> @run_publication_host.ClientRequestIdentity?

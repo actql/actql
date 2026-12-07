@@ -482,7 +482,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
         decode_client_checkpoint_resume_row_for_state(
           wire,
           { authorization_context_cid, environment_binding_cid, },
-          state.status == Succeeded,
+          state.status == Succeeded ||
+          (state.status == Failed && effect_authorization is Some(_)),
         ) {
         Some(intent) => Some(intent)
         None => return Err(invalid)
@@ -539,6 +540,18 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             @checkpoint.issue_lifecycle_run_state(
               run_id,
               Resuming,
+              updated_at,
+              declared_results,
+              limits,
+            )
+          } else if state.status == Failed &&
+            effect_authorization is Some(_) &&
+            !settlement_only &&
+            unknown_effects.is_empty() &&
+            ledger_wires.is_empty() {
+            @checkpoint.issue_lifecycle_run_state(
+              run_id,
+              Failed,
               updated_at,
               declared_results,
               limits,

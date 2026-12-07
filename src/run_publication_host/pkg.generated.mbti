@@ -4561,6 +4561,7 @@ pub struct ClientEffectClosedOriginal {
 }
 pub fn ClientEffectClosedOriginal::admit_resume(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64) -> Result[ClientEffectResumeAdmission, ClientEffectResumeAdmissionIssue]
 pub fn ClientEffectClosedOriginal::prepare_resume(Self, String, Int64, Int64, @checkpoint_runtime.ResumeBinding, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientConfiguredEffectResumeStep, ClientEffectResolutionOriginalIssue]
+pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(Self, String, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientEffectUnsentRefusal, ClientJournalPhysicalWritePlan?), ClientEffectResolutionOriginalIssue]
 
 type ClientEffectCombinedSourceUnit
 
@@ -5257,6 +5258,12 @@ pub(all) enum ClientEffectTransferredArtifactIssue {
   ForeignArtifact
   ForeignExport
   Current(ClientRetainedTaskInputIssue)
+}
+
+pub(all) enum ClientEffectUnsentRefusal {
+  ClosedUnsentEffect(@checkpoint_runtime.RunStateView)
+  EffectAlreadyEntered
+  EffectNoLongerResuming
 }
 
 pub(all) enum ClientEffectUpdateTargetIssue {

@@ -524,6 +524,77 @@ pub fn client_admit_node_effect_resume(
 }
 
 ///|
+/// Complete a refused preparation on the original Journal before dispatch.
+#export_name("clientRefuseUnsentNodeEffectResume")
+pub fn client_refuse_unsent_node_effect_resume(
+  journal : @node_journal.Journal,
+  scope : ClientNodeEffectCheckpointScope,
+  checkpoint_id : String,
+  checkpoint_cid : String,
+  definition_cid : String,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[
+  @publication_host.ClientEffectUnsentRefusal,
+  ClientNodeEffectResolutionIssue,
+] {
+  let mut proposal = None
+  let outcome = journal.commit_run_write(
+    rows => {
+      let candidate = read_node_effect_checkpoint(
+        rows.record_reader(),
+        scope,
+        checkpoint_id,
+        access,
+        None,
+      ).bind(original => {
+        match original {
+          @publication_host.ClosedEffect(original) if original.checkpoint.artifact.checkpoint_cid ==
+            checkpoint_cid =>
+            original
+            .prepare_unsent_refusal(definition_cid, clock(), (
+              bytes,
+              nodes,
+              depth,
+            ) => access.fund_output(bytes, nodes, depth))
+            .map_err(issue => Resolution(issue))
+          @publication_host.PendingEffect(original) if original.checkpoint.artifact.checkpoint_cid ==
+            checkpoint_cid &&
+            @publication.publication_contract_identity(original.run.definition) ==
+            definition_cid =>
+            Ok((@publication_host.EffectNoLongerResuming, None))
+          _ => Err(Changed)
+        }
+      })
+      proposal = Some(candidate)
+      match candidate {
+        Ok((_, plan)) => plan
+        Err(_) => {
+          @node_journal.abort_write(
+            node_effect_journal_error("CheckpointResumeOriginalUnavailable"),
+          )
+          panic()
+        }
+      }
+    },
+    () => access.assert_current(),
+  )
+  if proposal is Some(Err(issue)) {
+    return Err(issue)
+  }
+  @node_journal.attempt(() => {
+    require_node_effect_journal_commit(
+      outcome, "CheckpointRefusalCommitUnknown",
+    )
+  })
+  .map_err(cause => ClientNodeEffectResolutionIssue::Commit(cause))
+  .bind(_ => {
+    guard proposal is Some(Ok((reply, _))) else { return Err(Changed) }
+    Ok(reply)
+  })
+}
+
+///|
 pub(all) struct ClientNodeCheckpointReplacementInput {
   request : @publication_host.ClientRequestIdentity
   previous_id : String
