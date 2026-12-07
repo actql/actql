@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {prepareNativeResidentHttpLibrary, prepareNativeResidentSite, prepareNativeRuntimeBundle, prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
 import {nativeResidentPortableCoreBuildArgs, verifyNativeResidentPortablePreparation} from './native-resident-portable-preparation.mjs';
 import {retainResidentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
-import {crashResidentReconciliationObserver, stopConcurrentResidentControls} from './fixtures/native-resident-lifecycle.mjs';
+import {crashResidentReconciliationObserver, stopConcurrentResidentControls, timedResidentPreparation} from './fixtures/native-resident-lifecycle.mjs';
 import test from 'node:test';
 import {execFileSync, fork, spawn, type ChildProcess} from 'node:child_process';
 import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
@@ -88,19 +88,6 @@ type WatchdogResult = {code: number | null; signal: NodeJS.Signals | null; timed
 type ObservationError = Error & {code?: string; issueCode?: string};
 type ObservationFailure = {code?: string; message: string; cause?: unknown; issueCode?: string;
   binding: GatewayObservation['binding']; observation: unknown};
-
-// Attribute existing preparation work separately from fixture and execution time.
-// These closed phase labels contain no paths, case values or private failure data.
-function timedResidentPreparation<Value>(phase: string, prepare: () => Value) {
-  const started = performance.now(); let succeeded = false;
-  try { const original = prepare(); succeeded = true; return original; }
-  finally {
-    try {
-      console.error('ACTQL_NATIVE_CI_PHASE ' + JSON.stringify({scope: 'resident-preparation',
-        phase, milliseconds: Math.round(performance.now() - started), succeeded}));
-    } catch { /* Timing output cannot replace the original return or failure. */ }
-  }
-}
 
 // This harness's post-install watchdog owns only its fresh test process group.
 // Phase DATA is not a child stop, Store release, Site capacity or Host ACK.

@@ -262,13 +262,10 @@ test('Native Resident reconciliation observer crash retains unknown evidence wit
 });
 
 
-test('Resident preparation timings preserve the exact original six producer calls and return values', () => {
-  const declaration = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id!.name === 'timedResidentPreparation');
-  assert(declaration, 'Resident prerequisite time must be separated from test execution');
+test('Resident preparation timings preserve the exact original six producer calls and return values', t => {
   const records: PreparationTiming[] = []; let clock = 0;
-  const timed = Function('performance', 'console', `return (${source.slice(declaration.start, declaration.end)});`)(
-    {now: () => clock++}, {error: (line: string) => records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length)))});
+  t.mock.method(performance, 'now', () => clock++);
+  t.mock.method(console, 'error', (line: string) => records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length))));
   for (const retainedConsumerMode of [false, true]) {
     const calls: {name: string; args: unknown[]}[] = [], originals = Array.from({length: 6}, () => ({}));
     const record = (name: string) => (...args: unknown[]) => {calls.push({name, args}); return originals[calls.length - 1];};
@@ -277,11 +274,11 @@ test('Resident preparation timings preserve the exact original six producer call
     const values: readonly object[] = Function('timedResidentPreparation', 'prepareNativeResidentHttpLibrary',
       'prepareNativeResidentSite', 'execFileSync', 'prepareNativeRuntimeBundle',
       'prepareNativeRuntimeBundleLibraries', 'moon', 'repository', 'root', 'join', 'retainedConsumerMode',
-      'nativeResidentPortableCoreBuildArgs',
+      'nativeResidentPortableCoreBuildArgs', 'process',
       source.slice(begin, end) + '\nreturn [httpLibrary, executable, bundleTool, bundleLibraries];')(
-      timed, record('http'), record('resident'), record('command'), record('bundle'), record('components'),
+      timedResidentPreparation, record('http'), record('resident'), record('command'), record('bundle'), record('components'),
       '/selected/moon', '/original/source', '/owned/case', join, retainedConsumerMode,
-      nativeResidentPortableCoreBuildArgs);
+      nativeResidentPortableCoreBuildArgs, {execPath: process.execPath, env: {}});
     assert.deepEqual(calls, [
       {name: 'http', args: []},
       {name: 'resident', args: ['/original/source', '/owned/case/resident-producer']},
