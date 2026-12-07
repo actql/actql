@@ -7,7 +7,7 @@ export const sdkPlatforms = ['linux-x64', 'darwin-arm64'] as const;
 export const sdkCandidateFile = 'python-sdk-candidate.json';
 const repository = 'actql/actql';
 const receiptFile = 'acceptance.json';
-const maxWheel = 16 * 1024 * 1024;
+export const maxSdkWheelBytes = 16 * 1024 * 1024;
 export const maxSdkCandidateBytes = 65536;
 const sha256 = /^[a-f0-9]{64}$/u;
 const originalZipName = (platform: SdkPlatform) => `${platform}.zip`;
@@ -117,7 +117,7 @@ export async function verifySdkCandidateOrigin(pair: SdkPair, fetchMetadata: typ
   }));
 }
 
-function readReceipt(value: unknown, platform: SdkPlatform, source: string, version: string, wheel: string) {
+export function readSdkAcceptanceReceipt(value: unknown, platform: SdkPlatform, source: string, version: string, wheel: string) {
   fields(value, ['platform', 'sourceSha', 'packageName', 'packageVersion', 'wheel', 'wheelSha256', 'acceptedPythonVersions']);
   assert.equal(value.platform, platform, 'Foreign SDK receipt platform');
   assert.equal(value.sourceSha, source, 'Foreign SDK receipt source');
@@ -141,12 +141,13 @@ export async function readSdkCandidateArchives(pair: SdkPair, paths: SdkProducer
     const path = paths[producer.platform];
     assert(typeof path === 'string' && path.length > 0, 'Missing original SDK ZIP path');
     const archive = await openArtifactZip(path, {expectedSha256: producer.archiveSha256,
-      limits: {maxCompressedBytes: maxWheel, maxMemberBytes: maxWheel, maxTotalBytes: maxWheel + maxSdkCandidateBytes, maxEntries: 4,
+      limits: {maxCompressedBytes: maxSdkWheelBytes, maxMemberBytes: maxSdkWheelBytes,
+        maxTotalBytes: maxSdkWheelBytes + maxSdkCandidateBytes, maxEntries: 4,
         maxJsonBytes: maxSdkCandidateBytes}});
     try {
       assert.deepEqual(archive.entries.map(entry => entry.path).sort(), [receiptFile, file],
         'SDK artifact must contain exactly the original receipt and wheel');
-      const receipt = readReceipt(await archive.json(receiptFile), producer.platform, pair.sourceSha, pair.version, file);
+      const receipt = readSdkAcceptanceReceipt(await archive.json(receiptFile), producer.platform, pair.sourceSha, pair.version, file);
       const wheel = await archive.read(file);
       assert(wheel.length > 0 && hash(wheel) === receipt, 'Original SDK wheel digest mismatch');
       if (selected === undefined) {selected = wheel; wheelSha256 = receipt;}

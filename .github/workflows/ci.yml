@@ -89,6 +89,7 @@ jobs:
       plan: ${{ steps.select.outputs.plan }}
       python_wheels: ${{ steps.select.outputs.python_wheels }}
       python_wheel_matrix: ${{ steps.select.outputs.python_wheel_matrix }}
+      python_native_acceptance: ${{ steps.select.outputs.python_native_acceptance }}
       moon_test_selection: ${{ steps.select.outputs.moon_test_selection }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -2206,12 +2207,14 @@ jobs:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
       ((github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && needs.select-targets.result == 'skipped') ||
-        (!inputs.native_shared_remote_linux && needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full')) }}
+        (!inputs.native_shared_remote_linux && needs.select-targets.result == 'success' &&
+          (needs.select-targets.outputs.profile == 'full' || needs.select-targets.outputs.python_native_acceptance == 'true'))) }}
     outputs:
       artifact-id: ${{ steps.local_evidence.outputs.artifact-id }}
       artifact-run-id: ${{ github.run_id }}
       artifact-run-attempt: ${{ github.run_attempt }}
       artifact-source-sha: ${{ github.sha }}
+      manifest-sha256: ${{ steps.local_cohort.outputs.manifest-sha256 }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.native_shared_remote_linux && 90 || 75 }}
     steps:
@@ -2357,6 +2360,8 @@ jobs:
             "$RUNNER_TEMP/native-cli-linux-local/release" \
             "$RUNNER_TEMP/native-cli-linux-local/cohort.json" \
             "$RUNNER_TEMP/native-cli-linux-local/production/artifact"
+          digest="$(sha256sum "$RUNNER_TEMP/native-cli-linux-local/release/release.json")"
+          printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
       - name: Require actual bounded Crypto allocator conformance
         if: ${{ !cancelled() && steps.local_cohort.outcome == 'success' }}
         timeout-minutes: 3
@@ -2806,7 +2811,7 @@ jobs:
     # protection. Never publish Draft-only evidence under that name.
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && 'draft-preparation' || 'check' }}
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux }}
-    needs: [select-targets, preflight, lint, core, host, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels,
+    needs: [select-targets, preflight, lint, core, host, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels, python-native-linux,
       native-separated-network, workers, connector-addition, duckdb-node, focused-tests, main-performance, health-quick, client-readme-packed, client-direct-model]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -3037,6 +3042,8 @@ jobs:
         uses: ./.github/actions/test-python-sdk-wheel
         with:
           source: ${{ github.sha }}
+          # Cross-client CI uses the same test version as the normal Native Linux cohort.
+          version: ${{ needs.select-targets.outputs.python_native_acceptance == 'true' && '0.0.2' || '' }}
           destination: ${{ runner.temp }}/python-sdk-wheel
       - name: Retain the exact accepted SDK wheel
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -3050,6 +3057,68 @@ jobs:
         env:
           WHEEL_PLATFORM: ${{ matrix.platform }}
         run: printf '%s=%s\n' "$WHEEL_PLATFORM" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+  python-native-linux:
+    name: Python SDK and Native Remote acceptance (Linux x64)
+    needs: [select-targets, native-cli-linux-local, python-wheels]
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() &&
+      needs.select-targets.result == 'success' && needs.select-targets.outputs.python_native_acceptance == 'true' &&
+      needs.native-cli-linux-local.result == 'success' && needs.python-wheels.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NPM_TOKEN: ''
+      NODE_AUTH_TOKEN: ''
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          python: 'true'
+      - name: Require the original same-source Native cohort
+        env:
+          ARTIFACT_ID: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          ARTIFACT_RUN_ID: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          ARTIFACT_RUN_ATTEMPT: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          ARTIFACT_SOURCE_SHA: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+          EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
+        run: node scripts/native-cli-ci-artifact.mjs
+      - name: Download the original Native cohort
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          path: ${{ runner.temp }}/python-native/native
+          merge-multiple: true
+      - name: Download the accepted Linux wheel
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: python-sdk-wheel-linux-x64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-native/sdk/linux-x64
+      - name: Download the accepted Darwin wheel
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: python-sdk-wheel-darwin-arm64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-native/sdk/darwin-arm64
+      - name: Prepare the verified Remote HTTPS component for the test
+        timeout-minutes: 25
+        uses: ./.github/actions/prepare-python-native-test-http
+        with:
+          source: ${{ github.sha }}
+          platform: linux-x64-gnu
+          destination: ${{ runner.temp }}/python-native/remote
+      - name: Read the same original Runs through the installed Python SDK and Native CLI
+        env:
+          NATIVE_MANIFEST: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+        run: |
+          root="$RUNNER_TEMP/python-native"
+          node scripts/package-release.mjs prepare "$root/node" release/0.0.2/node-cohort.json
+          node_manifest="$(sha256sum "$root/node/release.json")"
+          mkdir "$root/scratch"
+          TMPDIR="$root/scratch" node scripts/test-native-cli-release-install.mjs \
+            "$root/native/release" "$root/node" --python-sdk "$root/sdk" "$NATIVE_MANIFEST" "${node_manifest%% *}" \
+            "$root/remote/preparation.json"
   native-separated-network:
     name: native-separated-network (${{ matrix.profile }})
     needs: [select-targets]
