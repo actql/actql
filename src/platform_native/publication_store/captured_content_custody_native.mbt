@@ -1,4 +1,7 @@
 ///|
+let captured_content_namespace : String = @run_host.CLIENT_CAPTURED_CONTENT_NAMESPACE
+
+///|
 // Physical child custody of the EXISTING Store. Common keeps the original
 // Run/keyed request/ContentRef. No separate Root, Ledger or permission exists.
 struct CapturedContentCustody {
@@ -433,7 +436,8 @@ fn CapturedContentCustody::persist_in_scope(
   bytes : Bytes,
   count : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  match store_write.insert("captured_content", self.holding, self.intent) {
+  match
+    store_write.insert(captured_content_namespace, self.holding, self.intent) {
     Ok(0L) => self.intent_owned = true
     Ok(_) => return Err(StateCollision)
     Err(@sqlite.Collision) => {
@@ -500,7 +504,7 @@ fn CapturedContentCustody::persist_in_scope(
   let committed = allocation_prepare(self.store, "captured-content-terminal", fn() {
     database(
       store_write.compare_exchange(
-        "captured_content",
+        captured_content_namespace,
         self.holding,
         0L,
         terminal,
@@ -533,7 +537,7 @@ fn CapturedContentCustody::confirm_record_in_scope(
   store_read : @sqlite.NativeStoreRead,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let stored = match
-    database(store_read.read("captured_content", self.holding)) {
+    database(store_read.read(captured_content_namespace, self.holding)) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -750,7 +754,9 @@ fn CapturedContentCustody::retire_generated_or_close(
       if self.intent_owned && !self.committed {
         let row = match
           database(
-            store_write.read_access().read("captured_content", self.holding),
+            store_write
+            .read_access()
+            .read(captured_content_namespace, self.holding),
           ) {
           Ok(value) => value
           Err(issue) => return Err(issue)
@@ -807,7 +813,7 @@ fn CapturedContentCustody::retire_generated_or_close(
         }
         match
           store_write.compare_exchange(
-            "captured_content",
+            captured_content_namespace,
             self.holding,
             0L,
             self.retired_record,
@@ -816,7 +822,9 @@ fn CapturedContentCustody::retire_generated_or_close(
           Err(@sqlite.Collision) => {
             let row = match
               database(
-                store_write.read_access().read("captured_content", self.holding),
+                store_write
+                .read_access()
+                .read(captured_content_namespace, self.holding),
               ) {
               Ok(value) => value
               Err(issue) => return Err(issue)
@@ -861,7 +869,9 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
   }
   self.verified = false
   let row = match
-    database(store_write.read_access().read("captured_content", self.holding)) {
+    database(
+      store_write.read_access().read(captured_content_namespace, self.holding),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -897,7 +907,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
     match
       database(
         store_write.compare_exchange(
-          "captured_content",
+          captured_content_namespace,
           self.holding,
           1L,
           retiring,
@@ -929,7 +939,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
   match
     database(
       store_write.compare_exchange(
-        "captured_content",
+        captured_content_namespace,
         self.holding,
         2L,
         self.retired_record,
@@ -954,7 +964,7 @@ fn recover_captured_content_records(
   let mut retained = 0
   while true {
     let row = match
-      store_write.read_access().scan_after("captured_content", cursor) {
+      store_write.read_access().scan_after(captured_content_namespace, cursor) {
       Ok(value) => value
       Err(@sqlite.NotFound) => break
       Err(issue) => return Err(Database(issue))

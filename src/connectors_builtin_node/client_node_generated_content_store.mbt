@@ -32,7 +32,7 @@ pub fn client_bind_node_generated_content_store(
 }
 
 ///|
-let node_content_namespace = "captured_content"
+let node_content_namespace : String = @publication_host.CLIENT_CAPTURED_CONTENT_NAMESPACE
 
 ///|
 let node_content_quota_namespace = "publication_payload"

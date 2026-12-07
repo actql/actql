@@ -17,7 +17,7 @@ type LocalFormat = {
   readonly maximumRevision: string;
   readonly ordinaryReservationLimit: number;
   readonly storeLocation: Readonly<{stateDirectory: string; journalDatabaseFile: string}>;
-  readonly combinedStore: Readonly<{applicationId: number; resultRecordNamespace: string}>;
+  readonly combinedStore: Readonly<{applicationId: number; resultRecordNamespace: string; pendingContentIndex: CatalogEntry}>;
   readonly publicationStore: Readonly<{
     applicationId: number;
     resultsDirectory: string;
@@ -32,6 +32,7 @@ type LocalFormat = {
     release: 'after-all-opened-sqlite-connections-close';
   }>;
   readonly records: Readonly<{
+    capturedContent: RecordRole<'journal'>;
     adoption: RecordRole<'journal'> & {readonly key: string; readonly bodyVersion: string};
     settings: RecordRole<'journal'> & {
       readonly manifestKey: string;
@@ -215,15 +216,17 @@ const publication = {
   readEvidenceForScope: `SELECT length(body) FROM main.${scopeIndex.table} INDEXED BY ${scopeIndex.name} WHERE ` +
     `namespace = '${readEvidenceRequest.namespace}' AND (${publicationEvidenceScope}) = ?1 COLLATE BINARY LIMIT ?2`,
 };
-const pendingContent = "namespace = 'captured_content' AND revision = 0";
-const pendingContentIndex: CatalogEntry = {
-  kind: 'index', name: 'actql_captured_content_pending', table: 'actql_records',
-  ddl: `CREATE INDEX actql_captured_content_pending ON actql_records(record_key) WHERE ${pendingContent}`,
-};
+const {capturedContent} = definition.records;
+const pendingIndexOriginal = definition.combinedStore.pendingContentIndex;
+const pendingContent = `namespace = '${capturedContent.namespace}' AND revision = 0`;
+replacements.set('pendingContent.name', pendingIndexOriginal.name);
+replacements.set('pendingContent.table', pendingIndexOriginal.table);
+replacements.set('pendingContent.predicate', pendingContent);
+const pendingContentIndex = {...pendingIndexOriginal, ddl: expandFormatReferences(pendingIndexOriginal.ddl)};
 const combinedIndexes = [publicationScopeIndex, pendingContentIndex];
 const combinedCatalog = [...entries, ...combinedIndexes];
 const combinedReadCatalog = readCatalog(combinedCatalog);
-const readPendingContent = 'SELECT record_key, CASE WHEN length(body) <= ? THEN body END AS body FROM main.actql_records ' +
+const readPendingContent = `SELECT record_key, CASE WHEN length(body) <= ? THEN body END AS body FROM main.${pendingContentIndex.table} ` +
   `INDEXED BY ${pendingContentIndex.name} WHERE ${pendingContent} AND record_key >= ? ORDER BY record_key LIMIT 1`;
 const {journalMode, lockingMode, synchronous} = connectionProfile;
 if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
@@ -236,11 +239,13 @@ if (stateOwnership.directory !== 'stateDirectory' ||
     stateOwnership.release !== 'after-all-opened-sqlite-connections-close' ||
     adoption.store !== 'journal' || settings.store !== 'journal' || runIdLocator.store !== 'journal' ||
     runReferenceLocator.store !== 'journal' ||
+    capturedContent.store !== 'journal' ||
     publicationIndex.store !== 'publication' || publicationContract.store !== 'publication') {
   throw new Error('Invalid Local SQLite record or state directory ownership');
 }
 const names = [adoption.namespace, settings.namespace, runIdLocator.namespace,
-  runReferenceLocator.namespace, publicationIndex.namespace, publicationContract.namespace, resultRecordNamespace];
+  runReferenceLocator.namespace, publicationIndex.namespace, publicationContract.namespace,
+  resultRecordNamespace, capturedContent.namespace];
 if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
     new Set(names).size !== names.length || !/^[a-z][a-z0-9_]*$/u.test(settings.manifestKey) ||
     !/^actql-[a-z0-9-]+\/[0-9]+\.[0-9]+$/u.test(settings.manifestBodyVersion) ||
@@ -315,6 +320,7 @@ generated('src/run_publication_host/client_local_journal_location_generated.mbt'
   moonConstant('CLIENT_LOCAL_JOURNAL_ADOPTION_NAMESPACE', 'String', adoption.namespace) +
   moonConstant('CLIENT_LOCAL_JOURNAL_ADOPTION_KEY', 'String', adoption.key) +
   moonConstant('CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION', 'String', adoption.bodyVersion) +
+  moonConstant('CLIENT_CAPTURED_CONTENT_NAMESPACE', 'String', capturedContent.namespace, 'pub ') +
   moonConstant('CLIENT_LOCAL_SETTINGS_NAMESPACE', 'String', settings.namespace) +
   moonConstant('CLIENT_LOCAL_SETTINGS_MANIFEST_KEY', 'String', settings.manifestKey) +
   moonConstant('CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION', 'String', settings.manifestBodyVersion) +

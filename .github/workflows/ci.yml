@@ -905,6 +905,9 @@ jobs:
         run: |
           moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope
           node scripts/build-sdk-package.mjs --prepare
+      - name: Test the Local SQLite catalog and pending Content index
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        run: node --test adapters/store-local/local-sqlite-format-inspection.test.mjs
       - name: Test funded Model registry, Account and REST Common boundaries
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         env:

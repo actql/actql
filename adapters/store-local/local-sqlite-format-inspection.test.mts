@@ -115,6 +115,7 @@ test('pending Content uses the combined catalog index and ignores sealed records
   const next = database.prepare(combined.readPendingContent);
   assert.equal(next.get(body.length, '')?.record_key, '');
   assert.equal(next.get(body.length - 1, '')?.body, null);
+  assert.equal(next.get(body.length, 'pending'), undefined);
   assert.equal(next.get(body.length, 'sealed'), undefined);
   assert.match(String(database.prepare('EXPLAIN QUERY PLAN ' + combined.readPendingContent)
     .get(body.length, '')?.detail), /\bUSING INDEX actql_captured_content_pending\b/u);
