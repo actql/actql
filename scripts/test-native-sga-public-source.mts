@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
+import {openNativeGraphSourceHost} from './fixtures/native-graph-source-host.mjs';
 import {execFile} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
-import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {pathToFileURL} from 'node:url';
@@ -13,7 +13,6 @@ import type {Client} from '@actql/node';
 import type {openInstalledRemoteHttpHost as OpenInstalledRemote} from '../adapters/host-node/embedded-local.mjs';
 
 type NativeStatement = {stream(...args: unknown[]): unknown};
-type HostCapacityPolicy = Parameters<typeof OpenInstalledRemote>[0]['hostCapacityPolicy'];
 type ExpectedResult = {rows: readonly unknown[]; columns: readonly unknown[]; unordered?: boolean};
 type AcceptedCase = {name: string; format: string; text: string;
   results: Partial<Record<string, ExpectedResult>>};
@@ -59,37 +58,9 @@ DuckDBPreparedStatement.prototype.stream = function(this: NativeStatement, ...ar
 const {openInstalledRemoteHttpHost} = await import(pathToFileURL(
   requireInstalled.resolve('@actql/local-node/http-host')).href) as
   {openInstalledRemoteHttpHost: typeof OpenInstalledRemote};
-const sourceProfilePath = sourceOnly ? undefined : join(installation, 'source-profile.json');
-const sourceProfile = sourceOnly ? undefined :
-  JSON.parse(await readFile(sourceProfilePath!, 'utf8')) as {checkEnvironmentWire: string};
-const hostCapacityPolicy: HostCapacityPolicy = sourceOnly ? undefined :
-  JSON.parse(sourceProfile!.checkEnvironmentWire).host_policy_profile.capacity;
-// Source input permission is separate from public Run/Result observation.
-// Match the current packed Host fixture's original principal, Site and targets.
-const authorization = {accountConfiguration: JSON.stringify({
-  version: 'actql-execution-account-config/0.1', account_id: 'native-graph-http',
-  entries: [{entry_id: 'read-original', outcome: 'allow',
-    principal: {any_of: [userInfo().username]},
-    connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: ['run', ...new Set(cases.flatMap(item =>
-      Object.keys(item.results).map(name => 'result/' + name)))].sort()},
-    operation: {any_of: ['read']}, exclusions: []},
-  {entry_id: 'request-original', outcome: 'allow',
-    principal: {any_of: [userInfo().username]},
-    connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: [sourceOnly ? 'source-free-values' : 'duckdb-acquired']},
-    operation: {any_of: ['write']}, exclusions: []}],
-})};
-const host = await openInstalledRemoteHttpHost({
-  directory: join(installation, 'sga-native-state'),
-  // This isolated source-only corpus uses Values producers, so it needs no
-  // external alias profile or provider schema injected by another test.
-  ...(sourceOnly ? {} : {sourceProfilePath, hostCapacityPolicy}),
-  authorization,
-  beforeDispatch: () => { dispatches++; },
-  authenticate: header => header === 'Bearer fixture-token'
-    ? userInfo().username : undefined,
-});
+const host = await openNativeGraphSourceHost({
+  sourceOnly, installation, cases, beforeDispatch: () => { dispatches++; },
+}, openInstalledRemoteHttpHost);
 const server = createServer({
   key: await readFile(join(installation, 'remote.key')),
   cert: await readFile(join(installation, 'remote.crt')),
