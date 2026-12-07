@@ -181,13 +181,14 @@ pub(all) struct ClientNodeEffectResolutionInput {
   resume_binding : @checkpoint.ResumeBinding
   checkpoint_cid : String
   resolution_wire : String
-  approval_evidence_wire : String?
+  approval_evidence_wire : String
   at : String
 }
 
 ///|
-pub(all) enum ClientNodeEffectResolutionReadIssue {
+pub(all) enum ClientNodeEffectResolutionIssue {
   Loan(@node_journal.HostError)
+  Commit(@node_journal.HostError)
   Read(ClientNodePublicationIssue)
   Decode(@publication_host.ClientJournalDecodingIssue)
   Resolution(@publication_host.ClientEffectResolutionOriginalIssue)
@@ -199,8 +200,7 @@ pub(all) enum ClientNodeEffectResolutionReadIssue {
 ///|
 /// Join the signed target, waiting Run and original reviewer authority on
 /// one Journal Read. The caller binds the physical verifier before signing.
-#export_name("clientPrepareNodeEffectResolution")
-pub fn client_prepare_node_effect_resolution(
+fn client_prepare_node_effect_resolution(
   journal : @node_journal.Journal,
   input : ClientNodeEffectResolutionInput,
   current : () -> Bool,
@@ -212,12 +212,16 @@ pub fn client_prepare_node_effect_resolution(
   limits : @checkpoint.WireLimits,
 ) -> Result[
   @publication_host.ClientEffectResolutionAttestationOriginal,
-  ClientNodeEffectResolutionReadIssue,
+  ClientNodeEffectResolutionIssue,
 ] {
   @publication_host.prepare_client_configured_effect_resolution(
     input.checkpoint_cid,
     input.resolution_wire,
-    input.approval_evidence_wire,
+    if input.approval_evidence_wire.is_empty() {
+      None
+    } else {
+      Some(input.approval_evidence_wire)
+    },
     input.at,
     current,
     limits,
@@ -284,6 +288,134 @@ pub fn client_prepare_node_effect_resolution(
     issue => Resolution(issue),
   ).bind(proof => {
     proof.verified(current, verify).map_err(issue => Resolution(issue))
+  })
+}
+
+///|
+pub(all) struct ClientNodeEffectHostAttestation {
+  hostKeyId : String
+  signature : String
+}
+
+///|
+/// The Host signs outside SQLite. One original Write applies the answer and
+/// removes its pending index entry. An uncertain COMMIT confirms both changes.
+fn client_commit_node_effect_resolution(
+  journal : @node_journal.Journal,
+  original : @publication_host.ClientEffectResolutionAttestationOriginal,
+  attest : (String) -> ClientNodeEffectHostAttestation,
+  clock : () -> String,
+  fund_run : ClientNodeJournalDecodeFunding,
+  fund_encoding : (Int32, Int32, Int32) -> Bool,
+  assert_current : () -> Unit,
+  limits : @checkpoint.WireLimits,
+) -> @publication_host.ClientEffectResolutionJournalDecision {
+  let pending = match original.configured_pending_order() {
+    Ok(value) => value
+    Err(_) => {
+      @node_journal.abort_write(node_effect_journal_error("InvalidResolution"))
+      panic()
+    }
+  }
+  assert_current()
+  let { hostKeyId, signature, } = attest(original.attestation_preimage())
+  let mut decided = None
+  let outcome = journal.commit_run_write(
+    _ => {
+      match
+        original.prepare_configured_journal_decision(
+          hostKeyId,
+          signature,
+          clock(),
+          limits,
+          stage => client_fund_node_run_journal_decode(stage, fund_run),
+          (bytes, nodes, depth) => {
+            if fund_encoding(bytes, nodes, depth) {
+              Ok(())
+            } else {
+              Err(@publication_host.CapacityExceeded)
+            }
+          },
+        ) {
+        Ok((decision, plan)) => {
+          decided = Some(decision)
+          plan
+        }
+        Err(issue) => {
+          let code = match issue {
+            @publication_host.DeadlineReached => "CheckpointExpired"
+            _ => "InvalidResolution"
+          }
+          @node_journal.abort_write(node_effect_journal_error(code))
+          panic()
+        }
+      }
+    },
+    assert_current,
+    retire=Some(pending),
+  )
+  require_node_effect_journal_commit(
+    outcome, "CheckpointResolutionCommitUnknown",
+  )
+  decided.unwrap()
+}
+
+///|
+pub(all) struct ClientNodeEffectResolutionServices {
+  current : () -> Bool
+  fund_body : (Int64) -> Bool
+  fund_run : ClientNodeJournalDecodeFunding
+  fund_nested : (Int32, Int32, Int32) -> Bool
+  select_reviewer : (String, String) -> @publication_host.ClientEffectResolutionReviewer?
+  verify : (String, String, String) -> Bool
+  attest : (String) -> ClientNodeEffectHostAttestation
+  clock : () -> String
+}
+
+///|
+/// The proof and the Write stay on the same installed Journal.
+#export_name("clientSubmitNodeEffectResolution")
+pub fn client_submit_node_effect_resolution(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResolutionInput,
+  services : ClientNodeEffectResolutionServices,
+  limits : @checkpoint.WireLimits,
+) -> Result[
+  @publication_host.ClientEffectResolutionJournalDecision,
+  ClientNodeEffectResolutionIssue,
+] {
+  let {
+    current,
+    fund_body,
+    fund_run,
+    fund_nested,
+    select_reviewer,
+    verify,
+    attest,
+    clock,
+  } = services
+  client_prepare_node_effect_resolution(
+    journal, input, current, fund_body, fund_run, fund_nested, select_reviewer, verify,
+    limits,
+  ).bind(original => {
+    @node_journal.attempt(() => {
+      client_commit_node_effect_resolution(
+        journal,
+        original,
+        attest,
+        clock,
+        fund_run,
+        fund_nested,
+        () => {
+          if !current() {
+            @node_journal.abort_write(
+              node_effect_journal_error("CheckpointAuthorityChanged"),
+            )
+          }
+        },
+        limits,
+      )
+    }).map_err(cause => Commit(cause))
   })
 }
 

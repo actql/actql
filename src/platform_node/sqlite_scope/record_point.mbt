@@ -29,6 +29,7 @@ struct SqliteRecordWriteLoan {
   insert : SqliteStatement
   replace : SqliteStatement
   insert_if_absent : SqliteStatement
+  remove : SqliteStatement
 }
 
 ///|
@@ -128,8 +129,25 @@ pub fn SqliteRecordWriteLoan::stage(
   match expected_revision {
     None => sqlite_insert_record(self.insert, namespace_name, key, body)
     Some(revision) =>
-      sqlite_replace_record(self.replace, namespace_name, key, revision, body)
+      sqlite_change_record(self.replace, namespace_name, key, revision, body)
   }
+}
+
+///|
+pub fn SqliteRecordWriteLoan::remove_exact(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  original : SqliteRecordPoint,
+) -> Bool {
+  self.records.require_current()
+  sqlite_change_record(
+    self.remove,
+    namespace_name,
+    key,
+    original.revision,
+    original.body,
+  )
 }
 
 ///|
@@ -187,7 +205,8 @@ pub fn client_bind_node_sqlite_record_points(
     insert,
     replace,
     insert_if_absent,
-  ) => { records: bind(current), insert, replace, insert_if_absent, })
+    remove,
+  ) => { records: bind(current), insert, replace, insert_if_absent, remove, })
 }
 
 ///|
@@ -240,7 +259,7 @@ extern "js" fn sqlite_insert_record(
 ) -> Bool = "(statement, namespaceName, key, body) => statement.run(namespaceName, key, body).changes === 1"
 
 ///|
-extern "js" fn sqlite_replace_record(
+extern "js" fn sqlite_change_record(
   statement : SqliteStatement,
   namespace_name : String,
   key : String,
@@ -289,6 +308,7 @@ extern "js" fn sqlite_point_bindings(
   bind : (() -> NodeSqliteLoanIdentity) -> SqliteRecordLoan,
   bind_write : (
     () -> NodeSqliteLoanIdentity,
+    SqliteStatement,
     SqliteStatement,
     SqliteStatement,
     SqliteStatement,

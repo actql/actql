@@ -146,6 +146,7 @@ pub extern "js" fn abort_write(cause : HostError) -> Unit = "(cause) => { throw 
 fn WriteRows::stage(
   self : Self,
   plan : @publication_host.ClientJournalPhysicalWritePlan,
+  retire : @publication_host.ClientJournalPhysicalExactRow?,
 ) -> Result[Unit, WriteStageIssue] {
   attempt(() => {
     let records = self.record_writer()
@@ -178,6 +179,13 @@ fn WriteRows::stage(
         })) {
         return Err(WriteConflict)
       }
+    }
+    if retire is Some({ namespace_name, row, }) &&
+      !records.remove_exact(namespace_name, row.key, {
+        revision: row.revision,
+        body: row.body,
+      }) {
+      return Err(WriteConflict)
     }
     Ok(())
   })
@@ -258,6 +266,7 @@ fn[Issue] Journal::drive_write(
   ) -> Unit,
   rollback : () -> Unit,
   issue : (HostError) -> JournalFailure[Issue],
+  retire~ : @publication_host.ClientJournalPhysicalExactRow? = None,
 ) -> @publication_host.ClientJournalCommitObservation[
   Stamp,
   HostError,
@@ -269,7 +278,7 @@ fn[Issue] Journal::drive_write(
     (rows, _) => {
       progress = EnteredWrite
       with_write(rows, change => {
-        if rows.stage(change) is Err(refusal) {
+        if rows.stage(change, retire) is Err(refusal) {
           progress = RejectedWrite(refusal)
           abort_write(
             match refusal {
@@ -311,6 +320,7 @@ pub fn Journal::commit_run_write(
   self : Self,
   prepare : (WriteRows) -> @publication_host.ClientJournalPhysicalWritePlan,
   assert_current : () -> Unit,
+  retire~ : @publication_host.ClientJournalPhysicalExactRow? = None,
 ) -> @publication_host.ClientJournalCommitObservation[
   Stamp,
   HostError,
@@ -328,6 +338,7 @@ pub fn Journal::commit_run_write(
     },
     () => (),
     cause => JournalFailed(cause),
+    retire~,
   )
   if outcome is OutcomeUnknown(Some(attempt), _) &&
     staged is Some(change) &&
@@ -336,6 +347,11 @@ pub fn Journal::commit_run_write(
       let reader = rows.record_reader()
       change.matches_successor((namespace_name, key, revision, body) => {
         reader.matches(namespace_name, key, Some({ revision, body, }))
+      }) &&
+      (match retire {
+        Some({ namespace_name, row, }) =>
+          reader.matches(namespace_name, row.key, None)
+        None => true
       })
     })
     is Ok(true) {

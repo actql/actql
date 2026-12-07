@@ -4803,7 +4803,9 @@ pub struct ClientEffectResolutionAttestationOriginal {
   // private fields
 }
 pub fn ClientEffectResolutionAttestationOriginal::attestation_preimage(Self) -> String
+pub fn ClientEffectResolutionAttestationOriginal::configured_pending_order(Self) -> Result[ClientJournalPhysicalExactRow, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectResolutionAttestationOriginal::observed_at_ms(Self) -> Int64?
+pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_decision(Self, String, String, String, @checkpoint_runtime.WireLimits, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientEffectResolutionJournalDecision, ClientJournalPhysicalWritePlan), ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectResolutionAttestationOriginal::prepare_journal_decision(Self, String, String, () -> Bool, @checkpoint_runtime.WireLimits, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_encode? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectResolutionJournalDecision, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectResolutionAttestationOriginal::prepare_use(Self, ClientEffectSelectedHostSigningOriginal, Int64, () -> Bool) -> Result[ClientEffectHostAttestationUse, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectResolutionAttestationOriginal::restore_computation(Self, @checkpoint_runtime.WireLimits, (Int32, Int32, Int32) -> Bool, (Int32) -> Bool) -> Result[ClientEffectSavedComputation, ClientCheckpointJournalIssue]
@@ -4812,6 +4814,7 @@ pub struct ClientEffectResolutionJournalDecision {
   before : ClientJournalPhysicalRow
   body : Bytes
   verified : @checkpoint_runtime.VerifiedResolution
+  state : @checkpoint_runtime.RunStateView
   request : ClientRequestIdentity
   definition : @run_publication.PublicationContract
 }
@@ -4824,6 +4827,7 @@ pub fn ClientEffectResolutionJournalDecision::rows(Self) -> (ClientJournalPhysic
 pub(all) enum ClientEffectResolutionOriginalIssue {
   InvalidOriginal
   ReviewerRefused
+  DeadlineReached
   Resolution(@checkpoint_runtime.ResolutionIssue)
   State(@checkpoint_runtime.RunStateWireIssue)
   Resume(@checkpoint_runtime.ResumeIssue)

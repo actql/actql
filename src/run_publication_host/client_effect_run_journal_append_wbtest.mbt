@@ -888,6 +888,38 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         cp_limits,
       ).unwrap()
       assert_eq(verified.attestation_preimage(), previous.attestation_preimage)
+      let pending = hosted.write_plan().mutations[3]
+      let retiring = verified.configured_pending_order().unwrap()
+      assert_eq(retiring.namespace_name, pending.target.namespace_name)
+      assert_eq(retiring.row.key, pending.target.key)
+      assert_eq(retiring.row.body, pending.body)
+      let (decision, plan) = verified
+        .prepare_configured_journal_decision(
+          "host-key",
+          signature,
+          at,
+          cp_limits,
+          _ => Ok(()),
+          (_, _, _) => Ok(()),
+        )
+        .unwrap()
+      assert_eq(plan.guards.length(), 4)
+      assert_eq(plan.mutations.length(), 1)
+      assert_eq(plan.mutations[0].expected_revision, Some(3L))
+      assert_eq(plan.mutations[0].body, decision.rows().1)
+      assert_eq(decision.verified.resolution_cid, previous.resolution_cid)
+      assert_eq(decision.state.status, @publication.Cancelled)
+      assert_true(
+        verified.prepare_configured_journal_decision(
+          "host-key",
+          signature,
+          partial_review.checkpoint.expires_at,
+          cp_limits,
+          _ => Ok(()),
+          (_, _, _) => Ok(()),
+        )
+        is Err(DeadlineReached),
+      )
     } else {
       assert_true(candidate is Err(Resolution(AuthorityNotPermitted)))
     }
