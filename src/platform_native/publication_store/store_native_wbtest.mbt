@@ -1534,6 +1534,46 @@ fn Store::read_saved_result_publication_row(
 }
 
 ///|
+test "native publication wire uses its original bound on the shared SQLite loan" {
+  guard native_payload_fixture("publication-wire-bound", 512L)
+    is Some((store, _, _, _)) else {
+    return
+  }
+  let body = Bytes::make(131073, b'x')
+  let namespace_name = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  let key = "capture"
+  store
+  .with_write(write => {
+    write
+    .insert_with_body_extent(namespace_name, key, body, 131073L)
+    .map_err(issue => Database(issue))
+  })
+  .unwrap()
+  |> ignore
+  let (journal, publication, limited) = store
+    .with_read(read => {
+      Ok(
+        (
+          read.read_with_body_limit(namespace_name, key, 131073L),
+          read_publication_wire_point(
+            read,
+            ReadPublicationContract(key, 131073L, Some(0L)),
+          ),
+          read_publication_wire_point(
+            read,
+            ReadPublicationContract(key, 131072L, None),
+          ),
+        ),
+      )
+    })
+    .unwrap()
+  assert_true(journal is Err(@sqlite.Physical(_)))
+  assert_eq(@utf8.encode(publication.unwrap()), body)
+  assert_true(limited is Err(Database(@sqlite.BodyTooLarge)))
+  store.close().unwrap() |> ignore
+}
+
+///|
 test "native combined publication reads the common head at its exact SQLite row" {
   guard native_payload_fixture("combined-head", 512L)
     is Some((store, authority, library, root)) else {

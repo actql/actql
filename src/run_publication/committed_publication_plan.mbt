@@ -534,5 +534,5 @@ pub fn CommittedResultSelection::matches_retention(
   self : Self,
   retention : PublicationContract,
 ) -> Bool {
-  self.record.retention.wire == retention.wire
+  result_retention_bounds_equal(self.record.retention, retention)
 }

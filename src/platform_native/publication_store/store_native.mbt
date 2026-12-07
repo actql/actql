@@ -3012,7 +3012,27 @@ fn read_publication_wire_point(
   plan : @run_host.ClientPublicationReadPlan,
 ) -> Result[String, NativePublicationStoreIssue] {
   @run_host.read_client_publication_store_wire(
-    target => read_publication_point(store_read, target),
+    target => {
+      // Publication kept its configured wire bound when it joined the Journal.
+      // Borrow and copy a body only within that original Publication bound.
+      let { namespace_name, key, } = target.key
+      match store_read.observe_body_extent(namespace_name, key) {
+        Ok(original) if original.body_bytes <= target.max_body_bytes =>
+          store_read
+          .read_exact_body_extent(namespace_name, key, original)
+          .map(row => {
+            Some(@run_host.ClientJournalPhysicalRow::{
+              key,
+              revision: row.revision,
+              body: row.body,
+            })
+          })
+          .map_err(issue => Database(issue))
+        Ok(_) => Err(Database(@sqlite.BodyTooLarge))
+        Err(@sqlite.NotFound) => Ok(None)
+        Err(issue) => Err(Database(issue))
+      }
+    },
     plan,
     StateCollision,
   ).bind(wire => {
