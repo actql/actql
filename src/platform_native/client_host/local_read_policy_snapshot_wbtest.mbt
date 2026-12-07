@@ -4,13 +4,14 @@
 fn read_snapshot_selected_original(
   name : String,
   accepted_policy~ : Bool = false,
+  root~ : String = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap(),
 ) -> (
   NativeLocalHostConnection,
   NativeLocalReadPolicyBinding,
   @host.ClientRequestIdentity,
   @result_access.NativeResultReadFacts,
 ) raise {
-  let host = selected_read_roles_fixture(name, accepted_policy~)
+  let host = selected_read_roles_fixture(name, accepted_policy~, root~)
   let crypto = epoch_test_crypto()
   let scope = host.authority_scope_cid("local-cli", "local", crypto).unwrap()
   let epoch = host.epoch.issue_epoch(scope, true, 1000.0).unwrap()
@@ -404,9 +405,17 @@ test "accepted Run root correspondence cannot select another body Result or Requ
   guard binding.run_policy_original is Some((reference, bound, _)) else {
     fail("missing original packet")
   }
+  let parent = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let foreign = "foreign-accepted-policy-root"
+  @filesystem.open_private_root(parent)
+  .unwrap()
+  .create_directory(foreign)
+  .unwrap()
+  |> ignore
   let (other_host, other_binding, _, _) = read_snapshot_selected_original(
-    "foreign-accepted-policy-root",
+    foreign,
     accepted_policy=true,
+    root=parent + "/" + foreign,
   )
   defer other_host.close() |> ignore
   guard other_binding.run_policy_original is Some((_, _, foreign_policy)) else {
