@@ -504,39 +504,37 @@ test('publication persister retains legacy receivers and waits for the selected 
 
 test('initial publication group consumes actual Common originals and keeps the post-group cancellation boundary', async t => {
   const control = runtimeCore(moon).publicationControl;
-  const attempt = control.seal('publication_attempt', JSON.stringify({
-    version:'actql-publication-attempt/0.1', publication_request_cid:cid('1'),
-    run_definition_cid:cid('2'), attempt_id:'actual-initial-group', fence_cid:cid('3'),
-    started_at:'2026-09-18T00:00:01.000Z',
-  }), limits);
   const directory = await mkdtemp(join(tmpdir(), 'actql-common-initial-group-'));
-  let store: Store | undefined;
-  t.after(async () => { if (store !== undefined) await store.close(); await rm(directory, {recursive:true}); });
-  store = await openLocalPublicationStore({directory, storeAuthorityCid:cid('5'),
+  let opened: Store | undefined;
+  t.after(async () => { if (opened !== undefined) await opened.close(); await rm(directory, {recursive: true}); });
+  const store = opened = await openLocalPublicationStore({directory, storeAuthorityCid:cid('5'),
     capacityBytes:1024*1024, maxObjectBytes:65536, maxObjects:100,
     maxContractNodes:4096, maxContractDepth:64}, control);
-  await store.createAttempt(attempt.wire);
-  const source = await readFile(new URL('./run-publication.mjs', import.meta.url), 'utf8');
-  const ast = parse(source, {sourceType:'module', ecmaVersion:'latest'});
-  const helper = ast.body.find(node=>node.type==='FunctionDeclaration' && node.id?.name==='appendInitialStates');
-  const initial = ast.body.find(node=>node.type==='FunctionDeclaration' && node.id?.name==='initialPublicationStates');
-  const member = ast.body.find(node=>node.type==='VariableDeclaration' && node.declarations.some(item=>item.id.type==='Identifier'&&item.id.name==='member'));
-  const append = Function('fail', source.slice(member!.start,member!.end)+'\n'+source.slice(initial!.start,initial!.end)+'\n'+source.slice(helper!.start,helper!.end)+'\nreturn appendInitialStates;')(
-    (code: string)=>{throw Object.assign(new Error(code),{code});});
-  let issued = 0;
+  const cancellation = new AbortController();
+  let issued = 0, groups = 0, attemptCid: string | undefined;
   const observed = {...control, issuePublicationRecord(...args: Parameters<Control['issuePublicationRecord']>) {
-    issued++; return Reflect.apply(control.issuePublicationRecord, control, args);
+    issued++;
+    return control.issuePublicationRecord(...args);
   }};
-  const committing = await append(store, observed, attempt, undefined, ()=>'2026-09-18T00:00:02.000Z', limits);
-  assert.equal(issued,2);
-  assert.equal(JSON.parse(committing.wire).state,'committing');
-  assert.equal(control.publicationAttemptAction(committing,false,false),'check_active');
-  assert.equal(control.publicationCancellationAction(committing),'cancel_committing');
-  const cancelled = control.issuePublicationRecord(attempt, committing, {
-    state:'cancelled',observedAt:'2026-09-18T00:00:03.000Z',cleanupOwnerCids:[],uncommittedConfirmed:true,
-  },limits);
-  await store.appendRecord(cancelled.wire,{uncommittedConfirmed:true});
-  assert.equal((await store.latestRecord(attempt.identity))!.state,'cancelled');
+  const input = publicationStartOptions(observed, {...store,
+    beginPublicationAttemptWithRecords: undefined,
+    async appendInitialPublicationRecords(records) {
+      groups++;
+      assert.equal(issued, 2);
+      assert.deepEqual(records.map(record => JSON.parse(record.wire).state), ['preparing', 'committing']);
+      await store.appendInitialPublicationRecords(records);
+      const committing = records[1];
+      attemptCid = JSON.parse(committing.wire).publication_attempt_cid;
+      assert.equal(control.publicationAttemptAction(committing, false, false), 'check_active');
+      assert.equal(control.publicationCancellationAction(committing), 'cancel_committing');
+      cancellation.abort();
+    },
+  }, 'actual-initial-group', cancellation.signal);
+  await assert.rejects(publishEffectFreeRun(input), {name: 'AbortError'});
+  assert.equal(groups, 1);
+  assert.equal(issued, 3);
+  assert(attemptCid);
+  assert.equal((await store.latestRecord(attemptCid))!.state, 'cancelled');
 });
 
 test('complete publication start consumes actual Common originals and preserves later cancellation', async t => {
