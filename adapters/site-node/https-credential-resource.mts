@@ -178,6 +178,7 @@ type ResourceOptions = Invocation & TlsOptions & {
   maxResponseBytes?: number;
   returnRejectedResponse?: boolean;
   retainRunResponseOriginal?: boolean;
+  isolateRunResponseBody?: boolean;
   currentBeforeSend?: CurrentRead;
   responseCustody?: unknown;
   observeResponseBytes?: (count: number) => unknown;
@@ -194,6 +195,7 @@ type RunResponseFacts = Readonly<{
   use: CredentialClaim['use'];
   scope: RunScope;
   response: ResourceResponse;
+  isolatedBody: boolean;
   method: string;
   path: string;
   requestBodyBytes: number;
@@ -205,9 +207,7 @@ type RunResponseFacts = Readonly<{
 type RunResponseOriginal = {
   control: CredentialControl;
   journal: Journal;
-  body: Buffer;
-  bodySnapshot: Uint8Array;
-  byteLength: number;
+  mutableBody: {body: Buffer; snapshot: Uint8Array} | undefined;
   confirmed: boolean;
   failure: Error | undefined;
   facts: RunResponseFacts;
@@ -237,7 +237,29 @@ const bindings = new WeakMap<object, BindingState>();
 // The exact returned response is the key; bytes/CIDs or a replayed Journal row
 // cannot construct the original physical claim. This contains no secret.
 const runResponseOriginals = new WeakMap<object, RunResponseOriginal>();
+const isolatedResponseBodies = new WeakMap<object, Uint8Array>();
 const compareBodyBytes = Buffer.compare;
+const ResponseBytes = Uint8Array;
+const bufferFromResponseBytes = Buffer.from;
+
+function withIsolatedBody<Value extends object>(fields: Value, original: Uint8Array) {
+  const response = Object.freeze({...fields,
+    // Use dedicated backing even for short replies. A pooled copy can expose
+    // other live bytes through its ArrayBuffer.
+    get body() {return bufferFromResponseBytes(new ResponseBytes(original).buffer);},
+  });
+  isolatedResponseBodies.set(response, original);
+  return response;
+}
+
+export function isolatedCredentialResponseByteLength(response: unknown): number | undefined {
+  return isolatedResponseBodies.get(response as object)?.byteLength;
+}
+
+export function sameIsolatedCredentialResponseBody(first: object | undefined, second: object | undefined) {
+  const original = isolatedResponseBodies.get(first as object);
+  return original !== undefined && original === isolatedResponseBodies.get(second as object);
+}
 
 // Private synchronous consumer for an original legacy Run response. This is
 // historical DATA, not current authority, a new use, Store custody or an ACK.
@@ -251,12 +273,15 @@ export function withHttpsCredentialRunResponseOriginal<Result>(response: Resourc
     fail('RemoteCredentialRunResponseOriginalUnavailable');
   }
   if (original.failure !== undefined) throw original.failure;
-  const body = response.body;
-  if (body !== original.body || body.byteLength !== original.byteLength ||
-      compareBodyBytes(body, original.bodySnapshot) !== 0) {
-    original.failure = Object.assign(new Error('RemoteCredentialRunResponseChanged'),
-      {code: 'RemoteCredentialRunResponseChanged'});
-    throw original.failure;
+  if (original.mutableBody !== undefined) {
+    const body = response.body;
+    const {body: originalBody, snapshot} = original.mutableBody;
+    if (body !== originalBody || body.byteLength !== snapshot.byteLength ||
+        compareBodyBytes(body, snapshot) !== 0) {
+      original.failure = Object.assign(new Error('RemoteCredentialRunResponseChanged'),
+        {code: 'RemoteCredentialRunResponseChanged'});
+      throw original.failure;
+    }
   }
   const result = consume(original.facts);
   if (result !== null && result !== undefined && typeof (result as {then?: unknown}).then === 'function') {
@@ -847,6 +872,7 @@ async function callCredentialResource({
   maxResponseBytes = 1_048_576,
   returnRejectedResponse = false,
   retainRunResponseOriginal = false,
+  isolateRunResponseBody = false,
   currentBeforeSend,
   responseCustody,
   observeResponseBytes,
@@ -861,6 +887,8 @@ async function callCredentialResource({
       !count(maxResponseBytes) || maxResponseBytes === 0 ||
       typeof returnRejectedResponse !== 'boolean' ||
       typeof retainRunResponseOriginal !== 'boolean' ||
+      typeof isolateRunResponseBody !== 'boolean' ||
+      (isolateRunResponseBody && !retainRunResponseOriginal) ||
       (currentBeforeSend !== undefined && typeof currentBeforeSend !== 'function')) {
     fail('InvalidRemoteCredentialCall');
   }
@@ -1008,10 +1036,10 @@ async function callCredentialResource({
     // The same Source owns the actual bounded body even when the following
     // current/Journal/outcome check refuses. Retention is DATA, not authority
     // or a response outcome. Its original caller still owns the real charge.
+    const isolatedBody = isolateRunResponseBody ? new ResponseBytes(response.body) : undefined;
     if (retainResponse !== undefined) {
-      // Borrow only the SAME native body. Unselected response headers and
-      // credential/outcome correspondence remain in this physical Owner.
-      const retained = retainResponse(Object.freeze({body: response.body}));
+      const retained = retainResponse(isolatedBody === undefined
+        ? Object.freeze({body: response.body}) : withIsolatedBody({}, isolatedBody));
       if (retained !== undefined) await retained;
     }
     if (fenced) {
@@ -1051,22 +1079,25 @@ async function callCredentialResource({
       return Object.freeze({useCid: claimed.record.useCid, accepted,
         statusCode: response.statusCode, headers, body: response.body});
     }
-    const result = Object.freeze({
+    const receipt = {
       useCid: claimed.record.useCid,
       accepted,
       statusCode: response.statusCode,
       headers,
-      body: response.body,
-    });
+    };
+    const result = isolatedBody === undefined
+      ? Object.freeze({...receipt, body: response.body})
+      : withIsolatedBody(receipt, isolatedBody);
     // All fallible allocation/hash work precedes the outcome COMMIT. No
     // receiver runs here, and a failed COMMIT publishes no original response.
-    const retained: RunResponseOriginal = {control, journal, body: response.body,
-      // This bounded copy has its own backing buffer, never exposed to a
-      // consumer. Later checks compare bytes instead of rehashing the response.
-      bodySnapshot: new Uint8Array(response.body),
-      byteLength: response.body.byteLength, confirmed: false,
+    const retained: RunResponseOriginal = {control, journal,
+      // A mutable reply still needs the byte comparison against its snapshot.
+      mutableBody: isolatedBody === undefined
+        ? {body: response.body, snapshot: new ResponseBytes(response.body)} : undefined,
+      confirmed: false,
       failure: undefined, facts: Object.freeze({grant: claimed.grant,
-        use: claimed.use, scope: scope as RunScope, response: result, method: operation.method,
+        use: claimed.use, scope: scope as RunScope, response: result,
+        isolatedBody: isolatedBody !== undefined, method: operation.method,
         path: operation.path, requestBodyBytes: operation.requestBytes,
         // Retain only the actual immutable text sent by this original operation.
         // This private historical projection is not a request reconstructed from

@@ -7,6 +7,8 @@ import {types} from 'node:util';
 import {ownHttpRequest, ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
 import {ownInvocationAuthorization, invocationBindingsMatch, invocationScopeFields,
   invokeScopedCredentialOperation} from '../host-common/owned-invocation-context.mjs';
+import {isolatedCredentialResponseByteLength,
+  sameIsolatedCredentialResponseBody} from '../site-node/https-credential-resource.mjs';
 
 type Method<Result = unknown> = (...args: unknown[]) => Result;
 type SetupOptions = Readonly<{
@@ -327,8 +329,11 @@ export function createInstalledCredentialSourceReader(options: unknown) {
         }
       } catch (cause) {setupFailed = true; setupFailure = cause;}
       const responseCustody = Object.freeze<Custody>({retain(response) {
-        if (!readPending || retired || !ArrayBuffer.isView(response?.body)) fail('ForeignInstalledSourceResponse');
-        responses!.push(response!); responseCount++; responseBytes += BigInt(response!.body.byteLength);
+        if (!readPending || retired) fail('ForeignInstalledSourceResponse');
+        const isolatedBytes = isolatedCredentialResponseByteLength(response);
+        if (isolatedBytes === undefined && !ArrayBuffer.isView(response?.body)) fail('ForeignInstalledSourceResponse');
+        responses!.push(response!); responseCount++;
+        responseBytes += BigInt(isolatedBytes ?? response!.body.byteLength);
         if (responseCount > maxResponses) fail('InstalledSourceResponseCountLimit');
       }});
       async function beforeSourceSend(verifyCurrent: () => Promise<void>) {
@@ -370,7 +375,11 @@ export function createInstalledCredentialSourceReader(options: unknown) {
           }
         }
         if (failed) throw failure;
-        if (response?.body !== body) fail('ForeignInstalledSourceResponse');
+        const sameOriginal = isolatedCredentialResponseByteLength(received) === undefined
+          ? response?.body === body : sameIsolatedCredentialResponseBody(response, received);
+        if (!sameOriginal) {
+          fail('ForeignInstalledSourceResponse');
+        }
         return {response, charge} as {response: Response; charge: unknown};
       }
       async function readStandard(initialAuthorization: unknown, credential: Credential) {
@@ -508,6 +517,12 @@ export function createInstalledCredentialSourceReader(options: unknown) {
                 : Object.getOwnPropertyDescriptor(occurrence.value, 'retainRunResponseOriginal');
               if (retainedResponse !== undefined && (!Object.hasOwn(retainedResponse, 'value') ||
                   typeof retainedResponse.value !== 'boolean')) fail('InvalidInstalledSourceReadChildOriginal');
+              const isolateBody = occurrence === undefined ? undefined
+                : Object.getOwnPropertyDescriptor(occurrence.value, 'isolateRunResponseBody');
+              if (isolateBody !== undefined && (!Object.hasOwn(isolateBody, 'value') ||
+                  typeof isolateBody.value !== 'boolean' || isolateBody.value && retainedResponse?.value !== true)) {
+                fail('InvalidInstalledSourceReadChildOriginal');
+              }
               const originalField = Object.getOwnPropertyDescriptor(prepared, 'originalAuthorization');
               const authorizationField = Object.getOwnPropertyDescriptor(prepared, 'authorization');
               let supplied;
@@ -574,7 +589,8 @@ export function createInstalledCredentialSourceReader(options: unknown) {
               // Preserve the native protocol's existing response-original
               // request while keeping this SAME bound credential's authority.
               const responseCredential = retainedResponse?.value === true
-                ? Object.freeze({...credential, retainRunResponseOriginal: true}) : credential;
+                ? Object.freeze({...credential, retainRunResponseOriginal: true,
+                  ...(isolateBody?.value === true ? {isolateRunResponseBody: true} : {})}) : credential;
               const received = await receiveSourceResponse(responseCustody => invokeScopedCredentialOperation({authorization,credential:responseCredential,
                 callResource: (input: Readonly<Record<string, unknown>>) => Reflect.apply(callResource!,selectedSite!.site,[{...input,currentBeforeSend:() => beforeSourceSend(verifyChild)}]),
                 operation,method:request.method,path:request.target,headers:request.headers,
@@ -591,8 +607,9 @@ export function createInstalledCredentialSourceReader(options: unknown) {
               }
               await verifyChild();
               if (responseCapacity !== undefined) {
-                const capacity = callProjection(responseCapacity, provider, [response.body.byteLength,
-                  response.body, request.target, responseBytes, responseCount]);
+                const body = response.body;
+                const capacity = callProjection(responseCapacity, provider, [body.byteLength,
+                  body, request.target, responseBytes, responseCount]);
                 callProjection(reserveResponseCapacity, undefined, [capacity]);
                 // Same checked Resource current boundary above; do not repeat
                 // its external callback merely to inspect these local fences.

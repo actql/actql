@@ -38,6 +38,8 @@ export type NodeConnectorReadOptions = Readonly<{
 }>;
 type Execution = Readonly<{
   prefix: Prefix; escaped?: Set<object>;
+  collectRows: boolean;
+  isolateBodies: boolean;
   codes: Readonly<{originalChanged: string; observationNotAdmitted: string}>;
   prepare(): Preparation; run(read: unknown, ports: Ports): Promise<ReadOutput>;
   retire?(read: unknown): void; current?(): void;
@@ -59,8 +61,9 @@ export function releaseConnectorReadPrefix(prefix: Prefix, escaped: Set<object>)
 
 export async function runNodeConnectorRead({credential, callResource, authorizationFor, chargePage,
   consumeObservation, consumePage, signal}: NodeConnectorReadOptions,
-  {prefix, escaped, codes, prepare, run, retire, current}: Execution) {
-  const originalCredential = Object.freeze({...credential, retainRunResponseOriginal: true});
+  {prefix, escaped, collectRows, isolateBodies, codes, prepare, run, retire, current}: Execution) {
+  const originalCredential = Object.freeze({...credential, retainRunResponseOriginal: true,
+    ...(isolateBodies ? {isolateRunResponseBody: true} : {})});
   const {control, journal} = originalCredential;
   const {useProjection, identity: grantIdentity} = control;
   const remember = (value: unknown) => {
@@ -74,6 +77,8 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
     if (prefixFailure !== undefined) throw prefixFailure.cause;
     try {
       signal?.throwIfAborted();
+      // Admitted bodies held exclusively by the Credential owner cannot change.
+      if (isolateBodies) return;
       for (const entry of prefix.responses) {
         if (entry === admitted) continue;
         withHttpsCredentialRunResponseOriginal(entry.response, control, journal, facts => {
@@ -86,7 +91,8 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
   };
 
   let charge: unknown;
-  const rows: Row[] = [];
+  const admittedResponses = new WeakSet<Response>();
+  const rows: Row[] | undefined = collectRows ? [] : undefined;
   const ports: Ports = {
     async send(ordinal, operation, method, path, bytes, headers, responseHeaders, maxRequestBytes, maxResponseBytes) {
       signal?.throwIfAborted();
@@ -105,15 +111,17 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
       prefix.responses.push(entry);
       entry.facts = withHttpsCredentialRunResponseOriginal(response, control, journal, value => {
         const use = Reflect.apply(useProjection, control, [value.use]);
-        if (value.response !== response || value.method !== method || value.path !== path ||
+        if ((isolateBodies && value.isolatedBody !== true) ||
+            value.response !== response || value.method !== method || value.path !== path ||
             value.requestBodyText !== body || value.requestBodyBytes !== bytes.byteLength ||
             use[0] !== response.useCid || use[1] !== expectedGrantCid || use[2] !== expectedUseId ||
-            prefix.responses.slice(0, -1).some(previous => previous.response === response) ||
+            admittedResponses.has(response) ||
             (prefix.responses.length > 1 && !invocationBindingsMatch(value.scope, prefix.responses[0].facts!.scope, control))) {
           fail(codes.originalChanged);
         }
         return value;
       });
+      admittedResponses.add(response);
       Object.freeze(entry);
       if (chargePage !== undefined) {
         checkPrefix(entry);
@@ -132,7 +140,7 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
     async consume(wire, page) {
       const pageRows = JSON.parse(wire) as readonly Row[];
       if (consumePage !== undefined) await consumePage(pageRows, page, Object.freeze({charge}));
-      for (const row of pageRows) rows.push(row);
+      if (rows !== undefined) for (const row of pageRows) rows.push(row);
     },
   };
   try {
@@ -152,7 +160,7 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
       });
     }
     const pages: Page[] = JSON.parse(output.wire);
-    const result = Object.freeze({rows: Object.freeze(rows), pages: Object.freeze(pages.map(page => Object.freeze(page))), complete: true});
+    const result = Object.freeze({rows: Object.freeze(rows ?? []), pages: Object.freeze(pages.map(page => Object.freeze(page))), complete: true});
     remember(result);
     return result;
   } catch (cause) {
