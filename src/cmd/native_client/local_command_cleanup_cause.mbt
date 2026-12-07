@@ -654,6 +654,7 @@ fn command_preparation_cleanup_cause(
         SourceChanged => "SourceChanged"
         AmbiguousInitialization => "AmbiguousInitialization"
         InterruptedInitialization => "InterruptedInitialization"
+        ContentEvidenceKeyUnavailable => "ContentEvidenceKeyUnavailable"
         Closed => "Closed"
         Encoding => "Encoding"
         Crypto(_) => "Crypto"

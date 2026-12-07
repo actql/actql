@@ -6,6 +6,7 @@ import {prepareCanonicalLocalPublicationOwnership, prepareLocalPublicationStoreO
   closePreparedLocalPublicationStoreOwnership, assertOriginalPreparedLocalPublicationStoreOwnership}
   from '../store-local/prepared-publication-store-ownership.mjs';
 import {admitHostRootFormat, rejectLegacyHostControlRoot} from './host-root-format.mjs';
+import {preparePrivateEvidenceKeyInstallation} from './local-continuation-evidence.mjs';
 import {openFreshOrdinaryValuesState, openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 import {prepareCanonicalStandardAccount} from './ordinary-local-account.mjs';
 import {openOrdinaryValuesPublisher} from './ordinary-values-publication-owner.mjs';
@@ -39,6 +40,7 @@ type ValuesInstallation = Readonly<{
 type ValuesEpochOptions = Pick<NonNullable<Parameters<typeof openClientRequestJournal>[1]>,
   'submissionEpochNow' | 'submissionEpochTtlMs'>;
 type RootAdmission = Awaited<ReturnType<typeof admitHostRootFormat>>;
+type PublicationEvidence = NonNullable<Awaited<ReturnType<typeof preparePrivateEvidenceKeyInstallation>>>;
 type CloseState = Readonly<{
   pending: boolean; journalPending: boolean; privateEvidencePending: boolean; ownershipPending: boolean;
 }>;
@@ -60,8 +62,10 @@ type OrdinaryJournalView = Readonly<{
   closeValuesJournal(): Promise<Readonly<{pending: boolean}>>;
   publicationOwnership(): object;
   assertInitializationCurrent(): undefined;
+  preparePublicationEvidence(runtime: unknown, storeAuthorityCid: string): Promise<void>;
+  takePublicationEvidence(storeAuthorityCid: string): PublicationEvidence | undefined;
   privateEvidenceInitializationOwnership(): object;
-  assertPrivateEvidenceFirstInitialization(): undefined;
+  privateEvidenceRootAdmission(): RootAdmission | undefined;
   retainPrivateEvidenceInitialization(duty: object): undefined;
 }>;
 const installations = new WeakMap<object, Readonly<{
@@ -122,6 +126,9 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   let valuesPublisherFlight: Promise<ValuesPublication> | undefined, valuesPublisher: ValuesPublication | undefined;
   let valuesInstallationFlight: Promise<ValuesInstallation> | undefined;
   let privateEvidenceInitialization: object | undefined, privateEvidenceStatus: (() => unknown) | undefined;
+  let publicationEvidence: PublicationEvidence | undefined;
+  let publicationEvidenceAuthority: string | undefined;
+  let publicationEvidenceFlight: Promise<void> | undefined;
   let rootFormatAdmission: RootAdmission | undefined;
   let rootFormatAttempted = false;
   const current = (): undefined => {
@@ -225,6 +232,9 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     const pending = Promise.resolve().then(async () => {
       // Close any acquired Journal child before releasing shared ownership.
       if ((await closePhysicalJournal()).pending) return status();
+      if (publicationEvidenceFlight !== undefined) {try {await publicationEvidenceFlight;} catch {}}
+      publicationEvidence?.key.fill(0);
+      publicationEvidence = undefined;
       // Key initialization retains its own failed FD/cleanup. The Journal
       // may close independently, but the same shared exclusion cannot retire
       // before that original child acknowledges close.
@@ -448,21 +458,44 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       current();
       assertOriginalPreparedLocalPublicationStoreOwnership(ownership, join(root, 'publication'));
     },
+    preparePublicationEvidence(runtime: unknown, storeAuthorityCid: string) {
+      current();
+      if (publicationEvidenceAuthority !== undefined && publicationEvidenceAuthority !== storeAuthorityCid) {
+        throw new TypeError('InvalidPrivateEvidenceInstallation');
+      }
+      publicationEvidenceAuthority = storeAuthorityCid;
+      publicationEvidenceFlight ??= Promise.resolve().then(async () => {
+        publicationEvidence = await preparePrivateEvidenceKeyInstallation(join(root, 'checkpoints'), {
+          storeDirectory: join(root, 'publication'), storeAuthorityCid, runtime,
+          preparedOwnership: view.privateEvidenceInitializationOwnership(),
+          assertCurrent: () => view.assertInitializationCurrent(),
+          rootAdmission: view.privateEvidenceRootAdmission(),
+        });
+        if (publicationEvidence === undefined) {
+          throw Object.assign(new Error('PrivateEvidenceKeyUnavailable'), {code: 'PrivateEvidenceKeyUnavailable'});
+        }
+      });
+      return publicationEvidenceFlight;
+    },
+    takePublicationEvidence(storeAuthorityCid: string) {
+      current();
+      if (publicationEvidenceAuthority === undefined) return undefined;
+      if (publicationEvidenceAuthority !== storeAuthorityCid || publicationEvidence === undefined) {
+        throw new TypeError('InvalidPrivateEvidenceInstallation');
+      }
+      const original = publicationEvidence;
+      publicationEvidence = undefined;
+      return original;
+    },
     privateEvidenceInitializationOwnership() {
       current();
       assertOriginalPreparedLocalPublicationStoreOwnership(ownership, join(root, 'publication'));
       return ownership!;
     },
-    assertPrivateEvidenceFirstInitialization(): undefined {
+    privateEvidenceRootAdmission() {
       current();
       assertOriginalPreparedLocalPublicationStoreOwnership(ownership, join(root, 'publication'));
-      // This initializer's actual marker creation, not absent key/Store
-      // directories, establishes the first setup. A saved intent separately
-      // resumes its original generation on later installations.
-      if (rootFormatAdmission !== 'new') {
-        throw Object.assign(new Error('PrivateEvidenceFirstInitializationUnavailable'),
-          {code: 'PrivateEvidenceFirstInitializationUnavailable'});
-      }
+      return rootFormatAdmission;
     },
     retainPrivateEvidenceInitialization(duty: object): undefined {
       current();

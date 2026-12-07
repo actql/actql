@@ -8,7 +8,7 @@ import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {installRemoteCheckpoints} from './client-checkpoints.mjs';
+import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 
 // Independent existing admission inputs and resource tuple, not generated

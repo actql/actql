@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {installRemoteCheckpoints} from './client-checkpoints.mjs';
+import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {effectTargetReadContinuation} from './effect-target-read-continuation.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';

@@ -1032,6 +1032,13 @@ jobs:
           node scripts/local-checks.mjs test node --
           --test-name-pattern '^ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|serializes bounded CSV)|Content reopens)|combined Journal retries a pending Publisher return)'
           adapters/host-node/ordinary-host-connected.actual.test.mjs
+      - name: Test owner-bound private evidence key initialization
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        run: >-
+          node scripts/local-checks.mjs test node --
+          --test-name-pattern '^(ordinary|private|raced-away)'
+          adapters/host-node/private-evidence-key-bounded.test.mjs
+          adapters/host-node/ordinary-private-evidence-initialization.test.mjs
       - name: Test ordinary Project Source and STORE original recovery
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/host-node/ordinary-project-files-host.actual.test.mjs adapters/host-node/ordinary-project-store-host.actual.test.mjs

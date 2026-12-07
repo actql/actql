@@ -57,7 +57,7 @@ function stringProjection(value: unknown, length: number) {
   return Object.freeze([...(value as string[])]);
 }
 
-export function createInstallationPreparationMetadata(moon: unknown) {
+export function createInstallationPreparationMetadata(moon: unknown, bindControl?: (control: object) => void) {
   const methods = Object.fromEntries(names.map(name => [name,
     (moon as RuntimeView)?.['clientInstallationPreparation' + name]]));
   if (names.some(name => typeof methods[name] !== 'function')) {
@@ -184,6 +184,7 @@ export function createInstallationPreparationMetadata(moon: unknown) {
         },
         useProjection: (token: unknown) => stringProjection(call('UseProjection', own(uses, token, subject)), 4),
       });
+      bindControl?.(control);
       controls.set(subject as object, control); return control;
     },
     retireMetadataView() {

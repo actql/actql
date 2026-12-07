@@ -33,7 +33,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))
   }
-  let (bytes, nodes, depth) = native_mock_model_evidence_key_codec_limits
+  let (bytes, nodes, depth) = native_private_evidence_read_codec_limits
   guard journal_row_construction_working(bytes, nodes, depth)
     is Some((retained, working, block)) else {
     return Err(CapacityExceeded)
@@ -67,16 +67,15 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let key = match native_mock_model_evidence_key(host, binding, reads) {
+  let key = match native_content_evidence_key(host, reads) {
     Ok(value) => value
     Err(Epoch(issue)) => return Err(Epoch(issue))
-    Err(Crypto(issue)) => {
+    Err(issue) => {
       if self.read_operation_issue is None {
-        self.read_operation_issue = Some(Crypto(issue))
+        self.read_operation_issue = Some(issue)
       }
       return Err(CustodyLost)
     }
-    Err(_) => return Err(Encoding)
   }
   let leaves : Array[@publication.RunEvidenceValue] = []
   for
@@ -346,7 +345,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
   self.capture
   .with_current_adoption_material_in_original_read((host, _, operations) => {
     let reads = operations.reads
-    let (bytes, nodes, depth) = native_mock_model_evidence_key_codec_limits
+    let (bytes, nodes, depth) = native_private_evidence_read_codec_limits
     guard journal_row_construction_working(bytes, nodes, depth)
       is Some((retained, working, block)) else {
       return Err(Journal(CapacityExceeded))
@@ -363,7 +362,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
       Ok(_) => ()
       Err(issue) => return Err(Journal(issue))
     }
-    let key = match native_mock_model_evidence_key(host, binding, reads) {
+    let key = match native_content_evidence_key(host, reads) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }

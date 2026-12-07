@@ -36,8 +36,8 @@ import {openNodeInferOperation} from './infer-operation.mjs';
 import {mediaInstallation, generatedContentModelProviders} from './fixtures/generated-model-installation.fixture.mjs';
 import {installRunKeyedContentCapture} from './installed-keyed-content-capture.mjs';
 import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
-import {createPrivateEvidenceKey, loadPrivateEvidenceKey,
-  openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {createPrivateEvidenceKey, loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {installCompletionObserver} from '../host-common/completion-observer.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {connect as connectRemote} from '../../packages/sdk/index.mjs';

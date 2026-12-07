@@ -50,6 +50,8 @@ test "native credential resource installation requires an HTTPS authority" {
           path: "/records",
           verb: @http.Get,
           max_request_bytes: 0,
+          request_headers: None,
+          response_headers: None,
           secret_path: "/unused",
         },
       ],
@@ -90,6 +92,9 @@ test "native credential resource consumes one durable scoped use" {
     is Some(public_key) &&
     @env.get_env_var("ACTQL_TEST_NATIVE_CREDENTIAL_JOURNAL")
     is Some(journal_path) else {
+    println(
+      "SKIP: native credential resource consumes one durable scoped use requires the signed mTLS fixture",
+    )
     return
   }
   let sqlite = @sqlite.load_library(sqlite_path).unwrap()
@@ -104,9 +109,15 @@ test "native credential resource consumes one durable scoped use" {
       {
         resource_origin: origin,
         operation: "records:read",
-        path: "/credential",
+        path: "/credential-durable-use",
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: Some(
+          @io.credential_request_headers([("x-request-proof", "credential")]).unwrap(),
+        ),
+        response_headers: Some(
+          @io.credential_response_header_names(["x-proof"]).unwrap(),
+        ),
         secret_path: secret,
       },
     ],
@@ -165,9 +176,11 @@ test "native credential resource consumes one durable scoped use" {
       {
         resource_origin: origin,
         operation: "records:read",
-        path: "/credential",
+        path: "/credential-durable-use",
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
         secret_path: secret,
       },
     ],
@@ -195,9 +208,11 @@ test "native credential resource consumes one durable scoped use" {
       {
         resource_origin: origin,
         operation: "records:read",
-        path: "/credential",
+        path: "/credential-durable-use",
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
         secret_path: secret,
       },
     ],
@@ -226,9 +241,11 @@ test "native credential resource consumes one durable scoped use" {
       {
         resource_origin: origin,
         operation: "records:read",
-        path: "/credential",
+        path: "/credential-durable-use",
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
         secret_path: secret,
       },
     ],
@@ -265,9 +282,11 @@ test "native credential resource consumes one durable scoped use" {
       {
         resource_origin: origin,
         operation: "records:read",
-        path: "/credential",
+        path: "/credential-durable-use",
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
         secret_path: secret,
       },
     ],
@@ -289,23 +308,40 @@ test "native credential resource consumes one durable scoped use" {
   let response = call_native_credential_resource(service, grant, "use-a", scope).unwrap()
   assert_eq(response.status, 200)
   assert_eq(response.body, b"{\"authorized\":true}")
+  assert_eq(
+    response.headers.map(field => (field.name, field.value, field.occurrences)),
+    [("x-proof", "credential", 1)],
+  )
   let status = query_native_credential_use(service, grant, "use-a", scope).unwrap()
   assert_eq(status.use_cid, response.use_cid)
   assert_eq(status.outcome, "succeeded")
   assert_eq(status.status, Some(200))
   assert_eq(stages, ["claim", "send", "query", "return"])
-  revoke_native_credential_grant(service, grant).unwrap()
-  guard call_native_credential_resource(service, grant, "revoked", scope)
-    is Err(Credential(@credential.CredentialGrantInactive)) else {
-    fail("revoked credential grant started another resource call")
-  }
+  // While the grant is active, retries and new uses reach the durable claim.
   guard call_native_credential_resource(service, grant, "use-a", scope)
     is Err(UseAlreadyClaimed) else {
-    fail("exact credential retry started another resource call")
+    fail("active credential retry did not retain the original use")
   }
   guard call_native_credential_resource(service, grant, "use-b", scope)
     is Err(Journal(@sqlite.CapacityExceeded)) else {
     fail("credential use ceiling was not durable")
+  }
+  assert_eq(stages, ["claim", "send", "query", "return", "claim", "claim"])
+  revoke_native_credential_grant(service, grant).unwrap()
+  for use_id in ["revoked", "use-a", "use-b"] {
+    guard call_native_credential_resource(service, grant, use_id, scope)
+      is Err(Credential(@credential.CredentialGrantInactive)) else {
+      fail("revoked credential grant reached claim or resource I/O")
+    }
+  }
+  assert_eq(stages, ["claim", "send", "query", "return", "claim", "claim"])
+  for use_id in ["revoked", "use-b"] {
+    assert_true(
+      database.read(use_scope(grant_cid), use_id) is Err(@sqlite.NotFound),
+    )
+    assert_true(
+      database.read(outcome_scope(grant_cid), use_id) is Err(@sqlite.NotFound),
+    )
   }
   let expired_grant = @credential.prepare_grant(
     "credential-authority-a",
@@ -343,7 +379,7 @@ test "native credential resource consumes one durable scoped use" {
   }
   let foreign : NativeCredentialScope = { ..scope, operation: "records:write", }
   guard call_native_credential_resource(service, grant, "foreign", foreign)
-    is Err(Credential(@credential.CredentialGrantInactive)) else {
+    is Err(AccessDenied) else {
     fail("foreign credential operation was accepted")
   }
   assert_true(client.close())
@@ -359,9 +395,11 @@ test "native credential resource consumes one durable scoped use" {
       {
         resource_origin: origin,
         operation: "records:read",
-        path: "/credential",
+        path: "/credential-durable-use",
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
         secret_path: secret,
       },
     ],

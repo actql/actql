@@ -2,6 +2,7 @@
 package "actql/actql/platform_native/http_client"
 
 import {
+  "actql/actql/connector_io",
   "actql/actql/platform_native/filesystem",
   "moonbitlang/core/debug",
 }
@@ -13,6 +14,8 @@ pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, Nat
 
 pub fn load_library_with_custody(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeHttpLibraryLoadError]
 
+pub fn native_credential_request_headers(@connector_io.CredentialRequestHeaders?, NativeHttpMethod) -> Array[NativeHttpHeader]
+
 // Errors
 
 // Types and methods
@@ -22,12 +25,12 @@ pub fn Client::close(Self) -> Bool
 pub fn Client::close_bearer_post_in_original_scope(Self) -> Result[Unit, NativeHttpIssue]
 pub fn Client::close_checked(Self) -> Result[Unit, NativeHttpIssue]
 pub fn Client::get_bearer_file(Self, String, String, Int64) -> Result[NativeHttpResponse, NativeHttpIssue]
-pub fn Client::get_local_preparation(Self, String, @filesystem.PrivateFileProjection, Int64) -> Result[NativeHttpResponse, NativeHttpIssue]
+pub fn Client::get_local_preparation(Self, String, @filesystem.PrivateFileProjection, Int64, request_target? : @connector_io.CredentialRequestTarget?, request_headers? : @connector_io.CredentialRequestHeaders?, response_headers? : @connector_io.CredentialResponseHeaderNames?) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::poll_bearer_post(Self, wait_milliseconds? : Int32) -> Result[NativeHttpResponse?, NativeHttpIssue]
 pub fn Client::poll_measured_bearer_post(Self, FixedArray[Int64], wait_milliseconds? : Int32) -> Result[NativeHttpResponse?, NativeHttpIssue]
 pub fn Client::post_json(Self, String, Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::request(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
-pub fn Client::request_bearer_file(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes, String, Int64) -> Result[NativeHttpResponse, NativeHttpIssue]
+pub fn Client::request_bearer_file(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes, String, Int64, request_target? : @connector_io.CredentialRequestTarget?, response_headers? : @connector_io.CredentialResponseHeaderNames?) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::response_limit(Self) -> Result[Int64, NativeHttpIssue]
 pub fn Client::start_bearer_post(Self, String, Array[NativeHttpHeader], Bytes, String, Int64) -> Result[Unit, NativeHttpIssue]
 pub fn Client::start_projected_bearer_post(Self, String, Bytes, @filesystem.PrivateFileProjection, Int64) -> Result[Unit, NativeHttpIssue]
@@ -97,6 +100,7 @@ pub(all) enum NativeHttpMethod {
 pub(all) struct NativeHttpResponse {
   status : Int32
   body : Bytes
+  headers : Array[@connector_io.CredentialObservedHeader]
 }
 
 // Type aliases

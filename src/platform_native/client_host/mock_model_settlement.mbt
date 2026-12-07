@@ -1,7 +1,6 @@
 ///|
-// One private declaration supplies both the pre-call construction envelope
-// and the actual key-preimage codec, using the existing record-codec limits.
-let native_mock_model_evidence_key_codec_limits : (Int32, Int32, Int32) = (
+// Keep the existing metadata construction envelope for admitted evidence Reads.
+let native_private_evidence_read_codec_limits : (Int32, Int32, Int32) = (
   8192, 64, 4,
 )
 
@@ -356,10 +355,10 @@ pub fn NativeClientMockModelWork::persist_settlement_evidence_in_original_read(
     }
     saved.store_phase = ModelStorePrelude
     // The existing original-record codec has an 8192-byte output envelope.
-    // Admit that constructor and the independent 32-byte HMAC output on this
-    // SAME consuming Read before codec, epoch read or Crypto. This funds no
+    // Admit that constructor and the 32-byte key allowance on this
+    // same consuming Read before codec, epoch read or Crypto. This funds no
     // Store/AEAD/output frame; that separate aggregate is funded below.
-    let (key_bytes, key_nodes, key_depth) = native_mock_model_evidence_key_codec_limits
+    let (key_bytes, key_nodes, key_depth) = native_private_evidence_read_codec_limits
     mock_model_require(
       self.capture
       .prepare_model_entry_construction(
@@ -401,7 +400,7 @@ pub fn NativeClientMockModelWork::persist_settlement_evidence_in_original_read(
           record.publication_binding != Some(binding) {
           return Err(Journal(ForeignRun))
         }
-        native_mock_model_evidence_key(host, binding, operations.reads)
+        native_content_evidence_key(host, operations.reads)
       })
       .map_err(issue => NativeClientMockModelIssue::Original(issue)),
     )
@@ -599,51 +598,4 @@ fn native_private_store_layout_block(
     header + (capacity + 1L) * unit,
     array_header + (capacity + 1L) * pointer,
   )
-}
-
-///|
-// Private encryption material from this SAME adopted Host and actual Store
-// binding. The existing epoch secret never leaves its original custody reader;
-// the domain-separated output supplies no signing, Model or execution grant.
-// The original read caller funds the existing codec and Crypto output first.
-fn native_mock_model_evidence_key(
-  host : NativeLocalHostConnection,
-  binding : String,
-  reads : NativeClientJournalReadAccess,
-) -> Result[Bytes, NativeLocalAdoptionIssue] {
-  native_local_private_evidence_key(
-    host, binding, reads, "actql-native-local-model-evidence-key/0.1",
-  )
-}
-
-///|
-fn native_local_private_evidence_key(
-  host : NativeLocalHostConnection,
-  binding : String,
-  reads : NativeClientJournalReadAccess,
-  domain : String,
-) -> Result[Bytes, NativeLocalAdoptionIssue] {
-  let preimage = try {
-    let (bytes, nodes, depth) = native_mock_model_evidence_key_codec_limits
-    let writer = @encode.writer(bytes, nodes, depth)
-    @encode.begin_object(writer)
-    @encode.key(writer, "adoption_cid")
-    @encode.string_value(writer, host.adoption_cid)
-    @encode.key(writer, "domain")
-    @encode.string_value(writer, domain)
-    @encode.key(writer, "store_binding")
-    @encode.string_value(writer, binding)
-    @encode.end_object(writer)
-    @utf8.encode(@encode.finish(writer))
-  } catch {
-    _ => return Err(Encoding)
-  }
-  let (original, _, _) = match
-    read_epoch_custody(host.database, reads=Some(reads)) {
-    Err(issue) => return Err(Epoch(issue))
-    Ok(value) => value
-  }
-  host.epoch.crypto
-  .hmac_sha256(original, preimage)
-  .map_err(issue => Crypto(issue))
 }

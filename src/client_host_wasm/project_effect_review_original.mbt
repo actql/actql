@@ -466,6 +466,7 @@ fn produce_original_mock_effect_review_part(
   let part = mock_effect_descriptor_field(packet, 4)
   guard part >= 0 &&
     part <= 6 &&
+    part != 4 &&
     value.physical_starts.get(start) is Some(custody) &&
     custody.mock_effect_compute is Some({ task_drive: Some(drive), .. }) &&
     !drive.stepping &&
@@ -486,12 +487,12 @@ fn produce_original_mock_effect_review_part(
     Err(code) => return code
     Ok((original, _)) => original
   }
-  if part == 4 || part == 5 {
+  if part == 5 {
     if record.kind == MOCK_EFFECT_REVIEW_EXTENT_KIND || packet.length() != 8 {
       return -31
     }
     return produce_original_mock_effect_review_coordinates(
-      value, record, start, part, original, drive, targets, captured, preview, review,
+      value, record, start, original, drive, targets, captured, preview, review,
     )
   }
   let chunk = packet.length() == 16
@@ -583,7 +584,6 @@ fn produce_original_mock_effect_review_coordinates(
   value : Instance,
   record : StoredOriginalMetadata,
   start : Int32,
-  part : Int32,
   original : MockEffectJournalObservationOriginal,
   drive : StoredMockEffectTaskDrive,
   targets : StoredMockEffectTargetDrive,
@@ -595,7 +595,7 @@ fn produce_original_mock_effect_review_coordinates(
   guard configuration.sdk is Some(sdk) &&
     configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) &&
-    current.generation is Some((device, inode)) else {
+    current.generation is Some(_) else {
     return -32
   }
   let definition = original.journal.materials.run_definition
@@ -608,82 +608,58 @@ fn produce_original_mock_effect_review_coordinates(
     checkpoint.checkpoint.required_artifact_cid == preview_cid else {
     return -32
   }
-  let (bytes, nodes, depth) = @host.client_local_private_evidence_key_codec_limits()
-  guard sdk_journal_writer_capacity(4096, 8, 2) is Some(binding) &&
-    sdk_journal_writer_capacity(bytes, nodes, depth) is Some(preimage) &&
+  guard sdk_journal_writer_capacity(1024, 32, 2) is Some(output) &&
     @encode.hash_writer_construction_inventory(32, 2) is Some(hash) &&
     @execution.preparation_representation_cost({
       record_headers: 2L * hash.record_headers + 4L,
       reference_slots: 2L * hash.reference_slots + 2L,
       scalar_words: 2L * hash.scalar_words + 4L,
       owned_utf16_units: 2L * (hash.owned_utf16_units + 71L),
-      owned_wire_bytes: 2L * hash.owned_wire_bytes + bytes.to_int64(),
+      owned_wire_bytes: 2L * hash.owned_wire_bytes,
     })
     is Some(hash_scratch) &&
-    @resources.reserve_capacity(
-      drive.ledger,
-      0L,
-      binding + preimage + hash_scratch,
-    )
+    @resources.reserve_capacity(drive.ledger, 0L, output + hash_scratch)
     is Ok(workspace) else {
     return -4
   }
   targets.workspace = Some(workspace)
-  let body = if part == 4 {
-    guard @host.client_publication_store_binding_body(
-        configuration.run_namespace,
-        sdk.store_authority_cid,
-        device,
-        inode,
-      )
-      is Ok(binding) &&
-      @host.client_local_private_evidence_key_preimage(
-        sdk.adoption_cid,
-        binding,
-        @host.EffectReviewKey,
-      )
-      is Ok(preimage) else {
-      return -34
-    }
-    preimage
-  } else {
-    guard @publication.effect_computation_record_holding_cid(
-        definition,
-        sdk.store_authority_cid,
-      )
-      is Some(capture_key) &&
-      @publication.effect_preview_private_holding_cid(
-        preview.identity,
-        sdk.store_authority_cid,
-      )
-      is Some(preview_key) else {
-      return -32
-    }
-    let capture_cid = @publication.publication_contract_identity(
-      @publication.prepared_captured_effect_run_contract(captured),
+  guard @publication.effect_computation_record_holding_cid(
+      definition,
+      sdk.store_authority_cid,
     )
-    try {
-      let writer = @encode.writer(1024, 32, 2)
-      @encode.begin_ordered_object(writer)
-      for
-        (key, field) in [
-          ("capture_cid", capture_cid),
-          ("capture_key", capture_key),
-          ("checkpoint_cid", checkpoint.checkpoint_cid),
-          ("continuation_cid", checkpoint.checkpoint.continuation_state_cid),
-          ("preview_cid", preview_cid),
-          ("preview_key", preview_key),
-          ("review_cid", checkpoint.checkpoint.review_projection_cid),
-        ] {
-        @encode.ordered_key(writer, key)
-        @encode.string_value(writer, field)
-      }
-      @encode.end_object(writer)
-      @utf8.encode(@encode.finish(writer))
-    } catch {
-      _ => return -34
-    }
+    is Some(capture_key) &&
+    @publication.effect_preview_private_holding_cid(
+      preview.identity,
+      sdk.store_authority_cid,
+    )
+    is Some(preview_key) else {
+    return -32
   }
+  let capture_cid = @publication.publication_contract_identity(
+    @publication.prepared_captured_effect_run_contract(captured),
+  )
+  let body = try {
+    let writer = @encode.writer(1024, 32, 2)
+    @encode.begin_ordered_object(writer)
+    for
+      (key, field) in [
+        ("capture_cid", capture_cid),
+        ("capture_key", capture_key),
+        ("checkpoint_cid", checkpoint.checkpoint_cid),
+        ("continuation_cid", checkpoint.checkpoint.continuation_state_cid),
+        ("preview_cid", preview_cid),
+        ("preview_key", preview_key),
+        ("review_cid", checkpoint.checkpoint.review_projection_cid),
+      ] {
+      @encode.ordered_key(writer, key)
+      @encode.string_value(writer, field)
+    }
+    @encode.end_object(writer)
+    @utf8.encode(@encode.finish(writer))
+  } catch {
+    _ => return -34
+  }
+
   let code = match mock_effect_claimed_current(value, start) {
     Err(code) => code
     Ok(_) =>

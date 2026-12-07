@@ -10,7 +10,7 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import * as checkpoint from '../../_build/js/release/build/checkpoint_runtime_node/checkpoint_runtime_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {authorizationDispatchFacts} from '../host-common/authorization-gate.mjs';
-import {installRemoteCheckpoints} from './client-checkpoints.mjs';
+import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {canonicalJson, createLocalAuthorizationGate} from './local-account-config.mjs';
 import {physicalLocal} from '../connectors/local/test/fixtures/file-store-authorization.mjs';
 import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';

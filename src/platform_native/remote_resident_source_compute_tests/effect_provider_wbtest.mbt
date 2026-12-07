@@ -286,6 +286,8 @@ fn resident_provider_observe(
         path: "/services/data/v66.0/sobjects/ActQL_Test_Record__c/001000000000001",
         verb: @http.Get,
         max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
         secret_path: retained_runtime_required_env(
           "ACTQL_TEST_NATIVE_HTTP_BEARER_ROOT",
         ) +

@@ -68,6 +68,8 @@ test "Native guarded write checks execution authority after the final trusted cl
         secret_path: secret,
         verb: @http.Patch,
         max_request_bytes: 1024,
+        request_headers: None,
+        response_headers: None,
       },
     ],
     _ => true,
@@ -80,6 +82,28 @@ test "Native guarded write checks execution authority after the final trusted cl
     },
   ).unwrap()
   let mut guard_calls = 0
+  assert_true(
+    call_native_credential_resource_guarded_request_at_path(
+      service,
+      grant,
+      "empty-write",
+      scope,
+      @http.Patch,
+      path,
+      b"",
+      fn() {
+        guard_calls = guard_calls + 1
+        true
+      },
+    )
+    is Err(AccessDenied),
+  )
+  assert_eq(clock_calls, 0)
+  assert_eq(guard_calls, 0)
+  let grant_cid = @credential.credential_grant_cid(grant)
+  assert_true(
+    database.read(use_scope(grant_cid), "empty-write") is Err(@sqlite.NotFound),
+  )
   assert_true(
     call_native_credential_resource_guarded_request_at_path(
       service,
@@ -192,6 +216,8 @@ test "Native retained credential claim never repairs missing Local or Remote use
           secret_path: secret,
           verb: @http.Patch,
           max_request_bytes: 1024,
+          request_headers: None,
+          response_headers: None,
         },
       ],
       fn(facts) {

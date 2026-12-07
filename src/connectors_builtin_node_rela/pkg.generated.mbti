@@ -84,6 +84,12 @@ pub fn client_calendar_project_events(Bytes, @actql/actql/connectors/calendar/ca
 
 pub fn client_continue_effect_response_recovery(JsEffectSettlementValue, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue
 
+pub fn client_credential_http_admission(String, String, Bool, Double, Double, Bool, Double, String, () -> FixedArray[FixedArray[String]]) -> String
+
+pub fn client_credential_http_header_counts(Int32, Int32) -> String
+
+pub fn client_credential_http_observe_response_headers(FixedArray[String], FixedArray[String]) -> Result[FixedArray[FixedArray[String]], String]
+
 pub fn client_effect_mapped_row_matches(String, JsEffectRequestRow) -> Bool
 
 pub fn client_effect_preview_source_indexes(JsEffectPreviewOrder, () -> FixedArray[Int32]) -> FixedArray[Int32]

@@ -42,8 +42,8 @@ import {ExecutionAuthorizationError, admitResumedDispatch, decisionSubjectCid}
   from '../../../../host-common/authorization-gate.mjs';
 import {runtimeCore} from '../../../../host-common/runtime-core.mjs';
 import {
-  createPrivateEvidenceKey,
-  loadPrivateEvidenceKey,
+  openNodeEvidenceKey,
+  PRIVATE_EVIDENCE_KEY_FILE,
   openContinuationEvidence,
 } from '../../../../host-node/local-continuation-evidence.mjs';
 
@@ -190,7 +190,10 @@ export async function initializeLocalHost({directory, accountConfig,
       public_key: `${reviewer}.pub.pem`}],
     host_key: {key_id: 'host-key', private_key: 'host-key.pem'},
   }, null, 2));
-  files.privateEvidenceKey = await createPrivateEvidenceKey(join(root, 'state'));
+  const state = join(root, 'state');
+  const key = await openNodeEvidenceKey(state, bytesCid(Buffer.from(state)), {mode: 'fresh'});
+  key.fill(0);
+  files.privateEvidenceKey = join(state, PRIVATE_EVIDENCE_KEY_FILE);
   return Object.freeze(files);
 }
 
@@ -234,7 +237,13 @@ export async function openLocalHost(configPath: string, {now = () => Date.now(),
     ({keyId, reviewerId}));
   const reviewerIds = config.reviewers.map(item => item.reviewerId);
   const runtime = await loadCheckpointRuntime();
-  const privateKey = await loadPrivateEvidenceKey(state);
+  const key = await openNodeEvidenceKey(state, bytesCid(Buffer.from(state)), {mode: 'retained'}).catch(cause => {
+    if ((cause as ErrorFields | undefined)?.code === 'PrivateEvidenceKeyGenerationMismatch') {
+      fail('PrivateEvidenceKeyMismatch', cause);
+    }
+    throw cause;
+  });
+  const privateKey = {key, keyId: bytesCid(key)};
   const strategyRuntime: Parameters<typeof localHostAccountContext>[1] = await import(storeRuntimeUrl.href);
 
   // Current trusted context: the admitted configuration text/CID (if any),

@@ -7,7 +7,7 @@ import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {completeInstalledSourceInitialization, borrowInstalledSourceInitialization,
   installedSourceConfigurationReader} from './installed-host-services.mjs';
 import {sourceAliasPublication, sourceAliasPublicationOriginal} from './source-alias-publication.mjs';
-import {installRemoteCheckpoints} from './client-checkpoints.mjs';
+import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 
 // Actual initial Resource, original RowSource, Account gates, encrypted Store

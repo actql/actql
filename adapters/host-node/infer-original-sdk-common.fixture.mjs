@@ -15,7 +15,7 @@ import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-bi
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {installRemoteCheckpoints} from './client-checkpoints.mjs';
+import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {installNodeModelContinuation} from './installed-model-continuation.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {createInferIoNotification} from './infer-io-notification.mjs';

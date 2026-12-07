@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp, readdir, readFile, writeFile, rename, rm, stat} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {chmod, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
+import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
+import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
 import {createAccountConstruction} from './account-construction.mjs';
@@ -467,7 +469,7 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     assert.equal(savedKey.length, 32, 'ordinary initialization selects the real key before any query');
     assert.equal((await stat(keyPath)).mode & 0o777, 0o600);
     const binding = await readFile(bindingPath, 'utf8');
-    assert.match(binding, /^sha256:[a-f0-9]{64}$/u);
+    assert.match(binding, /^(?:sha256:[a-f0-9]{64}){2}Asha256:[a-f0-9]{64}$/u);
     assert.equal((await stat(bindingPath)).mode & 0o777, 0o600);
     assert.deepEqual((await readdir(checkpoints)).sort(), ['private-evidence-binding', 'private-evidence.key']);
     await client.close(); client = undefined;
@@ -490,12 +492,29 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
 
     const temporaryKey = join(checkpoints, '.private-evidence-interrupted');
     await rename(keyPath, temporaryKey);
-    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); }, {code: 'PrivateEvidenceKeyUnavailable'});
     await assert.rejects(stat(keyPath), {code: 'ENOENT'});
     assert.equal(await readFile(bindingPath, 'utf8'), binding);
     await rename(temporaryKey, keyPath);
 
-    const storeBindingCid = binding;
+    await chmod(keyPath, 0o644);
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); }, {code: 'PrivateEvidenceKeyExposed'});
+    await chmod(keyPath, 0o600);
+    await rename(keyPath, temporaryKey);
+    await symlink(temporaryKey, keyPath);
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); }, {code: 'PrivateEvidenceKeyExposed'});
+    await rm(keyPath);
+    await rename(temporaryKey, keyPath);
+    assert.deepEqual(await readFile(keyPath), savedKey);
+
+    await rename(keyPath, temporaryKey);
+    await writeFile(keyPath, Buffer.alloc(32, 7), {mode: 0o600});
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); }, {code: 'PrivateEvidenceKeyGenerationMismatch'});
+    assert.deepEqual(await readFile(keyPath), Buffer.alloc(32, 7));
+    await rm(keyPath);
+    await rename(temporaryKey, keyPath);
+
+    const storeBindingCid = binding.slice(0, 71);
     const keyId = 'sha256:' + createHash('sha256').update(savedKey).digest('hex');
     const intent = JSON.stringify({purpose: 'local-private-evidence', storeBindingCid, keyId});
     const intentCid = 'sha256:' + createHash('sha256').update(intent).digest('hex');
@@ -503,7 +522,7 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     await writeFile(join(checkpoints, 'private-evidence-adopted.json'),
       JSON.stringify({intentCid, storeBindingCid, keyId}));
     await rm(bindingPath);
-    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); });
+    await assert.rejects(async () => { client = await connectEmbeddedLocal(options); }, {code: 'PrivateEvidenceKeyUnavailable'});
     await assert.rejects(stat(bindingPath), {code: 'ENOENT'});
     assert.deepEqual(await readFile(keyPath), savedKey);
   } catch (error) {primary = error;}
@@ -515,6 +534,55 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
     finally {process.chdir(cwd);}
   }
   if (primary !== undefined) throw primary;
+});
+
+test('ordinary actual Content reopens the configured key without crossing Store installations', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-evidence-cross-root-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const cwd = process.cwd();
+  const program = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
+  function connect(root: string, configured: boolean) {
+    const observation = configured ? {observation: createHostObservationConnection({deliver() {}})} : {};
+    return connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root, ...observation}});
+  }
+  process.chdir(directory);
+  try {
+    for (const configured of [true, false]) {
+      const root = join(directory, configured ? 'configured' : 'canonical');
+      const files = join(root, 'checkpoints');
+      const first = await connect(root, configured);
+      try {
+        if (configured) {
+          const run = await first.startSource(program, {format: 'json'});
+          assert.equal((await run.wait()).status, 'succeeded');
+        }
+      } finally {await first.close();}
+      const bindingPath = join(files, 'private-evidence-binding');
+      const keyPath = join(files, 'private-evidence.key');
+      const binding = await readFile(bindingPath);
+      const key = await readFile(keyPath);
+      try {
+        assert.match(binding.toString('ascii'), /^(?:sha256:[a-f0-9]{64}){2}Asha256:[a-f0-9]{64}$/u);
+        await assert.rejects(async () => {
+          const foreign = await connect(root, !configured);
+          await foreign.close();
+        }, {code: configured ? 'LocalAccountJournalOriginalUnavailable' : 'LegacyHostRootFormat'});
+        const authority = 'sha256:' + createHash('sha256').update(JSON.stringify({
+          version: 'actql-local-store-owner/0.1', root, principalId: userInfo().username,
+        })).digest('hex');
+        const reopenCheckpoint = () => openNodeEvidenceKey(files, authority,
+          {mode: 'checkpoint', publicationBound: true});
+        if (configured) {
+          const reopened = await reopenCheckpoint();
+          try {assert.deepEqual(reopened, key);} finally {reopened.fill(0);}
+        } else {
+          await assert.rejects(reopenCheckpoint, {code: 'PrivateEvidenceKeyUnavailable'});
+        }
+        assert.deepEqual(await readFile(bindingPath), binding);
+        assert.deepEqual(await readFile(keyPath), key);
+      } finally {key.fill(0);}
+    }
+  } finally {process.chdir(cwd);}
 });
 
 test('ordinary actual Content reopens and reclaims interrupted writes', async t => {

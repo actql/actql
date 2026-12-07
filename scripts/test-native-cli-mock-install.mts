@@ -396,8 +396,9 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       const approval: ObservedApproval = approvals[0];
       approval.validationCalls = approvalCallCounts(approval);
       approval.phases = approvalPhases(approval, {requireCompleted: false});
-      assertApprovalCallCounts(approval.validationCalls, approval.acceptance!.writes.length,
-        {knownCurrentCallsExcess: true});
+      const scenarioName = 'template' in scenario ? scenario.template : 'shared-file-mock';
+      console.log(`Native ${scenarioName} approval Current calls: ${approval.validationCalls.currentCalls}`);
+      assertApprovalCallCounts(approval.validationCalls, approval.acceptance!.writes.length);
     }
     let projectSequences: StageCase[] | undefined;
     if (preparedNode) {

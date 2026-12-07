@@ -2,6 +2,7 @@
 test "review Catalog retains original Run and dispatch even with the same Resource metadata" {
   let binding = named_catalog_test_binding()
   let response : @resource.NativeCredentialResponse = {
+    headers: [],
     use_cid: "sha256:" + "d".repeat(64),
     status: 200,
     body: @utf8.encode(
