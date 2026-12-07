@@ -9,6 +9,31 @@ pub(all) enum EffectPreviewApplyIdentityIssue {
 }
 
 ///|
+/// Match the Preview's dispatch order to the original change positions.
+pub fn effect_preview_source_indexes(
+  changes : Array[String],
+  order : Array[String],
+) -> Array[Int32]? {
+  if changes.length() != order.length() {
+    return None
+  }
+  let positions : Map[String, Int32] = Map([])
+  for index, row in changes {
+    positions[row] = index
+  }
+  if positions.length() != changes.length() {
+    return None
+  }
+  let indexes = []
+  for row in order {
+    guard positions.get(row) is Some(index) else { return None }
+    positions.remove(row)
+    indexes.push(index)
+  }
+  Some(indexes)
+}
+
+///|
 /// The expected keys must be derived from checked row or item identities,
 /// not copied from the transported Preview. This checks the excluded
 /// physical bindings without adding them to the semantic CID preimage.

@@ -7,6 +7,7 @@ type Claim = ReturnType<typeof snapshotEffectDispatchClaim>;
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Observation = Readonly<{useCid?: unknown; statusCode?: unknown; body?: unknown}>;
 type Physical = Readonly<{observation?: Observation}>;
+type AdmittedObservation = Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
 type RecordedObservation = Readonly<{
   credentialUseCid: string; statusCode: number; responseBytes: Uint8Array;
 }>;
@@ -43,9 +44,14 @@ type EffectSendRuntime = Readonly<{
   clientDriveEffectSend<Ticket, Observed, Recorded>(ports: Readonly<{
     acquire(): Ownership<Ticket>;
     request(ticket: Extract<Ownership<Ticket>, {claimed: true}>): Awaitable<Observed>;
-    record(ticket: Extract<Ownership<Ticket>, {claimed: true}>, observed: Observed): Recorded;
+    record(ticket: Extract<Ownership<Ticket>, {claimed: true}>, observed: Observed,
+      observation: AdmittedObservation): Recorded;
   }>): Promise<Readonly<{claimed: false; ownership: RefusedOwnership}> | Recorded>;
+  clientRequireEffectBatchResponse<Response>(response: Response | undefined): Response;
 }>;
+
+const effectSendRuntime = () => import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  import.meta.url).href) as Promise<EffectSendRuntime>;
 
 const fail: (code: string) => never = code => {
   throw Object.assign(new Error(code), {code});
@@ -85,8 +91,7 @@ export async function captureClaimedEffectResponse<Original extends Physical, Re
       (projectStored !== undefined && typeof projectStored !== 'function')) {
     fail('InvalidEffectPhysicalDispatch');
   }
-  const runtime = await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-    import.meta.url).href) as EffectSendRuntime;
+  const runtime = await effectSendRuntime();
   return runtime.clientDriveEffectSend({
     acquire: () => ledger.claimDispatch(ownedClaim),
     async request(ownership) {
@@ -94,13 +99,7 @@ export async function captureClaimedEffectResponse<Original extends Physical, Re
       try { return await execute(); }
       finally { endFlight(); }
     },
-    record(ownership, physical) {
-      const observation = physical?.observation;
-      if (typeof observation?.useCid !== 'string' ||
-          !Number.isSafeInteger(observation.statusCode) ||
-          !(observation.body instanceof Uint8Array)) {
-        fail('EffectPhysicalObservationMissing');
-      }
+    record(ownership, physical, observation) {
       const stored = ledger.recordResponse({
         dispatching: ownership.dispatching,
         scope: ownedClaim.scope,
@@ -108,7 +107,7 @@ export async function captureClaimedEffectResponse<Original extends Physical, Re
         key: ownedClaim.key,
         canonicalRequestCid: requestCid,
         credentialUseCid: observation.useCid,
-        statusCode: observation.statusCode as number,
+        statusCode: observation.statusCode,
         responseBytes: observation.body,
       });
       // Interpret provider bytes only after they are durable.
@@ -143,37 +142,26 @@ export async function captureClaimedEffectCollectionResponse<Original extends Ph
           typeof ledger.readClaimedBatchResponse !== 'function'))) {
     fail('InvalidEffectPhysicalDispatch');
   }
-  const ownership = ledger.claimDispatchBatch(ownedClaims);
-  if (!ownership.claimed) {
-    return Object.freeze({claimed: false, ownership});
-  }
-  // A thrown/unknown physical result cannot authorize another send. The
-  // durable batch claim remains available for reconciliation after restart.
-  const endFlight = ledger.beginPhysicalFlight(ownership.dispatching,
-    ownedClaims);
-  let physical;
-  try { physical = await execute(); }
-  finally { endFlight(); }
-  const observation = physical?.observation;
-  if (typeof observation?.useCid !== 'string' ||
-      !Number.isSafeInteger(observation.statusCode) ||
-      !(observation.body instanceof Uint8Array)) {
-    fail('EffectPhysicalObservationMissing');
-  }
-  const stored = ledger.recordBatchResponse({
-    claims: ownedClaims,
-    ownership,
-    credentialUseCid: observation.useCid,
-    statusCode: observation.statusCode as number,
-    responseBytes: observation.body,
+  const runtime = await effectSendRuntime();
+  return runtime.clientDriveEffectSend({
+    acquire: () => ledger.claimDispatchBatch(ownedClaims),
+    async request(ownership) {
+      const endFlight = ledger.beginPhysicalFlight(ownership.dispatching, ownedClaims);
+      try { return await execute(); }
+      finally { endFlight(); }
+    },
+    record(ownership, physical, observation) {
+      const stored = ledger.recordBatchResponse({
+        claims: ownedClaims,
+        ownership,
+        credentialUseCid: observation.useCid,
+        statusCode: observation.statusCode,
+        responseBytes: observation.body,
+      });
+      const projected = projectStored === undefined ? physical
+        : projectStored(runtime.clientRequireEffectBatchResponse(ledger.readClaimedBatchResponse!(ownedClaims)));
+      return Object.freeze({claimed: true, ownership, physical: projected,
+        response: stored});
+    },
   });
-  const response = projectStored === undefined
-    ? undefined : ledger.readClaimedBatchResponse!(ownedClaims);
-  if (projectStored !== undefined && response === undefined) {
-    fail('EffectPhysicalResponseMissingAfterStore');
-  }
-  const projected = projectStored === undefined
-    ? physical : projectStored(response!);
-  return Object.freeze({claimed: true, ownership, physical: projected,
-    response: stored});
 }

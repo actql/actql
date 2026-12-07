@@ -107,7 +107,7 @@ import {createInstalledRowEffectCaptureStage} from './installed-row-effect-captu
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import {createInstalledRowEffectFootprint, createInstalledRowEffectPreview,
   createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
-import {approvalOf, createInstalledRowEffectApproval, createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
+import {approvalOf, createInstalledMappedRequestMatch, createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadChild,
   createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision,
@@ -162,6 +162,10 @@ type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityCo
   Parameters<typeof createInstalledRowEffectPreview<Member>>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectPreviewContext<RowMember, unknown>>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectCommit<RowMember>>[0]['moon'] &
+  Parameters<typeof createInstalledMappedRequestMatch>[0] &
+  Parameters<typeof createInstalledRowEffectClaims<RowMember>>[0]['moon'] &
+  Readonly<{clientEffectRowTargetsExisting(kind: unknown): boolean;
+    clientEffectRequestFactsAdmit: RequestControls['admitRequestFacts']}> &
   Parameters<typeof openInstalledEffectLedger>[0] &
   Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectPhysicalOperation<RowMember>>[0]['moon'] &
@@ -236,16 +240,8 @@ const kinds = Object.freeze(['create', 'update', 'upsert', 'delete', 'command'])
 // A guarded write selects an existing target and is guarded by its observed
 // version.
 const guarded = (kind: unknown) => kind === 'update' || kind === 'upsert' || kind === 'delete';
-// Commands select a ResourceRef, but do not invent a row version guard or
-// before/after state. The checked payload and current target authority are
-// independent obligations.
-const targeted = (kind: unknown) => guarded(kind) || kind === 'command';
 const contractCidOf = (member: RowMember) => member.kind === 'command'
   ? member.command.commandCid : member.mapping.mappingCid;
-// A deletion has no proposed value. It must not acquire an empty object,
-// null, an UPDATE body or a Command input to satisfy the shared comparison.
-const sameEffectValue = (kind: Member['kind'], left: unknown, right: unknown) => kind === 'delete'
-  ? left === undefined && right === undefined : sameValue(left, right);
 const footprintKinds = Object.freeze(['exact_targets', 'collection',
   'opaque']);
 
@@ -497,8 +493,11 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   const recoveryCid = (member: RowMember, dispatch: string) => cid({version: ownerOf(member).profile.recovery,
     dispatch_request_cid: dispatch});
 
+  const targeted = moon.clientEffectRowTargetsExisting;
   const {entryOf, requestEntry, requestsOf} = createInstalledRowEffectRequests({
-    ownerOf, cidPattern, targeted, sameEffectValue, sameValue, resourceFields, commandContentRow, fail,
+    ownerOf, cidPattern, admitRequestFacts: moon.clientEffectRequestFactsAdmit,
+    matchesMappedRequest: createInstalledMappedRequestMatch(moon),
+    resourceFields, commandContentRow, fail,
   });
 
   const {admitCapability, routeOf} = createInstalledRowEffectCapability<RowMember>({
@@ -520,14 +519,13 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
 
   const decideTargetRead = createInstalledRowEffectTargetAuthorization<RowMember>({ownerOf, targetPlanOf, recipeOf, fail});
 
-  const {scopeKey, commitDecisions, settle, admitRow} = createInstalledRowEffectCommit<RowMember>({
-    moon, effect, ownerOf, sameEffectValue, sameValue, targeted, fail,
+  const {scopeKey, commitDecisions, settle, admitRow, admitCommittedRow, matchesPreview, matchesRequest} = createInstalledRowEffectCommit<RowMember>({
+    moon, effect, ownerOf, fail,
   });
-  const requireApproval = createInstalledRowEffectApproval(text);
 
   const physicalRoute = createInstalledRowEffectPhysicalRoute<RowMember>({
     recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
-    observeRows, admitCapability, routeOf, readDecision, commitDecisions, requireApproval, scopeKey,
+    observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
     admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse, settle,
   }) as ReturnType<typeof createInstalledRowEffectPhysicalRoute<RowMember>> & CaptureControls['physicalRoute'];
 
@@ -539,14 +537,14 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   });
   const authorPreview = createInstalledRowEffectPreview<Member>({moon, permissionsOf, pendingCid, fail});
 
-  const {orderedSourceIndexes, claimsOf} = createInstalledRowEffectClaims<RowMember>({effect, limits, ownerOf, recoveryCid, fail});
+  const {orderedSourceIndexes, claimsOf} = createInstalledRowEffectClaims<RowMember>({effect, moon, limits, ownerOf, recoveryCid, fail});
 
   const captureStage = createInstalledRowEffectCaptureStage({
     moon, fail, ownerOf, runLimits, prepareCredentialOperation, recipeOf, singular, cid, exportLimits,
     preparePinnedEffectSourceSet, guarded, targeted, checkSubject, decideTargetRead, describeMember,
     commandContentBorrower, resourceFields, prepareInstalledCreateRows, commandContentRow, requestEntry, requestsOf,
     observeRows, checkRows, admitCapability, footprintOf, retainPinnedEffectDependencyPayloads, authorPreview,
-    sameEffectValue, sameValue, effect, preparePinnedEffectSourceHoldings, openLedger, claimsOf, physicalRoute,
+    matchesPreview, effect, preparePinnedEffectSourceHoldings, openLedger, claimsOf, physicalRoute,
     orderedSourceIndexes, basePreflight, scopes, continuationOf,
   });
 
@@ -562,7 +560,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   });
 
   const {validateRecoveredEntries, recoveredEntries} = createInstalledRowEffectRecoveryEntries<RowMember, Owner>({
-    owners, singular, ownerOf, orderedSourceIndexes, resourceFields, entryOf, sameEffectValue, sameValue, targeted, fail,
+    owners, singular, ownerOf, orderedSourceIndexes, resourceFields, entryOf, matchesRequest, fail,
   });
 
   const prepareRecoveredEntries = createInstalledRowEffectRecoveryBacking<RowMember>({
