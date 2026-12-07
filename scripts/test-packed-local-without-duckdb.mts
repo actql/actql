@@ -55,7 +55,7 @@ assert.equal(installedLock.packages['node_modules/undici'].integrity, transport.
 assert(!Object.keys(installedLock.packages).some(name => /(?:^|\/)node_modules\/@duckdb\//u.test(name)));
 assert.equal((await inspectInstalledConnectorBins(modules, manifest)).length, 1);
 assert.equal(manifest.dependencies['@duckdb/node-api'], undefined);
-assert.equal(manifest.peerDependencies['@duckdb/node-api'], '1.5.5-r.4');
+assert.equal(manifest.peerDependencies['@duckdb/node-api'], '2.0.1-r.1');
 assert.equal(manifest.peerDependenciesMeta['@duckdb/node-api'].optional, true);
 auditPackedPackages(root, names);
 await copyFile(join(repository, 'packages/sdk/fixtures/values.json'), join(root, 'values.json'));

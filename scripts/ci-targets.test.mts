@@ -1914,7 +1914,7 @@ test('a pull request runs the differential for an input of its workspace only', 
   for (const path of [...snapshot, ...outside,
     'src/execution_relation/bounded_index_sort.mbt', 'src/bounded_execution/session.mbt',
     'src/physical_resources/ledger.mbt', 'src/query_integration/moon.pkg', 'src/connectors/local/managed_provider.mbt',
-    'vendor/duckdb/1.4.3/duckdb.h', 'proofs/relation-pipeline/run.mts', 'proofs/relation-pipeline/harness.mbt',
+    'vendor/duckdb/2.0.1/duckdb.h', 'proofs/relation-pipeline/run.mts', 'proofs/relation-pipeline/harness.mbt',
     'proofs/relation-pipeline/capacity/census.json', 'proofs/bounded-session/setup-lean.mts', 'proofs/README.md',
     'toolchain.json', 'moon.mod', 'tsconfig.tooling.json',
     '.github/workflows/ci.yml', '.github/actions/setup-toolchain/action.yml',
@@ -1962,7 +1962,7 @@ test('scheduled, manual, main and unknown changes always run the differential', 
 test('the aggregate requires a selected differential to succeed and an unselected one to be skipped', () => {
   for (const [event, path, deep] of [
     ['pull_request', 'src/execution_relation/bounded_index_sort.mbt', true],
-    ['pull_request', 'vendor/duckdb/1.4.3/duckdb.h', true],
+    ['pull_request', 'vendor/duckdb/2.0.1/duckdb.h', true],
     ['pull_request', 'adapters/host-node/infer-original-installation.mts', false],
     ['pull_request', 'README.md', false],
     ['schedule', 'README.md', true],
@@ -2019,7 +2019,7 @@ test('every change outside the proof tooling keeps the complete selection', () =
   for (const other of [
     // Product, build and release inputs.
     'src/execution_relation/bounded_index_sort.mbt', 'packages/sdk/index.mts', 'adapters/host-node/compile-cache.mts',
-    'spec/contracts/example.json', 'portability/corpus/bound-join.json', 'release/policy.json', 'vendor/duckdb/1.4.3/duckdb.h',
+    'spec/contracts/example.json', 'portability/corpus/bound-join.json', 'release/policy.json', 'vendor/duckdb/2.0.1/duckdb.h',
     'package.json', 'package-lock.json', 'toolchain.json', 'moon.mod', 'tsconfig.tooling.json',
     // Workflows, actions, the selector and the local check entry.
     '.github/workflows/ci.yml', '.github/workflows/release-candidate.yml', '.github/actions/setup-toolchain/action.yml',

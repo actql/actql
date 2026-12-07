@@ -10,6 +10,6 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@duckdb/node-api": "1.5.5-r.4"
+    "@duckdb/node-api": "2.0.1-r.1"
   }
 }

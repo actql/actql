@@ -45,7 +45,7 @@ try {
   // Third-party native packages use their normal registry/SRI and lifecycle.
   await promisify(execFile)('npm', ['install', '--no-audit', '--no-fund', '--save-exact',
     ...release.manifest.packages.map(item => `${item.name}@${item.version}`),
-    '@duckdb/node-api@1.5.5-r.4'], {cwd: application, env: environment,
+    '@duckdb/node-api@2.0.1-r.1'], {cwd: application, env: environment,
     timeout: 90000, maxBuffer: 8 * 1024 * 1024});
 } catch {
   throw new Error('NormalRealConnectorInstallationFailedBeforeGcs');
@@ -54,7 +54,7 @@ const lockWire = await readFile(join(application, 'package-lock.json'));
 type LockPackage = {version: string; resolved: string; integrity: string};
 const lock = JSON.parse(lockWire.toString('utf8')) as {packages: Record<string, LockPackage>};
 const peer = lock.packages['node_modules/@duckdb/node-api'];
-assert.equal(peer.version, '1.5.5-r.4');
+assert.equal(peer.version, '2.0.1-r.1');
 assert.match(peer.resolved, /^https:\/\/registry\.npmjs\.org\//u);
 assert.match(peer.integrity, /^sha512-/u);
 for (const [path, item] of Object.entries(lock.packages)) {
@@ -106,7 +106,7 @@ const receipt = {source, format, transport, manifestSHA256: release.manifestSha2
   archives: release.manifest.packages, copied, actualTests: checked.counts,
   scopeSHA256: createHash('sha256').update(scopeWire).digest('hex'),
   application, complete: true, releaseGeneration: release.manifest.generation,
-  lifecycleInstall: {ignoreScripts: false, optionalPeer: '@duckdb/node-api@1.5.5-r.4',
+  lifecycleInstall: {ignoreScripts: false, optionalPeer: '@duckdb/node-api@2.0.1-r.1',
     registryRequests: registry.requested, thirdPartyRegistry: 'https://registry.npmjs.org/',
     packageLockSHA256: createHash('sha256').update(lockWire).digest('hex'),
     dependencyIntegrities: Object.fromEntries(Object.entries(lock.packages).filter(([path]) => path.startsWith('node_modules/'))

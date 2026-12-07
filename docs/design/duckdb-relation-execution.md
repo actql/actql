@@ -32,7 +32,7 @@ or SQL generation. Possible future View-like language integration requires its
 own semantic design; it is not anticipated by adding ontology-specific requests,
 resolution rules or fields to this initial execution interface.
 
-The optional Node adapter pins `@duckdb/node-api` to `1.5.5-r.4`. It owns native
+The optional Node adapter pins `@duckdb/node-api` to `2.0.1-r.1`. It owns native
 connections, prepared statements, exact physical value transport, cancellation
 and cleanup. Neither Neo classes nor connections cross the common MoonBit port.
 Node is an implementation choice for this adapter, not a mandatory runtime or

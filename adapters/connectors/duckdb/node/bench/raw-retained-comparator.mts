@@ -36,6 +36,7 @@ export async function runRawRetainedComparator(connection: RawConnection, worklo
     if (timedOut) throw Error('RawComparatorTimeout');
   };
   let transaction = false;
+  let result: Awaited<ReturnType<RawConnection['stream']>> | undefined;
   let report: RawReport | undefined;
   try {
     const started = performance.now();
@@ -58,7 +59,7 @@ export async function runRawRetainedComparator(connection: RawConnection, worklo
       const count = await connection.runAndReadAll(`SELECT COUNT(*) AS n FROM bench_${stage}`);
       assert.equal(count.getRowObjects()[0].n, BigInt((fixture.cardinalities as Partial<Record<Stage, number>>)[stage]!), `${fixture.id}/${stage}`);
     }
-    const result = await connection.stream(`SELECT * FROM bench_${stages.at(-1)![0]} ORDER BY rowid`);
+    result = await connection.stream(`SELECT * FROM bench_${stages.at(-1)![0]} ORDER BY rowid`);
     const names = result.columnNames();
     let observedRows = 0;
     for await (const chunk of result) {
@@ -79,10 +80,13 @@ export async function runRawRetainedComparator(connection: RawConnection, worklo
     // abandons an active query. Rollback failure must prevent a completed sample.
     clearTimeout(timer);
     signal?.removeEventListener('abort', interrupt);
-    if (transaction) {
-      const cleanupStarted = performance.now();
-      await connection.run('ROLLBACK');
-      if (report) report.cleanupMs = performance.now() - cleanupStarted;
+    const cleanupStarted = performance.now();
+    try { result?.closeSync(); }
+    finally {
+      if (transaction) {
+        await connection.run('ROLLBACK');
+        if (report) report.cleanupMs = performance.now() - cleanupStarted;
+      }
     }
   }
   return Object.freeze(report);
