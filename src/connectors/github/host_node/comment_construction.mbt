@@ -34,6 +34,12 @@ fn github_comment_request_wire_bounds(subject_check : Bool) -> (Int64, Int64) {
 }
 
 ///|
+fn github_comment_finalized_wire_units(body_export_units : Int64) -> Int64 {
+  let cid_units = "sha256:".length().to_int64() + 64L
+  body_export_units + ",\"requestCid\":\"\"".length().to_int64() + cid_units
+}
+
+///|
 // The native constructor owns a closed literal forest: three Objects and
 // three subject-check/four mutation String nodes, at maximum object depth2.
 // Use the EXISTING common fixed-control envelope for each of the TWO actual
@@ -42,22 +48,35 @@ fn github_comment_request_wire_bounds(subject_check : Bool) -> (Int64, Int64) {
 fn github_comment_request_construction_inventory(
   subject_check : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
-  let json_nodes = if subject_check { 6 } else { 7 }
+  let json_nodes = if subject_check { 6 } else { 8 }
   guard @encode.text_writer_construction_inventory(0, json_nodes, 2)
     is Some(controls) else {
     return None
   }
   let stringify_calls = 2L
   let (inner, outer) = github_comment_request_wire_bounds(subject_check)
+  let exported = if subject_check {
+    outer
+  } else {
+    github_comment_finalized_wire_units(outer)
+  }
+  let marker_units = if subject_check {
+    0L
+  } else {
+    3L * 2L * @catalog.max_comment_characters.to_int64()
+  }
   Some({
     record_headers: stringify_calls * controls.record_headers,
     reference_slots: stringify_calls * controls.reference_slots,
     scalar_words: stringify_calls * controls.scalar_words,
-    // Actual pinned JS String domains remain Provider facts: old/new value
-    // of each builder and its current Char/hex scratch (<=4 units). Inputs,
-    // fixed documents and keys are borrowed. Neither call encodes UTF8 Bytes.
-    owned_utf16_units: 2L * inner + 2L * outer + 8L,
-    owned_wire_bytes: 0L,
+    // Bodies and outer exports coexist with their previous builders. The
+    // mutation also builds the original marker and hashes the encoded body.
+    owned_utf16_units: 2L * inner + 2L * exported + 8L + marker_units,
+    owned_wire_bytes: if subject_check {
+      0L
+    } else {
+      3L * inner
+    },
   })
 }
 
@@ -196,8 +215,8 @@ pub fn installed_standard_create_construction_profile() -> Array[
   // UTF8 uses at most three bytes per valid UTF16 unit. No HTTP cap bounds
   // these earlier native outputs; controls can exceed that later send quota.
   let write_export : @source.ParseLimits = {
-    max_input_bytes: (3L * write_wire).to_int(),
-    max_nodes: 2,
+    max_input_bytes: (3L * github_comment_finalized_wire_units(write_wire)).to_int(),
+    max_nodes: 3,
     max_depth: 1,
   }
   let read_export : @source.ParseLimits = {

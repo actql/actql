@@ -48,6 +48,8 @@ pub let comment_subject_query : String
 
 pub fn comment_subject_request(String) -> Result[String, CommentRequestIssue]
 
+pub fn finalize_comment_request(String, String, String, String) -> Result[FinalizedCommentRequest, CommentRequestIssue]
+
 pub fn header_value(HeaderObservation, String) -> String?
 
 pub fn issue_comment_subjects_request(String, String, Int32, String?) -> Result[String, GraphqlRequestIssue]
@@ -141,6 +143,8 @@ pub(all) enum CommentOutcome {
 pub(all) enum CommentRequestIssue {
   InvalidSubjectId
   InvalidBody
+  InvalidRequestTag
+  RequestIdentityUnavailable
 }
 
 #derive(Eq, @debug.Debug)
@@ -159,6 +163,11 @@ pub(all) enum ExchangeFailure {
   Unprocessable
   ProviderUnavailable
   Unexpected(Int32)
+}
+
+pub(all) struct FinalizedCommentRequest {
+  body : String
+  request_cid : String
 }
 
 #derive(Eq, @debug.Debug)

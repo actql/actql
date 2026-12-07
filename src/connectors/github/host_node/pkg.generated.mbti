@@ -43,6 +43,8 @@ pub fn github_comment_subject_request_construction_capacity() -> @execution_rela
 
 pub fn github_comment_subject_request_json(String) -> String
 
+pub fn github_finalize_comment_request_json(String, String, String, String) -> String
+
 pub fn github_original_marked_comment_request_json(Bytes, Int32, Int32, Int32, String, String, String) -> String
 
 pub fn github_prepare_read(String, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool) -> @connector_read_node.Preparation

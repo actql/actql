@@ -21,7 +21,8 @@ import {openRowSourceCredentialSite} from './installed-row-source.mjs';
 import {prepareGitHubCommentRequest, sendGitHubIssueComment,
   GITHUB_COMMENT_CREATE_OPERATION} from '../connectors/github/site/github-comment-create.mjs';
 import * as githubComment from '../connectors/github/site/github-comment-create.mjs';
-import {githubCommentExchangeJson, githubCommentRequestCid, githubRequestHeadersJson,
+import {githubAddCommentRequestJson, githubCommentExchangeJson, githubCommentRequestCid,
+  githubFinalizeCommentRequestJson, githubRequestHeadersJson,
   githubResponseHeadersJson} from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -448,7 +449,7 @@ test('standard GitHub subject read keeps cancellation and the original transport
 // grant issuer, real provider or normal installed execution is substituted.
 test('GitHub normal declaration keeps original GraphQL request, sender envelope and read-before-write check', async () => {
   let checks = 0;
-  const providerMoon = {githubCommentRequestCid, githubAddCommentRequestJson: (subject, body) => JSON.stringify({body: JSON.stringify({subject, body})}),
+  const providerMoon = {githubCommentRequestCid, githubAddCommentRequestJson, githubFinalizeCommentRequestJson,
     githubCommentOutcomeJson() {}, githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}', githubRequestHeadersJson, githubResponseHeadersJson,
     githubCommentSubjectRequestJson: () => '{"body":"original-subject-request"}',
     githubCommentSubjectJson() {checks++;return '{"subject":{"node_id":"I_original","number":7}}';}};

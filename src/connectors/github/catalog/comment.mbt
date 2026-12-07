@@ -27,6 +27,8 @@ pub let max_comment_subject_units : Int32 = 256
 pub(all) enum CommentRequestIssue {
   InvalidSubjectId
   InvalidBody
+  InvalidRequestTag
+  RequestIdentityUnavailable
 }
 
 ///|
@@ -95,6 +97,36 @@ pub fn comment_request_cid(origin : String, body : String) -> String? {
   } catch {
     _ => None
   }
+}
+
+///|
+pub(all) struct FinalizedCommentRequest {
+  body : String
+  request_cid : String
+}
+
+///|
+/// Finalize the authorized logical text with its already issued DispatchKey.
+/// The same marker validator is used to admit saved request and confirmation facts.
+pub fn finalize_comment_request(
+  origin : String,
+  subject_id : String,
+  logical_body : String,
+  request_tag : String,
+) -> Result[FinalizedCommentRequest, CommentRequestIssue] {
+  let marked = match original_comment_marked_body(logical_body, request_tag) {
+    Ok(body) => body
+    Err(BudgetExceeded) => return Err(InvalidBody)
+    Err(_) => return Err(InvalidRequestTag)
+  }
+  let body = match add_comment_request(subject_id, marked) {
+    Ok(body) => body
+    Err(issue) => return Err(issue)
+  }
+  guard comment_request_cid(origin, body) is Some(request_cid) else {
+    return Err(RequestIdentityUnavailable)
+  }
+  Ok({ body, request_cid, })
 }
 
 ///|

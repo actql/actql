@@ -45,6 +45,8 @@ type Failure = Readonly<{kind: string}>;
 type CodecLimits = readonly [maxBytes: number, maxNodes: number, maxDepth: number];
 type RequestIdentity = Readonly<{githubCommentRequestCid(origin: string, body: string): string | null | undefined}>;
 type RequestCodec = RequestIdentity & Readonly<{githubAddCommentRequestJson(subject: string, body: string): string}>;
+type FinalizeCodec = Readonly<{githubFinalizeCommentRequestJson(
+  origin: string, subject: string, logicalBody: string, requestTag: string): string}>;
 type RestoreCodec = RequestIdentity & Readonly<{githubOriginalMarkedCommentRequestJson(body: Uint8Array, ...args: [...CodecLimits,
   expectedSubject: string, logicalBody: string, requestTag: string]): string}>;
 type SubjectCodec = Readonly<{
@@ -143,27 +145,18 @@ export function prepareGitHubCommentLogicalRequest({origin, subjectId, body}: Re
 // CID syntax here is DATA validation, not DispatchKey issuance or permission.
 // This performs no send, claim, readback, retry or cold request preparation.
 export function finalizeGitHubCommentRequest({moon, request, requestTag}:
-  Readonly<{moon: RequestCodec; request: unknown; requestTag: string}>) {
-  const names = ['version', 'origin', 'method', 'path', 'subjectId', 'logicalBody'];
-  if (request === null || typeof request !== 'object' || types.isProxy(request) ||
-      typeof requestTag !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(requestTag)) {
+  Readonly<{moon: FinalizeCodec; request: unknown; requestTag: string}>) {
+  const original = ownCommentLogicalRequest(request, 'InvalidGitHubCommentRequest');
+  if (typeof requestTag !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(requestTag) ||
+      typeof moon?.githubFinalizeCommentRequestJson !== 'function') {
     fail('InvalidGitHubCommentRequest');
   }
-  const fields = Object.getOwnPropertyDescriptors(request);
-  if (Reflect.ownKeys(fields).length !== names.length || names.some(name =>
-    !Object.hasOwn(fields[name] ?? {}, 'value') || !fields[name].enumerable ||
-    typeof fields[name].value !== 'string' || !fields[name].value.isWellFormed())) {
-    fail('InvalidGitHubCommentRequest');
+  const finalized = JSON.parse(moon.githubFinalizeCommentRequestJson(original.origin,
+    original.subjectId, original.logicalBody, requestTag)) as WireRequest & Readonly<{requestCid?: string}>;
+  if (finalized.refused !== undefined || typeof finalized.requestCid !== 'string') {
+    fail('InvalidGitHubCommentRequest', {refusal: finalized.refused});
   }
-  const original = Object.fromEntries(names.map(name => [name, fields[name].value])) as LogicalRequestFields;
-  if (original.version !== REQUEST_VERSION || original.method !== 'POST' ||
-      original.path !== GITHUB_GRAPHQL_PATH || !original.origin.startsWith('https://') ||
-      original.subjectId.length === 0) fail('InvalidGitHubCommentRequest');
-  const body = original.logicalBody + GITHUB_COMMENT_STAMP_RECIPE.separator +
-    GITHUB_COMMENT_STAMP_RECIPE.prefix + requestTag + GITHUB_COMMENT_STAMP_RECIPE.suffix;
-  const physical = prepareGitHubCommentRequest({moon, origin: original.origin,
-    subjectId: original.subjectId, body});
-  return Object.freeze({...physical, logicalBody: original.logicalBody, requestTag});
+  return Object.freeze({...original, body: finalized.body, requestCid: finalized.requestCid, requestTag});
 }
 
 function ownCommentLogicalRequest(request: unknown, code: string) {

@@ -114,13 +114,26 @@ pub fn github_rate_limit_basis_json(
 }
 
 ///|
+fn comment_request_refusal(issue : @catalog.CommentRequestIssue) -> Json {
+  {
+    "refused": Json(
+      match issue {
+        InvalidSubjectId => "InvalidSubjectId"
+        InvalidBody => "InvalidBody"
+        InvalidRequestTag => "InvalidRequestTag"
+        RequestIdentityUnavailable => "RequestIdentityUnavailable"
+      },
+    ),
+  }
+}
+
+///|
 fn comment_request_json(
   request : Result[String, @catalog.CommentRequestIssue],
 ) -> String {
   let json : Json = match request {
     Ok(body) => { "body": Json(body) }
-    Err(InvalidSubjectId) => { "refused": "InvalidSubjectId" }
-    Err(InvalidBody) => { "refused": "InvalidBody" }
+    Err(issue) => comment_request_refusal(issue)
   }
   json.stringify()
 }
@@ -141,6 +154,25 @@ pub fn github_add_comment_request_json(
   body : String,
 ) -> String {
   comment_request_json(@catalog.add_comment_request(subject_id, body))
+}
+
+///|
+#export_name("githubFinalizeCommentRequestJson")
+pub fn github_finalize_comment_request_json(
+  origin : String,
+  subject_id : String,
+  logical_body : String,
+  request_tag : String,
+) -> String {
+  let json : Json = match
+    @catalog.finalize_comment_request(
+      origin, subject_id, logical_body, request_tag,
+    ) {
+    Ok(request) =>
+      { "body": Json(request.body), "requestCid": Json(request.request_cid) }
+    Err(issue) => comment_request_refusal(issue)
+  }
+  json.stringify()
 }
 
 ///|
