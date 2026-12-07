@@ -407,8 +407,26 @@ verification: try {
         response.writeHead(403).end();
         return;
       }
-      response.writeHead(200, {'content-type': 'application/json'});
+      response.writeHead(200, {'content-type': 'application/json', 'X-Proof': 'credential'});
       response.end('{"authorized":true}');
+      return;
+    }
+    if (request.url === '/declared-response-headers') {
+      if (request.method !== 'GET' || request.headers.authorization !== 'Bearer native-secret') {
+        response.writeHead(403).end();
+        return;
+      }
+      response.writeEarlyHints({link: '</unused>; rel=preload', 'x-interim': 'discard'});
+      response.writeHead(429, ['Retry-After', '30', 'X-RateLimit-Remaining', '0',
+        'ETag', 'first', 'ETag', 'second', 'X-Proof', 'first', 'X-Proof', 'second',
+        'X-Undeclared', 'discard', 'Trailer', 'X-Trailing']);
+      response.write('{"limited":true}');
+      response.addTrailers({'X-Trailing': 'discard'});
+      response.end();
+      return;
+    }
+    if (request.url === '/oversized-response-header') {
+      response.writeHead(200, {'X-Proof': 'x'.repeat(1025)}).end('{}');
       return;
     }
     if (request.url === '/incremental-complete' || request.url === '/incremental-stop') {

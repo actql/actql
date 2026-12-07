@@ -19,6 +19,7 @@ pub(all) enum NativeHttpIssue {
 pub(all) struct NativeHttpResponse {
   status : Int32
   body : Bytes
+  headers : Array[@io.CredentialObservedHeader]
 }
 
 ///|

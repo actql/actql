@@ -3,6 +3,7 @@ package "actql/actql/platform_native/credential_resource"
 
 import {
   "actql/actql/checkpoint_runtime",
+  "actql/actql/connector_io",
   "actql/actql/platform_native/filesystem",
   "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/publication_store",
@@ -104,6 +105,7 @@ pub(all) struct NativeCredentialOperation {
   secret_path : String
   verb : @http_client.NativeHttpMethod
   max_request_bytes : Int32
+  response_headers : @connector_io.CredentialResponseHeaderNames?
 }
 
 pub(all) struct NativeCredentialRequest {
@@ -132,6 +134,7 @@ pub(all) struct NativeCredentialResponse {
   use_cid : String
   status : Int32
   body : Bytes
+  headers : Array[@connector_io.CredentialObservedHeader]
 }
 
 pub(all) struct NativeCredentialScope {

@@ -187,6 +187,7 @@ test "Native Preparation installation never borrows Remote or Resume authorizati
     secret_path: secret,
     verb: @http.Get,
     max_request_bytes: 0,
+    response_headers: None,
   }
   let remote_only = install_native_credential_resource_service(
     database,

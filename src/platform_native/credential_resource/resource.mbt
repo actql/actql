@@ -46,6 +46,7 @@ pub(all) struct NativeCredentialOperation {
   secret_path : String
   verb : @http.NativeHttpMethod
   max_request_bytes : Int32
+  response_headers : @io.CredentialResponseHeaderNames?
 }
 
 ///|
@@ -72,6 +73,7 @@ pub(all) struct NativeCredentialResponse {
   use_cid : String
   status : Int32
   body : Bytes
+  headers : Array[@io.CredentialObservedHeader]
 }
 
 ///|
@@ -825,6 +827,7 @@ fn call_native_credential_resource_owned_scope(
         original,
         expires_at,
         request_target=Some(request_target),
+        response_headers=operation.response_headers,
       )
     None =>
       service.client.request_bearer_file(
@@ -842,6 +845,7 @@ fn call_native_credential_resource_owned_scope(
         operation.secret_path,
         expires_at,
         request_target=Some(request_target),
+        response_headers=operation.response_headers,
       )
   }
   let response = match transport {
@@ -894,7 +898,12 @@ fn call_native_credential_resource_owned_scope(
         } else {
           // Preserve the exact rejection response for the Effect Ledger.
           // HTTP rejection is not itself a semantic Effect outcome.
-          Ok({ use_cid, status: response.status, body: response.body, })
+          Ok({
+            use_cid,
+            status: response.status,
+            body: response.body,
+            headers: response.headers,
+          })
         }
       }
       Err(Journal(issue)) => return Err(TerminalRecordFailed("failed", issue))
@@ -922,7 +931,12 @@ fn call_native_credential_resource_owned_scope(
       Err(issue) => return Err(issue)
     }
   }
-  Ok({ use_cid, status: response.status, body: response.body, })
+  Ok({
+    use_cid,
+    status: response.status,
+    body: response.body,
+    headers: response.headers,
+  })
 }
 
 ///|

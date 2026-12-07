@@ -712,6 +712,7 @@ fn NativeLocalSalesforcePreparationBinding::original_installation(
         secret_path: selection.credential_file,
         verb: @http.Get,
         max_request_bytes: 0,
+        response_headers: None,
       },
       file: projection,
     })

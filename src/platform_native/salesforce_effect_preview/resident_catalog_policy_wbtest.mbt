@@ -6,6 +6,7 @@ fn catalog_policy_test_observation(
   count_type~ : String = "int",
 ) -> @catalog.CatalogObservation {
   let response : @resource.NativeCredentialResponse = {
+    headers: [],
     use_cid: "sha256:" + "d".repeat(64),
     status: 200,
     body: @utf8.encode(

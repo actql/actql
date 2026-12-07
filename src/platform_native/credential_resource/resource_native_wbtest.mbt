@@ -50,6 +50,7 @@ test "native credential resource installation requires an HTTPS authority" {
           path: "/records",
           verb: @http.Get,
           max_request_bytes: 0,
+          response_headers: None,
           secret_path: "/unused",
         },
       ],
@@ -107,6 +108,9 @@ test "native credential resource consumes one durable scoped use" {
         path: "/credential",
         verb: @http.Get,
         max_request_bytes: 0,
+        response_headers: Some(
+          @io.credential_response_header_names(["x-proof"]).unwrap(),
+        ),
         secret_path: secret,
       },
     ],
@@ -168,6 +172,7 @@ test "native credential resource consumes one durable scoped use" {
         path: "/credential",
         verb: @http.Get,
         max_request_bytes: 0,
+        response_headers: None,
         secret_path: secret,
       },
     ],
@@ -198,6 +203,7 @@ test "native credential resource consumes one durable scoped use" {
         path: "/credential",
         verb: @http.Get,
         max_request_bytes: 0,
+        response_headers: None,
         secret_path: secret,
       },
     ],
@@ -229,6 +235,7 @@ test "native credential resource consumes one durable scoped use" {
         path: "/credential",
         verb: @http.Get,
         max_request_bytes: 0,
+        response_headers: None,
         secret_path: secret,
       },
     ],
@@ -268,6 +275,7 @@ test "native credential resource consumes one durable scoped use" {
         path: "/credential",
         verb: @http.Get,
         max_request_bytes: 0,
+        response_headers: None,
         secret_path: secret,
       },
     ],
@@ -289,6 +297,10 @@ test "native credential resource consumes one durable scoped use" {
   let response = call_native_credential_resource(service, grant, "use-a", scope).unwrap()
   assert_eq(response.status, 200)
   assert_eq(response.body, b"{\"authorized\":true}")
+  assert_eq(
+    response.headers.map(field => (field.name, field.value, field.occurrences)),
+    [("x-proof", "credential", 1)],
+  )
   let status = query_native_credential_use(service, grant, "use-a", scope).unwrap()
   assert_eq(status.use_cid, response.use_cid)
   assert_eq(status.outcome, "succeeded")
@@ -362,6 +374,7 @@ test "native credential resource consumes one durable scoped use" {
         path: "/credential",
         verb: @http.Get,
         max_request_bytes: 0,
+        response_headers: None,
         secret_path: secret,
       },
     ],

@@ -12,6 +12,8 @@ pub fn admit_credential_request_headers(Array[(String, String)]) -> Result[Unit,
 
 pub fn credential_request_target(String) -> CredentialRequestTarget?
 
+pub fn credential_response_header_names(Array[String]) -> CredentialResponseHeaderNames?
+
 pub fn reserved_credential_header(String) -> Bool
 
 pub fn valid_credential_request_bytes(Method, Int32, Int32) -> Bool
@@ -21,8 +23,18 @@ pub fn valid_credential_response_header_names(Array[String]) -> Bool
 // Errors
 
 // Types and methods
+pub(all) struct CredentialObservedHeader {
+  name : String
+  value : String
+  occurrences : Int32
+}
+
 type CredentialRequestTarget
 pub fn CredentialRequestTarget::text(Self) -> String
+
+type CredentialResponseHeaderNames
+pub fn CredentialResponseHeaderNames::names(Self) -> Array[String]
+pub fn CredentialResponseHeaderNames::observe(Self, Array[(Int32, String)]) -> Array[CredentialObservedHeader]?
 
 pub(all) enum Method {
   Get

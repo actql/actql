@@ -68,6 +68,7 @@ test "Native guarded write checks execution authority after the final trusted cl
         secret_path: secret,
         verb: @http.Patch,
         max_request_bytes: 1024,
+        response_headers: None,
       },
     ],
     _ => true,
@@ -192,6 +193,7 @@ test "Native retained credential claim never repairs missing Local or Remote use
           secret_path: secret,
           verb: @http.Patch,
           max_request_bytes: 1024,
+          response_headers: None,
         },
       ],
       fn(facts) {
