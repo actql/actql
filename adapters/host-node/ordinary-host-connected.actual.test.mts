@@ -51,6 +51,7 @@ test('ordinary actual Host SELECT all close reopen and independent instances wit
   try {
     const exec = DatabaseSync.prototype.exec;
     let publishing = false, lostPayload = false, describing = false, lostManifestUse = false;
+    let writeBeforeClock: DatabaseSync | undefined;
     const manifestUse = "SELECT count(*) AS total FROM actql_records WHERE namespace = 'manifest_read_grant_use'";
     const payloadReply = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
       if (publishing && !lostPayload && sql === 'COMMIT' && this.prepare(
@@ -64,6 +65,12 @@ test('ordinary actual Host SELECT all close reopen and independent instances wit
         exec.call(this, sql);
         lostManifestUse = true;
         throw new Error('Lost Manifest grant use COMMIT acknowledgement');
+      }
+      if (writeBeforeClock && sql === 'BEGIN IMMEDIATE') {
+        const peer = writeBeforeClock;
+        writeBeforeClock = undefined;
+        peer.prepare('INSERT INTO actql_records VALUES (?, ?, 0, ?)').run(
+          'test_description_observation', 'peer', Uint8Array.of(1));
       }
       return exec.call(this, sql);
     });
@@ -79,6 +86,16 @@ test('ordinary actual Host SELECT all close reopen and independent instances wit
     }
     assert.deepEqual(await saved.result('answer').all(), [{id: 1}]);
     await assert.rejects(saved.result('answer').describe({maxNodes: 5}), {code: 'ResultDescriptionTooLarge'});
+    const peer = new DatabaseSync(join(directory, 'a', 'state', 'client.sqlite3'));
+    writeBeforeClock = peer;
+    try {
+      await assert.rejects(saved.result('answer').describe(), {code: 'ResultDescriptionUnavailable'});
+      assert.equal(writeBeforeClock, undefined);
+      assert.equal(peer.prepare(manifestUse).get()?.total, 0);
+    } finally {
+      writeBeforeClock = undefined;
+      peer.close();
+    }
     let described;
     describing = true;
     try {described = await saved.result('answer').describe();}

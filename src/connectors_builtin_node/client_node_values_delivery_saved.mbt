@@ -20,6 +20,7 @@ fn[T] with_node_values_saved_result(
     @publication_host.ClientCommittedResultRead,
     ClientNodePublicationRead,
   ) -> Result[T, ClientNodeValuesStoredPublicationIssue],
+  record_stamp~ : ((@publication_host.ClientJournalOriginalDataStamp) -> Unit)? = None,
 ) -> Result[T, ClientNodeValuesStoredPublicationIssue] {
   let limits = node_committed_result_limits()
   let (_, _, named) = @publication_host.client_local_node_values_installed_control(
@@ -72,6 +73,7 @@ fn[T] with_node_values_saved_result(
       Ok(())
     },
     consume,
+    record_stamp~,
   )
 }
 

@@ -313,9 +313,9 @@ fn[T] read_node_committed_result(
     @publication_host.ClientCommittedResultRead,
     ClientNodePublicationRead,
   ) -> Result[T, ClientNodeValuesStoredPublicationIssue],
+  record_stamp~ : ((@publication_host.ClientJournalOriginalDataStamp) -> Unit)? = None,
 ) -> Result[T, ClientNodeValuesStoredPublicationIssue] {
-  journal
-  .read_snapshot(rows => {
+  let read = rows => {
     let physical = client_bind_node_publication_read(
       node_publication_journal_loan(rows),
       fund_body,
@@ -327,9 +327,16 @@ fn[T] read_node_committed_result(
         authorize,
       ).bind(original => consume(saved, original, physical))
     })
-  })
-  .map_err(cause => PhysicalRead(cause))
-  .bind(value => value)
+  }
+  let observed = match record_stamp {
+    None => journal.read_snapshot(read)
+    Some(record) =>
+      journal.read((rows, stamp) => {
+        record(stamp)
+        read(rows)
+      })
+  }
+  observed.map_err(cause => PhysicalRead(cause)).bind(value => value)
 }
 
 ///|
