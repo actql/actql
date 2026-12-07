@@ -8,7 +8,7 @@ import {parse} from 'acorn';
 import {fundedInferCaptureInventoryCount, originalInferEvidenceCopyFunding} from './infer-operation.mjs';
 import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
 import {createEffectUnitResultControls} from '../host-common/runtime-effect-unit-result-control.mjs';
-import {prepareAcquiredEffectSourceUnits, localContractLimits} from './local-values-plan.mjs';
+import {acquiredMultiEffectPublicationPlan, prepareAcquiredEffectSourceUnits, localContractLimits} from './local-values-plan.mjs';
 
 function beforeInstallation({failClose = false, retainedBytes = 0n, abort = false} = {}) {
   const setup = {};
@@ -480,36 +480,77 @@ test('ordinary published Model group caller forwards each same required input bo
 // Actual Effect publication consumer; stop at its existing plan constructor.
 // Logical dependency identity is a set, while each acquired Source occurrence
 // and its admitted evidence remain distinct inputs to the original invocation.
+const publicationPortOk = value => ({$tag: 1, _0: value});
+
+function useEffectPublicationPorts(acquired, retention) {
+  acquired.runDefinition.identity = 'original-run';
+  acquired.now = () => '2026-11-11T00:00:00.000Z';
+  acquired.moon.clientProgramEffectCompilationResultTransformation = () => publicationPortOk(undefined);
+  acquired.moon.clientProgramEffectPublicationPolicyBodies = () => publicationPortOk([]);
+  acquired.control.sealRunEvidence = (kind, wire) => ({kind, wire});
+  acquired.control.selectLocalNodePublicationClock = () => ({
+    availableUntil: '2026-11-11T01:00:00.000Z',
+    deleteBy: '2026-11-11T02:00:00.000Z',
+    metadataDeleteBy: '2026-11-11T03:00:00.000Z',
+    extensionCeilingAt: '2026-11-11T02:00:00.000Z',
+  });
+  acquired.control.seal = kind => {
+    assert.equal(kind, 'result_retention_policy');
+    return retention;
+  };
+}
+
 test('actual multi-Source Effect publication keeps all Source originals but unique logical Result dependencies', () => {
-  const logical = 'sha256:' + 'a'.repeat(64), stop = new Error('ReachedOriginalResultPlan');
+  const logical = 'sha256:' + 'a'.repeat(64), retention = {};
   const sources = [0, 1, 2].map(slot => ({captured: {identity: {slot},
-    occurrence: {stage: slot, input: 0, task: slot}}, sourceEvidence: {slot}}));
+    occurrence: {stage: slot, input: 0, task: slot}, capture: {source: () => ({slot})},
+    checkedSource: {sourceDataPolicyCid: 'original-source-policy'}, requirement: {}, logicalInput: {}},
+    sourceEvidence: {slot}}));
   const acquired = {prepared: {}, compilation: {}, admission: {}, definition: {},
-    runDefinition: {wire: '{"created_at":"2026-11-11T00:00:00.000Z"}'},
-    compiledPlan: {identity: 'original-plan'}};
-  let invocations = 0, plans = 0;
+    runDefinition: {wire: '{"created_at":"2026-11-11T00:00:00.000Z"}'}, compiledPlan: {identity: 'original-plan'}};
+  const units = [];
+  let invocations = 0;
   acquired.moon = {clientProgramEffectPublicationDataPolicyCid: () => 'original-policy',
     clientProgramEffectDefinitionCid: () => 'original-definition',
     clientProgramEffectCompilationResultNames: () => ['answer'],
-    clientProgramCapturedSourceLogicalCid(identity) {assert(sources.some(source => source.captured.identity === identity)); return logical;}};
-  acquired.control = {issueCheckedClientEffectMultiCapturedInvocation(prepared, compilation, admission, definition, actual) {
-    assert.strictEqual(prepared, acquired.prepared); assert.strictEqual(compilation, acquired.compilation);
-    assert.strictEqual(admission, acquired.admission); assert.strictEqual(definition, acquired.definition);
-    assert.strictEqual(actual, sources); invocations++;
-    return {observation: {}, invocation: {}};
-  }};
-  const run = composedSourceFunction('./local-values-plan.mjs', 'acquiredMultiEffectPublicationPlan', {
-    limits: {}, buildLocalPublicationPlan(facts) {
-      plans++; assert.deepEqual(facts.inputRelationCids, [logical]);
-      assert.equal(facts.sourceEvidence.length, 3);
-      for (const [index, original] of sources.entries()) assert.strictEqual(facts.sourceEvidence[index], original.sourceEvidence);
-      throw stop;
+    clientProgramCapturedSourceLogicalCid(identity) {assert(sources.some(source => source.captured.identity === identity)); return logical;},
+    clientProgramCapturedSourceSchemaCid: () => 'original-schema',
+    clientProgramCapturedSourceDependencyBodies: identity => ({_0: 'rows-' + identity.slot, _1: 'schema'})};
+  acquired.control = {
+    issueCheckedClientEffectMultiCapturedInvocation(prepared, compilation, admission, definition, actual) {
+      assert.strictEqual(prepared, acquired.prepared); assert.strictEqual(compilation, acquired.compilation);
+      assert.strictEqual(admission, acquired.admission); assert.strictEqual(definition, acquired.definition);
+      assert.strictEqual(actual, sources); invocations++;
+      return {observation: {}, invocation: {}};
     },
-  });
-  assert.throws(() => run({acquired, sources}), error => error === stop);
-  assert.deepEqual({invocations, plans}, {invocations: 1, plans: 1});
+    rebindInstalledEffectResultRetention(_run, _prepared, _request, _sourcePlan, actual, policy) {
+      assert.strictEqual(actual, retention);
+      assert.equal(policy, 'original-source-policy');
+      return retention;
+    },
+    issueCheckedAcquiredEffectEvidence(_prepared, _source, identity, requirement, logicalInput,
+      original, _scope, _policy, sourceRetention, _limits, unit, runRetention) {
+      const expected = sources[unit];
+      assert.strictEqual(identity, expected.captured.identity);
+      assert.strictEqual(requirement, expected.captured.requirement);
+      assert.strictEqual(logicalInput, expected.captured.logicalInput);
+      assert.strictEqual(original, expected.sourceEvidence);
+      assert.strictEqual(sourceRetention, retention);
+      assert.strictEqual(runRetention, retention);
+      units.push(unit);
+      return {catalogBodies: []};
+    },
+  };
+  useEffectPublicationPorts(acquired, retention);
+  const plan = acquiredMultiEffectPublicationPlan({acquired, sources});
+  assert.equal(invocations, 1);
+  assert.deepEqual(units, [0, 1, 2]);
+  assert.deepEqual(plan.results[0].evidenceContext.inputRelationCids, [logical]);
+  assert.equal(plan.receiptEvidence.sourceEvidence.length, sources.length);
+  for (const [index, original] of sources.entries()) {
+    assert.strictEqual(plan.receiptEvidence.sourceEvidence[index], original.sourceEvidence);
+  }
 });
-
 
 // Execute the actual publication consumer with explicit same-Owner metadata
 // ports. This does not execute a JOIN or supply a completed Artifact; that
@@ -527,8 +568,7 @@ for (const units of [[0, 0], [0, 0, 2]]) {
       clientProgramEffectDefinitionCid: () => 'original-definition', clientProgramEffectCompilationResultNames: () => ['joined'],
       clientProgramCapturedSourceLogicalCid: identity => 'logical-' + identity.slot,
       clientProgramCapturedSourceSchemaCid: () => 'original-schema',
-      clientProgramCapturedSourceDependencyBodies: identity => ['rows-' + identity.slot, 'original-schema-body'],
-      clientProgramEffectPublicationPolicyBodies: () => ({ok: []})};
+      clientProgramCapturedSourceDependencyBodies: identity => ({_0: 'rows-' + identity.slot, _1: 'original-schema-body'})};
     acquired.control = {issueCheckedInstalledEffectDirectSourcesInvocation(plan, prepared, request, compilation, admission, definition, actual, evidence) {
       assert.strictEqual(plan, sourcePlan); assert.strictEqual(prepared, acquired.prepared); assert.strictEqual(request, acquired.requestIdentity);
       assert.strictEqual(actual, sources); assert.equal(evidence.length, sources.length); calls.push('full-invocation');
@@ -540,14 +580,13 @@ for (const units of [[0, 0], [0, 0, 2]]) {
       assert.equal(units[slot], 2, 'a contribution to the joined Unit must never enter the single-producer issuer');
       calls.push('single-2'); const value = {catalogBodies: []}; singles.set(2, value); return value;
     }};
-    const run = composedSourceFunction('./local-values-plan.mjs', 'acquiredMultiEffectPublicationPlan', {
-      limits: {}, runtimeField: (value, index) => value[index], runtimeOptionalField: (value, index) => value[index],
-      checked: value => value.ok, buildLocalPublicationPlan(facts) {
-        assert.equal(facts.sourceEvidence.length, sources.length);
-        return {plan: {}, retention, retentionDependencies: []};
-      },
-    });
-    const plan = run({acquired, sources, sourcePlan});
+    useEffectPublicationPorts(acquired, retention);
+    const plan = acquiredMultiEffectPublicationPlan({acquired, sources, sourcePlan});
+    assert.strictEqual(plan.effectInputRetention, retention);
+    assert.equal(plan.receiptEvidence.sourceEvidence.length, sources.length);
+    for (const [index, source] of sources.entries()) {
+      assert.strictEqual(plan.receiptEvidence.sourceEvidence[index], source.sourceEvidence);
+    }
     assert.deepEqual(calls, units.length === 2 ? ['full-invocation', 'combined-0'] : ['full-invocation', 'combined-0', 'single-2']);
     assert.strictEqual(plan.localEvidenceContext.acquiredEvidenceByUnit[0], combined);
     assert.equal(plan.localEvidenceContext.acquiredEvidenceByUnit[1], undefined);
@@ -572,8 +611,7 @@ test('combined upstream Source Unit publication remains available when later Mod
     clientProgramEffectDefinitionCid: () => 'original-definition', clientProgramEffectCompilationResultNames: () => ['joined'],
     clientProgramCapturedSourceLogicalCid: identity => 'logical-' + identity.slot,
     clientProgramCapturedSourceSchemaCid: () => 'original-schema',
-    clientProgramCapturedSourceDependencyBodies: identity => ['rows-' + identity.slot, 'schema'],
-    clientProgramEffectPublicationPolicyBodies: () => ({ok: []})};
+    clientProgramCapturedSourceDependencyBodies: identity => ({_0: 'rows-' + identity.slot, _1: 'schema'})};
   acquired.control = {
     issueInstalledEffectInitialRetention(parent, prepared, request, plan, policy, selection, limits) {
       assert.strictEqual(this,acquired.control);
@@ -602,20 +640,16 @@ test('combined upstream Source Unit publication remains available when later Mod
       assert.strictEqual(original, unitInputs); assert.equal(unit, 0); assert.strictEqual(policy, retention);
       calls.push('combined-0'); return combined;
     }};
-  const run = composedSourceFunction('./local-values-plan.mjs', 'acquiredMultiEffectPublicationPlan', {
-    limits: localContractLimits, runtimeField: (value, index) => value[index], runtimeOptionalField: (value, index) => value[index],
-    checked: value => value.ok, buildLocalPublicationPlan(options) {
-      assert.strictEqual(options.originalRetention,retention);
-      assert.strictEqual(options.retentionSelection,retentionSelection);
-      return {plan: {}, retention, retentionDependencies: []};
-    },
-  });
-  const plan = run({acquired, sources, sourcePlan, managedRun, sourceHost, issuedModel, modelOriginals: [model]});
+  useEffectPublicationPorts(acquired, retention);
+  acquired.control.seal = () => assert.fail('the original retention must reach publication');
+  const plan = acquiredMultiEffectPublicationPlan({acquired, sources, sourcePlan, managedRun, sourceHost,
+    issuedModel, modelOriginals: [model]});
+  assert.strictEqual(plan.effectInputRetention, retention);
   assert.deepEqual(calls, ['complete-model', 'original-source-units', 'initial-retention', 'combined-0']);
   assert.strictEqual(plan.localEvidenceContext.acquiredEvidenceByUnit[0], combined);
   assert.strictEqual(plan.localEvidenceContext.modelOriginalByUnit[1], model);
   assert.equal(plan.localEvidenceContext.acquisitionDependencies.length, 4);
-  assert.throws(() => run({acquired, sources, issuedModel: {}, modelOriginals: [model]}),
+  assert.throws(() => acquiredMultiEffectPublicationPlan({acquired, sources, issuedModel: {}, modelOriginals: [model]}),
     /WholeEffectProducerUnitOriginalRequired/u);
 });
 
