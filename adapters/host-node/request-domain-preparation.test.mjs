@@ -474,7 +474,7 @@ test('Request registration reserves the final live slot across another Request c
   }
 });
 
-test('Request synchronous constructor helper latches an original null or undefined failure and clears busy once', async () => {
+test('Request synchronous constructor preserves null or undefined failure and rejects reentry', async () => {
   for (const primary of [null, undefined]) {
     await withLiveDomainRequest({infers: [{}]}, async f => {
       const model = {graph: {}, scope: undefined}, compilation = {};
@@ -560,6 +560,8 @@ test('complete Model handoff retains every original Scope before completion and 
     assert.strictEqual(run.request, f.request);
     assert.strictEqual(f.view.publicationPreparation(f.prepared), f.value);
     assert.throws(f.adopt, {code: 'ForeignInstalledSourceProducer'});
+    assert.throws(() => f.view.prepareModelCompilation(f.prepared, f.request, f.model.graph),
+      {code: 'ForeignInstalledSourceProducer'});
     assert.deepEqual(f.calls, ['scopes', 'complete', 'adopt-all']);
   }, {accept: true});
 });
