@@ -318,7 +318,7 @@ fn[Issue] Journal::drive_write(
 /// After an uncertain COMMIT, recognize only its exact saved successors.
 pub fn Journal::commit_run_write(
   self : Self,
-  prepare : (WriteRows) -> @publication_host.ClientJournalPhysicalWritePlan,
+  prepare : (WriteRows) -> @publication_host.ClientJournalPhysicalWritePlan?,
   assert_current : () -> Unit,
   retire~ : @publication_host.ClientJournalPhysicalExactRow? = None,
 ) -> @publication_host.ClientJournalCommitObservation[
@@ -331,10 +331,11 @@ pub fn Journal::commit_run_write(
   let outcome = self.drive_write(
     (rows, stage) => {
       assert_current()
-      let change = prepare(rows)
-      assert_current()
-      stage(change)
-      staged = Some(change)
+      if prepare(rows) is Some(change) {
+        assert_current()
+        stage(change)
+        staged = Some(change)
+      }
     },
     () => (),
     cause => JournalFailed(cause),

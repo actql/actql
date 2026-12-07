@@ -77,7 +77,7 @@ pub fn client_commit_node_effect_first_write(
           node_effect_journal_error("ClientEffectRunJournalOriginalUnavailable"),
         )
       }
-      plan
+      Some(plan)
     },
     assert_current,
   )
@@ -163,7 +163,7 @@ pub fn client_commit_node_effect_waiting(
       }
       let (checkpoint_cid, checkpoint_id, state) = step.receipt()
       receipt = Some((checkpoint_cid, checkpoint_id, state.run_id, state.wire))
-      { ..plan, guards: [plan.guards[0], execution], }
+      Some({ ..plan, guards: [plan.guards[0], execution], })
     },
     assert_current,
   )
@@ -174,10 +174,15 @@ pub fn client_commit_node_effect_waiting(
 }
 
 ///|
-pub(all) struct ClientNodeEffectResolutionInput {
+pub(all) struct ClientNodeEffectCheckpointScope {
   namespace_id : String
   authority_scope_cid : String
   store_binding : String
+}
+
+///|
+pub(all) struct ClientNodeEffectResolutionInput {
+  scope : ClientNodeEffectCheckpointScope
   resume_binding : @checkpoint.ResumeBinding
   checkpoint_cid : String
   resolution_wire : String
@@ -198,6 +203,97 @@ pub(all) enum ClientNodeEffectResolutionIssue {
 }
 
 ///|
+pub(all) struct ClientNodeEffectJournalAccess {
+  current : () -> Bool
+  fund_body : (Int64) -> Bool
+  fund_run : ClientNodeJournalDecodeFunding
+  fund_nested : (Int32, Int32, Int32) -> Bool
+}
+
+///|
+fn ClientNodeEffectJournalAccess::assert_current(self : Self) -> Unit {
+  if !(self.current)() {
+    @node_journal.abort_write(
+      node_effect_journal_error("CheckpointAuthorityChanged"),
+    )
+  }
+}
+
+///|
+fn ClientNodeEffectJournalAccess::fund_output(
+  self : Self,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> Result[Unit, @publication_host.ClientJournalEncodingIssue] {
+  if (self.fund_nested)(bytes, nodes, depth) {
+    Ok(())
+  } else {
+    Err(@publication_host.CapacityExceeded)
+  }
+}
+
+///|
+fn read_node_effect_checkpoint(
+  loan : @node_sqlite.SqliteRecordLoan,
+  scope : ClientNodeEffectCheckpointScope,
+  id : String,
+  access : ClientNodeEffectJournalAccess,
+  resume_binding : @checkpoint.ResumeBinding?,
+) -> Result[
+  @publication_host.ClientEffectCheckpointOriginal,
+  ClientNodeEffectResolutionIssue,
+] {
+  let { namespace_id, authority_scope_cid, store_binding, } = scope
+  let records = client_bind_node_publication_read(loan, access.fund_body, None)
+  let bound = @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
+  fn read(namespace_name, key) {
+    records.point(namespace_name, key, bound).map_err(issue => Read(issue))
+  }
+  let key = @publication_host.client_checkpoint_locator_key(
+    authority_scope_cid, id,
+  )
+  read("client_checkpoint_id_index", key).bind(value => {
+    guard value is Some(locator) else { return Err(NotFound) }
+    @publication_host.read_client_effect_checkpoint_original(
+      namespace_id,
+      authority_scope_cid,
+      store_binding,
+      locator,
+      (namespace_name, requested) => {
+        if namespace_name == "client_checkpoint_id_index" && requested == key {
+          Ok(Some(locator))
+        } else {
+          read(namespace_name, requested)
+        }
+      },
+      row => {
+        @publication_host.decode_client_run_journal_row_with_observation_originals(
+          row.body,
+          before_construction=Some(stage => {
+            client_fund_node_run_journal_decode(stage, access.fund_run)
+          }),
+        ).map_err(issue => Decode(issue))
+      },
+      Changed,
+      (bytes, nodes, depth) => {
+        if (access.fund_nested)(bytes, nodes, depth) {
+          Ok(())
+        } else {
+          Err(Capacity)
+        }
+      },
+      resume_binding~,
+    ).bind(original => {
+      match original {
+        Some(selected) => Ok(selected)
+        None => Err(NotFound)
+      }
+    })
+  })
+}
+
+///|
 /// Join the signed target, waiting Run and original reviewer authority on
 /// one Journal Read. The caller binds the physical verifier before signing.
 fn client_prepare_node_effect_resolution(
@@ -209,7 +305,7 @@ fn client_prepare_node_effect_resolution(
   @publication_host.ClientEffectResolutionAttestationOriginal,
   ClientNodeEffectResolutionIssue,
 ] {
-  let { current, fund_body, fund_run, fund_nested, select_reviewer, verify, .. } = services
+  let { access, select_reviewer, verify, .. } = services
   @publication_host.prepare_client_configured_effect_resolution(
     input.checkpoint_cid,
     input.resolution_wire,
@@ -219,76 +315,27 @@ fn client_prepare_node_effect_resolution(
       Some(input.approval_evidence_wire)
     },
     input.at,
-    current,
+    access.current,
     limits,
-    fund_nested,
+    access.fund_nested,
     select_reviewer,
     id => {
       journal
       .read_snapshot(rows => {
-        let records = client_bind_node_publication_read(
+        read_node_effect_checkpoint(
           rows.record_reader(),
-          fund_body,
-          None,
-        )
-        let bound = @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
-        fn read(namespace_name, key) {
-          records
-          .point(namespace_name, key, bound)
-          .map_err(issue => Read(issue))
-        }
-        let key = @publication_host.client_checkpoint_locator_key(
-          input.authority_scope_cid,
+          input.scope,
           id,
+          access,
+          Some(input.resume_binding),
         )
-        read("client_checkpoint_id_index", key).bind(value => {
-          guard value is Some(locator) else { return Err(NotFound) }
-          @publication_host.read_client_effect_checkpoint_original(
-            input.namespace_id,
-            input.authority_scope_cid,
-            input.store_binding,
-            locator,
-            (namespace_name, requested) => {
-              if namespace_name == "client_checkpoint_id_index" &&
-                requested == key {
-                Ok(Some(locator))
-              } else {
-                read(namespace_name, requested)
-              }
-            },
-            row => {
-              @publication_host.decode_client_run_journal_row_with_observation_originals(
-                row.body,
-                before_construction=Some(stage => {
-                  client_fund_node_run_journal_decode(stage, fund_run)
-                }),
-              )
-              .map(value => value.0)
-              .map_err(issue => Decode(issue))
-            },
-            Changed,
-            (bytes, nodes, depth) => {
-              if fund_nested(bytes, nodes, depth) {
-                Ok(())
-              } else {
-                Err(Capacity)
-              }
-            },
-            resume_binding=Some(input.resume_binding),
-          ).bind(original => {
-            match original {
-              Some(selected) => Ok(selected)
-              None => Err(NotFound)
-            }
-          })
-        })
       })
       .map_err(cause => Loan(cause))
       .bind(result => result)
     },
     issue => Resolution(issue),
   ).bind(proof => {
-    proof.verified(current, verify).map_err(issue => Resolution(issue))
+    proof.verified(access.current, verify).map_err(issue => Resolution(issue))
   })
 }
 
@@ -307,14 +354,7 @@ fn client_commit_node_effect_resolution(
   services : ClientNodeEffectResolutionServices,
   limits : @checkpoint.WireLimits,
 ) -> @publication_host.ClientEffectResolutionJournalDecision {
-  let { current, attest, clock, fund_run, fund_nested, .. } = services
-  fn assert_current() {
-    if !current() {
-      @node_journal.abort_write(
-        node_effect_journal_error("CheckpointAuthorityChanged"),
-      )
-    }
-  }
+  let { access, attest, clock, .. } = services
   let pending = match original.configured_pending_order() {
     Ok(value) => value
     Err(_) => {
@@ -322,7 +362,7 @@ fn client_commit_node_effect_resolution(
       panic()
     }
   }
-  assert_current()
+  access.assert_current()
   let { hostKeyId, signature, } = attest(original.attestation_preimage())
   let mut decided = None
   let outcome = journal.commit_run_write(
@@ -333,18 +373,12 @@ fn client_commit_node_effect_resolution(
           signature,
           clock(),
           limits,
-          stage => client_fund_node_run_journal_decode(stage, fund_run),
-          (bytes, nodes, depth) => {
-            if fund_nested(bytes, nodes, depth) {
-              Ok(())
-            } else {
-              Err(@publication_host.CapacityExceeded)
-            }
-          },
+          stage => client_fund_node_run_journal_decode(stage, access.fund_run),
+          (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
         ) {
         Ok((answer, plan)) => {
           decided = Some(answer)
-          plan
+          Some(plan)
         }
         Err(_) => {
           @node_journal.abort_write(
@@ -354,7 +388,7 @@ fn client_commit_node_effect_resolution(
         }
       }
     },
-    assert_current,
+    () => access.assert_current(),
     retire=Some(pending),
   )
   require_node_effect_journal_commit(
@@ -371,10 +405,7 @@ fn client_commit_node_effect_resolution(
 
 ///|
 pub(all) struct ClientNodeEffectResolutionServices {
-  current : () -> Bool
-  fund_body : (Int64) -> Bool
-  fund_run : ClientNodeJournalDecodeFunding
-  fund_nested : (Int32, Int32, Int32) -> Bool
+  access : ClientNodeEffectJournalAccess
   select_reviewer : (String, String) -> @publication_host.ClientEffectResolutionReviewer?
   verify : (String, String, String) -> Bool
   attest : (String) -> ClientNodeEffectHostAttestation
@@ -385,6 +416,64 @@ pub(all) struct ClientNodeEffectResolutionServices {
 pub(all) enum ClientNodeEffectResolutionReply {
   ResolvedEffect(@publication_host.ClientEffectResolutionJournalDecision)
   DuplicateEffect(@checkpoint.ResolutionDecision, String, String)
+}
+
+///|
+pub(all) struct ClientNodeEffectResumeInput {
+  scope : ClientNodeEffectCheckpointScope
+  checkpoint_id : String
+  checkpoint_cid : String
+  claimant : String
+  lease_ms : Int64
+  resume_binding : @checkpoint.ResumeBinding
+}
+
+///|
+/// The original Journal chooses and claims the same resume intent under one
+/// Write. Protected dispatch remains a separate fenced operation.
+#export_name("clientClaimNodeEffectResume")
+pub fn client_claim_node_effect_resume(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeInput,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> @publication_host.ClientConfiguredEffectResumeStep {
+  let mut claimed = None
+  let outcome = journal.commit_run_write(
+    rows => {
+      guard read_node_effect_checkpoint(
+          rows.record_reader(),
+          input.scope,
+          input.checkpoint_id,
+          access,
+          None,
+        )
+        is Ok(@publication_host.ClosedEffect(original)) &&
+        original.checkpoint.artifact.checkpoint_cid == input.checkpoint_cid &&
+        original.prepare_resume(
+          input.claimant,
+          clock(),
+          input.lease_ms,
+          input.resume_binding,
+          (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+        )
+        is Ok(step) else {
+        @node_journal.abort_write(
+          node_effect_journal_error("CheckpointResumeOriginalUnavailable"),
+        )
+        panic()
+      }
+      claimed = Some(step)
+      match step {
+        @publication_host.ReserveEffectResume(offer) => Some(offer.write)
+        @publication_host.EffectResumeBusy
+        | @publication_host.EffectResumeCompleted => None
+      }
+    },
+    () => access.assert_current(),
+  )
+  require_node_effect_journal_commit(outcome, "CheckpointResumeCommitUnknown")
+  claimed.unwrap()
 }
 
 ///|

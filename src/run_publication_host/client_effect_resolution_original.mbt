@@ -41,7 +41,7 @@ fn ClientEffectResolutionSource::subject(
   match self {
     LocalReview({ reference: { waiting, .. }, .. })
     | ConfiguredWaiting(waiting) => (waiting.run.request, waiting.checkpoint)
-    ConfiguredClosed(closed) => (closed.request, closed.checkpoint)
+    ConfiguredClosed(closed) => (closed.decoded.0.request, closed.checkpoint)
   }
 }
 
@@ -490,26 +490,42 @@ fn ClientEffectWaitingOriginal::rewrite_checkpoint(
     before.revision == 3L else {
     return Err(InvalidOriginal)
   }
-  guard client_checkpoint_journal_row_body(successor) is Ok(checkpoint_wire) &&
-    decode_client_run_journal_row_with_retained_identity(
+  guard decode_client_run_journal_row_with_retained_identity(
       before.body,
       self.run.request,
       self.run.definition,
       require_retained_identity=true,
       before_construction=before_decode,
     )
-    is Ok((run, policy, observation)) &&
-    client_run_journal_row_body(
-      { ..run, checkpoint: Some(checkpoint_wire), },
-      local_run_policy_originals=policy,
-      run_observation_originals=observation,
-      measure_construction=before_encode is Some(_),
-      before_construction=before_encode,
-    )
-    is Ok(body) else {
+    is Ok((run, policy, observation)) else {
     return Err(Encoding)
   }
-  Ok((before, body))
+  encode_effect_checkpoint_on_run(
+    run, policy, observation, successor, before_encode,
+  ).map(body => (before, body))
+}
+
+///|
+fn encode_effect_checkpoint_on_run(
+  run : ClientRunJournalEncoding,
+  policy : String?,
+  observation : String?,
+  checkpoint : ClientCheckpointJournalRecord,
+  before_encode : ((Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])?,
+) -> Result[Bytes, ClientEffectResolutionOriginalIssue] {
+  guard client_checkpoint_journal_row_body(checkpoint) is Ok(wire) else {
+    return Err(Encoding)
+  }
+  client_run_journal_row_body(
+    { ..run, checkpoint: Some(wire), },
+    local_run_policy_originals=policy,
+    run_observation_originals=observation,
+    measure_construction=before_encode is Some(_),
+    before_construction=before_encode,
+  ).map_err(_ => Encoding)
 }
 
 ///|
@@ -591,22 +607,26 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
     guard effect_waiting_guards(waiting, before) is Some(guards) else {
       return Err(InvalidOriginal)
     }
-    Ok(
-      (
-        answer,
-        {
-          guards,
-          mutations: [
-            {
-              target: { namespace_name: "client_runs", key: before.key, },
-              expected_revision: Some(before.revision),
-              body,
-            },
-          ],
-        },
-      ),
-    )
+    Ok((answer, effect_run_checkpoint_plan(before, body, guards)))
   })
+}
+
+///|
+fn effect_run_checkpoint_plan(
+  before : ClientJournalPhysicalRow,
+  body : Bytes,
+  guards : FixedArray[ClientJournalPhysicalExactRow],
+) -> ClientJournalPhysicalWritePlan {
+  {
+    guards,
+    mutations: [
+      {
+        target: { namespace_name: "client_runs", key: before.key, },
+        expected_revision: Some(before.revision),
+        body,
+      },
+    ],
+  }
 }
 
 ///|
@@ -761,23 +781,11 @@ pub fn ClientEffectResolutionJournalDecision::prepare_resume_claim(
     _ => return Err(InvalidOriginal)
   }
   let claim : @checkpoint.ResumeClaim = { claimant, generation, }
-  guard client_checkpoint_journal_row_body({
-      ..checkpoint,
-      resume_intent: Some({
-        state: @checkpoint.ResumeClaimed,
-        generation,
-        claimant,
-        lease_expires_ms: expires,
-      }),
-      settlement_only,
-    })
-    is Ok(checkpoint_wire) &&
-    client_run_journal_row_body(
-      { ..run, checkpoint: Some(checkpoint_wire), },
-      local_run_policy_originals=policy,
-      run_observation_originals=observation,
-      measure_construction=before_encode is Some(_),
-      before_construction=before_encode,
+  let successor = effect_resume_claimed_checkpoint(
+    checkpoint, claim, expires, settlement_only,
+  )
+  guard encode_effect_checkpoint_on_run(
+      run, policy, observation, successor, before_encode,
     )
     is Ok(body) &&
     still_current() else {
@@ -790,6 +798,107 @@ pub fn ClientEffectResolutionJournalDecision::prepare_resume_claim(
     verified: self.verified,
     lease_expires_ms: expires,
     settlement_only,
+  })
+}
+
+///|
+fn effect_resume_claimed_checkpoint(
+  checkpoint : ClientCheckpointJournalRecord,
+  claim : @checkpoint.ResumeClaim,
+  expires : Int64,
+  settlement_only : Bool,
+) -> ClientCheckpointJournalRecord {
+  {
+    ..checkpoint,
+    resume_intent: Some({
+      state: @checkpoint.ResumeClaimed,
+      generation: claim.generation,
+      claimant: claim.claimant,
+      lease_expires_ms: expires,
+    }),
+    settlement_only,
+  }
+}
+
+///|
+pub struct ClientConfiguredEffectResumeOffer {
+  write : ClientJournalPhysicalWritePlan
+  claim : @checkpoint.ResumeClaim
+  lease_expires_ms : Int64
+  settlement_only : Bool
+}
+
+///|
+pub(all) enum ClientConfiguredEffectResumeStep {
+  ReserveEffectResume(ClientConfiguredEffectResumeOffer)
+  EffectResumeBusy
+  EffectResumeCompleted
+}
+
+///|
+/// The existing lease decision can be staged against a reopened, exact Run.
+/// Returning the proposal does not authorize entering the protected dispatch.
+pub fn ClientEffectClosedOriginal::prepare_resume(
+  self : Self,
+  claimant : String,
+  now_ms : Int64,
+  lease_ms : Int64,
+  current : @checkpoint.ResumeBinding,
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  ClientConfiguredEffectResumeStep,
+  ClientEffectResolutionOriginalIssue,
+] {
+  let { row, decoded, checkpoint, } = self
+  let (run, policy, observation) = decoded
+  guard checkpoint.effect_authorization is Some(_) &&
+    checkpoint.resume_intent is Some(intent) else {
+    return Err(InvalidOriginal)
+  }
+  let (generation, expires, settlement_only) = match
+    @checkpoint.decide_effect_resume_claim(
+      intent,
+      claimant,
+      now_ms,
+      lease_ms,
+      checkpoint.binding,
+      current,
+      checkpoint.settlement_only || run.cancellation_requested(),
+    ) {
+    Ok(@checkpoint.ClaimBusy) => return Ok(EffectResumeBusy)
+    Ok(@checkpoint.ClaimCompleted) => return Ok(EffectResumeCompleted)
+    Ok(@checkpoint.ClaimIntent(generation, expires)) =>
+      (generation, expires, false)
+    Ok(@checkpoint.ClaimSettlement(generation, expires)) =>
+      (generation, expires, true)
+    Ok(@checkpoint.ClaimInvalidated(_)) => return Err(InvalidOriginal)
+    Err(issue) => return Err(Resume(issue))
+  }
+  if checkpoint.state.status != @publication.Resuming {
+    return Err(InvalidOriginal)
+  }
+  let claim : @checkpoint.ResumeClaim = { claimant, generation, }
+  let successor = effect_resume_claimed_checkpoint(
+    checkpoint, claim, expires, settlement_only,
+  )
+  encode_effect_checkpoint_on_run(
+    run,
+    policy,
+    observation,
+    successor,
+    Some(before_encode),
+  ).map(body => {
+    ReserveEffectResume({
+      claim,
+      lease_expires_ms: expires,
+      settlement_only,
+      write: effect_run_checkpoint_plan(row, body, [
+        { namespace_name: "client_runs", row, },
+      ]),
+    })
   })
 }
 

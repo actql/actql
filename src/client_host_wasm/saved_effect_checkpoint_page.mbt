@@ -187,7 +187,7 @@ fn project_saved_effect_checkpoint_page(
       }),
     )
     match decoded {
-      Ok((run, _, _)) => Ok(run)
+      Ok(original) => Ok(original)
       Err(_) => Err(if refused.val { -4 } else { -32 })
     }
   }

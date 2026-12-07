@@ -419,7 +419,8 @@ fn write_client_checkpoint_summary(
 
 ///|
 pub struct ClientEffectClosedOriginal {
-  request : ClientRequestIdentity
+  row : ClientJournalPhysicalRow
+  decoded : (ClientRunJournalEncoding, String?, String?)
   checkpoint : ClientCheckpointJournalRecord
 }
 
@@ -438,7 +439,10 @@ pub fn[E] read_client_effect_checkpoint_original(
   store_binding : String,
   locator : ClientJournalPhysicalRow,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
+  decode_run : (ClientJournalPhysicalRow) -> Result[
+    (ClientRunJournalEncoding, String?, String?),
+    E,
+  ],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   resume_binding~ : @checkpoint.ResumeBinding? = None,
@@ -482,16 +486,17 @@ pub fn[E] read_client_effect_checkpoint_original(
           read(table, key)
         }
       },
-      decode_run,
+      row => decode_run(row).map(decoded => decoded.0),
       custody_lost,
       fund,
       resume_binding~,
     ).map(original => Some(PendingEffect(original)))
   }
-  let run = match decode_run(row) {
-    Ok(run) => run
+  let decoded = match decode_run(row) {
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let run = decoded.0
   guard client_request_identity_relation(request, run.request) == SameRequest &&
     @publication.run_definition_namespace(run.definition) == Some(namespace_id) &&
     run.publication_binding == Some(store_binding) &&
@@ -523,7 +528,7 @@ pub fn[E] read_client_effect_checkpoint_original(
     locator.body == expected else {
     return Err(custody_lost)
   }
-  Ok(Some(ClosedEffect({ request: run.request, checkpoint, })))
+  Ok(Some(ClosedEffect({ row, decoded, checkpoint, })))
 }
 
 ///|
@@ -540,7 +545,10 @@ pub fn[E] write_client_waiting_effect_checkpoint_page(
   checkpoint_id : String?,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   scan_after : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
+  decode_run : (ClientJournalPhysicalRow) -> Result[
+    (ClientRunJournalEncoding, String?, String?),
+    E,
+  ],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[Unit, E] {

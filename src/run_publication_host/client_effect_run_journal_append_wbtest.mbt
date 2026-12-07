@@ -929,9 +929,10 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
             }
           },
           row => {
-            decode_client_run_journal_row_with_observation_originals(row.body)
-            .map(decoded => decoded.0)
-            .map_err(_ => "decode")
+            decode_client_run_journal_row_with_observation_originals(row.body).map_err(_ => {
+                "decode"
+              },
+            )
           },
           "custody",
           (_, _, _) => Ok(()),

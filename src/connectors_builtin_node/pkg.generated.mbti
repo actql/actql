@@ -143,6 +143,8 @@ pub fn client_captured_content_generation_storage(@run_publication.PublicationCo
 
 pub fn client_check_node_values_publication(@run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, @run_publication.PublicationContract?) -> Result[Unit, @run_publication.PublicationPublisherIssue]
 
+pub fn client_claim_node_effect_resume(@journal.Journal, ClientNodeEffectResumeInput, ClientNodeEffectJournalAccess, () -> Int64) -> @run_publication_host.ClientConfiguredEffectResumeStep
+
 pub fn client_commit_node_effect_first_write(@journal.Journal, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientEffectJournalMaterials, @run_publication_host.ClientSubmittedIntent, (@journal.WriteRows) -> @run_publication_host.ClientLocalNodeValuesSubmission, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Double, String, Int32, (Int64) -> Bool, (Int64, Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit) -> ((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), String)
 
 pub fn client_commit_node_effect_waiting(@journal.Journal, ClientNodeValuesPhysicalClaim, String, @checkpoint_runtime.ResumeBinding, String, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, (Int32, Int32, Int32, Int32) -> Bool, () -> Unit, String) -> (String, String, String, String)
@@ -8187,15 +8189,26 @@ type ClientLocalEffectHost
 
 type ClientLocalPreparationInputOriginal
 
+pub(all) struct ClientNodeEffectCheckpointScope {
+  namespace_id : String
+  authority_scope_cid : String
+  store_binding : String
+}
+
 pub(all) struct ClientNodeEffectHostAttestation {
   hostKeyId : String
   signature : String
 }
 
+pub(all) struct ClientNodeEffectJournalAccess {
+  current : () -> Bool
+  fund_body : (Int64) -> Bool
+  fund_run : (String, Int32, Double, Double, Int32, Int32) -> Bool
+  fund_nested : (Int32, Int32, Int32) -> Bool
+}
+
 pub(all) struct ClientNodeEffectResolutionInput {
-  namespace_id : String
-  authority_scope_cid : String
-  store_binding : String
+  scope : ClientNodeEffectCheckpointScope
   resume_binding : @checkpoint_runtime.ResumeBinding
   checkpoint_cid : String
   resolution_wire : String
@@ -8220,14 +8233,20 @@ pub(all) enum ClientNodeEffectResolutionReply {
 }
 
 pub(all) struct ClientNodeEffectResolutionServices {
-  current : () -> Bool
-  fund_body : (Int64) -> Bool
-  fund_run : (String, Int32, Double, Double, Int32, Int32) -> Bool
-  fund_nested : (Int32, Int32, Int32) -> Bool
+  access : ClientNodeEffectJournalAccess
   select_reviewer : (String, String) -> @run_publication_host.ClientEffectResolutionReviewer?
   verify : (String, String, String) -> Bool
   attest : (String) -> ClientNodeEffectHostAttestation
   clock : () -> String
+}
+
+pub(all) struct ClientNodeEffectResumeInput {
+  scope : ClientNodeEffectCheckpointScope
+  checkpoint_id : String
+  checkpoint_cid : String
+  claimant : String
+  lease_ms : Int64
+  resume_binding : @checkpoint_runtime.ResumeBinding
 }
 
 type ClientNodeGeneratedContentHolding
