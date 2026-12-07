@@ -4,6 +4,7 @@ package "actql/actql/connectors/github/catalog"
 import {
   "actql/actql/connector_io",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -30,6 +31,8 @@ pub fn classify_failure(Int32, HeaderObservation) -> ExchangeFailure
 pub let comment_confirmation_query : String
 
 pub fn comment_confirmation_request(String) -> Result[String, CommentRequestIssue]
+
+pub fn comment_effect_outcome(Int32, CommentOutcome) -> @json.Json
 
 pub fn comment_http_request(CommentExchange, Bytes) -> @connector_io.Request
 

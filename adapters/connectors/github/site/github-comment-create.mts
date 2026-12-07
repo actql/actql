@@ -60,6 +60,10 @@ type ConfirmationCodec = Readonly<{
 }>;
 type OutcomeCodec = Readonly<{githubCommentOutcomeJson(status: number, names: string[], values: string[],
   body: Uint8Array, ...args: [...CodecLimits, subject: string, headersObserved: boolean]): string}>;
+type EffectOutcomeCodec = Readonly<{githubCommentEffectOutcomeJson(status: number, names: string[], values: string[],
+  body: Uint8Array, ...args: [...CodecLimits, subject: string, headersObserved: boolean]): string}>;
+type CommentEffectProjection = Readonly<{kind: string; providerEvidence?: ProviderEvidence;
+  outcome?: Readonly<{state: string; error: Readonly<{code: string; message: string; details: object}>}>}>;
 type HeaderCodec = Readonly<{githubRequestHeadersJson(): string; githubResponseHeadersJson(): string}>;
 type SubjectInput = Readonly<{moon: SubjectCodec; subjectId: string; repository: Repository; limits: Limits}>;
 type Invocation = Pick<Transport, 'authorization' | 'credential' | 'callResource' | 'signal'>;
@@ -403,4 +407,23 @@ export function projectGitHubCommentObservation({moon, observation, headers,
   return Object.freeze({kind: observation.statusCode >= 200 &&
     observation.statusCode < 300 ? 'unclassified-response'
     : 'provider-response', observation});
+}
+
+// Convert the admitted provider result into the Host's observation envelope.
+// Keep the original response object for later scoped confirmation.
+export function projectGitHubCommentEffectObservation({moon, observation, headers,
+  limits, subjectId}: Readonly<{moon: EffectOutcomeCodec; observation: Observation;
+    headers?: Headers; limits: Limits; subjectId: string}>) {
+  if (!moon || typeof moon.githubCommentEffectOutcomeJson !== 'function' ||
+      !observation || !Number.isSafeInteger(observation.statusCode) ||
+      !(observation.body instanceof Uint8Array) || typeof subjectId !== 'string') {
+    fail('InvalidGitHubCommentObservation');
+  }
+  const owned = checkLimits(limits);
+  const [names, values] = pairs(headers ?? []);
+  const projection = JSON.parse(moon.githubCommentEffectOutcomeJson(
+    observation.statusCode, names, values, observation.body, owned.maxResponseBytes,
+    owned.maxNodes, owned.maxDepth, subjectId, headers !== undefined)) as CommentEffectProjection;
+  if (projection.providerEvidence === undefined) return projection;
+  return Object.freeze({...projection, observation, providerEvidence: Object.freeze(projection.providerEvidence)});
 }

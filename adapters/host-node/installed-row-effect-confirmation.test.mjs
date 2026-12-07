@@ -54,7 +54,6 @@ function originalWrite() {
     site, boundaryCid: tag, providerMoon,
     commentLimits: limits, repository, fail,
     commentValue: installed.fn('commentValue', {sameKeys: installed.variable('sameKeys'), fail}),
-    commentOutcome: installed.fn('commentOutcome'),
   });
 }
 function recipe() {

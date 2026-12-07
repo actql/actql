@@ -199,20 +199,9 @@ pub fn github_comment_outcome_json(
   subject_id : String,
   headers_observed : Bool,
 ) -> String {
-  guard headers_of(names, values) is Some(headers) else {
-    return ({ "outcome": "Unknown" } : Json).stringify()
-  }
   let json : Json = match
-    @catalog.classify_comment_response(
-      status,
-      if headers_observed {
-        Some(headers)
-      } else {
-        None
-      },
-      body,
-      { max_bytes, max_nodes, max_depth, max_rows: 1, },
-      subject_id,
+    comment_outcome_from_observation(
+      status, names, values, body, max_bytes, max_nodes, max_depth, subject_id, headers_observed,
     ) {
     Created(id~, node_id~) =>
       {
@@ -225,6 +214,59 @@ pub fn github_comment_outcome_json(
     Unknown => { "outcome": "Unknown" }
   }
   json.stringify()
+}
+
+///|
+fn comment_outcome_from_observation(
+  status : Int32,
+  names : Array[String],
+  values : Array[String],
+  body : Bytes,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  subject_id : String,
+  headers_observed : Bool,
+) -> @catalog.CommentOutcome {
+  guard headers_of(names, values) is Some(headers) else { return Unknown }
+  @catalog.classify_comment_response(
+    status,
+    if headers_observed {
+      Some(headers)
+    } else {
+      None
+    },
+    body,
+    { max_bytes, max_nodes, max_depth, max_rows: 1, },
+    subject_id,
+  )
+}
+
+///|
+#export_name("githubCommentEffectOutcomeJson")
+pub fn github_comment_effect_outcome_json(
+  status : Int32,
+  names : FixedArray[String],
+  values : FixedArray[String],
+  body : Bytes,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  subject_id : String,
+  headers_observed : Bool,
+) -> String {
+  let outcome = comment_outcome_from_observation(
+    status,
+    Array::from_fixed_array(names),
+    Array::from_fixed_array(values),
+    body,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    subject_id,
+    headers_observed,
+  )
+  @catalog.comment_effect_outcome(status, outcome).stringify()
 }
 
 ///|

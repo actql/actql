@@ -31,7 +31,7 @@ import {prepareGitHubCommentSubjectRequest,
   projectGitHubCommentSubjectResponse, prepareGitHubCommentLogicalRequest,
   GITHUB_COMMENT_STAMP_RECIPE, finalizeGitHubCommentRequest, restoreGitHubCommentRequest,
   prepareGitHubCommentConfirmationRequest, projectGitHubCommentConfirmation,
-  projectGitHubCommentObservation} from '../site/github-comment-create.mjs';
+  projectGitHubCommentEffectObservation} from '../site/github-comment-create.mjs';
 import {openGitHubSite, publishGitHubRepository, readGitHubPublication,
   readGitHubSite, restoreGitHubDeclaration} from
   './installed-github-source.mjs';
@@ -45,7 +45,7 @@ type CommentProvider = SourcePublish['providerMoon'] &
   Parameters<typeof finalizeGitHubCommentRequest>[0]['moon'] &
   Parameters<typeof restoreGitHubCommentRequest>[0]['moon'] &
   Parameters<typeof projectGitHubCommentConfirmation>[0]['moon'] &
-  Parameters<typeof projectGitHubCommentObservation>[0]['moon'] &
+  Parameters<typeof projectGitHubCommentEffectObservation>[0]['moon'] &
   Readonly<{githubCommentExchangeJson(origin: string, create: boolean): string}>;
 type InstallOptions = Omit<PublishOptions, 'providerMoon' | 'installation'> & Readonly<{
   providerMoon: CommentProvider; baseEnvironmentWire: string; ledgerRoot: string;
@@ -68,7 +68,6 @@ type CommentExchange = Readonly<{operation: string; http: Readonly<{
   origin: string; method: 'POST'; path: string; headers: readonly (readonly [string, string])[];
   responseHeaders: readonly string[]; maxRequestBytes: number; maxResponseBytes: number;
 }>}>;
-type CommentObservation = ReturnType<typeof projectGitHubCommentObservation> & Readonly<{errorType?: string}>;
 type Finalize = Omit<Parameters<typeof finalizeGitHubCommentRequest>[0], 'moon'>;
 type Restore = Pick<Parameters<typeof restoreGitHubCommentRequest>[0], 'request' | 'logical' | 'requestTag'>;
 type Confirmation = Omit<Parameters<typeof projectGitHubCommentConfirmation>[0], 'moon' | 'repository' | 'limits'>;
@@ -77,7 +76,7 @@ type SubjectRequest = Readonly<{request: Readonly<{subjectId: string}>}>;
 type SubjectResponse = Parameters<typeof projectGitHubCommentSubjectResponse>[0]['response'];
 type SubjectObservation = SubjectRequest & Pick<SubjectResponse, 'accepted' | 'headers'> &
   Readonly<{observation: Pick<SubjectResponse, 'body' | 'statusCode'>}>;
-type Classify = Pick<Parameters<typeof projectGitHubCommentObservation>[0], 'observation' | 'headers'> & SubjectRequest;
+type Classify = Pick<Parameters<typeof projectGitHubCommentEffectObservation>[0], 'observation' | 'headers'> & SubjectRequest;
 
 export const INSTALLED_GITHUB_EFFECT_VERSION =
   'actql-installed-github-effect/0.1';
@@ -190,26 +189,6 @@ function commentValue(resource: string, value: unknown): Comment {
   return value as Comment;
 }
 
-// A Created response is provider evidence pending actual scoped confirmation,
-// not a terminal Effect outcome or an asynchronous OperationRef.
-function commentOutcome(projected: CommentObservation) {
-  if (projected.kind === 'typed-success-response') {
-    return Object.freeze({kind: 'provider-response', observation: projected.observation,
-      providerEvidence: Object.freeze({kind: 'CreatedComment',
-        comment_id: projected.result.commentId, node_id: projected.result.nodeId})});
-  }
-  if (projected.kind === 'typed-failure-response') {
-    return {kind: projected.kind, outcome: {state: 'failed', error: {
-      code: projected.errorType === undefined ? 'GitHubCommentRefused'
-        : 'GitHubCommentRejected',
-      message: 'GitHub did not create the comment',
-      details: {http_status: projected.status,
-        ...(projected.errorType === undefined ? {}
-          : {type: projected.errorType})}}}};
-  }
-  return {kind: projected.kind};
-}
-
 // Load the installed GitHub Effect: restore its declaration, Mappings and
 // repository binding without provider I/O.
 export async function loadInstalledGitHubEffect(profile: unknown, {root, principalId,
@@ -263,7 +242,7 @@ export async function loadInstalledGitHubEffect(profile: unknown, {root, princip
       write: {
         kind: 'create', ...createExchange, resourceKind: 'issue_comment', boundaryCid,
         request({resource, value}: Readonly<{resource: string; value: unknown}>) {
-          if (typeof providerMoon.githubCommentOutcomeJson !== 'function') fail('InvalidGitHubCommentSend');
+          if (typeof providerMoon.githubCommentEffectOutcomeJson !== 'function') fail('InvalidGitHubCommentSend');
           const comment = commentValue(resource, value);
           return prepareGitHubCommentLogicalRequest({
             origin: site.apiOrigin, subjectId: comment.subject_id,
@@ -285,9 +264,8 @@ export async function loadInstalledGitHubEffect(profile: unknown, {root, princip
               subjectId: request.subjectId, repository, limits: commentLimits,
               response: {accepted, ...observation, headers}});
           }},
-        classify: ({request, observation, headers}: Classify) => commentOutcome(
-          projectGitHubCommentObservation({moon: providerMoon, observation,
-            headers, limits: commentLimits, subjectId: request.subjectId})),
+        classify: ({request, observation, headers}: Classify) => projectGitHubCommentEffectObservation({
+          moon: providerMoon, observation, headers, limits: commentLimits, subjectId: request.subjectId}),
       }});
   } catch (cause) {
     throw await retainInstalledHostInitializationFailure(cause,

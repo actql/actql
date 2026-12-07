@@ -360,7 +360,7 @@ function normalGitHubReadFixture({reply, transportFailure, nativeFailure = 'Unkn
   const originalBody = Buffer.from('{"original":"response"}');
   const providerMoon = {
     githubAddCommentRequestJson: (subject, body) => JSON.stringify({body: JSON.stringify({subject, body})}),
-    githubCommentOutcomeJson() {},
+    githubCommentOutcomeJson() {}, githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}',
     githubCommentSubjectRequestJson(subject) {
       assert.equal(subject, 'I_original'); events.push('body'); return '{"body":"original-subject-request"}';
     },
@@ -382,7 +382,6 @@ function normalGitHubReadFixture({reply, transportFailure, nativeFailure = 'Unkn
     site, repository, boundaryCid, providerMoon, commentLimits,
     commentValue: (_resource, value) => value,
     fail: code => {throw Object.assign(new Error(code), {code});},
-    commentOutcome: () => ({kind: 'provider-response'}),
   });
   const headers = [['accept', 'application/vnd.github+json'],
     ['x-github-api-version', '2026-03-10'], ['user-agent', 'actql-github-connector/0.1']];
@@ -450,7 +449,7 @@ test('standard GitHub subject read keeps cancellation and the original transport
 test('GitHub normal declaration keeps original GraphQL request, sender envelope and read-before-write check', async () => {
   let checks = 0;
   const providerMoon = {githubCommentRequestCid, githubAddCommentRequestJson: (subject, body) => JSON.stringify({body: JSON.stringify({subject, body})}),
-    githubCommentOutcomeJson() {}, githubRequestHeadersJson, githubResponseHeadersJson,
+    githubCommentOutcomeJson() {}, githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}', githubRequestHeadersJson, githubResponseHeadersJson,
     githubCommentSubjectRequestJson: () => '{"body":"original-subject-request"}',
     githubCommentSubjectJson() {checks++;return '{"subject":{"node_id":"I_original","number":7}}';}};
   const site = {apiOrigin: origin}, repository = Object.freeze({nodeId: 'repository',databaseId:7,nameWithOwner:'owner/original'});
@@ -463,8 +462,6 @@ test('GitHub normal declaration keeps original GraphQL request, sender envelope 
     prepareGitHubCommentSubjectRequest:githubComment.prepareGitHubCommentSubjectRequest,
     projectGitHubCommentSubjectResponse:githubComment.projectGitHubCommentSubjectResponse,
     fail: code => {throw Object.assign(new Error(code), {code});},
-    projectGitHubCommentObservation: () => ({kind: 'typed-success-response'}),
-    commentOutcome: () => ({kind: 'provider-response'}),
   });
   const driver = deriveInstalledRowWrite(write, 'github');
   const value = {body: 'original comment', subject_id: 'I_original'};
@@ -490,22 +487,6 @@ test('GitHub normal declaration keeps original GraphQL request, sender envelope 
     limits: {...write.http, maxNodes: 10_000, maxDepth: 32}});
   assert.deepEqual(actual, previous); assert.deepEqual(calls[0], calls[1]);
   assert.deepEqual(driver.project({request: prepared.request, ...actual}), {kind: 'provider-response'});
-});
-
-test('actual GitHub Created classifier retains provider evidence pending original scoped confirmation', () => {
-  const source = readFileSync(new URL('../connectors/github/host/installed-github-effect.mjs', import.meta.url), 'utf8');
-  const node = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body.find(node =>
-    node.type === 'FunctionDeclaration' && node.id.name === 'commentOutcome');
-  assert.ok(node);
-  const classify = Function(`return (${source.slice(node.start, node.end)});`)();
-  const observation = Object.freeze({useCid: providerCid, statusCode: 200, body: new Uint8Array([123, 125])});
-  const answer = classify({kind: 'typed-success-response', observation,
-    result: {commentId: 123, nodeId: 'IC_original'}});
-  assert.deepEqual(answer, {kind: 'provider-response', observation,
-    providerEvidence: {kind: 'CreatedComment', comment_id: 123, node_id: 'IC_original'}});
-  assert.equal(answer.observation, observation);
-  assert.equal(Object.hasOwn(answer, 'outcome'), false);
-  assert.ok(Object.isFrozen(answer)); assert.ok(Object.isFrozen(answer.providerEvidence));
 });
 
 test('Sheets normal declaration keeps full logical value, batch target, original CID and physical exchange', async () => {

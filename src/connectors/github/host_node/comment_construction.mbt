@@ -129,6 +129,54 @@ fn github_comment_response_export_geometry() -> @source.ParseLimits {
 }
 
 ///|
+fn github_comment_effect_response_export_geometry() -> @source.ParseLimits {
+  // A rejected mutation has the longest fixed reply, with one additional
+  // string from the provider. Charge six bytes per original byte for escaping.
+  let fixed = @catalog.comment_effect_outcome(200, Rejected(kind=""))
+    .stringify()
+    .length()
+  {
+    max_input_bytes: 6 * @catalog.comment_page_limits.max_bytes + fixed,
+    max_nodes: 10,
+    max_depth: 4,
+  }
+}
+
+///|
+fn github_comment_projection_capacity(
+  response : @source.ParseLimits,
+) -> @execution.ExecutionCapacity? {
+  guard @encode.text_writer_construction_inventory(
+      response.max_input_bytes,
+      response.max_nodes,
+      response.max_depth,
+    )
+    is Some(writer) else {
+    return None
+  }
+  @execution.preparation_execution_capacity({
+    retained: {
+      record_headers: writer.record_headers,
+      reference_slots: writer.reference_slots,
+      scalar_words: writer.scalar_words,
+      owned_utf16_units: writer.owned_utf16_units,
+      owned_wire_bytes: 0L,
+    },
+    workspace: {
+      record_headers: 0L,
+      reference_slots: 0L,
+      scalar_words: 0L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    },
+    retained_nodes: 0L,
+    workspace_nodes: 0L,
+    retained_bytes: 0L,
+    workspace_bytes: 0L,
+  })
+}
+
+///|
 /// Native quantities and existing ParseLimits DATA. The Host forwards this
 /// entire Option/Array/tuple value unchanged to the typed Core adapter; it
 /// never peels/reboxes an Option or supplies capacity from JS numbers.
@@ -157,34 +205,10 @@ pub fn installed_standard_create_construction_profile() -> Array[
     max_nodes: 2,
     max_depth: 1,
   }
-  let response = github_comment_response_export_geometry()
-  guard @encode.text_writer_construction_inventory(
-      response.max_input_bytes,
-      response.max_nodes,
-      response.max_depth,
-    )
-    is Some(writer) &&
-    @execution.preparation_execution_capacity({
-      retained: {
-        record_headers: writer.record_headers,
-        reference_slots: writer.reference_slots,
-        scalar_words: writer.scalar_words,
-        owned_utf16_units: writer.owned_utf16_units,
-        owned_wire_bytes: 0L,
-      },
-      workspace: {
-        record_headers: 0L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      },
-      retained_nodes: 0L,
-      workspace_nodes: 0L,
-      retained_bytes: 0L,
-      workspace_bytes: 0L,
-    })
-    is Some(projected) else {
+  let write_reply = github_comment_effect_response_export_geometry()
+  let subject_reply = github_comment_response_export_geometry()
+  guard github_comment_projection_capacity(write_reply) is Some(projected_write) &&
+    github_comment_projection_capacity(subject_reply) is Some(projected_subject) else {
     return None
   }
   let input : @source.ParseLimits = {
@@ -195,8 +219,8 @@ pub fn installed_standard_create_construction_profile() -> Array[
   Some([
     (write, None, Some(write_export)),
     (read, None, Some(read_export)),
-    (projected, Some(input), Some(response)),
-    (projected, Some(input), Some(response)),
+    (projected_write, Some(input), Some(write_reply)),
+    (projected_subject, Some(input), Some(subject_reply)),
   ])
 }
 

@@ -171,7 +171,7 @@ pub fn installed_standard_create_confirmed_construction_profile() -> Array[
     github_comment_confirmation_request_capacity() is Some(request) else {
     return None
   }
-  let (report, response_input, response_output) = original[2]
+  let (report, response_input, response_output) = original[3]
   guard github_comment_confirmation_projection_capacity(report, false)
     is Some(response) &&
     github_comment_confirmation_projection_capacity(report, true) is Some(saved) else {
