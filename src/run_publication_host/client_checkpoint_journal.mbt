@@ -167,6 +167,26 @@ fn decode_client_effect_checkpoint_authorization(
 }
 
 ///|
+/// Admit the configured gate's Checkpoint body and original approval inputs
+/// with the same codecs used by the durable waiting row.
+pub fn admit_client_effect_checkpoint_gate(
+  body : String,
+  authorization : String,
+) -> Result[
+  (@checkpoint.SealedCheckpoint, ClientEffectCheckpointAuthorization),
+  ClientCheckpointJournalIssue,
+] {
+  let limits = client_checkpoint_journal_limits()
+  guard @checkpoint.seal_checkpoint_body(body, limits) is Ok(checkpoint) &&
+    client_checkpoint_cursor(authorization) is Some(cursor) &&
+    decode_client_effect_checkpoint_authorization(cursor, checkpoint)
+    is Some(gate) else {
+    return Err(InvalidMaterial)
+  }
+  Ok((checkpoint, gate))
+}
+
+///|
 fn client_checkpoint_wrapper_identity_valid(wire : String) -> Bool {
   try {
     let source = match

@@ -95,14 +95,14 @@ pub fn client_commit_node_effect_first_write(
 pub fn client_commit_node_effect_waiting(
   journal : @node_journal.Journal,
   claim : ClientNodeValuesPhysicalClaim,
-  checkpoint : @checkpoint.SealedCheckpoint,
+  checkpoint_body : String,
   resume_binding : @checkpoint.ResumeBinding,
   at : String,
   fund_run : ClientNodeJournalDecodeFunding,
   fund_checkpoint : () -> Bool,
   fund_encoding : (Int32, Int32, Int32, Int32) -> Bool,
   assert_current : () -> Unit,
-  effect_authorization : @publication_host.ClientEffectCheckpointAuthorization?,
+  effect_authorization : String,
 ) -> (String, String, String, String) {
   let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
     claim.receipt,
@@ -110,16 +110,29 @@ pub fn client_commit_node_effect_waiting(
   let mut receipt = None
   let outcome = journal.commit_run_write(
     _ => {
+      if !fund_checkpoint() {
+        @node_journal.abort_write(
+          node_effect_journal_error("ClientEffectRunJournalCapacityUnavailable"),
+        )
+      }
+      guard @publication_host.admit_client_effect_checkpoint_gate(
+          checkpoint_body, effect_authorization,
+        )
+        is Ok((checkpoint, approval)) else {
+        @node_journal.abort_write(
+          node_effect_journal_error("InvalidCheckpoint"),
+        )
+        panic()
+      }
       let step = match
         claim.step.prepare_effect_waiting(
           checkpoint,
           resume_binding,
           at,
-          effect_authorization~,
+          effect_authorization=Some(approval),
           before_decode=Some(stage => {
             client_fund_node_run_journal_decode(stage, fund_run)
           }),
-          before_checkpoint=Some(fund_checkpoint),
           before_encode=Some((bytes, nodes, depth, held) => {
             if fund_encoding(bytes, nodes, depth, held) {
               Ok(())
