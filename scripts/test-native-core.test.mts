@@ -122,29 +122,6 @@ const workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml',
   import.meta.url), 'utf8')) as {jobs: Record<string, WorkflowJob>};
 const coreStep = workflow.jobs['core-darwin'].steps.find(step => step.name === 'Test common core')!;
 
-function selectedPreparation(profiles: ReturnType<typeof preparationProfiles>, {linux = true, full = true, args = ['--release'], partition = '1/8'} = {}) {
-  const source = readFileSync(new URL('test-native-core.mjs', import.meta.url), 'utf8');
-  const predicate = source.indexOf('const requiresFixture = ');
-  const begin = predicate < 0 ? source.indexOf('const projectConfiguration = ') : predicate;
-  const end = source.indexOf('const fixtureEnvironment = ', begin);
-  assert(begin > 0 && end > begin);
-  const calls: string[] = [];
-  const record = (name: string) => () => { calls.push(name); return {}; };
-  runInNewContext(source.slice(begin, end), {
-    full, linuxCommonImporters: linux, selection: {profiles}, args, partition,
-    root: '/original', namespace: '/original/namespace', compilerEnvironment: {},
-    nativeClientFileResponseTestFile: 'src/platform_native/client_host/file_response_physical_scoped_wbtest.mbt',
-    process: {platform: linux ? 'linux' : 'darwin'}, join,
-    nativeProjectConfigurationFixture: record('project'), nativePrivateHostFixture: record('private'),
-    nativeOriginalSigningFixture: record('signing'), nativeProcessRegionFixture: record('process'),
-    nativeRuntimeReaderCustodyFixture: record('reader'), nativeClientFileFixture: record('files'),
-    nativeHttpLifetimeFixture: record('http'), nativeClientCheckpointFixture: record('checkpoint'),
-    nativeCoreCheckpointRequired: (profiles: ReturnType<typeof preparationProfiles>) => profiles.ordinary.args?.some(path => path.startsWith('src/platform_native/client_host')) ||
-      profiles.scoped.tests.some(test => test.source.startsWith('src/platform_native/client_host/')),
-    spawnSync() { calls.push('wal'); return {status: 0}; },
-  });
-  return calls;
-}
 const preparationProfiles = (ordinary: string[] = [], scoped: {source: string; index: number}[] = []) => ({
   ordinary: {args: ordinary.length ? ['--release', ...ordinary] : null, cases: ordinary.length},
   http: {args: null, cases: 0}, source: {args: null, cases: 0},
@@ -188,11 +165,13 @@ test('selected Native fixture owners keep their original package file and scoped
     preparationProfiles(['src/platform_native/signature-copy', 'src/cmd/native_client_copy/original_wbtest.mbt'])), []);
 });
 
-test('full Darwin and focused Native preparations retain their original fixture selection', () => {
-  assert.deepEqual(selectedPreparation(preparationProfiles(['src/stage_results']), {linux: false}),
-    ['project', 'private', 'signing', 'process', 'reader', 'wal', 'files', 'http']);
-  assert.deepEqual(selectedPreparation(preparationProfiles(), {full: false, args: ['--deny-warn', 'src/platform_native/filesystem/private_root_wbtest.mbt']}), ['private']);
-  assert.deepEqual(selectedPreparation(preparationProfiles(), {full: false, args: ['--deny-warn', 'src/platform_native/trusted_clock']}), []);
+test('full Darwin and focused Native preparations retain their original fixture selection', t => {
+  assert.deepEqual(observedPreparation(t, preparationProfiles(['src/stage_results']), {platform: 'darwin'}),
+    ['project', 'private', 'signing', 'process', 'reader', 'wal', 'files', 'http', 'ordinary', 'bounded']);
+  assert.deepEqual(observedPreparation(t, preparationProfiles(),
+    {full: false, args: ['--deny-warn', 'src/platform_native/filesystem/private_root_wbtest.mbt']}), ['private']);
+  assert.deepEqual(observedPreparation(t, preparationProfiles(),
+    {full: false, args: ['--deny-warn', 'src/platform_native/trusted_clock']}), []);
 });
 
 test('Linux selected ordinary backing and bounded files do not activate for unrelated inputs', () => {
