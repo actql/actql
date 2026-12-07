@@ -1137,6 +1137,7 @@ test('Native scoped counters follow the original compiler names when case indice
       'Native Mock Account opens its original consuming Journal Read before Model dispatch'],
     [journal, 'Native scoped Journal reuses the whole manifest point and retires it after a direct write'],
     [journal, 'selected Native configuration batches the exact retained manifest and files'],
+    [journal, 'Native scope CID reuse requires the same adoption row in the live Read'],
   ];
   for (const [source, name] of selectedCases) {
     const root = fixture(t);
