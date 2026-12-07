@@ -47,6 +47,8 @@ pub fn github_finalize_comment_request_json(String, String, String, String) -> S
 
 pub fn github_install_comment_effect(EffectInstallationPorts) -> @js_async.Promise[InstalledCommentEffect]
 
+pub fn github_logical_comment_request(String, String, CommentRowInput) -> LogicalCommentRequest
+
 pub fn github_original_marked_comment_request_json(Bytes, Int32, Int32, Int32, String, String, String) -> String
 
 pub fn github_prepare_read(String, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool) -> @connector_read_node.Preparation
@@ -99,6 +101,9 @@ pub(all) enum CommentEffectDeclarationIssue {
 #external
 pub type CommentProfileInput
 
+#external
+pub type CommentRowInput
+
 type DecodedPublication
 
 #external
@@ -106,6 +111,9 @@ pub type EffectInstallationPorts
 
 #external
 pub type InstalledCommentEffect
+
+#external
+pub type LogicalCommentRequest
 
 #external
 pub type PublicationOutput

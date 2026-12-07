@@ -80,15 +80,15 @@ pub fn add_comment_request(
 }
 
 ///|
+pub let comment_request_version : String = "actql-github-comment-create-request/0.1"
+
+///|
 /// Identity of the exact request body that the Effect Ledger claims. Encode
 /// each part as a decimal UTF-8 byte length, a colon and the original bytes.
 pub fn comment_request_cid(origin : String, body : String) -> String? {
   let hash = @sha.hasher()
   try {
-    for
-      part in [
-        "actql-github-comment-create-request/0.1", origin, "POST", "/graphql", body,
-      ] {
+    for part in [comment_request_version, origin, "POST", "/graphql", body] {
       let bytes = @utf8.encode(part)
       @sha.update(hash, @utf8.encode(bytes.length().to_string() + ":"))
       @sha.update(hash, bytes)

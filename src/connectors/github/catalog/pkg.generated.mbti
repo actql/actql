@@ -48,6 +48,8 @@ pub fn comment_read_query_units() -> Int32
 
 pub fn comment_request_cid(String, String) -> String?
 
+pub let comment_request_version : String
+
 pub let comment_subject_query : String
 
 pub fn comment_subject_request(String) -> Result[String, CommentRequestIssue]

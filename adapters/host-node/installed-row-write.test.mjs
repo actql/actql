@@ -22,7 +22,7 @@ import {prepareGitHubCommentRequest} from '../connectors/github/site/github-comm
 import * as githubComment from '../connectors/github/site/github-comment-create.mjs';
 import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {githubAddCommentRequestJson, githubCommentExchangeJson, githubCommentRequestCid,
-  githubFinalizeCommentRequestJson, githubCommentSubjectExchangeJson} from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
+  githubFinalizeCommentRequestJson, githubCommentSubjectExchangeJson, githubLogicalCommentRequest} from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
@@ -363,7 +363,7 @@ function normalGitHubReadFixture({reply, transportFailure, foreignRepository = f
       databaseId: foreignRepository ? 13 : 7, nameWithOwner: 'owner/original'},
   }}}));
   const providerMoon = {
-    githubCommentExchangeJson,
+    githubCommentExchangeJson, githubLogicalCommentRequest,
     githubAddCommentRequestJson: (subject, body) => JSON.stringify({body: JSON.stringify({subject, body})}),
     githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}',
     githubCommentSubjectRequestJson(subject) {
@@ -444,7 +444,7 @@ test('standard GitHub subject read keeps cancellation and the original transport
 // grant issuer, real provider or normal installed execution is substituted.
 test('GitHub normal declaration keeps original GraphQL request, sender envelope and read-before-write check', async () => {
   let checks = 0;
-  const providerMoon = {githubCommentRequestCid, githubAddCommentRequestJson, githubFinalizeCommentRequestJson, githubCommentExchangeJson,
+  const providerMoon = {githubCommentRequestCid, githubAddCommentRequestJson, githubFinalizeCommentRequestJson, githubCommentExchangeJson, githubLogicalCommentRequest,
     githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}',
     githubCommentSubjectRequestJson: () => '{"body":"original-subject-request"}',
     githubCommentSubjectExchangeJson() {checks++;return '{"subject":{"node_id":"I_original","number":7}}';}};
@@ -454,8 +454,10 @@ test('GitHub normal declaration keeps original GraphQL request, sender envelope 
   const driver = deriveInstalledRowWrite(write, 'github');
   const value = {body: 'original comment', subject_id: 'I_original'};
   const logical = driver.prepareRequest({member: {...member, resource: 'issue_comments'}, value});
-  assert.deepEqual(logical.request, githubComment.prepareGitHubCommentLogicalRequest({origin,
-    subjectId: value.subject_id, body: value.body}));
+  assert.deepEqual(logical.request, {
+    version: 'actql-github-comment-create-request/0.1', origin, method: 'POST', path: '/graphql',
+    subjectId: value.subject_id, logicalBody: value.body,
+  });
   assert.equal(driver.capabilityRequestCid(logical.request), logical.requestCid);
   assert.equal(driver.requestFacts(logical.request).value, value);
   assert.equal(await driver.checkRequest({request: logical.request,authorization:authorization(GITHUB_GRAPHQL_READ_OPERATION),

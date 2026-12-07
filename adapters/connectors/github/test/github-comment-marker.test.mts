@@ -2,13 +2,19 @@
 // below are fixture DATA, not Core DispatchKey/approval/claim or send evidence.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {GITHUB_COMMENT_STAMP_RECIPE, prepareGitHubCommentLogicalRequest,
+import {GITHUB_COMMENT_STAMP_RECIPE, type LogicalRequestFields,
   finalizeGitHubCommentRequest, prepareGitHubCommentRequest} from '../site/github-comment-create.mjs';
 
 type Finalizer = Parameters<typeof finalizeGitHubCommentRequest>[0]['moon'];
 type Encoder = Parameters<typeof prepareGitHubCommentRequest>[0]['moon'];
 const live = await import(new URL(
-  '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href) as Finalizer & Encoder;
+  '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href) as Finalizer & Encoder & {
+    githubLogicalCommentRequest(origin: string, resource: string, row: unknown): LogicalRequestFields;
+  };
+
+function prepareGitHubCommentLogicalRequest({origin, subjectId, body}: {origin: string; subjectId: string; body: string}) {
+  return live.githubLogicalCommentRequest(origin, 'issue_comments', {subject_id: subjectId, body});
+}
 
 const origin = 'https://api.github.test', subjectId = 'I_original';
 const tag = 'sha256:' + 'a'.repeat(64);
@@ -78,7 +84,7 @@ test('Comment marker refuses malformed or missing DATA without invoking an encod
   }
   for (const body of [undefined, null, '\ud800']) {
     assert.throws(() => prepareGitHubCommentLogicalRequest({origin, subjectId, body: body as string}),
-      {code: 'InvalidGitHubCommentRequest'});
+      {code: typeof body === 'string' ? 'InvalidGitHubCommentRequest' : 'GitHubCommentValueRefused'});
   }
   for (const changed of [{...logical, method: 'PUT'}, {...logical, path: '/other'},
     {...logical, requestCid: tag}, {...logical, version: 'foreign'}]) {

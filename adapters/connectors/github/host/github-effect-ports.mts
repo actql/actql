@@ -11,7 +11,7 @@ import {rowSourceCheckEnvironment, rowSourceMapping} from
   '../../../host-node/installed-row-source.mjs';
 import {captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';
 import {prepareGitHubCommentSubjectRequest,
-  projectGitHubCommentSubjectResponse, prepareGitHubCommentLogicalRequest,
+  projectGitHubCommentSubjectResponse, type LogicalRequestFields,
   GITHUB_COMMENT_STAMP_RECIPE, finalizeGitHubCommentRequest, restoreGitHubCommentRequest,
   prepareGitHubCommentConfirmationRequest, projectGitHubCommentConfirmation,
   projectGitHubCommentEffectObservation} from '../site/github-comment-create.mjs';
@@ -33,6 +33,7 @@ type CommentProvider = SourcePublish['providerMoon'] &
     githubInstallCommentEffect(ports: InstallationPorts): Promise<InstalledEffect>;
     githubCheckEffectProfile(profile: unknown, isAbsolute: (path: string) => boolean): Profile;
     githubCommentExchangeJson(origin: string, create: boolean): string;
+    githubLogicalCommentRequest(origin: string, resource: string, row: unknown): LogicalRequestFields;
     githubCommentBindingCids(contextCid: string, origin: string, repositoryNodeId: string, repositoryId: number,
       owner: string, repo: string, siteKey: string, siteGeneration: number, namespaceId: string, environment: string,
       credentialAuthorityId: string, credentialKeyId: string): readonly string[];
@@ -69,7 +70,6 @@ type Configuration = ReturnType<typeof captureConfigurationReaders> &
 type LegacyMapping = ReturnType<typeof rowSourceMapping> & Readonly<{resource: string}>;
 type Prepared = Readonly<{mappings: NonNullable<EffectOptions['mappings']>;
   environment?: Readonly<{wire: string}>}>;
-type Comment = Readonly<{subject_id: string; body: string}>;
 type CommentExchange = Readonly<{operation: string; http: Readonly<{
   origin: string; method: 'POST'; path: string; headers: readonly (readonly [string, string])[];
   responseHeaders: readonly string[]; maxRequestBytes: number; maxResponseBytes: number;
@@ -91,10 +91,6 @@ const fail: (code: string, cause?: unknown) => never = (code, cause) => {
 };
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const absolute = (value: unknown): value is string => text(value) && isAbsolute(value);
-const sameKeys = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
-  !Array.isArray(value) &&
-  Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
-
 // The parts of this installation's identity: the Host profile with its
 // account configuration as a document, the Site profile and the publication.
 async function identityParts(checked: Profile, read: Read) {
@@ -137,16 +133,6 @@ async function publish(checked: Profile, options: PublishOptions) {
       resource: mapping.target.split('/').at(-1), kind: 'create',
       target: mapping.target, mappingRef: mapping.mappingRef,
       mappingCid: mapping.mappingCid})))});
-}
-
-// The comment value of one row: exactly the Issue node ID and the body.
-function commentValue(resource: string, value: unknown): Comment {
-  if (resource !== 'issue_comments' ||
-      !sameKeys(value, ['body', 'subject_id']) ||
-      typeof value.subject_id !== 'string' || typeof value.body !== 'string') {
-    fail('GitHubCommentValueRefused');
-  }
-  return value as Comment;
 }
 
 // Load the installed GitHub Effect: restore its declaration, Mappings and
@@ -207,10 +193,7 @@ export function commentWrite(providerMoon: CommentProvider, origin: string,
     kind: 'create', ...createExchange, resourceKind: 'issue_comment', boundaryCid,
     request({resource, value}: Readonly<{resource: string; value: unknown}>) {
       if (typeof providerMoon.githubCommentEffectOutcomeJson !== 'function') fail('InvalidGitHubCommentSend');
-      const comment = commentValue(resource, value);
-      return prepareGitHubCommentLogicalRequest({
-        origin, subjectId: comment.subject_id,
-        body: comment.body});
+      return providerMoon.githubLogicalCommentRequest(origin, resource, value);
     },
     finalization: {recipe: GITHUB_COMMENT_STAMP_RECIPE,
       finalize: ({request, requestTag}: Finalize) => finalizeGitHubCommentRequest({moon: providerMoon, request, requestTag}),

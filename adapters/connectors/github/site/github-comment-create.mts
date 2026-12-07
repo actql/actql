@@ -27,7 +27,7 @@ type RequestData = Readonly<{origin: string; subjectId: string; body: string}>;
 type MarkedRequest = Readonly<ReturnType<typeof prepareGitHubCommentRequest> & {logicalBody: string; requestTag: string}>;
 type CommentRequestFields = Readonly<Record<'version' | 'origin' | 'method' | 'path' | 'subjectId' |
   'body' | 'requestCid' | 'logicalBody' | 'requestTag', string>>;
-type LogicalRequestFields = Pick<CommentRequestFields, 'version' | 'origin' | 'method' | 'path' | 'subjectId' | 'logicalBody'>;
+export type LogicalRequestFields = Pick<CommentRequestFields, 'version' | 'origin' | 'method' | 'path' | 'subjectId' | 'logicalBody'>;
 type ProviderEvidence = Readonly<{kind: string; comment_id: number; node_id: string}>;
 type WireRequest = Readonly<{body: string; refused?: undefined}> | Readonly<{refused: string; body?: undefined}>;
 type WireRefusal = Readonly<{kind: string; type?: string}>;
@@ -99,20 +99,6 @@ export function prepareGitHubCommentRequest({moon, origin, subjectId, body}: Req
   if (typeof requestCid !== 'string') fail('InvalidGitHubCommentRequest');
   return Object.freeze({version: REQUEST_VERSION, origin, method: 'POST',
     path: GITHUB_GRAPHQL_PATH, subjectId, body: prepared.body, requestCid});
-}
-
-// Logical DATA only: no physical request or request CID exists at this phase.
-// In particular an empty logical body remains distinct from an absent body;
-// the provider's physical body limits apply after the marker is inserted.
-export function prepareGitHubCommentLogicalRequest({origin, subjectId, body}: RequestData) {
-  if (typeof origin !== 'string' || !origin.startsWith('https://') ||
-      !origin.isWellFormed() || typeof subjectId !== 'string' ||
-      subjectId.length === 0 || !subjectId.isWellFormed() ||
-      typeof body !== 'string' || !body.isWellFormed()) {
-    fail('InvalidGitHubCommentRequest');
-  }
-  return Object.freeze({version: REQUEST_VERSION, origin, method: 'POST',
-    path: GITHUB_GRAPHQL_PATH, subjectId, logicalBody: body});
 }
 
 // The Host retains and validates the original logical carrier/key association.
