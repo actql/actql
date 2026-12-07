@@ -1497,29 +1497,23 @@ print(json.dumps(inspection['inspect'](*sys.argv[3:])))`;
   assert.match(directRefusal.stderr, /manifest\['platform'\] == platform_key\('python'\)/u);
 });
 
-test('Python installed sizes measure product namespaces instead of wheel expansion bytes', async () => {
+test('Python installed sizes measure product namespaces instead of wheel expansion bytes', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-python-data-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   const prepared = spawnSync('python3', ['-I', '-B',
     new URL('./fixtures/health-python-installed.py', import.meta.url).pathname, root], {encoding: 'utf8'});
   assert.equal(prepared.status, 0, prepared.stderr);
   const fixture = JSON.parse(prepared.stdout);
   const selected = JSON.parse(await readFile(fixture.manifest, 'utf8'));
-  const text = await readFile(new URL('./health-monitor-release.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function releaseArtifacts('), end = text.indexOf('export async function releaseMeasurements(', start);
-  const adapter = runInNewContext('(' + text.slice(start, end).replace('export ', '') + ')', {
-    assert, readFile, join,
-    platform: () => selected.platform === 'darwin-arm64' ? 'darwin' : 'linux',
-    arch: () => selected.platform === 'darwin-arm64' ? 'arm64' : 'x64',
-    verifyNativeCliRelease: async () => {throw new Error('No Native selection');},
-    jsonDigest: (value: unknown) => digest(JSON.stringify(value)), digest, pythonInstalledInventory, JSON,
-  });
-  const artifacts: FixtureArtifact[] = [], metrics: FixtureMetric[] = [];
+  const [platform, arch] = selected.platform.split('-');
+  const adapter = await releaseArtifactsFor(platform, arch);
+  const artifacts: FixtureArtifact[] = [], metrics: ReleaseArtifactMetric[] = [];
   await adapter({options: {pythonManifest: fixture.manifest, pythonConsumer: fixture.consumer},
     repository: new URL('../', import.meta.url).pathname, source: {sha: fixture.source},
     command: async (command: string, args: readonly string[]) => {
       const result = spawnSync(command, args, {encoding: 'utf8'});
       assert.equal(result.status, 0, result.stderr); return {stdout: result.stdout};
-    }, onArtifact: async (row: FixtureArtifact) => artifacts.push(row), onMetric: async (row: FixtureMetric) => metrics.push(row as FixtureMetric)});
+    }, onArtifact: row => artifacts.push(row), onMetric: row => metrics.push(row)});
   const installed = metrics.find(row => row.id === 'installed:python-products');
   assert.ok(installed, 'an actual installed observation is required');
   assert.equal(installed.value, fixture.installedBytes);
