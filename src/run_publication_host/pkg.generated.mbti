@@ -3026,6 +3026,8 @@ pub fn prepare_client_captured_content_storage(String, String, Int32) -> Result[
 
 pub fn[E] prepare_client_captured_task_first_run_rows(ClientSavedSubmissionSnapshot, ClientSubmittedIntent, ClientCapturedTaskRunMaterials, ClientLocalRunPolicyOriginal, Double, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, (Int64, Int64) -> Result[Unit, E], ClientRunPolicyCollectionFunding, (Int64, Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64, Int64) -> Result[Unit, E], definition_presence? : ((String) -> Result[Bool?, E])?, task_material_count? : ((Int32) -> Result[Bool?, E])?, observation_plan? : ClientRunObservationPlan?, before_observation_write? : ((Int64, Int64) -> Result[Int32, E])?, indexed_store? : Bool) -> Result[ClientCapturedTaskFirstRunRows, ClientRunJournalAppendIssue[E]]
 
+pub fn prepare_client_checkpoint_replacement(ClientJournalPhysicalRow, ClientJournalPhysicalRow, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, String, Int64, @checkpoint_runtime.SealedCheckpoint, String, (Int32, Int32, Int32) -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], effect_authorization? : ClientEffectCheckpointAuthorization?) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue]
+
 pub fn prepare_client_compiled_result_transformation(ClientCompiledRun, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
 
 pub fn prepare_client_composed_keyed_producer_inputs(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, Int32, @execution_relation.GeneratedSequence, Int32, Int32) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
@@ -4279,6 +4281,19 @@ pub(all) struct ClientCheckpointPendingRow {
   originals : FixedArray[ClientJournalPhysicalExactRow]
 }
 pub fn ClientCheckpointPendingRow::read(Self, String, String) -> ClientJournalPhysicalRow?
+
+pub struct ClientCheckpointReplacement {
+  next : ClientCheckpointJournalRecord
+  // private fields
+}
+pub fn ClientCheckpointReplacement::write_plan(Self, Int64) -> Result[ClientJournalPhysicalWritePlan, ClientCheckpointReplacementIssue]
+
+pub(all) enum ClientCheckpointReplacementIssue {
+  ReplacementOriginalChanged
+  ReplacementLeaseEnded
+  ReplacementCapacityExceeded
+  ReplacementWaiting(ClientWaitingCheckpointRecordIssue)
+}
 
 pub struct ClientCommittedResultRead {
   selected : AdmittedCommittedResult

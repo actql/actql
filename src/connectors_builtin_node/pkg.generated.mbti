@@ -145,6 +145,8 @@ pub fn client_check_node_values_publication(@run_publication.PublicationPublishe
 
 pub fn client_claim_node_effect_resume(@journal.Journal, ClientNodeEffectResumeInput, ClientNodeEffectJournalAccess, () -> Int64) -> @run_publication_host.ClientConfiguredEffectResumeStep
 
+pub fn client_commit_node_checkpoint_replacement(@journal.Journal, ClientNodeCheckpointReplacementInput, String, @run_publication_host.ClientEffectCheckpointAuthorization?, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientCheckpointJournalRecord, ClientNodeEffectResolutionIssue]
+
 pub fn client_commit_node_effect_first_write(@journal.Journal, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientEffectJournalMaterials, @run_publication_host.ClientSubmittedIntent, (@journal.WriteRows) -> @run_publication_host.ClientLocalNodeValuesSubmission, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Double, String, Int32, (Int64) -> Bool, (Int64, Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit) -> ((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), String)
 
 pub fn client_commit_node_effect_waiting(@journal.Journal, ClientNodeValuesPhysicalClaim, String, @checkpoint_runtime.ResumeBinding, String, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, (Int32, Int32, Int32, Int32) -> Bool, () -> Unit, String) -> (String, String, String, String)
@@ -8189,6 +8191,15 @@ type ClientLocalEffectHost
 
 type ClientLocalPreparationInputOriginal
 
+pub(all) struct ClientNodeCheckpointReplacementInput {
+  request : @run_publication_host.ClientRequestIdentity
+  previous_id : String
+  store_binding : String
+  claim : @checkpoint_runtime.ResumeClaim
+  resume_binding : @checkpoint_runtime.ResumeBinding
+  at : String
+}
+
 pub(all) struct ClientNodeEffectCheckpointScope {
   namespace_id : String
   authority_scope_cid : String
@@ -8222,6 +8233,7 @@ pub(all) enum ClientNodeEffectResolutionIssue {
   Read(ClientNodePublicationIssue)
   Decode(@run_publication_host.ClientJournalDecodingIssue)
   Resolution(@run_publication_host.ClientEffectResolutionOriginalIssue)
+  Replacement(@run_publication_host.ClientCheckpointReplacementIssue)
   NotFound
   Changed
   Capacity

@@ -197,6 +197,7 @@ pub(all) enum ClientNodeEffectResolutionIssue {
   Read(ClientNodePublicationIssue)
   Decode(@publication_host.ClientJournalDecodingIssue)
   Resolution(@publication_host.ClientEffectResolutionOriginalIssue)
+  Replacement(@publication_host.ClientCheckpointReplacementIssue)
   NotFound
   Changed
   Capacity
@@ -474,6 +475,129 @@ pub fn client_claim_node_effect_resume(
   )
   require_node_effect_journal_commit(outcome, "CheckpointResumeCommitUnknown")
   claimed.unwrap()
+}
+
+///|
+pub(all) struct ClientNodeCheckpointReplacementInput {
+  request : @publication_host.ClientRequestIdentity
+  previous_id : String
+  store_binding : String
+  claim : @checkpoint.ResumeClaim
+  resume_binding : @checkpoint.ResumeBinding
+  at : String
+}
+
+///|
+/// Measure the closed row on the original Read before offering any Write.
+#export_name("clientCommitNodeCheckpointReplacement")
+pub fn client_commit_node_checkpoint_replacement(
+  journal : @node_journal.Journal,
+  input : ClientNodeCheckpointReplacementInput,
+  next_wire : String,
+  effect_authorization : @publication_host.ClientEffectCheckpointAuthorization?,
+  access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[
+  @publication_host.ClientCheckpointJournalRecord,
+  ClientNodeEffectResolutionIssue,
+] {
+  let limits : @checkpoint.WireLimits = {
+    max_wire_bytes: 65536,
+    max_nodes: 4096,
+    max_depth: 64,
+  }
+  if next_wire.length() > limits.max_wire_bytes ||
+    !(access.fund_nested)(
+      next_wire.length() * 3,
+      limits.max_nodes,
+      limits.max_depth,
+    ) {
+    return Err(Capacity)
+  }
+  guard @checkpoint.seal_checkpoint_body(next_wire, limits) is Ok(next) else {
+    return Err(Changed)
+  }
+  let run_key = @publication_host.client_request_scope_cid(input.request)
+  let authority = @publication_host.client_request_authority_scope_cid(
+    input.request,
+  )
+  let locator_key = @publication_host.client_checkpoint_locator_key(
+    authority,
+    input.previous_id,
+  )
+  let candidate = journal
+    .read_snapshot(rows => {
+      access.assert_current()
+      let records = client_bind_node_publication_read(
+        rows.record_reader(),
+        access.fund_body,
+        None,
+      )
+      records
+      .point(
+        "client_runs",
+        run_key,
+        @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+      )
+      .map_err(issue => Read(issue))
+      .bind(before => {
+        records
+        .point(
+          "client_checkpoint_id_index",
+          locator_key,
+          @publication_host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64(),
+        )
+        .map_err(issue => Read(issue))
+        .bind(selected => {
+          guard (before, selected) is (Some(before), Some(selected)) else {
+            return Err(NotFound)
+          }
+          @publication_host.prepare_client_checkpoint_replacement(
+            before,
+            selected,
+            input.claim,
+            input.resume_binding,
+            input.store_binding,
+            clock(),
+            next,
+            input.at,
+            access.fund_nested,
+            stage => client_fund_node_run_journal_decode(stage, access.fund_run),
+            effect_authorization~,
+          ).map_err(issue => Replacement(issue))
+        })
+      })
+    })
+    .map_err(cause => Loan(cause))
+    .bind(value => value)
+  candidate.bind(selected => {
+    let mut lease_ended = false
+    let outcome = journal.commit_run_write(
+      _ => {
+        match selected.write_plan(clock()) {
+          Ok(plan) => Some(plan)
+          Err(_) => {
+            lease_ended = true
+            None
+          }
+        }
+      },
+      () => access.assert_current(),
+    )
+    @node_journal.attempt(() => {
+      require_node_effect_journal_commit(
+        outcome, "CheckpointReplacementCommitUnknown",
+      )
+    })
+    .map_err(cause => ClientNodeEffectResolutionIssue::Commit(cause))
+    .bind(_ => {
+      if lease_ended {
+        Err(Replacement(@publication_host.ReplacementLeaseEnded))
+      } else {
+        Ok(selected.next)
+      }
+    })
+  })
 }
 
 ///|

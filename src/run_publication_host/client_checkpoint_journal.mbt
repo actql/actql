@@ -871,39 +871,71 @@ fn encode_client_checkpoint_locator(
   request : ClientRequestIdentity,
   checkpoint : @checkpoint.SealedCheckpoint,
   state : ClientCheckpointLocatorState,
+  fund~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[Bytes, ClientCheckpointLocatorIssue] {
   let request_wire = match client_request_identity_record_wire(request) {
     Ok(value) => value
     Err(_) => return Err(InvalidCheckpointLocator)
   }
   try {
-    let writer = @encode.writer(CLIENT_CHECKPOINT_LOCATOR_BYTES, 16, 4)
-    @encode.begin_object(writer)
-    @encode.key(writer, "archived_checkpoint")
-    let status = match state {
-      ActiveCheckpointLocator => {
-        @encode.null_value(writer)
-        "current"
+    let capacity = match fund {
+      Some(reserve) => {
+        if !reserve(0, 16, 4) {
+          return Err(CheckpointLocatorCapacityExceeded)
+        }
+        let measure = @encode.measuring_writer(
+          CLIENT_CHECKPOINT_LOCATOR_BYTES,
+          16,
+          4,
+        )
+        write_client_checkpoint_locator(
+          measure, request_wire, checkpoint, state,
+        )
+        let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
+        if !reserve(bytes, nodes, depth) {
+          return Err(CheckpointLocatorCapacityExceeded)
+        }
+        bytes
       }
-      ArchivedCheckpointLocator(wire) => {
-        @encode.string_value(writer, wire)
-        "closed"
-      }
+      None => CLIENT_CHECKPOINT_LOCATOR_BYTES
     }
-    @encode.key(writer, "checkpoint_cid")
-    @encode.string_value(writer, checkpoint.checkpoint_cid)
-    @encode.key(writer, "checkpoint_id")
-    @encode.string_value(writer, checkpoint.checkpoint.checkpoint_id)
-    @encode.key(writer, "request")
-    @encode.string_value(writer, request_wire)
-    @encode.key(writer, "state")
-    @encode.string_value(writer, status)
-    @encode.end_object(writer)
+    let writer = @encode.writer(capacity, 16, 4)
+    write_client_checkpoint_locator(writer, request_wire, checkpoint, state)
     Ok(@utf8.encode(@encode.finish(writer)))
   } catch {
     @encode.OutputLimit => Err(CheckpointLocatorCapacityExceeded)
     _ => Err(InvalidCheckpointLocator)
   }
+}
+
+///|
+fn write_client_checkpoint_locator(
+  writer : @encode.Writer,
+  request_wire : String,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  state : ClientCheckpointLocatorState,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  @encode.key(writer, "archived_checkpoint")
+  let status = match state {
+    ActiveCheckpointLocator => {
+      @encode.null_value(writer)
+      "current"
+    }
+    ArchivedCheckpointLocator(wire) => {
+      @encode.string_value(writer, wire)
+      "closed"
+    }
+  }
+  @encode.key(writer, "checkpoint_cid")
+  @encode.string_value(writer, checkpoint.checkpoint_cid)
+  @encode.key(writer, "checkpoint_id")
+  @encode.string_value(writer, checkpoint.checkpoint.checkpoint_id)
+  @encode.key(writer, "request")
+  @encode.string_value(writer, request_wire)
+  @encode.key(writer, "state")
+  @encode.string_value(writer, status)
+  @encode.end_object(writer)
 }
 
 ///|
