@@ -125,7 +125,7 @@ test('explicit empty selection generates empty role projections without reading 
   assert.equal(readFileSync(strategy, 'utf8'), runtime);
 });
 
-test('mixed selection projects a genuine Compute-only member independently', t => {
+test('mixed selection projects a genuine Compute-only member independently', async t => {
   const root = fixture(t);
   host(root, 'writer', ['effect']);
   const {compute: {moonbit}} = JSON.parse(readFileSync(
@@ -134,7 +134,15 @@ test('mixed selection projects a genuine Compute-only member independently', t =
   put(root, 'src/connectors/local/driver/moon.pkg', '');
   assert.equal(checkNodeAssembly(root, true, options(['writer', 'local'])), 0);
   assert.match(readFileSync(join(root, 'src/selected_compute/compute.generated.mbt'), 'utf8'), /with_local/);
-  assert.doesNotMatch(readFileSync(join(root, 'adapters/selected-node/strategy.generated.mjs'), 'utf8'), /strategy-bundle/);
+  put(root, 'adapters/host-node/installation.mjs', readFileSync(
+    new URL('../adapters/host-node/installation.mjs', import.meta.url)));
+  const strategyPath = 'adapters/selected-node/strategy.generated.mjs';
+  const {installStrategyContributions} = await import(pathToFileURL(join(root, strategyPath)).href);
+  assert.deepEqual(await installStrategyContributions({strategyHostModules: () => []}, {}, () => {}), []);
+  for (const name of ['local', 'writer']) {
+    await assert.rejects(installStrategyContributions({strategyHostModules: () => [name]}, {}, () => {}),
+      {message: 'Configured module has no unique Node implementation'});
+  }
 });
 
 test('Local distribution inventory includes each declared Host role only', t => {
