@@ -1,13 +1,11 @@
 // Own-process mechanism and inert selection tests, not Native/Host runtime or
 // public installation. Full genuine supplier/Remote acceptance stays separate.
 import assert from 'node:assert/strict';
-import {mkdir, mkdtemp, readFile, realpath, rm, symlink} from 'node:fs/promises';
+import {mkdir, mkdtemp, realpath, rm, symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
-import {parse, type AwaitExpression, type CallExpression, type Identifier, type Literal,
-  type MemberExpression, type ObjectExpression, type Property} from 'acorn';
 import {nativeCliReleaseInstallSelection, nativeReleaseInstallSelection, nativeStandaloneEnvironment} from './release-native-install.mjs';
 import {releaseConsumerDestination} from './release-public-install.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
@@ -241,54 +239,58 @@ test('Native public consumer: authorization exercise preserves rejection presenc
   }
 });
 
-test('Native public consumer: Result readiness polls only the original Result under one finite deadline', async () => {
-  const source = await readFile(new URL('./fixtures/release-native-host-authorization.mjs', import.meta.url), 'utf8');
-  const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const helper = syntax.body.find(node => node.type === 'FunctionDeclaration' && (node.id as Identifier).name === 'readReadyResult');
-  assert(helper);
-  const abort = new Error('fixture deadline');
-  type Signal = Pick<AbortSignal, 'throwIfAborted'> & {aborted: boolean};
-  type Receipt = {denials?: unknown[]; resultReadAttempts?: number; pendingResultReads?: unknown[]};
-  type Execution = {result(name: string): {all(options: {signal: Signal}): unknown}};
-  let signal!: Signal, deadlines!: number, sleeps!: number, reads!: number, selected!: number;
+test('Native public consumer: Result readiness polls only the original Result under one finite deadline', async t => {
+  const abort = Error('fixture deadline'), nextPermission = Error('first permission case completed');
+  const originalTimeout = AbortSignal.timeout;
+  let selectDeadline = false, signal = {aborted: false, throwIfAborted() {if (this.aborted) throw abort;}};
+  let deadlines = 0, sleeps = 0, reads = 0, selected = 0;
+  t.mock.method(AbortSignal, 'timeout', (milliseconds: number) => {
+    if (!selectDeadline) return originalTimeout(milliseconds);
+    assert.equal(milliseconds, 30_000);
+    deadlines++;
+    return signal;
+  });
   const reset = () => {
-    signal = {aborted: false, throwIfAborted() {if (this.aborted) throw abort;}};
+    selectDeadline = false;
+    signal = {...signal, aborted: false};
     deadlines = 0; sleeps = 0; reads = 0; selected = 0;
   };
-  const ready: (execution: Execution, receipt: Receipt) => Promise<unknown> = Function('AbortSignal', 'sleep', `return (${source.slice(helper.start, helper.end)});`)(
-    {timeout(ms: number) {assert.equal(ms, 30_000); deadlines++; return signal;}},
-    async (ms: number, value: unknown, options: {signal: Signal}) => {
-      assert.equal(ms, 100); assert.equal(value, undefined); assert.equal(options.signal, signal); sleeps++;
-    });
-  const execution = (read: () => unknown): Execution => Object.freeze({result(name: string) {
-    assert.equal(name, 'main'); selected++;
-    return Object.freeze({all(options: {signal: Signal}) {assert.equal(options.signal, signal); reads++; return read();}});
-  }});
-  const pending = () => Object.assign(new Error('ResultAccessDenied'), {code: 'ResultAccessDenied', rowsYielded: 0});
-  reset();
-  const receipt: Receipt = {denials: []}, rows = [{id: 1}, {id: 2}];
-  assert.equal(await ready(execution(() => {if (reads < 3) throw pending(); return rows;}), receipt), rows);
+  const trial = (read: () => unknown) => authorizationTrial({
+    start(permission) {if (permission === 'result-main-read') throw nextPermission;},
+    afterDeniedLookup() {selectDeadline = true;},
+    selectResult() {selected++;},
+    sleep(milliseconds, value, options) {
+      assert.equal(milliseconds, 100); assert.equal(value, undefined); assert.equal(options.signal, signal); sleeps++;
+    },
+    read(options) {assert.equal(options.signal, signal); reads++; return read();},
+  });
+
+  const rows = [{id: 1}, {id: 2}];
+  const accepted = trial(() => {if (reads < 3) throw resultDenied(); return rows;});
+  await assert.rejects(accepted.run(), error => error === nextPermission);
+  const [receipt] = accepted.receipts();
+  assert.deepEqual(receipt.rows, rows);
   assert.deepEqual({deadlines, sleeps, reads, selected}, {deadlines: 1, sleeps: 2, reads: 3, selected: 1});
   assert.equal(receipt.resultReadAttempts, 3);
   assert.deepEqual(receipt.pendingResultReads, [1, 2].map(attempt =>
     ({attempt, code: 'ResultAccessDenied', rowsYielded: 0})));
-  assert.deepEqual(receipt.denials, []);
+  assert.deepEqual(receipt.denials.map(row => row.operation), ['wait', 'status', 'attach', 'lookup-submission']);
 
-  for (const error of [Object.assign(pending(), {code: 'ResultUnavailable'}),
-    Object.assign(pending(), {rowsYielded: 1}), new Error('unexpected')]) {
+  for (const error of [Object.assign(resultDenied(), {code: 'ResultUnavailable'}),
+    Object.assign(resultDenied(), {rowsYielded: 1}), Error('unexpected')]) {
     reset();
-    await assert.rejects(ready(execution(() => {throw error;}), {}), actual => actual === error);
+    await assert.rejects(trial(() => {throw error;}).run(), actual => actual === error);
     assert.deepEqual({reads, sleeps}, {reads: 1, sleeps: 0});
   }
   reset();
-  const failure = pending(), exhausted: Receipt = {};
-  await assert.rejects(ready(execution(() => {throw failure;}), exhausted), error => error === failure);
+  const failure = resultDenied(), exhausted = trial(() => {throw failure;});
+  await assert.rejects(exhausted.run(), error => error === failure);
   assert.deepEqual({deadlines, sleeps, reads, selected}, {deadlines: 1, sleeps: 299, reads: 300, selected: 1});
-  assert.equal(exhausted.resultReadAttempts, 300);
+  assert.equal(exhausted.receipts()[0].resultReadAttempts, 300);
   reset();
-  await assert.rejects(ready(execution(() => {signal.aborted = true; throw failure;}), {}), error => error === failure);
+  await assert.rejects(trial(() => {signal.aborted = true; throw failure;}).run(), error => error === failure);
   assert.deepEqual({reads, sleeps}, {reads: 1, sleeps: 0});
   reset(); signal.aborted = true;
-  await assert.rejects(ready(execution(() => assert.fail('expired deadline cannot read')), {}), error => error === abort);
+  await assert.rejects(trial(() => assert.fail('expired deadline cannot read')).run(), error => error === abort);
   assert.deepEqual({reads, sleeps}, {reads: 0, sleeps: 0});
 });
