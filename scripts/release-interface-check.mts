@@ -87,7 +87,8 @@ export async function releaseInterfaceCheck({repository, directory}: {repository
           const archive = join(directory, 'development', item.originalFile);
           assert.equal(hash(await readFile(archive)), item.originalSha256, 'Changed original development archive');
           const original = await unpack(archive, scratch), originalInventory = await inventory(original);
-          await buildLocalNodeAdapters({root: repository, destination: original, inputs, check: true});
+          await buildLocalNodeAdapters({root: repository, destination: original,
+            producerPackageRoot: join(repository, packageSource), inputs, check: true});
           buildLocalNodeAssets({root: repository, destination: original, inputs, check: true});
           const toolkitPrefix = authoringToolkitPath + '/';
           const toolkitMembers = originalInventory.filter(file => file.path.startsWith(toolkitPrefix));

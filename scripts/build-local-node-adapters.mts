@@ -18,7 +18,7 @@ type ExternalInputs = ExternalLocalNodePackageInputs;
 type LocalInputs = DeclaredInputs & Partial<ExternalInputs>;
 type InputOptions = {root?: string; inputs?: LocalInputs};
 type BuildOptions = InputOptions & {destination?: string; check?: boolean;
-  nativeInputs?: string; nativeInputsSha256?: string};
+  producerPackageRoot?: string; nativeInputs?: string; nativeInputsSha256?: string};
 // Unchecked manifests remain subject to the original closed export checks.
 type PackageManifest = {name: string; dependencies?: Record<string, unknown>;
   peerDependencies?: Record<string, unknown>;
@@ -163,7 +163,7 @@ export async function localNodeAdapterSourceInputs({root = repository, inputs = 
 }
 
 export async function buildLocalNodeAdapters({root = repository,
-  destination = join(root, 'packages/local-node'), inputs = localNodePackageInputs(root), check = false,
+  destination = join(root, 'packages/local-node'), producerPackageRoot, inputs = localNodePackageInputs(root), check = false,
   nativeInputs = process.env.ACTQL_NODE_DIRECTORY_NATIVE_INPUTS,
   nativeInputsSha256 = process.env.ACTQL_NODE_DIRECTORY_NATIVE_INPUTS_SHA256}: BuildOptions = {}) {
 const external = inputs.buildInputs;
@@ -240,7 +240,7 @@ const nativeOutputs = external !== undefined ? new Map<string, Buffer>()
     expectedSha256: nativeInputsSha256});
 if (outputs.has(initialControlPackageOriginal)) {
   outputs.set(initialControlPackageOriginal,
-    renderInitialControlPackageOriginal({root, destination, inputs, outputs, nativeOutputs,
+    renderInitialControlPackageOriginal({root, destination, producerPackageRoot, inputs, outputs, nativeOutputs,
       compatibilityEngine: external === undefined && nativeInputs === undefined && nativeOutputs.size > 0
         ? observeOrdinaryCompatibilityEngine() : undefined}));
 }
