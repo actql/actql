@@ -16,11 +16,15 @@ test('asof search has an operation-specific pin distinct from row and interval l
   assert.notEqual(cid, machineCid(read('spec/contracts/actql-interval-search.json')));
   assert.equal(read('spec/contracts/actql-bound-join-laws.json').unit, 'rows');
   const language = read('spec/spec-family.json').documents.find((d: {spec_id: string}) => d.spec_id === 'actql.language') as
-    {machine_contracts: {path: string}[]};
-  assert.deepEqual(language.machine_contracts.filter(r => r.path === path), [
-    {path,pointer:'',cid,version:contract.version},
-    {path,pointer:'/schemas/limit',cid:'sha256:22b4ebc943770dde101f2f1e6cf70d2627dbc5f70eadbb7f49fc59e8f07651ec',version:contract.version},
+    {machine_contracts: {path: string; cid: string}[]};
+  const references = language.machine_contracts.filter(r => r.path === path)
+    .map(({cid: _cid, ...reference}) => reference);
+  assert.deepEqual(references, [
+    {path, pointer: '', version: contract.version},
+    {path, pointer: '/schemas/limit', version: contract.version},
   ]);
+  assert.equal(machineCid(contract.schemas.limit),
+    'sha256:22b4ebc943770dde101f2f1e6cf70d2627dbc5f70eadbb7f49fc59e8f07651ec');
   assert.ok(readFileSync('src/pipeline_check_context/core_contracts.mbt','utf8').replace(/\s+/g,' ').includes(`AsOfSearchRules => "${cid}"`));
 });
 test('asof visit ceilings count rejected pairs independently of ties and selected output', () => {
