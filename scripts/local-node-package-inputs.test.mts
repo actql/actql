@@ -11,6 +11,7 @@ import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {localNodeAdapterSourceInputs} from './build-local-node-adapters.mjs';
 import {adapterModuleGraph} from './adapter-module-graph.mjs';
 import {builtinSourceInstallationModule, localNodePackageInputs} from './local-node-package-inputs.mjs';
+import {installedConnectors} from '../adapters/connectors-builtin/installations.generated.mjs';
 
 import type {TestContext} from 'node:test';
 
@@ -66,12 +67,13 @@ test('real declared providers supply runtime, adapter and static asset inventory
   assert.equal(inputs.providerBundles.some(entry => entry.name === 'bigquery'), false,
     'BigQuery uses its original integrated Common, without a fabricated provider bundle');
   // Root entries and their transitive implementation inputs are distinct.
-  const table = readFileSync(join(repository, 'adapters/connectors-builtin/installations.generated.mjs'), 'utf8');
+  const implementationPaths = installedConnectors.flatMap(entry =>
+    (entry.implementationFiles ?? []).map(file => file.path));
   for (const path of ['adapters/connectors/gcs/site/gcs-file-listing.mjs',
     'adapters/connectors/gcs/host/gcs-collection-target.mjs',
     'adapters/connectors/gcs/host/gcs-upload-declaration.mjs',
     'adapters/connectors/snowflake/site/snowflake-sql-read.mjs']) {
-    assert.ok(table.includes(`path: ${JSON.stringify(path)}`));
+    assert.ok(implementationPaths.includes(path), path);
   }
   assert.ok(inputs.dataFiles.includes('adapters/connectors/local/iceberg/process_worker.py'));
   assert.ok(inputs.dataFiles.includes('spec/contracts/actql-local-table-iceberg.json'));
