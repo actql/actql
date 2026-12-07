@@ -478,7 +478,8 @@ export async function publishPythonReleaseProject(options: PythonPublisherOption
   assert(options && Object.keys(options).every(key => allowed.includes(key)), 'Unexpected Python publication fields');
   const {directory, expectedSha256, targetId, project, python, actionRevision, publisherWorkspace,
     receiptsDirectory, runProjectJob, fetchResponse = fetch} = options;
-  assert.equal(project, pythonProject); assert.equal(typeof runProjectJob, 'function', 'No protected project job supplied');
+  assert.equal(project, pythonProject, 'Only the actql-sdk project is eligible for PyPI publication');
+  assert.equal(typeof runProjectJob, 'function', 'No protected project job supplied');
   const selected = await pythonPublishSelection(directory, expectedSha256, targetId, python, actionRevision);
   const acceptance = selected.fixed.review!.acceptance.find(value => value.targetId === targetId && value.phase === 'prepublication-install');
   assert.equal(acceptance!.status, 'passed', 'Prepublication evidence is not even supplied as passed');
@@ -559,7 +560,8 @@ export async function publishPythonReleaseProject(options: PythonPublisherOption
       const {bytes: captured} = await readFrozenReleaseArtifact(directory, expectedSha256, targetId, item.file);
       assert.deepEqual(await readFile(path), captured, 'Publisher changed original wheel bytes');
       const sidecar = `${item.file}.publish.attestation`, sidecarPath = join(payload, sidecar), stat = await lstat(sidecarPath);
-      assert(stat.isFile() && !stat.isSymbolicLink() && stat.size > 0 && stat.size <= 4 * 1024 * 1024);
+      assert(stat.isFile() && !stat.isSymbolicLink() && stat.size > 0 && stat.size <= 4 * 1024 * 1024,
+        'Original publisher attestation must be a regular file within the byte bound');
       const bytes = await readFile(sidecarPath); assert.equal(bytes.length, stat.size);
       attestations.push({file: sidecar, bytes: bytes.length, sha256: digest(bytes),
         qualification: 'raw original publisher output; cryptographic identity, PyPI provenance and owner acceptance not established by this receipt'});

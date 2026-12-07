@@ -104,5 +104,6 @@ test('Python public consumer selects identical SDK wheel bytes for Linux and Dar
   assert.equal(linux.cohort.path, 'python/python-sdk-candidate.json');
   assert.match(linux.plan.artifacts[0].path, /actql_sdk-0\.0\.3-py3-none-any\.whl$/u);
   await assert.rejects(verifyPythonPublicReleaseBinding(selection, 'darwin-x64'), /outside the fixed SDK target/u);
-  await assert.rejects(verifyPythonPublicReleaseBinding({...selection, manifestSha256: '0'.repeat(64)}, 'darwin-arm64'));
+  await assert.rejects(verifyPythonPublicReleaseBinding({...selection, manifestSha256: '0'.repeat(64)}, 'darwin-arm64'),
+    /differs from the externally retained digest/u);
 });

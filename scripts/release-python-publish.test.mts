@@ -110,7 +110,9 @@ async function fixture(t: TestContext, recovery = true, variant: string | null =
       if (!control.noPublic) published.set(item!.name, originals.get(item!.name)!);
       if (control.throwReply) throw Error('Original fake terminal job response lost');
       if (control.malformed) return {code: 0, signal: null, stdout: 1, stderr: ''} as unknown as Terminal;
-      if (control.changeWheel) {await chmod(path, 0o600); await writeFile(path, 'Changed original private wheel');}
+      if (control.changeWheel) {
+        await chmod(path, 0o600); await writeFile(path, 'Changed original private wheel'); await chmod(path, 0o400);
+      }
       if (control.changeFixed) await writeFile(join(directory, item!.path), 'Changed original frozen wheel');
       if (control.extraPayload) await writeFile(join(payload, 'unselected.whl'), 'Not approved');
       if (control.linkedAttestation) await symlink('/unselected-must-not-be-followed', `${path}.publish.attestation`);
@@ -134,8 +136,10 @@ test('Python publish: read-only exact plan has one SDK job and no credential or 
   assert.deepEqual(plan.jobs.map(value => [value.project, value.after, value.actionInvocationsPerJob]),
     [['actql-sdk', [], 1]]);
   assert(plan.jobs.every(value => value.inputs['skip-existing'] === 'false' && value.inputs.attestations === 'true'));
-  await assert.rejects(pythonPublishPlan(f.options.directory, f.selected.sha256, 'python', python, 'release/v1'));
-  await assert.rejects(pythonPublishPlan(f.options.directory, f.selected.sha256, 'python', 'python3', actionRevision));
+  await assert.rejects(pythonPublishPlan(f.options.directory, f.selected.sha256, 'python', python, 'release/v1'),
+    /Select the protected full PyPA action revision/u);
+  await assert.rejects(pythonPublishPlan(f.options.directory, f.selected.sha256, 'python', 'python3', actionRevision),
+    /Select one absolute verifier Python/u);
   await assert.rejects(runRelease(['python-publish', f.options.directory]), /publication authority/u);
   await assert.rejects(publishPythonReleaseProject({...f.options, project: 'actql-sdk', approved: true} as PublisherOptions), /Unexpected/u);
   await assert.rejects(publishPythonReleaseProject({...f.options, project: 'actql-sdk', runProjectJob: undefined} as unknown as PublisherOptions), /No protected/u);
@@ -144,7 +148,9 @@ test('Python publish: read-only exact plan has one SDK job and no credential or 
 
 test('Python publish: one immutable SDK job retains original bytes and refuses old projects', async t => {
   const f = await fixture(t);
-  for (const project of ['actql', 'actql-local-runtime']) await assert.rejects(f.publish(project));
+  for (const project of ['actql', 'actql-local-runtime']) {
+    await assert.rejects(f.publish(project), /Only the actql-sdk project is eligible/u);
+  }
   assert.equal(f.jobs.length, 0);
   assert.equal(f.calls.length, 0);
   const result = await f.publish('actql-sdk');
@@ -196,9 +202,14 @@ test('Python publish: command success and public confirmation are distinct; deni
 });
 
 test('Python publish: malformed failed and unconfirmed original job results never make a successful attempt', async t => {
-  for (const kind of ['malformed', 'failedCode', 'noPublic', 'noAttestation'] as const) {
+  for (const [kind, refusal] of [
+    ['malformed', /Original PyPI outcome unknown/u],
+    ['failedCode', /Original PyPI outcome unconfirmed/u],
+    ['noPublic', /Original job returned but public bytes remain unconfirmed/u],
+    ['noAttestation', /Original action attestation missing or unselected payload appeared/u],
+  ] as const) {
     const f = await fixture(t); f.control[kind] = true;
-    await assert.rejects(f.publish('actql-sdk'));
+    await assert.rejects(f.publish('actql-sdk'), refusal);
     assert.equal(f.jobs.length, 1); const [original] = await f.attempts('actql-sdk');
     assert.equal(JSON.parse(await readFile(join(original, 'intent.json'), 'utf8')).outcome, 'unknown-until-original-job-terminal-and-public-byte-readback');
     await assert.rejects(readFile(join(original, 'summary.json')), {code: 'ENOENT'});
@@ -208,7 +219,11 @@ test('Python publish: malformed failed and unconfirmed original job results neve
 test('Python publish: changed wheel fixed source or unselected extra payload cannot inherit original intent', async t => {
   for (const kind of ['changeWheel', 'changeFixed', 'extraPayload'] as const) {
     const f = await fixture(t); f.control[kind] = true;
-    await assert.rejects(f.publish('actql-sdk')); assert.equal(f.jobs.length, 1);
+    const refusal = kind === 'changeWheel' ? /Publisher changed original wheel bytes/u
+      : kind === 'changeFixed' ? {message: /Expected values to be strictly equal/u,
+        actual: Buffer.byteLength('Changed original frozen wheel'), expected: f.artifacts[0].bytes}
+        : /Original action attestation missing or unselected payload appeared/u;
+    await assert.rejects(f.publish('actql-sdk'), refusal); assert.equal(f.jobs.length, 1);
     const [original] = await f.attempts('actql-sdk'); await assert.rejects(readFile(join(original, 'summary.json')), {code: 'ENOENT'});
   }
 });
@@ -222,8 +237,11 @@ test('Python publish: freshly present original wheel is reused without a project
 
 test('Python publish: outside normalized and shell-unsafe action payload paths refuse before public read or job', async t => {
   const f = await fixture(t);
-  for (const path of [join(f.own, '..', 'outside'), join(f.own, 'unsafe payload'), join(f.own, 'glob*')])
-    await assert.rejects(publishPythonReleaseProject({...f.options, project: 'actql-sdk', receiptsDirectory: path}));
+  for (const [path, refusal] of [[join(f.own, '..', 'outside'), /Publisher payload must be in its original mounted workspace/u],
+    [join(f.own, 'unsafe payload'), /Selected action needs a literal Unix payload path/u],
+    [join(f.own, 'glob*'), /Selected action needs a literal Unix payload path/u]] as const) {
+    await assert.rejects(publishPythonReleaseProject({...f.options, project: 'actql-sdk', receiptsDirectory: path}), refusal);
+  }
   assert.equal(f.calls.length, 0); assert.equal(f.jobs.length, 0);
 });
 
@@ -257,7 +275,8 @@ test('Python publish: preflight requires the fixed wheel, both original ZIPs and
 test('Python publish: publisher sidecar bounds and links are checked as raw output without claiming signature verification', async t => {
   for (const kind of ['linkedAttestation', 'oversizedAttestation'] as const) {
     const f = await fixture(t); f.control[kind] = true;
-    await assert.rejects(f.publish('actql-sdk')); assert.equal(f.jobs.length, 1);
+    await assert.rejects(f.publish('actql-sdk'), /Original publisher attestation must be a regular file within the byte bound/u);
+    assert.equal(f.jobs.length, 1);
     const [original] = await f.attempts('actql-sdk');
     assert.equal(JSON.parse(await readFile(join(original, 'command.json'), 'utf8')).commandSucceeded, true);
     await assert.rejects(readFile(join(original, 'summary.json')), {code: 'ENOENT'});

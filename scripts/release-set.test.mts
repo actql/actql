@@ -185,17 +185,31 @@ test('SDK freeze refuses altered provenance and missing platform acceptance befo
   requestOnePlatform.targets[0].platforms = ['linux-x64'];
   await reject({request: requestOnePlatform}, /requires Linux x64 and Darwin arm64/u);
   await reject({cohorts: [{...sdk.descriptor, pairSha256: 'f'.repeat(64)}]}, /SDK candidate selection SHA-256 mismatch/u);
+  const changedPair = await mkdtemp(join(scratch, 'changed-sdk-selection-'));
+  for (const [changes, message] of [
+    [{producers: sdk.pair.producers.slice(0, 1)}, /Both original SDK platform producers are required/u],
+    [{repository: 'other/actql'}, /Foreign SDK candidate repository/u],
+  ] as const) {
+    const bytes = JSON.stringify({...sdk.pair, ...changes});
+    await writeFile(join(changedPair, 'python-sdk-candidate.json'), bytes);
+    await reject({cohorts: [{...sdk.descriptor, directory: changedPair, pairSha256: sha(bytes)}]}, message);
+  }
   await reject({cohorts: [{...sdk.descriptor, producerArchives: {...sdk.descriptor.producerArchives,
     'darwin-arm64': sdk.descriptor.producerArchives['linux-x64']}}]}, /Invalid artifact ZIP: SHA-256 mismatch/u);
   for (const [path, changes, message] of [
     ['runs/70/attempts/3', {run_attempt: 2}, /Foreign SDK Actions attempt/u],
+    ['runs/70/attempts/3', {head_sha: 'b'.repeat(40)}, /Foreign SDK Actions source/u],
     ['runs/70/attempts/3', {event: 'pull_request'}, /requires a dispatched fixed source/u],
     ['runs/70/attempts/3', {repository: {id: 61, full_name: 'other/actql'}}, /Foreign SDK run repository/u],
+    ['runs/70/attempts/3', {head_repository: {id: 62, full_name: 'fork/actql'}}, /Foreign SDK run head repository/u],
     ['jobs/81', {id: 80}, /Foreign SDK acceptance job/u],
     ['jobs/81', {conclusion: 'failure'}, /SDK platform job did not accept the wheel/u],
     ['jobs/81', {steps: []}, /Missing successful SDK acceptance step/u],
     ['artifacts/91', {id: 90}, /Foreign SDK producer artifact/u],
     ['artifacts/91', {digest: 'sha256:' + 'f'.repeat(64)}, /Foreign SDK producer artifact/u],
+    ['artifacts/91', {expired: true}, /Foreign SDK producer artifact/u],
+    ['artifacts/91', {workflow_run: {id: 70, head_sha: source, repository_id: 61, head_repository_id: 62}},
+      /Foreign SDK producer artifact/u],
   ] as const) {
     const original = sdk.metadata.get(path);
     try {
