@@ -753,7 +753,7 @@ fn native_scoped_model_credential(
 }
 
 ///|
-fn native_business_journal_loan_case(bind : Bool) -> Unit raise {
+fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
   let fixture = journal_metadata_original_read_fixture()
   let arena = fixture.host
   let backing = arena.borrow_backing().unwrap()
@@ -782,7 +782,6 @@ fn native_business_journal_loan_case(bind : Bool) -> Unit raise {
     @arena.ReadyRetainedExecution(value) => value
     @arena.PendingRetainedExecution(_, _) => fail("business execution pending")
   }
-  let name = "journal-business-loan"
   let (installed, _, _, _) = local_installation_fixture(name)
   let input = {
     ..adoption_capture_test_input(name),
@@ -978,12 +977,12 @@ fn native_business_journal_loan_case(bind : Bool) -> Unit raise {
 
 ///|
 test "Native business Journal borrows its already bound SQLite under the original Read" {
-  native_business_journal_loan_case(true)
+  native_business_journal_loan_case("journal-business-loan", true)
 }
 
 ///|
 test "Native business Journal releases its unbound Store candidate after refusal" {
-  native_business_journal_loan_case(false)
+  native_business_journal_loan_case("journal-business-refusal", false)
 }
 
 ///|
