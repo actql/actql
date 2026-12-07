@@ -333,6 +333,9 @@ type EffectRunInstallation = Parameters<typeof installNodeClientEffectRun>[0];
 type EffectDefinitionPreparation = NonNullable<EffectRunInstallation['prepareDefinition']>;
 type EffectDefinitionExplanation = NonNullable<EffectRunInstallation['captureDefinitionExplanation']>;
 type FundedSubmitPreparation = NonNullable<Parameters<typeof installNodeClientProgramPreparation>[0]['getFundedPreparation']>;
+type InstalledSubmitPreparation = ReturnType<typeof installNodeClientProgramPreparation<object, OrdinaryFundedArgs[2]>>;
+type RestoreSubmitOriginals = Pick<Parameters<typeof installNodeClientProgramPreparation>[0],
+  'restoreEffectOriginal' | 'restoreInferOriginal'>;
 type EffectPlanRun = ReturnType<typeof readInstalledEffectManagedPlanRun<SourcePreparationInstallation, PreparationRuntime>>;
 type EffectComputationInput = Parameters<typeof openAcquiredEffectComputation>[0];
 type EffectRecoveryOptions = Parameters<typeof recoverAdmittedEffectRun>[0];
@@ -2359,6 +2362,30 @@ function bindNodeHostNegotiation(moon: BootstrapRuntime, scopeRef: string, mode:
   };
 }
 
+function bindInstalledHostConnection(mode: 'local' | 'remote', principalId: string,
+    scope: NonNullable<HostConnectionInput['ref']>, assertCurrent?: () => undefined) {
+  return ({principalId: actual, connection, ref}: HostConnectionInput) => {
+    assertCurrent?.();
+    return actual === principalId &&
+      (connection as WireConnection).mode === mode && (connection as WireConnection).owner === mode &&
+      (ref === undefined || ref.namespaceId === scope.namespaceId && ref.authorityScopeCid === scope.authorityScopeCid);
+  };
+}
+
+function bindInstalledLocalPort(sourcePreparation: ReturnType<EmbeddedHostPreparation['requestPreparation']>,
+    ingress: Parameters<typeof createNodeInProcessClientHost>, options?: Readonly<{
+      answerCheckpoint?: LocalCheckpointAnswer;
+      withOperation(operation: Parameters<BootstrapPort['perform']>[0], perform: () => Promise<unknown>): Promise<unknown>;
+    }>): BootstrapPort {
+  const {perform} = createNodeInProcessClientHost(...ingress);
+  return Object.freeze({
+    ...(sourcePreparation === undefined ? {} : {[sourcePreparationPort]: sourcePreparation}),
+    ...(options?.answerCheckpoint === undefined ? {} : {answerCheckpoint: options.answerCheckpoint}),
+    perform: options === undefined ? perform
+      : (operation, request, signal) => options.withOperation(operation, () => perform(operation, request, signal)),
+  });
+}
+
 function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation & {mode: 'remote'},
     preparation: EmbeddedHostPreparation): Promise<ActivatedEmbeddedHost>;
 function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation & {mode?: 'local'},
@@ -3242,7 +3269,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     throw await retainInstalledHostInitializationFailure(cause,
       {sourceProfile, installedEffect, store});
   }
-  let environment;
+  let environment: ReturnType<typeof readInstalledHostEnvironment>['admitted'];
   let evidenceCid;
   let sourcePublication: ReturnType<typeof sourceAliasPublication> | undefined;
   let textTimeEnabled;
@@ -3413,6 +3440,45 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       faultInjection: authorization?.faultInjection});
   }
+  function installSubmissionPreparation(configured?: Readonly<{journal: ClientJournal; restore: RestoreSubmitOriginals}>) {
+    return installNodeClientProgramPreparation<object, OrdinaryFundedArgs[2]>({moon, environment, valuesMaxRows,
+      allowEffects: configured !== undefined && effectInstallation !== undefined,
+      getFundedPreparation: (request, selected, verifier, signal) =>
+        preparation.fundedPreparation(request, selected, verifier, signal, configured?.journal) as ReturnType<FundedSubmitPreparation>,
+      verifyRequestValuePolicy: verifyRequestValuePolicy as OrdinaryFundedArgs[2], ...configured?.restore});
+  }
+  function installStaticOperations(prepare: InstalledSubmitPreparation,
+      connection: (request: HostConnectionInput) => boolean,
+      accountMetadata: (request: HostRequest<'plan' | 'static-explanation'>) => boolean | undefined,
+      authorizeDebugEntry?: (request: HostRequest<'plan' | 'static-explanation'>) => boolean) {
+    const model = authorizeDebugEntry === undefined ? undefined : modelInstallation;
+    const plan = installClientStaticPlan<HostRequest<'plan'>, ReturnType<InstalledSubmitPreparation>>({
+      moon, control, prepare, authorize: connection, authorizeDebugEntry,
+      readOriginal: (request, retainEgress) => preparation.readStaticPlan({original: request, authorization: {
+        connection: () => connection(request), accountMetadata: () => accountMetadata(request), retainEgress,
+      }}, environment, verifyRequestValuePolicy as OrdinaryFundedArgs[2], request.signal, model,
+      authorizeDebugEntry?.(request) === true),
+    });
+    const canExplain = authorizeDebugEntry === undefined ||
+      ['clientProgramReadRequestCheckedStaticEffectExplanation',
+        'clientProgramStaticEffectExplanationPlanWire', 'clientProgramStaticEffectExplanationFactsWire',
+        'clientProgramStaticEffectExplanationContextWire'].every(name =>
+        typeof Object.getOwnPropertyDescriptor(moon, name)?.value === 'function');
+    const staticEffectExplanation = canExplain ? installClientStaticEffectExplanation<HostRequest<'static-explanation'>>({
+      authorize: connection, authorizeDebugEntry,
+      authorizeEgress(request) {
+        if (authorizeDebugEntry !== undefined && !connection(request)) return false;
+        preparation.assertStaticEffectExplanationOriginal(request);
+        return accountMetadata(request);
+      },
+      withOriginal(request, visit) {
+        return preparation.readStaticEffectExplanation(request, environment,
+          verifyRequestValuePolicy as OrdinaryStaticEffectArgs[2], request.signal, visit, model,
+          authorizeDebugEntry?.(request) === true);
+      },
+    }) : undefined;
+    return {plan, staticEffectExplanation};
+  }
   if (useCanonicalResult) {
     const local = await withStandardAccountSubjects('source-free-values', undefined, subjects =>
       preparation.openCanonicalValuesInstallation({directory: join(root, 'publication'), ...hostResultStorePolicy},
@@ -3424,11 +3490,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       selectedJournalOwner.assertCurrent();
       return undefined;
     };
-    const hostConnection = ({principalId: actual, connection, ref}: HostConnectionInput) =>
-      current() === undefined && actual === local.principal &&
-      (connection as WireConnection).mode === 'local' && (connection as WireConnection).owner === 'local' &&
-      (ref === undefined || ref.namespaceId === scope.namespaceId &&
-        ref.authorityScopeCid === scope.authorityScopeCid);
+    const hostConnection = bindInstalledHostConnection(mode, local.principal, scope, current);
     const authorizedScope = (request: HostConnectionInput) => hostConnection(request) ? scope : undefined;
     const workspace = preparation.resultReadWorkspace(moon);
     const resultReadLimits = localResourceResultReadLimits(moon, requestMemory);
@@ -3489,32 +3551,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
       }
     }
-    const prepareSubmit = installNodeClientProgramPreparation<object, OrdinaryFundedArgs[2]>({moon, environment,
-      valuesMaxRows, allowEffects: false,
-      getFundedPreparation: (request, selected, verifier, signal) =>
-        preparation.fundedPreparation(request, selected, verifier, signal, undefined) as ReturnType<FundedSubmitPreparation>,
-      verifyRequestValuePolicy: verifyRequestValuePolicy as OrdinaryFundedArgs[2]});
+    const prepareSubmit = installSubmissionPreparation();
     const authorizeStaticPlan = (request: HostConnectionInput) =>
       hostConnection(request) && readAuthorization.staticPlanImmediate(request) === true;
-    const plan = installClientStaticPlan<HostRequest<'plan'>, ReturnType<typeof prepareSubmit>>({
-      moon, control, prepare: prepareSubmit, authorize: hostConnection,
-      readOriginal: (request, retainEgress) => preparation.readStaticPlan({original: request, authorization: {
-        connection: () => hostConnection(request),
-        accountMetadata: () => authorizeStaticPlan(request),
-        retainEgress,
-      }}, environment, verifyRequestValuePolicy as OrdinaryFundedArgs[2], request.signal, undefined, false),
-    });
-    const staticEffectExplanation = installClientStaticEffectExplanation<HostRequest<'static-explanation'>>({
-      authorize: hostConnection,
-      authorizeEgress(request) {
-        preparation.assertStaticEffectExplanationOriginal(request);
-        return authorizeStaticPlan(request);
-      },
-      withOriginal(request, visit) {
-        return preparation.readStaticEffectExplanation(request, environment,
-          verifyRequestValuePolicy as OrdinaryStaticEffectArgs[2], request.signal, visit, undefined, false);
-      },
-    });
+    const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection, authorizeStaticPlan);
     const localPreparationCustody = installLocalPreparationRegistry(prepared =>
       preparation.canRetireManagedPreparation() && prepareSubmit.kindOf(prepared) === 'effect_free' &&
       moon.clientProgramAcquisitionCount(prepared) === 0, prepared => {
@@ -3893,7 +3933,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
-    const ingress = createNodeInProcessClientHost({
+    const port = bindInstalledLocalPort(requestPreparation, [{
       authenticate: () => { current(); return local.principal; },
       bindOwnedRequest: preparation.bindSourceRequest,
       authorizeConnection: hostConnection,
@@ -4008,9 +4048,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           windowBytes: Math.min(physicalContentReadWindowBytes, limits.maxWireBytes)},
       }),
       maxRowBytes: resultReadLimits.maxRowWireBytes,
-    });
+    }]);
     return Object.assign(host, {
-      port: Object.freeze({[sourcePreparationPort]: requestPreparation, perform: ingress.perform}),
+      port,
       initialControl: preparation.initialControl, retireModelRuntime,
       async prepareShutdown() {
         await dispatch.drain();
@@ -4135,11 +4175,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           control.runDefinitionRunId(retained.runDefinition);
       }});
     if (observation !== undefined) journal!.installObservationProjection(observation);
-    const hostConnection = ({principalId: actual, connection, ref}: HostConnectionInput) =>
-      actual === principalId &&
-      (connection as WireConnection).mode === mode && (connection as WireConnection).owner === mode &&
-      (ref === undefined || ref.namespaceId === namespaceId &&
-        ref.authorityScopeCid === authorityScopeCid);
+    const hostConnection = bindInstalledHostConnection(mode, principalId, {namespaceId, authorityScopeCid});
     const authorizedScope = ({principalId: actual}: Pick<HostConnectionInput, 'principalId'>) =>
       actual === principalId ? {namespaceId, authorityScopeCid} : undefined;
     // One installed read policy supplies negotiation and the authorized
@@ -4263,11 +4299,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       facts.allowed, facts.definition, facts.identity, facts.compilation),
     admitMaterials: facts => preparation.admitManagedEffectMaterials(moon, facts.prepared as object,
       facts.wire, facts.runDefinitionCid, facts.compilation, facts.identity, facts.features)});
-  const prepareSubmit = installNodeClientProgramPreparation<object, OrdinaryFundedArgs[2]>({moon,
-    environment, valuesMaxRows,
-    getFundedPreparation: (request, selectedEnvironment, originalVerifier, signal) =>
-      preparation.fundedPreparation(request, selectedEnvironment, originalVerifier, signal, journal) as ReturnType<FundedSubmitPreparation>,
-    verifyRequestValuePolicy: verifyRequestValuePolicy as OrdinaryFundedArgs[2],
+  const prepareSubmit = installSubmissionPreparation({journal: journal!, restore: {
     restoreEffectOriginal: updateTargetOriginals.restorePrepared as NonNullable<Parameters<typeof installNodeClientProgramPreparation>[0]['restoreEffectOriginal']>,
     restoreInferOriginal: (original, definition, request, evidence, restorationRequest) =>
       preparation.restoreManagedModelOriginal(moon, restorationRequest as object, original as InstalledModelRestoreArgs[1], definition as InstalledModelRestoreArgs[2], request as InstalledModelRestoreArgs[3],
@@ -4275,7 +4307,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           original as RestoreInferArguments[0], definition as RestoreInferArguments[1], request, evidence as RestoreInferArguments[3],
           [false, true, true, true, true, calendarArtifact !== undefined, false], localContractLimits,
           {parent, input}) as ReturnType<InstalledModelRestoreArgs[4]> & ReturnType<typeof control.admitStoredClientInferRunOriginal>),
-    allowEffects: effectInstallation !== undefined});
+  }});
   // The same complete dispatch retirement predicate covers installed ordinary
   // Sources using this Host's managed parent. Other purposes keep their owner.
   const localPreparationCustody = installLocalPreparationRegistry(prepared => {
@@ -4328,32 +4360,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const authorizeStaticDebugEntry = (request: HostRequest<'plan' | 'static-explanation'>) =>
     prepareDebugEntryResume !== undefined && hostConnection(request) && authorizeStaticPlan(request) === true &&
     debugEntryImmediate(request, sourceProfile?.realizationKey ?? REALIZATION_KEY) && hostConnection(request);
-  const plan = installClientStaticPlan<HostRequest<'plan'>, ReturnType<typeof prepareSubmit>>({moon, control, prepare: prepareSubmit,
-    authorize: hostConnection, authorizeDebugEntry: authorizeStaticDebugEntry,
-    readOriginal: (request, retainEgress) => preparation.readStaticPlan({original: request, authorization: {
-      connection: hostConnection.bind(undefined, request),
-      accountMetadata: authorizeStaticPlan.bind(undefined, request), retainEgress,
-    }}, environment, verifyRequestValuePolicy as OrdinaryFundedArgs[2], request.signal, modelInstallation,
-      authorizeStaticDebugEntry(request))});
-  const staticEffectExplanation = preparation !== undefined &&
-    ['clientProgramReadRequestCheckedStaticEffectExplanation',
-      'clientProgramStaticEffectExplanationPlanWire', 'clientProgramStaticEffectExplanationFactsWire',
-      'clientProgramStaticEffectExplanationContextWire'].every(function hasStaticExplanationPort(name) {
-      return typeof Object.getOwnPropertyDescriptor(moon, name)?.value === 'function';
-    }) ? installClientStaticEffectExplanation<HostRequest<'static-explanation'>>({
-      authorize: hostConnection,
-      authorizeEgress(request) {
-        if (!hostConnection(request)) return false;
-        preparation.assertStaticEffectExplanationOriginal(request);
-        return authorizeStaticPlan(request);
-      },
-      withOriginal(request, visit) {
-        return preparation.readStaticEffectExplanation(request, environment,
-          verifyRequestValuePolicy as OrdinaryStaticEffectArgs[2], request.signal, visit, modelInstallation,
-          authorizeStaticDebugEntry(request));
-      },
-      authorizeDebugEntry: authorizeStaticDebugEntry,
-    }) : undefined;
+  const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
+    authorizeStaticPlan, authorizeStaticDebugEntry);
     if (modelInstallation !== undefined && authorization !== undefined) {
       modelController = await installNodeModelContinuation({moon, control,
         store: store!, storeAuthorityCid, authorityScopeCid, namespaceId, now, observe: diagnostic,
@@ -8376,7 +8384,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (mode === 'remote') return await activate();
     const runObserved = (operation: Parameters<BootstrapPort['perform']>[0], execute: () => Promise<unknown>) =>
       observation === undefined ? execute() : observation.run(operation, undefined, execute);
-    const bootstrapIngress = createNodeInProcessClientHost({
+    const bootstrapPort = bindInstalledLocalPort(originalRequestPreparation, [{
       authenticate: () => principalId,
       authorizeConnection: hostConnection,
       workspaceForPrincipal: () => workspaceId,
@@ -8392,13 +8400,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const result = await runObserved(operation, () => execute(installed));
       preparation.assertResultPublicationCurrent();
       return result;
-    }, () => installedLocalIngress);
-    const bootstrapPort = Object.freeze({
-      ...(originalRequestPreparation === undefined ? {} :
-        {[sourcePreparationPort]: originalRequestPreparation}),
-      ...(originalSourcePreparation === undefined ? {} : {
-        async answerCheckpoint(summary: Parameters<LocalCheckpointAnswer>[0],
-            decision: Parameters<LocalCheckpointAnswer>[1], signal?: AbortSignal) {
+    }, () => installedLocalIngress], {
+      answerCheckpoint: originalSourcePreparation === undefined ? undefined
+        : async (summary, decision, signal) => {
           if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
           const opened = await activate();
           if (opened !== host || modelRuntimeClosing ||
@@ -8407,11 +8411,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           }
           return opened.answerCheckpoint(summary, decision, signal);
         },
-      }),
-      async perform(operation: Parameters<BootstrapPort['perform']>[0],
-          request: Parameters<BootstrapPort['perform']>[1], signal?: AbortSignal) {
+      async withOperation(operation, perform) {
         if (installedLocalIngress === undefined && modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
-        const perform = () => bootstrapIngress.perform(operation, request, signal);
         return installedLocalIngress === undefined ? perform() : runObserved(operation, perform);
       },
     });
