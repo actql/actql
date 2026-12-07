@@ -27,6 +27,7 @@ import {selectInstalledHostEnvironment} from
 import {openHttpsExchangeFixture} from
   '../../../site-node/https-exchange-fixture.mjs';
 import {graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
+import {cleanUpGitHubSourceFixture} from './github-standard-host-cleanup.fixture.mjs';
 import {observeTwoSourceProvider} from
   '../../../../scripts/fixtures/two-source-public-query.mjs';
 // The comment Effect's acceptance runs with the source's.
@@ -160,19 +161,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     routes: [graphqlRoute(() => state)]});
   const root = await mkdtemp(join(scratch, 'host-'));
   const closers: Array<() => unknown> = [];
-  t.after(async () => {
-    const failures = [];
-    for (const close of closers.reverse()) {
-      try {await close();} catch (error) {failures.push(error);}
-    }
-    // One failed closer cannot skip the remaining original clients/servers.
-    // Keep every original failure and all state when cleanup is unresolved.
-    if (failures.length !== 0) throw new AggregateError(failures,
-      'GitHubSourceFixtureCleanupPending', {cause: failures[0]});
-    if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
-      console.error(`GitHub standard Host custody retained: ${root}`);
-    } else await rm(root, {recursive: true, force: true});
-  });
+  t.after(() => cleanUpGitHubSourceFixture(closers, root));
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}));

@@ -1,3 +1,5 @@
+import {rm} from 'node:fs/promises';
+
 type FixtureServer = {
   closeAllConnections?(): void;
   close(done: (error?: Error) => void): void;
@@ -21,4 +23,20 @@ export function githubSourceFixtureClose(server: FixtureServer, host: FixtureHos
     }).finally(() => {closeFlight = undefined;});
     return closeFlight;
   };
+}
+
+export async function cleanUpGitHubSourceFixture(closers: (() => unknown)[], root: string) {
+  const failures = [];
+  for (const close of closers.reverse()) {
+    try {await close();}
+    catch (error) {failures.push(error);}
+  }
+  // A failed closer leaves its original evidence and does not skip the others.
+  if (failures.length !== 0)
+    throw new AggregateError(failures, 'GitHubSourceFixtureCleanupPending', {cause: failures[0]});
+  if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
+    console.error(`GitHub standard Host custody retained: ${root}`);
+  } else {
+    await rm(root, {recursive: true, force: true});
+  }
 }
