@@ -5,6 +5,7 @@ struct Store {
   database : @sqlite.Database
   operation_original : @sqlite.NativeStoreOperationOriginal?
   mut operation_body_active : Bool
+  mut borrowed_publication_read : Bool
   mut operation_return_pending : Bool
   mut operation_return_primary : NativePublicationStoreIssue?
   // The exact acquired child stays here until the original return and that
@@ -297,6 +298,7 @@ pub fn Store::require_borrowed_journal_write(
     original.pending_scope() is Ok(true) else {
     return Err(InvalidConfiguration)
   }
+  guard !self.borrowed_publication_read else { return Err(CleanupPending) }
   self.require_operation_ready(false, false)
 }
 
@@ -380,7 +382,16 @@ fn[T] Store::with_borrowed_read(
     original.pending_scope() is Ok(true) else {
     return Err(InvalidConfiguration)
   }
-  self.require_operation_ready(false, false).bind(_ => call(read))
+  guard !self.borrowed_publication_read else { return Err(CleanupPending) }
+  self
+  .require_operation_ready(false, false)
+  .bind(_ => {
+    self.borrowed_publication_read = true
+    defer {
+      self.borrowed_publication_read = false
+    }
+    call(read)
+  })
 }
 
 ///|
@@ -436,6 +447,7 @@ fn[T] Store::with_write(
 struct NativePublicationWrite {
   store : Store
   rows : @sqlite.NativeStoreWrite
+  context : @run_host.CommittedReadContext?
   mut live : Bool
 }
 
@@ -444,18 +456,29 @@ pub fn[T] Store::with_publication_write(
   self : Store,
   route : NativePublicationStoreRoute,
   run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+  committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
-  let lend = (rows : @sqlite.NativeStoreWrite) => {
-    let write : NativePublicationWrite = { store: self, rows, live: true, }
+  let lend = (rows, context) => {
+    let write : NativePublicationWrite = {
+      store: self,
+      rows,
+      context,
+      live: true,
+    }
     defer {
       write.live = false
     }
     run(write)
   }
   match route {
-    EnterPublicationStore => self.with_write(lend)
+    EnterPublicationStore => {
+      guard committed_context is None else { return Err(InvalidConfiguration) }
+      self.with_write(rows => lend(rows, None))
+    }
     BorrowPublicationJournal(write) =>
-      self.with_borrowed_journal_write(write, lend)
+      self.with_borrowed_journal_write(write, rows => {
+        lend(rows, committed_context)
+      })
   }
 }
 
@@ -1480,6 +1503,7 @@ fn open_store_owned_with_custody(
     database,
     operation_original,
     operation_body_active: false,
+    borrowed_publication_read: false,
     operation_return_pending: false,
     operation_return_primary: None,
     pending_result_delivery: None,
@@ -3319,11 +3343,11 @@ pub fn NativePublicationWrite::commit_publication(
   capture~ : @local.ClientProgramCapture? = None,
   effectful~ : @publication.EffectfulFinalRunEvidence? = None,
   recover_prepared~ : (() -> Bool)? = None,
-  committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   guard write.live else { return Err(InvalidConfiguration) }
   let self = write.store
   let store_write = write.rows
+  let committed_context = write.context
   if self.closed {
     return Err(Closed)
   }

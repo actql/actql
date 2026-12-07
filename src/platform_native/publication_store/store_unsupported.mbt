@@ -395,12 +395,10 @@ pub fn NativePublicationWrite::commit_publication(
   capture~ : @local.ClientProgramCapture? = None,
   effectful~ : @publication.EffectfulFinalRunEvidence? = None,
   recover_prepared~ : (() -> Bool)? = None,
-  committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   ignore(capture)
   ignore(effectful)
   ignore(recover_prepared)
-  ignore(committed_context)
   Err(UnsupportedTarget)
 }
 
@@ -824,6 +822,8 @@ pub fn[T] Store::with_publication_write(
   _self : Store,
   _route : NativePublicationStoreRoute,
   _run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+  committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
+  ignore(committed_context)
   Err(UnsupportedTarget)
 }

@@ -235,6 +235,64 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     publication_target_cid: store_authority,
     requested_at: "2026-10-15T00:00:00.000Z",
   }
+  // Even a context bound to the actual accepted Run and physical Store
+  // cannot replace validation on the independent Store route.
+  let installation_root = host.session.parent.private_ownership().unwrap()
+  let managed = @filesystem.open_private_root(root).unwrap()
+  let managed_root = managed.private_ownership().unwrap()
+  managed.close().unwrap()
+  let (_, device, inode) = store.custody_location().unwrap()
+  let original_store = @host.select_client_local_publication_store(
+    host.session.journal_installation,
+    publication_intent.namespace_id,
+    store_authority,
+    store_authority,
+    {
+      installation_root: (installation_root.device, installation_root.inode),
+      managed_root: (managed_root.device, managed_root.inode),
+      database: (device, inode),
+    },
+  ).unwrap()
+  let result_definition = @publication.result_definition_contract(
+    @publication.prepare_result_definition(
+      @publication.publication_contract_identity(definition),
+      "answer",
+    ).unwrap(),
+  )
+  let issued = @publication.issue_publication_request(
+    definition,
+    [result_definition],
+    publication_intent.namespace_id,
+    scope,
+    publication_intent.publication_policy_cid,
+    store_authority,
+    publication_intent.requested_at,
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let committed_context = @host.bind_client_committed_run_write_context(
+    original_store,
+    request,
+    definition,
+    policy_wire,
+    Some(@host.client_local_publication_store_binding(original_store)),
+    issued,
+    { wire_bytes: 65536, nodes: 8192, depth: 64, },
+  ).unwrap()
+  let attempted = Ref(false)
+  assert_true(
+    store.with_publication_write(
+      EnterPublicationStore,
+      _ => {
+        attempted.val = true
+        Ok(())
+      },
+      committed_context=Some(committed_context),
+    )
+    is Err(@publication_store.InvalidConfiguration),
+  )
+  assert_false(attempted.val)
   let occurrence : @native_publication.NativeRunPublicationOccurrence = {
     attempt_id: "original-state-publication",
     fence_cid: "sha256:" + "f".repeat(64),

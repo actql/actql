@@ -167,6 +167,16 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
     })
     is Err(PrivateEvidence(_)),
   )
+  let (foreign, _, _, _) = native_payload_fixture(
+    "model-entered-foreign-store", 65536L,
+  ).unwrap()
+  assert_true(
+    foreign.with_publication_read(EnterPublicationStore, read => {
+      read.verify_original(extent, crypto, key)
+    })
+    is Err(InvalidConfiguration),
+  )
+  assert_true(foreign.close().unwrap())
   // Model a same-generation replacement in the exact physical cell. This
   // ciphertext has the right length and authenticates under the same AAD;
   // its different body still fails the committed descriptor's content CID.

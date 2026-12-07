@@ -251,7 +251,7 @@ pub(all) enum NativePublicationStoreRoute {
 }
 
 type NativePublicationWrite
-pub fn NativePublicationWrite::commit_publication(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[String], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, capture? : @client_local_host.ClientProgramCapture?, effectful? : @run_publication.EffectfulFinalRunEvidence?, recover_prepared? : (() -> Bool)?, committed_context? : @run_publication_host.CommittedReadContext?) -> Result[NativePublicationCommit, NativePublicationStoreIssue]
+pub fn NativePublicationWrite::commit_publication(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[String], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, capture? : @client_local_host.ClientProgramCapture?, effectful? : @run_publication.EffectfulFinalRunEvidence?, recover_prepared? : (() -> Bool)?) -> Result[NativePublicationCommit, NativePublicationStoreIssue]
 
 pub(all) struct NativeResultDeliveryFailure {
   delivery_attempt_cid : String
@@ -397,7 +397,7 @@ pub fn Store::saved_generated_content_custody_construction_inventory(Self, Int32
 pub fn Store::select_committed_publication_store(Self, @run_publication_host.ClientLocalJournalInstallationOriginal, (UInt64, UInt64), String) -> Result[@run_publication_host.ClientLocalPublicationStoreOriginal, NativePublicationStoreIssue]
 pub fn Store::uses_combined_publication(Self) -> Bool
 pub fn[T] Store::with_publication_read(Self, NativePublicationStoreRoute, (NativePublicationRead) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
-pub fn[T] Store::with_publication_write(Self, NativePublicationStoreRoute, (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
+pub fn[T] Store::with_publication_write(Self, NativePublicationStoreRoute, (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue], committed_context? : @run_publication_host.CommittedReadContext?) -> Result[T, NativePublicationStoreIssue]
 
 // Type aliases
 pub using @run_publication {type StoredCommittedResult as NativeCommittedResult}

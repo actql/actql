@@ -643,18 +643,20 @@ fn combined_result_manifest_work(
     database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
   )
   assert_eq(receiver.normal_entries, normal_entries)
-  let (scope, nested) = store
+  let (scope, nested, nested_write) = store
     .with_publication_read(borrowed, scoped => {
       Ok(
         (
           scoped,
           store.with_publication_read(EnterPublicationStore, _ => Ok(())),
+          store.with_publication_write(borrowed, _ => Ok(())),
         ),
       )
     })
     .unwrap()
-  // SQLite itself refuses re-entry on this same active connection.
+  // The owning entry reaches SQLite on the same already-entered connection.
   assert_true(nested is Err(@store.Database(@sqlite.Physical(_))))
+  assert_true(nested_write is Err(@store.CleanupPending))
   let (commit_scope, blocked) = store
     .with_publication_write(borrowed, scoped => {
       Ok((scoped, store.with_publication_read(borrowed, _ => Ok(()))))
@@ -690,6 +692,12 @@ fn combined_result_manifest_work(
     is Err(@store.InvalidConfiguration),
   )
 
+  let nested_owned = store
+    .with_publication_read(EnterPublicationStore, _ => {
+      Ok(store.with_publication_read(EnterPublicationStore, _ => Ok(())))
+    })
+    .unwrap()
+  assert_true(nested_owned is Err(@store.CleanupPending))
   let selected = store
     .with_publication_read(EnterPublicationStore, fn(read) {
       read.resolve_committed_result(
