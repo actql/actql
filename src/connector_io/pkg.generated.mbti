@@ -10,9 +10,13 @@ pub const CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES : Int32 = 8192
 
 pub fn admit_credential_request_headers(Array[(String, String)]) -> Result[Unit, RequestHeaderIssue]
 
+pub fn classify_credential_http_outcome(Method, CredentialHttpEvidence) -> CredentialHttpOutcome
+
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, (Double, String)?, () -> (Array[(String, String)], Array[String])) -> Result[CredentialRequestTarget, CredentialHttpAdmissionIssue]
 
 pub fn credential_http_header_counts(Int32, Int32) -> Result[Unit, CredentialHttpAdmissionIssue]
+
+pub fn credential_http_is_redirect(Int32) -> Bool
 
 pub fn credential_method(String) -> Method?
 
@@ -38,6 +42,20 @@ pub(all) enum CredentialHttpAdmissionIssue {
   ResponseHeaderNames
 }
 pub fn CredentialHttpAdmissionIssue::code(Self) -> String
+
+pub(all) enum CredentialHttpEvidence {
+  DefinitelyNotSent
+  PossiblySent
+  Received(Int32)
+}
+
+#derive(Eq)
+pub(all) enum CredentialHttpOutcome {
+  Unsent
+  Unknown(Int32?)
+  Succeeded(Int32)
+  Failed(Int32)
+}
 
 pub(all) struct CredentialObservedHeader {
   name : String

@@ -179,6 +179,8 @@ pub fn client_credential_http_header_counts(Int32, Int32) -> String
 
 pub fn client_credential_http_observe_response_headers(FixedArray[String], FixedArray[String]) -> Result[FixedArray[FixedArray[String]], String]
 
+pub fn client_credential_http_outcome(String, Bool, Bool, Int32) -> Result[NodeCredentialHttpOutcome, String]
+
 pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
 pub fn client_drive_effect_send(JsEffectSendPorts) -> @js_async.Promise[JsEffectSendValue]
@@ -8495,6 +8497,9 @@ type NodeCommittedPublication
 type NodeContentKeySelection
 
 type NodeControlHistoryRead
+
+#external
+pub type NodeCredentialHttpOutcome
 
 #external
 pub type NodePublicationCommitReply

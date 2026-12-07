@@ -4,10 +4,17 @@ type AdmissionFields = [method: string, target: string, bodyPresent: boolean,
   bodyBytes: number, bodyLimit: number, binary: boolean, binaryLimit: number, mediaType: string,
   acquireHeaders: () => readonly [readonly string[], ...(readonly [string, string])[]]];
 
+export type CredentialHttpOutcome = Readonly<{
+  outcome: 'succeeded' | 'failed' | 'unknown';
+  redirected: boolean;
+}>;
+
 type CredentialHttpBindings = {
   clientCredentialHttpAdmission(...fields: AdmissionFields): string;
   clientCredentialHttpHeaderCounts(requestCount: number, responseCount: number): string;
   clientCredentialHttpObserveResponseHeaders(names: readonly string[], raw: readonly string[]): unknown;
+  clientCredentialHttpOutcome(method: string, reachedTransport: boolean,
+    hasResponse: boolean, status: number): unknown;
 };
 
 const admissions = new WeakMap<object, CredentialHttpBindings>();
@@ -15,13 +22,15 @@ const admissions = new WeakMap<object, CredentialHttpBindings>();
 // Bind the pure policy to the same Common runtime as the grant. Only the
 // physical Host owns JS values, origin and body storage.
 export function registerCredentialHttpAdmission<Control extends object>(control: Control, moon: unknown): Control {
-  const {clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts, clientCredentialHttpObserveResponseHeaders} =
+  const {clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
+    clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome} =
     (moon ?? {}) as Partial<CredentialHttpBindings>;
   if (typeof clientCredentialHttpAdmission === 'function' &&
       typeof clientCredentialHttpHeaderCounts === 'function' &&
-      typeof clientCredentialHttpObserveResponseHeaders === 'function') {
+      typeof clientCredentialHttpObserveResponseHeaders === 'function' &&
+      typeof clientCredentialHttpOutcome === 'function') {
     admissions.set(control, Object.freeze({clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
-      clientCredentialHttpObserveResponseHeaders}));
+      clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome}));
   }
   return control;
 }
