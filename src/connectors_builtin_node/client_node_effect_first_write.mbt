@@ -254,6 +254,9 @@ fn read_node_effect_checkpoint(
   fn read(namespace_name, key) {
     let bound = if namespace_name == "client_checkpoint_id_index" {
       @publication_host.CLIENT_CHECKPOINT_LOCATOR_BYTES
+    } else if namespace_name ==
+      @publication_host.CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE {
+      @publication_host.client_effect_ledger_wire_limits().max_wire_bytes
     } else {
       @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES
     }
@@ -273,12 +276,22 @@ fn read_node_effect_checkpoint(
       locator,
       read,
       row => {
-        @publication_host.decode_client_run_journal_row_with_observation_originals(
+        @publication_host.decode_native_client_run_journal_row_with_checkpoint_companion(
           row.body,
+          None,
           before_construction=Some(stage => {
             client_fund_node_run_journal_decode(stage, access.fund_run)
           }),
-        ).map_err(issue => Decode(issue))
+        )
+        .map_err(issue => Decode(issue))
+        .bind(decoded => {
+          let (run, policy, observation, companion, legacy) = decoded
+          if legacy is Some(_) {
+            Err(Changed)
+          } else {
+            Ok((run, policy, observation, companion))
+          }
+        })
       },
       Changed,
       (bytes, nodes, depth) => {

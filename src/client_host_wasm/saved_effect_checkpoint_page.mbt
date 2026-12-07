@@ -207,7 +207,9 @@ fn project_saved_effect_checkpoint_page(
       selected.val = 0L
       physical_journal_row(current.physical, check, 0, table, key)
     },
-    decoding,
+    row => {
+      decoding(row).map(decoded => (decoded.0, decoded.1, decoded.2, false))
+    },
     -32,
     fund,
   ).bind(_ => Ok(@utf8.encode(@encode.finish(writer))) catch { _ => Err(-34) })

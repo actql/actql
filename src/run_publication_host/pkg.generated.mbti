@@ -3548,7 +3548,7 @@ pub fn[E] read_client_captured_result_retention(ClientJournalPhysicalKey?, (Clie
 
 pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, LocalSDKDeliveryDeletionFence, String, @run_publication.CommittedPublicationLimits, ClientLocalRunPolicyOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.PublicationContract) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape, captured_retention_key? : ClientJournalPhysicalKey?, select_policy? : (String) -> Result[@run_publication.CapturedEffectDependencyBody, E]) -> Result[ClientCommittedResultRead, E]
 
-pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?), E], E, (Int32, Int32, Int32) -> Result[Unit, E], resume_binding? : @checkpoint_runtime.ResumeBinding?) -> Result[ClientEffectCheckpointOriginal?, E]
+pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], resume_binding? : @checkpoint_runtime.ResumeBinding?) -> Result[ClientEffectCheckpointOriginal?, E]
 
 pub fn read_client_effect_material_journal_packet(String) -> Result[ClientEffectMaterialJournalPacket, ClientJournalDecodingIssue]
 
@@ -3966,7 +3966,7 @@ pub fn write_client_static_effect_explanation_context(ClientStaticEffectExplanat
 
 pub fn write_client_static_pure_explanation_context(ClientStaticPureExplanationOriginal, @encode_core.Writer, Int32) -> Result[Unit, ClientStaticExplanationSourceIssue]
 
-pub fn[E] write_client_waiting_effect_checkpoint_page(@encode_core.Writer, String, String, String, String, Int32, String?, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?), E], E, (Int32, Int32, Int32) -> Result[Unit, E]) -> Result[Unit, E]
+pub fn[E] write_client_waiting_effect_checkpoint_page(@encode_core.Writer, String, String, String, String, Int32, String?, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E]) -> Result[Unit, E]
 
 // Errors
 #derive(@debug.Debug)
@@ -4585,6 +4585,7 @@ pub struct ClientEffectClosedOriginal {
   request : ClientRequestIdentity
   current : (ClientJournalPhysicalRow, (ClientRunJournalEncoding, String?, String?))?
   checkpoint : ClientCheckpointJournalRecord
+  companion : Bool
   approval : @checkpoint_runtime.ResumedApproval?
 }
 pub fn ClientEffectClosedOriginal::admit_resume(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64) -> Result[ClientEffectResumeAdmission, ClientEffectResumeAdmissionIssue]

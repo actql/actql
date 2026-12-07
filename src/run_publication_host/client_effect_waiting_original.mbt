@@ -426,6 +426,7 @@ pub struct ClientEffectClosedOriginal {
     (ClientRunJournalEncoding, String?, String?),
   )?
   checkpoint : ClientCheckpointJournalRecord
+  companion : Bool
   approval : @checkpoint.ResumedApproval?
 }
 
@@ -445,7 +446,7 @@ pub fn[E] read_client_effect_checkpoint_original(
   locator : ClientJournalPhysicalRow,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   decode_run : (ClientJournalPhysicalRow) -> Result[
-    (ClientRunJournalEncoding, String?, String?),
+    (ClientRunJournalEncoding, String?, String?, Bool),
     E,
   ],
   custody_lost : E,
@@ -486,7 +487,7 @@ pub fn[E] read_client_effect_checkpoint_original(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let run = decoded.0
+  let (run, policy, observation, compact_run) = decoded
   guard client_request_identity_relation(request, run.request) == SameRequest &&
     @publication.run_definition_namespace(run.definition) == Some(namespace_id) &&
     run.publication_binding == Some(store_binding) &&
@@ -496,13 +497,15 @@ pub fn[E] read_client_effect_checkpoint_original(
     return Err(custody_lost)
   }
   if state is ActiveCheckpointLocator && row.revision == waiting_revision {
+    guard !compact_run else { return Err(custody_lost) }
     return read_active_effect_waiting(
       namespace_id, authority_scope_cid, store_binding, locator, row, run, read,
       custody_lost, fund, resume_binding,
     ).map(original => Some(PendingEffect(original)))
   }
   let (checkpoint_wire, current) = match state {
-    ActiveCheckpointLocator => (run.checkpoint, Some((row, decoded)))
+    ActiveCheckpointLocator =>
+      (run.checkpoint, Some((row, (run, policy, observation))))
     ArchivedCheckpointLocator(wire) => (Some(wire), None)
   }
   guard checkpoint_wire is Some(checkpoint_wire) &&
@@ -514,13 +517,47 @@ pub fn[E] read_client_effect_checkpoint_original(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard decode_client_checkpoint_journal_row_and_approval(
+  let companion = current is Some(_) && compact_run
+  let limits = client_effect_ledger_wire_limits()
+  let load_entry = if companion {
+    Some((checkpoint, entry) => {
+      let key = client_effect_ledger_entry_key(scope, checkpoint, entry)
+      read(CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE, key).bind(original => {
+        guard original is Some(original) &&
+          original.key == key &&
+          original.revision == 0L &&
+          original.body.length() <= limits.max_wire_bytes else {
+          return Err(custody_lost)
+        }
+        fund(original.body.length() * 3, limits.max_nodes, limits.max_depth).bind(_ => {
+            match
+              admit_client_effect_ledger_entry_original(
+                original.body,
+                scope,
+                entry,
+              ) {
+              Some(value) => Ok(value)
+              None => Err(custody_lost)
+            }
+          },
+        )
+      })
+    })
+  } else {
+    None
+  }
+  let (checkpoint, approval) = match
+    decode_client_checkpoint_journal_row_in_format(
       checkpoint_wire,
       run.definition,
-      client_effect_ledger_wire_limits(),
-    )
-    is Ok((checkpoint, approval)) &&
-    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+      limits,
+      custody_lost,
+      load_entry,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
     checkpoint.state.status != @publication.WaitingCheckpoint &&
     (resume_binding is None || resume_binding == Some(checkpoint.binding)) &&
     checkpoint.artifact.checkpoint_cid == cid &&
@@ -536,7 +573,7 @@ pub fn[E] read_client_effect_checkpoint_original(
     Ok(locator.body) {
     return Err(custody_lost)
   }
-  Ok(Some(ClosedEffect({ request, current, checkpoint, approval, })))
+  Ok(Some(ClosedEffect({ request, current, checkpoint, companion, approval, })))
 }
 
 ///|
@@ -554,7 +591,7 @@ pub fn[E] write_client_waiting_effect_checkpoint_page(
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   scan_after : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   decode_run : (ClientJournalPhysicalRow) -> Result[
-    (ClientRunJournalEncoding, String?, String?),
+    (ClientRunJournalEncoding, String?, String?, Bool),
     E,
   ],
   custody_lost : E,
