@@ -487,10 +487,7 @@ fn bind_model_http_failure_original(
       (
         "ACTQL_E_MODEL_PROVIDER_ERROR", "The Model provider returned an HTTP error",
       )
-    "schema_invalid" if success_status =>
-      (
-        "ACTQL_E_MODEL_SCHEMA_INVALID", "The Model response did not match the output contract",
-      )
+    "schema_invalid" if success_status => model_http_schema_invalid_diagnostic()
     "refusal" if success_status =>
       ("ACTQL_E_MODEL_REFUSAL", "The Model provider refused the request")
     "truncated" if success_status =>
@@ -507,4 +504,11 @@ fn bind_model_http_failure_original(
     raw_cid: expected_raw_cid,
     diagnostic,
   })
+}
+
+///|
+fn model_http_schema_invalid_diagnostic() -> (String, String) {
+  (
+    "ACTQL_E_MODEL_SCHEMA_INVALID", "The Model response did not match the output contract",
+  )
 }

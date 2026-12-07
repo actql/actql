@@ -126,9 +126,9 @@ type Preparing = SubmissionPreflight & Readonly<{
 }>;
 type Preparation = Readonly<{kind: 'inserted' | 'retained' | 'observed'}>;
 type EpochRefusal = 'expired' | 'not_yet_valid';
-type AttemptRejection = Extract<WireSubmissionAttempt, {kind: 'conflict' | 'refused'}>;
 type AttemptDecision = Readonly<{kind: 'conflict'; reason: 'intent'}> |
   Readonly<{kind: 'refused'; reason: 'admission_capacity' | 'epoch_expired' | 'epoch_not_yet_valid'}>;
+type AttemptRejection = Extract<WireSubmissionAttempt, {kind: 'conflict' | 'refused'}> & AttemptDecision;
 type CertifyAttempt = (error: unknown, decision: AttemptDecision) => void;
 
 const issue = (code: string) => Object.assign(new Error(code), {code});
@@ -443,7 +443,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
           authenticateRetainedName(journal, authority, input, selected, authorized);
           return Object.freeze({kind: 'retained' as const, reference: selected.reference});
         }
-        return Object.freeze({kind: selected.kind === 'full' ? 'missing' as const : selected.kind});
+        return Object.freeze({kind: selected.kind});
       });
     });
   }

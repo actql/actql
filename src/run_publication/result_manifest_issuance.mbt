@@ -304,3 +304,57 @@ fn emit_result_artifact_inventory(
   }
   @encode.end_object(writer)
 }
+
+///|
+/// Wire geometry of ordinary complete publication. The CIDs have their
+/// canonical widths, and upper row counts bound their decimal spellings.
+/// The returned text is only for measuring nested journal string fields.
+pub fn measure_complete_result_manifest_wire(
+  names : Array[String],
+  row_bounds : Array[Int64],
+) -> String? {
+  if names.length() != row_bounds.length() {
+    return None
+  }
+  let cid = "sha256:" + "0".repeat(64)
+  let artifacts : Array[@json.CanonicalValue] = []
+  try {
+    for rows in row_bounds {
+      let writer = @encode.writer(65536, 8192, 64)
+      emit_complete_result_artifact_body(
+        cid, cid, cid, cid, cid, rows, cid, cid, cid, writer,
+      )
+      guard seal_publication_contract(
+          "result_artifact",
+          @encode.finish(writer),
+          65536,
+          8192,
+          64,
+        )
+        is Ok(artifact) else {
+        return None
+      }
+      artifacts.push(artifact.value)
+    }
+    let writer = @encode.writer(65536, 8192, 64)
+    emit_result_manifest_fields(
+      cid,
+      cid,
+      names.length(),
+      index => names[index],
+      index => artifacts.get(index),
+      writer,
+    )
+    seal_publication_contract(
+      "result_manifest",
+      @encode.finish(writer),
+      65536,
+      8192,
+      64,
+    )
+    .to_option()
+    .map(publication_contract_json)
+  } catch {
+    _ => None
+  }
+}
