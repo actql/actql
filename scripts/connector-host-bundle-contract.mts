@@ -1,6 +1,6 @@
 // Shared build-time Host declarations; no runtime discovery or provider imports.
 import {readFileSync, existsSync, lstatSync, realpathSync} from 'node:fs';
-import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
+import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {validInstalledEffectIdentityProfile, validInstalledResponseHeaders}
   from '../adapters/host-common/installed-connector-declaration.mjs';
 import {readConnectorBundle} from './connector-manifest-selection.mjs';
@@ -10,12 +10,12 @@ import type {BuiltinSourceDeclaration} from './connector-manifest-selection.mjs'
 // ownership guards below, not these types, admit each declaration.
 type EntryDeclaration = import('../packages/local-node/index.d.ts').InstalledConnectorEntry;
 type IdentityProfile = NonNullable<NonNullable<EntryDeclaration['effect']>['identityProfile']>;
-type SectionInput = {profileVersion?: unknown; module?: unknown; exports?: unknown; identityProfile?: unknown};
+type SectionInput = {profileVersion?: unknown; module?: unknown; exports?: unknown; identityProfile?: unknown; compiled?: unknown};
 type ManifestInput = {installation?: {registration?: unknown; revision?: unknown;
   providerBundle?: unknown; responseHeaders?: unknown; source?: SectionInput | null;
   effect?: SectionInput | null; assets?: unknown} | null};
 export type HostSection = {profileVersion: string; module: string; exports: Record<string, string>;
-  modulePath?: string; identityProfile?: IdentityProfile};
+  modulePath?: string; identityProfile?: IdentityProfile; compiled?: true};
 export type HostEntry = {name: string; registration: string; revision: string; providerBundle?: string;
   responseHeaders: string[]; assets: string[]; root?: string; source?: HostSection; effect?: HostSection;
   assetSources?: {path: string; sourcePath: string}[]};
@@ -103,28 +103,39 @@ export function checkHostBundle(root: string, name: string, path: string, option
       }
       section = rest;
     }
-    if (!sameKeys(section, sourceKeys)) throw invalid(`${label} keys`);
-    if (typeof section!.profileVersion !== 'string' ||
-        !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(section!.profileVersion)) throw invalid(`${prefix}profileVersion`);
-    if (typeof section!.module !== 'string' ||
-        !section!.module.startsWith(`adapters/connectors/${name}/host/`) ||
-        !/\.mjs$/.test(section!.module) || !safeRelativePath(section!.module) ||
-        !existsSync(join(root, section!.module))) throw invalid(`${prefix}module`);
+    const compiled = label === 'effect' && Object.hasOwn(section ?? {}, 'compiled');
+    if (!sameKeys(section, compiled ? ['compiled'] : sourceKeys)) throw invalid(`${label} keys`);
+    const declared = (compiled ? section!.compiled : section) as SectionInput;
+    if (compiled && (providerBundle === undefined || !sameKeys(declared, ['ports', 'profileVersion']))) {
+      throw invalid('effect compiled provider bundle');
+    }
+    if (typeof declared.profileVersion !== 'string' ||
+        !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(declared.profileVersion)) throw invalid(`${prefix}profileVersion`);
+    const module = compiled ? (declared as {ports?: unknown}).ports : declared.module;
+    if (typeof module !== 'string' ||
+        !module.startsWith(`adapters/connectors/${name}/host/`) ||
+        !/\.mjs$/.test(module) || !safeRelativePath(module) ||
+        !existsSync(join(root, module))) throw invalid(`${prefix}module`);
     const modulePath = options.resolveFile === undefined
-      ? ownedFile(root, section!.module, () => invalid(`${prefix}module`))
-      : options.resolveFile(section!.module);
+      ? ownedFile(root, module, () => invalid(`${prefix}module`))
+      : options.resolveFile(module);
+    const moduleText = readFileSync(modulePath, 'utf8');
+    const location = options.resolveFile === undefined ? {} : {modulePath};
+    if (compiled) {
+      if (!/^export function bindEffect\b/m.test(moduleText)) throw invalid('effect bindEffect export');
+      return {profileVersion: declared.profileVersion, module, exports: {}, compiled: true, ...location};
+    }
     if (section!.exports === null || typeof section!.exports !== 'object' || Array.isArray(section!.exports) ||
         Object.keys(section!.exports).some(key => !sourceExports.includes(key)) ||
         requiredSourceExports.some(key => !(key in (section!.exports as object)))) throw invalid(`${prefix}exports keys`);
-    const moduleText = readFileSync(modulePath, 'utf8');
     for (const [key, symbol] of Object.entries(section!.exports as Record<string, unknown>)) {
       if (typeof symbol !== 'string' || !/^[A-Za-z_]\w*$/.test(symbol) ||
           !new RegExp(`^export (?:async )?function ${symbol}\\b|^export const ${symbol}\\b`, 'm').test(moduleText)) {
         throw invalid(`${prefix}export ${key}`);
       }
     }
-    return {profileVersion: section!.profileVersion, module: section!.module, exports: {...section!.exports as Record<string, string>},
-      ...(options.resolveFile === undefined ? {} : {modulePath}),
+    return {profileVersion: declared.profileVersion, module, exports: {...section!.exports as Record<string, string>},
+      ...location,
       ...(identityProfile === undefined || label !== 'effect' ? {} : {identityProfile: {...identityProfile as IdentityProfile}})};
   };
   // Connector-owned declarations and explicitly listed physical I/O assets
@@ -181,6 +192,16 @@ type RenderOptions = Readonly<{
   resolveImplementationFile?(entry: HostEntry, path: string): string;
 }>;
 
+function compiledEffectLoader(entry: HostEntry, ports: string, output: string, root: string) {
+  const bundle = entry.providerBundle!;
+  const path = moduleSpecifier(output, join(root, '_build/js/release/build', bundle, `${basename(bundle)}.js`));
+  return `      load: async () => {\n` +
+    `        const [{bindEffect}, provider] = await Promise.all([import(${JSON.stringify(ports)}),\n` +
+    `          import(new URL(${JSON.stringify(path)}, import.meta.url).href)]);\n` +
+    `        return bindEffect(provider, Object.freeze(${JSON.stringify({registration: entry.registration, revision: entry.revision})}));\n` +
+    `      },\n`;
+}
+
 export function renderHostInstallations(installations: readonly HostEntry[], output: string, root: string,
   {implementationModules, resolveModule, resolveImplementationFile}: RenderOptions) {
   checkHostProfiles(installations);
@@ -190,12 +211,15 @@ export function renderHostInstallations(installations: readonly HostEntry[], out
     const module = moduleSpecifier(output, path);
     const exports = Object.entries(section.exports)
       .map(([key, symbol]) => `${key}: module.${symbol}`).join(', ');
+    const load = section.compiled === true
+      ? compiledEffectLoader(entry, module, output, root)
+      : `      load: () => import(${JSON.stringify(module)})\n` +
+        `        .then(module => Object.freeze({${exports}})),\n`;
     return `    ${label}: Object.freeze({\n` +
       `      profileVersion: ${JSON.stringify(section.profileVersion)},\n` +
       (section.identityProfile === undefined ? '' :
         `      identityProfile: Object.freeze(${JSON.stringify(section.identityProfile)}),\n`) +
-      `      load: () => import(${JSON.stringify(module)})\n` +
-      `        .then(module => Object.freeze({${exports}})),\n` +
+      load +
       `    }),\n`;
   };
   const literal = (value: unknown) => JSON.stringify(value);

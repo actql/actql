@@ -59,7 +59,7 @@ test('real declared providers supply runtime, adapter and static asset inventory
     assert.ok(inputs.runtimeFiles.includes(provider.file));
   }
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/github/host/installed-github-source.mjs'));
-  assert.ok(inputs.adapterEntries.includes('adapters/connectors/github/host/installed-github-effect.mjs'));
+  assert.ok(inputs.adapterEntries.includes('adapters/connectors/github/host/github-effect-ports.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/local/host/installed-local-table.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/sheets/host/installed-sheets.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/snowflake/host/installed-snowflake-source.mjs'));

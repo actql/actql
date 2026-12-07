@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connector_read_node"
+
+import {
+  "actql/actql/connector_io",
+  "actql/actql/connector_read",
+  "actql/actql/platform_node/journal",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn[Issue, Quota] output(Result[Array[@connector_read.AcceptedPage], @connector_read.Stopped[Issue, Quota, NodeReadFailure]], (@connector_read.ReadIssue[Issue, Quota, NodeReadFailure], Map[String, @json.Json]) -> String) -> NodeReadOutput
+
+pub fn refused(String) -> Preparation
+
+// Errors
+
+// Types and methods
+#external
+pub type Input
+pub fn Input::array(Self) -> FixedArray[Self]
+pub fn Input::is_array(Self) -> Bool
+pub fn Input::is_string(Self) -> Bool
+pub fn Input::number(Self) -> Double
+pub fn Input::string(Self) -> String
+
+pub(all) enum NodeReadFailure {
+  Original(@journal.HostError)
+  MissingOutcome
+}
+
+#external
+pub type NodeReadOutput
+
+#external
+pub type Ports
+pub fn Ports::custody(Self) -> @connector_read.Custody[@json.Json, NodeReadFailure]
+pub fn Ports::http(Self) -> async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, NodeReadFailure] noraise
+
+#external
+pub type Preparation
+
+// Type aliases
+
+// Traits

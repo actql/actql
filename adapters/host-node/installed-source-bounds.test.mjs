@@ -326,8 +326,12 @@ test('installed Source refuses oversized profiles before provider or credential 
 test('installed Source preserves parse and read causes without partial initialization', async t => {
   const root = await directory(t), path = join(root, 'profile.json');
   let operations = 0;
+  const unexpectedProviderOperation = () => {
+    operations++;
+    throw new Error('UnexpectedProviderOperation');
+  };
   const options = {root, principalId: 'source-bounds',
-    moon: new Proxy({}, {get() { operations++; throw new Error('UnexpectedProviderOperation'); }}),
+    moon: new Proxy({}, {get: unexpectedProviderOperation, getOwnPropertyDescriptor: unexpectedProviderOperation}),
     resolveSecret: () => { operations++; throw new Error('UnexpectedCredentialOperation'); }};
   for (const text of ['', '{"version":']) {
     await writeFile(path, text);
@@ -349,6 +353,10 @@ test('installed Source preserves parse and read causes without partial initializ
   });
   await writeFile(path, JSON.stringify({...await profile(), unexpected: true}));
   await assert.rejects(loadInstalledSource(path, options), {message: 'InvalidInstalledSourceProfile'});
+  const accessor = Object.defineProperty({}, 'clientProgramInstallAcquisitionProfiles',
+    {get: unexpectedProviderOperation});
+  await assert.rejects(loadInstalledSource(path, {...options, moon: accessor}),
+    {message: 'InvalidInstalledSourceProfile'});
   assert.equal(operations, 0);
 });
 

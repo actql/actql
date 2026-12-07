@@ -53,8 +53,8 @@ fn github_comment_confirmation_request_capacity() -> @execution.ExecutionCapacit
 fn github_comment_confirmation_semantic_workspace(
   saved_request : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
-  let nodes = github_comment_page_limits.max_nodes
-  let depth = github_comment_page_limits.max_depth
+  let nodes = @catalog.comment_page_limits.max_nodes
+  let depth = @catalog.comment_page_limits.max_depth
   guard @decode.open_object_construction_extent(nodes) is Some(opened) &&
     @decode.closed_object_field_construction_extent(
       Some(nodes),
@@ -171,7 +171,7 @@ pub fn installed_standard_create_confirmed_construction_profile() -> Array[
     github_comment_confirmation_request_capacity() is Some(request) else {
     return None
   }
-  let (report, response_input, response_output) = original[2]
+  let (report, response_input, response_output) = original[3]
   guard github_comment_confirmation_projection_capacity(report, false)
     is Some(response) &&
     github_comment_confirmation_projection_capacity(report, true) is Some(saved) else {
@@ -189,9 +189,9 @@ pub fn installed_standard_create_confirmed_construction_profile() -> Array[
     max_depth: 1,
   }
   let saved_input : @source.ParseLimits = {
-    max_input_bytes: github_comment_http_request_bytes,
-    max_nodes: github_comment_page_limits.max_nodes,
-    max_depth: github_comment_page_limits.max_depth,
+    max_input_bytes: @catalog.comment_http_request_bytes,
+    max_nodes: @catalog.comment_page_limits.max_nodes,
+    max_depth: @catalog.comment_page_limits.max_depth,
   }
   Some([
     original[0],

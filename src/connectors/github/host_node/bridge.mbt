@@ -114,13 +114,26 @@ pub fn github_rate_limit_basis_json(
 }
 
 ///|
+fn comment_request_refusal(issue : @catalog.CommentRequestIssue) -> Json {
+  {
+    "refused": Json(
+      match issue {
+        InvalidSubjectId => "InvalidSubjectId"
+        InvalidBody => "InvalidBody"
+        InvalidRequestTag => "InvalidRequestTag"
+        RequestIdentityUnavailable => "RequestIdentityUnavailable"
+      },
+    ),
+  }
+}
+
+///|
 fn comment_request_json(
   request : Result[String, @catalog.CommentRequestIssue],
 ) -> String {
   let json : Json = match request {
     Ok(body) => { "body": Json(body) }
-    Err(InvalidSubjectId) => { "refused": "InvalidSubjectId" }
-    Err(InvalidBody) => { "refused": "InvalidBody" }
+    Err(issue) => comment_request_refusal(issue)
   }
   json.stringify()
 }
@@ -144,45 +157,32 @@ pub fn github_add_comment_request_json(
 }
 
 ///|
-/// Project a subject check: `{"subject": {"node_id", "number"}}` or
-/// `{"refused": {...}}`.
-#export_name("githubCommentSubjectJson")
-pub fn github_comment_subject_json(
-  body : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
+#export_name("githubFinalizeCommentRequestJson")
+pub fn github_finalize_comment_request_json(
+  origin : String,
   subject_id : String,
-  expected_node_id : String,
-  expected_database_id : Double,
-  expected_name_with_owner : String,
+  logical_body : String,
+  request_tag : String,
 ) -> String {
   let json : Json = match
-    @catalog.project_comment_subject_response(
-      body,
-      { max_bytes, max_nodes, max_depth, max_rows: 1, },
-      subject_id,
-      expected_node_id,
-      expected_database_id.to_int64(),
-      expected_name_with_owner,
+    @catalog.finalize_comment_request(
+      origin, subject_id, logical_body, request_tag,
     ) {
-    Ok(subject) =>
-      {
-        "subject": {
-          "node_id": Json(subject.node_id),
-          "number": Json::number(subject.number.to_double()),
-        },
-      }
-    Err(issue) => { "refused": graphql_issue_name(issue) }
+    Ok(request) =>
+      { "body": Json(request.body), "requestCid": Json(request.request_cid) }
+    Err(issue) => comment_request_refusal(issue)
   }
   json.stringify()
 }
 
 ///|
-/// Classify a comment mutation response: `{"outcome": "Created", "id": n,
-/// "nodeId": "..."}`, `{"outcome": "Refused", "status": n}`,
-/// `{"outcome": "Rejected", "type": "..."}` or `{"outcome": "Unknown"}`.
-pub fn github_comment_outcome_json(
+#export_name("githubCommentRequestCid")
+pub fn github_comment_request_cid(origin : String, body : String) -> String? {
+  @catalog.comment_request_cid(origin, body)
+}
+
+///|
+fn comment_outcome_from_observation(
   status : Int32,
   names : Array[String],
   values : Array[String],
@@ -191,29 +191,47 @@ pub fn github_comment_outcome_json(
   max_nodes : Int32,
   max_depth : Int32,
   subject_id : String,
+  headers_observed : Bool,
+) -> @catalog.CommentOutcome {
+  guard headers_of(names, values) is Some(headers) else { return Unknown }
+  @catalog.classify_comment_response(
+    status,
+    if headers_observed {
+      Some(headers)
+    } else {
+      None
+    },
+    body,
+    { max_bytes, max_nodes, max_depth, max_rows: 1, },
+    subject_id,
+  )
+}
+
+///|
+#export_name("githubCommentEffectOutcomeJson")
+pub fn github_comment_effect_outcome_json(
+  status : Int32,
+  names : FixedArray[String],
+  values : FixedArray[String],
+  body : Bytes,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  subject_id : String,
+  headers_observed : Bool,
 ) -> String {
-  guard headers_of(names, values) is Some(headers) else {
-    return ({ "outcome": "Unknown" } : Json).stringify()
-  }
-  let json : Json = match
-    @catalog.classify_comment_response(
-      status,
-      headers,
-      body,
-      { max_bytes, max_nodes, max_depth, max_rows: 1, },
-      subject_id,
-    ) {
-    Created(id~, node_id~) =>
-      {
-        "outcome": "Created",
-        "id": Json::number(id.to_double()),
-        "nodeId": Json(node_id),
-      }
-    Refused(status~) => { "outcome": "Refused", "status": Json(status) }
-    Rejected(kind~) => { "outcome": "Rejected", "type": Json(kind) }
-    Unknown => { "outcome": "Unknown" }
-  }
-  json.stringify()
+  let outcome = comment_outcome_from_observation(
+    status,
+    Array::from_fixed_array(names),
+    Array::from_fixed_array(values),
+    body,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    subject_id,
+    headers_observed,
+  )
+  @catalog.comment_effect_outcome(status, outcome).stringify()
 }
 
 ///|
@@ -236,125 +254,10 @@ fn graphql_issue_name(issue : @catalog.GraphqlResponseIssue) -> Json {
 }
 
 ///|
-fn graphql_repository_json(repository : @catalog.GraphqlRepository) -> Json {
-  {
-    "node_id": Json(repository.node_id),
-    "database_id": Json::number(repository.database_id.to_double()),
-    "name_with_owner": Json(repository.name_with_owner),
-  }
-}
-
-///|
 /// Scalar validation over borrowed names, with no request or allocation.
 #export_name("githubRepositoryAccessValid")
 pub fn github_repository_access_valid(owner : String, name : String) -> Bool {
   @catalog.repository_access_valid(owner, name)
-}
-
-///|
-/// One Issue page request body for the published node ID, or a refusal:
-/// `{"body": "..."}` or `{"refused": "..."}`. Callers supply variables only.
-pub fn github_issues_request_json(
-  node_id : String,
-  first : Int32,
-  has_after : Bool,
-  after : String,
-  state : String,
-  labels : Array[String],
-  has_since : Bool,
-  since : String,
-) -> String {
-  let json : Json = match
-    @catalog.issues_request(
-      node_id,
-      first,
-      if has_after {
-        Some(after)
-      } else {
-        None
-      },
-      { state, labels, since: if has_since { Some(since) } else { None }, },
-    ) {
-    Ok(body) => { "body": Json(body) }
-    Err(issue) => {
-      let name = match issue {
-        InvalidNodeId => "InvalidNodeId"
-        InvalidPageSize => "InvalidPageSize"
-        InvalidCursor => "InvalidCursor"
-        InvalidState => "InvalidState"
-        InvalidLabel => "InvalidLabel"
-        InvalidSince => "InvalidSince"
-      }
-      { "refused": Json(name) }
-    }
-  }
-  json.stringify()
-}
-
-///|
-/// Project one Issue page of the published repository:
-/// `{"page": {...}}` or `{"refused": {"kind": ...}}`.
-#export_name("githubIssuesPageJson")
-pub fn github_issues_page_json(
-  body : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_rows : Int32,
-  expected_node_id : String,
-  expected_database_id : Double,
-  expected_name_with_owner : String,
-) -> String {
-  let json : Json = match
-    @catalog.project_issues_response(
-      body,
-      { max_bytes, max_nodes, max_depth, max_rows, },
-      expected_node_id,
-      expected_database_id.to_int64(),
-      expected_name_with_owner,
-    ) {
-    Ok(page) =>
-      if page.pending_fields.is_empty() {
-        { "page": graphql_page_json(page) }
-      } else {
-        { "refused": { "kind": "IncompleteIssueFields" } }
-      }
-    Err(issue) => { "refused": graphql_issue_name(issue) }
-  }
-  json.stringify()
-}
-
-///|
-// Signed64 values cross the canonical Relation boundary as exact decimal
-// strings under their int64 Contracts, never as binary64 JSON placeholders.
-fn issue_row_json(row : @catalog.IssueRow) -> Json {
-  {
-    "number": Json(row.number.to_string()),
-    "node_id": Json(row.node_id),
-    "title": Json(row.title),
-    "state": Json(row.state),
-    "state_reason": optional_text(row.state_reason),
-    "body": optional_text(row.body),
-    "author": optional_text(row.author),
-    "assignees": Json(row.assignees),
-    "labels": Json(row.labels),
-    "url": Json(row.url),
-    "comments": Json(row.comments.to_string()),
-    "milestone": optional_text(row.milestone),
-    "created_at": Json(row.created_at),
-    "updated_at": Json(row.updated_at),
-    "closed_at": optional_text(row.closed_at),
-  }
-}
-
-///|
-fn graphql_page_json(page : @catalog.GraphqlIssuePage) -> Json {
-  {
-    "rows": Json(page.rows.map(issue_row_json)),
-    "hasNextPage": Json(page.has_next_page),
-    "endCursor": optional_text(page.end_cursor),
-    "repository": graphql_repository_json(page.repository),
-  }
 }
 
 ///|
@@ -381,56 +284,6 @@ pub fn github_rate_limit_basis_json__js(
   let js_boundary_export_result = github_rate_limit_basis_json(
     Array::from_fixed_array(js_arg_0),
     Array::from_fixed_array(js_arg_1),
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("githubCommentOutcomeJson")
-pub fn github_comment_outcome_json__js(
-  js_arg_0 : Int32,
-  js_arg_1 : FixedArray[String],
-  js_arg_2 : FixedArray[String],
-  js_arg_3 : Bytes,
-  js_arg_4 : Int32,
-  js_arg_5 : Int32,
-  js_arg_6 : Int32,
-  js_arg_7 : String,
-) -> String {
-  let js_boundary_export_result = github_comment_outcome_json(
-    js_arg_0,
-    Array::from_fixed_array(js_arg_1),
-    Array::from_fixed_array(js_arg_2),
-    js_arg_3,
-    js_arg_4,
-    js_arg_5,
-    js_arg_6,
-    js_arg_7,
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("githubIssuesRequestJson")
-pub fn github_issues_request_json__js(
-  js_arg_0 : String,
-  js_arg_1 : Int32,
-  js_arg_2 : Bool,
-  js_arg_3 : String,
-  js_arg_4 : String,
-  js_arg_5 : FixedArray[String],
-  js_arg_6 : Bool,
-  js_arg_7 : String,
-) -> String {
-  let js_boundary_export_result = github_issues_request_json(
-    js_arg_0,
-    js_arg_1,
-    js_arg_2,
-    js_arg_3,
-    js_arg_4,
-    Array::from_fixed_array(js_arg_5),
-    js_arg_6,
-    js_arg_7,
   )
   js_boundary_export_result
 }

@@ -8,7 +8,6 @@ import {compareReports, digest, jsonDigest, finishReport, exitStatus, saveReport
 import type {HealthReport, HealthMetric} from './health-monitor-report.mjs';
 import type {execute, observeInstalledHealthNodeModules, prepareHealthPackages, quickNodeMetrics} from './health-monitor-adapters.mjs';
 import type {inventory} from './package-release.mjs';
-import {verifiedPythonReleaseMetrics} from './health-python-release-evidence.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const self = fileURLToPath(import.meta.url);
@@ -18,9 +17,8 @@ type Counts = Parameters<typeof quickNodeMetrics>[0]['counts'];
 type Policy = Parameters<typeof compareReports>[2] & Record<CollectionMode, Counts>;
 const policy: Policy = JSON.parse(await readFile(new URL('../benchmarks/health/config.json', import.meta.url)) as unknown as string);
 const optionKeys = {'--base': 'base', '--current': 'current', '--output': 'output', '--packages': 'packages',
-  '--native-manifest': 'nativeManifest', '--native-consumer': 'nativeConsumer', '--python-manifest': 'pythonManifest',
-  '--python-consumer': 'pythonConsumer', '--python-venv': 'pythonVenv', '--python': 'python',
-  '--comparison': 'comparison', '--node-controls': 'nodeControls', '--python-controls': 'pythonControls',
+  '--native-manifest': 'nativeManifest', '--native-consumer': 'nativeConsumer', '--python': 'python',
+  '--comparison': 'comparison', '--node-controls': 'nodeControls',
   '--load': 'load', '--run': 'run'} as const;
 
 type OptionsKey = typeof optionKeys[keyof typeof optionKeys];
@@ -30,7 +28,6 @@ type Installed = Awaited<ReturnType<typeof observeInstalledHealthNodeModules>>;
 export type HealthCommand = (command: string, args: readonly string[], options?: Parameters<typeof execute>[2]) =>
   ReturnType<typeof execute>;
 export type ListedArtifact = NonNullable<HealthReport['artifacts']>[number] & {
-  installedRoots?: string[]; verifiedPayloads?: Awaited<ReturnType<typeof inventory>>;
   installedScope?: string; installedStatus?: string; installedReason?: string;
   bundled?: Awaited<ReturnType<typeof inventory>>;
 };
@@ -74,9 +71,7 @@ export function sourceIdentity(root = repository) {
     diffSha256: digest(git(['diff', 'HEAD', '--binary']))};
 }
 export async function environmentIdentity(options: HealthOptions = {}) {
-  const pythonRuntime = options.pythonVenv
-    ? (await import('./health-monitor-release.mjs')).pythonRuntimeIdentity(options.pythonVenv) : undefined;
-  return {...(pythonRuntime === undefined ? {} : {pythonRuntime}), platform: platform(), architecture: arch(), osRelease: release(), cpuModel: cpus()[0]?.model ?? 'unavailable',
+  return {platform: platform(), architecture: arch(), osRelease: release(), cpuModel: cpus()[0]?.model ?? 'unavailable',
     logicalCpus: cpus().length, node: process.version, nodeExecutableSha256: digest(await readFile(process.execPath)),
     python: readCommand(options.python ?? 'python3', ['--version']), moon: readCommand('moon', ['version']),
     toolchainSha256: digest(await readFile(join(repository, 'toolchain.json'))),
@@ -90,25 +85,8 @@ export function requiredQuickMetrics() {
 }
 
 export function missingReleaseInputs(options: HealthOptions) {
-  return (['nativeManifest', 'nativeConsumer', 'pythonManifest', 'pythonConsumer', 'pythonVenv', 'nodeControls', 'pythonControls'] as const)
+  return (['nativeManifest', 'nativeConsumer', 'nodeControls'] as const)
     .filter(key => !options[key]);
-}
-
-export async function verifyPythonInstalledAfter(report: Report, options: HealthOptions) {
-  const before = report.artifacts.find(row => row.name === 'python-products-installed');
-  if (!before) return;
-  try {
-    const {pythonInstalledInventory} = await import('./health-monitor-release.mjs');
-    const after = await pythonInstalledInventory(options.pythonConsumer!,
-      report.artifacts.filter(row => row.artifactKind === 'wheel'));
-    report.pythonInstalledInventoryAfter = after;
-    if (after.sha256 !== before.sha256) throw new Error('Python installed product namespaces changed after collection');
-    report.pythonInstalledPayloadsUnchanged = true;
-  } catch (error) {
-    report.pythonInstalledPayloadsUnchanged = false;
-    report.installedPayloadsUnchanged = false;
-    report.errors.push({target: 'python-package-after', message: (error as ObservedError).message});
-  }
 }
 
 export async function verifyNativeInstalledAfter(report: Report, options: HealthOptions, command: HealthCommand) {
@@ -140,12 +118,6 @@ export function recordGuardExit<R extends Report>(report: R, code: number) {
   return report;
 }
 
-async function compareOriginalReports(base: HealthReport, current: HealthReport, python = 'python3') {
-  const [baseMetrics, currentMetrics] = await Promise.all([verifiedPythonReleaseMetrics(base, python),
-    verifiedPythonReleaseMetrics(current, python)]);
-  return {comparison: compareReports(base, current, policy, {base: baseMetrics, current: currentMetrics}), currentMetrics};
-}
-
 export async function applyComparison(report: Report, options: HealthOptions, root = repository) {
   const explicit = Object.hasOwn(options, 'base');
   const selection = explicit ? 'explicit' : 'default';
@@ -161,7 +133,7 @@ export async function applyComparison(report: Report, options: HealthOptions, ro
     }
     const bytes = await readFile(baselinePath);
     baselineRead = true;
-    const {comparison} = await compareOriginalReports(JSON.parse(bytes as unknown as string), report, options.python);
+    const comparison = compareReports(JSON.parse(bytes as unknown as string), report, policy);
     report.comparison = {...comparison,
       baselineSelection: selection, baselinePath, baselineSha256: digest(bytes)};
   } catch (error) {
@@ -181,15 +153,13 @@ export async function executeMonitor({mode, options, report, directory}: {mode: 
   const {execute, prepareHealthPackages, distributionMetrics, observeInstalledHealthNodeModules,
     quickNodeMetrics, mockWorkflowMetrics} = await import('./health-monitor-adapters.mjs');
   const raw = join(directory, 'raw'); await mkdir(raw, {recursive: true});
-  const pythonReleaseMetrics = new Set<string>();
   const onMetric = async (metric: CollectedMetric) => {
     if (metric.kind === 'latency' && metric.samples?.length) metric = {...metric,
       statistics: summarize(metric.samples, mode === 'release' ? metric.requiredSamples!
         : metric.temperature === 'cold' ? 30 : 100)};
     const index = report.metrics.findIndex(row => row.id === metric.id && row.target === metric.target);
     if (index < 0) report.metrics.push(structuredClone(metric)); else report.metrics[index] = structuredClone(metric);
-    await saveReport(directory, finishReport(report, pythonReleaseMetrics));
-
+    await saveReport(directory, finishReport(report));
   };
   const command: HealthCommand = (command, args, settings = {}) => execute(command, args, {...settings, raw,
     env: {...process.env, npm_config_cache: join(directory, 'npm-cache')}});
@@ -211,9 +181,9 @@ export async function executeMonitor({mode, options, report, directory}: {mode: 
     if (mode === 'quick') {
       await quickNodeMetrics({prepared, root: raw, repository, command, counts, onMetric});
       await mockWorkflowMetrics({prepared, root: raw, repository, command, counts, onMetric});
-      for (const target of ['native', 'python']) await onMetric({id: target + '-artifacts', target, kind: 'size', required: false,
+      await onMetric({id: 'native-artifacts', target: 'native', kind: 'size', required: false,
         status: 'incomplete', reason: 'Optional platform not selected in Quick; use Release for its required cohort'});
-      if (options.nativeManifest || options.pythonManifest) {
+      if (options.nativeManifest) {
         const {releaseArtifacts} = await import('./health-monitor-release.mjs');
         await releaseArtifacts({options, repository, source: report.source, command,
           onArtifact: async artifact => report.artifacts.push(artifact), onMetric: metric => onMetric({...metric, required: false})});
@@ -226,16 +196,7 @@ export async function executeMonitor({mode, options, report, directory}: {mode: 
       const ready = await releaseArtifacts({options, repository, source: report.source, command,
         onArtifact: async artifact => report.artifacts.push(artifact), onMetric});
       if (ready) {
-        await releaseMeasurements({options, prepared, repository, root: raw, source: report.source, command, onMetric,
-          onPythonMetric: async (metric, {cohortSha256}) => {
-            const cohort = {path: resolve(options.pythonManifest!), sha256: cohortSha256};
-            if (report.pythonReleaseCohort && jsonDigest(report.pythonReleaseCohort) !== jsonDigest(cohort)) {
-              throw new Error('Python Health cohort changed during measurement');
-            }
-            report.pythonReleaseCohort = cohort;
-            pythonReleaseMetrics.add(metric.id);
-            await onMetric(metric);
-          }});
+        await releaseMeasurements({options, prepared, repository, root: raw, source: report.source, command, onMetric});
         const {assessLatency} = await import('./operation-performance.mjs');
         const {nodeBenchmarkInstrumentation} = await import('./node-benchmark-evidence.mjs');
         await mockWorkflowMetrics({prepared, root: raw, repository, command, counts,
@@ -249,7 +210,7 @@ export async function executeMonitor({mode, options, report, directory}: {mode: 
                 reason: 'Existing formal Mock assessment: ' + [...assessment.failures, ...assessment.missing].join('; ')})});
           }});
       } else await onMetric({id: 'release-public-collectors', target: 'all', kind: 'latency', required: true, status: 'incomplete',
-        reason: 'Required matching Native/Python artifacts or fixed SQLite comparison absent; formal workload not started'});
+        reason: 'Required matching Native artifacts or fixed SQLite comparison absent; formal workload not started'});
     }
   } catch (error) {
     report.errors.push({target: 'collector', name: (error as ObservedError).name, code: (error as ObservedError).code ?? null, message: (error as ObservedError).message,
@@ -273,13 +234,12 @@ export async function executeMonitor({mode, options, report, directory}: {mode: 
       } catch (error) {report.errors.push({target: 'package-after', message: (error as ObservedError).message});}
     }
     await verifyNativeInstalledAfter(report, options, command);
-    await verifyPythonInstalledAfter(report, options);
     report.sourceAfter = sourceIdentity(); report.environmentAfter = await environmentIdentity(options);
     report.sourceChanged = jsonDigest(report.source) !== jsonDigest(report.sourceAfter);
     report.environmentChanged = jsonDigest(report.environment) !== jsonDigest(report.environmentAfter);
     try {await applyComparison(report, options);} catch (error) {report.errors.push({target: 'baseline', message: (error as ObservedError).message});}
     report.endedAt = new Date().toISOString();
-    await saveReport(directory, finishReport(report, pythonReleaseMetrics));
+    await saveReport(directory, finishReport(report));
   }
   return report;
 }
@@ -302,21 +262,20 @@ export async function main(args = process.argv.slice(2)) {
       report = structuredClone(current);
       report.id = randomUUID(); report.measuredMode = report.mode; report.mode = 'compare';
       // Compare original measurement modes, not the output presentation mode.
-      const {comparison, currentMetrics} = await compareOriginalReports(JSON.parse(baseBytes as unknown as string), current, parsed.options.python);
-      report.comparison = comparison;
+      report.comparison = compareReports(JSON.parse(baseBytes as unknown as string), current, policy);
       report.compareInputs = {base: resolve(parsed.options.base!), current: resolve(parsed.options.current!),
         baseSha256: digest(baseBytes), currentSha256: digest(currentBytes)};
-      finishReport(report, currentMetrics); await saveReport(directory, report); console.log(markdown(report)); return report.exitCode;
+      finishReport(report); await saveReport(directory, report); console.log(markdown(report)); return report.exitCode;
     }
     const methodologyFiles = await fixtureIdentities(parsed.mode);
     report = {format: 'actql-health/0.1', id: randomUUID(), mode: parsed.mode, startedAt: new Date().toISOString(),
-      source: sourceIdentity(), environment: await environmentIdentity(parsed.options), selectedTargets: parsed.mode === 'quick' ? ['remote-sdk', 'node-local', 'run-host-core'] : ['remote-sdk', 'node-local', 'run-host-core', 'native', 'python', 'wasm'],
+      source: sourceIdentity(), environment: await environmentIdentity(parsed.options), selectedTargets: parsed.mode === 'quick' ? ['remote-sdk', 'node-local', 'run-host-core'] : ['remote-sdk', 'node-local', 'run-host-core', 'native', 'wasm'],
       methodologyFiles, methodologySha256: jsonDigest({policy, fixtureFiles: methodologyFiles}), config: policy,
       metrics: requiredQuickMetrics(), artifacts: [], errors: [], formalAcceptance: false,
       comparison: {available: false, reason: 'Comparison not yet performed'}};
     await saveReport(directory, finishReport(report));
     if (parsed.mode === 'release' && missingReleaseInputs(parsed.options).length) {
-      report.metrics.push({id: 'required-release-inputs', target: 'native/python', kind: 'reference', required: true,
+      report.metrics.push({id: 'required-release-inputs', target: 'release', kind: 'reference', required: true,
         status: 'incomplete', reason: 'Missing required Release inputs: ' + missingReleaseInputs(parsed.options).join(', ') + '; no build or formal workload started'});
       report.sourceAfter = sourceIdentity(); report.environmentAfter = await environmentIdentity(parsed.options);
       report.sourceChanged = jsonDigest(report.source) !== jsonDigest(report.sourceAfter);
@@ -366,9 +325,7 @@ export async function fixtureIdentities(mode = 'quick', {root = repository} = {}
     'scripts/package-release.mjs', 'scripts/package-inventory.mts', 'scripts/installed-connector-bin.mts',
     'scripts/connector-authoring-toolkit.mts', 'scripts/operation-performance.mjs', 'scripts/operation-performance-sample-summary.mts', 'scripts/ordinary-operation-packages.mjs'];
   if (mode === 'release') files.push('scripts/benchmark-node-process-operations.mjs', 'scripts/benchmark-ordinary-processes.py',
-    'scripts/health-monitor-release.mjs', 'scripts/health-release-artifacts.py', 'scripts/native-cli-release.mjs',
-    'scripts/python-release-latency-policy.mts', 'scripts/health-python-release-evidence.mts',
-    'scripts/python_release_cohort.py', 'scripts/build-python-product-wheels.py', 'scripts/release-version.mts');
+    'scripts/health-monitor-release.mjs', 'scripts/health-release-artifacts.py', 'scripts/native-cli-release.mjs');
   return Object.fromEntries(await Promise.all(files.map(async file => [file, digest(await readFile(join(root, file)))])));
 }
 

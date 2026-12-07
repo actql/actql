@@ -684,7 +684,7 @@ export async function collectPythonRetainedPolicy(directory: string, sourceSha: 
 }
 
 export async function collectPythonBoundaryDiagnostic(directory: string, sourceSha: string, platform: Platform, pin: string,
-  operation: 'cold-existing' | 'warm-select' | 'warm-result') {
+  operation: 'cold-existing' | 'warm-result') {
   const root = await realpath(directory);
   const {manifest, runtime, executable, venv, sitePackages} = await admittedInstalledPython(root,sourceSha,platform,pin);
   const {pythonBoundaryDiagnostics} = await import('./operation-performance-python-input.mjs');
@@ -715,10 +715,8 @@ export async function collectPythonBoundaryDiagnostic(directory: string, sourceS
   assert(section.sourceSha === sourceSha && section.cohortSha256 === manifest.sha256 && isDigest(section.environmentSha256) &&
     observed.module === runtime.moduleSha256 && observed.image === runtime.imageSha256,
   'Foreign selected wheel boundary diagnostic');
-  const {verifyPythonPublicationReplyLoss,verifyPythonSavedContinuation} =
-    await import('./operation-performance-python-boundaries.mjs');
-  if (operation === 'warm-select') verifyPythonPublicationReplyLoss(section);
-  else verifyPythonSavedContinuation(section,operation);
+  const {verifyPythonSavedContinuation} = await import('./operation-performance-python-boundaries.mjs');
+  verifyPythonSavedContinuation(section,operation);
   const prefix = output + '/' + name;
   const [stdout, stderr, wait] = await Promise.all([
     readOriginal(root,prefix + '.stdout',maxControl), readOriginal(root,prefix + '.stderr',maxControl,0),
@@ -887,7 +885,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       const output = await collectPythonRetainedPolicy(directory,source,platform,pin,profile,startSha256);
       process.stdout.write(JSON.stringify(output) + '\n');
     } else if (command === 'boundary' && args.length === 6 &&
-        (profile === 'cold-existing' || profile === 'warm-select' || profile === 'warm-result') &&
+        (profile === 'cold-existing' || profile === 'warm-result') &&
         (platform === 'linux-x64' || platform === 'darwin-arm64')) {
       const output = await collectPythonBoundaryDiagnostic(directory,source,platform,pin,profile);
       process.stdout.write(JSON.stringify(output) + '\n');

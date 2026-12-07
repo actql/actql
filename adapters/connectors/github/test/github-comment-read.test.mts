@@ -73,6 +73,12 @@ test('comment read requires original observation accounting and finite subject b
   await assert.rejects(context.read({limits: {maxPages: 10, maxRows: 100,
     maxBytes: 100000, maxNodes: 10000, maxDepth: 32, perPage: 100,
     maxRequestBytes: 16384, maxSubjects: 0}}), {code: 'InvalidGitHubReadLimits'});
+  for (const databaseId of [0, 2_147_483_648]) {
+    await assert.rejects(context.read({repository: {nodeId: 'R_A', databaseId, nameWithOwner: 'octo/hello'}}), {
+      code: 'GitHubGraphQLRefused', stopped: true, acceptedPages: [],
+      unfetched: {page: 1, after: undefined}, refusal: {kind: 'InvalidResponse'},
+    });
+  }
   assert.equal(context.fixture.seen().length, 0);
   assert.equal(context.journal.recover().length, 0);
 });

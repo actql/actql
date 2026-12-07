@@ -1,0 +1,8 @@
+supported_targets = "js"
+
+import {
+  "actql/actql/connector_io" @http,
+  "actql/actql/connector_read" @progress,
+  "actql/actql/platform_node/journal",
+  "moonbitlang/core/async/js_async",
+}

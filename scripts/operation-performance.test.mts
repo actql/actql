@@ -709,31 +709,6 @@ test('ordinary Python command applies the fixed phase limits only to the selecte
   }
 });
 
-test('Release Health only applies the Python profile to collector-selected Python metrics', async () => {
-  const {assessMeasurements} = await import('./health-monitor-report.mjs');
-  const operation = 'warm-result';
-  const samples = Array.from({length: 100}, (_, iteration) => ({
-    iteration, wallNs: 500e6, cpuUserUs: 1, cpuSystemUs: 1, cpuScope: 'observed process',
-    peakRssBytes: 2048, rssScope: 'observed process', completed: true, verified: true,
-    publicTiming: {kind: 'public-result', startNs: 1, observedNs: 500e6, endNs: 500e6},
-  }));
-  const metric = {id: operation, kind: 'latency', unit: 'ms', samples, requiredSamples: 100,
-    fixtureSha256: 'a'.repeat(64), evidence: 'original.json'};
-  const report = {mode: 'release', metrics: [{...metric, target: 'python'},
-    {...metric, target: 'node-local', latencyProfile: 'python-v0.0.3-public'}]};
-  const verdicts = assessMeasurements(report, new Set([operation]));
-  assert.deepEqual(verdicts.map(result => result.status), ['pass', 'regression']);
-  const {recordGuardExit} = await import('./health-monitor.mjs');
-  const retained = {...report, verdicts, errors: [], exitCode: 2} as typeof report &
-    Pick<Parameters<typeof recordGuardExit>[0], 'errors' | 'exitCode' | 'status' | 'verdicts'>;
-  recordGuardExit(retained as Partial<Parameters<typeof recordGuardExit>[0]> as Parameters<typeof recordGuardExit>[0], 124);
-  assert.equal(retained.status, 'error');
-  assert.equal(retained.exitCode, 3);
-  assert.deepEqual(retained.verdicts!.map(result => result.status), ['pass', 'regression']);
-  assert.deepEqual(assessMeasurements(report).map(result => result.status), ['regression', 'regression']);
-  assert.deepEqual(assessMeasurements({...report, mode: 'quick'}, new Set([operation])).map(result => result.status), ['pass', 'pass']);
-});
-
 function canonicalStatusFixture({args,executable,output,manifest,cohortSha256,interpreterIdentity,pid,hash,mutation}: {
   args: readonly string[]; executable: string; output: string; manifest: PythonManifest;
   cohortSha256: string; interpreterIdentity: unknown; pid: number; hash(value: string): string; mutation?: string;
@@ -1659,11 +1634,6 @@ test('ordinary Python v0.0.3 binds both seeded cold populations to their own ori
     [['linux-x64','41',51],['darwin-arm64','42',52]]);
   assert.equal(publication.publishWheels.length,4);
   assert.deepEqual(publication.publishWheelOrigins.map((item: {members: readonly unknown[]}) => item.members.length),[2,2,1,1]);
-  const {readPythonReleasePair} = await import('./release-python-wheel-pair.mjs');
-  const releaseSet = readPythonReleasePair(Buffer.from(frozen.stdout),sourceSha,'0.0.3',
-    {ecosystem:'pypi',platforms:['linux-x64','darwin-arm64'],packages:['actql-sdk','actql-local-runtime','actql']} as Parameters<typeof readPythonReleasePair>[3]);
-  assert.deepEqual(releaseSet.wheels.map(wheel => wheel.distribution),['actql-sdk','actql-local-runtime','actql-local-runtime','actql']);
-  assert.deepEqual(releaseSet.receipts.map(receipt => receipt.producerArtifactId),['41','42']);
   const wrongCompanion = finalPair({NATIVE_ARTIFACT_ID:'77'});
   assert.equal(wrongCompanion.status,1);
   assert.match(wrongCompanion.stderr,/Foreign original RC companion or ordinary wheel artifact/u);
@@ -1881,19 +1851,12 @@ test('Python release collection launches each original operation only after the 
       const value = flag => args[args.indexOf(flag) + 1];
       const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
       const original = fs.readFileSync(value('--manifest')), manifest = JSON.parse(original);
-      const output = value('--output'), warmSelect = value('--operation') === 'warm-select';
-      const name = warmSelect ? 'publication-reply-loss' : 'saved-continuation';
-      const fixture = warmSelect ? 'python-local-public-success-abi.py' : 'python-local-saved-continuation.py';
+      const output = value('--output'), name = 'saved-continuation';
+      const fixture = 'python-local-saved-continuation.py';
       const state = path.join(output,'state'), source = value('--source');
-      const selected = warmSelect ? [source,state,'installed-commit-unknown'] : [state,'--installed-continuation',source];
-      const protocol = {kind:'installed-python-publication-reply-loss/1',facade:'AsyncClient',resultName:'answer',
-        fixture:'WITH seed AS (SELECT 41 AS n) FROM seed |> SELECT n |> RESULT answer'};
-      const originalRun = {namespaceId:'local',authorityScopeCid:'sha256:'+'a'.repeat(64),runDefinitionCid:'sha256:'+'b'.repeat(64)};
-      const observed = {pid:process.pid, source,module:manifest.module_sha256,image:manifest.image_sha256,boundary:{protocol},
-        originalPublicationWrites:1,atomicPrecommitObservations:1,
-        publication:[{sqliteTransactionOpen:false,retainedOriginal:true,sameUnknown:true,outcome:'LocalStorageCommitUnknown'}],
-        reissued:[],originalRun,savedRun:originalRun,terminal:'succeeded',savedTerminal:'succeeded',
-        liveResult:[{n:41}],savedResult:[{n:41}],firstClose:true,savedClose:true};
+      const selected = [state,'--installed-continuation',source];
+      const protocol = {kind:'foreign-saved-continuation'};
+      const observed = {pid:process.pid, source,module:manifest.module_sha256,image:manifest.image_sha256,boundary:{protocol}};
       const stdout = JSON.stringify(observed)+'\\n', stderr = '';
       const wait = {pid:process.pid,code:0,executable:${JSON.stringify(executable)},cwd:output,
         args:['-I','-B',path.join(path.dirname(args[2]),'fixtures',fixture),...selected],stdout,stderr};
@@ -2078,21 +2041,13 @@ test('Python release collection launches each original operation only after the 
   }
   const diagnostic = (pin: string, operation: string) => spawnSync(process.execPath,
     [entry,'boundary',root,sourceSha,pin,platform,operation],{encoding:'utf8'});
-  const publication = join(root,'diagnostic-publication-reply-loss');
-  const wrongBoundaryOrigin = diagnostic('0'.repeat(64),'warm-select');
+  const retiredBoundary = diagnostic(pin,'warm-select');
+  assert.equal(retiredBoundary.status,1);
+  assert.match(retiredBoundary.stderr,/Expected preflight/u);
+  const wrongBoundaryOrigin = diagnostic('0'.repeat(64),'warm-result');
   assert.equal(wrongBoundaryOrigin.status,1);
   assert.match(wrongBoundaryOrigin.stderr,/Foreign authenticated Python wheel selection bytes/u);
-  assert(!existsSync(publication));
-  const recordedBoundary = diagnostic(pin,'warm-select');
-  assert.equal(recordedBoundary.status,0,recordedBoundary.stderr);
-  const boundaryResult = JSON.parse(recordedBoundary.stdout);
-  assert.equal(boundaryResult.operation,'warm-select');
-  assert.equal(boundaryResult.original.status,'passed');
-  assert.equal(boundaryResult.original.files.stderr,sha(''));
-  assert.deepEqual(JSON.parse(readFileSync(join(publication,'launched.json')) as unknown as string),
-    ['-I','-B',new URL('./benchmark-ordinary-processes.py',import.meta.url).pathname,'--adapter','python',
-      '--manifest',join(root,'packages/cohort/cohort.json'),'--consumer',sitePackages,'--venv',venv,'--source',sourceSha,
-      '--operation','warm-select','--mode','diagnostic','--load','isolated','--boundary-diagnostic','--output',publication]);
+  assert(!existsSync(join(root,'diagnostic-saved-continuation')));
   const wrongSavedBoundary = diagnostic(pin,'warm-result');
   assert.equal(wrongSavedBoundary.status,1);
   assert.match(wrongSavedBoundary.stderr,/Foreign Python Saved continuation protocol/u);

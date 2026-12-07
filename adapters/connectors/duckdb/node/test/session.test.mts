@@ -105,6 +105,25 @@ test('falsy receiver and body failures cannot become successful sessions', async
   }
 });
 
+test('a receiver failure releases its unfinished streaming result before rollback', async () => {
+  const receiverFailure = new Error('receiver refused the result');
+  const rejectResult = () => { throw receiverFailure; };
+  const settled: boolean[] = [];
+  const accounting = { started() {}, chargeTransfer() {}, settled(value: boolean) { settled.push(value); } };
+  for (const beforeFirstChunk of [true, false]) {
+    let delivered = 0;
+    await assert.rejects(withComputeDatabase(limits, session => session.command(
+      'SELECT i FROM range(5000) t(i)', [], chunk => {
+        delivered += chunk.rowCount;
+        rejectResult();
+      }, undefined, undefined, beforeFirstChunk ? rejectResult : undefined,
+    ), undefined, accounting), error => error === receiverFailure);
+    if (beforeFirstChunk) assert.equal(delivered, 0);
+    else assert(delivered > 0 && delivered < 5000);
+  }
+  assert.deepEqual(settled, [true, true]);
+});
+
 test('reused INSERT keeps exact payloads and transfer charges without repeated preparation', async () => {
   const execute = (reuse: boolean, configuration: SourceLimits = limits) => withComputeDatabase(configuration, async session => {
     await session.command('CREATE TEMP TABLE imported(i BIGINT, s VARCHAR, d DECIMAL(38,2))', [], discard);
@@ -240,10 +259,12 @@ test(`exact physical scalar transport and prepared import preserve payloads (${b
     assert.equal(chunk.columns[7][0], '1789302896123456');
     // No rounding/admission here: the microsecond remainder survives to MoonBit.
     const parameters = chunk.fields.map((field, i) => ({ type: field.type, value: chunk.columns[i][0] }));
-    return rows(session, 'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?', parameters);
+    // A bare bound NULL has no result type. Keep the projected value VARCHAR.
+    return rows(session, 'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::VARCHAR', parameters);
   });
   assert.equal(output.value[0][4], '99999999999999999999999999999999999999');
   assert.equal(output.value[0][6], '1789302896123456');
+  assert.equal(output.value[0][9], null);
   assert.equal(output.usage.statements, 2);
 });
 }

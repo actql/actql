@@ -197,7 +197,7 @@ await assert.rejects(connect({mode: 'local', owner: 'local', installation: {
   assert.equal(error.code, 'InstalledHostInitializationFailed');
   assert.equal(error.primaryFailure, error.cause);
   assert.equal(error.cause.code, 'DuckDBDependencyUnavailable');
-  assert.match(error.cause.message, /install @duckdb\/node-api@1\.5\.5-r\.4/u);
+  assert.match(error.cause.message, /install @duckdb\/node-api@2\.0\.1-r\.1/u);
   assert.equal(error.cause.cause.code, 'ERR_MODULE_NOT_FOUND');
   missingDependencyFailure = error;
   return true;

@@ -160,13 +160,33 @@ test('PullRequest original response mutation during accounting is sticky after r
 
 test('PullRequest filters keep native state distinct and refuse an unsupported since before I/O', async t => {
   const context = await setup(t, world([{number: 1, state: 'CLOSED'}, {number: 2, state: 'MERGED', labels: ['2', 'none']}]));
+  await assert.rejects(context.read({filters: {state: 'draft', labels: []}}),
+    {code: 'InvalidGitHubReadFilters'});
   await assert.rejects(context.read({filters: {state: 'all', labels: [], since: '2026-10-01T00:00:00Z'}}),
     {code: 'InvalidGitHubReadFilters'});
   assert.equal(context.fixture.seen().length, 0);
+  assert.deepEqual(context.journal.recover(), []);
   const result = await context.read({filters: {state: 'merged', labels: ['2', 'none']}});
   assert.deepEqual(result.rows, [expected(2, {state: 'merged', labels: ['2', 'none']})]);
   const request = pullRequestReads(context.fixture)[0];
   assert.deepEqual(request.variables.states, ['MERGED']);
   assert.deepEqual(request.variables.labels, ['2', 'none']);
   assert.equal(Object.hasOwn(request.variables, 'since'), false);
+});
+
+test('PullRequest read rejects invalid bounds and repository identities before provider I/O', async t => {
+  const context = await setup(t, world([{number: 1}]));
+  const limits = {maxPages: 5, maxRows: 100, maxBytes: 100_000, maxNodes: 10_000,
+    maxDepth: 32, perPage: 100, maxRequestBytes: 16_384};
+  for (const invalid of [{maxPages: 0}, {maxRows: 1.5}, {perPage: 101}]) {
+    await assert.rejects(context.read({limits: {...limits, ...invalid}}),
+      {code: 'InvalidGitHubReadLimits'});
+  }
+  const repository = {nodeId: 'R_A', databaseId: 1296269, nameWithOwner: 'octo/hello'};
+  await assert.rejects(context.read({repository: {...repository, databaseId: Number.NaN}}),
+    {code: 'InvalidGitHubRead'});
+  await assert.rejects(context.read({repository: {...repository, nodeId: ''}}),
+    {code: 'InvalidGitHubReadRequest', refusal: 'InvalidNodeId'});
+  assert.equal(context.fixture.seen().length, 0);
+  assert.deepEqual(context.journal.recover(), []);
 });

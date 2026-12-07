@@ -60,8 +60,6 @@ export function freshSqliteControlVersion(kind: unknown) {
 }
 
 export const pythonBoundaryDiagnostics = Object.freeze({
-  'warm-select': {name: 'publication-reply-loss', fixture: 'python-local-public-success-abi.py',
-    selection: (state: string, source: string) => [source, state, 'installed-commit-unknown']},
   'warm-result': {name: 'saved-continuation', fixture: 'python-local-saved-continuation.py',
     selection: (state: string, source: string) => [state, '--installed-continuation', source]},
 });

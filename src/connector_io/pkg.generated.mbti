@@ -1,0 +1,44 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connector_io"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) enum Method {
+  Get
+  Post
+  Put
+  Patch
+  Delete
+}
+pub fn Method::name(Self) -> String
+
+pub(all) struct Receipt {
+  response : Response
+  use_cid : String
+}
+
+pub(all) struct Request {
+  operation : String
+  verb : Method
+  path : String
+  headers : Array[(String, String)]
+  response_headers : Array[String]
+  body : Bytes
+  max_request_bytes : Int32
+  max_response_bytes : Int32
+}
+
+pub(all) struct Response {
+  accepted : Bool
+  status : Int32
+  headers : Array[(String, String)]
+  body : Bytes
+}
+
+// Type aliases
+pub type Http[Cause] = async (Request, Int32) -> Result[Receipt, Cause] noraise
+
+// Traits

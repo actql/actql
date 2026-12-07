@@ -179,6 +179,8 @@ pub fn recover_effect_target_guards(@run_publication.EffectPreviewIdentity, Arra
 
 pub fn retained_effect_application_row_basis(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, EffectDispatchKey, String, String, String, String, Int32, Int32, String, String, Int32) -> Result[(LogicalItemLocator, EffectDispatchKey, EffectLedgerBasis), Unit]
 
+pub async fn[Ticket, Retained, Response, Cause, Recorded, Issue] send_effect_once(() -> Result[EffectSendClaim[Ticket, Retained], Issue], async (Ticket) -> Result[Response, EffectSendFailure[Cause]] noraise, (Ticket, Response) -> Result[Recorded, Issue], (Ticket, Cause) -> Result[Recorded, Issue], (Ticket, Cause) -> Result[Recorded, Issue]) -> Result[EffectSendClaim[Recorded, Retained], Issue]
+
 pub fn storage_mapping_reference_cid(StorageMappingReference) -> String
 
 pub fn storage_mapping_reference_json(StorageMappingReference) -> String
@@ -532,6 +534,16 @@ pub(all) enum EffectRowState {
   Accepted
   Failed
   Unknown
+}
+
+pub(all) enum EffectSendClaim[Ticket, Retained] {
+  Acquired(Ticket)
+  Retained(Retained)
+}
+
+pub(all) enum EffectSendFailure[Cause] {
+  DefinitelyNotSent(Cause)
+  PossiblySent(Cause)
 }
 
 pub(all) struct EffectSetFrontier {

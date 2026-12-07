@@ -10980,3 +10980,90 @@ pub fn client_program_effect_recovery_bindings_from_keys__js(
     Err(js_boundary_error_3) => Err(js_boundary_error_3)
   }
 }
+
+///|
+#export_name("clientProgramInstallAcquisitionProfiles")
+pub fn client_program_install_acquisition_profiles(
+  names : FixedArray[String],
+  versions : FixedArray[String],
+) -> Result[@connector.InstalledAcquisitionProfiles[Int32], String] {
+  if names.length() != versions.length() {
+    return Err("InvalidInstalledConnectorEntry")
+  }
+  let declarations : Array[@connector.ProfileBundle[Int32, Unit, Unit]] = []
+  let mut names_units = 0
+  for index, name in names {
+    names_units += name.length()
+    declarations.push({
+      bundle: {
+        name,
+        acquisition: Some((_, _) => index),
+        fixed_compute: None,
+        effect: None,
+      },
+      acquisition_profile: Some(versions[index]),
+      effect_profile: None,
+    })
+  }
+  @connector.install_acquisition_profiles(
+    declarations,
+    names.length(),
+    names_units,
+  ).map_err(issue => {
+    match issue {
+      DuplicateProfile => "InstalledConnectorVersionAmbiguous"
+      _ => "InvalidInstalledConnectorEntry"
+    }
+  })
+}
+
+///|
+#export_name("clientProgramSelectAcquisitionProfile")
+pub fn client_program_select_acquisition_profile(
+  profiles : @connector.InstalledAcquisitionProfiles[Int32],
+  version : String,
+) -> Int32 {
+  profiles.select(version).unwrap_or(-1)
+}
+
+///|
+#export_name("clientProgramInstallEffectProfiles")
+pub fn client_program_install_effect_profiles(
+  names : FixedArray[String],
+  versions : FixedArray[String],
+) -> Result[@connector.InstalledEffectProfiles[Int32], String] {
+  if names.length() != versions.length() {
+    return Err("InvalidInstalledConnectorEntry")
+  }
+  let declarations : Array[@connector.ProfileBundle[Unit, Unit, Int32]] = []
+  let mut names_units = 0
+  for index, name in names {
+    names_units += name.length()
+    declarations.push({
+      bundle: {
+        name,
+        acquisition: None,
+        fixed_compute: None,
+        effect: Some((_, _) => index),
+      },
+      acquisition_profile: None,
+      effect_profile: Some(versions[index]),
+    })
+  }
+  @connector.install_effect_profiles(declarations, names.length(), names_units).map_err(issue => {
+      match issue {
+        DuplicateProfile => "InstalledConnectorVersionAmbiguous"
+        _ => "InvalidInstalledConnectorEntry"
+      }
+    },
+  )
+}
+
+///|
+#export_name("clientProgramSelectEffectProfile")
+pub fn client_program_select_effect_profile(
+  profiles : @connector.InstalledEffectProfiles[Int32],
+  version : String,
+) -> Int32 {
+  profiles.select(version).unwrap_or(-1)
+}

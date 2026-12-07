@@ -7,7 +7,7 @@ fn comment_limits() -> PageLimits {
 fn classify(status : Int32, body : String) -> CommentOutcome {
   classify_comment_response(
     status,
-    headers([]),
+    Some(headers([])),
     @utf8.encode(body),
     comment_limits(),
     "I_1",
@@ -200,7 +200,7 @@ test "a comment settles only on documented outcomes" {
   assert_eq(
     classify_comment_response(
       403,
-      headers([("retry-after", "60")]),
+      Some(headers([("retry-after", "60")])),
       b"{}",
       comment_limits(),
       "I_1",
@@ -213,11 +213,33 @@ test "a comment settles only on documented outcomes" {
   assert_eq(
     classify_comment_response(
       200,
-      headers([]),
+      Some(headers([])),
       @utf8.encode(created_reply("Issue", "I_1")),
       { ..comment_limits(), max_bytes: 8, },
       "I_1",
     ),
     Unknown,
+  )
+}
+
+///|
+test "recovered comment responses cannot turn an unobserved 403 into a refusal" {
+  assert_eq(
+    classify_comment_response(403, None, b"{}", comment_limits(), "I_1"),
+    Unknown,
+  )
+  assert_eq(
+    classify_comment_response(404, None, b"{}", comment_limits(), "I_1"),
+    Refused(status=404),
+  )
+  assert_eq(
+    classify_comment_response(
+      200,
+      None,
+      @utf8.encode(created_reply("Issue", "I_1")),
+      comment_limits(),
+      "I_1",
+    ),
+    Created(id=7L, node_id="IC_7"),
   )
 }

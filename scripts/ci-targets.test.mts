@@ -602,6 +602,7 @@ test('manual normal dispatch retains all full-family obligations, separate from 
   results['health-quick'] = {result: 'skipped'};
   results['focused-tests'] = {result: 'skipped'};
   results['native-macos'] = {result: 'skipped'};
+  results['python-native-linux'] = {result: 'skipped'};
   results['python-wheels'].outputs = {'linux-x64': 'a'.repeat(40), 'darwin-arm64': 'a'.repeat(40)};
   verifyGate({sourceRevision: 'a'.repeat(40), selection}, results, {event: 'workflow_dispatch', sourceRevision: 'a'.repeat(40)});
   for (const status of ['failure', 'skipped', undefined]) {
@@ -1114,6 +1115,7 @@ const pythonWheelWorkflowNeeds = (selection: Selection) => {
     'select-targets': {result: 'success', outputs: {
       profile: selection.profile, targets: JSON.stringify(selection.targets), macos: String(selection.macos),
       python_wheels: String(matrix.include.length > 0), python_wheel_matrix: JSON.stringify(matrix),
+      python_native_acceptance: String(gateJobRequired(selection, 'python-native-linux')),
     }},
   };
 };
@@ -1229,6 +1231,14 @@ test('actual final gate command fails closed for missing or corrupted plans', t 
     assert.notEqual(incomplete.status, 0);
     assert.match(incomplete.stderr, /python-wheels: expected success/u);
   }
+  const cross = selectTargets(['scripts/fixtures/python-sdk-native-acceptance.py'], {draft: true});
+  const crossPlan = JSON.stringify(plan(cross));
+  const crossRun = run(crossPlan, results(cross));
+  assert.equal(crossRun.status, 0, crossRun.stderr);
+  assert.match(crossRun.stdout, /PASS python-native-linux/u);
+  const skippedCross = run(crossPlan, {...results(cross), 'python-native-linux': {result: 'skipped'}});
+  assert.notEqual(skippedCross.status, 0);
+  assert.match(skippedCross.stderr, /python-native-linux: expected success/u);
   writeFileSync(eventPath, JSON.stringify({action: 'ready_for_review', pull_request: {draft: false}}));
   assert.equal(run(JSON.stringify(plan(selection))).status, 0);
   const staleDraft = run(draftPlan, draftNeeds);
@@ -1474,7 +1484,7 @@ test('Unrelated Draft cannot start product, packed, proof or backend jobs; final
   const heavy = ['core', 'host', 'client-packages', 'client-readme-packed', 'client-direct-model', 'client-supported-versions', 'client-distribution', 'client-distribution-callers',
     'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-query-native', 'client-packed-composition', 'client-salesforce',
     'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'proof-checks', 'pipeline-differential', 'proof-mutations',
-    'native-macos', 'python-wheels', 'native-separated-network',
+    'native-macos', 'python-wheels', 'python-native-linux', 'native-separated-network',
     'workers', 'connector-addition', 'duckdb-node'];
   for (const profile of ['draft', 'draft-focused']) {
     const needs = {'select-targets': {outputs: {profile, targets: '["js"]', macos: 'false'}},
@@ -1709,6 +1719,27 @@ test('select Mac wheel and workload platforms from affected inputs and event sco
   }
 });
 
+test('cross-client changes schedule the hosted Linux consumer and both SDK wheel producers on Draft and Ready', () => {
+  const affected = ['scripts/fixtures/python-sdk-native-acceptance.py'];
+  for (const draft of [true, false]) {
+    const selection = selectTargets(affected, {draft});
+    const needs = {...pythonWheelWorkflowNeeds(selection),
+      'native-cli-linux-local': {result: 'success'}, 'python-wheels': {result: 'success'}};
+    assert.deepEqual(pythonWheelMatrix(selection).include.map(row => row.platform), ['linux-x64', 'darwin-arm64']);
+    for (const job of ['native-cli-linux-local', 'python-wheels', 'python-native-linux']) {
+      assert.equal(gateJobRequired(selection, job), true, job);
+      assert.equal(scheduled(job, needs), true, job);
+    }
+    for (const producer of ['native-cli-linux-local', 'python-wheels']) {
+      assert.equal(scheduled('python-native-linux', {...needs, [producer]: {result: 'failure'}}), false, producer);
+    }
+    assert.equal(scheduled('python-native-linux', needs, {}, true), false);
+  }
+  const unrelated = selectTargets(['scripts/ci-python-sdk-wheel.py'], {draft: true});
+  assert.equal(gateJobRequired(unrelated, 'python-native-linux'), false);
+  assert.deepEqual(pythonWheelMatrix(unrelated).include.map(row => row.platform), ['linux-x64']);
+});
+
 test('shared workflow changes select Mac runners only when the corresponding build recipe changes', () => {
   const path = '.github/workflows/ci.yml';
   const base = 'a'.repeat(40);
@@ -1855,7 +1886,7 @@ test('Draft normal Python and CI changes automatically select real wheel accepta
   for (const path of ['.github/workflows/ci.yml', '.github/actions/test-python-sdk-wheel/action.yml',
     'scripts/ci-targets.mjs', 'scripts/release-version.mts', 'scripts/ci-python-sdk-wheel.py',
     'scripts/fixtures/python-sdk-installed-https.py', 'scripts/fixtures/python-client-types.py',
-    'scripts/python_release_cohort.py',
+    'scripts/python_sdk_release.py', 'scripts/python_interface_inventory.py',
     'package.json', 'packages/python-sdk/src/example.py']) {
     const selection = selectTargets([path], {draft: true});
     assert.equal(pythonWheelAcceptanceRequired(selection), true, path);
@@ -1869,8 +1900,7 @@ test('Draft normal Python and CI changes automatically select real wheel accepta
   }
   for (const path of ['README.md', 'docs/development.md', 'src/source_span/span.mbt',
     'packages/node-sdk/index.mjs', 'scripts/unrelated.mjs', 'packages/python-sdk-other/test.py',
-    'packages/python-local-runtime/new.py', 'packages/python-product/pyproject.toml',
-    'scripts/fixtures/python-local-public-success-abi.py']) {
+    'packages/python-local-runtime/new.py', 'packages/python-product/pyproject.toml']) {
     assert.equal(pythonWheelAcceptanceRequired(selectTargets([path], {draft: true})), false, path);
   }
   for (const paths of [[], null, ['../invalid']]) {
@@ -1915,7 +1945,7 @@ test('a pull request runs the differential for an input of its workspace only', 
   for (const path of [...snapshot, ...outside,
     'src/execution_relation/bounded_index_sort.mbt', 'src/bounded_execution/session.mbt',
     'src/physical_resources/ledger.mbt', 'src/query_integration/moon.pkg', 'src/connectors/local/managed_provider.mbt',
-    'vendor/duckdb/1.4.3/duckdb.h', 'proofs/relation-pipeline/run.mts', 'proofs/relation-pipeline/harness.mbt',
+    'vendor/duckdb/2.0.1/duckdb.h', 'proofs/relation-pipeline/run.mts', 'proofs/relation-pipeline/harness.mbt',
     'proofs/relation-pipeline/capacity/census.json', 'proofs/bounded-session/setup-lean.mts', 'proofs/README.md',
     'toolchain.json', 'moon.mod', 'tsconfig.tooling.json',
     '.github/workflows/ci.yml', '.github/actions/setup-toolchain/action.yml',
@@ -1963,7 +1993,7 @@ test('scheduled, manual, main and unknown changes always run the differential', 
 test('the aggregate requires a selected differential to succeed and an unselected one to be skipped', () => {
   for (const [event, path, deep] of [
     ['pull_request', 'src/execution_relation/bounded_index_sort.mbt', true],
-    ['pull_request', 'vendor/duckdb/1.4.3/duckdb.h', true],
+    ['pull_request', 'vendor/duckdb/2.0.1/duckdb.h', true],
     ['pull_request', 'adapters/host-node/infer-original-installation.mts', false],
     ['pull_request', 'README.md', false],
     ['schedule', 'README.md', true],
@@ -2020,7 +2050,7 @@ test('every change outside the proof tooling keeps the complete selection', () =
   for (const other of [
     // Product, build and release inputs.
     'src/execution_relation/bounded_index_sort.mbt', 'packages/sdk/index.mts', 'adapters/host-node/compile-cache.mts',
-    'spec/contracts/example.json', 'portability/corpus/bound-join.json', 'release/policy.json', 'vendor/duckdb/1.4.3/duckdb.h',
+    'spec/contracts/example.json', 'portability/corpus/bound-join.json', 'release/policy.json', 'vendor/duckdb/2.0.1/duckdb.h',
     'package.json', 'package-lock.json', 'toolchain.json', 'moon.mod', 'tsconfig.tooling.json',
     // Workflows, actions, the selector and the local check entry.
     '.github/workflows/ci.yml', '.github/workflows/release-candidate.yml', '.github/actions/setup-toolchain/action.yml',

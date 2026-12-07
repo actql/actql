@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash, type Hash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
-import * as generatedMoon from '../../../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {callHttpsCredentialResource, withHttpsCredentialRunResponseOriginal} from '../../../site-node/https-credential-resource.mjs';
-import {issueReads} from './github-graphql.fixture.mjs';
+import {graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
 import {openGitHubReadFixture as setup, accountedGitHubRows as accountedIssueRows} from './github-read.fixture.mjs';
 
 type Read = Awaited<ReturnType<typeof setup>>['read'];
@@ -20,11 +19,6 @@ type FixtureWorld = Omit<World, 'repositories' | 'names'> & {
 type Stopped = Error & {code: string; stopped: boolean;
   acceptedPages: readonly {rows: number}[]; basis: {remaining: number};
   unfetched: {page: number; after: string | null}; refusal: {kind: string; basis?: unknown}};
-const moon = generatedMoon as typeof generatedMoon & {githubIssuesRequestJson(
-  nodeId: string, first: number, hasCursor: boolean, cursor: string, state: string,
-  labels: string[], hasSince: boolean, since: string,
-): string};
-
 const A = {nodeId: 'R_A', databaseId: 1296269, nameWithOwner: 'octo/hello'};
 const issues = (count: number) => Array.from({length: count}, (_, index) =>
   ({number: index + 1}));
@@ -184,6 +178,46 @@ test('HTTP 200 errors and partial data are never a page', async t => {
   assert.deepEqual(refused.refusal, {kind: 'Errors', type: 'FORBIDDEN'});
 });
 
+test('the Node exchange preserves quota headers on both 429 and 403', async t => {
+  for (const status of [429, 403]) {
+    const normal = graphqlRoute(() => world());
+    const context = await setup(t, world({answer: variables => variables.after === null
+      ? normal.handle({body: JSON.stringify({query: 'query ActqlIssues(', variables})})
+      : {status, headers: {'x-ratelimit-remaining': '0', 'retry-after': '13'},
+        body: {message: 'rate limit exceeded'}}}));
+    const failure = await stopOf(context.read());
+    assert.equal(failure.code, 'GitHubRateLimited');
+    assert.equal(failure.basis.remaining, 0);
+    assert.deepEqual(failure.acceptedPages.map(page => page.rows), [2]);
+    assert.deepEqual(failure.unfetched, {page: 2, after: Buffer.from('cursor:1').toString('base64')});
+    assert.equal(context.fixture.seen().length, 2);
+  }
+});
+
+test('aborting an in-flight Node exchange stops before any page or retry', async t => {
+  const requested = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const controller = new AbortController();
+  const context = await setup(t, world({answer: async () => {
+    requested.resolve();
+    await release.promise;
+    return {body: {data: null}};
+  }}));
+  let published = 0;
+  const reading = stopOf(context.read({signal: controller.signal, consumePage: () => { published++; }}));
+  try {
+    await Promise.race([requested.promise, reading.then(() => assert.fail('read stopped before the provider request'))]);
+    controller.abort(new Error('stop in-flight read'));
+    const failure = await reading;
+    assert.equal(failure.stopped, true);
+    assert.deepEqual(failure.acceptedPages, []);
+    assert.equal(published, 0);
+    assert.equal(context.fixture.seen().length, 1);
+  } finally {
+    release.resolve();
+  }
+});
+
 test('a missing, repeated or non-advancing cursor stops the read', async t => {
   const page = (endCursor: string | null, hasNextPage = true) => () => ({body: {data: {node: {
     __typename: 'Repository', id: 'R_A', databaseId: 1296269,
@@ -254,19 +288,39 @@ test('page and row ceilings, revocation and a lost reply keep the stop', async t
 
 test('filters reach the fixed query only as typed variables', async t => {
   const context = await setup(t, world());
+  await assert.rejects(context.read({filters: {state: 'draft', labels: []}}),
+    {code: 'InvalidGitHubReadFilters'});
+  assert.equal(context.fixture.seen().length, 0);
+  assert.deepEqual(context.journal.recover(), []);
+
   await context.read({filters: {state: 'open', labels: ['日本語ラベル'],
     since: '2026-10-01T00:00:00Z'}});
   const [first] = issueReads(context.fixture);
   assert.deepEqual(first.variables, {id: 'R_A', first: 100, after: null,
     states: ['OPEN'], labels: ['日本語ラベル'],
     since: '2026-10-01T00:00:00Z'});
-  assert.equal(first.query, JSON.parse(moon.githubIssuesRequestJson('R_A',
-    1, false, '', 'all', [], false, '')).body &&
-    JSON.parse(JSON.parse(moon.githubIssuesRequestJson('R_A', 1, false, '',
-      'all', [], false, '')).body).query);
+  const {fixture: unfilteredFixture, read: readUnfiltered} = await setup(t, world());
+  await readUnfiltered();
+  assert.equal(first.query, issueReads(unfilteredFixture)[0].query);
+  assert.match(first.query, /^query ActqlIssues\(/u);
+  assert.ok(!first.query.includes('日本語ラベル'));
   assert.ok(!first.query.includes('mutation'));
-  await assert.rejects(context.read({filters: {state: 'draft', labels: []}}),
-    {code: 'InvalidGitHubReadFilters'});
+});
+
+test('Issue read rejects invalid bounds and repository identities before provider I/O', async t => {
+  const context = await setup(t, world());
+  const limits = {maxPages: 5, maxRows: 100, maxBytes: 100_000, maxNodes: 10_000,
+    maxDepth: 32, perPage: 100, maxRequestBytes: 16_384};
+  for (const invalid of [{maxPages: 0}, {maxRows: 1.5}, {perPage: 101}]) {
+    await assert.rejects(context.read({limits: {...limits, ...invalid}}),
+      {code: 'InvalidGitHubReadLimits'});
+  }
+  await assert.rejects(context.read({repository: {...A, databaseId: Number.NaN}}),
+    {code: 'InvalidGitHubRead'});
+  await assert.rejects(context.read({repository: {...A, nodeId: ''}}),
+    {code: 'InvalidGitHubReadRequest', refusal: 'InvalidNodeId'});
+  assert.equal(context.fixture.seen().length, 0);
+  assert.deepEqual(context.journal.recover(), []);
 });
 
 

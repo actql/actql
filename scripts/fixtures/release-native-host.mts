@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:https';
-import {readFile, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {isAbsolute, join} from 'node:path';
 import {userInfo} from 'node:os';
 import {connect} from '@actql/node';
@@ -30,7 +30,9 @@ type OriginalHostReceipt = {ownerPid: number; actors: Actor[]};
 const executable = process.argv[2]; assert(executable);
 const sharedClients = process.argv[3] === '--shared-clients';
 const sharedSavedRestart = process.argv[3] === '--shared-saved-restart';
-assert(process.argv.length === 3 || (process.argv.length === 4 && (sharedClients || sharedSavedRestart)),
+const pythonSdk = process.argv[3] === '--python-sdk';
+assert(process.argv.length === 3 || (process.argv.length === 4 && (sharedClients || sharedSavedRestart)) ||
+  (pythonSdk && process.argv.length === 6 && isAbsolute(process.argv[4])),
   'Unknown Remote Host fixture selection');
 const root = process.cwd(), records: Command[] = [];
 // Only the standalone acceptance harness selects this environment. The Host
@@ -109,15 +111,20 @@ await writeFile('token.txt', 'fixture-token\n', {mode: 0o600});
 await writeFile('query.sql', 'SELECT 1 AS id UNION ALL SELECT 2 AS id ORDER BY id');
 const selectedHttpLibrary = process.env.ACTQL_TEST_NATIVE_HTTP_LIBRARY;
 if (selectedHttpLibrary !== undefined) assert(isAbsolute(selectedHttpLibrary), 'Use the admitted installed HTTP member');
+if (pythonSdk) assert(selectedHttpLibrary, 'Python and Native acceptance requires the verified Remote HTTPS component');
 const compatibilityHttpLibrary = process.platform === 'darwin' ? '/usr/lib/libcurl.4.dylib' : 'libcurl.so.4';
-const common = ['--endpoint', endpoint, '--connection-root', root, '--connection-file', 'connection.json',
-  '--token-root', root, '--token-file', 'token.txt', '--http-library', selectedHttpLibrary ?? compatibilityHttpLibrary,
-  '--ca', join(root, 'remote.crt'), '--cert', join(root, 'remote.crt'), '--key', join(root, 'remote.key')];
+function remoteArguments(connectionDirectory: string) {
+  return ['--endpoint', endpoint, '--connection-root', connectionDirectory, '--connection-file', 'connection.json',
+    '--token-root', root, '--token-file', 'token.txt', '--http-library',
+    pythonSdk ? selectedHttpLibrary! : selectedHttpLibrary ?? compatibilityHttpLibrary,
+    '--ca', join(root, 'remote.crt'), '--cert', join(root, 'remote.crt'), '--key', join(root, 'remote.key')];
+}
+const common = remoteArguments(root);
 let commandWrites = Promise.resolve();
-async function capture(command: string, argv: readonly string[], args: readonly string[]) {
+async function capture(command: string, argv: readonly string[], args: readonly string[], cwd = root) {
   const startedAt = new Date().toISOString();
   const record = await new Promise<Command>((resolve, reject) => {
-    const child = spawn(command, argv, {cwd: root, env: childEnvironment, stdio: ['ignore', 'pipe', 'pipe']});
+    const child = spawn(command, argv, {cwd, env: childEnvironment, stdio: ['ignore', 'pipe', 'pipe']});
     let stdout = '', stderr = '', bytes = 0, terminationReason: string | null = null;
     const timer = setTimeout(() => {terminationReason = 'original-child-timeout'; child.kill('SIGTERM');}, 30_000);
     const append = (chunk: Buffer, error: boolean) => {
@@ -138,8 +145,8 @@ async function capture(command: string, argv: readonly string[], args: readonly 
   assert.equal(record.terminationReason, null);
   return record;
 }
-async function runCaptured(command: string, argv: readonly string[], args = argv) {
-  const record = await capture(command, argv, args);
+async function runCaptured(command: string, argv: readonly string[], args = argv, cwd = root) {
+  const record = await capture(command, argv, args, cwd);
   assert.equal(record.code, 0, `${args[0]}: ${record.stderr}`);
   return record.stdout;
 }
@@ -331,6 +338,55 @@ async function sharedSavedRestartCase() {
   }, null, 2), {flag: 'wx'});
 }
 let client: Client | undefined;
+async function pythonSdkCase() {
+  const [python, version] = process.argv.slice(4);
+  const nativeDirectory = join(root, 'native-client'), pythonDirectory = join(root, 'python-client');
+  await mkdir(nativeDirectory); await mkdir(pythonDirectory);
+  // Native argument files must be single members of their admitted root.
+  await writeFile(join(nativeDirectory, 'connection.json'), await readFile(join(root, 'connection.json')), {flag: 'wx'});
+  const nativeRemote = remoteArguments(nativeDirectory);
+  const native = (...args: string[]) => runCaptured(executable!, [...nativeRemote, ...args], args, nativeDirectory);
+  const sdk = (operation: string, ...args: string[]) => runCaptured(python,
+    ['-I', '-B', join(root, 'python-sdk-native-acceptance.py'), operation, version, endpoint,
+      join(root, 'remote.crt'), join(root, 'remote.key'), join(root, 'token.txt'), ...args], [operation], pythonDirectory);
+  const save = async (name: string, value: unknown) =>
+    writeFile(join(nativeDirectory, name), JSON.stringify(value), {mode: 0o600, flag: 'wx'});
+  client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(schemaServer.address() as AddressInfo).port}/`,
+    token: 'fixture-token', durability: 'durable'});
+  const verifySchema = async (ref: RunReference) => {
+    const execution = await client!.attach(ref);
+    assert.deepEqual((await execution.result('main').describe()).columns,
+      [{name: 'id', contract: {type: 'number', nullable: false}}]);
+  };
+
+  const pythonRef = JSON.parse(await sdk('submit')) as RunReference;
+  assert.equal(computes, 1, 'The Python submission must complete one original Compute');
+  await save('python-run.json', pythonRef);
+  assert.deepEqual(JSON.parse(await native('attach', '--ref-file', 'python-run.json')).ref, pythonRef);
+  assert.equal(JSON.parse(await native('status', '--ref-file', 'python-run.json')).status, 'succeeded');
+  const pythonRows = (await native('read', '--ref-file', 'python-run.json', '--result-name', 'main',
+    '--attempt-id', 'python-native-read-python')).trimEnd().split('\n').map(JSON.parse as (text: string) => unknown);
+  assert.deepEqual(pythonRows, [{id: 41}, {id: 42}]);
+  await verifySchema(pythonRef);
+  assert.equal(computes, 1, 'Native reopening the Python Run must not dispatch Compute');
+
+  const submission = JSON.parse(await native('new-submission', '--request-id', 'python-native-native-submit'));
+  await save('native-submission.json', submission);
+  await writeFile(join(nativeDirectory, 'native-query.sql'), 'SELECT 17 AS id UNION ALL SELECT 29 AS id ORDER BY id', {flag: 'wx'});
+  const accepted = JSON.parse(await native('aql', '--program-file', 'native-query.sql', '--format', 'sql',
+    '--submission-ref-file', 'native-submission.json', '--request-id', 'python-native-native-submit',
+    '--operation-attempt-id', 'python-native-native-original'));
+  assert(accepted.ref);
+  assert.notDeepEqual(accepted.ref, pythonRef);
+  await save('native-run.json', accepted.ref);
+  assert.equal(JSON.parse(await native('wait', '--ref-file', 'native-run.json')).status, 'succeeded');
+  assert.equal(computes, 2, 'The Native submission must complete one original Compute');
+  assert.deepEqual(JSON.parse(await sdk('observe', join(nativeDirectory, 'native-run.json'))), [{id: 17}, {id: 29}]);
+  await verifySchema(accepted.ref);
+  assert.equal(computes, 2, 'Python reopening the Native Run must not dispatch Compute');
+  console.log('Installed Client and AsyncClient / Native CLI: same original Runs, status, Result schema and rows, no redispatch');
+}
+
 async function singleClientCase() {
   assert.equal(JSON.parse(await run('connect')).mode, 'remote');
   const original = JSON.parse(await run('new-submission', '--request-id', 'native-release-query'));
@@ -380,6 +436,8 @@ try {
   } else if (sharedClients) {
     await sharedClientCase();
     console.log('Installed Native shared Host: parallel named queries, conflict, original Saved and detached-client independence passed');
+  } else if (pythonSdk) {
+    await pythonSdkCase();
   } else {
     await singleClientCase();
   }

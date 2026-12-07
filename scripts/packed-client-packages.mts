@@ -73,7 +73,7 @@ export const BUILD_INPUTS = Object.freeze(['packages', 'src', 'adapters',
   'spec', 'scripts', 'release', 'portability', 'docs/spec',
   // Generated reference page compared by the check-reason generator, and the
   // pinned DuckDB header the former declaration references kept in the copy.
-  'docs/reference/check-reasons.md', 'vendor/duckdb/1.4.3/duckdb.h']);
+  'docs/reference/check-reasons.md', 'vendor/duckdb/2.0.1/duckdb.h']);
 
 function explicitTypeScriptInputs(repository: string) {
   const configPath = join(repository, 'tsconfig.tooling.json');

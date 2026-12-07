@@ -24,22 +24,23 @@ import {openSqliteCredentialJournal} from
   '../../../site-node/sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from
   '../../../site-node/remote-credential-signature.mjs';
-import {GITHUB_COMMENT_CREATE_OPERATION, checkGitHubCommentSubject,
-  prepareGitHubCommentRequest, projectGitHubCommentObservation,
-  sendGitHubIssueComment} from '../site/github-comment-create.mjs';
-import {GITHUB_GRAPHQL_READ_OPERATION} from
-  '../site/github-issue-graphql-read.mjs';
+import {prepareGitHubCommentRequest, prepareGitHubCommentSubjectRequest,
+  projectGitHubCommentEffectObservation, projectGitHubCommentSubjectResponse}
+  from '../site/github-comment-create.mjs';
+import {invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
+import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {commentSends, graphqlRoute} from './github-graphql.fixture.mjs';
 
 import type {TestContext} from 'node:test';
 type World = ReturnType<Parameters<typeof graphqlRoute>[0]>;
 type ExchangeOptions = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>;
 type Ledger = ReturnType<typeof openEffectLedger>;
-type Send = Awaited<ReturnType<typeof sendGitHubIssueComment>>;
-type Project = Parameters<typeof projectGitHubCommentObservation>[0];
-type SuccessfulComment = {result: {commentId: number; nodeId: string}};
+type Reply = Awaited<ReturnType<typeof callHttpsCredentialResource>>;
+type Project = Parameters<typeof projectGitHubCommentEffectObservation>[0];
+type Exchange = Readonly<{operation: string; http: Pick<Parameters<typeof invokeScopedCredentialOperation>[0],
+  'method' | 'path' | 'headers' | 'responseHeaders' | 'maxRequestBytes' | 'maxResponseBytes'>}>;
 type WireReply = Awaited<ReturnType<NonNullable<World['commentReply']>>>;
-type RecordedEffect = {physical: Send & {observation: Project['observation']}; response: {credentialUseCid: string; statusCode: number; responseBytes: Uint8Array}};
+type RecordedEffect = {physical: {observation: Project['observation']}; response: {credentialUseCid: string; statusCode: number; responseBytes: Uint8Array}};
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const runtime = runtimeCore(commonMoon);
 const control = runtime.remoteCredentialControl;
@@ -120,25 +121,27 @@ async function setup(t: TestContext, {world = newWorld(), faults = [], body = 'h
     ledgers.push(ledger);
     return ledger;
   };
-  const check = (subject = subjectId) => checkGitHubCommentSubject({moon,
-    subjectId: subject, repository: published,
-    authorization: authorize(GITHUB_GRAPHQL_READ_OPERATION), credential,
-    limits});
-  let live: Send['headers'] | undefined;
+  const exchange = async (body: string, create: boolean) => {
+    const {operation, http} = JSON.parse(moon.githubCommentExchangeJson(fixture.origin, create)) as Exchange;
+    return await invokeScopedCredentialOperation({...http, authorization: authorize(operation),
+      credential, callResource: callHttpsCredentialResource, operation, body}) as Reply;
+  };
+  const check = async (subject = subjectId) => {
+    const input = {moon, subjectId: subject, repository: published, limits};
+    const body = prepareGitHubCommentSubjectRequest(input);
+    return projectGitHubCommentSubjectResponse({...input, response: await exchange(body, false)});
+  };
+  let live: Reply['headers'] | undefined;
   const dispatch = (ledger: Ledger, {sending = request, claimed = claim}:
     {sending?: typeof request; claimed?: typeof claim} = {}) =>
-    captureClaimedEffectResponse({ledger, claim: claimed,
-      requestCid: sending.requestCid,
+    captureClaimedEffectResponse({ledger, claim: claimed, requestCid: sending.requestCid,
       execute: async () => {
-        const sent = await sendGitHubIssueComment({moon, request: sending,
-          authorization: authorize(GITHUB_COMMENT_CREATE_OPERATION),
-          credential, limits});
-        live = sent.headers;
-        return sent;
+        const {useCid, statusCode, body, headers} = await exchange(sending.body, true);
+        live = headers;
+        return {observation: {useCid, statusCode, body}};
       }});
   const project = (observation: Project['observation'], headers: Project['headers'], subject = subjectId) =>
-    projectGitHubCommentObservation({moon, observation, headers, limits,
-      subjectId: subject});
+    projectGitHubCommentEffectObservation({moon, observation, headers, limits, subjectId: subject});
   return {fixture, world, journal, request, prepare, claimFor, openLedger,
     check, dispatch, project, live: () => live};
 }
@@ -195,8 +198,10 @@ test('a created comment is sent once and a retry of the claim does not send agai
     assert.equal(first.claimed, true);
     const projected = context.project((first as typeof first & RecordedEffect).physical.observation,
       context.live());
-    assert.equal(projected.kind, 'typed-success-response');
-    assert.deepEqual((projected as typeof projected & SuccessfulComment).result, {commentId: 1000, nodeId: 'IC_1000'});
+    assert.equal(projected.kind, 'provider-response');
+    assert.deepEqual(projected.providerEvidence,
+      {kind: 'CreatedComment', comment_id: 1000, node_id: 'IC_1000'});
+    assert.equal(Object.hasOwn(projected, 'outcome'), false);
     assert.deepEqual(context.world.comments, [{subjectId: 'I_A7',
       body: 'hello', databaseId: 1000}]);
     const seen = context.fixture.seen().filter(entry =>
@@ -224,7 +229,7 @@ test('only documented outcomes settle a comment; the rest stay unknown',
   async t => {
     for (const [reply, kind, extra] of [
       [{body: {errors: [{type: 'NOT_FOUND', message: 'x'}]}},
-        'typed-failure-response', {errorType: 'NOT_FOUND'}],
+        'typed-failure-response', {http_status: 200, type: 'NOT_FOUND'}],
       [{body: {data: {addComment: null},
         errors: [{type: 'FORBIDDEN', message: 'x'}]}},
       'unclassified-response'],
@@ -243,7 +248,7 @@ test('only documented outcomes settle a comment; the rest stay unknown',
         databaseId: 9}}, subject: {__typename: 'Issue', id: 'I_B1'}}}}},
       'unclassified-response'],
       [{status: 403, body: {message: 'Resource not accessible'}},
-        'typed-failure-response', {status: 403}],
+        'typed-failure-response', {http_status: 403}],
       [{status: 403, headers: {'retry-after': '60'}, body: {}},
         'provider-response'],
       [{status: 429, body: {}}, 'provider-response'],
@@ -255,8 +260,10 @@ test('only documented outcomes settle a comment; the rest stay unknown',
       const projected = context.project((sent as typeof sent & RecordedEffect).physical.observation,
         context.live());
       assert.equal(projected.kind, kind, JSON.stringify(reply));
-      for (const [name, value] of Object.entries(extra ?? {})) {
-        assert.equal((projected as Record<string, unknown>)[name], value, JSON.stringify(reply));
+      if (extra !== undefined) {
+        assert.deepEqual(projected.outcome?.error.details, extra, JSON.stringify(reply));
+      } else {
+        assert.equal(Object.hasOwn(projected, 'outcome'), false);
       }
       assert.equal(commentSends(context.fixture).length, 1);
     }
@@ -271,9 +278,11 @@ test('a recovered 403 without its headers stays unknown', async t => {
     'provider-response');
   const created = {data: {addComment: {commentEdge: {node: {id: 'IC_5',
     databaseId: 5}}, subject: {__typename: 'Issue', id: 'I_A7'}}}};
-  assert.equal(context.project({...(sent as typeof sent & RecordedEffect).physical.observation,
-    statusCode: 200, body: Buffer.from(JSON.stringify(created))}, undefined)
-    .kind, 'typed-success-response');
+  const confirmed = context.project({...(sent as typeof sent & RecordedEffect).physical.observation,
+    statusCode: 200, body: Buffer.from(JSON.stringify(created))}, undefined);
+  assert.equal(confirmed.kind, 'provider-response');
+  assert.deepEqual(confirmed.providerEvidence,
+    {kind: 'CreatedComment', comment_id: 5, node_id: 'IC_5'});
   // The same reply is not a success for another row's subject.
   assert.equal(context.project({...(sent as typeof sent & RecordedEffect).physical.observation,
     statusCode: 200, body: Buffer.from(JSON.stringify(created))}, undefined,

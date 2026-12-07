@@ -91,7 +91,8 @@ type AdapterFixture = {
 type SourceLoader = typeof import('../../adapters/host-node/installed-source.mjs')['loadInstalledSource'];
 type EffectLoader = typeof import('../../adapters/host-node/installed-effect.mjs')['loadInstalledEffect'];
 type GitHubSourceLoader = typeof import('../../adapters/connectors/github/host/installed-github-source.mjs')['loadInstalledGitHubSource'];
-type GitHubEffectLoader = typeof import('../../adapters/connectors/github/host/installed-github-effect.mjs')['loadInstalledGitHubEffect'];
+type GitHubEffectBinder = typeof import('../../adapters/connectors/github/host/github-effect-ports.mjs')['bindEffect'];
+type GitHubEffectLoader = ReturnType<GitHubEffectBinder>['load'];
 
 function adapter(held: ReturnType<typeof owner>, index = 0): AdapterFixture {
   const sourceRef = `connector://cleanup/resource-${index}#view`;
@@ -223,10 +224,12 @@ async function githubFailure() {
   const load = scenario.kind === 'source'
     ? (await import('../../adapters/connectors/github/host/installed-github-source.mjs'))
       .loadInstalledGitHubSource
-    : (await import('../../adapters/connectors/github/host/installed-github-effect.mjs'))
-      .loadInstalledGitHubEffect;
+    : (await import('../../adapters/connectors/github/host/github-effect-ports.mjs')).bindEffect(
+      await import(new URL('../../_build/js/release/build/connectors/github/host_node/host_node.js',
+        import.meta.url).href) as Parameters<GitHubEffectBinder>[0],
+      {registration: 'github', revision: 'github/0.1'}).load;
   // The mocked row factory stops setup before the remainder of either runtime is used.
-  const failure = await rejected(() => load(profile,
+  const failure = await rejected(() => load(profile as Parameters<GitHubSourceLoader>[0] & Parameters<GitHubEffectLoader>[0],
     options as unknown as Parameters<GitHubSourceLoader>[1] & Parameters<GitHubEffectLoader>[1]));
   initializationFailure(failure, factoryFailure.code, factoryFailure);
   await finishCleanup(failure, held, () => {

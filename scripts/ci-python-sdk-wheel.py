@@ -1,19 +1,19 @@
 """Build an exact actql-sdk wheel and exercise it from fresh installations."""
 import argparse
-from email.parser import BytesParser
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import platform
 import re
 import subprocess
 import sys
 import tarfile
 import tempfile
 import tomllib
-import zipfile
 
-from python_release_cohort import release_project_metadata
+from python_sdk_release import release_project_metadata, verify_sdk_wheel
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +35,7 @@ def version_projection(version):
 
 
 def build_wheel(source, release_version, destination, temporary):
-    archive = git('archive', '--format=tar', source, PACKAGE)
+    archive = git('-c', 'tar.umask=0022', 'archive', '--format=tar', source, PACKAGE)
     with tarfile.open(fileobj=io.BytesIO(archive), mode='r:') as snapshot:
         snapshot.extractall(temporary, filter='data')
     stage = temporary / PACKAGE
@@ -44,25 +44,16 @@ def build_wheel(source, release_version, destination, temporary):
     project = tomllib.loads(original.decode())['project']
     manifest.write_bytes(release_project_metadata(
         original, 'actql-sdk', project['version'], release_version))
-    run(sys.executable, '-I', '-m', 'pip', '--disable-pip-version-check', 'wheel',
-        '--no-deps', '--wheel-dir', destination, stage, cwd=temporary)
+    source_epoch = git('show', '-s', '--format=%ct', source).decode().strip()
+    subprocess.run([sys.executable, '-I', '-m', 'pip', '--disable-pip-version-check', 'wheel',
+                    '--no-deps', '--wheel-dir', destination, stage],
+                   cwd=temporary, env={**os.environ, 'SOURCE_DATE_EPOCH': source_epoch},
+                   umask=0o022, check=True)
     wheels = list(destination.glob('actql_sdk-*-py3-none-any.whl'))
     if len(wheels) != 1 or len(list(destination.iterdir())) != 1:
         raise ValueError('Expected exactly one platform-independent actql-sdk wheel')
     wheel = wheels[0]
-    with zipfile.ZipFile(wheel) as artifact:
-        entries = artifact.namelist()
-        metadata, = [name for name in entries if name.endswith('.dist-info/METADATA')]
-        body = BytesParser().parsebytes(artifact.read(metadata))
-        requirements = sorted(value for value in body.get_all('Requires-Dist', [])
-                              if ';' not in value)
-        if (body['Name'] != 'actql-sdk' or body['Version'] != release_version
-                or body['Requires-Python'] != project['requires-python']
-                or requirements != sorted(project['dependencies'])
-                or any(not name.startswith(('actql_sdk/', 'actql_sdk-' + release_version + '.dist-info/'))
-                       for name in entries)
-                or any(name.startswith('actql_sdk/_local_') for name in entries)):
-            raise ValueError('Unexpected SDK wheel identity, dependencies, or members')
+    verify_sdk_wheel(wheel.read_bytes(), release_version, project)
     return wheel
 
 
@@ -111,7 +102,9 @@ def main():
         interpreters = accept_wheel(wheel, version, (sys.executable, *args.python), temporary)
         if hashlib.sha256(wheel.read_bytes()).hexdigest() != digest:
             raise ValueError('SDK wheel changed during acceptance')
-    receipt = {'sourceSha': args.source, 'packageName': 'actql-sdk', 'packageVersion': version,
+    machine = platform.machine()
+    producer_platform = f'{sys.platform}-{"x64" if machine == "x86_64" else machine}'
+    receipt = {'platform': producer_platform, 'sourceSha': args.source, 'packageName': 'actql-sdk', 'packageVersion': version,
                'wheel': wheel.name, 'wheelSha256': digest,
                'acceptedPythonVersions': interpreters}
     (destination / 'acceptance.json').write_text(json.dumps(receipt, indent=2) + '\n')

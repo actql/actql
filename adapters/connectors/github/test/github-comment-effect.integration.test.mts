@@ -27,8 +27,7 @@ import {openHttpsExchangeFixture} from
 import {commentSends, graphqlRoute} from './github-graphql.fixture.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION} from
   '../host/installed-github-source.mjs';
-import {INSTALLED_GITHUB_EFFECT_VERSION} from
-  '../host/installed-github-effect.mjs';
+const INSTALLED_GITHUB_EFFECT_VERSION = 'actql-installed-github-effect/0.1';
 
 type Client = Awaited<ReturnType<typeof connect>>;
 type Execution = Awaited<ReturnType<Client['attach']>>;
@@ -39,7 +38,7 @@ type Faults = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>['fault
 type World = ReturnType<Parameters<typeof graphqlRoute>[0]>;
 type Subject = NonNullable<World['subjects']> extends ReadonlyMap<string, infer Value> ? Value : never;
 type CommentState = World & {comments: NonNullable<World['comments']>; subjects: Map<string, Subject>};
-type Published = Awaited<ReturnType<typeof import('../host/installed-github-effect.mjs').publishInstalledGitHubEffect>>;
+type Published = Awaited<ReturnType<ReturnType<typeof import('../host/github-effect-ports.mjs').bindEffect>['publish']>>;
 type Mapping = Published['mappings'][number];
 type CommentRow = {node_id: string; comment: string};
 type Recorded = ReturnType<typeof commentSends>[number];
@@ -478,6 +477,12 @@ test('a reply lost after the comment was created stays unknown and is never rese
     assert.equal(saved.runId, state.run_id);
     assert.equal(saved.status, 'needs_reconciliation');
     assert.equal(setup.api.seen().length, priorRequests);
+    const third = await setup.openHost();
+    const reopened = await (await third.as('owner-token')).attach(execution.ref);
+    const reconciled = await reopened.reconcile();
+    assert.equal(reconciled.run_id, state.run_id);
+    assert.equal(reconciled.status, 'needs_reconciliation');
+    assert.deepEqual(reconciled.next_action, state.next_action);
     assert.equal(commentSends(setup.api).length, 1);
     assert.equal(setup.state.comments.length, 1);
   });
