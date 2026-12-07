@@ -81,6 +81,12 @@ pub(all) struct ClientLocalProductSDKBootstrapOriginals {
 }
 
 ///|
+pub(all) enum ClientLocalProductBootstrapProfile {
+  StandardLocal
+  ConfiguredHost
+}
+
+///|
 /// Project the existing SDK bootstrap originals onto their source filesystem
 /// roles. The physical installer owns each exclusive creation and generation.
 pub fn ClientLocalProductSDKBootstrapOriginals::source_files(
@@ -378,12 +384,46 @@ pub fn client_local_product_sdk_bootstrap_with_standard_account(
   ClientLocalProductSDKBootstrapOriginals,
   ClientLocalProductConfigurationIssue,
 ] {
-  guard account_original.length() > 0 && account_original.length() <= 65536 else {
+  client_local_product_sdk_bootstrap_with_installed_account(
+    configuration_root,
+    observed_at,
+    account,
+    account_original,
+    principal,
+    control_connection,
+    StandardLocal,
+  )
+}
+
+///|
+/// Preserve the exact Account selected by the installed Host. The result is
+/// configuration material, with no operation authorization.
+pub fn client_local_product_sdk_bootstrap_with_installed_account(
+  configuration_root : String,
+  observed_at : String,
+  account : @authorization.AdmittedAccountConfiguration,
+  account_original : Bytes,
+  principal : String,
+  control_connection : String,
+  profile : ClientLocalProductBootstrapProfile,
+) -> Result[
+  ClientLocalProductSDKBootstrapOriginals,
+  ClientLocalProductConfigurationIssue,
+] {
+  let max_account_bytes = match profile {
+    StandardLocal => 65536
+    ConfiguredHost => 1_000_000
+  }
+  guard account_original.length() > 0 &&
+    account_original.length() <= max_account_bytes else {
     return Err(ConfigurationLimit)
   }
   guard account.retains_original_bytes(account_original) &&
-    product_standard_bootstrap_account_matches_control(
-      account, principal, control_connection,
+    (
+      profile is ConfiguredHost ||
+      product_standard_bootstrap_account_matches_control(
+        account, principal, control_connection,
+      )
     ) else {
     return Err(UnsupportedAsset)
   }
@@ -394,7 +434,7 @@ pub fn client_local_product_sdk_bootstrap_with_standard_account(
     configuration_root,
     observed_at,
     RequestedNamedOriginal,
-    standard_account=Some({ wire, principal, control_connection, }),
+    installed_account=Some({ wire, principal, control_connection, }),
   )
 }
 
@@ -483,7 +523,7 @@ fn product_sdk_bootstrap_originals(
   )? = None,
   file_account~ : (String, String)? = None,
   protected_account~ : Bytes? = None,
-  standard_account~ : ProductStandardBootstrapAccount? = None,
+  installed_account~ : ProductInstalledBootstrapAccount? = None,
 ) -> Result[
   ClientLocalProductSDKBootstrapOriginals,
   ClientLocalProductConfigurationIssue,
@@ -496,7 +536,7 @@ fn product_sdk_bootstrap_originals(
       mock~,
       mock_preparation~,
       file_account~,
-      standard_account~,
+      installed_account~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -512,7 +552,7 @@ fn product_sdk_bootstrap_originals(
   let policy = @utf8.decode(original.common.result_policy) catch {
     _ => return Err(InvalidResultPolicy)
   }
-  let connection = match (standard_account, file_account) {
+  let connection = match (installed_account, file_account) {
     (Some(account), _) => account.control_connection
     (None, Some((control, _))) => control
     (None, None) => "local"
@@ -522,7 +562,7 @@ fn product_sdk_bootstrap_originals(
       client_local_run_policy_profile_cid(profile),
       product_cid(policy),
       scope~,
-      principal=standard_account
+      principal=installed_account
         .map(account => account.principal)
         .unwrap_or("local-cli"),
       connection~,
@@ -558,7 +598,7 @@ fn product_bootstrap_originals(
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
   file_account~ : (String, String)? = None,
-  standard_account~ : ProductStandardBootstrapAccount? = None,
+  installed_account~ : ProductInstalledBootstrapAccount? = None,
 ) -> Result[
   ClientLocalProductBootstrapOriginals,
   ClientLocalProductConfigurationIssue,
@@ -573,7 +613,7 @@ fn product_bootstrap_originals(
       mock~,
       mock_preparation~,
       file_account~,
-      standard_account~,
+      installed_account~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

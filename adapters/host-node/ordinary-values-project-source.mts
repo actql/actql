@@ -5,12 +5,17 @@ import {localSqliteProjectSourceFileNames, type LocalSqliteProjectSourceFiles}
 import {localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {projectNodeLocalSettings} from './client-values-journal-adoption.mjs';
+import type {NodeValuesAccountSubject} from './client-values-journal-adoption.mjs';
+import {MAX_CONFIGURATION_BYTES} from './local-account-config.mjs';
 
 type SourceName = typeof localSqliteProjectSourceFileNames[number];
 type SourceFile = ReturnType<LocalSqliteProjectSourceFiles['read']>;
+type VisitSource = (root: string, observedAt: string, account: unknown, original: Uint8Array,
+  principal: string, connection: string, visit: (name: string, body: Uint8Array) => boolean) => unknown;
+export type NodeValuesBootstrapSubject = NodeValuesAccountSubject & Readonly<{connection: string}>;
 type SourceRuntime = Readonly<{
-  clientVisitNodeLocalStandardSource(root: string, observedAt: string, account: unknown, original: Uint8Array,
-    principal: string, connection: string, visit: (name: string, body: Uint8Array) => boolean): unknown;
+  clientVisitNodeLocalStandardSource: VisitSource;
+  clientVisitNodeLocalConfiguredSource: VisitSource;
   clientSelectNodeLocalStoreAuthority(root: string, principal: string, original: Uint8Array): unknown;
 }>;
 function fail(): never {
@@ -20,21 +25,25 @@ type Identity = ReturnType<LocalSqliteProjectSourceFiles['identity']>;
 type Directory = Readonly<{path: string; identity: Identity}>;
 const selected = localSqliteProjectSourceFileNames.filter(name => name !== 'account.json');
 const {resultsDirectory} = localSqlitePublicationFormat.storeLocation;
-const limit = (name: SourceName) =>
-  name === 'run-policy-profile.json' || name === 'sdk-read.json' ? 8192 : 65536;
+function limit(name: SourceName, subject: NodeValuesAccountSubject) {
+  if (name === 'account.json' && subject.profile === 'configured') return MAX_CONFIGURATION_BYTES;
+  return name === 'run-policy-profile.json' || name === 'sdk-read.json' ? 8192 : 65536;
+}
 
 export function prepareOrdinaryValuesProjectSource(moon: unknown, root: string, observedAt: string,
-  account: unknown, original: Uint8Array, principal: string, connection: string,
+  account: unknown, original: Uint8Array, subject: NodeValuesBootstrapSubject,
 ) {
   const runtime = moon as SourceRuntime;
-  if (typeof runtime?.clientVisitNodeLocalStandardSource !== 'function' ||
+  const visit = subject.profile === 'configured'
+    ? runtime?.clientVisitNodeLocalConfiguredSource : runtime?.clientVisitNodeLocalStandardSource;
+  if (typeof visit !== 'function' ||
       typeof runtime?.clientSelectNodeLocalStoreAuthority !== 'function') return fail();
   const bodies = new Map<SourceName, Buffer>();
-  checked(runtime.clientVisitNodeLocalStandardSource(join(root, 'source'), observedAt, account, original, principal, connection,
+  checked(visit.call(runtime, join(root, 'source'), observedAt, account, original, subject.principal, subject.connection,
     (name, body) => {
       const key = localSqliteProjectSourceFileNames.find(value => value === name);
       if (key === undefined || bodies.has(key) || !(body instanceof Uint8Array) ||
-          body.length === 0 || body.length > limit(key)) return false;
+          body.length === 0 || body.length > limit(key, subject)) return false;
       bodies.set(key, Buffer.from(body));
       return true;
     }));
@@ -52,19 +61,19 @@ export function prepareOrdinaryValuesProjectSource(moon: unknown, root: string, 
       }
       return readOrdinaryValuesProjectSource(moon, root, {...files, read(name) {
         return published.get(name) ?? fail();
-      }}, principal, false, connection, original);
+      }}, subject, false, original);
     },
   });
 }
 
 export function readOrdinaryValuesProjectSource(moon: unknown, installationRoot: string,
-  files: LocalSqliteProjectSourceFiles, principal: string, retained: boolean, connection?: string,
+  files: LocalSqliteProjectSourceFiles, subject: NodeValuesAccountSubject, retained: boolean,
   accountOriginal?: Uint8Array) {
   const source: Directory = Object.freeze({path: join(installationRoot, 'source'), identity: files.identity()});
   const watch = (name: SourceName) => {
     const path = join(source.path, name);
     const original = lstatSync(path, {bigint: true, throwIfNoEntry: false});
-    const file = files.read(name, limit(name));
+    const file = files.read(name, limit(name, subject));
     if (original?.isFile() !== true || original.dev !== file.identity.device ||
         original.ino !== file.identity.inode || original.size !== file.identity.size) return fail();
     const assertCurrent = () => {
@@ -83,9 +92,9 @@ export function readOrdinaryValuesProjectSource(moon: unknown, installationRoot:
     identity: files.resultsIdentity()});
   const watchedStore = watch('store.json');
   const store = watchedStore.file;
-  const settings = selected.map(name => ({name, ...(name === 'store.json' ? store : files.read(name, limit(name)))}));
+  const settings = selected.map(name => ({name, ...(name === 'store.json' ? store : files.read(name, limit(name, subject)))}));
   const requireSetting = (name: SourceName) => settings.find(file => file.name === name)?.body ?? fail();
-  const policyFiles = Object.freeze({principal, ...(connection === undefined ? {} : {connection}), bytes: Object.freeze([
+  const policyFiles = Object.freeze({...subject, bytes: Object.freeze([
     account.body, requireSetting('retention.json'), requireSetting('retention-policy.json'), store.body,
     requireSetting('result-policy.json'), requireSetting('run-policy-profile.json'), requireSetting('sdk-read.json'),
   ])});

@@ -13,7 +13,7 @@ import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
 import {createAccountConstruction} from './account-construction.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../local-node/request-preparation-adapter.mjs';
-import {canonicalJson} from './local-account-config.mjs';
+import {canonicalJson, observeInstalledAccountBinding} from './local-account-config.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
@@ -314,7 +314,7 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
   const {publisher} = await journal.openCanonicalValuesInstallation({
     directory: join(root, 'publication'), capacityBytes: 1024 * 1024, maxObjects: 16,
     maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64,
-  }, {moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
+  }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
     subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
   const release = Promise.withResolvers<void>(), entered = Promise.withResolvers<void>();
   const name = 'fixture-content', bytes = Buffer.from('test result');
@@ -339,6 +339,61 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
     assert.equal((await journal.close()).pending, false);
   }
   assert.deepEqual(reader.status(), {pending: false});
+});
+
+test('configured Account adoption reopens its combined Journal and refuses a different subject', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-configured-account-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const newJournal = () => prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+  const accountMoon = moon as unknown as Parameters<ReturnType<typeof newJournal>['openCanonicalValuesInstallation']>[1]['moon'];
+  const principal = 'configured-owner', connection = 'configured-site';
+  const wire = (accountId: string, allowRead = false) => canonicalJson({
+    version: 'actql-execution-account-config/0.1', account_id: accountId,
+    entries: allowRead ? [{
+      entry_id: 'read-result', outcome: 'allow', principal: {any_of: [principal]},
+      connection: {any_of: [connection]}, resource: {any_of: ['result/answer']},
+      operation: {any_of: ['read']}, exclusions: [],
+    }] : [],
+  });
+  const initial = wire('installed-account') + ' '.repeat(65536);
+  const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
+    maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
+  async function open(owner: ReturnType<typeof newJournal>, accountConfiguration: string, siteKey = connection) {
+    const authorization = {accountConfiguration, siteKey};
+    const account = observeInstalledAccountBinding(moon, authorization);
+    assert(account);
+    return owner.openCanonicalValuesInstallation(options, {profile: 'configured', moon: accountMoon,
+      principal, observedAt: '2026-10-13T00:00:04.000Z', authorization, account});
+  }
+  const first = newJournal();
+  let scope: string;
+  try {
+    assert.equal(await first.prepareCanonicalRoot(), 'fresh');
+    const opened = await open(first, initial);
+    scope = opened.authorityScopeCid;
+    assert.equal(opened.connection, connection);
+    assert.equal(await readFile(join(root, 'source', 'account.json'), 'utf8'), initial);
+    assert((await stat(join(root, 'state', 'client.sqlite3'))).isFile());
+    await assert.rejects(stat(join(root, 'requests')), {code: 'ENOENT'});
+    await assert.rejects(stat(join(root, 'publication', 'delivery-attempts.sqlite3')), {code: 'ENOENT'});
+  } finally {assert.equal((await first.close()).pending, false);}
+
+  const retained = newJournal();
+  try {
+    assert.equal(await retained.prepareCanonicalRoot(), 'retained');
+    const live = wire('installed-account', true);
+    const reopened = await open(retained, live);
+    assert.equal(reopened.authorityScopeCid, scope);
+    assert.equal(reopened.authorization.accountConfiguration, live);
+    assert.equal(await readFile(join(root, 'source', 'account.json'), 'utf8'), initial);
+  } finally {assert.equal((await retained.close()).pending, false);}
+
+  for (const [account, site] of [[wire('different-account'), connection], [initial, 'different-site']] as const) {
+    const foreign = newJournal();
+    try {
+      await assert.rejects(open(foreign, account, site), {code: 'InstalledHostJournalCleanupPending'});
+    } finally {assert.equal((await foreign.close()).pending, false);}
+  }
 });
 
 async function accountFixture() {

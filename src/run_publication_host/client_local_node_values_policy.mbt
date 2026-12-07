@@ -6,6 +6,13 @@ struct ClientLocalNodeValuesInstalledPolicy {
   read : @publication.LocalSDKResultReadSelection
   adoption_cid : String
   authority_scope_cid : String
+  account : ClientLocalNodePolicyAccount
+}
+
+///|
+priv enum ClientLocalNodePolicyAccount {
+  OriginalConfiguration
+  ConfiguredAccount(String)
 }
 
 ///|
@@ -29,6 +36,8 @@ pub fn select_client_local_node_values_installed_policy(
   observed_principal : String,
   expected_connection : String?,
   adoption : Bytes,
+  bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
+  current_account~ : @authorization.AdmittedAccountConfiguration? = None,
 ) -> Result[
   (ClientLocalNodeValuesInstalledPolicy, String),
   ClientLocalRunPolicyProfileIssue,
@@ -67,19 +76,36 @@ pub fn select_client_local_node_values_installed_policy(
           connection~,
           requested_named=true,
         )
-        is Ok(read) &&
-        client_local_product_standard_installation_control(
-          installation,
-          installation.account,
-          read,
-          observed_principal,
-        )
-        is Ok((principal, connection)) else {
+        is Ok(read) else {
         return Err(InvalidOriginal)
       }
-      (principal, connection, read)
+      match bootstrap {
+        StandardLocal => {
+          guard client_local_product_standard_installation_control(
+              installation,
+              installation.account,
+              read,
+              observed_principal,
+            )
+            is Ok((principal, connection)) else {
+            return Err(InvalidOriginal)
+          }
+          (principal, connection, read)
+        }
+        ConfiguredHost => {
+          guard expected_connection is Some(_) &&
+            current_account is Some(current) &&
+            current.account_id() == installation.account.account_id() else {
+            return Err(InvalidOriginal)
+          }
+          (observed_principal, connection, read)
+        }
+      }
     }
     None => {
+      if bootstrap is ConfiguredHost {
+        return Err(InvalidOriginal)
+      }
       let (principal, connection) = client_local_product_default_control()
       guard admit_client_local_product_installed_sdk_read(
           installation,
@@ -108,9 +134,20 @@ pub fn select_client_local_node_values_installed_policy(
     Err(_) => return Err(InvalidOriginal)
   }
   let authority_scope_cid = "sha256:" + @sha.hex(body)
+  let account = match bootstrap {
+    StandardLocal => OriginalConfiguration
+    ConfiguredHost => ConfiguredAccount(installation.account.account_id())
+  }
   Ok(
     (
-      { profile, result_policy, read, adoption_cid, authority_scope_cid, },
+      {
+        profile,
+        result_policy,
+        read,
+        adoption_cid,
+        authority_scope_cid,
+        account,
+      },
       profile.result_policy_cid,
     ),
   )
@@ -149,6 +186,10 @@ pub fn client_local_node_values_allows_submission(
   current_account : @authorization.AdmittedAccountConfiguration,
   named_realization : String,
 ) -> Bool {
+  if selected.account is ConfiguredAccount(expected) &&
+    current_account.account_id() != expected {
+    return false
+  }
   let (principal, connection, named) = client_local_node_values_installed_control(
     selected,
   )
@@ -207,13 +248,18 @@ pub fn client_local_node_values_authorize_committed_result(
   let (principal, connection, _) = client_local_node_values_installed_control(
     selected,
   )
-  guard client_local_authority_scope_body(
-      account, adoption, principal, connection,
-    )
-    is Ok(scope) &&
-    "sha256:" + @sha.hex(scope) == original.request.authority_scope_cid else {
-    return false
+  let scope_is_current = match selected.account {
+    OriginalConfiguration =>
+      client_local_authority_scope_body(
+        account, adoption, principal, connection,
+      )
+      is Ok(scope) &&
+      "sha256:" + @sha.hex(scope) == original.request.authority_scope_cid
+    ConfiguredAccount(expected) =>
+      account.account_id() == expected &&
+      selected.authority_scope_cid == original.request.authority_scope_cid
   }
+  guard scope_is_current else { return false }
   @authorization.local_result_read_authority_resource(
     account,
     {

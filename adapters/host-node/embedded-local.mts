@@ -3515,7 +3515,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   if (useCanonicalResult) {
     const local = await withStandardAccountSubjects('source-free-values', undefined, subjects =>
       preparation.openCanonicalValuesInstallation({directory: join(root, 'publication'), ...hostResultStorePolicy},
-        {moon, principal: principalId, observedAt: now(), subjects}, undefined, accountConstruction));
+        {profile: 'standard', moon, principal: principalId, observedAt: now(), subjects}, undefined, accountConstruction));
     const scope = Object.freeze({namespaceId: 'local', authorityScopeCid: local.authorityScopeCid});
     const current = () => {
       if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');

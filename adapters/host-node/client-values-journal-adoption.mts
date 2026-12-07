@@ -35,9 +35,10 @@ export type NodeValuesInstalledPolicy = Readonly<{
   original: object; dataPolicyCid: string; authorityScopeCid: string; principal: string; connection: string;
   namedResultAuthority: boolean; then?: never;
 }>;
-export type NodeValuesPolicyFiles = Readonly<{
-  bytes: readonly Uint8Array[]; principal: string; connection?: string;
-}>;
+export type NodeValuesAccountSubject =
+  | Readonly<{profile: 'standard'; principal: string; connection?: string}>
+  | Readonly<{profile: 'configured'; principal: string; connection: string; account: object}>;
+export type NodeValuesPolicyFiles = NodeValuesAccountSubject & Readonly<{bytes: readonly Uint8Array[]}>;
 
 type ProjectSettingsRuntime = Readonly<{
   clientProjectNodeLocalSettings(
@@ -185,10 +186,17 @@ export function selectNodeValuesInstalledPolicy(moon: unknown, installation: Sel
   const runtime = moon as Readonly<{
     clientSelectNodeValuesInstalledPolicy(installation: SelectedNodeJournalInstallation,
       originals: readonly Uint8Array[], principal: string, connection: string | undefined, adoption: Uint8Array): unknown;
+    clientSelectNodeConfiguredValuesInstalledPolicy(installation: SelectedNodeJournalInstallation,
+      originals: readonly Uint8Array[], principal: string, connection: string, adoption: Uint8Array,
+      account: object): unknown;
   }>;
-  if (typeof runtime?.clientSelectNodeValuesInstalledPolicy !== 'function') return fail();
-  const selected = checked(runtime.clientSelectNodeValuesInstalledPolicy(
-    installation, files.bytes, files.principal, files.connection, adoption));
+  const select = files.profile === 'configured'
+    ? runtime?.clientSelectNodeConfiguredValuesInstalledPolicy : runtime?.clientSelectNodeValuesInstalledPolicy;
+  if (typeof select !== 'function') return fail();
+  const selected = checked(files.profile === 'configured'
+    ? runtime.clientSelectNodeConfiguredValuesInstalledPolicy(installation, files.bytes, files.principal, files.connection,
+      adoption, files.account)
+    : runtime.clientSelectNodeValuesInstalledPolicy(installation, files.bytes, files.principal, files.connection, adoption));
   const original = runtimeField(selected, 0);
   const dataPolicyCid = runtimeField(selected, 1);
   const authorityScopeCid = runtimeField(selected, 2);

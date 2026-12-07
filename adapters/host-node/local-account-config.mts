@@ -36,7 +36,7 @@ type ObservedConfiguration = Readonly<{text: string; accountId: string; path?: s
 type ErrorFields = {code?: unknown; runtimeCode?: string};
 
 export const ACCOUNT_CONFIG_INVALID = 'ACTQL_E_ACCOUNT_CONFIG_INVALID';
-const MAX_CONFIGURATION_BYTES = 1_000_000;
+export const MAX_CONFIGURATION_BYTES = 1_000_000;
 
 // Physical observation only. Core admits/evaluates the returned original
 // bytes. The extra byte detects growth without an unbounded read or allocation.
@@ -73,25 +73,33 @@ function observeAccountConfigurationWire(authorization: Selection | null | undef
 
 // Shared by the installed Model owner and Local account gate. This reads no
 // new identity or permit and preserves the existing Model Missing fallback.
-const installedAccountObservations = new WeakMap<AccountRuntime, WeakMap<object, Readonly<{wire: string; account: Account}>>>();
+type InstalledAccountOriginal = Readonly<{wire: string; account: Account}>;
+const installedAccountObservations = new WeakMap<AccountRuntime, WeakMap<object, InstalledAccountOriginal>>();
 export function observeInstalledAccount(moon: AccountRuntime, authorization?: Selection | null, construction?: Construction) {
+  const original = observeInstalledAccountBinding(moon, authorization, construction);
+  return original === undefined ? moon.executionAuthorizationMissing() : original.account;
+}
+
+export function observeInstalledAccountBinding(moon: AccountRuntime, authorization?: Selection | null,
+  construction?: Construction): InstalledAccountOriginal | undefined {
   construction ??= authorization?.accountConstruction;
   if (construction !== undefined) {
     if (!isAccountConstruction(construction)) throw new TypeError('ForeignAccountConstruction');
-    return construction.observe(frame => observeInstalledAccountOriginal(moon, authorization, frame, construction));
+    return construction.observe(frame => readInstalledAccountBinding(moon, authorization, frame, construction));
   }
-  return observeInstalledAccountOriginal(moon, authorization);
+  return readInstalledAccountBinding(moon, authorization);
 }
 
-function observeInstalledAccountOriginal(moon: AccountRuntime, authorization?: Selection | null, frame?: Frame, construction?: Construction) {
+function readInstalledAccountBinding(moon: AccountRuntime, authorization?: Selection | null, frame?: Frame,
+  construction?: Construction): InstalledAccountOriginal | undefined {
   try {
     const wire = observeAccountConfigurationWire(authorization, frame);
-    if (wire === undefined) return moon.executionAuthorizationMissing();
+    if (wire === undefined) return undefined;
     // Keep only one admitted immutable value per actual runtime/installation.
     // The original file is still read at EVERY protected boundary. Changed,
     // missing and rejected bytes cannot reuse the retained Account judgment.
     if (authorization === null || typeof authorization !== 'object') {
-      return frame === undefined ? moon.executionAuthorizationAdmit(wire) : frame.admit(moon, wire);
+      return {wire, account: frame === undefined ? moon.executionAuthorizationAdmit(wire) : frame.admit(moon, wire)};
     }
     let observations = installedAccountObservations.get(moon);
     if (observations === undefined) {
@@ -99,15 +107,15 @@ function observeInstalledAccountOriginal(moon: AccountRuntime, authorization?: S
       installedAccountObservations.set(moon, observations);
     }
     const retained = observations.get(authorization);
-    if (retained?.wire === wire) return retained.account;
-    const account = frame === undefined ? moon.executionAuthorizationAdmit(wire) : frame.admit(moon, wire);
-    observations.set(authorization, {wire, account});
+    if (retained?.wire === wire) return retained;
+    const original = {wire, account: frame === undefined ? moon.executionAuthorizationAdmit(wire) : frame.admit(moon, wire)};
+    observations.set(authorization, original);
     if (frame !== undefined) {
       frame.hold();
       construction!.onRetire(() => {observations!.delete(authorization);});
     }
-    return account;
-  } catch { return moon.executionAuthorizationMissing(); }
+    return original;
+  } catch { return undefined; }
 }
 
 const fail: (code: string, detail?: unknown) => never = (code, detail) => {
