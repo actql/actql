@@ -1,34 +1,12 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
 import test, {type TestContext} from 'node:test';
 import {timedRemoteAsyncPhase, timedRemotePhase} from './fixtures/native-remote-phase-timing.mjs';
 import {parse, type ArrowFunctionExpression, type CallExpression, type Identifier, type Literal, type Node} from 'acorn';
 
 type PhaseRecord = {scope: string; phase: string; milliseconds: number; succeeded: boolean};
-type PhaseHelpers = {
-  timedRemotePhase<Value>(phase: string, action: () => Value): Value;
-  timedRemoteAsyncPhase<Value>(phase: string, action: () => Value | Promise<Value>): Promise<Value>;
-};
-
 const source = readFileSync(new URL('./test-native-remote-runtime.mjs', import.meta.url), 'utf8');
 const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-function fixture({reportFailure}: {reportFailure?: Error} = {}) {
-  const names = ['timedRemotePhase', 'timedRemoteAsyncPhase'];
-  const functions = names.map(name => ast.body.find(node =>
-    node.type === 'FunctionDeclaration' && node.id!.name === name));
-  assert(functions.every(Boolean), 'Both original sync/async timing boundaries required');
-  const records: PhaseRecord[] = [], clock = {now: 0};
-  const context = {performance: {now: () => clock.now}, console: {error(line: string) {
-    if (reportFailure) throw reportFailure;
-    assert(line.startsWith('ACTQL_NATIVE_CI_PHASE '));
-    records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length)));
-  }}};
-  const helpers = runInNewContext(functions.map(node => source.slice(node!.start, node!.end)).join('\n') +
-    '\n({timedRemotePhase,timedRemoteAsyncPhase})', context) as PhaseHelpers;
-  return {...helpers, records, clock};
-}
-
 function phaseReceipt(t: TestContext, {reportFailure}: {reportFailure?: Error} = {}) {
   const records: PhaseRecord[] = [], clock = {now: 0};
   t.mock.method(performance, 'now', () => clock.now);
@@ -65,12 +43,12 @@ test('remote async phase reports only after the original pending operation settl
   assert.deepEqual(f.records, [{scope: 'remote-runtime', phase: 'query', milliseconds: 24, succeeded: true}]);
 });
 
-test('remote async timing preserves original rejection and synchronous throws through reporting failure', async () => {
+test('remote async timing preserves original rejection and synchronous throws through reporting failure', async t => {
   const failure = new Error('original');
   for (const reportFailure of [undefined, new Error('reporting')]) {
-    const f = fixture({reportFailure});
-    await assert.rejects(f.timedRemoteAsyncPhase('values-exchange', () => Promise.reject(failure)), error => error === failure);
-    await assert.rejects(f.timedRemoteAsyncPhase('values-exchange', () => {throw failure;}), error => error === failure);
+    const f = phaseReceipt(t, {reportFailure});
+    await assert.rejects(timedRemoteAsyncPhase('values-exchange', () => Promise.reject(failure)), error => error === failure);
+    await assert.rejects(timedRemoteAsyncPhase('values-exchange', () => {throw failure;}), error => error === failure);
     if (!reportFailure) assert(f.records.every(record => !record.succeeded));
   }
 });

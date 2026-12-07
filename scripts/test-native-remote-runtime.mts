@@ -2,6 +2,7 @@ import {copyNativePreparationTools} from './native-preparation-lanes.mjs';
 import {prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
 import {runNativeQueryTests} from './native-query-coverage.mjs';
 import {assertTestExecution} from './test-execution.mjs';
+import {timedRemoteAsyncPhase, timedRemotePhase} from './fixtures/native-remote-phase-timing.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn, type ChildProcess} from 'node:child_process';
 import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
@@ -23,30 +24,6 @@ type TransferControl = ReturnType<typeof runtimeCore>['remoteTransferControl'];
 type SiteCertificates = Pick<Awaited<ReturnType<typeof issueTestCertificates>>, 'ca' | 'cert' | 'key'>;
 type SiteReply = {status: number | undefined; body: string};
 type ChildExit = {code: number | null; signal: NodeJS.Signals | null};
-
-// Closed phase DATA survives buffered CI output; reporting never changes the
-// original result, failure, Native profile or child/fixture cleanup.
-function timedRemotePhase<Value>(phase: string, prepare: () => Value) {
-  const started = performance.now(); let succeeded = false;
-  try { const original = prepare(); succeeded = true; return original; }
-  finally {
-    try {
-      console.error('ACTQL_NATIVE_CI_PHASE ' + JSON.stringify({scope: 'remote-runtime',
-        phase, milliseconds: Math.round(performance.now() - started), succeeded}));
-    } catch { /* Timing output cannot replace the original return or failure. */ }
-  }
-}
-
-async function timedRemoteAsyncPhase<Value>(phase: string, prepare: () => Value | Promise<Value>) {
-  const started = performance.now(); let succeeded = false;
-  try { const original = await prepare(); succeeded = true; return original; }
-  finally {
-    try {
-      console.error('ACTQL_NATIVE_CI_PHASE ' + JSON.stringify({scope: 'remote-runtime',
-        phase, milliseconds: Math.round(performance.now() - started), succeeded}));
-    } catch { /* Timing output cannot replace the original return or failure. */ }
-  }
-}
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 const evidenceCid = (value: BinaryLike) =>
