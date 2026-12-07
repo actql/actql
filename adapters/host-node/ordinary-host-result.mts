@@ -107,11 +107,13 @@ export function prepareOrdinaryHostResult(originals: HostJournalOriginals,
     keyFlight = Promise.resolve().then(async () => {
       try {
         current();
-        if (subject!.privateEvidenceKey !== undefined && !journal.hasPreparedPublicationEvidence()) return;
-        const originalOwnership = journal.privateEvidenceInitializationOwnership();
+        keyInstallation = journal.takePublicationEvidence(subject!.storeAuthorityCid);
+        if (keyInstallation === undefined && subject!.privateEvidenceKey !== undefined) return;
         if (!keyDutyRetained) {
           journal.retainPrivateEvidenceInitialization(keyDuty); keyDutyRetained = true;
         }
+        if (keyInstallation !== undefined) return;
+        const originalOwnership = journal.privateEvidenceInitializationOwnership();
         keyOperationPending = true;
         keyInstallation = await preparePrivateEvidenceKeyInstallation(join(subject!.root, 'checkpoints'), {
           storeDirectory: join(subject!.root, 'publication'), storeAuthorityCid: subject!.storeAuthorityCid,

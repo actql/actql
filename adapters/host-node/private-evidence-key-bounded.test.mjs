@@ -18,7 +18,9 @@ async function fixture(t, bytes) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-key-bound-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const path = join(directory, 'private-evidence.key');
-  const binding = digest(JSON.stringify(['local', authority])) + digest(bytes);
+  const store = digest(JSON.stringify(['local', authority]));
+  const base = store + digest(bytes);
+  const binding = base + 'A' + digest('content-evidence-store:A:' + store + base);
   await writeFile(join(directory, 'private-evidence-binding'), binding, {mode: 0o600});
   await writeFile(path, bytes, {mode: 0o600});
   return {directory, path, reopen: () => openNodeEvidenceKey(directory, authority, {mode: 'retained'})};

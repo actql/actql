@@ -34,6 +34,8 @@ import {readContinuationLedgerBounded} from './bounded-continuation-metadata.mjs
 import {listContinuationLedgerNamesBounded} from './bounded-continuation-directory.mjs';
 
 import type {BinaryLike} from 'node:crypto';
+import type {BigIntStats} from 'node:fs';
+import type {MetadataOriginal} from '../store-local/publication-store-io.mjs';
 
 type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
 type StoreBindingEvidence = ReturnType<Store['originalModelStorageBindingEvidence']>;
@@ -153,19 +155,21 @@ type KeyStartup = Readonly<{mode: KeyMode; rootAdmission?: KeyRootAdmission;
   observeStore?(): Promise<KeyStoreAdmission>}>;
 type KeyRead = (name: string, maximum: number) => Promise<Buffer>;
 type KeyCreate = (name: string, bytes: Uint8Array) => Promise<Buffer>;
+type KeySelection = Readonly<{key: Buffer; replacement: Uint8Array}>;
 type NodeKeyRuntime = Readonly<{
   clientPlanNodeContentEvidenceDirectory(mode: KeyMode, rootAdmission: string,
     hasSuppliedResultKey: boolean, directoryExists: boolean, storeAdmission: string): unknown;
   clientSelectNodeEvidenceKey(installation: object | undefined, authority: string, fresh: boolean,
     read: KeyRead, create: KeyCreate, publicationContract: Buffer | undefined, requireAdopted: boolean): Promise<unknown>;
-  clientConfirmNodeContentEvidenceStore(binding: Buffer, contract: Buffer, wire: Buffer | undefined,
+  clientConfirmNodeContentEvidenceStore(pending: boolean, contract: Buffer, wire: Buffer | undefined,
     adopting: boolean): unknown;
 }>;
 
-async function readPrivateEvidenceInstallationFile(path: string, maximum: number, current: Current) {
+async function readPrivateEvidenceInstallationFile(path: string, maximum: number, current: Current,
+  observe?: (original: MetadataOriginal) => void) {
   current();
   try {
-    const body = await readBoundedLocalMetadata(path, maximum, undefined, undefined, true);
+    const body = await readBoundedLocalMetadata(path, maximum, undefined, undefined, true, undefined, observe);
     try {current(); return body;}
     catch (cause) {body.fill(0); throw cause;}
   } catch (cause) {
@@ -206,6 +210,13 @@ async function contentKeyRuntime(runtime?: unknown) {
     'connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href)) as NodeKeyRuntime;
 }
 
+const bindingName = 'private-evidence-binding';
+
+function sameBindingFile(observed: BigIntStats, original: MetadataOriginal) {
+  return observed.isFile() && observed.dev === original.dev && observed.ino === original.ino &&
+    observed.size === original.size && observed.mode === original.mode && observed.mtimeNs === original.mtimeNs;
+}
+
 async function prepareNodeEvidenceKey(stateDirectory: string, authority: string,
   startup: KeyStartup, current: Current, runtime?: unknown, installation?: object) {
   const moon = await contentKeyRuntime(runtime);
@@ -227,27 +238,30 @@ async function prepareNodeEvidenceKey(stateDirectory: string, authority: string,
     }
     await syncPrivateEvidenceInitializationPath(stateDirectory, current);
   }
-  let binding: Buffer | undefined;
-  const read: KeyRead = async (name, maximum) => {
-    const bytes = await readPrivateEvidenceInstallationFile(join(stateDirectory, name), maximum, current);
-    if (startup.publicationContract !== undefined && name === 'private-evidence-binding') binding = bytes;
-    return bytes;
-  };
+  let binding: MetadataOriginal | undefined;
+  const observesBinding = (name: string) => startup.publicationContract !== undefined && name === bindingName;
+  const read: KeyRead = (name, maximum) => readPrivateEvidenceInstallationFile(join(stateDirectory, name), maximum, current,
+    observesBinding(name) ? original => {binding = original;} : undefined);
   const create: KeyCreate = async (name, bytes) => {
     const path = join(stateDirectory, name);
     const temporary = join(stateDirectory, `.private-evidence-${randomUUID()}`);
     await writePrivateEvidenceInitializationFile(temporary, bytes, current);
+    const staged = observesBinding(name) ? await lstat(temporary, {bigint: true}) : undefined;
     current();
     // Publish the completed original exclusively and make its name durable.
     await link(temporary, path);
     await unlink(temporary);
     await syncPrivateEvidenceInitializationPath(stateDirectory, current);
-    if (startup.publicationContract !== undefined && name === 'private-evidence-binding') binding = Buffer.from(bytes);
+    if (staged !== undefined) {
+      const observed = await lstat(path, {bigint: true});
+      if (!sameBindingFile(observed, staged)) fail('PrivateEvidenceKeyUnavailable');
+      binding = observed;
+    }
     return Buffer.alloc(0);
   };
   const key = checkedKeyResult(await moon.clientSelectNodeEvidenceKey(installation, authority,
-    createDirectory, read, create, startup.publicationContract, startup.mode === 'checkpoint')) as Buffer;
-  return {key, binding, reopened: !createDirectory};
+    createDirectory, read, create, startup.publicationContract, startup.mode === 'checkpoint')) as KeySelection;
+  return {...key, binding, reopened: !createDirectory};
 }
 
 export async function openNodeEvidenceKey(
@@ -273,9 +287,9 @@ export async function preparePrivateEvidenceKeyInstallation(stateDirectory: stri
   const moon = await contentKeyRuntime(runtime);
   const storePath = join(storeDirectory, 'store.json');
   const expected = Buffer.from(JSON.stringify(publicationStoreContract(storeAuthorityCid)));
-  const selected = await prepareNodeEvidenceKey(stateDirectory, storeAuthorityCid, {
-    mode: 'publication', rootAdmission, publicationContract: expected,
-    async observeStore() {
+  let firstStoreObservation: Promise<KeyStoreAdmission> | undefined;
+  function observeStore() {
+    return firstStoreObservation ??= (async () => {
       try {
         await assertOriginalPreparedLocalPublicationStoreFirstInitialization(preparedOwnership, storeDirectory);
         return 'unopened';
@@ -283,12 +297,27 @@ export async function preparePrivateEvidenceKeyInstallation(stateDirectory: stri
         if ((cause as PhysicalFailure | undefined)?.code === 'PublicationStoreFirstInitializationUnavailable') return 'occupied';
         throw cause;
       }
-    },
+    })();
+  }
+  const selected = await prepareNodeEvidenceKey(stateDirectory, storeAuthorityCid, {
+    mode: 'publication', rootAdmission, publicationContract: expected, observeStore,
   }, current, moon);
   if (selected === undefined) return undefined;
   const {key, reopened} = selected;
-  const bindingPath = join(stateDirectory, 'private-evidence-binding');
-  let binding = selected.binding!;
+  const bindingPath = join(stateDirectory, bindingName);
+  let binding = selected.binding;
+  let replacement = selected.replacement;
+  let storeConfirmed = false;
+  async function assertBindingCurrent() {
+    current();
+    const observed = await lstat(bindingPath, {bigint: true}).catch(cause => {
+      if ((cause as PhysicalFailure).code === 'ENOENT') fail('PrivateEvidenceKeyUnavailable', cause);
+      throw cause;
+    });
+    if (binding === undefined || !sameBindingFile(observed, binding) ||
+        observed.ctimeNs !== binding.ctimeNs) fail('PrivateEvidenceKeyUnavailable');
+    current();
+  }
   async function confirmStore(adopting: boolean) {
     let wire: Buffer | undefined;
     try {wire = await readPrivateEvidenceInstallationFile(storePath, expected.byteLength, current);}
@@ -296,24 +325,27 @@ export async function preparePrivateEvidenceKeyInstallation(stateDirectory: stri
       if ((cause as PhysicalFailure | undefined)?.cleanupHandle !== undefined ||
           ((cause as Error | undefined)?.cause as PhysicalFailure | undefined)?.code !== 'ENOENT') throw cause;
     }
-    const original = await readPrivateEvidenceInstallationFile(bindingPath, binding.byteLength, current);
-    if (!original.equals(binding)) fail('PrivateEvidenceKeyUnavailable');
-    const replacement = checkedKeyResult(moon.clientConfirmNodeContentEvidenceStore(original,
-      expected, wire, adopting)) as Buffer;
+    checkedKeyResult(moon.clientConfirmNodeContentEvidenceStore(replacement.byteLength !== 0, expected, wire, adopting));
     if (wire === undefined) {
-      await assertOriginalPreparedLocalPublicationStoreFirstInitialization(preparedOwnership, storeDirectory);
+      if (await observeStore() !== 'unopened') fail('PrivateEvidenceAdoptedStateMissing');
+      return;
     }
     if (replacement.byteLength !== 0) {
       await syncPrivateEvidenceInitializationPath(storePath, current);
-      const temporary = join(stateDirectory, `.private-evidence-${randomUUID()}`);
+      // Only the exact binding name is authoritative. A crash can leave a
+      // private, binding-only staging file, which is never selected on reopen.
+      const temporary = join(stateDirectory, `.private-evidence-adoption-${randomUUID()}`);
       await writePrivateEvidenceInitializationFile(temporary, replacement, current);
-      const retained = await readPrivateEvidenceInstallationFile(bindingPath, original.byteLength, current);
-      if (!retained.equals(original)) fail('PrivateEvidenceKeyUnavailable');
-      current();
+      const staged = await lstat(temporary, {bigint: true});
+      await assertBindingCurrent();
       await rename(temporary, bindingPath);
+      const observed = await lstat(bindingPath, {bigint: true});
+      if (!sameBindingFile(observed, staged)) fail('PrivateEvidenceKeyUnavailable');
+      binding = observed;
       await syncPrivateEvidenceInitializationPath(bindingPath, current);
-      binding = replacement;
+      replacement = new Uint8Array(0);
     }
+    storeConfirmed = true;
   }
   try {
     if (reopened) {
@@ -330,7 +362,8 @@ export async function preparePrivateEvidenceKeyInstallation(stateDirectory: stri
         Reflect.apply(status, store, [])?.closed !== false) {
       fail('InvalidPrivateEvidenceInstallation');
     }
-    await confirmStore(true);
+    if (storeConfirmed) await assertBindingCurrent();
+    else await confirmStore(true);
     current();
   }});
 }

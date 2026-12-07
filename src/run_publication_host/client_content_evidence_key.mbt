@@ -69,10 +69,30 @@ pub(all) enum ClientContentKeyIssue[Cause] {
 }
 
 ///|
+struct ClientContentKeySelection {
+  material : Bytes
+  adoption_binding : Bytes?
+}
+
+///|
+pub fn ClientContentKeySelection::key(
+  self : ClientContentKeySelection,
+) -> Bytes {
+  self.material
+}
+
+///|
+pub fn ClientContentKeySelection::adoption_binding(
+  self : ClientContentKeySelection,
+) -> Bytes? {
+  self.adoption_binding
+}
+
+///|
 /// One sequence for synchronous and asynchronous file ports. A failed physical
 /// step ends this selection; only a fresh installation can request random bytes.
 pub(all) enum ClientContentKeyStep[E] {
-  ContentKeyDone(Result[Bytes, ClientContentKeyIssue[E]])
+  ContentKeyDone(Result[ClientContentKeySelection, ClientContentKeyIssue[E]])
   ContentKeyRandom((Result[Bytes, E]) -> ClientContentKeyStep[E])
   ContentKeyRead(
     ClientContentKeyFile,
@@ -101,9 +121,26 @@ fn[T, E] content_key_step(
 pub fn[E] plan_client_content_evidence_key(
   store : ClientPublicationLogicalStoreBinding,
   source : ClientContentKeySource,
+  publication_contract? : Bytes,
 ) -> ClientContentKeyStep[E] {
-  let prefix = @utf8.encode("sha256:" + @sha.hex(@utf8.encode(store.wire())))
+  let store_wire = @utf8.encode(store.wire())
+  let prefix = @utf8.encode("sha256:" + @sha.hex(store_wire))
   let size = prefix.length()
+  let sealed_store = publication_contract.unwrap_or(store_wire)
+  fn selected(
+    material : Bytes,
+    base : Bytes,
+    pending : Bool,
+  ) -> ClientContentKeySelection {
+    {
+      material,
+      adoption_binding: if pending {
+        Some(content_store_binding(base, sealed_store, adopted=true))
+      } else {
+        None
+      },
+    }
+  }
   fn key_digest(key : Bytes) {
     @utf8.encode("sha256:" + @sha.hex(key))
   }
@@ -111,7 +148,7 @@ pub fn[E] plan_client_content_evidence_key(
     SuppliedContentKey(key) =>
       ContentKeyDone(
         if key.length() == 32 {
-          Ok(key)
+          Ok({ material: key, adoption_binding: None, })
         } else {
           Err(ContentKeySize)
         },
@@ -122,21 +159,38 @@ pub fn[E] plan_client_content_evidence_key(
           guard key.length() == 32 else {
             return ContentKeyDone(Err(ContentKeySize))
           }
-          // Publish the binding first and the key last.
-          ContentKeyCreate(ContentKeyBinding, prefix + key_digest(key), binding => {
+          let base = prefix + key_digest(key)
+          let pending = publication_contract is Some(_)
+          // Publish the binding first and the key last. The separate Store
+          // uses a pending binding until its physical contract is checked.
+          let binding = content_store_binding(
+            base,
+            sealed_store,
+            adopted=!pending,
+          )
+          ContentKeyCreate(ContentKeyBinding, binding, binding => {
             content_key_step(binding, _ => {
               ContentKeyCreate(ContentKeyMaterial, key, material => {
-                content_key_step(material, _ => ContentKeyDone(Ok(key)))
+                content_key_step(material, _ => {
+                  ContentKeyDone(Ok(selected(key, base, pending)))
+                })
               })
             })
           })
         })
       })
     ReopenContentKey =>
-      ContentKeyRead(ContentKeyBinding, 2 * size, read => {
+      ContentKeyRead(ContentKeyBinding, 3 * size + 1, read => {
         content_key_step(read, binding => {
-          guard binding.length() == 2 * size &&
+          guard binding.length() == 3 * size + 1 &&
             binding[:size].to_owned() == prefix else {
+            return ContentKeyDone(Err(ContentKeyChanged))
+          }
+          let base = binding[:2 * size].to_owned()
+          let pending = binding[2 * size] == b'P'
+          guard (!pending || publication_contract is Some(_)) &&
+            binding ==
+            content_store_binding(base, sealed_store, adopted=!pending) else {
             return ContentKeyDone(Err(ContentKeyChanged))
           }
           ContentKeyRead(ContentKeyMaterial, 32, material => {
@@ -144,10 +198,10 @@ pub fn[E] plan_client_content_evidence_key(
               ContentKeyDone(
                 if key.length() != 32 {
                   Err(ContentKeySize)
-                } else if binding[size:].to_owned() != key_digest(key) {
+                } else if base[size:].to_owned() != key_digest(key) {
                   Err(ContentKeyMaterialChanged)
                 } else {
-                  Ok(key)
+                  Ok(selected(key, base, pending))
                 },
               )
             })
@@ -165,7 +219,7 @@ pub fn[E] select_client_content_evidence_key(
 ) -> Result[Bytes, ClientContentKeyIssue[E]] {
   for step = plan_client_content_evidence_key(store, source) {
     match step {
-      ContentKeyDone(result) => break result
+      ContentKeyDone(result) => break result.map(selection => selection.key())
       ContentKeyRandom(next) => continue next((files.random)())
       ContentKeyRead(file, limit, next) =>
         continue next((files.read)(file, limit))
@@ -178,14 +232,14 @@ pub fn[E] select_client_content_evidence_key(
 ///|
 /// Compare the fingerprints of the already bound Store, key and adoption phase.
 /// The binding contains the key digest, never key material.
-pub fn client_content_store_binding(
+fn content_store_binding(
   binding : Bytes,
   contract : Bytes,
-  adopted : Bool,
+  adopted~ : Bool,
 ) -> Bytes {
-  let phase = if adopted { "adopted" } else { "pending" }
+  let phase = if adopted { "A" } else { "P" }
   let observed = @utf8.encode(
     "content-evidence-store:" + phase + ":sha256:" + @sha.hex(contract),
   )
-  binding + @utf8.encode("sha256:" + @sha.hex(observed + binding))
+  binding + @utf8.encode(phase + "sha256:" + @sha.hex(observed + binding))
 }

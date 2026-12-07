@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
+import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import test from 'node:test';
 import {mkdtemp, readFile, readdir, writeFile, rename, rm, stat, open} from 'node:fs/promises';
 import {readFileSync, existsSync} from 'node:fs';
@@ -58,7 +60,8 @@ test('ordinary key setup persists real owner-only material and reopens the same 
     assert.equal((await stat(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE))).mode & 0o777, 0o600);
     generation = key.keyId; assert.equal(generation, hash(saved));
     const pending = await readFile(join(first.directory, 'private-evidence-binding'));
-    assert.equal(pending.byteLength, 213);
+    assert.equal(pending.byteLength, 214);
+    assert.equal(pending[142], 'P'.charCodeAt(0));
     assert.equal((await stat(join(first.directory, 'private-evidence-binding'))).mode & 0o777, 0o600);
     await assert.rejects(key.adoptStore({storeAuthorityCid: authority}),
       {code: 'InvalidPrivateEvidenceInstallation'});
@@ -67,7 +70,7 @@ test('ordinary key setup persists real owner-only material and reopens the same 
     await first.adopt();
     binding = await readFile(join(first.directory, 'private-evidence-binding'));
     assert.deepEqual(binding.subarray(0, 142), pending.subarray(0, 142));
-    assert.notDeepEqual(binding, pending);
+    assert.equal(binding[142], 'A'.charCodeAt(0));
   } finally {await first.close();}
   const reopened = await fixture(first.root);
   try {
@@ -115,6 +118,42 @@ for (const scenario of ['absent marker', 'original marker', 'foreign marker', 'r
     } finally {await reopened.close();}
   });
 }
+
+test('ordinary interrupted binding replacement ignores its private staging file on reopen', async t => {
+  const first = await fixture();
+  t.after(() => rm(first.root, {recursive: true, force: true}));
+  const binding = join(first.directory, 'private-evidence-binding');
+  let staged, generation, pending;
+  const renameOriginal = fs.promises.rename;
+  try {
+    generation = (await first.prepare()).keyId;
+    pending = await readFile(binding);
+    fs.promises.rename = async function (source, target) {
+      if (target === binding) {
+        staged = source;
+        throw Object.assign(new Error('InterruptedBindingReplacement'), {code: 'EIO'});
+      }
+      return Reflect.apply(renameOriginal, this, [source, target]);
+    };
+    syncBuiltinESMExports();
+    await assert.rejects(first.adopt(), {code: 'EIO'});
+  } finally {
+    fs.promises.rename = renameOriginal;
+    syncBuiltinESMExports();
+    await first.close();
+  }
+  assert.deepEqual(await readFile(binding), pending);
+  assert.match(staged, /\.private-evidence-adoption-/u);
+  const discarded = await readFile(staged);
+  assert.equal(discarded[142], 'A'.charCodeAt(0));
+  assert.equal((await stat(staged)).mode & 0o777, 0o600);
+  const reopened = await fixture(first.root);
+  try {
+    assert.equal((await reopened.prepare()).keyId, generation);
+    assert.deepEqual(await readFile(binding), discarded);
+    assert.deepEqual(await readFile(staged), discarded);
+  } finally {await reopened.close();}
+});
 
 for (const damage of ['lost Store', 'corrupt proof', 'missing proof']) {
   test(`ordinary adopted key binding refuses a ${damage} without rewriting`, async t => {
@@ -319,7 +358,9 @@ test('ordinary concurrent first setup across processes admits only one key gener
   const key = await readFile(join(directory, PRIVATE_EVIDENCE_KEY_FILE));
   const binding = await readFile(join(directory, 'private-evidence-binding'), 'utf8');
   assert.equal(key.length, 32);
-  assert.equal(binding, hash(JSON.stringify(['local', authority])) + hash(key));
+  const store = hash(JSON.stringify(['local', authority]));
+  const base = store + hash(key);
+  assert.equal(binding, base + 'A' + hash('content-evidence-store:A:' + store + base));
   key.fill(0);
 });
 

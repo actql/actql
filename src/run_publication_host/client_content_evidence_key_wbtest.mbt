@@ -52,6 +52,9 @@ test "Content reopens only the independent key of its original logical Store" {
   )
   assert_eq(created.length(), 1)
   assert_true(created[0] is ContentKeyBinding)
+  let original_binding = binding.val.unwrap()
+  assert_eq(original_binding.length(), 214)
+  assert_eq(original_binding[142], b'A')
   assert_true(
     select_client_content_evidence_key(original, ReopenContentKey, files)
     is Err(ContentKeyFileFailure(_)),
@@ -60,6 +63,12 @@ test "Content reopens only the independent key of its original logical Store" {
   assert_true(key.val is None)
   // Publishing the key is the final file commit.
   key.val = Some(material)
+  binding.val = Some(original_binding[:142].to_owned())
+  assert_true(
+    select_client_content_evidence_key(original, ReopenContentKey, files)
+    is Err(ContentKeyChanged),
+  )
+  binding.val = Some(original_binding)
   read.clear()
   assert_eq(
     select_client_content_evidence_key(original, ReopenContentKey, files).unwrap(),

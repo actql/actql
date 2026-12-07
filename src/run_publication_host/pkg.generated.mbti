@@ -650,8 +650,6 @@ pub fn client_composed_keyed_request_model_rows(ClientKeyedRequest, ClientCompil
 
 pub fn client_composed_keyed_request_retained_model_parent(ClientKeyedRequest, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, @physical_resources.Ledger) -> Bool
 
-pub fn client_content_store_binding(Bytes, Bytes, Bool) -> Bytes
-
 pub fn client_debug_graph_quotation_control_bytes() -> Int64
 
 pub fn client_direct_acquisition_occurrence_at(ClientDirectAcquisitionOccurrences, Int32) -> (Int32, Int32, Int32)?
@@ -2974,7 +2972,7 @@ pub fn park_client_model_read_consumer(ClientModelReadScope, ClientModelReadCons
 
 pub fn park_client_model_read_consumer_for_state_write(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadPreparationIssue]
 
-pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource) -> ClientContentKeyStep[E]
+pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, publication_contract? : Bytes) -> ClientContentKeyStep[E]
 
 pub fn plan_client_content_key_directory(String, String, Bool, Bool, String) -> ClientContentKeyDirectoryPlan
 
@@ -4312,6 +4310,10 @@ pub(all) enum ClientContentKeyIssue[Cause] {
   ContentKeySize
 }
 
+type ClientContentKeySelection
+pub fn ClientContentKeySelection::adoption_binding(Self) -> Bytes?
+pub fn ClientContentKeySelection::key(Self) -> Bytes
+
 pub(all) enum ClientContentKeySource {
   SuppliedContentKey(Bytes)
   CreateContentKey
@@ -4319,7 +4321,7 @@ pub(all) enum ClientContentKeySource {
 }
 
 pub(all) enum ClientContentKeyStep[E] {
-  ContentKeyDone(Result[Bytes, ClientContentKeyIssue[E]])
+  ContentKeyDone(Result[ClientContentKeySelection, ClientContentKeyIssue[E]])
   ContentKeyRandom((Result[Bytes, E]) -> ClientContentKeyStep[E])
   ContentKeyRead(ClientContentKeyFile, Int32, (Result[Bytes, E]) -> ClientContentKeyStep[E])
   ContentKeyCreate(ClientContentKeyFile, Bytes, (Result[Unit, E]) -> ClientContentKeyStep[E])

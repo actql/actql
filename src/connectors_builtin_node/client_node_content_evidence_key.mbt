@@ -42,52 +42,28 @@ async fn node_content_file_step(
 }
 
 ///|
-fn node_content_store_adoption(
-  binding : Bytes,
-  contract : Bytes,
-  binding_size : Int32,
-) -> Result[(Bytes, Bool), @node_journal.HostError] {
-  guard binding.length() == binding_size + 71 else {
-    return Err(node_publication_coded_error("PrivateEvidenceKeyUnavailable"))
-  }
-  let original = binding[:binding_size].to_owned()
-  if binding ==
-    @publication_host.client_content_store_binding(original, contract, false) {
-    Ok((original, false))
-  } else if binding ==
-    @publication_host.client_content_store_binding(original, contract, true) {
-    Ok((original, true))
-  } else {
-    Err(node_publication_coded_error("PrivateEvidenceKeyUnavailable"))
-  }
-}
+#external
+type NodeContentKeySelection
+
+///|
+extern "js" fn node_content_key_selection(
+  key : Bytes,
+  replacement : Bytes,
+) -> NodeContentKeySelection = "(key, replacement) => ({key, replacement})"
 
 ///|
 #export_name("clientConfirmNodeContentEvidenceStore")
 pub fn client_confirm_node_content_evidence_store(
-  binding : Bytes,
+  pending : Bool,
   contract : Bytes,
   observed_store : Bytes?,
   adopting : Bool,
-) -> Result[Bytes, @node_journal.HostError] {
-  node_content_store_adoption(binding, contract, 142).bind(state => {
-    let (original, adopted) = state
-    match observed_store {
-      None if !adopted && !adopting => Ok(b"")
-      Some(wire) if wire == contract =>
-        if adopted {
-          Ok(b"")
-        } else {
-          Ok(
-            @publication_host.client_content_store_binding(
-              original, contract, true,
-            ),
-          )
-        }
-      _ =>
-        Err(node_publication_coded_error("PrivateEvidenceAdoptedStateMissing"))
-    }
-  })
+) -> Result[Unit, @node_journal.HostError] {
+  match observed_store {
+    None if pending && !adopting => Ok(())
+    Some(wire) if wire == contract => Ok(())
+    _ => Err(node_publication_coded_error("PrivateEvidenceAdoptedStateMissing"))
+  }
 }
 
 ///|
@@ -124,7 +100,7 @@ pub fn client_select_node_evidence_key(
   create : (String, Bytes) -> @js_async.Promise[Bytes],
   publication_contract : Bytes?,
   require_adopted : Bool,
-) -> @js_async.Promise[Result[Bytes, @node_journal.HostError]] {
+) -> @js_async.Promise[Result[NodeContentKeySelection, @node_journal.HostError]] {
   let store = match installation {
     Some(journal) =>
       @publication_host.client_publication_logical_store_binding(
@@ -151,12 +127,25 @@ pub fn client_select_node_evidence_key(
     let material : Ref[Bytes?] = Ref(None)
     defer (if material.val is Some(bytes) { node_retire_content_key(bytes) })
     for step = @publication_host.plan_client_content_evidence_key(
-            binding, source,
+            binding,
+            source,
+            publication_contract?,
           ) {
       match step {
-        ContentKeyDone(Ok(key)) => {
+        ContentKeyDone(Ok(selection)) => {
+          let replacement = selection.adoption_binding()
+          if require_adopted && replacement is Some(_) {
+            break Err(
+              node_publication_coded_error("PrivateEvidenceAdoptedStateMissing"),
+            )
+          }
           material.val = None
-          break Ok(key)
+          break Ok(
+            node_content_key_selection(
+              selection.key(),
+              replacement.unwrap_or(b""),
+            ),
+          )
         }
         ContentKeyDone(Err(issue)) =>
           break Err(node_publication_content_key_issue(issue))
@@ -170,50 +159,18 @@ pub fn client_select_node_evidence_key(
             )
         ContentKeyRead(file, limit, next) =>
           continue next(
-              node_content_file_step(() => {
-                let maximum = if file is ContentKeyBinding &&
-                  publication_contract is Some(_) {
-                  limit + 71
-                } else {
-                  limit
-                }
-                read(file.filename(), maximum)
-              }).bind(bytes => {
+              node_content_file_step(() => read(file.filename(), limit)).map(bytes => {
                 if file is ContentKeyMaterial {
                   material.val = Some(bytes)
                 }
-                if file is ContentKeyBinding &&
-                  publication_contract is Some(contract) {
-                  node_content_store_adoption(bytes, contract, limit).bind(state => {
-                    let (original, adopted) = state
-                    if require_adopted && !adopted {
-                      Err(
-                        node_publication_coded_error(
-                          "PrivateEvidenceAdoptedStateMissing",
-                        ),
-                      )
-                    } else {
-                      Ok(original)
-                    }
-                  })
-                } else {
-                  Ok(bytes)
-                }
+                bytes
               }),
             )
         ContentKeyCreate(file, bytes, next) =>
           continue next(
-              node_content_file_step(() => {
-                let wire = if file is ContentKeyBinding &&
-                  publication_contract is Some(contract) {
-                  @publication_host.client_content_store_binding(
-                    bytes, contract, false,
-                  )
-                } else {
-                  bytes
-                }
-                create(file.filename(), wire)
-              }).map(_ => ()),
+              node_content_file_step(() => create(file.filename(), bytes)).map(_ => {
+                ()
+              }),
             )
       }
     }

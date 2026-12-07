@@ -88,6 +88,7 @@ test "Native interrupted key setup refuses reopening without replacing its bindi
   let key = "private-evidence.key"
   let binding = "private-evidence-binding"
   let original = root.inspect_generation(binding).unwrap().unwrap()
+  assert_eq(original.size, 214L)
   root
   .reclaim_generation(key, root.inspect_generation(key).unwrap().unwrap())
   .unwrap()
