@@ -492,7 +492,7 @@ if (args[0] === process.env.ACTQL_PREPACK_FAIL) process.exitCode = 7;
   }
 }
 
-const prepackThroughNpm = new Set(['run-host-core']);
+const prepackThroughNpm = new Set(['run-host-core', 'coordinator-core']);
 for (const name of Object.keys(packages)) {
   test(`${name} retains its real prepack runtime preparation`, t => {
     const manifest = JSON.parse(readFileSync(join(root, 'packages', name, 'package.json'), 'utf8')) as PackageManifest;
