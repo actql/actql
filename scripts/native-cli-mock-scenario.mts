@@ -4,6 +4,7 @@ import {mixedDeleteUpdateMockProject, sameResourceMixedMockProject,
 import {fileCreateMockProject} from '../adapters/host-node/fixtures/mock-file-create.fixture.mjs';
 import {orderedFileMockProjects} from '../adapters/host-node/fixtures/mock-ordered-file.fixture.mjs';
 import {nativeModelLeadingDeleteFiles} from './native-project-configuration-fixture.mjs';
+import {checkStoredResultRetentionVariants} from './fixtures/saved-result-retention-variants.mjs';
 // Public README/Quickstart commands only. The installed runner supplies a new
 // exited process for every invocation. Unit doubles validate these assertions,
 // not Native execution, signatures, custody or an installed package.
@@ -556,6 +557,18 @@ export async function runNativeFileNamedResults<Command extends CommandRecord>(
     assert.equal(recordedFailure.record.sequence, 1);
     assert.equal(recordedFailure.record.confirmed_byte_count, 0);
     assert.equal(recordedFailure.hostReleaseReceipt, null);
+
+    const retentionStore = new DatabaseSync(join(stateDirectory, 'state/client.sqlite3'));
+    try {
+      await checkStoredResultRetentionVariants(retentionStore, async field => {
+        const attemptId = 'saved-file-retention-' + field;
+        const refusal = await invoke('file-results-retention-' + field,
+          ['--mode', 'local', 'read', ...selection(attemptId), '--format', 'jsonl', '--max-output-bytes', '65536'],
+          project, `LocalReadStartRefused attempt-id=${attemptId} lookup=delivery-attempt`);
+        assertNoFreshRun(refusal);
+      });
+    } finally { retentionStore.close(); }
+    assert.equal((await read('selected', 'file-results-original-retention')).stdout, live.get('selected'));
   }
   const after = await targetSnapshot(file);
   assert.deepEqual(after, before, 'Read and cold Saved must retain the original physical file');

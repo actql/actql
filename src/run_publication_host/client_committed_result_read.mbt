@@ -2,6 +2,7 @@
 /// The selected Result and its exact head from a single original Read.
 pub struct ClientCommittedResultRead {
   selected : AdmittedCommittedResult
+  data_policy_original : @publication.CapturedEffectDependencyBody?
   request : @publication.PublicationRequestContext
   head : ClientJournalPhysicalExactRow
   record : ClientJournalPhysicalExactRow
@@ -37,6 +38,10 @@ pub fn[E] read_client_committed_result_in_original(
   missing_head : E,
   missing_result : E,
   shape : ClientCommittedResultReadShape,
+  select_policy? : (String) -> Result[
+    @publication.CapturedEffectDependencyBody,
+    E,
+  ],
 ) -> Result[ClientCommittedResultRead, E] {
   let changed = invalid(CommittedPublicationOriginal)
   fn point(namespace_name : String, key : String) {
@@ -130,11 +135,27 @@ pub fn[E] read_client_committed_result_in_original(
           limits,
           invalid,
         ).bind(selected => {
-          if !selected.matches_retention(policy.retention) {
+          let data_policy_original = match select_policy {
+            None => None
+            Some(select) =>
+              match select(selected.material().effective_data_policy_cid) {
+                Ok(original) => Some(original)
+                Err(issue) => return Err(issue)
+              }
+          }
+          let data_policy_cid = data_policy_original.map(original => {
+            @publication.captured_effect_dependency_body_cid(original)
+          })
+          if !selected.matches_retention(
+              policy.retention,
+              limits,
+              data_policy_cid?,
+            ) {
             return Err(invalid(CommittedPublicationRetention))
           }
           Ok({
             selected: { selected, },
+            data_policy_original,
             request: context.request,
             head: { namespace_name: head_namespace, row: head_row, },
             record: { namespace_name: record_namespace, row: record, },

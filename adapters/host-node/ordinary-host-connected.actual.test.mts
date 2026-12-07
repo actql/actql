@@ -18,6 +18,7 @@ import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
+import {checkStoredResultRetentionVariants} from '../../scripts/fixtures/saved-result-retention-variants.mjs';
 
 type MockAccountOptions = Parameters<typeof initializeOrdinaryMockAccount>[0];
 type MockAccount = NonNullable<Awaited<ReturnType<typeof initializeOrdinaryMockAccount>>>;
@@ -295,6 +296,10 @@ test('ordinary actual Host rejects a changed committed Result after admitting th
         assert.equal(update.run(body, key).changes, 1);
         assert.equal((await lookup()).kind, 'not_found');
       }
+      await checkStoredResultRetentionVariants(peer, async field => {
+        await assert.rejects(lookup(), {code: 'ClientHostFailure'}, field);
+      });
+      assert.equal((await lookup()).kind, 'not_found');
       assert.deepEqual([...readResultKeys], [key]);
     } finally { peer.close(); }
     assert.equal(markReads, 0);
