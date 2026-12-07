@@ -305,6 +305,7 @@ pub fn PayloadReader::next(Self, Int32) -> Result[@filesystem.NativeFileChunk, N
 
 type PayloadWriter
 pub fn PayloadWriter::append(Self, Bytes) -> Result[Unit, NativePublicationStoreIssue]
+pub fn[E] PayloadWriter::append_stream(Self, () -> Result[Bytes?, E], () -> Result[Bytes, E]) -> Result[Result[Unit, E], NativePublicationStoreIssue]
 pub fn PayloadWriter::cancel(Self) -> Result[Unit, NativePublicationStoreIssue]
 pub fn PayloadWriter::seal(Self) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
 
