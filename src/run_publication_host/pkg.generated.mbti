@@ -446,6 +446,8 @@ pub fn check_client_infer_pending_egress_current(ClientInferPendingEgress) -> Re
 
 pub fn check_client_infer_saved_observation_scope(ClientInferCallScope, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, ClientCompiledRun) -> Result[Unit, @run_publication.RunEvidenceValueIssue]
 
+pub fn check_client_inline_values_journal_capacity(PreparedClientProgram, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status~ : Bool) -> Result[Unit, ClientJournalEncodingIssue]
+
 pub fn[Owner, Route, Configuration, ResultValue, E] check_client_journal_current(Owner, Route, (Owner, Route) -> Result[Unit, E], (Owner, Route) -> Result[Unit, E], (Owner, Route) -> Result[Configuration, E], (Owner, Route, Configuration) -> Result[ResultValue, E]) -> Result[ResultValue, E]
 
 pub fn[Store, Config, E] check_client_journal_retained_configuration(((Store, FixedArray[ClientJournalPhysicalExactRow]) -> Result[Bool, E])?, Store, Config, Bytes?, Int32, Int32, (Config, Int32) -> (String, Bytes), (Store, Int32) -> Result[Unit, E], E) -> Result[Unit, E]

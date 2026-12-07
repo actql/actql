@@ -24,6 +24,20 @@ pub fn native_client_submission_request_id(
 }
 
 ///|
+pub fn check_native_client_inline_values_journal_capacity(
+  prepared : @host.PreparedClientProgram,
+  reference : NativeClientSubmissionReference,
+  intent : @host.ClientSubmittedIntent,
+) -> Result[Unit, @host.ClientJournalEncodingIssue] {
+  @host.check_client_inline_values_journal_capacity(
+    prepared,
+    reference.original,
+    intent,
+    node_status=false,
+  )
+}
+
+///|
 fn native_submission_reference_record(
   value : @host.ClientSubmissionReferenceRecord,
 ) -> NativeClientSubmissionReference {

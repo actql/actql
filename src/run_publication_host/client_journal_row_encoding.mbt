@@ -509,60 +509,86 @@ pub fn client_submitted_intent_journal_row_body(
         }
       }
     }
-    @encode.key(writer, "phase")
-    @encode.string_value(
-      writer,
-      if run_admission is Some(_) {
-        "ready"
-      } else if preparation_problem is Some(_) {
-        "preparation_failed"
-      } else {
-        "preparing"
-      },
-    )
-    if preparation_problem is Some((code, classification)) {
-      @encode.key(writer, "preparation_problem_classification")
-      @encode.string_value(writer, classification)
-      @encode.key(writer, "preparation_problem_code")
-      @encode.string_value(writer, code)
+    match
+      write_client_submitted_row_tail(
+        writer,
+        reference_wire,
+        run_admission is Some(_),
+        admission_wire,
+        run_state_original,
+        run_state_observation,
+        preparation_problem,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
     }
-    @encode.key(writer, "reference")
-    @encode.string_value(writer, reference_wire)
-    if admission_wire is Some(original) {
-      // Keep the old writer-first refusal precedence for explicit finite
-      // callers: an invalid admission does not mask earlier output overflow.
-      let wire = match original {
-        Ok(wire) => wire
-        Err(issue) => return Err(issue)
-      }
-      @encode.key(writer, "run_admission")
-      @encode.string_value(writer, wire)
-    }
-    // Absence preserves legacy bytes. A present zero/NULL pair is issued only
-    // with fresh acceptance by the physical Owner, never inferred on restore.
-    if run_state_observation is Some((_, key)) {
-      @encode.key(writer, "run_state_key")
-      match key {
-        Some(value) => @encode.string_value(writer, value)
-        None => @encode.null_value(writer)
-      }
-    }
-    if run_state_original is Some(original) {
-      @encode.key(writer, "run_state_original")
-      @encode.string_value(writer, original)
-    }
-    if run_state_observation is Some((revision, _)) {
-      @encode.key(writer, "run_state_revision")
-      @encode.decimal_number_value(writer, revision.to_string())
-    }
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-native-client-submitted-intent-row/0.1")
-    @encode.end_object(writer)
     Ok(@utf8.encode(@encode.finish(writer)))
   } catch {
     @encode.OutputLimit => Err(CapacityExceeded)
     _ => Err(Encoding)
   }
+}
+
+///|
+fn write_client_submitted_row_tail(
+  writer : @encode.Writer,
+  reference_wire : String,
+  ready : Bool,
+  admission_wire : Result[String, ClientJournalEncodingIssue]?,
+  run_state_original : String?,
+  run_state_observation : (Int64, String?)?,
+  preparation_problem : (String, String)?,
+) -> Result[Unit, ClientJournalEncodingIssue] raise @encode.EncodeFailure {
+  @encode.key(writer, "phase")
+  @encode.string_value(
+    writer,
+    if ready {
+      "ready"
+    } else if preparation_problem is Some(_) {
+      "preparation_failed"
+    } else {
+      "preparing"
+    },
+  )
+  if preparation_problem is Some((code, classification)) {
+    @encode.key(writer, "preparation_problem_classification")
+    @encode.string_value(writer, classification)
+    @encode.key(writer, "preparation_problem_code")
+    @encode.string_value(writer, code)
+  }
+  @encode.key(writer, "reference")
+  @encode.string_value(writer, reference_wire)
+  if admission_wire is Some(original) {
+    // Keep the old writer-first refusal precedence for explicit finite
+    // callers: an invalid admission does not mask earlier output overflow.
+    let wire = match original {
+      Ok(wire) => wire
+      Err(issue) => return Err(issue)
+    }
+    @encode.key(writer, "run_admission")
+    @encode.string_value(writer, wire)
+  }
+  // Absence preserves legacy bytes. A present zero/NULL pair is issued only
+  // with fresh acceptance by the physical Owner, never inferred on restore.
+  if run_state_observation is Some((_, key)) {
+    @encode.key(writer, "run_state_key")
+    match key {
+      Some(value) => @encode.string_value(writer, value)
+      None => @encode.null_value(writer)
+    }
+  }
+  if run_state_original is Some(original) {
+    @encode.key(writer, "run_state_original")
+    @encode.string_value(writer, original)
+  }
+  if run_state_observation is Some((revision, _)) {
+    @encode.key(writer, "run_state_revision")
+    @encode.decimal_number_value(writer, revision.to_string())
+  }
+  @encode.key(writer, "version")
+  @encode.string_value(writer, "actql-native-client-submitted-intent-row/0.1")
+  @encode.end_object(writer)
+  Ok(())
 }
 
 ///|

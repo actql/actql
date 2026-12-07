@@ -952,6 +952,8 @@ pub fn manifest_result_names_json(PublicationContract, Int32, Int32, Int32) -> R
 
 pub fn[E] map_stored_committed_result_issue(StoredPublicationReadIssue[E], (CommittedPublicationIssue) -> E) -> E
 
+pub fn measure_complete_result_manifest_wire(Array[String], Array[Int32]) -> String?
+
 pub fn measure_fresh_source_free_run_definition_body(RunEvidenceValue, PublicationContract, String, String, String, String, String, String, body_work? : ((Int32) -> Bool)?) -> Result[@encode_core.EncodingConstructionGeometry, RunPublicationAdmissionIssue]
 
 pub fn measure_run_definition_body(RunPublicationAdmission, String, String, String, String, String, Int32, Int32, Int32) -> Result[@encode_core.EncodingConstructionGeometry, RunPublicationAdmissionIssue]

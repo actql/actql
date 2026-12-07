@@ -11002,3 +11002,29 @@ pub fn client_program_select_effect_profile(
 ) -> Int32 {
   profiles.select(version).unwrap_or(-1)
 }
+
+///|
+#export_name("clientCheckNodeInlineValuesJournalCapacity")
+pub fn client_check_node_inline_values_journal_capacity(
+  prepared : @publication_host.PreparedClientProgram,
+  reference_wire : String,
+  intent : @publication_host.ClientSubmittedIntent,
+) -> String? {
+  guard @publication_host.admit_client_submission_reference_record(
+      reference_wire,
+    )
+    is Ok(reference) else {
+    return Some("invalid")
+  }
+  match
+    @publication_host.check_client_inline_values_journal_capacity(
+      prepared,
+      reference,
+      intent,
+      node_status=true,
+    ) {
+    Ok(_) => None
+    Err(@publication_host.CapacityExceeded) => Some("capacity")
+    Err(_) => Some("invalid")
+  }
+}
