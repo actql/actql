@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {prepareNativeResidentHttpLibrary, prepareNativeResidentSite, prepareNativeRuntimeBundle, prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
 import {nativeResidentPortableCoreBuildArgs, verifyNativeResidentPortablePreparation} from './native-resident-portable-preparation.mjs';
 import {retainResidentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
-import {crashResidentReconciliationObserver} from './fixtures/native-resident-lifecycle.mjs';
+import {crashResidentReconciliationObserver, stopConcurrentResidentControls} from './fixtures/native-resident-lifecycle.mjs';
 import test from 'node:test';
 import {execFileSync, fork, spawn, type ChildProcess} from 'node:child_process';
 import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
@@ -192,19 +192,6 @@ async function runResidentPhaseWatchdog(script: string, {
       // again. Return the same nonzero/unconfirmed result as close-before-KILL.
     });
   });
-}
-
-// These are process-exit observations only. The original controls still own
-// their graceful shutdown; a stalled control remains watchdog failure.
-async function stopConcurrentResidentControls(left: ResidentSite, right: ResidentSite) {
-  residentPhase('concurrent-controls-stop-enter');
-  left.child.kill('SIGTERM');
-  right.child.kill('SIGTERM');
-  await Promise.all([
-    left.exited.then(() => residentPhase('concurrent-left-exit-return')),
-    right.exited.then(() => residentPhase('concurrent-right-exit-return')),
-  ]);
-  residentPhase('concurrent-controls-stop-return');
 }
 
 function residentPhase(phase: string) {
@@ -2943,7 +2930,7 @@ try {
   assert.equal(fifthTerminal.state[0], 3);
   await within(gateway.release({dispatch: fifth}), 'fifth release');
   assert.equal((await entries()).length, 5);
-  await stopConcurrentResidentControls(left, right);
+  await stopConcurrentResidentControls(left, right, residentPhase);
 
   // 8. A released output also frees its payload in the Site's Store: runs
   //    one after another never exhaust a Store sized for one payload.

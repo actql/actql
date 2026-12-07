@@ -145,18 +145,15 @@ test('Native Resident watchdog retains an original nonzero child outcome without
 });
 
 test('Native Resident concurrent stop identifies the remaining control without confirming cleanup', {timeout: 5000}, async t => {
-  const declaration = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id!.name === 'stopConcurrentResidentControls');
-  assert(declaration);
   const f = await childFixture(t, `import{fork}from'node:child_process';import{once}from'node:events';
     process.on('SIGTERM',()=>{});
     const residentPhase=phase=>process.send({kind:'native-resident-phase',phase,line:7});
-    const stop=${source.slice(declaration.start, declaration.end)};
+    import {stopConcurrentResidentControls} from ${JSON.stringify(new URL('./fixtures/native-resident-lifecycle.mjs', import.meta.url).href)};
     const start=mode=>{const child=fork(new URL('./control.mjs',import.meta.url),[mode],
       {stdio:['ignore','ignore','ignore','ipc']});return{child,exited:once(child,'exit')};};
     const left=start('normal'),right=start('ignore-term');
     await Promise.all([once(left.child,'message'),once(right.child,'message')]);
-    residentPhase('bundle-activated');await stop(left,right);`);
+    residentPhase('bundle-activated');await stopConcurrentResidentControls(left,right,residentPhase);`);
   await writeFile(join(f.directory, 'control.mjs'), `
     if(process.argv[2]==='ignore-term')process.on('SIGTERM',()=>{});
     setInterval(()=>{},1000);process.send({ready:true});`);

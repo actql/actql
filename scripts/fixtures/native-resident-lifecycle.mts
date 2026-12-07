@@ -16,3 +16,16 @@ export async function crashResidentReconciliationObserver(site: ResidentProcess)
   assert.equal(code, null);
   assert.equal(signal, 'SIGKILL');
 }
+
+// These are process-exit observations only. The original controls still own
+// their graceful shutdown; a stalled control remains watchdog failure.
+export async function stopConcurrentResidentControls(left: ResidentProcess, right: ResidentProcess, residentPhase: (phase: string) => void) {
+  residentPhase('concurrent-controls-stop-enter');
+  left.child.kill('SIGTERM');
+  right.child.kill('SIGTERM');
+  await Promise.all([
+    left.exited.then(() => residentPhase('concurrent-left-exit-return')),
+    right.exited.then(() => residentPhase('concurrent-right-exit-return')),
+  ]);
+  residentPhase('concurrent-controls-stop-return');
+}
