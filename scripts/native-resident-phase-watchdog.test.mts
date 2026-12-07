@@ -209,7 +209,7 @@ test('Native Resident watchdog preserves natural success and ignores unselected 
     process.send({kind:'native-resident-phase',phase:'unselected-payload',line:3,body:'never-forward'});
     ${phase('cleanup-calls-returned', 4)}process.exit(0);`);
   const reports: WatchdogObservation[] = [];
-  const result = await supervise(f.script, {phaseTimeoutMilliseconds: 1000,
+  const result = await runResidentPhaseWatchdog(f.script, {phaseTimeoutMilliseconds: 1000,
     report: value => reports.push(value)});
   assert.equal(result.code, 0);
   assert.equal(result.timedOut, false);
