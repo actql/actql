@@ -62,14 +62,6 @@ test('Native public consumer: SAME own child acknowledges an actual live closed 
   assert.equal(missing.spawnFailure, 'ENOENT');
 });
 
-async function remoteFixture() {
-  const source = await readFile(new URL('./fixtures/release-native-host.mjs', import.meta.url), 'utf8');
-  const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const declarations = syntax.body.filter(node => node.type === 'VariableDeclaration')
-    .flatMap(node => node.declarations);
-  return {source, syntax, declarations};
-}
-
 type FixtureBindings = Record<string, Record<string, unknown>>;
 type Authorization = {accountConfiguration: string};
 const username = 'native-release-operator';
@@ -133,22 +125,94 @@ test('Native public consumer: Remote operator grants only current-principal pure
   });
 });
 
+type Permission = 'run-read' | 'result-main-read';
+type TrialPorts = {
+  start?: (omitted: Permission) => void;
+  closeClient?: () => void;
+  read?: (options: {signal: AbortSignal}) => unknown;
+  selectResult?: () => void;
+  afterDeniedLookup?: () => void;
+  sleep?: (milliseconds: number, value: unknown, options: {signal: AbortSignal}) => unknown;
+};
+type TrialReceipt = {
+  omitted: Permission; computes: number; rows?: {id: number}[];
+  clientCloseReturned: boolean; serverCloseReturned: boolean; hostCloseReturned: boolean;
+  denials: {operation: string; code: string; rowsYielded?: number}[];
+  resultReadAttempts?: number; pendingResultReads?: unknown[];
+};
+const resultDenied = () => Object.assign(Error('ResultAccessDenied'), {code: 'ResultAccessDenied', rowsYielded: 0});
+
+function authorizationTrial({start, closeClient, read, selectResult, afterDeniedLookup,
+  sleep = () => assert.fail('Unselected retry delay')}: TrialPorts = {}) {
+  const permissions: {omitted: Permission; authorization: Authorization}[] = [], closed: string[] = [];
+  let receipts: TrialReceipt[] = [], omitted: Permission, beforeDispatch: () => void;
+  const ref = {runId: 'original-run'};
+  const status = () => {
+    if (omitted === 'run-read') throw Object.assign(Error('ClientConnectionDenied'), {code: 'ClientConnectionDenied'});
+    return {status: 'succeeded'};
+  };
+  const execution = {ref, wait: async () => status(), status: async () => status(), result(name: string) {
+    assert.equal(name, 'main');
+    selectResult?.();
+    return {async all(options: {signal: AbortSignal}) {
+      if (omitted === 'result-main-read') throw resultDenied();
+      return read === undefined ? [{id: 1}, {id: 2}] : read(options);
+    }, async describe() {throw resultDenied();}};
+  }};
+  const run = () => runReleaseFixture('release-native-host-authorization', {
+    'node:fs/promises': {
+      readFile: async () => Buffer.alloc(0),
+      writeFile: async (path: string, body: string) => {
+        assert.equal(path, 'native-host-authorization.json');
+        receipts = JSON.parse(body).receipts;
+      },
+    },
+    'node:timers/promises': {setTimeout: sleep},
+    'node:https': {createServer: () => ({
+      listen(_port: number, _host: string, ready: () => void) {ready();},
+      address: () => ({port: 1234}),
+      closeAllConnections() {},
+      close(done: () => void) {closed.push('server'); done();},
+    })},
+    '@actql/local-node/http-host': {openInstalledRemoteHttpHost: async (options: {
+      directory: string; authorization: Authorization; beforeDispatch: () => void;
+    }) => {
+      omitted = options.directory.endsWith('/run-read') ? 'run-read' : 'result-main-read';
+      beforeDispatch = options.beforeDispatch;
+      permissions.push({omitted, authorization: options.authorization});
+      return {handler() {}, async close() {closed.push('host');}};
+    }},
+    '@actql/node': {connect: async () => ({
+      newSubmission: () => ({original: true}),
+      async startSource() {start?.(omitted); beforeDispatch(); return execution;},
+      async close() {closed.push('client'); closeClient?.();},
+      async attach() {status(); return {ref};},
+      async lookupSubmission() {
+        if (omitted === 'run-read') afterDeniedLookup?.();
+        status();
+        return {kind: 'ready', admission: {ref}};
+      },
+    })},
+  });
+  return {run, permissions, closed, receipts: () => receipts};
+}
+
 test('Native public consumer: installed denial controls remove only the selected independent read permission', async () => {
-  const {source, declarations} = await remoteFixture();
-  const original = declarations.find(node => (node.id as Identifier).name === 'authorization');
-  const principal = () => ({username: 'native-release-operator'});
-  const positive = Function('userInfo', `return (${source.slice(original!.init!.start, original!.init!.end)});`)(principal);
-  const negative = await readFile(new URL('./fixtures/release-native-host-authorization.mjs', import.meta.url), 'utf8');
-  const syntax = parse(negative, {sourceType: 'module', ecmaVersion: 'latest'});
-  const factory = syntax.body.find(node => node.type === 'FunctionDeclaration' && (node.id as Identifier).name === 'fixtureAuthorization');
-  assert(factory);
-  const authorization = Function('userInfo', `return (${negative.slice(factory.start, factory.end)});`)(principal);
-  assert.deepEqual(authorization(), positive);
-  for (const omitted of ['run-read', 'result-main-read']) {
+  const positive = await positiveAuthorization();
+  const trial = authorizationTrial();
+  await trial.run();
+  assert.deepEqual(trial.permissions.map(value => value.omitted), ['run-read', 'result-main-read']);
+  for (const {omitted, authorization} of trial.permissions) {
     const expected: {entries: {entry_id: string}[]} = JSON.parse(positive.accountConfiguration);
     expected.entries = expected.entries.filter(entry => entry.entry_id !== omitted);
-    assert.deepEqual(JSON.parse(authorization(omitted).accountConfiguration), expected);
+    assert.deepEqual(JSON.parse(authorization.accountConfiguration), expected);
   }
+  assert.deepEqual(trial.receipts().map(({computes, denials}) => ({computes, denials})), [
+    {computes: 1, denials: ['wait', 'status', 'attach', 'lookup-submission']
+      .map(operation => ({operation, code: 'ClientConnectionDenied'}))},
+    {computes: 1, denials: [{operation: 'read', code: 'ResultAccessDenied', rowsYielded: 0},
+      {operation: 'result-describe', code: 'ResultAccessDenied'}]},
+  ]);
 });
 
 test('Native public consumer: authorization exercise preserves rejection presence and original cleanup aggregate', async () => {
