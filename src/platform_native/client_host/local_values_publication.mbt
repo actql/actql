@@ -158,7 +158,7 @@ pub fn NativeClientValuesWork::install_publication_service(
   }
   let fence_original : ((
     String,
-    (@publication_store.NativePublicationStoreRoute) -> Result[
+    (NativeClientJournalOperationAccess) -> Result[
       @native_publication.NativeRunPublicationResult,
       @native_publication.NativeRunPublicationIssue,
     ],

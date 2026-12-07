@@ -28,7 +28,7 @@ fn[E] install_native_client_work_publication_service(
   bind_original~ : ((String) -> Result[Unit, E])? = None,
   fence_original~ : ((
     String,
-    (@publication_store.NativePublicationStoreRoute) -> Result[
+    (NativeClientJournalOperationAccess) -> Result[
       @native_publication.NativeRunPublicationResult,
       @native_publication.NativeRunPublicationIssue,
     ],
@@ -54,7 +54,13 @@ fn[E] install_native_client_work_publication_service(
   let binding = observation.binding.unwrap()
   match bind_original {
     None =>
-      match journal.bind_publication(request, binding, current_authorization) {
+      match
+        journal.bind_publication(
+          request,
+          binding,
+          current_authorization,
+          NativeClientJournalOperationAccess::standalone(journal.database),
+        ) {
         Ok(_) => ()
         Err(issue) => return Err(Journal(issue))
       }
@@ -172,21 +178,23 @@ fn[E] install_native_client_work_publication_service(
             current_authorization,
             () => commit(standalone_commit),
           )
-        Some(fence) => fence(binding, route => {
-          match committed_context {
-            None => commit(standalone_commit)
-            Some(context) => {
-              guard route is @publication_store.BorrowPublicationJournal(write) else {
-                return Err(@native_publication.CommitFenceUnavailable)
+        Some(fence) =>
+          fence(binding, operations => {
+            match committed_context {
+              None => commit(standalone_commit)
+              Some(context) => {
+                guard operations.publication_route
+                  is @publication_store.BorrowPublicationJournal(write) else {
+                  return Err(@native_publication.CommitFenceUnavailable)
+                }
+                commit(
+                  @native_publication.native_run_publication_journal_commit_access(
+                    store, write, context,
+                  ),
+                )
               }
-              commit(
-                @native_publication.native_run_publication_journal_commit_access(
-                  store, write, context,
-                ),
-              )
             }
-          }
-        })
+          })
       }
     },
   ).map_err(issue => Service(issue))

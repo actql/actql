@@ -835,7 +835,12 @@ test "Native publication fence permits only original readback and blocks nested 
   )
   assert_true(journal.claim_physical_start(request, true).unwrap())
   journal
-  .bind_publication(request, "private-fence-fixture", () => true)
+  .bind_publication(
+    request,
+    "private-fence-fixture",
+    () => true,
+    NativeClientJournalOperationAccess::standalone(database),
+  )
   .unwrap()
   guard journal.lookup(request, true) is Ok(Retained(before)) else {
     fail("Run missing")
@@ -919,6 +924,7 @@ test "Native publication fence permits only original readback and blocks nested 
       "private-fence-fixture",
       () => true,
       write,
+      NativeClientJournalOperationAccess::standalone(database),
       atomic_publication=true,
     )
     is Err(
@@ -938,6 +944,7 @@ test "Native publication fence permits only original readback and blocks nested 
       "private-fence-fixture",
       () => true,
       write,
+      NativeClientJournalOperationAccess::standalone(database),
       atomic_publication=true,
     )
     is Err(Fenced),

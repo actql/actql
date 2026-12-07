@@ -6,6 +6,7 @@ import {
   "actql/actql/execution_relation",
   "actql/actql/physical_strategy_host",
   "actql/actql/platform_native/publication_store",
+  "actql/actql/platform_native/sqlite",
   "actql/actql/publication_payload",
   "actql/actql/run_publication_host",
   "moonbitlang/core/ref",
@@ -26,7 +27,11 @@ pub fn install_native_run_publication_authority((NativeRunPublicationAuthorizati
 
 pub fn install_native_run_publication_context_authority((NativeRunPublicationAuthorization) -> Bool, (@actql/actql/run_publication.PublicationRequestContext, NativeRunPublicationAuthorization) -> Bool) -> NativeRunPublicationAuthority
 
-pub fn install_native_run_publication_service(@publication_store.Store, NativeRunPublicationAuthority, Int32, Int32, Int32, client_request? : @run_publication_host.ClientRequestIdentity?, store_current? : (() -> Result[Unit, @publication_store.NativePublicationStoreIssue])?, committed_context? : ((@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.CommittedReadContext, NativeRunPublicationIssue])?, commit_guard? : ((@publication_store.NativePublicationStoreRoute) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationService, NativeRunPublicationIssue]
+pub fn install_native_run_publication_service(@publication_store.Store, NativeRunPublicationAuthority, Int32, Int32, Int32, client_request? : @run_publication_host.ClientRequestIdentity?, store_current? : (() -> Result[Unit, @publication_store.NativePublicationStoreIssue])?, commit_guard? : ((NativeRunPublicationCommitAccess) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationService, NativeRunPublicationIssue]
+
+pub fn native_run_publication_journal_commit_access(@publication_store.Store, @sqlite.NativeStoreWrite, (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.CommittedReadContext, NativeRunPublicationIssue]) -> NativeRunPublicationCommitAccess
+
+pub fn native_run_publication_store_commit_access(@publication_store.Store) -> NativeRunPublicationCommitAccess
 
 pub fn persist_effectful_result_snapshot_native(@publication_store.Store, @actql/actql/run_publication.CapturedResultSnapshot, NativeEffectfulSnapshotOutputContext, @actql/actql/run_publication.PublicationContract, String, String, Int32, Int32, Int32, schema_original? : @actql/actql/run_publication.CapturedEffectDependencyBody?) -> Result[NativePublishedEffectfulResult, NativePublicationOutputIssue]
 
@@ -234,6 +239,8 @@ pub(all) struct NativeRunPublicationAuthorization {
   publication_request_cid : String
   public_index_entry_cid : String?
 }
+
+type NativeRunPublicationCommitAccess
 
 pub(all) struct NativeRunPublicationIntent {
   namespace_id : String

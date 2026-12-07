@@ -238,6 +238,7 @@ fn NativeClientRunJournal::fence_publication(
       binding,
       current,
       commit,
+      NativeClientJournalOperationAccess::standalone(self.database),
       atomic_publication~,
     ) {
     Ok(outcome) => outcome
@@ -259,7 +260,7 @@ fn NativeClientRunJournal::fence_publication_outcome(
     @native_publication.NativeRunPublicationResult,
     @native_publication.NativeRunPublicationIssue,
   ],
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations : NativeClientJournalOperationAccess,
   atomic_publication~ : Bool = false,
 ) -> Result[
   Result[
@@ -271,7 +272,7 @@ fn NativeClientRunJournal::fence_publication_outcome(
   if !current() {
     return Ok(Err(@native_publication.AccessDenied))
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let mut refused = None
   let outcome = self.transaction_with_reads(
     () => {
@@ -314,12 +315,12 @@ fn NativeClientRunJournal::bind_publication(
   request : @host.ClientRequestIdentity,
   binding : String,
   current : () -> Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {
       let run = match self.retained(request, reads~) {
@@ -340,7 +341,7 @@ fn NativeClientRunJournal::bind_publication(
           self
           .save_with_operations(
             { ..run, publication_binding: Some(binding), },
-            operations~,
+            operations=Some(operations),
           )
           .map(_ => ())
       }
@@ -360,7 +361,12 @@ pub fn NativeClientRunJournal::bind_installed_publication(
   publication : NativeClientCancellationPublication,
   current : () -> Bool,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  self.bind_installed_publication_with_operations(request, publication, current)
+  self.bind_installed_publication_with_operations(
+    request,
+    publication,
+    current,
+    NativeClientJournalOperationAccess::standalone(self.database),
+  )
 }
 
 ///|
@@ -369,13 +375,13 @@ fn NativeClientRunJournal::bind_installed_publication_with_operations(
   request : @host.ClientRequestIdentity,
   publication : NativeClientCancellationPublication,
   current : () -> Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
   }
   guard publication.binding is Some(binding) else { return Err(Encoding) }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {
       let run = match self.retained(request, reads~) {
@@ -393,7 +399,7 @@ fn NativeClientRunJournal::bind_installed_publication_with_operations(
           self
           .save_with_operations(
             { ..run, publication_binding: Some(binding), },
-            operations~,
+            operations=Some(operations),
           )
           .map(_ => ())
         None => Err(ChangedIntent)

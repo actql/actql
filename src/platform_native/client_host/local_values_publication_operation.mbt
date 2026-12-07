@@ -7,12 +7,7 @@ fn NativeLocalValuesOriginalAccess::bind_publication(
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   self.in_original_read((operations, current) => {
     self.host.journal
-    .bind_publication(
-      self.request,
-      binding,
-      current,
-      operations=Some(operations),
-    )
+    .bind_publication(self.request, binding, current, operations)
     .map_err(issue => Journal(issue))
   })
 }
@@ -24,7 +19,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
   self : NativeLocalValuesOriginalAccess,
   definition : @publication.PublicationContract,
   binding : String,
-  commit : (@publication_store.NativePublicationStoreRoute) -> Result[
+  commit : (NativeClientJournalOperationAccess) -> Result[
     @native_publication.NativeRunPublicationResult,
     @native_publication.NativeRunPublicationIssue,
   ],
@@ -98,8 +93,8 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
           definition,
           binding,
           current,
-          () => commit(operations.publication_route),
-          operations=Some(operations),
+          () => commit(operations),
+          operations,
           atomic_publication~,
         ) {
         Ok(result) => {

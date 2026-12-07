@@ -56,6 +56,82 @@ priv struct NativeClientJournalOperationAccess {
 }
 
 ///|
+fn NativeClientJournalOperationAccess::standalone(
+  database : @sqlite.Database,
+) -> NativeClientJournalOperationAccess {
+  {
+    reads: {
+      before_metadata_construction: None,
+      database,
+      before_submitted_decode: None,
+      before_run_decode: None,
+      run_definition_schema: () => database.client_run_definition_schema(),
+      run_definition_key: cid => database.client_run_definition_key(cid),
+      read_evidence_schema: () => database.client_read_evidence_schema(),
+      fenced: () => database.transaction_fenced(),
+      fence: () => database.fence_transactions(),
+      schema: () => submission_name_schema_ffi(database),
+      _observed_census: () => submission_name_census_ffi(database),
+      transaction: operation => operation.observe(database),
+      read: (table, key) => database.read(table, key),
+      read_bounded: (table, key, size) => {
+        database.read_with_body_limit(table, key, size)
+      },
+      observe_scan_body_extent: (table, key) => {
+        database.observe_scan_body_extent(table, key)
+      },
+      scan: (table, key) => database.scan_after(table, key),
+    },
+    publication_route: EnterPublicationStore,
+    lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
+    before_construction: None,
+    read_evidence_usage: (wire, rows, bytes) => {
+      database.client_read_evidence_usage(wire, rows, bytes)
+    },
+    install_run_definition_schema: rows => {
+      database.install_client_run_definition_schema(rows)
+    },
+    install_read_evidence_schema: rows => {
+      database.install_client_read_evidence_schema(rows)
+    },
+    insert: (table, key, body) => database.insert(table, key, body),
+    compare_exchange: (table, key, version, body) => {
+      database.compare_exchange(table, key, version, body)
+    },
+    remove_exact: (table, key, version, body) => {
+      database.remove_exact(table, key, version, body)
+    },
+    capacity_usage: table => database.capacity_usage(table),
+    read_capacity: (table, key) => database.read_capacity(table, key),
+    reserve_capacity: (table, key, bytes, objects, max_bytes, max_objects) => {
+      database.reserve_capacity_in_transaction(
+        table, key, bytes, objects, max_bytes, max_objects,
+      )
+    },
+    grow_capacity: (
+      key_scoped,
+      table,
+      key,
+      previous,
+      bytes,
+      objects,
+      max_bytes,
+      max_objects,
+    ) => {
+      if key_scoped {
+        database.grow_key_capacity_in_transaction(
+          table, key, previous, bytes, objects, max_bytes, max_objects,
+        )
+      } else {
+        grow_journal_capacity_in_transaction(
+          database, table, key, previous, bytes, objects, max_bytes, max_objects,
+        )
+      }
+    },
+  }
+}
+
+///|
 // Replace only the exact previous metadata reservation in the caller's
 // transaction. Both counters grow; no physical holding, Model attempt or
 // consumed work is released. The caller must roll back the entire transaction

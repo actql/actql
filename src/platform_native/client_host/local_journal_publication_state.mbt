@@ -32,7 +32,7 @@ pub fn NativeLocalJournalCapture::bind_installed_publication_in_original_read(
       request,
       publication,
       () => authority.current_for(host.journal, request),
-      operations=Some(operations),
+      operations,
     )
     .map_err(issue => Journal(issue))
   })

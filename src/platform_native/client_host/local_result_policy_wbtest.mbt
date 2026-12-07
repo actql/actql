@@ -82,7 +82,14 @@ test "Native Result Policy selection refuses foreign Store and facts without gra
     device,
     inode,
   ).unwrap()
-  journal.bind_publication(request, binding, () => true).unwrap()
+  journal
+  .bind_publication(
+    request,
+    binding,
+    () => true,
+    NativeClientJournalOperationAccess::standalone(journal.database),
+  )
+  .unwrap()
   guard journal.lookup(request, true) is Ok(Retained(bound)) else {
     fail("original Run missing")
   }

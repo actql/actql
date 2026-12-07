@@ -189,12 +189,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
           return Err(SelectionMismatch)
         }
         host.journal
-        .bind_publication(
-          self.request,
-          binding,
-          current,
-          operations=Some(operations),
-        )
+        .bind_publication(self.request, binding, current, operations)
         .map_err(issue => Journal(issue))
       })
       .map_err(issue => NativeLocalSavedEffectPublicationIssue::Publisher(issue))
@@ -239,8 +234,8 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
                 is Ok(_)
               )
             },
-            () => commit(operations.publication_route),
-            operations=Some(operations),
+            () => commit(operations),
+            operations,
             atomic_publication=true,
           ) {
           Ok(value) => {

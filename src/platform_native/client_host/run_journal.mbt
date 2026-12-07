@@ -1403,7 +1403,11 @@ fn NativeClientRunJournal::save_observed_run(
     )
   })
   let next = { ..record, revision, observation_original, }
-  match self.save_checkpoint_id_index(before, next, operations~) {
+  let index_access = match operations {
+    Some(access) => access
+    None => NativeClientJournalOperationAccess::standalone(self.database)
+  }
+  match self.save_checkpoint_id_index(before, next, index_access) {
     Err(issue) => Err(issue)
     Ok(_) => {
       // These opaque identities already belong to the emitted record. Keep

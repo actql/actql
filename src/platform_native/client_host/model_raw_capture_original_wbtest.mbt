@@ -99,7 +99,14 @@ test "Native Raw save requires the claimed uncancelled Run and its original Stor
   let replacement = installed_publication_binding(
     "raw-save-namespace", authority, 11UL, 22UL,
   ).unwrap()
-  journal.bind_publication(request, binding, () => true).unwrap()
+  journal
+  .bind_publication(
+    request,
+    binding,
+    () => true,
+    NativeClientJournalOperationAccess::standalone(journal.database),
+  )
+  .unwrap()
   journal.reserve_dispatch(request, true).unwrap() |> ignore
   let reads = journal_test_read_access(host.database, [])
   assert_true(
