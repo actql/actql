@@ -541,52 +541,41 @@ pub fn persist_publication_output_native(
       return Err(cancel_writer_after_output_failure(writer, issue))
     }
   }
-  let mut replayed = false
-  while !replayed {
-    let next = match work_remaining {
-      Some(work) =>
-        native_result_next(work, () => replay.rows_complete(), quantum => {
-          replay.advance(quantum)
-        })
-      None => replay.next().map_err(issue => NativeResultCursorFailure(issue))
-    }
-    match next {
-      Ok(Some(chunk)) =>
-        match writer.append(@utf8.encode(chunk)) {
-          Ok(_) => ()
-          Err(issue) => {
-            replay.cancel()
-            output.cancel()
-            return Err(cancel_writer_after_store_failure(writer, issue))
-          }
-        }
-      Ok(None) => replayed = true
-      Err(NativeResultCursorFailure(issue)) => {
-        replay.cancel()
-        output.cancel()
-        return Err(cancel_writer_after_output_failure(writer, issue))
+  let appended = writer.append_stream(
+    () => {
+      let next = match work_remaining {
+        Some(work) =>
+          native_result_next(work, () => replay.rows_complete(), quantum => {
+            replay.advance(quantum)
+          })
+        None => replay.next().map_err(issue => NativeResultCursorFailure(issue))
       }
-      Err(NativeResultCursorWorkLimit) => {
-        replay.cancel()
-        output.cancel()
-        return match writer.cancel() {
-          Ok(_) => Err(TerminalWorkLimit)
-          Err(issue) => Err(TerminalWorkCleanup(issue))
-        }
-      }
-    }
-  }
-  let tail = match replay.finish() {
-    Ok(value) => value
-    Err(issue) => {
+      next.map(chunk => chunk.map(text => @utf8.encode(text)))
+    },
+    () => {
+      replay
+      .finish()
+      .map(text => @utf8.encode(text))
+      .map_err(issue => NativeResultCursorFailure(issue))
+    },
+  )
+  match appended {
+    Ok(Ok(_)) => ()
+    Ok(Err(NativeResultCursorFailure(issue))) => {
       replay.cancel()
       output.cancel()
       return Err(cancel_writer_after_output_failure(writer, issue))
     }
-  }
-  match writer.append(@utf8.encode(tail)) {
-    Ok(_) => ()
+    Ok(Err(NativeResultCursorWorkLimit)) => {
+      replay.cancel()
+      output.cancel()
+      return match writer.cancel() {
+        Ok(_) => Err(TerminalWorkLimit)
+        Err(issue) => Err(TerminalWorkCleanup(issue))
+      }
+    }
     Err(issue) => {
+      replay.cancel()
       output.cancel()
       return Err(cancel_writer_after_store_failure(writer, issue))
     }

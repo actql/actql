@@ -175,7 +175,13 @@ test "native publication payload survives restart and recovers cancellation" {
     16L,
   )
   let first = store.begin_payload(first_request).unwrap()
-  first.append(b"retained").unwrap()
+  let chunks = [b"re", b"tai"].iter()
+  first
+  .append_stream(() => Ok(chunks.next()), () => {
+    (Ok(b"ned") : Result[Bytes, String])
+  })
+  .unwrap()
+  .unwrap()
   let retained = first.seal().unwrap()
   let cancelled_request = native_payload_request(
     authority,
@@ -183,7 +189,27 @@ test "native publication payload survives restart and recovers cancellation" {
     16L,
   )
   let cancelled = store.begin_payload(cancelled_request).unwrap()
-  cancelled.append(b"partial").unwrap()
+  let chunks = Ref(0)
+  let tail_started = Ref(false)
+  let stopped = cancelled
+    .append_stream(
+      () => {
+        chunks.val += 1
+        if chunks.val == 1 {
+          Ok(Some(b"partial"))
+        } else {
+          Err("cancelled")
+        }
+      },
+      () => {
+        tail_started.val = true
+        Ok(b"tail")
+      },
+    )
+    .unwrap()
+  assert_true(stopped is Err("cancelled"))
+  assert_eq(chunks.val, 2)
+  assert_false(tail_started.val)
   cancelled.cancel().unwrap()
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 32L, 8L, 65536L).unwrap()
