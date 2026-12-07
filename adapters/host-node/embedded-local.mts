@@ -3500,6 +3500,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     clientProgramPreparationReferences = {owner: prepare, retire: prepare.retireReferences};
     return owner;
   }
+  function resultReadSettings() {
+    const resultReadLimits = localResourceResultReadLimits(moon, requestMemory);
+    // The installed read policy also bounds the serializer. Core reserves the
+    // actual schema, row and output constructors on the original Read Request.
+    const limits = Object.freeze({
+      maxWireBytes: resultReadLimits.maxReadWireBytes,
+      maxNodes: resultReadLimits.maxRowWireBytes,
+      maxDepth: localContractLimits.maxDepth,
+    });
+    const frameLimits = {maxRowBytes: resultReadLimits.maxRowWireBytes, maxDepth: 64, maxFrameBytes: 1024 * 1024};
+    return {resultReadLimits, limits, frameLimits};
+  }
   if (useCanonicalResult) {
     const local = await withStandardAccountSubjects('source-free-values', undefined, subjects =>
       preparation.openCanonicalValuesInstallation({directory: join(root, 'publication'), ...hostResultStorePolicy},
@@ -3514,11 +3526,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const hostConnection = bindInstalledHostConnection(mode, local.principal, scope, current);
     const authorizedScope = (request: HostConnectionInput) => hostConnection(request) ? scope : undefined;
     const workspace = preparation.resultReadWorkspace(moon);
-    const resultReadLimits = localResourceResultReadLimits(moon, requestMemory);
-    const limits = Object.freeze({
-      maxWireBytes: Math.min(2147483647, resultReadLimits.maxReadWireBytes),
-      maxNodes: resultReadLimits.maxRowWireBytes, maxDepth: localContractLimits.maxDepth,
-    });
+    const {resultReadLimits, limits, frameLimits} = resultReadSettings();
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
     const localAuthorization = accountConstruction === undefined ? local.authorization
       : Object.freeze({...local.authorization, accountConstruction});
@@ -4055,8 +4063,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }),
       deliverResult: installNodeValuesResultDelivery({
         publication, authorization: selectedAuthorization, now,
-        prepareReader: local.publisher.preparePayloadReader, workspace, limits,
-        frameLimits: {maxRowBytes: resultReadLimits.maxRowWireBytes, maxDepth: 64, maxFrameBytes: 1024 * 1024},
+        prepareReader: local.publisher.preparePayloadReader, workspace, limits, frameLimits,
         payloadLimits: {maxFileBytes: hostResultStorePolicy.maxObjectBytes, maxReadBytes: hostResultStorePolicy.maxObjectBytes,
           windowBytes: Math.min(physicalContentReadWindowBytes, limits.maxWireBytes)},
       }),
@@ -4193,7 +4200,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       actual === principalId ? {namespaceId, authorityScopeCid} : undefined;
     // One installed read policy supplies negotiation and the authorized
     // delivery grant. Publication output bounds are a separate purpose.
-    const resultReadLimits = localResourceResultReadLimits(moon, requestMemory);
+    const {resultReadLimits, limits: resultDeliveryLimits, frameLimits} = resultReadSettings();
     const negotiate = bindNodeHostNegotiation(moon, authorityScopeCid, mode,
       typeof moon.clientSubmittedIntentRequestsDebug === 'function', resultReadLimits,
       request => hostConnection(request) ? issueNodeClientSubmissionEpoch({
@@ -4279,19 +4286,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       };
     },
   });
-  // The SAME captured read policy bounds its serializer, not a separate
-  // one-megabyte publication-contract default. Core still reserves actual
-  // schema/row/output constructors on the original READ Request.
-  const resultDeliveryLimits = Object.freeze({
-    maxWireBytes: Math.min(2147483647, resultReadLimits.maxReadWireBytes),
-    maxNodes: resultReadLimits.maxRowWireBytes,
-    maxDepth: localContractLimits.maxDepth,
-  });
+  const readWorkspace = preparation.resultReadWorkspace(moon);
   const resultService = installNodeResultAccessService({store: store!, control,
     authority: resultAuthority, now, limits: resultDeliveryLimits,
-    ...(preparation === undefined ? {} : {readWorkspace: preparation.resultReadWorkspace(moon)}),
-    frameLimits: {maxRowBytes: resultReadLimits.maxRowWireBytes, maxDepth: 64,
-      maxFrameBytes: 1024 * 1024}});
+    readWorkspace, frameLimits});
   const stateService = installRunStateService({store: store!, control,
     authority: installRunStateAuthority({
       authorizeRunState: ({principalId: actual}) => actual === principalId,
@@ -8112,7 +8110,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       authorizeEgress: (_selected, operation) => authorizeLocalRun(operation, operation),
       probeOriginal: ref => journal!.probeRunExplanationOriginal(ref),
       lookupOriginal: (ref, extent) => journal!.readRunExplanationOriginal(ref, extent),
-      readWorkspace: preparation.resultReadWorkspace(moon)}) : undefined;
+      readWorkspace}) : undefined;
   const runExplanationContext = preparation !== undefined &&
     ['clientProgramBeginRequestExplanationContextRead', 'clientProgramReserveRequestExplanationContextRead',
       'clientProgramReadRequestExplanationContext', 'clientProgramRequestExplanationReadIssueCode']
@@ -8123,7 +8121,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       authorizeCurrent: (_selected, operation) => authorizeCurrentLocalRun(operation, operation),
       probeOriginal: ref => journal!.probeRunExplanationContextOriginal(ref),
       lookupOriginal: (ref, extent) => journal!.readRunExplanationContextOriginal(ref, extent as Parameters<ClientJournal['readRunExplanationContextOriginal']>[1]),
-      readWorkspace: preparation.resultReadWorkspace(moon)}) : undefined;
+      readWorkspace}) : undefined;
   const interactiveJournal = journal;
   const interactiveDispatch = dispatchOwner;
   const runSample = preparation !== undefined && interactiveJournal !== undefined && interactiveDispatch !== undefined
@@ -8142,7 +8140,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         selected, reserve, bindProducer),
       observeNext: (request, authorize) => interactiveDispatch.observeDebugTask(
         request.ref, {principalId: request.principalId, connection: request.connection, authorize}),
-      readWorkspace: preparation.resultReadWorkspace(moon),
+      readWorkspace,
     }) : undefined;
   type ResumeInput = Parameters<NonNullable<Parameters<typeof installClientControlOperationLookup>[0]['resumeOriginal']>>;
   const authorizeDebugResume = (request: HostConnectionInput & Readonly<{ref: WireRunRef}>) =>
@@ -8232,7 +8230,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       lookupHistory: (operation, request, {authorize, reserve, reserveConstruction}) =>
         controlHistory.configured(interactiveJournal, operation, request, authorize, reserve, reserveConstruction),
-      readWorkspace: preparation.resultReadWorkspace(moon),
+      readWorkspace,
     }) : undefined;
   type RunInspectOriginal = NonNullable<ReturnType<ClientJournal['lookupRunDefinition']>>;
   const inspectRun = installClientRunInspect<RunDefinitionProjection, unknown, unknown, unknown, RunInspectOriginal>({
@@ -8266,7 +8264,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           ...(entry === undefined ? {} : {nextStepId: entry.stepId}),
           ...(resumeAvailable === undefined ? {} : {resumeAvailable})});
       },
-      readWorkspace: preparation.resultReadWorkspace(moon),
+      readWorkspace,
     }),
   });
   const hostOperations = {
