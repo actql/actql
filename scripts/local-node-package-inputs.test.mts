@@ -11,6 +11,7 @@ import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {localNodeAdapterSourceInputs} from './build-local-node-adapters.mjs';
 import {adapterModuleGraph} from './adapter-module-graph.mjs';
 import {builtinSourceInstallationModule, localNodePackageInputs} from './local-node-package-inputs.mjs';
+import {typescriptInterfaceInputs} from './typescript-interface-inventory.mjs';
 import {installedConnectors} from '../adapters/connectors-builtin/installations.generated.mjs';
 
 import type {TestContext} from 'node:test';
@@ -216,4 +217,19 @@ test('published adapter closure retains concrete Local helpers and their same pr
   }
   assert.equal(graph.filter(path => path.endsWith('/ordinary-node-resource-runtime.cjs')).length, 1);
   assert.ok(graph.includes('adapters/host-node/ordinary-node-resource-runtime.cjs'));
+});
+
+test('copied Local model HTTP declarations resolve their original limits in an isolated package', async t => {
+  const installed = mkdtempSync(join(tmpdir(), 'local-model-http-declarations-'));
+  t.after(() => rmSync(installed, {recursive: true, force: true}));
+  const directory = 'adapters/host-node/model-http/';
+  const selected = (await localNodeAdapterSourceInputs({root: repository}))
+    .filter(entry => entry.path.startsWith(directory) && /\.d\.m?ts$/u.test(entry.path));
+  for (const {path, source} of selected) put(installed, path, readFileSync(source, 'utf8'));
+  const declarations = selected.filter(entry => entry.path.endsWith('.d.mts')).map(entry => entry.path);
+  const limits = directory + 'limits.d.ts';
+  const inspect = () => typescriptInterfaceInputs(installed, declarations);
+  assert.ok(inspect().modules.some(module => module.module === limits));
+  rmSync(join(installed, limits));
+  assert.throws(inspect, /Unresolved TypeScript interface dependency: .*:\.\/limits\.d\.ts/u);
 });

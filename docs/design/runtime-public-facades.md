@@ -15,6 +15,12 @@ Current authorization, delivery sequencing, cancellation and physical cleanup
 remain obligations of the original services and their selected physical adapters.
 Importing a facade does not allocate a Run, reserve capacity or grant access.
 
+`installResultAccessService` requires `beginDeliveryAttempt` and
+`appendDeliveryCompletion`. The Store commits the attempt, grant use, and
+streaming record together at START, and the receipt and terminal success record
+together at completion. A Store missing either method is rejected at installation
+with `InvalidResultAccessService`.
+
 Failures retain the canonical error class, code, cause and cleanup behavior.
 `ResultAccessError` remains an implementation export used by internal consumers;
 the public Result entry does not export its constructor. Observation's internal

@@ -26,8 +26,10 @@ const request = () => ({
 });
 
 function service({authorize, lookup}: Fixture) {
+  const write = () => assert.fail('Attempt lookup must not write delivery state');
   const store = {
     confirmCommittedIndex() {}, readPublicationContract() {},
+    beginDeliveryAttempt: write, appendDeliveryCompletion: write,
     observeTrustedClock() {}, readCommittedResultRetentionExtension() {},
     lookupDeliveryAttempt: lookup,
   };
