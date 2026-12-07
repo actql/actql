@@ -24,6 +24,11 @@ pub extern "js" fn ReadRows::matches_exact(
 ) -> Bool = "(rows, namespace, key, revision, body) => rows.matchExact([{key: {namespace, key}, revision, body}])"
 
 ///|
+pub extern "js" fn ReadRows::record_reader(
+  self : Self,
+) -> @sqlite_scope.SqliteRecordLoan = "(rows) => rows.recordLoan()"
+
+///|
 pub fn same_stamp(before : Stamp, current : Stamp) -> Bool {
   before.same_original_data(current)
 }
@@ -194,6 +199,102 @@ pub fn Journal::recover(
 }
 
 ///|
+/// Stage a Common plan in one physical Write and report the observed COMMIT.
+fn[Issue] Journal::drive_write(
+  self : Self,
+  with_write : (
+    WriteRows,
+    (@publication_host.ClientJournalPhysicalWritePlan) -> Unit,
+  ) -> Unit,
+  rollback : () -> Unit,
+  issue : (HostError) -> JournalFailure[Issue],
+) -> @publication_host.ClientJournalCommitObservation[
+  Stamp,
+  HostError,
+  HostError,
+  Issue,
+] {
+  let mut progress = BeforeWrite
+  let reply = self.write(
+    (rows, _) => {
+      progress = EnteredWrite
+      with_write(rows, change => {
+        if rows.stage(change) is Err(refusal) {
+          progress = RejectedWrite(refusal)
+          abort_write(
+            match refusal {
+              WriteConflict | EmptyPlan => refused_write_plan()
+              PhysicalWriteFailed(cause) => cause
+            },
+          )
+        }
+      })
+      progress = StagedWrite
+    },
+    () => {
+      if progress is StagedWrite {
+        progress = EnteredWrite
+      }
+      rollback()
+    },
+  )
+  match (reply, progress) {
+    (Ok(stamp), _) => Committed(Some(stamp))
+    (Err(cause), StagedWrite) => OutcomeUnknown(Some(cause), Some(cause))
+    (Err(cause), BeforeWrite) => Unavailable(issue(cause).issue())
+    (Err(cause), RejectedWrite(WriteConflict)) => Conflict(issue(cause).issue())
+    (
+      Err(cause),
+      EnteredWrite
+      | RejectedWrite(EmptyPlan | PhysicalWriteFailed(_)),
+    ) =>
+      match issue(cause) {
+        OriginalChanged(issue) => Conflict(issue)
+        JournalFailed(issue) => DefinitelyNotCommitted(issue)
+      }
+  }
+}
+
+///|
+/// After an uncertain first COMMIT, recognize only its exact saved successors.
+pub fn Journal::commit_first_run(
+  self : Self,
+  prepare : (WriteRows) -> @publication_host.ClientJournalPhysicalWritePlan,
+  assert_current : () -> Unit,
+) -> @publication_host.ClientJournalCommitObservation[
+  Stamp,
+  HostError,
+  HostError,
+  HostError,
+] {
+  let mut staged = None
+  let outcome = self.drive_write(
+    (rows, stage) => {
+      assert_current()
+      let change = prepare(rows)
+      stage(change)
+      staged = Some(change)
+    },
+    () => (),
+    cause => JournalFailed(cause),
+  )
+  if outcome is OutcomeUnknown(Some(attempt), _) &&
+    staged is Some(change) &&
+    self.recover(attempt, rows => {
+      assert_current()
+      let reader = rows.record_reader()
+      change.matches_successor((namespace_name, key, revision, body) => {
+        reader.matches(namespace_name, key, Some({ revision, body, }))
+      })
+    })
+    is Ok(true) {
+    Committed(None)
+  } else {
+    outcome
+  }
+}
+
+///|
 /// Bind one physical Journal and its exact same-attempt recovery to an
 /// operation's row decoder and write plan. The producer owns its evidence.
 pub fn[Plan, Original, Evidence, Issue] Journal::bind(
@@ -233,46 +334,11 @@ pub fn[Plan, Original, Evidence, Issue] Journal::bind(
       .bind(result => result)
     },
     compare_exchange: (change, evidence) => {
-      let mut progress = BeforeWrite
-      let reply = self.write(
-        (rows, _) => {
-          progress = EnteredWrite
-          with_write(evidence, rows, change, () => {
-            if rows.stage(change) is Err(refusal) {
-              progress = RejectedWrite(refusal)
-              abort_write(
-                match refusal {
-                  WriteConflict | EmptyPlan => refused_write_plan()
-                  PhysicalWriteFailed(cause) => cause
-                },
-              )
-            }
-          })
-          progress = StagedWrite
-        },
-        () => {
-          if progress is StagedWrite {
-            progress = EnteredWrite
-          }
-          rollback()
-        },
+      self.drive_write(
+        (rows, stage) => with_write(evidence, rows, change, () => stage(change)),
+        rollback,
+        issue,
       )
-      match (reply, progress) {
-        (Ok(stamp), _) => Committed(Some(stamp))
-        (Err(cause), StagedWrite) => OutcomeUnknown(Some(cause), Some(cause))
-        (Err(cause), BeforeWrite) => Unavailable(issue(cause).issue())
-        (Err(cause), RejectedWrite(WriteConflict)) =>
-          Conflict(issue(cause).issue())
-        (
-          Err(cause),
-          EnteredWrite
-          | RejectedWrite(EmptyPlan | PhysicalWriteFailed(_)),
-        ) =>
-          match issue(cause) {
-            OriginalChanged(issue) => Conflict(issue)
-            JournalFailed(issue) => DefinitelyNotCommitted(issue)
-          }
-      }
     },
     read_attempt: (attempt, purpose, confirm) => {
       let mut refusal = None

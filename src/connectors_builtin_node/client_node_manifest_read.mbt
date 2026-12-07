@@ -243,7 +243,7 @@ pub fn client_read_node_values_sdk_result_description(
         }
         match
           client_write_node_publication_clock(
-            node_publication_journal_loan(node_manifest_write_rows(rows)),
+            node_manifest_write_rows(rows).record_reader(),
             rows.record_writer(),
             clock,
             now,

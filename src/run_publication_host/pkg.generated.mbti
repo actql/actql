@@ -3146,6 +3146,8 @@ pub fn prepare_client_local_journal_settings_original(Array[ClientLocalJournalSe
 
 pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCapturedTaskRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeCapturedTaskFirstWriteMaterials, ClientJournalEncodingIssue]
 
+pub fn prepare_client_local_node_effect_first_write(ClientLocalNodeValuesSubmission, ClientEffectRunJournalAppend, ClientSavedRunLocatorsPlan, String, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientLocalNodeValuesReadyIssue]
+
 pub fn prepare_client_local_node_infer_first_write_materials(ClientCapturedInferRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue]
 
 pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientCompiledRun, ClientRunCompilation?, @run_publication.PublicationContract, ClientRequestIdentity, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, String, Double, (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], infer_materials? : ClientCapturedInferRunMaterials?, captured_task_materials? : ClientCapturedTaskRunMaterials?, terminal_content? : ClientSerializationPlanGraph?, compiled_plan_view? : String?) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue]
@@ -4815,11 +4817,13 @@ pub(all) enum ClientEffectRunIssue {
 }
 
 pub struct ClientEffectRunJournalAppend {
+  request : ClientRequestIdentity
   run : ClientRunJournalAppend
   preparing : ClientJournalPhysicalRow
   ready : ClientJournalPhysicalMutation
   locator : (String, Bytes)
 }
+pub fn ClientEffectRunJournalAppend::write_plan(Self, ClientSavedRunLocatorsPlan) -> ClientJournalPhysicalWritePlan?
 
 pub(all) struct ClientEffectRunMaterials {
   normalization : ClientEffectNormalizationMaterialCustody?
@@ -5637,6 +5641,7 @@ pub(all) struct ClientJournalPhysicalMutation {
   body : Bytes
 }
 pub fn ClientJournalPhysicalMutation::retains_exact_original(Self) -> Bool
+pub fn ClientJournalPhysicalMutation::successor_revision(Self) -> Int64
 
 pub(all) struct ClientJournalPhysicalPort[Store, Mark, E] {
   observe_read_stamp : (Store) -> Result[Mark, E]
@@ -5732,6 +5737,7 @@ pub(all) struct ClientJournalPhysicalWritePlan {
   guards : FixedArray[ClientJournalPhysicalExactRow]
   mutations : FixedArray[ClientJournalPhysicalMutation]
 }
+pub fn ClientJournalPhysicalWritePlan::matches_successor(Self, (String, String, Int64, Bytes) -> Bool) -> Bool
 
 type ClientJournalPointFact
 pub fn[E] ClientJournalPointFact::lookup(Self, ClientJournalOriginalDataStamp, ClientJournalPhysicalKey, (Int64) -> Result[Unit, E]) -> Result[ClientJournalPointFactLookup, E]

@@ -318,6 +318,58 @@ pub fn client_local_node_values_ready_write_guards(
 }
 
 ///|
+/// The first Effect Run and its Ready record share a Write along with the
+/// same epoch floor and lookup deadline as an ordinary Ready transition.
+pub fn prepare_client_local_node_effect_first_write(
+  observed : ClientLocalNodeValuesSubmission,
+  candidate : ClientEffectRunJournalAppend,
+  locators : ClientSavedRunLocatorsPlan,
+  request_observed_at : String,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[ClientJournalPhysicalWritePlan, ClientLocalNodeValuesReadyIssue] {
+  guard observed.clock.validity is Admissible &&
+    physical_equal(observed.snapshot.submission, candidate.preparing) &&
+    candidate.write_plan(locators) is Some(plan) &&
+    client_node_submission_epoch_floor_body(
+      observed.clock,
+      observed.authority.revision,
+    )
+    is Ok(next_authority) else {
+    return Err(ChangedOriginal)
+  }
+  let deadline = match
+    prepare_client_request_lookup_deadline(
+      observed.snapshot.record.reference,
+      candidate.request,
+      locators.by_id.definition_cid,
+      request_observed_at,
+      fund,
+    ) {
+    Ok(row) => row
+    Err(issue) => return Err(Encoding(issue))
+  }
+  let (authority, _, _) = client_node_submission_preparing_points()
+  let guards = Array::from_fixed_array(plan.guards)
+  guards.push({
+    namespace_name: authority.namespace_name,
+    row: observed.authority,
+  })
+  let mutations = Array::from_fixed_array(plan.mutations)
+  if next_authority is Some(body) {
+    mutations.push({
+      target: authority,
+      expected_revision: Some(observed.authority.revision),
+      body,
+    })
+  }
+  mutations.push(deadline)
+  Ok({
+    guards: FixedArray::from_array(guards),
+    mutations: FixedArray::from_array(mutations),
+  })
+}
+
+///|
 /// Visit the optional epoch floor and lookup deadline ahead of the Ready
 /// CAS. Every mutation belongs to the same guarded physical transaction.
 pub fn visit_client_local_node_values_ready_writes(

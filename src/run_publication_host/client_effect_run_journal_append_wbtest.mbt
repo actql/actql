@@ -105,6 +105,83 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   )
   assert_eq(key, client_request_scope_cid(request))
   assert_eq((issued_revision, issued_body), (17L, b"1"))
+  let locators = prepare_client_saved_run_locators(
+    reference,
+    request,
+    definition,
+    point => read(point.key.namespace_name, point.key.key),
+    _ => Err("unexpected saved Run"),
+  ).unwrap()
+  let write = candidate.write_plan(locators).unwrap()
+  assert_eq(write.guards.length(), 1)
+  assert_eq(write.guards[0].namespace_name, "client_submitted_intents")
+  assert_eq(write.guards[0].row.body, before.body)
+  assert_eq(write.mutations.length(), 5)
+  assert_eq(write.mutations[0].expected_revision, Some(issued_revision))
+  assert_eq(write.mutations[1].body, body)
+  assert_eq(write.mutations[3].target.key, locator.0)
+  assert_eq(write.mutations[4].expected_revision, Some(before.revision))
+  assert_eq(write.mutations[4].body, ready)
+  let authority = inventory_row(
+    "authority",
+    epoch_authority_fixture_body("1200"),
+    revision=5L,
+  )
+  let clock = select_client_node_submission_epoch_clock(
+    admit_client_submission_epoch_custody(authority.body).unwrap(),
+    reference.epoch,
+    now.to_int64(),
+    None,
+  ).unwrap()
+  let observed = { snapshot, locator: None, authority, clock, }
+  let offer = prepare_client_local_node_effect_first_write(
+    observed,
+    candidate,
+    locators,
+    at,
+    (_, _, _) => Ok(()),
+  ).unwrap()
+  assert_eq(offer.guards[1].namespace_name, "client_submission_epoch")
+  assert_eq(offer.guards[1].row.body, authority.body)
+  assert_eq(offer.mutations[5].expected_revision, Some(authority.revision))
+  assert_eq(offer.mutations[5].body, epoch_authority_fixture_body("1500"))
+  assert_eq(
+    offer.mutations[6].target.namespace_name,
+    CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
+  )
+  assert_eq(offer.mutations[6].target.key, client_request_scope_cid(request))
+  let successor = Array::from_fixed_array(offer.mutations).map(mutation => {
+    let revision = mutation.successor_revision()
+    (
+      mutation.target.namespace_name,
+      inventory_row(mutation.target.key, mutation.body, revision~),
+    )
+  })
+  let matches = (namespace_name, key, revision, body) => {
+    inventory_read(successor, namespace_name, key) is Ok(Some(row)) &&
+    row.revision == revision &&
+    row.body == body
+  }
+  assert_true(offer.matches_successor(matches))
+  assert_false(
+    offer.matches_successor((namespace_name, key, revision, body) => {
+      if namespace_name == "client_submitted_intents" {
+        matches(namespace_name, key, revision - 1L, body)
+      } else {
+        matches(namespace_name, key, revision, body)
+      }
+    }),
+  )
+  assert_true(
+    prepare_client_local_node_effect_first_write(
+      observed,
+      candidate,
+      locators,
+      at,
+      (_, _, _) => Err(CapacityExceeded),
+    )
+    is Err(Encoding(CapacityExceeded)),
+  )
   let (row, policy, observation) = decode_client_run_journal_row_with_observation_originals(
     body,
   ).unwrap()

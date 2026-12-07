@@ -71,11 +71,6 @@ pub fn client_select_node_stored_publication_observation(
 }
 
 ///|
-extern "js" fn node_publication_journal_loan(
-  rows : @node_journal.ReadRows,
-) -> @node_sqlite.SqliteRecordLoan = "(rows) => rows.recordLoan()"
-
-///|
 fn ClientNodeStoredPublicationObservation::assert_current(self : Self) -> Unit {
   if !(self.current)() {
     @node_journal.abort_write((self.denied)())
@@ -315,9 +310,9 @@ fn[T] read_node_committed_result(
   ) -> Result[T, ClientNodeValuesStoredPublicationIssue],
   record_stamp~ : ((@publication_host.ClientJournalOriginalDataStamp) -> Unit)? = None,
 ) -> Result[T, ClientNodeValuesStoredPublicationIssue] {
-  let read = rows => {
+  let read = (rows : @node_journal.ReadRows) => {
     let physical = client_bind_node_publication_read(
-      node_publication_journal_loan(rows),
+      rows.record_reader(),
       fund_body,
       None,
     )

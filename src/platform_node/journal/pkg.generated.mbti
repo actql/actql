@@ -31,6 +31,7 @@ pub type HostError
 #external
 pub type Journal
 pub fn[Plan, Original, Evidence, Issue] Journal::bind(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp?, Plan) -> Result[Original, Issue], (Evidence, WriteRows, @run_publication_host.ClientJournalPhysicalWritePlan, () -> Unit) -> Unit, () -> Unit, (HostError) -> JournalFailure[Issue]) -> @run_publication_host.ClientOperationJournal[Plan, Original, @run_publication_host.ClientJournalOriginalDataStamp, Evidence, HostError, HostError, Issue]
+pub fn Journal::commit_first_run(Self, (WriteRows) -> @run_publication_host.ClientJournalPhysicalWritePlan, () -> Unit) -> @run_publication_host.ClientJournalCommitObservation[@run_publication_host.ClientJournalOriginalDataStamp, HostError, HostError, HostError]
 pub fn[T] Journal::read(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp) -> T) -> Result[T, HostError]
 pub fn[T] Journal::read_snapshot(Self, (ReadRows) -> T) -> Result[T, HostError]
 pub fn Journal::recover(Self, HostError, (ReadRows) -> Bool) -> Result[Bool, HostError]
@@ -44,6 +45,7 @@ pub(all) enum JournalFailure[Issue] {
 #external
 pub type ReadRows
 pub fn ReadRows::matches_exact(Self, String, String, Int64, Bytes) -> Bool
+pub fn ReadRows::record_reader(Self) -> @sqlite_scope.SqliteRecordLoan
 
 #external
 pub type WriteRows

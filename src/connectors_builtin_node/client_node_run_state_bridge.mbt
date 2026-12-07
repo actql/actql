@@ -4,11 +4,6 @@ extern "js" fn NodeStatusServices::claim(
 ) -> ClientNodeValuesPhysicalClaim? = "(services) => services.claim()"
 
 ///|
-extern "js" fn node_status_record_loan(
-  rows : @node_journal.ReadRows,
-) -> @node_sqlite.SqliteRecordLoan = "(rows) => rows.recordLoan()"
-
-///|
 extern "js" fn NodeStatusServices::fund_body(self : Self) -> (Int64) -> Bool = "(services) => services.fundBody"
 
 ///|
@@ -37,7 +32,7 @@ fn read_node_saved_status_original(
       .claim()
       .map(claim => {
         let read = client_bind_node_publication_read(
-          node_status_record_loan(rows),
+          rows.record_reader(),
           services.fund_body(),
           None,
         )

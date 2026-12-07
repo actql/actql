@@ -33,6 +33,11 @@ pub fn ClientJournalPhysicalMutation::retains_exact_original(
 }
 
 ///|
+pub fn ClientJournalPhysicalMutation::successor_revision(self : Self) -> Int64 {
+  self.expected_revision.unwrap_or(-1L) + 1L
+}
+
+///|
 /// Physical application of the original offered mutation. A retained row
 /// means the physical owner observed exact bytes and left them unchanged.
 /// Neither result is a COMMIT acknowledgement.
@@ -69,6 +74,23 @@ pub(all) struct ClientJournalPhysicalExactRow {
 pub(all) struct ClientJournalPhysicalWritePlan {
   guards : FixedArray[ClientJournalPhysicalExactRow]
   mutations : FixedArray[ClientJournalPhysicalMutation]
+}
+
+///|
+/// Confirm the exact successor of a staged Write inside its same-attempt Read.
+pub fn ClientJournalPhysicalWritePlan::matches_successor(
+  self : Self,
+  matches : (String, String, Int64, Bytes) -> Bool,
+) -> Bool {
+  !self.mutations.is_empty() &&
+  self.mutations.all(mutation => {
+    matches(
+      mutation.target.namespace_name,
+      mutation.target.key,
+      mutation.successor_revision(),
+      mutation.body,
+    )
+  })
 }
 
 ///|

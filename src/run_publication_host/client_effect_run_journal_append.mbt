@@ -4,6 +4,7 @@
 /// transaction.
 /// These bytes confer neither a COMMIT acknowledgement nor a start claim.
 pub struct ClientEffectRunJournalAppend {
+  request : ClientRequestIdentity
   run : ClientRunJournalAppend
   preparing : ClientJournalPhysicalRow
   ready : ClientJournalPhysicalMutation
@@ -15,6 +16,27 @@ pub fn client_effect_run_journal_append_rows(
   candidate : ClientEffectRunJournalAppend,
 ) -> (ClientRunJournalAppend, ClientJournalPhysicalRow, Bytes, (String, Bytes)) {
   (candidate.run, candidate.preparing, candidate.ready.body, candidate.locator)
+}
+
+///|
+/// Apply the existing first Effect candidate and both Run locators in one
+/// physical Write. The caller holds the same original Submission and Store.
+pub fn ClientEffectRunJournalAppend::write_plan(
+  self : ClientEffectRunJournalAppend,
+  locators : ClientSavedRunLocatorsPlan,
+) -> ClientJournalPhysicalWritePlan? {
+  guard locators.first_insertions() is Some((_, by_id, by_definition)) &&
+    by_definition.target.key == self.locator.0 &&
+    by_definition.body == self.locator.1 else {
+    return None
+  }
+  let (issued, run) = self.run.mutations()
+  Some({
+    guards: [
+      { namespace_name: self.ready.target.namespace_name, row: self.preparing, },
+    ],
+    mutations: [issued, run, by_id, by_definition, self.ready],
+  })
 }
 
 ///|
@@ -310,7 +332,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
   }
-  Ok({ run, preparing, ready, locator, })
+  Ok({ request, run, preparing, ready, locator, })
 }
 
 ///|

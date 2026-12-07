@@ -81,7 +81,7 @@ fn matches_saved_result_successor(
   for i, change in changes {
     if !(rows[i] is Some(row) &&
       row.key == change.target.key &&
-      row.revision == change.expected_revision.unwrap_or(-1L) + 1L &&
+      change.successor_revision() == row.revision &&
       row.body == change.body) {
       return false
     }
