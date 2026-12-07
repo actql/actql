@@ -5,6 +5,7 @@ import test from 'node:test';
 const originalProvider = await import(process.env.ACTQL_TEST_GMAIL_PROVIDER_MODULE ??
   new URL('../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js', import.meta.url).href) as Provider;
 import {prepareGmailThreadReadSequence} from '../site/gmail-thread-read.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {openHttpsCredentialBinding,closeHttpsCredentialBinding,callHttpsCredentialResource}
@@ -98,7 +99,10 @@ test('shared Gmail reader retains separate original operation grants responses a
     siteKey:'gmail',siteGeneration:1,runtimeBundleCid:'runtime',connectorRegistration:'gmail',connectorRevision:'gmail/0.1',
     resourceOrigin:server.origin,runInvocationCid:'run',taskAttempt:1,dispatchRequestCid:'dispatch',operation:'gmail:threads:list'});
   const list=Object.freeze({grant:{},scope}),get=Object.freeze({grant:{},scope:Object.freeze({...scope,operation:'gmail:threads:get'})});
-  const control={identity:(grant: unknown)=>grant===list.grant?'list-grant':'get-grant'};
+  const common = await import(new URL(
+    '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+  const control = registerCredentialHttpAdmission(
+    {identity: (grant: unknown) => grant === list.grant ? 'list-grant' : 'get-grant'}, common);
   const journal={claim(identity: string){const grant=identity==='list-grant'?list.grant:get.grant;
       return {replayed:false,grant,use:{},record:{useCid:'use',grantCid:identity}};},
     authorize(){},finish(){}};
