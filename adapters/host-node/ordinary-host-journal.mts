@@ -9,7 +9,6 @@ import {admitHostRootFormat, rejectLegacyHostControlRoot} from './host-root-form
 import {openFreshOrdinaryValuesState, openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 import {prepareCanonicalStandardAccount} from './ordinary-local-account.mjs';
 import {openOrdinaryValuesPublisher} from './ordinary-values-publication-owner.mjs';
-import {bindScopedNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import recipeModule from './host-journal-service-recipe.cjs';
@@ -331,7 +330,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     const selectedAuthority = state.publisher.selectStoreAuthority(moon, selectedPrincipal);
     const selectedOptions = Object.freeze({...options as object, storeAuthorityCid: selectedAuthority});
     const publisher = await openOrdinaryValuesPublisher(state.publisher, prepared, selectedOptions,
-      selectedAuthority, current, moon, bindScopedNodeValuesJournal(journal));
+      selectedAuthority, current, moon, journal.scopedFacts);
     valuesPublisher = publisher;
     return publisher;
   }

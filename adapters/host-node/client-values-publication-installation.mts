@@ -16,7 +16,7 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import type {SelectedNodeJournalInstallation} from './client-values-journal-adoption.mjs';
-import {bindScopedNodeValuesJournal, type openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import type {NodeValuesJournal, ScopedFacts} from './client-values-journal-bootstrap.mjs';
 import type {NodeValuesPublicationDatabase} from './ordinary-values-journal-adoption.mjs';
 import type {openOrdinaryValuesPublisher} from './ordinary-values-publication-owner.mjs';
 import type {runInstalledStrategy} from '../host-common/strategy.mjs';
@@ -63,7 +63,7 @@ type SavedPayloadTransfer = Readonly<{
   checkCancellation(): void;
 }>;
 type StoredPublication<Value> = Readonly<{kind: 'found'; value: Value}> | Readonly<{kind: 'not_found'}>;
-type Journal = Pick<ReturnType<typeof openNodeValuesJournal>, 'withPublisherInstallation' | 'publisherInstallation' | 'facts' | 'store'>;
+type Journal = Pick<NodeValuesJournal, 'withPublisherInstallation' | 'publisherInstallation' | 'scopedFacts'>;
 type PublicationControl = Pick<ReturnType<typeof runtimeCore>['publicationControl'],
   'withNodeValuesPublisherOriginals' | 'withNodeValuesCommitValidation' | 'withNodeResultPayloadOriginals' |
   'withNodeContentGenerationOriginal'>;
@@ -161,14 +161,14 @@ type Runtime = Readonly<{
   clientObserveNodeValuesRequestCancellationPublication(run: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: PublicationRead, current: () => boolean): unknown;
-  clientReadNodeValuesSdkResultDescription(store: object, journal: ReturnType<typeof bindScopedNodeValuesJournal>,
+  clientReadNodeValuesSdkResultDescription(store: object, journal: ScopedFacts,
     namespace: string, scope: string, definition: string, resultName: string, principal: string, purpose: string,
     attemptId: string, format: string, policy: object, observeAccount: () => unknown,
     fundBody: SavedFunding['body'], fundSubmission: SavedFunding['submission'], fundRun: SavedFunding['run'],
     fundConstruction: SavedFunding['construction'], fundNested: SavedFunding['nested'], cancelled: () => boolean,
     cancelCause: () => unknown, now: () => string, maximumBytes: bigint, contractWireBytes: number, contractNodes: number,
     contractDepth: number, replyWireBytes: number, replyNodes: number, replyDepth: number): unknown;
-  clientDriveNodeSavedResult(store: object, journal: ReturnType<typeof bindScopedNodeValuesJournal>,
+  clientDriveNodeSavedResult(store: object, journal: ScopedFacts,
     namespace: string, scope: string, definition: string, resultName: string, principal: string, purpose: string,
     attemptId: string, format: string, policy: object, observeAccount: () => unknown,
     maxRowBytes: number, maxChunkBytes: number, maxBytes: bigint,
@@ -176,7 +176,7 @@ type Runtime = Readonly<{
     fundRun: SavedFunding['run'], fundConstruction: SavedFunding['construction'], fundNested: SavedFunding['nested'],
     io: NodeSavedResultIO, now: () => string):
     Promise<Readonly<{receipt: DeliveryReceipt}> | Readonly<{cause: unknown}>>;
-  clientReadNodeValuesSdkDeliveryAttempt(store: object, journal: ReturnType<typeof bindScopedNodeValuesJournal>,
+  clientReadNodeValuesSdkDeliveryAttempt(store: object, journal: ScopedFacts,
     namespace: string, scope: string, definition: string, resultName: string, principal: string, purpose: string,
     attemptId: string, policy: object, observeAccount: () => unknown,
     fundBody: SavedFunding['body'], fundSubmission: SavedFunding['submission'], fundRun: SavedFunding['run'],
@@ -203,7 +203,7 @@ export function bindNodeValuesPublicationInstallation(
     throw new TypeError('ClientNodeValuesPublicationInstallationUnavailable');
   }
   const journalInstallation = journal.publisherInstallation(moon);
-  const scopedJournal = bindScopedNodeValuesJournal(journal);
+  const scopedJournal = journal.scopedFacts;
   const originalPhysicalWords = physicalWords(database);
   const {original, usesInstalledResultAuthority} = journal.withPublisherInstallation(moon, (installation, policy) => {
     if (policy === undefined) throw new TypeError('ClientNodeValuesPublicationInstallationUnavailable');
