@@ -12,6 +12,7 @@ import {isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
+import {DatabaseSync} from 'node:sqlite';
 import {platformKey} from '../packages/native-cli/bin/actql.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {verifyNativeCliRelease} from './native-cli-release.mjs';
@@ -344,6 +345,42 @@ export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) 
     const body = await readFile(path, 'utf8');
     assert.deepEqual(body.trimEnd().split('\n').map(row => JSON.parse(row) as unknown), results[names[index]]);
   }
+
+  const output = 'retained-result.jsonl', receipt = 'result.receipt.json';
+  const fileArgs = ['result', fresh.run.run_id, '--result', names[0]!, '--format', 'jsonl', '--output', output];
+  await cli([...fileArgs, '--receipt', receipt], project);
+  const body = await readFile(join(project, output));
+  const outputStat = await lstat(join(project, output), {bigint: true});
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const database = new DatabaseSync(join(project, '.actql', stateDirectory, journalDatabaseFile));
+  try {
+    const namespace = 'client_local_read_evidence';
+    const reservations = database.prepare('SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity WHERE namespace = ?').all(namespace);
+    assert.equal(reservations.length, 1);
+    const {reservation_key: key, reserved_bytes: bytes, reserved_objects: objects} = reservations[0]!;
+    assert.equal(typeof key, 'string');
+    assert.equal(bytes, 65_536);
+    assert.equal(objects, 1);
+    assert.equal(database.prepare('DELETE FROM actql_capacity WHERE namespace = ? AND reservation_key = ?').run(namespace, key).changes, 1);
+    try {
+      const refusedReceipt = 'refused-result.receipt.json';
+      const refused = await cli([...fileArgs, '--receipt', refusedReceipt], project, 1);
+      assert.equal(refused.stdout, '');
+      assert.match(refused.stderr, /\bLocalReadStartRefused\b/u);
+      await assert.rejects(lstat(join(project, refusedReceipt)), {code: 'ENOENT'});
+      assert.deepEqual(await readFile(join(project, output)), body);
+      const unchanged = await lstat(join(project, output), {bigint: true});
+      assert.equal(unchanged.ino, outputStat.ino);
+      assert.equal(unchanged.mtimeNs, outputStat.mtimeNs);
+    } finally {
+      assert.equal(database.prepare('INSERT INTO actql_capacity VALUES (?, ?, ?, ?)').run(namespace, key, bytes, objects).changes, 1);
+    }
+  } finally { database.close(); }
+  const restoredReceipt = 'restored-result.receipt.json';
+  await cli([...fileArgs, '--receipt', restoredReceipt], project);
+  assert.deepEqual(await readFile(join(project, restoredReceipt)), await readFile(join(project, receipt)));
+  console.log('Native source-free progress: retained Result receipt requires its original reservation');
+
   for (const operation of ['sql', 'aql']) {
     const output = operation + '.jsonl';
     const result = await cli([operation, 'SELECT 247 AS n', '--format', 'jsonl', '--output', output], project);

@@ -265,6 +265,15 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
     },
     max_body_bytes: @host.client_publication_read_evidence_limits().body_bytes,
   }
+  if file is Some(_) &&
+    attempt is @host.RetainedSavedResult(_, _, _, Some(_)) &&
+    store.require_first_delivery_evidence_reservation(
+      store_read,
+      record.request,
+    )
+    is Err(issue) {
+    return Err(storage(issue))
+  }
   let prior = match read(evidence_key) {
     Ok(value) => value
     Err(issue) => return Err(storage(issue))

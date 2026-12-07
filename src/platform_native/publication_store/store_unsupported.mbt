@@ -530,11 +530,11 @@ pub fn Store::resolve_committed_result(
 type NativePublicationFirstDeliveryEvidence
 
 ///|
-pub fn Store::read_first_delivery_evidence(
+pub fn Store::require_first_delivery_evidence_reservation(
   _self : Store,
+  _store_read : @sqlite.NativeStoreRead,
   _request : @run_host.ClientRequestIdentity,
-  _attempt_id : String,
-) -> Result[Bytes, NativePublicationStoreIssue] {
+) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
