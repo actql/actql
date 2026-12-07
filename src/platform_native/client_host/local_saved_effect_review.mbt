@@ -185,7 +185,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
     }
     // Observe first; then grow this SAME Read before ciphertext/decrypt/JSON.
     // The Store rechecks the exact revision/extent, not a caller byte guess.
-    let stamped = self.store.uses_stamped_publication_reads()
+    let stamped = self.store.uses_combined_publication()
     let controls = @execution.preparation_representation_cost({
       // The stamped case coholds the captured pair, Store transition and
       // Common stamp/currentness owner across rollback and scope return.
@@ -304,7 +304,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
 fn NativeLocalSavedEffectReview::reobserve_saved_effect_checkpoint(
   self : Self,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  if !self.store.uses_stamped_publication_reads() {
+  if !self.store.uses_combined_publication() {
     return Ok(())
   }
   guard !self.retired &&
@@ -328,7 +328,7 @@ pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(
   self : Self,
   journal : NativeLocalStoreOperation,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  if !self.store.uses_stamped_publication_reads() {
+  if !self.store.uses_combined_publication() {
     return Ok(())
   }
   self._checkpoint_approval_read = None
@@ -375,7 +375,7 @@ fn NativeLocalSavedEffectReview::take_checkpoint_approval_read(
   self : Self,
   completing : Bool,
 ) -> Bool {
-  if !self.store.uses_stamped_publication_reads() {
+  if !self.store.uses_combined_publication() {
     return true
   }
   let proof = self._checkpoint_approval_read

@@ -3,7 +3,6 @@
 // business domain, Result grant, Reader or replacement installation.
 priv struct LocalCommandRunObservationOriginal {
   operation : @local_host.NativeLocalStoreOperation
-  mut journal_operation : @local_host.NativeLocalStoreOperation?
   mut root_bridge : @local_sqlite.NativeStoreOperationOriginal?
   mut store : @local_store.Store?
   mut failure : @local_store.NativePublicationStoreOpenFailure?
@@ -27,7 +26,6 @@ priv struct LocalCommandRunObservationOriginal {
 // Read. Activation and all original/configuration checks occur before Store IO.
 fn LocalCommandPreparationOriginal::prepare_run_observation_operation(
   self : LocalCommandPreparationOriginal,
-  journal~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.host is Some(host) &&
     self.pair is Some(pair) &&
@@ -54,7 +52,6 @@ fn LocalCommandPreparationOriginal::prepare_run_observation_operation(
   }
   let retained : LocalCommandRunObservationOriginal = {
     operation,
-    journal_operation: None,
     root_bridge: None,
     store: None,
     failure: None,
@@ -68,17 +65,7 @@ fn LocalCommandPreparationOriginal::prepare_run_observation_operation(
     attempted: false,
     _retained_store_issue: None,
   }
-  // Retain the first original before preparing the separate Journal carrier.
   self.run_observation = Some(retained)
-  if journal {
-    match
-      @local_host.prepare_native_local_run_observation_store_operation(
-        capture, runtime, library,
-      ) {
-      Err(issue) => return Err(CommandStoreOperation(issue))
-      Ok(value) => retained.journal_operation = Some(value)
-    }
-  }
   Ok(())
 }
 
@@ -118,7 +105,11 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
     .sqlite_original()
     .unwrap_or_else(() => stop("LocalRunObservationOriginalUnavailable"))
   original.root_bridge = Some(bridge)
-  let canonical_storage = self.canonical_publication_storage(original.operation)
+  let combined = command_preparation_result(
+    original.operation
+    .combined_journal_original()
+    .map_err(issue => CommandStoreOperation(issue)),
+  )
   let parent = match
     @local_filesystem.open_private_root_in_current_read_context_with_custody(
       managed,
@@ -164,7 +155,7 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
       existing=true,
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       root_ownership=expected_parent.map(_ => ownership),
-      canonical_storage~,
+      combined_journal=Some(combined),
     ) {
     Ok(store) => {
       original.store = Some(store)
@@ -264,13 +255,7 @@ fn LocalCommandPreparationOriginal::close_run_observation(
     }
   }
   original.root_bridge = None
-  if original.journal_operation is Some(journal) {
-    match journal.close_captured_journal_database() {
-      Err(issue) => return Err(CommandStoreOperation(issue))
-      Ok(_) => original.journal_operation = None
-    }
-  }
-  match original.operation.close_checked() {
+  match original.operation.close_captured_journal_database() {
     Err(issue) => Err(CommandStoreOperation(issue))
     Ok(_) => {
       self.run_observation = None

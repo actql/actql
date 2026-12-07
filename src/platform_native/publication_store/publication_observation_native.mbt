@@ -1,4 +1,71 @@
 ///|
+pub fn[Issue] Store::observe_original_result_status(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  namespace_id : String,
+  scope : String,
+  run_definition_cid : String,
+  name : String,
+  at : String,
+  limits : @publication.CommittedPublicationLimits,
+  admit : (NativeCommittedResult) -> Result[Unit, Issue],
+) -> Result[
+  Result[(@publication.PublicationContract, String)?, Issue],
+  NativePublicationStoreIssue,
+] {
+  self.with_borrowed_journal_write(write, () => {
+    let read = write.read_access()
+    let resolved = match
+      self
+      .prepare_combined_result_construction()
+      .bind(_ => {
+        self.with_canonical_publication_snapshot(() => {
+          self.resolve_committed_result_in_scope(
+            read,
+            namespace_id,
+            scope,
+            run_definition_cid,
+            name,
+            limits.wire_bytes,
+            limits.nodes,
+            limits.depth,
+          )
+        })
+      }) {
+      Err(issue) => return Err(issue)
+      Ok(None) => return Ok(Ok(None))
+      Ok(Some(value)) => value
+    }
+    if admit(resolved) is Err(issue) {
+      return Ok(Err(issue))
+    }
+    let schema = self.read_result_schema_in_scope(
+      read,
+      resolved.read.result_schema_cid,
+    )
+    schema
+    .bind(schema => {
+      self.observe_publication_payload_facts_in_scope(
+        read,
+        [resolved.binding],
+        [schema],
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      )
+    })
+    .bind(_ => {
+      @publication.result_retention_clock_contract_cid(resolved.retention).map_err(issue => {
+          DeliveryIssuance(issue)
+        },
+      )
+    })
+    .bind(clock => self.observe_trusted_clock_in_scope(write, clock, at))
+    .map(trusted_at => Ok(Some((resolved.retention, trusted_at))))
+  })
+}
+
+///|
 /// Reobserve the same Store's original sealed generations and all binding
 /// facts. This opens no payload stream, creates no attempt and grants no read
 /// authority. Physical/capacity/cleanup responsibility stays with this Store.

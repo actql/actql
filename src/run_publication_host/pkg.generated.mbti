@@ -3490,6 +3490,8 @@ pub fn project_client_remote_task_run(ClientRemoteTaskProgress, String, Bool, Ar
 
 pub fn publication_capacity_preflight_fits(FixedArray[Int64]) -> Bool
 
+pub fn read_client_captured_content_record(String, Int64, Bytes, Int32) -> ClientCapturedContentRecord?
+
 pub fn read_client_captured_effect_subject(ClientEffectAllowedRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedEffectPreviewInputs, @checkpoint_runtime.SealedCheckpoint) -> Result[ClientCapturedEffectSubjectRead, ClientEffectCheckpointBindingIssue]
 
 pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, LocalSDKDeliveryDeletionFence, String, @run_publication.CommittedPublicationLimits, ClientLocalRunPolicyOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.PublicationContract) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape) -> Result[ClientCommittedResultRead, E]
@@ -4083,6 +4085,12 @@ pub(all) enum ClientCapturedContentCustodyState {
   SealedContent((String, String, String))
   RetiringContent((String, String, String))
   RetiredContent
+}
+
+pub(all) enum ClientCapturedContentRecord {
+  CapturedContentCleanupPending
+  CapturedContentRetired
+  CapturedContentSealed(String, UInt64, UInt64, Int64)
 }
 
 pub(all) enum ClientCapturedContentStorageIssue {

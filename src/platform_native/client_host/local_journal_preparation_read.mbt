@@ -3,11 +3,12 @@
 // same-pair capture opens inside this call, so trusted opening and command work
 // share one source observation. An already-open capture observes current state
 // afresh at this public entry; cached open success never selects that shortcut.
-// The callback is not an authority, admission receipt or cleanup ACK. Its
-// caller retains its own output/primary in an out-slot before returning.
+// A saved delivery may carry its admitted package through its own scopes.
+// SQLite currentness and the original Read's lifetime still belong to each scope.
 pub fn[T] NativeLocalJournalCapture::with_original_read(
   self : NativeLocalJournalCapture,
   operation : (NativeLocalHostConnection) -> T,
+  resume_result~ : NativeLocalReadPolicyBinding? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   if self.closing ||
     self.read_operation.is_entered() ||
@@ -21,6 +22,13 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
   }
   if original.store_operation is Some(_) {
     return Err(OriginalResourceScopePending)
+  }
+  if resume_result is Some(binding) &&
+    !(self.opening is JournalAcquired(host) &&
+    binding.capture is Some(owner) &&
+    physical_equal(self, owner) &&
+    physical_equal(host, binding.host)) {
+    return Err(CustodyLost)
   }
   // Retire any earlier operation before opening. A successful opening can
   // then retain its actual row through this same closed entry.
@@ -39,7 +47,11 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
   if !opened_here {
     host.journal.admitted_adoption = None
     native_timing_count(32)
-    match original.check_journal_current(host) {
+    match
+      original.check_journal_current(
+        host,
+        retained_runtime=resume_result is Some(_),
+      ) {
       Err(issue) => {
         self.read_operation_issue = Some(issue)
         return Err(issue)
@@ -380,7 +392,7 @@ fn NativeLocalJournalCapture::check_current_between_original_phases(
             Err(issue) => Err(issue)
             Ok(_) =>
               original.stage(@arena.HostSqlite, fn() {
-                host.check_binding_sqlite_fence()
+                host.check_binding_fence_in_original_sqlite()
               })
           }
         }

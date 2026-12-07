@@ -1,0 +1,502 @@
+///|
+pub(all) struct NativeSavedResultReadObservation[Cause] {
+  artifact_cid : String?
+  reply : Result[
+    NativeSavedResultReadReply,
+    @host.ClientSavedResultReadIssue[Cause],
+  ]
+}
+
+///|
+/// Prepare the opening Core reply inside the captured Read. The CLI returns
+/// the enclosing capture before Core can stage START or open the material.
+pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
+  self : Self,
+  run : NativeClientOriginalRunSelection,
+  store : @publication_store.Store,
+  namespace_id : String,
+  request : @host.ClientSavedResultReadRequest,
+  at : String,
+  cause : (NativeSavedResultCause) -> Cause,
+  file~ : (String, String, String)? = None,
+) -> NativeSavedResultReadObservation[Cause] {
+  fn refuse(
+    issue : @host.ClientSavedResultReadIssue[Cause],
+  ) -> NativeSavedResultReadObservation[Cause] {
+    { artifact_cid: None, reply: Err(issue), }
+  }
+  guard self.capture is Some(capture) &&
+    self.scope == run.scope &&
+    self.run_policy_original is Some((_, _, policy)) else {
+    return refuse(SavedResultOriginalMismatch)
+  }
+  let target : @result_access.NativeResultAccessRequest = {
+    namespace_id,
+    authority_scope_cid: run.scope,
+    run_definition_cid: @publication.publication_contract_identity(
+      run.definition,
+    ),
+    principal_id: request.principal_id,
+    purpose: request.purpose,
+    result_name: request.result_name,
+    format: request.format,
+    attempt_id: request.attempt_id,
+  }
+  let storage = issue => cause(SavedResultNativeStore(issue))
+  let denied = (issue : NativeLocalReadBindingIssue) => {
+    match issue {
+      AuthorizationDenied | Journal(AuthorizationDenied) | PolicyNotSelected =>
+        @host.SavedResultAccessDenied
+      Disabled | PolicyExpired => SavedResultUnavailable
+      SelectionMismatch => SavedResultOriginalMismatch
+      _ => SavedResultStorageFailure(cause(SavedResultNativeBinding(issue)))
+    }
+  }
+  let parent = match self.host.session.parent.private_ownership() {
+    Ok(value) => value
+    Err(issue) =>
+      return refuse(
+        SavedResultStorageFailure(storage(@publication_store.Filesystem(issue))),
+      )
+  }
+  let original_store = match
+    store.select_committed_publication_store(
+      self.host.session.journal_installation,
+      (parent.device, parent.inode),
+      namespace_id,
+    ) {
+    Ok(value) => value
+    Err(issue) => return refuse(SavedResultStorageFailure(storage(issue)))
+  }
+  let artifact = Ref(None)
+  let refusal : Ref[@host.ClientSavedResultReadIssue[Cause]?] = Ref(None)
+  let admitted = read_binding_with_material_in_original_read(capture, (
+    host,
+    material,
+    operations,
+  ) => {
+    guard physical_equal(host, self.host) &&
+      operations.store_write is Some(access) else {
+      return Err(SelectionMismatch)
+    }
+    Ok(
+      store.read_saved_result_original(
+        access.read_access(),
+        namespace_id,
+        run.scope,
+        target.run_definition_cid,
+        request.result_name,
+        original_store,
+        policy,
+        at,
+        request.limits,
+        () => {
+          self
+          .require_request_in_snapshot(
+            run.request,
+            target,
+            at,
+            material,
+            operations.reads,
+          )
+          .bind(_ => {
+            match
+              host.journal.retained(run.request, reads=Some(operations.reads)) {
+              Ok(Some(record)) if @publication.publication_contract_identity(
+                  record.definition,
+                ) ==
+                target.run_definition_cid => Ok(record)
+              Ok(_) => Err(Journal(ForeignRun))
+              Err(issue) => Err(Journal(issue))
+            }
+          })
+          .map_err(issue => {
+            refusal.val = Some(denied(issue))
+            @publication_store.StateCollision
+          })
+        },
+        (record, publication_request) => {
+          guard record.local_run_policy_originals is Some(policy) else {
+            return Err(@publication_store.StateCollision)
+          }
+          @host.bind_client_committed_run_write_context(
+            original_store,
+            record.request,
+            record.definition,
+            policy,
+            record.publication_binding,
+            publication_request,
+            request.limits,
+          ).map_err(_ => @publication_store.StateCollision)
+        },
+        (store_read, record, original, read) => {
+          self
+          .prepare_saved_result_read_materials(
+            store, store_read, record, original, target, request, at, read, cause,
+            denied, file, artifact,
+          )
+          .bind(prepared => {
+            let (materials, evidence) = prepared
+            @host.prepare_client_saved_result_read(
+              request,
+              at,
+              materials,
+              evidence,
+              key => read(key).map_err(storage),
+            ).map(original => @host.ClientJournalReadReply::{
+              original: @host.SavedResultReadOriginal(original),
+              stamp: None,
+            })
+          })
+          .map_err(issue => {
+            refusal.val = Some(issue)
+            @publication_store.StateCollision
+          })
+        },
+      ),
+    )
+  })
+  let admitted = match admitted {
+    Ok(value) => value
+    Err(issue) => return refuse(denied(issue))
+  }
+  let reply = match admitted {
+    Ok(reply) => Ok(reply)
+    Err(@publication_store.StateCollision) if refusal.val is Some(issue) =>
+      Err(issue)
+    Err(@publication_store.Database(@sqlite.NotFound)) =>
+      Err(SavedResultUnavailable)
+    Err(issue) => Err(SavedResultStorageFailure(storage(issue)))
+  }
+  { artifact_cid: artifact.val, reply, }
+}
+
+///|
+fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
+  self : Self,
+  store : @publication_store.Store,
+  store_read : @sqlite.NativeStoreRead,
+  record : NativeClientRunRecord,
+  original : @host.ClientCommittedResultRead,
+  target : @result_access.NativeResultAccessRequest,
+  request : @host.ClientSavedResultReadRequest,
+  at : String,
+  read : (@host.ClientJournalPhysicalBodyTarget) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    @publication_store.NativePublicationStoreIssue,
+  ],
+  cause : (NativeSavedResultCause) -> Cause,
+  denied : (NativeLocalReadBindingIssue) -> @host.ClientSavedResultReadIssue[
+    Cause,
+  ],
+  file : (String, String, String)?,
+  artifact : Ref[String?],
+) -> Result[
+  (@host.ClientSavedResultReadMaterials, NativeSavedResultEvidence),
+  @host.ClientSavedResultReadIssue[Cause],
+] {
+  let storage = issue => {
+    @host.SavedResultStorageFailure(cause(SavedResultNativeStore(issue)))
+  }
+  let journal = issue => {
+    @host.SavedResultStorageFailure(cause(SavedResultNativeJournal(issue)))
+  }
+  let selected = original.selected.selected()
+  let material = selected.material()
+  guard self.capture is Some(capture) &&
+    selected.material_schema() is Some(schema) else {
+    return Err(SavedResultOriginalMismatch)
+  }
+  let (index_cid, manifest_cid) = selected.publication_identities()
+  let facts : @result_access.NativeResultReadFacts = {
+    request: target,
+    public_index_entry_cid: index_cid,
+    result_manifest_cid: manifest_cid,
+    result_artifact_cid: material.result_artifact_cid,
+    result_definition_cid: material.result_definition_cid,
+    material_generation_cid: material.material_generation_cid,
+    observed_at: at,
+  }
+  let policy_cid = material.effective_data_policy_cid
+  let policy = match
+    self.host.journal.select_publication_policy(
+      record.publication_policy_originals,
+      OriginalRequest,
+      policy_cid,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(journal(issue))
+  }
+  if self.retain_result_policy_original(record.request, facts, policy)
+    is Err(issue) {
+    return Err(denied(issue))
+  }
+  artifact.val = Some(material.result_artifact_cid)
+  let scope : @publication.DeliveryAttemptLookupScope = {
+    namespace_id: target.namespace_id,
+    authority_scope_cid: target.authority_scope_cid,
+    run_definition_cid: target.run_definition_cid,
+    principal_id: request.principal_id,
+    purpose: request.purpose,
+    result_name: request.result_name,
+    attempt_id: request.attempt_id,
+  }
+  let deletion = match
+    @host.local_sdk_delivery_deletion_fence_coordinates(
+      scope.namespace_id,
+      scope.authority_scope_cid,
+      scope.run_definition_cid,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(SavedResultOriginalMismatch)
+  }
+  let attempt = match
+    store.read_saved_result_attempt_in_original(store_read, scope) {
+    Ok(value) => value
+    Err(issue) => return Err(storage(issue))
+  }
+  let evidence_key : @host.ClientJournalPhysicalBodyTarget = {
+    key: {
+      namespace_name: @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
+      key: @publication.delivery_attempt_storage_key(request.attempt_id),
+    },
+    max_body_bytes: @host.client_publication_read_evidence_limits().body_bytes,
+  }
+  let prior = match read(evidence_key) {
+    Ok(value) => value
+    Err(issue) => return Err(storage(issue))
+  }
+  let (grant, packet, clock) = match attempt {
+    @host.RetainedSavedResult(attempt, grant, _, receipt) => {
+      guard prior is Some(row) &&
+        row.key == evidence_key.key.key &&
+        row.revision == 0L else {
+        return Err(SavedResultOriginalMismatch)
+      }
+      match
+        retained_saved_result_evidence(
+          selected,
+          attempt,
+          grant,
+          scope,
+          record.request,
+          facts,
+          policy_cid,
+          row.body,
+        ) {
+        Ok(Some(fields)) => {
+          if file is Some((path, parent, name)) && receipt is Some(_) {
+            guard epoch_text(fields, "sink") == Some("file") &&
+              epoch_text(fields, "read_original_cid") ==
+              Some(self.selection_cid) &&
+              read_local_file_destination_original(fields) is Ok(destination) else {
+              return Err(SavedResultOriginalMismatch)
+            }
+            if self.open_file_output_directory(path, parent, name) is Err(issue) {
+              return Err(denied(issue))
+            }
+            self.file_original = Some(destination)
+          }
+          (grant, row.body, None)
+        }
+        Ok(None) => return Err(SavedResultOriginalMismatch)
+        Err(issue) => return Err(SavedResultIssuanceFailure(issue))
+      }
+    }
+    @host.FreshSavedResult => {
+      if prior is Some(_) {
+        return Err(SavedResultOriginalMismatch)
+      }
+      match selected.read_available_at(at) {
+        Ok(true) => ()
+        Ok(false) => return Err(SavedResultUnavailable)
+        Err(issue) => return Err(SavedResultIssuanceFailure(issue))
+      }
+      let clock = match selected.retention_clock_contract_cid() {
+        Ok(cid) =>
+          match prepare_native_saved_result_clock(cid, at, read) {
+            Ok(value) => value
+            Err(issue) => return Err(storage(issue))
+          }
+        Err(issue) => return Err(SavedResultIssuanceFailure(issue))
+      }
+      if file is Some((path, parent, name)) {
+        match
+          self
+          .open_file_output_directory(path, parent, name)
+          .bind(_ => self.open_file_output_writer()) {
+          Ok(_) => ()
+          Err(issue) => return Err(denied(issue))
+        }
+      }
+      if self.require_receiver(facts) is Err(issue) {
+        return Err(denied(issue))
+      }
+      let bodies = match
+        self.read_admission_preimages(record.request, facts, policy_cid) {
+        Ok(value) => value
+        Err(issue) => return Err(denied(issue))
+      }
+      let packet = match local_read_evidence_packet(record.request, bodies) {
+        Ok(value) => value
+        Err(issue) => return Err(journal(issue))
+      }
+      let terms : @publication.PublicationReadGrantTerms = {
+        principal_id: request.principal_id,
+        purpose: request.purpose,
+        data_ceiling_cid: bodies.ceiling.cid,
+        max_bytes: self.selection.max_bytes,
+        max_uses: self.selection.max_uses,
+        expires_at: self.expires_at,
+        authorization_context_cid: bodies.authorization.cid,
+      }
+      match
+        selected.issue_result_grant(
+          [request.format],
+          terms,
+          bodies.egress.cid,
+          request.limits,
+        ) {
+        Ok(grant) => (grant, packet, Some(clock))
+        Err(issue) => return Err(SavedResultIssuanceFailure(issue))
+      }
+    }
+  }
+  if attempt is @host.RetainedSavedResult(attempt, _, _, _) {
+    let usage_key = @publication.publication_contract_identity(grant)
+    let usage = match
+      read({
+        key: {
+          namespace_name: @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
+          key: usage_key,
+        },
+        max_body_bytes: request.limits.wire_bytes.to_int64(),
+      }) {
+      Ok(Some(row)) if row.key == usage_key => (row.revision, row.body)
+      Ok(_) => return Err(SavedResultOriginalMismatch)
+      Err(issue) => return Err(storage(issue))
+    }
+    match
+      @publication.prepare_first_delivery_grant_use(
+        grant,
+        attempt,
+        Some(usage),
+        request.limits.wire_bytes,
+        request.limits.nodes,
+        request.limits.depth,
+      ) {
+      Err(@publication.PreviouslyClaimedGrantUse) => ()
+      Err(issue) => return Err(SavedResultGrantUseFailure(issue))
+      Ok(_) => return Err(SavedResultOriginalMismatch)
+    }
+  }
+  Ok(
+    (
+      {
+        publication: original.request,
+        selected,
+        head: original.head,
+        grant,
+        read_evidence: packet,
+        retained_evidence: None,
+        attempt,
+      },
+      {
+        capture,
+        selected: material,
+        schema,
+        max_bytes: self.selection.max_bytes,
+        request_scope: @host.client_request_scope_cid(record.request),
+        maximum_scopes: self.host.journal.max_records.to_int64(),
+        clock,
+        deletion,
+      },
+    ),
+  )
+}
+
+///|
+fn prepare_native_saved_result_clock(
+  clock_cid : String,
+  at : String,
+  read : (@host.ClientJournalPhysicalBodyTarget) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    @publication_store.NativePublicationStoreIssue,
+  ],
+) -> Result[
+  @host.ClientJournalPhysicalWritePlan,
+  @publication_store.NativePublicationStoreIssue,
+] {
+  guard @host.admit_client_publication_clock_sample(at) is Some(sample) else {
+    return Err(ClockRegression)
+  }
+  let namespace_name = "trusted_clock"
+  read({ key: { namespace_name, key: clock_cid, }, max_body_bytes: 64L, }).bind(prior => {
+      let guards : FixedArray[@host.ClientJournalPhysicalExactRow] = match
+        prior {
+        Some(row) => [{ namespace_name, row, }]
+        None => []
+      }
+      match
+        sample.change(clock_cid, prior.map(row => (row.revision, row.body))) {
+        @host.MalformedClock => Err(StateCollision)
+        @host.ClockRegression => Err(ClockRegression)
+        @host.RetainClock => Ok({ guards, mutations: [], })
+        @host.WriteClock(change) => Ok({ guards, mutations: [change], })
+      }
+    },
+  )
+}
+
+///|
+fn retained_saved_result_evidence(
+  selected : @publication.CommittedResultSelection,
+  attempt : @publication.PublicationContract,
+  grant : @publication.PublicationContract,
+  scope : @publication.DeliveryAttemptLookupScope,
+  request : @host.ClientRequestIdentity,
+  facts : @result_access.NativeResultReadFacts,
+  policy_cid : String,
+  body : Bytes,
+) -> Result[@decode.ObjectView?, @publication.DeliveryIssuanceIssue] {
+  guard local_read_evidence_object(
+      body,
+      ["authorization_context", "data_ceiling", "egress_admission", "request"],
+      65536,
+    )
+    is Ok(packet) &&
+    epoch_text(packet, "request") is Some(request_wire) &&
+    @host.client_request_identity_record_wire(request) is Ok(expected_request) &&
+    request_wire == expected_request &&
+    epoch_text(packet, "authorization_context") is Some(authorization) &&
+    epoch_text(packet, "data_ceiling") is Some(ceiling) &&
+    epoch_text(packet, "egress_admission") is Some(egress) &&
+    local_read_egress_fields(egress) is Ok(fields) &&
+    epoch_text(fields, "public_index_entry_cid") ==
+    Some(facts.public_index_entry_cid) &&
+    epoch_text(fields, "result_manifest_cid") == Some(facts.result_manifest_cid) &&
+    epoch_text(fields, "result_artifact_cid") == Some(facts.result_artifact_cid) &&
+    epoch_text(fields, "result_definition_cid") ==
+    Some(facts.result_definition_cid) &&
+    epoch_text(fields, "material_generation_cid") ==
+    Some(facts.material_generation_cid) &&
+    epoch_text(fields, "effective_data_policy_cid") == Some(policy_cid) &&
+    @host.encode_client_local_read_evidence_body(
+      request_wire, authorization, ceiling, egress,
+    )
+    is Ok(exact) &&
+    exact == body else {
+    return Ok(None)
+  }
+  let cid = wire => "sha256:" + @sha.hex(@utf8.encode(wire))
+  selected
+  .delivery_attempt_matches_evidence(
+    attempt,
+    grant,
+    scope,
+    cid(authorization),
+    cid(ceiling),
+    cid(egress),
+  )
+  .map(matches => if matches { Some(fields) } else { None })
+}

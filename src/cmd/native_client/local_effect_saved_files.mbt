@@ -40,15 +40,16 @@ fn[T] LocalCommandPreparationOriginal::with_saved_effect_journal(
   self : Self,
   call : () -> T raise ClientStop,
 ) -> T raise ClientStop {
-  guard self.run_observation is Some(observation) &&
-    observation.journal_operation is Some(operation) else {
+  guard self.run_observation is Some(observation) else {
     stop("LocalCheckpointReadUnavailable")
   }
+  let operation = observation.operation
   command_preparation_result(
     operation
     .begin_captured_journal_read()
     .map_err(issue => CommandStoreOperation(issue)),
   )
+  |> ignore
   let result = Ok(call()) catch { ClientStop(message) => Err(message) }
   let returned = operation.finish_captured_journal_read()
   if returned is Err(issue) {

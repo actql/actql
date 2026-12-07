@@ -12,20 +12,23 @@ fn[T] local_result_read_value(
 // Private stable correlation, not a new identity domain or authority. The
 // existing attempt Owner compares the actual saved request and durable facts.
 fn local_result_file_attempt(
-  selected : LocalOriginalRunSelection,
+  request : @run_host.ClientRequestIdentity,
+  namespace_id : String,
+  run_definition_cid : String,
   principal : String,
   purpose : String,
   result_name : String,
   destination : LocalResultFileSelection,
 ) -> String raise ClientStop {
-  let original_request = @run_host.client_request_identity_record_wire(
-    selected.request,
-  ).unwrap_or_else(() => stop("LocalOriginalRunReferenceMismatch"))
+  let original_request = @run_host.client_request_identity_record_wire(request).unwrap_or_else(() => {
+      stop("LocalOriginalRunReferenceMismatch")
+    },
+  )
   let body = encode_request_json(
     Json::array([
       Json::string(original_request),
-      Json::string(selected.namespace_id),
-      Json::string(selected.run_definition_cid),
+      Json::string(namespace_id),
+      Json::string(run_definition_cid),
       Json::string(principal),
       Json::string(purpose),
       Json::string(result_name),
@@ -47,17 +50,11 @@ fn local_result_file_deliveries(
   child : @argparse.Matches,
   actual : LocalCommandResultOriginal,
   selected : LocalOriginalRunSelection,
-  names : String,
   delivery : LocalResultDeliverySelection,
 ) -> String raise ClientStop {
   guard actual.owner.business is Some(business) && !delivery.files.is_empty() else {
     stop("LocalReadOriginalCustodyUnavailable")
   }
-  // Resolve the entire name selection from the original Manifest before any
-  // output acquisition. Neither current configuration nor policy supplies it.
-  let selected_names = delivery.files.map(destination => {
-    local_result_name(names, destination.result_name)
-  })
   // Reject protected metadata destinations before any output can be exposed.
   // This is a current original-namespace check, not a pathname-derived grant.
   let paths = delivery.files.map(value => value.path)
@@ -78,9 +75,9 @@ fn local_result_file_deliveries(
   let mut failure : String? = None
   for index in 0..<delivery.files.length() {
     let destination = delivery.files[index]
-    let result_name = selected_names[index]
+    let result_name = destination.result_name.unwrap_or(actual.result_name)
     let mut attempt_id = ""
-    let mut result_cid = ""
+    let mut result_cid : String? = None
     let outcome = try {
       let binding = if index == 0 {
         actual.binding
@@ -88,7 +85,7 @@ fn local_result_file_deliveries(
         actual.capture.bind_requested_original_result_read_in_original_read(
           actual.policy,
           actual.original,
-          actual.store,
+          Some(actual.store),
           selected.namespace_id,
           result_name,
           @env.now().to_double(),
@@ -108,7 +105,9 @@ fn local_result_file_deliveries(
       let parameters = binding.disclosure_parameters()
         |> local_result_read_value
       attempt_id = local_result_file_attempt(
-        selected,
+        selected.request,
+        selected.namespace_id,
+        selected.run_definition_cid,
         settings.principal,
         parameters.purpose,
         result_name,
@@ -165,7 +164,7 @@ fn local_result_file_deliveries(
       if !current() {
         stop("LocalReadAuthorizationDenied")
       }
-      result_cid = committed.read.result_artifact_cid
+      result_cid = Some(committed.read.result_artifact_cid)
       Ok(
         local_admitted_result_stream(
           selected~,
@@ -194,63 +193,30 @@ fn local_result_file_deliveries(
         },
       )
     }
-    let fields : Map[String, Json] = Map::from_array([
-      (
-        "delivery_id",
-        Json::string(
-          if attempt_id.is_empty() {
-            "requested-" + index.to_string()
-          } else {
-            attempt_id
-          },
-        ),
-      ),
-      ("run_id", Json::string(required(child, "run"))),
-      (
-        "request",
-        Json::object(
-          Map::from_array([
-            ("result", Json::string(result_name)),
-            ("result_cid", Json::string(result_cid)),
-            ("format", Json::string(destination.format)),
-            ("path", Json::string(destination.path)),
-          ]),
-        ),
-      ),
-      ("attempt", Json::number(if attempt_id.is_empty() { 0 } else { 1 })),
-    ])
-    match outcome {
+    let reported = match outcome {
       Ok(wire) => {
         let receipt = @publication.admit_publication_contract(
           "result_delivery_receipt", wire, 65536, 8192, 64,
         ).unwrap_or_else(() => stop("LocalResultReceiptUnavailable"))
-        let receipt_json = local_delivery_contract_json(receipt)
-        guard receipt_json is Object(receipt_fields) &&
-          json_text(receipt_fields, "result_artifact_cid") == Some(result_cid) else {
-          stop("LocalResultReceiptUnavailable")
-        }
-        guard fields.get("request") is Some(Object(request_fields)) else {
-          stop("LocalResultReceiptUnavailable")
-        }
-        request_fields["result_cid"] = Json::string(result_cid)
-        fields["status"] = Json::string("delivered")
-        fields["receipt"] = receipt_json
         receipts.push(wire)
+        Ok(receipt)
       }
       Err(issue) => {
-        // A caller error cannot turn an unconfirmed physical operation into a
-        // failed-with-no-exposure assertion. Keep the unresolved presentation.
         failure = Some(issue)
-        fields["status"] = Json::string("pending")
-        fields["error"] = Json::object(
-          Map::from_array([
-            ("code", Json::string("LocalResultDeliveryUnconfirmed")),
-            ("message", Json::string(issue)),
-          ]),
-        )
+        Err(issue)
       }
     }
-    reports.push(Json::object(fields))
+    reports.push(
+      local_result_delivery_report(
+        required(child, "run"),
+        index,
+        destination,
+        result_name,
+        result_cid,
+        attempt_id,
+        reported,
+      ),
+    )
     if failure is Some(_) {
       break
     }
@@ -264,7 +230,7 @@ fn local_result_file_deliveries(
         receipts,
         delivery.files.length(),
       ).unwrap_or_else(() => stop("LocalResultReceiptUnavailable"))
-      local_write_result_receipt(path, wire, crypto)
+      local_write_result_receipt(path, wire, () => local_generation_cid(crypto))
       Ok(())
     } catch {
       ClientStop(issue) => Err(issue)
@@ -282,41 +248,116 @@ fn local_result_file_deliveries(
   }
   command_result_delivery_failed.val = failure is Some(_)
   if delivery.json {
-    let saved = local_result_host_value(
-      actual.capture.lookup_submitted_run_state_for_original_in_original_read(
-        settings.principal,
-        settings.connection,
-        actual.original,
-        @env.now().to_double(),
-      ),
-      "saved Run after delivery",
-    ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
-    let state = @json.parse(saved.wire()) catch {
-      _ => stop("LocalOriginalRunStateUnavailable")
-    }
-    return encode_request_json(
-      Json::object(
-        Map::from_array([
-          ("version", Json::string("actql-cli-run-response/0.1")),
-          ("run", state),
-          (
-            "delivery_status",
-            Json::string(
-              if failure is Some(_) {
-                "pending"
-              } else {
-                "delivered"
-              },
-            ),
-          ),
-          ("deliveries", Json::array(reports)),
-        ]),
-      ),
-      1048576,
+    let saved = local_result_delivery_run_state(
+      actual.capture,
+      settings,
+      actual.original,
     )
+    return local_result_delivery_json(saved, reports, failure is Some(_))
   }
   if failure is Some(issue) {
     stop(issue)
   }
   ""
+}
+
+///|
+fn local_result_delivery_report(
+  run_id : String,
+  index : Int32,
+  destination : LocalResultFileSelection,
+  result_name : String,
+  result_cid : String?,
+  attempt_id : String,
+  outcome : Result[@publication.PublicationContract, String],
+) -> Json raise ClientStop {
+  let fields : Map[String, Json] = Map::from_array([
+    (
+      "delivery_id",
+      Json::string(
+        if attempt_id.is_empty() {
+          "requested-" + index.to_string()
+        } else {
+          attempt_id
+        },
+      ),
+    ),
+    ("run_id", Json::string(run_id)),
+    ("attempt", Json::number(if attempt_id.is_empty() { 0 } else { 1 })),
+  ])
+  let artifact = match outcome {
+    Ok(receipt) => {
+      let projected = local_delivery_contract_json(receipt)
+      guard projected is Object(receipt_fields) &&
+        json_text(receipt_fields, "result_artifact_cid") is Some(artifact) &&
+        (result_cid is None || result_cid == Some(artifact)) else {
+        stop("LocalResultReceiptUnavailable")
+      }
+      fields["status"] = Json::string("delivered")
+      fields["receipt"] = projected
+      artifact
+    }
+    Err(issue) => {
+      // A refusal can still leave exposure or a durable attempt.
+      fields["status"] = Json::string("pending")
+      fields["error"] = Json::object(
+        Map::from_array([
+          ("code", Json::string("LocalResultDeliveryUnconfirmed")),
+          ("message", Json::string(issue)),
+        ]),
+      )
+      result_cid.unwrap_or("")
+    }
+  }
+  fields["request"] = Json::object(
+    Map::from_array([
+      ("result", Json::string(result_name)),
+      ("result_cid", Json::string(artifact)),
+      ("format", Json::string(destination.format)),
+      ("path", Json::string(destination.path)),
+    ]),
+  )
+  Json::object(fields)
+}
+
+///|
+fn local_result_delivery_run_state(
+  capture : @local_host.NativeLocalJournalCapture,
+  settings : LocalHostSettings,
+  original : @local_host.NativeClientOriginalRunSelection,
+) -> @local_host.NativeClientSavedRunState raise ClientStop {
+  local_result_host_value(
+    capture.lookup_submitted_run_state_for_original_in_original_read(
+      settings.principal,
+      settings.connection,
+      original,
+      @env.now().to_double(),
+    ),
+    "saved Run after delivery",
+  ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
+}
+
+///|
+fn local_result_delivery_json(
+  saved : @local_host.NativeClientSavedRunState,
+  reports : Array[Json],
+  pending : Bool,
+) -> String raise ClientStop {
+  let state = @json.parse(saved.wire()) catch {
+    _ => stop("LocalOriginalRunStateUnavailable")
+  }
+  encode_request_json(
+    Json::object(
+      Map::from_array([
+        ("version", Json::string("actql-cli-run-response/0.1")),
+        ("run", state),
+        (
+          "delivery_status",
+          Json::string(if pending { "pending" } else { "delivered" }),
+        ),
+        ("deliveries", Json::array(reports)),
+      ]),
+    ),
+    1048576,
+  )
 }

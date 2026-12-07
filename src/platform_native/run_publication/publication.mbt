@@ -202,8 +202,16 @@ struct NativeRunPublicationService {
   max_nodes : Int32
   max_depth : Int32
   client_request : @publication_host.ClientRequestIdentity?
+  store_current : () -> Result[Unit, @store.NativePublicationStoreIssue]
+  committed_context : ((@publication.PublicationContract) -> Result[
+    @publication_host.CommittedReadContext,
+    NativeRunPublicationIssue,
+  ])?
   commit_guard : (
-    () -> Result[NativeRunPublicationResult, NativeRunPublicationIssue],
+    (@sqlite.NativeStoreWrite?) -> Result[
+      NativeRunPublicationResult,
+      NativeRunPublicationIssue,
+    ],
   ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]
 }
 
@@ -235,10 +243,18 @@ pub fn install_native_run_publication_service(
   max_nodes : Int32,
   max_depth : Int32,
   client_request~ : @publication_host.ClientRequestIdentity? = None,
+  store_current~ : (() -> Result[Unit, @store.NativePublicationStoreIssue])? = None,
+  committed_context~ : ((@publication.PublicationContract) -> Result[
+    @publication_host.CommittedReadContext,
+    NativeRunPublicationIssue,
+  ])? = None,
   commit_guard~ : (
-    () -> Result[NativeRunPublicationResult, NativeRunPublicationIssue],
+    (@sqlite.NativeStoreWrite?) -> Result[
+      NativeRunPublicationResult,
+      NativeRunPublicationIssue,
+    ],
   ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] = work => {
-    work()
+    work(None)
   },
 ) -> Result[NativeRunPublicationService, NativeRunPublicationIssue] {
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
@@ -251,6 +267,8 @@ pub fn install_native_run_publication_service(
       max_nodes,
       max_depth,
       client_request,
+      store_current: store_current.unwrap_or(() => store.retained_data_current()),
+      committed_context,
       commit_guard,
     })
   }
@@ -1213,7 +1231,7 @@ fn native_publication_publisher_scope(
   Ok({
     store_authority,
     current: () => {
-      match service.store.retained_data_current() {
+      match (service.store_current)() {
         Ok(_) => true
         Err(issue) => {
           current_issue.val = Some(issue)
@@ -1351,7 +1369,7 @@ fn commit_new_effect_free_run_native(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  (service.commit_guard)(() => {
+  (service.commit_guard)(journal_write => {
     port.drive_commit(
       request,
       attempt,
@@ -1359,6 +1377,11 @@ fn commit_new_effect_free_run_native(
       index,
       denied,
       () => {
+        let committed_write = match
+          service.original_committed_write(request, journal_write) {
+          Ok(value) => value
+          Err(issue) => return @publication.Refused(issue)
+        }
         let committed = service.store.commit_publication(
           evidence.run_definition,
           evidence.invocation,
@@ -1379,14 +1402,38 @@ fn commit_new_effect_free_run_native(
           service.max_nodes,
           service.max_depth,
           capture~,
+          committed_write~,
         )
-        native_publication_physical_commit(committed, request, attempt)
+        native_publication_physical_commit(
+          committed,
+          request,
+          attempt,
+          journal_write=committed_write is Some(_),
+        )
       },
       () => {
         inspect_existing_commit(service, evidence, intent, request, capture~)
       },
     )
   })
+}
+
+///|
+fn NativeRunPublicationService::original_committed_write(
+  self : NativeRunPublicationService,
+  request : @publication.PublicationContract,
+  write : @sqlite.NativeStoreWrite?,
+) -> Result[
+  (@sqlite.NativeStoreWrite, @publication_host.CommittedReadContext)?,
+  NativeRunPublicationIssue,
+] {
+  match self.committed_context {
+    None => Ok(None)
+    Some(bind) => {
+      guard write is Some(original) else { return Err(CommitFenceUnavailable) }
+      bind(request).map(context => Some((original, context)))
+    }
+  }
 }
 
 ///|
@@ -1400,6 +1447,7 @@ fn native_publication_physical_commit(
   ],
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
+  journal_write~ : Bool = false,
 ) -> @publication.PublicationPublisherPhysicalCommit[
   NativeRunPublicationResult,
   NativeRunPublicationIssue,
@@ -1417,6 +1465,8 @@ fn native_publication_physical_commit(
         committed: value.committed,
         idempotent: value.idempotent,
       })
+    Err(@store.PublicationCommitConflict) if journal_write =>
+      Refused(CommitConflict)
     Err(@store.PublicationCommitConflict) =>
       DefiniteIndexConflict(CommitConflict)
     Err(

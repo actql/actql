@@ -14,6 +14,9 @@ priv struct NativeLocalJournalOriginalResources {
   mut interrupted : Bool
   // One existing original flight, retained through a failed switch.
   mut store_operation : NativeLocalStoreOperationReceiver?
+  // The combined Store's original candidate. The Database owns the actual
+  // association and confirms it before this operation can be lent.
+  mut combined_store_operation : NativeLocalStoreOperation?
 }
 
 ///|
@@ -33,6 +36,7 @@ fn native_local_journal_original_resources(
     active_phase: None,
     interrupted: false,
     store_operation: None,
+    combined_store_operation: None,
   }
 }
 
@@ -74,7 +78,6 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
     opening_database: None,
     opening_physical_failure: None,
     opening_inspection: None,
-    initial_publication: None,
     crypto,
     ttl_ms,
     max_records,
@@ -269,7 +272,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     Ok(value) => value
   }
   let canonical = self.session.canonical_journal is Some(_)
-  let (file, selection, publication) = match
+  let (file, selection, custody_cid) = match
     original.stage(@arena.HostRead, fn() {
       match self.session.require_current_original_read_roots() {
         Err(issue) => return Err(issue)
@@ -316,19 +319,12 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
           return Err(ConfigurationLimit)
         }
       }
-      let selection = match self.session.select_journal_adoption(file, marker) {
+      let (selection, custody_cid) = match
+        self.session.select_journal_adoption_with_custody(file, marker) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      let publication = if canonical && selection is @host.InitializeOriginal(_) {
-        match self.session.prepare_canonical_publication_file() {
-          Ok(value) => Some(value)
-          Err(issue) => return Err(issue)
-        }
-      } else {
-        None
-      }
-      Ok((file, selection, publication))
+      Ok((file, selection, custody_cid))
     }) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -336,15 +332,10 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
   // Only the actual original marker selects first initialization. Existing
   // Session admission and the existing-only open retain missing-state refusals.
   let ownership = file.ownership
-  let adoption_body = native_journal_adoption_row(selection).row.body
+  let adoption_body = file.journal_custody
   let first = selection is @host.InitializeOriginal(_)
   if !first && self.initial_signing is Some(_) {
     return Err(AmbiguousInitialization)
-  }
-  if publication is Some((path, ownership)) &&
-    self.initialize_canonical_publication(original, library, path, ownership)
-    is Err(issue) {
-    return Err(issue)
   }
   let database_path = self.session.state_path +
     "/" +
@@ -453,18 +444,23 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
         bootstrap=Some(bootstrap),
         opening_ownership=Some(ownership),
         canonical_queries=if canonical { Some(queries) } else { None },
+        adoption_marker=custody_cid.map(_ => adoption_body),
         max_retained_intent_bytes=self.max_retained_intent_bytes,
       )
     }) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let adoption_cid = match
-    original.stage(@arena.HostRead, fn() {
-      local_adoption_digest(self.crypto, adoption_body)
-    }) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
+  let adoption_cid = match custody_cid {
+    Some(value) => value
+    None =>
+      match
+        original.stage(@arena.HostRead, fn() {
+          local_adoption_digest(self.crypto, adoption_body)
+        }) {
+        Err(issue) => return Err(issue)
+        Ok(value) => value
+      }
   }
   let connected : NativeLocalHostConnection = {
     session: self.session,
@@ -473,6 +469,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     journal,
     adoption_body,
     adoption_cid,
+    combined_adoption: custody_cid.map(value => (selection, value)),
     ownership,
     journal_stamp: None,
     closed: false,
@@ -505,7 +502,9 @@ fn NativeLocalJournalOriginalResources::check_opened_journal_originals(
   host : NativeLocalHostConnection,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   match
-    self.stage(@arena.HostSqlite, fn() { host.check_binding_sqlite_fence() }) {
+    self.stage(@arena.HostSqlite, fn() {
+      host.check_binding_fence_in_original_sqlite()
+    }) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -536,6 +535,7 @@ priv enum NativeLocalJournalCurrentRows {
 fn NativeLocalJournalOriginalResources::check_journal_current(
   self : NativeLocalJournalOriginalResources,
   host : NativeLocalHostConnection,
+  retained_runtime~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let mut admitted = false
   defer (if !admitted && host.journal_stamp is Some(owner) {
@@ -546,10 +546,10 @@ fn NativeLocalJournalOriginalResources::check_journal_current(
     host,
     self,
     // The Runtime callback owns its original Read bracket.
-    (host, _) => host.check_binding_read_prefix(),
+    (host, _) => host.check_binding_read_prefix(retained_runtime~),
     (host, original) => {
       original.stage(@arena.HostSqlite, fn() {
-        host.check_binding_sqlite_fence()
+        host.check_binding_fence_in_original_sqlite()
       })
     },
     (host, original) => {
@@ -587,7 +587,7 @@ fn NativeLocalJournalOriginalResources::check_journal_current(
             .bind(_ => {
               local_adoption_row(
                 host.database,
-                host.adoption_body,
+                host.adoption_row_body(),
                 reads=Some(reads),
               )
             })

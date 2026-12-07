@@ -9,6 +9,7 @@ struct NativeLocalHostConnection {
   journal : NativeClientRunJournal
   adoption_body : Bytes
   adoption_cid : String
+  combined_adoption : (@host.ClientLocalJournalAdoptionSelection, String)?
   ownership : @filesystem.NativeFileOwnership
   mut journal_stamp : NativeLocalJournalStamp?
   mut worker_provisioning_attempt : NativeLocalWorkerProvisioningAttempt?
@@ -314,6 +315,7 @@ fn NativeLocalAdoptionSession::bind_journal(
     journal,
     adoption_body,
     adoption_cid,
+    combined_adoption: None,
     ownership,
     journal_stamp: None,
     closed: false,
@@ -420,6 +422,16 @@ pub fn NativeLocalHostConnection::adoption_cid(
   self : NativeLocalHostConnection,
 ) -> String {
   self.adoption_cid
+}
+
+///|
+fn NativeLocalHostConnection::adoption_row_body(
+  self : NativeLocalHostConnection,
+) -> Bytes {
+  match self.combined_adoption {
+    Some((selection, _)) => native_journal_adoption_row(selection).row.body
+    None => self.adoption_body
+  }
 }
 
 ///|

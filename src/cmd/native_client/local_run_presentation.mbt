@@ -115,7 +115,7 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
       local_write_result_receipt(
         path,
         @publication.publication_contract_json(receipt),
-        crypto,
+        () => local_generation_cid(crypto),
       )
       let current = observed
         .original_run_receipt_for_export(

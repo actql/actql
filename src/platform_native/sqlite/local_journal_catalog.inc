@@ -8,10 +8,13 @@ typedef struct {
   const char *assign_application_id;
 } actql_local_catalog_profile;
 
+static const actql_local_sqlite_catalog_entry actql_combined_catalog[] = {
+  ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_ENTRIES
+};
 static const actql_local_catalog_profile actql_journal_catalog_profile = {
-  actql_local_sqlite_catalog, ACTQL_LOCAL_SQLITE_CATALOG_COUNT,
-  ACTQL_LOCAL_SQLITE_READ_CATALOG, ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_APPLICATION_ID),
-  "PRAGMA main.application_id=" ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_APPLICATION_ID)
+  actql_combined_catalog, ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT,
+  ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG, ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID),
+  "PRAGMA main.application_id=" ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID)
 };
 static const actql_local_catalog_profile actql_publication_catalog_profile = {
   actql_local_sqlite_publication_catalog, ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT,
@@ -54,8 +57,7 @@ static int actql_observe_local_catalog(actql_native_sqlite_database *database,
   actql_native_sqlite_library *library = database->library;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, library->prepare_v2)(
     database->database, profile->query, -1, &statement, NULL);
-  bool seen[ACTQL_LOCAL_SQLITE_CATALOG_COUNT >= ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT
-    ? ACTQL_LOCAL_SQLITE_CATALOG_COUNT : ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT] = {false};
+  bool seen[ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT] = {false};
   size_t matches = 0;
   if (code == SQLITE_OK) {
     while ((code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, library->step)(statement)) == SQLITE_ROW) {
@@ -228,7 +230,8 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_match_local_journal_singleton(
     moonbit_bytes_t namespace_name, int32_t namespace_bytes,
     moonbit_bytes_t key, int32_t key_bytes, int64_t revision,
     moonbit_bytes_t body, int32_t body_bytes) {
-  if (!actql_local_journal_catalog_scope(database)) return 5;
+  if (!actql_local_journal_catalog_scope(database) &&
+      !(actql_local_publication_catalog_scope(database) && database->journal_catalog_observed)) return 5;
   if (namespace_bytes <= 0 || namespace_bytes > 512 || key_bytes <= 0 ||
       key_bytes > 512 || revision < 0 || body_bytes <= 0 || body_bytes > 8192 ||
       body_bytes > database->max_body_bytes) return 4;

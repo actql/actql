@@ -6,42 +6,12 @@ priv struct NativePublicationStampOwner {
 }
 
 ///|
-#derive(Eq)
-priv struct NativeCommittedResultSelection {
-  namespace_id : String
-  authority_scope_cid : String
-  run_definition_cid : String
-  result_name : String
-  max_wire_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-}
-
-///|
-struct NativeCommittedResultFact {
-  original : @run_host.ClientJournalSelectedFact[
-    NativeCommittedResultSelection,
-    NativeCommittedResult,
-  ]
-}
-
-///|
 extern "C" fn native_publication_result_timing_count(tag : Int32) -> Unit = "actql_native_timing_count"
 
 ///|
-/// Whether this is the installed AQLP Store. Its independent physical Read
-/// supplies the generation for retained publication data.
-pub fn Store::uses_stamped_publication_reads(self : Store) -> Bool {
+/// The publication shares the installed Run Journal's SQLite database.
+pub fn Store::uses_combined_publication(self : Store) -> Bool {
   self.canonical_publication
-}
-
-///|
-/// Test a held fact against the most recent observed generation, after the
-/// actual Store scope returned. No current observation or permission is made.
-pub fn NativeCommittedResultFact::retained_generation_current(
-  self : NativeCommittedResultFact,
-) -> Bool {
-  self.original.is_current()
 }
 
 ///|
@@ -113,44 +83,74 @@ fn Store::observe_publication_read_stamp(
 }
 
 ///|
-fn Store::observe_committed_result_on_snapshot(
+/// Select one Result through the original combined Store snapshot.
+pub fn[Run, T] Store::read_saved_result_original(
   self : Store,
   store_read : @sqlite.NativeStoreRead,
-  selection : NativeCommittedResultSelection,
-  prior : NativeCommittedResultFact?,
-  stamp : @run_host.ClientJournalOriginalDataStamp?,
-) -> Result[
-  (NativeCommittedResult?, NativeCommittedResultFact?),
-  NativePublicationStoreIssue,
-] {
-  if stamp is Some(stamp) &&
-    prior is Some(fact) &&
-    fact.original.read(selection, stamp) is Some(result) {
-    return Ok((Some(result), prior))
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+  result_name : String,
+  original_store : @run_host.ClientLocalPublicationStoreOriginal,
+  policy : @run_host.ClientLocalRunPolicyOriginal,
+  observed_at : String,
+  limits : @publication.CommittedPublicationLimits,
+  prepare_run : () -> Result[Run, NativePublicationStoreIssue],
+  bind_original : (Run, @publication.PublicationContract) -> Result[
+    @run_host.CommittedReadContext,
+    NativePublicationStoreIssue,
+  ],
+  admit : (
+    @sqlite.NativeStoreRead,
+    Run,
+    @run_host.ClientCommittedResultRead,
+    (@run_host.ClientJournalPhysicalBodyTarget) -> Result[
+      @run_host.ClientJournalPhysicalRow?,
+      NativePublicationStoreIssue,
+    ],
+  ) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  guard self.operation_original is Some(original) &&
+    store_read.matches_original_store_operation(original) else {
+    return Err(InvalidConfiguration)
   }
-  // The counter represents the real body path, including a physical refusal.
-  native_publication_result_timing_count(43)
-  let observed = self.resolve_committed_result_in_scope(
-    store_read,
-    selection.namespace_id,
-    selection.authority_scope_cid,
-    selection.run_definition_cid,
-    selection.result_name,
-    selection.max_wire_bytes,
-    selection.max_nodes,
-    selection.max_depth,
-  )
-  observed.map(result => {
-    let fact = match (stamp, result) {
-      (Some(stamp), Some(result)) =>
-        Some({
-          original: @run_host.retain_client_journal_selection(
-            selection, stamp, result,
-          ),
-        })
-      _ => None
+  let deletion = match
+    @run_host.local_sdk_delivery_deletion_fence_coordinates(
+      namespace_id, authority_scope_cid, run_definition_cid,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(StateCollision)
+  }
+  self.with_canonical_publication_snapshot(() => {
+    let run = match prepare_run() {
+      Ok(run) => run
+      Err(issue) => return Err(issue)
     }
-    (result, fact)
+    self
+    .require_publication_delivery_available(
+      store_read, namespace_id, authority_scope_cid, run_definition_cid,
+    )
+    .bind(_ => {
+      let read = target => read_publication_point(store_read, target)
+      @run_host.read_client_committed_result_in_original(
+        original_store,
+        deletion,
+        result_name,
+        limits,
+        policy,
+        read,
+        request => bind_original(run, request),
+        issue => {
+          match issue {
+            @publication.CommittedPublicationBounds => DeliveryLimit
+            _ => StateCollision
+          }
+        },
+        Database(@sqlite.NotFound),
+        SelectedResultMissing,
+        ReadResultWithSchema(observed_at),
+      ).bind(result => admit(store_read, run, result, read))
+    })
   })
 }
 
@@ -158,8 +158,11 @@ fn Store::observe_committed_result_on_snapshot(
 fn Store::require_original_publication_database_file(
   self : Store,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  let name = @run_host.client_local_publication_database_filename()
-  match self.root.inspect_generation(name) {
+  let (root, name) = match self.borrowed_journal_root {
+    Some(root) => (root, @run_host.client_local_journal_database_filename())
+    None => (self.root, @run_host.client_local_publication_database_filename())
+  }
+  match root.inspect_generation(name) {
     Ok(Some(file)) if file.device == self.journal_identity.device &&
       file.inode == self.journal_identity.inode => Ok(())
     Ok(_) => {
@@ -228,72 +231,102 @@ fn[T] Store::with_canonical_publication_snapshot(
 }
 
 ///|
-/// Reuse a positive result only inside a fresh read of the same AQLP Store
-/// and the same physical generation. A changed or unavailable stamp never
-/// narrows the existing authorization or supplies a missing result.
-pub fn Store::resolve_stamped_committed_result(
+fn Store::prepare_combined_result_construction(
   self : Store,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard self.operation_original is Some(original) else {
+    return Err(InvalidConfiguration)
+  }
+  match original.has_publication_constructor() {
+    Err(issue) => return Err(Database(issue))
+    Ok(false) => return Ok(())
+    Ok(true) => ()
+  }
+  let peak = @execution.preparation_representation_cost({
+    record_headers: 15L,
+    reference_slots: 28L,
+    scalar_words: 18L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }).unwrap()
+  let block = @sqlite.publication_construction_block_bound(8, 0, 0)
+  original
+  .prepare_publication_construction(peak, Int64::max(peak, block), block, true)
+  .map_err(issue => Database(issue))
+}
+
+///|
+fn Store::resolve_combined_store_result(
+  self : Store,
+  store_read : @sqlite.NativeStoreRead,
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
   result_name : String,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  prior~ : NativeCommittedResultFact? = None,
-) -> Result[
-  (NativeCommittedResult?, NativeCommittedResultFact?),
-  NativePublicationStoreIssue,
-] {
-  guard self.canonical_publication && self.operation_original is Some(original) else {
-    return Err(InvalidConfiguration)
-  }
-  let observed = self.with_read(fn(store_read) {
-    // The mark owner, scope replies and optional positive fact coexist with
-    // the pre-existing bounded result bodies. Retained output stays in Read.
-    let peak = @execution.preparation_representation_cost({
-      record_headers: 15L,
-      reference_slots: 28L,
-      scalar_words: 18L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    }).unwrap()
-    let block = @sqlite.publication_construction_block_bound(8, 0, 0)
-    match
-      original.prepare_publication_construction(
-        peak,
-        Int64::max(peak, block),
-        block,
-        true,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(Database(issue))
+  limits : @publication.CommittedPublicationLimits,
+) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
+  native_publication_result_timing_count(43)
+  self
+  .require_publication_delivery_available(
+    store_read, namespace_id, authority_scope_cid, run_definition_cid,
+  )
+  .bind(_ => {
+    publication_commit_key(
+      @publication.publication_index_scope_storage_key(
+        namespace_id,
+        authority_scope_cid,
+        run_definition_cid,
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      ),
+    )
+  })
+  .bind(key => {
+    let head = match read_combined_publication_head(store_read, key, limits) {
+      Ok((value, _)) => value
+      Err(Database(@sqlite.NotFound)) => return Ok(None)
+      Err(issue) => return Err(issue)
     }
-    self.with_canonical_publication_snapshot(() => {
-      self
-      .observe_publication_read_stamp(store_read)
-      .bind(stamp => {
-        self.observe_committed_result_on_snapshot(
-          store_read,
-          {
-            namespace_id,
-            authority_scope_cid,
-            run_definition_cid,
-            result_name,
-            max_wire_bytes,
-            max_nodes,
-            max_depth,
-          },
-          prior,
-          stamp,
-        )
-      })
+    let invalid = issue => {
+      match issue {
+        @publication.CommittedPublicationBounds => DeliveryLimit
+        _ => StateCollision
+      }
+    }
+    let read = (namespace_name, key) => {
+      @run_host.read_client_publication_store_row(
+        target => read_publication_point(store_read, target),
+        {
+          key: { namespace_name, key, },
+          max_body_bytes: limits.wire_bytes.to_int64(),
+        },
+        Some(0L),
+        StateCollision,
+      ).map(row => row.map(row => row.body))
+    }
+    @publication.committed_result_record_key(
+      head.index_cid(),
+      result_name,
+      limits,
+    )
+    .map_err(invalid)
+    .bind(key => read(@publication.COMMITTED_RESULT_RECORD_NAMESPACE, key))
+    .bind(body => {
+      match body {
+        Some(body) =>
+          @publication.read_stored_committed_result(
+            head, result_name, body, read, limits, invalid,
+          ).map(value => Some(value))
+        None =>
+          @publication.confirm_undeclared_committed_result(
+            head, result_name, read, limits,
+          )
+          .map_err(issue => {
+            @publication.map_stored_committed_result_issue(issue, invalid)
+          })
+          .map(_ => None)
+      }
     })
   })
-  if observed is Err(_) {
-    // A successfully sampled mark is usable only after the original SQLite
-    // stop and the actual Store scope both return.
-    self.invalidate_publication_read_generation()
-  }
-  observed
 }

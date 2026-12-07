@@ -60,6 +60,24 @@ pub fn NativeLocalReadPolicyBinding::open_file_output_parent(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
+  self.file_store = Some(store)
+  self.file_preparation = Some((original, request))
+  self
+  .open_file_output_directory(path, parent, name)
+  .bind(_ => {
+    self
+    .prepare_destination_facts(original, store, request, observed_at)
+    .map(_ => ())
+  })
+}
+
+///|
+fn NativeLocalReadPolicyBinding::open_file_output_directory(
+  self : Self,
+  path : String,
+  parent : String,
+  name : String,
+) -> Result[Unit, NativeLocalReadBindingIssue] {
   let nonce = match self.crypto.random_bytes(32) {
     Ok(value) => value
     Err(issue) => return Err(Adoption(Crypto(issue)))
@@ -78,15 +96,7 @@ pub fn NativeLocalReadPolicyBinding::open_file_output_parent(
   )
   // Retain before the constructor, its first current check or cleanup can fail.
   self.file_destination = Some(destination)
-  self.file_store = Some(store)
-  self.file_preparation = Some((original, request))
-  match destination.open_parent() {
-    Ok(_) =>
-      self
-      .prepare_destination_facts(original, store, request, observed_at)
-      .map(_ => ())
-    Err(issue) => Err(FileOutput(issue))
-  }
+  destination.open_parent().map_err(issue => FileOutput(issue))
 }
 
 ///|
@@ -108,6 +118,19 @@ pub fn NativeLocalReadPolicyBinding::create_file_output_writer(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
+  self
+  .open_file_output_writer()
+  .bind(_ => {
+    self
+    .prepare_destination_facts(original, store, request, observed_at)
+    .map(_ => ())
+  })
+}
+
+///|
+fn NativeLocalReadPolicyBinding::open_file_output_writer(
+  self : Self,
+) -> Result[Unit, NativeLocalReadBindingIssue] {
   guard self.file_destination is Some(destination) else {
     return Err(FileOutputUnavailable)
   }
@@ -120,9 +143,62 @@ pub fn NativeLocalReadPolicyBinding::create_file_output_writer(
     Err(issue) => return Err(FileOutput(issue))
   }
   self.file_original = Some(file_original)
-  self
-  .prepare_destination_facts(original, store, request, observed_at)
-  .map(_ => ())
+  Ok(())
+}
+
+///|
+pub fn[Cause] NativeLocalReadPolicyBinding::saved_result_file_sink(
+  self : Self,
+  cause : (NativeLocalReadBindingIssue) -> Cause,
+) -> @host.ClientSavedResultSink[Cause] {
+  {
+    write: bytes => {
+      guard self.file_destination is Some(destination) else {
+        return Err((cause(FileOutputUnavailable), @publication.OfferNotInvoked))
+      }
+      match destination.append(bytes) {
+        @result_access.SinkChunkConfirmed => Ok(())
+        @result_access.SinkChunkFailed(prefix, tail) => {
+          let issue = destination.primary
+            .map(value => FileOutput(value))
+            .unwrap_or(FileOutputUnavailable)
+          Err(
+            (cause(issue), @publication.InvokedOfferFailed(prefix, Some(tail))),
+          )
+        }
+      }
+    },
+    finish: () => {
+      if self.file_destination is Some(destination) && destination.finish() {
+        Ok(())
+      } else {
+        Err(cause(FileOutputUnavailable))
+      }
+    },
+  }
+}
+
+///|
+pub fn NativeLocalReadPolicyBinding::verify_saved_result_file(
+  self : Self,
+  completion : @publication.ResultDeliveryCompletion[
+    @publication.PublicationContract,
+  ],
+) -> Result[String, NativeLocalReadBindingIssue] {
+  guard self.file_destination is Some(destination) &&
+    self.file_original is Some(original) else {
+    return Err(FileOutputUnavailable)
+  }
+  destination
+  .verify_completed(original)
+  .map_err(issue => FileOutput(issue))
+  .bind(actual => {
+    if actual == (completion.confirmed, completion.sha256) {
+      Ok(@publication.publication_contract_json(completion.receipt))
+    } else {
+      Err(SelectionMismatch)
+    }
+  })
 }
 
 ///|

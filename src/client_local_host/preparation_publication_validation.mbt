@@ -721,6 +721,10 @@ fn finish_program_validation_funded(
     Unit,
     ClientProgramValidationIssue,
   ])?,
+  consume~ : ((@publication.PublicationCommitPreparation) -> Result[
+    Unit,
+    @publication.PublicationCommitIssue,
+  ])? = None,
 ) -> Result[Unit, ClientProgramValidationIssue] {
   if !validation_original(value) {
     return Err(Owner(ForeignOriginal))
@@ -739,7 +743,10 @@ fn finish_program_validation_funded(
   let result = if value.chain is Some(checker) {
     checker.finish().map_err(issue => Chain(issue))
   } else if value.commit is Some(checker) {
-    checker.finish().map_err(issue => Commit(issue))
+    match consume {
+      Some(write) => write(checker).map_err(issue => Commit(issue))
+      None => checker.finish().map_err(issue => Commit(issue))
+    }
   } else {
     Err(Owner(WrongPhase))
   }
@@ -800,6 +807,10 @@ pub fn check_program_commit_validation(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
+  consume~ : ((@publication.PublicationCommitPreparation) -> Result[
+    Unit,
+    @publication.PublicationCommitIssue,
+  ])? = None,
 ) -> Result[Unit, ClientProgramValidationIssue] {
   check_program_commit_validation_funded(
     capture,
@@ -818,11 +829,13 @@ pub fn check_program_commit_validation(
     attempt,
     index_entry,
     None,
+    consume~,
   )
 }
 
 ///|
 /// Validate immutable publication metadata using the actual caller Read.
+/// A synchronous consumer can borrow the completed checker before retirement.
 pub fn check_program_commit_validation_in_read(
   capture : ClientProgramCapture,
   run_definition : @publication.PublicationContract,
@@ -843,6 +856,10 @@ pub fn check_program_commit_validation_in_read(
     Unit,
     ClientProgramValidationIssue,
   ],
+  consume~ : ((@publication.PublicationCommitPreparation) -> Result[
+    Unit,
+    @publication.PublicationCommitIssue,
+  ])? = None,
 ) -> Result[Unit, ClientProgramValidationIssue] {
   // Capture correspondence is DATA from the original Run, not permission to
   // allocate through its parked business context. This entry is synchronous:
@@ -888,6 +905,7 @@ pub fn check_program_commit_validation_in_read(
     attempt,
     index_entry,
     Some(fund_read),
+    consume~,
   )
 }
 
@@ -912,6 +930,10 @@ fn check_program_commit_validation_funded(
     Unit,
     ClientProgramValidationIssue,
   ])?,
+  consume~ : ((@publication.PublicationCommitPreparation) -> Result[
+    Unit,
+    @publication.PublicationCommitIssue,
+  ])? = None,
 ) -> Result[Unit, ClientProgramValidationIssue] {
   let validation = match
     prepare_program_commit_validation_funded(
@@ -957,7 +979,7 @@ fn check_program_commit_validation_funded(
       }
     }
   }
-  match finish_program_validation_funded(validation, read_funding) {
+  match finish_program_validation_funded(validation, read_funding, consume~) {
     Ok(_) => Ok(())
     Err(issue) => {
       cancel_program_validation(validation)

@@ -169,6 +169,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
     original.wire_limits.max_wire_bytes,
     original.wire_limits.max_nodes,
     original.wire_limits.max_depth,
+    original_host=Some(self.host),
     request_authorize=Some((context, facts) => {
       publisher.authorize_request(context, facts)
     }),
@@ -211,6 +212,12 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
           @native_publication.NativeRunPublicationIssue,
         ]?,
       ] = Ref(None)
+      guard store.uses_combined_publication() &&
+        (publisher.operation, publisher.journal_operation)
+        is (Some(operation), Some(journal)) &&
+        physical_equal(operation, journal) else {
+        return Err(@native_publication.CommitFenceUnavailable)
+      }
       let captured = publisher.with_original_journal_read((host, operations) => {
         if !physical_equal(host, self.host) {
           return Err(SelectionMismatch)
@@ -232,8 +239,9 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
                 is Ok(_)
               )
             },
-            () => publisher.with_original_store_commit(commit),
+            () => commit(operations.store_write),
             operations=Some(operations),
+            atomic_publication=true,
           ) {
           Ok(value) => {
             output.val = Some(value)

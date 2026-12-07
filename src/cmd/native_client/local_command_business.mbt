@@ -548,7 +548,7 @@ fn LocalCommandPreparationOriginal::close_business_operation(
         }
       Ok(false) => ()
     }
-    match operation.close_checked() {
+    match operation.close_captured_journal_database() {
       Err(issue) => return Err(CommandStoreOperation(issue))
       Ok(_) => {
         business.operation = None

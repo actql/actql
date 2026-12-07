@@ -29,7 +29,7 @@ pub fn NativeLocalReadPolicyBinding::completed_file_receipt_in_original_read(
     return Err(FileOutputUnavailable)
   }
   let wire = @publication.publication_contract_json(receipt)
-  let publication_evidence = if store.uses_stamped_publication_reads() {
+  let publication_evidence = if store.uses_combined_publication() {
     match
       store.read_first_delivery_evidence(selected.request, request.attempt_id) {
       Ok(body) => Some(body)

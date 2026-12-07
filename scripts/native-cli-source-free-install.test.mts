@@ -430,21 +430,40 @@ test('named Result harness distinguishes original stdout reads from unknown and 
       return {stdout: JSON.stringify(state)};
     }
     const name = args[3];
+    if (args.includes('--output')) {
+      assert.equal(cwd, project);
+      assert(!existsSync(input));
+      assert.equal(name, 'before_change');
+      assert(args.includes('--json'));
+      const path = join(project, args[args.indexOf('--output') + 1]);
+      const request = {result: name, result_cid: 'sha256:' + '1'.repeat(64)};
+      const identity = {delivery_id: 'file-' + '2'.repeat(64), request};
+      const envelope = {version: 'actql-cli-run-response/0.1', run: state};
+      if (code === 1) {
+        assert.equal(await readFile(path, 'utf8'), '{"n":9}\n');
+        return {stdout: JSON.stringify({...envelope, delivery_status: 'pending', deliveries: [
+          {...identity, status: 'pending', error: {code: 'LocalResultDeliveryUnconfirmed'}},
+        ]})};
+      }
+      const body = fixture.results[name].map((row: unknown) => JSON.stringify(row)).join('\n') + '\n';
+      const receipt = {delivered_byte_count: Buffer.byteLength(body),
+        delivered_sha256: createHash('sha256').update(body).digest('hex')};
+      await writeFile(path, body, {flag: 'wx'});
+      await writeFile(join(project, args[args.indexOf('--receipt') + 1]), JSON.stringify(receipt), {flag: 'wx'});
+      return {stdout: JSON.stringify({...envelope, delivery_status: 'delivered', deliveries: [
+        {...identity, status: 'delivered', receipt},
+      ]}), sourceFreeWork: {pid: calls.length}};
+    }
     if (code === 1) {
       assert.equal(cwd, name === 'undeclared' ? project : foreignProject);
       return {stdout: '', stderr: name === 'undeclared' ? 'LocalResultNotDeclared' : 'LocalOriginalRunStateUnavailable'};
     }
     assert.equal(cwd, project);
     const body = fixture.results[name].map((row: unknown) => JSON.stringify(row)).join('\n') + '\n';
-    if (args.includes('--output')) {
-      assert(!existsSync(input));
-      assert.equal(name, 'before_change');
-      await writeFile(join(project, args.at(-1)!), body, {flag: 'wx'});
-    }
-    return {stdout: args.includes('--output') ? '' : body, sourceFreeWork: {pid: calls.length}};
+    return {stdout: body, sourceFreeWork: {pid: calls.length}};
   }});
   assert.equal(calls.filter(([command]) => command === 'run').length, 1);
-  assert.equal(calls.filter(([command, , code]) => command === 'result' && code === 1).length, 2);
+  assert.equal(calls.filter(([command, , code]) => command === 'result' && code === 1).length, 3);
   assert.equal(report.nativeRunAndResultProcesses, 6);
   assert.equal(report.coldNamedFileDelivered, true);
   assert.equal(report.foreignRunRefused, true);

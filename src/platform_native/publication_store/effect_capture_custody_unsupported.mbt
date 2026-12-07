@@ -269,3 +269,47 @@ pub fn EffectCheckpointCustody::same_binding(
 ) -> Bool {
   false
 }
+
+///|
+pub fn Store::save_effect_capture_in_journal_write(
+  _self : Self,
+  _write : @sqlite.NativeStoreWrite,
+  _binding : @publication.EffectCaptureHoldingBinding,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _retain : (EffectCaptureCustody) -> Unit,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::save_effect_preview_in_journal_write(
+  _self : Self,
+  _write : @sqlite.NativeStoreWrite,
+  _identity : @publication.EffectPreviewIdentity,
+  _wire : String,
+  _authoring_cid : String,
+  _store_authority : String,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _max_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
+  _retain : (EffectPreviewCustody) -> Unit,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::save_effect_checkpoint_in_journal_write(
+  _self : Self,
+  _write : @sqlite.NativeStoreWrite,
+  _checkpoint : @checkpoint.SealedCheckpoint,
+  _continuation_wire : String,
+  _store_authority : String,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _retain : (EffectCheckpointCustody) -> Unit,
+) -> Result[@checkpoint.PersistedCheckpoint, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}

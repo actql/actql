@@ -404,9 +404,17 @@ test "accepted Run root correspondence cannot select another body Result or Requ
   guard binding.run_policy_original is Some((reference, bound, _)) else {
     fail("missing original packet")
   }
+  let (other_host, other_binding, _, _) = read_snapshot_selected_original(
+    "foreign-accepted-policy-root",
+    accepted_policy=true,
+  )
+  defer other_host.close() |> ignore
+  guard other_binding.run_policy_original is Some((_, _, foreign_policy)) else {
+    fail("missing foreign original packet")
+  }
   let changed = {
     ..binding,
-    run_policy_original: Some((reference, bound, b"{}")),
+    run_policy_original: Some((reference, bound, foreign_policy)),
   }
   assert_true(
     changed.read_admission_originals(request, facts, cid)

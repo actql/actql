@@ -58,7 +58,7 @@ struct NativeLocalReadPolicyBinding {
   run_policy_original : (
     NativeClientSubmissionReference,
     @host.ClientRequestIdentity,
-    Bytes,
+    @host.ClientLocalRunPolicyOriginal,
   )?
   // One resolved committed Result root in this existing binding. This is only
   // immutable correspondence, never a cached current Allow or read grant.
@@ -202,7 +202,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
   file_configuration~ : String? = None,
   requested_result~ : (
     NativeClientOriginalRunSelection,
-    @publication_store.Store,
+    @publication_store.Store?,
     String,
     String,
   )? = None,
@@ -297,23 +297,29 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
       let selected = purpose.narrow_original(
         name,
         () => {
-          match
-            self.lookup_original_result_names_json_with_operations(
-              policy.crypto,
-              policy.principal,
-              policy.connection,
-              original,
-              store,
-              namespace_id,
-              operations=Some(operations),
-              capture=Some(current),
-              requested_name=Some(name),
-            ) {
-            Ok(value) => value == Some(name)
-            Err(issue) => {
-              primary = Some(issue)
-              false
-            }
+          match store {
+            // This binding stays inside Native's saved Result Read. The
+            // selected name is proved by that same original Store snapshot.
+            None => true
+            Some(store) =>
+              match
+                self.lookup_original_result_names_json_with_operations(
+                  policy.crypto,
+                  policy.principal,
+                  policy.connection,
+                  original,
+                  store,
+                  namespace_id,
+                  operations=Some(operations),
+                  capture=Some(current),
+                  requested_name=Some(name),
+                ) {
+                Ok(value) => value == Some(name)
+                Err(issue) => {
+                  primary = Some(issue)
+                  false
+                }
+              }
           }
         },
         prepare,
@@ -431,13 +437,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
       Selected => None
       Upgraded(packet, _) => Some(packet)
     },
-    run_policy_original: Some(
-      (
-        reference,
-        request,
-        @host.client_local_run_policy_original_body(original),
-      ),
-    ),
+    run_policy_original: Some((reference, request, original)),
     result_policy_original: None,
   }
   binding.require_current().map(_ => binding)
@@ -533,7 +533,8 @@ fn NativeLocalReadPolicyBinding::require_current_with_facts(
       return Err(Journal(CustodyLost))
     }
   }
-  if self.run_policy_original is Some((reference, request, body)) {
+  if self.run_policy_original is Some((reference, request, policy)) {
+    let body = @host.client_local_run_policy_original_body(policy)
     guard self.host.journal.retained(request, reads~) is Ok(Some(run)) &&
       run.local_run_policy_originals is Some(wire) &&
       @utf8.encode(wire) == body &&

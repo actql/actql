@@ -300,8 +300,8 @@ pub fn NativeLocalRetainedProductOpening::observe(
               ).map_err(_ => CustodyLost),
             )
             let markers = physical.markers
-            let selection = retained_product_value(
-              @host.select_client_local_journal_adoption(
+            let (selection, _) = retained_product_value(
+              @host.select_client_local_combined_store_adoption(
                 installed,
                 markers.state_identity,
                 markers.configuration_generation,
@@ -318,9 +318,9 @@ pub fn NativeLocalRetainedProductOpening::observe(
               queries.match_canonical_adoption(expected),
             )
             let role = retained_product_value(
-              @host.select_client_local_retained_product_settings(
+              @host.select_client_local_retained_product_settings_from_adoption(
                 installed,
-                physical.markers,
+                selection,
                 Some({
                   key: adoption.key,
                   revision: adoption.revision,

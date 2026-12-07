@@ -273,6 +273,27 @@ fn Store::prepare_effect_capture_custody_in_scope(
 }
 
 ///|
+/// Use the caller's Write admitted by require_borrowed_journal_write.
+/// Retain the custody before the first persistent action.
+pub fn Store::save_effect_capture_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  binding : @publication.EffectCaptureHoldingBinding,
+  crypto : @signature.Library,
+  key : Bytes,
+  retain : (EffectCaptureCustody) -> Unit,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self
+  .prepare_effect_capture_custody_in_scope(binding, crypto, key)
+  .bind(child => {
+    retain(child)
+    child
+    .persist_in_scope(write)
+    .bind(_ => child.confirm_in_scope(write.read_access()).map(_ => ()))
+  })
+}
+
+///|
 pub fn EffectCaptureCustody::persist(
   self : EffectCaptureCustody,
 ) -> Result[Unit, NativePublicationStoreIssue] {
@@ -520,6 +541,36 @@ fn Store::restore_effect_preview_custody_in_scope(
     Err(issue) => return Err(issue)
   }
   custody.private_custody.read(store_read).map(_ => custody)
+}
+
+///|
+/// Use the caller's Write admitted by require_borrowed_journal_write.
+/// Retain the custody before the first persistent action.
+pub fn Store::save_effect_preview_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  identity : @publication.EffectPreviewIdentity,
+  wire : String,
+  authoring_cid : String,
+  store_authority : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retain : (EffectPreviewCustody) -> Unit,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self
+  .prepare_effect_preview_custody_in_scope(
+    identity, wire, authoring_cid, store_authority, crypto, key, max_bytes, max_nodes,
+    max_depth,
+  )
+  .bind(child => {
+    retain(child)
+    child
+    .persist_in_scope(write)
+    .bind(_ => child.confirm_in_scope(write.read_access()).map(_ => ()))
+  })
 }
 
 ///|
@@ -936,6 +987,33 @@ fn Store::prepare_effect_checkpoint_custody_in_scope(
     checkpoint: physical_checkpoint,
     sealed_checkpoint: checkpoint,
     saved_observation: None,
+  })
+}
+
+///|
+/// Use the caller's Write admitted by require_borrowed_journal_write.
+/// Retain the custody before the first persistent action.
+pub fn Store::save_effect_checkpoint_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  continuation_wire : String,
+  store_authority : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  retain : (EffectCheckpointCustody) -> Unit,
+) -> Result[@checkpoint.PersistedCheckpoint, NativePublicationStoreIssue] {
+  self
+  .prepare_effect_checkpoint_custody_in_scope(
+    checkpoint, continuation_wire, store_authority, crypto, key,
+  )
+  .bind(child => {
+    retain(child)
+    child
+    .persist_in_scope(write)
+    .bind(_ => {
+      child.confirm_in_scope(write.read_access()).map(confirmed => confirmed.0)
+    })
   })
 }
 

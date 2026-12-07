@@ -75,7 +75,7 @@ fn local_finish_result_receipt() -> Result[
 fn local_write_result_receipt(
   path : String,
   body : String,
-  crypto : @local_crypto.Library,
+  staging_generation : () -> String raise ClientStop,
 ) -> Unit raise ClientStop {
   if result_receipt_output.val is Some(_) {
     stop("ResultReceiptCleanupPending")
@@ -114,7 +114,7 @@ fn local_write_result_receipt(
     Ok(Some(_)) => stop("ResultReceiptDestinationExists")
     Err(_) => stop("ResultReceiptOpenFailed")
   }
-  let staging = ".actql-receipt-" + local_generation_cid(crypto)[7:].to_owned()
+  let staging = ".actql-receipt-" + staging_generation()[7:].to_owned()
   let writer = match root.create_writer_with_custody(staging, 65536L) {
     Ok(value) => value
     Err(failure) => {

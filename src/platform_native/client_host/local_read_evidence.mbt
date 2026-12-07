@@ -427,13 +427,7 @@ fn NativeLocalHostConnection::validate_read_evidence(
       }
       (
         @host.client_local_run_policy_original_read_expires_at(saved),
-        Some(
-          (
-            reference,
-            original,
-            @host.client_local_run_policy_original_body(saved),
-          ),
-        ),
+        Some((reference, original, saved)),
       )
     }
   }

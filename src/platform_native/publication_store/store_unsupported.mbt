@@ -18,28 +18,63 @@ pub fn NativePublicationStoreOpenFailure::retry_cleanup(
 }
 
 ///|
-pub fn initialize_canonical_publication_catalog(
-  _database : @sqlite.Database,
-) -> Result[Unit, NativePublicationStoreIssue] {
+type Store
+
+///|
+pub fn Store::select_committed_publication_store(
+  _self : Store,
+  _installation : @run_host.ClientLocalJournalInstallationOriginal,
+  _installation_root : (UInt64, UInt64),
+  _namespace_id : String,
+) -> Result[
+  @run_host.ClientLocalPublicationStoreOriginal,
+  NativePublicationStoreIssue,
+] {
   Err(UnsupportedTarget)
 }
 
 ///|
-type Store
-
-///|
-type NativeCommittedResultFact
-
-///|
-pub fn NativeCommittedResultFact::retained_generation_current(
-  _self : NativeCommittedResultFact,
-) -> Bool {
+pub fn Store::uses_combined_publication(_self : Store) -> Bool {
   false
 }
 
 ///|
-pub fn Store::uses_stamped_publication_reads(_self : Store) -> Bool {
-  false
+pub fn[Run, T] Store::read_saved_result_original(
+  _self : Store,
+  _store_read : @sqlite.NativeStoreRead,
+  _namespace_id : String,
+  _authority_scope_cid : String,
+  _run_definition_cid : String,
+  _result_name : String,
+  _original_store : @run_host.ClientLocalPublicationStoreOriginal,
+  _policy : @run_host.ClientLocalRunPolicyOriginal,
+  _observed_at : String,
+  _limits : @publication.CommittedPublicationLimits,
+  _prepare_run : () -> Result[Run, NativePublicationStoreIssue],
+  _bind_original : (Run, @publication.PublicationContract) -> Result[
+    @run_host.CommittedReadContext,
+    NativePublicationStoreIssue,
+  ],
+  _admit : (
+    @sqlite.NativeStoreRead,
+    Run,
+    @run_host.ClientCommittedResultRead,
+    (@run_host.ClientJournalPhysicalBodyTarget) -> Result[
+      @run_host.ClientJournalPhysicalRow?,
+      NativePublicationStoreIssue,
+    ],
+  ) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::read_saved_result_attempt_in_original(
+  _self : Store,
+  _store_read : @sqlite.NativeStoreRead,
+  _scope : @publication.DeliveryAttemptLookupScope,
+) -> Result[@run_host.ClientSavedResultAttemptRead, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
 }
 
 ///|
@@ -243,6 +278,20 @@ pub fn Store::open_payload_delivery(
 }
 
 ///|
+pub fn Store::open_saved_result_material(
+  _self : Store,
+  _selected : @publication.CommittedResultRead,
+  _format : String,
+  _schema_wire : String,
+  _chunk_bytes : Int32,
+  _max_row_bytes : Int32,
+  _limits : @publication.CommittedPublicationLimits,
+  _max_delivery_bytes : Int64,
+) -> Result[NativeSavedResultMaterialLease, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::open_confirmed_payload_delivery(
   _self : Store,
   _material_generation_cid : String,
@@ -310,6 +359,15 @@ pub fn ConfirmedPayloadDelivery::close(
 }
 
 ///|
+/// The original Journal owns entry and return; the Store borrows its Write.
+pub fn Store::require_borrowed_journal_write(
+  _self : Self,
+  _write : @sqlite.NativeStoreWrite,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::commit_publication(
   _self : Store,
   _run_definition : @publication.PublicationContract,
@@ -333,10 +391,12 @@ pub fn Store::commit_publication(
   capture~ : @local.ClientProgramCapture? = None,
   effectful~ : @publication.EffectfulFinalRunEvidence? = None,
   recover_prepared~ : (() -> Bool)? = None,
+  committed_write~ : (@sqlite.NativeStoreWrite, @run_host.CommittedReadContext)? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   ignore(capture)
   ignore(effectful)
   ignore(recover_prepared)
+  ignore(committed_write)
   Err(UnsupportedTarget)
 }
 
@@ -350,6 +410,35 @@ pub fn Store::inspect_committed_publication(
   _max_nodes : Int32,
   _max_depth : Int32,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::inspect_committed_result_manifest(
+  _self : Store,
+  _namespace_id : String,
+  _authority_scope_cid : String,
+  _run_definition_cid : String,
+  _limits : @publication.CommittedPublicationLimits,
+) -> Result[
+  (@publication.PublicationContract, @publication.PublicationContract)?,
+  NativePublicationStoreIssue,
+] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::inspect_committed_result_manifest_in_original_read(
+  _self : Store,
+  _store_read : @sqlite.NativeStoreRead,
+  _namespace_id : String,
+  _authority_scope_cid : String,
+  _run_definition_cid : String,
+  _limits : @publication.CommittedPublicationLimits,
+) -> Result[
+  (@publication.PublicationContract, @publication.PublicationContract)?,
+  NativePublicationStoreIssue,
+] {
   Err(UnsupportedTarget)
 }
 
@@ -414,25 +503,6 @@ pub fn Store::resolve_committed_result(
   _max_nodes : Int32,
   _max_depth : Int32,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Store::resolve_stamped_committed_result(
-  _self : Store,
-  _namespace_id : String,
-  _authority_scope_cid : String,
-  _run_definition_cid : String,
-  _result_name : String,
-  _max_wire_bytes : Int32,
-  _max_nodes : Int32,
-  _max_depth : Int32,
-  prior~ : NativeCommittedResultFact? = None,
-) -> Result[
-  (NativeCommittedResult?, NativeCommittedResultFact?),
-  NativePublicationStoreIssue,
-] {
-  ignore(prior)
   Err(UnsupportedTarget)
 }
 
@@ -546,6 +616,16 @@ pub fn Store::inspect_result_delivery(
 }
 
 ///|
+pub fn Store::observe_saved_result_commit(
+  _self : Store,
+  _database : @sqlite.Database,
+  _mutations : FixedArray[@run_host.ClientJournalPhysicalMutation],
+  _confirm : (FixedArray[@run_host.ClientJournalPhysicalRow?]) -> Bool,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::lookup_result_delivery(
   _self : Store,
   _scope : @publication.DeliveryAttemptLookupScope,
@@ -654,14 +734,16 @@ pub fn open_original_local_store_with_custody(
   existing~ : Bool = false,
   diagnostic_ceiling~ : Int32? = None,
   root_ownership~ : @filesystem.NativeFileOwnership? = None,
-  canonical_storage~ : NativePublicationSharedStorage? = None,
-  canonical_identity~ : @filesystem.NativeFileOwnership? = None,
+  combined_journal~ : (
+    @sqlite.Database,
+    @filesystem.Root,
+    @filesystem.NativeFileOwnership,
+  )? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   ignore(existing)
   ignore(diagnostic_ceiling)
   ignore(root_ownership)
-  ignore(canonical_storage)
-  ignore(canonical_identity)
+  ignore(combined_journal)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 
@@ -669,6 +751,16 @@ pub fn open_original_local_store_with_custody(
 pub fn Store::retained_data_current(
   _self : Store,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::journal_publication_current(
+  self : Store,
+  database : @sqlite.Database,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  ignore(self)
+  ignore(database)
   Err(UnsupportedTarget)
 }
 

@@ -59,7 +59,7 @@ pub fn NativeResultAccessSession::terminate(Self, Int32?, Bool, String, Int32?, 
 
 pub(all) struct NativeResultDeliveryAuthorization {
   request : NativeResultAccessRequest
-  result : @publication_store.NativeCommittedResult
+  result : @run_publication.StoredCommittedResult
   result_read_grant_cid : String
   observed_at : String
 }
