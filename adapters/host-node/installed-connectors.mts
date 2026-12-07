@@ -229,31 +229,42 @@ export function providerBundleUrl(entry: Pick<DeclaredEntry, 'providerBundle'>, 
 // per linked runtime. Versions select a role there; loader references are
 // borrowed only after the selected registration is recovered.
 export function bindInstalledAcquisitionSelector(entries: readonly DeclaredEntry[]) {
-  const originals = Object.freeze(entries.map(checkEntry).filter(entry => entry.source !== undefined));
+  return bindInstalledProfileSelector(entries, 'source', 'InvalidInstalledSourceProfile',
+    'clientProgramInstallAcquisitionProfiles', 'clientProgramSelectAcquisitionProfile');
+}
+
+export function bindInstalledEffectSelector(entries: readonly DeclaredEntry[]) {
+  return bindInstalledProfileSelector(entries, 'effect', 'InvalidInstalledEffectProfile',
+    'clientProgramInstallEffectProfiles', 'clientProgramSelectEffectProfile');
+}
+
+type InstallProfiles = 'clientProgramInstallAcquisitionProfiles' | 'clientProgramInstallEffectProfiles';
+type SelectProfile = 'clientProgramSelectAcquisitionProfile' | 'clientProgramSelectEffectProfile';
+function bindInstalledProfileSelector(entries: readonly DeclaredEntry[], role: 'source' | 'effect',
+  invalid: string, install: InstallProfiles, select: SelectProfile) {
+  const originals = Object.freeze(entries.map(checkEntry).filter(entry => entry[role] !== undefined));
   const names = Object.freeze(originals.map(entry => entry.name));
-  const versions = Object.freeze(originals.map(entry => entry.source!.profileVersion));
+  const versions = Object.freeze(originals.map(entry => entry[role]!.profileVersion));
   const states = new WeakMap<object, unknown>();
-  type Runtime = Readonly<{
-    clientProgramInstallAcquisitionProfiles(names: readonly string[], versions: readonly string[]): unknown;
-    clientProgramSelectAcquisitionProfile(registry: unknown, version: string): number;
-  }>;
+  type Runtime = Readonly<Record<InstallProfiles, (names: readonly string[], versions: readonly string[]) => unknown> &
+    Record<SelectProfile, (registry: unknown, version: string) => number>>;
   return async (profile: unknown, runtime: unknown) => {
     const version = (profile as {version?: unknown} | null | undefined)?.version;
-    if (typeof version !== 'string') fail('InvalidInstalledSourceProfile');
+    if (typeof version !== 'string') fail(invalid);
     // Standalone identity readers borrow the same linked registry as a
     // configured Host when they have no runtime of their own.
     const candidate = runtime as Partial<Runtime> | undefined;
-    const moon = typeof candidate?.clientProgramInstallAcquisitionProfiles === 'function' &&
-      typeof candidate.clientProgramSelectAcquisitionProfile === 'function' ? candidate as Runtime :
+    const moon = typeof candidate?.[install] === 'function' &&
+      typeof candidate[select] === 'function' ? candidate as Runtime :
       await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
         import.meta.url).href) as Runtime;
     if (!states.has(moon)) {
-      const admitted = moon.clientProgramInstallAcquisitionProfiles(names, versions);
+      const admitted = moon[install](names, versions);
       if (runtimeIsError(admitted)) fail(runtimeField(admitted, 0) as string);
       states.set(moon, runtimeField(admitted, 0));
     }
-    const selected = originals[moon.clientProgramSelectAcquisitionProfile(states.get(moon), version)];
-    if (selected?.source === undefined) fail('InvalidInstalledSourceProfile');
+    const selected = originals[moon[select](states.get(moon), version)];
+    if (selected?.[role] === undefined) fail(invalid);
     return selected;
   };
 }
