@@ -823,7 +823,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     }
     let mut reads = 0
     fn prepare(
-      original : ClientEffectWaitingOriginal,
+      original : ClientEffectCheckpointOriginal,
       cid : String,
     ) -> Result[
       ClientEffectResolutionProofChallenge,
@@ -848,14 +848,18 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         issue => issue,
       )
     }
-    let candidate = prepare(hosted_waiting, partial_review.checkpoint_cid)
+    let candidate = prepare(
+      PendingEffect(hosted_waiting),
+      partial_review.checkpoint_cid,
+    )
     assert_eq(reads, 1)
     if key == "review-key" {
       assert_true(
-        prepare(view, partial_review.checkpoint_cid) is Err(InvalidOriginal),
+        prepare(PendingEffect(view), partial_review.checkpoint_cid)
+        is Err(InvalidOriginal),
       )
       assert_true(
-        prepare(hosted_waiting, artifact.checkpoint_cid)
+        prepare(PendingEffect(hosted_waiting), artifact.checkpoint_cid)
         is Err(Resolution(CheckpointBindingMismatch("checkpoint_cid"))),
       )
       assert_eq(reads, 2)
@@ -912,6 +916,40 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       assert_eq(plan.mutations[0].body, decision.rows().1)
       assert_eq(decision.verified.resolution_cid, previous.resolution_cid)
       assert_eq(decision.state.status, @publication.Cancelled)
+      let closed = read_client_effect_checkpoint_original(
+          "local",
+          scope,
+          binding,
+          hosted.locator,
+          (table, key) => {
+            if table == "client_runs" && key == waiting.key {
+              Ok(Some({ key, revision: 4L, body: plan.mutations[0].body, }))
+            } else {
+              inventory_read(hosted_rows, table, key)
+            }
+          },
+          row => {
+            decode_client_run_journal_row_with_observation_originals(row.body)
+            .map(decoded => decoded.0)
+            .map_err(_ => "decode")
+          },
+          "custody",
+          (_, _, _) => Ok(()),
+          resume_binding=Some(configured),
+        )
+        .unwrap()
+        .unwrap()
+      let repeated = prepare(closed, partial_review.checkpoint_cid)
+        .unwrap()
+        .verified(() => true, (_, _, proof_signature) => {
+          proof_signature == signature
+        })
+        .unwrap()
+      assert_true(
+        repeated.closed_answer()
+        is Some(RepeatAnswer(@checkpoint.Rejected, _, cid)) &&
+        cid == previous.resolution_cid,
+      )
       let (answer, plan) = verified
         .prepare_configured_journal_decision(
           "host-key",

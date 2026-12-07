@@ -418,10 +418,21 @@ fn write_client_checkpoint_summary(
 }
 
 ///|
-// The ID locator is retained for exact historical/duplicate resolution. A
-// pending page excludes a different scope and decided state only after the
-// actual scoped locator and, for a decision, its own Run row agree.
-fn[E] inspect_client_effect_pending_locator(
+pub struct ClientEffectClosedOriginal {
+  request : ClientRequestIdentity
+  checkpoint : ClientCheckpointJournalRecord
+}
+
+///|
+pub(all) enum ClientEffectCheckpointOriginal {
+  PendingEffect(ClientEffectWaitingOriginal)
+  ClosedEffect(ClientEffectClosedOriginal)
+}
+
+///|
+/// The ID locator remains after closure so a signed repeat addresses its
+/// original answer even after the pending order entry has been removed.
+pub fn[E] read_client_effect_checkpoint_original(
   namespace_id : String,
   authority_scope_cid : String,
   store_binding : String,
@@ -430,7 +441,8 @@ fn[E] inspect_client_effect_pending_locator(
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
-) -> Result[ClientEffectWaitingOriginal?, E] {
+  resume_binding~ : @checkpoint.ResumeBinding? = None,
+) -> Result[ClientEffectCheckpointOriginal?, E] {
   guard locator.revision == 0L &&
     locator.body.length() > 0 &&
     locator.body.length() <= 262144 else {
@@ -459,9 +471,22 @@ fn[E] inspect_client_effect_pending_locator(
   }
   if row.revision == 3L {
     return read_client_waiting_effect_checkpoint_locator(
-      namespace_id, authority_scope_cid, store_binding, locator, read, decode_run,
-      custody_lost, fund,
-    ).map(original => Some(original))
+      namespace_id,
+      authority_scope_cid,
+      store_binding,
+      locator,
+      (table, key) => {
+        if table == "client_runs" && key == row.key {
+          Ok(Some(row))
+        } else {
+          read(table, key)
+        }
+      },
+      decode_run,
+      custody_lost,
+      fund,
+      resume_binding~,
+    ).map(original => Some(PendingEffect(original)))
   }
   let run = match decode_run(row) {
     Ok(run) => run
@@ -488,9 +513,9 @@ fn[E] inspect_client_effect_pending_locator(
       client_effect_ledger_wire_limits(),
     )
     is Ok(checkpoint) &&
+    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
     checkpoint.state.status != @publication.WaitingCheckpoint &&
-    checkpoint.resolution_cid is Some(_) &&
-    checkpoint.verified_wire is Some(_) &&
+    (resume_binding is None || resume_binding == Some(checkpoint.binding)) &&
     checkpoint.artifact.checkpoint_cid == cid &&
     checkpoint.artifact.checkpoint.checkpoint_id == id &&
     client_checkpoint_locator_body(run.request, checkpoint.artifact)
@@ -498,7 +523,7 @@ fn[E] inspect_client_effect_pending_locator(
     locator.body == expected else {
     return Err(custody_lost)
   }
-  Ok(None)
+  Ok(Some(ClosedEffect({ request: run.request, checkpoint, })))
 }
 
 ///|
@@ -561,14 +586,14 @@ pub fn[E] write_client_waiting_effect_checkpoint_page(
         return Err(custody_lost)
       }
       let selected = match
-        inspect_client_effect_pending_locator(
+        read_client_effect_checkpoint_original(
           namespace_id, authority_scope_cid, store_binding, original, read, decode_run,
           custody_lost, fund,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      if selected is Some(pending) {
+      if selected is Some(PendingEffect(pending)) {
         if emitted == limit {
           next = Some(cursor)
           ended = true

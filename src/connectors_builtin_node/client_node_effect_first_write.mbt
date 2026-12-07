@@ -243,7 +243,7 @@ fn client_prepare_node_effect_resolution(
         )
         read("client_checkpoint_id_index", key).bind(value => {
           guard value is Some(locator) else { return Err(NotFound) }
-          @publication_host.read_client_waiting_effect_checkpoint_locator(
+          @publication_host.read_client_effect_checkpoint_original(
             input.namespace_id,
             input.authority_scope_cid,
             input.store_binding,
@@ -275,7 +275,12 @@ fn client_prepare_node_effect_resolution(
               }
             },
             resume_binding=Some(input.resume_binding),
-          )
+          ).bind(original => {
+            match original {
+              Some(selected) => Ok(selected)
+              None => Err(NotFound)
+            }
+          })
         })
       })
       .map_err(cause => Loan(cause))
@@ -377,6 +382,12 @@ pub(all) struct ClientNodeEffectResolutionServices {
 }
 
 ///|
+pub(all) enum ClientNodeEffectResolutionReply {
+  ResolvedEffect(@publication_host.ClientEffectResolutionJournalDecision)
+  DuplicateEffect(@checkpoint.ResolutionDecision, String, String)
+}
+
+///|
 /// The proof and the Write stay on the same installed Journal.
 #export_name("clientSubmitNodeEffectResolution")
 pub fn client_submit_node_effect_resolution(
@@ -384,14 +395,24 @@ pub fn client_submit_node_effect_resolution(
   input : ClientNodeEffectResolutionInput,
   services : ClientNodeEffectResolutionServices,
   limits : @checkpoint.WireLimits,
-) -> Result[
-  @publication_host.ClientEffectResolutionJournalDecision,
-  ClientNodeEffectResolutionIssue,
-] {
+) -> Result[ClientNodeEffectResolutionReply, ClientNodeEffectResolutionIssue] {
   client_prepare_node_effect_resolution(journal, input, services, limits).bind(original => {
-    @node_journal.attempt(() => {
-      client_commit_node_effect_resolution(journal, original, services, limits)
-    }).map_err(cause => Commit(cause))
+    match original.closed_answer() {
+      Some(@publication_host.RepeatAnswer(decision, checkpoint, resolution)) =>
+        Ok(DuplicateEffect(decision, checkpoint, resolution))
+      Some(@publication_host.ConflictingAnswer) =>
+        Err(Commit(node_effect_journal_error("CheckpointResolutionConflict")))
+      Some(@publication_host.ExpiredAnswer) =>
+        Err(Commit(node_effect_journal_error("CheckpointExpired")))
+      None =>
+        @node_journal.attempt(() => {
+          ResolvedEffect(
+            client_commit_node_effect_resolution(
+              journal, original, services, limits,
+            ),
+          )
+        }).map_err(cause => Commit(cause))
+    }
   })
 }
 

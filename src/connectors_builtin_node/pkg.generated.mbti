@@ -6133,7 +6133,7 @@ pub fn client_submission_epoch_wire(@logical_request_scope.SubmissionEpoch) -> S
 
 pub fn client_submission_request_id(@logical_request_scope.SubmissionEpoch, String) -> String?
 
-pub fn client_submit_node_effect_resolution(@journal.Journal, ClientNodeEffectResolutionInput, ClientNodeEffectResolutionServices, @checkpoint_runtime.WireLimits) -> Result[@run_publication_host.ClientEffectResolutionJournalDecision, ClientNodeEffectResolutionIssue]
+pub fn client_submit_node_effect_resolution(@journal.Journal, ClientNodeEffectResolutionInput, ClientNodeEffectResolutionServices, @checkpoint_runtime.WireLimits) -> Result[ClientNodeEffectResolutionReply, ClientNodeEffectResolutionIssue]
 
 pub fn client_submitted_intent(String, Int32, Int32, Int32) -> @run_publication_host.ClientSubmittedIntent?
 
@@ -8212,6 +8212,11 @@ pub(all) enum ClientNodeEffectResolutionIssue {
   NotFound
   Changed
   Capacity
+}
+
+pub(all) enum ClientNodeEffectResolutionReply {
+  ResolvedEffect(@run_publication_host.ClientEffectResolutionJournalDecision)
+  DuplicateEffect(@checkpoint_runtime.ResolutionDecision, String, String)
 }
 
 pub(all) struct ClientNodeEffectResolutionServices {

@@ -3028,7 +3028,7 @@ pub fn prepare_client_compiled_result_transformation(ClientCompiledRun, Int32, I
 
 pub fn prepare_client_composed_keyed_producer_inputs(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, Int32, @execution_relation.GeneratedSequence, Int32, Int32) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
 
-pub fn[E] prepare_client_configured_effect_resolution(String, String, String?, String, () -> Bool, @checkpoint_runtime.WireLimits, (Int32, Int32, Int32) -> Bool, (String, String) -> ClientEffectResolutionReviewer?, (String) -> Result[ClientEffectWaitingOriginal, E], (ClientEffectResolutionOriginalIssue) -> E) -> Result[ClientEffectResolutionProofChallenge, E]
+pub fn[E] prepare_client_configured_effect_resolution(String, String, String?, String, () -> Bool, @checkpoint_runtime.WireLimits, (Int32, Int32, Int32) -> Bool, (String, String) -> ClientEffectResolutionReviewer?, (String) -> Result[ClientEffectCheckpointOriginal, E], (ClientEffectResolutionOriginalIssue) -> E) -> Result[ClientEffectResolutionProofChallenge, E]
 
 pub fn prepare_client_coordinator_retained_input_producer(ClientRetainedInputEdge, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, () -> @remote_site_protocol.CoordinatorDispatchIntentRecord?) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue]
 
@@ -3515,6 +3515,8 @@ pub fn read_client_captured_effect_subject(ClientEffectAllowedRun, @run_publicat
 pub fn[E] read_client_captured_result_retention(ClientJournalPhysicalKey?, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[String?, E]
 
 pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, LocalSDKDeliveryDeletionFence, String, @run_publication.CommittedPublicationLimits, ClientLocalRunPolicyOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.PublicationContract) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape, captured_retention_key? : ClientJournalPhysicalKey?, select_policy? : (String) -> Result[@run_publication.CapturedEffectDependencyBody, E]) -> Result[ClientCommittedResultRead, E]
+
+pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], E, (Int32, Int32, Int32) -> Result[Unit, E], resume_binding? : @checkpoint_runtime.ResumeBinding?) -> Result[ClientEffectCheckpointOriginal?, E]
 
 pub fn read_client_effect_material_journal_packet(String) -> Result[ClientEffectMaterialJournalPacket, ClientJournalDecodingIssue]
 
@@ -4473,6 +4475,11 @@ pub(all) enum ClientEffectCheckpointMembersIssue {
   UnsupportedInventory
 }
 
+pub(all) enum ClientEffectCheckpointOriginal {
+  PendingEffect(ClientEffectWaitingOriginal)
+  ClosedEffect(ClientEffectClosedOriginal)
+}
+
 pub(all) enum ClientEffectCheckpointReconciliationIssue {
   Binding(ClientEffectCheckpointBindingIssue)
   Checkpoint(@checkpoint_runtime.CheckpointIssue)
@@ -4487,6 +4494,17 @@ pub(all) enum ClientEffectCheckpointReconciliationIssue {
 pub(all) enum ClientEffectCheckpointWaitingIssue {
   Checkpoint(@checkpoint_runtime.CheckpointIssue)
   RunState(@checkpoint_runtime.RunStateWireIssue)
+}
+
+pub(all) enum ClientEffectClosedAnswer {
+  RepeatAnswer(@checkpoint_runtime.ResolutionDecision, String, String)
+  ConflictingAnswer
+  ExpiredAnswer
+}
+
+pub struct ClientEffectClosedOriginal {
+  request : ClientRequestIdentity
+  checkpoint : ClientCheckpointJournalRecord
 }
 
 type ClientEffectCombinedSourceUnit
@@ -4808,6 +4826,7 @@ pub struct ClientEffectResolutionAttestationOriginal {
   // private fields
 }
 pub fn ClientEffectResolutionAttestationOriginal::attestation_preimage(Self) -> String
+pub fn ClientEffectResolutionAttestationOriginal::closed_answer(Self) -> ClientEffectClosedAnswer?
 pub fn ClientEffectResolutionAttestationOriginal::configured_pending_order(Self) -> Result[ClientJournalPhysicalExactRow, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectResolutionAttestationOriginal::observed_at_ms(Self) -> Int64?
 pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_decision(Self, String, String, String, @checkpoint_runtime.WireLimits, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientConfiguredEffectAnswer, ClientJournalPhysicalWritePlan), ClientEffectResolutionOriginalIssue]
