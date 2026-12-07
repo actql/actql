@@ -82,6 +82,10 @@ export const graphMeanSourceOracles = [
     results: {edges: asymmetricResults.edges}, sourceReadCount: 0},
 ];
 
+export function graphMeanSourcePartition(partition: string | undefined) {
+  return partition === 'basic' ? graphMeanSourceOracles.slice(0, 4) : graphMeanSourceOracles.slice(4);
+}
+
 export const graphMeanSourceRefusalOracles = [
   prefix + ', combined AS (FROM g |> ' + call + ') FROM combined |> node_rows() |> SELECT node_key',
   prefix + ', combined AS (' + call.replace('[1, 2, 0]', '[0, 0, 0]') + ') FROM combined |> node_rows() |> SELECT node_key',

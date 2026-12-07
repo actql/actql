@@ -7,10 +7,8 @@ import {fileURLToPath} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
 import {createCommandEvidence, checkCommandEvidenceUpload} from './packed-query-evidence.mjs';
-import {assertTestExecution, testExecutionResult} from './test-execution.mjs';
+import {createPackedGraphCommand} from './fixtures/packed-graph-command.mjs';
 
-type ControlledCommand = (executable: string, args: readonly string[], cwd?: string,
-  env?: NodeJS.ProcessEnv, verifyTests?: boolean) => Promise<string>;
 type WorkflowStep = {id?: string; name?: string; run?: string; if?: string; uses?: string;
   with?: {directory: string; path: string}};
 type Workflow = {jobs: Record<string, {steps: WorkflowStep[]}>};
@@ -23,16 +21,9 @@ async function graphCommandFixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-graph-command-'));
   t.after(() => rm(root, {recursive:true, force:true}));
   const repository = fileURLToPath(new URL('../', import.meta.url));
-  const source = await readFile(new URL('./test-packed-graph.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('async function run(');
-  const end = source.indexOf('\nfor (const name of CLIENT_PACKAGES)', start);
-  assert(start > 0 && end > start);
   const environment = {...process.env, ACTQL_TEST_TOKEN:'SYNTHETIC-PRIVATE-GRAPH-TOKEN'};
   const commandEvidence = createCommandEvidence({scratch:root, cwd:repository, env:environment});
-  const run: ControlledCommand = Function('commandEvidence', 'root', 'environment', 'writeFile', 'join',
-    'assertTestExecution', 'testExecutionResult', 'spawnSync',
-    `let sequence = 0; ${source.slice(start,end)}; return run;`)(commandEvidence, root,
-    environment, writeFile, join, assertTestExecution, testExecutionResult, spawnSync);
+  const run = createPackedGraphCommand(root, environment, commandEvidence);
   return {root, environment, commandEvidence, run};
 }
 
@@ -98,16 +89,13 @@ test('packed Graph Host families have disjoint complete Local and HTTPS selectio
 });
 
 test('finite Mean partitions retain every authored normal oracle once', async () => {
-  const {graphMeanSourceOracles} = await import('./fixtures/graph-mean-source-input.mjs');
+  const {graphMeanSourceOracles, graphMeanSourcePartition} = await import('./fixtures/graph-mean-source-input.mjs');
   assert.equal(graphMeanSourceOracles.length, 6);
-  const groups = [graphMeanSourceOracles.slice(0, 4), graphMeanSourceOracles.slice(4)];
+  const groups = [graphMeanSourcePartition('basic'), graphMeanSourcePartition('asymmetric')];
   assert.deepEqual(groups.map(group => group.length), [4, 2]);
-  assert.deepEqual(groups.flat().map(sample => sample.name),
-    graphMeanSourceOracles.map(sample => sample.name));
+  assert.deepEqual(groups.flat(), graphMeanSourceOracles);
   const body = await readFile(new URL('./graph-public-host.test.mjs', import.meta.url), 'utf8');
   assert.match(body, /\btest\(\s*name\s*,\s*\{\s*timeout\s*:\s*60_000\s*\}/u);
-  assert.ok(body.includes("partition === 'basic' ? graphMeanSourceOracles.slice(0, 4)"));
-  assert.ok(body.includes('graphMeanSourceOracles.slice(4)'));
   for (const sample of ['graph-reach-json-connected-out', 'graph-shortest-json-weighted-parallel-edges']) {
     assert.ok(body.includes(sample), 'cancellation uses a positive-work operation, not the constructor');
   }
