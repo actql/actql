@@ -7,7 +7,6 @@ const {profiles, platform, args} = JSON.parse(process.argv[2]);
 const cases = profiles.ordinary.cases + profiles.scoped.cases;
 const entry = new URL('../test-native-core.mjs', import.meta.url);
 const selection = new URL('../native-core-test-selection.mjs', import.meta.url);
-const scopedCompiler = new Error('Reached the scoped compiler boundary');
 const prefix = 'NATIVE_PREPARATION ';
 
 Object.defineProperty(process, 'platform', {value: platform});
@@ -39,8 +38,29 @@ export function selectNativeCoreTestProfiles() {
 ports.set('./native-core-platform-packages.mjs',
   'export function readNativeCorePlatformPackages() { return {common: [], importers: [], darwin: []}; }');
 ports.set('./native-core-c-compiler.mjs', 'export function nativeCoreCCompiler() { return {}; }');
+ports.set('./native-core-scoped-profile.mjs', `
+export function prepareNativeCoreScopedProfile(root, targetDirectory, args, {env}) {
+  return {targetDirectory, environment: env};
+}`);
+ports.set('./native-runtime-bundle-fixture.mjs', `
+export function prepareNativeRuntimeBundleLibraries() { return {}; }
+`);
+ports.set('./native-core-scoped-fixture.mjs', ports.get('./native-core-scoped-fixture.mjs') + `
+export function nativeCoreScopedFixture() { return {}; }
+export function nativeRelationFileCaptureFixture() { throw new Error('Unexpected relation capture'); }
+export function nativeCoreModelFrameFixture() { throw new Error('Unexpected Model frame'); }
+export function nativeRelationTargetIOFixture() { throw new Error('Unexpected relation target I/O'); }
+export function nativeRelationTargetIOLineageFixture() { throw new Error('Unexpected relation lineage'); }
+export function nativeClientFileResponseFixture() { throw new Error('Unexpected client file response'); }
+`);
 ports.set('node:child_process', `
-export function spawn() { throw new Error('Unexpected child before scoped compilation'); }
+import {EventEmitter} from 'node:events';
+export function spawn() {
+  const child = new EventEmitter();
+  console.log('NATIVE_PREPARATION_COMPLETE');
+  queueMicrotask(() => child.emit('close', 0, null));
+  return child;
+}
 export function spawnSync(program, args, {env} = {}) {
   if (program === 'cc' && args.some(arg => arg.endsWith('/native-unclosed-sqlite.c'))) {
     console.log(${JSON.stringify(prefix + 'wal')});
@@ -54,7 +74,6 @@ export function spawnSync(program, args, {env} = {}) {
 
 const hooks = registerHooks({resolve(specifier, context, next) {
   if (context.parentURL === entry.href) {
-    if (specifier === './native-core-scoped-profile.mjs') throw scopedCompiler;
     const source = ports.get(specifier);
     if (source !== undefined) return {url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true};
   }
@@ -62,9 +81,6 @@ const hooks = registerHooks({resolve(specifier, context, next) {
 }});
 try {
   await import(entry.href);
-} catch (error) {
-  if (error !== scopedCompiler) throw error;
-  console.log('NATIVE_PREPARATION_COMPLETE');
 } finally {
   hooks.deregister();
 }

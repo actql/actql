@@ -172,19 +172,20 @@ test('Linux ordinary preparation does not acquire unrelated Darwin fixtures afte
     preparationProfiles(['src/stage_results', 'src/run_publication_host/original_wbtest.mbt'])), []);
 });
 
-test('selected Native fixture owners keep their original package file and scoped preparations', () => {
+test('selected Native fixture owners keep their original package file and scoped preparations', t => {
   for (const [path, expected] of [
-    ['src/cmd/native_client/original_wbtest.mbt', ['project', 'reader', 'files']],
+    ['src/cmd/native_client/original_wbtest.mbt', ['project', 'reader', 'files', 'ordinary']],
     ['src/platform_native/filesystem', ['private']],
     ['src/platform_native/signature/original_wbtest.mbt', ['signing']],
     ['src/platform_native/host_bootstrap/process_region_wbtest.mbt', ['process']],
     ['src/platform_native/remote_journal', ['wal']],
     ['src/cmd/native_remote_resident_site', ['http']],
     ['src/platform_native/client_host/original_wbtest.mbt', ['private', 'checkpoint', 'reader']],
-  ] as const) assert.deepEqual(selectedPreparation(preparationProfiles([path])), expected, path);
+  ] as const) assert.deepEqual(observedPreparation(t, preparationProfiles([path])), expected, path);
   const scoped = [{source: 'src/platform_native/client_host/original_physical_scoped_wbtest.mbt', index: 0}];
-  assert.deepEqual(selectedPreparation(preparationProfiles([], scoped)), ['private', 'checkpoint', 'reader']);
-  assert.deepEqual(selectedPreparation(preparationProfiles(['src/platform_native/signature-copy', 'src/cmd/native_client_copy/original_wbtest.mbt'])), []);
+  assert.deepEqual(observedPreparation(t, preparationProfiles([], scoped)), ['private', 'checkpoint', 'reader']);
+  assert.deepEqual(observedPreparation(t,
+    preparationProfiles(['src/platform_native/signature-copy', 'src/cmd/native_client_copy/original_wbtest.mbt'])), []);
 });
 
 test('full Darwin and focused Native preparations retain their original fixture selection', () => {
