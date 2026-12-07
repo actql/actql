@@ -6,6 +6,7 @@ import {parse} from 'acorn';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {checkpointApprovalFacts} from '../host-common/checkpoint-approval.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
+import {installedTableReadSite} from './installed-table-source.mjs';
 
 // Execute the actual exported Site body without importing a different Common
 // or the unrelated Table/SDK physical fixture. Authorization/current ports are
@@ -27,12 +28,12 @@ function originalSite(options) {
     canonicalJson, checkpointApprovalFacts, nodeTypes)(options);
 }
 const cid = value => 'sha256:' + value.repeat(64);
-function fixture(authorization, {ownAuthorization = true, targets} = {}) {
+function fixture(authorization, {ownAuthorization = true, targets, createSite = originalSite} = {}) {
   const decision = Object.freeze({action: 'dispatch', boundary: 'acquisition',
     tuple: {connection: 'original-table', resource: 'rows', operation: 'read'}, contextCid: cid('a')});
   authorization.issued ??= original => original === decision;
   authorization.context ??= {contextCid: cid('a')};
-  const site = originalSite({connection: 'original-table', principalId: 'original-principal',
+  const site = createSite({connection: 'original-table', principalId: 'original-principal',
     authorization, ownAuthorization, targets: targets ?? (() => [{resource: 'rows'}])});
   const request = {operation: 'table.read', decision, resource: 'rows', maxUses: 1,
     runInvocationCid: cid('b'), dispatchRequestCid: cid('c')};
@@ -51,7 +52,7 @@ test('Table owned Site keeps its original close and rejects new grants during pe
     if (mode === 'failed') throw cause;
     return mode === 'ack';
   }};
-  ({site, request} = fixture(authorization));
+  ({site, request} = fixture(authorization, {createSite: installedTableReadSite}));
   assert.equal(site.referenceCurrent(),true);
   assert.deepEqual(site.issueReadGrant(request),
     {runInvocationCid: request.runInvocationCid, dispatchRequestCid: request.dispatchRequestCid});
