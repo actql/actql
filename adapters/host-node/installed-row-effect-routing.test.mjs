@@ -35,7 +35,8 @@ async function fixture(t, variants = [{}, {}]) {
   t.after(() => rm(root, {recursive: true, force: true}));
   const calls = [];
   const unused = action => () => { calls.push(action); assert.fail(action); };
-  const moon = {strategyRemoteManagedOutputEvidenceKind: () => 'test-unused-kind',
+  const moon = {clientEffectRowDataMatches: commonMoon.clientEffectRowDataMatches,
+    strategyRemoteManagedOutputEvidenceKind: () => 'test-unused-kind',
     clientProgramEffectCompilationPlanWire: compilation =>
     JSON.stringify({execution_material: {program: compilation}})};
   const effects = [], descriptors = [], installations = [];

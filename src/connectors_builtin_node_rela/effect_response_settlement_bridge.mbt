@@ -9,6 +9,12 @@ pub type JsEffectSettlementPorts
 pub type JsEffectSettlementValue
 
 ///|
+#export_name("clientEffectRowDataMatches")
+pub fn client_effect_row_data_matches(left : String, right : String) -> Bool {
+  @effect.effect_row_data_matches(left, right)
+}
+
+///|
 extern "js" fn JsEffectSettlementValue::projection_kind(self : Self) -> String = "(projection) => projection?.kind ?? ''"
 
 ///|

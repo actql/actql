@@ -115,6 +115,8 @@ pub fn effect_risk_acceptance_unsigned_payload_cid(EffectRiskAcceptanceBody) -> 
 
 pub fn effect_row_action_code(EffectRowAction) -> Int32
 
+pub fn effect_row_data_matches(String, String) -> Bool
+
 pub fn effect_row_mapped_request_matches(String, () -> Bool, () -> Bool, (EffectRowRequestField) -> String) -> Bool
 
 pub fn effect_row_preview_matches(String, () -> Bool, (EffectRowRequestField) -> String) -> Bool
@@ -184,6 +186,8 @@ pub fn prepare_effect_recovery_bindings_from_keys(@run_publication.EffectPreview
 pub fn prepare_logical_item_locator(@logical_request_scope.LogicalRequestScope, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[LogicalItemLocator, EffectIdentityIssue]
 
 pub fn prepare_logical_request_scope(String, String, Int32) -> Result[@logical_request_scope.LogicalRequestScope, EffectIdentityIssue]
+
+pub fn[Stored, Projection] project_recorded_effect_response(Projection, Stored, ((Stored) -> Projection)?) -> Projection
 
 pub fn project_table_commit_outcome(TableOperation, String, Int32, Int64, Int32, Int32, Int32) -> Result[String, TableCommitIssue]
 

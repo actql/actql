@@ -165,6 +165,7 @@ type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityCo
   Parameters<typeof createInstalledMappedRequestMatch>[0] &
   Parameters<typeof createInstalledRowEffectClaims<RowMember>>[0]['moon'] &
   Readonly<{clientEffectRowTargetsExisting(kind: unknown): boolean;
+    clientEffectRowDataMatches(left: string, right: string): boolean;
     clientEffectRequestFactsAdmit: RequestControls['admitRequestFacts']}> &
   Parameters<typeof openInstalledEffectLedger>[0] &
   Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['moon'] &
@@ -268,13 +269,6 @@ const cidPattern = /^sha256:[0-9a-f]{64}$/u;
 const cid = (value: unknown) => `sha256:${createHash('sha256')
   .update(canonicalJson(value)).digest('hex')}`;
 const pendingCid = `sha256:${'0'.repeat(64)}`;
-// Data values (row values, targets, outcomes) keep their exact strings and
-// JSON keys through the shared value encoder's explicit data mode. The
-// configuration encoder serves only structural identity preimages here.
-const sameValue = (left: unknown, right: unknown) =>
-  canonicalValueJson(left, {dataKeys: true}) ===
-    canonicalValueJson(right, {dataKeys: true});
-
 const {commandContentBorrower, commandContentRow, prepareInstalledCreateRows} = createInstalledRowEffectCaptureValues(fail);
 
 const exportLimits = (output: OutputLimits) => [output.maxResultFields,
@@ -494,6 +488,9 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     dispatch_request_cid: dispatch});
 
   const targeted = moon.clientEffectRowTargetsExisting;
+  const sameValue = (left: unknown, right: unknown) =>
+    moon.clientEffectRowDataMatches(canonicalValueJson(left, {dataKeys: true}),
+      canonicalValueJson(right, {dataKeys: true}));
   const {entryOf, requestEntry, requestsOf} = createInstalledRowEffectRequests({
     ownerOf, cidPattern, admitRequestFacts: moon.clientEffectRequestFactsAdmit,
     matchesMappedRequest: createInstalledMappedRequestMatch(moon),

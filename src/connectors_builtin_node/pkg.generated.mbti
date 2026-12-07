@@ -172,6 +172,8 @@ pub fn client_effect_request_facts_admit(String, JsEffectRequestFacts) -> Bool
 
 pub fn client_effect_response_needs_confirmation(JsEffectSettlementValue) -> Bool
 
+pub fn client_effect_row_data_matches(String, String) -> Bool
+
 pub fn client_effect_row_preview_matches(String, JsEffectRequestRow) -> Bool
 
 pub fn client_effect_row_request_matches(String, String, JsEffectRequestRow) -> Bool
@@ -6003,6 +6005,8 @@ pub fn client_project_profile_retire(@run_publication_host.ClientProjectProfileS
 pub fn client_project_profile_select(@run_publication_host.ClientProjectConfiguration?, String?, Int32) -> Result[@run_publication_host.ClientProjectProfileSelection, @run_publication_host.ClientProjectProfileIssue]
 
 pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectProfileSelection) -> Result[String?, @run_publication_host.ClientProjectProfileIssue]
+
+pub fn client_project_recorded_effect_response(JsEffectSendValue, JsEffectSendValue, JsEffectSendValue) -> JsEffectSendValue
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 

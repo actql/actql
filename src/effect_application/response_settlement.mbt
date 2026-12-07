@@ -20,6 +20,20 @@ pub fn effect_response_needs_confirmation(
 }
 
 ///|
+/// Project only the response returned by the original durable write.
+/// Callers without a projector retain the original physical observation.
+pub fn[Stored, Projection] project_recorded_effect_response(
+  physical : Projection,
+  stored : Stored,
+  project : ((Stored) -> Projection)?,
+) -> Projection {
+  match project {
+    Some(project) => project(stored)
+    None => physical
+  }
+}
+
+///|
 pub(all) enum EffectRecoveredProjection[Projection] {
   RetainedOutcome
   Reprojected(Projection)

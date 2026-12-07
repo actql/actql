@@ -90,6 +90,8 @@ pub fn client_effect_request_facts_admit(String, JsEffectRequestFacts) -> Bool
 
 pub fn client_effect_response_needs_confirmation(JsEffectSettlementValue) -> Bool
 
+pub fn client_effect_row_data_matches(String, String) -> Bool
+
 pub fn client_effect_row_preview_matches(String, JsEffectRequestRow) -> Bool
 
 pub fn client_effect_row_request_matches(String, String, JsEffectRequestRow) -> Bool
