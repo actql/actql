@@ -10982,3 +10982,47 @@ pub fn client_program_effect_recovery_bindings_from_keys__js(
     Err(js_boundary_error_3) => Err(js_boundary_error_3)
   }
 }
+
+///|
+#export_name("clientProgramInstallAcquisitionProfiles")
+pub fn client_program_install_acquisition_profiles(
+  names : FixedArray[String],
+  versions : FixedArray[String],
+) -> Result[@connector.InstalledAcquisitionProfiles[Int32], String] {
+  if names.length() != versions.length() {
+    return Err("InvalidInstalledConnectorEntry")
+  }
+  let declarations : Array[@connector.ProfileBundle[Int32, Unit, Unit]] = []
+  let mut names_units = 0
+  for index, name in names {
+    names_units += name.length()
+    declarations.push({
+      bundle: {
+        name,
+        acquisition: Some((_, _) => index),
+        fixed_compute: None,
+        effect: None,
+      },
+      acquisition_profile: Some(versions[index]),
+    })
+  }
+  @connector.install_acquisition_profiles(
+    declarations,
+    names.length(),
+    names_units,
+  ).map_err(issue => {
+    match issue {
+      DuplicateProfile => "InstalledConnectorVersionAmbiguous"
+      _ => "InvalidInstalledConnectorEntry"
+    }
+  })
+}
+
+///|
+#export_name("clientProgramSelectAcquisitionProfile")
+pub fn client_program_select_acquisition_profile(
+  profiles : @connector.InstalledAcquisitionProfiles[Int32],
+  version : String,
+) -> Int32 {
+  profiles.select(version).unwrap_or(-1)
+}

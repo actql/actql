@@ -100,6 +100,8 @@ pub fn fixed_compute_request_inputs(FixedComputeRequest) -> Array[@execution_rel
 
 pub fn fixed_compute_request_owner(FixedComputeRequest) -> @lowering_relation.BoundPrepared
 
+pub fn[A, C, E] install_acquisition_profiles(Array[ProfileBundle[A, C, E]], Int32, Int32) -> Result[InstalledAcquisitionProfiles[A], ProfileBundleIssue]
+
 pub fn[A, C, E] install_bundles(Array[CapabilityBundle[A, C, E]], Int32, Int32) -> Result[InstalledBundles[A, C, E], CapabilityRegistrationIssue]
 
 pub fn[T] install_capability_implementations(CapabilityRegistry, Array[(CapabilityRegistration, T)], Int32, registry_order? : Bool) -> Result[CapabilityImplementations[T], CapabilityInstallationIssue]
@@ -381,6 +383,12 @@ pub enum FixedComputeSelection {
   NoCandidates
 }
 
+pub struct InstalledAcquisitionProfiles[A] {
+  implementations : CapabilityImplementations[A]
+  profiles : Map[String, CapabilityRegistration]
+}
+pub fn[A] InstalledAcquisitionProfiles::select(Self[A], String) -> A?
+
 type InstalledBundles[A, C, E]
 
 type ManagedFixedComputeCandidate[T]
@@ -404,6 +412,17 @@ type PreparedExecution[T, E]
 type PreparedManagedCompute[T, P]
 
 type PreparedManagedExecution[I, T, E]
+
+pub(all) struct ProfileBundle[A, C, E] {
+  bundle : CapabilityBundle[A, C, E]
+  acquisition_profile : String?
+}
+
+pub(all) enum ProfileBundleIssue {
+  Registration(CapabilityRegistrationIssue)
+  DuplicateProfile
+  UnboundAcquisitionProfile
+}
 
 pub(all) struct QueryQuantities {
   transfer_bytes : Int64?
