@@ -182,7 +182,10 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
               settlement_only,
             }),
           },
-          operations~,
+          operations=NativeClientJournalOperationAccess::for_database(
+            self.database,
+            operations,
+          ),
         ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)

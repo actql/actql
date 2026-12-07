@@ -209,7 +209,7 @@ pub fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           if publication.binding != run.publication_binding {
             return Err(CustodyLost)
           }
-          match (publication.observe)(run, Some(operations)) {
+          match (publication.observe)(run, operations) {
             Ok(false) => ()
             Ok(true) => return Err(CustodyLost)
             Err(issue) => return Err(issue)

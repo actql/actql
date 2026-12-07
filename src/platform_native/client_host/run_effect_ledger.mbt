@@ -126,7 +126,11 @@ fn NativeClientRunJournal::save_effect_ledger(
     Ok(_) => ()
     Err(issue) => return Err(Physical(issue))
   }
-  self.save_observed_run(next, before, operations)
+  self.save_observed_run(
+    next,
+    before,
+    NativeClientJournalOperationAccess::for_database(self.database, operations),
+  )
 }
 
 ///|

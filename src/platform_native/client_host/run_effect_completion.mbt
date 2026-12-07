@@ -202,7 +202,14 @@ fn NativeClientRunJournal::finish_file_effect_resume_locked(
       resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
     }),
   }
-  let saved = match self.save_with_operations(completed, operations~) {
+  let saved = match
+    self.save_with_operations(
+      completed,
+      operations=NativeClientJournalOperationAccess::for_database(
+        self.database,
+        operations,
+      ),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

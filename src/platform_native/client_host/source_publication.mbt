@@ -341,7 +341,7 @@ fn NativeClientRunJournal::bind_publication(
           self
           .save_with_operations(
             { ..run, publication_binding: Some(binding), },
-            operations=Some(operations),
+            operations~,
           )
           .map(_ => ())
       }
@@ -399,7 +399,7 @@ fn NativeClientRunJournal::bind_installed_publication_with_operations(
           self
           .save_with_operations(
             { ..run, publication_binding: Some(binding), },
-            operations=Some(operations),
+            operations~,
           )
           .map(_ => ())
         None => Err(ChangedIntent)

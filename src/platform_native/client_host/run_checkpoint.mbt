@@ -288,7 +288,13 @@ fn NativeClientRunJournal::wait_original_checkpoint(
         Ok(_) => ()
         Err(issue) => return Err(Physical(issue))
       }
-      self.save_with_operations(next, operations~)
+      self.save_with_operations(
+        next,
+        operations=NativeClientJournalOperationAccess::for_database(
+          self.database,
+          operations,
+        ),
+      )
     },
     reads~,
   )
@@ -464,7 +470,10 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
             settlement_only: false,
           }),
         },
-        operations~,
+        operations=NativeClientJournalOperationAccess::for_database(
+          self.database,
+          operations,
+        ),
       )
     },
     reads~,

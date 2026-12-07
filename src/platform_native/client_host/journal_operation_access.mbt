@@ -132,6 +132,17 @@ fn NativeClientJournalOperationAccess::standalone(
 }
 
 ///|
+fn NativeClientJournalOperationAccess::for_database(
+  database : @sqlite.Database,
+  entered : NativeClientJournalOperationAccess?,
+) -> NativeClientJournalOperationAccess {
+  match entered {
+    Some(access) => access
+    None => NativeClientJournalOperationAccess::standalone(database)
+  }
+}
+
+///|
 // Replace only the exact previous metadata reservation in the caller's
 // transaction. Both counters grow; no physical holding, Model attempt or
 // consumed work is released. The caller must roll back the entire transaction

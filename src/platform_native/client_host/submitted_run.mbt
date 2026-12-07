@@ -534,7 +534,10 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           match
             self.save_with_operations(
               { ..run, effect_material_originals: Some(packet), },
-              operations~,
+              operations=NativeClientJournalOperationAccess::for_database(
+                self.database,
+                operations,
+              ),
             ) {
             Ok(value) => value
             Err(issue) => return Err(issue)
@@ -550,7 +553,10 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           match
             self.save_with_operations(
               { ..run, local_run_policy_originals: Some(packet), },
-              operations~,
+              operations=NativeClientJournalOperationAccess::for_database(
+                self.database,
+                operations,
+              ),
             ) {
             Ok(value) => value
             Err(issue) => return Err(issue)
@@ -566,7 +572,10 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           match
             self.save_with_operations(
               { ..run, publication_policy_originals: Some(packet), },
-              operations~,
+              operations=NativeClientJournalOperationAccess::for_database(
+                self.database,
+                operations,
+              ),
             ) {
             Ok(value) => value
             Err(issue) => return Err(issue)

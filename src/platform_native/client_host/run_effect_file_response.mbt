@@ -396,7 +396,16 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
         Ok(_) => ()
         Err(issue) => return Err(Physical(issue))
       }
-      self.save_observed_run(record, before, operations).map(_ => ())
+      self
+      .save_observed_run(
+        record,
+        before,
+        NativeClientJournalOperationAccess::for_database(
+          self.database,
+          operations,
+        ),
+      )
+      .map(_ => ())
     },
     reads~,
   )

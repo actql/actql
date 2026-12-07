@@ -235,7 +235,7 @@ test "selected definition replacement uses the same Run CAS and actual unique co
       () => {
         journal.save_with_operations(
           { ..original, definition: other_definition, },
-          operations=Some(operations),
+          operations~,
         )
       },
       reads=Some(operations.reads),
@@ -269,7 +269,7 @@ test "selected definition replacement uses the same Run CAS and actual unique co
       () => {
         journal.save_with_operations(
           { ..restored, definition: replacement, },
-          operations=Some(operations),
+          operations~,
         )
       },
       reads=Some(operations.reads),

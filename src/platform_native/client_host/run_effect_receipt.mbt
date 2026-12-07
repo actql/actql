@@ -288,7 +288,15 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
         Ok(_) => ()
         Err(issue) => return Err(Physical(issue))
       }
-      match self.save_observed_run(next, before, operations) {
+      match
+        self.save_observed_run(
+          next,
+          before,
+          NativeClientJournalOperationAccess::for_database(
+            self.database,
+            operations,
+          ),
+        ) {
         Ok(_) => Ok((receipt, terminal))
         Err(issue) => Err(issue)
       }

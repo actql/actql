@@ -93,7 +93,10 @@ fn NativeClientRunJournal::retain_publication_policy_originals(
       }
       self.save_with_operations(
         { ..record, publication_policy_originals: Some(wire), },
-        operations~,
+        operations=NativeClientJournalOperationAccess::for_database(
+          self.database,
+          operations,
+        ),
       )
     },
     reads~,

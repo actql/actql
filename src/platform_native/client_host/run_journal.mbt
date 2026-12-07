@@ -1257,19 +1257,22 @@ fn NativeClientRunJournal::save(
   self : NativeClientRunJournal,
   record : NativeClientRunRecord,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
-  self.save_with_operations(record)
+  self.save_with_operations(
+    record,
+    operations=NativeClientJournalOperationAccess::standalone(self.database),
+  )
 }
 
 ///|
 fn NativeClientRunJournal::save_with_operations(
   self : NativeClientRunJournal,
   record : NativeClientRunRecord,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   accepted_cancellation~ : @host.ClientCancellationJournalAppend[
     NativeClientRunRecord,
   ]? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   match self.read_run_before_save(record, reads) {
     Ok(before) =>
       self.save_observed_run(record, before, operations, accepted_cancellation~)
@@ -1313,7 +1316,7 @@ fn NativeClientRunJournal::save_observed_run(
   self : NativeClientRunJournal,
   record : NativeClientRunRecord,
   before : NativeClientRunRecord,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
   accepted_cancellation~ : @host.ClientCancellationJournalAppend[
     NativeClientRunRecord,
   ]? = None,
@@ -1340,7 +1343,7 @@ fn NativeClientRunJournal::save_observed_run(
       { ..record, cancellation_head: Some(head), }
     }
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if record.task_materials_cid != before.task_materials_cid {
     return Err(CustodyLost)
   }
@@ -1357,7 +1360,7 @@ fn NativeClientRunJournal::save_observed_run(
       self.database,
       before,
       record,
-      operations,
+      Some(operations),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -1372,7 +1375,7 @@ fn NativeClientRunJournal::save_observed_run(
       ),
       before_construction=submitted_encode_construction(
         self.database,
-        operations,
+        Some(operations),
       ),
     ) {
     Ok(value) => value
@@ -1386,7 +1389,7 @@ fn NativeClientRunJournal::save_observed_run(
       @host.client_request_scope_cid(record.request),
       record.revision,
       body,
-      operations,
+      Some(operations),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Physical(issue))
@@ -1403,11 +1406,7 @@ fn NativeClientRunJournal::save_observed_run(
     )
   })
   let next = { ..record, revision, observation_original, }
-  let index_access = match operations {
-    Some(access) => access
-    None => NativeClientJournalOperationAccess::standalone(self.database)
-  }
-  match self.save_checkpoint_id_index(before, next, index_access) {
+  match self.save_checkpoint_id_index(before, next, operations) {
     Err(issue) => Err(issue)
     Ok(_) => {
       // These opaque identities already belong to the emitted record. Keep
@@ -1504,7 +1503,10 @@ fn NativeClientRunJournal::reserve_dispatch_with_operations(
         match
           self.save_with_operations(
             { ..record, dispatch_reserved: true, },
-            operations~,
+            operations=NativeClientJournalOperationAccess::for_database(
+              self.database,
+              operations,
+            ),
           ) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
@@ -1568,7 +1570,10 @@ fn NativeClientRunJournal::claim_physical_start_with_operations(
         match
           self.save_with_operations(
             { ..record, physical_start_claimed: true, },
-            operations~,
+            operations=NativeClientJournalOperationAccess::for_database(
+              self.database,
+              operations,
+            ),
           ) {
           Ok(_) => ()
           Err(issue) => return Err(issue)

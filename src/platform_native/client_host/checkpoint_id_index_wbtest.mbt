@@ -247,7 +247,7 @@ test "Journal rolls back the Run CAS and prior locator after checkpoint index co
         Err(issue) => return Err(Physical(issue))
         Ok(_) => ()
       }
-      let result = journal.save_with_operations(next, operations=Some(access))
+      let result = journal.save_with_operations(next, operations=access)
       observed_collision = result is Err(CustodyLost)
       let changed = database.read("client_runs", run_key).unwrap()
       observed_cas = changed.revision == original_run.revision + 1L &&
