@@ -434,6 +434,8 @@ pub fn[E] check_client_captured_task_first_run_rows_current(ClientCapturedTaskFi
 
 pub fn check_client_compiled_run_definition(ClientCompiledRun, @run_publication.PublicationContract) -> Result[Unit, ClientCompiledRunIssue]
 
+pub fn check_client_effect_submission_journal_capacity(PreparedClientEffectComputation, ClientSubmissionReferenceRecord, ClientSubmittedIntent) -> Result[Unit, ClientJournalEncodingIssue]
+
 pub fn check_client_effect_unit_artifact_export(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt) -> Result[Unit, ClientEffectLocalResultArtifactIssue]
 
 pub fn check_client_effectful_static_plan_view_binding(PreparedClientEffectComputation, ClientEffectCompilation, String, Int32, Int32, Int32) -> Result[Unit, ClientEffectfulStaticPlanIssue]
@@ -473,6 +475,8 @@ pub fn check_client_node_model_preparation_layout(ClientNodeModelPreparationLayo
 pub fn check_client_private_continuation_retention(Bytes, String, Int32, Int32) -> Result[Unit, ClientPrivateContinuationRetentionIssue]
 
 pub fn check_client_source_array_profile(@program_check.CheckedProgram) -> Result[Unit, ClientSourcePreparationIssue]
+
+pub fn check_client_submission_journal_capacity(PreparedClientProgram, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status~ : Bool) -> Result[Unit, ClientJournalEncodingIssue]
 
 pub fn check_plan_fact_manifest_identity(String, String, Int32, Int32, Int32) -> Result[String, PlanFactManifestIdentityIssue]
 

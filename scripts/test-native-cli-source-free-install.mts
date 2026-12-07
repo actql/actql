@@ -1056,6 +1056,73 @@ export async function observeNativeJournalExhaustion({project, cli, assets, libr
     historyDeletion: false, postAdoptionPolicyChange: false};
 }
 
+export async function observeNativeInlineValuesJournalCapacity({project, cli, assets, libraries, runtimeWire}:
+  OperatorMaterials & ProjectCli) {
+  const {configuration} = await prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows: 100000});
+  const command = (args: readonly string[], code = 0) => cli([...configuration, ...args], project, code);
+  await command(['adopt', '--initialize-signing', '--json']);
+  const program = JSON.stringify({version: 'actql/0.1', id: 'inline-values-journal-capacity',
+    stages: [{id: 'main', inputs: {}, steps: [{as: 'v', values: {
+      schema: {x: {type: 'number', nullable: false}}, rows: [{x: 1}, {x: 2}],
+    }}], results: {rows: {from: 'v', fields: ['x']}}}],
+    results: {answer0: {from: {stage: 'main', result: 'rows'}}}});
+  const submit = async (padding: number, code = 0, source = program) => {
+    await writeFile(join(project, 'values.json'), ' '.repeat(padding) + source, {mode: 0o600});
+    return command(['run', 'values.json', '--format', 'json', '--json'], code);
+  };
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const observe = () => {
+    const journal = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      return {
+        submissions: journal.prepare(`SELECT record_key, revision, length(body) AS bytes
+          FROM actql_records WHERE namespace = 'client_submitted_intents' ORDER BY record_key`).all(),
+        runs: journal.prepare(`SELECT record_key FROM actql_records
+          WHERE namespace = 'client_runs' ORDER BY record_key`).all(),
+        committed: journal.prepare(`SELECT record_key FROM actql_records
+          WHERE namespace = 'public_index' ORDER BY record_key`).all(),
+      };
+    } finally {journal.close();}
+  };
+
+  await submit(0);
+  const baseline = observe();
+  assert.equal(baseline.submissions.length, 1);
+  // A fresh fixture uses one digit for admission and both observation
+  // revisions. Reserve 19 digits for admission and 16 for each observation.
+  const revisionHeadroom = 18 + 15 + 15;
+  const padding = 262144 - Number(baseline.submissions[0].bytes) - revisionHeadroom;
+  const atLimit = JSON.parse((await submit(padding)).stdout) as NativeRunState;
+  assert.equal(atLimit.status, 'succeeded');
+  const atBoundary = observe();
+  assert.equal(atBoundary.submissions.length, 2);
+  assert.equal(atBoundary.runs.length, 2);
+  assert.equal(atBoundary.committed.length, 2);
+  assert(atBoundary.submissions.some(row => row.bytes === 262144 - revisionHeadroom));
+  assert.equal(JSON.parse((await command(['status', atLimit.run_id, '--json'])).stdout).status, 'succeeded');
+  assert.deepEqual((await command(['result', atLimit.run_id, '--format', 'jsonl'])).stdout.trim().split('\n')
+    .map(row => JSON.parse(row)), [{x: 1}, {x: 2}]);
+
+  const before = observe();
+  const refused = await submit(padding + 1, 1);
+  assert.equal(refused.stdout, '');
+  const problem = JSON.parse(refused.stderr);
+  assert.equal(problem.code, 'ACTQL_E_PREPARATION_LIMIT');
+  assert.match(problem.message, /262144-byte submission Journal/u);
+  assert.deepEqual(observe(), before);
+  const chained = JSON.parse(program);
+  chained.stages.push({id: 'consumer', inputs: {original: {result: {stage: 'main', result: 'rows'}}},
+    steps: [], results: {rows: {from: 'original', fields: ['x']}}});
+  chained.results.answer0.from.stage = 'consumer';
+  const chainedSource = JSON.stringify(chained);
+  assert.equal(JSON.parse((await submit(0, 0, chainedSource)).stdout).status, 'succeeded');
+  const chainBaseline = observe();
+  const refusedChain = await submit(padding, 1, chainedSource);
+  assert.equal(JSON.parse(refusedChain.stderr).code, 'ACTQL_E_PREPARATION_LIMIT');
+  assert.deepEqual(observe(), chainBaseline);
+  return {acceptedBytes: 262144, refusedBytes: 262145, refusedCode: problem.code};
+}
+
 // knownLargeInlineSubmissionLimit: the unified Local journal path still uses
 // fixed codec extents, so the 100,000-row inline submission (above one MiB of
 // public JSON Source) ends as LocalRunStateNeedsReconciliation. Only that run
@@ -1658,6 +1725,9 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     });
     const journalExhaustion = await phase('journal-exhaustion', async () => observeNativeJournalExhaustion({project: join(root, 'journal-exhaustion'),
       cli, assets: numericAssets, libraries: numericLibraries, environment: env, runtimeWire}));
+    const inlineValuesJournal = await phase('Native inline VALUES reserves 262144 Journal bytes and refuses 262145 before Run or Result', () =>
+      observeNativeInlineValuesJournalCapacity({project: join(root, 'inline-values-journal'), cli,
+        assets: numericAssets, libraries: numericLibraries, runtimeWire}));
     const numericScale = await phase('numeric-scale', async () => observeNativeNumericOperatorScale({project: join(root, 'numeric-operator'),
       cli, assets: numericAssets, libraries: numericLibraries, runtimeWire, knownLargeInlineSubmissionLimit: true}));
     const resourceShapes = await phase('resource-shapes', async () => observeNativeResourceOperatorShapes({project: join(root, 'resource-operator'),
@@ -1669,7 +1739,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       cliPackages: manifest.packages.map(({name, version, sha256}) => ({name, version, sha256})),
       registry: 'private-loopback-fixed-RC', registryRequests: registry.requested,
       mockInitialization, catalogOnlyMockRefusal, plainInitialization, defaultNumeric, defaultUnionMetadata, defaultUnionRows, fileSourceNumeric, fileTaskBoundary,
-      controlledModel, terminalContent, namedResults, journalExhaustion, numericScale, resourceShapes,
+      controlledModel, terminalContent, namedResults, journalExhaustion, inlineValuesJournal, numericScale, resourceShapes,
       sourceFreeWork: records.filter(record => record.sourceFreeWork).map(record => record.sourceFreeWork),
       publicRegistryPublication: 'not-tested', records,
       unverified: ['Mock or live Connector bindings',
