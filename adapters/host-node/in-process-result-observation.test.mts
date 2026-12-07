@@ -65,20 +65,37 @@ function writeLiveRow(sink: Parameters<NodeResultDelivery>[1], id: number) {
 }
 
 test('actual Result iterator continues the one ingress context through its original finally',async()=>{
-  const{observer,records}=observing();let rows!: FixtureResult,receiver: unknown,starts=0;
-  const response={frames:{async *[Symbol.asyncIterator](){
-    receiver=this;starts++;
-    try{await new Promise(resolve=>setImmediate(resolve));observer.diagnostic('selected_rows_observed',selected());yield 1;}
-    finally{observer.diagnostic('selected_rows_observed',selected());}
-  }}};
-  await observer.run('read',trace,()=>{rows=wrap(response,undefined,observer.captureCurrentOperation());});
-  assert.equal(observer.status().activeSegments,1);assert.equal(starts,0);
-  const values=[];for await(const row of rows.frames)values.push(row);
-  assert.deepEqual(values,[1]);assert.strictEqual(receiver,response.frames);assert.equal(starts,1);
-  await rows.close();assert.equal(observer.status().activeSegments,0);await observer.close();
-  const selectedRecords=records.filter(r=>r.event==='selected_rows_observed');
-  assert.equal(selectedRecords.length,1);assert.equal(selectedRecords[0].attributes['actql.rows.returned'],2);
-  assert.deepEqual(selectedRecords[0].parent,trace);assert.deepEqual(observer.status().loss,{});
+  const {observer,records} = observing();
+  let rows!: LiveResult, starts = 0;
+  await observer.run('read', trace, async () => {
+    rows = await readLiveResult(async (request, sink) => {
+      starts++;
+      assert.deepEqual(request.indexKey, ref);
+      assert.equal(request.attemptId, 'original-read');
+      try {
+        await new Promise(resolve => setImmediate(resolve));
+        observer.diagnostic('selected_rows_observed', selected());
+        await writeLiveRow(sink, 1);
+      } finally {
+        observer.diagnostic('selected_rows_observed', selected());
+      }
+      await sink.finish();
+    }, undefined, () => observer.captureCurrentOperation());
+  });
+  assert.equal(observer.status().activeSegments, 1);
+  assert.equal(starts, 0);
+  const values = [];
+  for await (const row of rows.frames) values.push(row.value);
+  assert.deepEqual(values, [{id: 1}]);
+  assert.equal(starts, 1);
+  await rows.close();
+  assert.equal(observer.status().activeSegments, 0);
+  await observer.close();
+  const selectedRecords = records.filter(record => record.event === 'selected_rows_observed');
+  assert.equal(selectedRecords.length, 1);
+  assert.equal(selectedRecords[0].attributes['actql.rows.returned'], 2);
+  assert.deepEqual(selectedRecords[0].parent, trace);
+  assert.deepEqual(observer.status().loss, {});
 });
 
 test('failed row cleanup retains original observation until the same close-only retry confirms',async()=>{
