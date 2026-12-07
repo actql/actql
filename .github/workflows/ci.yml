@@ -1037,7 +1037,9 @@ jobs:
         run: node scripts/local-checks.mjs test node -- adapters/host-node/ordinary-project-files-host.actual.test.mjs adapters/host-node/ordinary-project-store-host.actual.test.mjs
       - name: Test Local runtime source and external connector builds
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'connectors' }}
-        run: npm run check:local-node-source-assets
+        run: |
+          node --test --test-name-pattern '^ordinary Local source binds its finite native delivery images to the actual build inputs$' scripts/runtime-package-inputs.test.mjs
+          npm run check:local-node-source-assets
   # Share only clean-checkout tarballs and their source/digest manifest.
   # Consumers retain fresh installs and private target/native build outputs.
   client-packages:

@@ -54,6 +54,10 @@ import {
 }
 
 // Values
+pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecision, () -> JsEffectCommitRow, () -> JsEffectCommitRefusal) -> JsEffectCommitRow
+
+pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
+
 pub fn client_calendar_events_column_names() -> FixedArray[String]
 
 pub fn client_calendar_events_facts_wire() -> String
@@ -83,6 +87,18 @@ pub fn client_credential_http_admission(String, String, Bool, Double, Double, Bo
 pub fn client_credential_http_header_counts(Int32, Int32) -> String
 
 pub fn client_credential_http_observe_response_headers(FixedArray[String], FixedArray[String]) -> Result[FixedArray[FixedArray[String]], String]
+
+pub fn client_effect_mapped_row_matches(String, JsEffectRequestRow) -> Bool
+
+pub fn client_effect_preview_source_indexes(JsEffectPreviewOrder, () -> FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn client_effect_request_facts_admit(String, JsEffectRequestFacts) -> Bool
+
+pub fn client_effect_row_preview_matches(String, JsEffectRequestRow) -> Bool
+
+pub fn client_effect_row_request_matches(String, String, JsEffectRequestRow) -> Bool
+
+pub fn client_effect_row_targets_existing(String) -> Bool
 
 pub fn client_host_signer_allows_kind(@run_publication_host.ClientHostSignerSelection, String) -> Bool
 
@@ -5382,6 +5398,30 @@ pub enum JsCapturedRunPreparationLimits {
   LimitsUnavailable
   LimitsAvailable(FixedArray[Int32])
 }
+
+#external
+pub type JsEffectCommitDecision
+
+#external
+pub type JsEffectCommitMember
+
+#external
+pub type JsEffectCommitRefusal
+
+#external
+pub type JsEffectCommitRow
+
+#external
+pub type JsEffectCommitScopes
+
+#external
+pub type JsEffectPreviewOrder
+
+#external
+pub type JsEffectRequestFacts
+
+#external
+pub type JsEffectRequestRow
 
 type NativeJsonValue
 

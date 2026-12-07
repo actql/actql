@@ -413,6 +413,15 @@ test('Native approval call bounds retain mutable SQL while refusing helper ampli
   assert.throws(() => assertApprovalCallCounts(counts, 0));
 });
 
+test('Native Mock approval allows 2,624 Current calls and refuses 2,625', () => {
+  const counts = {pid: 1, sqlPrepares: 3650, currentCalls: 2624, externalBoundaries: 154,
+    unexpectedHelperRevalidations: 0, hostAuthorizations: 0, adoptionDigests: 285,
+    materialAdmissions: 1, sourceValidations: 224, memberHashes: 13};
+  assertApprovalCallCounts(counts, 2);
+  assert.throws(() => assertApprovalCallCounts({...counts, currentCalls: 2625}, 2),
+    /Current observation amplified through approval helpers \(2625 exceeds 2624\)/u);
+});
+
 test('Native approval counters refuse incomplete overflowed duplicated or signalled observations', () => {
   const counters = Array.from({length: 70}, (_, tag) => ({tag, name: 'fixture', count: tag + 1}));
   const metadata = {pid: 123, overflow: false, initializing_drops: 0, invalid_tags: 0, invalid_amounts: 0};

@@ -26,7 +26,7 @@ import {selectInstalledHostEnvironment} from
   '../../../host-node/installed-host-policy.mjs';
 import {openHttpsExchangeFixture} from
   '../../../site-node/https-exchange-fixture.mjs';
-import {graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
+import {graphqlIssue, graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
 import {cleanUpGitHubSourceFixture, githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 import {observeTwoSourceProvider} from
   '../../../../scripts/fixtures/two-source-public-query.mjs';
@@ -60,6 +60,7 @@ type ParametersAtInstall = {
   faults?: Faults; retainedRelationOutput?: boolean;
   observe?: Diagnostic; faultInjection?: Diagnostic;
   secondSource?: boolean; mixedSource?: boolean;
+  requestMemory?: Parameters<typeof openInstalledRemoteHttpHost>[0]['requestMemory'];
 };
 type HostFailure = Error & {code?: string; primaryFailure?: Error & {code?: string}; cause?: Error;
   cleanupHandle: {status(): {pending: boolean}};
@@ -144,7 +145,7 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'github-read',
   results: {issues: {from: {stage: 'compute', result: 'r'}}}});
 
 async function installation(t: TestContext, {faults = [], retainedRelationOutput = false,
-  observe, faultInjection, secondSource = false, mixedSource = false}: ParametersAtInstall = {}) {
+  observe, faultInjection, secondSource = false, mixedSource = false, requestMemory}: ParametersAtInstall = {}) {
   // The provider's current state; tests change it after publication while
   // the local Site profile stays fixed.
   const state: FixtureWorld = {
@@ -269,7 +270,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
         secondSource ? secondProfilePath : mixedProfilePath]}
         : {sourceProfilePath: profilePath}),
       resolveSourceSecret: secret,
-      retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
+      requestMemory, retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
     const server = createServer({key: tlsKey, cert: tlsCertificate},
       host.handler);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -286,6 +287,62 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
 }
 
 const listings = (api: Api) => issueReads(api);
+
+async function startUnevenIssueRead(t: TestContext, executionBytes: number) {
+  const failures: Detail[] = [];
+  const setup = await installation(t, {
+    requestMemory: {retainedBytes: 100_000_000, executionBytes},
+    observe(name, detail) {
+      if (name === 'dispatch_failed') failures.push(detail);
+    },
+  });
+  const published = await setup.publish();
+  const sizes = [32768, 2048, 4096] as const;
+  setup.state.answer = ({after}) => {
+    const index = after === null ? 0 :
+      Number(Buffer.from(after, 'base64').toString('utf8').split(':')[1]) + 1;
+    assert.ok(index >= 0 && index < sizes.length);
+    const response = {data: {node: {__typename: 'Repository',
+      id: published.repository.node_id, databaseId: published.repository.id, nameWithOwner: 'octocat/hello',
+      issues: {nodes: [graphqlIssue({number: index + 1})], pageInfo: {
+        hasNextPage: index + 1 < sizes.length, endCursor: Buffer.from('capacity:' + index).toString('base64')}}}},
+      extensions: {padding: ''}};
+    const expectedBytes = sizes[index];
+    response.extensions.padding = 'x'.repeat(expectedBytes - Buffer.byteLength(JSON.stringify(response)));
+    const body = JSON.stringify(response);
+    assert.equal(Buffer.byteLength(body), expectedBytes);
+    return {body};
+  };
+  const {client} = await setup.open();
+  const submissionRef = client.newSubmission({nonce: 'github-uneven-budget-' + executionBytes});
+  const run = await client.startSource(program, {format: 'json', submissionRef});
+  return {run, client, setup, failures, submissionRef};
+}
+
+test('uneven GitHub pages fit a finite installed execution reservation', async t => {
+  const {run, setup, failures} = await startUnevenIssueRead(t, 240_000_000);
+  const state = await run.wait();
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  const rows = await run.result('issues').all();
+  assert.deepEqual(rows.map(row => row.number), ['1', '2', '3']);
+  assert.equal(listings(setup.api).length, 3);
+  assert.deepEqual(failures, []);
+});
+
+test('uneven GitHub pages stop at a refused execution reservation without another request', async t => {
+  const {run, setup, failures, client, submissionRef} = await startUnevenIssueRead(t, 210_000_000);
+  const state = await run.wait();
+  assert.equal(state.status, 'failed', JSON.stringify(state));
+  assert.equal(state.result_available, false);
+  assert.equal(state.result_availability.issues.state, 'unavailable');
+  assert.deepEqual(failures.map(detail => detail.code), ['MoonBitHostFailure']);
+  await assert.rejects(run.result('issues').all(), {code: 'ResultAccessDenied'});
+  assert.equal(listings(setup.api).length, 1);
+  const attaching = await client.startSource(program, {format: 'json', submissionRef});
+  assert.deepEqual(attaching.ref, run.ref);
+  assert.equal(listings(setup.api).length, 1);
+});
+
 const carrierSnapshots = async (root: string) => {
   try {return await readdir(join(root, 'state', 'carrier-snapshots'));}
   catch (error) {

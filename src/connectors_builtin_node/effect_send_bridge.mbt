@@ -33,7 +33,40 @@ extern "js" fn JsEffectSendPorts::record(
   self : Self,
   ticket : JsEffectSendValue,
   response : JsEffectSendValue,
-) -> JsEffectSendValue = "(ports, ticket, response) => ports.record(ticket, response)"
+  observation : JsEffectSendValue,
+) -> JsEffectSendValue = "(ports, ticket, response, observation) => ports.record(ticket, response, observation)"
+
+///|
+extern "js" fn JsEffectSendValue::observation(self : Self) -> JsEffectSendValue = "(response) => response?.observation"
+
+///|
+extern "js" fn JsEffectSendValue::has_credential_use(self : Self) -> Bool = "(observation) => typeof observation?.useCid === 'string'"
+
+///|
+extern "js" fn JsEffectSendValue::has_status(self : Self) -> Bool = "(observation) => Number.isSafeInteger(observation.statusCode)"
+
+///|
+extern "js" fn JsEffectSendValue::has_response_bytes(self : Self) -> Bool = "(observation) => observation.body instanceof Uint8Array"
+
+///|
+extern "js" fn JsEffectSendValue::is_absent(self : Self) -> Bool = "(value) => value === undefined"
+
+///|
+extern "js" fn missing_batch_response() -> JsEffectSendValue =
+  #|() => { throw Object.assign(new Error('EffectPhysicalResponseMissingAfterStore'),
+  #|  {code: 'EffectPhysicalResponseMissingAfterStore'}); }
+
+///|
+#export_name("clientRequireEffectBatchResponse")
+pub fn client_require_effect_batch_response(
+  value : JsEffectSendValue,
+) -> JsEffectSendValue {
+  if value.is_absent() {
+    missing_batch_response()
+  } else {
+    value
+  }
+}
 
 ///|
 extern "js" fn retained_effect_send(
@@ -78,7 +111,21 @@ pub fn client_drive_effect_send(
         }
       },
       (ticket, response) => {
-        @node_journal.attempt(() => ports.record(ticket, response))
+        @node_journal.attempt(() => {
+          let observation = response.observation()
+          if observation.has_credential_use() &&
+            observation.has_status() &&
+            observation.has_response_bytes() {
+            Some(ports.record(ticket, response, observation))
+          } else {
+            None
+          }
+        }).bind(value => {
+          match value {
+            Some(recorded) => Ok(recorded)
+            None => Err(missing_effect_observation())
+          }
+        })
       },
       (_, cause) => Err(cause),
       // Keep the durable Dispatching fact; the Effect completion owner

@@ -157,6 +157,9 @@ const nativeJournalStampedPointTestName =
 const nativeJournalConfigurationBatchTestName =
   'selected Native configuration batches the exact retained manifest and files';
 
+const nativeJournalScopeReuseTestName =
+  'Native scope CID reuse requires the same adoption row in the live Read';
+
 const nativeAccountConstructionOriginalReadTestFile =
   'src/platform_native/client_host/local_account_construction_original_read_wbtest.mbt';
 
@@ -191,7 +194,8 @@ export function nativeCoreScopedAllocationProfile(source: string) {
 function nativeCoreScopedNamedTimingCase(source: string, name: string | undefined) {
   return source === nativeMockPhysicalTestFile && name === nativeMockAccountReadTestName ||
     source === nativeJournalMetadataOriginalReadTestFile &&
-      (name === nativeJournalStampedPointTestName || name === nativeJournalConfigurationBatchTestName);
+      (name === nativeJournalStampedPointTestName || name === nativeJournalConfigurationBatchTestName ||
+        name === nativeJournalScopeReuseTestName);
 }
 
 // The same installed SQLite component is admitted once per process. The
