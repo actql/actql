@@ -1828,13 +1828,15 @@ verification: try {
     sqliteLibrary, library, nativeHttpOrigin, remoteRequestCid,
     stalePollObserved, releaseStalePoll,
   });
+  // Sign the same release build used for distribution. Its executable and
+  // both copies of DuckDB must fit the existing Store allowance.
   execFileSync(moon, [
-    'build', '--target', 'native',
+    'build', '--target', 'native', '--release',
     'src/cmd/native_remote_application_site',
   ], {cwd: new URL('../', import.meta.url), stdio: 'inherit'});
   const applicationExecutable = join(
     nativeBuildRoot,
-    'native/debug/build/cmd/native_remote_application_site/' +
+    'native/release/build/cmd/native_remote_application_site/' +
       'native_remote_application_site.exe',
   );
   const repositoryRoot = new URL('../', import.meta.url).pathname;

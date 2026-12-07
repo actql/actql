@@ -42,6 +42,14 @@ export async function installNativeApplicationBundle({repositoryRoot,root,applic
   );
   assert.equal(existsSync(duckdbLibrary), true, duckdbLibrary);
   const duckdbComponent = await readFile(duckdbLibrary);
+  const capacityBytes = 268435456;
+  const bundleBytes = applicationComponent.byteLength + duckdbComponent.byteLength;
+  const materializedBytes = bundleBytes + duckdbComponent.byteLength;
+  console.log('Native application bundle capacity', JSON.stringify({
+    executableBytes: applicationComponent.byteLength, duckdbBytes: duckdbComponent.byteLength,
+    bundleBytes, materializedBytes, capacityBytes,
+  }));
+  assert(materializedBytes <= capacityBytes, 'The signed bundle and its retained DuckDB copy fit the Store allowance');
   const applicationRuntimeManifest = runtimeControl.prepare({
     issuerAuthority: 'bundle-authority-a',
     bundleName: 'native-application-site',
@@ -115,7 +123,7 @@ export async function installNativeApplicationBundle({repositoryRoot,root,applic
     '--target-triple', targetTriple,
     '--authority-root', applicationBundleInputRoot,
     '--trust-config-name', 'trust.json',
-    '--capacity-bytes', '268435456',
+    '--capacity-bytes', String(capacityBytes),
     '--max-bundles', '4',
     '--max-owners', '8',
     '--max-record-bytes', '1048576',
