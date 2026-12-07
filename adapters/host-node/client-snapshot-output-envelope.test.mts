@@ -1,15 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parse, type AnyNode, type FunctionExpression, type Identifier } from 'acorn';
+import { parse, type AnyNode } from 'acorn';
 import { createCapturedPublicationControls } from '../host-common/runtime-captured-publication-control.mjs';
-type Method = Omit<FunctionExpression, 'params'> & {
-    params: Identifier[];
-};
-type FixtureResult = Readonly<{
-    $tag: number;
-    _0: unknown;
-}>;
 type SnapshotPorts = Partial<Readonly<{
     strategyHostOutputSnapshotBegin(...args: unknown[]): unknown;
     strategyHostOutputSnapshotAdvance(value: unknown, quantum: number): unknown;
@@ -27,18 +20,7 @@ function find(source: string, predicate: (node: AnyNode) => boolean): AnyNode { 
     else if (x && typeof x === 'object')
         walk(x);
 } } walk(ast); assert(found); return found; }
-const checked = (value: FixtureResult) => { if (value.$tag === 0)
-    throw value._0; return value._0; };
 const ok = (value: unknown) => ({ $tag: 1, _0: value });
-function snapshot(moon: SnapshotPorts): Snapshot {
-    const text = source('runtime-captured-publication-control.mjs');
-    const node = find(text, n => n.type === 'Property' && (n.key as Identifier)?.name === 'admitCompletedResultSnapshot') as AnyNode & {
-        value: Method;
-    };
-    const args = node.value.params.map(parameter => parameter.name).join(',');
-    const body = text.slice(node.value.body.start, node.value.body.end);
-    return new Function('moon', 'checked', 'inspectSnapshot', `return async function(${args})${body}`)(moon, checked, (x: unknown) => x) as Snapshot;
-}
 type CaptureBindings = Parameters<typeof createCapturedPublicationControls>[0];
 type CapturePorts = Parameters<typeof createCapturedPublicationControls>[1];
 const identity = <Value,>(value: Value) => value;
@@ -83,9 +65,10 @@ test('snapshot encoding refusal retains the existing exact cancellation path', a
 });
 test('snapshot abort before begin does not manufacture a preparation or cleanup acknowledgement', async () => {
     let starts = 0;
-    const run = snapshot({ strategyHostOutputSnapshotBegin() { starts++; } }), controller = new AbortController();
-    controller.abort();
-    await assert.rejects(run({}, policy(), controller.signal));
+    const run = liveSnapshot({ strategyHostOutputSnapshotBegin() { starts++; } });
+    const controller = new AbortController(), reason = new Error('original cancellation');
+    controller.abort(reason);
+    await assert.rejects(run({}, policy(), controller.signal), error => error === reason);
     assert.equal(starts, 0);
 });
 test('durable publication relays exact original output policy while metadata keeps its distinct contract policy', async () => {
