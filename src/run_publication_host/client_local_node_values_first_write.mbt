@@ -58,7 +58,15 @@ pub fn[E] prepare_client_local_node_values_first_write(
     selected_policy.profile.result_policy_cid {
     return Err(InvalidOriginal)
   }
-  match observe_node_request_cancellation(original, read, custody_lost) {
+  match
+    observe_node_request_cancellation(
+      original.request,
+      original.definition,
+      original.reference,
+      original.intent,
+      read,
+      custody_lost,
+    ) {
     Ok(false) => ()
     Ok(true) => return Err(RequestCancelled)
     Err(issue) => return Err(Observation(issue))

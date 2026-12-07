@@ -252,6 +252,29 @@ pub fn[E] prepare_client_effect_run_journal_append(
     Ok(Some(_)) => return Err(ForeignRun)
     Err(issue) => return Err(issue)
   }
+  if publication_store is Some(_) {
+    match
+      observe_node_request_cancellation(
+        request,
+        definition,
+        record.reference,
+        intent,
+        (namespace_name, key, extent) => {
+          read(namespace_name, key).bind(row => {
+            match row {
+              Some(value) if value.body.length().to_int64() > extent =>
+                Err(custody_lost)
+              _ => Ok(row)
+            }
+          })
+        },
+        custody_lost,
+      ) {
+      Ok(false) => ()
+      Ok(true) => return Err(RequestCancelled)
+      Err(issue) => return Err(Observation(issue))
+    }
+  }
   let epoch = client_submission_epoch_token_body(
     client_submission_reference_record_epoch(record.reference),
   )

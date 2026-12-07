@@ -107,6 +107,30 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   assert_true(
     project(read, () => Ok(()), Some(foreign_binding)) is Err(InvalidOriginal),
   )
+  let request_key = client_request_scope_cid(request)
+  let attempt = client_preparing_attempt_body(
+    "local",
+    reference,
+    client_submitted_intent_cid(intent),
+    "first-cancelled-effect",
+  )
+  let cancelled = client_request_cancellation_body(reference, intent, attempt)
+  assert_true(
+    project(
+      (namespace_name, key) => {
+        match namespace_name {
+          CLIENT_REQUEST_CANCELLATION_NAMESPACE if key == request_key =>
+            Ok(Some(inventory_row(key, cancelled)))
+          CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE if key == request_key =>
+            Ok(Some(inventory_row(key, attempt)))
+          _ => read(namespace_name, key)
+        }
+      },
+      () => Ok(()),
+      Some(binding),
+    )
+    is Err(RequestCancelled),
+  )
   let candidate = project(read, () => Ok(()), Some(binding)).unwrap()
   let (run, preparing, ready, locator) = client_effect_run_journal_append_rows(
     candidate,
