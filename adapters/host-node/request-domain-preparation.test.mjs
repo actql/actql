@@ -278,30 +278,15 @@ test('Request Model compilation retains one original artifact and graph without 
 });
 
 
-function adoptionFixture(family, failure) {
+function contentAdoptionFixture(failure) {
   const parent = {}, input = {}, request = {}, identity = {}, prepared = {}, holder = {};
-  const plan = {}, scope = {}, value = {}, graph = {}, artifact = {}, original = {}, calls = [];
-  const model = {graph, scope: undefined};
+  const plan = {}, value = {}, original = {}, calls = [];
   const originals = {}, requirements = Object.freeze({attempts: 2});
-  const state = {parent, prepared, holder, context: {}, original, compilationFamily: family,
-    modelCompilation: artifact, modelGraph: graph};
+  const state = {parent, prepared, holder, context: {}, original, compilationFamily: 'content'};
   const producer = {request, receipt: input, preparation: state, liveRuns: 0};
   const runs = new WeakMap(), liveRuns = new Set();
   const moon = {
     clientProgramPreparationBorrowRead(actual) {assert.equal(actual, holder); return prepared;},
-    clientProgramPrepareRequestModelReadScope(p, i, selected) {
-      assert.equal(this, moon); assert.equal(p, parent); assert.equal(i, input); assert.equal(selected, plan);
-      calls.push('scope'); return scope;
-    },
-    clientProgramCompleteRequestModelPreparation(p, i, selected) {
-      assert.equal(this, moon); assert.equal(p, parent); assert.equal(i, input); assert.equal(selected, plan);
-      assert.equal(model.scope, scope, 'The existing caller must retain Scope before completion');
-      calls.push('complete'); if (failure) throw failure;
-    },
-    clientProgramAdoptRequestModelPreparation(p, id, originalScope) {
-      assert.equal(this, moon); assert.equal(p, parent); assert.equal(id, identity); assert.equal(originalScope, scope);
-      calls.push('adopt'); return value;
-    },
     clientProgramCompleteRequestContentPreparation(p, i, id, selected) {
       assert.equal(this, moon); assert.equal(p, parent); assert.equal(i, input);
       assert.equal(id, identity); assert.equal(selected, plan); calls.push('complete');
@@ -312,8 +297,7 @@ function adoptionFixture(family, failure) {
     },
   };
   state.context.runtime = moon;
-  const name = family === 'model' ? 'adoptModelPreparation' : 'adoptContentPreparation';
-  const a = source.indexOf('    '+name+'('), b = source.indexOf('    adopt'+(family === 'model' ? 'Content' : 'Effect')+'Preparation(', a);
+  const a = source.indexOf('    adoptContentPreparation('), b = source.indexOf('    adoptEffectPreparation(', a);
   assert(a >= 0 && b > a);
   const object = Function('current', 'callbacks', 'originals', 'producerForRequest', 'runs', 'liveRuns', 'fail', 'types', 'checked', 'constructRequestDomain',
     `const pendingRunRegistrations=new Set();${managerHelpers}return ({${source.slice(a,b).trim().replace(/,$/u,'')}});`)(() => {},
@@ -323,31 +307,17 @@ function adoptionFixture(family, failure) {
         calls.push('requirements'); return requirements;
       }}, originals,
     actual => {assert.equal(actual, request); return producer;}, runs, liveRuns, fail, types, result => result, constructRequestDomain);
-  return {state, model, plan, scope, value, calls, original, requirements, producer, runs, liveRuns, prepared,
-    adopt: () => family === 'model' ? object[name](prepared, identity, plan, model) : object[name](prepared, identity, plan)};
+  return {state, plan, value, calls, original, requirements, producer, runs, liveRuns, prepared,
+    adopt: () => object.adoptContentPreparation(prepared, identity, plan)};
 }
 
-test('Model handoff retains the original Scope before completion and adopts the same parent Request', () => {
-  const f = adoptionFixture('model'), run = f.adopt();
-  assert.equal(run.original, f.original); assert.equal(run.value, f.value); assert.equal(run.model, f.model);
-  assert.equal(f.model.scope, f.scope); assert.equal(f.runs.get(f.prepared), run);
-  assert(f.liveRuns.has(run)); assert.equal(f.producer.liveRuns, 1);
-  assert.deepEqual(f.calls, ['scope', 'complete', 'adopt']);
-  assert.equal(f.state.modelCompilation, undefined); assert.equal(f.state.modelPlan, undefined);
-  const primary = new Error('original-model-completion'), g = adoptionFixture('model', primary);
-  assert.throws(g.adopt, error => error === primary);
-  assert.equal(g.model.scope, g.scope); assert.equal(g.state.modelPlan, g.plan);
-  assert.throws(g.adopt, error => error === primary);
-  assert.deepEqual(g.calls, ['scope', 'complete']); assert.equal(g.producer.liveRuns, 0);
-});
-
 test('keyed Content completion and adoption preserve the original parent and selected Plan on failure', () => {
-  const f = adoptionFixture('content'), run = f.adopt();
+  const f = contentAdoptionFixture(), run = f.adopt();
   assert.equal(run.original, f.original); assert.equal(run.value, f.value); assert.equal(run.content, f.plan);
   assert.equal(run.required, f.requirements);
   assert.equal(f.runs.get(f.prepared), run); assert.equal(f.producer.liveRuns, 1);
   assert.deepEqual(f.calls, ['requirements', 'complete', 'adopt']); assert.equal(f.state.contentPlan, undefined);
-  const primary = new Error('original-content-completion'), g = adoptionFixture('content', primary);
+  const primary = new Error('original-content-completion'), g = contentAdoptionFixture(primary);
   assert.throws(g.adopt, error => error === primary);
   assert.equal(g.state.contentPlan, g.plan); assert.throws(g.adopt, error => error === primary);
   assert.deepEqual(g.calls, ['requirements', 'complete']); assert.equal(g.producer.liveRuns, 0);
@@ -577,12 +547,16 @@ test('complete Model handoff retains every original Scope before completion and 
   }, {accept: true});
 });
 
-async function withLiveModelCompletion(exercise, {accept = false} = {}) {
-  return withLiveDomainRequest({infers: [{}, {}], acquisitions: 2}, async f => {
+async function withLiveModelCompletion(exercise, {accept = false, single = false} = {}) {
+  return withLiveDomainRequest(single ? {infers: [{}]} : {infers: [{}, {}], acquisitions: 2}, async f => {
     const {view, moon, request, prepared, receipt, parent} = f;
-    const graph = Object.freeze([{}, {}]), plan = {}, compilation = {}, scopes = [{}, {}];
-    const model = {graph, scope: undefined, scopes: undefined};
-    model.components = Object.freeze(graph.map(member => ({graph: member, group: model, scope: undefined})));
+    const graph = single ? {} : Object.freeze([{}, {}]), plan = {}, compilation = {};
+    const scopes = single ? [{}] : [{}, {}];
+    const model = {graph, scope: undefined};
+    if (!single) {
+      model.scopes = undefined;
+      model.components = Object.freeze(graph.map(member => ({graph: member, group: model, scope: undefined})));
+    }
     const primary = new Error('original complete Model failure'), calls = [];
     const identity = {}, value = {};
     const samePlan = (owner, originalReceipt, selected) => {
@@ -591,34 +565,40 @@ async function withLiveModelCompletion(exercise, {accept = false} = {}) {
       assert.strictEqual(selected, plan);
     };
     moon.clientProgramRequestProgramModuleIssueCode = () => undefined;
-    moon.clientProgramPrepareRequestModelsCompilation = (owner, originalReceipt, graphs) => {
-      assert.strictEqual(owner, parent);
-      assert.strictEqual(originalReceipt, receipt);
-      assert.strictEqual(graphs, graph);
-      return ok(compilation);
-    };
-    moon.clientProgramPrepareRequestModelsReadScopes = (...args) => {
-      samePlan(...args);
-      calls.push('scopes');
-      return ok(scopes);
-    };
+    moon[single ? 'clientProgramPrepareRequestModelCompilation' : 'clientProgramPrepareRequestModelsCompilation'] =
+      function (owner, originalReceipt, originalGraph) {
+        assert.strictEqual(this, moon);
+        assert.strictEqual(owner, parent);
+        assert.strictEqual(originalReceipt, receipt);
+        assert.strictEqual(originalGraph, graph);
+        return ok(compilation);
+      };
+    moon[single ? 'clientProgramPrepareRequestModelReadScope' : 'clientProgramPrepareRequestModelsReadScopes'] =
+      function (...args) {
+        assert.strictEqual(this, moon);
+        samePlan(...args);
+        calls.push(single ? 'scope' : 'scopes');
+        return ok(single ? scopes[0] : scopes);
+      };
     let observeCompletion;
-    moon.clientProgramCompleteRequestModelPreparation = (...args) => {
+    moon.clientProgramCompleteRequestModelPreparation = function (...args) {
+      assert.strictEqual(this, moon);
       samePlan(...args);
       calls.push('complete');
       observeCompletion?.();
       if (!accept) throw primary;
       return ok(undefined);
     };
-    moon.clientProgramAdoptRequestModelsPreparation = function (owner, selected, originals) {
-      assert(accept, 'A refused completion cannot adopt');
-      assert.strictEqual(this, moon);
-      assert.strictEqual(owner, parent);
-      assert.strictEqual(selected, identity);
-      assert.strictEqual(originals, scopes);
-      calls.push('adopt-all');
-      return ok(value);
-    };
+    moon[single ? 'clientProgramAdoptRequestModelPreparation' : 'clientProgramAdoptRequestModelsPreparation'] =
+      function (owner, selected, originals) {
+        assert(accept, 'A refused completion cannot adopt');
+        assert.strictEqual(this, moon);
+        assert.strictEqual(owner, parent);
+        assert.strictEqual(selected, identity);
+        assert.strictEqual(originals, single ? scopes[0] : scopes);
+        calls.push(single ? 'adopt' : 'adopt-all');
+        return ok(value);
+      };
     await f.read();
     assert.strictEqual(view.prepareModelCompilation(prepared, request, graph), compilation);
     let adopted = false;
@@ -640,6 +620,29 @@ async function withLiveModelCompletion(exercise, {accept = false} = {}) {
     }
   });
 }
+
+test('Model handoff retains the original Scope before completion and adopts the same parent Request', async () => {
+  await withLiveModelCompletion(f => {
+    f.onComplete(() => assert.strictEqual(f.model.scope, f.scopes[0]));
+    const run = f.adopt();
+    assert.strictEqual(run.original, f.original);
+    assert.strictEqual(run.value, f.value);
+    assert.strictEqual(run.model, f.model);
+    assert.strictEqual(run.request, f.request);
+    assert.strictEqual(f.view.publicationPreparation(f.prepared), f.value);
+    assert.throws(() => f.view.prepareModelCompilation(f.prepared, f.request, f.model.graph),
+      {code: 'ForeignInstalledSourceProducer'});
+    assert.deepEqual(f.calls, ['scope', 'complete', 'adopt']);
+  }, {single: true, accept: true});
+  await withLiveModelCompletion(f => {
+    f.onComplete(() => assert.strictEqual(f.model.scope, f.scopes[0]));
+    assert.throws(f.adopt, error => error === f.primary);
+    assert.strictEqual(f.model.scope, f.scopes[0]);
+    assert.throws(f.adopt, error => error === f.primary);
+    assert.throws(() => f.view.publicationPreparation(f.prepared), {code: 'NodeManagedRunAdmissionUnavailable'});
+    assert.deepEqual(f.calls, ['scope', 'complete']);
+  }, {single: true});
+});
 
 test('Model Scope cannot be acquired for a copied graph or accessor-owned cleanup carrier', async () => {
   await withLiveModelCompletion(f => {
