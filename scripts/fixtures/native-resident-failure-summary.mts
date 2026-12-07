@@ -1,3 +1,6 @@
+import {writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+
 type ResidentFailureLine = {kind: string; operation?: string; sent?: string; reason?: string; boundary?: string};
 type FailureObservation = {kind: string; operation?: string; sent?: boolean | 'unselected'; reason?: string; boundary?: string};
 
@@ -52,4 +55,19 @@ export function residentAllocationFailureSummary(stderr: string) {
     return Object.fromEntries(names.map((name, index) => [name, values[index]]));
   }
   return null;
+}
+
+// Publish only the same closed observer DATA already printed by this original
+// failure. Raw scratch and errors remain private; publication cannot replace it.
+export async function retainResidentConsumerFailureSummary(directory: string, lines: readonly ResidentFailureLine[], stderr = '') {
+  const observations = residentConsumerFailureSummary(lines);
+  console.error('ACTQL_NATIVE_RESIDENT_CONSUMER_FAILURE ' + JSON.stringify(observations));
+  try {
+    await writeFile(join(directory, 'resident-consumer-summary.json'),
+      JSON.stringify({version: 1, diagnosticOnly: true, observations,
+        allocationFailure: residentAllocationFailureSummary(stderr)}) + '\n',
+      {flag: 'wx', mode: 0o600});
+  } catch {
+    console.error('NativeResidentFailureSummaryUnavailable');
+  }
 }

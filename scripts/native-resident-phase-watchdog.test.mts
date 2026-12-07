@@ -10,7 +10,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse, type Program} from 'acorn';
 import {nativeResidentPortableCoreBuildArgs} from './native-resident-portable-preparation.mjs';
-import {residentAllocationFailureSummary, residentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
+import {residentAllocationFailureSummary, residentConsumerFailureSummary, retainResidentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
 
 type Statement = Program['body'][number];
 type VariableDeclaration = Extract<Statement, {type: 'VariableDeclaration'}>;
@@ -78,25 +78,13 @@ test('First original Native allocation failure retains exact closed scalars with
 });
 
 test('Original Resident failure artifact retains only closed observations and never overwrites evidence', async t => {
-  const summary = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id!.name === 'residentConsumerFailureSummary');
-  const writer = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id!.name === 'retainResidentConsumerFailureSummary');
-  assert(summary); assert(writer);
   const reports: string[] = [];
-  const allocation = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id!.name === 'residentAllocationFailureSummary');
-  assert(allocation);
-  const retain = Function('writeFile', 'join', 'residentConsumerFailureSummary', 'residentAllocationFailureSummary', 'console',
-    `return (${source.slice(writer.start, writer.end)});`)(writeFile, join,
-    Function(`return (${source.slice(summary.start, summary.end)});`)(),
-    Function(`return (${source.slice(allocation.start, allocation.end)});`)(),
-    {error: (value: string) => reports.push(value)});
+  t.mock.method(console, 'error', (value: unknown) => {reports.push(String(value));});
   const directory = await mkdtemp(join(tmpdir(), 'actql-resident-original-summary-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const lines = [{kind: 'consumer-refused', reason: 'retained-input', boundary: 'producer-route',
     body: 'private-body', request_cid: 'private-request', message: 'private-error'}];
-  await retain(directory, lines, 'private-path\nactql-scoped-allocation-failed requested=24' +
+  await retainResidentConsumerFailureSummary(directory, lines, 'private-path\nactql-scoped-allocation-failed requested=24' +
     ' known=1 depth=1 active=1 current=1 occupied=4096 peak=4096 control=2 pages=8192' +
     ' page_bytes=4096 status=-1 extent_domain=0 managed_prepared=1 managed_preparing=0' +
     ' managed_remaining=0 managed_maximum=8192\nprivate-error\n');
@@ -110,11 +98,11 @@ test('Original Resident failure artifact retains only closed observations and ne
     managed_maximum: '8192'}});
   assert(!original.includes('private-'));
   assert(!reports.join('\n').includes('private-'));
-  await retain(directory, [{kind: 'consumer-failed', reason: 'protocol'}]);
+  await retainResidentConsumerFailureSummary(directory, [{kind: 'consumer-failed', reason: 'protocol'}]);
   assert.equal(await readFile(path, 'utf8'), original);
   assert.equal(reports.at(-1), 'NativeResidentFailureSummaryUnavailable');
   // A missing destination also cannot replace the original failed test/cleanup.
-  await assert.doesNotReject(retain(join(directory, 'absent'), lines));
+  await assert.doesNotReject(retainResidentConsumerFailureSummary(join(directory, 'absent'), lines));
   assert.equal(reports.at(-1), 'NativeResidentFailureSummaryUnavailable');
 });
 
