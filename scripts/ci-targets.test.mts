@@ -1700,7 +1700,7 @@ test('select Mac wheel and workload platforms from affected inputs and event sco
     [[], {}, true, ['linux-x64', 'darwin-arm64']],
     [ordinary, {failure: 'diff unavailable'}, true, ['linux-x64', 'darwin-arm64']],
     [[], {draft: true}, false, ['linux-x64']],
-    [both, {draft: true}, false, ['linux-x64']],
+    [both, {draft: true}, false, ['linux-x64', 'darwin-arm64']],
     [releaseVersion, {draft: true}, false, ['linux-x64']],
     [ordinary, {event: 'push'}, true, ['linux-x64', 'darwin-arm64']],
     [[], {event: 'workflow_dispatch'}, false, ['linux-x64', 'darwin-arm64']],
@@ -1720,24 +1720,46 @@ test('select Mac wheel and workload platforms from affected inputs and event sco
 });
 
 test('cross-client changes schedule the hosted Linux consumer and both SDK wheel producers on Draft and Ready', () => {
-  const affected = ['scripts/fixtures/python-sdk-native-acceptance.py'];
-  for (const draft of [true, false]) {
-    const selection = selectTargets(affected, {draft});
+  const affected = ['scripts/fixtures/python-sdk-native-acceptance.py', '.github/workflows/ci.yml',
+    'packages/python-sdk/src/actql_sdk/client.py', 'packages/native-cli/bin/actql.mjs',
+    'src/cmd/native_client/main.mbt', 'adapters/host-node/installed-effect.mts'];
+  for (const path of affected) for (const draft of [true, false]) {
+    const selection = selectTargets([path], {draft});
     const needs = {...pythonWheelWorkflowNeeds(selection),
       'native-cli-linux-local': {result: 'success'}, 'python-wheels': {result: 'success'}};
     assert.deepEqual(pythonWheelMatrix(selection).include.map(row => row.platform), ['linux-x64', 'darwin-arm64']);
     for (const job of ['native-cli-linux-local', 'python-wheels', 'python-native-linux']) {
-      assert.equal(gateJobRequired(selection, job), true, job);
-      assert.equal(scheduled(job, needs), true, job);
+      assert.equal(gateJobRequired(selection, job), true, `${path}: ${job}`);
+      assert.equal(scheduled(job, needs), true, `${path}: ${job}`);
     }
     for (const producer of ['native-cli-linux-local', 'python-wheels']) {
       assert.equal(scheduled('python-native-linux', {...needs, [producer]: {result: 'failure'}}), false, producer);
     }
     assert.equal(scheduled('python-native-linux', needs, {}, true), false);
   }
-  const unrelated = selectTargets(['scripts/ci-python-sdk-wheel.py'], {draft: true});
+  const unrelated = selectTargets(['scripts/python_interface_inventory.py'], {draft: true});
   assert.equal(gateJobRequired(unrelated, 'python-native-linux'), false);
   assert.deepEqual(pythonWheelMatrix(unrelated).include.map(row => row.platform), ['linux-x64']);
+});
+
+test('PR cross-client acceptance consumes producer manifests and uses the ordinary SDK wheel', () => {
+  const wheel = jobs['python-wheels'].steps.find(step => step.uses === './.github/actions/test-python-sdk-wheel');
+  assert(wheel);
+  assert.equal(wheel.with.version, undefined);
+  const producer = jobs['native-cli-linux-local'];
+  const pack = producer.steps.find(step => step.id === 'python_native_node');
+  assert(pack?.run?.includes('scripts/package-release.mjs prepare'));
+  assert.equal(producer.outputs['node-manifest-sha256'], '${{ steps.python_native_node.outputs.manifest-sha256 }}');
+  const consumer = jobs['python-native-linux'];
+  const download = consumer.steps.find(step => step.with?.['artifact-ids']);
+  assert.equal(download?.with['artifact-ids'], '${{ needs.native-cli-linux-local.outputs.artifact-id }}');
+  const installed = consumer.steps.find(step => step.run?.includes('scripts/test-native-cli-release-install.mjs'));
+  assert(installed?.run);
+  assert.equal(installed.env.NATIVE_MANIFEST, '${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}');
+  assert.equal(installed.env.NODE_MANIFEST, '${{ needs.native-cli-linux-local.outputs.node-manifest-sha256 }}');
+  assert.match(installed.run, /--python-sdk-ci/u);
+  const remote = consumer.steps.find(step => step.uses === './.github/actions/prepare-python-native-test-http');
+  assert.equal(remote?.with.platform, 'linux-x64-gnu');
 });
 
 test('shared workflow changes select Mac runners only when the corresponding build recipe changes', () => {

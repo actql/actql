@@ -336,6 +336,8 @@ test('SDK and Native Remote acceptance consumes the two original SDK wheels and 
   const producer = preparation.runs.steps.find(step => step.run?.includes('scripts/prepare-native-resident-http-component.py'));
   assert(producer?.run);
   assert.doesNotMatch(producer.run, /--model-resolver/u);
+  assert.match(producer.run, /scripts\/ci-prepare-test-gnupg\.sh/u);
+  assert.match(producer.run, /--gpg "\$gpg" --gpgv "\$gpgv"/u);
   const acceptance = calls(consumer, 'test-native-cli-release-install.mjs');
   assert.match(acceptance.run, /--python-sdk "\$root\/sdk" "\$NATIVE_MANIFEST" "\$NODE_MANIFEST"/u);
   assert.match(acceptance.run, /"\$root\/remote\/preparation\.json"/u);

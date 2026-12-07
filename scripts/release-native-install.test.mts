@@ -1,13 +1,14 @@
 // Own-process mechanism and inert selection tests, not Native/Host runtime or
 // public installation. Full genuine supplier/Remote acceptance stays separate.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {parse, type AwaitExpression, type CallExpression, type Identifier, type Literal,
   type MemberExpression, type ObjectExpression, type Property} from 'acorn';
-import {nativeCliReleaseInstallSelection, nativeReleaseInstallSelection, nativeStandaloneEnvironment, readInstalledPythonSdkPair} from './release-native-install.mjs';
+import {nativeCliReleaseInstallSelection, nativeReleaseInstallSelection, nativeStandaloneEnvironment, readInstalledPythonSdkPair, requireCrossClientManifest} from './release-native-install.mjs';
 import {openArtifactZip} from './ci-artifact-reader.mjs';
 import {writeInertSdkCandidate} from './fixtures/release-python-wheels.mjs';
 import {releaseConsumerDestination} from './release-public-install.mjs';
@@ -25,6 +26,8 @@ test('Native fixed consumer selects only explicit shared clients without replaci
   const python = nativeCliReleaseInstallSelection(['native', 'node', '--python-sdk', 'sdk', cliSha256, nodeSha256, 'remote/preparation.json']);
   assert.deepEqual(python, {...original, pythonSdk: {directory: join(process.cwd(), 'sdk'), cliSha256, nodeSha256,
     remotePreparation: join(process.cwd(), 'remote/preparation.json')}});
+  const ordinary = nativeCliReleaseInstallSelection(['native', 'node', '--python-sdk-ci', 'sdk', cliSha256, nodeSha256, 'remote/preparation.json']);
+  assert.deepEqual(ordinary, {...python, pythonSdk: {...python.pythonSdk, sourceVersion: true}});
   assert.throws(() => nativeCliReleaseInstallSelection(['native', 'node', '--python-sdk', 'sdk', 'main', nodeSha256, 'remote/preparation.json']),
     /Expected a fixed release manifest digest/u);
   assert.throws(() => nativeCliReleaseInstallSelection(['native', 'node', '--python-sdk', 'sdk', cliSha256, nodeSha256]), /usage:/u);
@@ -34,12 +37,24 @@ test('Native fixed consumer selects only explicit shared clients without replaci
   }
 });
 
+test('Cross-client acceptance rejects a changed manifest against the producer digest', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-cross-manifest-'));
+  t.after(() => rm(root, {recursive: true}));
+  const original = '{"sourceSha":"original"}\n';
+  const digest = createHash('sha256').update(original).digest('hex');
+  const manifest = join(root, 'release.json');
+  await writeFile(manifest, original);
+  await requireCrossClientManifest(root, digest);
+  await writeFile(manifest, '{"sourceSha":"replacement"}\n');
+  await assert.rejects(requireCrossClientManifest(root, digest), /differs from the original candidate/u);
+});
+
 test('Cross-client acceptance admits only the identical SDK wheel from the two original candidate downloads', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-sdk-cross-pair-'));
   t.after(() => rm(root, {recursive: true}));
   for (const changed of [false, true]) {
     const input = join(root, `input-${changed}`), downloads = join(root, `downloads-${changed}`);
-    const source = 'a'.repeat(40), version = '0.0.3';
+    const source = 'a'.repeat(40), version = changed ? '0.0.3' : '0.0.1';
     const candidate = await writeInertSdkCandidate(input, 'python3', {source, version,
       ...(changed ? {changeDarwin: wheel => Buffer.concat([wheel, Buffer.from('change')])} : {})});
     await mkdir(downloads);
@@ -56,6 +71,7 @@ test('Cross-client acceptance admits only the identical SDK wheel from the two o
       const original = await readInstalledPythonSdkPair(downloads, source, version);
       assert.deepEqual(await readFile(original.path), candidate.wheel);
       assert.notEqual(original.receiptSha256.linux, original.receiptSha256.darwin);
+      await assert.rejects(readInstalledPythonSdkPair(downloads, source, '0.0.2'), /original SDK receipt and wheel only/u);
       await rm(join(downloads, 'darwin-arm64'), {recursive: true});
       await assert.rejects(readInstalledPythonSdkPair(downloads, source, version), /Both SDK artifact downloads are required/u);
     }

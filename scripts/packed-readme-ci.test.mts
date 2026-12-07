@@ -11,7 +11,7 @@ import {pathToFileURL} from 'node:url';
 import {parse} from 'yaml';
 import {parse as parseJavaScript} from 'acorn';
 import {packedRecordApprovalInvocation} from './record-approval-ci-input.mjs';
-import {gateJobs, gateJobRequired, selectTargets, verifyGate} from './ci-targets.mjs';
+import {gateJobs, gateJobRequired, pythonWheelMatrix, selectTargets, verifyGate} from './ci-targets.mjs';
 import {mockWorkflowMetrics as installedMockWorkflowMetrics} from './health-monitor-adapters.mjs';
 import {packedReadmeCases, packedCompositionCases} from './test-packed-readme-workflows.mjs';
 import {packedEffectControlCases, assertMockEffectControlOutcome} from './packed-mock-effect-controls.mjs';
@@ -438,7 +438,8 @@ test('packed README covers Node 22 and 24 and uploads only bounded Union diagnos
 
 test('required README gate selects actual SDK Host Core schema and packaging PR inputs and rejects skipped failure', () => {
   const sha = 'a'.repeat(40);
-  for (const path of ['packages/sdk/internal/result-read.mjs', 'adapters/host-node/embedded-local.mjs',
+  const nodeHostInput = 'adapters/host-node/embedded-local.mjs';
+  for (const path of ['packages/sdk/internal/result-read.mjs', nodeHostInput,
     'src/client_local_host/resource_policy.mbt', 'spec/contracts/actql-client-host.json',
     'scripts/packed-client-packages.mjs', 'scripts/packed-mock-effect-controls.mjs',
     'scripts/fixtures/mock-project-effect-cancel-public.mjs']) {
@@ -446,7 +447,9 @@ test('required README gate selects actual SDK Host Core schema and packaging PR 
     assert.equal(gateJobRequired(selection, name), true, path);
     const results = Object.fromEntries(gateJobs.map(key => [key,
       {result: gateJobRequired(selection, key) ? 'success' : 'skipped'} as {result: string; outputs?: Record<string, string>}]));
-    results['python-wheels'].outputs = {'linux-x64': sha};
+    const platforms = pythonWheelMatrix(selection).include.map(({platform}) => platform);
+    assert.deepEqual(platforms, path === nodeHostInput ? ['linux-x64', 'darwin-arm64'] : ['linux-x64'], path);
+    results['python-wheels'].outputs = Object.fromEntries(platforms.map(platform => [platform, sha]));
     const envelope = {sourceRevision: sha, selection};
     const context = {event: 'pull_request', sourceRevision: sha, draft: false};
     verifyGate(envelope, results, context);
