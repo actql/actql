@@ -1,6 +1,6 @@
 import './native-http-library-lifetime.test.mjs';
 import assert from 'node:assert/strict';
-import {spawn, spawnSync, type SpawnSyncReturns} from 'node:child_process';
+import {execFileSync, spawn, spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {createHash, createPublicKey, generateKeyPairSync, verify} from 'node:crypto';
 import {nativeResolutionFixture} from './fixtures/native-effect-resolution-fixture.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
@@ -151,8 +151,25 @@ const preparationProfiles = (ordinary: string[] = [], scoped: {source: string; i
   scoped: {args: scoped.length ? scoped.map(test => test.source) : null, cases: scoped.length, tests: scoped},
 });
 
-test('Linux ordinary preparation does not acquire unrelated Darwin fixtures after actual profile selection', () => {
-  assert.deepEqual(selectedPreparation(preparationProfiles(['src/stage_results', 'src/run_publication_host/original_wbtest.mbt'])), []);
+function observedPreparation(t: TestContext, profiles: ReturnType<typeof preparationProfiles>,
+  {platform = 'linux', full = true, args = ['--release']} = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'actql-native-preparation-probe-'));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  const output = execFileSync(process.execPath, [
+    fileURLToPath(new URL('./fixtures/native-core-preparation-probe.mjs', import.meta.url)),
+    JSON.stringify({profiles, platform, args}),
+  ], {encoding: 'utf8', env: {...process.env, CI_PLAN: undefined, CI_PLAN_PATH: undefined,
+    ACTQL_TEST_NATIVE_SQLITE_ROOT: root, ACTQL_TEST_NATIVE_CORE_SCOPED_JOBS: '1',
+    ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: full && platform === 'linux' ? 'linux-common-importers' : undefined,
+    ACTQL_TEST_NATIVE_CORE_PARTITION: full ? (platform === 'linux' ? '1/8' : 'ordinary') : undefined,
+  }});
+  assert.equal([...output.matchAll(/^NATIVE_PREPARATION_COMPLETE$/gmu)].length, 1, output);
+  return [...output.matchAll(/^NATIVE_PREPARATION (\S+)$/gmu)].map(([, tag]) => tag);
+}
+
+test('Linux ordinary preparation does not acquire unrelated Darwin fixtures after actual profile selection', t => {
+  assert.deepEqual(observedPreparation(t,
+    preparationProfiles(['src/stage_results', 'src/run_publication_host/original_wbtest.mbt'])), []);
 });
 
 test('selected Native fixture owners keep their original package file and scoped preparations', () => {
