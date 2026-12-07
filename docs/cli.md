@@ -139,14 +139,6 @@ a complete Program with mock fixtures that runs without credentials. The
 [Quickstart](getting-started/quickstart.md) starts from
 `actql init --template churn-risk-mock`.
 
-**macOS (v0.0.3).** If a directory in the Host configuration path is a
-symbolic link, `init` can exit with
-`actql-native-client: LocalCommandPreparationUnavailable:operator-host-open:adoption`.
-This includes the default configuration (`~/.config/actql/host.json`) when
-`HOME` is under `/var/folders/…`, because `/var` links to `/private/var`.
-Use the physical path for `HOME`, or pass the physical path to an existing
-Host configuration with `--host-config`.
-
 Fresh Native Local projects select the existing finite retained-record count
 of 100,000 for the Journal and Store. Journal snapshot storage remains bounded
 at 8 MiB; the count is not an allocation or a promise that every record fits.
@@ -263,6 +255,21 @@ the file named with `--host-config`, never from a project file
 Every command accepts `--config <file>` to use another project file. Command
 flags override the file. The full schema is in the
 [configuration reference](reference/configuration.md).
+
+### Host configuration paths with symbolic links
+
+Native Local opens the Host configuration without following symbolic links in
+its directory path. This check applies during `init` and during first Local
+adoption when Host signing is required. A linked directory can produce this
+diagnostic.
+
+```text
+actql-native-client: LocalCommandPreparationUnavailable:operator-host-open:adoption
+```
+
+On macOS, this can happen when `HOME` is under `/var/folders/…` because
+`/var` links to `/private/var`. Use the physical path for `HOME` or pass
+the physical path of an existing Host configuration with `--host-config`.
 
 ## Core commands
 
