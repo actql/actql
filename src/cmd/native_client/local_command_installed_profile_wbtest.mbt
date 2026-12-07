@@ -334,16 +334,15 @@ test "shared Journal selects its own occupied bytes in ordinary and business pro
       publication_snapshot_bytes=Some(8L * 1048576L),
     )
     let quote_both = quote_local_command_native_storage(both).unwrap()
-    let publication = quote_both.publication_shared_wal_bytes
-    let CommandSqliteDomainFiniteFacility(dual) = both.native_storage.sqlite_domain_selection
-    assert_eq(quote_both.journal_shared_wal_bytes, bytes)
+    let combined_bytes = quote_both.journal_shared_wal_bytes
+    let CommandSqliteDomainFiniteFacility(combined_domain) = both.native_storage.sqlite_domain_selection
+    assert_eq(combined_bytes, 262144L)
     assert_eq(quote_both.publication_snapshot_bytes, Some(8L * 1048576L))
-    assert_eq(publication, 131072L)
-    assert_eq(dual + publication + bytes, legacy)
+    assert_eq(combined_domain + combined_bytes, legacy)
     assert_eq(both.sqlite_heap_bytes, original.sqlite_heap_bytes)
     assert_eq(
       both.host_limits.execution_bytes,
-      both.arena_bytes + bytes + publication,
+      both.arena_bytes + combined_bytes,
     )
     assert_true(
       both.host_limits.execution_bytes <= original.host_limits.execution_bytes,
@@ -355,8 +354,7 @@ test "shared Journal selects its own occupied bytes in ordinary and business pro
       publication_snapshot_bytes=Some(1048576L),
     )
     let quote_smaller = quote_local_command_native_storage(smaller).unwrap()
-    assert_eq(quote_smaller.journal_shared_wal_bytes, bytes)
-    assert_eq(quote_smaller.publication_shared_wal_bytes, 32768L)
+    assert_eq(quote_smaller.journal_shared_wal_bytes, 163840L)
     for profile in [original, shared, both, business] {
       if require_native_command_platform_original() is Ok(_) {
         assert_true(

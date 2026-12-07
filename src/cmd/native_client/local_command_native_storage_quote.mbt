@@ -17,6 +17,7 @@ priv struct LocalCommandNativeStorageBounds {
   // outside the configured SQLite heap. No loader or heap duplicate here.
   sqlite_external_execution_bytes : Int64?
   shared_journal_wal : Bool
+  // Publication pages use the same Journal and WAL mapping.
   publication_snapshot_bytes : Int64?
   // The shared outer registration/controller lifetime, counted once in the
   // existing actual control envelope, not once per Library or phase.
@@ -74,7 +75,6 @@ priv struct LocalCommandNativeStorageQuote {
   sqlite_domain_facility_ceiling : Int64?
   journal_shared_wal_bytes : Int64
   publication_snapshot_bytes : Int64?
-  publication_shared_wal_bytes : Int64
   read_facility_ceiling : Int64?
 }
 
@@ -238,18 +238,30 @@ fn native_storage_shared_wal_extent(
 }
 
 ///|
-fn selected_local_shared_wal_bytes(
+fn native_storage_wal_quote(
   selected : Bool,
   snapshot_bytes : Int64,
-) -> Result[Int64, LocalCommandNativeStorageIssue] {
-  if !selected {
-    return Ok(0L)
+  publication_snapshot_bytes : Int64?,
+) -> Result[(Int64, Int64), LocalCommandNativeStorageIssue] {
+  let extent = match publication_snapshot_bytes {
+    None => Ok(snapshot_bytes)
+    Some(publication) if selected && snapshot_bytes > 0L && publication > 0L =>
+      native_storage_sum([snapshot_bytes, publication])
+    Some(_) => Err(NativeStorageInvalidInput)
   }
-  match native_storage_wal_regions(snapshot_bytes) {
-    Err(issue) => Err(issue)
-    Ok((_, regions)) =>
-      native_storage_shared_wal_extent(regions, native_storage_page_bytes())
-  }
+  extent
+  .bind(native_storage_wal_regions)
+  .bind(value => {
+    let (_, regions) = value
+    if selected {
+      native_storage_shared_wal_extent(regions, native_storage_page_bytes()).map(bytes => {
+          (regions, bytes)
+        },
+      )
+    } else {
+      Ok((regions, 0L))
+    }
+  })
 }
 
 ///|
@@ -333,8 +345,12 @@ fn quote_local_command_native_storage(
     profile.sqlite_heap_bytes > 2147483647L {
     return Err(NativeStorageInvalidInput)
   }
-  let (_, regions) = match
-    native_storage_wal_regions(bounds.max_snapshot_bytes) {
+  let (regions, journal_shared_wal_bytes) = match
+    native_storage_wal_quote(
+      bounds.shared_journal_wal,
+      bounds.max_snapshot_bytes,
+      bounds.publication_snapshot_bytes,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -362,34 +378,6 @@ fn quote_local_command_native_storage(
     Err(issue) => return Err(issue)
   }
   let page = native_storage_page_bytes()
-  let (publication_payload, publication_shared_wal_bytes) = match
-    bounds.publication_snapshot_bytes {
-    None => (0L, 0L)
-    Some(extent) => {
-      if !bounds.shared_journal_wal {
-        return Err(NativeStorageInvalidInput)
-      }
-      let (_, publication_regions) = match native_storage_wal_regions(extent) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let inspection_payload = match
-        native_storage_journal_necessary_payload(publication_regions) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let shared = match
-        native_storage_shared_wal_extent(publication_regions, page) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      (inspection_payload, shared)
-    }
-  }
-  let payload = match native_storage_sum([payload, publication_payload]) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   if payload > profile.sqlite_heap_bytes / 17L * 16L {
     return Err(NativeStorageInsufficient)
   }
@@ -405,22 +393,10 @@ fn quote_local_command_native_storage(
   if sqlite <= 0L || page <= 0L || sqlite % page != 0L {
     return Err(NativeStorageInvalidInput)
   }
-  let journal_shared_wal_bytes = if bounds.shared_journal_wal {
-    match native_storage_shared_wal_extent(regions, page) {
-      Err(issue) => return Err(issue)
-      Ok(value) => value
-    }
-  } else {
-    0L
-  }
-  // The Host funds the arena and the independent sidecar mappings once.
+  // The Host funds the arena and its one shared sidecar mapping.
   // The SQLite heap and its domains are contained in the arena.
   let host_execution = match
-    native_storage_sum([
-      profile.arena_bytes,
-      journal_shared_wal_bytes,
-      publication_shared_wal_bytes,
-    ]) {
+    native_storage_sum([profile.arena_bytes, journal_shared_wal_bytes]) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -457,7 +433,6 @@ fn quote_local_command_native_storage(
     sqlite_domain_facility_ceiling: Some(sqlite),
     journal_shared_wal_bytes,
     publication_snapshot_bytes: bounds.publication_snapshot_bytes,
-    publication_shared_wal_bytes,
     read_facility_ceiling: Some(read),
   })
 }

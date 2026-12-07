@@ -433,11 +433,6 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         } else {
           self.native_storage.journal_shared_wal_bytes
         },
-        publication_shared_wal_bytes=if remote_budget is Some(_) {
-          0L
-        } else {
-          self.native_storage.publication_shared_wal_bytes
-        },
       ).map_err(issue => CommandHost(issue)),
     )
     // Retain the actual original before its one anonymous mapping attempt.

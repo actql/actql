@@ -85,11 +85,10 @@ fn journal_metadata_original_read_resources(
       holdings: 1024,
       transfer_bytes: 32L * mib,
       retained_bytes: 0L,
-      execution_bytes: arena_bytes + 2L * shared_wal_bytes,
+      execution_bytes: arena_bytes + shared_wal_bytes,
     },
     65536L,
     journal_shared_wal_bytes=shared_wal_bytes,
-    publication_shared_wal_bytes=shared_wal_bytes,
   ).unwrap()
   host.acquire().unwrap()
   let backing = host.borrow_backing().unwrap()
