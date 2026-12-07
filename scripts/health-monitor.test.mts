@@ -498,41 +498,39 @@ test('missing Node comparison retains incomplete evidence without suppressing in
   }
 });
 
-test('Release selects the existing Native operations collector instead of combined CLI routes', async () => {
+test('Release selects the existing Native operations collector instead of combined CLI routes', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-native-selection-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   const manifest = join(root, 'native.json'), packages = join(root, 'node.json'), controls = join(root, 'controls.json');
   const source = {sha: 'a'.repeat(40)}, manifestBytes = '{"synthetic":"never executed Native DATA"}';
   await writeFile(manifest, manifestBytes); await writeFile(packages, '{}');
-  const environment = {platform: 'unit-os', arch: 'unit-arch', osRelease: 'unit-release', node: 'unit-node',
-    cpuModel: 'unit-cpu', logicalCpus: 1, memoryBytes: 1};
+  const environment = {platform: platform(), arch: arch(), osRelease: release(), node: process.version,
+    cpuModel: cpus()[0]!.model, logicalCpus: cpus().length, memoryBytes: totalmem()};
   await writeFile(controls, JSON.stringify({sourceSha: source.sha, cohortSha256: digest('{}'), environment, load: 'isolated'}));
-  const text = await readFile(new URL('./health-monitor-release.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function releaseMeasurements('); assert.ok(start >= 0);
-  const selected = runInNewContext('(' + text.slice(start).replace('export ', '') + ')', {
-    assert, readFile, writeFile, join, digest, jsonDigest: (value: unknown) => digest(JSON.stringify(value)),
-    platform: () => 'unit-os', arch: () => 'unit-arch', release: () => 'unit-release',
-    cpus: () => [{model: 'unit-cpu'}], totalmem: () => 1, process: {version: 'unit-node', resourceUsage: () => ({maxRSS: 1})},
-    runNodeWarmBenchmark: async () => ({latency: []}), runNodeProcessBenchmark: async () => ({latency: []}),
-    formalCollectorVerdict: releaseAdapters.formalCollectorVerdict,
-    releaseNativeOperations: releaseAdapters.releaseNativeOperations,
-  });
-  const metrics: FixtureMetric[] = [], commands = [];
-  await selected({options: {nodeControls: controls, nativeManifest: manifest, nativeConsumer: join(root, 'unused-consumer'), load: 'isolated'},
-    prepared: {manifestPath: packages, consumer: join(root, 'unused-node')}, repository: new URL('../', import.meta.url).pathname,
-    root, source, command: async (_executable: string, args: readonly string[]) => {
+  const emptyCollector = async () => ({latency: []});
+  const metrics: CollectedMetric[] = [], commands: (readonly string[])[] = [];
+  await withHealthPorts('health-monitor-release', {
+    './benchmark-node-operations.mjs': {runNodeWarmBenchmark: emptyCollector},
+    './benchmark-node-process-operations.mjs': {runNodeProcessBenchmark: emptyCollector},
+  }, ({releaseMeasurements}) => releaseMeasurements({
+    options: {nodeControls: controls, nativeManifest: manifest, nativeConsumer: join(root, 'unused-consumer'), load: 'isolated'},
+    prepared: {manifestPath: packages, consumer: join(root, 'unused-node'), manifest: {sourceSha: source.sha, packages: []}},
+    repository: new URL('../', import.meta.url).pathname,
+    root, source, command: async (_executable, args) => {
       commands.push(args);
       assert.ok(args.includes('--selection') && args.includes('native-operations'), 'Use the existing separate Native CLI operation selection');
       assert.equal(args.includes('--operation'), false, 'Do not execute the older combined routes too');
       const output = args[args.indexOf('--output') + 1]; await mkdir(output);
       await writeFile(join(output, 'measurements.json'), JSON.stringify(nativeOperationsData(source.sha, digest(manifestBytes))));
       return {stdout: ''};
-    }, onMetric: async (row: FixtureMetric) => metrics.push(row as FixtureMetric)});
+    }, onMetric: metric => metrics.push(metric),
+  }));
   assert.equal(commands.length, 1);
   assert.deepEqual(metrics.filter(row => row.target === 'native' && row.temperature === 'cold').map(row => [row.id, row.samples!.length, row.requiredSamples]),
     [['cold-new-run', 100, 100], ['cold-result', 100, 100]]);
   assert.equal(metrics.filter(row => row.target === 'native' && row.id.startsWith('warm-')).length, 8);
   assert.ok(metrics.filter(row => row.target === 'native' && row.id.startsWith('warm-')).every(row => row.status === 'incomplete'));
-  const report = fixture('release');
+  const report: HealthReport = fixture('release');
   for (const metric of metrics.filter(row => row.target === 'native')) {
     const index = report.metrics.findIndex(row => row.target === metric.target && row.id === metric.id);
     assert.ok(index >= 0); report.metrics[index] = metric;
