@@ -35,7 +35,7 @@ fn journal_test_operation_access(
 ) -> NativeClientJournalOperationAccess {
   {
     reads: journal_test_read_access(database, calls),
-    publication_route: EnterPublicationStore,
+    publication_write: None,
     lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
     before_construction: None,
     install_read_evidence_schema: max_rows => {
@@ -113,7 +113,7 @@ test "Model journal cumulative reservation keeps entries settlements and rollbac
     () => {
       for bytes in [10L, 20L, 3L, 4L] {
         let previous = match
-          read_client_journal_capacity(host.database, table, key, Some(access)) {
+          read_client_journal_capacity(host.database, table, key, access) {
           Ok(value) => value
           Err(@sqlite.NotFound) => { reserved_bytes: 0L, reserved_objects: 0L, }
           Err(issue) => return Err(Physical(issue))
@@ -142,7 +142,7 @@ test "Model journal cumulative reservation keeps entries settlements and rollbac
         1L,
         47L,
         6L,
-        Some(access),
+        access,
       )
       .map(_ => ())
       .map_err(issue => Physical(issue))
@@ -150,12 +150,7 @@ test "Model journal cumulative reservation keeps entries settlements and rollbac
     reads=Some(access.reads),
   )
   .unwrap()
-  let previous = read_client_journal_capacity(
-    host.database,
-    table,
-    key,
-    Some(access),
-  ).unwrap()
+  let previous = read_client_journal_capacity(host.database, table, key, access).unwrap()
   assert_eq(previous.reserved_bytes, 37L)
   assert_eq(previous.reserved_objects, 4L)
   // The new cumulative row fits individually, but not beside the other
@@ -179,12 +174,7 @@ test "Model journal cumulative reservation keeps entries settlements and rollbac
     )
     is Err(Physical(@sqlite.CapacityExceeded)),
   )
-  let retained = read_client_journal_capacity(
-    host.database,
-    table,
-    key,
-    Some(access),
-  ).unwrap()
+  let retained = read_client_journal_capacity(host.database, table, key, access).unwrap()
   assert_eq(retained.reserved_bytes, 37L)
   assert_eq(retained.reserved_objects, 4L)
   assert_eq(host.database.capacity_usage(table).unwrap().reserved_bytes, 44L)
@@ -296,96 +286,51 @@ test "Original Journal capacity routing keeps the transaction and refuses foreig
   (access.reads.transaction)(JournalBegin).unwrap()
   assert_true(
     reserve_client_journal_capacity(
-      database,
-      "read-evidence",
-      "original",
-      512L,
-      1L,
-      512L,
-      1L,
-      Some(access),
+      database, "read-evidence", "original", 512L, 1L, 512L, 1L, access,
     ).unwrap(),
   )
   assert_false(
     reserve_client_journal_capacity(
-      database,
-      "read-evidence",
-      "original",
-      512L,
-      1L,
-      512L,
-      1L,
-      Some(access),
+      database, "read-evidence", "original", 512L, 1L, 512L, 1L, access,
     ).unwrap(),
   )
   assert_true(
     reserve_client_journal_capacity(
-      database,
-      "read-evidence",
-      "other",
-      1L,
-      1L,
-      512L,
-      1L,
-      Some(access),
+      database, "read-evidence", "other", 1L, 1L, 512L, 1L, access,
     )
     is Err(@sqlite.CapacityExceeded),
   )
-  let usage = client_journal_capacity_usage(
-    database,
-    "read-evidence",
-    Some(access),
-  ).unwrap()
+  let usage = client_journal_capacity_usage(database, "read-evidence", access).unwrap()
   assert_eq(usage.reserved_bytes, 512L)
   assert_eq(usage.reserved_objects, 1L)
   let selected = read_client_journal_capacity(
-    database,
-    "read-evidence",
-    "original",
-    Some(access),
+    database, "read-evidence", "original", access,
   ).unwrap()
   assert_eq(selected.reserved_bytes, 512L)
   assert_eq(selected.reserved_objects, 1L)
   calls.clear()
   assert_true(
-    read_client_journal_capacity(
-      foreign,
-      "read-evidence",
-      "original",
-      Some(access),
-    )
+    read_client_journal_capacity(foreign, "read-evidence", "original", access)
     is Err(@sqlite.Collision),
   )
   assert_true(
-    client_journal_capacity_usage(foreign, "read-evidence", Some(access))
+    client_journal_capacity_usage(foreign, "read-evidence", access)
     is Err(@sqlite.Collision),
   )
   assert_true(
     reserve_client_journal_capacity(
-      foreign,
-      "read-evidence",
-      "foreign",
-      1L,
-      1L,
-      512L,
-      1L,
-      Some(access),
+      foreign, "read-evidence", "foreign", 1L, 1L, 512L, 1L, access,
     )
     is Err(@sqlite.Collision),
   )
   assert_eq(calls, [])
   (access.reads.transaction)(JournalRollback).unwrap()
   assert_eq(
-    client_journal_capacity_usage(database, "read-evidence", Some(access)).unwrap().reserved_bytes,
+    client_journal_capacity_usage(database, "read-evidence", access).unwrap().reserved_bytes,
     0L,
   )
   assert_true(
-    read_client_journal_capacity(
-      database,
-      "read-evidence",
-      "original",
-      Some(access),
-    )
+    read_client_journal_capacity(database, "read-evidence", "original", access)
     is Err(@sqlite.NotFound),
   )
   assert_eq(foreign.capacity_usage("read-evidence").unwrap().reserved_bytes, 0L)
@@ -404,7 +349,7 @@ test "Epoch issue routes the original monotonic transaction and rejects a foreig
   let access = journal_test_operation_access(database, calls)
   let scope = "sha256:" + "a".repeat(64)
   let epoch = authority
-    .issue_epoch_with_operations(scope, true, 1000.0, operations=Some(access))
+    .issue_epoch_with_operations(scope, true, 1000.0, operations=access)
     .unwrap()
   assert_eq(calls, [
     "fenced", "begin", "scan:client_submission_epoch:", "scan:client_submission_epoch:authority",
@@ -412,18 +357,21 @@ test "Epoch issue routes the original monotonic transaction and rejects a foreig
     "commit",
   ])
   assert_eq(
-    authority.verify_epoch(epoch, scope, true, 1001.0).unwrap(),
+    authority
+    .verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1001.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    .unwrap(),
     @scope.Admissible,
   )
   calls.clear()
   assert_true(
     compare_exchange_client_journal_value(
-      foreign,
-      "client_submission_epoch",
-      "authority",
-      0L,
-      b"foreign",
-      Some(access),
+      foreign, "client_submission_epoch", "authority", 0L, b"foreign", access,
     )
     is Err(@sqlite.Collision),
   )
@@ -464,7 +412,7 @@ test "Epoch routed commit loss preserves Unknown and fences without replacement 
       scope,
       true,
       1000.0,
-      operations=Some(access),
+      operations=access,
     )
     is Err(JournalStepFailed(step, None)) &&
     journal_test_original_commit_failure(step, true),
@@ -479,7 +427,7 @@ test "Epoch routed commit loss preserves Unknown and fences without replacement 
       scope,
       true,
       1001.0,
-      operations=Some(access),
+      operations=access,
     )
     is Err(Fenced),
   )
@@ -505,7 +453,7 @@ test "Submission original routing retains the exact intent and rejects changed o
       scope,
       true,
       1001.0,
-      operations=Some(access),
+      operations=access,
     )
     .unwrap()
   assert_eq(
@@ -540,7 +488,7 @@ test "Submission original routing retains the exact intent and rejects changed o
       scope,
       true,
       1002.0,
-      operations=Some(access),
+      operations=access,
     )
     is Err(ChangedIntent),
   )
@@ -562,7 +510,7 @@ test "Submission original routing retains the exact intent and rejects changed o
       "client_submitted_intents",
       reference.request_id,
       b"foreign",
-      Some(access),
+      access,
     )
     is Err(@sqlite.Collision),
   )
@@ -603,7 +551,7 @@ test "Submission original routing rolls back the same issued count after an inse
       "sha256:" + "a".repeat(64),
       true,
       1001.0,
-      operations=Some(access),
+      operations=access,
     )
     is Err(Physical(@sqlite.Busy)),
   )
@@ -656,7 +604,7 @@ test "Submission usage CAS refusal rolls back issuance before original intent in
       "sha256:" + "a".repeat(64),
       true,
       1001.0,
-      operations=Some(access),
+      operations=access,
     )
     is Err(Physical(@sqlite.Busy)),
   )
@@ -699,7 +647,7 @@ test "Submission original routing retains real commit loss and never creates a r
         scope,
         true,
         1001.0,
-        operations=Some(access),
+        operations=access,
       )
       is Err(JournalStepFailed(step, None)) &&
       journal_test_original_commit_failure(step, reply_lost),
@@ -718,7 +666,7 @@ test "Submission original routing retains real commit loss and never creates a r
         scope,
         true,
         1002.0,
-        operations=Some(access),
+        operations=access,
       )
       is Err(Epoch(Fenced)),
     )

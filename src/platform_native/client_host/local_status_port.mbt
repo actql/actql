@@ -249,7 +249,7 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
         original.request,
         now,
         authority,
-        operations=Some(queries.operation_access()),
+        operations=queries.operation_access(),
         model_store~,
       ),
     )

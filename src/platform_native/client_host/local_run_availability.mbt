@@ -147,7 +147,7 @@ fn NativeLocalHostConnection::observe_original_run_availability(
       original.request,
       now,
       authority,
-      operations=Some(operations),
+      operations~,
       model_store=Some((store, namespace_id, operation)),
     ) {
     Ok(value) => value
@@ -202,8 +202,7 @@ fn NativeLocalHostConnection::observe_original_run_availability(
     Err(issue) =>
       return Err(Journal(PublicationObservation(DeliveryIssuance(issue))))
   }
-  guard operations.publication_route
-    is @publication_store.BorrowPublicationJournal(write) else {
+  guard operations.publication_write is Some(write) else {
     return Err(Journal(CustodyLost))
   }
   let observations : Array[@publication.ResultAvailability] = []

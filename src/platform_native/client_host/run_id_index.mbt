@@ -56,13 +56,13 @@ fn NativeClientRunJournal::apply_saved_run_locators_locked(
   authority : NativeClientEpochAuthority,
   reference : NativeClientSubmissionReference,
   run : NativeClientRunRecord,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !self.transaction_active ||
     !physical_equal(self.database, authority.database) {
     return Err(CustodyLost)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let scope = @host.client_request_authority_scope_cid(run.request)
   let plan = match
     @host.prepare_client_saved_run_locators(
@@ -133,13 +133,13 @@ fn NativeClientRunJournal::index_admitted_run_ids_locked(
   scope : String,
   issuance : (Int32, Int64),
   originals : Array[(NativeClientSubmissionReference, NativeClientRunRecord)],
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !self.transaction_active ||
     !physical_equal(self.database, authority.database) {
     return Err(CustodyLost)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   for (reference, run) in originals {
     if @host.client_request_authority_scope_cid(run.request) != scope {
       continue

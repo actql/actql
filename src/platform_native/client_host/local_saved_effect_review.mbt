@@ -139,7 +139,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
         self.selected.reference,
         self.selected.request,
         now,
-        operations=Some(operations),
+        operations~,
         capture=Some(capture),
       ) {
       Ok(Some(value)) => value
@@ -178,64 +178,6 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
     if record.publication_binding != Some(binding) || self.retired {
       return Err(Journal(CustodyLost))
     }
-    let route = local_publication_store_route(Some(operations))
-    let observed = self.store.with_routed_publication_read(route, read => {
-      read.effect_checkpoint_restore_construction(checkpoint.artifact)
-    })
-    let (extent, layout) = match observed {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(PublicationObservation(issue)))
-    }
-    // Observe first; then grow this SAME Read before ciphertext/decrypt/JSON.
-    // The Store rechecks the exact revision/extent, not a caller byte guess.
-    let stamped = self.store.uses_combined_publication()
-    let controls = @execution.preparation_representation_cost({
-      // The stamped case coholds the captured pair, Store transition and
-      // Common stamp/currentness owner across rollback and scope return.
-      record_headers: if stamped {
-        22L
-      } else {
-        6L
-      },
-      reference_slots: if stamped {
-        42L
-      } else {
-        11L
-      },
-      scalar_words: if stamped {
-        24L
-      } else {
-        6L
-      },
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    }).unwrap()
-    match
-      capture.prepare_private_store_layouts_construction(
-        1,
-        _ => Some(layout),
-        additional_retained=controls,
-      ) {
-      Ok(retained) => self._retained_constructor_bytes = retained
-      Err(Original(issue)) => return Err(issue)
-      Err(_) => return Err(Encoding)
-    }
-    let (header, unit, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
-    guard @execution.preparation_representation_cost(layout.workspace)
-      is Some(workspace) else {
-      return Err(Encoding)
-    }
-    let fallback_block = native_private_store_layout_block(
-      layout.envelope_bytes,
-      header,
-      unit,
-      array_header,
-      pointer,
-    )
-    let key = match native_content_evidence_key(host, operations.reads) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
     let current = () => {
       !self.retired &&
       capture.operation_scope(host, material, self.principal, self.connection)
@@ -249,19 +191,75 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
       })
       is Ok(@authorization.Allow(_))
     }
-    if !current() {
-      return Err(Journal(AuthorizationDenied))
+    let fund = fn(layout) {
+      // Observe first; then grow this SAME Read before ciphertext/decrypt/JSON.
+      // The Store rechecks the exact revision/extent, not a caller byte guess.
+      // The stamped case coholds the captured pair, Store transition and
+      // Common stamp/currentness owner across rollback and scope return.
+      let (records, references, scalars) = if self.store.uses_combined_publication() {
+        (22L, 42L, 24L)
+      } else {
+        (6L, 11L, 6L)
+      }
+      let controls = @execution.preparation_representation_cost({
+        record_headers: records,
+        reference_slots: references,
+        scalar_words: scalars,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      }).unwrap()
+      match
+        capture.prepare_private_store_layouts_construction(
+          1,
+          _ => Some(layout),
+          additional_retained=controls,
+        ) {
+        Ok(retained) => self._retained_constructor_bytes = retained
+        Err(Original(issue)) => return Err(issue)
+        Err(_) => return Err(Encoding)
+      }
+      let (header, unit, _, array_header, pointer) = @bootstrap.native_managed_value_layout()
+      guard @execution.preparation_representation_cost(layout.workspace)
+        is Some(workspace) else {
+        return Err(Encoding)
+      }
+      let fallback_block = native_private_store_layout_block(
+        layout.envelope_bytes,
+        header,
+        unit,
+        array_header,
+        pointer,
+      )
+      let key = match native_content_evidence_key(host, operations.reads) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if !current() {
+        return Err(Journal(AuthorizationDenied))
+      }
+      Ok((key, (workspace, fallback_block)))
     }
-    let observed = self.store.observe_restored_effect_checkpoint(
-      checkpoint.artifact,
-      authority,
-      capture.crypto,
-      key,
-      extent,
-      route,
-    )
-    let (restored, persisted, continuation) = match observed {
-      Ok(value) => value
+    let observed = match operations.publication_write {
+      Some(write) =>
+        self.store.observe_restored_effect_checkpoint_in_journal_read(
+          write.read_access(),
+          checkpoint.artifact,
+          authority,
+          capture.crypto,
+          fund,
+        )
+      None =>
+        self.store.observe_restored_effect_checkpoint(
+          checkpoint.artifact,
+          authority,
+          capture.crypto,
+          fund,
+        )
+    }
+    let ((restored, persisted, continuation), (workspace, fallback_block)) = match
+      observed {
+      Ok(Ok(value)) => value
+      Ok(Err(issue)) => return Err(issue)
       Err(issue) => return Err(Journal(PublicationObservation(issue)))
     }
     self._retained_checkpoint = Some((restored, workspace, fallback_block))
@@ -281,7 +279,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
         self.selected.reference,
         self.selected.request,
         now,
-        operations=Some(operations),
+        operations~,
         capture=Some(capture),
       ) {
       Ok(Some(actual)) if actual.checkpoint_cid == metadata.checkpoint_cid &&
@@ -301,7 +299,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
 ///|
 fn NativeLocalSavedEffectReview::reobserve_saved_effect_checkpoint(
   self : Self,
-  route : @publication_store.NativePublicationStoreRoute,
+  publication_write : @sqlite.NativeStoreWrite?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if !self.store.uses_combined_publication() {
     return Ok(())
@@ -310,20 +308,28 @@ fn NativeLocalSavedEffectReview::reobserve_saved_effect_checkpoint(
     self._retained_checkpoint is Some((custody, workspace, block)) else {
     return Err(Journal(CustodyLost))
   }
-  custody
-  .reobserve_saved_pair(
-    self._retained_constructor_bytes,
-    workspace,
-    block,
-    route,
-  )
-  .map_err(issue => Journal(PublicationObservation(issue)))
+  let observed = match publication_write {
+    Some(write) =>
+      custody.reobserve_saved_pair_in_journal_read(
+        write.read_access(),
+        self._retained_constructor_bytes,
+        workspace,
+        block,
+      )
+    None =>
+      custody.reobserve_saved_pair(
+        self._retained_constructor_bytes,
+        workspace,
+        block,
+      )
+  }
+  observed.map_err(issue => Journal(PublicationObservation(issue)))
 }
 
 ///|
 /// Observe the Publication pair just before the original Journal flight.
 /// The caller consumes this proof on that same Journal owner; opening the
-/// sibling Store from inside its flight would violate the shared Read route.
+/// sibling Store from inside its flight would violate the shared Read.
 pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(
   self : Self,
   journal : NativeLocalStoreOperation,
@@ -364,11 +370,7 @@ pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(
   match
     self
     .saved_capture_store_current()
-    .bind(_ => {
-      self.reobserve_saved_effect_checkpoint(
-        @publication_store.EnterPublicationStore,
-      )
-    }) {
+    .bind(_ => self.reobserve_saved_effect_checkpoint(None)) {
     Err(issue) => Err(issue)
     Ok(_) => {
       self._checkpoint_approval_read = Some(observed)

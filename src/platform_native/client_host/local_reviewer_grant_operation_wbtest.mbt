@@ -86,7 +86,11 @@ test "Signing append shares the original logical reservation and exact immutable
   )
   host.journal
   .transaction(() => {
-    let (count, _, runs) = match host.local_grant_custody(issuer.crypto) {
+    let (count, _, runs) = match
+      host.local_grant_custody(
+        issuer.crypto,
+        operations=standalone_journal_access(host.database),
+      ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }

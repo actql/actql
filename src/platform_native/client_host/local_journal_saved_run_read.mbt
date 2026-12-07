@@ -75,7 +75,7 @@ pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_rea
           host.journal.transaction_with_reads(read, reads~)
         }
       },
-      operations=Some(operations),
+      operations~,
     )
     match selected {
       Err(issue) if issue.requires_transaction_reconciliation() =>
@@ -110,7 +110,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_original_by_id_in_origina
         principal,
         connection,
         run_id,
-        operations=Some(operations),
+        operations~,
         capture=Some(self),
       ),
     )
@@ -198,7 +198,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_by_id_in_original_r
         connection,
         run_id,
         now,
-        operations=Some(operations),
+        operations~,
         capture=Some(self),
       ),
     )
@@ -236,7 +236,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_for_original_in_ori
         original.reference,
         original.request,
         now,
-        operations=Some(operations),
+        operations~,
         capture=Some(self),
         model_store~,
       ),
@@ -272,7 +272,7 @@ pub fn NativeLocalJournalCapture::lookup_original_result_names_json_in_original_
         original,
         store,
         namespace_id,
-        operations=Some(operations),
+        operations~,
         capture=Some(self),
       ),
     )
@@ -304,7 +304,7 @@ pub fn NativeLocalJournalCapture::lookup_original_checkpoint_by_id_in_original_r
       connection,
       id,
       now,
-      operations=Some(operations),
+      operations~,
       capture=Some(self),
     )
     match result {

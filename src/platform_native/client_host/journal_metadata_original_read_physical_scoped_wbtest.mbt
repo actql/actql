@@ -227,7 +227,7 @@ fn journal_metadata_decode_original(
       crypto: None,
       stamp_original: None,
       write_host: None,
-      publication_route: EnterPublicationStore,
+      publication_write: None,
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
@@ -720,7 +720,7 @@ fn native_scoped_model_credential(
                 capture.check_original_read_lifetime().map_err(_ => CustodyLost)
               },
               capture=Some(capture),
-              operations=Some(operations),
+              operations~,
             )
           },
           reads=Some(operations.reads),

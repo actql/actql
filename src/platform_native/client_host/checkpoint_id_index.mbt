@@ -103,7 +103,7 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
             key,
             row.revision,
             row.body,
-            Some(operations),
+            operations,
           ) {
           Ok(_) => ()
           Err(issue) => return Err(Physical(issue))
@@ -135,7 +135,7 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
         "client_checkpoint_id_index",
         key,
         body,
-        Some(operations),
+        operations,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(Physical(issue))

@@ -3,21 +3,6 @@
 /// selection supplies identity, never permission. The existing journal joins
 /// its authenticated Submission and Run before this actual Store is inspected.
 /// No payload, grant, new attempt, execution or saved state is issued here.
-pub fn NativeLocalHostConnection::lookup_original_result_names_json(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  original : NativeClientOriginalRunSelection,
-  store : @publication_store.Store,
-  namespace_id : String,
-) -> Result[String?, NativeClientRunJournalIssue] {
-  self.lookup_original_result_names_json_with_operations(
-    crypto, principal, connection, original, store, namespace_id,
-  )
-}
-
-///|
 fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
@@ -26,11 +11,11 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
   original : NativeClientOriginalRunSelection,
   store : @publication_store.Store,
   namespace_id : String,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
   requested_name~ : String? = None,
 ) -> Result[String?, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let authority = match
     native_local_policy_authority_for(
       self,
@@ -98,7 +83,7 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
     nodes: 8192,
     depth: 64,
   }
-  let manifest = match operations {
+  let manifest = match capture {
     None =>
       store.inspect_committed_result_manifest(
         namespace_id,
@@ -106,9 +91,8 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
         definition_cid,
         limits,
       )
-    Some(original) => {
-      guard original.publication_route
-        is @publication_store.BorrowPublicationJournal(write) else {
+    Some(_) => {
+      guard operations.publication_write is Some(write) else {
         return Err(PublicationObservation(InvalidConfiguration))
       }
       store.inspect_committed_result_manifest_in_original_read(

@@ -114,7 +114,7 @@ test "explicit legacy migration preserves arbitrary Run and permits the next new
         1024L,
         authority,
         "sha256:" + "a".repeat(64),
-        operations=Some(access),
+        operations=access,
       )
     },
     reads=Some(access.reads),
@@ -152,7 +152,7 @@ test "explicit legacy migration preserves arbitrary Run and permits the next new
         1024L,
         authority,
         "sha256:" + "a".repeat(64),
-        operations=Some(access),
+        operations=access,
       )
     },
     reads=Some(access.reads),
@@ -211,6 +211,7 @@ test "indexed format never recreates deleted usage metadata" {
       1024L,
       authority,
       "sha256:" + "a".repeat(64),
+      operations=standalone_journal_access(journal.database),
     )
   })
   .unwrap()
@@ -232,6 +233,7 @@ test "indexed format never recreates deleted usage metadata" {
         1024L,
         authority,
         "sha256:" + "a".repeat(64),
+        operations=standalone_journal_access(journal.database),
       )
     })
     is Err(CustodyLost),
@@ -262,7 +264,7 @@ test "legacy migration index refusal rolls back all new metadata" {
           1024L,
           authority,
           "sha256:" + "a".repeat(64),
-          operations=Some(access),
+          operations=access,
         )
       },
       reads=Some(access.reads),
@@ -296,6 +298,7 @@ test "legacy migration commit loss retains Unknown without publishing a format f
         1024L,
         authority,
         "sha256:" + "a".repeat(64),
+        operations=standalone_journal_access(journal.database),
       )
     })
     is Err(JournalStepFailed(step, None)) &&
@@ -309,6 +312,7 @@ test "legacy migration commit loss retains Unknown without publishing a format f
         1024L,
         authority,
         "sha256:" + "a".repeat(64),
+        operations=standalone_journal_access(journal.database),
       )
     })
     is Err(Fenced),

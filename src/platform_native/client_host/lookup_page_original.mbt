@@ -197,12 +197,7 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
           Err(issue) => return Err(Physical(issue))
         }
         let usage = match
-          read_client_journal_capacity(
-            host.database,
-            table,
-            scope,
-            Some(operations),
-          ) {
+          read_client_journal_capacity(host.database, table, scope, operations) {
           Ok(value) => value
           Err(@sqlite.NotFound) if page.batch_index == 0 =>
             { reserved_bytes: 0L, reserved_objects: 0L, }
@@ -246,7 +241,7 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
             1L,
             self.capture.max_snapshot_bytes,
             entries.length().to_int64(),
-            Some(operations),
+            operations,
           ) {
           Ok(_) => ()
           Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
@@ -261,13 +256,7 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
           ) {
           return Err(ForeignRun)
         }
-        insert_client_journal_value(
-          host.database,
-          table,
-          key,
-          body,
-          Some(operations),
-        )
+        insert_client_journal_value(host.database, table, key, body, operations)
         .map(_ => ())
         .map_err(issue => Physical(issue))
       },

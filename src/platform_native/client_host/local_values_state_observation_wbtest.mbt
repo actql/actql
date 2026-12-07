@@ -114,8 +114,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   .unwrap()
   |> ignore
   assert_true(
-    host.lookup_submitted_run_state(
-      crypto, "operator", "cli", reference, request, 1001.0,
+    host.lookup_submitted_run_state_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      reference,
+      request,
+      1001.0,
+      operations=standalone_journal_access(host.database),
     )
     is Err(Unavailable),
   )
@@ -218,7 +224,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     )
     .unwrap()
   let publisher = host
-    .bind_run_publisher(
+    .bind_run_publisher_with_operations(
       crypto,
       "operator",
       "cli",
@@ -226,6 +232,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       definition,
       host_name + ".run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let publication_intent : @native_publication.NativeRunPublicationIntent = {
@@ -280,16 +287,20 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     issued,
     { wire_bytes: 65536, nodes: 8192, depth: 64, },
   ).unwrap()
+  let detached = host.database.enter_store_operation(None).unwrap()
   let attempted = Ref(false)
   assert_true(
-    store.with_routed_publication_write(
-      EnterPublicationStore,
-      _ => {
-        attempted.val = true
-        Ok(())
-      },
-      committed_context=Some(committed_context),
-    )
+    store
+    .borrow_journal_publication_write(detached)
+    .bind(journal => {
+      journal.with_publication_write(
+        _ => {
+          attempted.val = true
+          Ok(())
+        },
+        committed_context=Some(committed_context),
+      )
+    })
     is Err(@publication_store.InvalidConfiguration),
   )
   assert_false(attempted.val)
@@ -313,8 +324,12 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     is Err(Candidate(Unavailable)),
   )
   let names_original = host
-    .lookup_submitted_run_original_by_id(
-      crypto, "operator", "cli", "values-state-original",
+    .lookup_submitted_run_original_by_id_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      "values-state-original",
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let before_names_run = run_record_body(
@@ -326,8 +341,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     .unwrap().revision
   assert_eq(
     host
-    .lookup_original_result_names_json(
-      crypto, "operator", "cli", names_original, store, "local-test",
+    .lookup_original_result_names_json_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      names_original,
+      store,
+      "local-test",
+      operations=standalone_journal_access(host.database),
     )
     .unwrap(),
     None,
@@ -362,7 +383,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       definition_cid,
       "answer",
       capture=Some(data_capture),
-      @publication_store.EnterPublicationStore,
+      None,
     )
     is Ok(None),
   )
@@ -378,7 +399,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       definition_cid,
       "answer",
       capture=Some(data_capture),
-      @publication_store.EnterPublicationStore,
+      None,
     )
     .unwrap()
     .unwrap()
@@ -390,7 +411,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
         definition_cid,
         "answer",
         capture=Some(data_capture),
-        @publication_store.EnterPublicationStore,
+        None,
       )
       .unwrap()
       .unwrap()
@@ -416,8 +437,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     .unwrap().revision
   assert_eq(
     host
-    .lookup_original_result_names_json(
-      crypto, "operator", "cli", names_original, store, "local-test",
+    .lookup_original_result_names_json_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      names_original,
+      store,
+      "local-test",
+      operations=standalone_journal_access(host.database),
     )
     .unwrap(),
     Some("[\"answer\"]"),
@@ -468,8 +495,15 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     .unwrap()
   assert_eq(submitted_before.run_state_observation, Some((0L, None)))
   let saved = host
-    .retain_submitted_run_state(
-      crypto, "operator", "cli", reference, request, observed, 1002.0,
+    .retain_submitted_run_state_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      reference,
+      request,
+      observed,
+      1002.0,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let saved_wire = saved.wire()
@@ -488,8 +522,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   assert_eq(reused.wire(), saved_wire)
   assert_eq(reused.control_revision(), run_before.revision)
   let restored = host
-    .lookup_submitted_run_state(
-      crypto, "operator", "cli", reference, request, 1002.0,
+    .lookup_submitted_run_state_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      reference,
+      request,
+      1002.0,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   // A separate public lookup observes its own current snapshot. Pointer
@@ -552,8 +592,15 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   // Same original bytes reuse the saved row after lost-response reconciliation.
   // A different observation timestamp can be stored without logical progress.
   host
-  .retain_submitted_run_state(
-    crypto, "operator", "cli", reference, request, observed, 1003.0,
+  .retain_submitted_run_state_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    reference,
+    request,
+    observed,
+    1003.0,
+    operations=standalone_journal_access(host.database),
   )
   .unwrap()
   |> ignore
@@ -566,14 +613,27 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     request: journal_test_run("foreign-retain", "foreign-retain-run", scope~).0,
   }
   assert_true(
-    host.retain_submitted_run_state(
-      crypto, "operator", "cli", reference, request, foreign, 1003.0,
+    host.retain_submitted_run_state_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      reference,
+      request,
+      foreign,
+      1003.0,
+      operations=standalone_journal_access(host.database),
     )
     is Err(ForeignRun),
   )
   assert_true(
-    host.lookup_submitted_run_state(
-      crypto, "foreign", "cli", reference, request, 1003.0,
+    host.lookup_submitted_run_state_with_operations(
+      crypto,
+      "foreign",
+      "cli",
+      reference,
+      request,
+      1003.0,
+      operations=standalone_journal_access(host.database),
     )
     is Err(Journal(AuthorizationDenied)),
   )
@@ -583,8 +643,15 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     )
     .unwrap()
   let changed_saved = host
-    .retain_submitted_run_state(
-      crypto, "operator", "cli", reference, request, changed, 1003.0,
+    .retain_submitted_run_state_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      reference,
+      request,
+      changed,
+      1003.0,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let latest_saved_wire = changed_saved.wire()
@@ -621,8 +688,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   )
   for _ in 0..<2 {
     let restored = host
-      .lookup_submitted_run_state(
-        crypto, "operator", "cli", reference, request, 1003.0,
+      .lookup_submitted_run_state_with_operations(
+        crypto,
+        "operator",
+        "cli",
+        reference,
+        request,
+        1003.0,
+        operations=standalone_journal_access(host.database),
       )
       .unwrap()
     assert_eq(restored.wire(), latest_saved_wire)
@@ -725,8 +798,15 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   assert_true(read_authority.current_for(journal, request))
   assert_false(publisher.current())
   assert_true(
-    host.retain_submitted_run_state(
-      crypto, "operator", "cli", reference, request, observed, 1003.0,
+    host.retain_submitted_run_state_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      reference,
+      request,
+      observed,
+      1003.0,
+      operations=standalone_journal_access(host.database),
     )
     is Err(AuthorizationDenied),
   )
@@ -779,7 +859,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       definition_cid,
       "answer",
       capture=Some(data_capture),
-      @publication_store.EnterPublicationStore,
+      None,
     )
     is Ok(Some(_)),
   )
@@ -792,7 +872,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       definition_cid,
       "answer",
       capture=Some(data_capture),
-      @publication_store.EnterPublicationStore,
+      None,
     )
     is Err(PublicationObservation(@publication_store.Closed)),
   )
@@ -806,8 +886,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   data_capture.read_operation = @host.client_journal_read_operation_idle()
   journal.operation_active = false
   assert_true(
-    host.lookup_original_result_names_json(
-      crypto, "operator", "cli", names_original, store, "local-test",
+    host.lookup_original_result_names_json_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      names_original,
+      store,
+      "local-test",
+      operations=standalone_journal_access(host.database),
     )
     is Err(PublicationObservation(@publication_store.Closed)),
   )
@@ -826,8 +912,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     account_body=observed_state_account_original,
   )
   let recovered = reopened
-    .lookup_submitted_run_state(
-      crypto, "operator", "cli", reference, request, 1004.0,
+    .lookup_submitted_run_state_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      reference,
+      request,
+      1004.0,
+      operations=standalone_journal_access(reopened.database),
     )
     .unwrap()
   assert_eq(recovered.wire(), latest_saved_wire)
@@ -999,8 +1091,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   )
   assert_eq(
     reopened
-    .lookup_submitted_run_state(
-      crypto, "operator", "cli", reference, request, 1004.0,
+    .lookup_submitted_run_state_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      reference,
+      request,
+      1004.0,
+      operations=standalone_journal_access(reopened.database),
     )
     .unwrap()
     .wire(),
@@ -1030,8 +1128,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   })
   .unwrap()
   |> ignore
-  let legacy_read = reopened.lookup_submitted_run_state(
-    crypto, "operator", "cli", reference, request, 1004.0,
+  let legacy_read = reopened.lookup_submitted_run_state_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    reference,
+    request,
+    1004.0,
+    operations=standalone_journal_access(reopened.database),
   )
   let legacy_record = reopened_journal.retained_submission(reference)
   reopened.close().unwrap() |> ignore
@@ -1069,7 +1173,7 @@ test "typed Local Host requires independent RunRead even with current Publisher"
   .unwrap()
   |> ignore
   let publisher = host
-    .bind_run_publisher(
+    .bind_run_publisher_with_operations(
       crypto,
       "operator",
       "cli",
@@ -1077,6 +1181,7 @@ test "typed Local Host requires independent RunRead even with current Publisher"
       definition,
       name + ".run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   assert_true(publisher.current())

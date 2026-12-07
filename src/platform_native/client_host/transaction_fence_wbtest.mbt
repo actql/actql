@@ -39,7 +39,14 @@ test "Native epoch commit uncertainty fences the existing Run adapter and rewrap
     )
     assert_true(database.transaction_fenced())
     assert_true(journal.lookup(request, true) is Err(Fenced))
-    assert_true(journal.reserve_dispatch(request, true) is Err(Fenced))
+    assert_true(
+      journal.reserve_dispatch_with_operations(
+        request,
+        true,
+        operations=standalone_journal_access(journal.database),
+      )
+      is Err(Fenced),
+    )
     assert_true(journal.claim_physical_start(request, true) is Err(Fenced))
     assert_true(open_native_client_run_journal(database, 8) is Err(Fenced))
     assert_true(
@@ -87,7 +94,11 @@ test "Native Run commit uncertainty fences epoch operations without erasing the 
       client_test_fail_commit(database, 1)
     }
     assert_true(
-      journal.reserve_dispatch(request, true)
+      journal.reserve_dispatch_with_operations(
+        request,
+        true,
+        operations=standalone_journal_access(journal.database),
+      )
       is Err(JournalStepFailed(step, None)) &&
       journal_test_original_commit_failure(step, reply_lost),
     )
@@ -116,7 +127,13 @@ test "Native Run commit uncertainty fences epoch operations without erasing the 
       @publication.publication_contract_identity(definition),
     )
     assert_eq(
-      journal.reserve_dispatch(request, true).unwrap(),
+      journal
+      .reserve_dispatch_with_operations(
+        request,
+        true,
+        operations=standalone_journal_access(journal.database),
+      )
+      .unwrap(),
       if reply_lost {
         @host.ReconcileReservedDispatch
       } else {

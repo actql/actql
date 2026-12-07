@@ -106,7 +106,6 @@ test "Native authorized metadata lookup preserves original attempt without reope
   guard lookup_native_result_delivery_attempt(
       historical,
       scope,
-      @store.EnterPublicationStore,
     )
     is Ok(Some(original)) else {
     fail("saved original attempt lost")
@@ -137,7 +136,6 @@ test "Native authorized metadata lookup preserves original attempt without reope
       lookup_native_result_delivery_attempt(
         historical,
         changed,
-        @store.EnterPublicationStore,
       )
       is Ok(None),
     )
@@ -147,7 +145,6 @@ test "Native authorized metadata lookup preserves original attempt without reope
     lookup_native_result_delivery_attempt(
       historical,
       scope,
-      @store.EnterPublicationStore,
     )
     is Err(AccessDenied),
   )
@@ -155,7 +152,6 @@ test "Native authorized metadata lookup preserves original attempt without reope
     lookup_native_result_delivery_attempt(
       historical,
       { ..scope, attempt_id: "absent", },
-      @store.EnterPublicationStore,
     )
     is Err(AccessDenied),
   )
@@ -184,7 +180,6 @@ test "Native authorized metadata lookup preserves original attempt without reope
     lookup_native_result_delivery_attempt(
       late_service,
       scope,
-      @store.EnterPublicationStore,
     )
     is Err(AccessDenied),
   )
@@ -192,7 +187,6 @@ test "Native authorized metadata lookup preserves original attempt without reope
     lookup_native_result_delivery_attempt(
       historical,
       scope,
-      @store.EnterPublicationStore,
     )
     is Ok(Some(_)),
   )
@@ -253,7 +247,6 @@ test "Native lookup without a separately installed hook never borrows read permi
         result_name: "answer",
         attempt_id: "absent",
       },
-      @store.EnterPublicationStore,
     )
     is Err(LookupUnavailable),
   )

@@ -135,7 +135,14 @@ test "Native Local capture preflight preserves accepted cancellation and origina
     "local-capture-binding-cancel",
   )
   let materials = effect_original_restore_fixture_call(host, reference, request).unwrap()
-  host.journal.reserve_dispatch(request, true).unwrap() |> ignore
+  host.journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(host.journal.database),
+  )
+  .unwrap()
+  |> ignore
   assert_true(host.journal.claim_physical_start(request, true).unwrap())
   let record = host.journal.retained(request).unwrap().unwrap()
   host.journal

@@ -142,7 +142,7 @@ test "checkpoint locator collision refuses without replacing the original bindin
       journal.save_checkpoint_id_index(
         { ..waiting, checkpoint: None, },
         { ..waiting, request: other, },
-        NativeClientJournalOperationAccess::standalone(database),
+        standalone_journal_access(database),
       )
     })
     is Err(CustodyLost),

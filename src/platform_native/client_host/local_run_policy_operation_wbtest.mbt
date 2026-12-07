@@ -160,7 +160,7 @@ test "finite Policy original routing retains its first issuance without resampli
             1002.0,
             current_read,
             current_submission,
-            operations=Some(operations),
+            operations~,
           )
           .unwrap()
         guard candidate is Pending(retention, issued_at) else {
@@ -189,7 +189,7 @@ test "finite Policy original routing retains its first issuance without resampli
           original,
           1003.0,
           current_submission,
-          operations=Some(operations),
+          operations~,
         )
         .unwrap()
         |> ignore
@@ -228,7 +228,7 @@ test "finite Policy original routing retains its first issuance without resampli
             1004.0,
             current_read,
             current_submission,
-            operations=Some(operations),
+            operations~,
           )
           .unwrap()
         guard restored is Accepted(packet) else {
@@ -300,7 +300,7 @@ test "finite Policy original routing refuses changed current before Run admissio
             1002.0,
             authorized,
             authorized,
-            operations=Some(operations),
+            operations~,
           )
           .unwrap()
         guard candidate is Pending(retention, issued_at) else {
@@ -331,7 +331,7 @@ test "finite Policy original routing refuses changed current before Run admissio
             original,
             1003.0,
             authorized,
-            operations=Some(operations),
+            operations~,
           )
           is Err(AuthorizationDenied),
         )

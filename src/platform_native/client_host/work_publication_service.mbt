@@ -59,7 +59,7 @@ fn[E] install_native_client_work_publication_service(
           request,
           binding,
           current_authorization,
-          NativeClientJournalOperationAccess::standalone(journal.database),
+          standalone_journal_access(journal.database),
         ) {
         Ok(_) => ()
         Err(issue) => return Err(Journal(issue))
@@ -183,15 +183,18 @@ fn[E] install_native_client_work_publication_service(
             match committed_context {
               None => commit(standalone_commit)
               Some(context) => {
-                guard operations.publication_route
-                  is @publication_store.BorrowPublicationJournal(write) else {
+                guard operations.publication_write is Some(write) else {
                   return Err(@native_publication.CommitFenceUnavailable)
                 }
-                commit(
-                  @native_publication.native_run_publication_journal_commit_access(
-                    store, write, context,
-                  ),
-                )
+                match store.borrow_journal_publication_write(write) {
+                  Ok(journal) =>
+                    commit(
+                      @native_publication.native_run_publication_journal_commit_access(
+                        journal, context,
+                      ),
+                    )
+                  Err(issue) => Err(@native_publication.Store(issue))
+                }
               }
             }
           })

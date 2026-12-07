@@ -19,7 +19,7 @@ test "Native original Effect admission forwards the same epoch and acceptance op
       1002.0,
       None,
       None,
-      operations=Some(operations),
+      operations~,
     )
     .unwrap()
   assert_true(accepted.run_admission is Some(_))
@@ -79,7 +79,7 @@ test "Native original Effect admission preserves routed write failure without ac
       1002.0,
       None,
       None,
-      operations=Some(operations),
+      operations~,
     )
     is Err(Journal(Physical(@sqlite.Busy))),
   )
@@ -245,6 +245,7 @@ test "Native Host commits original Effect packet and Submission Run together the
           materials_wire: packet.materials_wire + " ",
         }).unwrap(),
       ),
+      operations=standalone_journal_access(host.journal.database),
     )
     is Err(ChangedEffectMaterialOriginal),
   )
@@ -653,6 +654,7 @@ test "Native first original packet acceptance rechecks current authority before 
         true,
         effect_material_originals=Some(wire),
         current_fence=Some(current),
+        operations=standalone_journal_access(host.journal.database),
       )
       is Err(AuthorizationDenied),
     )

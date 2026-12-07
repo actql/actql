@@ -164,7 +164,7 @@ pub fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           authority.scope,
           current_read(),
           now,
-          operations=Some(operations),
+          operations~,
         ) {
         Ok(Submitted(_)) => ()
         Ok(_) => return Err(Journal(CustodyLost))
@@ -280,7 +280,7 @@ pub fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               wire,
               None,
               current,
-              operations=Some(operations),
+              operations~,
               model_failure=proof,
               model_unknown~,
             ) {

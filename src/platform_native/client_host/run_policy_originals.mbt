@@ -44,9 +44,9 @@ fn NativeClientRunJournal::retain_publication_policy_originals(
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   authority : NativeLocalPolicyAuthority,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if !authority.current_for(self, request) {
     return Err(AuthorizationDenied)
   }
@@ -93,10 +93,7 @@ fn NativeClientRunJournal::retain_publication_policy_originals(
       }
       self.save_with_operations(
         { ..record, publication_policy_originals: Some(wire), },
-        operations=NativeClientJournalOperationAccess::for_database(
-          self.database,
-          operations,
-        ),
+        operations~,
       )
     },
     reads~,

@@ -32,7 +32,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_for_cancellation_in_origi
         expected_scope,
         true,
         now,
-        operations=Some(operations),
+        operations~,
       ) {
       Ok(Submitted(record)) =>
         match record.run_admission {

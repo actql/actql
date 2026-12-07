@@ -127,7 +127,13 @@ test "Native Local final adoption restores the original epoch and Run custody wi
     restored
     .epoch_authority()
     .unwrap()
-    .verify_epoch(epoch, "sha256:" + "a".repeat(64), true, 1001.0)
+    .verify_epoch_with_operations(
+      epoch,
+      "sha256:" + "a".repeat(64),
+      true,
+      1001.0,
+      operations=standalone_journal_access(restored.database),
+    )
     .unwrap(),
     @scope.Admissible,
   )

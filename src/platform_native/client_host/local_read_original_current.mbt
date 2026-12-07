@@ -63,75 +63,6 @@ fn[T] read_binding_with_material_in_original_read(
 }
 
 ///|
-/// Bind only the selected finite read original and its exact saved Run policy
-/// through this capture. This does not issue disclosure evidence or a grant.
-/// Legacy/upgraded originals retain their separate existing admission route.
-pub fn NativeLocalJournalCapture::bind_result_read_policy_for_run_in_original_read(
-  self : NativeLocalJournalCapture,
-  policy : NativeLocalRunPolicyBinding,
-  reference : NativeClientSubmissionReference,
-  request : @host.ClientRequestIdentity,
-  now : Double,
-) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
-  read_binding_in_original_read(self, (host, _operations) => {
-    host.bind_result_read_policy_for_run_with_capture(
-      policy,
-      reference,
-      request,
-      now,
-      capture=Some(self),
-    )
-  })
-}
-
-///|
-/// The original selected Material file and actual receiver are both required.
-/// A copied identity or the independent stdout selection cannot substitute.
-pub fn NativeLocalJournalCapture::bind_result_material_read_policy_for_run_in_original_read(
-  self : NativeLocalJournalCapture,
-  policy : NativeLocalRunPolicyBinding,
-  reference : NativeClientSubmissionReference,
-  request : @host.ClientRequestIdentity,
-  now : Double,
-  material_file : String,
-) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
-  read_binding_in_original_read(self, (host, _operations) => {
-    host.bind_result_read_policy_for_run_with_capture(
-      policy,
-      reference,
-      request,
-      now,
-      capture=Some(self),
-      material_file=Some(material_file),
-    )
-  })
-}
-
-///|
-/// The independent adopted File selection is never a relabelled stdout
-/// selection. The returned binding must be retained before opening its actual
-/// destination, including a partially acquired Root or Writer.
-pub fn NativeLocalJournalCapture::bind_result_file_read_policy_for_run_in_original_read(
-  self : NativeLocalJournalCapture,
-  policy : NativeLocalRunPolicyBinding,
-  reference : NativeClientSubmissionReference,
-  request : @host.ClientRequestIdentity,
-  now : Double,
-  file : String,
-) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
-  read_binding_in_original_read(self, (host, _operations) => {
-    host.bind_result_read_policy_for_run_with_capture(
-      policy,
-      reference,
-      request,
-      now,
-      capture=Some(self),
-      file_configuration=Some(file),
-    )
-  })
-}
-
-///|
 /// Bind one requested original Result after the SAME committed Run/Store/current
 /// lookup. The optional independent sink file remains an exact adopted original.
 /// The returned binding contains a finite one-name selection; templates cannot
@@ -176,7 +107,7 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
       file_configuration~,
       requested_result=Some((original, store, namespace_id, result_name)),
       construction=Some(prepare),
-      requested_operations=Some(operations),
+      requested_operations=operations,
     )
     .bind(binding => {
       match (store, binding.selection.sink, file_configuration) {

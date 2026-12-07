@@ -93,7 +93,7 @@ fn NativeLocalJournalCapture::retain_run_state_on_capture(
       request,
       observed,
       now,
-      operations=Some(operations),
+      operations~,
       capture=Some(self),
       settlement~,
     )

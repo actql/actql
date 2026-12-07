@@ -242,88 +242,36 @@ fn NativeLocalReadPolicyBinding::resolve_policy_from_snapshot(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let route = local_publication_store_route(Some(operations))
-    self.select_result_policy_from_run(
-      original,
-      store,
-      facts,
-      record,
-      committed_result~,
-      route,
-    )
+    let resolved = match
+      observe_installed_committed_result(
+        store,
+        record,
+        facts,
+        self.scope,
+        self.capture,
+        operations,
+        committed_result,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Journal(issue))
+    }
+    self.select_result_policy_from_run(original, facts, record, resolved)
   })
 }
 
 ///|
-// The caller has admitted this Run in the current synchronous interval.
-// Check its binding to the actual Store before selecting its retained Policy.
+// The caller already observed the installed Store under the Run's authority.
 fn NativeLocalReadPolicyBinding::select_result_policy_from_run(
   self : NativeLocalReadPolicyBinding,
   original : @host.ClientRequestIdentity,
-  store : @publication_store.Store,
   facts : @result_access.NativeResultReadFacts,
   record : NativeClientRunRecord,
-  committed_result~ : @publication_store.NativeCommittedResult? = None,
-  route : @publication_store.NativePublicationStoreRoute,
+  resolved : @publication_store.NativeCommittedResult,
 ) -> Result[
   @publication.CapturedEffectDependencyBody,
   NativeLocalReadBindingIssue,
 ] {
-  let definition_cid = @publication.publication_contract_identity(
-    record.definition,
-  )
-  if facts.request.run_definition_cid != definition_cid {
-    return Err(Journal(ForeignRun))
-  }
-  let (store_authority, device, inode) = match store.custody_location() {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(PublicationObservation(issue)))
-  }
-  let binding = match
-    installed_publication_binding(
-      facts.request.namespace_id,
-      store_authority,
-      device,
-      inode,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
-  }
-  if record.publication_binding != Some(binding) {
-    return Err(Journal(ForeignRun))
-  }
-  let resolved = match committed_result {
-    Some(value) => value
-    None =>
-      match
-        local_committed_result_observation(
-          store,
-          facts.request.namespace_id,
-          self.scope,
-          definition_cid,
-          facts.request.result_name,
-          capture=self.capture,
-          route,
-        ) {
-        Ok(Some(value)) => value
-        Ok(None) =>
-          return Err(
-            Journal(
-              PublicationObservation(
-                @publication_store.DeliveryAttemptUnresolved,
-              ),
-            ),
-          )
-        Err(issue) => return Err(Journal(issue))
-      }
-  }
-  if facts.public_index_entry_cid !=
-    @publication.publication_contract_identity(resolved.public_index_entry) ||
-    facts.result_manifest_cid !=
-    @publication.publication_contract_identity(resolved.result_manifest) ||
-    facts.result_artifact_cid != resolved.read.result_artifact_cid ||
-    facts.result_definition_cid != resolved.read.result_definition_cid ||
-    facts.material_generation_cid != resolved.read.material_generation_cid {
+  if !committed_result_matches_facts(resolved, facts) {
     return Err(Journal(ForeignRun))
   }
   let (wire, comparison) = match

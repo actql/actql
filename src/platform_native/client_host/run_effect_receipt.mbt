@@ -113,7 +113,7 @@ pub fn NativeClientRunJournal::record_effect_row_receipt(
     outcome_wire,
     current,
     max_response_bytes,
-    None,
+    standalone_journal_access(self.database),
   )
 }
 
@@ -130,16 +130,15 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
   outcome_wire : String,
   current : () -> Bool,
   max_response_bytes : Int32,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[
   (@publication.PublicationContract, @effect.EffectLedgerEntry),
   NativeClientRunJournalIssue,
 ] {
-  if operations is Some(original) &&
-    !physical_equal(self.database, original.reads.database) {
+  if !physical_equal(self.database, operations.reads.database) {
     return Err(CustodyLost)
   }
-  let reads = operations.map(original => original.reads)
+  let reads = Some(operations.reads)
 
   if !current() {
     return Err(AuthorizationDenied)
@@ -288,15 +287,7 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
         Ok(_) => ()
         Err(issue) => return Err(Physical(issue))
       }
-      match
-        self.save_observed_run(
-          next,
-          before,
-          NativeClientJournalOperationAccess::for_database(
-            self.database,
-            operations,
-          ),
-        ) {
+      match self.save_observed_run(next, before, operations) {
         Ok(_) => Ok((receipt, terminal))
         Err(issue) => Err(issue)
       }

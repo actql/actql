@@ -79,6 +79,7 @@ test "accepted legacy missing evidence remains missing after same operation acce
       definition,
       scope,
       true,
+      operations=standalone_journal_access(journal.database),
     )
     .unwrap()
   let before = journal.retained(request).unwrap().unwrap()

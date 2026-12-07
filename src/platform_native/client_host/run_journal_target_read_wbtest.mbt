@@ -152,9 +152,7 @@ test "fresh Run binding uses its local issuance and physical uniqueness without 
   let operations = journal_test_operation_access(database, calls)
   journal
   .transaction_with_reads(
-    () => {
-      journal.bind_run_locked(request, definition, operations=Some(operations))
-    },
+    () => journal.bind_run_locked(request, definition, operations~),
     reads=Some(operations.reads),
   )
   .unwrap()
@@ -188,9 +186,7 @@ test "actual duplicate definition rejection rolls back the Run issuance CAS" {
   let operations = journal_test_operation_access(database, calls)
   assert_true(
     journal.transaction_with_reads(
-      () => {
-        journal.bind_run_locked(next, definition, operations=Some(operations))
-      },
+      () => journal.bind_run_locked(next, definition, operations~),
       reads=Some(operations.reads),
     )
     is Err(ForeignRun),
@@ -419,7 +415,14 @@ test "lost control COMMIT retires emitted facts and cannot issue another start" 
   let (database, journal, request) = journal_start_operation_fixture(
     "control-commit-lost",
   )
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   journal.operation_active = true
   let calls : Array[String] = []
   let ordinary = journal_test_read_access(database, calls)
@@ -436,11 +439,7 @@ test "lost control COMMIT retires emitted facts and cannot issue another start" 
   }
   let operations = { ..journal_test_operation_access(database, calls), reads, }
   assert_true(
-    journal.claim_physical_start_with_operations(
-      request,
-      true,
-      operations=Some(operations),
-    )
+    journal.claim_physical_start_with_operations(request, true, operations~)
     is Err(JournalStepFailed(step, None)) &&
     journal_test_original_commit_failure(step, true),
   )

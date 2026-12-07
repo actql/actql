@@ -173,6 +173,37 @@ fn retained_effect_checkpoint_store(
     )
     .unwrap()
   assert_eq(original_pair.confirm().unwrap().1, review.continuation_wire)
+  let funding = Ref(0)
+  assert_true(
+    store.observe_restored_effect_checkpoint(
+      review.checkpoint,
+      authority,
+      crypto,
+      fn(
+        _ : @store.PrivateEvidenceCustodyConstruction,
+      ) -> Result[(Bytes, Unit), String] {
+        funding.val += 1
+        Err("funding refused")
+      },
+    )
+    is Ok(Err("funding refused")),
+  )
+  let ((_, retained_checkpoint, retained_continuation), _) = store
+    .observe_restored_effect_checkpoint(review.checkpoint, authority, crypto, fn(
+      layout : @store.PrivateEvidenceCustodyConstruction,
+    ) -> Result[(Bytes, Unit), String] {
+      funding.val += 1
+      if layout.envelope_bytes <= 0 {
+        Err("missing custody extent")
+      } else {
+        Ok((key, ()))
+      }
+    })
+    .unwrap()
+    .unwrap()
+  assert_eq(funding.val, 2)
+  assert_eq(retained_checkpoint.artifact.checkpoint_cid, holding)
+  assert_eq(retained_continuation, review.continuation_wire)
   assert_eq(
     store.capacity_usage().unwrap().reserved_bytes,
     capacity_before_restore.reserved_bytes,

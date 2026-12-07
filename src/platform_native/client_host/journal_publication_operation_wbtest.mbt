@@ -41,7 +41,7 @@ test "Publication original routing preserves one policy packet and named read au
       compiled,
       definition,
       authority,
-      operations=Some(operations),
+      operations~,
     ),
     "retain publication originals",
     issue => {
@@ -70,7 +70,7 @@ test "Publication original routing preserves one policy packet and named read au
       compiled,
       definition,
       authority,
-      operations=Some(operations),
+      operations~,
     )
     .unwrap()
   assert_eq(again.revision, first.revision)

@@ -20,7 +20,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
     Ok(value) => value
     Err(issue) => return Err(OriginalOperation(None, issue))
   }
-  let (entered, publication_route) = if original.store_operation is Some(active) {
+  let (entered, publication_write) = if original.store_operation is Some(active) {
     if !physical_equal(active, receiver) ||
       receiver.phase != StoreRouteRead ||
       !(original.host.observe_local_host_consuming_read_scope(
@@ -31,14 +31,14 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       !(bridge.pending_scope() is Ok(true)) {
       return Err(OriginalOperation(None, StoreOperationUnavailable))
     }
-    (false, @publication_store.EnterPublicationStore)
+    (false, None)
   } else {
     match host.database.enter_store_operation(Some(bridge)) {
       Ok(access) => {
         let write = if host.database.matches_original_store_operation(bridge) {
-          @publication_store.BorrowPublicationJournal(access)
+          Some(access)
         } else {
-          @publication_store.EnterPublicationStore
+          None
         }
         (true, write)
       }
@@ -57,7 +57,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       _material,
       operations,
     ) => {
-      let result = call(host, { ..operations, publication_route, })
+      let result = call(host, { ..operations, publication_write, })
       output.val = Some(result)
       match result {
         Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
@@ -244,7 +244,7 @@ pub fn NativeLocalHostConnection::bind_original_run_publisher(
       definition,
       installation_file,
       store,
-      operations=Some(operations),
+      operations~,
       capture=Some(operation.receiver.capture),
       operation=Some(operation),
       journal_operation~,

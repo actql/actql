@@ -4,7 +4,30 @@
 pub fn lookup_native_result_delivery_attempt(
   service : NativeResultAccessService,
   request : @publication.DeliveryAttemptLookupScope,
-  route : @store.NativePublicationStoreRoute,
+) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
+  authorize_delivery_lookup(service, request, () => {
+    service.store.with_publication_read(read => read.lookup_result_delivery(request))
+  })
+}
+
+///|
+pub fn lookup_native_result_delivery_attempt_in_journal_read(
+  service : NativeResultAccessService,
+  request : @publication.DeliveryAttemptLookupScope,
+  journal_read : @sqlite.NativeStoreRead,
+) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
+  authorize_delivery_lookup(service, request, () => {
+    service.store.with_journal_publication_read(journal_read, read => {
+      read.lookup_result_delivery(request)
+    })
+  })
+}
+
+///|
+fn authorize_delivery_lookup(
+  service : NativeResultAccessService,
+  request : @publication.DeliveryAttemptLookupScope,
+  observe : () -> Result[@store.NativeResultDeliveryLookup?, @store.NativePublicationStoreIssue],
 ) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
   if request.namespace_id.is_empty() ||
     !valid_cid(request.authority_scope_cid) ||
@@ -22,9 +45,7 @@ pub fn lookup_native_result_delivery_attempt(
   if !authorize(request) {
     return Err(AccessDenied)
   }
-  let observed = service.store.with_routed_publication_read(route, read => {
-    read.lookup_result_delivery(request)
-  })
+  let observed = observe()
   // Do not disclose saved facts or distinguish absence/errors after a policy
   // change while Store access was in progress. No grant/byte/Run state changes.
   if !authorize(request) {

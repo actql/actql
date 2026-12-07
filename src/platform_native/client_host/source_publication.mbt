@@ -238,7 +238,7 @@ fn NativeClientRunJournal::fence_publication(
       binding,
       current,
       commit,
-      NativeClientJournalOperationAccess::standalone(self.database),
+      standalone_journal_access(self.database),
       atomic_publication~,
     ) {
     Ok(outcome) => outcome
@@ -365,7 +365,7 @@ pub fn NativeClientRunJournal::bind_installed_publication(
     request,
     publication,
     current,
-    NativeClientJournalOperationAccess::standalone(self.database),
+    standalone_journal_access(self.database),
   )
 }
 

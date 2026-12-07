@@ -398,7 +398,7 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
       original,
       facts,
       policy,
-      operations=Some(failed),
+      operations=failed,
     )
     is Err(Journal(Physical(@sqlite.Collision))),
   )
@@ -425,7 +425,7 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
       original,
       facts,
       policy,
-      operations=Some(access),
+      operations=access,
     )
     .unwrap()
   let repeated = binding
@@ -433,7 +433,7 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
       original,
       facts,
       policy,
-      operations=Some(access),
+      operations=access,
     )
     .unwrap()
   assert_eq(admitted.egress_admission_cid, repeated.egress_admission_cid)
@@ -477,7 +477,7 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
     host.database,
     "client_local_read_evidence",
     @host.client_request_scope_cid(original),
-    Some(access),
+    access,
   ).unwrap()
   assert_eq(
     (reservation.reserved_bytes, reservation.reserved_objects),
@@ -494,14 +494,14 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
       revision: packet.revision,
       body: packet.body,
     },
-    operations=Some(access),
+    operations=access,
   )
   .unwrap()
   |> ignore
   // Whole-history corruption is still diagnosed explicitly. An unrelated
   // row is not part of this target's read authority or retained reservation.
   assert_true(
-    host.read_evidence_custody(binding.crypto, operations=Some(access))
+    host.read_evidence_custody(binding.crypto, operations=access)
     is Err(CustodyLost),
   )
   assert_eq(

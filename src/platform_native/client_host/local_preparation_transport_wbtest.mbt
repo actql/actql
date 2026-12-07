@@ -52,7 +52,11 @@ test "Native raw grant custody reader preserves the original and refuses a chang
   for _ in 0..<3 {
     let saved = host.journal
       .transaction(() => {
-        host.lookup_local_grant_original_locked(crypto, original)
+        host.lookup_local_grant_original_locked(
+          crypto,
+          original,
+          operations=standalone_journal_access(host.database),
+        )
       })
       .unwrap()
       .unwrap()
@@ -66,7 +70,11 @@ test "Native raw grant custody reader preserves the original and refuses a chang
     ] {
     assert_true(
       host.journal.transaction(() => {
-        host.lookup_local_grant_original_locked(crypto, reference)
+        host.lookup_local_grant_original_locked(
+          crypto,
+          reference,
+          operations=standalone_journal_access(host.database),
+        )
       })
       is Err(ChangedIntent),
     )
@@ -107,7 +115,11 @@ test "Native raw grant custody reader cannot recreate a lost original reservatio
   for _ in 0..<2 {
     assert_true(
       host.journal.transaction(() => {
-        host.lookup_local_grant_original_locked(epoch_test_crypto(), original)
+        host.lookup_local_grant_original_locked(
+          epoch_test_crypto(),
+          original,
+          operations=standalone_journal_access(host.database),
+        )
       })
       is Err(CustodyLost),
     )

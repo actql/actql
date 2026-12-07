@@ -954,18 +954,8 @@ pub fn NativeLocalEffectResumeOriginal::record_file_row_receipt_in_original_read
           }
           self
           .record_file_receipt_in_original_journal(
-            dispatch,
-            original,
-            member_index,
-            row_ordinal,
-            locator,
-            key,
-            operation,
-            ack,
-            canonical_request_cid,
-            outcome_wire,
-            max_response_bytes,
-            Some(operations),
+            dispatch, original, member_index, row_ordinal, locator, key, operation,
+            ack, canonical_request_cid, outcome_wire, max_response_bytes, operations,
           )
           .map_err(issue => Journal(issue))
         }) {
@@ -987,7 +977,7 @@ pub fn NativeLocalEffectResumeOriginal::record_file_row_receipt_in_original_read
         canonical_request_cid,
         outcome_wire,
         max_response_bytes,
-        None,
+        standalone_journal_access(self.host.database),
       )
       .map_err(issue => HostAttestationJournal(issue))
   }
@@ -1166,7 +1156,7 @@ fn NativeLocalEffectResumeOriginal::record_file_receipt_in_original_journal(
   canonical_request_cid : String,
   outcome_wire : String,
   max_response_bytes : Int32,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[
   (@publication.PublicationContract, @effect.EffectLedgerEntry),
   NativeClientRunJournalIssue,

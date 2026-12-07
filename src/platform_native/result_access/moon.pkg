@@ -2,6 +2,7 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/platform_native/publication_store" @store,
+  "actql/actql/platform_native/sqlite",
   "actql/actql/run_publication" @publication,
   "moonbitlang/core/encoding/utf8",
 }
@@ -14,7 +15,6 @@ import {
   "actql/actql/sha256" @sha,
   "actql/actql/source_value" @source,
   "moonbitlang/core/env",
-  "actql/actql/platform_native/sqlite",
 } for "wbtest"
 
 options(

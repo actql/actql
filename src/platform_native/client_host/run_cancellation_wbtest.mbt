@@ -54,7 +54,14 @@ fn cancellation_test_run(
   )
   journal.bind_run(request, prepared, compiled, definition, true).unwrap()
   |> ignore
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   (database, journal, request)
 }
 
@@ -288,7 +295,14 @@ test "Native old requested Run does not borrow another Run's accepted history" {
   let namespace_id = @publication.run_definition_namespace(definition).unwrap()
   journal.bind_run(foreign, prepared, compiled, definition, true).unwrap()
   |> ignore
-  journal.reserve_dispatch(foreign, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    foreign,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   journal
   .cancellation_test_operation(
     foreign,
@@ -839,7 +853,7 @@ test "Native publication fence permits only original readback and blocks nested 
     request,
     "private-fence-fixture",
     () => true,
-    NativeClientJournalOperationAccess::standalone(database),
+    standalone_journal_access(database),
   )
   .unwrap()
   guard journal.lookup(request, true) is Ok(Retained(before)) else {
@@ -924,7 +938,7 @@ test "Native publication fence permits only original readback and blocks nested 
       "private-fence-fixture",
       () => true,
       write,
-      NativeClientJournalOperationAccess::standalone(database),
+      standalone_journal_access(database),
       atomic_publication=true,
     )
     is Err(
@@ -944,7 +958,7 @@ test "Native publication fence permits only original readback and blocks nested 
       "private-fence-fixture",
       () => true,
       write,
-      NativeClientJournalOperationAccess::standalone(database),
+      standalone_journal_access(database),
       atomic_publication=true,
     )
     is Err(Fenced),

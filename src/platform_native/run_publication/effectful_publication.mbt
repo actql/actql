@@ -393,30 +393,31 @@ fn commit_effectful_index_native(
       index,
       scope.denied,
       () => {
-        match (write_access.apply)(request, attempt, write => {
-          write.commit_publication(
-            evidence.run_definition,
-            evidence.invocation,
-            evidence.definitions,
-            evidence.artifacts,
-            evidence.derivations,
-            evidence.orderings,
-            evidence.retentions,
-            evidence.bindings,
-            evidence.binding_schema_wires,
-            evidence.manifest,
-            evidence.receipt,
-            evidence.captured_run,
-            request,
-            attempt,
-            index,
-            service.max_wire_bytes,
-            service.max_nodes,
-            service.max_depth,
-            effectful=Some(evidence.final_evidence),
-            recover_prepared~,
-          )
-        }) {
+        match
+          (write_access.apply)(request, attempt, write => {
+            write.commit_publication(
+              evidence.run_definition,
+              evidence.invocation,
+              evidence.definitions,
+              evidence.artifacts,
+              evidence.derivations,
+              evidence.orderings,
+              evidence.retentions,
+              evidence.bindings,
+              evidence.binding_schema_wires,
+              evidence.manifest,
+              evidence.receipt,
+              evidence.captured_run,
+              request,
+              attempt,
+              index,
+              service.max_wire_bytes,
+              service.max_nodes,
+              service.max_depth,
+              effectful=Some(evidence.final_evidence),
+              recover_prepared~,
+            )
+          }) {
           // The recovery lease binds this exact prepared occurrence.
           // A different committed index may not replace that occurrence.
           @publication.DefiniteIndexConflict(issue) if recover_prepared

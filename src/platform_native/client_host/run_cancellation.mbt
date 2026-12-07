@@ -238,7 +238,11 @@ pub fn install_native_client_cancellation_publication(
         )
       }
       let observed = if store.uses_combined_publication() {
-        store.with_routed_publication_read(operations.publication_route, lookup)
+        with_client_publication_read(
+          store,
+          operations.publication_write,
+          lookup,
+        )
       } else {
         store.with_publication_read(lookup)
       }
@@ -325,7 +329,7 @@ pub fn NativeClientRunJournal::cancel_operation(
     expected_revision,
     current,
     publication,
-    NativeClientJournalOperationAccess::standalone(self.database),
+    standalone_journal_access(self.database),
   )
 }
 
@@ -414,7 +418,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
               "client_cancellations",
               key,
               body,
-              Some(operations),
+              operations,
             ) {
             Ok(_) => ()
             Err(issue) => return Err(Physical(issue))
@@ -425,7 +429,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
               "client_cancel_originals",
               key,
               original_body,
-              Some(operations),
+              operations,
             ) {
             Ok(_) => ()
             Err(issue) => return Err(Physical(issue))
@@ -437,7 +441,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
               "issued",
               witness_revision,
               issued_body,
-              Some(operations),
+              operations,
             ) {
             Ok(_) => Ok(record)
             Err(issue) => Err(Physical(issue))

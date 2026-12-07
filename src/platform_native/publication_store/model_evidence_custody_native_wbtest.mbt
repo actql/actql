@@ -157,9 +157,7 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
     quote.workspace.owned_wire_bytes > committed.body.length().to_int64(),
   )
   extent.store
-  .with_publication_read(fn(read) {
-    read.verify_original(extent, crypto, key)
-  })
+  .with_publication_read(fn(read) { read.verify_original(extent, crypto, key) })
   .unwrap()
   assert_true(
     extent.store.with_publication_read(fn(read) {

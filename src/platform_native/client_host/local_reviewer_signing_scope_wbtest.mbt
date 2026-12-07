@@ -32,7 +32,7 @@ fn reviewer_signing_scope_installation_count(
   reviewer_signing_scope_require(
     host.journal.transaction(() => {
       host
-      .installation_custody()
+      .installation_custody(operations=standalone_journal_access(host.database))
       .map(value => value.0)
       .map_err(_ => CustodyLost)
     }),

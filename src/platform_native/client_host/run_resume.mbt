@@ -31,39 +31,6 @@ pub(all) enum NativeClientEffectResumeFence {
 }
 
 ///|
-/// Readmission precedes the original journal transaction. An intervening Run
-/// revision is refused, including cancellation while signatures are checked.
-/// Changed bindings acquire the common observation-only settlement fence;
-/// they never discard possibly applied rows or authorize another send.
-pub fn NativeClientRunJournal::claim_effect_resume(
-  self : NativeClientRunJournal,
-  request : @host.ClientRequestIdentity,
-  crypto : @crypto.Library,
-  authentication : @checkpoint.HostAuthentication,
-  reviewers : Array[@checkpoint.ReviewerAuthority],
-  keys : Array[@effect_resolution.NativeEffectHostAuthority],
-  claimant : String,
-  lease_ms : Int64,
-  binding : @checkpoint.ResumeBinding,
-  current : () -> Bool,
-  clock : () -> (String, Int64),
-) -> Result[NativeClientEffectResumeAction, NativeClientRunJournalIssue] {
-  self.claim_effect_resume_with_operations(
-    request,
-    crypto,
-    authentication,
-    reviewers,
-    keys,
-    claimant,
-    lease_ms,
-    binding,
-    current,
-    clock,
-    None,
-  )
-}
-
-///|
 fn NativeClientRunJournal::claim_effect_resume_with_operations(
   self : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
@@ -76,14 +43,13 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
   binding : @checkpoint.ResumeBinding,
   current : () -> Bool,
   clock : () -> (String, Int64),
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
   expected_revision~ : Int64? = None,
 ) -> Result[NativeClientEffectResumeAction, NativeClientRunJournalIssue] {
-  if operations is Some(original) &&
-    !physical_equal(self.database, original.reads.database) {
+  if !physical_equal(self.database, operations.reads.database) {
     return Err(CustodyLost)
   }
-  let reads = operations.map(original => original.reads)
+  let reads = Some(operations.reads)
 
   if !current() {
     return Err(AuthorizationDenied)
@@ -182,10 +148,7 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
               settlement_only,
             }),
           },
-          operations=NativeClientJournalOperationAccess::for_database(
-            self.database,
-            operations,
-          ),
+          operations~,
         ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
@@ -249,28 +212,17 @@ fn NativeClientRunJournal::effect_resume_fence_locked(
 /// A diagnostic observation, not a send permit: the caller must not cache a
 /// successful result across an await or use it instead of a transactional row
 /// claim. Cancellation keeps observation/cleanup responsibility but fences send.
-pub fn NativeClientRunJournal::effect_resume_fence(
-  self : NativeClientRunJournal,
-  claim : NativeClientEffectResumeClaim,
-  current : () -> Bool,
-  clock : () -> Int64,
-) -> Result[NativeClientEffectResumeFence, NativeClientRunJournalIssue] {
-  self.effect_resume_fence_with_operations(claim, current, clock, None)
-}
-
-///|
 fn NativeClientRunJournal::effect_resume_fence_with_operations(
   self : NativeClientRunJournal,
   claim : NativeClientEffectResumeClaim,
   current : () -> Bool,
   clock : () -> Int64,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientEffectResumeFence, NativeClientRunJournalIssue] {
-  if operations is Some(original) &&
-    !physical_equal(self.database, original.reads.database) {
+  if !physical_equal(self.database, operations.reads.database) {
     return Err(CustodyLost)
   }
-  let reads = operations.map(original => original.reads)
+  let reads = Some(operations.reads)
 
   if !current() {
     return Err(AuthorizationDenied)

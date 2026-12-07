@@ -14,7 +14,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let host = authority.host
   let reads = operations.reads
-  let route = local_publication_store_route(Some(operations))
+  let publication_write = operations.publication_write
   guard authority.purpose is ReadRunMaterials &&
     authority.capture is Some(capture) &&
     physical_equal(capture, self) &&
@@ -34,33 +34,13 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
     self.max_snapshot_bytes < 2147483519L else {
     return Err(ForeignRun)
   }
-  match require_saved_model_read_current(authority, run, store, route) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let (store_authority, device, inode) = match store.custody_location() {
-    Ok(value) => value
-    Err(issue) => return Err(PublicationObservation(issue))
-  }
-  let (bytes, nodes, depth) = native_private_evidence_read_codec_limits
-  guard journal_row_construction_working(bytes, nodes, depth)
-    is Some((retained, working, block)) else {
-    return Err(CapacityExceeded)
-  }
-  let (header, _, _, _, _) = @bootstrap.native_managed_value_layout()
-  let key_extent = header + 33L
   match
-    fund_native_saved_model_construction(
-      reads,
-      retained + key_extent,
-      working + key_extent,
-      Int64::max(block, key_extent),
-    ) {
+    require_saved_model_read_current(authority, run, store, publication_write) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let binding = match
-    installed_publication_binding(namespace_id, store_authority, device, inode) {
+  let (binding, store_authority) = match
+    prepare_saved_model_store_binding(store, namespace_id, reads) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -81,19 +61,16 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let key = match native_content_evidence_key(host, reads) {
+  let key = match self.read_saved_model_evidence_key(host, reads) {
     Ok(value) => value
-    Err(Epoch(issue)) => return Err(Epoch(issue))
-    Err(issue) => {
-      if self.read_operation_issue is None {
-        self.read_operation_issue = Some(issue)
-      }
-      return Err(CustodyLost)
-    }
+    Err(issue) => return Err(issue)
   }
   for producer in dependency.producers {
     for slot in producer.slots {
-      match require_saved_model_read_current(authority, run, store, route) {
+      match
+        require_saved_model_read_current(
+          authority, run, store, publication_write,
+        ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
@@ -110,18 +87,20 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
         Err(issue) => return Err(issue)
       }
       match
-        self.verify_saved_dependent_model_success(
-          authority, resources, run, store, route, store_authority, original, key,
-          reads,
-        ) {
+        with_saved_model_read(store, publication_write, read => {
+          self.verify_saved_dependent_model_success(
+            authority, resources, run, read, store_authority, original, key, reads,
+          )
+        }) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
     }
   }
-  require_saved_model_read_current(authority, run, store, route).bind(_ => {
-    host.journal.recheck_model_run_cut(run.request, reads)
-  })
+  require_saved_model_read_current(authority, run, store, publication_write).bind(_ => {
+      host.journal.recheck_model_run_cut(run.request, reads)
+    },
+  )
 }
 
 ///|
@@ -130,71 +109,31 @@ fn NativeLocalJournalCapture::verify_saved_dependent_model_success(
   authority : NativeLocalPolicyAuthority,
   resources : NativeLocalJournalOriginalResources,
   run : NativeClientRunRecord,
-  store : @publication_store.Store,
-  route : @publication_store.NativePublicationStoreRoute,
+  read : @publication_store.NativePublicationRead,
   store_authority : String,
   original : NativeSavedModelSettlement,
   key : Bytes,
   reads : NativeClientJournalReadAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard original.success is Some(success) else { return Err(CustodyLost) }
-  let leaves : Array[@publication.RunEvidenceValue] = []
-  for
-    (role, kind, cid) in [
-      (
-        @publication_store.Accounting,
-        "model_attempt_accounting",
-        original.accounting_cid,
-      ),
-      (
-        @publication_store.Outcome,
-        "model_attempt_outcome",
-        original.outcome_cid,
-      ),
-      (@publication_store.Capture, "model_slot_capture", original.capture_cid),
-      (
-        @publication_store.Invocation,
-        "model_invocation_evidence",
-        success.observation_cid,
-      ),
-      (@publication_store.RawDescriptor, "model_raw_response", original.raw_cid),
-    ] {
-    match require_saved_model_read_current(authority, run, store, route) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    let value = match
-      self
-      .read_saved_model_store_leaf(
-        resources,
-        store,
-        route,
-        run.definition,
-        original,
-        role,
-        cid,
-        key,
-      )
-      .bind(wire => {
-        let (nodes, depth) = match role {
-          @publication_store.Invocation => (1024, 16)
-          _ => (256, 8)
-        }
-        admit_native_saved_model_leaf(reads, wire, kind, nodes~, depth~)
-      }) {
-      Ok(value) if @publication.run_evidence_value_identity(value) == cid =>
-        value
-      Ok(_) => return Err(CustodyLost)
-      Err(issue) => return Err(issue)
-    }
-    leaves.push(value)
+  let leaves = match
+    self.read_saved_model_leaves(
+      resources,
+      read,
+      run.definition,
+      original,
+      key,
+      reads,
+      () => require_entered_model_read_current(authority, run, read),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let maximum = Int64::min(self.max_snapshot_bytes, 1048576L).to_int()
   let wire = match
     self.read_saved_model_store_leaf(
       resources,
-      store,
-      route,
+      read,
       run.definition,
       original,
       @publication_store.CaptureBundle(maximum),

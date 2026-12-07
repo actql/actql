@@ -45,8 +45,14 @@ test "Native Result Policy selection refuses foreign Store and facts without gra
     observed_at: "2026-10-11T00:00:00.000Z",
   }
   assert_true(
-    host.resolve_result_policy_original(
-      crypto, "operator", "cli", request, store, facts,
+    host.resolve_result_policy_original_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      request,
+      store,
+      facts,
+      operations=standalone_journal_access(host.database),
     )
     is Err(ForeignRun),
   )
@@ -55,8 +61,14 @@ test "Native Result Policy selection refuses foreign Store and facts without gra
     request: { ..facts.request, principal_id: "other", },
   }
   assert_true(
-    host.resolve_result_policy_original(
-      crypto, "operator", "cli", request, store, foreign,
+    host.resolve_result_policy_original_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      request,
+      store,
+      foreign,
+      operations=standalone_journal_access(host.database),
     )
     is Err(AuthorizationDenied),
   )
@@ -68,8 +80,14 @@ test "Native Result Policy selection refuses foreign Store and facts without gra
     },
   }
   assert_true(
-    host.resolve_result_policy_original(
-      crypto, "operator", "cli", request, store, foreign,
+    host.resolve_result_policy_original_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      request,
+      store,
+      foreign,
+      operations=standalone_journal_access(host.database),
     )
     is Err(ForeignRun),
   )
@@ -87,7 +105,7 @@ test "Native Result Policy selection refuses foreign Store and facts without gra
     request,
     binding,
     () => true,
-    NativeClientJournalOperationAccess::standalone(journal.database),
+    standalone_journal_access(journal.database),
   )
   .unwrap()
   guard journal.lookup(request, true) is Ok(Retained(bound)) else {
@@ -95,8 +113,14 @@ test "Native Result Policy selection refuses foreign Store and facts without gra
   }
   assert_eq(bound.revision, original.revision + 1L)
   assert_true(
-    host.resolve_result_policy_original(
-      crypto, "operator", "cli", request, store, facts,
+    host.resolve_result_policy_original_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      request,
+      store,
+      facts,
+      operations=standalone_journal_access(host.database),
     )
     is Err(PublicationObservation(@publication_store.DeliveryAttemptUnresolved)),
   )

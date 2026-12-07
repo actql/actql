@@ -1374,29 +1374,31 @@ fn commit_new_effect_free_run_native(
       store_authority,
       index,
       denied,
-      () => (write_access.apply)(request, attempt, write => {
-        write.commit_publication(
-          evidence.run_definition,
-          evidence.invocation,
-          evidence.definitions,
-          evidence.artifacts,
-          evidence.derivations,
-          evidence.orderings,
-          evidence.retentions,
-          evidence.bindings,
-          evidence.binding_schema_wires,
-          evidence.manifest,
-          evidence.receipt,
-          evidence.captured_run,
-          request,
-          attempt,
-          index,
-          service.max_wire_bytes,
-          service.max_nodes,
-          service.max_depth,
-          capture~,
-        )
-      }),
+      () => {
+        (write_access.apply)(request, attempt, write => {
+          write.commit_publication(
+            evidence.run_definition,
+            evidence.invocation,
+            evidence.definitions,
+            evidence.artifacts,
+            evidence.derivations,
+            evidence.orderings,
+            evidence.retentions,
+            evidence.bindings,
+            evidence.binding_schema_wires,
+            evidence.manifest,
+            evidence.receipt,
+            evidence.captured_run,
+            request,
+            attempt,
+            index,
+            service.max_wire_bytes,
+            service.max_nodes,
+            service.max_depth,
+            capture~,
+          )
+        })
+      },
       () => {
         inspect_existing_commit(service, evidence, intent, request, capture~)
       },
@@ -1408,31 +1410,42 @@ fn commit_new_effect_free_run_native(
 pub fn native_run_publication_store_commit_access(
   store : @store.Store,
 ) -> NativeRunPublicationCommitAccess {
-  { apply: (request, attempt, write) => {
-    native_publication_physical_commit(
-      store.with_publication_write(write), request, attempt,
-    )
-  }, }
+  {
+    apply: (request, attempt, write) => {
+      native_publication_physical_commit(
+        store.with_publication_write(write),
+        request,
+        attempt,
+      )
+    },
+  }
 }
 
 ///|
 pub fn native_run_publication_journal_commit_access(
-  store : @store.Store,
-  journal : @sqlite.NativeStoreWrite,
+  journal : @store.NativeJournalPublicationWrite,
   context : (@publication.PublicationContract) -> Result[
     @publication_host.CommittedReadContext,
     NativeRunPublicationIssue,
   ],
 ) -> NativeRunPublicationCommitAccess {
-  { apply: (request, attempt, write) => {
-    match context(request) {
-      Ok(context) => native_publication_physical_commit(
-        store.with_journal_publication_write(journal, write, committed_context=Some(context)),
-        request, attempt, journal_write=true,
-      )
-      Err(issue) => Refused(issue)
-    }
-  }, }
+  {
+    apply: (request, attempt, write) => {
+      match context(request) {
+        Ok(context) =>
+          native_publication_physical_commit(
+            journal.with_publication_write(
+              write,
+              committed_context=Some(context),
+            ),
+            request,
+            attempt,
+            journal_write=true,
+          )
+        Err(issue) => Refused(issue)
+      }
+    },
+  }
 }
 
 ///|

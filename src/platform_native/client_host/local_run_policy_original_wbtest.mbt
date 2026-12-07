@@ -59,6 +59,7 @@ test "finite Policy and first Run admission commit and reopen as the same origin
       true,
       local_run_policy_original=Some(packet),
       current_fence=Some(() => true),
+      operations=standalone_journal_access(journal.database),
     )
   }
   let accepted = accept().unwrap()
@@ -112,6 +113,7 @@ test "missing accepted Policy cannot be backfilled even before physical start" {
     definition,
     scope,
     true,
+    operations=standalone_journal_access(journal.database),
   )
   .unwrap()
   |> ignore
@@ -129,6 +131,7 @@ test "missing accepted Policy cannot be backfilled even before physical start" {
       true,
       local_run_policy_original=Some(packet),
       current_fence=Some(() => true),
+      operations=standalone_journal_access(journal.database),
     )
     is Err(CustodyLost),
   )
@@ -166,6 +169,7 @@ test "Policy acceptance refuses absent and revoked current fence without committ
       scope,
       true,
       local_run_policy_original=Some(packet),
+      operations=standalone_journal_access(journal.database),
     )
     is Err(AuthorizationDenied),
   )
@@ -184,6 +188,7 @@ test "Policy acceptance refuses absent and revoked current fence without committ
         checks += 1
         checks < 3
       }),
+      operations=standalone_journal_access(journal.database),
     )
     is Err(AuthorizationDenied),
   )

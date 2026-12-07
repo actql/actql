@@ -23,7 +23,7 @@ fn local_committed_result_observation(
   run_definition_cid : String,
   result_name : String,
   capture~ : NativeLocalJournalCapture? = None,
-  route : @publication_store.NativePublicationStoreRoute,
+  publication_write : @sqlite.NativeStoreWrite?,
 ) -> Result[
   @publication_store.NativeCommittedResult?,
   NativeClientRunJournalIssue,
@@ -74,7 +74,7 @@ fn local_committed_result_observation(
   if !canonical {
     native_timing_count(43)
   }
-  let result = store.with_routed_publication_read(route, read => {
+  let result = with_client_publication_read(store, publication_write, read => {
     read.resolve_committed_result(
       namespace_id, authority_scope_cid, run_definition_cid, result_name, 65536,
       8192, 64,
@@ -111,4 +111,79 @@ fn local_committed_result_observation(
       Ok(value)
     }
   }
+}
+
+///|
+// Both policy readers resolve the Store only after their Journal admission.
+// A projection already read in that operation still needs the same binding.
+fn observe_installed_committed_result(
+  store : @publication_store.Store,
+  record : NativeClientRunRecord,
+  facts : @result_access.NativeResultReadFacts,
+  scope : String,
+  capture : NativeLocalJournalCapture?,
+  operations : NativeClientJournalOperationAccess,
+  committed : @publication_store.NativeCommittedResult?,
+) -> Result[
+  @publication_store.NativeCommittedResult,
+  NativeClientRunJournalIssue,
+] {
+  let request = facts.request
+  let definition = @publication.publication_contract_identity(record.definition)
+  if request.run_definition_cid != definition {
+    return Err(ForeignRun)
+  }
+  let (authority, device, inode) = match store.custody_location() {
+    Ok(value) => value
+    Err(issue) => return Err(PublicationObservation(issue))
+  }
+  let binding = match
+    installed_publication_binding(
+      request.namespace_id,
+      authority,
+      device,
+      inode,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if record.publication_binding != Some(binding) {
+    return Err(ForeignRun)
+  }
+  if committed is Some(committed) {
+    return Ok(committed)
+  }
+  local_committed_result_observation(
+    store,
+    request.namespace_id,
+    scope,
+    definition,
+    request.result_name,
+    capture~,
+    operations.publication_write,
+  ).bind(value => {
+    match value {
+      Some(original) => Ok(original)
+      None =>
+        Err(
+          PublicationObservation(@publication_store.DeliveryAttemptUnresolved),
+        )
+    }
+  })
+}
+
+///|
+// Admission facts are observations. Match every reference to the committed
+// projection before selecting its Policy CID.
+fn committed_result_matches_facts(
+  resolved : @publication_store.NativeCommittedResult,
+  facts : @result_access.NativeResultReadFacts,
+) -> Bool {
+  facts.public_index_entry_cid ==
+  @publication.publication_contract_identity(resolved.public_index_entry) &&
+  facts.result_manifest_cid ==
+  @publication.publication_contract_identity(resolved.result_manifest) &&
+  facts.result_artifact_cid == resolved.read.result_artifact_cid &&
+  facts.result_definition_cid == resolved.read.result_definition_cid &&
+  facts.material_generation_cid == resolved.read.material_generation_cid
 }

@@ -80,7 +80,7 @@ fn NativeLocalReadPolicyBinding::resolve_submitted_result_binding_original(
         now,
         service,
         request.namespace_id,
-        operations=Some(operations),
+        operations~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(SubmittedResult(issue))
@@ -149,11 +149,7 @@ pub fn NativeLocalReadPolicyBinding::lookup_submitted_result_delivery_in_origina
       result_name: request.result_name,
       attempt_id: request.attempt_id,
     }
-    let result = @result_access.lookup_native_result_delivery_attempt(
-      service,
-      scope,
-      local_publication_store_route(Some(operations)),
-    )
+    let result = observe_client_delivery_attempt(service, scope, operations)
     let observed = match result {
       Ok(value) => value
       Err(issue) => return Err(SubmittedResult(ResultAccess(issue)))

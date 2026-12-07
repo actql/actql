@@ -369,10 +369,10 @@ fn read_local_installation_projection(
 fn NativeLocalHostConnection::installation_custody(
   self : NativeLocalHostConnection,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[(Int32, Int64), NativeLocalAdoptionIssue] {
   let database = self.database
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   try {
     guard scan_client_journal_value(
         database, "client_local_installation_custody", "", reads,
@@ -465,10 +465,9 @@ fn NativeLocalHostConnection::installation_custody(
       is Err(@sqlite.NotFound) else {
       return Err(CustodyLost)
     }
-    let usage = match operations {
-      None => database.capacity_usage("client_local_settings")
-      Some(original) => (original.capacity_usage)("client_local_settings")
-    }
+    let usage = client_journal_capacity_usage(
+      database, "client_local_settings", operations,
+    )
     guard usage is Ok(usage) &&
       usage.reserved_objects == count.to_int64() &&
       usage.reserved_bytes == count.to_int64() * 8192L else {
@@ -506,20 +505,18 @@ fn NativeLocalHostConnection::installation_original_locked(
   adopt : Bool,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[@filesystem.PrivateFileProjection, NativeClientRunJournalIssue] {
-  match (capture, operations) {
-    (None, None) => ()
-    (Some(owner), Some(access)) => {
-      guard owner.opening is JournalAcquired(host) &&
-        physical_equal(host, self) &&
-        physical_equal(access.reads.database, self.database) else {
-        return Err(CustodyLost)
-      }
-    }
+  guard physical_equal(operations.reads.database, self.database) else {
+    return Err(CustodyLost)
+  }
+  match capture {
+    None if operations.before_construction is None => ()
+    Some(owner) if owner.opening is JournalAcquired(host) &&
+      physical_equal(host, self) => ()
     _ => return Err(CustodyLost)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   try {
     current()
     .map_err(issue => LocalInstallationJournalStop(issue))
@@ -564,11 +561,11 @@ fn NativeLocalHostConnection::installation_original_locked(
         if !adopt || count >= 8 {
           return Err(CustodyLost)
         }
-        if operations is Some(access) {
+        if capture is Some(_) {
           // The existing packet holds a <=234-byte projection, three CIDs
           // and one role marker, then a base64 envelope and SHA-256 tag.
           // Reserve the simultaneous writer envelope before opening the file.
-          guard access.before_construction is Some(prepare) &&
+          guard operations.before_construction is Some(prepare) &&
             prepare(4096, 24, 2) is Ok(_) else {
             return Err(CapacityExceeded)
           }
@@ -691,6 +688,7 @@ fn NativeLocalSalesforcePreparationBinding::original_installation(
           selection,
           adopt,
           () => self.installation_current_locked(target),
+          operations=standalone_journal_access(self.host.database),
         )
       })
       .map_err(issue => NativeLocalSalesforcePreparationIssue::Journal(issue))

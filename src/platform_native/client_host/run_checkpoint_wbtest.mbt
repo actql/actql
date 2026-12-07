@@ -56,7 +56,14 @@ fn checkpoint_test_waiting(
   )
   journal.bind_run(request, prepared, compiled, definition, true).unwrap()
   |> ignore
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   assert_true(journal.claim_physical_start(request, true).unwrap())
   guard journal.lookup(request, true) is Ok(Retained(before)) else {
     fail("original Run missing")
@@ -435,7 +442,7 @@ fn checkpoint_test_resolve_with_operations(
     ],
     current,
     now,
-    Some(operations),
+    operations,
   )
 }
 

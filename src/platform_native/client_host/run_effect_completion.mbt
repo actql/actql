@@ -134,7 +134,7 @@ fn NativeClientRunJournal::finish_file_effect_resume_locked(
   observed : NativeLocalObservedRunState,
   state_wire : String,
   settlement : NativeLocalEffectPublicationSettlement,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   guard self.transaction_active &&
     record.checkpoint is Some(checkpoint) &&
@@ -146,7 +146,7 @@ fn NativeClientRunJournal::finish_file_effect_resume_locked(
     is @host.SameRequest else {
     return Err(Checkpoint(InvalidMaterial))
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   guard @scalar.admit_utf8_length(state_wire, 65536) is Ok(bytes) && bytes > 0 else {
     return Err(Checkpoint(InvalidMaterial))
   }
@@ -202,14 +202,7 @@ fn NativeClientRunJournal::finish_file_effect_resume_locked(
       resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
     }),
   }
-  let saved = match
-    self.save_with_operations(
-      completed,
-      operations=NativeClientJournalOperationAccess::for_database(
-        self.database,
-        operations,
-      ),
-    ) {
+  let saved = match self.save_with_operations(completed, operations~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

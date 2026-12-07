@@ -166,10 +166,7 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
     crypto: Some(host.epoch.crypto),
     stamp_original: None,
     write_host: Some(host),
-    publication_route: match acquired {
-      Some((_, write)) => BorrowPublicationJournal(write)
-      None => EnterPublicationStore
-    },
+    publication_write: acquired.map(value => value.1),
     stamped_write: None,
     failure: None,
     invalidate_snapshot: table => {
@@ -388,7 +385,7 @@ pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(
         journal,
         request,
         current,
-        operations=Some(operations),
+        operations~,
       )
       Ok(original.map(retain))
     },
@@ -510,12 +507,7 @@ pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(
       Err(issue) => return Err(issue)
     }
     host.epoch
-    .issue_epoch_with_operations(
-      expected_scope,
-      allowed,
-      now,
-      operations=Some(operations),
-    )
+    .issue_epoch_with_operations(expected_scope, allowed, now, operations~)
     .map_err(issue => Epoch(issue))
   })
 }
@@ -609,7 +601,7 @@ pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(
       expected_scope,
       allowed,
       now,
-      operations=Some(operations),
+      operations~,
     )
     .map_err(issue => Journal(issue))
   })
@@ -678,7 +670,7 @@ pub fn NativeLocalJournalCapture::accept_submitted_run_in_original_read(
       expected_scope,
       allowed,
       now,
-      operations=Some(operations),
+      operations~,
     )
     .map_err(issue => Journal(issue))
   })

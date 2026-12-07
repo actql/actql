@@ -122,22 +122,6 @@ pub fn NativeLocalHostConnection::bind_result_read_policy(
 }
 
 ///|
-/// An explicitly selected finite read mode requires its original accepted Run
-/// packet. The current adoption/profile/read selection is still checked by the
-/// Host; a caller-provided lifetime or copied packet cannot construct custody.
-pub fn NativeLocalHostConnection::bind_result_read_policy_for_run(
-  self : NativeLocalHostConnection,
-  policy : NativeLocalRunPolicyBinding,
-  reference : NativeClientSubmissionReference,
-  request : @host.ClientRequestIdentity,
-  now : Double,
-) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
-  self.bind_result_read_policy_for_run_with_capture(
-    policy, reference, request, now,
-  )
-}
-
-///|
 fn NativeLocalRunPolicyBinding::standard_stdout_original(
   self : NativeLocalRunPolicyBinding,
   reads : NativeClientJournalReadAccess?,
@@ -183,6 +167,9 @@ fn NativeLocalRunPolicyBinding::standard_stdout_original(
 }
 
 ///|
+/// An explicitly selected finite read mode requires its original accepted Run
+/// packet. The current adoption/profile/read selection is still checked by the
+/// Host; a caller-provided lifetime or copied packet cannot construct custody.
 fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
   self : NativeLocalHostConnection,
   policy : NativeLocalRunPolicyBinding,
@@ -200,7 +187,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
     String,
   )? = None,
   construction~ : ((Int64, Int64) -> Bool)? = None,
-  requested_operations~ : NativeClientJournalOperationAccess? = None,
+  requested_operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
   if !physical_equal(self, policy.host) {
     return Err(SelectionMismatch)
@@ -239,10 +226,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
       material is Some(_) {
       return Err(SelectionMismatch)
     }
-    match
-      policy.standard_stdout_original(
-        requested_operations.map(value => value.reads),
-      ) {
+    match policy.standard_stdout_original(Some(requested_operations.reads)) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))
     }
@@ -280,12 +264,13 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
     Some((original, store, namespace_id, name)) => {
       guard capture is Some(current) &&
         construction is Some(prepare) &&
-        requested_operations is Some(operations) &&
+        requested_operations.reads.before_metadata_construction is Some(_) &&
         original.reference.wire == reference.wire &&
         @host.client_request_identity_relation(original.request, request) ==
         @host.SameRequest else {
         return Err(SelectionMismatch)
       }
+      let operations = requested_operations
       let mut primary : NativeClientRunJournalIssue? = None
       let selected = purpose.narrow_original(
         name,
@@ -303,7 +288,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
                   original,
                   store,
                   namespace_id,
-                  operations=Some(operations),
+                  operations~,
                   capture=Some(current),
                   requested_name=Some(name),
                 ) {
@@ -749,6 +734,7 @@ fn NativeLocalReadPolicyBinding::resolve_policy_with_committed_result(
       store,
       facts,
       committed_result~,
+      operations=standalone_journal_access(self.host.database),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))

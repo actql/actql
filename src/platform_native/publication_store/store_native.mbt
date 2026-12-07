@@ -395,18 +395,40 @@ fn[T] Store::with_borrowed_read(
 }
 
 ///|
-/// The operation owner either enters its independent Store or supplies the
-/// actual Write already held by the same combined Journal.
-pub(all) enum NativePublicationStoreRoute {
-  EnterPublicationStore
-  BorrowPublicationJournal(@sqlite.NativeStoreWrite)
-}
-
-///|
 struct NativePublicationRead {
   store : Store
   rows : @sqlite.NativeStoreRead
   mut live : Bool
+}
+
+///|
+/// Recheck custody while an already entered Read is lending its rows.
+pub fn NativePublicationRead::retained_data_current(
+  self : Self,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  if !self.live {
+    return Err(InvalidConfiguration)
+  }
+  let store = self.store
+  if require_store_open(store) is Err(issue) {
+    return Err(issue)
+  }
+  if store.operation_return_pending ||
+    store.pending_result_delivery is Some(_) ||
+    store.pending_payload_verification is Some(_) {
+    return Err(CleanupPending)
+  }
+  match store.operation_original {
+    Some(original) =>
+      if self.rows.matches_original_store_operation(original) &&
+        original.pending_scope() is Ok(true) {
+        Ok(())
+      } else {
+        Err(InvalidConfiguration)
+      }
+    None =>
+      store.database.retained_data_current().map_err(issue => Database(issue))
+  }
 }
 
 ///|
@@ -440,19 +462,6 @@ fn[T] lend_publication_read(
 }
 
 ///|
-pub fn[T] Store::with_routed_publication_read(
-  self : Store,
-  route : NativePublicationStoreRoute,
-  run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
-) -> Result[T, NativePublicationStoreIssue] {
-  match route {
-    EnterPublicationStore => self.with_publication_read(run)
-    BorrowPublicationJournal(write) =>
-      self.with_journal_publication_read(write.read_access(), run)
-  }
-}
-
-///|
 fn[T] Store::with_write(
   self : Store,
   call : (@sqlite.NativeStoreWrite) -> Result[T, NativePublicationStoreIssue],
@@ -483,14 +492,30 @@ pub fn[T] Store::with_publication_write(
 }
 
 ///|
-pub fn[T] Store::with_journal_publication_write(
+/// A checked loan from the Store's own already entered Journal.
+struct NativeJournalPublicationWrite {
+  store : Store
+  journal : @sqlite.NativeStoreWrite
+}
+
+///|
+pub fn Store::borrow_journal_publication_write(
   self : Store,
   journal : @sqlite.NativeStoreWrite,
+) -> Result[NativeJournalPublicationWrite, NativePublicationStoreIssue] {
+  self
+  .require_borrowed_journal_write(journal)
+  .map(_ => { store: self, journal, })
+}
+
+///|
+pub fn[T] NativeJournalPublicationWrite::with_publication_write(
+  self : Self,
   run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
   committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
-  self.with_borrowed_journal_write(journal, rows => {
-    lend_publication_write(self, rows, committed_context, run)
+  self.store.with_borrowed_journal_write(self.journal, rows => {
+    lend_publication_write(self.store, rows, committed_context, run)
   })
 }
 
@@ -506,23 +531,6 @@ fn[T] lend_publication_write(
     write.live = false
   }
   run(write)
-}
-
-///|
-pub fn[T] Store::with_routed_publication_write(
-  self : Store,
-  route : NativePublicationStoreRoute,
-  run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
-  committed_context~ : @run_host.CommittedReadContext? = None,
-) -> Result[T, NativePublicationStoreIssue] {
-  match route {
-    EnterPublicationStore => {
-      guard committed_context is None else { return Err(InvalidConfiguration) }
-      self.with_publication_write(run)
-    }
-    BorrowPublicationJournal(write) =>
-      self.with_journal_publication_write(write, run, committed_context~)
-  }
 }
 
 ///|

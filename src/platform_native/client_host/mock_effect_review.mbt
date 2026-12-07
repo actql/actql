@@ -123,8 +123,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       material,
       operations,
     ) => {
-      guard operations.publication_route
-        is @publication_store.BorrowPublicationJournal(write) else {
+      guard operations.publication_write is Some(write) else {
         return Err(OriginalResourceScopePending)
       }
       let record = match
@@ -245,7 +244,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
             [],
             current_time(),
             current,
-            operations=Some(operations),
+            operations~,
           ) {
           Ok(value) => value
           Err(issue) => {

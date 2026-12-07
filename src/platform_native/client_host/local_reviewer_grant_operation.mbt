@@ -298,7 +298,11 @@ fn NativeLocalHostConnection::same_signing_operation_locked(
           return Err(Checkpoint(NeedsOriginalContinuation))
         }
         let history = match
-          local_initial_signing_original_history_locked(self, prior) {
+          local_initial_signing_original_history_locked(
+            self,
+            prior,
+            operations=standalone_journal_access(self.database),
+          ) {
           Ok(value) if value.observed_outcome() ==
             @credential_resource.Succeeded => value
           _ => return Err(Checkpoint(NeedsOriginalContinuation))
@@ -410,61 +414,6 @@ pub fn NativeLocalReviewerSigningGrantOperation::operation_cid(
   self : NativeLocalReviewerSigningGrantOperation,
 ) -> String {
   self.original.operation_cid
-}
-
-///|
-/// Read only the same original operation. Absence remains unresolved; this
-/// never issues, adopts, claims, renews expiry or reconstructs missing custody.
-/// History permission is original Client RunRead plus Reviewer/key current,
-/// independently of issuer issue and grant-use expiry.
-pub fn NativeLocalReviewerSigningGrantOperation::lookup_adoption(
-  self : NativeLocalReviewerSigningGrantOperation,
-) -> Result[
-  NativeLocalReviewerSigningGrantAcknowledgement?,
-  NativeLocalReviewerSigningGrantIssue,
-] {
-  let key = self.key
-  let host = key.account.host
-  let reviewer = self.materials.reviewer
-  let authority = match
-    native_local_policy_authority_for(
-      host,
-      key.account.crypto,
-      reviewer.principal,
-      reviewer.connection,
-      self.original.request,
-      ReadRunMaterials,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(SigningGrantJournal(issue))
-  }
-  match key.require_signing_history_current(authority, self.original.request) {
-    Ok(_) => ()
-    Err(issue) => return Err(SigningGrantHistory(issue))
-  }
-  let read = host.journal.transaction(() => {
-    if !authority.current_for(host.journal, self.original.request) ||
-      key.account.require_current_account() is Err(_) {
-      return Err(AuthorizationDenied)
-    }
-    host.lookup_local_grant_original_locked(key.account.crypto, self.original)
-  })
-  let after = key.require_signing_history_current(
-    authority,
-    self.original.request,
-  )
-  if read is Err(issue) && issue.requires_transaction_reconciliation() {
-    return Err(SigningGrantJournal(issue))
-  }
-  match after {
-    Ok(_) => ()
-    Err(issue) => return Err(SigningGrantHistory(issue))
-  }
-  match read {
-    Ok(Some(_)) => Ok(Some({ operation: self, }))
-    Ok(None) => Ok(None)
-    Err(issue) => Err(SigningGrantJournal(issue))
-  }
 }
 
 ///|
