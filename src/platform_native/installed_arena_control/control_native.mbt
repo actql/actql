@@ -29,7 +29,6 @@ pub fn prepare_installed_arena_host(
   limits : @resources.LedgerLimits,
   control_envelope_bytes : Int64,
   journal_shared_wal_bytes~ : Int64 = 0L,
-  publication_shared_wal_bytes~ : Int64 = 0L,
 ) -> Result[InstalledArenaHost, @bootstrap.NativeBootstrapIssue] {
   let host : InstalledArenaHost = {
     source,
@@ -55,7 +54,6 @@ pub fn prepare_installed_arena_host(
       limits,
       control_envelope_bytes,
       journal_shared_wal_bytes~,
-      publication_shared_wal_bytes~,
     ) {
     Err(issue) => Err(issue)
     Ok(supplier) => {

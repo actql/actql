@@ -458,23 +458,45 @@ fn combined_result_manifest_work(
   })
   original.activate().unwrap()
   let authority = store_result_payload_cid("combined-manifest-authority")
-  let store = @store.open_original_local_store_with_custody(
-    library,
-    original,
-    path + "/store",
-    authority,
-    256L,
-    8L,
-    65536L,
-    root_ownership=Some(store_ownership),
-    combined_journal=Some(
-      (
-        database,
-        journal_root,
-        { device: generation.device, inode: generation.inode, },
+  let open_store = () => {
+    @store.open_original_local_store_with_custody(
+      library,
+      original,
+      path + "/store",
+      authority,
+      256L,
+      8L,
+      65536L,
+      root_ownership=Some(store_ownership),
+      combined_journal=Some(
+        (
+          database,
+          journal_root,
+          { device: generation.device, inode: generation.inode, },
+        ),
       ),
-    ),
-  ).unwrap()
+    )
+  }
+  let publication_root = @filesystem.open_root(path + "/store").unwrap()
+  let legacy = @host.client_local_publication_database_filename()
+  for name in [legacy, legacy + "-wal"] {
+    let writer = publication_root.create_writer("old-publication", 3L).unwrap()
+    writer.append(b"old").unwrap()
+    let retained = writer.seal(name).unwrap()
+    writer.close_retaining_files().unwrap()
+    guard open_store() is Err(@store.CleanupRequired(failure)) else {
+      fail("combined Store accepted a lone legacy publication file")
+    }
+    assert_true(failure.issue() is @store.UnknownStoreFormat(_))
+    failure.retry_cleanup().unwrap()
+    assert_eq(
+      publication_root.inspect_generation(name).unwrap(),
+      Some(retained),
+    )
+    publication_root.reclaim_generation(name, retained).unwrap()
+  }
+  publication_root.close().unwrap()
+  let store = open_store().unwrap()
   let fixture = store_result_commit_fixture(
     store, authority, "combined-manifest",
   )

@@ -241,6 +241,8 @@ function validateServiceConfiguration(configuration) {
         typeof configuration.store !== 'object' ||
         typeof configuration.store.confirmCommittedIndex !== 'function' ||
         typeof configuration.store.readPublicationContract !== 'function' ||
+        typeof configuration.store.beginDeliveryAttempt !== 'function' ||
+        typeof configuration.store.appendDeliveryCompletion !== 'function' ||
         typeof configuration.store.observeTrustedClock !== 'function' ||
         configuration.store.sampleTrustedClock !== undefined &&
             typeof configuration.store.sampleTrustedClock !== 'function' ||

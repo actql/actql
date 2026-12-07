@@ -14,25 +14,10 @@ fn local_command_installed_profile(
   let read_ceiling = 96L * mib
   let sqlite_total = 48L * mib
   let max_snapshot_bytes = 8L * mib
-  let journal_shared_wal_bytes = selected_local_shared_wal_bytes(
-    shared_journal_wal, max_snapshot_bytes,
+  let (_, shared_wal_bytes) = native_storage_wal_quote(
+    shared_journal_wal, max_snapshot_bytes, publication_snapshot_bytes,
   ).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
-  let publication_shared_wal_bytes = match publication_snapshot_bytes {
-    None => 0L
-    Some(snapshot_bytes) => {
-      if !shared_journal_wal {
-        stop("LocalCommandPreparationLayoutUnavailable")
-      }
-      selected_local_shared_wal_bytes(true, snapshot_bytes).unwrap_or_else(() => {
-        stop("LocalCommandPreparationLayoutUnavailable")
-      })
-    }
-  }
-  let shared_wal_bytes = native_storage_sum([
-    journal_shared_wal_bytes, publication_shared_wal_bytes,
-  ]).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
-  // Partition the same SQLite ceiling. Both mappings retain independent
-  // byte-only claims on the original pre-acquisition Host ledger.
+  // Partition the same SQLite ceiling between its domain and one WAL mapping.
   let sqlite_ceiling = sqlite_total - shared_wal_bytes
   let sqlite_heap = 32L * mib
   let read_budget : @initial_arena.InstalledArenaOriginalReadBudget = {

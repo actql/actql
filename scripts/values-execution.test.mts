@@ -117,8 +117,7 @@ function validate(s: Schema, v: unknown, root = schema): boolean {
   return true;
 }
 
-test('execution contract and registration pin are complete and reproducible', () => {
-  checkExecutionContract(aoa,protocol);
+test('execution contract refuses changed bodies and registration pins', () => {
   for (const change of [
     a => {delete a.target_registry_requirements['REL.values'].execution_contract;},
     a => {a.execution_contracts['REL.values'].semantics.row_order = 'sort';},

@@ -89,18 +89,19 @@ fn node_manifest_issue(
 ///|
 fn write_node_manifest_use(
   journal : @node_journal.Journal,
+  clock_stamp : @publication_host.ClientJournalOriginalDataStamp,
   original : @publication_host.ClientCommittedResultRead,
   plan : @publication_host.ClientManifestReadUse,
 ) -> Result[Unit, @node_journal.HostError] {
   let mut staged = false
   let written = journal.write(
-    (rows, _) => {
-      let read = node_manifest_write_rows(rows)
-      if !node_manifest_selection_current(read, original) {
+    (rows, write) => {
+      if !write.follows(clock_stamp) {
         @node_journal.abort_write(
-          node_publication_coded_error("ResultDescriptionUnavailable"),
+          node_description_issue(DescriptionUnavailable),
         )
       }
+      let read = node_manifest_write_rows(rows)
       let result = plan.stage(
         target => {
           let (kind, key) = match target {
@@ -195,6 +196,7 @@ pub fn client_read_node_values_sdk_result_description(
   let (_, _, named) = @publication_host.client_local_node_values_installed_control(
     policy,
   )
+  let before = Ref(None)
   let original = match
     with_node_values_saved_result(
       store,
@@ -213,6 +215,7 @@ pub fn client_read_node_values_sdk_result_description(
       cancelled,
       ReadResultWithSchema(now()),
       (_, original, _) => Ok(original),
+      record_stamp=Some(stamp => before.val = Some(stamp)),
     ) {
     Ok(original) => original
     Err(OriginalMissing) =>
@@ -223,12 +226,20 @@ pub fn client_read_node_values_sdk_result_description(
   guard selected.retention_clock_contract_cid() is Ok(clock) else {
     return Err(node_description_issue(DescriptionInvalidClock))
   }
+  guard before.val is Some(before_stamp) else {
+    return Err(node_description_issue(DescriptionUnavailable))
+  }
   let mut sampled = ""
-  match
+  let clock_stamp = match
     journal.write(
-      (rows, _) => {
+      (rows, write) => {
         if cancelled() {
           @node_journal.abort_write(cancel_cause())
+        }
+        if !write.follows(before_stamp) {
+          @node_journal.abort_write(
+            node_description_issue(DescriptionUnavailable),
+          )
         }
         match
           client_write_node_publication_clock(
@@ -247,7 +258,7 @@ pub fn client_read_node_values_sdk_result_description(
       },
       () => (),
     ) {
-    Ok(_) => ()
+    Ok(stamp) => stamp
     Err(cause) => return Err(cause)
   }
   let at = now()
@@ -285,7 +296,7 @@ pub fn client_read_node_values_sdk_result_description(
     fund_body,
   )
   .map_err(node_manifest_issue)
-  .bind(plan => write_node_manifest_use(journal, original, plan))
+  .bind(plan => write_node_manifest_use(journal, clock_stamp, original, plan))
   .bind(_ => {
     let returned_at = now()
     if cancelled() {

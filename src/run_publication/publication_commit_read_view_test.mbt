@@ -718,6 +718,15 @@ test "private head and selected Result match the live commit and preserve issued
     limits,
     issue => issue,
   ).unwrap()
+  let retained_for_run = @run_publication.issue_result_retention_for_data_policy(
+    retained,
+    ordering_test_cid("9"),
+    limits.wire_bytes,
+    limits.nodes,
+    limits.depth,
+  ).unwrap()
+  assert_false(physical_equal(retained, retained_for_run))
+  assert_true(stored_selection.matches_retention(retained_for_run))
   assert_eq(
     selected_reads,
     [7, 2, 8, 9, 13, 12, 11, 10].map(index => {

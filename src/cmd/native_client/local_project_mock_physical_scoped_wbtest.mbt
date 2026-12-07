@@ -1273,13 +1273,13 @@ test "Native Mock first adoption retains only the original Project Account subje
 // Runtime, Model dispatch, Preview, grant, business Run or Saved acceptance.
 test "Native Mock Account opens its original consuming Journal Read before Model dispatch" {
   let snapshot = @run_host.client_local_product_sdk_settings().journal_snapshot_bytes
-  let shared_wal = selected_local_shared_wal_bytes(true, snapshot).unwrap()
   let profile = local_command_installed_profile(
     "0000000000000000000000000000000000000001",
     "0000000000000000000000000000000000000000000000000000000000000001",
     shared_journal_wal=true,
     publication_snapshot_bytes=Some(snapshot),
   )
+  let storage = quote_local_command_native_storage(profile).unwrap()
   let host = @initial_arena.prepare_installed_arena_host(
     profile.source,
     profile.recipe,
@@ -1287,8 +1287,7 @@ test "Native Mock Account opens its original consuming Journal Read before Model
     profile.arena_bytes,
     profile.host_limits,
     profile.control_bytes,
-    journal_shared_wal_bytes=shared_wal,
-    publication_shared_wal_bytes=shared_wal,
+    journal_shared_wal_bytes=storage.journal_shared_wal_bytes,
   ).native_mock_journal_required("prepare original Host")
   host.acquire().native_mock_journal_required("acquire original Host")
   let backing = host

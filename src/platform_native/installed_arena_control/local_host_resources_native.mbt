@@ -166,25 +166,6 @@ pub fn InstalledArenaHost::select_local_host_journal_shared_wal(
 }
 
 ///|
-/// Select the pre-reserved Publication mapping on the same Host resource
-/// pair before the Store's first acquisition switches into SQLite.
-pub fn InstalledArenaHost::select_local_host_publication_shared_wal(
-  self : InstalledArenaHost,
-  record : InstalledArenaLocalHostResources,
-) -> Result[Int64, InstalledArenaLocalHostResourcesIssue] {
-  match self.require_local_host_resources_current(record) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  guard self.backing is Some(backing) else {
-    return Err(Domain(@bootstrap.Bootstrap(@bootstrap.Unavailable)))
-  }
-  backing
-  .select_publication_shared_wal(self)
-  .map_err(issue => Domain(@bootstrap.Bootstrap(issue)))
-}
-
-///|
 /// Original cleanup remains available after logical closing, without issuing
 /// another read or changing either context's original retained users.
 pub fn InstalledArenaHost::enter_local_host_cleanup(
