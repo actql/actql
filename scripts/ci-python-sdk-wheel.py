@@ -1,6 +1,5 @@
 """Build an exact actql-sdk wheel and exercise it from fresh installations."""
 import argparse
-from email.parser import BytesParser
 import hashlib
 import io
 import json
@@ -11,9 +10,8 @@ import sys
 import tarfile
 import tempfile
 import tomllib
-import zipfile
 
-from python_release_cohort import release_project_metadata
+from python_sdk_release import release_project_metadata, verify_sdk_wheel
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,19 +48,7 @@ def build_wheel(source, release_version, destination, temporary):
     if len(wheels) != 1 or len(list(destination.iterdir())) != 1:
         raise ValueError('Expected exactly one platform-independent actql-sdk wheel')
     wheel = wheels[0]
-    with zipfile.ZipFile(wheel) as artifact:
-        entries = artifact.namelist()
-        metadata, = [name for name in entries if name.endswith('.dist-info/METADATA')]
-        body = BytesParser().parsebytes(artifact.read(metadata))
-        requirements = sorted(value for value in body.get_all('Requires-Dist', [])
-                              if ';' not in value)
-        if (body['Name'] != 'actql-sdk' or body['Version'] != release_version
-                or body['Requires-Python'] != project['requires-python']
-                or requirements != sorted(project['dependencies'])
-                or any(not name.startswith(('actql_sdk/', 'actql_sdk-' + release_version + '.dist-info/'))
-                       for name in entries)
-                or any(name.startswith('actql_sdk/_local_') for name in entries)):
-            raise ValueError('Unexpected SDK wheel identity, dependencies, or members')
+    verify_sdk_wheel(wheel.read_bytes(), release_version, project)
     return wheel
 
 

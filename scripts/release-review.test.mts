@@ -224,11 +224,11 @@ test('release review: one coherent Node/Python/standalone set preserves each ori
         version: target.id === 'python' ? '0.0.7rc1' : version, file, bytes: bytes.length, sha256: sha(bytes), path: `${target.id}/${file}`};
       await writeFile(join(f.directory, artifact.path), bytes); artifacts.push(artifact);
     }
-    const child = target.id === 'python' ? {source_sha: source, package_version: '0.0.7rc1', platform: 'darwin-arm64',
-      wheels: artifacts.map(item => ({distribution: item.name, file: item.file, bytes: item.bytes, sha256: item.sha256}))}
+    const child = target.id === 'python' ? {sourceSha: source, packageName: artifacts[0].name, packageVersion: artifacts[0].version,
+      wheel: artifacts[0].file, wheelSha256: artifacts[0].sha256, acceptedPythonVersions: ['3.12.10']}
       : {schemaVersion: 'actql-native-standalone/0.1', sourceSha: source, packageVersion: version, platforms: target.platforms,
         requestedProfiles: target.profiles, archives: artifacts.slice(0, -1), checksums: artifacts.at(-1)};
-    const path = `${target.id}/${target.id === 'python' ? 'cohort.json' : 'native-standalone.json'}`, bytes = wire(child);
+    const path = `${target.id}/${target.id === 'python' ? 'acceptance.json' : 'native-standalone.json'}`, bytes = wire(child);
     await writeFile(join(f.directory, path), bytes);
     f.manifest.request.targets.push(target); f.manifest.artifacts.push(...artifacts);
     f.manifest.cohorts.push({targetId: target.id, kind: target.id === 'python' ? 'python-wheels' : 'native-standalone',

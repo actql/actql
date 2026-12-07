@@ -14,7 +14,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from python_release_cohort import verify_installed_release, verify_built_cohort
+from python_sdk_release import verify_installed_release
 
 
 class ReleasePublicInstallTests(unittest.TestCase):
@@ -26,33 +26,28 @@ class ReleasePublicInstallTests(unittest.TestCase):
         self.version = '0.0.7rc1'  # Inert fixture, not a selected release version.
         self.plan = {'manifestSha256': 'a' * 64, 'targetId': 'python', 'artifacts': []}
         self.payloads = {}
-        requirements = {'actql-sdk': ['httpx==0.28.1', 'rfc8785==0.1.4'],
-            'actql-local-runtime': ['wasmtime==38.0.0'],
-            'actql': ['actql-sdk==' + self.version, 'actql-local-runtime==' + self.version]}
-        for name in ('actql-sdk', 'actql-local-runtime', 'actql'):
-            package = name.replace('-', '_'); info = package + '-' + self.version + '.dist-info'
-            tag = 'py3-none-macosx_11_0_arm64' if name == 'actql-local-runtime' else 'py3-none-any'
-            payload = {package + '/__init__.py': b'"""Independent inert package; no product."""\n',
-                info + '/METADATA': ('Metadata-Version: 2.1\nName: ' + name + '\nVersion: ' + self.version + '\n'
-                    + ''.join('Requires-Dist: ' + value + '\n' for value in requirements[name])).encode(),
-                info + '/WHEEL': ('Wheel-Version: 1.0\nGenerator: inert-fixture\nRoot-Is-Purelib: true\nTag: ' + tag + '\n').encode(),
-                info + '/RECORD': b''}
-            if name != 'actql-local-runtime':
-                payload[package + '/__init__.pyi'] = b'# independent typed fixture\n'
-                payload[package + '/py.typed'] = b''
-            path = self.wheels / (package + '-' + self.version + '-' + tag + '.whl')
-            with zipfile.ZipFile(path, 'w') as archive:
-                for file, body in payload.items():
-                    member = zipfile.ZipInfo(file); member.create_system = 3; member.external_attr = 0o100644 << 16
-                    archive.writestr(member, body)
-            body = path.read_bytes()
-            self.plan['artifacts'].append({'name': name, 'version': self.version, 'path': str(path),
-                'bytes': len(body), 'sha256': hashlib.sha256(body).hexdigest()})
-            self.payloads[name] = payload
+        name = 'actql-sdk'
+        package = 'actql_sdk'
+        info = package + '-' + self.version + '.dist-info'
+        tag = 'py3-none-any'
+        payload = {package + '/__init__.py': b'"""Independent inert package; no product."""\n',
+            package + '/__init__.pyi': b'# independent typed fixture\n', package + '/py.typed': b'',
+            info + '/METADATA': ('Metadata-Version: 2.1\nName: ' + name + '\nVersion: ' + self.version + '\n').encode(),
+            info + '/WHEEL': ('Wheel-Version: 1.0\nGenerator: inert-fixture\nRoot-Is-Purelib: true\nTag: ' + tag + '\n').encode(),
+            info + '/RECORD': b''}
+        path = self.wheels / (package + '-' + self.version + '-' + tag + '.whl')
+        with zipfile.ZipFile(path, 'w') as archive:
+            for file, body in payload.items():
+                member = zipfile.ZipInfo(file); member.create_system = 3; member.external_attr = 0o100644 << 16
+                archive.writestr(member, body)
+        body = path.read_bytes()
+        self.plan['artifacts'].append({'name': name, 'version': self.version, 'path': str(path),
+            'bytes': len(body), 'sha256': hashlib.sha256(body).hexdigest()})
+        self.payloads[name] = payload
 
-    def installed(self, entry='actql'):
+    def installed(self, entry='actql-sdk'):
         site = Path(tempfile.mkdtemp(prefix='site-', dir=self.root))
-        names = ['actql-sdk'] if entry == 'actql-sdk' else list(self.payloads)
+        names = ['actql-sdk']
         rows = []
         for name in names:
             item = next(value for value in self.plan['artifacts'] if value['name'] == name)
@@ -73,7 +68,7 @@ class ReleasePublicInstallTests(unittest.TestCase):
         body = {'version': '1', 'pip_version': '26.0', 'install': rows}; report.write_text(json.dumps(body))
         return site, report, body
 
-    def audit(self, site, report, entry='actql'):
+    def audit(self, site, report, entry='actql-sdk'):
         return verify_installed_release(self.plan, report, entry, site)
 
     def test_complete_original_wheels_and_installed_bytes_match_without_importing_engines(self):
@@ -93,7 +88,7 @@ class ReleasePublicInstallTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.audit(site, report, 'actql-sdk')
 
     def test_report_requires_exact_public_wheel_origin_hash_version_and_single_requested_entry(self):
-        for field, changed in [('is_direct', True), ('is_yanked', True), ('requested', True)]:
+        for field, changed in [('is_direct', True), ('is_yanked', True), ('requested', False)]:
             site, report, body = self.installed(); body['install'][0][field] = changed
             report.write_text(json.dumps(body))
             with self.assertRaises(ValueError): self.audit(site, report)
@@ -131,21 +126,11 @@ class ReleasePublicInstallTests(unittest.TestCase):
         linked = self.root / 'linked-site'; linked.symlink_to(site)
         with self.assertRaises(ValueError): self.audit(linked, report)
 
-    def test_original_and_fixed_flat_layout_share_the_existing_complete_wheel_reader(self):
-        manifest = {'source_sha': 'a' * 40, 'package_version': self.version, 'platform': 'darwin-arm64',
-            'core_abi': 78, 'host_capacity_sha256': None,
-            **{key: 'b' * 64 for key in ['artifact_sha256', 'module_sha256', 'duckdb_sha256', 'image_sha256', 'engine_recipe_sha256']},
-            **{key: False for key in ['runtime_executed', 'public_local_accepted', 'recovery_accepted', 'published']},
-            'wheels': [{'distribution': row['name'], 'file': Path(row['path']).name,
-                'bytes': row['bytes'], 'sha256': row['sha256']} for row in self.plan['artifacts']]}
-        (self.root / 'cohort.json').write_text(json.dumps(manifest))
-        old = verify_built_cohort(self.root, 'a' * 40, self.version)
-        flat = self.root / 'fixed'; flat.mkdir(); shutil.copyfile(self.root / 'cohort.json', flat / 'cohort.json')
-        for item in self.plan['artifacts']: shutil.copyfile(item['path'], flat / Path(item['path']).name)
-        new = verify_built_cohort(flat, 'a' * 40, self.version, frozen_layout=True)
-        self.assertEqual(old, new)
-        (flat / Path(self.plan['artifacts'][0]['path']).name).unlink()
-        with self.assertRaises(ValueError): verify_built_cohort(flat, 'a' * 40, self.version, frozen_layout=True)
+    def test_old_entry_and_extra_actql_wheel_are_refused(self):
+        site, report, _ = self.installed()
+        with self.assertRaises(ValueError): self.audit(site, report, 'actql')
+        self.plan['artifacts'].append({**self.plan['artifacts'][0], 'name': 'actql-local-runtime'})
+        with self.assertRaises(ValueError): self.audit(site, report)
 
     def test_real_pip_inert_entry_install_audits_actual_tree_but_local_report_is_not_public_acceptance(self):
         site = self.root / 'pip-site'; report = self.root / 'actual-private-pip-report.json'

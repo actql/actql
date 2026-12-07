@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test, {before, after, type TestContext} from 'node:test';
 import {inspect} from 'node:util';
-import {writeInertPairedPythonReleaseCohort, writeInertPythonReleaseCohort} from './fixtures/release-python-wheels.mjs';
+import {writeInertPythonReleaseCohort} from './fixtures/release-python-wheels.mjs';
 import {freezeReleaseSet, prepareReleaseReview} from './release-set.mjs';
 import {pythonPublishPlan, publishPythonReleaseProject} from './publish-package-release.mjs';
 import {runRelease} from './release.mjs';
@@ -20,8 +20,6 @@ type Context = Parameters<JobRunner>[1];
 type Terminal = NonNullable<Awaited<ReturnType<JobRunner>>>;
 type Publication = Awaited<ReturnType<typeof publishPythonReleaseProject>>;
 type ProjectPublication = Extract<Publication, {attestation: unknown}>;
-type PairedPublication = Extract<Publication, {attestations: unknown}>;
-type PairedContext = Extract<Context, {artifacts: unknown}>;
 type Preparation = Awaited<ReturnType<typeof prepareReleaseReview>>;
 type PublishFailure = NodeJS.ErrnoException & {originalPublisherFailure?: Error};
 type Control = {
@@ -34,15 +32,15 @@ type Control = {
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const actionRevision = 'dc37677b2e1c63e2034f94d8a5b11f265b73ba33'; // Source DATA only, not an executed image/tool.
 let root: string, python: string,
-  reviewed: Preparation, noRecovery: Preparation, unaccepted: Preparation, extraPlatform: Preparation, pairedRelease: Preparation;
+  reviewed: Preparation, noRecovery: Preparation, unaccepted: Preparation;
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'actql-python-publish-'));
   python = execFileSync('python3', ['-c', 'import os,sys;print(os.path.realpath(sys.executable))'], {encoding: 'utf8'}).trim();
   const cohort = join(root, 'original'); await writeInertPythonReleaseCohort(cohort, python);
   const request = {schemaVersion: 'actql-release-request/0.1', releaseId: 'inert-python-publish-only', version: '0.0.7-rc.1',
     source: {repository: 'https://github.com/actql/actql', commit: 'a'.repeat(40), branch: 'main'},
-    targets: [{id: 'python', ecosystem: 'pypi', packages: ['actql-sdk', 'actql-local-runtime', 'actql'],
-      platforms: ['darwin-arm64'], profiles: ['local'], destination: 'https://upload.pypi.org/legacy/', channels: []}],
+    targets: [{id: 'python', ecosystem: 'pypi', packages: ['actql-sdk'],
+      platforms: ['darwin-arm64'], profiles: ['remote'], destination: 'https://upload.pypi.org/legacy/', channels: []}],
     notes: {summary: 'Inert protocol test, no candidate or publisher', breakingChanges: [], migration: [], knownLimitations: ['No engine, public runtime or trust']}};
   const policy: ReleasePolicy = {schemaVersion: 'actql-release-policy/0.1', allowedLines: ['0.0'], publicationAuthority: 'external-owner-approval-required'};
   const directory = join(root, 'preparation');
@@ -54,7 +52,7 @@ before(async () => {
   }
   const review = {schemaVersion: 'actql-release-review-request/0.1', manifestSha256: fixed.sha256, evidence,
     provenance: [{targetId: 'python', recipeEvidence: 'recipe', toolchainEvidence: 'toolchain', build: {kind: 'local', run: 'inert', artifactId: null, evidence: 'build'}}],
-    environments: [{targetId: 'python', platforms: ['darwin-arm64'], profiles: ['local'], node: null, python: 'inert metadata only', abi: 'inert', limitations: ['No runtime']}],
+    environments: [{targetId: 'python', platforms: ['darwin-arm64'], profiles: ['remote'], node: null, python: 'inert metadata only', abi: 'inert', limitations: ['No runtime']}],
     acceptance: [{targetId: 'python', phase: 'prepublication-install', status: 'passed', evidence: ['acceptance'], limitations: ['Supplied label only; not real acceptance']},
       {targetId: 'python', phase: 'public-install', status: 'not-run', evidence: [], limitations: ['No public candidate']}],
     changes: {previousSource: null, diffEvidence: null}, executionScope: {publish: ['python'], promote: [], resumeIdenticalMissing: ['python']}};
@@ -65,26 +63,13 @@ before(async () => {
   review.executionScope.resumeIdenticalMissing = ['python'];
   review.acceptance[0].status = 'not-run'; review.acceptance[0].evidence = []; await writeFile(file, JSON.stringify(review));
   unaccepted = await prepareReleaseReview({directory, expectedSha256: fixed.sha256, reviewFile: file, destination: join(root, 'unaccepted')});
-  const wideRequest = structuredClone(request); wideRequest.targets[0].platforms.push('linux-x64');
-  const wideDirectory = join(root, 'wide-preparation');
-  const wide = await freezeReleaseSet({request: wideRequest, policy, cohorts: [{targetId: 'python', kind: 'python-wheels', directory: cohort}], destination: wideDirectory, python});
-  review.manifestSha256 = wide.sha256; review.environments[0].platforms = wideRequest.targets[0].platforms;
-  review.acceptance[0].status = 'passed'; review.acceptance[0].evidence = ['acceptance']; await writeFile(file, JSON.stringify(review));
-  extraPlatform = await prepareReleaseReview({directory: wideDirectory, expectedSha256: wide.sha256, reviewFile: file, destination: join(root, 'extra-platform')});
-  const pair = await writeInertPairedPythonReleaseCohort(join(root, 'original-pair'), python);
-  const pairRequest = structuredClone(wideRequest), fixedPairDirectory = join(root, 'pair-preparation');
-  pairRequest.version = '0.0.3'; pairRequest.targets[0].platforms = ['linux-x64', 'darwin-arm64'];
-  const fixedPair = await freezeReleaseSet({request: pairRequest, policy, cohorts: [pair], destination: fixedPairDirectory, python});
-  review.manifestSha256 = fixedPair.sha256; review.environments[0].platforms = pairRequest.targets[0].platforms;
-  await writeFile(file, JSON.stringify(review));
-  pairedRelease = await prepareReleaseReview({directory: fixedPairDirectory, expectedSha256: fixedPair.sha256,
-    reviewFile: file, destination: join(root, 'paired-release')});
+
 });
 after(async () => {if (root) await rm(root, {recursive: true});});
 
 async function fixture(t: TestContext, recovery = true, variant: string | null = null) {
   const own = await mkdtemp(join(root, 'case-')); t.after(() => rm(own, {recursive: true}));
-  const selected = variant === 'unaccepted' ? unaccepted : variant === 'extra-platform' ? extraPlatform : recovery ? reviewed : noRecovery;
+  const selected = variant === 'unaccepted' ? unaccepted : recovery ? reviewed : noRecovery;
   const original = variant ?? (recovery ? 'reviewed' : 'no-recovery'), directory = join(own, 'fixed');
   await cp(join(root, original), directory, {recursive: true});
   const artifacts = selected.manifest.artifacts,
@@ -141,13 +126,13 @@ async function fixture(t: TestContext, recovery = true, variant: string | null =
     }};
 }
 
-test('Python publish: read-only exact plan has three separate jobs and no credential or executable CLI route', async t => {
+test('Python publish: read-only exact plan has one SDK job and no credential or executable CLI route', async t => {
   const f = await fixture(t), before = await readFile(join(f.options.directory, 'release-set.json'));
   const plan = await runRelease(['python-publish-plan', f.options.directory, f.selected.sha256, 'python', python, actionRevision]) as
     Awaited<ReturnType<typeof pythonPublishPlan>>;
   assert.equal(plan.execution, 'unavailable'); assert.equal(plan.uses, `pypa/gh-action-pypi-publish@${actionRevision}`);
   assert.deepEqual(plan.jobs.map(value => [value.project, value.after, value.actionInvocationsPerJob]),
-    [['actql-sdk', [], 1], ['actql-local-runtime', [], 1], ['actql', ['actql-sdk', 'actql-local-runtime'], 1]]);
+    [['actql-sdk', [], 1]]);
   assert(plan.jobs.every(value => value.inputs['skip-existing'] === 'false' && value.inputs.attestations === 'true'));
   await assert.rejects(pythonPublishPlan(f.options.directory, f.selected.sha256, 'python', python, 'release/v1'));
   await assert.rejects(pythonPublishPlan(f.options.directory, f.selected.sha256, 'python', 'python3', actionRevision));
@@ -157,26 +142,28 @@ test('Python publish: read-only exact plan has three separate jobs and no creden
   assert.equal(f.jobs.length, 0); assert.equal(f.calls.length, 0); assert.deepEqual(await readFile(join(f.options.directory, 'release-set.json')), before);
 });
 
-test('Python publish: one immutable project per job, original full byte readback and dependency gate keep facade last', async t => {
+test('Python publish: one immutable SDK job retains original bytes and refuses old projects', async t => {
   const f = await fixture(t);
-  await assert.rejects(f.publish('actql'), /Facade publication waits/u); assert.equal(f.jobs.length, 0);
-  for (const project of ['actql-sdk', 'actql-local-runtime', 'actql']) {
-    const result = await f.publish(project) as ProjectPublication; assert.equal(result.state, 'command-and-public-bytes-confirmed');
-    assert.match(result.attestation!.qualification, /cryptographic.*not established/u);
-    const intent = JSON.parse(await readFile(join(result.receiptDirectory!, 'intent.json'), 'utf8'));
-    assert.equal(intent.project, project); assert.equal(intent.manifestSha256, f.selected.sha256);
-    assert.equal(JSON.parse(await readFile(join(result.receiptDirectory!, 'command.json'), 'utf8')).commandSucceeded, true);
-  }
-  assert.deepEqual(f.jobs.map(value => value.project), ['actql-sdk', 'actql-local-runtime', 'actql']);
-  assert.equal(f.published.size, 3);
+  for (const project of ['actql', 'actql-local-runtime']) await assert.rejects(f.publish(project));
+  assert.equal(f.jobs.length, 0);
+  assert.equal(f.calls.length, 0);
+  const result = await f.publish('actql-sdk');
+  assert.equal(result.state, 'command-and-public-bytes-confirmed');
+  assert.match(result.attestation!.qualification, /cryptographic.*not established/u);
+  const intent = JSON.parse(await readFile(join(result.receiptDirectory!, 'intent.json'), 'utf8'));
+  assert.equal(intent.project, 'actql-sdk');
+  assert.equal(intent.manifestSha256, f.selected.sha256);
+  assert.equal(JSON.parse(await readFile(join(result.receiptDirectory!, 'command.json'), 'utf8')).commandSucceeded, true);
+  assert.deepEqual(f.jobs.map(value => value.project), ['actql-sdk']);
+  assert.equal(f.published.size, 1);
 });
 
 test('Python publish: whole-target unknown conflict and foreign placeholder stop before any project send', async t => {
   for (const kind of ['unavailable', 'corrupt', 'foreign']) {
     const f = await fixture(t);
-    if (kind === 'unavailable') f.control.unavailable = 'actql';
-    else {f.published.set('actql-local-runtime', kind === 'corrupt' ? Buffer.from('different') : f.originals.get('actql-local-runtime')!);
-      if (kind === 'foreign') f.control.foreign = 'actql-local-runtime';}
+    if (kind === 'unavailable') f.control.unavailable = 'actql-sdk';
+    else {f.published.set('actql-sdk', kind === 'corrupt' ? Buffer.from('different') : f.originals.get('actql-sdk')!);
+      if (kind === 'foreign') f.control.foreign = 'actql-sdk';}
     await assert.rejects(f.publish('actql-sdk'), /unknown or conflicting/u); assert.equal(f.jobs.length, 0);
   }
 });
@@ -240,11 +227,11 @@ test('Python publish: outside normalized and shell-unsafe action payload paths r
   assert.equal(f.calls.length, 0); assert.equal(f.jobs.length, 0);
 });
 
-test('Python publish: explicit unaccepted evidence or extra unverified platform never enters a project job', async t => {
-  for (const variant of ['unaccepted', 'extra-platform']) {
-    const f = await fixture(t, true, variant); await assert.rejects(f.publish('actql-sdk'));
-    assert.equal(f.jobs.length, 0); assert.equal(f.calls.length, 0);
-  }
+test('Python publish: explicit unaccepted evidence never enters a project job', async t => {
+  const f = await fixture(t, true, 'unaccepted');
+  await assert.rejects(f.publish('actql-sdk'), /not even supplied as passed/u);
+  assert.equal(f.jobs.length, 0);
+  assert.equal(f.calls.length, 0);
 });
 
 test('Python publish: preflight fixed-byte tamper missing wheel or wrong retained digest refuses before any public or job call', async t => {
@@ -341,89 +328,4 @@ test('Python terminal snapshot: original success and output survive later return
   assert.equal(command.code,0);assert.equal(command.signal,null);assert.equal(command.commandSucceeded,true);
   assert.equal(await readFile(join(result.receiptDirectory!,'stdout.txt'),'utf8'),initial.stdout);
   assert.equal(await readFile(join(result.receiptDirectory!,'stderr.txt'),'utf8'),initial.stderr);
-});
-
-async function pairFixture(t: TestContext) {
-  const own = await mkdtemp(join(root, 'pair-')); t.after(() => rm(own, {recursive: true}));
-  const directory = join(own, 'fixed');
-  await cp(join(root, 'paired-release'), directory, {recursive: true});
-  const {artifacts, cohorts} = pairedRelease.manifest;
-  const published = new Set<string>(), jobs: PairedContext[] = [], calls: string[] = [];
-  const [linux, darwin] = artifacts.filter(item => item.name === 'actql-local-runtime');
-  const sdk = artifacts.find(item => item.name === 'actql-sdk')!;
-  const fetchResponse = (async (url: string, request: RequestInit) => {
-    assert.equal(request.method, 'GET'); assert.equal(request.credentials, 'omit');
-    calls.push(url);
-    const endpoint = artifacts.find(item => url === `https://pypi.org/pypi/${item.name}/${item.version}/json`);
-    if (endpoint) {
-      const urls = artifacts.filter(item => item.name === endpoint.name && published.has(item.file)).map(item => ({
-        filename: item.file, digests: {sha256: item.sha256}, size: item.bytes, packagetype: 'bdist_wheel', yanked: false,
-        url: `https://files.pythonhosted.org/packages/aa/${item.file}`,
-      }));
-      return urls.length ? Response.json({info: {name: endpoint.name, version: endpoint.version}, urls}) : new Response('', {status: 404});
-    }
-    const found = artifacts.find(item => url === `https://files.pythonhosted.org/packages/aa/${item.file}`);
-    assert(found && published.has(found.file));
-    return new Response(await readFile(join(directory, found.path)));
-  }) as typeof fetch;
-  const control: {unconfirmed?: string; missingAttestation?: string} = {};
-  const options: Omit<PublisherOptions, 'project'> = {directory, expectedSha256: pairedRelease.sha256, targetId: 'python', python, actionRevision,
-    publisherWorkspace: own, receiptsDirectory: join(own, 'receipts'), fetchResponse,
-    runProjectJob: (async (action: Parameters<JobRunner>[0], context: PairedContext) => {
-      const payload = action.with['packages-dir'], files = await readdir(payload);
-      const intent = JSON.parse(await readFile(join(dirname(payload), 'intent.json'), 'utf8'));
-      assert.deepEqual(intent.artifacts, context.artifacts);
-      assert.deepEqual(files.sort(), context.artifacts.map(item => item.file).sort());
-      jobs.push(context);
-      for (const item of context.artifacts) {
-        const installed = join(payload, item.file);
-        assert.deepEqual(await readFile(installed), await readFile(join(directory, item.path)));
-        assert.equal((await lstat(installed)).mode & 0o777, 0o400);
-        if (control.unconfirmed !== item.file) published.add(item.file);
-        if (control.missingAttestation !== item.file) await writeFile(`${installed}.publish.attestation`, 'Inert publisher output\n');
-      }
-      return {code: 0, signal: null, stdout: 'inert terminal job', stderr: ''};
-    }) as JobRunner};
-  return {options, cohorts, sdk, linux, darwin, published, jobs, calls, control,
-    run: (project: string) => publishPythonReleaseProject({...options, project})};
-}
-
-test('Python pair publish: facade needs both original runtimes and runtime sends only the exact absent sibling', async t => {
-  const f = await pairFixture(t);
-  const plan = await pythonPublishPlan(f.options.directory, f.options.expectedSha256, 'python', python, actionRevision);
-  assert.deepEqual(plan.jobs.map(job => job.artifacts.length), [1, 2, 1]);
-  f.published.add(f.sdk.file); f.published.add(f.linux.file);
-  await assert.rejects(f.run('actql'), /Facade publication waits/u);
-  assert.equal(f.jobs.length, 0);
-  const result = await f.run('actql-local-runtime') as PairedPublication;
-  assert.equal(f.jobs.length, 1);
-  assert.deepEqual(f.jobs[0].artifacts, [f.darwin]);
-  assert.deepEqual(result.attestations.map(item => item.file), [`${f.darwin.file}.publish.attestation`]);
-  assert.equal((await f.run('actql-local-runtime')).state, 'already-identical');
-  assert.equal(f.jobs.length, 1);
-  assert.equal((await f.run('actql')).state, 'command-and-public-bytes-confirmed');
-  assert.equal(f.published.size, 4);
-});
-
-test('Python pair publish: two absent runtimes share one protected action and each needs a terminal byte readback', async t => {
-  const good = await pairFixture(t);
-  const result = await good.run('actql-local-runtime') as PairedPublication;
-  assert.equal(good.jobs.length, 1);
-  assert.deepEqual(good.jobs[0].artifacts, [good.linux, good.darwin]);
-  assert.equal(result.attestations.length, 2);
-  for (const kind of ['unconfirmed', 'missingAttestation'] as const) {
-    const failed = await pairFixture(t); failed.control[kind] = failed.darwin.file;
-    await assert.rejects(failed.run('actql-local-runtime'), kind === 'unconfirmed' ? /remain unconfirmed/u : /attestation missing/u);
-    assert.equal(failed.jobs.length, 1);
-  }
-});
-
-test('Python pair publish: both original cold cohort manifests are required before any public observation', async t => {
-  const f = await pairFixture(t);
-  const [linux, darwin] = (f.cohorts[0] as Extract<typeof f.cohorts[number], {kind: 'python-wheel-pair'}>).originalManifests;
-  assert.equal(linux.path, 'python/linux-x64/cohort.json');
-  assert.equal(darwin.path, 'python/darwin-arm64/cohort.json');
-  await writeFile(join(f.options.directory, darwin.path), await readFile(join(f.options.directory, linux.path)));
-  await assert.rejects(f.run('actql-local-runtime'));
-  assert.equal(f.jobs.length, 0); assert.equal(f.calls.length, 0);
 });

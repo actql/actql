@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {assessBoundaries} from './operation-performance.mjs';
-import {verifyPythonPublicationReplyLoss, verifyPythonSavedContinuation}
+import {verifyPythonSavedContinuation}
   from './operation-performance-python-boundaries.mjs';
 import {verifyPythonBoundaryOriginals} from './operation-performance-python-diagnostic-originals.mjs';
 import {pythonBoundaryDiagnostics, pythonDiagnosticSections}
@@ -52,8 +52,7 @@ export async function assessPythonDiagnostics(stage: Stage, platform: string, re
         requireValue(Object.hasOwn(pythonBoundaryDiagnostics, operation), 'Unknown Python boundary diagnostic route');
         requireValue(section.observed && matchesPythonWheelRuntime(stage.python.runtime, section.observed.module, section.observed.image),
           `Foreign Python ${operation} boundary module or AOT image`);
-        const rows = operation === 'warm-select' ? [verifyPythonPublicationReplyLoss(section)]
-          : verifyPythonSavedContinuation(section, operation);
+        const rows = verifyPythonSavedContinuation(section, operation);
         const original = verifyPythonBoundaryOriginals(stage, operation as keyof typeof pythonBoundaryDiagnostics,
           section.observed, originals?.[operation]);
         diagnosticProcesses[operation] = original;

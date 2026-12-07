@@ -38,9 +38,9 @@ async function fixture(t: TestContext) {
       cohort: {packageVersion: version, registry: target.destination, tag: 'candidate-synthetic'},
       packages: [{name: artifact.name, version: artifact.version, file: artifact.file,
         bytes: artifact.bytes, sha256: artifact.sha256, integrity: artifact.integrity}]}
-      : {source_sha: source, package_version: artifact.version, platform: 'darwin-arm64',
-        wheels: [{distribution: artifact.name, file: artifact.file, bytes: artifact.bytes, sha256: artifact.sha256}]};
-    const bytes = wire(child), file = index === 0 ? 'release.json' : 'cohort.json';
+      : {sourceSha: source, packageName: artifact.name, packageVersion: artifact.version,
+        wheel: artifact.file, wheelSha256: artifact.sha256, acceptedPythonVersions: ['3.12.10']};
+    const bytes = wire(child), file = index === 0 ? 'release.json' : 'acceptance.json';
     await writeFile(join(directory, target.id, file), bytes);
     cohorts.push({targetId: target.id, kind: index === 0 ? 'node-npm' : 'python-wheels',
       path: `${target.id}/${file}`, bytes: bytes.length, sha256: sha(bytes),

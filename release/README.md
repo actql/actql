@@ -412,8 +412,9 @@ file is an explicit array of `{targetId, kind, directory}` records. Supported
 kinds are `node-npm`, `native-npm`, `python-wheels` and `native-standalone`.
 Native npm launcher packages and standalone archives retain separate manifests
 and acceptance. The standalone connection reuses an existing Native npm OS
-payload and does not compile another binary. The existing Python wheel verifier currently selects only
-its actual macOS-arm64 layout and refuses other platforms.
+payload and does not compile another binary. A PyPI target selects a single
+`actql-sdk` wheel and its unchanged candidate receipt. Both supported consumer
+platforms use the same `py3-none-any` artifact.
 
 Each selected target must retain its complete, dependency-ordered child cohort,
 exact source/version and explicitly selected cohort tag. The existing ecosystem
@@ -948,10 +949,9 @@ with the same private runner exception. Neither normal error inspection nor
 receipts serialize the private exception; the original caller still owns its
 process/session and cleanup duties.
 
-Python's [exact-byte publication protocol](python-local.md#exact-byte-python-publication-protocol)
+Python's [exact-byte publication protocol](python-sdk.md#exact-byte-python-publication-protocol)
 uses `release.mjs python-publish-plan` and the same publisher/receipt Owner.
-It prepares one project per protected job, keeps the facade behind exact public
-SDK/runtime bytes, and distinguishes lost response, terminal success, raw
-attestation output and public confirmation. No executable CLI, configured
+It prepares one protected job for `actql-sdk` and distinguishes lost response,
+terminal success, raw attestation output and public confirmation. No executable CLI, configured
 workflow, OIDC credential, owner approval or actual publication is supplied by
 that plan or its inert component controls.

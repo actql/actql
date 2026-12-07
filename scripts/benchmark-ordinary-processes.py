@@ -38,7 +38,6 @@ SEEDED_COLD_OPERATIONS = ('cold-existing', 'cold-new-run')
 SEEDED_COLD_RESULT_NAME = 'answer'
 RELEASE_PREFLIGHT_OPERATIONS = ('warm-select', 'warm-result', 'cold-existing', 'first-init')
 BOUNDARY_DIAGNOSTICS = {
-    'warm-select': ('publication-reply-loss', 'python-local-public-success-abi.py'),
     'warm-result': ('saved-continuation', 'python-local-saved-continuation.py'),
 }
 TRANSPORT_DIAGNOSTICS = ('journal-row-transport', 'public-saved-stream')
@@ -1755,8 +1754,7 @@ def collect_python_boundary(args, manifest_path, consumer, output, original):
     assert output.name == 'diagnostic-' + name, 'Foreign release diagnostic directory'
     output.mkdir(mode=0o700)
     state = str(output / 'state')
-    selected = ([args.source, state, 'installed-commit-unknown'] if args.operation == 'warm-select'
-                else [state, '--installed-continuation', args.source])
+    selected = [state, '--installed-continuation', args.source]
     fixture_path = Path(__file__).resolve().parent / 'fixtures' / fixture
     receipt = command(venv / 'bin/python', ['-I', '-B', str(fixture_path), *selected], output, output, name)
     if receipt['code'] != 0:

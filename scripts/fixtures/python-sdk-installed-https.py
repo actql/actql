@@ -13,7 +13,7 @@ from threading import Thread
 import actql_sdk
 
 
-def verify(version, fixture_path):
+def verify(version, fixture_path, openssl='openssl'):
     assert importlib.metadata.version('actql-sdk') == version
     assert Path(actql_sdk.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
     distributions = {value.metadata['Name'] for value in importlib.metadata.distributions()}
@@ -47,7 +47,7 @@ def verify(version, fixture_path):
     config = Path('tls.cnf')
     config.write_text('[req]\ndistinguished_name=dn\nx509_extensions=ext\n[dn]\n[ext]\n'
                       'subjectAltName=IP:127.0.0.1\n')
-    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    subprocess.run([openssl, 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
                     '-subj', '/CN=ActQL SDK test', '-config', str(config),
                     '-keyout', 'key.pem', '-out', 'cert.pem'],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)

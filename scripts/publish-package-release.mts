@@ -425,8 +425,7 @@ export async function approveStagedPackageRelease(options: ApproveStageOptions) 
   await record('summary.json',summary);return {...summary,receiptDirectory:attempt};
 }
 
-const pythonProjects = ['actql-sdk', 'actql-local-runtime', 'actql'];
-const pythonDependencies = (project: string) => project === 'actql' ? pythonProjects.slice(0, 2) : [];
+const pythonProject = 'actql-sdk';
 const actionUses = (revision: string) => {
   assert.match(revision, /^[a-f0-9]{40}$/u, 'Select the protected full PyPA action revision, never a moving ref');
   return `pypa/gh-action-pypi-publish@${revision}`;
@@ -437,41 +436,31 @@ async function pythonPublishSelection(directory: string, expectedSha256: string,
   const uses = actionUses(actionRevision), fixed = await verifyReleaseSet(directory, {expectedSha256});
   const target = fixed.manifest.request.targets.find(value => value.id === targetId);
   assert.equal(target?.ecosystem, 'pypi'); assert.equal(target.destination, 'https://upload.pypi.org/legacy/');
-  assert.deepEqual(target.packages, pythonProjects, 'Use the complete original three-project Python cohort');
+  assert.deepEqual(target.packages, [pythonProject]);
   assert(fixed.review?.executionScope.publish.includes(targetId), 'Python publication needs its bound proposed scope and evidence');
   const child = fixed.manifest.cohorts.find(value => value.targetId === targetId);
-  assert(child!.kind === 'python-wheels' || child!.kind === 'python-wheel-pair');
-  const paired = child!.kind === 'python-wheel-pair';
-  const wheelDirectory = dirname(join(resolve(directory), child!.path));
-  const manifests = paired ? child!.originalManifests! : [child!];
-  const platforms = [];
-  // The same cold wheel owner reads each original manifest and the actual fixed
-  // wheel bytes. It runs from the protected immutable validator checkout.
-  for (const original of manifests) {
-    const output: {manifest_sha256: string; cohort: {platform: string}} = JSON.parse(execFileSync(python, [fileURLToPath(new URL('./python_release_cohort.py', import.meta.url)),
-      '--verify-directory', dirname(join(resolve(directory), original.path)), '--source', fixed.manifest.request.source.commit,
-      '--version', fixed.manifest.release.pythonVersion, '--frozen-layout',
-      ...(paired ? ['--frozen-wheels', wheelDirectory] : [])],
+  assert(child?.kind === 'python-wheels');
+  // Cold verification runs from the protected immutable validator checkout.
+  const output: {manifest_sha256: string} = JSON.parse(execFileSync(python,
+    ['-E', '-s', '-B', fileURLToPath(new URL('./python_sdk_release.py', import.meta.url)), '--verify-directory',
+      dirname(join(resolve(directory), child.path)), '--source', fixed.manifest.request.source.commit,
+      '--version', fixed.manifest.release.pythonVersion],
     {encoding: 'utf8', timeout: 60_000, maxBuffer: 4 * 1024 * 1024}));
-    assert.equal(output.manifest_sha256, original.sha256, 'Cold verifier did not read the selected original Python cohort');
-    platforms.push(output.cohort.platform);
-  }
-  assert.deepEqual(platforms.sort(), [...target.platforms].sort(), 'Cold verification must cover every selected Python platform');
+  assert.equal(output.manifest_sha256, child.sha256, 'Cold verifier did not read the selected original SDK receipt');
   await verifyReleaseSet(directory, {expectedSha256});
-  return {fixed, target, uses, paired, artifacts: fixed.manifest.artifacts.filter(value => value.targetId === targetId)};
+  return {fixed, target, uses, artifacts: fixed.manifest.artifacts.filter(value => value.targetId === targetId)};
 }
 
 export async function pythonPublishPlan(directory: string, expectedSha256: string, targetId: string, python: string, actionRevision: string) {
   const selected = await pythonPublishSelection(directory, expectedSha256, targetId, python, actionRevision);
   return {schemaVersion: 'actql-python-publish-plan/0.1', manifestSha256: expectedSha256, targetId,
     execution: 'unavailable', uses: selected.uses,
-    jobs: pythonProjects.map(project => ({project, after: pythonDependencies(project),
-      artifacts: selected.artifacts.filter(value => value.name === project),
+    jobs: [{project: pythonProject, after: [], artifacts: selected.artifacts,
       actionInvocationsPerJob: 1, inputs: {'repository-url': selected.target.destination,
-        'verify-metadata': 'true', 'skip-existing': 'false', attestations: 'true'}})),
+        'verify-metadata': 'true', 'skip-existing': 'false', attestations: 'true'}}],
     pending: ['Independent owner approval and actual accepted build/install evidence for this exact fixed set',
       'One protected exclusive executor, credential-free build and immutable trusted validator/workflow',
-      'Separate top-level Linux job/Environment and PyPI project trust for each action invocation',
+      'Separate top-level Linux job/Environment and actql-sdk PyPI project trust',
       'Actual action/container/tool correspondence; a commit-named image tag is not a measured immutable image digest',
       'No default runner/credentials; proposed scope, labels and function ports are not permission']};
 }
@@ -488,7 +477,7 @@ export async function publishPythonReleaseProject(options: PythonPublisherOption
   assert(options && Object.keys(options).every(key => allowed.includes(key)), 'Unexpected Python publication fields');
   const {directory, expectedSha256, targetId, project, python, actionRevision, publisherWorkspace,
     receiptsDirectory, runProjectJob, fetchResponse = fetch} = options;
-  assert(pythonProjects.includes(project)); assert.equal(typeof runProjectJob, 'function', 'No protected project job supplied');
+  assert.equal(project, pythonProject); assert.equal(typeof runProjectJob, 'function', 'No protected project job supplied');
   const selected = await pythonPublishSelection(directory, expectedSha256, targetId, python, actionRevision);
   const acceptance = selected.fixed.review!.acceptance.find(value => value.targetId === targetId && value.phase === 'prepublication-install');
   assert.equal(acceptance!.status, 'passed', 'Prepublication evidence is not even supplied as passed');
@@ -528,9 +517,6 @@ export async function publishPythonReleaseProject(options: PythonPublisherOption
   let actionState = 'already-identical';
   const attestations = [];
   if (missing.length) {
-    const dependencies = selected.artifacts.filter(value => pythonDependencies(project).includes(value.name));
-    assert(dependencies.every(item => states.get(item.file) === 'present'),
-      'Facade publication waits for exact original SDK and runtime public bytes');
     const payload = join(attempt, 'payload'); await mkdir(payload, {mode: 0o700}); await syncDirectory(attempt);
     for (const item of missing) {
       const captured = await readFrozenReleaseArtifact(directory, expectedSha256, targetId, item.file);
@@ -540,7 +526,7 @@ export async function publishPythonReleaseProject(options: PythonPublisherOption
     const inputs = Object.freeze({'packages-dir': payload, 'repository-url': selected.target.destination,
       'verify-metadata': 'true', 'skip-existing': 'false', attestations: 'true'});
     const action = Object.freeze({uses: selected.uses, with: inputs});
-    const payloadIdentity = selected.paired ? {artifacts: missing} : {artifact: missing[0]};
+    const payloadIdentity = {artifact: missing[0]};
     await record('intent.json', {schemaVersion: 'actql-python-publish-intent/0.1', at: new Date().toISOString(),
       manifestSha256: expectedSha256, targetId, project, attemptId, ...payloadIdentity, action,
       outcome: 'unknown-until-original-job-terminal-and-public-byte-readback'});
@@ -577,18 +563,17 @@ export async function publishPythonReleaseProject(options: PythonPublisherOption
       attestations.push({file: sidecar, bytes: bytes.length, sha256: digest(bytes),
         qualification: 'raw original publisher output; cryptographic identity, PyPI provenance and owner acceptance not established by this receipt'});
     }
-    await record('attestation.json', selected.paired ? attestations : attestations[0]);
+    await record('attestation.json', attestations[0]);
     const after = await observe(); await record('after.json', after); valid(after);
     const present = new Set(after.observations.filter(value => value.state === 'present').map(value => value.file));
-    assert(projectWheels.every(item => present.has(item.file)) &&
-      selected.artifacts.filter(value => pythonDependencies(project).includes(value.name)).every(item => present.has(item.file)),
+    assert(projectWheels.every(item => present.has(item.file)),
     `Original job returned but public bytes remain unconfirmed; preserve ${attempt}`);
     actionState = 'command-and-public-bytes-confirmed';
   }
   await verifyReleaseSet(directory, {expectedSha256});
   const summary = {schemaVersion: 'actql-python-publish-attempt/0.1', manifestSha256: expectedSha256,
     targetId, project, attemptId, at: new Date().toISOString(), state: actionState,
-    ...(selected.paired ? {attestations} : {attestation: attestations[0] ?? null}),
+    attestation: attestations[0] ?? null,
     qualification: 'one-project same-byte protocol only; not owner approval, trust/image isolation, signature verification, public install or complete release acceptance'};
   await record('summary.json', summary); return {...summary, receiptDirectory: attempt};
 }

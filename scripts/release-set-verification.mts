@@ -4,18 +4,16 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import type {BinaryLike} from 'node:crypto';
 import {constants} from 'node:fs';
-import {lstat, open, readFile} from 'node:fs/promises';
+import {lstat, open, readdir, readFile} from 'node:fs/promises';
 import {basename, join, resolve} from 'node:path';
 import {admitReleaseRequest} from './release-policy.mjs';
 import type {ReleaseEcosystem, ReleasePolicy, ReleaseRequest} from './release-policy.mjs';
 import type {releaseVersion} from './release-version.mjs';
-import {readPythonReleasePair} from './release-python-wheel-pair.mjs';
 
 type BoundedFile = {path: string; bytes?: number; sha256?: string};
 type FileIdentity = Required<BoundedFile>;
-type Cohort = FileIdentity & {targetId: string; verification: string} & (
-  {kind: 'node-npm' | 'native-npm' | 'native-standalone' | 'python-wheels'; originalManifests?: never} |
-  {kind: 'python-wheel-pair'; originalManifests: FileIdentity[]});
+type Cohort = FileIdentity & {targetId: string; verification: string;
+  kind: 'node-npm' | 'native-npm' | 'native-standalone' | 'python-wheels'};
 type ReleaseArtifact = FileIdentity & {
   targetId: string; ecosystem: ReleaseEcosystem; name: string; version: string; file: string; integrity?: string;
 };
@@ -24,8 +22,6 @@ type NpmCohort = {version: string; sourceSha: string; cohort: {packageVersion: s
   packages: (Package & {integrity: string})[]};
 type NativeCohort = {schemaVersion: string; sourceSha: string; packageVersion: string; platforms: string[];
   requestedProfiles: string[]; archives: Package[]; checksums: Package};
-type PythonCohort = {source_sha: string; package_version: string; platform: string;
-  wheels: (Pick<Package, 'file' | 'bytes' | 'sha256'> & {distribution: string})[]};
 type ReviewBinding = {preparation: FileIdentity; request: FileIdentity; evidence: (FileIdentity & {id: string})[]};
 export type FixedReleaseManifest = {
   schemaVersion: 'actql-release-set/0.1'; release: ReturnType<typeof releaseVersion>; request: ReleaseRequest;
@@ -85,6 +81,21 @@ export async function originalFile(directory: string, relative: string) {
   return path;
 }
 
+export function readPythonSdkReceipt(value: unknown, sourceSha: string, version: string) {
+  assert(value && typeof value === 'object');
+  exact(value, ['sourceSha', 'packageName', 'packageVersion', 'wheel', 'wheelSha256', 'acceptedPythonVersions']);
+  const receipt = value as {sourceSha: string; packageName: string; packageVersion: string; wheel: string;
+    wheelSha256: string; acceptedPythonVersions: string[]};
+  assert.equal(receipt.sourceSha, sourceSha);
+  assert.equal(receipt.packageName, 'actql-sdk');
+  assert.equal(receipt.packageVersion, version);
+  assert.equal(receipt.wheel, `actql_sdk-${version}-py3-none-any.whl`);
+  digestText(receipt.wheelSha256);
+  assert(Array.isArray(receipt.acceptedPythonVersions) && receipt.acceptedPythonVersions.length > 0 &&
+    receipt.acceptedPythonVersions.every(value => typeof value === 'string' && /^3\.[0-9]+\.[0-9]+$/u.test(value)));
+  return receipt;
+}
+
 export async function verifyReleaseSet(directory: string, {expectedSha256}: {expectedSha256?: string} = {}) {
   directory = resolve(directory);
   const bytes = await readFile(await originalFile(directory, 'release-set.json'));
@@ -99,15 +110,15 @@ export async function verifyReleaseSet(directory: string, {expectedSha256}: {exp
   assert.deepEqual(manifest.cohorts.map(value => value.targetId), selected.request.targets.map(value => value.id));
   const keys = new Set();
   for (const cohort of manifest.cohorts) {
-    exact(cohort, ['targetId', 'kind', 'path', 'bytes', 'sha256', 'verification',
-      ...(cohort.kind === 'python-wheel-pair' ? ['originalManifests'] : [])]);
+    exact(cohort, ['targetId', 'kind', 'path', 'bytes', 'sha256', 'verification']);
     assert(cohort.path.startsWith(`${cohort.targetId}/`));
-    const actual = await digest(await originalFile(directory, cohort.path));
-    assert.equal(actual.bytes, cohort.bytes); assert.equal(actual.sha256, cohort.sha256);
+    const original = cohort.kind === 'python-wheels'
+      ? await checkedBytes(directory, cohort, 65536)
+      : await readFile(await originalFile(directory, cohort.path));
+    assert.equal(original.length, cohort.bytes); assert.equal(hash(original), cohort.sha256);
     const target = selected.request.targets.find(value => value.id === cohort.targetId);
     assert(target, 'Missing original cohort target');
-    const child: unknown = cohort.kind === 'python-wheel-pair' ? undefined :
-      JSON.parse(await readFile(await originalFile(directory, cohort.path), 'utf8'));
+    const child: unknown = JSON.parse(original.toString('utf8'));
     let identities: ReleaseArtifact[];
     if (cohort.kind === 'node-npm' || cohort.kind === 'native-npm') {
       const npm = child as NpmCohort;
@@ -127,41 +138,24 @@ export async function verifyReleaseSet(directory: string, {expectedSha256}: {exp
       assert.deepEqual(native.platforms, target.platforms); assert.deepEqual(native.requestedProfiles, target.profiles);
       identities = [...native.archives, native.checksums].map(item => ({targetId: target.id, ecosystem: 'native', name: item.name,
         version: item.version, file: item.file, bytes: item.bytes, sha256: item.sha256, path: `${target.id}/${item.file}`}));
-    } else if (cohort.kind === 'python-wheel-pair') {
-      assert.equal(cohort.path, `${target.id}/python-release-pair.json`);
-      const original = await checkedBytes(directory, cohort, 4 * 1024 * 1024);
-      const {receipts, wheels} = readPythonReleasePair(original, selected.request.source.commit, selected.version.version, target);
-      assert(Array.isArray(cohort.originalManifests) && cohort.originalManifests.length === receipts.length,
-        'Both original Python cohort manifests must be retained');
-      for (const [index, receipt] of receipts.entries()) {
-        const originalManifest: FileIdentity | undefined = cohort.originalManifests[index];
-        assert(originalManifest);
-        exact(originalManifest, ['path', 'bytes', 'sha256']);
-        assert.equal(originalManifest.path, `${target.id}/${receipt.platform}/cohort.json`);
-        assert.equal(originalManifest.sha256, receipt.manifestSha256, 'Foreign original Python cohort digest');
-        await checkedBytes(directory, originalManifest, 4 * 1024 * 1024);
-      }
-      identities = wheels.map(({distribution, ...item}) => ({...item, targetId: target.id, ecosystem: 'pypi',
-        name: distribution, version: selected.version.pythonVersion, path: `${target.id}/${item.file}`}));
     } else {
-      const python = child as PythonCohort;
       assert.equal(cohort.kind, 'python-wheels'); assert.equal(target.ecosystem, 'pypi');
-      assert(selected.version.version !== '0.0.3', 'v0.0.3 Python release requires the original two-platform pair');
-      assert.equal(python.source_sha, selected.request.source.commit);
-      assert.equal(python.package_version, selected.version.pythonVersion);
-      assert(target.platforms.includes(python.platform));
-      identities = python.wheels.map(item => ({targetId: target.id, ecosystem: 'pypi', name: item.distribution,
-        version: selected.version.pythonVersion, file: item.file, bytes: item.bytes, sha256: item.sha256,
-        path: `${target.id}/${item.file}`}));
+      assert.equal(cohort.path, `${target.id}/acceptance.json`);
+      const receipt = readPythonSdkReceipt(child, selected.request.source.commit, selected.version.pythonVersion);
+      assert.deepEqual((await readdir(join(directory, target.id))).sort(), ['acceptance.json', receipt.wheel],
+        'The fixed Python target must contain exactly its receipt and SDK wheel');
+      const path = `${target.id}/${receipt.wheel}`;
+      const artifact = manifest.artifacts.find(value => value.path === path);
+      assert(artifact, 'Missing original SDK wheel');
+      identities = [{targetId: target.id, ecosystem: 'pypi', name: receipt.packageName,
+        version: receipt.packageVersion, file: receipt.wheel, bytes: artifact.bytes, sha256: receipt.wheelSha256, path}];
     }
     assert.deepEqual(manifest.artifacts.filter(value => value.targetId === target.id), identities,
       'Upper artifact identities differ from the complete original child manifest');
   }
   for (const target of selected.request.targets) {
     const records = manifest.artifacts.filter(value => value.targetId === target.id);
-    const names = records.map(value => value.name);
-    const pair = manifest.cohorts.find(value => value.targetId === target.id)?.kind === 'python-wheel-pair';
-    assert.deepEqual(pair ? [...new Set(names)] : names, target.packages);
+    assert.deepEqual(records.map(value => value.name), target.packages);
     for (const record of records) {
       exact(record, ['targetId', 'ecosystem', 'name', 'version', 'file', 'bytes', 'sha256', 'path',
         ...(target.ecosystem === 'npm' ? ['integrity'] : [])]);

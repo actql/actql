@@ -6,12 +6,6 @@ export type RunReference = {namespaceId: string; authorityScopeCid: string; runD
 type OriginalProcess = {pid?: unknown; source?: unknown; module?: unknown; image?: unknown};
 type OriginalSection<T> = {protocol?: unknown; historyProtocolSha256?: unknown; processPid?: unknown;
   sourceSha?: unknown; observed?: OriginalProcess & T};
-type PublicationObservation = {
-  boundary?: {protocol?: unknown}; originalPublicationWrites?: unknown; atomicPrecommitObservations?: unknown;
-  publication?: unknown; reissued?: unknown;
-  originalRun?: unknown; savedRun?: unknown; terminal?: unknown; savedTerminal?: unknown;
-  liveResult?: unknown; savedResult?: unknown; firstClose?: unknown; savedClose?: unknown;
-};
 type Stop = Partial<Record<'attemptId' | 'transferOffset' | 'cancellingBefore' | 'cancellingAfter' |
   'sameAdvance' | 'advanceDone' | 'termination' | 'rowsYielded' | 'delivery' |
   'scopeRetired' | 'carrierReleased' | 'originalStatus', unknown>>;
@@ -54,32 +48,6 @@ export function pythonRunReference(input: unknown): input is RunReference {
   return value !== undefined && value !== null && nonempty(value.namespaceId) && typeof value.authorityScopeCid === 'string' &&
     /^sha256:[a-f0-9]{64}$/u.test(value.authorityScopeCid) &&
     typeof value.runDefinitionCid === 'string' && /^sha256:[a-f0-9]{64}$/u.test(value.runDefinitionCid);
-}
-
-export function verifyPythonPublicationReplyLoss(input: unknown) {
-  const section = input as OriginalSection<PublicationObservation>;
-  const protocol = {kind: 'installed-python-publication-reply-loss/1', facade: 'AsyncClient', resultName: 'answer',
-    fixture: 'WITH seed AS (SELECT 41 AS n) FROM seed |> SELECT n |> RESULT answer'};
-  requireValue(isDeepStrictEqual(section.protocol, protocol) && !Object.hasOwn(section, 'rows') &&
-    section.historyProtocolSha256 === createHash('sha256').update(JSON.stringify(section.protocol)).digest('hex'),
-  'Foreign Python publication reply-loss protocol');
-  const {processPid, observed} = section;
-  requireValue(integer(processPid) && processPid > 0 && processPid === observed?.pid &&
-    observed.source === section.sourceSha && digest(observed.module) && digest(observed.image) &&
-    isDeepStrictEqual(observed.boundary?.protocol, protocol),
-  'Missing original Python publication process evidence');
-  requireValue(observed.originalPublicationWrites === 1 && integer(observed.atomicPrecommitObservations) &&
-    observed.atomicPrecommitObservations > 0 && isDeepStrictEqual(observed.publication, [{
-      sqliteTransactionOpen: false, retainedOriginal: true, sameUnknown: true, outcome: 'LocalStorageCommitUnknown',
-    }]) && Array.isArray(observed.reissued) && observed.reissued.length === 0,
-  'Python publication reply-loss evidence contradicts the original write or uncertainty');
-  const expected = [{n: 41}];
-  requireValue(pythonRunReference(observed.originalRun) && isDeepStrictEqual(observed.originalRun, observed.savedRun) &&
-    observed.terminal === 'succeeded' && observed.savedTerminal === 'succeeded' &&
-    isDeepStrictEqual(observed.liveResult, expected) && isDeepStrictEqual(observed.savedResult, expected) &&
-    observed.firstClose === true && observed.savedClose === true,
-  'Missing original Python publication readback or first close');
-  return {case: 'commit-unknown', outcome: 'unknown', blindResends: observed.reissued.length};
 }
 
 export function verifyPythonSavedContinuation(input: unknown, operation: string) {
