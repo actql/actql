@@ -14,7 +14,11 @@ import {preparePrivateEvidenceKeyInstallation, PRIVATE_EVIDENCE_KEY_FILE}
   from './local-continuation-evidence.mjs';
 import {prepareOrdinaryHostJournal, ordinaryHostJournalInstallation} from './ordinary-host-journal.mjs';
 import {withOriginalFile} from './source-profile-json.mjs';
-import {admitHostRootFormat} from './host-root-format.mjs';
+import {createAccountConstruction} from './account-construction.mjs';
+import {prepareOrdinaryLocalAccount} from './ordinary-local-account.mjs';
+import {openHostInitializationPreparation, closeHostInitializationPreparation}
+  from '../local-node/request-preparation-adapter.mjs';
+import {hostResultStorePolicy} from './host-result-service-recipe.cjs';
 import {snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy, selectInstalledHostEnvironment} from './installed-host-policy.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
@@ -572,30 +576,38 @@ function publicEffectPublisher(publishProfile, {kind = 'Effect', resultPreparati
     .find(node => node.type === 'FunctionDeclaration' && node.id.name === name);
   const names = ['localPublicationStoreAuthorityCid', 'localPublicationStoreOptions',
     'preparePublicationRoot', 'publishInstalled' + kind];
-  const declarations = names.map(declaration).filter(Boolean).map(node =>
-    source.slice(node.start, node.end).replaceAll('import.meta', 'moduleLifetime')).join('\n');
+  const declarations = names.map(name => {
+    const node = declaration(name);
+    assert.ok(node, `Missing publication declaration ${name}`);
+    return source.slice(node.start, node.end).replaceAll('import.meta', 'moduleLifetime');
+  }).join('\n');
   const control = createPublicationContractControlFixture();
-  return new Function('resolve', 'join', 'userInfo', 'readFile', 'admitHostRootFormat',
+  const runtimeUrl = new URL('../../_build/js/release/build/' +
+    'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
+  return new Function('resolve', 'join', 'userInfo', 'readFile',
     'runtimeUrl', 'packageRoot', 'snapshotHostCapacityPolicy', 'snapshotHostLookupExecutionPolicy',
     'selectInstalledHostEnvironment', 'publishInstalled' + kind + 'Profile',
     'prepareOrdinaryHostJournal', 'prepareOrdinaryHostResult', 'runtimeCore',
+    'openHostInitializationPreparation', 'closeHostInitializationPreparation',
+    'createAccountConstruction', 'prepareOrdinaryLocalAccount',
     'originalInitialControlClose', 'retainInstalledHostInitializationFailure',
     'readHostResultPublicationRunRequirements', 'readHostEffectResultPublicationRunRequirements',
-    'localOutputLimits', 'cid', 'moduleLifetime', `
+    'hostResultStorePolicy', 'clientOperationError', 'cid', 'moduleLifetime', `
       const localStateRoot=()=>{throw Error('No default Root selected');};
       const assertInstalledConnectorTable=()=>{throw Error('No custom catalogue selected');};
       ${declarations}
 return publishInstalled${kind};
-    `)(resolve, join, userInfo, readFile, admitHostRootFormat,
-    new URL('data:text/javascript,export const fixture=true;'),
+    `)(resolve, join, userInfo, readFile, runtimeUrl,
     new URL('../../', import.meta.url).pathname, snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy,
     selectInstalledHostEnvironment, publishProfile,
     prepareOrdinaryHostJournal, resultPreparation, () => ({publicationControl: control}),
+    openHostInitializationPreparation, closeHostInitializationPreparation,
+    createAccountConstruction, prepareOrdinaryLocalAccount,
     originalInitialControlClose, retainInstalledHostInitializationFailure,
     () => {throw Error('Publication setup grants no Pure Run');},
     () => {throw Error('Publication setup grants no Effect Run');},
-    {maxWireBytes: 10000000}, value => 'sha256:' + createHash('sha256')
-      .update(JSON.stringify(value)).digest('hex'), import.meta);
+    hostResultStorePolicy, code => Object.assign(new Error(code), {code}),
+    value => hash(JSON.stringify(value)), import.meta);
 }
 
 test('public Effect publication initializes its original key and Store before provider publication', async () => {

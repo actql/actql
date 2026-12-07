@@ -2,7 +2,8 @@
 // Port. Explicit synthetic layout amounts are NOT a normal physical profile,
 // complete Store funding, StoreACK/journal proof or public INFER acceptance.
 import assert from 'node:assert/strict';
-import {lstat, mkdtemp, mkdir, open, opendir, rm, writeFile} from 'node:fs/promises';
+import fs, {lstat, mkdtemp, mkdir, open, opendir, rm, writeFile} from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -136,7 +137,8 @@ test('selected Store failed Dir close remains in the original queue until same-h
   const [cid] = await f.evidence.hold('model-meta', f.runDefinition.identity,
     [{name: 'original_model_state', wire: 'null'}]);
   const selected = await f.evidence.openOriginalModelState('model-meta', f.acquisition);
-  const path = join(f.state, 'private-store', 'physical-holdings');
+  // The Store scans staging during selected opening.
+  const path = join(f.state, 'private-store', 'staging');
   const probe = await opendir(path);
   const prototype = Object.getPrototypeOf(probe), close = prototype.close;
   await probe.close();
@@ -224,31 +226,35 @@ test('original metadata Port rechecks actual Scope after a physical await', asyn
 
 test('original metadata Port retains same failed FD in existing queue and retries after acquisition closes', async t => {
   const f = await fixture(t);
-  const probe = await open(f.path, 'r');
-  const prototype = Object.getPrototypeOf(probe), stat = prototype.stat;
-  await probe.close();
+  const originalOpen = fs.open;
   let original, close, attempts = 0, rejectClose = true;
   const primary = new Error('OriginalMetadataFdClosePending');
   t.after(async () => {
-    prototype.stat = stat;
     rejectClose = false;
     if (primary.cleanupHandle?.status().pending) await primary.cleanupHandle.retry();
     else if (original?.fd >= 0) await Reflect.apply(close, original, []);
   });
-  prototype.stat = function(...args) {
-    if (new Error().stack.includes('at readBounded ') && original === undefined) {
-      original = this;
-      close = this.close;
-      this.close = async function() {
+  // Wrap the acquired handle before the bounded reader captures its close.
+  fs.open = async function(path, ...args) {
+    const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
+    if (path === f.path && original === undefined) {
+      original = handle;
+      close = handle.close;
+      handle.close = async function() {
         attempts++;
         if (rejectClose) throw primary;
         await Reflect.apply(close, this, []);
       };
     }
-    return Reflect.apply(stat, this, args);
+    return handle;
   };
-  await assert.rejects(f.evidence.openOriginalModelState('model-meta', f.acquisition), error => error === primary);
-  prototype.stat = stat;
+  try {
+    syncBuiltinESMExports();
+    await assert.rejects(f.evidence.openOriginalModelState('model-meta', f.acquisition), error => error === primary);
+  } finally {
+    fs.open = originalOpen;
+    syncBuiltinESMExports();
+  }
   await assert.rejects(f.evidence.listOriginalModelMetadata(f.acquisition), error => error === primary);
   await assert.rejects(f.evidence.close(), error => error === primary);
   assert.equal(attempts, 2);
