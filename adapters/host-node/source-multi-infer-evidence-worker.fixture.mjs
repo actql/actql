@@ -115,7 +115,10 @@ try {
   const sourcePath = join(root, 'source-calls.jsonl');
   const readLines = path => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
   const observed = [], calls = readLines(callPath);
-  const resumeDenied = phase === 'resume-denied' ? Promise.withResolvers() : undefined;
+  const expectedFailure = phase === 'resume-denied' ? ['model_resume_failed', 'ExecutionAuthorizationDenied']
+    : phase === 'resume-corrupt' ? ['model_recovery_failed', 'PublicationObjectCorrupt'] : undefined;
+  // The stable Run state can be returned before the diagnostic is delivered.
+  const failureNotification = expectedFailure && Promise.withResolvers();
   let cleanupRefusalInstalled = false;
   const persistProviderResponse = response => {
     const path = join(root, 'provider-responses.jsonl');
@@ -155,8 +158,8 @@ try {
       reviewReaders: [userInfo().username],
       observe(name, detail) {
         observed.push({name, detail});
-        if (resumeDenied && name === 'model_resume_failed' && detail.code === 'ExecutionAuthorizationDenied') {
-          resumeDenied.resolve();
+        if (expectedFailure && name === expectedFailure[0] && detail.code === expectedFailure[1]) {
+          failureNotification.resolve();
         }
         if (name === 'acquisition_started') appendFileSync(sourcePath, JSON.stringify({pid: process.pid, detail}) + '\n');
       },
@@ -343,6 +346,7 @@ try {
   } else if (phase === 'resume-corrupt') {
     assert.equal(terminal.status, 'needs_reconciliation');
     assert.equal(terminal.result_available, false);
+    await failureNotification.promise;
     assert(observed.some(event => event.name === 'model_recovery_failed' &&
       event.detail.code === 'PublicationObjectCorrupt'));
     assert.equal(calls.length, 2);
@@ -356,8 +360,7 @@ try {
     // inventing a terminal outcome for the previously interrupted execution.
     assert.equal(terminal.status, 'needs_reconciliation');
     assert.equal(terminal.result_available, false);
-    // The stable Run state can be returned before the diagnostic is delivered.
-    await resumeDenied.promise;
+    await failureNotification.promise;
     assert(observed.some(event => event.name === 'model_resume_failed' &&
       event.detail.code === 'ExecutionAuthorizationDenied'));
     const rejected = observed.filter(event => event.name === 'current_infer_rejected');
