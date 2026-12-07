@@ -9,9 +9,7 @@ SQLite comparison, or the full all-path performance requirements.
 npm run health:quick
 npm run health:release -- --packages /path/to/same-sha/packages \
   --native-manifest /path/to/release.json --native-consumer /path/to/native-install \
-  --python-manifest /path/to/cohort.json --python-consumer /path/to/site-packages \
-  --python-venv /path/to/venv --node-controls /path/to/node-controls.json \
-  --python-controls /path/to/python-controls.json
+  --node-controls /path/to/node-controls.json
 npm run health:compare -- --base baseline.json --current report.json
 ```
 
@@ -66,9 +64,8 @@ explicitly unobserved until an actual Host diagnostic supplies them. No wall
 span is an exclusive CPU partition. Output/report writes stay outside child
 public spans; parent-to-exit retains collector setup, IPC and reporting costs.
 
-Missing CPU observations remain unavailable. Optional Native/Python Quick
-coverage is explicit unmeasured; supplied ordinary manifests can additionally
-measure their artifacts.
+Missing CPU observations remain unavailable. Optional Native Quick coverage is unmeasured until the
+ordinary Native manifest and installed consumer are supplied.
 
 ## Reports and comparison
 
@@ -95,7 +92,7 @@ own report's source. Dirty or changing source/environment is ineligible for a
 formal baseline. Non-comparable fields/reasons stay explicit.
 The report retains its fixed `methodologyFiles` source digest map. Both modes
 bind the selected public fixtures, Node collector, runner, statistics and
-artifact readers; Release additionally binds its cold-process, Native/Python
+artifact readers; Release additionally binds its cold-process and Native
 collectors and installed-artifact inspectors. A selected collector change
 invalidates methodology compatibility even if the SQL literal is unchanged.
 Earlier reports keep their original digest; the monitor does not relabel them
@@ -103,14 +100,9 @@ or regenerate a baseline to match this expanded source inventory.
 The fixed Quick/Release inventory and sample counts are checked independently
 of a saved report's required flags/count claims. Collector errors disqualify a
 baseline; an expected verdict exit (such as size-regression exit 1) does not.
-For Python v0.0.3 Release comparisons, keep each report's original `cohort.json`,
-its `wheels/` directory, and the referenced raw measurement files available at
-their recorded paths. The offline comparison uses Python to verify the original
-wheel metadata and bytes without installing them. Both reports must bind their
-samples to their own verified cohort before the v0.0.3 limits are applied.
 Build/reuse reference timing never gates otherwise comparable size/runtime data.
 
-Size deltas show both bytes and percentage: npm/wheel/Native/Wasm +10% warns,
+Size deltas show both bytes and percentage: npm/Native/Wasm +10% warns,
 +25% regresses; browser gzip +5%/+15%. Quick median warnings require both +30%
 and +3 ms warm, or +30% and +50 ms cold. Peak RSS +20% warns. Performance
 warnings alone exit zero. First failures remain retained if a human later
@@ -134,12 +126,10 @@ not fail Quick. Missing required Release artifacts/evidence is nonzero.
 ## Release boundaries
 
 Release selects at least 100 warm/30 cold samples by invoking the existing
-Node warm/process and ordinary Native/Python collectors in **final** mode,
+Node warm/process and ordinary Native collectors in **final** mode,
 with their fixed SQLite comparator, formal assessments, early stops and failure
 semantics unchanged. Missing artifacts/comparison are detected before a large
-formal workload starts. Python wheels are checked by the existing ordinary
-package verifier, including payload RECORD hashes; actual contained Wasm is
-measured. Native retains its normal release manifest/verifier and also uses the
+formal workload starts. Native retains its normal release manifest/verifier and also uses the
 ordinary collector's package verifier against the selected installed consumer.
 Installed Native metrics sum the verified selected package payload bytes; npm
 metadata, unrelated dependencies and filesystem allocation are outside that
@@ -149,36 +139,17 @@ The same read-only verifier checks the selected Native cohort and installed
 payload inventory again after collection, including an early collector error.
 The report retains the original failure and the separate after-check result;
 missing before/after identity observations cannot qualify a Release comparison.
-Python wheel expansion bytes remain separate from actual installed bytes.
-The Python product installed metric inventories only the union of namespaces
-owned by the three selected wheels, including installed metadata and generated
-bytecode. It excludes unrelated dependency roots and filesystem allocation;
-archive totals and bundled component breakdown remain intact. Original verified
-payloads must match that inventory, and the same namespaces are checked again
-after collection. Changes retain the original collector error and fail the
-report. No alternate backend stands in for an unavailable target.
-Node controls are the existing collector's original source/cohort/environment,
-history protocol, fixed comparison and actual per-operation comparison/settings
-observations. Python controls retain their own source/cohort/environment,
-runtime-matched comparison and observed operation/settings/result-key matches.
-Release separately records the version and executable hash of the selected
-`--python-venv/bin/python`, alongside the controller interpreter. Each ordinary
-Python collector must report that same runtime. Different, missing or malformed
-selected-runtime identities prevent comparison; earlier Release reports without
-this observation remain incomplete. Quick without a Python venv is unchanged.
-The monitor checks those bindings and invokes the existing assessor; it never
-copies baseline conditions into candidate observations. Missing facts remain
-incomplete. Python's existing retained-Host collector additionally selects the
-same JOIN/Decimal SUM literals/oracles; its prior default routes and 100 ms
-early-stop rule remain unchanged.
+Node controls bind the source, cohort, environment, history protocol, fixed
+comparison and actual per-operation comparison settings. The monitor checks
+these bindings and invokes the existing assessor. Missing facts keep the
+comparison incomplete.
 
 Native Release uses the existing `native-operations` selection and
 `assessNativeOperations` gate: one separate initialization child and first query
 remain reference observations, followed by the collector's original 100 varied
 durable NEW/file-row operations and 100 cyclic original saved Result reads.
 Each operation uses its own CLI child and includes startup through exit. These
-replace the older combined Native first-init/cold-existing routes; Node and
-Python selections are unchanged. The original raw report is not rewritten;
+replace the older combined Native first-init/cold-existing routes. The original raw report is not rewritten;
 the separate assessment binds its hash and preserves the existing gate's
 latency/functional-only purpose and unverified comparator/safety boundaries.
 A failed child is never retried; any already-written partial raw report and
@@ -195,9 +166,9 @@ It invokes the existing 30-sample/5000 ms Mock assessor without subtracting
 startup or inventing an allowance. That assessment may fail or remain incomplete;
 five successful Quick workflows do not qualify it. Release Node RSS scopes
 the actual collector process including package verification/reporting, excluding
-spawned compiler/Native/Python processes. Both Release paths remain unexecuted
+child processes. Both Release paths remain unexecuted
 here. Missing mandatory Release paths/controls exit incomplete before a build.
-This implementation's fast unit tests do not establish Native/Python runtime
+This implementation's fast unit tests do not establish Native runtime
 or a completed Release population.
 
 ## CI and implementation evidence map
@@ -222,7 +193,7 @@ automation remain later phases.
 | 05 | Fixed package/browser size delta unit vectors |
 | 06 | Warm/cold/RSS warning exit-zero unit vectors |
 | 07 | Required-missing, failed sample, dirty and unbound artifact negative tests |
-| 08 | Existing formal Node/Python adapters and Native separate CLI-operation selection/assessor, Python JOIN/Aggregate and wheel/Wasm inspection; Native retained warm unavailable, full matching-artifact Release unexecuted |
+| 08 | Existing formal Node adapters and Native CLI-operation selection/assessor and installed-artifact inspection; Native retained warm unavailable, full matching-artifact Release unexecuted |
 | 09 | Local offline public fixtures; Compare works without command tools/network |
 | 10 | Same command in fail-closed reusable/dispatch workflow; hosted execution unverified |
 | 11 | Monitor/collector adaptation only; no public API, Runtime or capacity change |

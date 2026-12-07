@@ -709,31 +709,6 @@ test('ordinary Python command applies the fixed phase limits only to the selecte
   }
 });
 
-test('Release Health only applies the Python profile to collector-selected Python metrics', async () => {
-  const {assessMeasurements} = await import('./health-monitor-report.mjs');
-  const operation = 'warm-result';
-  const samples = Array.from({length: 100}, (_, iteration) => ({
-    iteration, wallNs: 500e6, cpuUserUs: 1, cpuSystemUs: 1, cpuScope: 'observed process',
-    peakRssBytes: 2048, rssScope: 'observed process', completed: true, verified: true,
-    publicTiming: {kind: 'public-result', startNs: 1, observedNs: 500e6, endNs: 500e6},
-  }));
-  const metric = {id: operation, kind: 'latency', unit: 'ms', samples, requiredSamples: 100,
-    fixtureSha256: 'a'.repeat(64), evidence: 'original.json'};
-  const report = {mode: 'release', metrics: [{...metric, target: 'python'},
-    {...metric, target: 'node-local', latencyProfile: 'python-v0.0.3-public'}]};
-  const verdicts = assessMeasurements(report, new Set([operation]));
-  assert.deepEqual(verdicts.map(result => result.status), ['pass', 'regression']);
-  const {recordGuardExit} = await import('./health-monitor.mjs');
-  const retained = {...report, verdicts, errors: [], exitCode: 2} as typeof report &
-    Pick<Parameters<typeof recordGuardExit>[0], 'errors' | 'exitCode' | 'status' | 'verdicts'>;
-  recordGuardExit(retained as Partial<Parameters<typeof recordGuardExit>[0]> as Parameters<typeof recordGuardExit>[0], 124);
-  assert.equal(retained.status, 'error');
-  assert.equal(retained.exitCode, 3);
-  assert.deepEqual(retained.verdicts!.map(result => result.status), ['pass', 'regression']);
-  assert.deepEqual(assessMeasurements(report).map(result => result.status), ['regression', 'regression']);
-  assert.deepEqual(assessMeasurements({...report, mode: 'quick'}, new Set([operation])).map(result => result.status), ['pass', 'pass']);
-});
-
 function canonicalStatusFixture({args,executable,output,manifest,cohortSha256,interpreterIdentity,pid,hash,mutation}: {
   args: readonly string[]; executable: string; output: string; manifest: PythonManifest;
   cohortSha256: string; interpreterIdentity: unknown; pid: number; hash(value: string): string; mutation?: string;
