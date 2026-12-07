@@ -559,6 +559,19 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   let node_waiting = node_claim
     .prepare_effect_waiting(artifact, resume_binding, at)
     .unwrap()
+  let (checkpoint_cid, checkpoint_id, state) = node_waiting.receipt()
+  assert_eq(checkpoint_cid, artifact.checkpoint_cid)
+  assert_eq(checkpoint_id, artifact.checkpoint.checkpoint_id)
+  assert_eq(
+    state.wire,
+    client_effect_review_checkpoint_waiting_state(
+      artifact,
+      artifact.wire,
+      at,
+      client_effect_allowed_run_result_names(allowed),
+      cp_limits,
+    ).unwrap(),
+  )
   assert_eq(
     (
       node_waiting.before.key,

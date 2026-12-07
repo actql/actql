@@ -16,6 +16,7 @@ pub struct ClientEffectWaitingStep {
   witness : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalRow
   pending : ClientJournalPhysicalMutation
+  receipt : (String, String, @checkpoint.RunStateView)
 }
 
 ///|
@@ -233,7 +234,20 @@ fn prepare_claimed_effect_waiting(
       body: locator,
     },
     pending,
+    receipt: (
+      original_checkpoint.checkpoint_cid,
+      original_checkpoint.checkpoint.checkpoint_id,
+      checkpoint.state,
+    ),
   })
+}
+
+///|
+/// Project the original waiting view. The caller releases it after commit.
+pub fn ClientEffectWaitingStep::receipt(
+  self : Self,
+) -> (String, String, @checkpoint.RunStateView) {
+  self.receipt
 }
 
 ///|

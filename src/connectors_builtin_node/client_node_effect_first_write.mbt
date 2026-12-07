@@ -102,10 +102,11 @@ pub fn client_commit_node_effect_waiting(
   fund_checkpoint : () -> Bool,
   fund_encoding : (Int32, Int32, Int32, Int32) -> Bool,
   assert_current : () -> Unit,
-) -> Unit {
+) -> (String, String, String, String) {
   let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
     claim.receipt,
   )
+  let mut receipt = None
   let outcome = journal.commit_run_write(
     _ => {
       let step = match
@@ -144,6 +145,8 @@ pub fn client_commit_node_effect_waiting(
         namespace_name: key.namespace_name,
         row: { key: key.key, revision: 0L, body, },
       }
+      let (checkpoint_cid, checkpoint_id, state) = step.receipt()
+      receipt = Some((checkpoint_cid, checkpoint_id, state.run_id, state.wire))
       { ..plan, guards: [plan.guards[0], execution], }
     },
     assert_current,
@@ -151,6 +154,7 @@ pub fn client_commit_node_effect_waiting(
   require_node_effect_journal_commit(
     outcome, "ClientEffectCheckpointCommitUnknown",
   )
+  receipt.unwrap()
 }
 
 ///|

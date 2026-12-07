@@ -5193,7 +5193,9 @@ pub struct ClientEffectWaitingStep {
   witness : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalRow
   pending : ClientJournalPhysicalMutation
+  receipt : (String, String, @checkpoint_runtime.RunStateView)
 }
+pub fn ClientEffectWaitingStep::receipt(Self) -> (String, String, @checkpoint_runtime.RunStateView)
 pub fn ClientEffectWaitingStep::write_plan(Self) -> ClientJournalPhysicalWritePlan
 
 pub(all) enum ClientEffectWaitingStepIssue {
