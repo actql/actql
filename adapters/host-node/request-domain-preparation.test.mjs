@@ -107,6 +107,19 @@ async function withLiveDomainRequest({infers = [], serializations = [], acquisit
   }
 }
 
+function assertModelSourceSelection(f, selected) {
+  const coordinates = [[0, 0, 0]];
+  let projections = 0;
+  f.moon.clientProgramRequestModelDirectSourceCoordinates = (parent, receipt) => {
+    assert.strictEqual(parent, f.parent);
+    assert.strictEqual(receipt, f.receipt);
+    projections++;
+    return ok(coordinates);
+  };
+  assert.strictEqual(f.view.modelSourceCoordinates(f.prepared, f.request), selected ? coordinates : undefined);
+  assert.equal(projections, selected ? 1 : 0);
+}
+
 test('original INFER and Content inventory select their own constructor borrow before ordinary ModuleBody', async () => {
   for (const family of ['model', 'content']) {
     const options = family === 'model' ? {infers: [{}]} : {serializations: [{}], acquisitions: 1};
@@ -114,6 +127,7 @@ test('original INFER and Content inventory select their own constructor borrow b
       for (let index = 0; index < 2; index++) assert.strictEqual((await f.read()).prepared, f.prepared);
       assert.deepEqual(f.calls, ['check', 'compile', 'inventory', 'infer', 'serialization', family, 'return-inventory']);
       assert.deepEqual([...f.live], [f.selected]);
+      assertModelSourceSelection(f, family === 'model');
     });
   }
 });
@@ -141,6 +155,7 @@ test('mixed inventory retains the Model constructor borrow and a foreign origina
     assert.strictEqual((await f.read()).prepared, f.prepared);
     assert.deepEqual([...f.live], [f.selected]);
     assert.deepEqual(f.calls, ['check', 'compile', 'inventory', 'infer', 'serialization', 'model', 'return-inventory']);
+    assertModelSourceSelection(f, true);
   });
   await withLiveDomainRequest({infers: [{}], foreign: true}, async f => {
     await assert.rejects(f.read(), {code: 'ForeignInstalledSourceProducer'});
@@ -183,6 +198,8 @@ test('original Request cleanup consumes both borrows once and retries only the r
 test('a false original inventory return consumes that borrow while the selected Model owner remains live', async () => {
   await withLiveDomainRequest({infers: [{}], retirementComplete: false}, async f => {
     assert.strictEqual((await f.read()).prepared, f.prepared);
+    assert.strictEqual((await f.read()).prepared, f.prepared);
+    assertModelSourceSelection(f, true);
     assert.deepEqual([...f.live], [f.selected]);
     assert.deepEqual(f.calls, ['check', 'compile', 'inventory', 'infer', 'serialization', 'model', 'return-inventory']);
   });
@@ -608,7 +625,7 @@ async function withLiveModelCompletion(exercise) {
     await f.read();
     assert.strictEqual(view.prepareModelCompilation(prepared, request, graph), compilation);
     await exercise({moon, view, request, prepared, parent, receipt, model, scopes, primary, calls,
-      adopt: (candidate = model) => view.adoptModelPreparation(prepared, {}, plan, candidate),
+      adopt: (candidate = model, selectedPlan = plan) => view.adoptModelPreparation(prepared, {}, selectedPlan, candidate),
       onComplete(observer) {observeCompletion = observer;}});
   });
 }
@@ -635,7 +652,7 @@ test('complete Model handoff keeps all original Scopes and sticky completion fai
     assert.strictEqual(f.model.scope, f.scopes[0]);
     assert.strictEqual(f.model.scopes, f.scopes);
     f.model.components.forEach((member, index) => assert.strictEqual(member.scope, f.scopes[index]));
-    assert.throws(f.adopt, error => error === f.primary);
+    assert.throws(() => f.adopt(f.model, {}), error => error === f.primary);
     assert.deepEqual(f.calls, ['scopes', 'complete']);
   });
 });
