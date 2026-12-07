@@ -173,6 +173,7 @@ fn holder_effect_catalog_operation(
     secret_path,
     verb: @http.Get,
     max_request_bytes: 0,
+    request_headers: None,
     response_headers: None,
   }
 }

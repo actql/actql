@@ -29,6 +29,31 @@ pub(all) struct CredentialObservedHeader {
 }
 
 ///|
+pub fn credential_response_header_values_fit(
+  values : FixedArray[String],
+) -> Bool {
+  let mut total = 0
+  for value in values {
+    let bytes = @utf8.encode(value).length()
+    if !credential_header_append_fits(0, bytes, total) {
+      return false
+    }
+    total += bytes
+  }
+  true
+}
+
+///|
+fn credential_header_append_fits(
+  previous : Int32,
+  added : Int32,
+  total : Int32,
+) -> Bool {
+  added <= CREDENTIAL_MAX_HEADER_VALUE_BYTES - previous &&
+  added <= CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES - total
+}
+
+///|
 // Node HTTP's singleton fields keep the first received value. The occurrence
 // count remains separate so proof such as an ETag cannot hide duplicates.
 fn singleton_response_header(name : String) -> Bool {
@@ -70,8 +95,7 @@ pub fn CredentialResponseHeaderNames::observe(
     }
     let separator = if values[index] is Some(_) { 2 } else { 0 }
     let added = @utf8.encode(value).length() + separator
-    if added > CREDENTIAL_MAX_HEADER_VALUE_BYTES - lengths[index] ||
-      added > CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES - total {
+    if !credential_header_append_fits(lengths[index], added, total) {
       return None
     }
     lengths[index] += added

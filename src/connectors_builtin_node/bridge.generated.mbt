@@ -7351,6 +7351,56 @@ pub fn strategy_remote_durable_record_identity(
 }
 
 ///|
+#export_name("clientCredentialHttpAdmission")
+pub fn client_credential_http_admission(
+  http_method : String,
+  target : String,
+  body_present : Bool,
+  body_bytes : Int32,
+  body_limit : Int32,
+  request_names : FixedArray[String],
+  request_values : FixedArray[String],
+  response_names : FixedArray[String],
+) -> String {
+  guard @credential_io.credential_method(http_method) is Some(verb) else {
+    return "UnsupportedRemoteCredentialOperation"
+  }
+  guard @credential_io.credential_has_required_body(verb, body_present) &&
+    @credential_io.valid_credential_request_bytes(verb, body_bytes, body_limit) else {
+    return "InvalidRemoteCredentialOperation"
+  }
+  guard request_names.length() == request_values.length() else {
+    return "InvalidHttpRequestHeaders"
+  }
+  let fields = Array::makei(request_names.length(), index => {
+    (request_names[index], request_values[index])
+  })
+  match @credential_io.admit_credential_request_headers(fields) {
+    Err(InvalidRequestHeaders) => return "InvalidHttpRequestHeaders"
+    Err(ReservedRequestHeader) => return "ReservedHttpRequestHeader"
+    Ok(_) => ()
+  }
+  guard @credential_io.valid_credential_response_header_names(
+    Array::from_iter(response_names.iter()),
+  ) else {
+    return "InvalidHttpResponseHeaderNames"
+  }
+  if @credential_io.credential_request_target(target) is None {
+    "InvalidRemoteCredentialOperation"
+  } else {
+    ""
+  }
+}
+
+///|
+#export_name("clientCredentialHttpResponseHeadersFit")
+pub fn client_credential_http_response_headers_fit(
+  values : FixedArray[String],
+) -> Bool {
+  @credential_io.credential_response_header_values_fit(values)
+}
+
+///|
 #export_name("strategyRemoteCredentialGrantPrepare")
 pub fn strategy_remote_credential_grant_prepare(
   issuer_authority : String,

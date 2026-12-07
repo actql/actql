@@ -51,6 +51,7 @@ test('a new Owner field and an omitted generated comparison fail freshness indep
 
 const cli = 'scripts/generate-credential-scope-binding.mjs';
 const cliInputs = [cli, 'src/remote_credential/credential.mbt',
+  'src/connector_io/credential_admission.mbt', 'adapters/host-common/credential-http-reserved.generated.mts',
   credentialScopeBindingPath.replace(/\.mjs$/u, '.d.mts'),
   'src/remote_credential/installation_preparation_subject.mbt',
   'src/remote_credential/installation_preparation_grant.mbt', credentialScopeBindingPath,

@@ -78,6 +78,10 @@ pub fn client_calendar_events_schema_wire(Int32, Int32, Int32) -> Result[String,
 
 pub fn client_calendar_project_events(Bytes, @actql/actql/connectors/calendar/catalog.CalendarEventsQuery, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@actql/actql/connectors/calendar/catalog.CalendarEventsPage, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
 
+pub fn client_credential_http_admission(String, String, Bool, Int32, Int32, FixedArray[String], FixedArray[String], FixedArray[String]) -> String
+
+pub fn client_credential_http_response_headers_fit(FixedArray[String]) -> Bool
+
 pub fn client_host_signer_allows_kind(@run_publication_host.ClientHostSignerSelection, String) -> Bool
 
 pub fn client_host_signer_key_id(@run_publication_host.ClientHostSignerSelection) -> String

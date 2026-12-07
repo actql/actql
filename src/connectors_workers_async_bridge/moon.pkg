@@ -25,4 +25,5 @@ import {
   "actql/actql/remote_transfer" @transfer,
   "moonbitlang/core/encoding/utf8",
   "actql/actql/run_publication_js" @publication_js,
+  "actql/actql/connector_io" @credential_io,
 }

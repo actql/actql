@@ -1,5 +1,36 @@
 import {checked} from './runtime-result.mjs';
 
+type AdmissionFields = [method: string, target: string, bodyPresent: boolean,
+  bodyBytes: number, bodyLimit: number, requestNames: string[], requestValues: string[],
+  responseNames: string[]];
+
+type CredentialHttpBindings = {
+  clientCredentialHttpAdmission(...fields: AdmissionFields): string;
+  clientCredentialHttpResponseHeadersFit(values: string[]): boolean;
+};
+
+const admissions = new WeakMap<object, CredentialHttpBindings>();
+
+// Bind the pure policy to the same Common runtime as the grant. Only the
+// physical Host owns JS values, origin and body storage.
+export function registerCredentialHttpAdmission<Control extends object>(control: Control, moon: unknown): Control {
+  const {clientCredentialHttpAdmission, clientCredentialHttpResponseHeadersFit} =
+    (moon ?? {}) as Partial<CredentialHttpBindings>;
+  if (typeof clientCredentialHttpAdmission === 'function' &&
+      typeof clientCredentialHttpResponseHeadersFit === 'function') {
+    admissions.set(control, Object.freeze({clientCredentialHttpAdmission,
+      clientCredentialHttpResponseHeadersFit}));
+  }
+  return control;
+}
+
+export function credentialHttpAdmission(control: object) {
+  const admission = admissions.get(control);
+  if (admission === undefined) throw Object.assign(new Error('CredentialHttpAdmissionUnavailable'),
+    {code: 'CredentialHttpAdmissionUnavailable'});
+  return admission;
+}
+
 type BigIntInput = Parameters<typeof BigInt>[0];
 type GrantDeclaration = Readonly<{
   issuerAuthority: string;
@@ -85,7 +116,7 @@ const remoteCredentialControls = new WeakMap<object, ReturnType<typeof createRem
 export function remoteCredentialControl(moon: CommonCredentialBindings) {
   let control = remoteCredentialControls.get(moon);
   if (control !== undefined) return control;
-  control = createRemoteCredentialControl(moon);
+  control = registerCredentialHttpAdmission(createRemoteCredentialControl(moon), moon);
   remoteCredentialControls.set(moon, control);
   return control;
 }

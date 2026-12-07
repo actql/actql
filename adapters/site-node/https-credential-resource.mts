@@ -7,14 +7,13 @@ import {credentialInvocationBindingKeys} from
   '../host-common/credential-scope-fields.generated.mjs';
 import {installationPreparationSubjectKeys} from
   '../host-common/installation-preparation-fields.generated.mjs';
-import {observeResponseHeaders} from '../host-common/http-exchange.mjs';
 import {captureSourceResponseCustody} from '../host-common/source-response-custody.mjs';
 import {receive} from './https-credential-response.mjs';
 import {httpsCredentialDefaultRequestBytes, operationFor} from './https-credential-request.mjs';
 
 import type {ClientRequest} from 'node:http';
 import type {RequestOptions} from 'node:https';
-import type {remoteCredentialControl} from '../host-common/remote-credential-control.mjs';
+import {credentialHttpAdmission, type remoteCredentialControl} from '../host-common/remote-credential-control.mjs';
 import type {createInstallationPreparationMetadata} from '../host-common/installation-preparation-metadata.mjs';
 import type {openSqliteCredentialJournal} from './sqlite-credential-journal.mjs';
 
@@ -187,7 +186,7 @@ type ResourceResponse = Readonly<{
   useCid: string;
   accepted: boolean;
   statusCode: PhysicalResponse['statusCode'];
-  headers: ReturnType<typeof observeResponseHeaders>;
+  headers: ReturnType<typeof observeCredentialResponseHeaders>;
   body: Buffer;
 }>;
 type RunResponseFacts = Readonly<{
@@ -851,6 +850,21 @@ export function httpsCredentialResponseWindowBytes(maxResponseBytes: unknown) {
   return BigInt(maxResponseBytes) + 1n;
 }
 
+function observeCredentialResponseHeaders(received: Readonly<Record<string, unknown>>,
+  names: readonly string[], fits: ReturnType<typeof credentialHttpAdmission>['clientCredentialHttpResponseHeadersFit']) {
+  const observed: (readonly [string, string])[] = [];
+  for (const name of names) {
+    const value = received[name];
+    if (value === undefined) continue;
+    if (typeof value !== 'string') throw Object.assign(new Error('HttpHeaderObservationInvalid'),
+      {code: 'HttpHeaderObservationInvalid'});
+    observed.push(Object.freeze([name, value]));
+  }
+  if (!fits(observed.map(entry => entry[1]))) throw Object.assign(new Error('HttpHeaderObservationExceeded'),
+    {code: 'HttpHeaderObservationExceeded'});
+  return Object.freeze(observed);
+}
+
 /// Execute one pre-registered HTTPS operation. Credential material is resolved
 /// and applied inside this adapter and is never returned to Connector code.
 /// An operation is `{method, path, body?, headers?, responseHeaders?}`: the
@@ -917,7 +931,9 @@ async function callCredentialResource({
     fail('InvalidRemoteCredentialRunResponseCapture');
   }
   const selectedScope = metadata ? (control as MetadataControl).scopeFields(scope) : scope as RunScope;
-  const operation = operationFor(operations, selectedScope, maxRequestBytes, text, fail);
+  const admission = credentialHttpAdmission(control);
+  const operation = operationFor(operations, selectedScope, maxRequestBytes, text, fail,
+    admission.clientCredentialHttpAdmission);
   if (metadata && (typeof currentBeforeSend !== 'function' ||
       (selectedScope as Readonly<Record<string, unknown>>).requestMethod !== 'GET' || operation.method !== 'GET' ||
       (selectedScope as Readonly<Record<string, unknown>>).requestPath !== operation.path || operation.requestBytes !== 0 ||
@@ -1070,8 +1086,8 @@ async function callCredentialResource({
     // Only the declared response headers are observed, as bounded pairs; an
     // observation beyond the caps is a refusal of this exchange, recorded
     // below like any other failure after the request started.
-    const headers = observeResponseHeaders(response.headers,
-      operation.responseHeaders);
+    const headers = observeCredentialResponseHeaders(response.headers,
+      operation.responseHeaders, admission.clientCredentialHttpResponseHeadersFit);
     if (!retainRunResponseOriginal) {
       finishing = true;
       journal.finish(claimed.record.useCid, accepted ? 'succeeded' : 'failed');

@@ -10,6 +10,7 @@ fn catalog_operation_configuration(
     secret_path: "/private/provider-token",
     verb,
     max_request_bytes: limit,
+    request_headers: None,
     response_headers: None,
   }
 }

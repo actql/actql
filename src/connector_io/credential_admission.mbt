@@ -80,6 +80,28 @@ pub fn valid_credential_request_bytes(
 }
 
 ///|
+pub fn credential_method(http_method : String) -> Method? {
+  match http_method {
+    "GET" => Some(Get)
+    "POST" => Some(Post)
+    "PUT" => Some(Put)
+    "PATCH" => Some(Patch)
+    "DELETE" => Some(Delete)
+    _ => None
+  }
+}
+
+///|
+/// The Node credential supplier also knows whether a body was provided, even
+/// if its byte length is zero. The Native supplier receives typed bytes.
+pub fn credential_has_required_body(verb : Method, present : Bool) -> Bool {
+  match verb {
+    Get | Delete => !present
+    Post | Put | Patch => present
+  }
+}
+
+///|
 pub fn reserved_credential_header(name : String) -> Bool {
   match name {
     "authorization"
@@ -165,6 +187,28 @@ pub fn admit_credential_request_headers(
     seen.push(name)
   }
   Ok(())
+}
+
+///|
+struct CredentialRequestHeaders {
+  entries : Array[(String, String)]
+}
+
+///|
+pub fn credential_request_headers(
+  entries : Array[(String, String)],
+) -> Result[CredentialRequestHeaders, RequestHeaderIssue] {
+  match admit_credential_request_headers(entries) {
+    Ok(_) => Ok({ entries: entries.copy(), })
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+pub fn CredentialRequestHeaders::entries(
+  self : CredentialRequestHeaders,
+) -> Array[(String, String)] {
+  self.entries.copy()
 }
 
 ///|

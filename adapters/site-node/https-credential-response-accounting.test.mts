@@ -12,6 +12,8 @@ import test, {type TestContext} from 'node:test';
 import {fixtureCertificates} from './https-exchange-fixture.mjs';
 import * as resource from './https-credential-resource.mjs';
 import {receive} from './https-credential-response.mjs';
+import {registerCredentialHttpAdmission} from '../host-common/remote-credential-control.mjs';
+import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 type OpenOptions = Parameters<typeof resource.openHttpsCredentialBinding>[0];
 type RunFixture = Extract<OpenOptions, {control: {kind?: never}}>;
@@ -40,7 +42,8 @@ async function fixture(t: TestContext, handle: RequestListener, {unjoinedOrigina
   const grant = {}, use = {}, outcomes: Parameters<OpenOptions['journal']['finish']>[1][] = [];
   let claims = 0;
   // This fixture supplies only the authority and journal methods exercised by the receiver.
-  const control = {identity: () => 'original-grant'} as unknown as RunFixture['control'];
+  const control = registerCredentialHttpAdmission({identity: () => 'original-grant'},
+    moon) as unknown as RunFixture['control'];
   const journal = {claim(){claims++;return {replayed:false,grant,use,record:{useCid:'original-use',grantCid:'original-grant'}};},
     authorize(){},finish(id: string, outcome: Parameters<OpenOptions['journal']['finish']>[1]){
       assert.equal(id,'original-use');outcomes.push(outcome);}} as unknown as OpenOptions['journal'];

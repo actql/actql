@@ -124,7 +124,7 @@ test "native HTTPS client verifies mTLS and bounds response bytes" {
     .request_bearer_file(
       Get,
       url + "/declared-response-headers",
-      [],
+      [{ name: "x-request-proof", value: "bounded", }],
       b"",
       secret,
       9223372036854775807L,

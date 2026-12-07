@@ -407,12 +407,14 @@ verification: try {
         response.writeHead(403).end();
         return;
       }
-      response.writeHead(200, {'content-type': 'application/json', 'X-Proof': 'credential'});
+      response.writeHead(200, {'content-type': 'application/json',
+        ...(request.headers['x-request-proof'] === 'credential' ? {'X-Proof': 'credential'} : {})});
       response.end('{"authorized":true}');
       return;
     }
     if (request.url === '/declared-response-headers') {
-      if (request.method !== 'GET' || request.headers.authorization !== 'Bearer native-secret') {
+      if (request.method !== 'GET' || request.headers.authorization !== 'Bearer native-secret' ||
+          request.headers['x-request-proof'] !== 'bounded') {
         response.writeHead(403).end();
         return;
       }

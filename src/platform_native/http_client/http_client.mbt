@@ -42,6 +42,24 @@ pub(all) struct NativeHttpHeader {
 }
 
 ///|
+pub fn native_credential_request_headers(
+  declared : @io.CredentialRequestHeaders?,
+  verb : NativeHttpMethod,
+) -> Array[NativeHttpHeader] {
+  let headers : Array[NativeHttpHeader] = declared
+    .map(headers => headers.entries())
+    .unwrap_or([])
+    .map(entry => { name: entry.0, value: entry.1, })
+  if !headers.any(header => header.name == "accept") {
+    headers.push({ name: "accept", value: "application/json", })
+  }
+  if verb != Get {
+    headers.push({ name: "content-type", value: "application/json", })
+  }
+  headers
+}
+
+///|
 /// How a client authenticates itself to the server. The server is always
 /// verified against the configured CA. A bearer credential is read from the
 /// named file for every request, so an atomic replacement of that file

@@ -277,7 +277,7 @@ fn RemoteHttpTransport::post(
         Err(_) => None
         Ok(response) =>
           Some({
-            status: response.status,
+            ..response,
             body: native_remote_http_copy_body(response.body),
           })
       }

@@ -105,6 +105,7 @@ pub(all) struct NativeCredentialOperation {
   secret_path : String
   verb : @http_client.NativeHttpMethod
   max_request_bytes : Int32
+  request_headers : @connector_io.CredentialRequestHeaders?
   response_headers : @connector_io.CredentialResponseHeaderNames?
 }
 

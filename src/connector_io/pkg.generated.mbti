@@ -10,9 +10,17 @@ pub const CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES : Int32 = 8192
 
 pub fn admit_credential_request_headers(Array[(String, String)]) -> Result[Unit, RequestHeaderIssue]
 
+pub fn credential_has_required_body(Method, Bool) -> Bool
+
+pub fn credential_method(String) -> Method?
+
+pub fn credential_request_headers(Array[(String, String)]) -> Result[CredentialRequestHeaders, RequestHeaderIssue]
+
 pub fn credential_request_target(String) -> CredentialRequestTarget?
 
 pub fn credential_response_header_names(Array[String]) -> CredentialResponseHeaderNames?
+
+pub fn credential_response_header_values_fit(FixedArray[String]) -> Bool
 
 pub fn reserved_credential_header(String) -> Bool
 
@@ -28,6 +36,9 @@ pub(all) struct CredentialObservedHeader {
   value : String
   occurrences : Int32
 }
+
+type CredentialRequestHeaders
+pub fn CredentialRequestHeaders::entries(Self) -> Array[(String, String)]
 
 type CredentialRequestTarget
 pub fn CredentialRequestTarget::text(Self) -> String

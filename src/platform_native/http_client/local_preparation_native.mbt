@@ -31,6 +31,7 @@ pub fn Client::get_local_preparation(
   installation : @filesystem.PrivateFileProjection,
   expires_at_milliseconds : Int64,
   request_target~ : @io.CredentialRequestTarget? = None,
+  request_headers~ : @io.CredentialRequestHeaders? = None,
   response_headers~ : @io.CredentialResponseHeaderNames? = None,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
@@ -40,7 +41,10 @@ pub fn Client::get_local_preparation(
     return Err(InvalidRequest)
   }
   let encoded_method = b"GET"
-  let headers = b"accept: application/json\n"
+  guard encode_headers(native_credential_request_headers(request_headers, Get))
+    is Some(headers) else {
+    return Err(InvalidRequest)
+  }
   let body = b""
   let encoded_url = @utf8.encode(url)
   let encoded_target = request_target

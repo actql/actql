@@ -46,6 +46,7 @@ pub(all) struct NativeCredentialOperation {
   secret_path : String
   verb : @http.NativeHttpMethod
   max_request_bytes : Int32
+  request_headers : @io.CredentialRequestHeaders?
   response_headers : @io.CredentialResponseHeaderNames?
 }
 
@@ -827,20 +828,14 @@ fn call_native_credential_resource_owned_scope(
         original,
         expires_at,
         request_target=Some(request_target),
+        request_headers=operation.request_headers,
         response_headers=operation.response_headers,
       )
     None =>
       service.client.request_bearer_file(
         verb,
         operation.resource_origin + operation.path,
-        if verb == @http.Get {
-          [{ name: "accept", value: "application/json", }]
-        } else {
-          [
-            { name: "accept", value: "application/json", },
-            { name: "content-type", value: "application/json", },
-          ]
-        },
+        @http.native_credential_request_headers(operation.request_headers, verb),
         saved_body,
         operation.secret_path,
         expires_at,

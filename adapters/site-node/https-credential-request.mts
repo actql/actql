@@ -1,5 +1,5 @@
-import {checkHttpRequestMethodBody, ownHttpByteRequest, ownRequestHeaders,
-  ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
+import {exchangeLimits, ownHttpByteRequest} from '../host-common/http-exchange.mjs';
+import type {credentialHttpAdmission} from '../host-common/remote-credential-control.mjs';
 
 type NonemptyText = (value: unknown) => value is string;
 type Refusal = (code: string, cause?: unknown) => never;
@@ -19,56 +19,34 @@ type RegisteredOperation = Readonly<{
 // recipe assembly consumes this same bound instead of copying its number.
 export const httpsCredentialDefaultRequestBytes = 1_048_576;
 
-function exactRequestTarget(path: unknown, text: NonemptyText, fail: Refusal) {
-  if (!text(path) || !path.startsWith('/') || path.startsWith('//') ||
-      path.includes('\\') || path.includes('#')) {
-    fail('InvalidRemoteCredentialOperation');
-  }
-  for (let index = 0; index < path.length; index++) {
-    const code = path.charCodeAt(index);
-    if (code < 0x21 || code > 0x7e) {
-      fail('InvalidRemoteCredentialOperation');
-    }
-    if (code === 0x25) {
-      if (index + 2 >= path.length ||
-          !/^[0-9A-Fa-f]{2}$/.test(path.slice(index + 1, index + 3))) {
-        fail('InvalidRemoteCredentialOperation');
-      }
-      index += 2;
-    }
-  }
-  return path;
-}
-
 export function operationFor(operations: unknown, scope: ScopeSelection | null | undefined,
-  maxRequestBytes: number, text: NonemptyText, fail: Refusal) {
+  maxRequestBytes: number, text: NonemptyText, fail: Refusal,
+  admit: ReturnType<typeof credentialHttpAdmission>['clientCredentialHttpAdmission']) {
   if (!(operations instanceof Map) || !text(scope?.operation) ||
       !text(scope?.resourceOrigin)) {
     fail('InvalidRemoteCredentialOperation');
   }
   const operation = operations.get(scope.operation) as RegisteredOperation | null | undefined;
-  if (operation === undefined || operation === null ||
-      typeof operation !== 'object' ||
-      !text(operation.path)) {
+  if (operation === undefined || operation === null || typeof operation !== 'object') {
     fail('UnsupportedRemoteCredentialOperation');
   }
-  const {method} = operation;
-  const binary = operation.bodyBytes !== undefined || operation.bodyMediaType !== undefined ||
-    operation.maxBodyBytes !== undefined;
-  let body = operation.body, bodyMediaType = 'application/json';
+  const {method, path, body: inputBody, bodyBytes, bodyMediaType: mediaType, maxBodyBytes} = operation;
+  if (!text(path) || typeof method !== 'string') fail('UnsupportedRemoteCredentialOperation');
+  const requestLimit = Math.min(maxRequestBytes, httpsCredentialDefaultRequestBytes);
+  const binary = bodyBytes !== undefined || mediaType !== undefined || maxBodyBytes !== undefined;
+  let body = inputBody, bodyMediaType = 'application/json';
   try {
     if (binary) {
       // Reject the outer call mismatch before allocating the physical copy.
       // This is an independent transport ceiling, not proof of funding.
-      if (!Number.isSafeInteger(operation.maxBodyBytes) ||
-          (operation.maxBodyBytes as number) > maxRequestBytes) fail('InvalidRemoteCredentialOperation');
-      const request = ownHttpByteRequest({method, path: operation.path,
-        body, bodyBytes: operation.bodyBytes, bodyMediaType: operation.bodyMediaType,
-        maxBodyBytes: operation.maxBodyBytes});
+      if (typeof maxBodyBytes !== 'number' || !Number.isSafeInteger(maxBodyBytes) ||
+          maxBodyBytes > maxRequestBytes) fail('InvalidRemoteCredentialOperation');
+      const request = ownHttpByteRequest({method, path,
+        body, bodyBytes, bodyMediaType: mediaType, maxBodyBytes: Math.min(maxBodyBytes, requestLimit)});
       body = request.bodyBytes;
       bodyMediaType = request.bodyMediaType as string;
-    } else {
-      checkHttpRequestMethodBody(method, body, {requireBody: true});
+    } else if (body !== undefined && typeof body !== 'string') {
+      fail('InvalidRemoteCredentialOperation');
     }
   } catch (error) {
     fail((error as {code?: unknown} | null | undefined)?.code === 'InvalidHttpRequestMethod'
@@ -76,14 +54,29 @@ export function operationFor(operations: unknown, scope: ScopeSelection | null |
       : 'InvalidRemoteCredentialOperation', error);
   }
   const requestBytes = body === undefined ? 0 : Buffer.byteLength(body as string | Buffer);
-  if (requestBytes > maxRequestBytes) {
-    fail('InvalidRemoteCredentialOperation');
+  // Own the JS input before lending it to Common. Header sizes and the
+  // reserved-name, target, method and body rules are decided there.
+  if (requestBytes > httpsCredentialDefaultRequestBytes) fail('InvalidRemoteCredentialOperation');
+  const {headers = [], responseHeaders: responseNames = []} = operation;
+  if (!Array.isArray(headers) || headers.length > exchangeLimits.maxRequestHeaders) fail('InvalidHttpRequestHeaders');
+  if (!Array.isArray(responseNames) || responseNames.length > exchangeLimits.maxObservedHeaders) fail('InvalidHttpResponseHeaderNames');
+  const requestFields: (readonly [string, string])[] = [];
+  for (let index = 0, size = headers.length; index < size; index++) {
+    const entry = headers[index];
+    if (!Array.isArray(entry) || entry.length !== 2) fail('InvalidHttpRequestHeaders');
+    const name = entry[0], value = entry[1];
+    if (typeof name !== 'string' || typeof value !== 'string') fail('InvalidHttpRequestHeaders');
+    requestFields.push(Object.freeze([name, value]));
   }
-  // Allowed non-secret request headers and the declared response header
-  // names travel with the registered operation; the typed exchange refuses
-  // reserved names and over-long values before anything is sent.
-  const headers = ownRequestHeaders(operation.headers);
-  const responseHeaders = ownResponseHeaderNames(operation.responseHeaders);
+  const responseHeaders: string[] = [];
+  for (let index = 0, size = responseNames.length; index < size; index++) {
+    const name = responseNames[index];
+    if (typeof name !== 'string') fail('InvalidHttpResponseHeaderNames');
+    responseHeaders.push(name);
+  }
+  const issue = admit(method, path, body !== undefined, requestBytes, requestLimit,
+    requestFields.map(field => field[0]), requestFields.map(field => field[1]), responseHeaders);
+  if (issue !== '') fail(issue);
   let origin: URL;
   try {
     origin = new URL(scope.resourceOrigin);
@@ -95,14 +88,14 @@ export function operationFor(operations: unknown, scope: ScopeSelection | null |
     fail('InvalidRemoteCredentialOperation');
   }
   return Object.freeze({
-    method: method as string,
+    method,
     hostname: origin.hostname,
     port: origin.port || undefined,
-    path: exactRequestTarget(operation.path, text, fail),
+    path,
     body: body as string | Buffer | undefined,
     bodyMediaType,
     requestBytes,
-    headers,
-    responseHeaders,
+    headers: Object.freeze(requestFields),
+    responseHeaders: Object.freeze(responseHeaders),
   });
 }

@@ -9,6 +9,8 @@
 // shortened observation that a provider could read as "no next page".
 // Observed header values are returned to the provider that declared them and
 // are not retained by this boundary.
+import {reservedCredentialHeaders} from './credential-http-reserved.generated.mjs';
+
 type UncheckedRequest = {method: unknown; path: unknown; query?: unknown; headers?: unknown; body?: unknown};
 type QueryConstruction = {maxQueryBytes?: number; maxTargetBytes?: number};
 
@@ -47,13 +49,7 @@ export function checkHttpRequestMethodBody(method: unknown, body: unknown,
 // Headers the credential resource owns, that carry credentials, or that
 // reshape the connection. A provider never sets them, and an installation
 // never declares them as observed response headers.
-const reservedRequestHeaders = new Set([
-  'authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'host',
-  'x-cybozu-api-token', 'x-cybozu-authorization',
-  'content-length', 'content-type', 'transfer-encoding', 'connection',
-  'upgrade', 'keep-alive', 'te', 'trailer', 'expect', 'proxy-connection',
-  'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto',
-]);
+const reservedRequestHeaders = new Set(reservedCredentialHeaders);
 
 const headerNamePattern = /^[a-z0-9][a-z0-9-]*$/u;
 const visibleAscii = /^[\x21-\x7e][\x20-\x7e]*$/u;

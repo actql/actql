@@ -25,6 +25,10 @@ import {
 }
 
 // Values
+pub fn client_credential_http_admission(String, String, Bool, Int32, Int32, FixedArray[String], FixedArray[String], FixedArray[String]) -> String
+
+pub fn client_credential_http_response_headers_fit(FixedArray[String]) -> Bool
+
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
 pub fn physical_manifest_admit(String, String, String, String, Int32, Array[String], Array[Int64], Array[Int32], Int32, Int32, Int64) -> Array[String]

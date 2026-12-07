@@ -229,6 +229,7 @@ fn execute_checked(matches : @argparse.Matches) -> String raise CommandStop {
           path: checked(option(matches, "resource-path")),
           verb: @http.Get,
           max_request_bytes: 0,
+          request_headers: None,
           response_headers: None,
           secret_path: checked(option(matches, "secret-file")),
         },

@@ -31,4 +31,5 @@ import {
   "actql/actql/execution_authorization" @authorization,
   "moonbitlang/core/debug",
   "actql/actql/run_publication_js" @publication_js,
+  "actql/actql/connector_io" @credential_io,
 }

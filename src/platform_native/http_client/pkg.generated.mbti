@@ -14,6 +14,8 @@ pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, Nat
 
 pub fn load_library_with_custody(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeHttpLibraryLoadError]
 
+pub fn native_credential_request_headers(@connector_io.CredentialRequestHeaders?, NativeHttpMethod) -> Array[NativeHttpHeader]
+
 // Errors
 
 // Types and methods
@@ -23,7 +25,7 @@ pub fn Client::close(Self) -> Bool
 pub fn Client::close_bearer_post_in_original_scope(Self) -> Result[Unit, NativeHttpIssue]
 pub fn Client::close_checked(Self) -> Result[Unit, NativeHttpIssue]
 pub fn Client::get_bearer_file(Self, String, String, Int64) -> Result[NativeHttpResponse, NativeHttpIssue]
-pub fn Client::get_local_preparation(Self, String, @filesystem.PrivateFileProjection, Int64, request_target? : @connector_io.CredentialRequestTarget?, response_headers? : @connector_io.CredentialResponseHeaderNames?) -> Result[NativeHttpResponse, NativeHttpIssue]
+pub fn Client::get_local_preparation(Self, String, @filesystem.PrivateFileProjection, Int64, request_target? : @connector_io.CredentialRequestTarget?, request_headers? : @connector_io.CredentialRequestHeaders?, response_headers? : @connector_io.CredentialResponseHeaderNames?) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::poll_bearer_post(Self, wait_milliseconds? : Int32) -> Result[NativeHttpResponse?, NativeHttpIssue]
 pub fn Client::poll_measured_bearer_post(Self, FixedArray[Int64], wait_milliseconds? : Int32) -> Result[NativeHttpResponse?, NativeHttpIssue]
 pub fn Client::post_json(Self, String, Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
