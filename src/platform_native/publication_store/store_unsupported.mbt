@@ -522,7 +522,9 @@ pub fn Store::resolve_committed_result(
   _max_wire_bytes : Int32,
   _max_nodes : Int32,
   _max_depth : Int32,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
+  ignore(original_read)
   Err(UnsupportedTarget)
 }
 

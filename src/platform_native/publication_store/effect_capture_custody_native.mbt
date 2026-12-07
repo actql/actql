@@ -1160,11 +1160,12 @@ fn Store::restore_effect_checkpoint_custody_in_scope(
 pub fn Store::effect_checkpoint_restore_construction(
   self : Store,
   checkpoint : @checkpoint.SealedCheckpoint,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  self.with_read(fn(store_read) {
+  let observe = fn(store_read : @sqlite.NativeStoreRead) {
     match require_store_open(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -1232,7 +1233,8 @@ pub fn Store::effect_checkpoint_restore_construction(
         },
       ),
     )
-  })
+  }
+  self.with_read(observe, original_read~)
 }
 
 ///|
@@ -1260,8 +1262,8 @@ pub fn Store::restore_confirmed_effect_checkpoint_custody(
 }
 
 ///|
-/// Return the material of the confirmed pair only after its physical
-/// snapshot and original Store scope have both returned.
+/// Observe the confirmed pair inside one physical snapshot. A supplied
+/// original Read stays with the caller, which owns its eventual return.
 pub fn Store::observe_restored_effect_checkpoint(
   self : Store,
   checkpoint : @checkpoint.SealedCheckpoint,
@@ -1269,11 +1271,15 @@ pub fn Store::observe_restored_effect_checkpoint(
   crypto : @signature.Library,
   key : Bytes,
   continuation_extent : @sqlite.NativeJournalHeader,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
   NativePublicationStoreIssue,
 ] {
   if !self.canonical_publication {
+    if original_read is Some(_) {
+      return Err(InvalidConfiguration)
+    }
     return self
       .restore_confirmed_effect_checkpoint_custody(
         checkpoint,
@@ -1287,7 +1293,7 @@ pub fn Store::observe_restored_effect_checkpoint(
   guard self.operation_original is Some(_) else {
     return Err(InvalidConfiguration)
   }
-  let restored = self.with_read(fn(store_read) {
+  let observe = fn(store_read : @sqlite.NativeStoreRead) {
     self.with_canonical_publication_snapshot(() => {
       let stamp = match self.observe_publication_read_stamp(store_read) {
         Ok(value) => value
@@ -1304,8 +1310,8 @@ pub fn Store::observe_restored_effect_checkpoint(
         fixed_snapshot=true,
       )
     })
-  })
-  match restored {
+  }
+  match self.with_read(observe, original_read~) {
     Ok((stamp, custody, persisted, continuation)) => {
       custody.saved_observation = Some({ stamp, })
       Ok((custody, persisted, continuation))
@@ -1319,13 +1325,14 @@ pub fn Store::observe_restored_effect_checkpoint(
 
 ///|
 /// Refresh only this original encrypted pair. Comparison and any exact
-/// fallback reads run inside the same physical snapshot. A declined
-/// transaction stop or Store return cannot refresh the held observation.
+/// fallback reads run inside the same physical snapshot. If the caller
+/// supplies a Read, it still owns the return of that Read.
 pub fn EffectCheckpointCustody::reobserve_saved_pair(
   self : EffectCheckpointCustody,
   retained_bytes : Int64,
   workspace_bytes : Int64,
   contiguous_bytes : Int64,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let store = self.checkpoint.store
   guard store.canonical_publication &&
@@ -1341,7 +1348,7 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
     return Err(InvalidConfiguration)
   }
   self.saved_observation = None
-  let observed = store.with_read(fn(store_read) {
+  let observe = fn(store_read : @sqlite.NativeStoreRead) {
     store.with_canonical_publication_snapshot(() => {
       self.reobserve_saved_pair_in_snapshot(store_read, prior.stamp, () => {
         original
@@ -1351,8 +1358,8 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
         .map_err(issue => Database(issue))
       })
     })
-  })
-  match observed {
+  }
+  match store.with_read(observe, original_read~) {
     Ok(stamp) => {
       self.saved_observation = Some({ stamp, })
       Ok(())

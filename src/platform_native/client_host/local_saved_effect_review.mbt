@@ -178,8 +178,12 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
     if record.publication_binding != Some(binding) || self.retired {
       return Err(Journal(CustodyLost))
     }
+    let original_read = operations.store_write.map(write => write.read_access())
     let (extent, layout) = match
-      self.store.effect_checkpoint_restore_construction(checkpoint.artifact) {
+      self.store.effect_checkpoint_restore_construction(
+        checkpoint.artifact,
+        original_read~,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(PublicationObservation(issue)))
     }
@@ -262,6 +266,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
         capture.crypto,
         key,
         extent,
+        original_read~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(PublicationObservation(issue)))
@@ -303,6 +308,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
 ///|
 fn NativeLocalSavedEffectReview::reobserve_saved_effect_checkpoint(
   self : Self,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if !self.store.uses_combined_publication() {
     return Ok(())
@@ -311,13 +317,14 @@ fn NativeLocalSavedEffectReview::reobserve_saved_effect_checkpoint(
     self._retained_checkpoint is Some((custody, workspace, block)) else {
     return Err(Journal(CustodyLost))
   }
-  self
-  .saved_capture_store_current()
-  .bind(_ => {
-    custody
-    .reobserve_saved_pair(self._retained_constructor_bytes, workspace, block)
-    .map_err(issue => Journal(PublicationObservation(issue)))
-  })
+  custody
+  .reobserve_saved_pair(
+    self._retained_constructor_bytes,
+    workspace,
+    block,
+    original_read~,
+  )
+  .map_err(issue => Journal(PublicationObservation(issue)))
 }
 
 ///|
@@ -342,7 +349,7 @@ pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(
     !receiver.closing &&
     !receiver.closed &&
     journal.bridge is Some(bridge) &&
-    !self.store.matches_original_operation(bridge) &&
+    self.store.matches_original_operation(bridge) &&
     (host.database.matches_original_store_operation(bridge) || !receiver.ready) else {
     return Err(OriginalResourceScopePending)
   }
@@ -361,7 +368,10 @@ pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(
     }
     CompleteCheckpointApproval(receiver)
   }
-  match self.reobserve_saved_effect_checkpoint() {
+  match
+    self
+    .saved_capture_store_current()
+    .bind(_ => self.reobserve_saved_effect_checkpoint()) {
     Err(issue) => Err(issue)
     Ok(_) => {
       self._checkpoint_approval_read = Some(observed)

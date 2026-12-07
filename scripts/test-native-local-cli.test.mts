@@ -258,16 +258,12 @@ for (const [suffix, description] of [
       const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
       const foreignJournal = join(foreignRoot, stateDirectory, journalDatabaseFile);
       const beforeForeign = inspectNativeLocalJournal(foreignJournal);
-      const {resultsDirectory, databaseFile} = localSqliteFormat.publicationStore;
-      const foreignPublication = join(foreignRoot, resultsDirectory, databaseFile);
-      const beforePublication = await readFile(foreignPublication);
       const foreign = runNative([...foreignArgs, ...args], scratch.path);
       assert.equal(foreign.status, 1, foreign.stderr);
       assert.equal(foreign.stdout, '');
       assert.match(foreign.stderr, /LocalHostAdoptionRefused/u);
       assertNativeLocalJournalUnchanged(beforeForeign, inspectNativeLocalJournal(foreignJournal),
-        'A foreign original cannot add or change Submission and Run records');
-      assert.deepEqual(await readFile(foreignPublication), beforePublication);
+        'A foreign original cannot add or change Submission, Run or Publication records');
       const stillUnaccepted = runNative(['lookup-submission', '--submission-ref-file', referenceFile]);
       assert.equal(stillUnaccepted.status, 0, stillUnaccepted.stderr);
       assert.deepEqual(JSON.parse(stillUnaccepted.stdout), unaccepted);
@@ -389,10 +385,10 @@ test('Native Local initial Read refuses an oversized Project and completes its f
   assert.deepEqual(await readFile(join(rejected,'actql.config.json')),configuration);
 });
 
-test('Native Local refuses an interrupted first adoption and preserves both stores', async () => {
+test('Native Local refuses an interrupted first adoption and preserves the combined Store', async () => {
   const interrupted = join(scratch.path, 'interrupted-adoption');
   const separate = join(scratch.path, 'separate-adoption');
-  const {storeLocation, publicationStore} = localSqliteFormat;
+  const {storeLocation, combinedStore, publicationStore} = localSqliteFormat;
   const journal = join(storeLocation.stateDirectory, storeLocation.journalDatabaseFile);
   const publication = join(publicationStore.resultsDirectory, publicationStore.databaseFile);
   const initializing = join(storeLocation.stateDirectory, 'journal-initializing.json');
@@ -417,13 +413,12 @@ test('Native Local refuses an interrupted first adoption and preserves both stor
   }
   adopt(interrupted);
   const committed = await inventory(interrupted);
-  assert.equal(committed.get(journal)!.bytes!.readUInt32BE(68), localSqliteFormat.applicationId);
-  assert.equal(committed.get(publication)!.bytes!.readUInt32BE(68), publicationStore.applicationId);
+  assert.equal(committed.get(journal)!.bytes!.readUInt32BE(68), combinedStore.applicationId);
+  assert.equal(committed.has(publication), false);
   assert.deepEqual(committed.get(initializing)!.bytes, committed.get(custody)!.bytes);
   assert(![...committed.keys()].some(name => /-(?:wal|shm|journal)$/u.test(name)));
 
-  // Reproduce the durable state seen after Publication COMMIT and close, at
-  // the entry to the first Journal open. Keep both custody records and inodes.
+  // Keep the original custody records and inode with an incomplete database.
   await truncate(join(interrupted, journal), 0);
   const before = await inventory(interrupted);
   const expected = new Map(committed);
@@ -449,11 +444,9 @@ test('Native Local refuses an interrupted first adoption and preserves both stor
 
   adopt(separate);
   const recovered = await inventory(separate);
-  for (const [path, applicationId] of [[journal, localSqliteFormat.applicationId],
-    [publication, publicationStore.applicationId]] as const) {
-    assert.equal(recovered.get(path)!.bytes!.readUInt32BE(68), applicationId);
-    assert.notDeepEqual([recovered.get(path)!.dev, recovered.get(path)!.ino],
-      [before.get(path)!.dev, before.get(path)!.ino]);
-  }
+  assert.equal(recovered.get(journal)!.bytes!.readUInt32BE(68), combinedStore.applicationId);
+  assert.equal(recovered.has(publication), false);
+  assert.notDeepEqual([recovered.get(journal)!.dev, recovered.get(journal)!.ino],
+    [before.get(journal)!.dev, before.get(journal)!.ino]);
   assert.deepEqual(await inventory(interrupted), before);
 });

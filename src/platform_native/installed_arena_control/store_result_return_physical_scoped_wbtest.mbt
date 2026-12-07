@@ -413,10 +413,18 @@ fn commit_store_result_fixture(
 }
 
 ///|
+priv enum CombinedJournalProbe {
+  CommittedManifest
+  SplitPublicationDatabase
+  SplitPublicationWal
+}
+
+///|
 fn combined_result_manifest_work(
   host : InstalledArenaHost,
   sqlite : InstalledArenaSqliteLibrary,
   path : String,
+  probe : CombinedJournalProbe,
 ) -> Bool raise {
   let library = sqlite.library.unwrap()
   let journal_root = @filesystem.open_root(path).unwrap()
@@ -477,9 +485,22 @@ fn combined_result_manifest_work(
       ),
     )
   }
-  let publication_root = @filesystem.open_root(path + "/store").unwrap()
+  let close_journal = fn() raise {
+    original.enter_cleanup().unwrap()
+    database.close_checked().unwrap()
+    original.leave_store().unwrap()
+    original.close_checked().unwrap()
+    assert_false(database.matches_original_store_operation(original))
+    journal_root.close().unwrap()
+  }
   let legacy = @host.client_local_publication_database_filename()
-  for name in [legacy, legacy + "-wal"] {
+  let legacy_name = match probe {
+    CommittedManifest => None
+    SplitPublicationDatabase => Some(legacy)
+    SplitPublicationWal => Some(legacy + "-wal")
+  }
+  if legacy_name is Some(name) {
+    let publication_root = @filesystem.open_root(path + "/store").unwrap()
     let writer = publication_root.create_writer("old-publication", 3L).unwrap()
     writer.append(b"old").unwrap()
     let retained = writer.seal(name).unwrap()
@@ -487,15 +508,20 @@ fn combined_result_manifest_work(
     guard open_store() is Err(@store.CleanupRequired(failure)) else {
       fail("combined Store accepted a lone legacy publication file")
     }
-    assert_true(failure.issue() is @store.UnknownStoreFormat(_))
+    guard failure.issue() is @store.UnknownStoreFormat(root) &&
+      root == path + "/store" else {
+      fail("expected the original format refusal for \{name}")
+    }
     failure.retry_cleanup().unwrap()
     assert_eq(
       publication_root.inspect_generation(name).unwrap(),
       Some(retained),
     )
     publication_root.reclaim_generation(name, retained).unwrap()
+    publication_root.close().unwrap()
+    close_journal()
+    return true
   }
-  publication_root.close().unwrap()
   let store = open_store().unwrap()
   let fixture = store_result_commit_fixture(
     store, authority, "combined-manifest",
@@ -631,18 +657,32 @@ fn combined_result_manifest_work(
     fixture.material_generation_cid,
   )
   assert_true(store.close().unwrap())
-  original.enter_cleanup().unwrap()
-  database.close_checked().unwrap()
-  original.leave_store().unwrap()
-  original.close_checked().unwrap()
-  assert_false(database.matches_original_store_operation(original))
-  journal_root.close().unwrap()
+  close_journal()
   true
 }
 
 ///|
 test "combined Journal Read observes committed Result names on its same SQLite connection" {
-  store_wal_physical_case(false, combined_manifest_probe=true)
+  store_wal_physical_case(
+    false,
+    combined_manifest_probe=Some(CommittedManifest),
+  )
+}
+
+///|
+test "combined Store refuses a leftover split Publication database" {
+  store_wal_physical_case(
+    false,
+    combined_manifest_probe=Some(SplitPublicationDatabase),
+  )
+}
+
+///|
+test "combined Store refuses a leftover split Publication WAL" {
+  store_wal_physical_case(
+    false,
+    combined_manifest_probe=Some(SplitPublicationWal),
+  )
 }
 
 ///|

@@ -122,7 +122,7 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
   ) => {
     let current = () => {
       !self.retired &&
-      self.store.retained_data_current() is Ok(_) &&
+      self.saved_capture_store_current(journal=Some(host.database)) is Ok(_) &&
       host.lookup_submitted_checkpoint_metadata_with_operations(
         self.capture.crypto,
         self.principal,
@@ -142,7 +142,8 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
     if !current() {
       return Err(Journal(CustodyLost))
     }
-    match self.reobserve_saved_effect_checkpoint() {
+    let original_read = operations.store_write.map(write => write.read_access())
+    match self.reobserve_saved_effect_checkpoint(original_read~) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }

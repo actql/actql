@@ -453,9 +453,11 @@ async function modelCustodyOptions(project: string, originals: ModelOriginals, c
   assert.equal(new Set(tasks).size, count);
   const {native: {run}} = await json<{native: {run: {store_authority_cid: string; namespace_id: string}}}>(
     join(project, 'run.json'));
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const journalPath = join(project, stateDirectory, journalDatabaseFile);
   return {
-    journalPath: join(project, localSqliteFormat.storeLocation.stateDirectory, localSqliteFormat.storeLocation.journalDatabaseFile),
-    storePath: join(project, 'results/.actql-publication.sqlite3'),
+    journalPath,
+    storePath: journalPath,
     authority: run.store_authority_cid, namespace: run.namespace_id, provider: sharedProvider, tasks,
     providerByTask: new Map(originals.map(({task, provider}) => [task, provider])),
   };

@@ -363,7 +363,18 @@ fn[T] Store::finish_operation(
 fn[T] Store::with_read(
   self : Store,
   call : (@sqlite.NativeStoreRead) -> Result[T, NativePublicationStoreIssue],
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
+  if original_read is Some(read) {
+    guard self.operation_original is Some(original) &&
+      read.matches_original_store_operation(original) &&
+      original.pending_scope() is Ok(true) else {
+      return Err(InvalidConfiguration)
+    }
+    return self
+      .require_operation_ready(false, false, false)
+      .bind(_ => call(read))
+  }
   match self.enter_operation(false, false, false) {
     Err(issue) => Err(issue)
     Ok(access) => self.finish_operation(call(access.read_access()))
@@ -3964,8 +3975,9 @@ pub fn Store::resolve_committed_result(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  let observe = fn(store_read : @sqlite.NativeStoreRead) {
     let resolve = () => {
       self.resolve_committed_result_in_scope(
         store_read, namespace_id, authority_scope_cid, run_definition_cid, result_name,
@@ -3979,7 +3991,8 @@ pub fn Store::resolve_committed_result(
     } else {
       resolve()
     }
-  })
+  }
+  self.with_read(observe, original_read~)
 }
 
 ///|
@@ -5740,16 +5753,7 @@ pub fn Store::lookup_result_delivery(
       self.lookup_result_delivery_in_scope(store_read, scope)
     }
   }
-  if original_read is Some(read) {
-    guard self.operation_original is Some(original) &&
-      read.matches_original_store_operation(original) &&
-      original.pending_scope() is Ok(true) else {
-      return Err(InvalidConfiguration)
-    }
-    self.require_operation_ready(false, false, false).bind(_ => observe(read))
-  } else {
-    self.with_read(observe)
-  }
+  self.with_read(observe, original_read~)
 }
 
 ///|

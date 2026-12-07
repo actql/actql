@@ -330,6 +330,7 @@ fn NativeLocalSavedEffectReview::prepare_saved_capture_reference_key(
 ///|
 fn NativeLocalSavedEffectReview::saved_capture_store_current(
   self : NativeLocalSavedEffectReview,
+  journal~ : @sqlite.Database? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.retired && self._retained_store_location is Some(location) else {
     return Err(Journal(CustodyLost))
@@ -339,7 +340,12 @@ fn NativeLocalSavedEffectReview::saved_capture_store_current(
     Ok(_) => return Err(Journal(CustodyLost))
     Err(issue) => return Err(Journal(PublicationObservation(issue)))
   }
-  match self.store.retained_data_current() {
+  let current = match journal {
+    Some(database) if self.store.uses_combined_publication() =>
+      self.store.journal_publication_current(database)
+    _ => self.store.retained_data_current()
+  }
+  match current {
     Ok(_) => self.capture.check_original_read_lifetime()
     Err(issue) => Err(Journal(PublicationObservation(issue)))
   }
@@ -356,7 +362,7 @@ fn NativeLocalSavedEffectReview::require_saved_capture_current(
   operations : NativeClientJournalOperationAccess,
   now : Double,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  match self.saved_capture_store_current() {
+  match self.saved_capture_store_current(journal=Some(host.database)) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -396,13 +402,13 @@ fn NativeLocalSavedEffectReview::require_saved_capture_current(
     is Ok(@authorization.Allow(_)) else {
     return Err(Journal(AuthorizationDenied))
   }
-  self.saved_capture_store_current()
+  self.saved_capture_store_current(journal=Some(host.database))
 }
 
 ///|
 /// Complete the reference on the same entered Read after the first Journal
-/// flight returns. The independent Store must return before that exact Journal
-/// can reenter to check the original checkpoint. Inline records skip this path.
+/// flight returns. The Store read must finish before the Journal can check the
+/// original checkpoint again. Inline records skip this path.
 pub fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
   self : NativeLocalSavedEffectReview,
   journal : NativeLocalStoreOperation,
@@ -427,7 +433,8 @@ pub fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
     journal.bridge is Some(bridge) &&
     capture.opening is JournalAcquired(host) &&
     host.database.matches_original_store_operation(bridge) &&
-    !self.store.matches_original_operation(bridge) else {
+    self.store.matches_original_operation(bridge) ==
+    self.store.uses_combined_publication() else {
     return Err(StoreOperationForeignOriginal)
   }
   // Consume the original key/attempt before either physical Store callback.

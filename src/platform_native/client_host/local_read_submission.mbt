@@ -123,7 +123,7 @@ pub fn NativeLocalReadPolicyBinding::lookup_submitted_result_delivery_in_origina
   guard self.capture is Some(capture) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  read_binding_in_original_read(capture, (host, _operations) => {
+  read_binding_in_original_read(capture, (host, operations) => {
     if !physical_equal(host, self.host) {
       return Err(SelectionMismatch)
     }
@@ -141,15 +141,19 @@ pub fn NativeLocalReadPolicyBinding::lookup_submitted_result_delivery_in_origina
       Ok(_) => ()
     }
     let observed = match
-      @result_access.lookup_native_result_delivery_attempt(service, {
-        namespace_id: request.namespace_id,
-        authority_scope_cid: request.authority_scope_cid,
-        run_definition_cid: request.run_definition_cid,
-        principal_id: request.principal_id,
-        purpose: request.purpose,
-        result_name: request.result_name,
-        attempt_id: request.attempt_id,
-      }) {
+      @result_access.lookup_native_result_delivery_attempt(
+        service,
+        {
+          namespace_id: request.namespace_id,
+          authority_scope_cid: request.authority_scope_cid,
+          run_definition_cid: request.run_definition_cid,
+          principal_id: request.principal_id,
+          purpose: request.purpose,
+          result_name: request.result_name,
+          attempt_id: request.attempt_id,
+        },
+        original_read=operations.store_write.map(write => write.read_access()),
+      ) {
       Ok(value) => value
       Err(issue) => return Err(SubmittedResult(ResultAccess(issue)))
     }
