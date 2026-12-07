@@ -7,11 +7,8 @@ import {fileURLToPath} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
 import {createCommandEvidence, checkCommandEvidenceUpload} from './packed-query-evidence.mjs';
-import {assertTestExecution, testExecutionResult} from './test-execution.mjs';
 import {createPackedGraphCommand} from './fixtures/packed-graph-command.mjs';
 
-type ControlledCommand = (executable: string, args: readonly string[], cwd?: string,
-  env?: NodeJS.ProcessEnv, verifyTests?: boolean) => Promise<string>;
 type WorkflowStep = {id?: string; name?: string; run?: string; if?: string; uses?: string;
   with?: {directory: string; path: string}};
 type Workflow = {jobs: Record<string, {steps: WorkflowStep[]}>};
@@ -24,22 +21,14 @@ async function graphCommandFixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-graph-command-'));
   t.after(() => rm(root, {recursive:true, force:true}));
   const repository = fileURLToPath(new URL('../', import.meta.url));
-  const source = await readFile(new URL('./fixtures/packed-graph-command.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('async function run(');
-  const end = source.lastIndexOf('\n}');
-  assert(start > 0 && end > start);
   const environment = {...process.env, ACTQL_TEST_TOKEN:'SYNTHETIC-PRIVATE-GRAPH-TOKEN'};
   const commandEvidence = createCommandEvidence({scratch:root, cwd:repository, env:environment});
-  const run: ControlledCommand = Function('commandEvidence', 'root', 'environment', 'writeFile', 'join',
-    'assertTestExecution', 'testExecutionResult', 'spawnSync',
-    `let sequence = 0; ${source.slice(start,end)}; return run;`)(commandEvidence, root,
-    environment, writeFile, join, assertTestExecution, testExecutionResult, spawnSync);
+  const run = createPackedGraphCommand(root, environment, commandEvidence);
   return {root, environment, commandEvidence, run};
 }
 
 test('packed Graph original nonzero child retains bounded redacted diagnostics for upload', async t => {
-  const {commandEvidence, root, environment} = await graphCommandFixture(t);
-  const run = createPackedGraphCommand(root, environment, commandEvidence);
+  const {commandEvidence, run} = await graphCommandFixture(t);
   await assert.rejects(run(process.execPath, ['-e',
     "process.stdout.write('GraphActualChildFailure:'+process.env.ACTQL_TEST_TOKEN);" +
     "process.stderr.write('OriginalGraphChildError');process.exitCode=7"]),
