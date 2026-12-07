@@ -171,19 +171,17 @@ pub fn[E] read_client_waiting_effect_checkpoint_locator(
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   resume_binding~ : @checkpoint.ResumeBinding? = None,
 ) -> Result[ClientEffectWaitingOriginal, E] {
-  guard locator.revision == 0L &&
-    locator.body.length() > 0 &&
-    locator.body.length() <= 262144 else {
+  guard !locator.body.is_empty() &&
+    locator.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
     return Err(custody_lost)
   }
   match fund(locator.body.length(), 4096, 64) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard decode_client_checkpoint_locator(locator.body)
-    is Ok((request, id, checkpoint_cid)) &&
-    client_request_authority_scope_cid(request) == authority_scope_cid &&
-    locator.key == client_checkpoint_locator_key(authority_scope_cid, id) else {
+  guard decode_client_checkpoint_locator(locator)
+    is Ok({ request, state: ActiveCheckpointLocator, .. }) &&
+    client_request_authority_scope_cid(request) == authority_scope_cid else {
     return Err(custody_lost)
   }
   let scope = client_request_scope_cid(request)
@@ -193,46 +191,48 @@ pub fn[E] read_client_waiting_effect_checkpoint_locator(
     Err(issue) => return Err(issue)
   }
   let run = match decode_run(row) {
-    Ok(run) => run
+    Ok(run) if client_request_identity_relation(request, run.request) ==
+      SameRequest => run
+    Ok(_) => return Err(custody_lost)
     Err(issue) => return Err(issue)
   }
-  guard client_request_identity_relation(request, run.request) == SameRequest else {
-    return Err(custody_lost)
-  }
+  read_active_effect_waiting(
+    namespace_id, authority_scope_cid, store_binding, locator, row, run, read, custody_lost,
+    fund, resume_binding,
+  )
+}
+
+///|
+fn[E] read_active_effect_waiting(
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_binding : String,
+  locator : ClientJournalPhysicalRow,
+  row : ClientJournalPhysicalRow,
+  run : ClientRunJournalEncoding,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  resume_binding : @checkpoint.ResumeBinding?,
+) -> Result[ClientEffectWaitingOriginal, E] {
   read_client_waiting_effect_original(
     namespace_id,
     authority_scope_cid,
     @publication.publication_contract_identity(run.definition),
     store_binding,
     (namespace_name, key) => {
-      if namespace_name == "client_runs" {
-        if key == row.key {
-          Ok(Some(row))
-        } else {
-          Err(custody_lost)
-        }
-      } else {
-        read(namespace_name, key)
+      match namespace_name {
+        "client_runs" => Ok(if key == row.key { Some(row) } else { None })
+        "client_checkpoint_id_index" =>
+          Ok(if key == locator.key { Some(locator) } else { None })
+        _ => read(namespace_name, key)
       }
     },
     _ => Ok(run),
     custody_lost,
     fund,
     resume_binding~,
-  ).bind(original => {
-    if original.checkpoint.artifact.checkpoint.checkpoint_id == id &&
-      original.checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
-      client_checkpoint_locator_body(
-        original.run.request,
-        original.checkpoint.artifact,
-      )
-      is Ok(body) &&
-      body == locator.body {
-      Ok(original)
-    } else {
-      Err(custody_lost)
-    }
-  })
+  )
 }
 
 ///|
@@ -419,8 +419,11 @@ fn write_client_checkpoint_summary(
 
 ///|
 pub struct ClientEffectClosedOriginal {
-  row : ClientJournalPhysicalRow
-  decoded : (ClientRunJournalEncoding, String?, String?)
+  request : ClientRequestIdentity
+  current : (
+    ClientJournalPhysicalRow,
+    (ClientRunJournalEncoding, String?, String?),
+  )?
   checkpoint : ClientCheckpointJournalRecord
 }
 
@@ -447,23 +450,19 @@ pub fn[E] read_client_effect_checkpoint_original(
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   resume_binding~ : @checkpoint.ResumeBinding? = None,
 ) -> Result[ClientEffectCheckpointOriginal?, E] {
-  guard locator.revision == 0L &&
-    locator.body.length() > 0 &&
-    locator.body.length() <= 262144 else {
+  guard !locator.body.is_empty() &&
+    locator.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
     return Err(custody_lost)
   }
   match fund(locator.body.length(), 4096, 64) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard decode_client_checkpoint_locator(locator.body) is Ok((request, id, cid)) &&
-    valid_client_request_cid(cid) else {
+  guard decode_client_checkpoint_locator(locator)
+    is Ok({ request, checkpoint_id: id, checkpoint_cid: cid, state, }) else {
     return Err(custody_lost)
   }
   let authority = client_request_authority_scope_cid(request)
-  guard locator.key == client_checkpoint_locator_key(authority, id) else {
-    return Err(custody_lost)
-  }
   if authority != authority_scope_cid {
     return Ok(None)
   }
@@ -472,25 +471,6 @@ pub fn[E] read_client_effect_checkpoint_original(
     Ok(Some(row)) if row.key == scope && row.revision >= 3L => row
     Ok(_) => return Err(custody_lost)
     Err(issue) => return Err(issue)
-  }
-  if row.revision == 3L {
-    return read_client_waiting_effect_checkpoint_locator(
-      namespace_id,
-      authority_scope_cid,
-      store_binding,
-      locator,
-      (table, key) => {
-        if table == "client_runs" && key == row.key {
-          Ok(Some(row))
-        } else {
-          read(table, key)
-        }
-      },
-      row => decode_run(row).map(decoded => decoded.0),
-      custody_lost,
-      fund,
-      resume_binding~,
-    ).map(original => Some(PendingEffect(original)))
   }
   let decoded = match decode_run(row) {
     Ok(value) => value
@@ -502,8 +482,20 @@ pub fn[E] read_client_effect_checkpoint_original(
     run.publication_binding == Some(store_binding) &&
     run.dispatch_reserved &&
     run.physical_start_claimed &&
-    run.effect_material_originals is Some(_) &&
-    run.checkpoint is Some(checkpoint_wire) &&
+    run.effect_material_originals is Some(_) else {
+    return Err(custody_lost)
+  }
+  if state is ActiveCheckpointLocator && row.revision == 3L {
+    return read_active_effect_waiting(
+      namespace_id, authority_scope_cid, store_binding, locator, row, run, read,
+      custody_lost, fund, resume_binding,
+    ).map(original => Some(PendingEffect(original)))
+  }
+  let (checkpoint_wire, current) = match state {
+    ActiveCheckpointLocator => (run.checkpoint, Some((row, decoded)))
+    ArchivedCheckpointLocator(wire) => (Some(wire), None)
+  }
+  guard checkpoint_wire is Some(checkpoint_wire) &&
     checkpoint_wire.length() > 0 &&
     checkpoint_wire.length() <= 262144 else {
     return Err(custody_lost)
@@ -522,13 +514,15 @@ pub fn[E] read_client_effect_checkpoint_original(
     checkpoint.state.status != @publication.WaitingCheckpoint &&
     (resume_binding is None || resume_binding == Some(checkpoint.binding)) &&
     checkpoint.artifact.checkpoint_cid == cid &&
-    checkpoint.artifact.checkpoint.checkpoint_id == id &&
-    client_checkpoint_locator_body(run.request, checkpoint.artifact)
-    is Ok(expected) &&
-    locator.body == expected else {
+    checkpoint.artifact.checkpoint.checkpoint_id == id else {
     return Err(custody_lost)
   }
-  Ok(Some(ClosedEffect({ row, decoded, checkpoint, })))
+  if current is Some(_) &&
+    client_checkpoint_locator_body(run.request, checkpoint.artifact) !=
+    Ok(locator.body) {
+    return Err(custody_lost)
+  }
+  Ok(Some(ClosedEffect({ request, current, checkpoint, })))
 }
 
 ///|
@@ -659,24 +653,22 @@ pub fn[E] select_client_waiting_effect_checkpoint_cid(
       Err(issue) => return Err(issue)
     }
     guard row.key > after &&
-      row.revision == 0L &&
-      row.body.length() > 0 &&
-      row.body.length() <= 262144 else {
+      !row.body.is_empty() &&
+      row.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
       return Err(custody_lost)
     }
     match fund(row.body.length(), 4096, 64) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
-    guard decode_client_checkpoint_locator(row.body) is Ok((request, id, cid)) &&
-      valid_client_request_cid(cid) else {
+    guard decode_client_checkpoint_locator(row)
+      is Ok({ request, checkpoint_cid: cid, state, .. }) else {
       return Err(custody_lost)
     }
     let scope = client_request_authority_scope_cid(request)
-    guard row.key == client_checkpoint_locator_key(scope, id) else {
-      return Err(custody_lost)
-    }
-    if scope == authority_scope_cid && cid == selected_cid {
+    if scope == authority_scope_cid &&
+      cid == selected_cid &&
+      state is ActiveCheckpointLocator {
       return read_client_waiting_effect_checkpoint_locator(
         namespace_id, authority_scope_cid, store_binding, row, read, decode_run,
         custody_lost, fund,

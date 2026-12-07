@@ -44,9 +44,17 @@ fn client_checkpoint_cursor(
   wire : String,
   companion~ : Bool = false,
 ) -> @decode.Cursor? {
+  client_checkpoint_bytes_cursor(@utf8.encode(wire), companion)
+}
+
+///|
+fn client_checkpoint_bytes_cursor(
+  wire : Bytes,
+  companion : Bool,
+) -> @decode.Cursor? {
   let max_nodes = if companion { 1024 } else { 4096 }
   let max_depth = if companion { 4 } else { 64 }
-  @source.parse_json_bytes_preserving(@utf8.encode(wire), {
+  @source.parse_json_bytes_preserving(wire, {
     max_input_bytes: 262144,
     max_nodes,
     max_depth,
@@ -825,48 +833,110 @@ pub fn client_checkpoint_locator_key(scope : String, id : String) -> String {
 }
 
 ///|
+pub const CLIENT_CHECKPOINT_LOCATOR_BYTES : Int32 = 262144
+
+///|
+pub(all) enum ClientCheckpointLocatorState {
+  ActiveCheckpointLocator
+  ArchivedCheckpointLocator(String)
+}
+
+///|
+pub struct ClientCheckpointLocator {
+  request : ClientRequestIdentity
+  checkpoint_id : String
+  checkpoint_cid : String
+  state : ClientCheckpointLocatorState
+}
+
+///|
+pub(all) enum ClientCheckpointLocatorIssue {
+  InvalidCheckpointLocator
+  CheckpointLocatorCapacityExceeded
+}
+
+///|
 pub fn client_checkpoint_locator_body(
   request : ClientRequestIdentity,
   checkpoint : @checkpoint.SealedCheckpoint,
 ) -> Result[Bytes, ClientCheckpointJournalIssue] {
+  encode_client_checkpoint_locator(request, checkpoint, ActiveCheckpointLocator).map_err(_ => {
+      InvalidMaterial
+    },
+  )
+}
+
+///|
+fn encode_client_checkpoint_locator(
+  request : ClientRequestIdentity,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  state : ClientCheckpointLocatorState,
+) -> Result[Bytes, ClientCheckpointLocatorIssue] {
   let request_wire = match client_request_identity_record_wire(request) {
     Ok(value) => value
-    Err(_) => return Err(InvalidMaterial)
+    Err(_) => return Err(InvalidCheckpointLocator)
   }
   try {
-    let writer = @encode.writer(262144, 16, 4)
+    let writer = @encode.writer(CLIENT_CHECKPOINT_LOCATOR_BYTES, 16, 4)
     @encode.begin_object(writer)
+    @encode.key(writer, "archived_checkpoint")
+    let status = match state {
+      ActiveCheckpointLocator => {
+        @encode.null_value(writer)
+        "current"
+      }
+      ArchivedCheckpointLocator(wire) => {
+        @encode.string_value(writer, wire)
+        "closed"
+      }
+    }
     @encode.key(writer, "checkpoint_cid")
     @encode.string_value(writer, checkpoint.checkpoint_cid)
     @encode.key(writer, "checkpoint_id")
     @encode.string_value(writer, checkpoint.checkpoint.checkpoint_id)
     @encode.key(writer, "request")
     @encode.string_value(writer, request_wire)
+    @encode.key(writer, "state")
+    @encode.string_value(writer, status)
     @encode.end_object(writer)
     Ok(@utf8.encode(@encode.finish(writer)))
   } catch {
-    _ => Err(InvalidMaterial)
+    @encode.OutputLimit => Err(CheckpointLocatorCapacityExceeded)
+    _ => Err(InvalidCheckpointLocator)
   }
 }
 
 ///|
 pub fn decode_client_checkpoint_locator(
-  body : Bytes,
-) -> Result[
-  (ClientRequestIdentity, String, String),
-  ClientCheckpointJournalIssue,
-] {
-  let text = @utf8.decode(body) catch { _ => return Err(InvalidMaterial) }
-  guard client_checkpoint_cursor(text) is Some(cursor) &&
-    @decode.closed_object(cursor, ["checkpoint_cid", "checkpoint_id", "request"])
+  row : ClientJournalPhysicalRow,
+) -> Result[ClientCheckpointLocator, ClientCheckpointJournalIssue] {
+  guard client_checkpoint_bytes_cursor(row.body, true) is Some(cursor) &&
+    @decode.closed_object(cursor, [
+      "archived_checkpoint", "checkpoint_cid", "checkpoint_id", "request", "state",
+    ])
     is Ok(object) else {
     return Err(InvalidMaterial)
   }
   guard client_checkpoint_text(object, "request") is Some(wire) &&
     admit_client_request_identity_record_wire(wire) is Ok(request) &&
     client_checkpoint_text(object, "checkpoint_id") is Some(id) &&
-    client_checkpoint_text(object, "checkpoint_cid") is Some(cid) else {
+    client_checkpoint_text(object, "checkpoint_cid") is Some(cid) &&
+    valid_client_request_cid(cid) &&
+    row.key ==
+    client_checkpoint_locator_key(
+      client_request_authority_scope_cid(request),
+      id,
+    ) &&
+    client_checkpoint_optional_text(object, "archived_checkpoint")
+    is Ok(archived) else {
     return Err(InvalidMaterial)
   }
-  Ok((request, id, cid))
+  let state = match
+    (client_checkpoint_text(object, "state"), archived, row.revision) {
+    (Some("current"), None, 0L) => ActiveCheckpointLocator
+    (Some("closed"), Some(wire), 1L) if !wire.is_empty() =>
+      ArchivedCheckpointLocator(wire)
+    _ => return Err(InvalidMaterial)
+  }
+  Ok({ request, checkpoint_id: id, checkpoint_cid: cid, state, })
 }

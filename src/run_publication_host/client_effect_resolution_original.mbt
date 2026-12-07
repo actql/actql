@@ -41,7 +41,7 @@ fn ClientEffectResolutionSource::subject(
   match self {
     LocalReview({ reference: { waiting, .. }, .. })
     | ConfiguredWaiting(waiting) => (waiting.run.request, waiting.checkpoint)
-    ConfiguredClosed(closed) => (closed.decoded.0.request, closed.checkpoint)
+    ConfiguredClosed(closed) => (closed.request, closed.checkpoint)
   }
 }
 
@@ -852,7 +852,10 @@ pub fn ClientEffectClosedOriginal::prepare_resume(
   ClientConfiguredEffectResumeStep,
   ClientEffectResolutionOriginalIssue,
 ] {
-  let { row, decoded, checkpoint, } = self
+  let checkpoint = self.checkpoint
+  guard self.current is Some((row, decoded)) else {
+    return Ok(EffectResumeCompleted)
+  }
   let (run, policy, observation) = decoded
   guard checkpoint.effect_authorization is Some(_) &&
     checkpoint.resume_intent is Some(intent) else {

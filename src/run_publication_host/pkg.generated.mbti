@@ -58,6 +58,8 @@ pub const CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION : String = "actql-native-captu
 
 pub const CLIENT_CAPTURED_CONTENT_NAMESPACE : String = "captured_content"
 
+pub const CLIENT_CHECKPOINT_LOCATOR_BYTES : Int32 = 262144
+
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
 
 pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
@@ -2374,7 +2376,7 @@ pub fn[E] decode_client_checkpoint_journal_companion_row(String, @run_publicatio
 
 pub fn decode_client_checkpoint_journal_row(String, @run_publication.PublicationContract, @checkpoint_runtime.WireLimits) -> Result[ClientCheckpointJournalRecord, ClientCheckpointJournalIssue]
 
-pub fn decode_client_checkpoint_locator(Bytes) -> Result[(ClientRequestIdentity, String, String), ClientCheckpointJournalIssue]
+pub fn decode_client_checkpoint_locator(ClientJournalPhysicalRow) -> Result[ClientCheckpointLocator, ClientCheckpointJournalIssue]
 
 pub fn decode_client_checkpoint_resume_row(String, @checkpoint_runtime.ResumeBinding) -> @checkpoint_runtime.ResumeIntentView?
 
@@ -4239,6 +4241,23 @@ pub(all) struct ClientCheckpointJournalRecord {
   effect_authorization : ClientEffectCheckpointAuthorization?
 }
 
+pub struct ClientCheckpointLocator {
+  request : ClientRequestIdentity
+  checkpoint_id : String
+  checkpoint_cid : String
+  state : ClientCheckpointLocatorState
+}
+
+pub(all) enum ClientCheckpointLocatorIssue {
+  InvalidCheckpointLocator
+  CheckpointLocatorCapacityExceeded
+}
+
+pub(all) enum ClientCheckpointLocatorState {
+  ActiveCheckpointLocator
+  ArchivedCheckpointLocator(String)
+}
+
 pub(all) struct ClientCheckpointPendingOriginal {
   scope : String
   persisted_at : String
@@ -4516,8 +4535,8 @@ pub(all) enum ClientEffectClosedAnswer {
 }
 
 pub struct ClientEffectClosedOriginal {
-  row : ClientJournalPhysicalRow
-  decoded : (ClientRunJournalEncoding, String?, String?)
+  request : ClientRequestIdentity
+  current : (ClientJournalPhysicalRow, (ClientRunJournalEncoding, String?, String?))?
   checkpoint : ClientCheckpointJournalRecord
 }
 pub fn ClientEffectClosedOriginal::prepare_resume(Self, String, Int64, Int64, @checkpoint_runtime.ResumeBinding, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientConfiguredEffectResumeStep, ClientEffectResolutionOriginalIssue]

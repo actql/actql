@@ -343,18 +343,24 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[ClientModelWaitingOriginal, E] {
   guard current() &&
-    locator.revision == 0L &&
     !locator.body.is_empty() &&
-    locator.body.length() <= 262144 else {
+    locator.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
     return Err(custody_lost)
   }
   match fund(locator.body.length(), 4096, 64) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  guard decode_client_checkpoint_locator(locator.body) is Ok((request, id, cid)) &&
+  guard decode_client_checkpoint_locator(locator)
+    is Ok(
+      {
+        request,
+        checkpoint_id: id,
+        checkpoint_cid: cid,
+        state: ActiveCheckpointLocator,
+      },
+    ) &&
     client_request_authority_scope_cid(request) == authority_scope_cid &&
-    locator.key == client_checkpoint_locator_key(authority_scope_cid, id) &&
     current() else {
     return Err(custody_lost)
   }

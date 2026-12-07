@@ -1064,7 +1064,6 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_eq(@encode.finish(listing), "{\"items\":[" + body + "]}")
   assert_eq(reads, [
     "client_runs", "client_run_reference_index", "client_submitted_intents", "client_effect_custody",
-    "client_checkpoint_id_index",
   ])
   assert_true(view.pending_page_original(until) is None)
   assert_true(

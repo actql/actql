@@ -246,9 +246,15 @@ fn read_node_effect_checkpoint(
 ] {
   let { namespace_id, authority_scope_cid, store_binding, } = scope
   let records = client_bind_node_publication_read(loan, access.fund_body, None)
-  let bound = @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
   fn read(namespace_name, key) {
-    records.point(namespace_name, key, bound).map_err(issue => Read(issue))
+    let bound = if namespace_name == "client_checkpoint_id_index" {
+      @publication_host.CLIENT_CHECKPOINT_LOCATOR_BYTES
+    } else {
+      @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES
+    }
+    records
+    .point(namespace_name, key, bound.to_int64())
+    .map_err(issue => Read(issue))
   }
   let key = @publication_host.client_checkpoint_locator_key(
     authority_scope_cid, id,
@@ -260,13 +266,7 @@ fn read_node_effect_checkpoint(
       authority_scope_cid,
       store_binding,
       locator,
-      (namespace_name, requested) => {
-        if namespace_name == "client_checkpoint_id_index" && requested == key {
-          Ok(Some(locator))
-        } else {
-          read(namespace_name, requested)
-        }
-      },
+      read,
       row => {
         @publication_host.decode_client_run_journal_row_with_observation_originals(
           row.body,

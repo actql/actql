@@ -124,6 +124,88 @@ fn checkpoint_journal_test_original() -> (
 }
 
 ///|
+test "one Checkpoint locator codec admits current and archived originals at their exact revisions" {
+  let (record, _) = checkpoint_journal_test_original()
+  let request = journal_encoding_original().request
+  let artifact = record.artifact
+  let key = client_checkpoint_locator_key(
+    client_request_authority_scope_cid(request),
+    artifact.checkpoint.checkpoint_id,
+  )
+  let active : ClientJournalPhysicalRow = {
+    key,
+    revision: 0L,
+    body: client_checkpoint_locator_body(request, artifact).unwrap(),
+  }
+  assert_true(
+    decode_client_checkpoint_locator(active)
+    is Ok({ checkpoint_cid, state: ActiveCheckpointLocator, .. }) &&
+    checkpoint_cid == artifact.checkpoint_cid,
+  )
+  let archived_wire = "{\"previous\":\"承認\"}"
+  let closed : ClientJournalPhysicalRow = {
+    key,
+    revision: 1L,
+    body: encode_client_checkpoint_locator(
+      request,
+      artifact,
+      ArchivedCheckpointLocator(archived_wire),
+    ).unwrap(),
+  }
+  assert_true(
+    decode_client_checkpoint_locator(closed)
+    is Ok({ state: ArchivedCheckpointLocator(retained), .. }) &&
+    retained == archived_wire,
+  )
+  let legacy_body = @utf8.decode(active.body)
+    .replace_all(old="\"archived_checkpoint\":null,", new="")
+    .replace_all(old=",\"state\":\"current\"", new="")
+  for
+    refused in [
+      { ..active, revision: 1L, },
+      { ..closed, revision: 0L, },
+      { ..closed, revision: 2L, },
+      { ..closed, key: key + "foreign", },
+      { ..active, body: @utf8.encode(legacy_body), },
+    ] {
+    assert_true(
+      decode_client_checkpoint_locator(refused) is Err(InvalidMaterial),
+    )
+  }
+}
+
+///|
+test "Checkpoint locator capacity counts stored UTF-8 and quoted characters" {
+  let request = journal_encoding_original().request
+  let artifact = checkpoint_journal_test_original().0.artifact
+  let envelope = encode_client_checkpoint_locator(
+    request,
+    artifact,
+    ArchivedCheckpointLocator(""),
+  ).unwrap()
+  let remaining = CLIENT_CHECKPOINT_LOCATOR_BYTES - envelope.length() - 2
+  let wire = "é".repeat(remaining / 2) + "x".repeat(remaining % 2) + "\""
+  assert_eq(
+    encode_client_checkpoint_locator(
+      request,
+      artifact,
+      ArchivedCheckpointLocator(wire),
+    )
+    .unwrap()
+    .length(),
+    CLIENT_CHECKPOINT_LOCATOR_BYTES,
+  )
+  assert_true(
+    encode_client_checkpoint_locator(
+      request,
+      artifact,
+      ArchivedCheckpointLocator(wire + "x"),
+    )
+    is Err(CheckpointLocatorCapacityExceeded),
+  )
+}
+
+///|
 test "portable checkpoint row retains complete original envelope and canonical framing" {
   let (original, definition) = checkpoint_journal_test_original()
   let wire = client_checkpoint_journal_row_body(original).unwrap()

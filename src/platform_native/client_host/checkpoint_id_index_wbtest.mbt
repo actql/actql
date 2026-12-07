@@ -26,10 +26,19 @@ test "checkpoint ID lookup uses one exact same-transaction original Run locator"
     })
     is Ok(None),
   )
-  let row = database
-    .read("client_checkpoint_id_index", checkpoint_id_index_key(scope, id))
-    .unwrap()
-  let (retained, retained_id, cid) = read_checkpoint_id_index(row.body).unwrap()
+  let key = @host.client_checkpoint_locator_key(scope, id)
+  let row = database.read("client_checkpoint_id_index", key).unwrap()
+  let {
+    request: retained,
+    checkpoint_id: retained_id,
+    checkpoint_cid: cid,
+    state,
+  } = @host.decode_client_checkpoint_locator({
+    key,
+    revision: row.revision,
+    body: row.body,
+  }).unwrap()
+  assert_true(state is @host.ActiveCheckpointLocator)
   assert_eq(
     @host.client_request_identity_relation(retained, request),
     @host.SameRequest,
@@ -40,7 +49,7 @@ test "checkpoint ID lookup uses one exact same-transaction original Run locator"
   assert_true(
     database.scan_after(
       "client_checkpoint_id_index",
-      checkpoint_id_index_key(scope, id),
+      @host.client_checkpoint_locator_key(scope, id),
     )
     is Err(@sqlite.NotFound),
   )
@@ -53,7 +62,9 @@ test "checkpoint locator survives reopen and missing legacy index never backfill
   let (_, request, _) = checkpoint_test_waiting(database, [])
   let journal = open_native_client_run_journal(database, 8).unwrap()
   let scope = @host.client_request_authority_scope_cid(request)
-  let key = checkpoint_id_index_key(scope, "client-original-checkpoint")
+  let key = @host.client_checkpoint_locator_key(
+    scope, "client-original-checkpoint",
+  )
   assert_true(
     journal.transaction(() => {
       journal.checkpoint_request_by_id_locked(
@@ -98,13 +109,13 @@ test "checkpoint locator copied to another exact ID cannot select that Run" {
   let row = database
     .read(
       "client_checkpoint_id_index",
-      checkpoint_id_index_key(scope, "client-original-checkpoint"),
+      @host.client_checkpoint_locator_key(scope, "client-original-checkpoint"),
     )
     .unwrap()
   database
   .insert(
     "client_checkpoint_id_index",
-    checkpoint_id_index_key(scope, "another-checkpoint"),
+    @host.client_checkpoint_locator_key(scope, "another-checkpoint"),
     row.body,
   )
   .unwrap()
@@ -135,7 +146,9 @@ test "checkpoint locator collision refuses without replacing the original bindin
   )
   let scope = @host.client_request_authority_scope_cid(request)
   assert_eq(scope, @host.client_request_authority_scope_cid(other))
-  let key = checkpoint_id_index_key(scope, "client-original-checkpoint")
+  let key = @host.client_checkpoint_locator_key(
+    scope, "client-original-checkpoint",
+  )
   let before = database.read("client_checkpoint_id_index", key).unwrap()
   assert_true(
     journal.transaction(() => {
@@ -158,10 +171,12 @@ test "Journal rolls back the Run CAS and prior locator after checkpoint index co
   let (journal, request, waiting) = checkpoint_test_waiting(database, [])
   let scope = @host.client_request_authority_scope_cid(request)
   let run_key = @host.client_request_scope_cid(request)
-  let original_key = checkpoint_id_index_key(
+  let original_key = @host.client_checkpoint_locator_key(
     scope, "client-original-checkpoint",
   )
-  let collision_key = checkpoint_id_index_key(scope, "occupied-checkpoint")
+  let collision_key = @host.client_checkpoint_locator_key(
+    scope, "occupied-checkpoint",
+  )
   let original_run = database.read("client_runs", run_key).unwrap()
   let original_locator = database
     .read("client_checkpoint_id_index", original_key)
@@ -322,7 +337,7 @@ test "checkpoint locator exact reads use the same routed Database without index 
   assert_true(
     calls.contains(
       "read:client_checkpoint_id_index:" +
-      checkpoint_id_index_key(scope, "client-original-checkpoint"),
+      @host.client_checkpoint_locator_key(scope, "client-original-checkpoint"),
     ),
   )
   assert_true(
