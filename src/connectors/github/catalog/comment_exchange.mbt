@@ -13,18 +13,14 @@ pub let comment_page_limits : PageLimits = {
 pub(all) enum CommentExchange {
   CheckSubject
   CreateComment
-  ConfirmComment
 }
 
 ///|
-/// The Host attaches the original credential and grant for the selected
-/// operation. The mutation body must be the exact admitted wire.
-pub fn comment_http_request(
-  exchange : CommentExchange,
-  body : Bytes,
-) -> @http.Request {
+/// The Host supplies the exact admitted body and lends the original grant
+/// to this declared operation at the physical boundary.
+pub fn comment_http_exchange(exchange : CommentExchange) -> @http.Request {
   let operation = match exchange {
-    CheckSubject | ConfirmComment => "github:graphql:read"
+    CheckSubject => "github:graphql:read"
     CreateComment => "github:issues:comment:create"
   }
   {
@@ -33,7 +29,7 @@ pub fn comment_http_request(
     path: "/graphql",
     headers: request_headers(),
     response_headers,
-    body,
+    body: b"",
     max_request_bytes: comment_http_request_bytes,
     max_response_bytes: comment_page_limits.max_bytes,
   }
