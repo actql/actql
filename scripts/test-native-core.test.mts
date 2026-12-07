@@ -174,23 +174,14 @@ test('full Darwin and focused Native preparations retain their original fixture 
     {full: false, args: ['--deny-warn', 'src/platform_native/trusted_clock']}), []);
 });
 
-test('Linux selected ordinary backing and bounded files do not activate for unrelated inputs', () => {
-  const source = readFileSync(new URL('test-native-core.mjs', import.meta.url), 'utf8');
-  const predicate = source.slice(source.indexOf('const requiresFixture = '), source.indexOf('const projectConfiguration = '));
-  const ordinary = source.slice(source.indexOf('const ordinaryProcess = '), source.indexOf('const checkChild = '));
-  assert(predicate && ordinary);
-  for (const [paths, count, bounded] of [
-    [['src/stage_results'], 0, false],
-    [['src/platform_native/installed_arena_control/process_transport_wbtest.mbt'], 1, false],
-    [['src/platform_native/row_source/capacity_wbtest.mbt'], 1, false],
-    [['src/platform_native/bounded_files/owned_close_custody_wbtest.mbt'], 0, true],
-  ] as [string[], number, boolean][]) {
-    let calls = 0;
-    const result = runInNewContext(predicate + ordinary + "\nrequiresFixture('src/platform_native/bounded_files');", {
-      full: true, linuxCommonImporters: true, selection: {profiles: preparationProfiles(paths)},
-      namespace: '/original', nativeCoreOrdinaryProcessFixture() { calls++; return {}; },
-    });
-    assert.equal(calls, count); assert.equal(result, bounded);
+test('Linux selected ordinary backing and bounded files do not activate for unrelated inputs', t => {
+  for (const [path, expected] of [
+    ['src/stage_results', []],
+    ['src/platform_native/installed_arena_control/process_transport_wbtest.mbt', ['ordinary']],
+    ['src/platform_native/row_source/capacity_wbtest.mbt', ['ordinary']],
+    ['src/platform_native/bounded_files/owned_close_custody_wbtest.mbt', ['bounded']],
+  ] as const) {
+    assert.deepEqual(observedPreparation(t, preparationProfiles([path])), expected, path);
   }
 });
 
