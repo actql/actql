@@ -24,7 +24,7 @@ pub fn comment_binding_cids(binding : CommentSiteBinding) -> (String, String)? {
   let owner = @text.normalize_nfc(binding.owner)
   let repo = @text.normalize_nfc(binding.repo)
   let site_key = @text.normalize_nfc(binding.site_key)
-  let namespace = @text.normalize_nfc(binding.namespace_id)
+  let namespace_id = @text.normalize_nfc(binding.namespace_id)
   let environment = @text.normalize_nfc(binding.environment)
   let authority = @text.normalize_nfc(binding.credential_authority_id)
   let key = @text.normalize_nfc(binding.credential_key_id)
@@ -34,7 +34,7 @@ pub fn comment_binding_cids(binding : CommentSiteBinding) -> (String, String)? {
     owner is Ok(owner) &&
     repo is Ok(repo) &&
     site_key is Ok(site_key) &&
-    namespace is Ok(namespace) &&
+    namespace_id is Ok(namespace_id) &&
     environment is Ok(environment) &&
     authority is Ok(authority) &&
     key is Ok(key) else {
@@ -52,7 +52,7 @@ pub fn comment_binding_cids(binding : CommentSiteBinding) -> (String, String)? {
     "repo": Json(repo),
     "siteKey": Json(site_key),
     "siteGeneration": Json::number(binding.site_generation.to_double()),
-    "namespaceId": Json(namespace),
+    "namespaceId": Json(namespace_id),
     "environment": Json(environment),
     "credentialAuthorityId": Json(authority),
     "credentialKeyId": Json(key),

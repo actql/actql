@@ -491,6 +491,9 @@ if (hasClientProgramBridge) {
 }
 // Keep numbered connector aliases stable when adding a shared bridge import.
 dependencies.set('actql/actql/run_publication_js', 'publication_js');
+if (existsSync(join(sourceRoot, bridgePackage, 'effect_send_bridge.mbt'))) {
+  dependencies.set('actql/actql/platform_node/journal', 'node_journal');
+}
 if (hasClientProgramBridge) {
   dependencies.set('moonbitlang/core/async/js_async', 'js_async');
 }

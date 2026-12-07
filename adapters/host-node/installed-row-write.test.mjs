@@ -20,6 +20,7 @@ import {createInstalledRowEffectPlanCapture} from './installed-row-effect-plan-c
 import {openRowSourceCredentialSite} from './installed-row-source.mjs';
 import {prepareGitHubCommentRequest} from '../connectors/github/site/github-comment-create.mjs';
 import * as githubComment from '../connectors/github/site/github-comment-create.mjs';
+import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {githubAddCommentRequestJson, githubCommentExchangeJson, githubCommentRequestCid,
   githubFinalizeCommentRequestJson, githubCommentSubjectExchangeJson} from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
@@ -362,6 +363,7 @@ function normalGitHubReadFixture({reply, transportFailure, foreignRepository = f
       databaseId: foreignRepository ? 13 : 7, nameWithOwner: 'owner/original'},
   }}}));
   const providerMoon = {
+    githubCommentExchangeJson,
     githubAddCommentRequestJson: (subject, body) => JSON.stringify({body: JSON.stringify({subject, body})}),
     githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}',
     githubCommentSubjectRequestJson(subject) {
@@ -376,14 +378,7 @@ function normalGitHubReadFixture({reply, transportFailure, foreignRepository = f
       return githubCommentSubjectExchangeJson(accepted, status, names, values, bytes, ...bounds);
     },
   };
-  const write = selectedWrite('../connectors/github/host/installed-github-effect.mjs', {
-    ...githubComment,
-    createExchange: JSON.parse(githubCommentExchangeJson(site.apiOrigin, true)),
-    readExchange: JSON.parse(githubCommentExchangeJson(site.apiOrigin, false)),
-    site, repository, boundaryCid, providerMoon, commentLimits,
-    commentValue: (_resource, value) => value,
-    fail: code => {throw Object.assign(new Error(code), {code});},
-  });
+  const write = commentWrite(providerMoon, site.apiOrigin, repository, commentLimits, boundaryCid);
   const headers = [['accept', 'application/vnd.github+json'],
     ['x-github-api-version', '2026-03-10'], ['user-agent', 'actql-github-connector/0.1']];
   const responseHeaders = ['link', 'retry-after', 'x-ratelimit-limit', 'x-ratelimit-remaining',
@@ -449,24 +444,16 @@ test('standard GitHub subject read keeps cancellation and the original transport
 // grant issuer, real provider or normal installed execution is substituted.
 test('GitHub normal declaration keeps original GraphQL request, sender envelope and read-before-write check', async () => {
   let checks = 0;
-  const providerMoon = {githubCommentRequestCid, githubAddCommentRequestJson, githubFinalizeCommentRequestJson,
+  const providerMoon = {githubCommentRequestCid, githubAddCommentRequestJson, githubFinalizeCommentRequestJson, githubCommentExchangeJson,
     githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}',
     githubCommentSubjectRequestJson: () => '{"body":"original-subject-request"}',
     githubCommentSubjectExchangeJson() {checks++;return '{"subject":{"node_id":"I_original","number":7}}';}};
   const site = {apiOrigin: origin}, repository = Object.freeze({nodeId: 'repository',databaseId:7,nameWithOwner:'owner/original'});
-  const write = selectedWrite('../connectors/github/host/installed-github-effect.mjs', {
-    ...githubComment,
-    createExchange: JSON.parse(githubCommentExchangeJson(site.apiOrigin, true)),
-    readExchange: JSON.parse(githubCommentExchangeJson(site.apiOrigin, false)),
-    site, repository, boundaryCid, providerMoon, commentLimits: {maxRequestBytes: 300_000, maxResponseBytes: 100_000,maxNodes:10_000,maxDepth:32},
-    prepareGitHubCommentRequest, commentValue: (_resource, value) => value,
-    prepareGitHubCommentSubjectRequest:githubComment.prepareGitHubCommentSubjectRequest,
-    projectGitHubCommentSubjectResponse:githubComment.projectGitHubCommentSubjectResponse,
-    fail: code => {throw Object.assign(new Error(code), {code});},
-  });
+  const write = commentWrite(providerMoon, site.apiOrigin, repository,
+    {maxRequestBytes: 300_000, maxResponseBytes: 100_000, maxNodes: 10_000, maxDepth: 32}, boundaryCid);
   const driver = deriveInstalledRowWrite(write, 'github');
   const value = {body: 'original comment', subject_id: 'I_original'};
-  const logical = driver.prepareRequest({member, value});
+  const logical = driver.prepareRequest({member: {...member, resource: 'issue_comments'}, value});
   assert.deepEqual(logical.request, githubComment.prepareGitHubCommentLogicalRequest({origin,
     subjectId: value.subject_id, body: value.body}));
   assert.equal(driver.capabilityRequestCid(logical.request), logical.requestCid);

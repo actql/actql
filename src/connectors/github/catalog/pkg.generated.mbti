@@ -24,6 +24,8 @@ pub fn begin_pull_request_page_read(Bytes, PageLimits, Int32, String, Int64, Str
 
 pub fn canonical_timestamp(String) -> String?
 
+pub fn check_comment_profile_writes(Array[CommentProfileWrite]) -> Result[Unit, CommentProfileIssue]
+
 pub fn classify_comment_response(Int32, HeaderObservation?, Bytes, PageLimits, String) -> CommentOutcome
 
 pub fn classify_failure(Int32, HeaderObservation) -> ExchangeFailure
@@ -54,6 +56,8 @@ pub fn finalize_comment_request(String, String, String, String) -> Result[Finali
 
 pub fn header_value(HeaderObservation, String) -> String?
 
+pub let installed_comment_profile_version : String
+
 pub fn issue_comment_subjects_request(String, String, Int32, String?) -> Result[String, GraphqlRequestIssue]
 
 pub fn issue_comments_read_accept(IssueCommentsRead, Bytes) -> Result[Unit, GraphqlResponseIssue]
@@ -79,6 +83,10 @@ pub let issues_query : String
 pub fn issues_request(String, Int32, String?, IssueFilters) -> Result[String, GraphqlRequestIssue]
 
 pub let max_comment_characters : Int32
+
+pub let max_comment_profile_fields : Int32
+
+pub let max_comment_profile_writes : Int32
 
 pub let max_comment_subject_units : Int32
 
@@ -141,6 +149,25 @@ pub(all) enum CommentOutcome {
   Refused(status~ : Int32)
   Rejected(kind~ : String)
   Unknown
+}
+
+#derive(Eq)
+pub(all) struct CommentProfileField {
+  target : String
+  field : String
+  null_behavior : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommentProfileIssue {
+  InvalidProfile
+  InvalidText
+}
+
+#derive(Eq)
+pub(all) struct CommentProfileWrite {
+  resource : String
+  sources : Array[CommentProfileField]
 }
 
 #derive(Eq, @debug.Debug)

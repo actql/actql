@@ -1,22 +1,6 @@
-// GitHub's Effect installation for the standard installed Host, entered in
-// the installed connector table by `src/connectors/github/connector-bundle.json`
-// (`effect.node`). Everything common (the Mapping generated from
-// `src/connectors/github/writes.json`, the Check Environment, capture, the
-// Preview, approval, the Effect Ledger, apply, recovery and publication) is
-// the Host's provider-neutral installed row Effect; this module supplies
-// GitHub's comment driver over the same Site, repository publication and
-// declaration as the GitHub source.
-//
-// A comment row names its Issue by global node ID. Before the Preview and
-// again before the approved Set is applied, every row's subject must be an
-// Issue of the published repository under a current read decision; a pull
-// request, another repository's Issue or an unresolvable node is refused
-// before any comment is sent. That check does not exclude a move between it
-// and the send. A send is never repeated: a lost or unclassified reply stays
-// unknown.
+// Node ports for the registered GitHub comment Effect.
 import {readFile} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {retainInstalledHostInitializationFailure} from
   '../../../host-node/installed-host-cleanup.mjs';
 import {createInstalledRowEffect} from
@@ -46,11 +30,29 @@ type CommentProvider = SourcePublish['providerMoon'] &
   Parameters<typeof projectGitHubCommentConfirmation>[0]['moon'] &
   Parameters<typeof projectGitHubCommentEffectObservation>[0]['moon'] &
   Readonly<{
+    githubInstallCommentEffect(ports: InstallationPorts): Promise<InstalledEffect>;
+    githubCheckEffectProfile(profile: unknown, isAbsolute: (path: string) => boolean): Profile;
     githubCommentExchangeJson(origin: string, create: boolean): string;
     githubCommentBindingCids(contextCid: string, origin: string, repositoryNodeId: string, repositoryId: number,
       owner: string, repo: string, siteKey: string, siteGeneration: number, namespaceId: string, environment: string,
       credentialAuthorityId: string, credentialKeyId: string): readonly string[];
   }>;
+type Site = Awaited<ReturnType<typeof readGitHubSite>>;
+type Publication = Awaited<ReturnType<typeof readGitHubPublication>>;
+type OpenedSite = Awaited<ReturnType<typeof openGitHubSite>>;
+type InstalledEffect = Awaited<ReturnType<typeof createInstalledRowEffect>>;
+type PreparedEffect = Awaited<ReturnType<typeof restoreGitHubDeclaration>> & Readonly<{
+  mappings: NonNullable<EffectOptions['mappings']>;
+  environment: Readonly<{wire: string}>;
+}>;
+type InstallationPorts = Readonly<{
+  readSite(): Promise<Site>;
+  readPublication(site: Site): Promise<Publication>;
+  prepare(publication: Publication): Promise<PreparedEffect>;
+  openSite(site: Site, publication: Publication): Promise<OpenedSite>;
+  install(site: Site, publication: Publication, prepared: PreparedEffect, opened: OpenedSite): Promise<InstalledEffect>;
+  retainFailure(opened: OpenedSite, cause: unknown): Promise<unknown>;
+}>;
 type InstallOptions = Omit<PublishOptions, 'providerMoon' | 'installation'> & Readonly<{
   providerMoon: CommentProvider; baseEnvironmentWire: string; ledgerRoot: string;
   installation?: EffectOptions['installation'] & Pick<NonNullable<SourcePublish['installation']>, 'responseHeaders'>;
@@ -58,8 +60,8 @@ type InstallOptions = Omit<PublishOptions, 'providerMoon' | 'installation'> & Re
 }>;
 type Field = Readonly<{target: string; field: string; null_behavior: string}>;
 type Write = Readonly<{resource: string; sources: readonly Field[]}>;
-type Profile = Parameters<typeof publishGitHubRepository>[0] &
-  Readonly<{version: typeof INSTALLED_GITHUB_EFFECT_VERSION; writes: readonly Write[]}>;
+type Profile = Parameters<typeof publishGitHubRepository>[0] & Readonly<{writes: readonly Write[]}>;
+type Registration = Readonly<{registration: string; revision: string}>;
 type Read = (path: string, options: Readonly<{maxBytes: number}>) => unknown;
 type ReadText = NonNullable<Parameters<typeof restoreGitHubDeclaration>[4]>;
 type Configuration = ReturnType<typeof captureConfigurationReaders> &
@@ -82,15 +84,8 @@ type SubjectObservation = SubjectRequest & Pick<SubjectResponse, 'accepted' | 'h
   Readonly<{observation: Pick<SubjectResponse, 'body' | 'statusCode'>}>;
 type Classify = Pick<Parameters<typeof projectGitHubCommentEffectObservation>[0], 'observation' | 'headers'> & SubjectRequest;
 
-export const INSTALLED_GITHUB_EFFECT_VERSION =
-  'actql-installed-github-effect/0.1';
-const registration = 'github';
-const revision = 'github/0.1';
 const writesUrl = new URL('../../../../src/connectors/github/writes.json',
   import.meta.url);
-const profileKeys = ['accountConfigurationWire', 'connectorId',
-  'publicationPath', 'siteProfilePath', 'version', 'writes'];
-
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {
   throw Object.assign(new Error(code, {cause}), {code});
 };
@@ -99,47 +94,12 @@ const absolute = (value: unknown): value is string => text(value) && isAbsolute(
 const sameKeys = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
   !Array.isArray(value) &&
   Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
-function checkWrite(write: unknown): Write {
-  if (!sameKeys(write, ['resource', 'sources']) || !text(write.resource) ||
-      !Array.isArray(write.sources) || write.sources.length === 0 ||
-      write.sources.length > 16 ||
-      !write.sources.every((source: unknown) => sameKeys(source,
-        ['field', 'null_behavior', 'target']) && text(source.target) &&
-        text(source.field) && text(source.null_behavior))) {
-    fail('InvalidInstalledEffectProfile');
-  }
-  return Object.freeze({resource: write.resource,
-    sources: Object.freeze(write.sources.map((source: Field) =>
-      Object.freeze({...source})))});
-}
-
-// Check the Host profile's shape before anything is read or installed. It
-// holds no secret value: the Site profile names the token's environment
-// variable.
-export function checkInstalledGitHubEffectProfile(profile: unknown): Profile {
-  if (!sameKeys(profile, profileKeys) ||
-      profile.version !== INSTALLED_GITHUB_EFFECT_VERSION ||
-      !absolute(profile.siteProfilePath) || !absolute(profile.publicationPath) ||
-      !text(profile.connectorId) || !text(profile.accountConfigurationWire) ||
-      !Array.isArray(profile.writes) || profile.writes.length === 0 ||
-      profile.writes.length > 16) {
-    fail('InvalidInstalledEffectProfile');
-  }
-  const writes = profile.writes.map(checkWrite);
-  if (new Set(writes.map(write => canonicalJson(write))).size !==
-      writes.length) {
-    fail('InvalidInstalledEffectProfile');
-  }
-  return Object.freeze({...profile, writes: Object.freeze(writes)}) as Profile;
-}
 
 // The parts of this installation's identity: the Host profile with its
 // account configuration as a document, the Site profile and the publication.
-export async function installedGitHubEffectIdentityParts(profile: Profile, read: Read) {
-  const checked = checkInstalledGitHubEffectProfile(profile);
+async function identityParts(checked: Profile, read: Read) {
   return [
-    {...profile, accountConfigurationWire: JSON.parse(
-      profile.accountConfigurationWire)},
+    {...checked, accountConfigurationWire: JSON.parse(checked.accountConfigurationWire)},
     await read(checked.siteProfilePath, {maxBytes: 1024 * 1024}),
     await read(checked.publicationPath, {maxBytes: 1024 * 1024}),
   ];
@@ -166,8 +126,7 @@ async function mappingsOf(moon: Common, declaration: unknown, writes: readonly W
 
 // The explicit publication step: bind the repository exactly as the GitHub
 // source does, and report the Mappings a Program targets.
-export async function publishInstalledGitHubEffect(profile: unknown, options: PublishOptions) {
-  const checked = checkInstalledGitHubEffectProfile(profile);
+async function publish(checked: Profile, options: PublishOptions) {
   const publication = await publishGitHubRepository(checked, options);
   const {declaration} = await restoreGitHubDeclaration(options.moon,
     checked.connectorId, publication.catalogCid);
@@ -192,10 +151,9 @@ function commentValue(resource: string, value: unknown): Comment {
 
 // Load the installed GitHub Effect: restore its declaration, Mappings and
 // repository binding without provider I/O.
-export async function loadInstalledGitHubEffect(profile: unknown, {root, principalId,
+async function load(provider: CommentProvider, registration: Registration, checked: Profile, {root, principalId,
   moon, providerMoon, baseEnvironmentWire, runtimeBundleCid, resolveSecret,
   ledgerRoot, installation, installationServices, configurationReader, sourceInitialization}: InstallOptions) {
-  const checked = checkInstalledGitHubEffectProfile(profile);
   if (!text(baseEnvironmentWire) || !absolute(ledgerRoot)) {
     fail('InvalidInstalledEffectOptions');
   }
@@ -205,66 +163,81 @@ export async function loadInstalledGitHubEffect(profile: unknown, {root, princip
   if (configurationReader !== undefined && readers.readOriginalText === undefined) {
     fail('InstalledGitHubConfigurationReaderUnavailable');
   }
-  const site = await readGitHubSite(checked.siteProfilePath, configurationReader, providerMoon);
-  const publication = await readGitHubPublication(checked, site, providerMoon, readers);
-  const {declaration, declared} = await restoreGitHubDeclaration(moon,
-    checked.connectorId, publication.catalogCid, sourceInitialization, readers.readOriginalText);
-  const prepared = await mappingsOf(moon, declaration, checked.writes, sourceInitialization, readers.readOriginalText);
-  const {mappings} = prepared;
-  const environment = sourceInitialization === undefined ? rowSourceCheckEnvironment(baseEnvironmentWire,
-    declared, mappings.map(mapping => mapping.body)) : prepared.environment!;
-  const opened = await openGitHubSite(checked, site, {root, principalId,
-    moon, runtimeBundleCid, resolveSecret, publication, installation, sourceInitialization}, installationServices);
-  try {
-    const createExchange = JSON.parse(providerMoon.githubCommentExchangeJson(site.apiOrigin, true)) as CommentExchange;
-    const readExchange = JSON.parse(providerMoon.githubCommentExchangeJson(site.apiOrigin, false)) as CommentExchange;
-    const repository = Object.freeze({nodeId: publication.repository.node_id,
-      databaseId: publication.repository.id,
-      nameWithOwner: `${site.owner}/${site.repo}`});
-    const [bindingCid, boundaryCid] = providerMoon.githubCommentBindingCids(
-      opened.authorization.context.contextCid, site.apiOrigin, repository.nodeId, repository.databaseId,
-      site.owner, site.repo, site.siteKey, site.siteGeneration, site.namespaceId, site.environment,
-      site.credentialAuthorityId, site.credentialKeyId);
-    if (bindingCid === undefined || boundaryCid === undefined) fail('InvalidGitHubEffectBinding');
-    return await createInstalledRowEffect({moon, providerMoon,
-      mappings, declaration, declared, environment, sourceInitialization,
-      environmentWire: environment.wire, connectorId: checked.connectorId,
-      connectorRegistration: registration, connectorRevision: revision,
-      connection: opened.connection, site: opened.site,
-      authorization: opened.authorization, runtimeBundleCid,
-      bindingCid,
-      ledgerRoot,
-      installation,
-      write: {
-        kind: 'create', ...createExchange, resourceKind: 'issue_comment', boundaryCid,
-        request({resource, value}: Readonly<{resource: string; value: unknown}>) {
-          if (typeof providerMoon.githubCommentEffectOutcomeJson !== 'function') fail('InvalidGitHubCommentSend');
-          const comment = commentValue(resource, value);
-          return prepareGitHubCommentLogicalRequest({
-            origin: site.apiOrigin, subjectId: comment.subject_id,
-            body: comment.body});
-        },
-        finalization: {recipe: GITHUB_COMMENT_STAMP_RECIPE,
-          finalize: ({request, requestTag}: Finalize) => finalizeGitHubCommentRequest({moon: providerMoon, request, requestTag}),
-          restore: ({request, logical, requestTag}: Restore) => restoreGitHubCommentRequest({moon: providerMoon,
-            request, logical, requestTag, limits: commentLimits})},
-        confirmation: {resource: 'issue_comments', ...readExchange,
-          body: ({providerEvidence}: ConfirmationRequest) => prepareGitHubCommentConfirmationRequest({moon: providerMoon, providerEvidence}),
-          project: ({request, providerEvidence, observation, accepted}: Confirmation) => projectGitHubCommentConfirmation({
-            moon: providerMoon, request, providerEvidence, repository, limits: commentLimits, observation, accepted})},
-        check: {resource: 'issues', ...readExchange,
-          body: ({request}: SubjectRequest) => prepareGitHubCommentSubjectRequest({moon: providerMoon,
-            subjectId: request.subjectId, repository, limits: commentLimits}),
-          project({request, observation, headers, accepted}: SubjectObservation) {
-            projectGitHubCommentSubjectResponse({moon: providerMoon,
-              subjectId: request.subjectId, repository, limits: commentLimits,
-              response: {accepted, ...observation, headers}});
-          }},
-        classify: ({request, observation, headers}: Classify) => projectGitHubCommentEffectObservation({
-          moon: providerMoon, observation, headers, limits: commentLimits, subjectId: request.subjectId}),
-      }});
-  } catch (cause) {
-    throw await retainInstalledHostInitializationFailure(cause,
-      {installedEffect: opened.site});
-  }
+  return provider.githubInstallCommentEffect({
+    readSite: () => readGitHubSite(checked.siteProfilePath, configurationReader, providerMoon),
+    readPublication: site => readGitHubPublication(checked, site, providerMoon, readers),
+    async prepare(publication) {
+      const original = await restoreGitHubDeclaration(moon, checked.connectorId,
+        publication.catalogCid, sourceInitialization, readers.readOriginalText);
+      const prepared = await mappingsOf(moon, original.declaration, checked.writes,
+        sourceInitialization, readers.readOriginalText);
+      const environment = sourceInitialization === undefined ? rowSourceCheckEnvironment(baseEnvironmentWire,
+        original.declared, prepared.mappings.map(mapping => mapping.body)) : prepared.environment!;
+      return {...original, mappings: prepared.mappings, environment};
+    },
+    openSite: (site, publication) => openGitHubSite(checked, site, {root, principalId,
+      moon, runtimeBundleCid, resolveSecret, publication, installation, sourceInitialization}, installationServices),
+    install(site, publication, prepared, opened) {
+      const repository = Object.freeze({nodeId: publication.repository.node_id,
+        databaseId: publication.repository.id, nameWithOwner: `${site.owner}/${site.repo}`});
+      const [bindingCid, boundaryCid] = providerMoon.githubCommentBindingCids(
+        opened.authorization.context.contextCid, site.apiOrigin, repository.nodeId, repository.databaseId,
+        site.owner, site.repo, site.siteKey, site.siteGeneration, site.namespaceId, site.environment,
+        site.credentialAuthorityId, site.credentialKeyId);
+      if (bindingCid === undefined || boundaryCid === undefined) fail('InvalidGitHubEffectBinding');
+      return createInstalledRowEffect({moon, providerMoon, ...prepared, sourceInitialization,
+        environmentWire: prepared.environment.wire, connectorId: checked.connectorId,
+        connectorRegistration: registration.registration, connectorRevision: registration.revision,
+        connection: opened.connection, site: opened.site,
+        authorization: opened.authorization, runtimeBundleCid, bindingCid, ledgerRoot, installation,
+        write: commentWrite(providerMoon, site.apiOrigin, repository, commentLimits, boundaryCid),
+      });
+    },
+    retainFailure: (opened, cause) => retainInstalledHostInitializationFailure(cause, {installedEffect: opened.site}),
+  });
+}
+
+// The row Host consumes this same driver declaration on every installed path.
+export function commentWrite(providerMoon: CommentProvider, origin: string,
+  repository: Parameters<typeof projectGitHubCommentConfirmation>[0]['repository'],
+  commentLimits: Parameters<typeof projectGitHubCommentConfirmation>[0]['limits'], boundaryCid: string): NonNullable<EffectOptions['write']> {
+  const createExchange = JSON.parse(providerMoon.githubCommentExchangeJson(origin, true)) as CommentExchange;
+  const readExchange = JSON.parse(providerMoon.githubCommentExchangeJson(origin, false)) as CommentExchange;
+  return {
+    kind: 'create', ...createExchange, resourceKind: 'issue_comment', boundaryCid,
+    request({resource, value}: Readonly<{resource: string; value: unknown}>) {
+      if (typeof providerMoon.githubCommentEffectOutcomeJson !== 'function') fail('InvalidGitHubCommentSend');
+      const comment = commentValue(resource, value);
+      return prepareGitHubCommentLogicalRequest({
+        origin, subjectId: comment.subject_id,
+        body: comment.body});
+    },
+    finalization: {recipe: GITHUB_COMMENT_STAMP_RECIPE,
+      finalize: ({request, requestTag}: Finalize) => finalizeGitHubCommentRequest({moon: providerMoon, request, requestTag}),
+      restore: ({request, logical, requestTag}: Restore) => restoreGitHubCommentRequest({moon: providerMoon,
+        request, logical, requestTag, limits: commentLimits})},
+    confirmation: {resource: 'issue_comments', ...readExchange,
+      body: ({providerEvidence}: ConfirmationRequest) => prepareGitHubCommentConfirmationRequest({moon: providerMoon, providerEvidence}),
+      project: ({request, providerEvidence, observation, accepted}: Confirmation) => projectGitHubCommentConfirmation({
+        moon: providerMoon, request, providerEvidence, repository, limits: commentLimits, observation, accepted})},
+    check: {resource: 'issues', ...readExchange,
+      body: ({request}: SubjectRequest) => prepareGitHubCommentSubjectRequest({moon: providerMoon,
+        subjectId: request.subjectId, repository, limits: commentLimits}),
+      project({request, observation, headers, accepted}: SubjectObservation) {
+        projectGitHubCommentSubjectResponse({moon: providerMoon,
+          subjectId: request.subjectId, repository, limits: commentLimits,
+          response: {accepted, ...observation, headers}});
+      }},
+    classify: ({request, observation, headers}: Classify) => projectGitHubCommentEffectObservation({
+      moon: providerMoon, observation, headers, limits: commentLimits, subjectId: request.subjectId}),
+  };
+}
+
+export function bindEffect(provider: CommentProvider, registration: Registration) {
+  const check = (profile: unknown) => provider.githubCheckEffectProfile(profile, isAbsolute);
+  return Object.freeze({check,
+    identityParts: (profile: unknown, read: Read) => identityParts(check(profile), read),
+    publish: (profile: Profile, options: PublishOptions) => publish(check(profile), options),
+    load: (profile: Profile, options: InstallOptions) => load(provider, registration, check(profile), options),
+  });
 }

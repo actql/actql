@@ -34,6 +34,21 @@ function nodeRole(value: unknown, role: string, path: string) {
   return value.node;
 }
 
+function effectRole(value: unknown, path: string) {
+  if (record(value) && Object.hasOwn(value, 'moonbit')) {
+    if (!hasOnly(value, ['moonbit']) || !record(value.moonbit) ||
+        !hasOnly(value.moonbit, ['profileVersion', 'ports'])) {
+      throw new Error(`Invalid Host bundle manifest (effect keys): ${path}`);
+    }
+    return {compiled: value.moonbit};
+  }
+  const node = nodeRole(value, 'effect', path);
+  if (node && Object.hasOwn(node, 'compiled')) {
+    throw new Error(`Invalid Host bundle manifest (effect keys): ${path}`);
+  }
+  return node;
+}
+
 function builtinSource(value: JsonObject, path: string): BuiltinSourceDeclaration {
   const {name, registration, revision, profileVersion, binding} = value;
   if (!hasOnly(value, ['kind', 'name', 'registration', 'revision', 'profileVersion', 'binding']) ||
@@ -70,7 +85,7 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
     }
   }
   let source = nodeRole(value.acquisition, 'source', path);
-  const effect = nodeRole(value.effect, 'effect', path);
+  const effect = effectRole(value.effect, path);
   if (source?.kind === 'built-in') {
     result.builtinSource = builtinSource(source, path);
     source = undefined;

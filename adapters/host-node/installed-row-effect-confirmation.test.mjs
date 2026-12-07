@@ -8,7 +8,7 @@ import {createInstalledRowEffectDriverControls} from './installed-row-effect-dri
 import {createInstalledRowEffectReadDecision} from './installed-row-effect-authorization.mjs';
 import {parse} from 'acorn';
 import * as providerMoon from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
-import * as provider from '../connectors/github/site/github-comment-create.mjs';
+import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {captureInstalledStandardCreateLimits, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {deriveInstalledRowWrite} from './installed-row-effect-standard-write.mjs';
@@ -34,7 +34,6 @@ function parsed(source) {
 }
 const sourceText = await readFile(new URL('./installed-row-effect.mjs', import.meta.url), 'utf8');
 const source = parsed(sourceText);
-const installed = parsed(await readFile(new URL('../connectors/github/host/installed-github-effect.mjs', import.meta.url), 'utf8'));
 const fail = source.variable('fail');
 const text = value => typeof value === 'string' && value.length > 0;
 const tag = 'sha256:' + 'a'.repeat(64);
@@ -44,17 +43,8 @@ const value = {subject_id: 'I_original', body: ' e\u0301\r\n東京 '};
 const member = {memberIndex: 0, kind: 'create', resource: 'issue_comments', mapping: Object.freeze({})};
 const evidence = Object.freeze({kind: 'CreatedComment', comment_id: 7, node_id: 'IC_original'});
 const pending = Object.freeze({kind: 'provider-response', providerEvidence: evidence});
-const writeNode = installed.nodes.filter(n => n.type === 'Property' && n.key.name === 'write' && n.value.type === 'ObjectExpression');
-assert.equal(writeNode.length, 1);
 function originalWrite() {
-  const site = {apiOrigin: 'https://api.github.test'};
-  return installed.evaluate(writeNode[0].value, {...provider,
-    createExchange: JSON.parse(providerMoon.githubCommentExchangeJson(site.apiOrigin, true)),
-    readExchange: JSON.parse(providerMoon.githubCommentExchangeJson(site.apiOrigin, false)),
-    site, boundaryCid: tag, providerMoon,
-    commentLimits: limits, repository, fail,
-    commentValue: installed.fn('commentValue', {sameKeys: installed.variable('sameKeys'), fail}),
-  });
+  return commentWrite(providerMoon, 'https://api.github.test', repository, limits, tag);
 }
 function recipe() {
   const op = 'github:graphql:read';

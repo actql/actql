@@ -19,6 +19,8 @@ pub fn github_add_comment_request_json(String, String) -> String
 
 pub fn github_api_version() -> String
 
+pub fn github_check_effect_profile(CommentProfileInput, (String) -> Bool) -> CommentProfileInput
+
 pub fn github_classify_failure_json(Int32, Array[String], Array[String]) -> String
 
 pub fn github_classify_failure_json__js(Int32, FixedArray[String], FixedArray[String]) -> String
@@ -42,6 +44,8 @@ pub fn github_comment_subject_request_construction_capacity() -> @execution_rela
 pub fn github_comment_subject_request_json(String) -> String
 
 pub fn github_finalize_comment_request_json(String, String, String, String) -> String
+
+pub fn github_install_comment_effect(EffectInstallationPorts) -> @js_async.Promise[InstalledCommentEffect]
 
 pub fn github_original_marked_comment_request_json(Bytes, Int32, Int32, Int32, String, String, String) -> String
 
@@ -92,7 +96,16 @@ pub(all) enum CommentEffectDeclarationIssue {
   Installation(@connector_sdk.EffectDeclarationIssue)
 }
 
+#external
+pub type CommentProfileInput
+
 type DecodedPublication
+
+#external
+pub type EffectInstallationPorts
+
+#external
+pub type InstalledCommentEffect
 
 #external
 pub type PublicationOutput

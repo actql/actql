@@ -12,7 +12,8 @@ import {installedSourceIdentity} from './installed-source.mjs';
 import {installedEffectIdentity} from './installed-effect.mjs';
 import {readGitHubSite, readGitHubPublication,
   installedGitHubSourceIdentityParts} from '../connectors/github/host/installed-github-source.mjs';
-import {installedGitHubEffectIdentityParts} from '../connectors/github/host/installed-github-effect.mjs';
+import {loadInstalledEffectModule} from './installed-connectors.mjs';
+import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {installSalesforceAuthorization, loadInstalledSalesforceSite} from
   '../connectors/salesforce/host/installed-salesforce-site.mjs';
 import {readPublicationFile} from '../connectors/salesforce/host/salesforce-publication.mjs';
@@ -105,10 +106,11 @@ test('GitHub Source and Effect identity reads keep the same bounded original par
   assert.deepEqual(parts.slice(1), [site, site]);
   const effect = {...profile, version: 'actql-installed-github-effect/0.1',
     writes: [{resource: 'issues', sources: [{target: 'title', field: 'title', null_behavior: 'reject'}]}]};
-  assert.deepEqual((await installedGitHubEffectIdentityParts(effect, readSourceProfileJson)).slice(1), [site, site]);
+  const {identityParts} = await loadInstalledEffectModule(installedConnectors.find(entry => entry.name === 'github'));
+  assert.deepEqual((await identityParts(effect, readSourceProfileJson)).slice(1), [site, site]);
   await fs.appendFile(f.path, ' '.repeat(siteLimit));
   for (const read of [() => installedGitHubSourceIdentityParts(profile, profile, readSourceProfileJson),
-    () => installedGitHubEffectIdentityParts(effect, readSourceProfileJson)]) {
+    () => identityParts(effect, readSourceProfileJson)]) {
     await assert.rejects(read(), {message: 'InvalidInstalledSourceProfile'});
   }
   f.passed();
