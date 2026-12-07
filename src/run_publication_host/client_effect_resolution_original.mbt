@@ -129,12 +129,29 @@ pub fn[E] prepare_client_configured_effect_resolution(
   at : String,
   current : () -> Bool,
   limits : @checkpoint.WireLimits,
+  fund_input : (Int32, Int32, Int32) -> Bool,
   select_reviewer : (String, String) -> ClientEffectResolutionReviewer?,
   read_waiting : (String) -> Result[ClientEffectWaitingOriginal, E],
   refuse : (ClientEffectResolutionOriginalIssue) -> E,
 ) -> Result[ClientEffectResolutionProofChallenge, E] {
-  guard current() &&
-    @checkpoint.read_checkpoint_resolution_proof_input(resolution_wire, limits)
+  if !current() {
+    return Err(refuse(ReviewerRefused))
+  }
+  let approval = approval_evidence_wire.unwrap_or("")
+  guard @scalar.admit_utf8_length(resolution_wire, limits.max_wire_bytes)
+    is Ok(resolution_bytes) &&
+    @scalar.admit_utf8_length(approval, limits.max_wire_bytes)
+    is Ok(approval_bytes) else {
+    return Err(refuse(Encoding))
+  }
+  let nodes = Int32::min(resolution_bytes, limits.max_nodes) +
+    Int32::min(approval_bytes, limits.max_nodes)
+  if !fund_input(resolution_bytes + approval_bytes, nodes, limits.max_depth) {
+    return Err(refuse(Encoding))
+  }
+  guard @checkpoint.read_checkpoint_resolution_proof_input(
+      resolution_wire, limits,
+    )
     is Ok(signed) &&
     signed.checkpoint_reference() is Some((checkpoint_id, signed_cid)) else {
     return Err(refuse(ReviewerRefused))

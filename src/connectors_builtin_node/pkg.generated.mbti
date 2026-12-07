@@ -401,6 +401,8 @@ pub fn client_prepare_installed_sequence_contracts(String, String, String?, Stri
 
 pub fn client_prepare_node_captured_task_first_write_materials(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCapturedTaskRunMaterials, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials, @run_publication_host.ClientJournalEncodingIssue]
 
+pub fn client_prepare_node_effect_resolution(@journal.Journal, ClientNodeEffectResolutionInput, () -> Bool, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, (String, String) -> @run_publication_host.ClientEffectResolutionReviewer?, (String, String, String) -> Bool, @checkpoint_runtime.WireLimits) -> Result[@run_publication_host.ClientEffectResolutionAttestationOriginal, ClientNodeEffectResolutionReadIssue]
+
 pub fn client_prepare_node_generated_content(ClientNodeGeneratedContentStore, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.ContentByteEncoder) -> Result[ClientNodeGeneratedContentHolding, @journal.HostError]
 
 pub fn client_prepare_node_model_first_write_materials(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCapturedInferRunMaterials, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeInferFirstWriteMaterials, @run_publication_host.ClientJournalEncodingIssue]
@@ -8184,6 +8186,27 @@ pub(all) enum ClientInstalledEffectPreviewKeyIssue {
 type ClientLocalEffectHost
 
 type ClientLocalPreparationInputOriginal
+
+pub(all) struct ClientNodeEffectResolutionInput {
+  namespace_id : String
+  authority_scope_cid : String
+  store_binding : String
+  resume_binding : @checkpoint_runtime.ResumeBinding
+  checkpoint_cid : String
+  resolution_wire : String
+  approval_evidence_wire : String?
+  at : String
+}
+
+pub(all) enum ClientNodeEffectResolutionReadIssue {
+  Loan(@journal.HostError)
+  Read(ClientNodePublicationIssue)
+  Decode(@run_publication_host.ClientJournalDecodingIssue)
+  Resolution(@run_publication_host.ClientEffectResolutionOriginalIssue)
+  NotFound
+  Changed
+  Capacity
+}
 
 type ClientNodeGeneratedContentHolding
 pub fn ClientNodeGeneratedContentHolding::client_persist_node_generated_content(Self, @run_publication.GeneratedContentReference, () -> Bool, Int32, Int32, Int32, Int32) -> Result[@value_admission.CheckedValue, @journal.HostError]
