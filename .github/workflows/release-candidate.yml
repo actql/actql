@@ -1035,25 +1035,11 @@ jobs:
           path: ${{ runner.temp }}/python-native/sdk/darwin-arm64
       - name: Prepare the verified Remote HTTPS component for the test
         timeout-minutes: 25
-        env:
-          SELECTED_SOURCE: ${{ needs.source.outputs.sha }}
-          SELECTED_PLATFORM: ${{ matrix.platform }}
-        shell: bash
-        run: |
-          if [ "$SELECTED_PLATFORM" = linux-x64-gnu ]; then
-            sudo apt-get install --yes --no-install-recommends gnupg gpgv
-            selected=(--target linux-x64 --clang "$(realpath /usr/bin/clang-19)")
-          else
-            test "$SELECTED_PLATFORM" = darwin-arm64
-            selected=(--target darwin-arm64 --clang "$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)")
-          fi
-          tool() {
-            python3 -c 'import os, shutil, sys; print(os.path.realpath(shutil.which(sys.argv[1])))' "$1"
-          }
-          python3 scripts/prepare-native-resident-http-component.py \
-            --source "$SELECTED_SOURCE" "${selected[@]}" \
-            --make "$(tool make)" --perl "$(tool perl)" --gpg "$(tool gpg)" --gpgv "$(tool gpgv)" \
-            --destination "$RUNNER_TEMP/python-native/remote" --seconds 1200 --tls-jobs 2
+        uses: ./.github/actions/prepare-python-native-test-http
+        with:
+          source: ${{ needs.source.outputs.sha }}
+          platform: ${{ matrix.platform }}
+          destination: ${{ runner.temp }}/python-native/remote
       - name: Read the same original Runs through the installed Python SDK and Native CLI
         env:
           SELECTED_SOURCE: ${{ needs.source.outputs.sha }}

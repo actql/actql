@@ -328,10 +328,14 @@ test('SDK and Native Remote acceptance consumes the two original SDK wheels and 
     'python-sdk-release-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-linux-x64',
     'python-sdk-release-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-darwin-arm64',
   ]);
-  const transport = calls(consumer, 'prepare-native-resident-http-component.py');
-  assert.match(transport.run, /--destination "\$RUNNER_TEMP\/python-native\/remote"/u);
-  assert.doesNotMatch(transport.run, /--model-resolver/u);
-  assert.equal(transport.env.SELECTED_SOURCE, sourceRef);
+  const transport = consumer.steps.find(step => step.uses === './.github/actions/prepare-python-native-test-http');
+  assert(transport);
+  assert.deepEqual(transport.with, {source: sourceRef, platform: '${{ matrix.platform }}', destination: '${{ runner.temp }}/python-native/remote'});
+  const preparation: {runs: {steps: Step[]}} = parse(readFileSync(
+    new URL('../.github/actions/prepare-python-native-test-http/action.yml', import.meta.url), 'utf8'));
+  const producer = preparation.runs.steps.find(step => step.run?.includes('scripts/prepare-native-resident-http-component.py'));
+  assert(producer?.run);
+  assert.doesNotMatch(producer.run, /--model-resolver/u);
   const acceptance = calls(consumer, 'test-native-cli-release-install.mjs');
   assert.match(acceptance.run, /--python-sdk "\$root\/sdk" "\$NATIVE_MANIFEST" "\$NODE_MANIFEST"/u);
   assert.match(acceptance.run, /"\$root\/remote\/preparation\.json"/u);
