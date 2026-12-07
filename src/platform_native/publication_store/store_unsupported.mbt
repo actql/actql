@@ -395,12 +395,43 @@ pub fn Store::commit_publication(
   capture~ : @local.ClientProgramCapture? = None,
   effectful~ : @publication.EffectfulFinalRunEvidence? = None,
   recover_prepared~ : (() -> Bool)? = None,
-  committed_write~ : (@sqlite.NativeStoreWrite, @run_host.CommittedReadContext)? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   ignore(capture)
   ignore(effectful)
   ignore(recover_prepared)
-  ignore(committed_write)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::commit_publication_with_write(
+  _self : Store,
+  _run_definition : @publication.PublicationContract,
+  _invocation : @publication.PublicationContract,
+  _definitions : Array[@publication.PublicationContract],
+  _artifacts : Array[@publication.PublicationContract],
+  _derivations : Array[@publication.PublicationContract],
+  _orderings : Array[@publication.PublicationContract],
+  _retentions : Array[@publication.PublicationContract],
+  _bindings : Array[@publication.PublicationContract],
+  _binding_schema_wires : Array[String],
+  _manifest : @publication.PublicationContract,
+  _receipt : @publication.PublicationContract,
+  _captured_run : @publication.PublicationContract,
+  _request : @publication.PublicationContract,
+  _attempt : @publication.PublicationContract,
+  _index : @publication.PublicationContract,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
+  capture~ : @local.ClientProgramCapture? = None,
+  effectful~ : @publication.EffectfulFinalRunEvidence? = None,
+  recover_prepared~ : (() -> Bool)? = None,
+  _write : @sqlite.NativeStoreWrite,
+  _context : @run_host.CommittedReadContext,
+) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
+  ignore(capture)
+  ignore(effectful)
+  ignore(recover_prepared)
   Err(UnsupportedTarget)
 }
 
@@ -413,9 +444,21 @@ pub fn Store::inspect_committed_publication(
   _max_wire_bytes : Int32,
   _max_nodes : Int32,
   _max_depth : Int32,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
-  ignore(original_read)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::inspect_committed_publication_with_read(
+  _self : Store,
+  _namespace_id : String,
+  _authority_scope_cid : String,
+  _run_definition_cid : String,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
+  _read : @sqlite.NativeStoreRead,
+) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -524,9 +567,22 @@ pub fn Store::resolve_committed_result(
   _max_wire_bytes : Int32,
   _max_nodes : Int32,
   _max_depth : Int32,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
-  ignore(original_read)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::resolve_committed_result_with_read(
+  _self : Store,
+  _namespace_id : String,
+  _authority_scope_cid : String,
+  _run_definition_cid : String,
+  _result_name : String,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
+  _read : @sqlite.NativeStoreRead,
+) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -653,9 +709,16 @@ pub fn Store::observe_saved_result_commit(
 pub fn Store::lookup_result_delivery(
   _self : Store,
   _scope : @publication.DeliveryAttemptLookupScope,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
-  ignore(original_read)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::lookup_result_delivery_with_read(
+  _self : Store,
+  _scope : @publication.DeliveryAttemptLookupScope,
+  _read : @sqlite.NativeStoreRead,
+) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 

@@ -209,17 +209,6 @@ pub fn Library::open_owned_shared_journal_with_custody(
 }
 
 ///|
-pub fn Library::open_owned_publication_bootstrap_with_custody(
-  _self : Library,
-  _path : String,
-  _ownership : @filesystem.NativeFileOwnership,
-  _max_body_bytes : Int64,
-  _shared_wal_bytes : Int64,
-) -> Result[Database, NativeSqliteOpenFailure] {
-  Err({ original_issue: UnsupportedTarget, database: None, })
-}
-
-///|
 pub fn Database::initialize_local_journal_catalog(
   _self : Database,
 ) -> Result[Unit, NativeSqliteIssue] {

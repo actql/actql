@@ -131,7 +131,9 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
   )
   let table = "model_evidence_custody"
   assert_true(
-    store.observe_entered_model_raw_extent(selected)
+    store.with_read(read => {
+      store.observe_entered_model_raw_extent(selected, read)
+    })
     is Err(Database(@sqlite.NotFound)),
   )
   let original = store
@@ -148,7 +150,7 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
   let (extent, quote) = reopened
-    .observe_entered_model_raw_extent(selected)
+    .with_read(read => reopened.observe_entered_model_raw_extent(selected, read))
     .unwrap()
   assert_eq(quote.envelope_bytes, committed.body.length())
   assert_true(
@@ -191,7 +193,10 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
   reopened.database.commit().unwrap()
   assert_true(extent.verify_original(crypto, key) is Err(Database(_)))
   assert_true(
-    reopened.observe_entered_model_raw_extent(selected) is Err(RecoveryRequired),
+    reopened.with_read(read => {
+      reopened.observe_entered_model_raw_extent(selected, read)
+    })
+    is Err(RecoveryRequired),
   )
   assert_eq(
     reopened.capacity_usage().unwrap().reserved_bytes,

@@ -13,7 +13,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
 ) -> Result[@publication.BoundModelHttpFailure, NativeClientRunJournalIssue] {
   let host = authority.host
   let reads = operations.reads
-  let original_read = operations.store_write.map(write => write.read_access())
+  let store_read = saved_model_store_read(store, host.database, operations)
   guard authority.purpose is ReadRunMaterials &&
     authority.capture is Some(capture) &&
     physical_equal(capture, self) &&
@@ -25,7 +25,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     !namespace_id.is_empty() else {
     return Err(ForeignRun)
   }
-  match require_saved_model_read_current(authority, run, store, original_read) {
+  match require_saved_model_read_current(authority, run, store_read) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -94,21 +94,19 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
       (@publication_store.Capture, "model_slot_capture", original.capture_cid),
       (@publication_store.RawDescriptor, "model_raw_response", original.raw_cid),
     ] {
-    match
-      require_saved_model_read_current(authority, run, store, original_read) {
+    match require_saved_model_read_current(authority, run, store_read) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
     let wire = match
       self.read_saved_model_store_leaf(
         resources,
-        store,
+        store_read,
         run.definition,
         original,
         role,
         cid,
         key,
-        original_read,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -125,7 +123,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  require_saved_model_read_current(authority, run, store, original_read).bind(_ => {
+  require_saved_model_read_current(authority, run, store_read).bind(_ => {
     @publication.bind_retained_model_http_failure(
       run.definition,
       original.scope_cid,
@@ -142,26 +140,84 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
 }
 
 ///|
+// The selected Store route keeps observation and the bounded read together,
+// across the caller's existing construction funding.
+priv struct NativeSavedModelStoreRead {
+  observe : (
+    @publication.PublicationContract,
+    String,
+    String,
+    String,
+    @publication_store.ModelSettlementReadRole,
+    String,
+  ) -> Result[
+    (
+      @publication_store.ModelSettlementReadExtent,
+      @publication_store.PrivateEvidenceCustodyConstruction,
+    ),
+    @publication_store.NativePublicationStoreIssue,
+  ]
+  open : (@publication_store.ModelSettlementReadExtent, @crypto.Library, Bytes) -> Result[
+    String,
+    @publication_store.NativePublicationStoreIssue,
+  ]
+  current : () -> Result[Unit, @publication_store.NativePublicationStoreIssue]
+}
+
+///|
+fn saved_model_store_read(
+  store : @publication_store.Store,
+  database : @sqlite.Database,
+  operations : NativeClientJournalOperationAccess,
+) -> NativeSavedModelStoreRead {
+  match operations.store_write {
+    None =>
+      {
+        observe: (definition, scope, slot, attempt, role, cid) => {
+          store.model_settlement_restore_construction(
+            definition, scope, slot, attempt, role, cid,
+          )
+        },
+        open: @publication_store.ModelSettlementReadExtent::read_original_wire,
+        current: () => store.retained_data_current(),
+      }
+    Some(write) => {
+      let read = write.read_access()
+      {
+        observe: (definition, scope, slot, attempt, role, cid) => {
+          store.model_settlement_restore_construction_with_read(
+            definition, scope, slot, attempt, role, cid, read,
+          )
+        },
+        open: (point, crypto, key) => {
+          point.read_original_wire_with_read(crypto, key, read)
+        },
+        current: () => store.journal_publication_current(database),
+      }
+    }
+  }
+}
+
+///|
 fn NativeLocalJournalCapture::read_saved_model_store_leaf(
   self : Self,
   resources : NativeLocalJournalOriginalResources,
-  store : @publication_store.Store,
+  store_read : NativeSavedModelStoreRead,
   definition : @publication.PublicationContract,
   original : NativeSavedModelSettlement,
   role : @publication_store.ModelSettlementReadRole,
   cid : String,
   key : Bytes,
-  original_read : @sqlite.NativeStoreRead?,
 ) -> Result[String, NativeClientRunJournalIssue] {
+  let attempt_cid = @publication.run_evidence_value_identity(original.attempt)
   let (point, layout) = match
-    store.model_settlement_restore_construction(
+    (store_read.observe)(
       definition,
       original.scope_cid,
       original.slot_cid,
-      @publication.run_evidence_value_identity(original.attempt),
+      attempt_cid,
       role,
       cid,
-      original_read~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))
@@ -171,9 +227,9 @@ fn NativeLocalJournalCapture::read_saved_model_store_leaf(
   self
   .fund_saved_model_store_read(resources, layout, retained=true)
   .bind(_ => {
-    point
-    .read_original_wire(self.crypto, key, original_read~)
-    .map_err(issue => PublicationObservation(issue))
+    (store_read.open)(point, self.crypto, key).map_err(issue => {
+      PublicationObservation(issue)
+    })
   })
 }
 
@@ -210,18 +266,12 @@ fn NativeLocalJournalCapture::fund_saved_model_store_read(
 fn require_saved_model_read_current(
   authority : NativeLocalPolicyAuthority,
   run : NativeClientRunRecord,
-  store : @publication_store.Store,
-  original_read : @sqlite.NativeStoreRead?,
+  store_read : NativeSavedModelStoreRead,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !authority.current_for(authority.host.journal, run.request) {
     return Err(AuthorizationDenied)
   }
-  let current = if original_read is Some(_) {
-    store.journal_publication_current(authority.host.database)
-  } else {
-    store.retained_data_current()
-  }
-  current.map_err(issue => PublicationObservation(issue))
+  (store_read.current)().map_err(issue => PublicationObservation(issue))
 }
 
 ///|
@@ -519,6 +569,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     return Err(CustodyLost)
   }
   let store = http.store
+  let store_read = saved_model_store_read(store, reads.database, operations)
   let capture = self.capture
   let leaves = []
   for
@@ -544,13 +595,12 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     let wire = match
       capture.read_saved_model_store_leaf(
         resources,
-        store,
+        store_read,
         self.definition,
         original,
         role,
         cid,
         key,
-        original_read,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -593,8 +643,11 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     is Ok(_) else {
     return Err(CustodyLost)
   }
-  let (point, layout) = match
-    store.model_entered_raw_read_construction(raw, original_read~) {
+  let observed = match original_read {
+    Some(read) => store.model_entered_raw_read_construction_with_read(raw, read)
+    None => store.model_entered_raw_read_construction(raw)
+  }
+  let (point, layout) = match observed {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))
   }
@@ -602,20 +655,23 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match point.verify_original(capture.crypto, key, original_read~) {
+  let verified = match original_read {
+    Some(read) => point.verify_original_with_read(capture.crypto, key, read)
+    None => point.verify_original(capture.crypto, key)
+  }
+  match verified {
     Ok(_) => ()
     Err(issue) => return Err(PublicationObservation(issue))
   }
   let wire = match
     capture.read_saved_model_store_leaf(
       resources,
-      store,
+      store_read,
       self.definition,
       original,
       @publication_store.CaptureBundle(limits.max_bytes),
       success.bundle_cid,
       key,
-      original_read,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

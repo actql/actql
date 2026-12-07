@@ -242,13 +242,18 @@ fn NativeLocalReadPolicyBinding::resolve_policy_from_snapshot(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
+    let resolve = match operations.store_write {
+      Some(write) =>
+        borrowed_local_committed_result_resolver(write.read_access())
+      None => @publication_store.Store::resolve_committed_result
+    }
     self.select_result_policy_from_run(
       original,
       store,
       facts,
       record,
       committed_result~,
-      original_read=operations.store_write.map(write => write.read_access()),
+      resolve,
     )
   })
 }
@@ -263,7 +268,7 @@ fn NativeLocalReadPolicyBinding::select_result_policy_from_run(
   facts : @result_access.NativeResultReadFacts,
   record : NativeClientRunRecord,
   committed_result~ : @publication_store.NativeCommittedResult? = None,
-  original_read~ : @sqlite.NativeStoreRead? = None,
+  resolve : LocalCommittedResultResolver,
 ) -> Result[
   @publication.CapturedEffectDependencyBody,
   NativeLocalReadBindingIssue,
@@ -302,7 +307,7 @@ fn NativeLocalReadPolicyBinding::select_result_policy_from_run(
           definition_cid,
           facts.request.result_name,
           capture=self.capture,
-          original_read~,
+          resolve,
         ) {
         Ok(Some(value)) => value
         Ok(None) =>

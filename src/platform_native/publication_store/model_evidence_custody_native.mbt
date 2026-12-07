@@ -192,7 +192,42 @@ struct ModelEnteredRawReadExtent {
 pub fn Store::model_entered_raw_read_construction(
   self : Store,
   raw : @publication.BoundModelRawResponse,
-  original_read~ : @sqlite.NativeStoreRead? = None,
+) -> Result[
+  (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  self.model_entered_raw_read_construction_using_rows(raw, observe => {
+    self.with_read(observe)
+  })
+}
+
+///|
+pub fn Store::model_entered_raw_read_construction_with_read(
+  self : Store,
+  raw : @publication.BoundModelRawResponse,
+  read : @sqlite.NativeStoreRead,
+) -> Result[
+  (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  self.model_entered_raw_read_construction_using_rows(raw, observe => {
+    self.with_borrowed_read(read, observe)
+  })
+}
+
+///|
+fn Store::model_entered_raw_read_construction_using_rows(
+  self : Store,
+  raw : @publication.BoundModelRawResponse,
+  with_rows : (
+    (@sqlite.NativeStoreRead) -> Result[
+      (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
+      NativePublicationStoreIssue,
+    ],
+  ) -> Result[
+    (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
+    NativePublicationStoreIssue,
+  ],
 ) -> Result[
   (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
@@ -204,69 +239,62 @@ pub fn Store::model_entered_raw_read_construction(
     @publication.model_raw_response_matches_store(raw, self.authority_cid) else {
     return Err(StateCollision)
   }
-  self.observe_entered_model_raw_extent(
-    @publication.model_raw_response_store_binding(raw),
-    original_read~,
-  )
+  let selection = @publication.model_raw_response_store_binding(raw)
+  with_rows(read => self.observe_entered_model_raw_extent(selection, read))
 }
 
 ///|
 fn Store::observe_entered_model_raw_extent(
   self : Store,
   selection : (String, String, String, String, Int32),
-  original_read~ : @sqlite.NativeStoreRead? = None,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[
   (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  let observe_extent = fn(store_read : @sqlite.NativeStoreRead) {
-    match require_store_open(self) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    let (cid, holding, descriptor, content, count) = selection
-    guard count >= 0 &&
-      @scalar.admit_utf8_length(descriptor, model_raw_descriptor_max_wire)
-      is Ok(descriptor_bytes) else {
-      return Err(InvalidConfiguration)
-    }
-    let encoded = raw_base64_bytes(count.to_int64())
-    let plaintext = descriptor_bytes.to_int64() + 1L + encoded
-    guard plaintext <= 1048576L else { return Err(InvalidConfiguration) }
-    let header = match
-      store_read.observe_body_extent("model_evidence_custody", holding) {
-      Ok(value) => value
-      Err(issue) => return Err(Database(issue))
-    }
-    guard header.revision == 0L &&
-      header.body_bytes == raw_cipher_envelope_bytes(plaintext) &&
-      header.body_bytes <= self.max_record_bytes.to_int64() &&
-      private_evidence_custody_construction(plaintext.to_int()) is Some(layout) else {
-      return Err(RecoveryRequired)
-    }
-    let workspace = layout.workspace
-    Ok(
-      (
-        { store: self, cid, holding, descriptor, content, count, header, },
-        {
-          ..layout,
-          workspace: {
-            record_headers: workspace.record_headers + 20L,
-            reference_slots: workspace.reference_slots + 24L,
-            scalar_words: workspace.scalar_words + 24L,
-            owned_utf16_units: workspace.owned_utf16_units +
-            plaintext +
-            encoded +
-            128L,
-            owned_wire_bytes: workspace.owned_wire_bytes +
-            count.to_int64() +
-            512L,
-          },
-        },
-      ),
-    )
+  match require_store_open(self) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
-  self.with_read(observe_extent, original_read~)
+  let (cid, holding, descriptor, content, count) = selection
+  guard count >= 0 &&
+    @scalar.admit_utf8_length(descriptor, model_raw_descriptor_max_wire)
+    is Ok(descriptor_bytes) else {
+    return Err(InvalidConfiguration)
+  }
+  let encoded = raw_base64_bytes(count.to_int64())
+  let plaintext = descriptor_bytes.to_int64() + 1L + encoded
+  guard plaintext <= 1048576L else { return Err(InvalidConfiguration) }
+  let header = match
+    store_read.observe_body_extent("model_evidence_custody", holding) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  guard header.revision == 0L &&
+    header.body_bytes == raw_cipher_envelope_bytes(plaintext) &&
+    header.body_bytes <= self.max_record_bytes.to_int64() &&
+    private_evidence_custody_construction(plaintext.to_int()) is Some(layout) else {
+    return Err(RecoveryRequired)
+  }
+  let workspace = layout.workspace
+  Ok(
+    (
+      { store: self, cid, holding, descriptor, content, count, header, },
+      {
+        ..layout,
+        workspace: {
+          record_headers: workspace.record_headers + 20L,
+          reference_slots: workspace.reference_slots + 24L,
+          scalar_words: workspace.scalar_words + 24L,
+          owned_utf16_units: workspace.owned_utf16_units +
+          plaintext +
+          encoded +
+          128L,
+          owned_wire_bytes: workspace.owned_wire_bytes + count.to_int64() + 512L,
+        },
+      },
+    ),
+  )
 }
 
 ///|
@@ -276,7 +304,30 @@ pub fn ModelEnteredRawReadExtent::verify_original(
   self : ModelEnteredRawReadExtent,
   crypto : @signature.Library,
   key : Bytes,
-  original_read~ : @sqlite.NativeStoreRead? = None,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self.store.with_read(fn(read) {
+    self.verify_original_on_read(crypto, key, read)
+  })
+}
+
+///|
+pub fn ModelEnteredRawReadExtent::verify_original_with_read(
+  self : ModelEnteredRawReadExtent,
+  crypto : @signature.Library,
+  key : Bytes,
+  read : @sqlite.NativeStoreRead,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self.store.with_borrowed_read(read, fn(read) {
+    self.verify_original_on_read(crypto, key, read)
+  })
+}
+
+///|
+fn ModelEnteredRawReadExtent::verify_original_on_read(
+  self : ModelEnteredRawReadExtent,
+  crypto : @signature.Library,
+  key : Bytes,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.store.inspect_private_evidence_wire_at_extent(
     "model_evidence_custody",
@@ -305,7 +356,7 @@ pub fn ModelEnteredRawReadExtent::verify_original(
       }
       Ok(())
     },
-    original_read~,
+    store_read,
   )
 }
 
@@ -447,69 +498,107 @@ pub fn Store::model_settlement_restore_construction(
   attempt_cid : String,
   role : ModelSettlementReadRole,
   evidence_cid : String,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  let observe_extent = fn(store_read : @sqlite.NativeStoreRead) {
-    match require_store_open(self) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    let semantic_role = match role {
-      Accounting => "model_attempt_accounting"
-      Outcome => "model_attempt_outcome"
-      Capture => "model_slot_capture"
-      RawDescriptor => "model_raw_response"
-      Invocation => "model_invocation_evidence"
-      CaptureBundle(_) => "model_capture_bundle"
-    }
-    let (aad_role, max_wire) = match role {
-      RawDescriptor =>
-        (model_raw_descriptor_aad_role, model_raw_descriptor_max_wire)
-      CaptureBundle(maximum) => (semantic_role, Int32::min(maximum, 1048576))
-      _ => (semantic_role, 16384)
-    }
-    if max_wire <= 0 {
-      return Err(InvalidConfiguration)
-    }
-    guard @publication.model_scoped_private_holding_cid(
-        definition,
-        self.authority_cid,
-        scope_cid,
-        slot_cid,
-        attempt_cid,
-        1,
-        "settled",
-        semantic_role,
-      )
-      is Some(holding) else {
-      return Err(InvalidConfiguration)
-    }
-    let header = match
-      store_read.observe_body_extent("model_evidence_custody", holding) {
-      Ok(value) => value
-      Err(issue) => return Err(Database(issue))
-    }
-    guard header.revision == 0L &&
-      header.body_bytes <= raw_cipher_envelope_bytes(max_wire.to_int64()) &&
-      header.body_bytes <= self.max_record_bytes.to_int64() &&
-      private_evidence_envelope_construction(header.body_bytes) is Some(layout) else {
-      return Err(RecoveryRequired)
-    }
-    let retained = {
-      ..layout.retained,
-      owned_utf16_units: layout.retained.owned_utf16_units + header.body_bytes,
-    }
-    Ok(
-      (
-        { store: self, holding, evidence_cid, aad_role, max_wire, header, },
-        { ..layout, retained, },
-      ),
+  self.with_read(fn(read) {
+    self.model_settlement_restore_construction_on_read(
+      definition, scope_cid, slot_cid, attempt_cid, role, evidence_cid, read,
     )
+  })
+}
+
+///|
+pub fn Store::model_settlement_restore_construction_with_read(
+  self : Store,
+  definition : @publication.PublicationContract,
+  scope_cid : String,
+  slot_cid : String,
+  attempt_cid : String,
+  role : ModelSettlementReadRole,
+  evidence_cid : String,
+  read : @sqlite.NativeStoreRead,
+) -> Result[
+  (ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  self.with_borrowed_read(read, fn(read) {
+    self.model_settlement_restore_construction_on_read(
+      definition, scope_cid, slot_cid, attempt_cid, role, evidence_cid, read,
+    )
+  })
+}
+
+///|
+fn Store::model_settlement_restore_construction_on_read(
+  self : Store,
+  definition : @publication.PublicationContract,
+  scope_cid : String,
+  slot_cid : String,
+  attempt_cid : String,
+  role : ModelSettlementReadRole,
+  evidence_cid : String,
+  store_read : @sqlite.NativeStoreRead,
+) -> Result[
+  (ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  match require_store_open(self) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
-  self.with_read(observe_extent, original_read~)
+  let semantic_role = match role {
+    Accounting => "model_attempt_accounting"
+    Outcome => "model_attempt_outcome"
+    Capture => "model_slot_capture"
+    RawDescriptor => "model_raw_response"
+    Invocation => "model_invocation_evidence"
+    CaptureBundle(_) => "model_capture_bundle"
+  }
+  let (aad_role, max_wire) = match role {
+    RawDescriptor =>
+      (model_raw_descriptor_aad_role, model_raw_descriptor_max_wire)
+    CaptureBundle(maximum) => (semantic_role, Int32::min(maximum, 1048576))
+    _ => (semantic_role, 16384)
+  }
+  if max_wire <= 0 {
+    return Err(InvalidConfiguration)
+  }
+  guard @publication.model_scoped_private_holding_cid(
+      definition,
+      self.authority_cid,
+      scope_cid,
+      slot_cid,
+      attempt_cid,
+      1,
+      "settled",
+      semantic_role,
+    )
+    is Some(holding) else {
+    return Err(InvalidConfiguration)
+  }
+  let header = match
+    store_read.observe_body_extent("model_evidence_custody", holding) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  guard header.revision == 0L &&
+    header.body_bytes <= raw_cipher_envelope_bytes(max_wire.to_int64()) &&
+    header.body_bytes <= self.max_record_bytes.to_int64() &&
+    private_evidence_envelope_construction(header.body_bytes) is Some(layout) else {
+    return Err(RecoveryRequired)
+  }
+  let retained = {
+    ..layout.retained,
+    owned_utf16_units: layout.retained.owned_utf16_units + header.body_bytes,
+  }
+  Ok(
+    (
+      { store: self, holding, evidence_cid, aad_role, max_wire, header, },
+      { ..layout, retained, },
+    ),
+  )
 }
 
 ///|
@@ -519,7 +608,30 @@ pub fn ModelSettlementReadExtent::read_original_wire(
   self : ModelSettlementReadExtent,
   crypto : @signature.Library,
   key : Bytes,
-  original_read~ : @sqlite.NativeStoreRead? = None,
+) -> Result[String, NativePublicationStoreIssue] {
+  self.store.with_read(fn(read) {
+    self.read_original_wire_on_read(crypto, key, read)
+  })
+}
+
+///|
+pub fn ModelSettlementReadExtent::read_original_wire_with_read(
+  self : ModelSettlementReadExtent,
+  crypto : @signature.Library,
+  key : Bytes,
+  read : @sqlite.NativeStoreRead,
+) -> Result[String, NativePublicationStoreIssue] {
+  self.store.with_borrowed_read(read, fn(read) {
+    self.read_original_wire_on_read(crypto, key, read)
+  })
+}
+
+///|
+fn ModelSettlementReadExtent::read_original_wire_on_read(
+  self : ModelSettlementReadExtent,
+  crypto : @signature.Library,
+  key : Bytes,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[String, NativePublicationStoreIssue] {
   self.store
   .read_private_evidence_wire_at_extent(
@@ -530,7 +642,7 @@ pub fn ModelSettlementReadExtent::read_original_wire(
     self.evidence_cid,
     crypto,
     key,
-    original_read~,
+    store_read,
   )
   .bind(wire => {
     if @scalar.admit_utf8_length(wire, self.max_wire) is Ok(_) {

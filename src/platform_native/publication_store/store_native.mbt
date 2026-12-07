@@ -303,7 +303,7 @@ pub fn Store::require_borrowed_journal_write(
 fn[T] Store::with_borrowed_journal_write(
   self : Store,
   write : @sqlite.NativeStoreWrite,
-  call : () -> Result[T, NativePublicationStoreIssue],
+  call : (@sqlite.NativeStoreWrite) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
   match self.require_borrowed_journal_write(write) {
     Err(issue) => return Err(issue)
@@ -313,7 +313,7 @@ fn[T] Store::with_borrowed_journal_write(
   defer {
     self.operation_body_active = false
   }
-  call()
+  call(write)
 }
 
 ///|
@@ -359,20 +359,27 @@ fn[T] Store::finish_operation(
 fn[T] Store::with_read(
   self : Store,
   call : (@sqlite.NativeStoreRead) -> Result[T, NativePublicationStoreIssue],
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
-  if original_read is Some(read) {
-    guard self.operation_original is Some(original) &&
-      read.matches_original_store_operation(original) &&
-      original.pending_scope() is Ok(true) else {
-      return Err(InvalidConfiguration)
-    }
-    return self.require_operation_ready(false, false).bind(_ => call(read))
-  }
   match self.enter_operation(false, false, false) {
     Err(issue) => Err(issue)
     Ok(access) => self.finish_operation(call(access.read_access()))
   }
+}
+
+///|
+// The original Journal already owns entry and return. Refuse foreign, expired
+// or unavailable loans before lending rows to the operation.
+fn[T] Store::with_borrowed_read(
+  self : Store,
+  read : @sqlite.NativeStoreRead,
+  call : (@sqlite.NativeStoreRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  guard self.operation_original is Some(original) &&
+    read.matches_original_store_operation(original) &&
+    original.pending_scope() is Ok(true) else {
+    return Err(InvalidConfiguration)
+  }
+  self.require_operation_ready(false, false).bind(_ => call(read))
 }
 
 ///|
@@ -3249,12 +3256,8 @@ pub fn Store::commit_publication(
   capture~ : @local.ClientProgramCapture? = None,
   effectful~ : @publication.EffectfulFinalRunEvidence? = None,
   recover_prepared~ : (() -> Bool)? = None,
-  committed_write~ : (@sqlite.NativeStoreWrite, @run_host.CommittedReadContext)? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
-  let commit = (
-    store_write : @sqlite.NativeStoreWrite,
-    committed_context : @run_host.CommittedReadContext?,
-  ) => {
+  self.with_write(store_write => {
     self.commit_publication_in_scope(
       store_write,
       run_definition,
@@ -3278,14 +3281,64 @@ pub fn Store::commit_publication(
       capture~,
       effectful~,
       recover_prepared~,
-      committed_context~,
     )
-  }
-  match committed_write {
-    None => self.with_write(write => commit(write, None))
-    Some((write, context)) =>
-      self.with_borrowed_journal_write(write, () => commit(write, Some(context)))
-  }
+  })
+}
+
+///|
+pub fn Store::commit_publication_with_write(
+  self : Store,
+  run_definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  definitions : Array[@publication.PublicationContract],
+  artifacts : Array[@publication.PublicationContract],
+  derivations : Array[@publication.PublicationContract],
+  orderings : Array[@publication.PublicationContract],
+  retentions : Array[@publication.PublicationContract],
+  bindings : Array[@publication.PublicationContract],
+  binding_schema_wires : Array[String],
+  manifest : @publication.PublicationContract,
+  receipt : @publication.PublicationContract,
+  captured_run : @publication.PublicationContract,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  index : @publication.PublicationContract,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  capture~ : @local.ClientProgramCapture? = None,
+  effectful~ : @publication.EffectfulFinalRunEvidence? = None,
+  recover_prepared~ : (() -> Bool)? = None,
+  write : @sqlite.NativeStoreWrite,
+  context : @run_host.CommittedReadContext,
+) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
+  self.with_borrowed_journal_write(write, store_write => {
+    self.commit_publication_in_scope(
+      store_write,
+      run_definition,
+      invocation,
+      definitions,
+      artifacts,
+      derivations,
+      orderings,
+      retentions,
+      bindings,
+      binding_schema_wires,
+      manifest,
+      receipt,
+      captured_run,
+      request,
+      attempt,
+      index,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      capture~,
+      effectful~,
+      recover_prepared~,
+      committed_context=Some(context),
+    )
+  })
 }
 
 ///|
@@ -3685,17 +3738,32 @@ pub fn Store::inspect_committed_publication(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
-  self.with_read(
-    fn(store_read) {
-      self.inspect_committed_publication_in_scope(
-        store_read, namespace_id, authority_scope_cid, run_definition_cid, max_wire_bytes,
-        max_nodes, max_depth,
-      )
-    },
-    original_read~,
-  )
+  self.with_read(fn(read) {
+    self.inspect_committed_publication_in_scope(
+      read, namespace_id, authority_scope_cid, run_definition_cid, max_wire_bytes,
+      max_nodes, max_depth,
+    )
+  })
+}
+
+///|
+pub fn Store::inspect_committed_publication_with_read(
+  self : Store,
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  read : @sqlite.NativeStoreRead,
+) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
+  self.with_borrowed_read(read, fn(read) {
+    self.inspect_committed_publication_in_scope(
+      read, namespace_id, authority_scope_cid, run_definition_cid, max_wire_bytes,
+      max_nodes, max_depth,
+    )
+  })
 }
 
 ///|
@@ -3789,8 +3857,8 @@ pub fn Store::inspect_committed_run_receipt(
   (@publication.PublicationContract, @publication.PublicationContract)?,
   NativePublicationStoreIssue,
 ] {
-  self.with_borrowed_journal_write(borrowed_journal, () => {
-    let store_read = borrowed_journal.read_access()
+  self.with_borrowed_journal_write(borrowed_journal, write => {
+    let store_read = write.read_access()
     let read = () => {
       self
       .inspect_committed_publication_in_scope(
@@ -3973,24 +4041,60 @@ pub fn Store::resolve_committed_result(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
-  let observe = fn(store_read : @sqlite.NativeStoreRead) {
-    let resolve = () => {
-      self.resolve_committed_result_in_scope(
-        store_read, namespace_id, authority_scope_cid, run_definition_cid, result_name,
-        max_wire_bytes, max_nodes, max_depth,
-      )
-    }
-    if self.canonical_publication {
-      self
-      .prepare_combined_result_construction()
-      .bind(_ => self.with_canonical_publication_snapshot(resolve))
-    } else {
-      resolve()
-    }
+  self.with_read(fn(read) {
+    self.resolve_committed_result_on_read(
+      namespace_id, authority_scope_cid, run_definition_cid, result_name, max_wire_bytes,
+      max_nodes, max_depth, read,
+    )
+  })
+}
+
+///|
+pub fn Store::resolve_committed_result_with_read(
+  self : Store,
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+  result_name : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  read : @sqlite.NativeStoreRead,
+) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
+  self.with_borrowed_read(read, fn(read) {
+    self.resolve_committed_result_on_read(
+      namespace_id, authority_scope_cid, run_definition_cid, result_name, max_wire_bytes,
+      max_nodes, max_depth, read,
+    )
+  })
+}
+
+///|
+fn Store::resolve_committed_result_on_read(
+  self : Store,
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+  result_name : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  store_read : @sqlite.NativeStoreRead,
+) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
+  let resolve = () => {
+    self.resolve_committed_result_in_scope(
+      store_read, namespace_id, authority_scope_cid, run_definition_cid, result_name,
+      max_wire_bytes, max_nodes, max_depth,
+    )
   }
-  self.with_read(observe, original_read~)
+  if self.canonical_publication {
+    self
+    .prepare_combined_result_construction()
+    .bind(_ => self.with_canonical_publication_snapshot(resolve))
+  } else {
+    resolve()
+  }
 }
 
 ///|
@@ -5740,18 +5844,34 @@ fn read_result_delivery_records(
 pub fn Store::lookup_result_delivery(
   self : Store,
   scope : @publication.DeliveryAttemptLookupScope,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
-  let observe = (store_read : @sqlite.NativeStoreRead) => {
-    if self.canonical_publication {
-      self.with_canonical_publication_snapshot(() => {
-        self.lookup_result_delivery_in_scope(store_read, scope)
-      })
-    } else {
+  self.with_read(fn(read) { self.lookup_result_delivery_on_read(scope, read) })
+}
+
+///|
+pub fn Store::lookup_result_delivery_with_read(
+  self : Store,
+  scope : @publication.DeliveryAttemptLookupScope,
+  read : @sqlite.NativeStoreRead,
+) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
+  self.with_borrowed_read(read, fn(read) {
+    self.lookup_result_delivery_on_read(scope, read)
+  })
+}
+
+///|
+fn Store::lookup_result_delivery_on_read(
+  self : Store,
+  scope : @publication.DeliveryAttemptLookupScope,
+  store_read : @sqlite.NativeStoreRead,
+) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
+  if self.canonical_publication {
+    self.with_canonical_publication_snapshot(() => {
       self.lookup_result_delivery_in_scope(store_read, scope)
-    }
+    })
+  } else {
+    self.lookup_result_delivery_in_scope(store_read, scope)
   }
-  self.with_read(observe, original_read~)
 }
 
 ///|

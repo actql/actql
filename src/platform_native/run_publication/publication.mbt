@@ -1382,28 +1382,54 @@ fn commit_new_effect_free_run_native(
           Ok(value) => value
           Err(issue) => return @publication.Refused(issue)
         }
-        let committed = service.store.commit_publication(
-          evidence.run_definition,
-          evidence.invocation,
-          evidence.definitions,
-          evidence.artifacts,
-          evidence.derivations,
-          evidence.orderings,
-          evidence.retentions,
-          evidence.bindings,
-          evidence.binding_schema_wires,
-          evidence.manifest,
-          evidence.receipt,
-          evidence.captured_run,
-          request,
-          attempt,
-          index,
-          service.max_wire_bytes,
-          service.max_nodes,
-          service.max_depth,
-          capture~,
-          committed_write~,
-        )
+        let committed = match committed_write {
+          None =>
+            service.store.commit_publication(
+              evidence.run_definition,
+              evidence.invocation,
+              evidence.definitions,
+              evidence.artifacts,
+              evidence.derivations,
+              evidence.orderings,
+              evidence.retentions,
+              evidence.bindings,
+              evidence.binding_schema_wires,
+              evidence.manifest,
+              evidence.receipt,
+              evidence.captured_run,
+              request,
+              attempt,
+              index,
+              service.max_wire_bytes,
+              service.max_nodes,
+              service.max_depth,
+              capture~,
+            )
+          Some((write, context)) =>
+            service.store.commit_publication_with_write(
+              evidence.run_definition,
+              evidence.invocation,
+              evidence.definitions,
+              evidence.artifacts,
+              evidence.derivations,
+              evidence.orderings,
+              evidence.retentions,
+              evidence.bindings,
+              evidence.binding_schema_wires,
+              evidence.manifest,
+              evidence.receipt,
+              evidence.captured_run,
+              request,
+              attempt,
+              index,
+              service.max_wire_bytes,
+              service.max_nodes,
+              service.max_depth,
+              capture~,
+              write,
+              context,
+            )
+        }
         native_publication_physical_commit(
           committed,
           request,

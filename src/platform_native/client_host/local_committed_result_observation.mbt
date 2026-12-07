@@ -12,6 +12,21 @@ priv struct NativeLocalCommittedResultObservation {
 }
 
 ///|
+type LocalCommittedResultResolver = (
+  @publication_store.Store,
+  String,
+  String,
+  String,
+  String,
+  Int32,
+  Int32,
+  Int32,
+) -> Result[
+  @publication_store.NativeCommittedResult?,
+  @publication_store.NativePublicationStoreIssue,
+]
+
+///|
 // The three closed policy/delivery callers already checked this capture's
 // actual Read and independent permissions. Trusted Store correspondence does
 // not create a second admission frame. Retain only positive immutable facts;
@@ -23,7 +38,7 @@ fn local_committed_result_observation(
   run_definition_cid : String,
   result_name : String,
   capture~ : NativeLocalJournalCapture? = None,
-  original_read~ : @sqlite.NativeStoreRead? = None,
+  resolve : LocalCommittedResultResolver,
 ) -> Result[
   @publication_store.NativeCommittedResult?,
   NativeClientRunJournalIssue,
@@ -74,15 +89,9 @@ fn local_committed_result_observation(
   if !canonical {
     native_timing_count(43)
   }
-  let result = store.resolve_committed_result(
-    namespace_id,
-    authority_scope_cid,
-    run_definition_cid,
-    result_name,
-    65536,
-    8192,
-    64,
-    original_read~,
+  let result = resolve(
+    store, namespace_id, authority_scope_cid, run_definition_cid, result_name, 65536,
+    8192, 64,
   )
   match result {
     Err(issue) => {
@@ -114,5 +123,26 @@ fn local_committed_result_observation(
       }
       Ok(value)
     }
+  }
+}
+
+///|
+fn borrowed_local_committed_result_resolver(
+  read : @sqlite.NativeStoreRead,
+) -> LocalCommittedResultResolver {
+  (
+    store,
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    name,
+    bytes,
+    nodes,
+    depth,
+  ) => {
+    store.resolve_committed_result_with_read(
+      namespace_id, authority_scope_cid, definition_cid, name, bytes, nodes, depth,
+      read,
+    )
   }
 }

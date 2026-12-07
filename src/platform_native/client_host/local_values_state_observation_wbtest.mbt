@@ -304,6 +304,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       definition_cid,
       "answer",
       capture=Some(data_capture),
+      @publication_store.Store::resolve_committed_result,
     )
     is Ok(None),
   )
@@ -319,6 +320,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       definition_cid,
       "answer",
       capture=Some(data_capture),
+      @publication_store.Store::resolve_committed_result,
     )
     .unwrap()
     .unwrap()
@@ -330,6 +332,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
         definition_cid,
         "answer",
         capture=Some(data_capture),
+        @publication_store.Store::resolve_committed_result,
       )
       .unwrap()
       .unwrap()
@@ -718,6 +721,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       definition_cid,
       "answer",
       capture=Some(data_capture),
+      @publication_store.Store::resolve_committed_result,
     )
     is Ok(Some(_)),
   )
@@ -730,6 +734,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       definition_cid,
       "answer",
       capture=Some(data_capture),
+      @publication_store.Store::resolve_committed_result,
     )
     is Err(PublicationObservation(@publication_store.Closed)),
   )

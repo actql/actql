@@ -174,24 +174,27 @@ fn NativeClientRunJournal::lookup_submitted_result_delivery_with_operations(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let original_read = operations
-    .bind(value => value.store_write)
-    .map(write => write.read_access())
-  let observed = @result_access.lookup_native_result_delivery_attempt(
-    service,
-    {
-      namespace_id: selection.namespace_id,
-      authority_scope_cid: @host.client_request_authority_scope_cid(
-        admission.request,
-      ),
-      run_definition_cid: admission.run_definition_cid,
-      principal_id: selection.principal_id,
-      purpose: selection.purpose,
-      result_name: selection.result_name,
-      attempt_id: selection.attempt_id,
-    },
-    original_read~,
-  )
+  let request : @publication.DeliveryAttemptLookupScope = {
+    namespace_id: selection.namespace_id,
+    authority_scope_cid: @host.client_request_authority_scope_cid(
+      admission.request,
+    ),
+    run_definition_cid: admission.run_definition_cid,
+    principal_id: selection.principal_id,
+    purpose: selection.purpose,
+    result_name: selection.result_name,
+    attempt_id: selection.attempt_id,
+  }
+  let observed = match operations.bind(value => value.store_write) {
+    Some(write) =>
+      @result_access.lookup_native_result_delivery_attempt_with_read(
+        service,
+        request,
+        write.read_access(),
+      )
+    None =>
+      @result_access.lookup_native_result_delivery_attempt(service, request)
+  }
   if !current() {
     return Err(Journal(AuthorizationDenied))
   }

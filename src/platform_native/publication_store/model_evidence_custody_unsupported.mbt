@@ -44,12 +44,22 @@ type ModelEnteredRawReadExtent
 pub fn Store::model_entered_raw_read_construction(
   _self : Store,
   _raw : @publication.BoundModelRawResponse,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  ignore(original_read)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::model_entered_raw_read_construction_with_read(
+  _self : Store,
+  _raw : @publication.BoundModelRawResponse,
+  _read : @sqlite.NativeStoreRead,
+) -> Result[
+  (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
   Err(UnsupportedTarget)
 }
 
@@ -58,9 +68,17 @@ pub fn ModelEnteredRawReadExtent::verify_original(
   _self : ModelEnteredRawReadExtent,
   _crypto : @signature.Library,
   _key : Bytes,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  ignore(original_read)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn ModelEnteredRawReadExtent::verify_original_with_read(
+  _self : ModelEnteredRawReadExtent,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _read : @sqlite.NativeStoreRead,
+) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -92,12 +110,27 @@ pub fn Store::model_settlement_restore_construction(
   _attempt_cid : String,
   _role : ModelSettlementReadRole,
   _evidence_cid : String,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  ignore(original_read)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::model_settlement_restore_construction_with_read(
+  _self : Store,
+  _definition : @publication.PublicationContract,
+  _scope_cid : String,
+  _slot_cid : String,
+  _attempt_cid : String,
+  _role : ModelSettlementReadRole,
+  _evidence_cid : String,
+  _read : @sqlite.NativeStoreRead,
+) -> Result[
+  (ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
   Err(UnsupportedTarget)
 }
 
@@ -106,9 +139,17 @@ pub fn ModelSettlementReadExtent::read_original_wire(
   _self : ModelSettlementReadExtent,
   _crypto : @signature.Library,
   _key : Bytes,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[String, NativePublicationStoreIssue] {
-  ignore(original_read)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn ModelSettlementReadExtent::read_original_wire_with_read(
+  _self : ModelSettlementReadExtent,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _read : @sqlite.NativeStoreRead,
+) -> Result[String, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 

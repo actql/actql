@@ -2373,6 +2373,11 @@ test "native lookup keeps retained admission without a streaming record unresolv
     result_name: "answer",
     attempt_id,
   }
+  let detached_read = store.with_read(read => Ok(read)).unwrap()
+  assert_true(
+    store.lookup_result_delivery_with_read(scope, detached_read)
+    is Err(InvalidConfiguration),
+  )
   for _ in 0..<2 {
     guard store.lookup_result_delivery(scope) is Ok(Some(value)) else {
       fail("durable original admission is not absence")

@@ -158,15 +158,18 @@ pub fn EffectCaptureReadExtent::read_original_wire(
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[String, NativePublicationStoreIssue] {
-  self.store.read_private_evidence_wire_at_extent(
-    "effect_capture_custody",
-    self.holding,
-    self.header,
-    "effect_capture",
-    self.semantic_cid,
-    crypto,
-    key,
-  )
+  self.store.with_read(fn(read) {
+    self.store.read_private_evidence_wire_at_extent(
+      "effect_capture_custody",
+      self.holding,
+      self.header,
+      "effect_capture",
+      self.semantic_cid,
+      crypto,
+      key,
+      read,
+    )
+  })
 }
 
 ///|
@@ -179,7 +182,7 @@ fn Store::read_private_evidence_wire_at_extent(
   semantic_cid : String,
   crypto : @signature.Library,
   key : Bytes,
-  original_read~ : @sqlite.NativeStoreRead? = None,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[String, NativePublicationStoreIssue] {
   self.inspect_private_evidence_wire_at_extent(
     table,
@@ -190,7 +193,7 @@ fn Store::read_private_evidence_wire_at_extent(
     crypto,
     key,
     wire => Ok(wire),
-    original_read~,
+    store_read,
   )
 }
 
@@ -205,26 +208,23 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
   crypto : @signature.Library,
   key : Bytes,
   consume : (String) -> Result[T, NativePublicationStoreIssue],
-  original_read~ : @sqlite.NativeStoreRead? = None,
+  store_read : @sqlite.NativeStoreRead,
 ) -> Result[T, NativePublicationStoreIssue] {
-  let inspect = fn(store_read : @sqlite.NativeStoreRead) {
-    match require_store_open(self) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    let row = match store_read.read_exact_body_extent(table, holding, header) {
-      Ok(value) => value
-      Err(issue) => return Err(Database(issue))
-    }
-    let plain = match
-      crypto.open_private_evidence(key, kind, semantic_cid, row.body) {
-      Ok(value) => value
-      Err(issue) => return Err(PrivateEvidence(issue))
-    }
-    let wire = @utf8.decode(plain) catch { _ => return Err(StateCollision) }
-    consume(wire)
+  match require_store_open(self) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
-  self.with_read(inspect, original_read~)
+  let row = match store_read.read_exact_body_extent(table, holding, header) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  let plain = match
+    crypto.open_private_evidence(key, kind, semantic_cid, row.body) {
+    Ok(value) => value
+    Err(issue) => return Err(PrivateEvidence(issue))
+  }
+  let wire = @utf8.decode(plain) catch { _ => return Err(StateCollision) }
+  consume(wire)
 }
 
 ///|
@@ -1164,81 +1164,105 @@ fn Store::restore_effect_checkpoint_custody_in_scope(
 pub fn Store::effect_checkpoint_restore_construction(
   self : Store,
   checkpoint : @checkpoint.SealedCheckpoint,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  let observe = fn(store_read : @sqlite.NativeStoreRead) {
-    match require_store_open(self) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    guard checkpoint.checkpoint.subject is @checkpoint.RunUnit(..) &&
-      checkpoint.checkpoint.kind == @checkpoint.EffectSet else {
-      return Err(InvalidConfiguration)
-    }
-    // Scalar SQLite metadata only, before ciphertext, plaintext or JSON is
-    // constructed. The coupled read below rechecks this exact revision/extent.
-    let header = match
-      store_read.observe_body_extent(
-        "effect_continuation_custody",
-        checkpoint.checkpoint_cid,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Database(issue))
-    }
-    if header.revision != 0L ||
-      header.body_bytes <= 0L ||
-      header.body_bytes > self.max_record_bytes.to_int64() {
-      return Err(RecoveryRequired)
-    }
-    // A canonical encrypted envelope is larger than its plaintext. Until
-    // authentication proves that envelope, charge its observed extent as an
-    // upper bound, including malformed-envelope parsing and refusal.
-    guard private_evidence_envelope_construction(header.body_bytes)
-      is Some(continuation) &&
-      private_evidence_custody_wire_construction(checkpoint.wire)
-      is Some(checkpoint_layout) else {
-      return Err(InvalidConfiguration)
-    }
-    let a = continuation.retained
-    let b = checkpoint_layout.retained
-    let e = continuation.workspace
-    let f = checkpoint_layout.workspace
-    Ok(
-      (
-        header,
-        {
-          retained: {
-            record_headers: a.record_headers + b.record_headers + 2L,
-            reference_slots: a.reference_slots + b.reference_slots + 2L,
-            scalar_words: a.scalar_words + b.scalar_words,
-            // The newly decrypted continuation survives beside both restored
-            // custody handles. The Checkpoint wire remains its original borrow.
-            owned_utf16_units: a.owned_utf16_units +
-            b.owned_utf16_units +
-            header.body_bytes,
-            owned_wire_bytes: a.owned_wire_bytes + b.owned_wire_bytes,
-          },
-          // Both conservative workspaces cover the pair's sequential confirm and
-          // the first decrypted continuation while its wrappers are constructed.
-          workspace: {
-            record_headers: e.record_headers + f.record_headers,
-            reference_slots: e.reference_slots + f.reference_slots,
-            scalar_words: e.scalar_words + f.scalar_words,
-            owned_utf16_units: e.owned_utf16_units + f.owned_utf16_units,
-            owned_wire_bytes: e.owned_wire_bytes + f.owned_wire_bytes,
-          },
-          envelope_bytes: Int32::max(
-            continuation.envelope_bytes,
-            checkpoint_layout.envelope_bytes,
-          ),
-        },
-      ),
-    )
+  self.with_read(fn(read) {
+    self.effect_checkpoint_restore_construction_on_read(checkpoint, read)
+  })
+}
+
+///|
+pub fn Store::effect_checkpoint_restore_construction_with_read(
+  self : Store,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  read : @sqlite.NativeStoreRead,
+) -> Result[
+  (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  self.with_borrowed_read(read, fn(read) {
+    self.effect_checkpoint_restore_construction_on_read(checkpoint, read)
+  })
+}
+
+///|
+fn Store::effect_checkpoint_restore_construction_on_read(
+  self : Store,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  store_read : @sqlite.NativeStoreRead,
+) -> Result[
+  (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
+  NativePublicationStoreIssue,
+] {
+  match require_store_open(self) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
-  self.with_read(observe, original_read~)
+  guard checkpoint.checkpoint.subject is @checkpoint.RunUnit(..) &&
+    checkpoint.checkpoint.kind == @checkpoint.EffectSet else {
+    return Err(InvalidConfiguration)
+  }
+  // Scalar SQLite metadata only, before ciphertext, plaintext or JSON is
+  // constructed. The coupled read below rechecks this exact revision/extent.
+  let header = match
+    store_read.observe_body_extent(
+      "effect_continuation_custody",
+      checkpoint.checkpoint_cid,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  if header.revision != 0L ||
+    header.body_bytes <= 0L ||
+    header.body_bytes > self.max_record_bytes.to_int64() {
+    return Err(RecoveryRequired)
+  }
+  // A canonical encrypted envelope is larger than its plaintext. Until
+  // authentication proves that envelope, charge its observed extent as an
+  // upper bound, including malformed-envelope parsing and refusal.
+  guard private_evidence_envelope_construction(header.body_bytes)
+    is Some(continuation) &&
+    private_evidence_custody_wire_construction(checkpoint.wire)
+    is Some(checkpoint_layout) else {
+    return Err(InvalidConfiguration)
+  }
+  let a = continuation.retained
+  let b = checkpoint_layout.retained
+  let e = continuation.workspace
+  let f = checkpoint_layout.workspace
+  Ok(
+    (
+      header,
+      {
+        retained: {
+          record_headers: a.record_headers + b.record_headers + 2L,
+          reference_slots: a.reference_slots + b.reference_slots + 2L,
+          scalar_words: a.scalar_words + b.scalar_words,
+          // The newly decrypted continuation survives beside both restored
+          // custody handles. The Checkpoint wire remains its original borrow.
+          owned_utf16_units: a.owned_utf16_units +
+          b.owned_utf16_units +
+          header.body_bytes,
+          owned_wire_bytes: a.owned_wire_bytes + b.owned_wire_bytes,
+        },
+        // Both conservative workspaces cover the pair's sequential confirm and
+        // the first decrypted continuation while its wrappers are constructed.
+        workspace: {
+          record_headers: e.record_headers + f.record_headers,
+          reference_slots: e.reference_slots + f.reference_slots,
+          scalar_words: e.scalar_words + f.scalar_words,
+          owned_utf16_units: e.owned_utf16_units + f.owned_utf16_units,
+          owned_wire_bytes: e.owned_wire_bytes + f.owned_wire_bytes,
+        },
+        envelope_bytes: Int32::max(
+          continuation.envelope_bytes,
+          checkpoint_layout.envelope_bytes,
+        ),
+      },
+    ),
+  )
 }
 
 ///|
@@ -1275,15 +1299,11 @@ pub fn Store::observe_restored_effect_checkpoint(
   crypto : @signature.Library,
   key : Bytes,
   continuation_extent : @sqlite.NativeJournalHeader,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
   NativePublicationStoreIssue,
 ] {
   if !self.canonical_publication {
-    if original_read is Some(_) {
-      return Err(InvalidConfiguration)
-    }
     return self
       .restore_confirmed_effect_checkpoint_custody(
         checkpoint,
@@ -1294,6 +1314,71 @@ pub fn Store::observe_restored_effect_checkpoint(
       )
       .bind(custody => custody.confirm().map(pair => (custody, pair.0, pair.1)))
   }
+  self.observe_restored_effect_checkpoint_using_rows(
+    checkpoint,
+    store_authority,
+    crypto,
+    key,
+    continuation_extent,
+    observe => self.with_read(observe),
+  )
+}
+
+///|
+pub fn Store::observe_restored_effect_checkpoint_with_read(
+  self : Store,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  store_authority : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  continuation_extent : @sqlite.NativeJournalHeader,
+  read : @sqlite.NativeStoreRead,
+) -> Result[
+  (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
+  NativePublicationStoreIssue,
+] {
+  guard self.canonical_publication else { return Err(InvalidConfiguration) }
+  self.observe_restored_effect_checkpoint_using_rows(
+    checkpoint,
+    store_authority,
+    crypto,
+    key,
+    continuation_extent,
+    observe => self.with_borrowed_read(read, observe),
+  )
+}
+
+///|
+fn Store::observe_restored_effect_checkpoint_using_rows(
+  self : Store,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  store_authority : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  continuation_extent : @sqlite.NativeJournalHeader,
+  with_rows : (
+    (@sqlite.NativeStoreRead) -> Result[
+      (
+        @run_host.ClientJournalOriginalDataStamp?,
+        EffectCheckpointCustody,
+        @checkpoint.PersistedCheckpoint,
+        String,
+      ),
+      NativePublicationStoreIssue,
+    ],
+  ) -> Result[
+    (
+      @run_host.ClientJournalOriginalDataStamp?,
+      EffectCheckpointCustody,
+      @checkpoint.PersistedCheckpoint,
+      String,
+    ),
+    NativePublicationStoreIssue,
+  ],
+) -> Result[
+  (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
+  NativePublicationStoreIssue,
+] {
   guard self.operation_original is Some(_) else {
     return Err(InvalidConfiguration)
   }
@@ -1315,7 +1400,7 @@ pub fn Store::observe_restored_effect_checkpoint(
       )
     })
   }
-  match self.with_read(observe, original_read~) {
+  match with_rows(observe) {
     Ok((stamp, custody, persisted, continuation)) => {
       custody.saved_observation = Some({ stamp, })
       Ok((custody, persisted, continuation))
@@ -1336,7 +1421,46 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
   retained_bytes : Int64,
   workspace_bytes : Int64,
   contiguous_bytes : Int64,
-  original_read~ : @sqlite.NativeStoreRead? = None,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self.reobserve_saved_pair_using_rows(
+    retained_bytes,
+    workspace_bytes,
+    contiguous_bytes,
+    observe => self.checkpoint.store.with_read(observe),
+  )
+}
+
+///|
+pub fn EffectCheckpointCustody::reobserve_saved_pair_with_read(
+  self : EffectCheckpointCustody,
+  retained_bytes : Int64,
+  workspace_bytes : Int64,
+  contiguous_bytes : Int64,
+  read : @sqlite.NativeStoreRead,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self.reobserve_saved_pair_using_rows(
+    retained_bytes,
+    workspace_bytes,
+    contiguous_bytes,
+    observe => self.checkpoint.store.with_borrowed_read(read, observe),
+  )
+}
+
+///|
+fn EffectCheckpointCustody::reobserve_saved_pair_using_rows(
+  self : EffectCheckpointCustody,
+  retained_bytes : Int64,
+  workspace_bytes : Int64,
+  contiguous_bytes : Int64,
+  with_rows : (
+    (@sqlite.NativeStoreRead) -> Result[
+      @run_host.ClientJournalOriginalDataStamp?,
+      NativePublicationStoreIssue,
+    ],
+  ) -> Result[
+    @run_host.ClientJournalOriginalDataStamp?,
+    NativePublicationStoreIssue,
+  ],
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let store = self.checkpoint.store
   guard store.canonical_publication &&
@@ -1363,7 +1487,7 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
       })
     })
   }
-  match store.with_read(observe, original_read~) {
+  match with_rows(observe) {
     Ok(stamp) => {
       self.saved_observation = Some({ stamp, })
       Ok(())
