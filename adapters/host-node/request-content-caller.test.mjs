@@ -4,7 +4,8 @@ import test from 'node:test';
 import {parse} from 'acorn';
 import {installNodeContentRun} from './installed-content-run.mjs';
 import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
-import {contentGenerationControl} from '../host-common/runtime-core.mjs';
+import {contentGenerationControl, runtimeCore} from '../host-common/runtime-core.mjs';
+import {createContentPublicationControls} from '../host-common/runtime-content-publication-control.mjs';
 import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
 import {cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
 import {canonical} from './fixtures/file-listing-source.fixture.mjs';
@@ -213,50 +214,131 @@ test('terminal Content failed start retries only the same retained managed prefi
   assert.equal(await execution.cleanup(),true);assert.equal(cleanups,2);assert.equal(starts,1);
 });
 
-test('Request Content runtime constructors unwrap only their registered graph, compiler, Definition and workspace originals',()=>{
-  const parent={},input={},graph={},rawGraph={},contracts={},artifact={},compiled={kind:'serialization'},rawCompiled={};
-  const definition={},rawDefinition={},request={},workspace={},rawWorkspace={},selected={},calls=[];
-  const limits={maxRows:11,maxWork:12,maxEntries:13,maxValueBytes:14,maxValueNodes:15,maxValueDepth:16,maxFrames:17};
-  const moon={clientProgramPrepareRequestSerializationCompilation(...args){
-    assert.equal(this,moon);assert.deepEqual(args,[parent,input,rawGraph,contracts]);calls.push('compile');return artifact;
-  },clientProgramPrepareRequestSerializationPlan(...args){assert.equal(this,moon);
-    assert.deepEqual(args,[parent,input,request,rawCompiled,rawDefinition,11,12,13,14,15,16,17,rawWorkspace]);
-    calls.push('plan');return selected;}};
-  const ports={moon,serializationPlanTokens:new WeakMap([[graph,rawGraph]]),compiledRunTokens:new WeakMap([[compiled,rawCompiled]]),
-    compiledRunResult:v=>v,checked:v=>v,token:d=>{if(d!==definition)throw new TypeError('Foreign Definition');return rawDefinition;}};
-  const preparationSource='../host-common/runtime-model-preparation-control.mjs';
-  const compile=method(preparationSource,'prepareCheckedClientRequestSerializationCompilation',ports);
-  const plan=method(preparationSource,'prepareCheckedClientRequestSerializationPlan',ports);
-  const prepare=method('../host-common/content-generation-control.mjs','prepareRequestPrefix',{
-    publications:{prepareCheckedClientRequestSerializationPlan:plan},workspaces:new WeakMap([[workspace,rawWorkspace]])});
-  assert.equal(compile(parent,input,graph,contracts),artifact);
-  assert.throws(()=>compile(parent,input,{...graph},contracts),/Foreign Content compilation graph/);
-  assert.equal(prepare(parent,input,request,compiled,definition,limits,workspace),selected);
-  assert.throws(()=>prepare(parent,input,request,{...compiled},definition,limits,workspace),/Foreign Client compiled Content/);
-  assert.throws(()=>prepare(parent,input,request,compiled,{...definition},limits,workspace),/Foreign Definition/);
-  assert.throws(()=>prepare(parent,input,request,compiled,definition,limits,{...workspace}),/Foreign Content workspace/);
-  assert.deepEqual(calls,['compile','plan']);
+test('Request Content runtime constructors unwrap only their registered graph, compiler, Definition and workspace originals', () => {
+  const parent = {}, input = {}, allowed = {}, rawGraph = {}, contracts = {}, artifact = {}, rawCompiled = {};
+  const rawDefinition = {name: 'run_definition'}, rawPlan = {name: 'compiled_plan'};
+  const request = {}, rawWorkspace = {}, selected = {}, admission = {}, evidence = {}, calls = [];
+  const limits = {maxRows: 11, maxWork: 12, maxEntries: 13, maxValueBytes: 14,
+    maxValueNodes: 15, maxValueDepth: 16, maxFrames: 17};
+  const ok = value => ({$tag: 1, _0: value});
+  const moon = {
+    strategyRemoteManagedOutputEvidenceKind: () => 'fixture metadata',
+    strategyPublicationContractName: value => value.name,
+    strategyPublicationContractIdentityField: () => 'cid',
+    strategyPublicationContractIdentity: () => 'sha256:' + '1'.repeat(64),
+    strategyPublicationContractJson: () => '{}',
+    strategyRunEvidenceName: () => 'fixture_evidence',
+    strategyRunEvidenceIdentity: () => 'evidence',
+    strategyRunEvidenceJson: () => '{}',
+    clientProgramAllowedEffectRunAdmission(value) {
+      assert.strictEqual(value, allowed);
+      return admission;
+    },
+    clientProgramEffectAllowedSerializationRun(value) {
+      assert.strictEqual(value, allowed);
+      return ok(rawCompiled);
+    },
+    clientProgramCheckCompiledRunDefinition: (value, definition) => value === rawCompiled && definition === rawDefinition,
+    clientProgramCompiledRunHasSerialization: value => value === rawCompiled,
+    clientProgramCompiledRunTemplate: () => evidence,
+    clientProgramCompiledRunPlan: () => rawPlan,
+    clientProgramCompiledRunPrepared: () => evidence,
+    clientProgramCompiledRunAuthorization: () => evidence,
+    clientProgramCompiledRunAdmission: () => admission,
+    clientProgramCompiledRunSerializationGraph(value) {
+      assert.strictEqual(value, rawCompiled);
+      return rawGraph;
+    },
+    clientProgramSerializationPlanGraphCoordinates: () => ({_0: 0, _1: 1}),
+    clientProgramSerializationPlanGraphWire: () => '{}',
+    clientProgramEffectInputExportLimits: () => ({}),
+    clientProgramSerializationWorkspaceCapacity: () => rawWorkspace,
+    clientProgramSerializationCapacityBytes: () => ({_0: 7n, _1: 9n}),
+    clientProgramPrepareRequestSerializationCompilation(...args) {
+      assert.strictEqual(this, moon);
+      assert.equal(args.length, 4);
+      [parent, input, rawGraph, contracts].forEach((value, index) => assert.strictEqual(args[index], value));
+      calls.push('compile');
+      return ok(artifact);
+    },
+    clientProgramPrepareRequestSerializationPlan(...args) {
+      assert.strictEqual(this, moon);
+      [parent, input, request, rawCompiled, rawDefinition].forEach((value, index) => assert.strictEqual(args[index], value));
+      assert.deepEqual(args.slice(5, 12), [11, 12, 13, 14, 15, 16, 17]);
+      assert.strictEqual(args[12], rawWorkspace);
+      assert.equal(args.length, 13);
+      calls.push('plan');
+      return ok(selected);
+    },
+  };
+  // Core supplies opaque originals. The real adapter issues and unwraps all
+  // four caller-visible values using its own registrations.
+  const {publicationControl, contentGenerationControl: generation} = runtimeCore(moon);
+  const {runDefinition} = publicationControl.originalCheckedClientEffectPublication(allowed, rawDefinition, localContractLimits);
+  const compiled = publicationControl.adoptCheckedClientEffectSerializationRun(allowed, runDefinition);
+  const graph = publicationControl.compiledSerializationGraph(compiled);
+  const workspace = generation.workspaceCapacity({
+    generation: {maxBytes: 100, maxValueNodes: 100, maxValueDepth: 10, maxFrames: 10},
+    reference: {maxBytes: 100, maxNodes: 100, maxDepth: 10},
+    contract: localContractLimits, output: localOutputLimits, identitySlots: 100,
+  });
+  const compile = value => publicationControl.prepareCheckedClientRequestSerializationCompilation(parent, input, value, contracts);
+  const prepare = (owner, definition, capacity) =>
+    generation.prepareRequestPrefix(parent, input, request, owner, definition, limits, capacity);
+  assert.strictEqual(compile(graph), artifact);
+  assert.throws(() => compile({...graph}), /Foreign Content compilation graph/);
+  assert.strictEqual(prepare(compiled, runDefinition, workspace), selected);
+  assert.throws(() => prepare({...compiled}, runDefinition, workspace), /Foreign Client compiled Content/);
+  assert.throws(() => prepare(compiled, {...runDefinition}, workspace), /Foreign publication contract/);
+  assert.throws(() => prepare(compiled, runDefinition, {...workspace}), /Foreign Content workspace/);
+  assert.deepEqual(calls, ['compile', 'plan']);
 });
 
-test('Request Content runtime retains original prefix start and cleanup without replacing a failed child',()=>{
-  const run={},program={},selected={},prefix={},prefixes=new WeakSet(),calls=[];
-  const primary=new Error('original-prefix-start');let replyLost=false,ready=false,fields=[0n,1n,0n,0n,7n,9n];
-  const moon={clientProgramPreparedInstalledSerializationPrefixRequirements:s=>{assert.equal(s,selected);return fields;},
-    clientProgramInstalledManagedSerializationPrefixStart(r,p,s){assert.equal(this,moon);assert.deepEqual([r,p,s],[run,program,selected]);
-      calls.push('start');if(replyLost)throw primary;return prefix;},
-    clientProgramInstalledManagedSerializationPrefixCleanup(r,s){assert.equal(this,moon);assert.deepEqual([r,s],[run,selected]);calls.push('cleanup');return ready;}};
-  const ports={moon,prefixes,checked:v=>v};
-  const contentSource='../host-common/content-generation-control.mjs';
-  const capacity=method(contentSource,'requestPrefixCapacity',ports),
-    start=method(contentSource,'startRequestPrefix',ports),
-    cleanup=method(contentSource,'cleanupRequestPrefix',ports);
-  assert.deepEqual(capacity(selected),{retainedBytes:7n,executionBytes:9n});
-  fields=[0n,2n,0n,0n,7n,9n];assert.throws(()=>capacity(selected),/Invalid Content prefix requirements/);
-  fields=[0n,1n,0n,0n,-1n,9n];assert.throws(()=>capacity(selected),/Invalid Content prefix requirements/);
-  assert.equal(start(run,program,selected),prefix);assert(prefixes.has(prefix));
-  replyLost=true;assert.throws(()=>start(run,program,selected),e=>e===primary);
-  assert.equal(cleanup(run,selected),false);ready=true;assert.equal(cleanup(run,selected),true);
-  assert.deepEqual(calls,['start','start','cleanup','cleanup']);
+test('Request Content runtime retains original prefix start and cleanup without replacing a failed child', () => {
+  const run = {}, program = {}, selected = {}, prefix = {}, calls = [];
+  const primary = new Error('original-prefix-start');
+  let replyLost = false, ready = false, fields = [0n, 1n, 0n, 0n, 7n, 9n];
+  const moon = {
+    clientProgramPreparedInstalledSerializationPrefixRequirements(value) {
+      assert.strictEqual(value, selected);
+      return fields;
+    },
+    clientProgramInstalledManagedSerializationPrefixStart(actualRun, actualProgram, actualSelection) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(actualRun, run);
+      assert.strictEqual(actualProgram, program);
+      assert.strictEqual(actualSelection, selected);
+      calls.push('start');
+      if (replyLost) throw primary;
+      return {$tag: 1, _0: prefix};
+    },
+    clientProgramInstalledManagedSerializationPrefixCleanup(actualRun, actualSelection) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(actualRun, run);
+      assert.strictEqual(actualSelection, selected);
+      calls.push('cleanup');
+      return {$tag: 1, _0: ready};
+    },
+    clientProgramSerializationPrefixWork(actual) {
+      assert.strictEqual(actual, prefix);
+      return {$tag: 1, _0: 3n};
+    },
+  };
+  const control = contentGenerationControl(moon, {});
+  assert.deepEqual(control.requestPrefixCapacity(selected), {retainedBytes: 7n, executionBytes: 9n});
+  fields = [0n, 2n, 0n, 0n, 7n, 9n];
+  assert.throws(() => control.requestPrefixCapacity(selected), /Invalid Content prefix requirements/);
+  fields = [0n, 1n, 0n, 0n, -1n, 9n];
+  assert.throws(() => control.requestPrefixCapacity(selected), /Invalid Content prefix requirements/);
+  assert.strictEqual(control.startRequestPrefix(run, program, selected), prefix);
+  assert.equal(control.prefixWork(prefix), 3n);
+  assert.throws(() => contentGenerationControl(moon, {}).prefixWork(prefix), /Foreign Content prefix/);
+  replyLost = true;
+  assert.throws(() => control.startRequestPrefix(run, program, selected), cause => cause === primary);
+  assert.equal(control.cleanupRequestPrefix(run, selected), false);
+  ready = true;
+  assert.equal(control.cleanupRequestPrefix(run, selected), true);
+  assert.deepEqual(calls, ['start', 'start', 'cleanup', 'cleanup']);
 });
 
 test('Request Content custody selects terminal source-free or managed source Serialization and keeps mixed purposes separate',()=>{
@@ -474,16 +556,36 @@ test('Request acquired Model Content borrows its adopted Source Ledger and start
 });
 
 test('Request acquired prefix facade forwards same opaque capture and retains only its original returned prefix', () => {
-  const run = {}, program = {}, selected = {}, capture = {}, prefix = {}, prefixes = new WeakSet();
-  const primary = new Error('original typed acquired prefix failure'); let fail = false, calls = 0;
-  const moon = {clientProgramInstalledManagedAcquiredSerializationPrefixStart(...args) {
-    assert.equal(this, moon); assert.deepEqual(args, [run, program, selected, capture]); calls++;
-    if (fail) throw primary; return prefix;
-  }};
-  const start = method('../host-common/content-generation-control.mjs', 'startRequestAcquiredPrefix', {moon, prefixes, checked: v => v});
-  assert.equal(start(run, program, selected, capture), prefix); assert(prefixes.has(prefix));
-  fail = true; assert.throws(() => start(run, program, selected, capture), cause => cause === primary);
-  assert.equal(calls, 2);
+  const run = {}, program = {}, selected = {}, capture = {}, prefix = {};
+  const primary = new Error('original typed acquired prefix failure');
+  let refuse = false, starts = 0, workReads = 0;
+  const moon = {
+    clientProgramInstalledManagedAcquiredSerializationPrefixStart(actualRun, actualProgram, actualSelection, actualCapture) {
+      assert.strictEqual(this, moon);
+      assert.strictEqual(actualRun, run);
+      assert.strictEqual(actualProgram, program);
+      assert.strictEqual(actualSelection, selected);
+      assert.strictEqual(actualCapture, capture);
+      starts++;
+      if (refuse) throw primary;
+      return {$tag: 1, _0: prefix};
+    },
+    clientProgramSerializationPrefixWork(actual) {
+      assert.strictEqual(actual, prefix);
+      workReads++;
+      return {$tag: 1, _0: 5n};
+    },
+  };
+  const control = contentGenerationControl(moon, {});
+  const start = () => control.startRequestAcquiredPrefix(run, program, selected, capture);
+  assert.strictEqual(start(), prefix);
+  assert.equal(control.prefixWork(prefix), 5n);
+  assert.throws(() => control.prefixWork({...prefix}), /Foreign Content prefix/);
+  assert.throws(() => contentGenerationControl(moon, {}).prefixWork(prefix), /Foreign Content prefix/);
+  refuse = true;
+  assert.throws(start, cause => cause === primary);
+  assert.equal(starts, 2);
+  assert.equal(workReads, 1);
 });
 
 
@@ -655,29 +757,44 @@ test('Model Content workspace keeps the same constructor failure without selecti
 
 
 test('Content generation projection keeps the original compiled schema and refuses foreign or invalid shape DATA', () => {
-  const compiled = {}, rawCompiled = {}, selection = {}, graph = {};
+  const compiled = {}, rawCompiled = {}, graph = {};
   let count = 3, reads = 0;
-  const getter = method('../host-common/runtime-content-publication-control.mjs', 'checkedClientSerializationGenerationLimits', {
-    compiledContent(actual) { assert.equal(actual, compiled); return rawCompiled; },
-    serializationPlanTokens: new WeakMap([[selection, graph]]),
-    runtimeField: (value, index) => value[`_${index}`],
-    moon: {
-      clientProgramCompiledRunSerializationGraph(actual) { assert.equal(actual, rawCompiled); return graph; },
-      clientProgramSerializationPlanGraphCoordinates(actual) { assert.equal(actual, graph); return {_0: 0, _1: 3}; },
-      clientProgramSerializationPlanGraphWire(actual) {
-        assert.equal(actual, graph);
-        return '{"nodes":[{"kind":"content_barrier","node_id":"task_0_serialize_3","barrier":{"serialization":{"bounds":{"max_rows":1,"max_bytes":32}}}}]}';
-      },
-      clientProgramSerializationJsonLeafFieldCount(actual) { assert.equal(actual, graph); reads++; return count; },
+  const moon = {
+    clientProgramCompiledRunSerializationGraph(actual) {
+      assert.strictEqual(actual, rawCompiled);
+      return graph;
     },
+    clientProgramSerializationPlanGraphCoordinates(actual) {
+      assert.strictEqual(actual, graph);
+      return {_0: 0, _1: 3};
+    },
+    clientProgramSerializationPlanGraphWire(actual) {
+      assert.strictEqual(actual, graph);
+      return JSON.stringify({nodes: [{kind: 'content_barrier', node_id: 'task_0_serialize_3',
+        barrier: {serialization: {bounds: {max_rows: 1, max_bytes: 32}}}}]});
+    },
+    clientProgramSerializationJsonLeafFieldCount(actual) {
+      assert.strictEqual(actual, graph);
+      reads++;
+      return count;
+    },
+  };
+  const control = createContentPublicationControls(moon, {
+    compiledContent(actual) {
+      assert.strictEqual(actual, compiled);
+      return rawCompiled;
+    },
+    serializationPlanTokens: new WeakMap(),
   });
-  assert.deepEqual(getter(compiled, selection), {maxRows: 1, maxBytes: 32, jsonLeafFields: 3});
+  const selection = control.compiledSerializationGraph(compiled);
+  const project = original => control.checkedClientSerializationGenerationLimits(compiled, original);
+  assert.deepEqual(project(selection), {maxRows: 1, maxBytes: 32, jsonLeafFields: 3});
   count = -1;
-  assert.deepEqual(getter(compiled, selection), {maxRows: 1, maxBytes: 32, jsonLeafFields: undefined});
-  assert.throws(() => getter(compiled, {...selection}), /Foreign Content compilation graph/);
+  assert.deepEqual(project(selection), {maxRows: 1, maxBytes: 32, jsonLeafFields: undefined});
+  assert.throws(() => project({...selection}), /Foreign Content compilation graph/);
   assert.equal(reads, 2);
   count = -2;
-  assert.throws(() => getter(compiled, selection), /Content compilation input shape unavailable/);
+  assert.throws(() => project(selection), /Content compilation input shape unavailable/);
 });
 
 
