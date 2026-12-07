@@ -1161,41 +1161,16 @@ fn Store::restore_effect_checkpoint_custody_in_scope(
 /// mandatory. Unlike an unfinished-persist continuation, missing/retired
 /// records cannot produce a confirmed handle. This grants no disclosure or
 /// resume permission and makes no Store write or capacity reservation.
-pub fn Store::effect_checkpoint_restore_construction(
-  self : Store,
+pub fn NativePublicationRead::effect_checkpoint_restore_construction(
+  read : NativePublicationRead,
   checkpoint : @checkpoint.SealedCheckpoint,
 ) -> Result[
   (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  self.with_read(fn(read) {
-    self.effect_checkpoint_restore_construction_on_read(checkpoint, read)
-  })
-}
-
-///|
-pub fn Store::effect_checkpoint_restore_construction_with_read(
-  self : Store,
-  checkpoint : @checkpoint.SealedCheckpoint,
-  read : @sqlite.NativeStoreRead,
-) -> Result[
-  (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
-  self.with_borrowed_read(read, fn(read) {
-    self.effect_checkpoint_restore_construction_on_read(checkpoint, read)
-  })
-}
-
-///|
-fn Store::effect_checkpoint_restore_construction_on_read(
-  self : Store,
-  checkpoint : @checkpoint.SealedCheckpoint,
-  store_read : @sqlite.NativeStoreRead,
-) -> Result[
-  (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
+  guard read.live else { return Err(InvalidConfiguration) }
+  let self = read.store
+  let store_read = read.rows
   match require_store_open(self) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -1299,11 +1274,15 @@ pub fn Store::observe_restored_effect_checkpoint(
   crypto : @signature.Library,
   key : Bytes,
   continuation_extent : @sqlite.NativeJournalHeader,
+  route : NativePublicationStoreRoute,
 ) -> Result[
   (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
   NativePublicationStoreIssue,
 ] {
   if !self.canonical_publication {
+    guard route is EnterPublicationStore else {
+      return Err(InvalidConfiguration)
+    }
     return self
       .restore_confirmed_effect_checkpoint_custody(
         checkpoint,
@@ -1314,71 +1293,6 @@ pub fn Store::observe_restored_effect_checkpoint(
       )
       .bind(custody => custody.confirm().map(pair => (custody, pair.0, pair.1)))
   }
-  self.observe_restored_effect_checkpoint_using_rows(
-    checkpoint,
-    store_authority,
-    crypto,
-    key,
-    continuation_extent,
-    observe => self.with_read(observe),
-  )
-}
-
-///|
-pub fn Store::observe_restored_effect_checkpoint_with_read(
-  self : Store,
-  checkpoint : @checkpoint.SealedCheckpoint,
-  store_authority : String,
-  crypto : @signature.Library,
-  key : Bytes,
-  continuation_extent : @sqlite.NativeJournalHeader,
-  read : @sqlite.NativeStoreRead,
-) -> Result[
-  (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
-  NativePublicationStoreIssue,
-] {
-  guard self.canonical_publication else { return Err(InvalidConfiguration) }
-  self.observe_restored_effect_checkpoint_using_rows(
-    checkpoint,
-    store_authority,
-    crypto,
-    key,
-    continuation_extent,
-    observe => self.with_borrowed_read(read, observe),
-  )
-}
-
-///|
-fn Store::observe_restored_effect_checkpoint_using_rows(
-  self : Store,
-  checkpoint : @checkpoint.SealedCheckpoint,
-  store_authority : String,
-  crypto : @signature.Library,
-  key : Bytes,
-  continuation_extent : @sqlite.NativeJournalHeader,
-  with_rows : (
-    (@sqlite.NativeStoreRead) -> Result[
-      (
-        @run_host.ClientJournalOriginalDataStamp?,
-        EffectCheckpointCustody,
-        @checkpoint.PersistedCheckpoint,
-        String,
-      ),
-      NativePublicationStoreIssue,
-    ],
-  ) -> Result[
-    (
-      @run_host.ClientJournalOriginalDataStamp?,
-      EffectCheckpointCustody,
-      @checkpoint.PersistedCheckpoint,
-      String,
-    ),
-    NativePublicationStoreIssue,
-  ],
-) -> Result[
-  (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
-  NativePublicationStoreIssue,
-] {
   guard self.operation_original is Some(_) else {
     return Err(InvalidConfiguration)
   }
@@ -1400,7 +1314,7 @@ fn Store::observe_restored_effect_checkpoint_using_rows(
       )
     })
   }
-  match with_rows(observe) {
+  match self.with_publication_read(route, read => observe(read.rows)) {
     Ok((stamp, custody, persisted, continuation)) => {
       custody.saved_observation = Some({ stamp, })
       Ok((custody, persisted, continuation))
@@ -1421,46 +1335,7 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
   retained_bytes : Int64,
   workspace_bytes : Int64,
   contiguous_bytes : Int64,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  self.reobserve_saved_pair_using_rows(
-    retained_bytes,
-    workspace_bytes,
-    contiguous_bytes,
-    observe => self.checkpoint.store.with_read(observe),
-  )
-}
-
-///|
-pub fn EffectCheckpointCustody::reobserve_saved_pair_with_read(
-  self : EffectCheckpointCustody,
-  retained_bytes : Int64,
-  workspace_bytes : Int64,
-  contiguous_bytes : Int64,
-  read : @sqlite.NativeStoreRead,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  self.reobserve_saved_pair_using_rows(
-    retained_bytes,
-    workspace_bytes,
-    contiguous_bytes,
-    observe => self.checkpoint.store.with_borrowed_read(read, observe),
-  )
-}
-
-///|
-fn EffectCheckpointCustody::reobserve_saved_pair_using_rows(
-  self : EffectCheckpointCustody,
-  retained_bytes : Int64,
-  workspace_bytes : Int64,
-  contiguous_bytes : Int64,
-  with_rows : (
-    (@sqlite.NativeStoreRead) -> Result[
-      @run_host.ClientJournalOriginalDataStamp?,
-      NativePublicationStoreIssue,
-    ],
-  ) -> Result[
-    @run_host.ClientJournalOriginalDataStamp?,
-    NativePublicationStoreIssue,
-  ],
+  route : NativePublicationStoreRoute,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let store = self.checkpoint.store
   guard store.canonical_publication &&
@@ -1487,7 +1362,7 @@ fn EffectCheckpointCustody::reobserve_saved_pair_using_rows(
       })
     })
   }
-  match with_rows(observe) {
+  match store.with_publication_read(route, read => observe(read.rows)) {
     Ok(stamp) => {
       self.saved_observation = Some({ stamp, })
       Ok(())

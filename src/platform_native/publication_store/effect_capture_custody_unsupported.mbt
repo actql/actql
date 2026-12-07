@@ -203,22 +203,7 @@ pub fn Store::observe_restored_effect_checkpoint(
   _crypto : @signature.Library,
   _key : Bytes,
   _continuation_extent : @sqlite.NativeJournalHeader,
-) -> Result[
-  (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
-  NativePublicationStoreIssue,
-] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Store::observe_restored_effect_checkpoint_with_read(
-  _self : Store,
-  _checkpoint : @checkpoint.SealedCheckpoint,
-  _store_authority : String,
-  _crypto : @signature.Library,
-  _key : Bytes,
-  _continuation_extent : @sqlite.NativeJournalHeader,
-  _read : @sqlite.NativeStoreRead,
+  _route : NativePublicationStoreRoute,
 ) -> Result[
   (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
   NativePublicationStoreIssue,
@@ -232,37 +217,15 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
   _retained_bytes : Int64,
   _workspace_bytes : Int64,
   _contiguous_bytes : Int64,
+  _route : NativePublicationStoreRoute,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn EffectCheckpointCustody::reobserve_saved_pair_with_read(
-  _self : EffectCheckpointCustody,
-  _retained_bytes : Int64,
-  _workspace_bytes : Int64,
-  _contiguous_bytes : Int64,
-  _read : @sqlite.NativeStoreRead,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Store::effect_checkpoint_restore_construction(
-  _self : Store,
+pub fn NativePublicationRead::effect_checkpoint_restore_construction(
+  _self : NativePublicationRead,
   _checkpoint : @checkpoint.SealedCheckpoint,
-) -> Result[
-  (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Store::effect_checkpoint_restore_construction_with_read(
-  _self : Store,
-  _checkpoint : @checkpoint.SealedCheckpoint,
-  _read : @sqlite.NativeStoreRead,
 ) -> Result[
   (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,

@@ -178,15 +178,10 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
     if record.publication_binding != Some(binding) || self.retired {
       return Err(Journal(CustodyLost))
     }
-    let observed = match operations.store_write {
-      Some(write) =>
-        self.store.effect_checkpoint_restore_construction_with_read(
-          checkpoint.artifact,
-          write.read_access(),
-        )
-      None =>
-        self.store.effect_checkpoint_restore_construction(checkpoint.artifact)
-    }
+    let route = local_publication_store_route(Some(operations))
+    let observed = self.store.with_publication_read(route, read => {
+      read.effect_checkpoint_restore_construction(checkpoint.artifact)
+    })
     let (extent, layout) = match observed {
       Ok(value) => value
       Err(issue) => return Err(Journal(PublicationObservation(issue)))
@@ -263,25 +258,14 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
     if !current() {
       return Err(Journal(AuthorizationDenied))
     }
-    let observed = match operations.store_write {
-      Some(write) =>
-        self.store.observe_restored_effect_checkpoint_with_read(
-          checkpoint.artifact,
-          authority,
-          capture.crypto,
-          key,
-          extent,
-          write.read_access(),
-        )
-      None =>
-        self.store.observe_restored_effect_checkpoint(
-          checkpoint.artifact,
-          authority,
-          capture.crypto,
-          key,
-          extent,
-        )
-    }
+    let observed = self.store.observe_restored_effect_checkpoint(
+      checkpoint.artifact,
+      authority,
+      capture.crypto,
+      key,
+      extent,
+      route,
+    )
     let (restored, persisted, continuation) = match observed {
       Ok(value) => value
       Err(issue) => return Err(Journal(PublicationObservation(issue)))
@@ -323,10 +307,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
 ///|
 fn NativeLocalSavedEffectReview::reobserve_saved_effect_checkpoint(
   self : Self,
-  observe : (@publication_store.EffectCheckpointCustody, Int64, Int64, Int64) -> Result[
-    Unit,
-    @publication_store.NativePublicationStoreIssue,
-  ],
+  route : @publication_store.NativePublicationStoreRoute,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if !self.store.uses_combined_publication() {
     return Ok(())
@@ -335,9 +316,14 @@ fn NativeLocalSavedEffectReview::reobserve_saved_effect_checkpoint(
     self._retained_checkpoint is Some((custody, workspace, block)) else {
     return Err(Journal(CustodyLost))
   }
-  observe(custody, self._retained_constructor_bytes, workspace, block).map_err(issue => {
-    Journal(PublicationObservation(issue))
-  })
+  custody
+  .reobserve_saved_pair(
+    self._retained_constructor_bytes,
+    workspace,
+    block,
+    route,
+  )
+  .map_err(issue => Journal(PublicationObservation(issue)))
 }
 
 ///|
@@ -386,7 +372,7 @@ pub fn NativeLocalSavedEffectReview::observe_checkpoint_before_approval_read(
     .saved_capture_store_current()
     .bind(_ => {
       self.reobserve_saved_effect_checkpoint(
-        @publication_store.EffectCheckpointCustody::reobserve_saved_pair,
+        @publication_store.EnterPublicationStore,
       )
     }) {
     Err(issue) => Err(issue)

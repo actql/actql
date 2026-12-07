@@ -14,7 +14,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let host = authority.host
   let reads = operations.reads
-  let store_read = saved_model_store_read(store, host.database, operations)
+  let route = local_publication_store_route(Some(operations))
   guard authority.purpose is ReadRunMaterials &&
     authority.capture is Some(capture) &&
     physical_equal(capture, self) &&
@@ -34,7 +34,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
     self.max_snapshot_bytes < 2147483519L else {
     return Err(ForeignRun)
   }
-  match require_saved_model_read_current(authority, run, store_read) {
+  match require_saved_model_read_current(authority, run, store, route) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -94,7 +94,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
   }
   for producer in dependency.producers {
     for slot in producer.slots {
-      match require_saved_model_read_current(authority, run, store_read) {
+      match require_saved_model_read_current(authority, run, store, route) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
@@ -112,7 +112,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
       }
       match
         self.verify_saved_dependent_model_success(
-          authority, resources, run, store_read, store_authority, original, key,
+          authority, resources, run, store, route, store_authority, original, key,
           reads,
         ) {
         Ok(_) => ()
@@ -120,7 +120,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
       }
     }
   }
-  require_saved_model_read_current(authority, run, store_read).bind(_ => {
+  require_saved_model_read_current(authority, run, store, route).bind(_ => {
     host.journal.recheck_model_run_cut(run.request, reads)
   })
 }
@@ -131,7 +131,8 @@ fn NativeLocalJournalCapture::verify_saved_dependent_model_success(
   authority : NativeLocalPolicyAuthority,
   resources : NativeLocalJournalOriginalResources,
   run : NativeClientRunRecord,
-  store_read : NativeSavedModelStoreRead,
+  store : @publication_store.Store,
+  route : @publication_store.NativePublicationStoreRoute,
   store_authority : String,
   original : NativeSavedModelSettlement,
   key : Bytes,
@@ -159,7 +160,7 @@ fn NativeLocalJournalCapture::verify_saved_dependent_model_success(
       ),
       (@publication_store.RawDescriptor, "model_raw_response", original.raw_cid),
     ] {
-    match require_saved_model_read_current(authority, run, store_read) {
+    match require_saved_model_read_current(authority, run, store, route) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -167,7 +168,8 @@ fn NativeLocalJournalCapture::verify_saved_dependent_model_success(
       self
       .read_saved_model_store_leaf(
         resources,
-        store_read,
+        store,
+        route,
         run.definition,
         original,
         role,
@@ -192,7 +194,8 @@ fn NativeLocalJournalCapture::verify_saved_dependent_model_success(
   let wire = match
     self.read_saved_model_store_leaf(
       resources,
-      store_read,
+      store,
+      route,
       run.definition,
       original,
       @publication_store.CaptureBundle(maximum),

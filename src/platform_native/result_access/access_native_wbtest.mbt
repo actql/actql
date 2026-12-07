@@ -373,26 +373,28 @@ fn commit_access_fixture(
 ) -> Unit {
   ignore(
     store
-    .commit_publication(
-      fixture.run_definition,
-      fixture.invocation,
-      fixture.definitions,
-      fixture.artifacts,
-      fixture.derivations,
-      fixture.orderings,
-      fixture.retentions,
-      fixture.bindings,
-      [fixture.schema_wire],
-      fixture.manifest,
-      fixture.receipt,
-      fixture.captured_run,
-      fixture.request,
-      fixture.attempt,
-      fixture.index,
-      65536,
-      4096,
-      32,
-    )
+    .with_publication_write(@store.EnterPublicationStore, fn(write) {
+      write.commit_publication(
+        fixture.run_definition,
+        fixture.invocation,
+        fixture.definitions,
+        fixture.artifacts,
+        fixture.derivations,
+        fixture.orderings,
+        fixture.retentions,
+        fixture.bindings,
+        [fixture.schema_wire],
+        fixture.manifest,
+        fixture.receipt,
+        fixture.captured_run,
+        fixture.request,
+        fixture.attempt,
+        fixture.index,
+        65536,
+        4096,
+        32,
+      )
+    })
     .unwrap(),
   )
 }

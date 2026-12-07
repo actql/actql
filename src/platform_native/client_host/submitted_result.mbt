@@ -185,16 +185,11 @@ fn NativeClientRunJournal::lookup_submitted_result_delivery_with_operations(
     result_name: selection.result_name,
     attempt_id: selection.attempt_id,
   }
-  let observed = match operations.bind(value => value.store_write) {
-    Some(write) =>
-      @result_access.lookup_native_result_delivery_attempt_with_read(
-        service,
-        request,
-        write.read_access(),
-      )
-    None =>
-      @result_access.lookup_native_result_delivery_attempt(service, request)
-  }
+  let observed = @result_access.lookup_native_result_delivery_attempt(
+    service,
+    request,
+    local_publication_store_route(operations),
+  )
   if !current() {
     return Err(Journal(AuthorizationDenied))
   }

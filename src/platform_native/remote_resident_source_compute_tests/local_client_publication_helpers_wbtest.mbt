@@ -208,14 +208,16 @@ fn local_client_publication_context(
   let pending = prepare(result).unwrap()
   assert_true(
     store
-    .inspect_committed_publication(
-      intent.namespace_id,
-      intent.authority_scope_cid,
-      result.scope_cid,
-      1000000,
-      100000,
-      100,
-    )
+    .with_publication_read(EnterPublicationStore, fn(read) {
+      read.inspect_committed_publication(
+        intent.namespace_id,
+        intent.authority_scope_cid,
+        result.scope_cid,
+        1000000,
+        100000,
+        100,
+      )
+    })
     .unwrap()
     is None,
   )
@@ -396,15 +398,17 @@ fn local_client_read_committed_result(
   attempt : String,
 ) -> Unit raise {
   let resolved = store
-    .resolve_committed_result(
-      "native-client-fixture",
-      @host.client_request_authority_scope_cid(request),
-      @publication.publication_contract_identity(definition),
-      "answer",
-      1000000,
-      100000,
-      100,
-    )
+    .with_publication_read(EnterPublicationStore, fn(read) {
+      read.resolve_committed_result(
+        "native-client-fixture",
+        @host.client_request_authority_scope_cid(request),
+        @publication.publication_contract_identity(definition),
+        "answer",
+        1000000,
+        100000,
+        100,
+      )
+    })
     .unwrap()
   guard resolved is Some(resolved) else {
     fail("original Named Result was not published")

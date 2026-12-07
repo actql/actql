@@ -216,14 +216,16 @@ fn observe_existing_effectful_commit(
 ] {
   let existing = match
     store_result(
-      service.store.inspect_committed_publication(
-        intent.namespace_id,
-        intent.authority_scope_cid,
-        @publication.publication_contract_identity(evidence.run_definition),
-        service.max_wire_bytes,
-        service.max_nodes,
-        service.max_depth,
-      ),
+      service.store.with_publication_read(EnterPublicationStore, fn(read) {
+        read.inspect_committed_publication(
+          intent.namespace_id,
+          intent.authority_scope_cid,
+          @publication.publication_contract_identity(evidence.run_definition),
+          service.max_wire_bytes,
+          service.max_nodes,
+          service.max_depth,
+        )
+      }),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -391,67 +393,42 @@ fn commit_effectful_index_native(
       index,
       scope.denied,
       () => {
-        let committed_write = match
+        let (route, committed_context) = match
           service.original_committed_write(request, journal_write) {
           Ok(value) => value
           Err(issue) => return @publication.Refused(issue)
         }
-        let committed = match committed_write {
-          None =>
-            service.store.commit_publication(
-              evidence.run_definition,
-              evidence.invocation,
-              evidence.definitions,
-              evidence.artifacts,
-              evidence.derivations,
-              evidence.orderings,
-              evidence.retentions,
-              evidence.bindings,
-              evidence.binding_schema_wires,
-              evidence.manifest,
-              evidence.receipt,
-              evidence.captured_run,
-              request,
-              attempt,
-              index,
-              service.max_wire_bytes,
-              service.max_nodes,
-              service.max_depth,
-              effectful=Some(evidence.final_evidence),
-              recover_prepared~,
-            )
-          Some((write, context)) =>
-            service.store.commit_publication_with_write(
-              evidence.run_definition,
-              evidence.invocation,
-              evidence.definitions,
-              evidence.artifacts,
-              evidence.derivations,
-              evidence.orderings,
-              evidence.retentions,
-              evidence.bindings,
-              evidence.binding_schema_wires,
-              evidence.manifest,
-              evidence.receipt,
-              evidence.captured_run,
-              request,
-              attempt,
-              index,
-              service.max_wire_bytes,
-              service.max_nodes,
-              service.max_depth,
-              effectful=Some(evidence.final_evidence),
-              recover_prepared~,
-              write,
-              context,
-            )
-        }
+        let committed = service.store.with_publication_write(route, write => {
+          write.commit_publication(
+            evidence.run_definition,
+            evidence.invocation,
+            evidence.definitions,
+            evidence.artifacts,
+            evidence.derivations,
+            evidence.orderings,
+            evidence.retentions,
+            evidence.bindings,
+            evidence.binding_schema_wires,
+            evidence.manifest,
+            evidence.receipt,
+            evidence.captured_run,
+            request,
+            attempt,
+            index,
+            service.max_wire_bytes,
+            service.max_nodes,
+            service.max_depth,
+            effectful=Some(evidence.final_evidence),
+            recover_prepared~,
+            committed_context~,
+          )
+        })
         match
           native_publication_physical_commit(
             committed,
             request,
             attempt,
-            journal_write=committed_write is Some(_),
+            journal_write=committed_context is Some(_),
           ) {
           // The recovery lease binds this exact prepared occurrence.
           // A different committed index may not replace that occurrence.

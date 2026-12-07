@@ -189,49 +189,15 @@ struct ModelEnteredRawReadExtent {
 ///|
 /// Select the entered payload from the same bound Raw descriptor. The caller
 /// must fund the actual point's transient construction on its current Read.
-pub fn Store::model_entered_raw_read_construction(
-  self : Store,
+pub fn NativePublicationRead::model_entered_raw_read_construction(
+  read : NativePublicationRead,
   raw : @publication.BoundModelRawResponse,
 ) -> Result[
   (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  self.model_entered_raw_read_construction_using_rows(raw, observe => {
-    self.with_read(observe)
-  })
-}
-
-///|
-pub fn Store::model_entered_raw_read_construction_with_read(
-  self : Store,
-  raw : @publication.BoundModelRawResponse,
-  read : @sqlite.NativeStoreRead,
-) -> Result[
-  (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
-  self.model_entered_raw_read_construction_using_rows(raw, observe => {
-    self.with_borrowed_read(read, observe)
-  })
-}
-
-///|
-fn Store::model_entered_raw_read_construction_using_rows(
-  self : Store,
-  raw : @publication.BoundModelRawResponse,
-  with_rows : (
-    (@sqlite.NativeStoreRead) -> Result[
-      (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
-      NativePublicationStoreIssue,
-    ],
-  ) -> Result[
-    (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
-    NativePublicationStoreIssue,
-  ],
-) -> Result[
-  (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
+  guard read.live else { return Err(InvalidConfiguration) }
+  let self = read.store
   let (status, eof, _) = @publication.model_raw_response_transport_facts(raw)
   guard eof &&
     status >= 200 &&
@@ -240,7 +206,7 @@ fn Store::model_entered_raw_read_construction_using_rows(
     return Err(StateCollision)
   }
   let selection = @publication.model_raw_response_store_binding(raw)
-  with_rows(read => self.observe_entered_model_raw_extent(selection, read))
+  self.observe_entered_model_raw_extent(selection, read.rows)
 }
 
 ///|
@@ -300,35 +266,16 @@ fn Store::observe_entered_model_raw_extent(
 ///|
 /// Authenticate and hash the original entered response. No provider decoding
 /// or plaintext leaves this operation, and it cannot enter or settle a Call.
-pub fn ModelEnteredRawReadExtent::verify_original(
+pub fn NativePublicationRead::verify_original(
+  read : NativePublicationRead,
   self : ModelEnteredRawReadExtent,
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_read(fn(read) {
-    self.verify_original_on_read(crypto, key, read)
-  })
-}
-
-///|
-pub fn ModelEnteredRawReadExtent::verify_original_with_read(
-  self : ModelEnteredRawReadExtent,
-  crypto : @signature.Library,
-  key : Bytes,
-  read : @sqlite.NativeStoreRead,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_borrowed_read(read, fn(read) {
-    self.verify_original_on_read(crypto, key, read)
-  })
-}
-
-///|
-fn ModelEnteredRawReadExtent::verify_original_on_read(
-  self : ModelEnteredRawReadExtent,
-  crypto : @signature.Library,
-  key : Bytes,
-  store_read : @sqlite.NativeStoreRead,
-) -> Result[Unit, NativePublicationStoreIssue] {
+  guard read.live && physical_equal(read.store, self.store) else {
+    return Err(InvalidConfiguration)
+  }
+  let store_read = read.rows
   self.store.inspect_private_evidence_wire_at_extent(
     "model_evidence_custody",
     self.holding,
@@ -490,8 +437,8 @@ struct ModelSettlementReadExtent {
 ///|
 /// Inspect a settled leaf selected by the original Attempt and Store.
 /// This reads SQLite geometry before ciphertext or provider body allocation.
-pub fn Store::model_settlement_restore_construction(
-  self : Store,
+pub fn NativePublicationRead::model_settlement_restore_construction(
+  read : NativePublicationRead,
   definition : @publication.PublicationContract,
   scope_cid : String,
   slot_cid : String,
@@ -502,48 +449,9 @@ pub fn Store::model_settlement_restore_construction(
   (ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  self.with_read(fn(read) {
-    self.model_settlement_restore_construction_on_read(
-      definition, scope_cid, slot_cid, attempt_cid, role, evidence_cid, read,
-    )
-  })
-}
-
-///|
-pub fn Store::model_settlement_restore_construction_with_read(
-  self : Store,
-  definition : @publication.PublicationContract,
-  scope_cid : String,
-  slot_cid : String,
-  attempt_cid : String,
-  role : ModelSettlementReadRole,
-  evidence_cid : String,
-  read : @sqlite.NativeStoreRead,
-) -> Result[
-  (ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
-  self.with_borrowed_read(read, fn(read) {
-    self.model_settlement_restore_construction_on_read(
-      definition, scope_cid, slot_cid, attempt_cid, role, evidence_cid, read,
-    )
-  })
-}
-
-///|
-fn Store::model_settlement_restore_construction_on_read(
-  self : Store,
-  definition : @publication.PublicationContract,
-  scope_cid : String,
-  slot_cid : String,
-  attempt_cid : String,
-  role : ModelSettlementReadRole,
-  evidence_cid : String,
-  store_read : @sqlite.NativeStoreRead,
-) -> Result[
-  (ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
+  guard read.live else { return Err(InvalidConfiguration) }
+  let self = read.store
+  let store_read = read.rows
   match require_store_open(self) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -604,35 +512,16 @@ fn Store::model_settlement_restore_construction_on_read(
 ///|
 /// Open the same bounded extent using the original role and CID. The caller
 /// admits this wire against the retained Run, Scope, Slot and Attempt.
-pub fn ModelSettlementReadExtent::read_original_wire(
+pub fn NativePublicationRead::read_original_wire(
+  read : NativePublicationRead,
   self : ModelSettlementReadExtent,
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[String, NativePublicationStoreIssue] {
-  self.store.with_read(fn(read) {
-    self.read_original_wire_on_read(crypto, key, read)
-  })
-}
-
-///|
-pub fn ModelSettlementReadExtent::read_original_wire_with_read(
-  self : ModelSettlementReadExtent,
-  crypto : @signature.Library,
-  key : Bytes,
-  read : @sqlite.NativeStoreRead,
-) -> Result[String, NativePublicationStoreIssue] {
-  self.store.with_borrowed_read(read, fn(read) {
-    self.read_original_wire_on_read(crypto, key, read)
-  })
-}
-
-///|
-fn ModelSettlementReadExtent::read_original_wire_on_read(
-  self : ModelSettlementReadExtent,
-  crypto : @signature.Library,
-  key : Bytes,
-  store_read : @sqlite.NativeStoreRead,
-) -> Result[String, NativePublicationStoreIssue] {
+  guard read.live && physical_equal(read.store, self.store) else {
+    return Err(InvalidConfiguration)
+  }
+  let store_read = read.rows
   self.store
   .read_private_evidence_wire_at_extent(
     "model_evidence_custody",

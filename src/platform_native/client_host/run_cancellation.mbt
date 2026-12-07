@@ -198,7 +198,7 @@ fn cancellation_custody(
 /// No process-local terminal Bool or foreign publication can enter cancellation.
 struct NativeClientCancellationPublication {
   binding : String?
-  observe : (NativeClientRunRecord, @sqlite.NativeStoreRead?) -> Result[
+  observe : (NativeClientRunRecord, NativeClientJournalOperationAccess?) -> Result[
     Bool,
     NativeClientRunJournalIssue,
   ]
@@ -226,25 +226,25 @@ pub fn install_native_client_cancellation_publication(
   }
   Ok({
     binding: Some(binding),
-    observe: (run, original_read) => {
-      let authority_scope_cid = @host.client_request_authority_scope_cid(
-        run.request,
-      )
-      let definition_cid = @publication.publication_contract_identity(
-        run.definition,
-      )
-      let observed = match original_read {
-        Some(read) if store.uses_combined_publication() =>
-          store.inspect_committed_publication_with_read(
-            namespace_id, authority_scope_cid, definition_cid, max_wire_bytes, max_nodes,
-            max_depth, read,
-          )
-        _ =>
-          store.inspect_committed_publication(
-            namespace_id, authority_scope_cid, definition_cid, max_wire_bytes, max_nodes,
+    observe: (run, operations) => {
+      let borrowed = if store.uses_combined_publication() {
+        operations
+      } else {
+        None
+      }
+      let observed = store.with_publication_read(
+        local_publication_store_route(borrowed),
+        read => {
+          read.inspect_committed_publication(
+            namespace_id,
+            @host.client_request_authority_scope_cid(run.request),
+            @publication.publication_contract_identity(run.definition),
+            max_wire_bytes,
+            max_nodes,
             max_depth,
           )
-      }
+        },
+      )
       observed
       .map(value => value is Some(_))
       .map_err(issue => PublicationObservation(issue))
@@ -340,9 +340,6 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
-  let original_read = operations
-    .bind(value => value.store_write)
-    .map(write => write.read_access())
   if reads is Some(access) && !physical_equal(access.database, self.database) {
     return Err(Physical(@sqlite.Collision))
   }
@@ -377,7 +374,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
           () => self.retained(request, reads~),
           cancellation_run_operation_facts,
           key => self.cancellation_original(key, reads),
-          run => (publication.observe)(run, original_read),
+          run => (publication.observe)(run, operations),
           current,
         ) {
         Ok(value) => value

@@ -142,23 +142,8 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
     if !current() {
       return Err(Journal(CustodyLost))
     }
-    let observe = match operations.store_write {
-      Some(write) => {
-        let read = write.read_access()
-        (
-          custody : @publication_store.EffectCheckpointCustody,
-          retained,
-          workspace,
-          block,
-        ) => {
-          custody.reobserve_saved_pair_with_read(
-            retained, workspace, block, read,
-          )
-        }
-      }
-      None => @publication_store.EffectCheckpointCustody::reobserve_saved_pair
-    }
-    match self.reobserve_saved_effect_checkpoint(observe) {
+    let route = local_publication_store_route(Some(operations))
+    match self.reobserve_saved_effect_checkpoint(route) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }

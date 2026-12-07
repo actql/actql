@@ -239,7 +239,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
                 is Ok(_)
               )
             },
-            () => commit(operations.store_write),
+            () => commit(operations.publication_route),
             operations=Some(operations),
             atomic_publication=true,
           ) {

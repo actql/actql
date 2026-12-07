@@ -4,31 +4,7 @@
 pub fn lookup_native_result_delivery_attempt(
   service : NativeResultAccessService,
   request : @publication.DeliveryAttemptLookupScope,
-) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
-  lookup_native_result_delivery_using(service, request, () => {
-    service.store.lookup_result_delivery(request)
-  })
-}
-
-///|
-pub fn lookup_native_result_delivery_attempt_with_read(
-  service : NativeResultAccessService,
-  request : @publication.DeliveryAttemptLookupScope,
-  read : @sqlite.NativeStoreRead,
-) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
-  lookup_native_result_delivery_using(service, request, () => {
-    service.store.lookup_result_delivery_with_read(request, read)
-  })
-}
-
-///|
-fn lookup_native_result_delivery_using(
-  service : NativeResultAccessService,
-  request : @publication.DeliveryAttemptLookupScope,
-  observe : () -> Result[
-    @store.NativeResultDeliveryLookup?,
-    @store.NativePublicationStoreIssue,
-  ],
+  route : @store.NativePublicationStoreRoute,
 ) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
   if request.namespace_id.is_empty() ||
     !valid_cid(request.authority_scope_cid) ||
@@ -46,7 +22,9 @@ fn lookup_native_result_delivery_using(
   if !authorize(request) {
     return Err(AccessDenied)
   }
-  let observed = observe()
+  let observed = service.store.with_publication_read(route, read => {
+    read.lookup_result_delivery(request)
+  })
   // Do not disclose saved facts or distinguish absence/errors after a policy
   // change while Store access was in progress. No grant/byte/Run state changes.
   if !authorize(request) {
@@ -65,14 +43,16 @@ pub fn NativeResultSink::lookup_completed_attempt(
   }
   let request = self.session.request
   store_result(
-    self.session.service.store.lookup_result_delivery({
-      namespace_id: request.namespace_id,
-      authority_scope_cid: request.authority_scope_cid,
-      run_definition_cid: request.run_definition_cid,
-      principal_id: request.principal_id,
-      purpose: request.purpose,
-      result_name: request.result_name,
-      attempt_id: request.attempt_id,
+    self.session.service.store.with_publication_read(EnterPublicationStore, read => {
+      read.lookup_result_delivery({
+        namespace_id: request.namespace_id,
+        authority_scope_cid: request.authority_scope_cid,
+        run_definition_cid: request.run_definition_cid,
+        principal_id: request.principal_id,
+        purpose: request.purpose,
+        result_name: request.result_name,
+        attempt_id: request.attempt_id,
+      })
     }),
   )
 }

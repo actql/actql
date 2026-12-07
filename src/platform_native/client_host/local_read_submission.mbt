@@ -149,16 +149,11 @@ pub fn NativeLocalReadPolicyBinding::lookup_submitted_result_delivery_in_origina
       result_name: request.result_name,
       attempt_id: request.attempt_id,
     }
-    let result = match operations.store_write {
-      Some(write) =>
-        @result_access.lookup_native_result_delivery_attempt_with_read(
-          service,
-          scope,
-          write.read_access(),
-        )
-      None =>
-        @result_access.lookup_native_result_delivery_attempt(service, scope)
-    }
+    let result = @result_access.lookup_native_result_delivery_attempt(
+      service,
+      scope,
+      local_publication_store_route(Some(operations)),
+    )
     let observed = match result {
       Ok(value) => value
       Err(issue) => return Err(SubmittedResult(ResultAccess(issue)))

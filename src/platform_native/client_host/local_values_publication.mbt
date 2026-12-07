@@ -158,7 +158,7 @@ pub fn NativeClientValuesWork::install_publication_service(
   }
   let fence_original : ((
     String,
-    (@sqlite.NativeStoreWrite?) -> Result[
+    (@publication_store.NativePublicationStoreRoute) -> Result[
       @native_publication.NativeRunPublicationResult,
       @native_publication.NativeRunPublicationIssue,
     ],

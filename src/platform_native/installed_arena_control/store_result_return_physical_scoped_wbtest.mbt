@@ -390,7 +390,17 @@ fn commit_store_result_fixture(
   store : @store.Store,
   fixture : NativePublicationCommitFixture,
 ) -> Result[@store.NativePublicationCommit, @store.NativePublicationStoreIssue] {
-  store.commit_publication(
+  store.with_publication_write(EnterPublicationStore, write => {
+    commit_scoped_store_result_fixture(write, fixture)
+  })
+}
+
+///|
+fn commit_scoped_store_result_fixture(
+  write : @store.NativePublicationWrite,
+  fixture : NativePublicationCommitFixture,
+) -> Result[@store.NativePublicationCommit, @store.NativePublicationStoreIssue] {
+  write.commit_publication(
     fixture.run_definition,
     fixture.invocation,
     fixture.definitions,
@@ -577,10 +587,9 @@ fn combined_result_manifest_work(
     store.journal_publication_current(database)
     is Err(@store.InvalidConfiguration),
   )
-  let read = database
-    .enter_store_operation(Some(original))
-    .unwrap()
-    .read_access()
+  let journal_write = database.enter_store_operation(Some(original)).unwrap()
+  let read = journal_write.read_access()
+  let borrowed = @store.BorrowPublicationJournal(journal_write)
   let inspect_manifest = () => {
     store.inspect_committed_result_manifest_in_original_read(
       read,
@@ -634,18 +643,65 @@ fn combined_result_manifest_work(
     database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
   )
   assert_eq(receiver.normal_entries, normal_entries)
-  original.leave_store().unwrap()
-  assert_true(inspect_manifest() is Err(@store.InvalidConfiguration))
-  let selected = store
-    .resolve_committed_result(
+  let (scope, nested) = store
+    .with_publication_read(borrowed, scoped => {
+      Ok(
+        (
+          scoped,
+          store.with_publication_read(EnterPublicationStore, _ => Ok(())),
+        ),
+      )
+    })
+    .unwrap()
+  // SQLite itself refuses re-entry on this same active connection.
+  assert_true(nested is Err(@store.Database(@sqlite.Physical(_))))
+  let (commit_scope, blocked) = store
+    .with_publication_write(borrowed, scoped => {
+      Ok((scoped, store.with_publication_read(borrowed, _ => Ok(()))))
+    })
+    .unwrap()
+  assert_true(blocked is Err(@store.CleanupPending))
+  assert_eq(receiver.normal_entries, normal_entries)
+  assert_true(
+    scope.inspect_committed_publication(
       request.namespace_id,
       request.authority_scope_cid,
       @publication.publication_contract_identity(fixture.run_definition),
-      "answer",
       limits.wire_bytes,
       limits.nodes,
       limits.depth,
     )
+    is Err(@store.InvalidConfiguration),
+  )
+  assert_true(
+    commit_scoped_store_result_fixture(commit_scope, fixture)
+    is Err(@store.InvalidConfiguration),
+  )
+  original.leave_store().unwrap()
+  assert_true(inspect_manifest() is Err(@store.InvalidConfiguration))
+  assert_true(
+    store.with_publication_read(borrowed, _ => Ok(()))
+    is Err(@store.InvalidConfiguration),
+  )
+  assert_true(
+    store.with_publication_write(borrowed, scoped => {
+      commit_scoped_store_result_fixture(scoped, fixture)
+    })
+    is Err(@store.InvalidConfiguration),
+  )
+
+  let selected = store
+    .with_publication_read(EnterPublicationStore, fn(read) {
+      read.resolve_committed_result(
+        request.namespace_id,
+        request.authority_scope_cid,
+        @publication.publication_contract_identity(fixture.run_definition),
+        "answer",
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      )
+    })
     .unwrap()
     .unwrap()
   assert_eq(
