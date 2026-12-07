@@ -856,12 +856,12 @@ test('publication computation lifetime preserves a terminal failure when managed
 });
 
 test('publication computation lifetime retries only failed managed retirement after original Unknown resolution', async () => {
-  const loops = publicationLifetimeLoops(), refused = new Error('original cancel refused');
+  const refused = new Error('original cancel refused');
   let attempts = 0, reconciliations = 0;
-  const control = {publicationUnknownRetryAction: (resolved: boolean) => resolved ? 'finished' : 'reconcile'};
-  const error = loops.uncertainFailure(new Error('original Unknown'), undefined, undefined, control,
-    async () => {reconciliations++; return {outcome: 'uncommitted'};},
+  const error = await unknownPublicationCleanupFixture(new Error('original Unknown'),
+    async () => {reconciliations++;},
     () => {if (++attempts === 1) throw refused;});
+  assert.deepEqual({attempts, reconciliations}, {attempts: 0, reconciliations: 0});
   await assert.rejects(error.cleanupHandle.retry(), reason => reason === refused);
   assert.equal(error.cleanupHandle.status().pending, true);
   assert.equal((await error.cleanupHandle.retry()).pending, false);
