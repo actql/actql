@@ -929,22 +929,16 @@ fn native_business_journal_loan_case(bind : Bool) -> Unit raise {
     .audit_read_stage(host.database, crypto, queries => {
       let reads = queries.access()
       queries.with_original_journal_snapshot(reads, () => {
-        queries
-        .query(() => {
-          host.database.match_local_journal_singleton(
-            "client_local_adoption",
-            "adoption",
-            0L,
-            host.adoption_row_body(),
-          )
-        })
-        .bind(value => value)
-        .map_err(issue => Physical(issue))
+        local_adoption_row(
+          host.database,
+          host.adoption_row_body(),
+          reads=Some(reads),
+        )
       })
     })
   match audited {
-    Ok(true) => ()
-    Ok(false) =>
+    Ok(_) => ()
+    Err(CustodyLost) =>
       fail("the original current audit observed a different adoption")
     Err(JournalStepFailed(SqlStep(@sqlite.BeginDeferred, observation), _)) if observation.result
       is Err({ issue: @sqlite.OperationRoutingBefore(_), .. }) =>

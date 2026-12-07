@@ -534,6 +534,7 @@ fn local_saved_result_diagnostic(
   attempt_id : String,
 ) -> String {
   match issue {
+    SavedResultUnavailable => local_saved_result_issue(issue)
     SavedResultStorageFailure(
       NativeSavedResult(
         SavedResultNativeStore(@local_store.SelectedResultMissing),

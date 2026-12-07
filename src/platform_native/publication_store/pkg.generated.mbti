@@ -36,6 +36,7 @@ pub fn start_native_generated_content_output(@run_publication.ContentByteEncoder
 type CapturedContentCustody
 pub fn CapturedContentCustody::abandon_unpublished_generated(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::confirm(Self, Int32) -> Result[Unit, NativePublicationStoreIssue]
+pub fn CapturedContentCustody::finish_published_generated(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::matches_confirmed(Self, @run_publication.CapturedContentReference) -> Bool
 pub fn CapturedContentCustody::matches_generated_confirmed(Self, @run_publication.GeneratedContentReference) -> Bool
 pub fn CapturedContentCustody::matches_generated_selection(Self, Store, @run_publication.GeneratedContentReference, String) -> Bool

@@ -69,7 +69,7 @@ fn LocalCommandBusinessOriginal::close_publication_children(
   // failure; a confirmed Result keeps its original physical holding.
   if self.terminal_content_custody is Some(child) {
     let cleanup = if self.publication_result is Some(result) && result.committed {
-      child.retry_cleanup()
+      child.finish_published_generated()
     } else {
       child.abandon_unpublished_generated()
     }

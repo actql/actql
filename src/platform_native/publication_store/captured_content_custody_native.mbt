@@ -661,19 +661,32 @@ pub fn CapturedContentCustody::retry_cleanup(
 }
 
 ///|
+/// The command has returned its original Journal Read. A confirmed publication
+/// only retires its own child through the same Store's final cleanup route.
+pub fn CapturedContentCustody::finish_published_generated(
+  self : Self,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  guard self.original is Generated(_) && self.committed else {
+    return Err(StateCollision)
+  }
+  self.retire_generated_or_close(discard=false, final_close=true)
+}
+
+///|
 /// The command calls this only after proving its publication was never
 /// entered. A sealed private holding then has no public Result borrower.
 pub fn CapturedContentCustody::abandon_unpublished_generated(
   self : Self,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   guard self.original is Generated(_) else { return Err(StateCollision) }
-  self.retire_generated_or_close(discard=true)
+  self.retire_generated_or_close(discard=true, final_close=true)
 }
 
 ///|
 fn CapturedContentCustody::retire_generated_or_close(
   self : Self,
   discard~ : Bool,
+  final_close~ : Bool = false,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(true)
@@ -794,6 +807,7 @@ fn CapturedContentCustody::retire_generated_or_close(
       Ok(true)
     },
     cleanup_work=true,
+    final_close~,
   )
 }
 
