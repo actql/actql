@@ -88,6 +88,8 @@ pub fn client_effect_preview_source_indexes(JsEffectPreviewOrder, () -> FixedArr
 
 pub fn client_effect_request_facts_admit(String, JsEffectRequestFacts) -> Bool
 
+pub fn client_effect_response_needs_confirmation(JsEffectSettlementValue) -> Bool
+
 pub fn client_effect_row_preview_matches(String, JsEffectRequestRow) -> Bool
 
 pub fn client_effect_row_request_matches(String, String, JsEffectRequestRow) -> Bool
@@ -3416,11 +3418,15 @@ pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectP
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
+pub fn client_recover_effect_response_projection(Bool, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
+
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
 
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
+
+pub fn client_settle_effect_response(String, JsEffectSettlementPorts) -> JsEffectSettlementValue
 
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
@@ -5416,6 +5422,12 @@ pub type JsEffectRequestFacts
 
 #external
 pub type JsEffectRequestRow
+
+#external
+pub type JsEffectSettlementPorts
+
+#external
+pub type JsEffectSettlementValue
 
 type NativeJsonValue
 

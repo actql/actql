@@ -524,7 +524,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   });
 
   const physicalRoute = createInstalledRowEffectPhysicalRoute<RowMember>({
-    recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
+    moon, recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
     observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
     admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse, settle,
   }) as ReturnType<typeof createInstalledRowEffectPhysicalRoute<RowMember>> & CaptureControls['physicalRoute'];

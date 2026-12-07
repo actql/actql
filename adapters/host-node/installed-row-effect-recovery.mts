@@ -24,6 +24,8 @@ type Route<Member extends MemberRef> = ReturnType<ReturnType<typeof createInstal
 type MemberRef = RouteOptionsOfAnyMember['members'][number] & Readonly<{effectId: string}>;
 type RouteOptionsOfAnyMember = Parameters<ReturnType<typeof createInstalledRowEffectPhysicalRoute>>[0];
 type ReadProjection = Parameters<Route<MemberRef>['confirmResponse']>[0]['projected'];
+type RecoveredProjection = Readonly<{kind: 'retained-outcome'}> |
+  Readonly<{kind: 'projection'; projected: ReadProjection}>;
 type StoredObservation = Pick<NonNullable<ReturnType<Ledger['readClaimedResponse']>>,
   'credentialUseCid' | 'statusCode' | 'responseBytes'>;
 type RecoveryPort<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectRecoveryBacking<Member>>;
@@ -83,6 +85,10 @@ type RecoveryControl = Parameters<Construction['retainRecoveredInputs']>[0] & Re
     preview: unknown, limits: unknown): unknown;
 }>;
 type Runtime = (NativeRun & CredentialRun)['runtime'] & Readonly<{
+  clientEffectResponseNeedsConfirmation(projected: unknown): boolean;
+  clientRecoverEffectResponseProjection(confirmationAvailable: boolean,
+    outcomeIsRecorded: () => boolean, commitOriginal: () => void,
+    projectStored: () => ReadProjection): RecoveredProjection;
   clientRequestRelation?(request: unknown, identity: unknown): number;
   strategyPublicationContractIdentity?(definition: unknown): string;
   clientSubmittedIntentRequestsCommitStop(intent: unknown): boolean;
@@ -377,8 +383,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
                 const ownedClaim = admitRow({applyPreview: ledgerPreview,
                   memberIndex, rowIndex, claim, member: members[memberIndex],
                   entry, previewRow: previewRows[memberIndex][sourceIndex]});
-                let retainedOutcome = false;
-                const recovery = await recoverProjectedEffectResponse<StoredObservation, ReadProjection>({ledger,
+                const recovery = await recoverProjectedEffectResponse<StoredObservation, RecoveredProjection>({ledger,
                   claims: ownedClaim, commonMoon: moon,
                   expectedRequestCid: entry.requestCid,
                   authorizeEvidenceRead: async () => true,
@@ -389,23 +394,24 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
                     // existing complete receipt/current/history admission and
                     // original CAS continuation, never another provider read
                     // to replace an already recorded outcome or lost COMMIT.
-                    if (responseConfirmation !== undefined && ledger.readClaimedOutcome(ownedClaim) !== undefined) {
-                      ledger.commitAdmittedRowOutcome({claim: ownedClaim, preview: ledgerPreview,
-                        memberIndex, previewRowIndex: rowIndex});
-                      retainedOutcome = true;
-                      return undefined;
-                    }
-                    const projectionFacts = {member: members[memberIndex], memberIndex, rowIndex,
-                      preview: ledgerPreview, request: entry.request, current: currents![memberIndex],
-                      observation: Object.freeze({useCid: stored.credentialUseCid,
-                        statusCode: stored.statusCode, body: stored.responseBytes}), headers: undefined};
-                    return projectOwnedResponse(members[memberIndex], projectionFacts, controlConstruction);
+                    return moon.clientRecoverEffectResponseProjection(responseConfirmation !== undefined,
+                      () => ledger.readClaimedOutcome(ownedClaim) !== undefined,
+                      () => {
+                        ledger.commitAdmittedRowOutcome({claim: ownedClaim, preview: ledgerPreview,
+                          memberIndex, previewRowIndex: rowIndex});
+                      }, () => {
+                        const projectionFacts = {member: members[memberIndex], memberIndex, rowIndex,
+                          preview: ledgerPreview, request: entry.request, current: currents![memberIndex],
+                          observation: Object.freeze({useCid: stored.credentialUseCid,
+                            statusCode: stored.statusCode, body: stored.responseBytes}), headers: undefined};
+                        return projectOwnedResponse(members[memberIndex], projectionFacts, controlConstruction);
+                      });
                   }});
                 assertRecoveredCurrent();
-                if (retainedOutcome) continue;
-                let projected = recovery.recovered;
-                if (ownerOf(members[memberIndex]).responseConfirmation !== undefined && projected?.kind === 'provider-response' &&
-                    projected.providerEvidence !== undefined) {
+                if (recovery.recovered?.kind === 'retained-outcome') continue;
+                let projected = recovery.recovered?.projected;
+                if (ownerOf(members[memberIndex]).responseConfirmation !== undefined &&
+                    moon.clientEffectResponseNeedsConfirmation(projected)) {
                   projected = await route!.confirmResponse({memberIndex, rowIndex, projected,
                     current: currents![memberIndex], signal: recoverySignal});
                   assertRecoveredCurrent();

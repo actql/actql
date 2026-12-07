@@ -2085,6 +2085,11 @@ jobs:
         run: node scripts/build-runtime-packages.mjs local-node
       - name: Test Salesforce Site Catalog and bounded query acquisition
         run: npm run check:salesforce-site
+      - name: Test connector configuration boundaries and original Effect confirmation
+        run: >-
+          node --test adapters/connectors/github/test/github-repository-validation.test.mjs
+          adapters/host-node/connector-configuration-bounds.test.mjs
+          adapters/host-node/installed-row-effect-confirmation.test.mjs
       - name: Count actual Effect Compute calls across recovery
         run: node adapters/connectors/salesforce/test/run-computation-probe.mjs
       - name: Count acquired Effect Compute calls across Host recovery

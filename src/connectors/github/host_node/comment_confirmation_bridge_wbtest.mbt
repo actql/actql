@@ -1,17 +1,21 @@
 ///|
-fn bridge_confirmation_body() -> Bytes {
+fn bridge_confirmation_body(
+  node_id~ : String = "IC_original",
+  comment_id~ : Int32 = 7,
+  subject_id~ : String = "I_original",
+) -> Bytes {
   @utf8.encode(
     (
       {
         "data": {
           "node": {
             "__typename": "IssueComment",
-            "id": "IC_original",
-            "databaseId": 7,
+            "id": Json(node_id),
+            "databaseId": Json(comment_id),
             "body": Json(
               "logical\n\n<!-- actql:effect:sha256:" + "a".repeat(64) + " -->",
             ),
-            "issue": { "__typename": "Issue", "id": "I_original" },
+            "issue": { "__typename": "Issue", "id": Json(subject_id) },
             "repository": {
               "__typename": "Repository",
               "id": "R_original",
@@ -42,7 +46,15 @@ test "comment confirmation bridge returns only matched original provider DATA" {
     "sha256:" + "a".repeat(64),
   )
   let expected : Json = {
-    "comment": { "id": 7, "node_id": "IC_original", "subject_id": "I_original" },
+    "subject_id": "I_original",
+    "observation": {
+      "kind": "typed-success-response",
+      "outcome": {
+        "state": "applied",
+        "action": "created",
+        "result": { "id": "7", "node_id": "IC_original" },
+      },
+    },
   }
   let actual = @json.parse(projected) catch {
     _ => abort("invalid provider DATA JSON")
@@ -63,7 +75,7 @@ test "comment confirmation bridge returns only matched original provider DATA" {
     "sha256:" + "b".repeat(64),
   )
   assert_true(foreign.contains("refused"))
-  assert_false(foreign.contains("\"comment\""))
+  assert_false(foreign.contains("\"observation\""))
 }
 
 ///|
@@ -85,7 +97,7 @@ test "comment confirmation bridge refuses lossy native IDs before conversion" {
         "sha256:" + "a".repeat(64),
       )
       assert_true(projected.contains("InvalidResponse"))
-      assert_false(projected.contains("\"comment\""))
+      assert_false(projected.contains("\"observation\""))
     }
   }
 }
@@ -97,4 +109,48 @@ test "comment confirmation bridge preserves exact opaque selector in its pure re
   assert_true(request.contains("IC_original"))
   assert_false(request.contains("mutation "))
   assert_true(github_comment_confirmation_request_json("").contains("refused"))
+}
+
+///|
+test "the bounded confirmation reply covers the longest escaped original IDs" {
+  let comment_node = "\u{1}".repeat(@catalog.max_comment_subject_units)
+  let subject = "\u{2}".repeat(@catalog.max_comment_subject_units)
+  let id = 2147483647
+  let wire = github_comment_confirmation_json(
+    bridge_confirmation_body(
+      node_id=comment_node,
+      comment_id=id,
+      subject_id=subject,
+    ),
+    10000,
+    500,
+    16,
+    id.to_double(),
+    comment_node,
+    subject,
+    "R_original",
+    13.0,
+    "o/r",
+    "logical",
+    "sha256:" + "a".repeat(64),
+  )
+  let (_, _, limits) = installed_standard_create_confirmed_construction_profile().unwrap()[5]
+  assert_true(
+    @source.parse_json_bytes(@utf8.encode(wire), limits.unwrap()) is Ok(_),
+  )
+  let expected : Json = {
+    "subject_id": Json(subject),
+    "observation": {
+      "kind": "typed-success-response",
+      "outcome": {
+        "state": "applied",
+        "action": "created",
+        "result": { "id": "2147483647", "node_id": Json(comment_node) },
+      },
+    },
+  }
+  let actual = @json.parse(wire) catch {
+    _ => abort("invalid provider DATA JSON")
+  }
+  assert_eq(actual, expected)
 }

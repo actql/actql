@@ -25,23 +25,26 @@ type Limits = Readonly<{maxRequestBytes: number; maxResponseBytes: number; maxNo
 type Repository = Readonly<{nodeId: string; databaseId: number; nameWithOwner: string}>;
 type RequestData = Readonly<{origin: string; subjectId: string; body: string}>;
 type MarkedRequest = Readonly<ReturnType<typeof prepareGitHubCommentRequest> & {logicalBody: string; requestTag: string}>;
-type CommentRequestFields = Readonly<Record<'version' | 'origin' | 'method' | 'path' | 'subjectId' |
-  'body' | 'requestCid' | 'logicalBody' | 'requestTag', string>>;
-export type LogicalRequestFields = Pick<CommentRequestFields, 'version' | 'origin' | 'method' | 'path' | 'subjectId' | 'logicalBody'>;
+const logicalRequestFields = ['version', 'origin', 'method', 'path', 'subjectId', 'logicalBody'] as const;
+const markedRequestFields = [...logicalRequestFields, 'body', 'requestCid', 'requestTag'] as const;
+export type LogicalRequestFields = Readonly<Record<typeof logicalRequestFields[number], string>>;
 type ProviderEvidence = Readonly<{kind: string; comment_id: number; node_id: string}>;
 type WireRequest = Readonly<{body: string; refused?: undefined}> | Readonly<{refused: string; body?: undefined}>;
 type WireRefusal = Readonly<{kind: string; type?: string}>;
 type SubjectReply = Readonly<{subject: Readonly<{number: number; node_id: string}>; code?: undefined}> |
   Readonly<{code: string; definitive: boolean; refusal?: WireRefusal; failure?: unknown}>;
 type OriginalReply = Readonly<{original?: Readonly<{subject_id: string}>; refused?: WireRefusal}>;
-type ConfirmationReply = Readonly<{comment?: Readonly<{id: number; node_id: string; subject_id: string}>; refused?: WireRefusal}>;
+type ConfirmedEffect = Readonly<{kind: 'typed-success-response'; outcome: Readonly<{
+  state: 'applied'; action: 'created'; result: Readonly<{id: string; node_id: string}>;
+}>}>;
+type ConfirmationReply = Readonly<{subject_id?: string; observation?: ConfirmedEffect; refused?: string}>;
 type CodecLimits = readonly [maxBytes: number, maxNodes: number, maxDepth: number];
 type RequestIdentity = Readonly<{githubCommentRequestCid(origin: string, body: string): string | null | undefined}>;
 type RequestCodec = RequestIdentity & Readonly<{githubAddCommentRequestJson(subject: string, body: string): string}>;
 type FinalizeCodec = Readonly<{githubFinalizeCommentRequestJson(
   origin: string, subject: string, logicalBody: string, requestTag: string): string}>;
-type RestoreCodec = RequestIdentity & Readonly<{githubOriginalMarkedCommentRequestJson(body: Uint8Array, ...args: [...CodecLimits,
-  expectedSubject: string, logicalBody: string, requestTag: string]): string}>;
+type RestoreCodec = Readonly<{githubOriginalMarkedCommentRequestJson(body: Uint8Array, ...args: [...CodecLimits,
+  savedBinding: readonly string[], approvedBinding: readonly string[], requestCid: string]): string}>;
 type SubjectCodec = Readonly<{
   githubCommentSubjectRequestJson(subject: string): string;
   githubCommentSubjectExchangeJson(accepted: boolean, status: number, names: string[], values: string[],
@@ -119,8 +122,7 @@ export function finalizeGitHubCommentRequest({moon, request, requestTag}:
   return Object.freeze({...original, body: finalized.body, requestCid: finalized.requestCid, requestTag});
 }
 
-function ownCommentLogicalRequest(request: unknown, code: string) {
-  const names = ['version', 'origin', 'method', 'path', 'subjectId', 'logicalBody'];
+function ownCommentFields<Field extends string>(request: unknown, names: readonly Field[], code: string) {
   if (request === null || typeof request !== 'object' || types.isProxy(request)) {
     fail(code);
   }
@@ -130,7 +132,11 @@ function ownCommentLogicalRequest(request: unknown, code: string) {
     typeof fields[name].value !== 'string' || !fields[name].value.isWellFormed())) {
     fail(code);
   }
-  const original = Object.fromEntries(names.map(name => [name, fields[name].value])) as LogicalRequestFields;
+  return Object.fromEntries(names.map(name => [name, fields[name].value])) as Readonly<Record<Field, string>>;
+}
+
+function ownCommentLogicalRequest(request: unknown, code: string) {
+  const original = ownCommentFields(request, logicalRequestFields, code);
   if (original.version !== REQUEST_VERSION || original.method !== 'POST' ||
       original.path !== GITHUB_GRAPHQL_PATH || !original.origin.startsWith('https://') ||
       original.subjectId.length === 0) fail(code);
@@ -142,38 +148,20 @@ function ownCommentLogicalRequest(request: unknown, code: string) {
 // preparation, replacement tag, credential or send is available here.
 export function restoreGitHubCommentRequest({moon, request, logical, requestTag, limits}:
   Readonly<{moon: RestoreCodec; request: unknown; logical: unknown; requestTag: string; limits: Limits}>) {
-  const names = ['version', 'origin', 'method', 'path', 'subjectId', 'body',
-    'requestCid', 'logicalBody', 'requestTag'];
-  if (request === null || typeof request !== 'object' || types.isProxy(request)) {
-    fail('InvalidGitHubOriginalCommentRequest');
-  }
-  const fields = Object.getOwnPropertyDescriptors(request);
-  if (Reflect.ownKeys(fields).length !== names.length || names.some(name =>
-    !Object.hasOwn(fields[name] ?? {}, 'value') || !fields[name].enumerable ||
-    typeof fields[name].value !== 'string' || !fields[name].value.isWellFormed())) {
-    fail('InvalidGitHubOriginalCommentRequest');
-  }
-  const original = Object.fromEntries(names.map(name => [name, fields[name].value])) as CommentRequestFields;
-  const expected = ownCommentLogicalRequest(logical, 'InvalidGitHubOriginalCommentRequest');
-  if (original.version !== expected.version || original.origin !== expected.origin ||
-      original.method !== expected.method || original.path !== expected.path ||
-      original.subjectId !== expected.subjectId || original.logicalBody !== expected.logicalBody ||
-      typeof requestTag !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(requestTag) ||
-      original.requestTag !== requestTag || typeof moon?.githubOriginalMarkedCommentRequestJson !== 'function' ||
-      typeof moon.githubCommentRequestCid !== 'function') {
-    fail('InvalidGitHubOriginalCommentRequest');
+  const invalid = 'InvalidGitHubOriginalCommentRequest';
+  const original = ownCommentFields(request, markedRequestFields, invalid);
+  const expected = ownCommentFields(logical, logicalRequestFields, invalid);
+  if (typeof requestTag !== 'string' || typeof moon?.githubOriginalMarkedCommentRequestJson !== 'function') {
+    fail(invalid);
   }
   const owned = checkLimits(limits);
-  if (Buffer.byteLength(original.body) > owned.maxRequestBytes ||
-      original.requestCid !== moon.githubCommentRequestCid(original.origin, original.body)) {
-    fail('InvalidGitHubOriginalCommentRequest');
-  }
+  if (Buffer.byteLength(original.body) > owned.maxRequestBytes) fail(invalid);
+  const savedBinding = [...logicalRequestFields.map(name => original[name]), original.requestTag];
+  const approvedBinding = [...logicalRequestFields.map(name => expected[name]), requestTag];
   const admitted = JSON.parse(moon.githubOriginalMarkedCommentRequestJson(
     Buffer.from(original.body, 'utf8'), owned.maxRequestBytes,
-    owned.maxNodes, owned.maxDepth, expected.subjectId, expected.logicalBody, requestTag)) as OriginalReply;
-  if (admitted.refused !== undefined || admitted.original?.subject_id !== expected.subjectId) {
-    fail('InvalidGitHubOriginalCommentRequest');
-  }
+    owned.maxNodes, owned.maxDepth, savedBinding, approvedBinding, original.requestCid)) as OriginalReply;
+  if (admitted.refused !== undefined || admitted.original?.subject_id !== expected.subjectId) fail(invalid);
   return Object.freeze(request) as MarkedRequest;
 }
 
@@ -214,14 +202,16 @@ export function projectGitHubCommentConfirmation({moon, request, providerEvidenc
     repository.nodeId, repository.databaseId, repository.nameWithOwner,
     request.logicalBody, request.requestTag)) as ConfirmationReply;
   if (projected.refused !== undefined) return undefined;
-  const comment = projected.comment;
-  if (comment?.id !== providerEvidence.comment_id ||
-      comment.node_id !== providerEvidence.node_id || comment.subject_id !== request.subjectId) {
+  const confirmed = projected.observation;
+  if (projected.subject_id !== request.subjectId || confirmed?.kind !== 'typed-success-response' ||
+      confirmed.outcome?.state !== 'applied' || confirmed.outcome.action !== 'created' ||
+      confirmed.outcome.result?.id !== String(providerEvidence.comment_id) ||
+      confirmed.outcome.result.node_id !== providerEvidence.node_id) {
     fail('ForeignGitHubCommentConfirmation');
   }
-  return Object.freeze({kind: 'typed-success-response',
-    outcome: Object.freeze({state: 'applied', action: 'created',
-      result: Object.freeze({id: String(comment.id), node_id: comment.node_id})})});
+  Object.freeze(confirmed.outcome.result);
+  Object.freeze(confirmed.outcome);
+  return Object.freeze(confirmed);
 }
 
 // Pure standard declaration hooks. The body hook validates the SAME original

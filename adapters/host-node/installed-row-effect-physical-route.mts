@@ -77,6 +77,7 @@ type DispatchBinding<Member extends MemberRef> = Readonly<{
 }>;
 type DispatchInput = Readonly<{memberIndex: number; rowIndex: number; claim: EffectDispatchClaim; currentPreflight: object}>;
 type RouteControls<Member extends MemberRef> = Readonly<{
+  moon: Readonly<{clientEffectResponseNeedsConfirmation(projected: unknown): boolean}>;
   recipeOf(member: Member): InstalledEffectPlanRecipe | undefined;
   ownerOf(member: Member): Owner;
   fail(code: string, cause?: unknown): never;
@@ -91,11 +92,13 @@ type RouteControls<Member extends MemberRef> = Readonly<{
 }> & ReadPorts<Member> & CommitPorts<Member> & CapabilityPorts<Member>;
 
 export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>({
-  recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
+  moon, recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
   observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
   admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse, settle,
 }: RouteControls<Member>) {
   const reject: RouteControls<Member>['fail'] = fail;
+  const needsConfirmation = (projected: Projection | undefined): projected is Projection =>
+    moon.clientEffectResponseNeedsConfirmation(projected);
   // Current use and physical dispatch over one set of members. `entries`
   // and `previewRows` are each member's rows in the approved Preview's order.
   const physicalRoute = ({members, entries, previewRows, runInvocationCid,
@@ -211,8 +214,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
       const member = members[memberIndex];
       if (member === undefined) reject('InvalidInstalledRowEffectConfirmation');
       const {site, responseConfirmation} = ownerOf(member);
-      if (responseConfirmation === undefined || projected?.kind !== 'provider-response' ||
-          projected.providerEvidence === undefined) return projected;
+      if (responseConfirmation === undefined || !needsConfirmation(projected)) return projected;
       requireOpen();
       active++;
       try {
@@ -364,8 +366,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
             preview: applyPreview, request: entry.request, current: now[memberIndex],
             observation: captured.physical.observation, headers: captured.physical.headers};
           let projected = projectOwnedResponse(member, projectionFacts, controlConstruction);
-          if (ownerOf(member).responseConfirmation !== undefined && projected?.kind === 'provider-response' &&
-              projected.providerEvidence !== undefined) {
+          if (ownerOf(member).responseConfirmation !== undefined && needsConfirmation(projected)) {
             projected = await confirmResponse({memberIndex, rowIndex, projected,
               current: now[memberIndex], signal});
           }
