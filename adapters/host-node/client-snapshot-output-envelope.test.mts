@@ -73,8 +73,12 @@ test('snapshot policy rejects missing, negative and unrepresentable dimensions b
 test('snapshot encoding refusal retains the existing exact cancellation path', async () => {
     const prep = {}, issue = new Error('original encoding refusal');
     let cancels = 0;
-    const run = snapshot({ strategyHostOutputSnapshotBegin() { return ok(prep); }, strategyHostOutputSnapshotAdvance() { return { $tag: 0, _0: issue }; }, strategyHostOutputSnapshotCancel(value) { assert.equal(value, prep); cancels++; } });
-    await assert.rejects(run({}, policy()), error => error === issue);
+    const run = liveSnapshot({
+        strategyHostOutputSnapshotBegin() { return ok(prep); },
+        strategyHostOutputSnapshotAdvance() { return { $tag: 0, _0: issue }; },
+        strategyHostOutputSnapshotCancel(value) { assert.equal(value, prep); cancels++; },
+    });
+    await assert.rejects(run({}, policy()), {code: 'MoonBitHostFailure', cause: issue});
     assert.equal(cancels, 1);
 });
 test('snapshot abort before begin does not manufacture a preparation or cleanup acknowledgement', async () => {
