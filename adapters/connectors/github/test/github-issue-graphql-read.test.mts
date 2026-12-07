@@ -288,6 +288,11 @@ test('page and row ceilings, revocation and a lost reply keep the stop', async t
 
 test('filters reach the fixed query only as typed variables', async t => {
   const context = await setup(t, world());
+  await assert.rejects(context.read({filters: {state: 'draft', labels: []}}),
+    {code: 'InvalidGitHubReadFilters'});
+  assert.equal(context.fixture.seen().length, 0);
+  assert.deepEqual(context.journal.recover(), []);
+
   await context.read({filters: {state: 'open', labels: ['日本語ラベル'],
     since: '2026-10-01T00:00:00Z'}});
   const [first] = issueReads(context.fixture);
@@ -300,8 +305,22 @@ test('filters reach the fixed query only as typed variables', async t => {
   assert.match(first.query, /^query ActqlIssues\(/u);
   assert.ok(!first.query.includes('日本語ラベル'));
   assert.ok(!first.query.includes('mutation'));
-  await assert.rejects(context.read({filters: {state: 'draft', labels: []}}),
-    {code: 'InvalidGitHubReadFilters'});
+});
+
+test('Issue read rejects invalid bounds and repository identities before provider I/O', async t => {
+  const context = await setup(t, world());
+  const limits = {maxPages: 5, maxRows: 100, maxBytes: 100_000, maxNodes: 10_000,
+    maxDepth: 32, perPage: 100, maxRequestBytes: 16_384};
+  for (const invalid of [{maxPages: 0}, {maxRows: 1.5}, {perPage: 101}]) {
+    await assert.rejects(context.read({limits: {...limits, ...invalid}}),
+      {code: 'InvalidGitHubReadLimits'});
+  }
+  await assert.rejects(context.read({repository: {...A, databaseId: Number.NaN}}),
+    {code: 'InvalidGitHubRead'});
+  await assert.rejects(context.read({repository: {...A, nodeId: ''}}),
+    {code: 'InvalidGitHubReadRequest', refusal: 'InvalidNodeId'});
+  assert.equal(context.fixture.seen().length, 0);
+  assert.deepEqual(context.journal.recover(), []);
 });
 
 

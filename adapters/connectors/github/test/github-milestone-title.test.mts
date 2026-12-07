@@ -53,12 +53,27 @@ test('GraphQL milestone preserves title separately from every provider ID', asyn
 
 test('GraphQL milestone absence is NULL and malformed requested objects refuse', async () => {
   assert.equal((await project(issue(null))).rows[0].milestone, null);
-  for (const value of [{}, {number: 2}, {title: null}, {title: 2}, '*', [], false]) {
-    assert.equal((await project(issue(value))).output.kind, 'stopped', JSON.stringify(value));
-  }
   const missing = issue(null);
   delete (missing as {milestone?: unknown}).milestone;
-  assert.equal((await project(missing)).output.kind, 'stopped');
+  const malformed = [
+    {value: issue({}), reason: 'MissingRequiredField', field: 'milestone.title'},
+    {value: issue({number: 2}), reason: 'MissingRequiredField', field: 'milestone.title'},
+    {value: issue({title: null}), reason: 'NullRequiredField', field: 'milestone.title'},
+    {value: issue({title: 2}), reason: 'InvalidField', field: 'milestone.title'},
+    ...['*', [], false].map(value => ({value: issue(value), reason: 'InvalidField', field: 'milestone'})),
+    {value: missing, reason: 'MissingRequiredField', field: 'milestone'},
+  ];
+  for (const {value, reason, field} of malformed) {
+    const {output, rows} = await project(value);
+    assert.equal(output.kind, 'stopped', JSON.stringify(value));
+    assert.equal(output.code, 'GitHubGraphQLRefused');
+    assert.equal(output.hasCause, false);
+    assert.deepEqual(JSON.parse(output.wire), {
+      refusal: {kind: 'Row', row: {issue: reason, field}},
+      acceptedPages: [], unfetched: {after: null, page: 1},
+    });
+    assert.deepEqual(rows, []);
+  }
 });
 
 test('the fixed read requests title without sending a milestone selector', async () => {
