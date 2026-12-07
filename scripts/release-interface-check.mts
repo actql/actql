@@ -46,11 +46,18 @@ export async function releaseInterfaceCheck({repository, directory}: {repository
     'Release interface recipe differs from original source');
   const roots = npmInterfaceRoots(repository), plans = runtimePackageInputs(repository);
   const manifestSha256 = hash(readFileSync(join(directory, 'release.json')));
-  const members = manifest.packages.flatMap(item => {
+  const localInputs = manifest.packages.some(item => item.name === '@actql/local-node')
+    ? localNodePackageInputs(repository) : undefined;
+  const copies = new Map(localInputs ? (await localNodeAdapterSourceInputs({root: repository, inputs: localInputs}))
+    .map(entry => [entry.path, relative(repository, entry.source)]) : []);
+  const members = new Map(manifest.packages.flatMap(item => {
     const root = roots.find(value => value.name === item.name);
     assert(root, `Missing normal package source entrance: ${item.name}`);
-    return item.files.map(file => join(dirname(root.manifest), file.path));
-  });
+    return item.files.map(file => {
+      const member = join(dirname(root.manifest), file.path);
+      return [member, (item.name === '@actql/local-node' ? copies.get(file.path) : undefined) ?? member] as const;
+    });
+  }));
   let declaredEmits: ReturnType<typeof installedDeclarationEmits> | undefined;
   return {manifest, async verifyConsumer(consumer: string, names: readonly string[]) {
     assert.equal(new Set(names).size, names.length, 'Duplicate installed interface package');
@@ -68,7 +75,7 @@ export async function releaseInterfaceCheck({repository, directory}: {repository
       const plan = plans[name as keyof typeof plans];
       const localArtifacts: Artifacts = [];
       if (name === 'local-node') {
-        const inputs = localNodePackageInputs(repository);
+        const inputs = localInputs!;
         // Generation belongs to the original development context. Its image
         // recipe has both development and selected release manifest facts;
         // rerendering from an installed release manifest would mix versions
@@ -155,9 +162,9 @@ export async function releaseInterfaceCheck({repository, directory}: {repository
           assert.deepEqual(await inventory(original), originalInventory, 'Normal generation check changed original members');
           assert.equal(hash(await readFile(archive)), item.originalSha256, 'Original archive changed during verification');
         } finally {await rm(scratch, {recursive: true});}
-        for (const entry of await localNodeAdapterSourceInputs({root: repository, inputs})) {
-          bindings.set(entry.path, {member: entry.path, source: relative(repository, entry.source),
-            ...(entry.path.endsWith('.mjs') ? {transform: 'local-node-public-imports'} : {})});
+        for (const [member, source] of copies) {
+          bindings.set(member, {member, source,
+            ...(member.endsWith('.mjs') ? {transform: 'local-node-public-imports'} : {})});
         }
         for (const path of inputs.dataFiles) bindings.set(path, {member: path, source: path});
       }
@@ -172,7 +179,8 @@ export async function releaseInterfaceCheck({repository, directory}: {repository
       }).concat(localArtifacts);
       const emittedDeclarations = declaredEmits ??= installedDeclarationEmits(repository, before.revision, members);
       const declarations = item.files.flatMap(file => {
-        const emit = emittedDeclarations.get(join(packageSource, file.path));
+        const source = members.get(join(packageSource, file.path))!;
+        const emit = emittedDeclarations.get(source);
         if (!emit) return [];
         assert.equal(file.sha256, emit.sha256, `Changed original emitted declaration: ${file.path}`);
         return [{module: file.path, sha256: emit.sha256, sourceSha: before.revision,
