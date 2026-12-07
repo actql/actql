@@ -8,6 +8,7 @@ import test, {type TestContext} from 'node:test';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
 import {createCommandEvidence, checkCommandEvidenceUpload} from './packed-query-evidence.mjs';
 import {assertTestExecution, testExecutionResult} from './test-execution.mjs';
+import {createPackedGraphCommand} from './fixtures/packed-graph-command.mjs';
 
 type ControlledCommand = (executable: string, args: readonly string[], cwd?: string,
   env?: NodeJS.ProcessEnv, verifyTests?: boolean) => Promise<string>;
@@ -23,9 +24,9 @@ async function graphCommandFixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-graph-command-'));
   t.after(() => rm(root, {recursive:true, force:true}));
   const repository = fileURLToPath(new URL('../', import.meta.url));
-  const source = await readFile(new URL('./test-packed-graph.mjs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('./fixtures/packed-graph-command.mjs', import.meta.url), 'utf8');
   const start = source.indexOf('async function run(');
-  const end = source.indexOf('\nfor (const name of CLIENT_PACKAGES)', start);
+  const end = source.lastIndexOf('\n}');
   assert(start > 0 && end > start);
   const environment = {...process.env, ACTQL_TEST_TOKEN:'SYNTHETIC-PRIVATE-GRAPH-TOKEN'};
   const commandEvidence = createCommandEvidence({scratch:root, cwd:repository, env:environment});
@@ -37,7 +38,8 @@ async function graphCommandFixture(t: TestContext) {
 }
 
 test('packed Graph original nonzero child retains bounded redacted diagnostics for upload', async t => {
-  const {commandEvidence, run} = await graphCommandFixture(t);
+  const {commandEvidence, root, environment} = await graphCommandFixture(t);
+  const run = createPackedGraphCommand(root, environment, commandEvidence);
   await assert.rejects(run(process.execPath, ['-e',
     "process.stdout.write('GraphActualChildFailure:'+process.env.ACTQL_TEST_TOKEN);" +
     "process.stderr.write('OriginalGraphChildError');process.exitCode=7"]),
