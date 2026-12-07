@@ -169,16 +169,22 @@ pub(all) enum CommentOutcome {
 ///   nothing was applied; rejected. A malformed error list stays unknown. A rate limit stays unknown, as GitHub does not
 ///   document that a throttled mutation was not applied.
 /// - HTTP 200 with `errors` and `data` (even null): execution began; unknown.
-/// - 403/404/410/422 without rate-limit evidence: refused, as for REST.
+/// - 403 with observed headers and no rate-limit evidence: refused. A 403
+///   recovered without headers is unknown.
+/// - Other documented HTTP refusals settle even when headers are absent.
 /// - Anything else, including a reply naming another subject: unknown.
 pub fn classify_comment_response(
   status : Int32,
-  headers : HeaderObservation,
+  headers : HeaderObservation?,
   body : Bytes,
   limits : PageLimits,
   subject_id : String,
 ) -> CommentOutcome {
   if status != 200 {
+    if status == 403 && headers is None {
+      return Unknown
+    }
+    let headers = headers.unwrap_or({ entries: [], })
     return match classify_failure(status, headers) {
       PermissionDenied | NotFound | Gone | Unprocessable => Refused(status~)
       RateLimited(_) | ProviderUnavailable | Unexpected(_) => Unknown

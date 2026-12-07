@@ -215,6 +215,7 @@ test "standard CREATE response geometry admits original success and nested refus
     10000,
     32,
     "issue",
+    true,
   )
   assert_eq(
     @json.parse(success),

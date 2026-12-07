@@ -191,6 +191,7 @@ pub fn github_comment_outcome_json(
   max_nodes : Int32,
   max_depth : Int32,
   subject_id : String,
+  headers_observed : Bool,
 ) -> String {
   guard headers_of(names, values) is Some(headers) else {
     return ({ "outcome": "Unknown" } : Json).stringify()
@@ -198,7 +199,11 @@ pub fn github_comment_outcome_json(
   let json : Json = match
     @catalog.classify_comment_response(
       status,
-      headers,
+      if headers_observed {
+        Some(headers)
+      } else {
+        None
+      },
       body,
       { max_bytes, max_nodes, max_depth, max_rows: 1, },
       subject_id,
@@ -281,6 +286,7 @@ pub fn github_comment_outcome_json__js(
   js_arg_5 : Int32,
   js_arg_6 : Int32,
   js_arg_7 : String,
+  js_arg_8 : Bool,
 ) -> String {
   let js_boundary_export_result = github_comment_outcome_json(
     js_arg_0,
@@ -291,6 +297,7 @@ pub fn github_comment_outcome_json__js(
     js_arg_5,
     js_arg_6,
     js_arg_7,
+    js_arg_8,
   )
   js_boundary_export_result
 }

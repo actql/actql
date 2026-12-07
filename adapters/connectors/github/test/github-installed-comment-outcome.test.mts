@@ -64,12 +64,13 @@ function fixture(outcome: unknown, {statusCode = 200, headers = [], failure}:
   const observation = Object.freeze({statusCode,
     body: Buffer.from('{"fixture":"original-provider-response"}')});
   const request = Object.freeze({subjectId: 'I_original'});
-  let calls = 0, limitCalls = 0;
+  let calls = 0, limitCalls = 0, expectHeaders = true;
   const moon = {installedStandardCreateHttpLimits() {
     limitCalls++;return [100_000,100_000,10_000,32];
   }, githubCommentOutcomeJson(status: number, names: string[], values: string[], body: Uint8Array,
-    maxBytes: number, maxNodes: number, maxDepth: number, subjectId: string) {
+    maxBytes: number, maxNodes: number, maxDepth: number, subjectId: string, headersObserved: boolean) {
     calls++;
+    assert.equal(headersObserved, expectHeaders);
     assert.equal(status, statusCode);
     assert.deepEqual(names, (headers ?? []).map(entry => entry[0]));
     assert.deepEqual(values, (headers ?? []).map(entry => entry[1]));
@@ -83,7 +84,10 @@ function fixture(outcome: unknown, {statusCode = 200, headers = [], failure}:
   assert.equal(limitCalls,1);
   return {observation, calls: () => calls,
     run: () => project({request, observation, headers}),
-    withoutHeaders: () => project({request, observation})};
+    withoutHeaders() {
+      expectHeaders = false;
+      return project({request, observation});
+    }};
 }
 
 test('installed comment Created remains provider evidence pending actual confirmation', () => {
@@ -117,7 +121,7 @@ test('installed comment preserves Unknown and the original projection error', ()
   for (const [statusCode, headers, kind, calls] of [
     [200, [], 'unclassified-response', 1],
     [429, [], 'provider-response', 1],
-    [403, undefined, 'provider-response', 0],
+    [403, undefined, 'provider-response', 1],
   ] as const) {
     // Pass absent headers explicitly: this is the recovered-response path.
     const original = fixture({outcome: 'Unknown'}, {statusCode, headers});

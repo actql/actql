@@ -59,7 +59,7 @@ type ConfirmationCodec = Readonly<{
     subject: string, nodeId: string, databaseId: number, nameWithOwner: string, logicalBody: string, requestTag: string]): string;
 }>;
 type OutcomeCodec = Readonly<{githubCommentOutcomeJson(status: number, names: string[], values: string[],
-  body: Uint8Array, ...args: [...CodecLimits, subject: string]): string}>;
+  body: Uint8Array, ...args: [...CodecLimits, subject: string, headersObserved: boolean]): string}>;
 type HeaderCodec = Readonly<{githubRequestHeadersJson(): string; githubResponseHeadersJson(): string}>;
 type SubjectInput = Readonly<{moon: SubjectCodec; subjectId: string; repository: Repository; limits: Limits}>;
 type Invocation = Pick<Transport, 'authorization' | 'credential' | 'callResource' | 'signal'>;
@@ -398,13 +398,10 @@ export function projectGitHubCommentObservation({moon, observation, headers,
     fail('InvalidGitHubCommentObservation');
   }
   const owned = checkLimits(limits);
-  if (headers === undefined && observation.statusCode === 403) {
-    return Object.freeze({kind: 'provider-response', observation});
-  }
   const [names, values] = pairs(headers ?? []);
   const outcome = JSON.parse(moon.githubCommentOutcomeJson(
     observation.statusCode, names, values, observation.body,
-    owned.maxResponseBytes, owned.maxNodes, owned.maxDepth, subjectId)) as MutationReply;
+    owned.maxResponseBytes, owned.maxNodes, owned.maxDepth, subjectId, headers !== undefined)) as MutationReply;
   if (outcome.outcome === 'Created') {
     return Object.freeze({kind: 'typed-success-response', observation,
       result: Object.freeze({commentId: outcome.id, nodeId: outcome.nodeId})});

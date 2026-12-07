@@ -22,7 +22,7 @@ pub fn begin_pull_request_page_read(Bytes, PageLimits, Int32, String, Int64, Str
 
 pub fn canonical_timestamp(String) -> String?
 
-pub fn classify_comment_response(Int32, HeaderObservation, Bytes, PageLimits, String) -> CommentOutcome
+pub fn classify_comment_response(Int32, HeaderObservation?, Bytes, PageLimits, String) -> CommentOutcome
 
 pub fn classify_failure(Int32, HeaderObservation) -> ExchangeFailure
 

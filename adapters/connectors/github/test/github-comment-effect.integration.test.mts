@@ -478,6 +478,12 @@ test('a reply lost after the comment was created stays unknown and is never rese
     assert.equal(saved.runId, state.run_id);
     assert.equal(saved.status, 'needs_reconciliation');
     assert.equal(setup.api.seen().length, priorRequests);
+    const third = await setup.openHost();
+    const reopened = await (await third.as('owner-token')).attach(execution.ref);
+    const reconciled = await reopened.reconcile();
+    assert.equal(reconciled.run_id, state.run_id);
+    assert.equal(reconciled.status, 'needs_reconciliation');
+    assert.deepEqual(reconciled.next_action, state.next_action);
     assert.equal(commentSends(setup.api).length, 1);
     assert.equal(setup.state.comments.length, 1);
   });
