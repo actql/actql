@@ -343,7 +343,6 @@ function adoptionFixture(family, failure, {multiple = false} = {}) {
       }}, originals,
     actual => {assert.equal(actual, request); return producer;}, runs, liveRuns, fail, types, result => result, constructRequestDomain);
   return {state, model, plan, scope, scopes, value, calls, original, requirements, producer, runs, liveRuns, prepared,
-    adoptModel: actual => object[name](prepared, identity, plan, actual),
     adopt: () => family === 'model' ? object[name](prepared, identity, plan, model) : object[name](prepared, identity, plan)};
 }
 
@@ -372,17 +371,6 @@ test('keyed Content completion and adoption preserve the original parent and sel
   assert.equal(g.state.contentPlan, g.plan); assert.throws(g.adopt, error => error === primary);
   assert.deepEqual(g.calls, ['requirements', 'complete']); assert.equal(g.producer.liveRuns, 0);
 });
-
-test('Model Scope cannot be acquired for a copied graph or accessor-owned cleanup carrier', () => {
-  const f = adoptionFixture('model');
-  const proxy = new Proxy(f.model, {get() {assert.fail('Proxy carrier must not be observed');}});
-  assert.throws(() => f.adoptModel(proxy), {code: 'ForeignInstalledSourceProducer'});
-  assert.throws(() => f.adoptModel({...f.model, graph: {}}), {code: 'ForeignInstalledSourceProducer'});
-  const accessor = {graph: f.model.graph, get scope() {assert.fail('Scope accessor must not be observed');}};
-  assert.throws(() => f.adoptModel(accessor), {code: 'ForeignInstalledSourceProducer'});
-  assert.deepEqual(f.calls, []); assert.equal(f.producer.liveRuns, 0);
-});
-
 
 // Extract the same private constructors and bookkeeping, with explicit native
 // and current ports. No Common image or physical admission is supplied here.
@@ -620,10 +608,26 @@ async function withLiveModelCompletion(exercise) {
     await f.read();
     assert.strictEqual(view.prepareModelCompilation(prepared, request, graph), compilation);
     await exercise({moon, view, request, prepared, parent, receipt, model, scopes, primary, calls,
-      adopt: () => view.adoptModelPreparation(prepared, {}, plan, model),
+      adopt: (candidate = model) => view.adoptModelPreparation(prepared, {}, plan, candidate),
       onComplete(observer) {observeCompletion = observer;}});
   });
 }
+
+test('Model Scope cannot be acquired for a copied graph or accessor-owned cleanup carrier', async () => {
+  await withLiveModelCompletion(f => {
+    const proxy = new Proxy(f.model, {get() {assert.fail('Proxy carrier must not be observed');}});
+    const accessor = {graph: f.model.graph, get scope() {assert.fail('Scope accessor must not be observed');}};
+    for (const candidate of [proxy, {...f.model, graph: [...f.model.graph]}, accessor]) {
+      assert.throws(() => f.adopt(candidate), {code: 'ForeignInstalledSourceProducer'});
+    }
+    assert.deepEqual(f.calls, []);
+    assert.equal(f.model.scope, undefined);
+    assert.throws(() => f.view.publicationPreparation(f.prepared), {code: 'NodeManagedRunAdmissionUnavailable'});
+
+    assert.throws(f.adopt, error => error === f.primary);
+    assert.deepEqual(f.calls, ['scopes', 'complete']);
+  });
+});
 
 test('complete Model handoff keeps all original Scopes and sticky completion failure without adoption', async () => {
   await withLiveModelCompletion(f => {
