@@ -203,17 +203,13 @@ pub(all) enum ClientNodeEffectResolutionIssue {
 fn client_prepare_node_effect_resolution(
   journal : @node_journal.Journal,
   input : ClientNodeEffectResolutionInput,
-  current : () -> Bool,
-  fund_body : (Int64) -> Bool,
-  fund_run : ClientNodeJournalDecodeFunding,
-  fund_nested : (Int32, Int32, Int32) -> Bool,
-  select_reviewer : (String, String) -> @publication_host.ClientEffectResolutionReviewer?,
-  verify : (String, String, String) -> Bool,
+  services : ClientNodeEffectResolutionServices,
   limits : @checkpoint.WireLimits,
 ) -> Result[
   @publication_host.ClientEffectResolutionAttestationOriginal,
   ClientNodeEffectResolutionIssue,
 ] {
+  let { current, fund_body, fund_run, fund_nested, select_reviewer, verify, .. } = services
   @publication_host.prepare_client_configured_effect_resolution(
     input.checkpoint_cid,
     input.resolution_wire,
@@ -303,13 +299,17 @@ pub(all) struct ClientNodeEffectHostAttestation {
 fn client_commit_node_effect_resolution(
   journal : @node_journal.Journal,
   original : @publication_host.ClientEffectResolutionAttestationOriginal,
-  attest : (String) -> ClientNodeEffectHostAttestation,
-  clock : () -> String,
-  fund_run : ClientNodeJournalDecodeFunding,
-  fund_encoding : (Int32, Int32, Int32) -> Bool,
-  assert_current : () -> Unit,
+  services : ClientNodeEffectResolutionServices,
   limits : @checkpoint.WireLimits,
 ) -> @publication_host.ClientEffectResolutionJournalDecision {
+  let { current, attest, clock, fund_run, fund_nested, .. } = services
+  fn assert_current() {
+    if !current() {
+      @node_journal.abort_write(
+        node_effect_journal_error("CheckpointAuthorityChanged"),
+      )
+    }
+  }
   let pending = match original.configured_pending_order() {
     Ok(value) => value
     Err(_) => {
@@ -330,23 +330,21 @@ fn client_commit_node_effect_resolution(
           limits,
           stage => client_fund_node_run_journal_decode(stage, fund_run),
           (bytes, nodes, depth) => {
-            if fund_encoding(bytes, nodes, depth) {
+            if fund_nested(bytes, nodes, depth) {
               Ok(())
             } else {
               Err(@publication_host.CapacityExceeded)
             }
           },
         ) {
-        Ok((decision, plan)) => {
-          decided = Some(decision)
+        Ok((answer, plan)) => {
+          decided = Some(answer)
           plan
         }
-        Err(issue) => {
-          let code = match issue {
-            @publication_host.DeadlineReached => "CheckpointExpired"
-            _ => "InvalidResolution"
-          }
-          @node_journal.abort_write(node_effect_journal_error(code))
+        Err(_) => {
+          @node_journal.abort_write(
+            node_effect_journal_error("InvalidResolution"),
+          )
           panic()
         }
       }
@@ -357,7 +355,13 @@ fn client_commit_node_effect_resolution(
   require_node_effect_journal_commit(
     outcome, "CheckpointResolutionCommitUnknown",
   )
-  decided.unwrap()
+  match decided.unwrap() {
+    @publication_host.AnswerDecision(decision) => decision
+    @publication_host.CloseExpiredCheckpoint => {
+      @node_journal.abort_write(node_effect_journal_error("CheckpointExpired"))
+      panic()
+    }
+  }
 }
 
 ///|
@@ -384,37 +388,9 @@ pub fn client_submit_node_effect_resolution(
   @publication_host.ClientEffectResolutionJournalDecision,
   ClientNodeEffectResolutionIssue,
 ] {
-  let {
-    current,
-    fund_body,
-    fund_run,
-    fund_nested,
-    select_reviewer,
-    verify,
-    attest,
-    clock,
-  } = services
-  client_prepare_node_effect_resolution(
-    journal, input, current, fund_body, fund_run, fund_nested, select_reviewer, verify,
-    limits,
-  ).bind(original => {
+  client_prepare_node_effect_resolution(journal, input, services, limits).bind(original => {
     @node_journal.attempt(() => {
-      client_commit_node_effect_resolution(
-        journal,
-        original,
-        attest,
-        clock,
-        fund_run,
-        fund_nested,
-        () => {
-          if !current() {
-            @node_journal.abort_write(
-              node_effect_journal_error("CheckpointAuthorityChanged"),
-            )
-          }
-        },
-        limits,
-      )
+      client_commit_node_effect_resolution(journal, original, services, limits)
     }).map_err(cause => Commit(cause))
   })
 }

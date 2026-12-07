@@ -893,7 +893,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       assert_eq(retiring.namespace_name, pending.target.namespace_name)
       assert_eq(retiring.row.key, pending.target.key)
       assert_eq(retiring.row.body, pending.body)
-      let (decision, plan) = verified
+      let (answer, plan) = verified
         .prepare_configured_journal_decision(
           "host-key",
           signature,
@@ -903,14 +903,17 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
           (_, _, _) => Ok(()),
         )
         .unwrap()
+      guard answer is AnswerDecision(decision) else {
+        fail("expected signed decision")
+      }
       assert_eq(plan.guards.length(), 4)
       assert_eq(plan.mutations.length(), 1)
       assert_eq(plan.mutations[0].expected_revision, Some(3L))
       assert_eq(plan.mutations[0].body, decision.rows().1)
       assert_eq(decision.verified.resolution_cid, previous.resolution_cid)
       assert_eq(decision.state.status, @publication.Cancelled)
-      assert_true(
-        verified.prepare_configured_journal_decision(
+      let (answer, plan) = verified
+        .prepare_configured_journal_decision(
           "host-key",
           signature,
           partial_review.checkpoint.expires_at,
@@ -918,8 +921,21 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
           _ => Ok(()),
           (_, _, _) => Ok(()),
         )
-        is Err(DeadlineReached),
+        .unwrap()
+      assert_true(answer is CloseExpiredCheckpoint)
+      let record = decode_client_run_journal_row_with_observation_originals(
+          plan.mutations[0].body,
+        ).unwrap().0
+      let closure = decode_client_checkpoint_journal_row(
+        record.checkpoint.unwrap(),
+        definition,
+        cp_limits,
+      ).unwrap()
+      assert_true(
+        closure.verified_wire is None && closure.resume_intent is None,
       )
+      assert_eq(closure.state.status, @publication.Cancelled)
+      assert_eq(closure.updated_at, partial_review.checkpoint.expires_at)
     } else {
       assert_true(candidate is Err(Resolution(AuthorityNotPermitted)))
     }

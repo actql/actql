@@ -10,7 +10,6 @@ pub(all) struct ClientEffectResolutionReviewer {
 pub(all) enum ClientEffectResolutionOriginalIssue {
   InvalidOriginal
   ReviewerRefused
-  DeadlineReached
   Resolution(@checkpoint.ResolutionIssue)
   State(@checkpoint.RunStateWireIssue)
   Resume(@checkpoint.ResumeIssue)
@@ -62,6 +61,12 @@ pub struct ClientEffectResolutionJournalDecision {
   state : @checkpoint.RunStateView
   request : ClientRequestIdentity
   definition : @publication.PublicationContract
+}
+
+///|
+pub(all) enum ClientConfiguredEffectAnswer {
+  AnswerDecision(ClientEffectResolutionJournalDecision)
+  CloseExpiredCheckpoint
 }
 
 ///|
@@ -204,8 +209,14 @@ fn prepare_waiting_effect_resolution_proof(
   let waiting = original.waiting()
   let checkpoint = waiting.checkpoint.artifact
   let authority = selected.registration
+  let can_authenticate = match
+    @checkpoint.checkpoint_expired_at(checkpoint, at) {
+    Ok(false) => true
+    Ok(true) => original is ConfiguredWaiting(_)
+    Err(_) => false
+  }
   guard current() &&
-    @checkpoint.checkpoint_expired_at(checkpoint, at) == Ok(false) &&
+    can_authenticate &&
     valid_client_request_cid(selected.policy_cid) &&
     load_proof() is Ok(signed) &&
     signed.actor == authority.reviewer_id &&
@@ -350,10 +361,6 @@ fn ClientEffectResolutionAttestationOriginal::build_journal_decision(
 ] {
   let original = self.original.waiting()
   let checkpoint = original.checkpoint
-  guard client_saved_submission_run_row(original.submission) is Some(before) &&
-    before.revision == 3L else {
-    return Err(InvalidOriginal)
-  }
   let verified = match
     @checkpoint.seal_verified_resolution(
       self.admitted,
@@ -415,11 +422,43 @@ fn ClientEffectResolutionAttestationOriginal::build_journal_decision(
       lease_expires_ms: 0L,
     }),
   }
+  original
+  .rewrite_checkpoint(successor, before_decode, before_encode)
+  .map(row => {
+    before: row.0,
+    body: row.1,
+    verified,
+    state,
+    request: original.run.request,
+    definition: original.run.definition,
+  })
+}
+
+///|
+fn ClientEffectWaitingOriginal::rewrite_checkpoint(
+  self : Self,
+  successor : ClientCheckpointJournalRecord,
+  before_decode : ((ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])?,
+  before_encode : ((Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])?,
+) -> Result[
+  (ClientJournalPhysicalRow, Bytes),
+  ClientEffectResolutionOriginalIssue,
+] {
+  guard client_saved_submission_run_row(self.submission) is Some(before) &&
+    before.revision == 3L else {
+    return Err(InvalidOriginal)
+  }
   guard client_checkpoint_journal_row_body(successor) is Ok(checkpoint_wire) &&
     decode_client_run_journal_row_with_retained_identity(
       before.body,
-      original.run.request,
-      original.run.definition,
+      self.run.request,
+      self.run.definition,
       require_retained_identity=true,
       before_construction=before_decode,
     )
@@ -434,14 +473,7 @@ fn ClientEffectResolutionAttestationOriginal::build_journal_decision(
     is Ok(body) else {
     return Err(Encoding)
   }
-  Ok({
-    before,
-    body,
-    verified,
-    state,
-    request: run.request,
-    definition: run.definition,
-  })
+  Ok((before, body))
 }
 
 ///|
@@ -492,47 +524,87 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
     ClientJournalEncodingIssue,
   ],
 ) -> Result[
-  (ClientEffectResolutionJournalDecision, ClientJournalPhysicalWritePlan),
+  (ClientConfiguredEffectAnswer, ClientJournalPhysicalWritePlan),
   ClientEffectResolutionOriginalIssue,
 ] {
   guard self.original is ConfiguredWaiting(waiting) else {
     return Err(InvalidOriginal)
   }
-  match
+  let next = match
     @checkpoint.checkpoint_expired_at(waiting.checkpoint.artifact, commit_at) {
-    Ok(false) => ()
-    Ok(true) => return Err(DeadlineReached)
-    Err(_) => return Err(InvalidOriginal)
+    Ok(false) =>
+      self
+      .build_journal_decision(
+        host_key,
+        signature,
+        limits,
+        Some(before_decode),
+        Some(before_encode),
+      )
+      .map(decision => {
+        (AnswerDecision(decision), decision.before, decision.body)
+      })
+    Ok(true) =>
+      waiting
+      .expire_checkpoint(commit_at, limits, before_decode, before_encode)
+      .map(row => (CloseExpiredCheckpoint, row.0, row.1))
+    Err(_) => Err(InvalidOriginal)
   }
-  self
-  .build_journal_decision(
-    host_key,
-    signature,
-    limits,
-    Some(before_decode),
-    Some(before_encode),
-  )
-  .bind(decision => {
-    guard effect_waiting_guards(waiting, decision.before) is Some(guards) else {
+  next.bind(next => {
+    let (answer, before, body) = next
+    guard effect_waiting_guards(waiting, before) is Some(guards) else {
       return Err(InvalidOriginal)
     }
     Ok(
       (
-        decision,
+        answer,
         {
           guards,
           mutations: [
             {
-              target: {
-                namespace_name: "client_runs",
-                key: decision.before.key,
-              },
-              expected_revision: Some(decision.before.revision),
-              body: decision.body,
+              target: { namespace_name: "client_runs", key: before.key, },
+              expected_revision: Some(before.revision),
+              body,
             },
           ],
         },
       ),
+    )
+  })
+}
+
+///|
+fn ClientEffectWaitingOriginal::expire_checkpoint(
+  self : Self,
+  at : String,
+  limits : @checkpoint.WireLimits,
+  before_decode : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  (ClientJournalPhysicalRow, Bytes),
+  ClientEffectResolutionOriginalIssue,
+] {
+  let checkpoint = self.checkpoint
+  @checkpoint.issue_waiting_exit_run_state(
+    checkpoint.state.run_id,
+    at,
+    checkpoint.declared_results,
+    checkpoint.unknown_effects,
+    limits,
+  )
+  .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+  .map_err(issue => ClientEffectResolutionOriginalIssue::State(issue))
+  .bind(state => {
+    self.rewrite_checkpoint(
+      { ..checkpoint, state, updated_at: at, },
+      Some(before_decode),
+      Some(before_encode),
     )
   })
 }

@@ -515,6 +515,12 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     return Err(invalid)
   }
   let expected = match (resolution_cid, verified_wire) {
+    (None, None) if resume_intent_id is None &&
+      effect_authorization is Some(_) &&
+      @checkpoint.checkpoint_expired_at(artifact, updated_at) == Ok(true) =>
+      @checkpoint.issue_waiting_exit_run_state(
+        run_id, updated_at, declared_results, unknown_effects, limits,
+      )
     (None, None) if resume_intent_id is None => {
       let persisted = @checkpoint.confirm_checkpoint_persisted(
         artifact,
