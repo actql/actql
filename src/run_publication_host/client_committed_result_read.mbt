@@ -4,6 +4,8 @@ pub struct ClientCommittedResultRead {
   selected : AdmittedCommittedResult
   request : @publication.PublicationRequestContext
   head : ClientJournalPhysicalExactRow
+  record : ClientJournalPhysicalExactRow
+  deletion : LocalSDKDeliveryDeletionFence
   publication_attempt_cid : String
 }
 
@@ -19,20 +21,16 @@ pub(all) enum ClientCommittedResultReadShape {
 /// separate operation on the original graph.
 pub fn[E] read_client_committed_result_in_original(
   store : ClientLocalPublicationStoreOriginal,
-  head_key : String,
+  deletion : LocalSDKDeliveryDeletionFence,
   result_name : String,
   limits : @publication.CommittedPublicationLimits,
-  saved : ClientLocalSavedRunOriginal,
+  policy : ClientLocalRunPolicyOriginal,
   read : (ClientJournalPhysicalBodyTarget) -> Result[
     ClientJournalPhysicalRow?,
     E,
   ],
-  bind_original : (@publication.CommittedPublicationHead, Bytes, String) -> Result[
-    (
-      CommittedReadContext,
-      @publication.AdmittedCommittedPublication,
-      ClientJournalPhysicalRow?,
-    ),
+  bind_original : (@publication.PublicationContract) -> Result[
+    CommittedReadContext,
     E,
   ],
   invalid : (@publication.CommittedPublicationIssue) -> E,
@@ -52,19 +50,28 @@ pub fn[E] read_client_committed_result_in_original(
       changed,
     )
   }
-  fn required_point(namespace_name : String, key : String, missing : E) {
-    point(namespace_name, key).bind(row => {
-      match row {
-        None => Err(missing)
-        Some(row) => Ok(row)
-      }
-    })
+  fn body(namespace_name, key) {
+    point(namespace_name, key).map(row => row.map(row => row.body))
+  }
+  fn stored_issue(issue) {
+    @publication.map_stored_committed_result_issue(issue, invalid)
   }
   let head_namespace = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
-  required_point(head_namespace, head_key, missing_head).bind(head_row => {
-    @publication.decode_committed_publication_head(head_row.body, limits)
-    .map_err(invalid)
-    .bind(head => {
+  let head_row = match point(head_namespace, deletion.target().key) {
+    Ok(Some(row)) => row
+    Ok(None) => return Err(missing_head)
+    Err(issue) => return Err(issue)
+  }
+  @publication.decode_committed_publication_head(head_row.body, limits)
+  .map_err(invalid)
+  .bind(head => {
+    @publication.read_committed_publication_request(head, body, limits)
+    .map_err(stored_issue)
+    .bind(bind_original)
+    .bind(context => {
+      if !physical_equal(context.store, store) {
+        return Err(changed)
+      }
       @publication.committed_result_record_key(
         head.index_cid(),
         result_name,
@@ -72,99 +79,67 @@ pub fn[E] read_client_committed_result_in_original(
       )
       .map_err(invalid)
       .bind(result_key => {
-        bind_original(head, head_row.body, result_key).map(original => {
-          (result_key, original)
-        })
-      })
-      .bind(bound => {
-        let (result_key, (context, admitted, observed)) = bound
-        if !physical_equal(context.store, store) || !admitted.matches_head(head) {
-          return Err(changed)
-        }
-        let record = match observed {
-          Some(row) if row.key == result_key && row.revision == 0L =>
-            Ok(observed)
-          Some(_) => Err(changed)
-          None =>
-            point(@publication.COMMITTED_RESULT_RECORD_NAMESPACE, result_key)
-        }
-        record
-        .bind(row => {
-          match row {
-            Some(row) =>
-              @publication.decode_committed_result_record(row.body, limits).map_err(
-                invalid,
-              )
-            None => {
-              let observed_at = match shape {
-                ReadResultWithSchema(observed_at) => observed_at
-                LookupResultAttempt(now) => now()
-              }
-              head
+        let record_namespace = @publication.COMMITTED_RESULT_RECORD_NAMESPACE
+        let record = match point(record_namespace, result_key) {
+          Ok(Some(row)) => row
+          Err(issue) => return Err(issue)
+          Ok(None) => {
+            let observed_at = match shape {
+              ReadResultWithSchema(at) => at
+              LookupResultAttempt(now) => now()
+            }
+            return head
               .check_retained_metadata(
                 context.request,
                 context.identity,
-                saved.policy.retention,
+                policy.retention,
                 observed_at,
               )
               .map_err(invalid)
               .bind(_ => {
                 @publication.confirm_undeclared_committed_result(
-                  head,
-                  result_name,
-                  (namespace_name, key) => {
-                    point(namespace_name, key).map(row => {
-                      row.map(row => row.body)
-                    })
-                  },
-                  limits,
+                  head, result_name, body, limits,
                 )
-                .map_err(issue => {
-                  match issue {
-                    Read(cause) => cause
-                    Bounds => invalid(CommittedPublicationBounds)
-                    Contract(_) => invalid(CommittedPublicationWire)
-                    Missing(_) | References => changed
-                  }
-                })
+                .map_err(stored_issue)
                 .bind(_ => Err(missing_result))
               })
-            }
           }
-        })
-        .bind(record => {
-          let schema = match shape {
-            LookupResultAttempt(_) => Ok(None)
-            ReadResultWithSchema(_) =>
-              required_point(
-                @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE,
-                record.schema_cid(),
-                changed,
-              ).map(row => Some(row.body))
-          }
-          schema
-          .bind(schema => {
-            admitted
-            .select(
-              context.request,
-              context.identity,
-              result_name,
-              record,
-              schema,
-              limits,
-            )
-            .map_err(invalid)
-          })
-          .bind(selected => {
-            if !selected.matches_retention(saved.policy.retention) {
-              return Err(invalid(CommittedPublicationRetention))
+        }
+        @publication.select_stored_committed_result(
+          head,
+          context.request,
+          context.identity,
+          result_name,
+          record.body,
+          body,
+          schema_cid => {
+            match shape {
+              LookupResultAttempt(_) => Ok(None)
+              ReadResultWithSchema(_) =>
+                body(
+                  @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE,
+                  schema_cid,
+                ).bind(schema => {
+                  match schema {
+                    None => Err(changed)
+                    Some(_) => Ok(schema)
+                  }
+                })
             }
-            Ok({
-              selected: { selected, },
-              request: context.request,
-              head: { namespace_name: head_namespace, row: head_row, },
-              publication_attempt_cid: head.attempt_cid(),
-            })
+          },
+          limits,
+          invalid,
+        ).bind(selected => {
+          if !selected.matches_retention(policy.retention) {
+            return Err(invalid(CommittedPublicationRetention))
+          }
+          Ok({
+            selected: { selected, },
+            request: context.request,
+            head: { namespace_name: head_namespace, row: head_row, },
+            record: { namespace_name: record_namespace, row: record, },
+            deletion,
+            publication_attempt_cid: head.attempt_cid(),
           })
         })
       })

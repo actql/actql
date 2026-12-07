@@ -32,6 +32,7 @@ pub type HostError
 pub type Journal
 pub fn[Plan, Original, Evidence, Issue] Journal::bind(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp?, Plan) -> Result[Original, Issue], (Evidence, WriteRows, @run_publication_host.ClientJournalPhysicalWritePlan, () -> Unit) -> Unit, () -> Unit, (HostError) -> JournalFailure[Issue]) -> @run_publication_host.ClientOperationJournal[Plan, Original, @run_publication_host.ClientJournalOriginalDataStamp, Evidence, HostError, HostError, Issue]
 pub fn[T] Journal::read(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp) -> T) -> Result[T, HostError]
+pub fn[T] Journal::read_snapshot(Self, (ReadRows) -> T) -> Result[T, HostError]
 pub fn Journal::recover(Self, HostError, (ReadRows) -> Bool) -> Result[Bool, HostError]
 pub fn Journal::write(Self, (WriteRows, @run_publication_host.ClientJournalStampedWrite) -> Unit, () -> Unit) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, HostError]
 

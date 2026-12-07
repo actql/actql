@@ -218,30 +218,13 @@ fn node_values_stored_publication_row(
 }
 
 ///|
-struct ClientNodeCommittedResultReader {
-  store : @publication_host.ClientLocalPublicationStoreOriginal
-  mut admitted : @publication_host.ClientJournalSelectedFact[
-    String,
-    @publication.AdmittedCommittedPublication,
-  ]?
-}
-
-///|
-#export_name("clientBindNodeCommittedResultReader")
-pub fn client_bind_node_committed_result_reader(
-  store : @publication_host.ClientLocalPublicationStoreOriginal,
-) -> ClientNodeCommittedResultReader {
-  { store, admitted: None, }
-}
-
-///|
 fn node_committed_result_limits() -> @publication.CommittedPublicationLimits {
   { wire_bytes: 262144, nodes: 65536, depth: 64, }
 }
 
 ///|
-fn ClientNodeCommittedResultReader::selected_in_original(
-  self : Self,
+fn select_node_committed_result_in_original(
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
   saved : @publication_host.ClientLocalSavedRunOriginal,
   namespace_id : String,
   result_name : String,
@@ -249,9 +232,6 @@ fn ClientNodeCommittedResultReader::selected_in_original(
   limits : @publication.CommittedPublicationLimits,
   cancelled : () -> Bool,
   shape : @publication_host.ClientCommittedResultReadShape,
-  stamp : @publication_host.ClientJournalOriginalDataStamp,
-  fund_construction : (Int64) -> Bool,
-  retain : (String, @publication.AdmittedCommittedPublication) -> Unit,
   authorize : (
     @publication_host.ClientLocalSavedRunOriginal,
     @publication_host.CommittedReadContext,
@@ -260,7 +240,7 @@ fn ClientNodeCommittedResultReader::selected_in_original(
   @publication_host.ClientCommittedResultRead,
   ClientNodeValuesStoredPublicationIssue,
 ] {
-  let (snapshot, _, _) = saved.originals()
+  let (snapshot, policy, _) = saved.originals()
   guard saved.support() is None else { return Err(OperationUnavailable) }
   let (_, run) = saved.run()
   let scope = @publication_host.client_request_authority_scope_cid(run.request)
@@ -286,58 +266,22 @@ fn ClientNodeCommittedResultReader::selected_in_original(
       return Err(Storage(cause))
     Err(_) => return Err(OriginalChanged)
   }
-  guard @publication.publication_index_scope_storage_key(
-      namespace_id,
-      scope,
-      definition_cid,
-      limits.wire_bytes,
-      limits.nodes,
-      limits.depth,
-    )
-    is Ok(key) else {
-    return Err(OriginalChanged)
-  }
   @publication_host.read_client_committed_result_in_original(
-    self.store,
-    key,
+    store,
+    fence,
     result_name,
     limits,
-    saved,
+    policy,
     target => {
       physical_read
       .point(target.key.namespace_name, target.key.key, target.max_body_bytes)
       .map_err(cause => Storage(cause))
     },
-    (head, head_body, result_key) => {
-      @publication.read_committed_publication_request(
-        head,
-        (namespace_name, key) => {
-          node_values_stored_publication_row(physical_read, namespace_name, key)
-        },
-        limits,
-      )
-      .map_err(cause => Stored(cause))
-      .bind(original => {
-        saved
-        .committed_read_context(self.store, original, limits)
-        .map_err(cause => MalformedCommittedPublication(cause))
-        .bind(context => {
-          authorize(saved, context).bind(_ => {
-            if self.admitted.bind(fact => fact.read(key, stamp))
-              is Some(admitted) {
-              return Ok((context, admitted, None))
-            }
-            admit_node_values_publication(
-              key, result_key, head, head_body, context, original, physical_read,
-              cancelled, fund_construction, limits,
-            ).map(reply => {
-              let (admitted, row) = reply
-              retain(key, admitted)
-              (context, admitted, row)
-            })
-          })
-        })
-      })
+    original => {
+      saved
+      .committed_read_context(store, original, limits)
+      .map_err(cause => MalformedCommittedPublication(cause))
+      .bind(context => authorize(saved, context).map(_ => context))
     },
     cause => MalformedCommittedPublication(cause),
     OriginalMissing,
@@ -347,14 +291,13 @@ fn ClientNodeCommittedResultReader::selected_in_original(
 }
 
 ///|
-pub fn[T] ClientNodeCommittedResultReader::read(
-  self : Self,
+fn[T] read_node_committed_result(
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
   journal : @node_journal.Journal,
   namespace_id : String,
   result_name : String,
   limits : @publication.CommittedPublicationLimits,
   fund_body : (Int64) -> Bool,
-  fund_construction : (Int64) -> Bool,
   cancelled : () -> Bool,
   shape : @publication_host.ClientCommittedResultReadShape,
   read_saved : (ClientNodePublicationRead) -> Result[
@@ -370,50 +313,23 @@ pub fn[T] ClientNodeCommittedResultReader::read(
     @publication_host.ClientCommittedResultRead,
     ClientNodePublicationRead,
   ) -> Result[T, ClientNodeValuesStoredPublicationIssue],
-) -> Result[
-  @publication_host.ClientJournalReadReply[
-    T,
-    @publication_host.ClientJournalOriginalDataStamp,
-  ],
-  ClientNodeValuesStoredPublicationIssue,
-] {
-  let admitted = Ref(None)
+) -> Result[T, ClientNodeValuesStoredPublicationIssue] {
   journal
-  .read((rows, stamp) => {
+  .read_snapshot(rows => {
     let physical = client_bind_node_publication_read(
       node_publication_journal_loan(rows),
       fund_body,
       None,
     )
-    let value = read_saved(physical).bind(saved => {
-      self
-      .selected_in_original(
-        saved,
-        namespace_id,
-        result_name,
-        physical,
-        limits,
-        cancelled,
-        shape,
-        stamp,
-        fund_construction,
-        (key, proof) => admitted.val = Some((key, proof)),
+    read_saved(physical).bind(saved => {
+      select_node_committed_result_in_original(
+        store, saved, namespace_id, result_name, physical, limits, cancelled, shape,
         authorize,
-      )
-      .bind(original => consume(saved, original, physical))
+      ).bind(original => consume(saved, original, physical))
     })
-    (stamp, value)
   })
   .map_err(cause => PhysicalRead(cause))
-  .bind(reply => {
-    let (stamp, value) = reply
-    if admitted.val is Some((key, proof)) {
-      self.admitted = Some(
-        @publication_host.retain_client_journal_selection(key, stamp, proof),
-      )
-    }
-    value.map(original => { original, stamp: Some(stamp), })
-  })
+  .bind(value => value)
 }
 
 ///|
@@ -734,79 +650,6 @@ fn open_node_values_publication_audit(
     fund_inventory~,
     original_request=Some(original_request),
   ).map_err(issue => Stored(issue))
-}
-
-///|
-fn admit_node_values_publication(
-  key : String,
-  result_key : String,
-  head : @publication.CommittedPublicationHead,
-  head_body : Bytes,
-  context : @publication_host.CommittedReadContext,
-  request : @publication.PublicationContract,
-  physical : ClientNodePublicationRead,
-  cancelled : () -> Bool,
-  fund_construction : (Int64) -> Bool,
-  limits : @publication.CommittedPublicationLimits,
-) -> Result[
-  (
-    @publication.AdmittedCommittedPublication,
-    @publication_host.ClientJournalPhysicalRow?,
-  ),
-  ClientNodeValuesStoredPublicationIssue,
-] {
-  let fund = (bytes : Int32) => fund_construction(bytes.to_int64())
-  open_node_values_publication_audit(
-    head,
-    head_body.length(),
-    context.publication_request(),
-    request,
-    physical,
-    () => !cancelled(),
-    Some((8, 8388608, fund, fund)),
-    limits,
-  ).bind(owner => {
-    finish_node_values_stored_work(steps => owner.advance(steps)).bind(_ => {
-      owner
-      .finish_view()
-      .map_err(issue => ClientNodeValuesStoredPublicationIssue::Commit(issue))
-      .bind(view => {
-        let record = Ref(None)
-        let admitted = context.admit_stored_publication(
-          owner,
-          view,
-          limits,
-          issue => MalformedCommittedPublication(issue),
-          (namespace_name, target, maximum) => {
-            if namespace_name == @publication.PUBLICATION_STORE_INDEX_NAMESPACE &&
-              target == key {
-              Ok(Some(head_body))
-            } else {
-              physical
-              .point(namespace_name, target, maximum)
-              .map_err(issue => Storage(issue))
-              .bind(row => {
-                match row {
-                  Some(row) if row.revision == 0L => {
-                    if target == result_key {
-                      record.val = Some(row)
-                    }
-                    Ok(Some(row.body))
-                  }
-                  Some(_) => Err(OriginalChanged)
-                  None => Ok(None)
-                }
-              })
-            }
-          },
-        )
-        let release = owner.release_view(view)
-        admitted.bind(proof => {
-          release.map(_ => (proof, record.val)).map_err(issue => Commit(issue))
-        })
-      })
-    })
-  })
 }
 
 ///|

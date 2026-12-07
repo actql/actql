@@ -215,23 +215,60 @@ test('ordinary actual Host rejects a changed committed Result after admitting th
   let client;
   process.chdir(directory);
   try {
+    let measuring = false;
+    let markReads = 0;
+    const readResultKeys = new Set<string>();
+    const prepare = DatabaseSync.prototype.prepare;
+    t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+      const statement = prepare.call(this, sql);
+      const mark = /^PRAGMA main\.data_version$/i.test(sql);
+      if (mark || sql === localSqliteCombinedFormat.observeRecord || sql === localSqliteCombinedFormat.copyExactRecord) {
+        statement.get = new Proxy(statement.get, {
+          apply(get, receiver, parameters: unknown[]) {
+            if (measuring && mark) markReads++;
+            const bindings = parameters[0] as Record<string, unknown> | undefined;
+            const key = bindings?.['?2'];
+            if (measuring && bindings?.['?1'] === 'committed_result' && typeof key === 'string') {
+              readResultKeys.add(key);
+            }
+            return Reflect.apply(get, receiver, parameters);
+          },
+        });
+      }
+      return statement;
+    });
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
-    const run = await client.startSource('SELECT 1 AS id |> RESULT answer;', {format: 'aql'});
+    const run = await client.startSource(
+      'WITH n AS (SELECT 1 AS id) FROM n |> RESULT answer |> WHERE id > 0 |> RESULT sibling', {format: 'aql'});
     assert.equal((await run.wait()).status, 'succeeded');
     const result = run.result('answer');
     const attempt = globalThis.crypto.randomUUID();
-    const lookup = () => result.deliveryAttempt(attempt);
+    const lookup = async () => {
+      measuring = true;
+      try { return await result.deliveryAttempt(attempt); }
+      finally { measuring = false; }
+    };
     assert.equal((await lookup()).kind, 'not_found');
     assert.equal((await lookup()).kind, 'not_found');
 
     const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
     const peer = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile));
     try {
-      const row = peer.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'committed_result'").get();
+      const select = peer.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'committed_result' " +
+        "AND json_extract(CAST(body AS TEXT), '$[2]') = ?");
+      const sibling = select.get('sibling');
+      assert.ok(typeof sibling?.record_key === 'string' && sibling.body instanceof Uint8Array);
+      const siblingKey = sibling.record_key;
+      const row = select.get('answer');
       assert.ok(typeof row?.record_key === 'string' && row.body instanceof Uint8Array);
       const {record_key: key, body} = row;
       const update = peer.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'committed_result' AND record_key = ?");
       const wrongCid = 'sha256:' + 'b'.repeat(64);
+      const changedSibling = JSON.parse(Buffer.from(sibling.body).toString('utf8')) as unknown[];
+      changedSibling[4] = wrongCid;
+      assert.equal(update.run(Buffer.from(JSON.stringify(changedSibling)), siblingKey).changes, 1);
+      assert.equal((await lookup()).kind, 'not_found');
+      assert.equal(update.run(sibling.body, siblingKey).changes, 1);
       // Private tuple positions: program, artifact, material generation, and field order.
       for (const [index, replacement] of [[4, wrongCid], [5, wrongCid], [12, wrongCid], [21, ['other']]] as const) {
         const changed = JSON.parse(Buffer.from(body).toString('utf8')) as unknown[];
@@ -241,7 +278,9 @@ test('ordinary actual Host rejects a changed committed Result after admitting th
         assert.equal(update.run(body, key).changes, 1);
         assert.equal((await lookup()).kind, 'not_found');
       }
+      assert.deepEqual([...readResultKeys], [key]);
     } finally { peer.close(); }
+    assert.equal(markReads, 0);
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 
