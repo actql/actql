@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse, type AnyNode, type FunctionExpression, type Identifier } from 'acorn';
+import { createCapturedPublicationControls } from '../host-common/runtime-captured-publication-control.mjs';
 type Method = Omit<FunctionExpression, 'params'> & {
     params: Identifier[];
 };
@@ -35,9 +36,63 @@ function harness(vector: readonly number[] = [2000003, 300007, 73]) {
         throw r._0; return r._0; }, (value: unknown, limits: unknown) => { assert.equal(value, contract); assert.deepEqual(limits, { maxWireBytes: 2000003, maxNodes: 300007, maxDepth: 73 }); assert(Object.isFrozen(limits)); calls.push('inspect'); return captured; }, retained, (value: BoxedFields | undefined) => value?.$tag === 1, (value: BoxedFields, index: number) => value[`_${index}`], projection) as Capture;
     return { run, original, captured, calls, retained, moon };
 }
+
+type CaptureBindings = Parameters<typeof createCapturedPublicationControls>[0];
+const originalLimits = {maxWireBytes: 2000003, maxNodes: 300007, maxDepth: 73};
+const metadataLimits = {maxWireBytes: 11, maxNodes: 13, maxDepth: 17};
+const ok = (value: unknown) => ({$tag: 1, _0: value});
+const identity = <Value,>(value: Value) => value;
+
+function liveCapture(vector: readonly number[] = Object.values(originalLimits), onBegin?: () => void) {
+    const original = {}, contract = {}, calls: string[] = [];
+    const captured = Object.freeze({name: 'captured_run', identity: 'original-cid',
+        identityField: 'captured_run_cid', wire: 'original-wire'});
+    const retained = new WeakMap<object, unknown>();
+    const moon = {
+        strategyPublicationEvidenceWorkspace: identity,
+        strategyBeginOriginalEffectFreeCapturedRun(
+            prepare: Parameters<CaptureBindings['strategyBeginOriginalEffectFreeCapturedRun']>[0],
+        ) {
+            const build = (count: number, at: (index: number) => unknown) =>
+                Array.from({length: count}, (_, index) => at(index));
+            return prepare(() => {onBegin?.(); return original;}, build, build, build, build, build);
+        },
+        strategyCapturedRunPreparationLimits(value: unknown): unknown {
+            assert.equal(value, original); calls.push('limits'); return ok(vector);
+        },
+        strategyCapturedRunAdvance(value: unknown, quantum: number): FixtureResult {
+            assert.equal(value, original); assert.equal(quantum, 256); calls.push('advance'); return ok(true);
+        },
+        strategyCapturedRunFinishRetained(value: unknown) {
+            assert.equal(value, original); calls.push('finishRetained'); return ok(contract);
+        },
+        strategyCapturedRunCancel(value: unknown) {
+            assert.equal(value, original); calls.push('cancel');
+        },
+    };
+    const controls = createCapturedPublicationControls(moon as unknown as CaptureBindings, {
+        capturedComputationPreparations: retained, computationPreviewTokens: new WeakMap(),
+        token: identity, evidenceToken: identity, snapshotToken: identity, sourceAdvanceToken: identity,
+        contentCaptures: () => [],
+        buildContentCaptures: build => build(0, () => assert.fail('No Content generations')),
+        effectSourceToken: identity, localEffectSourceToken: identity, captureContractLimits: identity,
+        inspect(value, limits) {
+            assert.equal(value, contract); assert.deepEqual(limits, originalLimits);
+            assert(Object.isFrozen(limits)); calls.push('inspect'); return captured;
+        },
+        inspectSnapshot: () => assert.fail('No snapshot construction'),
+        inspectPreparedEffectCapturedRun: () => assert.fail('No dependent Effect'),
+    });
+    const chain = {runDefinition: {}, invocation: {}, definitions: [], artifacts: [], manifest: {}, receipt: {}};
+    const evidence = {snapshots: [], authoringContext: {}, pendingSourceStateAdvances: [], modelEvidence: []};
+    const issue = (signal?: AbortSignal) =>
+        controls.effectFreeCaptureControls.issueEffectFreeCapturedRun(chain, evidence, metadataLimits, signal);
+    return {issue, original, captured, calls, retained, moon};
+}
+
 test('captured finish consumes required original preparation envelope, retaining the same nominal owner', async () => {
-    const h = harness();
-    assert.equal(await h.run(h.original, undefined, true), h.captured);
+    const h = liveCapture();
+    assert.equal(await h.issue(), h.captured);
     assert.deepEqual(h.calls, ['limits', 'advance', 'finishRetained', 'inspect']);
     assert.equal(h.retained.get(h.captured), h.original);
 });
