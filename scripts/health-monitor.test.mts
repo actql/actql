@@ -630,18 +630,29 @@ test('Native Release rejects foreign identity and keeps incomplete and slow asse
   await cleanup.run(); assert.ok(cleanup.metrics.every(row => row.status === 'error'));
 });
 
-test('Release Native statistics retain the original 100-sample minimum without promoting Quick', async () => {
-  const text = await readFile(new URL('./health-monitor.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('const pythonReleaseMetrics = new Set();');
-  const end = text.indexOf('  const command =', start);
-  assert.ok(start >= 0 && end > start);
+test('Release Native statistics retain the original 100-sample minimum without promoting Quick', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-health-native-statistics-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   for (const [mode, count, requiredSamples, expectedP95] of [['release', 50, 100, null], ['quick', 10, 10, null], ['release', 100, 100, 10]] as const) {
-    const report = {metrics: [] as FixtureMetric[]};
-    const observe = await runInNewContext('(async () => {' + text.slice(start, end) + 'return onMetric;})()', {
-      report, mode, summarize, structuredClone, directory: '/unused', saveReport: async () => {}, finishReport: (value: unknown) => value,
-    });
-    await observe({id: 'cold-new-run', target: 'native', kind: 'latency', temperature: 'cold', requiredSamples, samples: samples(10, count)});
-    assert.equal(report.metrics[0].statistics!.p95Ms, expectedP95);
+    const directory = join(root, mode + '-' + count), report = await monitorReport(mode);
+    const {prepared} = await monitorInstallation(directory, report.source.sha);
+    const emit = ({onMetric}: {onMetric: (metric: CollectedMetric) => unknown}) =>
+      onMetric({id: 'cold-new-run', target: 'native', kind: 'latency', temperature: 'cold', requiredSamples,
+        samples: samples(10, count)});
+    await withHealthPorts('health-monitor', {
+      './health-monitor-adapters.mjs': {
+        execute: () => assert.fail('No physical benchmark process in this fixture'),
+        prepareHealthPackages: async () => prepared, observeInstalledHealthNodeModules,
+        distributionMetrics: async () => ({artifacts: [], metrics: []}), quickNodeMetrics: emit,
+        mockWorkflowMetrics: async () => {},
+      },
+      './health-monitor-release.mjs': {releaseArtifacts: async () => true, releaseMeasurements: emit},
+    }, ({executeMonitor}) => executeMonitor({mode, options: {}, report, directory}));
+    assert.deepEqual(report.errors, []);
+    const persisted: {metrics: CollectedMetric[]} = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+    const row = persisted.metrics.find(row => row.target === 'native' && row.id === 'cold-new-run');
+    assert.equal(row?.samples?.length, count);
+    assert.equal(row?.statistics?.p95Ms, expectedP95);
   }
 });
 function fixture(mode = 'quick'): FixtureReport {
