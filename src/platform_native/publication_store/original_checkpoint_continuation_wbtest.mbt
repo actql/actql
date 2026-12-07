@@ -140,7 +140,9 @@ test "Native cold Checkpoint restoration observes then bounds the exact encrypte
   store.close().unwrap() |> ignore
   let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
   let (extent, layout) = reopened
-    .effect_checkpoint_restore_construction(checkpoint)
+    .with_publication_read(EnterPublicationStore, read => {
+      read.effect_checkpoint_restore_construction(checkpoint)
+    })
     .unwrap()
   assert_eq(extent.revision, 0L)
   assert_true(extent.body_bytes > @utf8.encode(wire).length().to_int64())
@@ -237,7 +239,9 @@ test "Native cold Checkpoint restoration observes then bounds the exact encrypte
   )
   assert_eq(fallbacks, 2)
   assert_true(
-    reopened.effect_checkpoint_restore_construction(checkpoint)
+    reopened.with_publication_read(EnterPublicationStore, read => {
+      read.effect_checkpoint_restore_construction(checkpoint)
+    })
     is Err(RecoveryRequired),
   )
   assert_true(
@@ -275,7 +279,9 @@ test "Native cold Checkpoint preserves the admitted one MiB plaintext boundary" 
   store.close().unwrap() |> ignore
   let reopened = open_store(library, root, authority, 4194304L, 8L, 2097152L).unwrap()
   let (extent, layout) = reopened
-    .effect_checkpoint_restore_construction(checkpoint)
+    .with_publication_read(EnterPublicationStore, read => {
+      read.effect_checkpoint_restore_construction(checkpoint)
+    })
     .unwrap()
   assert_eq(extent.body_bytes, 1398232L)
   assert_eq(layout.envelope_bytes, 1398232)

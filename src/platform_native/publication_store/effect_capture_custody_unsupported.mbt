@@ -203,12 +203,11 @@ pub fn Store::observe_restored_effect_checkpoint(
   _crypto : @signature.Library,
   _key : Bytes,
   _continuation_extent : @sqlite.NativeJournalHeader,
-  original_read~ : @sqlite.NativeStoreRead? = None,
+  _route : NativePublicationStoreRoute,
 ) -> Result[
   (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
   NativePublicationStoreIssue,
 ] {
-  ignore(original_read)
   Err(UnsupportedTarget)
 }
 
@@ -218,22 +217,19 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
   _retained_bytes : Int64,
   _workspace_bytes : Int64,
   _contiguous_bytes : Int64,
-  original_read~ : @sqlite.NativeStoreRead? = None,
+  _route : NativePublicationStoreRoute,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  ignore(original_read)
   Err(UnsupportedTarget)
 }
 
 ///|
-pub fn Store::effect_checkpoint_restore_construction(
-  _self : Store,
+pub fn NativePublicationRead::effect_checkpoint_restore_construction(
+  _self : NativePublicationRead,
   _checkpoint : @checkpoint.SealedCheckpoint,
-  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  ignore(original_read)
   Err(UnsupportedTarget)
 }
 

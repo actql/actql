@@ -23,7 +23,7 @@ fn local_committed_result_observation(
   run_definition_cid : String,
   result_name : String,
   capture~ : NativeLocalJournalCapture? = None,
-  original_read~ : @sqlite.NativeStoreRead? = None,
+  route : @publication_store.NativePublicationStoreRoute,
 ) -> Result[
   @publication_store.NativeCommittedResult?,
   NativeClientRunJournalIssue,
@@ -74,16 +74,12 @@ fn local_committed_result_observation(
   if !canonical {
     native_timing_count(43)
   }
-  let result = store.resolve_committed_result(
-    namespace_id,
-    authority_scope_cid,
-    run_definition_cid,
-    result_name,
-    65536,
-    8192,
-    64,
-    original_read~,
-  )
+  let result = store.with_publication_read(route, read => {
+    read.resolve_committed_result(
+      namespace_id, authority_scope_cid, run_definition_cid, result_name, 65536,
+      8192, 64,
+    )
+  })
   match result {
     Err(issue) => {
       let primary : NativeClientRunJournalIssue = PublicationObservation(issue)
