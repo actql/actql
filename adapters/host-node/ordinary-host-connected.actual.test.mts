@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {mkdtemp, readdir, readFile, writeFile, rename, rm, stat} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
@@ -443,6 +444,84 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
       await writeFile(path, original);
     }
   }
+});
+
+async function configuredLocal(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'actql-configured-local-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const accountConfig = join(root, 'account.json');
+  const directory = join(root, 'state');
+  const siteKey = 'configured-local-site';
+  const subject = {principal: {any_of: [userInfo().username]}, connection: {any_of: [siteKey]}, exclusions: []};
+  const writeAccount = (read: 'allow' | 'deny', execute: 'allow' | 'deny' = 'allow') => writeFile(accountConfig, canonicalJson({
+    version: 'actql-execution-account-config/0.1', account_id: 'configured-local', entries: [
+      {...subject, entry_id: 'execute', outcome: execute, resource: {any_of: ['source-free-values']}, operation: {any_of: ['write']}},
+      {...subject, entry_id: 'read-output', outcome: read, resource: {any_of: ['result/answer']}, operation: {any_of: ['read']}},
+      {...subject, entry_id: 'run', outcome: 'allow', resource: {any_of: ['run']}, operation: {any_of: ['publish', 'read']}},
+    ],
+  }), {mode: 0o600});
+  await writeAccount('allow');
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
+    directory, authorization: {accountConfig, siteKey},
+  }});
+  return {directory, open, writeAccount};
+}
+
+test('ordinary configured Local refuses changed Account bytes while the Host is open', async t => {
+  const {open, writeAccount} = await configuredLocal(t);
+  const first = await open();
+  try {
+    await writeAccount('deny');
+    await assert.rejects(open(), {name: 'TypeError', message: 'InstalledHostConfigurationMismatch'});
+  } finally {await first.close();}
+});
+
+test('ordinary configured Local uses changed permissions to read an already saved Result', async t => {
+  const {directory, open, writeAccount} = await configuredLocal(t);
+  const database = join(directory, 'state', 'client.sqlite3');
+  const first = await open();
+  let ref;
+  try {
+    const execution = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    await execution.wait();
+    ref = structuredClone(execution.ref);
+    assert.deepEqual(await execution.result('answer').all(), [{id: 19}]);
+  } finally {await first.close();}
+  const original = await stat(database, {bigint: true});
+
+  await writeAccount('deny');
+  const reopened = await open();
+  try {
+    const retained = await stat(database, {bigint: true});
+    assert.deepEqual([retained.dev, retained.ino], [original.dev, original.ino]);
+    const saved = await reopened.attach(ref);
+    await assert.rejects(saved.result('answer').describe(), {code: 'ResultAccessDenied'});
+    await assert.rejects(saved.result('answer').all(), {code: 'ResultAccessDenied'});
+  } finally {await reopened.close();}
+
+  await writeAccount('allow');
+  const restored = await open();
+  try {
+    const saved = await restored.attach(ref);
+    assert.deepEqual(await saved.result('answer').all(), [{id: 19}]);
+  } finally {await restored.close();}
+});
+
+test('ordinary configured Local refuses a submission without the installed write permission', async t => {
+  const {open, writeAccount} = await configuredLocal(t);
+  await writeAccount('allow', 'deny');
+  const client = await open();
+  try {
+    await assert.rejects(client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'}), error => {
+      assert(error instanceof ClientError);
+      assert.equal(error.code, 'SubmissionRefused');
+      const attempt = getSubmissionAttempt(error);
+      assert.equal(attempt?.kind, 'refused');
+      assert.equal(attempt.reason, 'authorization');
+      assert.equal(attempt.guarantee, 'attempt_uncommitted_unconsumed');
+      return true;
+    });
+  } finally {await client.close();}
 });
 
 async function accountFixture() {

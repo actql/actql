@@ -2583,10 +2583,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   // Initial control and Source/Compute admissions cannot cover this write.
   const selectedJournalOwner = await preparation.prepareHostJournal();
   const originalSourcePreparation = preparation.sourcePreparation();
+  const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
+    ? authorization : undefined;
   const useCanonicalResult = mode === 'local' && originalSourcePreparation === undefined &&
       selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && modelInstallation === undefined &&
-      registerModelProviders === undefined && authorization === undefined &&
+      registerModelProviders === undefined && (authorization === undefined || configuredAccount !== undefined) &&
       observationConnection === undefined;
   const rootCreation = useCanonicalResult ? undefined : await preparation.admitRootFormat(root);
   const mockSourceInstallation = originalSourcePreparation !== undefined &&
@@ -3513,9 +3515,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     return {resultReadLimits, limits, frameLimits};
   }
   if (useCanonicalResult) {
-    const local = await withStandardAccountSubjects('source-free-values', undefined, subjects =>
-      preparation.openCanonicalValuesInstallation({directory: join(root, 'publication'), ...hostResultStorePolicy},
-        {profile: 'standard', moon, principal: principalId, observedAt: now(), subjects}, undefined, accountConstruction));
+    const publicationOptions = {directory: join(root, 'publication'), ...hostResultStorePolicy};
+    const accountSource = {moon, principal: principalId, observedAt: now()};
+    const local = configuredAccount === undefined
+      ? await withStandardAccountSubjects(REALIZATION_KEY, undefined, subjects =>
+        preparation.openCanonicalValuesInstallation(publicationOptions,
+          {...accountSource, profile: 'standard', subjects}, undefined, accountConstruction))
+      : await preparation.openCanonicalValuesInstallation(publicationOptions,
+        {...accountSource, profile: 'configured', authorization: {...configuredAccount,
+          siteKey: configuredAccount.siteKey ?? 'actql-remote-host'}}, undefined, accountConstruction);
     const scope = Object.freeze({namespaceId: 'local', authorityScopeCid: local.authorityScopeCid});
     const current = () => {
       if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
@@ -3610,11 +3618,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (!hostConnection(request)) return false;
       const operation = requireSubmissionWork(request).request;
       if (!('attemptRef' in operation)) return true;
-      const account = currentAccount();
-      const evaluated = moon.executionAuthorizationEvaluate(account, local.principal, local.connection,
-        REALIZATION_KEY, 'write');
-      const decision = JSON.parse(moon.executionAuthorizationEvaluationJson(evaluated));
-      return decision.outcome === 'allow';
+      return moon.clientAuthorizeNodeLocalSubmission(local.policy.original, currentAccount(), REALIZATION_KEY) === true;
     };
     const submit = installOrdinaryValuesRunSubmission({journal: local.journal, moon, control,
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,

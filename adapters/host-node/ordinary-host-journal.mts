@@ -41,6 +41,7 @@ type ValuesPublication = Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>
 type ValuesInstallation = Readonly<{
   publisher: ValuesPublication;
   journal: ValuesJournal;
+  policy: NodeValuesInstalledPolicy;
   authorityScopeCid: string;
   principal: string;
   connection: string;
@@ -419,7 +420,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       valuesPublisherFlight = openValuesPublisherDatabase(state, prepared, options, moon, principal, journal);
       const publisher = await valuesPublisherFlight;
       current();
-      return Object.freeze({publisher, journal, authorityScopeCid, principal, connection,
+      return Object.freeze({publisher, journal, policy, authorityScopeCid, principal, connection,
         authorization: authorization ?? noAccountOriginal()});
     });
     valuesInstallationFlight = flight;
