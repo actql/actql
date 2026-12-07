@@ -95,15 +95,18 @@ function fixture(api: Pick<typeof source, 'installResultAccessAuthority' | 'inst
       await options.afterSample?.(state);
       return options.sampleResult === undefined ? at : options.sampleResult;
     },
-    async createDeliveryAttempt(wire: string) {
-      state.attempts.push(JSON.parse(wire));
-      return {created: true, attempt: JSON.parse(wire)};
+    async beginDeliveryAttempt(original: ReturnType<typeof contract>, streaming: ReturnType<typeof contract>) {
+      state.attempts.push(JSON.parse(original.wire));
+      state.records.push(JSON.parse(streaming.wire));
+      return {created: true, original};
     },
     async latestDeliveryRecord() {},
     async latestDeliveryRecordContract() {},
     async confirmDeliveryRecord() {},
     async appendDeliveryRecord(wire: string) { state.records.push(JSON.parse(wire)); },
-    async putPublicationContract() {},
+    async appendDeliveryCompletion(_attempt: unknown, _receipt: unknown, record: ReturnType<typeof contract>) {
+      state.records.push(JSON.parse(record.wire));
+    },
     async withCommittedResultRows(_key: unknown, _definition: string, _authorize: unknown, _limits: unknown, use: RowUse) {
       return use({durableResultBindingCid: cid('5'), logicalResultCid: cid('6'),
         resultSchemaCid: cid('7'), resultSchemaWire: schemaWire('number'),
@@ -127,9 +130,7 @@ function fixture(api: Pick<typeof source, 'installResultAccessAuthority' | 'inst
   if (options.legacy) delete store.sampleTrustedClock;
   const control = {...semantic,
     trustedClockNotBefore() {assert.fail('Result access must use its common clock directly');},
-    // This time-handoff fixture issues bounded contract doubles, not the
-    // nominal contracts required by the optional original-attempt capture.
-    captureIssuedDeliveryAttempt: undefined,
+    captureIssuedDeliveryAttempt: (attempt: ReturnType<typeof contract>) => attempt,
     admit(name: string, wire: string, bounds: typeof limits) {
       return name === 'delivery_attempt'
         ? contract(name, 'a', JSON.parse(wire)) : semantic.admit(name, wire, bounds);
@@ -202,6 +203,16 @@ function fixture(api: Pick<typeof source, 'installResultAccessAuthority' | 'inst
 }
 
 for (const [name, api] of [['source', source], ['packaged', packaged]] as const) {
+  test(`${name}: configured Result Store needs both atomic writes at installation`, () => {
+    const {configuration, state} = fixture(api);
+    for (const method of ['beginDeliveryAttempt', 'appendDeliveryCompletion'] as const) {
+      const store = {...configuration.store, [method]: undefined};
+      assert.throws(() => api.installResultAccessService({...configuration, store} as unknown as Service),
+        {code: 'InvalidResultAccessService'});
+    }
+    assert.deepEqual([state.attempts.length, state.records.length, state.chunks.length], [0, 0, 0]);
+  });
+
   test(`${name}: Result resolution consumes the same selected publication original`, async () => {
     const input = fixture(api, {selectedPublication: true});
     input.configuration.store.readCommittedPublication = () => assert.fail('Use the captured original');

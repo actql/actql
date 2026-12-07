@@ -168,7 +168,7 @@ fn drive_result_delivery_at_js(
     @js_async.Promise::from_async(() => {
       delivery_reply_from_async(
         () => {
-          let completed = @publication.drive_result_delivery_publication(
+          let completed = @publication.drive_configured_result_delivery(
             {
               resolve: () => delivery_await(resolve),
               clock: () => delivery_sync(clock),
