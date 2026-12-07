@@ -1463,12 +1463,7 @@ test('Linux Release selects the original Python wheel platform through the actua
     {encoding: 'utf8'});
   assert.equal(prepared.status, 0, prepared.stderr);
   const fixture = JSON.parse(prepared.stdout), original = JSON.parse(await readFile(fixture.manifest) as unknown as string);
-  const text = await readFile(new URL('./health-monitor-release.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function releaseArtifacts('), end = text.indexOf('export async function releaseMeasurements(', start);
-  const adapter = runInNewContext('(' + text.slice(start, end).replace('export ', '') + ')', {
-    assert, readFile, join, platform: () => 'linux', arch: () => 'x64', jsonDigest: (value: unknown) => digest(JSON.stringify(value)),
-    digest, pythonInstalledInventory, JSON,
-  });
+  const adapter = await releaseArtifactsFor('linux', 'x64');
   const launch = `import json, platform, runpy, sys
 platform.system = lambda: 'Linux'
 platform.machine = lambda: 'x86_64'
@@ -1482,12 +1477,12 @@ print(json.dumps(inspection['inspect'](*sys.argv[3:])))`;
   let inspections = 0;
   const measure = async (selection: string) => {
     await writeFile(fixture.manifest, JSON.stringify({...original, platform: selection}));
-    const artifacts: FixtureArtifact[] = [], metrics: FixtureMetric[] = [];
+    const artifacts: FixtureArtifact[] = [], metrics: ReleaseArtifactMetric[] = [];
     await adapter({options: {pythonManifest: fixture.manifest, pythonConsumer: fixture.consumer}, repository,
       source: {sha: fixture.source}, async command() {
         inspections++;
         const result = inspect(); assert.equal(result.status, 0, result.stderr); return {stdout: result.stdout};
-      }, onArtifact: async (row: FixtureArtifact) => artifacts.push(row), onMetric: async (metric: FixtureMetric) => metrics.push(metric)});
+      }, onArtifact: row => artifacts.push(row), onMetric: metric => metrics.push(metric)});
     return {artifacts, metrics};
   };
   const accepted = await measure('linux-x64');
