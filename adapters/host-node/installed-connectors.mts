@@ -258,6 +258,14 @@ export function bindInstalledAcquisitionSelector(entries: readonly DeclaredEntry
   };
 }
 
+// Keep the selected entry's original table visible to the distribution
+// interface inventory at the call site.
+export function selectInstalledAcquisition(
+  select: ReturnType<typeof bindInstalledAcquisitionSelector>, profile: unknown, runtime: unknown,
+) {
+  return select(profile, runtime);
+}
+
 // Load the selected connector's source installation module and check that
 // it is one: every required entry is a function.
 export async function loadInstalledConnectorModule(entry: {source?: {load(): unknown}}) {

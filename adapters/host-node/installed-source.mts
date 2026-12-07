@@ -51,7 +51,7 @@ import {installDuckDBSourceProfile, checkInstalledDuckDBSourceProfile, createIns
 import {bindBuiltinSourceInstallations} from '../connectors-builtin/builtin-source-installations.generated.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {bindInstalledAcquisitionSelector, installedConnectorForTable,
-  loadInstalledConnectorModule, providerBundleUrl,
+  loadInstalledConnectorModule, providerBundleUrl, selectInstalledAcquisition,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {ConfigurationReader} from './source-alias-construction.mjs';
@@ -99,7 +99,7 @@ const duckdbSourceModule = Object.freeze({
       {root, principalId, installation});
   },
 });
-const selectBuiltinAcquisition = bindInstalledAcquisitionSelector([
+const builtinAcquisition = bindInstalledAcquisitionSelector([
   ...bindBuiltinSourceInstallations({duckdbSourceModule}), ...installedConnectors,
 ]);
 
@@ -122,7 +122,7 @@ export function installedSourcePublicationFacts(source: unknown) {
 // an unknown version is refused before any installation I/O.
 async function selectInstallation(profile: unknown, connectorTable: unknown, moon: unknown) {
   const entry = connectorTable === undefined
-    ? await selectBuiltinAcquisition(profile, moon)
+    ? await selectInstalledAcquisition(builtinAcquisition, profile, moon)
     : installedConnectorForTable(connectorTable, 'source', profile);
   return {entry, module: await loadInstalledConnectorModule(entry)};
 }

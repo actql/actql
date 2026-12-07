@@ -255,6 +255,14 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
           if (ownerCall(value, 'installedConnectorFor') && (value as OwnerCallOrigin).arguments.length >= 2 && (value as OwnerCallOrigin).arguments.length <= 3) {
             return entries((value as OwnerCallOrigin).arguments[0]);
           }
+          // The Acquisition selector returns one entry from its original
+          // binder input. Require that binder and prove every input below it.
+          if (ownerCall(value, 'selectInstalledAcquisition') && (value as OwnerCallOrigin).arguments.length === 3) {
+            const [selection] = (value as OwnerCallOrigin).arguments;
+            if (ownerCall(selection, 'bindInstalledAcquisitionSelector') && (selection as OwnerCallOrigin).arguments.length === 1) {
+              return entries((selection as OwnerCallOrigin).arguments[0]);
+            }
+          }
           // Explicit tables are opaque, Owner-admitted runtime installations.
           // Their selector's original role/handle obligation stays visible;
           // this qualifies only the normal builder's finite compiled set, not
