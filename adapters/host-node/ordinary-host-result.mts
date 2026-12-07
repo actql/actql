@@ -107,7 +107,7 @@ export function prepareOrdinaryHostResult(originals: HostJournalOriginals,
     keyFlight = Promise.resolve().then(async () => {
       try {
         current();
-        if (subject!.privateEvidenceKey !== undefined) return;
+        if (subject!.privateEvidenceKey !== undefined && !journal.hasPreparedPublicationEvidence()) return;
         const originalOwnership = journal.privateEvidenceInitializationOwnership();
         if (!keyDutyRetained) {
           journal.retainPrivateEvidenceInitialization(keyDuty); keyDutyRetained = true;

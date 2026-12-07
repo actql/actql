@@ -347,7 +347,7 @@ export async function installRemoteCheckpoints({root, namespaceId,
   const selectedKey = await contentEvidence?.();
   if (selectedKey === undefined) fail('PrivateEvidenceKeyUnavailable');
   key = await openNodeEvidenceKey(state, selectedKey.storeAuthorityCid, {mode: 'checkpoint',
-    rootAdmission: selectedKey.rootAdmission, hasSuppliedResultKey: selectedKey.hasSuppliedResultKey},
+    publicationBound: selectedKey.hasSuppliedResultKey !== undefined},
     selectedKey.assertCurrent, selectedKey.runtime);
   const checkpointKey = key;
   const keyId = `sha256:${hex(checkpointKey)}`;

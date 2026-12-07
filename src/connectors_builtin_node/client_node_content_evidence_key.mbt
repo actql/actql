@@ -42,6 +42,55 @@ async fn node_content_file_step(
 }
 
 ///|
+fn node_content_store_adoption(
+  binding : Bytes,
+  contract : Bytes,
+  binding_size : Int32,
+) -> Result[(Bytes, Bool), @node_journal.HostError] {
+  guard binding.length() == binding_size + 71 else {
+    return Err(node_publication_coded_error("PrivateEvidenceKeyUnavailable"))
+  }
+  let original = binding[:binding_size].to_owned()
+  if binding ==
+    @publication_host.client_content_store_binding(original, contract, false) {
+    Ok((original, false))
+  } else if binding ==
+    @publication_host.client_content_store_binding(original, contract, true) {
+    Ok((original, true))
+  } else {
+    Err(node_publication_coded_error("PrivateEvidenceKeyUnavailable"))
+  }
+}
+
+///|
+#export_name("clientConfirmNodeContentEvidenceStore")
+pub fn client_confirm_node_content_evidence_store(
+  binding : Bytes,
+  contract : Bytes,
+  observed_store : Bytes?,
+  adopting : Bool,
+) -> Result[Bytes, @node_journal.HostError] {
+  node_content_store_adoption(binding, contract, 142).bind(state => {
+    let (original, adopted) = state
+    match observed_store {
+      None if !adopted && !adopting => Ok(b"")
+      Some(wire) if wire == contract =>
+        if adopted {
+          Ok(b"")
+        } else {
+          Ok(
+            @publication_host.client_content_store_binding(
+              original, contract, true,
+            ),
+          )
+        }
+      _ =>
+        Err(node_publication_coded_error("PrivateEvidenceAdoptedStateMissing"))
+    }
+  })
+}
+
+///|
 #export_name("clientPlanNodeContentEvidenceDirectory")
 pub fn client_plan_node_content_evidence_directory(
   mode : String,
@@ -73,6 +122,8 @@ pub fn client_select_node_evidence_key(
   fresh : Bool,
   read : (String, Int32) -> @js_async.Promise[Bytes],
   create : (String, Bytes) -> @js_async.Promise[Bytes],
+  publication_contract : Bytes?,
+  require_adopted : Bool,
 ) -> @js_async.Promise[Result[Bytes, @node_journal.HostError]] {
   let store = match installation {
     Some(journal) =>
@@ -119,18 +170,50 @@ pub fn client_select_node_evidence_key(
             )
         ContentKeyRead(file, limit, next) =>
           continue next(
-              node_content_file_step(() => read(file.filename(), limit)).map(bytes => {
+              node_content_file_step(() => {
+                let maximum = if file is ContentKeyBinding &&
+                  publication_contract is Some(_) {
+                  limit + 71
+                } else {
+                  limit
+                }
+                read(file.filename(), maximum)
+              }).bind(bytes => {
                 if file is ContentKeyMaterial {
                   material.val = Some(bytes)
                 }
-                bytes
+                if file is ContentKeyBinding &&
+                  publication_contract is Some(contract) {
+                  node_content_store_adoption(bytes, contract, limit).bind(state => {
+                    let (original, adopted) = state
+                    if require_adopted && !adopted {
+                      Err(
+                        node_publication_coded_error(
+                          "PrivateEvidenceAdoptedStateMissing",
+                        ),
+                      )
+                    } else {
+                      Ok(original)
+                    }
+                  })
+                } else {
+                  Ok(bytes)
+                }
               }),
             )
         ContentKeyCreate(file, bytes, next) =>
           continue next(
-              node_content_file_step(() => create(file.filename(), bytes)).map(_ => {
-                ()
-              }),
+              node_content_file_step(() => {
+                let wire = if file is ContentKeyBinding &&
+                  publication_contract is Some(contract) {
+                  @publication_host.client_content_store_binding(
+                    bytes, contract, false,
+                  )
+                } else {
+                  bytes
+                }
+                create(file.filename(), wire)
+              }).map(_ => ()),
             )
       }
     }

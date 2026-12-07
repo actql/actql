@@ -650,6 +650,8 @@ pub fn client_composed_keyed_request_model_rows(ClientKeyedRequest, ClientCompil
 
 pub fn client_composed_keyed_request_retained_model_parent(ClientKeyedRequest, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, @physical_resources.Ledger) -> Bool
 
+pub fn client_content_store_binding(Bytes, Bytes, Bool) -> Bytes
+
 pub fn client_debug_graph_quotation_control_bytes() -> Int64
 
 pub fn client_direct_acquisition_occurrence_at(ClientDirectAcquisitionOccurrences, Int32) -> (Int32, Int32, Int32)?

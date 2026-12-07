@@ -2635,6 +2635,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     : installedAccountConstruction(installationServices);
   const control = runtimeCore(moon).publicationControl;
   const storeAuthorityCid = localPublicationStoreAuthorityCid(root, principalId);
+  if (!useCanonicalResult) await selectedJournalOwner.preparePublicationEvidence?.(moon, storeAuthorityCid);
   type StandardSubjects = Parameters<NonNullable<typeof standardAccountPreparation>['adopt']>[1];
   async function withStandardAccountSubjects<T>(realizationKey: string,
       projectSources: ReturnType<typeof readInstalledProjectSourcePreparation>['sources'] | undefined,

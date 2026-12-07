@@ -174,3 +174,18 @@ pub fn[E] select_client_content_evidence_key(
     }
   }
 }
+
+///|
+/// Compare the fingerprints of the already bound Store, key and adoption phase.
+/// The binding contains the key digest, never key material.
+pub fn client_content_store_binding(
+  binding : Bytes,
+  contract : Bytes,
+  adopted : Bool,
+) -> Bytes {
+  let phase = if adopted { "adopted" } else { "pending" }
+  let observed = @utf8.encode(
+    "content-evidence-store:" + phase + ":sha256:" + @sha.hex(contract),
+  )
+  binding + @utf8.encode("sha256:" + @sha.hex(observed + binding))
+}

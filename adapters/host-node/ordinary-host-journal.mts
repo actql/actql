@@ -6,6 +6,7 @@ import {prepareCanonicalLocalPublicationOwnership, prepareLocalPublicationStoreO
   closePreparedLocalPublicationStoreOwnership, assertOriginalPreparedLocalPublicationStoreOwnership}
   from '../store-local/prepared-publication-store-ownership.mjs';
 import {admitHostRootFormat, rejectLegacyHostControlRoot} from './host-root-format.mjs';
+import {preparePrivateEvidenceKeyInstallation} from './local-continuation-evidence.mjs';
 import {openFreshOrdinaryValuesState, openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 import {prepareCanonicalStandardAccount} from './ordinary-local-account.mjs';
 import {openOrdinaryValuesPublisher} from './ordinary-values-publication-owner.mjs';
@@ -60,6 +61,8 @@ type OrdinaryJournalView = Readonly<{
   closeValuesJournal(): Promise<Readonly<{pending: boolean}>>;
   publicationOwnership(): object;
   assertInitializationCurrent(): undefined;
+  preparePublicationEvidence(runtime: unknown, storeAuthorityCid: string): Promise<void>;
+  hasPreparedPublicationEvidence(): boolean;
   privateEvidenceInitializationOwnership(): object;
   privateEvidenceRootAdmission(): RootAdmission | undefined;
   retainPrivateEvidenceInitialization(duty: object): undefined;
@@ -122,6 +125,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   let valuesPublisherFlight: Promise<ValuesPublication> | undefined, valuesPublisher: ValuesPublication | undefined;
   let valuesInstallationFlight: Promise<ValuesInstallation> | undefined;
   let privateEvidenceInitialization: object | undefined, privateEvidenceStatus: (() => unknown) | undefined;
+  let publicationEvidencePrepared = false;
   let rootFormatAdmission: RootAdmission | undefined;
   let rootFormatAttempted = false;
   const current = (): undefined => {
@@ -447,6 +451,23 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     assertInitializationCurrent(): undefined {
       current();
       assertOriginalPreparedLocalPublicationStoreOwnership(ownership, join(root, 'publication'));
+    },
+    async preparePublicationEvidence(runtime: unknown, storeAuthorityCid: string) {
+      const prepared = await preparePrivateEvidenceKeyInstallation(join(root, 'checkpoints'), {
+        storeDirectory: join(root, 'publication'), storeAuthorityCid, runtime,
+        preparedOwnership: view.privateEvidenceInitializationOwnership(),
+        assertCurrent: () => view.assertInitializationCurrent(),
+        rootAdmission: view.privateEvidenceRootAdmission(),
+      });
+      if (prepared === undefined) {
+        throw Object.assign(new Error('PrivateEvidenceKeyUnavailable'), {code: 'PrivateEvidenceKeyUnavailable'});
+      }
+      prepared.key.fill(0);
+      publicationEvidencePrepared = true;
+    },
+    hasPreparedPublicationEvidence() {
+      current();
+      return publicationEvidencePrepared;
     },
     privateEvidenceInitializationOwnership() {
       current();
