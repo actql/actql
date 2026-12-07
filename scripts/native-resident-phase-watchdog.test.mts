@@ -139,7 +139,7 @@ test('Native Resident watchdog fails a real stalled original group and preserves
 test('Native Resident watchdog retains an original nonzero child outcome without substituting timeout or cleanup', {timeout: 5000}, async t => {
   const f = await childFixture(t, `${phase('bundle-activated', 1)}${phase('run-materials-enter', 2)}process.exit(7);`);
   const reports: WatchdogObservation[] = [];
-  const result = await supervise(f.script, {phaseTimeoutMilliseconds: 1000,
+  const result = await runResidentPhaseWatchdog(f.script, {phaseTimeoutMilliseconds: 1000,
     report: value => reports.push(value)});
   assert.equal(result.code, 7);
   assert.equal(result.timedOut, false);
