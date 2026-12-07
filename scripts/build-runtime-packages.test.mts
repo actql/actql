@@ -492,25 +492,18 @@ if (args[0] === process.env.ACTQL_PREPACK_FAIL) process.exitCode = 7;
   }
 }
 
-const prepackThroughNpm = new Set(['run-host-core', 'coordinator-core', 'transfer-core', 'sdk']);
 for (const name of Object.keys(packages)) {
   test(`${name} retains its real prepack runtime preparation`, t => {
-    const manifest = JSON.parse(readFileSync(join(root, 'packages', name, 'package.json'), 'utf8')) as PackageManifest;
-    const runtime = ['node', '../../scripts/build-runtime-packages.mjs', name];
-    if (prepackThroughNpm.has(name)) {
-      assertRuntimePrepack(t, name, [runtime.slice(1)]);
-      return;
-    }
+    const runtime = ['../../scripts/build-runtime-packages.mjs', name];
     if (name !== 'local-node') {
-      assert.equal(manifest.scripts.prepack, runtime.join(' '));
+      assertRuntimePrepack(t, name, [runtime]);
       return;
     }
-    const steps = manifest.scripts.prepack.split('&&').map(step => step.trim().split(/\s+/u));
-    assert.deepEqual(steps, [
-      ['node', '../../scripts/generate-credential-scope-binding.mjs', '--check'],
+    assertRuntimePrepack(t, name, [
+      ['../../scripts/generate-credential-scope-binding.mjs', '--check'],
       runtime,
-      ['node', '../../scripts/build-local-node-adapters.mjs'],
-      ['node', '../../scripts/build-connector-authoring.mjs'],
+      ['../../scripts/build-local-node-adapters.mjs'],
+      ['../../scripts/build-connector-authoring.mjs'],
     ]);
   });
 }
