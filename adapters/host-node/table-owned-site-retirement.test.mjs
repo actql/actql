@@ -88,7 +88,7 @@ test('Table owned Site captures only an own synchronous close while borrowed Sit
 test('Table original Site remains in existing failed-initialization cleanup until its same scope acknowledges', async () => {
   let acknowledged = false, calls = 0, foreign = 0;
   const authorization = {close() {assert.equal(this, authorization); calls++; return acknowledged;}};
-  const {site, request} = fixture(authorization);
+  const {site, request} = fixture(authorization, {createSite: installedTableReadSite});
   const cause = Object.freeze({original: 'later constructor failure'});
   const failure = await retainInstalledHostInitializationFailure(cause, {sourceProfile: site});
   assert.equal(failure.cause, cause); assert.equal(failure.primaryFailure, cause);
