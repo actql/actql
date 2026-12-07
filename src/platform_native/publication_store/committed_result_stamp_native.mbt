@@ -100,6 +100,10 @@ pub fn[Run, T] Store::read_saved_result_original(
     @run_host.CommittedReadContext,
     NativePublicationStoreIssue,
   ],
+  select_policy : (Run, String) -> Result[
+    @publication.CapturedEffectDependencyBody,
+    NativePublicationStoreIssue,
+  ],
   admit : (
     @sqlite.NativeStoreRead,
     Run,
@@ -149,6 +153,7 @@ pub fn[Run, T] Store::read_saved_result_original(
         Database(@sqlite.NotFound),
         SelectedResultMissing,
         ReadResultWithSchema(observed_at),
+        select_policy=cid => select_policy(run, cid),
       ).bind(result => admit(store_read, run, result, read))
     })
   })

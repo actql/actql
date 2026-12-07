@@ -530,9 +530,24 @@ pub fn CommittedResultSelection::read_available_at(
 }
 
 ///|
+/// Compare the complete retained wire after applying the Run's adopted Source
+/// policy to the original retention envelope when one was selected.
 pub fn CommittedResultSelection::matches_retention(
   self : Self,
   retention : PublicationContract,
+  limits : CommittedPublicationLimits,
+  data_policy_cid? : String,
 ) -> Bool {
-  result_retention_bounds_equal(self.record.retention, retention)
+  let expected = match data_policy_cid {
+    None => Ok(retention)
+    Some(cid) =>
+      issue_result_retention_for_data_policy(
+        retention,
+        cid,
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      )
+  }
+  expected is Ok(original) && self.record.retention.wire == original.wire
 }

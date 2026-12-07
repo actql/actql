@@ -207,7 +207,10 @@ fn receipt_test_model_evidence(
 
 ///|
 /// Fixture owner: run_publication/result_manifest_issuance_test.mbt
-fn manifest_test_retention(policy : String) -> @publication.PublicationContract {
+fn manifest_test_retention(
+  policy : String,
+  available_until~ : String = "2026-09-18T01:00:00.000Z",
+) -> @publication.PublicationContract {
   @publication.seal_publication_contract(
     "result_retention_policy",
     "{\"version\":\"actql-result-retention-policy/0.1\"," +
@@ -215,7 +218,9 @@ fn manifest_test_retention(policy : String) -> @publication.PublicationContract 
     ordering_test_cid("5") +
     "\",\"effective_data_policy_cid\":\"" +
     policy +
-    "\",\"available_until\":\"2026-09-18T01:00:00.000Z\"," +
+    "\",\"available_until\":\"" +
+    available_until +
+    "\"," +
     "\"delete_by\":\"2026-09-18T02:00:00.000Z\"," +
     "\"extension_ceiling_at\":\"2026-09-18T03:00:00.000Z\"," +
     "\"metadata_retention_policy_cid\":\"" +

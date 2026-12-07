@@ -129,6 +129,20 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
             request.limits,
           ).map_err(_ => @publication_store.StateCollision)
         },
+        (record, policy_cid) => {
+          host.journal
+          .select_publication_policy(
+            record.publication_policy_originals,
+            OriginalRequest,
+            policy_cid,
+          )
+          .map_err(issue => {
+            refusal.val = Some(
+              SavedResultStorageFailure(cause(SavedResultNativeJournal(issue))),
+            )
+            @publication_store.StateCollision
+          })
+        },
         (store_read, record, original, read) => {
           self
           .prepare_saved_result_read_materials(
@@ -198,13 +212,11 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
   let storage = issue => {
     @host.SavedResultStorageFailure(cause(SavedResultNativeStore(issue)))
   }
-  let journal = issue => {
-    @host.SavedResultStorageFailure(cause(SavedResultNativeJournal(issue)))
-  }
   let selected = original.selected.selected()
   let material = selected.material()
   guard self.capture is Some(capture) &&
-    selected.material_schema() is Some(schema) else {
+    selected.material_schema() is Some(schema) &&
+    original.data_policy_original is Some(policy) else {
     return Err(SavedResultOriginalMismatch)
   }
   let (index_cid, manifest_cid) = selected.publication_identities()
@@ -218,15 +230,6 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
     observed_at: at,
   }
   let policy_cid = material.effective_data_policy_cid
-  let policy = match
-    self.host.journal.select_publication_policy(
-      record.publication_policy_originals,
-      OriginalRequest,
-      policy_cid,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(journal(issue))
-  }
   if self.retain_result_policy_original(record.request, facts, policy)
     is Err(issue) {
     return Err(denied(issue))
@@ -333,7 +336,10 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
       }
       let packet = match local_read_evidence_packet(record.request, bodies) {
         Ok(value) => value
-        Err(issue) => return Err(journal(issue))
+        Err(issue) =>
+          return Err(
+            SavedResultStorageFailure(cause(SavedResultNativeJournal(issue))),
+          )
       }
       let terms : @publication.PublicationReadGrantTerms = {
         principal_id: request.principal_id,

@@ -55,6 +55,10 @@ pub fn[Run, T] Store::read_saved_result_original(
     @run_host.CommittedReadContext,
     NativePublicationStoreIssue,
   ],
+  _select_policy : (Run, String) -> Result[
+    @publication.CapturedEffectDependencyBody,
+    NativePublicationStoreIssue,
+  ],
   _admit : (
     @sqlite.NativeStoreRead,
     Run,

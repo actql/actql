@@ -1880,7 +1880,7 @@ pub fn CommittedResultSelection::issue_attempt(Self, PublicationContract, String
 pub fn CommittedResultSelection::issue_attempt_in_scope(Self, PublicationContract, DeliveryAttemptLookupScope, String, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::issue_manifest_grant(Self, PublicationReadGrantTerms, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
 pub fn CommittedResultSelection::issue_result_grant(Self, FixedArray[String], PublicationReadGrantTerms, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
-pub fn CommittedResultSelection::matches_retention(Self, PublicationContract) -> Bool
+pub fn CommittedResultSelection::matches_retention(Self, PublicationContract, CommittedPublicationLimits, data_policy_cid? : String) -> Bool
 pub fn CommittedResultSelection::material(Self) -> CommittedResultRead
 pub fn CommittedResultSelection::material_schema(Self) -> String?
 pub fn CommittedResultSelection::metadata_retained_at(Self, String) -> Bool

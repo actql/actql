@@ -726,7 +726,48 @@ test "private head and selected Result match the live commit and preserve issued
     limits.depth,
   ).unwrap()
   assert_false(physical_equal(retained, retained_for_run))
-  assert_true(stored_selection.matches_retention(retained_for_run))
+  assert_true(stored_selection.matches_retention(retained, limits))
+  assert_false(stored_selection.matches_retention(retained_for_run, limits))
+  assert_false(
+    stored_selection.matches_retention(
+      retained_for_run,
+      limits,
+      data_policy_cid=ordering_test_cid("9"),
+    ),
+  )
+  assert_true(
+    stored_selection.matches_retention(
+      retained_for_run,
+      limits,
+      data_policy_cid=stored_selection.material().effective_data_policy_cid,
+    ),
+  )
+  let changed_deadline = manifest_test_retention(
+    stored_selection.material().effective_data_policy_cid,
+    available_until="2026-09-18T01:30:00.000Z",
+  )
+  assert_false(stored_selection.matches_retention(changed_deadline, limits))
+  assert_false(
+    stored_selection.matches_retention(
+      changed_deadline,
+      limits,
+      data_policy_cid=stored_selection.material().effective_data_policy_cid,
+    ),
+  )
+  let wrong_version = @run_publication.publication_contract_json(retained).replace(
+    old="actql-result-retention-policy/0.1",
+    new="invalid-version",
+  )
+  assert_true(
+    @run_publication.admit_publication_contract(
+      "result_retention_policy",
+      wrong_version,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    is Err(InvalidField("version")),
+  )
   assert_eq(
     selected_reads,
     [7, 2, 8, 9, 13, 12, 11, 10].map(index => {
