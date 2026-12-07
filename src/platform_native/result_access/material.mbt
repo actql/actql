@@ -112,15 +112,17 @@ pub fn prepare_native_result_material_receiver(
   // Metadata uses the existing bounded contract envelope. The payload byte
   // ceiling is independent and remains enforced by the frame and sink.
   let resolved = match
-    store.resolve_committed_result(
-      request.namespace_id,
-      request.authority_scope_cid,
-      request.run_definition_cid,
-      request.result_name,
-      65536,
-      max_nodes,
-      max_depth,
-    ) {
+    store.with_publication_read(EnterPublicationStore, fn(read) {
+      read.resolve_committed_result(
+        request.namespace_id,
+        request.authority_scope_cid,
+        request.run_definition_cid,
+        request.result_name,
+        65536,
+        max_nodes,
+        max_depth,
+      )
+    }) {
     Ok(Some(value)) => value
     Ok(None) => return Err(MaterialAccess(ResultUnavailable))
     Err(issue) => return Err(MaterialAccess(Store(issue)))

@@ -14,7 +14,6 @@ type WitnessCorpus = {version: string; policy: Record<string, string | number>;
 type AggregateCorpus = {value: number; policy_cid: string; witness_cid: string;
   payloads: {value: string | null; bytes: number; within_ceiling: boolean}[]};
 const contract: Contract = JSON.parse(readFileSync(new URL('../spec/contracts/actql-capacity-host-policy.json', import.meta.url), 'utf8'));
-const source = readFileSync(new URL('../src/capacity_policy/policy.mbt', import.meta.url), 'utf8');
 const optional = ['max_aggregate_string_bytes','max_analytic_frame_memberships','max_analytic_input_wire_bytes','max_analytic_output_wire_bytes','max_analytic_partition_wire_bytes','max_file_listing_items','max_graph_construction_edges','max_graph_construction_input_rows','max_graph_construction_nodes'];
 
 test('capacity policy schema and admitted field set are identical and closed', () => {
@@ -30,13 +29,9 @@ test('capacity policy schema and admitted field set are identical and closed', (
   for (const field of [...fields, ...optional]) assert.deepEqual(schema.properties[field], {
     type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER,
   });
-  const body = source.match(/let fields : Array\[String\] = \[([\s\S]*?)\]/)?.[1];
-  assert.ok(body, 'Missing closed product field inventory');
-  const product = [...body.matchAll(/"([a-z_]+)"/g)].map(m => m[1]);
-  assert.deepEqual(product, [...fields].sort(), 'Product field inventory or canonical order drift');
-  const optionalBody = source.match(/let optional_fields : Array\[String\] = \[([\s\S]*?)\]/)?.[1];
-  assert.ok(optionalBody, 'Missing optional policy field inventory');
-  assert.deepEqual([...optionalBody.matchAll(/"([a-z_]+)"/g)].map(m=>m[1]), optional);
+  // The MoonBit construction-inventory test checks the same fixed preimage.
+  assert.equal(machineCid([fields.toSorted(), optional]),
+    'sha256:8a77a1f9054adbf7ba7acd9a5141ac85a676fa0b1308d392e2261cbce4899c66');
 });
 
 test('synthetic all-one policy has a fixed independent canonical identity', () => {

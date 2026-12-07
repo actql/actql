@@ -13,6 +13,7 @@ import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {deriveInstalledRowWrite as deriveInstalledRowWriteOriginal} from './installed-row-effect-standard-write.mjs';
 import {createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
 import {createInstalledRowEffectClaims, createInstalledRowEffectRecoveryEntries} from './installed-row-effect-claims.mjs';
+import {createInstalledMappedRequestMatch, createInstalledRowRequestMatch} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import {prepareInstalledRowEffectCaptureInputs} from './installed-row-effect-capture-inputs.mjs';
 import {registerInstalledEffectDependencyOriginal, retireInstalledEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
@@ -24,6 +25,7 @@ import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {githubAddCommentRequestJson, githubCommentExchangeJson, githubCommentRequestCid,
   githubFinalizeCommentRequestJson, githubCommentSubjectExchangeJson, githubLogicalCommentRequest} from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
+import {clientEffectRequestFactsAdmit, clientEffectMappedRowMatches, clientEffectRowRequestMatches, clientEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {GITHUB_GRAPHQL_PATH, GITHUB_GRAPHQL_READ_OPERATION} from
@@ -616,17 +618,17 @@ test('standard cold recovery uses saved original requests without calling the pr
   const owner = {owned: driver};
   const ownerOf = member => {assert.equal(member, originalMember); return owner;};
   const fail = code => {throw Object.assign(new Error(code), {code});};
-  const sameValue = (left, right) => canonicalJson(left) === canonicalJson(right);
-  const targeted = kind => ['update', 'upsert', 'delete'].includes(kind);
   const {entryOf} = createInstalledRowEffectRequests({
-    ownerOf, cidPattern: /^sha256:[0-9a-f]{64}$/u, targeted, sameValue,
-    sameEffectValue: (_kind,left,right) => sameValue(left,right), resourceFields: () => ({}),
+    ownerOf, cidPattern: /^sha256:[0-9a-f]{64}$/u, admitRequestFacts: clientEffectRequestFactsAdmit,
+    matchesMappedRequest: createInstalledMappedRequestMatch({clientEffectMappedRowMatches}), resourceFields: () => ({}),
     commandContentRow: () => assert.fail('No Content lookup in the recovered CREATE fixture'), fail,
   });
-  const {orderedSourceIndexes} = createInstalledRowEffectClaims({fail});
+  const {orderedSourceIndexes} = createInstalledRowEffectClaims({
+    effect: {}, moon: {clientEffectPreviewSourceIndexes}, fail,
+  });
   const {recoveredEntries} = createInstalledRowEffectRecoveryEntries({
     singular: owner, ownerOf, entryOf, orderedSourceIndexes, resourceFields: () => ({}),
-    sameEffectValue: (_kind, left, right) => sameValue(left, right), sameValue, targeted, fail,
+    matchesRequest: createInstalledRowRequestMatch({clientEffectRowRequestMatches}), fail,
   });
   // If the standard driver supplies the existing capture codec, retain its
   // original output; a legacy driver has no such saved request material.

@@ -101,8 +101,6 @@ pub fn Library::open_journal_inspection_database(Self, String, Int64) -> Databas
 pub fn Library::open_local_store_database_with_custody(Self, String, Int64) -> Result[Database, NativeSqliteOpenFailure]
 pub fn Library::open_original_local_store_database_with_custody(Self, NativeStoreOperationOriginal, String, Int64, existing? : Bool) -> Result[Database, NativeSqliteOpenFailure]
 pub fn Library::open_original_remote_database_with_custody(Self, NativeStoreOperationOriginal, String, Int64, existing? : Bool) -> Result[Database, NativeSqliteOpenFailure]
-pub fn Library::open_original_shared_publication_with_custody(Self, NativeStoreOperationOriginal, String, @filesystem.NativeFileOwnership, Int64, Int64, existing~ : Bool) -> Result[Database, NativeSqliteOpenFailure]
-pub fn Library::open_owned_publication_bootstrap_with_custody(Self, String, @filesystem.NativeFileOwnership, Int64, Int64) -> Result[Database, NativeSqliteOpenFailure]
 pub fn Library::open_owned_shared_journal_with_custody(Self, String, @filesystem.NativeFileOwnership, Int64, Int64, existing~ : Bool) -> Result[Database, NativeSqliteOpenFailure]
 pub fn Library::version(Self) -> String
 

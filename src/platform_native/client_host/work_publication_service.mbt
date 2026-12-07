@@ -28,7 +28,7 @@ fn[E] install_native_client_work_publication_service(
   bind_original~ : ((String) -> Result[Unit, E])? = None,
   fence_original~ : ((
     String,
-    (@sqlite.NativeStoreWrite?) -> Result[
+    (@publication_store.NativePublicationStoreRoute) -> Result[
       @native_publication.NativeRunPublicationResult,
       @native_publication.NativeRunPublicationIssue,
     ],
@@ -168,7 +168,7 @@ fn[E] install_native_client_work_publication_service(
             definition,
             binding,
             current_authorization,
-            () => commit(None),
+            () => commit(EnterPublicationStore),
           )
         Some(fence) => fence(binding, commit)
       }

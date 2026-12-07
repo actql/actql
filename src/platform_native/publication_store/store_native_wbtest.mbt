@@ -1281,26 +1281,28 @@ fn commit_native_fixture(
   store : Store,
   fixture : NativePublicationCommitFixture,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
-  store.commit_publication(
-    fixture.run_definition,
-    fixture.invocation,
-    fixture.definitions,
-    fixture.artifacts,
-    fixture.derivations,
-    fixture.orderings,
-    fixture.retentions,
-    fixture.bindings,
-    [fixture.schema_wire],
-    fixture.manifest,
-    fixture.receipt,
-    fixture.captured_run,
-    fixture.request,
-    fixture.attempt,
-    fixture.index,
-    65536,
-    4096,
-    32,
-  )
+  store.with_publication_write(EnterPublicationStore, fn(write) {
+    write.commit_publication(
+      fixture.run_definition,
+      fixture.invocation,
+      fixture.definitions,
+      fixture.artifacts,
+      fixture.derivations,
+      fixture.orderings,
+      fixture.retentions,
+      fixture.bindings,
+      [fixture.schema_wire],
+      fixture.manifest,
+      fixture.receipt,
+      fixture.captured_run,
+      fixture.request,
+      fixture.attempt,
+      fixture.index,
+      65536,
+      4096,
+      32,
+    )
+  })
 }
 
 ///|
@@ -1322,14 +1324,16 @@ test "native visibility insert reconciles a reply lost before or after the write
     let index = @publication.project_public_index_read(fixture.index).unwrap()
     let read = (original : Store) => {
       original
-      .inspect_committed_publication(
-        index.namespace_id,
-        index.authority_scope_cid,
-        index.run_definition_cid,
-        65536,
-        4096,
-        32,
-      )
+      .with_publication_read(EnterPublicationStore, fn(read) {
+        read.inspect_committed_publication(
+          index.namespace_id,
+          index.authority_scope_cid,
+          index.run_definition_cid,
+          65536,
+          4096,
+          32,
+        )
+      })
       .unwrap()
     }
     assert_true(read(store) is None)
@@ -1434,9 +1438,11 @@ test "native File publication preparation retains the original occurrence and st
   )
   assert_true(
     store
-    .inspect_committed_publication(
-      "namespace_id", scope, definition, 65536, 4096, 32,
-    )
+    .with_publication_read(EnterPublicationStore, fn(read) {
+      read.inspect_committed_publication(
+        "namespace_id", scope, definition, 65536, 4096, 32,
+      )
+    })
     .unwrap()
     is None,
   )
@@ -1820,74 +1826,82 @@ async test "native publication commit is unique durable and restart-visible" {
   )
   assert_true(
     store
-    .inspect_committed_publication(
-      "namespace_id",
-      fixture.authority_scope_cid,
-      @publication.publication_contract_identity(fixture.run_definition),
-      65536,
-      4096,
-      32,
-    )
+    .with_publication_read(EnterPublicationStore, fn(read) {
+      read.inspect_committed_publication(
+        "namespace_id",
+        fixture.authority_scope_cid,
+        @publication.publication_contract_identity(fixture.run_definition),
+        65536,
+        4096,
+        32,
+      )
+    })
     .unwrap()
     is None,
   )
   assert_true(
-    store.commit_publication(
-      fixture.run_definition,
-      fixture.invocation,
-      fixture.definitions,
-      fixture.artifacts,
-      fixture.derivations,
-      fixture.orderings,
-      fixture.retentions,
-      [],
-      [],
-      fixture.manifest,
-      fixture.receipt,
-      fixture.captured_run,
-      fixture.request,
-      fixture.attempt,
-      fixture.index,
-      65536,
-      4096,
-      32,
-    )
+    store.with_publication_write(EnterPublicationStore, fn(write) {
+      write.commit_publication(
+        fixture.run_definition,
+        fixture.invocation,
+        fixture.definitions,
+        fixture.artifacts,
+        fixture.derivations,
+        fixture.orderings,
+        fixture.retentions,
+        [],
+        [],
+        fixture.manifest,
+        fixture.receipt,
+        fixture.captured_run,
+        fixture.request,
+        fixture.attempt,
+        fixture.index,
+        65536,
+        4096,
+        32,
+      )
+    })
     is Err(PublicationCommit(_)),
   )
   assert_true(
     store
-    .inspect_committed_publication(
-      "namespace_id",
-      fixture.authority_scope_cid,
-      @publication.publication_contract_identity(fixture.run_definition),
-      65536,
-      4096,
-      32,
-    )
+    .with_publication_read(EnterPublicationStore, fn(read) {
+      read.inspect_committed_publication(
+        "namespace_id",
+        fixture.authority_scope_cid,
+        @publication.publication_contract_identity(fixture.run_definition),
+        65536,
+        4096,
+        32,
+      )
+    })
     .unwrap()
     is None,
   )
   assert_true(
-    store.commit_publication(
-      fixture.run_definition,
-      fixture.invocation,
-      fixture.definitions,
-      fixture.artifacts,
-      fixture.derivations,
-      fixture.orderings,
-      fixture.retentions,
-      fixture.bindings,
-      ["{\"other\":{\"nullable\":false,\"type\":\"integer\"}}"],
-      fixture.manifest,
-      fixture.receipt,
-      fixture.captured_run,
-      fixture.request,
-      fixture.attempt,
-      fixture.index,
-      65536,
-      4096,
-      32,
-    )
+    store.with_publication_write(EnterPublicationStore, fn(write) {
+      write.commit_publication(
+        fixture.run_definition,
+        fixture.invocation,
+        fixture.definitions,
+        fixture.artifacts,
+        fixture.derivations,
+        fixture.orderings,
+        fixture.retentions,
+        fixture.bindings,
+        ["{\"other\":{\"nullable\":false,\"type\":\"integer\"}}"],
+        fixture.manifest,
+        fixture.receipt,
+        fixture.captured_run,
+        fixture.request,
+        fixture.attempt,
+        fixture.index,
+        65536,
+        4096,
+        32,
+      )
+    })
     is Err(DeliveryIssuance(_)),
   )
   assert_true(
@@ -1926,39 +1940,43 @@ async test "native publication commit is unique durable and restart-visible" {
     32,
   ).unwrap()
   assert_true(
-    store.commit_publication(
-      fixture.run_definition,
-      fixture.invocation,
-      fixture.definitions,
-      fixture.artifacts,
-      fixture.derivations,
-      fixture.orderings,
-      fixture.retentions,
-      fixture.bindings,
-      [fixture.schema_wire],
-      fixture.manifest,
-      fixture.receipt,
-      fixture.captured_run,
-      fixture.request,
-      competing_attempt,
-      competing_index,
-      65536,
-      4096,
-      32,
-    )
+    store.with_publication_write(EnterPublicationStore, fn(write) {
+      write.commit_publication(
+        fixture.run_definition,
+        fixture.invocation,
+        fixture.definitions,
+        fixture.artifacts,
+        fixture.derivations,
+        fixture.orderings,
+        fixture.retentions,
+        fixture.bindings,
+        [fixture.schema_wire],
+        fixture.manifest,
+        fixture.receipt,
+        fixture.captured_run,
+        fixture.request,
+        competing_attempt,
+        competing_index,
+        65536,
+        4096,
+        32,
+      )
+    })
     is Err(PublicationCommitConflict),
   )
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 512L, 8L, 65536L).unwrap()
   let visible = reopened
-    .inspect_committed_publication(
-      "namespace_id",
-      fixture.authority_scope_cid,
-      @publication.publication_contract_identity(fixture.run_definition),
-      65536,
-      4096,
-      32,
-    )
+    .with_publication_read(EnterPublicationStore, fn(read) {
+      read.inspect_committed_publication(
+        "namespace_id",
+        fixture.authority_scope_cid,
+        @publication.publication_contract_identity(fixture.run_definition),
+        65536,
+        4096,
+        32,
+      )
+    })
     .unwrap()
     .unwrap()
   assert_eq(
@@ -1970,15 +1988,17 @@ async test "native publication commit is unique durable and restart-visible" {
     fixture.schema_wire,
   )
   let resolved = reopened
-    .resolve_committed_result(
-      "namespace_id",
-      fixture.authority_scope_cid,
-      @publication.publication_contract_identity(fixture.run_definition),
-      "answer",
-      65536,
-      4096,
-      32,
-    )
+    .with_publication_read(EnterPublicationStore, fn(read) {
+      read.resolve_committed_result(
+        "namespace_id",
+        fixture.authority_scope_cid,
+        @publication.publication_contract_identity(fixture.run_definition),
+        "answer",
+        65536,
+        4096,
+        32,
+      )
+    })
     .unwrap()
     .unwrap()
   assert_eq(
@@ -1991,15 +2011,17 @@ async test "native publication commit is unique durable and restart-visible" {
     @publication.publication_contract_identity(fixture.manifest),
   )
   assert_true(
-    reopened.resolve_committed_result(
-      "namespace_id",
-      fixture.authority_scope_cid,
-      @publication.publication_contract_identity(fixture.run_definition),
-      "missing",
-      65536,
-      4096,
-      32,
-    )
+    reopened.with_publication_read(EnterPublicationStore, fn(read) {
+      read.resolve_committed_result(
+        "namespace_id",
+        fixture.authority_scope_cid,
+        @publication.publication_contract_identity(fixture.run_definition),
+        "missing",
+        65536,
+        4096,
+        32,
+      )
+    })
     is Err(
       DeliveryIssuance(@publication.DeliveryIssuanceUnknownResult("missing")),
     ),
@@ -2373,8 +2395,18 @@ test "native lookup keeps retained admission without a streaming record unresolv
     result_name: "answer",
     attempt_id,
   }
+  let detached = store.with_write(write => Ok(write)).unwrap()
+  assert_true(
+    store.with_publication_read(BorrowPublicationJournal(detached), read => {
+      read.lookup_result_delivery(scope)
+    })
+    is Err(InvalidConfiguration),
+  )
   for _ in 0..<2 {
-    guard store.lookup_result_delivery(scope) is Ok(Some(value)) else {
+    guard store.with_publication_read(EnterPublicationStore, fn(read) {
+        read.lookup_result_delivery(scope)
+      })
+      is Ok(Some(value)) else {
       fail("durable original admission is not absence")
     }
     assert_eq(
