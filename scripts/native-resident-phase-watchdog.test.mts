@@ -8,36 +8,15 @@ import {readFileSync} from 'node:fs';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {parse, type Program} from 'acorn';
 import {nativeResidentPortableCoreBuildArgs} from './native-resident-portable-preparation.mjs';
 import {residentAllocationFailureSummary, residentConsumerFailureSummary, retainResidentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
 import {crashResidentReconciliationObserver, timedResidentPreparation} from './fixtures/native-resident-lifecycle.mjs';
 
-import {runResidentPhaseWatchdog} from './fixtures/native-resident-watchdog.mjs';
+import {runResidentPhaseWatchdog, type WatchdogReport} from './fixtures/native-resident-watchdog.mjs';
 
-type Statement = Program['body'][number];
-type VariableDeclaration = Extract<Statement, {type: 'VariableDeclaration'}>;
-type Identifier = {name: string};
-type OriginalPhase = {phase: string; line: number};
-type WatchdogObservation = Partial<OriginalPhase> & {event: string; cleanup?: string};
-type WatchdogResult = {code: number | null; timedOut: boolean; signal: NodeJS.Signals | null;
-  lastPhase?: OriginalPhase};
-type WatchdogOptions = {phaseTimeoutMilliseconds?: number; killGraceMilliseconds?: number;
-  report(record: WatchdogObservation): void};
-type Watchdog = (script: string, options: WatchdogOptions) => Promise<WatchdogResult>;
 type PreparationTiming = {scope: string; phase: string; milliseconds: number; succeeded: boolean};
 
 const source = readFileSync(new URL('./test-native-resident-site.mjs', import.meta.url), 'utf8');
-const watchdogSource = readFileSync(new URL('./fixtures/native-resident-watchdog.mjs', import.meta.url), 'utf8');
-const syntax = parse(watchdogSource, {ecmaVersion: 'latest', sourceType: 'module'});
-const declaration = syntax.body.find(node => node.type === 'VariableDeclaration' &&
-  node.declarations.some(value => (value.id as Identifier).name === 'residentPhaseKinds')) as VariableDeclaration;
-const initializer = declaration.declarations.find(value => (value.id as Identifier).name === 'residentPhaseKinds')!.init!;
-const kinds: Set<string> = Function(`return (${watchdogSource.slice(initializer.start, initializer.end)});`)();
-const original = syntax.body.flatMap(node => node.type === 'ExportNamedDeclaration' && node.declaration ? [node.declaration] : [])
-  .find(node => node.type === 'FunctionDeclaration' && node.id?.name === 'runResidentPhaseWatchdog');
-assert(original);
-const supervise: Watchdog = Function('fork', 'residentPhaseKinds', `return (${watchdogSource.slice(original.start, original.end)});`)(fork, kinds);
 
 test('Resident consumer diagnostics preserve the original refusal under relay noise without private fields',()=>{
   const refused={kind:'consumer-refused',reason:'retained-input',boundary:'producer-route',request_cid:'private-request',
@@ -124,7 +103,7 @@ test('Native Resident watchdog fails a real stalled original group and preserves
     writeFileSync(new URL('./original.txt',import.meta.url),'original failure evidence');
     process.on('SIGTERM',()=>{});setInterval(()=>{},1000);
     ${phase('bundle-activated', 1)}${phase('engine-contracts-enter', 2)}`);
-  const reports: WatchdogObservation[] = [];
+  const reports: WatchdogReport[] = [];
   const result = await runResidentPhaseWatchdog(f.script, {phaseTimeoutMilliseconds: 100,
     killGraceMilliseconds: 100, report: value => reports.push(value)});
   assert.equal(result.code, 124);
@@ -138,7 +117,7 @@ test('Native Resident watchdog fails a real stalled original group and preserves
 
 test('Native Resident watchdog retains an original nonzero child outcome without substituting timeout or cleanup', {timeout: 5000}, async t => {
   const f = await childFixture(t, `${phase('bundle-activated', 1)}${phase('run-materials-enter', 2)}process.exit(7);`);
-  const reports: WatchdogObservation[] = [];
+  const reports: WatchdogReport[] = [];
   const result = await runResidentPhaseWatchdog(f.script, {phaseTimeoutMilliseconds: 1000,
     report: value => reports.push(value)});
   assert.equal(result.code, 7);
@@ -160,8 +139,8 @@ test('Native Resident concurrent stop identifies the remaining control without c
   await writeFile(join(f.directory, 'control.mjs'), `
     if(process.argv[2]==='ignore-term')process.on('SIGTERM',()=>{});
     setInterval(()=>{},1000);process.send({ready:true});`);
-  const reports: WatchdogObservation[] = [];
-  const result = await supervise(f.script, {phaseTimeoutMilliseconds: 200,
+  const reports: WatchdogReport[] = [];
+  const result = await runResidentPhaseWatchdog(f.script, {phaseTimeoutMilliseconds: 200,
     killGraceMilliseconds: 100, report: value => reports.push(value)});
   assert.equal(result.code, 124);
   assert.equal(result.timedOut, true);
@@ -173,42 +152,43 @@ test('Native Resident concurrent stop identifies the remaining control without c
 
 test('Native Resident watchdog settles after force stop precedes child close while the group remains observable', async t => {
   const child = Object.assign(new ChildProcess(), {pid: 43123});
-  const signals: NodeJS.Signals[] = [], reports: WatchdogObservation[] = [];
+  const signals: NodeJS.Signals[] = [], reports: WatchdogReport[] = [];
   t.mock.method(process, 'kill', (pid: number, signal: NodeJS.Signals) => {
     assert.equal(pid, -child.pid);
     signals.push(signal);
     return true; // The original group remains observable, not a cleanup ACK.
   });
   t.mock.timers.enable({apis: ['setTimeout']});
-  let completed: WatchdogResult | undefined;
+  let completed = false;
   const outcome = runResidentPhaseWatchdog('original.mjs', {
     forkChild: () => child, phaseTimeoutMilliseconds: 100, killGraceMilliseconds: 100,
     report: value => reports.push(value),
   });
-  outcome.then(value => { completed = value; });
+  void outcome.then(() => { completed = true; });
   child.emit('message', {kind: 'native-resident-phase', phase: 'bundle-activated', line: 7});
   t.mock.timers.tick(100);
   assert.deepEqual(signals, ['SIGTERM']);
   t.mock.timers.tick(100); // The direct child's close notification has not arrived.
-  assert.equal(completed, undefined);
+  assert.equal(completed, false);
   assert.deepEqual(signals, ['SIGTERM', 'SIGKILL']);
   child.emit('close', null, 'SIGKILL');
   await new Promise(resolve => setImmediate(resolve));
   assert(completed, 'closed child must settle after its already-dispatched force stop');
-  assert.equal((completed as WatchdogResult).code, 124);
-  assert.equal((completed as WatchdogResult).timedOut, true);
-  assert.equal((completed as WatchdogResult).signal, 'SIGKILL');
-  assert.deepEqual((completed as WatchdogResult).lastPhase, {phase: 'bundle-activated', line: 7});
+  const result = await outcome;
+  assert.equal(result.code, 124);
+  assert.equal(result.timedOut, true);
+  assert.equal(result.signal, 'SIGKILL');
+  assert.deepEqual(result.lastPhase, {phase: 'bundle-activated', line: 7});
   assert.deepEqual(reports.at(-1), {event: 'timeout', phase: 'bundle-activated',
     line: 7, cleanup: 'unconfirmed'});
-  assert.equal(reports.some(value => value.cleanup === 'confirmed'), false);
+  assert.ok(reports.every(value => value.cleanup === undefined || value.cleanup === 'unconfirmed'));
 });
 
 test('Native Resident watchdog preserves natural success and ignores unselected diagnostic payloads', {timeout: 5000}, async t => {
   const f = await childFixture(t, `${phase('bundle-activated', 1)}
     process.send({kind:'native-resident-phase',phase:'unselected-payload',line:3,body:'never-forward'});
     ${phase('cleanup-calls-returned', 4)}process.exit(0);`);
-  const reports: WatchdogObservation[] = [];
+  const reports: WatchdogReport[] = [];
   const result = await runResidentPhaseWatchdog(f.script, {phaseTimeoutMilliseconds: 1000,
     report: value => reports.push(value)});
   assert.equal(result.code, 0);
@@ -222,10 +202,8 @@ test('Native Resident watchdog preserves natural success and ignores unselected 
 test('Native Resident supervisor TERM stops only its owned group and remains nonzero', {timeout: 5000}, async t => {
   const f = await childFixture(t, `process.on('SIGTERM',()=>{});setInterval(()=>{},1000);${phase('bundle-activated', 1)}`);
   const wrapper = join(f.directory, 'supervisor.mjs');
-  await writeFile(wrapper, `import{fork}from'node:child_process';
-    const residentPhaseKinds=new Set(${JSON.stringify([...kinds])});
-    const supervise=${watchdogSource.slice(original.start, original.end)};
-    const result=await supervise(${JSON.stringify(f.script)},{phaseTimeoutMilliseconds:1000,killGraceMilliseconds:100,
+  await writeFile(wrapper, `import {runResidentPhaseWatchdog} from ${JSON.stringify(new URL('./fixtures/native-resident-watchdog.mjs', import.meta.url).href)};
+    const result=await runResidentPhaseWatchdog(${JSON.stringify(f.script)},{phaseTimeoutMilliseconds:1000,killGraceMilliseconds:100,
       report:value=>{if(value.event==='phase')process.send({armed:true});}});
     process.exitCode=result.code;if(process.connected)process.disconnect();`);
   const parent = fork(wrapper, [], {stdio: ['ignore', 'ignore', 'inherit', 'ipc']});
