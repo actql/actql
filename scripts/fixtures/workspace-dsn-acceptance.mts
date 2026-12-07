@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {readFile} from 'node:fs/promises';
+import {readdir, readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createServer as createHttpServer} from 'node:http';
 import {join} from 'node:path';
@@ -149,6 +149,10 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
       clients.push(legacy);
       assert.equal(Object.hasOwn(legacy.profile, 'workspaceId'), false);
       assert.deepEqual((await legacy.attach(runA.ref)).ref, runA.ref);
+    }
+    for (const label of ['A', 'B'] as const) {
+      const files = await readdir(join(directory, `host-${label}`), {recursive: true});
+      assert.deepEqual(files.filter(name => name.endsWith('.sqlite3')), [join('state', 'client.sqlite3')]);
     }
     return {counts: {...counts}, rows: [{id: 1}, {id: 2}],
       distinctScopes: true, originalRunReused: true, unexpectedDispatches: 0,

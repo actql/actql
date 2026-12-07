@@ -514,7 +514,6 @@ type HttpHost = Readonly<{
   inspectAcquisition: unknown; diagnostic: DiagnosticDelivery;
 }>;
 type ActivatedEmbeddedHost = HttpHost & Parameters<typeof installedHostShutdown>[0] & Readonly<{
-  journal: ClientJournal; store: InstalledPublicationStore;
   answerCheckpoint?: LocalCheckpointAnswer;
 }>;
 type InstalledLocalHost = Parameters<typeof installedHostShutdown>[0] & Readonly<{port: BootstrapPort}>;
@@ -2585,7 +2584,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const originalSourcePreparation = preparation.sourcePreparation();
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
-  const useCanonicalResult = mode === 'local' && originalSourcePreparation === undefined &&
+  const useCanonicalResult = (mode === 'local' || configuredAccount !== undefined) &&
+      originalSourcePreparation === undefined &&
       selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && modelInstallation === undefined &&
       registerModelProviders === undefined && (authorization === undefined || configuredAccount !== undefined) &&
@@ -3608,8 +3608,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return undefined;
       },
     });
+    const diagnostic = createDiagnosticObserver(authorization?.observe);
     const dispatch = installNodeValuesClientDispatchOwner({moon, control: control as DispatchInstallation['control'],
       store: local.publisher.view, storeAuthorityCid: authorityCid(), ...scope, now, hostConnection, beforeDispatch,
+      observed: diagnostic,
       registry: sequenceContracts.admission, values: sequenceContracts.contracts.values,
       fragment: sequenceContracts.contracts.expression, ordered: sequenceContracts.contracts.ordered,
       preparationCustody: localPreparationCustody, retainedRelationOutput,
@@ -3958,11 +3960,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
-    const port = bindInstalledLocalPort(requestPreparation, [{
-      authenticate: () => { current(); return local.principal; },
-      bindOwnedRequest: preparation.bindSourceRequest,
+    const hostOperations = {
+      workspaceForPrincipal: () => workspaceId,
       authorizeConnection: hostConnection,
-      negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, 'local', false, resultReadLimits,
+      negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
         request => issueNodeClientSubmissionEpoch({journal: local.journal, moon, authorizedScope}, request)),
       check: checkForConnection(hostConnection, local.authorization).check, plan, staticEffectExplanation,
       submitIntent: request => withSubmissionWork(request, submission.submitAttempt),
@@ -4071,10 +4072,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         payloadLimits: {maxFileBytes: hostResultStorePolicy.maxObjectBytes, maxReadBytes: hostResultStorePolicy.maxObjectBytes,
           windowBytes: Math.min(physicalContentReadWindowBytes, limits.maxWireBytes)},
       }),
-      maxRowBytes: resultReadLimits.maxRowWireBytes,
-    }]);
-    return Object.assign(host, {
-      port,
+      observe: diagnostic,
+    } satisfies HttpHost['hostOperations'];
+    const lifespan = {
+      diagnostic,
       initialControl: preparation.initialControl, retireModelRuntime,
       async prepareShutdown() {
         await dispatch.drain();
@@ -4083,6 +4084,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       closeRequestJournal: local.journal.close,
       closePublicationStore: local.publisher.view.close,
+    };
+    if (mode === 'remote') {
+      return Object.assign(host, lifespan, {
+        hostOperations,
+        async inspectAcquisition() { throw new Error('AcquisitionInspectionDenied'); },
+      });
+    }
+    const port = bindInstalledLocalPort(requestPreparation, [{
+      ...hostOperations,
+      authenticate: () => { current(); return local.principal; },
+      bindOwnedRequest: preparation.bindSourceRequest,
+      maxRowBytes: resultReadLimits.maxRowWireBytes,
+    }]);
+    return Object.assign(host, lifespan, {
+      port,
     });
   }
   const controlHistory = bindNodeControlHistory(moon);
@@ -8715,6 +8731,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   let hostJournalOpen: SelectedHostJournal['openRequestJournal'] | undefined;
   let hostJournalOpenValues: SelectedHostJournal['openCanonicalValuesInstallation'];
   let valuesInstallationFlight: ReturnType<OpenCanonicalValuesInstallation> | undefined;
+  let valuesPublication: Awaited<ReturnType<OpenCanonicalValuesInstallation>>['publisher'] | undefined;
   let hostJournalCloseValues: SelectedHostJournal['closeValuesJournal'];
   let closeSelectedValuesJournal: (() => Promise<Readonly<{pending: boolean}>>) | undefined;
   let hostJournalOwnership: SelectedHostJournal['publicationOwnership'] | undefined;
@@ -8869,6 +8886,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         throw clientOperationError('InstalledHostJournalCleanupPending');
       }
       closeSelectedValuesJournal = undefined;
+      valuesPublication = undefined;
     }
     if (resultPublication !== undefined) {
       resultPublicationClose ??= resultPublication.close;
@@ -9136,6 +9154,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         assertInitialControlHostPreparation(originals);
         const original = await Reflect.apply(open, owner, args);
         assertInitialControlHostPreparation(originals);
+        valuesPublication = original.publisher;
         return original;
       });
       return valuesInstallationFlight;
@@ -9175,12 +9194,16 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       return resultReadWorkspace;
     },
     assertResultPublicationCurrent(): undefined {
+      if (valuesPublication !== undefined) {
+        valuesPublication.authorityInScope();
+        return;
+      }
       if (resultPublication === undefined) throw clientOperationError('HostResultPublicationUnavailable');
       resultPublication.assertCurrent();
     },
     beforeResultPublicationOperation(operation: string) {
-      if (resultPublication === undefined) throw clientOperationError('HostResultPublicationUnavailable');
-      resultPublication.beforeOperation(operation);
+      if (resultPublication !== undefined) return resultPublication.beforeOperation(operation);
+      return preparation.assertResultPublicationCurrent();
     },
     openResultPublicationStore(root: string, storeAuthorityCid: string,
         control: Parameters<SelectedHostResult['openStore']>[1]) {

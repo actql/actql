@@ -457,7 +457,7 @@ async function configuredLocal(t: TestContext) {
     version: 'actql-execution-account-config/0.1', account_id: 'configured-local', entries: [
       {...subject, entry_id: 'execute', outcome: execute, resource: {any_of: ['source-free-values']}, operation: {any_of: ['write']}},
       {...subject, entry_id: 'read-output', outcome: read, resource: {any_of: ['result/answer']}, operation: {any_of: ['read']}},
-      {...subject, entry_id: 'run', outcome: 'allow', resource: {any_of: ['run']}, operation: {any_of: ['publish', 'read']}},
+      {...subject, entry_id: 'run', outcome: 'allow', resource: {any_of: ['run']}, operation: {any_of: ['read']}},
     ],
   }), {mode: 0o600});
   await writeAccount('allow');
