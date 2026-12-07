@@ -1,11 +1,12 @@
 import {createClientDispatchCleanup} from '../host-node/client-dispatch-cleanup.mjs';
+import {runInstalledStrategy, StrategyHostError} from '../host-common/strategy.mjs';
 import {runtimeFailure} from '../host-common/compiler-binding.generated.mjs';
 import {dispatchFailureSnapshot as snapshot, publicBudgetFailureMessage as publicBudgetMessage, retainedBudgetFailureMessage as retainedBudgetMessage} from '../host-node/client-dispatch-diagnostic.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
-import type {AnyNode, CallExpression, ClassDeclaration, ExportNamedDeclaration, Identifier, VariableDeclarator} from 'acorn';
+import type {AnyNode, CallExpression, Identifier, VariableDeclarator} from 'acorn';
 import {checkedLocalManagedAdvance} from './managed-advance-diagnostic.mjs';
 
 type OriginalFailure = Error & {primaryDiagnostic?: unknown};
@@ -44,21 +45,40 @@ test('pending cleanup diagnostics retain only closed inert owner and phase DATA'
   assert.equal(snapshot({cleanupDiagnostic: {...data, get continuation() {return assert.fail('no getter');}}})!.cleanupDiagnostic, undefined);
 });
 
-test('the existing Site failure wrapper preserves original resource DATA without traversing causes', () => {
-  const text = readFileSync(new URL('../host-common/strategy.mjs', import.meta.url), 'utf8');
-  const body = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body;
-  const declaration = (body.find(value => value.type === 'ExportNamedDeclaration' && (value.declaration as ClassDeclaration | undefined)?.id?.name === 'StrategyHostError') as ExportNamedDeclaration).declaration!;
-  const memberNode = body.flatMap(value => value.type === 'VariableDeclaration' ? value.declarations : []).find(value => (value.id as Identifier).name === 'failureMember')!;
-  const factory = body.find(value => value.type === 'FunctionDeclaration' && value.id!.name === 'ownedStrategyFailure')!;
-  const ErrorClass = Function('return (' + text.slice(declaration.start, declaration.end) + ');')();
-  const member = Function('return (' + text.slice(memberNode.init!.start, memberNode.init!.end) + ');')();
-  const wrap = Function('StrategyHostError', 'failureMember', 'return (' + text.slice(factory.start, factory.end) + ');')(ErrorClass, member);
+test('the existing Site failure wrapper preserves original resource DATA without traversing causes', async () => {
   const diagnostic = Object.freeze({code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'resource', task: 44, dimension: 'retained_bytes'});
   const original = Object.assign(new Error('original'), {primaryDiagnostic: diagnostic});
-  const middle = wrap(original, 'StrategyExecutionFailed');
-  const outer = wrap(middle, 'StrategyExecutionFailed');
-  assert.equal(outer.primaryFailure, middle);
-  assert.equal(outer.primaryDiagnostic, diagnostic);
+  const cleanupFailure = new Error('original stop refusal');
+  const noCall = () => assert.fail('preflight refusal must not start compute');
+  async function wrap(primary: Error) {
+    const setup = {};
+    let stops = 0;
+    const core = {
+      siteControl: undefined,
+      count: noCall, next: noCall, taskCapacity: noCall, completed: noCall, finished: noCall,
+      closeOutputs: noCall, output: noCall, usage: noCall, explain: noCall,
+      stop(actual: object) {
+        assert.strictEqual(actual, setup);
+        stops++;
+        throw cleanupFailure;
+      },
+    };
+    try {
+      await runInstalledStrategy({setup, runtime: {core, contributions: []},
+        publication: {beforeCompute() {throw primary;}}});
+    } catch (error) {
+      assert(error instanceof StrategyHostError);
+      assert.equal(stops, 1);
+      assert.strictEqual(error.cause, primary);
+      return error;
+    }
+    assert.fail('preflight must preserve the failure while stopping');
+  }
+  const middle = await wrap(original);
+  const outer = await wrap(middle);
+  assert.strictEqual(outer.primaryFailure, middle);
+  assert.strictEqual(outer.primaryDiagnostic, diagnostic);
+  assert.deepEqual(outer.cleanupErrors, [cleanupFailure, cleanupFailure]);
   assert.deepEqual(snapshot(outer)!.primaryDiagnostic, diagnostic);
 });
 
