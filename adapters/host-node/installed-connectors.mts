@@ -23,6 +23,7 @@
 // `load` also receives the Host's own `ledgerRoot` and returns the Effect
 // Site hooks (`installed-effect.mjs`).
 import {basename} from 'node:path';
+import {types} from 'node:util';
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import type {InstalledConnectorEntry as DeclaredEntry, InstalledConnectorTable} from '../../packages/local-node/index.d.ts';
 import {validInstalledEffectIdentityProfile, validInstalledResponseHeaders}
@@ -240,11 +241,12 @@ export function bindInstalledAcquisitionSelector(entries: readonly DeclaredEntry
   return async (profile: unknown, runtime: unknown) => {
     const version = (profile as {version?: unknown} | null | undefined)?.version;
     if (typeof version !== 'string') fail('InvalidInstalledSourceProfile');
-    // Standalone identity readers borrow the same linked registry as a
-    // configured Host when they have no runtime of their own.
-    const candidate = runtime as Partial<Runtime> | undefined;
-    const moon = typeof candidate?.clientProgramInstallAcquisitionProfiles === 'function' &&
-      typeof candidate.clientProgramSelectAcquisitionProfile === 'function' ? candidate as Runtime :
+    // Profile validation still precedes provider operations. Inspect only
+    // own runtime exports, without invoking accessors or Proxy traps.
+    const hasRegistry = runtime !== null && typeof runtime === 'object' && !types.isProxy(runtime) &&
+      typeof Object.getOwnPropertyDescriptor(runtime, 'clientProgramInstallAcquisitionProfiles')?.value === 'function' &&
+      typeof Object.getOwnPropertyDescriptor(runtime, 'clientProgramSelectAcquisitionProfile')?.value === 'function';
+    const moon = hasRegistry ? runtime as Runtime :
       await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
         import.meta.url).href) as Runtime;
     if (!states.has(moon)) {
