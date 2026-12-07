@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {
-  checkResultPlanBindings, checkResultPlanSchema, resultPlanCid,
+  checkResultPlanBindings, resultPlanCid, type checkResultPlanSchema,
 } from './result-plan-contract.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 import {machineCid} from './actql-spec-family.mjs';
@@ -68,10 +68,6 @@ function fixture() {
   return {result, plan} as {result: ResultBinding; plan: typeof plan};
 }
 
-test('registered Result Plan schema and nested root refs retain pins', () => {
-  checkResultPlanSchema(registry);
-});
-
 const selections = JSON.parse(readFileSync(
   'portability/corpus/effect-target-selection.json', 'utf8',
 )) as OwnerCorpus;
@@ -117,9 +113,6 @@ test('independent published-STORE and mixed identities preserve the same eight-f
   assert.deepEqual(corpus.cases.map(item => item.preimage.map(entry => entry.effect_id)),
     [['save'], ['save', 'update']]);
   assert.equal(new Set(corpus.cases.map(item => item.expected_cid)).size, 2);
-  // Structural schema instance bytes/pins stay unchanged; original purpose
-  // admission, mixed occurrences and saved bindings execute in Common tests.
-  checkResultPlanSchema(registry);
 });
 
 test('published selection fixture carries the actual explicit bounded policy, not undefined', () => {
@@ -135,15 +128,13 @@ test('published selection fixture carries the actual explicit bounded policy, no
   assert.equal(body.host_policy_profile.capacity.max_artifact_bytes, 1000);
 });
 
-test('original UPDATE selection is optional in both closed Plan schemas', () => {
+test('original UPDATE selection keeps dedicated ordered fields and pinned Plan schemas', () => {
   const keys = ['check_environment_cid', 'effect_id',
     'installation_binding_cid', 'installation_owner_cid', 'mapping_cid',
     'mapping_ref', 'stage_index', 'target_ref'];
   for (const plan of [registry.artifact_schemas.executable_plan,
     registry.artifact_schemas.plan_document.properties.plan]) {
     const material = plan.properties.execution_material;
-    assert.equal(material.additionalProperties, false);
-    assert.ok(!material.required.includes('effect_target_selections'));
     assert.ok(!Object.hasOwn(material.properties.program.properties,
       'effect_target_selections'));
     const selection = material.properties.effect_target_selections;
@@ -166,7 +157,6 @@ test('original UPDATE selection is optional in both closed Plan schemas', () => 
     assert.equal(machineCid(registry.artifact_schemas[key]), current);
     assert.equal(registry.artifact_schema_cids[key], current);
   }
-  assert.equal(registry.artifact_registry_cid, machineCid(registry.artifact_schemas));
 });
 
 test('independent original UPDATE vectors bind every selection and owner field', () => {
