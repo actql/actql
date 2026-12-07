@@ -17,7 +17,7 @@ async test "a quota stop keeps an accepted page and its unfetched position" {
   let calls = []
   let consumed = []
   let declared : Declaration[Int32, String, Int32] = {
-    next: after => Ok(Some(fixture_request(after))),
+    next: (after, _) => Ok(Some(fixture_request(after))),
     inspect: _ => Ok(0),
     exhausted: quota => quota == 0,
     accept: (receipt, _) => Ok(Rows([1], Cursor("next"), receipt.use_cid)),
@@ -54,6 +54,12 @@ async test "a quota stop keeps an accepted page and its unfetched position" {
   assert_eq(calls, [(0, b"")])
   assert_eq(consumed, [1])
   assert_eq(accepted[0].use_cid, "original")
+  let report = stopped.unwrap_err().report(issue => issue is RateLimited(0))
+  assert_true(report.diagnostic)
+  assert_eq(report.cause, None)
+  assert_eq(report.accepted[0].use_cid, "original")
+  assert_eq(report.unfetched.after, Some("next"))
+  assert_eq(report.unfetched.page, 2)
 }
 
 ///|
@@ -61,7 +67,7 @@ async test "a repeated cursor stops before disclosing the rejected page" {
   let calls = Ref(0)
   let consumed = []
   let declared : Declaration[Int32, String, Unit] = {
-    next: after => Ok(Some(fixture_request(after))),
+    next: (after, _) => Ok(Some(fixture_request(after))),
     inspect: _ => Ok(()),
     exhausted: _ => false,
     accept: (receipt, _) => Ok(Rows([1], Cursor("repeat"), receipt.use_cid)),
@@ -103,7 +109,7 @@ async test "a repeated cursor stops before disclosing the rejected page" {
 ///|
 fn progressing_fixture() -> Declaration[Int32, String, Unit] {
   {
-    next: after => Ok(Some(fixture_request(after))),
+    next: (after, _) => Ok(Some(fixture_request(after))),
     inspect: _ => Ok(()),
     exhausted: _ => false,
     accept: (receipt, _) => {
@@ -123,8 +129,16 @@ async test "multiple pages consume observations before advancing the logical cur
   let delivered = []
   let observations = Ref(0)
   let bodies = [b"a", b"observation", b"b"]
+  let remaining = []
+  let declared = {
+    ..progressing_fixture(),
+    next: (after, rows) => {
+      remaining.push((after, rows))
+      Ok(Some(fixture_request(after)))
+    },
+  }
   let outcome : Result[Array[AcceptedPage], Stopped[String, Unit, String]] = read(
-    progressing_fixture(),
+    declared,
     { max_requests: 3, max_rows: 2L, },
     (request, ordinal) => {
       calls.push((ordinal, request.body))
@@ -152,6 +166,7 @@ async test "multiple pages consume observations before advancing the logical cur
   )
   guard outcome is Ok(pages) else { abort("expected complete pages") }
   assert_eq(calls, [(0, b""), (1, b"next"), (2, b"next")])
+  assert_eq(remaining, [(None, 2L), (Some("next"), 1L), (Some("next"), 1L)])
   assert_eq(observations.val, 1)
   assert_eq(delivered, [(1, [1]), (2, [2])])
   assert_eq(pages.map(page => page.use_cid), ["0", "2"])
@@ -239,6 +254,12 @@ async test "cancellation at the exchange keeps the accepted prefix and sends no 
     abort("expected cancellation before the second page")
   }
   assert_true(physical_equal(cause, stop))
+  let report = outcome.unwrap_err().report(issue => issue is Exchange(_))
+  assert_true(report.diagnostic)
+  assert_true(physical_equal(report.cause.unwrap(), stop))
+  assert_true(physical_equal(report.accepted, accepted))
+  assert_eq(report.unfetched.after, Some("next"))
+  assert_eq(report.unfetched.page, 2)
   assert_eq(accepted.map(page => page.use_cid), ["first"])
   assert_eq(calls, [b"", b"next"])
   assert_eq(delivered, [1])

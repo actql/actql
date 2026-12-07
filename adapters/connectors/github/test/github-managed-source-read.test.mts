@@ -9,7 +9,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse, type Identifier, type FunctionDeclaration, type ExportNamedDeclaration} from 'acorn';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 
 type SequenceOwner = typeof import('../site/github-issue-graphql-read.mjs').prepareGitHubSourceReadSequence;
 type Sequence = ReturnType<SequenceOwner>;
@@ -45,6 +46,8 @@ const hooks = registerHooks({
 });
 const prepare = await import(managedModule.href).then(module => module.prepareGitHubSourceReadSequence as SequenceOwner)
   .finally(() => hooks.deregister());
+const commonMoon = await import(new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  import.meta.url).href);
 type ReadPorts = Parameters<SequenceInput['moon']['githubRunRead']>[1];
 
 type PreparedRead = SequenceInput['preparedRead'];
@@ -87,6 +90,7 @@ function protocolFixture({foreign = false, isolatedBody = true, pagePending, pro
     identity(actual: unknown) {assert.equal(actual,grant);return 'original-grant';},
     useProjection(value: unknown) {return value;},
   }),journal:{}});
+  registerCredentialHttpAdmission(credential.control, commonMoon);
   let sends = 0, closeAttempts = 0;
   const decoder = {};
   const moon: SequenceInput['moon'] = Object.freeze({
@@ -114,7 +118,7 @@ function protocolFixture({foreign = false, isolatedBody = true, pagePending, pro
       if (finishFailure !== undefined) throw finishFailure;
       await ports.consume('[{"id":"original"}]', 1);
       ports.current();
-      return {kind: 'complete' as const, wire: '[{"page":1,"useCid":"original-use-0","rows":1}]'};
+      return {kind: 'complete' as const, pages: [{page: 1, useCid: 'original-use-0', rows: 1}]};
     },
     githubRetireRead(read: unknown) {
       assert.equal(read, decoder);

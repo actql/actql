@@ -1,4 +1,5 @@
 import {types as nodeTypes} from 'node:util';
+import {runtimeIsOk} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {httpsCredentialResponseWindowBytes, httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum}
   from '../site-node/https-credential-resource.mjs';
@@ -145,6 +146,11 @@ export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, 
     responseHeadersRequire=runtime?.clientProgramInstalledEffectOperationResponseHeadersRequire,
     charge=runtime?.clientProgramInstalledEffectOperationCharge,
     retire=runtime?.clientProgramInstalledEffectOperationRetire;
+  const observeHeaders=runtime && !nodeTypes.isProxy(runtime)
+    ? Object.getOwnPropertyDescriptor(runtime,'clientCredentialHttpObserveResponseHeaders')?.value
+    : undefined;
+  const validResponseHeaderNames=(names: readonly string[]) => names.length===0 ||
+    (typeof observeHeaders==='function' && runtimeIsOk(observeHeaders(names,[])));
   if (![readPlan,select,isPhysical,transfer,responseBackingFits,borrow,start,charge,retire].every(value=>typeof value==='function')) {
     fail('InstalledEffectOperationRuntimeUnavailable');
   }
@@ -242,10 +248,9 @@ export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, 
     if(body!==undefined&&typeof body!=='string')fail('UnsupportedInstalledEffectHttpRepresentation');
     const bytes=body===undefined?0:Buffer.byteLength(body);
     if(bytes>maxRequestBytes)fail('InstalledEffectRequestByteLimit');
-    // Freeze the same declared names through the existing exchange owner;
-    // Common checks only its original empty-selection constraint, no pricing.
+    // Own the declaration before Common checks its names and reservation.
     const names=responseHeadersRequire===undefined?undefined:
-      ownResponseHeaderNames(fields.responseHeaders?.value);
+      ownResponseHeaderNames(fields.responseHeaders?.value,validResponseHeaderNames);
     if(names!==undefined) {
       checked(Reflect.apply(responseHeadersRequire!,runtime,[token,names,httpsCredentialResponseHeaderByteLimit]));
       originalRecord();

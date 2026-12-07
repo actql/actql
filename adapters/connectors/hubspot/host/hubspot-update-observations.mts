@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {ownHttpRequest} from '../../../host-common/http-exchange.mjs';
+import {ownHttpRequest, type HttpRequestValidation} from '../../../host-common/http-exchange.mjs';
 import {projectHubSpotAccountIdentity, HUBSPOT_ACCOUNT_DETAILS_OPERATION} from '../site/hubspot-account-read.mjs';
 import {HUBSPOT_PROPERTIES_READ_OPERATION} from '../site/hubspot-object-read.mjs';
 import {HUBSPOT_OBJECT_BATCH_READ_OPERATION} from '../site/hubspot-target-read.mjs';
@@ -35,7 +35,7 @@ type RequestPorts = Pick<Requests, 'nativeTargetRead' | 'objectType'> &
   Readonly<{requestFacts(request: unknown): Pick<ReturnType<Requests['requestFacts']>, 'target'>}>;
 type Limits = Readonly<Record<(typeof limitNames)[number], number>>;
 type Options = Readonly<{moon: unknown; portalId: string; installedFor(member: HubSpotUpdateMember): Omit<Selection, 'objectType'> | undefined;
-  requests: RequestPorts; limits: unknown; maxRows?: number}>;
+  requests: RequestPorts; limits: unknown; maxRows?: number; requestValidation?: HttpRequestValidation}>;
 type CatalogSlot = 'schema' | 'schema-before' | 'schema-after';
 export type HubSpotReadSlot = 'account' | CatalogSlot | 'target';
 type HttpMethod = 'GET' | 'POST';
@@ -88,7 +88,7 @@ export class HubSpotUpdateObservationFailure extends Error {
   }
 }
 
-export function createHubSpotUpdateObservationAdapter({moon, portalId, installedFor, requests, limits, maxRows}: Options) {
+export function createHubSpotUpdateObservationAdapter({moon, portalId, installedFor, requests, limits, maxRows, requestValidation}: Options) {
   if (!/^[1-9][0-9]{0,10}$/u.test(portalId ?? '') || typeof installedFor !== 'function' ||
       nodeTypes.isProxy(installedFor) || nodeTypes.isAsyncFunction(installedFor)) fail('InvalidHubSpotUpdateObservation');
   const native = capture(moon, ['hubspotRecheckAccountIdentityJson', 'hubspotProjectProperties',
@@ -156,7 +156,7 @@ export function createHubSpotUpdateObservationAdapter({moon, portalId, installed
         fail('InvalidHubSpotUpdateAuthorization');
       }
       const authorization = original === undefined ? selectedAuthorization : original.value;
-      const http = ownHttpRequest(request);
+      const http = ownHttpRequest(request, undefined, requestValidation);
       const input: RequestInput = {grant: authorization.grant, useId: selectedAuthorization.useId,
         operations: new Map([[operation, Object.freeze({method: http.method, path: http.target,
           headers: http.headers, ...(http.body === undefined ? {} : {body: http.body})})]]),

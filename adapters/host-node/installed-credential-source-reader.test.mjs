@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createInstalledCredentialSourceReader} from './installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 import {startInstalledRowRun} from './installed-row-run.mjs';
 
 // Actual common reader and RowRun lifetime JS. Site issuer/private binding,
@@ -12,7 +12,8 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
 // Real shared page-reader lifecycle with explicit Site/charge/schema ports.
 // A returned opaque page is DATA; these ports establish no normal authority,
 // numerical backing or compiled row-schema acceptance.
-function projectedReaderFixture({page, chargeFailure, consumeFailure, consumePending, acceptedCount = 2, reserveTransfer} = {}) {
+function projectedReaderFixture({page, chargeFailure, consumeFailure, consumePending, acceptedCount = 2,
+  reserveTransfer, responseHeaders} = {}) {
   const events = [], projectedPage = Object.freeze({}), charge = Object.freeze({});
   const response = Object.freeze({accepted: true, statusCode: 200, body: Buffer.from('original provider bytes')});
   const original = Object.freeze({grant: {}, useId: 'original', scope: Object.freeze({operation: 'read'})});
@@ -32,7 +33,7 @@ function projectedReaderFixture({page, chargeFailure, consumeFailure, consumePen
     }});
   const factory = createInstalledCredentialSourceReader({capacity: {}, originalSite,
     assertCurrent() {}, operation: 'read', maxResponses: 1, maxResponseBytes: 128, maxSecretBytes: 128,
-    preparePageReader() {return Object.freeze({fetchPage() {return {method: 'GET', path: '/one'};},
+    preparePageReader() {return Object.freeze({fetchPage() {return {method: 'GET', path: '/one', responseHeaders};},
       decodePage(actual) {
         assert.equal(actual, response);events.push('decode');
         return page ?? {projectedPage, rowCount: 2, done: true};
@@ -72,6 +73,18 @@ test('shared reader typed page rejects mixed representations before schema consu
   await assert.rejects(f.reader.read(), {code: 'InvalidInstalledSourceDecodedPage'});
   assert.equal(f.counts().consumes, 0);f.reader.requestStop();
   assert.equal(f.reader.observe().cleanupConfirmed, true);assert.equal(f.factory.retire(), true);
+});
+
+test('standard reader refuses an invalid response header declaration before calling the Site', async () => {
+  for (const responseHeaders of [['authorization'], ['Link'], ['link', 'link'], [8]]) {
+    const f = projectedReaderFixture({responseHeaders});
+    await assert.rejects(f.reader.read(), {code: 'InvalidHttpResponseHeaderNames'});
+    assert.deepEqual(f.counts(), {sends: 0, charges: 0, consumes: 0, closes: 0});
+    f.reader.requestStop();
+    assert.equal(f.reader.observe().cleanupConfirmed, true);
+    assert.equal(f.factory.retire(), true);
+    assert.equal(f.counts().closes, 1);
+  }
 });
 
 test('shared reader typed page cannot replace the actual admitted row count', async () => {

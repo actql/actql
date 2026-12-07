@@ -13,7 +13,7 @@ import {readSalesforceQuery, readSalesforceManagedQuery} from
 import {credentialInvocationBindingKeys} from
   '../../../host-common/credential-scope-fields.generated.mjs';
 import {createInstalledCredentialSourceReader} from
-  '../../../host-node/installed-credential-source-reader.mjs';
+  '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {installedJsonSourceReaderLimitNames} from
   '../../../host-node/installed-credential-source-reader.mjs';
 import {invokeScopedCredentialOperation} from

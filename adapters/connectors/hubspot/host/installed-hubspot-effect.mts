@@ -6,6 +6,7 @@ import {isAbsolute} from 'node:path';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
+import {ownRuntimeRequestValidation} from '../../../host-common/http-exchange.mjs';
 import {runtimeField, runtimeUnboxedReferenceOption} from '../../../host-common/compiler-binding.generated.mjs';
 import {refusedEffectPreparation} from '../../../host-common/effect-preparation-result.mjs';
 import {captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';
@@ -285,6 +286,7 @@ export async function loadInstalledHubSpotEffect(profile: unknown, {moon, provid
       const requestRecheckCapacity = runtimeUnboxedReferenceOption(quantity(8, [mappingLimits.maxProperties], [], []));
       if (!requestRecheckCapacity) fail('HubSpotEffectConstructionUnavailable');
       const write = hubspotUpdateDriver({moon: providerMoon, site, authorization, connection, requestRecheckCapacity,
+        requestValidation: ownRuntimeRequestValidation(moon),
         origin: siteProfile.apiOrigin, portalId: source.portalId, connectorId: source.connectorId,
         siteBindingCid, generationCid, installedFor, metadataResources: source.metadataResources,
         requestLimits: Object.freeze({maxProperties: mappingLimits.maxProperties, body: bodyLimits,

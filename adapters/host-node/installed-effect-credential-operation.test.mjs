@@ -4,8 +4,10 @@ import {maxHeaderSize} from 'node:http';
 import {openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
 import {openHttpsCredentialBinding,closeHttpsCredentialBinding,callHttpsCredentialResource} from '../site-node/https-credential-resource.mjs';
 import {invokeScopedCredentialOperation} from '../host-common/owned-invocation-context.mjs';
+import {registerCredentialHttpAdmission} from '../host-common/remote-credential-control.mjs';
 import {prepareInstalledRowCaptureChild} from './installed-row-capture-cleanup.mjs';
 import * as implementation from './installed-effect-plan.mjs';
+import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 // Native Plan/Account issuer/Journal ports are explicit. The shared operation,
 // capture retainer, scoped invocation, Credential binding and TLS are real.
@@ -18,7 +20,7 @@ test('same original Effect operation reserves before binding and accounts exact 
     siteKey:'site',siteGeneration:1,runtimeBundleCid:'runtime',connectorRegistration:'fixture',connectorRevision:'fixture/1',
     resourceOrigin:server.origin,runInvocationCid:'run',taskAttempt:1,dispatchRequestCid:'dispatch',operation:'create'});
   const raw=Object.freeze({grant,scope}),purpose=Object.freeze({kind:'effect',resource:'rows'});
-  const control={identity:()=> 'original-grant'},journal={
+  const control=registerCredentialHttpAdmission({identity:()=> 'original-grant'},commonMoon),journal={
     claim(){return {replayed:false,grant,use:{},record:{useCid:'use',grantCid:'original-grant'}};},authorize(){},finish(){}};
   const resolveSecret=async()=> 'fixture-secret';
   let aliasesRetired=false,retired=false;
@@ -66,7 +68,8 @@ async function operationFixture(t,{reply=()=>({body:'{}'})}={}){
     siteKey:'site',siteGeneration:1,runtimeBundleCid:'runtime',connectorRegistration:'fixture',connectorRevision:'fixture/1',
     resourceOrigin:server.origin,runInvocationCid:'run',taskAttempt:1,dispatchRequestCid:'dispatch',operation:'create'});
   const raw=Object.freeze({grant,scope}),controls={borrows:0,bindings:0,starts:0,settles:0,charges:[],retiredAliases:false,physical:true,transfer:1089n,responseBacking:true,responseChecks:0};
-  const runtime={clientProgramInstalledEffectManagedOperationPlan:()=>({$tag:1,_0:plan}),
+  const runtime={clientCredentialHttpObserveResponseHeaders:commonMoon.clientCredentialHttpObserveResponseHeaders,
+    clientProgramInstalledEffectManagedOperationPlan:()=>({$tag:1,_0:plan}),
     clientProgramInstalledEffectManagedPlanOperation:()=>({$tag:1,_0:extent}),clientProgramInstalledEffectOperationExtentPhysical:()=>controls.physical,
     clientProgramInstalledEffectOperationExtentTransfer:()=>controls.transfer,
     clientProgramInstalledEffectOperationResponseBackingFits(original,bytes){assert.equal(this,runtime);assert.equal(original,extent);assert.equal(bytes,64);controls.responseChecks++;return controls.responseBacking;},
@@ -75,7 +78,7 @@ async function operationFixture(t,{reply=()=>({body:'{}'})}={}){
     clientProgramInstalledEffectOperationCharge(original,bytes){assert.equal(original,token);controls.charges.push(bytes);return {$tag:1,_0:undefined};},
     clientProgramInstalledEffectOperationRetire(original,ack){assert.equal(original,token);assert.equal(ack,true);controls.settles++;return {$tag:1,_0:true};}};
   const run={runtime,value:parent,prepared,request:identity,operationPlan:plan,readPlan:runtime.clientProgramInstalledEffectManagedOperationPlan};
-  const control={identity:()=> 'original-grant'},journal={claim:()=>({replayed:false,grant,use:{},record:{useCid:'use',grantCid:'original-grant'}}),authorize(){},finish(){}};
+  const control=registerCredentialHttpAdmission({identity:()=> 'original-grant'},commonMoon),journal={claim:()=>({replayed:false,grant,use:{},record:{useCid:'use',grantCid:'original-grant'}}),authorize(){},finish(){}};
   const resolveSecret=async()=> 'fixture-secret',bindings=[];
   const site=Object.freeze({runtimeBundleCid:'runtime',connectorRegistration:'fixture',connectorRevision:'fixture/1',referenceCurrent:()=>true,
     authorizationPurpose(original){if(original!==raw)throw Object.assign(new Error('foreign original'),{code:'ForeignIssuerOriginal'});return {kind:'effect',resource:'rows'};},
@@ -547,6 +550,30 @@ test('Unit projector disposal followed by changed current keeps the original ful
   disposed=false;f.controls.retiredAliases=true;assert.equal(await child.release(),true);
 });
 
+
+test('the actual Effect child refuses invalid response header declarations before charging or sending',async t=>{
+  for(const names of [['authorization'],['Link'],['etag','etag']]){
+    const f=await operationFixture(t);
+    const declarations=[];
+    f.runtime.clientCredentialHttpObserveResponseHeaders=(declared,received)=>{
+      assert.deepEqual(received,[]);
+      declarations.push([...declared]);
+      return commonMoon.clientCredentialHttpObserveResponseHeaders(declared,received);
+    };
+    f.runtime.clientProgramInstalledEffectOperationResponseHeadersRequire=()=>assert.fail('invalid names cannot reach reservation');
+    const child=f.create(({authorization,credential,callResource})=>callResource({
+      ...credential,...authorization,maxRequestBytes:1024,maxResponseBytes:64,
+      operations:new Map([['create',Object.freeze({method:'POST',path:'/create',body:'{}',responseHeaders:names})]]),
+    }));
+    await assert.rejects(child.prepare(),{code:'InvalidHttpResponseHeaderNames'});
+    assert.deepEqual(declarations,[names]);
+    assert.deepEqual(f.controls.charges,[]);
+    assert.equal(f.server.seen().length,0);
+    f.controls.retiredAliases=true;
+    assert.equal(await child.release(),true);
+    assert.equal(f.controls.settles,1);
+  }
+});
 
 test('empty header original is checked before actual TLS and success keeps body through same completion and cleanup',async t=>{
   const f=await operationFixture(t,{reply:()=>({headers:{etag:'"original"','x-fixture':'received'},body:'{"ok":true}'})});

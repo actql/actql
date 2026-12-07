@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createInstalledCredentialSourceReader} from './installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 
 // Constructor/method-selection controls only. These ports issue no grant,
 // physical read, Common capacity, business Run or cleanup acknowledgement.

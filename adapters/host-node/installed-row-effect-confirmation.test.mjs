@@ -8,8 +8,8 @@ import {createInstalledRowEffectDriverControls} from './installed-row-effect-dri
 import {createInstalledRowEffectReadDecision} from './installed-row-effect-authorization.mjs';
 import {parse} from 'acorn';
 import * as providerMoon from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
-import {clientStartEffectResponseConfirmation, clientRecoverEffectResponseProjection,
-  clientContinueEffectResponseRecovery}
+import {clientCredentialHttpObserveResponseHeaders, clientStartEffectResponseConfirmation,
+  clientRecoverEffectResponseProjection, clientContinueEffectResponseRecovery}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {captureInstalledStandardCreateLimits, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
@@ -413,7 +413,7 @@ test('actual installer rejects an unpriced confirmation even without marker fina
   write.request = () => assert.fail('No provider constructor before missing read-phase backing refusal');
   const unused = () => assert.fail('No grant/authorization before missing read-phase backing refusal');
   await assert.rejects(createInstalledRowEffect({
-    moon: {}, write, connectorId: 'github-fixture', connectorRegistration: 'github', connectorRevision: 'github/0.1',
+    moon: {clientCredentialHttpObserveResponseHeaders}, write, connectorId: 'github-fixture', connectorRegistration: 'github', connectorRevision: 'github/0.1',
     connection: 'original connection', environmentWire: '{}', runtimeBundleCid: tag, bindingCid: tag,
     ledgerRoot: 'must-not-open-ledger', site: {issueEffectGrant: unused, issueReadGrant: unused},
     authorization: {authorize: unused},

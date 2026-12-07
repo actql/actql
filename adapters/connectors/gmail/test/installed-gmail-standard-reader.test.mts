@@ -12,7 +12,7 @@ import {captureConfigurationReaders} from '../../../host-node/source-profile-jso
 import {captureInstalledSourceServices} from '../../../host-node/installed-host-services.mjs';
 import * as labelModule from '../site/gmail-label-list-read.mjs';
 import {gmailThreadReaderLimitNames} from '../site/gmail-thread-limits.mjs';
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {openHttpsCredentialBinding, closeHttpsCredentialBinding, callHttpsCredentialResource}
   from '../../../site-node/https-credential-resource.mjs';

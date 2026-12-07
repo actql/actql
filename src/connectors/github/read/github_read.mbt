@@ -149,7 +149,7 @@ fn GitHubRead::request(
       verb: Post,
       path: "/graphql",
       headers: @catalog.request_headers(),
-      response_headers: @catalog.response_headers,
+      response_headers: acquisition_response_headers,
       body: @utf8.encode(body),
       max_request_bytes: self.limits.max_request_bytes,
       max_response_bytes: self.limits.max_bytes,
@@ -288,7 +288,7 @@ fn GitHubRead::declaration(
   self : Self,
 ) -> @progress.Declaration[Json, Issue, @catalog.RateLimitBasis] {
   {
-    next: after => self.request(after),
+    next: (after, _) => self.request(after),
     accept: (reply, remaining) => self.accept(reply, remaining),
     inspect: response => {
       let headers : @catalog.HeaderObservation = { entries: response.headers, }

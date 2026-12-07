@@ -1,4 +1,6 @@
 import {checked} from './runtime-result.mjs';
+import {runtimeIsOk} from './compiler-binding.generated.mjs';
+import type {HttpRequestValidation} from './http-exchange.mjs';
 
 type AdmissionFields = [method: string, target: string, bodyPresent: boolean,
   bodyBytes: number, bodyLimit: number, binary: boolean, binaryLimit: number, mediaType: string,
@@ -15,6 +17,17 @@ type CredentialHttpBindings = {
   clientCredentialHttpObserveResponseHeaders(names: readonly string[], raw: readonly string[]): unknown;
   clientCredentialHttpOutcome(method: string, reachedTransport: boolean,
     hasResponse: boolean, status: number): unknown;
+  clientCredentialHttpTextOriginalMatches?(projection: readonly string[], useCid: string, grantCid: string,
+    useId: string, observedVerb: string, expectedVerb: string, observedTarget: string,
+    expectedTarget: string, observedBytes: number, expectedBytes: number, observedBody: string,
+    expectedBody: string): boolean;
+  requestValidation?: Required<HttpRequestValidation>;
+};
+
+type CredentialHttpDraftExports = {
+  clientCredentialHttpDraftBody: NonNullable<HttpRequestValidation['body']>;
+  clientCredentialHttpRequestHeaders: NonNullable<HttpRequestValidation['headers']>;
+  clientCredentialHttpMediaType: NonNullable<HttpRequestValidation['mediaType']>;
 };
 
 const admissions = new WeakMap<object, CredentialHttpBindings>();
@@ -23,16 +36,29 @@ const admissions = new WeakMap<object, CredentialHttpBindings>();
 // physical Host owns JS values, origin and body storage.
 export function registerCredentialHttpAdmission<Control extends object>(control: Control, moon: unknown): Control {
   const {clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
-    clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome} =
-    (moon ?? {}) as Partial<CredentialHttpBindings>;
+    clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome,
+    clientCredentialHttpDraftBody: body, clientCredentialHttpRequestHeaders: headers,
+    clientCredentialHttpMediaType: mediaType, clientCredentialHttpTextOriginalMatches} =
+    (moon ?? {}) as Partial<CredentialHttpBindings & CredentialHttpDraftExports>;
   if (typeof clientCredentialHttpAdmission === 'function' &&
       typeof clientCredentialHttpHeaderCounts === 'function' &&
       typeof clientCredentialHttpObserveResponseHeaders === 'function' &&
       typeof clientCredentialHttpOutcome === 'function') {
+    const requestValidation = typeof body === 'function' && typeof headers === 'function' && typeof mediaType === 'function'
+      ? Object.freeze({body, headers, mediaType,
+        responseHeaderNames: (names: readonly string[]) => runtimeIsOk(clientCredentialHttpObserveResponseHeaders(names, []))})
+      : undefined;
     admissions.set(control, Object.freeze({clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
-      clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome}));
+      clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome,
+      clientCredentialHttpTextOriginalMatches, requestValidation}));
   }
   return control;
+}
+
+export function credentialHttpRequestValidation(control: unknown) {
+  return control !== null && (typeof control === 'object' || typeof control === 'function')
+    ? admissions.get(control)?.requestValidation
+    : undefined;
 }
 
 export function credentialHttpAdmission(control: object) {

@@ -14,11 +14,20 @@ import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source
 import {callHttpsCredentialResource, openHttpsCredentialBinding, closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';
-import {GITHUB_GRAPHQL_READ_OPERATION, readGitHubIssuesByNode, readGitHubPullRequestsByNode, readGitHubIssueCommentsByNode} from '../site/github-issue-graphql-read.mjs';
+import {GITHUB_GRAPHQL_READ_OPERATION} from '../site/github-issue-graphql-read.mjs';
+import {runNodeConnectorRead} from '../../../host-common/node-connector-read.mjs';
+import type {NodeConnectorReadOptions, Prefix, Response, Row} from '../../../host-common/node-connector-read.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
 import type {TestContext} from 'node:test';
 
-type DriverOptions = Parameters<typeof readGitHubIssuesByNode>[0];
+type SequenceOptions = Parameters<typeof import('../site/github-issue-graphql-read.mjs').prepareGitHubSourceReadSequence>[0];
+type DriverOptions = Omit<NodeConnectorReadOptions, 'consumeObservation' | 'consumePage'> & Readonly<{
+  moon: SequenceOptions['moon']; repository: SequenceOptions['repository']; limits: SequenceOptions['limits'];
+  filters?: Readonly<{state: string; labels?: readonly string[]; since?: string}>;
+  chargePage?(body: Response['body']): unknown;
+  consumeObservation?(charge: unknown): unknown;
+  consumePage?(rows: readonly Row[], page: number, ticket: Readonly<{charge: unknown}>): unknown;
+}>;
 type World = ReturnType<Parameters<typeof graphqlRoute>[0]>;
 type ServerOptions = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>;
 type Resource = 'issues' | 'pull_requests' | 'issue_comments';
@@ -72,8 +81,6 @@ const A = {nodeId: 'R_A', databaseId: 1296269, nameWithOwner: 'octo/hello'};
 export async function openGitHubReadFixture(t: TestContext, state: World,
   {faults = [], beforeAuthorize, accounted = false, resource = 'issues'}: FixtureOptions = {}) {
   assert.ok(resource === 'issues' || resource === 'pull_requests' || resource === 'issue_comments');
-  const readRows = resource === 'issues' ? readGitHubIssuesByNode
-    : resource === 'pull_requests' ? readGitHubPullRequestsByNode : readGitHubIssueCommentsByNode;
   const fixture = await openHttpsExchangeFixture(t, {faults,
     routes: [graphqlRoute(() => state)]});
   const root = await mkdtemp(join(tmpdir(), 'actql-github-graphql-'));
@@ -115,9 +122,9 @@ export async function openGitHubReadFixture(t: TestContext, state: World,
     rowRun = await accountedGitHubRows(() => closeHttpsCredentialBinding(binding!) === 'closed', resource);
   }
   let reads = 0;
-  const read = (overrides: Partial<DriverOptions> = {}) => {
+  const read = async (overrides: Partial<DriverOptions> = {}) => {
     const id = reads++;
-    return readRows({moon, repository: A,
+    const options: DriverOptions = {moon, repository: A,
       credential,
       callResource: callHttpsCredentialResource,
       authorizationFor: async index => {
@@ -129,7 +136,50 @@ export async function openGitHubReadFixture(t: TestContext, state: World,
         maxRequestBytes: 16_384, maxSubjects: 100},
       ...(rowRun === undefined ? {} : {chargePage: rowRun.charge,
         consumeObservation: rowRun.observe, consumePage: rowRun.page}),
-      ...overrides});
+      ...overrides};
+    const {moon: decoder, repository, filters = {state: 'all'}, limits,
+      chargePage, consumeObservation, consumePage} = options;
+    const prefix: Prefix = {read: undefined};
+    const rows: Row[] = [];
+    let charge: unknown;
+    try {
+      const pages = await runNodeConnectorRead({
+        ...options,
+        consumeObservation() {
+          if (chargePage !== undefined && consumeObservation === undefined) {
+            const code = 'GitHubObservationNotAdmitted';
+            throw Object.assign(new Error(code), {code});
+          }
+          return consumeObservation?.(charge);
+        },
+        async consumePage(pageRows, page) {
+          if (consumePage !== undefined) await consumePage(pageRows, page, Object.freeze({charge}));
+          for (const row of pageRows) rows.push(row);
+        },
+      }, {
+        prefix, originalChanged: 'GitHubResponseOriginalChanged',
+        prepare: () => decoder.githubPrepareRead(resource, repository?.nodeId, repository?.databaseId,
+          repository?.nameWithOwner, filters.state, filters.labels ?? [], filters.since !== undefined, filters.since,
+          limits?.maxPages, limits?.maxRows, limits?.perPage, limits?.maxBytes, limits?.maxNodes,
+          limits?.maxDepth, limits?.maxRequestBytes, limits?.maxSubjects,
+          chargePage !== undefined && (consumeObservation === undefined || consumePage === undefined)),
+        run: (read, ports) => decoder.githubRunRead(read, chargePage === undefined ? ports : {
+          ...ports,
+          async send(...args) {
+            const response = await ports.send(...args);
+            ports.current();
+            charge = await chargePage(response.body);
+            return response;
+          },
+        }),
+      });
+      return Object.freeze({rows: Object.freeze(rows), pages, complete: true});
+    } finally {
+      if (prefix.read !== undefined) {
+        assert.equal(decoder.githubRetireRead(prefix.read), true);
+        prefix.read = undefined;
+      }
+    }
   };
   return {fixture, journal, read, rowRun, credential};
 }

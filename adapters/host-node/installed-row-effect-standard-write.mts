@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
-import {ownHttpRequest, ownRequestHeaders, ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
+import {ownHttpRequest, ownRequestHeaders, ownResponseHeaderNames,
+  type HttpRequestValidation} from '../host-common/http-exchange.mjs';
 import {invokeScopedCredentialOperation} from '../host-common/owned-invocation-context.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 import {localContractLimits} from './local-publication-limits.mjs';
@@ -50,7 +51,8 @@ type RecoveryContext = Readonly<{
 }>;
 
 // Standard CREATE plumbing for the SAME Row Effect, not another lifecycle.
-export function deriveInstalledRowWrite(write: unknown, connectorRegistration: unknown) {
+export function deriveInstalledRowWrite(write: unknown, connectorRegistration: unknown,
+  validation?: HttpRequestValidation) {
   const fail: () => never = () => { throw Object.assign(new TypeError('InvalidInstalledRowWrite'),
     {code: 'InvalidInstalledRowWrite'}); };
   const cid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value);
@@ -86,8 +88,8 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
       ![maxRequestBytes, maxResponseBytes].every(value => Number.isSafeInteger(value) && value > 0) ||
       typeof map !== 'function' || typeof classify !== 'function' ||
       nodeTypes.isAsyncFunction(map) || nodeTypes.isAsyncFunction(classify)) fail();
-  const headers = ownRequestHeaders(data(http, 'headers', true));
-  const responseHeaders = ownResponseHeaderNames(data(http, 'responseHeaders', true));
+  const headers = ownRequestHeaders(data(http, 'headers', true), validation?.headers);
+  const responseHeaders = ownResponseHeaderNames(data(http, 'responseHeaders', true), validation?.responseHeaderNames);
   const requestDomain = 'actql-installed-row-write-request/0.1';
   const recoveryKind = 'standard_row_write';
   const finalization = data(write, 'finalization', true);
@@ -119,10 +121,10 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
         !['GET', 'POST', 'HEAD'].includes(readMethod) || !text(readPath) ||
         ![requestBytes, responseBytes].every(value => Number.isSafeInteger(value) && value > 0) ||
         [body, project].some(fn => typeof fn !== 'function' || nodeTypes.isAsyncFunction(fn))) fail();
-    const readHeaders = ownRequestHeaders(data(readHttp, 'headers', true));
-    const readResponseHeaders = ownResponseHeaderNames(data(readHttp, 'responseHeaders', true));
+    const readHeaders = ownRequestHeaders(data(readHttp, 'headers', true), validation?.headers);
+    const readResponseHeaders = ownResponseHeaderNames(data(readHttp, 'responseHeaders', true), validation?.responseHeaderNames);
     const template = ownHttpRequest({method: readMethod, path: readPath,
-      query: data(readHttp, 'query', true), headers: readHeaders});
+      query: data(readHttp, 'query', true), headers: readHeaders}, undefined, validation);
     constructionConfirmation = Object.freeze({resource, operation: readOperation,
       maxRequestBytes: requestBytes, maxResponseBytes: responseBytes});
     metadataTextUnits += resource.length + readOperation.length + readOrigin.length + readMethod.length + template.target.length;
@@ -142,7 +144,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
         const observed = await invokeScopedCredentialOperation({authorization, credential, callResource,
           operation: readOperation, method: readMethod, path: template.target, headers: template.headers,
           ...(absentBody ? {} : {body: preparedBody}), responseHeaders: readResponseHeaders,
-          maxRequestBytes: requestBytes, maxResponseBytes: responseBytes, signal}) as TransportObservation;
+          maxRequestBytes: requestBytes, maxResponseBytes: responseBytes, signal}, validation) as TransportObservation;
         signal?.throwIfAborted();
         const facts = Object.freeze({resource, value, request, providerEvidence,
           accepted: observed.accepted,
@@ -178,10 +180,10 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
           ![requestBytes,responseBytes].every(value => Number.isSafeInteger(value) && value > 0) ||
           typeof body !== 'function' || typeof project !== 'function' ||
           nodeTypes.isAsyncFunction(body) || nodeTypes.isAsyncFunction(project)) fail();
-      const readHeaders = ownRequestHeaders(data(checkHttp, 'headers', true));
-      const readResponseHeaders = ownResponseHeaderNames(data(checkHttp, 'responseHeaders', true));
+      const readHeaders = ownRequestHeaders(data(checkHttp, 'headers', true), validation?.headers);
+      const readResponseHeaders = ownResponseHeaderNames(data(checkHttp, 'responseHeaders', true), validation?.responseHeaderNames);
       const template = ownHttpRequest({method: checkMethod, path: checkPath,
-        query: data(checkHttp, 'query', true), headers: readHeaders});
+        query: data(checkHttp, 'query', true), headers: readHeaders}, undefined, validation);
       constructionCheck = Object.freeze({resource, operation, beforeSend: beforeSend === true,
         maxRequestBytes: requestBytes, maxResponseBytes: responseBytes});
       metadataTextUnits += resource.length + operation.length + checkOrigin.length + checkMethod.length + template.target.length;
@@ -208,7 +210,8 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
           const observed = await invokeScopedCredentialOperation({authorization, credential, callResource,
             operation, method: checkMethod, path: template.target, headers: template.headers,
             ...(absentBody ? {} : {body: value}),
-            responseHeaders: readResponseHeaders, maxRequestBytes: requestBytes, maxResponseBytes: responseBytes, signal}) as TransportObservation;
+            responseHeaders: readResponseHeaders, maxRequestBytes: requestBytes, maxResponseBytes: responseBytes, signal},
+          validation) as TransportObservation;
           signal?.throwIfAborted();
           const projection = Object.freeze({resource, value: mappedValue, request,
             accepted: observed.accepted,
@@ -269,7 +272,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
     const body = data(request, 'body');
     if (typeof body !== 'string') fail();
     const exact = ownHttpRequest({method, path,
-      query: data(request, 'query', true), body, headers}) as PhysicalRequest;
+      query: data(request, 'query', true), body, headers}, undefined, validation) as PhysicalRequest;
     if (Buffer.byteLength(exact.body) > maxRequestBytes) fail();
     const providerCid = data(request, 'requestCid', true);
     if (providerCid !== undefined && !cid(providerCid)) fail();
@@ -442,7 +445,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
       signal?.throwIfAborted();
       const response = await invokeScopedCredentialOperation({authorization, credential,
         callResource, operation, method, path: exact.target, headers: exact.headers,
-        body: exact.body, responseHeaders, maxRequestBytes, maxResponseBytes, signal}) as TransportObservation;
+        body: exact.body, responseHeaders, maxRequestBytes, maxResponseBytes, signal}, validation) as TransportObservation;
       return Object.freeze({observation: Object.freeze({useCid: response.useCid,
         statusCode: response.statusCode, body: response.body}), headers: response.headers});
     },

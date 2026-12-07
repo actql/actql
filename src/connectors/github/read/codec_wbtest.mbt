@@ -86,7 +86,7 @@ test "PullRequest read emits all declared fields without coercing native identit
   ]
   assert_eq(Json(rows), expected)
   assert_true(read.retire())
-  assert_true((plan.next)(None) is Err(_))
+  assert_true((plan.next)(None, 10L) is Err(_))
 }
 
 ///|
@@ -97,7 +97,7 @@ test "PullRequest read refuses a foreign repository before exposing a page" {
     is Err(Decode(IdRepresentationChanged)),
   )
   let bound = pr_read("R_A").declaration()
-  let body = try! @utf8.decode((bound.next)(None).unwrap().unwrap().body)
+  let body = try! @utf8.decode((bound.next)(None, 0L).unwrap().unwrap().body)
   let inner : Json = @json.parse(body)
   guard inner is Object(payload) else { abort("invalid request body") }
   let variables : Json = {
@@ -134,12 +134,12 @@ fn comments_read(max_requests : Int32, max_subjects : Int32) -> GitHubRead {
 test "comment read projects exactly six Source columns and preserves Int64 identity" {
   let read = comments_read(20, 10)
   let plan = read.declaration()
-  (plan.next)(None).unwrap().unwrap() |> ignore
+  (plan.next)(None, 10L).unwrap().unwrap() |> ignore
   assert_true(
     (plan.accept)(test_receipt(comment_bridge_subject_body()), 19)
     is Ok(Observation),
   )
-  (plan.next)(None).unwrap().unwrap() |> ignore
+  (plan.next)(None, 10L).unwrap().unwrap() |> ignore
   let page = (plan.accept)(test_receipt(comment_bridge_page_body()), 18).unwrap()
   guard page is Rows(rows, More, "original-use") else {
     abort("expected one comment page")
@@ -159,17 +159,17 @@ test "comment read projects exactly six Source columns and preserves Int64 ident
   assert_false(wire.contains("IC_not_public_key"))
   assert_false(wire.contains("node_id"))
   assert_true(read.retire())
-  assert_true((plan.next)(None) is Err(_))
+  assert_true((plan.next)(None, 10L) is Err(_))
 }
 
 ///|
 test "comment read refuses absent request and subject limits before sending" {
   assert_true(
-    (comments_read(0, 10).declaration().next)(None)
+    (comments_read(0, 10).declaration().next)(None, 10L)
     is Err(Decode(InvalidResponse)),
   )
   assert_true(
-    (comments_read(20, 0).declaration().next)(None)
+    (comments_read(20, 0).declaration().next)(None, 10L)
     is Err(Decode(InvalidResponse)),
   )
 }
@@ -242,4 +242,22 @@ async test "GitHub errors in HTTP 200 refuse the actual reader before custody" {
     ),
   )
   assert_eq(sent.val, 1)
+}
+
+///|
+test "the generated GitHub Acquisition registers its original factory and response headers" {
+  let bundle = acquisition_bundle((_, registration) => {
+    (
+      @connector.capability_registration_selection_key(registration),
+      pr_read("R_A"),
+    )
+  })
+  let profiles = @connector.install_acquisition_profiles([bundle], 1, 16).unwrap()
+  assert_eq(ACQUISITION_REVISION, "github/0.1")
+  assert_true(profiles.select("github/0.1") is None)
+  guard profiles.select(ACQUISITION_PROFILE) is Some(("github", read)) else {
+    abort("expected the registered GitHub reader")
+  }
+  let request = (read.declaration().next)(None, 10L).unwrap().unwrap()
+  assert_eq(request.response_headers, @catalog.response_headers)
 }

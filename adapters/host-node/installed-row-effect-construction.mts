@@ -1,7 +1,8 @@
 import {mkdir} from 'node:fs/promises';
 import {types as nodeTypes} from 'node:util';
 import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsOk} from '../host-common/compiler-binding.generated.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/http-exchange.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {isInstalledConnectorTableEntry} from './installed-connectors.mjs';
 import {assertInstalledSourceConstruction, retainInstalledSourceConstruction} from './installed-host-services.mjs';
@@ -181,8 +182,16 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
     // managed plan. In the shared stage only the Host invokes the write.
     const declaredUpdate = write !== null && typeof write === 'object' && !nodeTypes.isProxy(write) &&
       Object.getOwnPropertyDescriptor(write, 'kind')?.value === 'update';
-    const standard = write === undefined || declaredUpdate ? undefined
-      : deriveInstalledRowWrite(write, connectorRegistration);
+    let standard: ReturnType<typeof deriveInstalledRowWrite> | undefined;
+    if (write !== undefined && !declaredUpdate) {
+      const runtime = moon && !nodeTypes.isProxy(moon) ? moon : {};
+      const observeHeaders = Object.getOwnPropertyDescriptor(runtime, 'clientCredentialHttpObserveResponseHeaders')?.value;
+      standard = deriveInstalledRowWrite(write, connectorRegistration, {
+        ...ownRuntimeRequestValidation(runtime),
+        responseHeaderNames: names => names.length === 0 ||
+          (typeof observeHeaders === 'function' && runtimeIsOk(observeHeaders(names, []))),
+      });
+    }
     const standardText = declaredUpdate ? deriveInstalledRowTextUpdate(moon, write) : undefined;
     const candidate = write === undefined ? driver : standard?.driver ?? standardText?.owned ?? write;
     const owned = checkDriver(candidate as DriverInput, declaredUpdate);

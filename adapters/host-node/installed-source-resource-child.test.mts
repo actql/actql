@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createInstalledCredentialSourceReader} from './installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 
 // Actual generic reader; explicit Site, grant, binding and charge ports. These
 // tests establish owner sequencing, not native quantities or installed authority.
 function fixture({undeclared=false, foreign=false, pendingClose=false, denyCurrent=false,
-  changedGrant=false, badClose=false}={}) {
+  changedGrant=false, badClose=false, responseHeaders = undefined as unknown,
+  method = 'GET', body = undefined as unknown, headers = undefined as unknown}={}) {
   const root=Object.freeze({grant:{},scope:Object.freeze({operation:'records'})});
   const form=Object.freeze({grant:{},scope:Object.freeze({operation:'form'})});
   const response=Object.freeze({accepted:true,statusCode:200,body:Buffer.from('{}')});
@@ -37,7 +38,7 @@ function fixture({undeclared=false, foreign=false, pendingClose=false, denyCurre
       const authorization=Object.freeze({...form,useId:`form-${i}`});
       await context.readChild({operation:'form',prepare(){return Object.freeze({original:{},originalAuthorization:form,
         authorization,verifyCurrent:changedGrant&&i===1?async()=>{}:verifyCurrent,
-        request:Object.freeze({method:'GET',path:'/form'}),project(value: unknown){assert.equal(value,response);}});}});
+        request:Object.freeze({method,path:'/form',responseHeaders,body,headers}),project(value: unknown){assert.equal(value,response);}});}});
       await context.consumeObservation();
     }},retire(){events.push('protocol-retire');return true;}});},
   });
@@ -66,6 +67,58 @@ test('undeclared or foreign resource child credentials refuse before physical se
     assert.equal(f.factory.retire(),true);
   }
 });
+
+test('managed reader refuses an invalid response header declaration before binding its child', async () => {
+  const f = fixture({responseHeaders: ['set-cookie']});
+  await assert.rejects(f.reader.read(), {code: 'InvalidHttpResponseHeaderNames'});
+  assert.deepEqual(f.counts(), {sends: 0, bindings: 0, formChecks: 0});
+  f.reader.requestStop();
+  assert.equal(f.reader.observe().cleanupConfirmed, true);
+  assert.equal(f.factory.retire(), true);
+});
+
+test('managed reader preserves draft method and body refusals before binding its child', async () => {
+  const cases = [
+    {method: 'TRACE', body: null, code: 'InvalidHttpRequestMethod'},
+    {method: 'GET', body: '', code: 'InvalidHttpRequestBody'},
+    {method: 'PUT', body: undefined, code: 'InvalidHttpRequestBody'},
+    {method: 'POST', body: null, code: 'InvalidHttpRequestBody'},
+    {method: 'POST', body: undefined, code: 'InvalidInstalledSourcePageRequest'},
+  ];
+  for (const {method, body, code} of cases) {
+    const f = fixture({method, body});
+    await assert.rejects(f.reader.read(), {code}, method);
+    assert.deepEqual(f.counts(), {sends: 0, bindings: 0, formChecks: 0});
+    f.reader.requestStop();
+    assert.equal(f.reader.observe().cleanupConfirmed, true);
+    assert.equal(f.factory.retire(), true);
+  }
+});
+
+test('managed reader refuses bad request headers without reading values for rejected names', async () => {
+  const unreadValue = (name: string) => Object.defineProperty([name, ''], 1, {
+    get() {assert.fail('read the value of a rejected header');},
+  });
+  const tooMany = Object.defineProperty(new Array(17), 0, {
+    get() {assert.fail('read a header in a list above the bound');},
+  });
+  const cases = [
+    {headers: [unreadValue('authorization'), ['invalid']], code: 'ReservedHttpRequestHeader'},
+    {headers: [unreadValue('X-Trace')], code: 'InvalidHttpRequestHeaders'},
+    {headers: [['x-trace', 'first'], unreadValue('x-trace')], code: 'InvalidHttpRequestHeaders'},
+    {headers: [['accept', 'leading ']], code: 'InvalidHttpRequestHeaders'},
+    {headers: tooMany, code: 'InvalidHttpRequestHeaders'},
+  ];
+  for (const {headers, code} of cases) {
+    const f = fixture({headers});
+    await assert.rejects(f.reader.read(), {code});
+    assert.deepEqual(f.counts(), {sends: 0, bindings: 0, formChecks: 0});
+    f.reader.requestStop();
+    assert.equal(f.reader.observe().cleanupConfirmed, true);
+    assert.equal(f.factory.retire(), true);
+  }
+});
+
 test('original Form current failure and callback replacement cannot send another request',async()=>{
   const denied=fixture({denyCurrent:true});await assert.rejects(denied.reader.read(),/FormDenied/);
   assert.equal(denied.counts().sends,0);denied.reader.requestStop();assert.equal(denied.factory.retire(),true);

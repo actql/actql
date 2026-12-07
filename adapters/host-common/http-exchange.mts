@@ -5,14 +5,53 @@
 // and admits only the response headers an installation declared, under fixed
 // caps. No secret passes here: the credential resource attaches it.
 //
-// An over-long or unexpected header observation is a typed refusal, never a
-// shortened observation that a provider could read as "no next page".
-// Observed header values are returned to the provider that declared them and
-// are not retained by this boundary.
+import {createRequire} from 'node:module';
+import {types as nodeTypes} from 'node:util';
 import {reservedCredentialHeaders} from './credential-http-reserved.generated.mjs';
 
 type UncheckedRequest = {method: unknown; path: unknown; query?: unknown; headers?: unknown; body?: unknown};
 type QueryConstruction = {maxQueryBytes?: number; maxTargetBytes?: number};
+type HttpDraftBodyValidation = (method: string, present: boolean, requireBody: boolean) => string;
+type HttpRequestHeaderValidation = (count: number, nameAt: (index: number) => string,
+  valueAt: (index: number) => string) => string;
+export type HttpRequestValidation = Readonly<{
+  body?: HttpDraftBodyValidation;
+  headers?: HttpRequestHeaderValidation;
+  mediaType?: (value: string) => boolean;
+  responseHeaderNames?: (names: readonly string[]) => boolean;
+}>;
+
+type CommonRequestValidation = {
+  clientCredentialHttpDraftBody: HttpDraftBodyValidation;
+  clientCredentialHttpRequestHeaders: HttpRequestHeaderValidation;
+  clientCredentialHttpMediaType: NonNullable<HttpRequestValidation['mediaType']>;
+  clientCredentialHttpResponseHeaderNames: NonNullable<HttpRequestValidation['responseHeaderNames']>;
+};
+
+const require = createRequire(import.meta.url);
+let defaultValidation: CommonRequestValidation | undefined;
+function commonRequestValidation() {
+  // The authoring toolkit also imports the constants and reserved-name data
+  // from this module. Request construction alone needs the shipped runtime.
+  defaultValidation ??= require('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js') as
+    CommonRequestValidation;
+  return defaultValidation;
+}
+
+// Capture the Common methods used to construct a request before borrowing a
+// credential. Installed invocations acquire the full policy from their control.
+export function ownRuntimeRequestValidation(runtime: unknown): HttpRequestValidation | undefined {
+  if (runtime === null || typeof runtime !== 'object' || nodeTypes.isProxy(runtime)) return undefined;
+  function method<Type>(name: string): Type | undefined {
+    const field = Object.getOwnPropertyDescriptor(runtime, name);
+    return field && Object.hasOwn(field, 'value') && typeof field.value === 'function'
+      ? Function.prototype.bind.call(field.value, runtime)
+      : undefined;
+  }
+  const body = method<HttpDraftBodyValidation>('clientCredentialHttpDraftBody');
+  const headers = method<HttpRequestHeaderValidation>('clientCredentialHttpRequestHeaders');
+  return body === undefined && headers === undefined ? undefined : Object.freeze({body, headers});
+}
 
 const fail: (code: string) => never = code => {
   throw Object.assign(new Error(code), {code});
@@ -25,25 +64,17 @@ export const exchangeLimits = Object.freeze({
   maxQueryPairs: 32,
   maxQueryBytes: 4096,
   maxObservedHeaders: 16,
-  maxObservedHeaderBytes: 8192,
 });
-
-export const exchangeMethods = Object.freeze(['GET', 'POST', 'PATCH', 'PUT',
-  'DELETE']);
 
 // The typed request and physical resource share one method/body policy. The
 // typed boundary historically allows an absent POST/PATCH body; the physical
 // resource requires it. PUT always requires a string; GET/DELETE never take
 // one. This validates transport shape, not JSON or provider Effect meaning.
 export function checkHttpRequestMethodBody(method: unknown, body: unknown,
-  {requireBody = false} = {}) {
-  if (!exchangeMethods.includes(method as string)) fail('InvalidHttpRequestMethod');
-  const bodyless = method === 'GET' || method === 'DELETE';
-  if ((body !== undefined && typeof body !== 'string') ||
-      (bodyless && body !== undefined) ||
-      (!bodyless && (requireBody || method === 'PUT') && body === undefined)) {
-    fail('InvalidHttpRequestBody');
-  }
+  {requireBody = false, validate = commonRequestValidation().clientCredentialHttpDraftBody} = {}) {
+  const issue = validate(typeof method === 'string' ? method : '', body !== undefined, requireBody);
+  if (issue !== '') fail(issue);
+  if (body !== undefined && typeof body !== 'string') fail('InvalidHttpRequestBody');
 }
 
 // Headers the credential resource owns, that carry credentials, or that
@@ -51,46 +82,31 @@ export function checkHttpRequestMethodBody(method: unknown, body: unknown,
 // never declares them as observed response headers.
 const reservedRequestHeaders = new Set(reservedCredentialHeaders);
 
-const headerNamePattern = /^[a-z0-9][a-z0-9-]*$/u;
-const visibleAscii = /^[\x21-\x7e][\x20-\x7e]*$/u;
-
-function checkHeaderName(name: unknown, code: string) {
-  if (typeof name !== 'string' || !headerNamePattern.test(name) ||
-      Buffer.byteLength(name) > exchangeLimits.maxHeaderNameBytes) {
-    fail(code);
-  }
-  return name;
-}
-
-function checkHeaderValue(value: unknown, code: string) {
-  if (typeof value !== 'string' || !visibleAscii.test(value) ||
-      value.endsWith(' ') ||
-      Buffer.byteLength(value) > exchangeLimits.maxHeaderValueBytes) {
-    fail(code);
-  }
-  return value;
-}
-
 // Allowed non-secret request headers, as ordered `[name, value]` pairs with
 // lowercase names. `accept` may be replaced here; everything the resource
 // owns is reserved.
-export function ownRequestHeaders(headers: unknown = []) {
-  if (!Array.isArray(headers) ||
-      headers.length > exchangeLimits.maxRequestHeaders) {
-    fail('InvalidHttpRequestHeaders');
-  }
-  const names = new Set<string>();
-  return Object.freeze(headers.map((pair: unknown) => {
-    if (!Array.isArray(pair) || pair.length !== 2) {
-      fail('InvalidHttpRequestHeaders');
-    }
-    const name = checkHeaderName(pair[0], 'InvalidHttpRequestHeaders');
-    if (reservedRequestHeaders.has(name as string)) fail('ReservedHttpRequestHeader');
-    if (names.has(name)) fail('InvalidHttpRequestHeaders');
-    names.add(name);
-    return Object.freeze([name, checkHeaderValue(pair[1],
-      'InvalidHttpRequestHeaders')] as const);
-  }));
+export function ownRequestHeaders(headers: unknown = [], validate?: HttpRequestHeaderValidation) {
+  if (!Array.isArray(headers)) fail('InvalidHttpRequestHeaders');
+  const validateHeaders = validate ?? commonRequestValidation().clientCredentialHttpRequestHeaders;
+  const owned: (readonly [string, string])[] = [];
+  let pair: unknown[];
+  let name: string;
+  const issue = validateHeaders(headers.length, index => {
+    const selected: unknown = headers[index];
+    if (!Array.isArray(selected) || selected.length !== 2) fail('InvalidHttpRequestHeaders');
+    const field: unknown = selected[0];
+    if (typeof field !== 'string') fail('InvalidHttpRequestHeaders');
+    pair = selected;
+    name = field;
+    return name;
+  }, () => {
+    const value: unknown = pair[1];
+    if (typeof value !== 'string') fail('InvalidHttpRequestHeaders');
+    owned.push(Object.freeze([name, value] as const));
+    return value;
+  });
+  if (issue !== '') fail(issue);
+  return Object.freeze(owned);
 }
 
 // RFC 3986 unreserved characters only; the credential resource re-checks the
@@ -163,12 +179,13 @@ export function requestTarget(path: unknown, query: unknown = [], {maxQueryBytes
 
 // One owned request: method, exact target, owned headers and an optional
 // string body (POST/PATCH/PUT only).
-export function ownHttpRequest({method, path, query, headers, body}: UncheckedRequest, queryConstruction?: QueryConstruction) {
-  checkHttpRequestMethodBody(method, body);
+export function ownHttpRequest({method, path, query, headers, body}: UncheckedRequest,
+  queryConstruction?: QueryConstruction, validation?: HttpRequestValidation) {
+  checkHttpRequestMethodBody(method, body, {validate: validation?.body});
   return Object.freeze({
     method,
     target: requestTarget(path, query, queryConstruction),
-    headers: ownRequestHeaders(headers),
+    headers: ownRequestHeaders(headers, validation?.headers),
     ...(body === undefined ? {} : {body}),
   });
 }
@@ -184,14 +201,18 @@ const copyViewBytes = Uint8Array.prototype.set;
 // view, before any await or credential use; never decode/re-encode its bytes.
 // These clamps are not a ContentRef issuer, original holding or reservation.
 export function ownHttpByteRequest({method, path, query, headers, body,
-  bodyBytes, bodyMediaType, maxBodyBytes}: UncheckedRequest & {bodyBytes?: unknown; bodyMediaType?: unknown; maxBodyBytes?: unknown}) {
+  bodyBytes, bodyMediaType, maxBodyBytes}: UncheckedRequest & {bodyBytes?: unknown; bodyMediaType?: unknown; maxBodyBytes?: unknown},
+  validation?: HttpRequestValidation) {
   if (body !== undefined ||
       !Number.isSafeInteger(maxBodyBytes) || (maxBodyBytes as number) < 0) fail('InvalidHttpRequestBody');
   const selected = inspectHttpBodyBytes(bodyBytes);
   if (selected.length > (maxBodyBytes as number)) fail('InvalidHttpRequestBody');
-  checkHeaderValue(bodyMediaType, 'InvalidHttpRequestBody');
+  const validateMediaType = validation?.mediaType ?? commonRequestValidation().clientCredentialHttpMediaType;
+  if (typeof bodyMediaType !== 'string' || !validateMediaType(bodyMediaType)) {
+    fail('InvalidHttpRequestBody');
+  }
   // Keep the legacy request policy for callers outside the credential owner.
-  const {body: _, ...request} = ownHttpRequest({method, path, query, headers, body: ''});
+  const {body: _, ...request} = ownHttpRequest({method, path, query, headers, body: ''}, undefined, validation);
   return Object.freeze({...request, bodyBytes: selected.copy(), bodyMediaType, maxBodyBytes});
 }
 
@@ -223,38 +244,17 @@ export function reservedHttpHeader(name: unknown) {
 
 // The response header names an installation declared it reads. A reserved
 // name refuses the declaration here, before any credential use or request.
-export function ownResponseHeaderNames(names: unknown = []) {
-  if (!Array.isArray(names) ||
-      names.length > exchangeLimits.maxObservedHeaders ||
-      new Set(names).size !== names.length) {
+export function ownResponseHeaderNames(names: unknown = [],
+  validate?: (names: readonly string[]) => boolean) {
+  if (!Array.isArray(names) || names.length > exchangeLimits.maxObservedHeaders) {
     fail('InvalidHttpResponseHeaderNames');
   }
-  return Object.freeze(names.map((name: unknown) => {
-    checkHeaderName(name, 'InvalidHttpResponseHeaderNames');
-    if (reservedRequestHeaders.has(name as string)) fail('InvalidHttpResponseHeaderNames');
-    return name as string;
-  }));
-}
-
-// Observe the declared names from a received header map (Node's lowercase
-// map; repeated headers arrive joined, `set-cookie` is never declarable
-// since it is reserved). Absent headers are absent; a value or total beyond
-// the caps refuses the whole observation.
-export function observeResponseHeaders(received: unknown, names: unknown) {
-  const owned = ownResponseHeaderNames(names);
-  const entries: (readonly [string, string])[] = [];
-  let total = 0;
-  for (const name of owned) {
-    const value = (received as Record<string, unknown> | null | undefined)?.[name];
-    if (value === undefined) continue;
-    if (typeof value !== 'string') fail('HttpHeaderObservationInvalid');
-    const bytes = Buffer.byteLength(value);
-    total += bytes;
-    if (bytes > exchangeLimits.maxHeaderValueBytes ||
-        total > exchangeLimits.maxObservedHeaderBytes) {
-      fail('HttpHeaderObservationExceeded');
-    }
-    entries.push(Object.freeze([name, value] as const));
-  }
-  return Object.freeze(entries);
+  const owned = Array.from({length: names.length}, (_, index) => {
+    const name: unknown = names[index];
+    if (typeof name !== 'string') fail('InvalidHttpResponseHeaderNames');
+    return name;
+  });
+  const validateNames = validate ?? commonRequestValidation().clientCredentialHttpResponseHeaderNames;
+  if (!validateNames(owned)) fail('InvalidHttpResponseHeaderNames');
+  return Object.freeze(owned);
 }

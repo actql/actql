@@ -6,7 +6,7 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownInvocationContext,ownInvocationAuthorization,invocationBindingsMatch,invokeScopedCredentialOperation}
   from '../../../host-common/owned-invocation-context.mjs';
 import {requestTarget} from '../../../host-common/http-exchange.mjs';
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {prepareNotionUserListPages} from '../site/user-list-read.mjs';
 
 import type {Node as SyntaxNode} from 'acorn';

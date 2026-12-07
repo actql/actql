@@ -256,6 +256,7 @@ function bindInstalledProfileSelector(entries: readonly DeclaredEntry[], role: '
     const hasRegistry = runtime !== null && typeof runtime === 'object' && !types.isProxy(runtime) &&
       typeof Object.getOwnPropertyDescriptor(runtime, install)?.value === 'function' &&
       typeof Object.getOwnPropertyDescriptor(runtime, select)?.value === 'function';
+    if (runtime !== undefined && !hasRegistry) fail(invalid);
     const moon = hasRegistry ? runtime as Runtime :
       await import(new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
         import.meta.url).href) as Runtime;

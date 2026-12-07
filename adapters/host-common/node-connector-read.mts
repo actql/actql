@@ -2,6 +2,7 @@
 // response and row ticket while the shared MoonBit reader advances.
 import {withHttpsCredentialRunResponseOriginal} from '../site-node/https-credential-resource.mjs';
 import {invokeScopedCredentialOperation, invocationBindingsMatch} from './owned-invocation-context.mjs';
+import {credentialHttpAdmission} from './remote-credential-control.mjs';
 
 type Method<Result = unknown> = (...args: unknown[]) => Result;
 export type Transport = Parameters<typeof invokeScopedCredentialOperation>[0];
@@ -23,82 +24,77 @@ export type Ports = Readonly<{
   observe(): unknown;
   consume(wire: string, page: number): unknown;
 }>;
-export type ReadOutput = Readonly<{kind: 'complete'; wire: string}> |
-  Readonly<{kind: 'stopped'; code: string; wire: string; hasCause: boolean; cause: unknown}>;
-type ResponseEntry = {response: Response; facts?: Facts};
-export type Prefix = {responses: ResponseEntry[]; read: unknown};
+type Stopped = Readonly<{kind: 'stopped'; code: string; detailsWire: string;
+  acceptedPages: readonly Page[]; unfetched: Readonly<{page: number; after: string | undefined}>}>;
+export type ReadOutput = Readonly<{kind: 'complete'; pages: readonly Page[]}> |
+  (Stopped & (Readonly<{hasCause: false}> | Readonly<{hasCause: true; cause: unknown}>));
+export type Prefix = {read: unknown};
 
 export type Preparation = Readonly<{kind: 'ready'; read: unknown} | {kind: 'refused'; code: string}>;
 export type NodeConnectorReadOptions = Readonly<{
   credential: Credential; callResource: Transport['callResource']; signal?: AbortSignal;
   authorizationFor(index: number): Authorization | PromiseLike<Authorization>;
-  chargePage?(body: Response['body']): unknown;
-  consumeObservation?(charge: unknown): unknown;
-  consumePage?(rows: readonly Row[], page: number, ticket: Readonly<{charge: unknown}>): unknown;
+  consumeObservation(): unknown;
+  consumePage(rows: readonly Row[], page: number): unknown;
 }>;
 type Execution = Readonly<{
   prefix: Prefix; escaped?: Set<object>;
-  collectRows: boolean;
-  isolateBodies: boolean;
-  codes: Readonly<{originalChanged: string; observationNotAdmitted: string}>;
+  originalChanged: string;
   prepare(): Preparation; run(read: unknown, ports: Ports): Promise<ReadOutput>;
-  retire?(read: unknown): void; current?(): void;
+  current?(): void;
 }>;
 const fail: (code: string, details?: object) => never = (code, details = {}) => {
   throw Object.assign(new Error(code), {code, ...details});
 };
-// Escaped results and failures retain this read's bounded original prefix.
+// Escaped failures retain the original read until the Reader retires it.
 // Ticket consumption and codec retirement do not release these aliases or ACK
 // the Credential/RowRun owners. No public field exposes or manufactures them.
 const retainedReads = new WeakMap<object, Prefix>();
 const textBody = new TextDecoder('utf-8', {fatal: true});
 
 export function releaseConnectorReadPrefix(prefix: Prefix, escaped: Set<object>) {
-  prefix.responses.length = 0;
   for (const value of escaped) if (retainedReads.get(value) === prefix) retainedReads.delete(value);
   escaped.clear();
 }
 
-export async function runNodeConnectorRead({credential, callResource, authorizationFor, chargePage,
+export async function runNodeConnectorRead({credential, callResource, authorizationFor,
   consumeObservation, consumePage, signal}: NodeConnectorReadOptions,
-  {prefix, escaped, collectRows, isolateBodies, codes, prepare, run, retire, current}: Execution) {
+  {prefix, escaped, originalChanged, prepare, run, current}: Execution) {
   const originalCredential = Object.freeze({...credential, retainRunResponseOriginal: true,
-    ...(isolateBodies ? {isolateRunResponseBody: true} : {})});
+    isolateRunResponseBody: true});
   const {control, journal} = originalCredential;
   const {useProjection, identity: grantIdentity} = control;
+  const {clientCredentialHttpTextOriginalMatches: matches,
+    requestValidation: validation} = credentialHttpAdmission(control);
+  if (typeof matches !== 'function' || validation === undefined) {
+    fail('CredentialHttpAdmissionUnavailable');
+  }
   const remember = (value: unknown) => {
     if (value !== null && ['object', 'function'].includes(typeof value)) {
       retainedReads.set(value as object, prefix);
       escaped?.add(value as object);
     }
   };
-  let prefixFailure: {cause: unknown} | undefined;
-  const checkPrefix = (admitted?: ResponseEntry) => {
-    if (prefixFailure !== undefined) throw prefixFailure.cause;
+  let readFailure: {cause: unknown} | undefined;
+  let responseRefused = false;
+  const checkRead = () => {
+    if (readFailure !== undefined) throw readFailure.cause;
     try {
       signal?.throwIfAborted();
-      // Admitted bodies held exclusively by the Credential owner cannot change.
-      if (isolateBodies) return;
-      for (const entry of prefix.responses) {
-        if (entry === admitted) continue;
-        withHttpsCredentialRunResponseOriginal(entry.response, control, journal, facts => {
-          if (facts !== entry.facts) fail(codes.originalChanged);
-        });
-      }
+      if (responseRefused) fail(originalChanged);
     } catch (cause) {
-      prefixFailure = {cause}; remember(cause); throw cause;
+      readFailure = {cause}; remember(cause); throw cause;
     }
   };
 
-  let charge: unknown;
+  let firstScope: Facts['scope'] | undefined;
   const admittedResponses = new WeakSet<Response>();
-  const rows: Row[] | undefined = collectRows ? [] : undefined;
   const ports: Ports = {
     async send(ordinal, operation, method, path, bytes, headers, responseHeaders, maxRequestBytes, maxResponseBytes) {
       signal?.throwIfAborted();
       const body = textBody.decode(bytes);
       const authorization = await authorizationFor(ordinal);
-      checkPrefix();
+      checkRead();
       signal?.throwIfAborted();
       const expectedUseId = authorization.useId;
       const expectedGrantCid = Reflect.apply(grantIdentity, control, [authorization.grant]);
@@ -106,41 +102,38 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
         authorization, credential: originalCredential, callResource,
         operation, method, path, headers, body, responseHeaders,
         maxRequestBytes, maxResponseBytes, signal,
-      }) as Response;
-      const entry: ResponseEntry = {response, facts: undefined};
-      prefix.responses.push(entry);
-      entry.facts = withHttpsCredentialRunResponseOriginal(response, control, journal, value => {
-        const use = Reflect.apply(useProjection, control, [value.use]);
-        if ((isolateBodies && value.isolatedBody !== true) ||
-            value.response !== response || value.method !== method || value.path !== path ||
-            value.requestBodyText !== body || value.requestBodyBytes !== bytes.byteLength ||
-            use[0] !== response.useCid || use[1] !== expectedGrantCid || use[2] !== expectedUseId ||
-            admittedResponses.has(response) ||
-            (prefix.responses.length > 1 && !invocationBindingsMatch(value.scope, prefix.responses[0].facts!.scope, control))) {
-          fail(codes.originalChanged);
-        }
-        return value;
-      });
-      admittedResponses.add(response);
-      Object.freeze(entry);
-      if (chargePage !== undefined) {
-        checkPrefix(entry);
-        charge = await chargePage(response.body);
+      }, validation) as Response;
+      try {
+        const facts = withHttpsCredentialRunResponseOriginal(response, control, journal, value => {
+          const use = Reflect.apply(useProjection, control, [value.use]);
+          if (value.isolatedBody !== true || value.response !== response ||
+              typeof value.requestBodyText !== 'string' || matches!(
+                use, response.useCid, expectedGrantCid, expectedUseId,
+                value.method, method, value.path, path,
+                value.requestBodyBytes, bytes.byteLength, value.requestBodyText, body) !== true ||
+              admittedResponses.has(response) ||
+              (firstScope !== undefined && !invocationBindingsMatch(value.scope, firstScope, control))) {
+            fail(originalChanged);
+          }
+          return value;
+        });
+        firstScope ??= facts.scope;
+        admittedResponses.add(response);
+        return response;
+      } catch (cause) {
+        responseRefused = true;
+        throw cause;
       }
-      return response;
     },
     current() {
-      checkPrefix();
+      checkRead();
       current?.();
     },
     observe() {
-      if (chargePage !== undefined && consumeObservation === undefined) fail(codes.observationNotAdmitted);
-      return consumeObservation?.(charge);
+      return consumeObservation();
     },
     async consume(wire, page) {
-      const pageRows = JSON.parse(wire) as readonly Row[];
-      if (consumePage !== undefined) await consumePage(pageRows, page, Object.freeze({charge}));
-      if (rows !== undefined) for (const row of pageRows) rows.push(row);
+      await consumePage(JSON.parse(wire) as readonly Row[], page);
     },
   };
   try {
@@ -149,27 +142,17 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
     prefix.read = prepared.read;
     const output = await run(prefix.read, ports);
     if (output.kind === 'stopped') {
-      const {code, wire, hasCause, cause} = output;
-      const facts = JSON.parse(wire);
-      if (facts.unfetched.after === null) facts.unfetched.after = undefined;
-      fail(hasCause ? (cause as CodedCause)?.code ?? code : code, {
-        stopped: true, ...facts,
-        acceptedPages: Object.freeze(facts.acceptedPages.map((page: Page) => Object.freeze(page))),
-        unfetched: Object.freeze(facts.unfetched),
-        ...(hasCause ? {cause} : {}),
+      const code = output.hasCause ? (output.cause as CodedCause)?.code ?? output.code : output.code;
+      fail(code, {
+        stopped: true, ...JSON.parse(output.detailsWire),
+        acceptedPages: Object.freeze(output.acceptedPages.map(page => Object.freeze(page))),
+        unfetched: Object.freeze(output.unfetched),
+        ...(output.hasCause ? {cause: output.cause} : {}),
       });
     }
-    const pages: Page[] = JSON.parse(output.wire);
-    const result = Object.freeze({rows: Object.freeze(rows ?? []), pages: Object.freeze(pages.map(page => Object.freeze(page))), complete: true});
-    remember(result);
-    return result;
+    return Object.freeze(output.pages.map(page => Object.freeze(page)));
   } catch (cause) {
     remember(cause);
     throw cause;
-  } finally {
-    if (retire !== undefined && prefix.read !== undefined) {
-      retire(prefix.read);
-      prefix.read = undefined;
-    }
   }
 }

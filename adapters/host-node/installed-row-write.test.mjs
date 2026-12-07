@@ -25,7 +25,9 @@ import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {githubAddCommentRequestJson, githubCommentExchangeJson, githubCommentRequestCid,
   githubFinalizeCommentRequestJson, githubCommentSubjectExchangeJson, githubLogicalCommentRequest} from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
-import {clientEffectRequestFactsAdmit, clientEffectMappedRowMatches, clientEffectRowRequestMatches, clientEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {clientCredentialHttpObserveResponseHeaders, clientCredentialHttpRequestHeaders,
+  clientEffectRequestFactsAdmit, clientEffectMappedRowMatches,
+  clientEffectRowRequestMatches, clientEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {GITHUB_GRAPHQL_PATH, GITHUB_GRAPHQL_READ_OPERATION} from
@@ -336,6 +338,55 @@ test('actual Row Effect constructor consumes the declaration and refuses a simul
   const effect = await createInstalledRowEffect(options);
   assert.ok(Object.isFrozen(effect)); assert.equal(closed, 0);
   await effect.close(); assert.equal(closed, 1);
+});
+
+test('actual Row Effect constructor refuses invalid response header names for write, check and confirmation', async () => {
+  const unableToStart = () => assert.fail('an invalid declaration cannot map, authorize or send');
+  const declarations = [];
+  const moon = {clientCredentialHttpObserveResponseHeaders(names, fields) {
+    assert.deepEqual(fields, []);
+    declarations.push([...names]);
+    return clientCredentialHttpObserveResponseHeaders(names, fields);
+  }};
+  const write = declaration({request: unableToStart, classify: unableToStart});
+  const read = {resource: 'records', operation: 'fixture:observe',
+    http: {origin, method: 'GET', path: '/records', maxRequestBytes: 200, maxResponseBytes: 400},
+    body: unableToStart, project: unableToStart};
+  for (const selected of [
+    {...write, http: {...write.http, responseHeaders: ['authorization']}},
+    {...write, check: {...read, http: {...read.http, responseHeaders: ['Link']}}},
+    {...write, confirmation: {...read, http: {...read.http, responseHeaders: ['etag', 'etag']}}},
+  ]) {
+    await assert.rejects(createInstalledRowEffect({moon, connectorRegistration: 'fixture', write: selected,
+      site: {issueEffectGrant: unableToStart, issueReadGrant: unableToStart}}),
+    {code: 'InvalidHttpResponseHeaderNames'});
+  }
+  assert.deepEqual(declarations, [['authorization'], ['Link'], ['etag', 'etag']]);
+});
+
+test('actual Row Effect constructor delegates request headers for write, check and confirmation to Common', async () => {
+  const unableToStart = () => assert.fail('an invalid declaration cannot map, authorize or send');
+  const refused = [];
+  const moon = {clientCredentialHttpRequestHeaders(count, nameAt, valueAt) {
+    const issue = clientCredentialHttpRequestHeaders(count, nameAt, valueAt);
+    if (issue !== '') refused.push(issue);
+    return issue;
+  }};
+  const write = declaration({request: unableToStart, classify: unableToStart});
+  const read = {resource: 'records', operation: 'fixture:observe',
+    http: {origin, method: 'GET', path: '/records', maxRequestBytes: 200, maxResponseBytes: 400},
+    body: unableToStart, project: unableToStart};
+  const cases = [
+    [{...write, http: {...write.http, headers: [['authorization', 'hidden']]}}, 'ReservedHttpRequestHeader'],
+    [{...write, check: {...read, http: {...read.http, headers: [['X-Trace', 'one']]}}}, 'InvalidHttpRequestHeaders'],
+    [{...write, confirmation: {...read, http: {...read.http, headers: [['accept', 'one'], ['accept', 'two']]}}},
+      'InvalidHttpRequestHeaders'],
+  ];
+  for (const [selected, code] of cases) {
+    await assert.rejects(createInstalledRowEffect({moon, connectorRegistration: 'fixture', write: selected,
+      site: {issueEffectGrant: unableToStart, issueReadGrant: unableToStart}}), {code});
+  }
+  assert.deepEqual(refused, cases.map(([, code]) => code));
 });
 
 function selectedWrite(path, ports) {
