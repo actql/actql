@@ -18,8 +18,6 @@ pub fn credential_http_header_counts(Int32, Int32) -> Result[Unit, CredentialHtt
 
 pub fn credential_http_is_redirect(Int32) -> Bool
 
-pub fn[Original] credential_http_return(String, Method, Original, observed_use_cid~ : String, status~ : Int32) -> Result[CredentialHttpReturn[Original], CredentialHttpReturnRefusal]
-
 pub fn credential_method(String) -> Method?
 
 pub fn credential_request_headers(Array[(String, String)]) -> Result[CredentialRequestHeaders, RequestHeaderIssue]
@@ -57,28 +55,6 @@ pub(all) enum CredentialHttpOutcome {
   Unknown(Int32?)
   Succeeded(Int32)
   Failed(Int32)
-}
-
-pub struct CredentialHttpReturn[Original] {
-  // private fields
-}
-pub fn[Original] CredentialHttpReturn::check_return(Self[Original], CredentialHttpUseRecord?) -> Result[String, CredentialHttpReturnRefusal]
-pub fn[Original] CredentialHttpReturn::finish(Self[Original], Bool) -> Result[Original, CredentialHttpReturnRefusal]
-pub fn[Original] CredentialHttpReturn::record_original(Self[Original], Bool) -> Result[CredentialHttpUseRecord, CredentialHttpReturnRefusal]
-
-pub(all) enum CredentialHttpReturnRefusal {
-  ForeignUse
-  OriginalNotConfirmed
-  RecordNotConfirmed
-  UnexpectedPhase
-  ReturnDenied
-  RedirectRefused
-}
-
-#derive(Eq)
-pub(all) struct CredentialHttpUseRecord {
-  use_cid : String
-  outcome : CredentialHttpOutcome
 }
 
 pub(all) struct CredentialObservedHeader {

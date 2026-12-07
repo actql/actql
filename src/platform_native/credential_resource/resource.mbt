@@ -364,25 +364,33 @@ fn revoke_native_owned_credential_grant(
 }
 
 ///|
-fn persist_outcome(
+fn record_credential_http_outcome(
   service : NativeCredentialResourceService,
   grant_cid : String,
   use_id : String,
-  outcome : String,
-  status : Int32?,
-) -> Result[Unit, NativeCredentialResourceIssue] {
+  verb : @io.Method,
+  evidence : @io.CredentialHttpEvidence,
+) -> Result[@io.CredentialHttpOutcome, NativeCredentialResourceIssue] {
+  let outcome = @io.classify_credential_http_outcome(verb, evidence)
+  let (name, status) = match outcome {
+    Unsent => ("failed", None)
+    Unknown(status) => ("unknown", status)
+    Succeeded(status) => ("succeeded", Some(status))
+    Failed(status) => ("failed", Some(status))
+  }
   let body = @utf8.encode(
-    outcome + "\n" + status.map(value => value.to_string()).unwrap_or(""),
+    name + "\n" + status.map(value => value.to_string()).unwrap_or(""),
   )
-  match service.database.insert(outcome_scope(grant_cid), use_id, body) {
-    Ok(_) => Ok(())
+  let record_scope = outcome_scope(grant_cid)
+  match service.database.insert(record_scope, use_id, body) {
+    Ok(_) => Ok(outcome)
     Err(@sqlite.Collision) =>
-      match service.database.read(outcome_scope(grant_cid), use_id) {
-        Ok(existing) if existing.body == body => Ok(())
-        Ok(_) => Err(Journal(@sqlite.Collision))
-        Err(issue) => Err(Journal(issue))
+      match service.database.read(record_scope, use_id) {
+        Ok(existing) if existing.body == body => Ok(outcome)
+        Ok(_) => Err(TerminalRecordFailed(name, @sqlite.Collision))
+        Err(issue) => Err(TerminalRecordFailed(name, issue))
       }
-    Err(issue) => Err(Journal(issue))
+    Err(issue) => Err(TerminalRecordFailed(name, issue))
   }
 }
 
@@ -785,12 +793,19 @@ fn call_native_credential_resource_owned_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let http_method = connector_http_method(verb)
   if send_time >= expires_at {
-    match persist_outcome(service, grant_cid, use_id, "failed", None) {
-      Ok(_) => return Err(Credential(@credential.CredentialGrantInactive))
-      Err(Journal(issue)) => return Err(TerminalRecordFailed("failed", issue))
-      Err(issue) => return Err(issue)
+    if record_credential_http_outcome(
+        service,
+        grant_cid,
+        use_id,
+        http_method,
+        DefinitelyNotSent,
+      )
+      is Err(issue) {
+      return Err(issue)
     }
+    return Err(Credential(@credential.CredentialGrantInactive))
   }
   let authorized_by_host = authorize_owned_credential(service, scope, {
     stage: "send",
@@ -817,11 +832,17 @@ fn call_native_credential_resource_owned_scope(
     Err(issue) => return Err(issue)
   }
   if send_revoked || current_send_time >= expires_at {
-    match persist_outcome(service, grant_cid, use_id, "failed", None) {
-      Ok(_) => return Err(Credential(@credential.CredentialGrantInactive))
-      Err(Journal(issue)) => return Err(TerminalRecordFailed("failed", issue))
-      Err(issue) => return Err(issue)
+    if record_credential_http_outcome(
+        service,
+        grant_cid,
+        use_id,
+        http_method,
+        DefinitelyNotSent,
+      )
+      is Err(issue) {
+      return Err(issue)
     }
+    return Err(Credential(@credential.CredentialGrantInactive))
   }
   let authorized = authorized_by_host &&
     current_by_caller &&
@@ -830,11 +851,17 @@ fn call_native_credential_resource_owned_scope(
     )
     is Ok(_)
   if !authorized {
-    match persist_outcome(service, grant_cid, use_id, "failed", None) {
-      Ok(_) => return Err(AccessDenied)
-      Err(Journal(issue)) => return Err(TerminalRecordFailed("failed", issue))
-      Err(issue) => return Err(issue)
+    if record_credential_http_outcome(
+        service,
+        grant_cid,
+        use_id,
+        http_method,
+        DefinitelyNotSent,
+      )
+      is Err(issue) {
+      return Err(issue)
     }
+    return Err(AccessDenied)
   }
   let transport = match preparation_file {
     Some(original) =>
@@ -860,57 +887,44 @@ fn call_native_credential_resource_owned_scope(
   }
   let response = match transport {
     Ok(value) => value
-    Err(issue) =>
-      match persist_outcome(service, grant_cid, use_id, "unknown", None) {
-        Ok(_) => return Err(Transport(issue))
-        Err(Journal(journal_issue)) =>
-          return Err(TerminalRecordFailed("unknown", journal_issue))
-        Err(other) => return Err(other)
+    Err(issue) => {
+      if record_credential_http_outcome(
+          service,
+          grant_cid,
+          use_id,
+          http_method,
+          PossiblySent,
+        )
+        is Err(record_issue) {
+        return Err(record_issue)
       }
-  }
-  let observed_use_cid = match raw_custody {
-    Some(custody) => {
-      // Preserve claimed until the same raw response is durable and readable.
-      match custody.persist(response.status, response.body) {
-        Ok(_) => ()
-        Err(issue) => return Err(RawObservation(issue))
-      }
-      match custody.confirm() {
-        Ok(original) if original.use_cid == use_cid &&
-          original.status == response.status &&
-          original.body == response.body => original.use_cid
-        Ok(_) => return Err(RawObservation(@publication.StateCollision))
-        Err(issue) => return Err(RawObservation(issue))
-      }
+      return Err(Transport(issue))
     }
-    // This response came from the transport entered for the original use above.
-    None => use_cid
   }
-  guard @io.credential_http_return(
-      use_cid,
-      connector_http_method(verb),
-      response,
-      observed_use_cid~,
-      status=response.status,
-    )
-    is Ok(flow) &&
-    flow.record_original(true) is Ok(record) else {
-    return Err(Journal(@sqlite.Collision))
+  if raw_custody is Some(custody) {
+    // Preserve claimed until the same raw response is durable and readable.
+    match custody.persist(response.status, response.body) {
+      Ok(_) => ()
+      Err(issue) => return Err(RawObservation(issue))
+    }
+    match custody.confirm() {
+      Ok(original) if original.use_cid == use_cid &&
+        original.status == response.status &&
+        original.body == response.body => ()
+      Ok(_) => return Err(RawObservation(@publication.StateCollision))
+      Err(issue) => return Err(RawObservation(issue))
+    }
   }
-  let (outcome, status) = match record.outcome {
-    Succeeded(status) => ("succeeded", Some(status))
-    Failed(status) => ("failed", Some(status))
-    Unknown(status) => ("unknown", status)
-    Unsent => return Err(Journal(@sqlite.Collision))
-  }
-  match persist_outcome(service, grant_cid, use_id, outcome, status) {
-    Ok(_) => ()
-    Err(Journal(issue)) => return Err(TerminalRecordFailed(outcome, issue))
+  let outcome = match
+    record_credential_http_outcome(
+      service,
+      grant_cid,
+      use_id,
+      http_method,
+      Received(response.status),
+    ) {
+    Ok(outcome) => outcome
     Err(issue) => return Err(issue)
-  }
-  guard flow.check_return(Some(record)) is Ok(original_use_cid) &&
-    original_use_cid == use_cid else {
-    return Err(Journal(@sqlite.Collision))
   }
   let authorized = match raw_custody {
     Some(_) =>
@@ -928,24 +942,21 @@ fn call_native_credential_resource_owned_scope(
         "http-return",
       )
   }
-  let completed = flow.finish(authorized is Ok(_))
   if authorized is Err(issue) {
     return Err(issue)
   }
-  match completed {
-    Ok(original) if verb != @http.Get || record.outcome is Succeeded(_) =>
-      // Authorized Effect callers still receive provider rejections for their
-      // own verdict. HTTP status alone does not settle an Effect.
-      Ok({
-        use_cid,
-        status: original.status,
-        body: original.body,
-        headers: original.headers,
-      })
-    Ok(original) => Err(ResourceRejected(original.status))
-    Err(RedirectRefused) => Err(ResourceRejected(response.status))
-    Err(_) => Err(Journal(@sqlite.Collision))
+  if @io.credential_http_is_redirect(response.status) ||
+    (verb == @http.Get && !(outcome is Succeeded(_))) {
+    return Err(ResourceRejected(response.status))
   }
+  // Authorized Effect callers still receive provider rejections for their own
+  // verdict. HTTP status alone does not settle an Effect.
+  Ok({
+    use_cid,
+    status: response.status,
+    body: response.body,
+    headers: response.headers,
+  })
 }
 
 ///|

@@ -116,7 +116,9 @@ export async function startNativeBearerServers({host, key, cert, root,
           response.writeHead(302, {location: '/credential-return-redirect'}).end();
         } else if (text === 'rejected') {
           reply(response, 403, {refused: true});
-        } else if (text === 'admitted' || text === 'revoked') {
+        } else if (text === 'stopped') {
+          response.destroy();
+        } else if (text === 'admitted' || text === 'withheld' || text === 'revoked') {
           response.setHeader('etag', '"fixture"');
           reply(response, 200, {retained: true});
         } else {
@@ -230,14 +232,14 @@ export async function startNativeBearerServers({host, key, cert, root,
     localEffectRejections() { return localEffectRejections; },
     assertCredentialReturnRequests() {
       const preparationPath = '/services/data/v61.0/sobjects/Account/001-original';
-      assert.equal(credentialReturnRequests.length, 6,
+      assert.equal(credentialReturnRequests.length, 8,
         'Every original return case must execute without another request');
       assert.deepEqual(credentialReturnRequests.filter(request => request.path === preparationPath), [
         {method: 'GET', path: preparationPath, authorized: true, body: ''},
         {method: 'GET', path: preparationPath, authorized: true, body: ''},
       ]);
       assert.deepEqual(credentialReturnRequests.filter(request => request.path !== preparationPath),
-        ['admitted', 'rejected', 'redirected', 'revoked'].map(body => ({
+        ['admitted', 'rejected', 'redirected', 'stopped', 'withheld', 'revoked'].map(body => ({
           method: 'PATCH', path: '/credential-return', authorized: true, body,
         })));
     },

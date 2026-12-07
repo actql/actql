@@ -423,7 +423,7 @@ test "native credential resource consumes one durable scoped use" {
 }
 
 ///|
-test "Native Remote records the original HTTP outcome before returning or refusing it" {
+test "Native Remote classifies unsent, interrupted and received HTTP before authorizing disclosure" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_PREPARATION_RETURN_URL")
     is Some(origin) else {
     return
@@ -470,7 +470,7 @@ test "Native Remote records the original HTTP outcome before returning or refusi
     scope.task_attempt,
     scope.dispatch_request_cid,
     2000000000000L,
-    4,
+    7,
   ).unwrap()
   let grant_cid = @credential.credential_grant_cid(grant)
   let use_id = Ref("admitted")
@@ -492,6 +492,9 @@ test "Native Remote records the original HTTP outcome before returning or refusi
       },
     ],
     facts => {
+      if facts.stage == "send" && use_id.val == "unsent" {
+        return false
+      }
       if facts.stage == "http-return" {
         guard facts.use_cid is Some(_) &&
           facts.request is Some(request) &&
@@ -503,6 +506,9 @@ test "Native Remote records the original HTTP outcome before returning or refusi
         recorded.push(
           database.read(outcome_scope(grant_cid), use_id.val).unwrap().body,
         )
+        if use_id.val == "withheld" {
+          return false
+        }
         if use_id.val == "revoked" {
           database
           .insert(revocation_scope(), grant_cid, @utf8.encode(grant_cid))
@@ -538,12 +544,31 @@ test "Native Remote records the original HTTP outcome before returning or refusi
   assert_eq(rejected.body, b"{\"refused\":true}")
   use_id.val = "redirected"
   assert_true(call() is Err(ResourceRejected(302)))
+  use_id.val = "unsent"
+  assert_true(call() is Err(AccessDenied))
+  assert_eq(
+    database.read(outcome_scope(grant_cid), "unsent").unwrap().body,
+    b"failed\n",
+  )
+  use_id.val = "stopped"
+  assert_true(call() is Err(Transport(_)))
+  assert_eq(
+    database.read(outcome_scope(grant_cid), "stopped").unwrap().body,
+    b"unknown\n",
+  )
+  use_id.val = "withheld"
+  assert_true(call() is Err(AccessDenied))
+  assert_true(call() is Err(UseAlreadyClaimed))
+  assert_eq(
+    database.read(outcome_scope(grant_cid), "withheld").unwrap().body,
+    b"succeeded\n200",
+  )
   use_id.val = "revoked"
   for _ in 0..<2 {
     assert_true(call() is Err(Credential(@credential.CredentialGrantInactive)))
   }
   assert_eq(recorded, [
-    b"succeeded\n200", b"failed\n403", b"unknown\n302", b"succeeded\n200",
+    b"succeeded\n200", b"failed\n403", b"unknown\n302", b"succeeded\n200", b"succeeded\n200",
   ])
   assert_eq(
     database.read(outcome_scope(grant_cid), "revoked").unwrap().body,
