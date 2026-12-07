@@ -361,6 +361,7 @@ verification: try {
   issue('ca', 'destination-client', 'client.ext');
   issue('ca', 'destination-server', 'destination-server.ext');
   issue('foreign-ca', 'foreign-client', 'client.ext');
+  const durableUseRequests: Array<string | string[] | undefined> = [];
   server = createServer({
     key: await readFile(join(root, 'server.key')),
     cert: await readFile(join(root, 'server.crt')),
@@ -401,7 +402,9 @@ verification: try {
       response.end(JSON.stringify({both: authorized}));
       return;
     }
-    if (request.url === '/credential' || request.url === '/original/../credential?cursor=%2f%2B') {
+    if (request.url === '/credential-durable-use') durableUseRequests.push(request.headers['x-request-proof']);
+    if (request.url === '/credential' || request.url === '/credential-durable-use' ||
+        request.url === '/original/../credential?cursor=%2f%2B') {
       if (request.method !== 'GET' ||
           request.headers.authorization !== 'Bearer native-secret') {
         response.writeHead(403).end();
@@ -1696,6 +1699,14 @@ verification: try {
           join(bearerServers.directory, 'control'),
         ACTQL_TEST_NATIVE_SALESFORCE_HTTP_URL: bearerServers.origin,
       } : {};
+    const signedCredentialFixtureEnvironment = packagePath === 'src/platform_native/credential_resource'
+      ? {
+        ACTQL_TEST_NATIVE_CREDENTIAL_GRANT_BODY: credentialEnvelope.body,
+        ACTQL_TEST_NATIVE_CREDENTIAL_GRANT_CID: credentialEnvelope.grantCid,
+        ACTQL_TEST_NATIVE_CREDENTIAL_KEY_ID: credentialEnvelope.keyId,
+        ACTQL_TEST_NATIVE_CREDENTIAL_SIGNATURE: credentialEnvelope.signature,
+        ACTQL_TEST_NATIVE_CREDENTIAL_PUBLIC_KEY: credentialPublicKey.toString(),
+      } : {};
     const options: SpawnOptions = {
       cwd: new URL('../', import.meta.url),
       env: packagePath === 'src/platform_native/filesystem'
@@ -1704,6 +1715,7 @@ verification: try {
         : {...testEnvironment,
           ...walFixtureEnvironment,
           ...localReviewFixtureEnvironment,
+          ...signedCredentialFixtureEnvironment,
           ...(packagePath === 'src/platform_native/signature'
             ? nativeOriginalSigningFixture(root) : {}),
           ACTQL_TEST_NATIVE_STORE_ROOT: packageStoreRoot},
@@ -1728,6 +1740,11 @@ verification: try {
       phase: 'execute', milliseconds: Math.round(performance.now() - executeStarted), code, signal}));
     if (code !== 0) {
       throw new Error(`native HTTP test failed: ${code ?? signal}`);
+    }
+    if (packagePath === 'src/platform_native/credential_resource') {
+      assert.deepEqual(durableUseRequests, [undefined, 'credential'],
+        'Expected only the trusted-clock request and the original use, with no request on retry or revocation');
+      console.log('native credential resource consumes one durable scoped use: 2 mTLS requests, no retry');
     }
   }
   if (focus === 'http-packages') break verification;
