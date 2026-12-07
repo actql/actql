@@ -9,11 +9,12 @@ import {basename, join, resolve} from 'node:path';
 import {admitReleaseRequest} from './release-policy.mjs';
 import type {ReleaseEcosystem, ReleasePolicy, ReleaseRequest} from './release-policy.mjs';
 import type {releaseVersion} from './release-version.mjs';
+import {maxSdkCandidateBytes, readSdkCandidateArchives, readSdkCandidatePair, sdkCandidateFile} from './release-python-sdk-candidate.mjs';
 
 type BoundedFile = {path: string; bytes?: number; sha256?: string};
 type FileIdentity = Required<BoundedFile>;
 type Cohort = FileIdentity & {targetId: string; verification: string;
-  kind: 'node-npm' | 'native-npm' | 'native-standalone' | 'python-wheels'};
+  kind: 'node-npm' | 'native-npm' | 'native-standalone' | 'python-wheels'; archives?: FileIdentity[]};
 type ReleaseArtifact = FileIdentity & {
   targetId: string; ecosystem: ReleaseEcosystem; name: string; version: string; file: string; integrity?: string;
 };
@@ -81,21 +82,6 @@ export async function originalFile(directory: string, relative: string) {
   return path;
 }
 
-export function readPythonSdkReceipt(value: unknown, sourceSha: string, version: string) {
-  assert(value && typeof value === 'object');
-  exact(value, ['sourceSha', 'packageName', 'packageVersion', 'wheel', 'wheelSha256', 'acceptedPythonVersions']);
-  const receipt = value as {sourceSha: string; packageName: string; packageVersion: string; wheel: string;
-    wheelSha256: string; acceptedPythonVersions: string[]};
-  assert.equal(receipt.sourceSha, sourceSha);
-  assert.equal(receipt.packageName, 'actql-sdk');
-  assert.equal(receipt.packageVersion, version);
-  assert.equal(receipt.wheel, `actql_sdk-${version}-py3-none-any.whl`);
-  digestText(receipt.wheelSha256);
-  assert(Array.isArray(receipt.acceptedPythonVersions) && receipt.acceptedPythonVersions.length > 0 &&
-    receipt.acceptedPythonVersions.every(value => typeof value === 'string' && /^3\.[0-9]+\.[0-9]+$/u.test(value)));
-  return receipt;
-}
-
 export async function verifyReleaseSet(directory: string, {expectedSha256}: {expectedSha256?: string} = {}) {
   directory = resolve(directory);
   const bytes = await readFile(await originalFile(directory, 'release-set.json'));
@@ -110,10 +96,11 @@ export async function verifyReleaseSet(directory: string, {expectedSha256}: {exp
   assert.deepEqual(manifest.cohorts.map(value => value.targetId), selected.request.targets.map(value => value.id));
   const keys = new Set();
   for (const cohort of manifest.cohorts) {
-    exact(cohort, ['targetId', 'kind', 'path', 'bytes', 'sha256', 'verification']);
+    exact(cohort, ['targetId', 'kind', 'path', 'bytes', 'sha256', 'verification',
+      ...(cohort.kind === 'python-wheels' ? ['archives'] : [])]);
     assert(cohort.path.startsWith(`${cohort.targetId}/`));
     const original = cohort.kind === 'python-wheels'
-      ? await checkedBytes(directory, cohort, 65536)
+      ? await checkedBytes(directory, cohort, maxSdkCandidateBytes)
       : await readFile(await originalFile(directory, cohort.path));
     assert.equal(original.length, cohort.bytes); assert.equal(hash(original), cohort.sha256);
     const target = selected.request.targets.find(value => value.id === cohort.targetId);
@@ -140,15 +127,24 @@ export async function verifyReleaseSet(directory: string, {expectedSha256}: {exp
         version: item.version, file: item.file, bytes: item.bytes, sha256: item.sha256, path: `${target.id}/${item.file}`}));
     } else {
       assert.equal(cohort.kind, 'python-wheels'); assert.equal(target.ecosystem, 'pypi');
-      assert.equal(cohort.path, `${target.id}/acceptance.json`);
-      const receipt = readPythonSdkReceipt(child, selected.request.source.commit, selected.version.pythonVersion);
-      assert.deepEqual((await readdir(join(directory, target.id))).sort(), ['acceptance.json', receipt.wheel],
-        'The fixed Python target must contain exactly its receipt and SDK wheel');
-      const path = `${target.id}/${receipt.wheel}`;
-      const artifact = manifest.artifacts.find(value => value.path === path);
-      assert(artifact, 'Missing original SDK wheel');
-      identities = [{targetId: target.id, ecosystem: 'pypi', name: receipt.packageName,
-        version: receipt.packageVersion, file: receipt.wheel, bytes: artifact.bytes, sha256: receipt.wheelSha256, path}];
+      assert.equal(cohort.path, `${target.id}/${sdkCandidateFile}`);
+      const pair = readSdkCandidatePair(original, selected.request.source.commit, selected.version.pythonVersion, target);
+      assert(Array.isArray(cohort.archives) && cohort.archives.length === pair.producers.length, 'Missing original SDK acceptance ZIPs');
+      const paths = {} as Parameters<typeof readSdkCandidateArchives>[1];
+      for (const [index, producer] of pair.producers.entries()) {
+        const archive: FileIdentity = cohort.archives[index];
+        exact(archive, ['path', 'bytes', 'sha256']);
+        assert.equal(archive.path, `${target.id}/${producer.file}`);
+        assert.equal(archive.sha256, producer.archiveSha256, 'Frozen SDK ZIP differs from the selected Actions artifact');
+        paths[producer.platform] = await originalFile(directory, archive.path);
+      }
+      const sdk = await readSdkCandidateArchives(pair, paths);
+      assert.deepEqual(sdk.archives.map(item => item.bytes), cohort.archives.map(item => item.bytes), 'Frozen SDK ZIP size differs');
+      assert.deepEqual((await readdir(join(directory, target.id))).sort(),
+        [sdkCandidateFile, sdk.file, ...pair.producers.map(item => item.file)].sort(),
+        'The fixed Python target must contain exactly its original acceptance ZIPs and SDK wheel');
+      identities = [{targetId: target.id, ecosystem: 'pypi', name: 'actql-sdk', version: pair.version,
+        file: sdk.file, bytes: sdk.wheel.length, sha256: sdk.sha256, path: `${target.id}/${sdk.file}`}];
     }
     assert.deepEqual(manifest.artifacts.filter(value => value.targetId === target.id), identities,
       'Upper artifact identities differ from the complete original child manifest');

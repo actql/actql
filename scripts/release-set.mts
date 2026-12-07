@@ -8,12 +8,15 @@ import {basename, dirname, join, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {admitReleaseRequest} from './release-policy.mjs';
 import {releaseVersion} from './release-version.mjs';
+import {maxSdkCandidateBytes, readSdkCandidateArchives, readSdkCandidatePair, sdkCandidateFile, verifySdkCandidateOrigin}
+  from './release-python-sdk-candidate.mjs';
+import type {SdkProducerArchives} from './release-python-sdk-candidate.mjs';
 import {requireNativeCohortPackageVersions} from './native-cli-artifact-reader.mjs';
 import {promotionPlan, nativeLatestPromotionPlan} from './release-channels.mjs';
 import {nodeReleaseIncludesProvider} from './package-release.mjs';
 import {
   admitReview, checkedBytes, commitText, digest, digestText, exact, filename, hash, literal, originalFile, uniqueList,
-  readPythonSdkReceipt, verifyReleaseSet,
+  verifyReleaseSet,
 } from './release-set-verification.mjs';
 export {verifyReleaseSet} from './release-set-verification.mjs';
 
@@ -29,11 +32,14 @@ type ArtifactIdentity = Pick<FixedReleaseManifest['artifacts'][number], 'name' |
 type SuppliedObservation = {targetId: string; file: string} & ({state: 'present'; identity: ArtifactIdentity} |
   {state: 'absent' | 'unknown' | 'conflict'});
 type SelectedRequest = ReturnType<typeof admitReleaseRequest>;
-type CohortDescriptor = {targetId: string; directory: string; kind: FrozenCohort['kind']};
+type CohortDescriptor = {targetId: string; directory: string} & (
+  {kind: Exclude<FrozenCohort['kind'], 'python-wheels'>} |
+  {kind: 'python-wheels'; pairSha256: string; producerArchives: SdkProducerArchives});
+type SdkReadback = Awaited<ReturnType<typeof readSdkCandidateArchives>>;
 type FrozenRecord = Omit<FixedReleaseManifest['artifacts'][number], 'targetId' | 'ecosystem' | 'path'>;
 type FileRecord = FrozenRecord & {sourceFile: string};
 type CohortMaterial = {directory: string; manifestFile: string; bytes: Buffer; qualification: string};
-type CohortReadback = CohortMaterial & {records: FileRecord[]};
+type CohortReadback = CohortMaterial & {records: FileRecord[]; sdk?: SdkReadback};
 type CohortInput = CohortReadback & {target: ReleaseTarget; kind: FrozenCohort['kind']};
 type ReviewInput = {directory: string; expectedSha256: string; reviewFile: string; destination: string};
 type PromotionReviewInput = ReviewInput & {planFile: string; channelReportFile: string};
@@ -72,11 +78,29 @@ type NativePublicReceipt = {
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const json = (value: unknown) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
-async function readCohort(descriptor: CohortDescriptor, target: ReleaseTarget, request: SelectedRequest['request'], python: string): Promise<CohortReadback> {
-  exact(descriptor, ['targetId', 'kind', 'directory']);
+async function readCohort(descriptor: CohortDescriptor, target: ReleaseTarget, request: SelectedRequest['request'], python: string,
+  fetchPythonCandidateMetadata: typeof fetch): Promise<CohortReadback> {
   const directory = resolve(descriptor.directory);
   assert((await lstat(directory)).isDirectory() && !(await lstat(directory)).isSymbolicLink());
-  let manifest, manifestFile: string, records: FileRecord[], qualification: string, sdkReceiptBytes: Buffer | undefined;
+  if (descriptor.kind === 'python-wheels') {
+    exact(descriptor, ['targetId', 'kind', 'directory', 'pairSha256', 'producerArchives']);
+    digestText(descriptor.pairSha256);
+    const bytes = await checkedBytes(directory, {path: sdkCandidateFile}, maxSdkCandidateBytes);
+    assert.equal(hash(bytes), descriptor.pairSha256, 'SDK candidate selection SHA-256 mismatch');
+    const version = releaseVersion(request.version).pythonVersion;
+    const pair = readSdkCandidatePair(bytes, request.source.commit, version, target);
+    const sdk = await readSdkCandidateArchives(pair, descriptor.producerArchives);
+    await verifySdkCandidateOrigin(pair, fetchPythonCandidateMetadata);
+    const output = JSON.parse(execFileSync(python,
+      ['-E', '-s', '-B', join(root, 'scripts/python_sdk_release.py'), '--verify-wheel', '-', '--version', version],
+      {input: sdk.wheel, encoding: 'utf8', timeout: 60_000, maxBuffer: 4 * 1024 * 1024}));
+    assert.deepEqual(output, {wheelSha256: sdk.sha256, wheelBytes: sdk.wheel.length});
+    const records = [{name: 'actql-sdk', version, file: sdk.file, sourceFile: sdk.file, bytes: sdk.wheel.length, sha256: sdk.sha256}];
+    return {directory, manifestFile: sdkCandidateFile, bytes, records, sdk,
+      qualification: 'original SDK wheel and both Actions acceptance archives verified; public install and owner approval remain separate'};
+  }
+  exact(descriptor, ['targetId', 'kind', 'directory']);
+  let manifest, manifestFile: string, records: FileRecord[], qualification: string;
   if (descriptor.kind === 'node-npm' || descriptor.kind === 'native-npm') {
     assert.equal(target.ecosystem, 'npm', 'Native npm launchers are not standalone Native archives');
     manifestFile = 'release.json';
@@ -93,19 +117,6 @@ async function readCohort(descriptor: CohortDescriptor, target: ReleaseTarget, r
     records = manifest.packages.map(item => ({name: item.name, version: item.version, file: item.file,
       sourceFile: item.file, bytes: item.bytes, sha256: item.sha256, integrity: item.integrity}));
     qualification = 'existing complete ecosystem release verifier; install/platform/public acceptance remains separate';
-  } else if (descriptor.kind === 'python-wheels') {
-    assert.equal(target.ecosystem, 'pypi'); manifestFile = 'acceptance.json';
-    const expected = releaseVersion(request.version);
-    sdkReceiptBytes = await checkedBytes(directory, {path: manifestFile}, 65536);
-    const receipt = readPythonSdkReceipt(JSON.parse(sdkReceiptBytes.toString('utf8')), request.source.commit, expected.pythonVersion);
-    const output: {manifest_sha256: string; wheel_bytes: number} = JSON.parse(execFileSync(python,
-      ['-E', '-s', '-B', join(root, 'scripts/python_sdk_release.py'), '--verify-directory', directory,
-        '--source', request.source.commit, '--version', expected.pythonVersion],
-      {encoding: 'utf8', timeout: 60_000, maxBuffer: 4 * 1024 * 1024}));
-    assert.equal(hash(sdkReceiptBytes), output.manifest_sha256, 'Cold verifier selected a different original SDK receipt');
-    records = [{name: receipt.packageName, version: receipt.packageVersion,
-      file: receipt.wheel, sourceFile: receipt.wheel, bytes: output.wheel_bytes, sha256: receipt.wheelSha256}];
-    qualification = 'original SDK wheel and receipt verified; public install and owner approval remain separate';
   } else if (descriptor.kind === 'native-standalone') {
     assert.equal(target.ecosystem, 'native'); manifestFile = 'native-standalone.json';
     manifest = await (await import('./native-standalone-release.mjs')).verifyNativeStandalone(directory);
@@ -124,11 +135,12 @@ async function readCohort(descriptor: CohortDescriptor, target: ReleaseTarget, r
     assert.equal(actual.bytes, record.bytes); assert.equal(actual.sha256, record.sha256);
     if (target.ecosystem === 'npm') assert.equal(actual.integrity, record.integrity);
   }
-  return {directory, manifestFile, bytes: sdkReceiptBytes ?? await readFile(await originalFile(directory, manifestFile)), records, qualification};
+  return {directory, manifestFile, bytes: await readFile(await originalFile(directory, manifestFile)), records, qualification};
 }
 
-export async function freezeReleaseSet({request, policy, cohorts, destination, python = 'python3'}: {
+export async function freezeReleaseSet({request, policy, cohorts, destination, python = 'python3', fetchPythonCandidateMetadata = fetch}: {
   request: unknown; policy: ReleasePolicy; cohorts: CohortDescriptor[]; destination: string; python?: string;
+  fetchPythonCandidateMetadata?: typeof fetch;
 }) {
   const selected = admitReleaseRequest(request, policy);
   assert(Array.isArray(cohorts)); assert.equal(cohorts.length, (request as SelectedRequest['request']).targets.length, 'Every selected target needs its original cohort');
@@ -137,7 +149,7 @@ export async function freezeReleaseSet({request, policy, cohorts, destination, p
   // Full existing verification completes before creating output or copying.
   for (const target of selected.request.targets) {
     const descriptor = cohorts.find(value => value.targetId === target.id); assert(descriptor, 'Missing selected cohort');
-    inputs.push({target, kind: descriptor.kind, ...(await readCohort(descriptor, target, selected.request, python))});
+    inputs.push({target, kind: descriptor.kind, ...(await readCohort(descriptor, target, selected.request, python, fetchPythonCandidateMetadata))});
   }
   return writeFixedReleaseSet(inputs, selected, policy, destination);
 }
@@ -146,14 +158,25 @@ async function writeFixedReleaseSet(inputs: CohortInput[], selected: SelectedReq
   destination = resolve(destination); await mkdir(destination);
   const groups: FrozenCohort[] = [], artifacts: FixedReleaseManifest['artifacts'] = [];
   for (const input of inputs) {
-    const {target, kind, directory, records, bytes, manifestFile, qualification} = input;
+    const {target, kind, directory, records, bytes, manifestFile, qualification, sdk} = input;
     const group = join(destination, target.id); await mkdir(group);
     await writeFile(join(group, manifestFile), bytes, {flag: 'wx'});
+    const archives = [];
+    for (const archive of sdk?.archives ?? []) {
+      const path = `${target.id}/${archive.file}`;
+      const source = await originalFile(dirname(resolve(archive.path)), basename(archive.path));
+      const output = join(destination, path);
+      await copyFile(source, output, constants.COPYFILE_EXCL);
+      const actual = await digest(output);
+      assert.equal(actual.bytes, archive.bytes); assert.equal(actual.sha256, archive.sha256);
+      archives.push({path, bytes: archive.bytes, sha256: archive.sha256});
+    }
     groups.push({targetId: target.id, kind, path: `${target.id}/${manifestFile}`, bytes: bytes.length,
-      sha256: hash(bytes), verification: qualification});
+      sha256: hash(bytes), verification: qualification, ...(sdk ? {archives} : {})});
     for (const record of records) {
       const output = join(group, record.file);
-      await copyFile(await originalFile(directory, record.sourceFile), output, constants.COPYFILE_EXCL);
+      if (sdk) await writeFile(output, sdk.wheel, {flag: 'wx'});
+      else await copyFile(await originalFile(directory, record.sourceFile), output, constants.COPYFILE_EXCL);
       const actual = await digest(output);
       assert.equal(actual.bytes, record.bytes); assert.equal(actual.sha256, record.sha256);
       if (target.ecosystem === 'npm') assert.equal(actual.integrity, record.integrity);
@@ -187,7 +210,7 @@ export async function prepareReleaseReview({directory, expectedSha256, reviewFil
   // created. Partial output on an I/O failure stays original failed evidence.
   await verifyReleaseSet(directory, {expectedSha256});
   await mkdir(destination);
-  const children = fixed.manifest.cohorts;
+  const children = fixed.manifest.cohorts.flatMap(item => [item, ...(item.archives ?? [])]);
   for (const item of [...children, ...fixed.manifest.artifacts]) {
     const output = join(destination, item.path); await mkdir(dirname(output), {recursive: true});
     await copyFile(await originalFile(directory, item.path), output, constants.COPYFILE_EXCL);

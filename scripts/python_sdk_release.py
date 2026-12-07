@@ -51,6 +51,7 @@ def verify_sdk_wheel(wheel: bytes, version: str, project: dict) -> None:
                        or not entry.filename.startswith(('actql_sdk/', dist + '/'))
                        or PurePosixPath(entry.filename).as_posix() + ('/' if entry.is_dir() else '') != entry.filename
                        or any(part.startswith('_local_') for part in entry.filename.split('/'))
+                       or entry.filename.lower().endswith(('.so', '.dylib', '.dll', '.pyd', '.wasm'))
                        for entry in entries)):
             raise ValueError('Unexpected SDK wheel members')
         names = set(archive.namelist())
@@ -73,52 +74,31 @@ def verify_sdk_wheel(wheel: bytes, version: str, project: dict) -> None:
         raise ValueError('Unexpected SDK wheel entry points')
 
 
-def verify_sdk_candidate(directory: Path, source: str, version: str) -> dict[str, object]:
-    """Check one original release-candidate wheel without loading its code."""
+def verify_sdk_wheel_input(path: str, version: str) -> dict[str, object]:
     import hashlib
-    import json
     import os
-    import re
     import stat
+    import sys
 
-    def read(path, limit):
+    maximum = 16 * 1024 * 1024
+    if path == '-':
+        wheel = sys.stdin.buffer.read(maximum + 1)
+    else:
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as handle:
             before = os.fstat(handle.fileno())
-            if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= limit:
-                raise ValueError('Expected one bounded original SDK file')
-            data = handle.read(limit + 1)
+            if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= maximum:
+                raise ValueError('Expected one bounded original SDK wheel')
+            wheel = handle.read(maximum + 1)
             after = os.fstat(handle.fileno())
-            if (len(data) != before.st_size or
+            if (len(wheel) != before.st_size or
                     (before.st_mtime_ns, before.st_ctime_ns) != (after.st_mtime_ns, after.st_ctime_ns)):
-                raise ValueError('Original SDK file changed while reading')
-            return data
-
-    if not re.fullmatch(r'[a-f0-9]{40}', source) or not re.fullmatch(r'[0-9a-z.]+', version):
-        raise ValueError('Expected an exact SDK source and projected version')
-    wheel_name = f'actql_sdk-{version}-py3-none-any.whl'
-    if directory.is_symlink() or {item.name for item in directory.iterdir()} != {'acceptance.json', wheel_name}:
-        raise ValueError('Expected exactly the original SDK receipt and one platform-independent wheel')
-    original_path = directory / 'acceptance.json'
-    original = read(original_path, 65536)
-    receipt = json.loads(original)
-    if (set(receipt) != {'sourceSha', 'packageName', 'packageVersion', 'wheel', 'wheelSha256',
-                        'acceptedPythonVersions'}
-            or (receipt['sourceSha'], receipt['packageName'], receipt['packageVersion'], receipt['wheel'])
-            != (source, 'actql-sdk', version, wheel_name)
-            or type(receipt['acceptedPythonVersions']) is not list or not receipt['acceptedPythonVersions']
-            or any(type(value) is not str or not re.fullmatch(r'3\.[0-9]+\.[0-9]+', value)
-                   for value in receipt['acceptedPythonVersions'])):
-        raise ValueError('SDK receipt differs from the selected source, version or wheel')
-    wheel = read(directory / wheel_name, 16 * 1024 * 1024)
-    if hashlib.sha256(wheel).hexdigest() != receipt['wheelSha256']:
-        raise ValueError('Original SDK wheel digest mismatch')
+                raise ValueError('Original SDK wheel changed while reading')
+    if not 0 < len(wheel) <= maximum:
+        raise ValueError('Expected one bounded original SDK wheel')
     project = tomllib.loads((Path(__file__).resolve().parents[1] /
                              'packages/python-sdk/pyproject.toml').read_text())['project']
     verify_sdk_wheel(wheel, version, project)
-    if read(original_path, 65536) != original:
-        raise ValueError('SDK receipt changed during verification')
-    return {'manifest_sha256': hashlib.sha256(original).hexdigest(),
-            'wheel_bytes': len(wheel)}
+    return {'wheelSha256': hashlib.sha256(wheel).hexdigest(), 'wheelBytes': len(wheel)}
 
 
 def verify_installed_release(plan: dict[str, object], report_path: Path,
@@ -405,9 +385,8 @@ if __name__ == '__main__':
             arguments.entry, Path(sysconfig.get_path('purelib')),
             manager='uv' if arguments.uv_lock else 'pip', project_path=arguments.uv_project)))
         raise SystemExit(0)
-    parser = argparse.ArgumentParser(description='Verify one original actql-sdk candidate wheel and receipt')
-    parser.add_argument('--verify-directory', type=Path, required=True)
-    parser.add_argument('--source', required=True)
+    parser = argparse.ArgumentParser(description='Verify the selected actql-sdk wheel bytes')
+    parser.add_argument('--verify-wheel', required=True)
     parser.add_argument('--version', required=True)
     arguments = parser.parse_args()
-    print(json.dumps(verify_sdk_candidate(arguments.verify_directory, arguments.source, arguments.version)))
+    print(json.dumps(verify_sdk_wheel_input(arguments.verify_wheel, arguments.version)))

@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test, {before, after, type TestContext} from 'node:test';
 import {inspect} from 'node:util';
-import {writeInertPythonReleaseCohort} from './fixtures/release-python-wheels.mjs';
+import {writeInertSdkCandidate} from './fixtures/release-python-wheels.mjs';
 import {freezeReleaseSet, prepareReleaseReview} from './release-set.mjs';
 import {pythonPublishPlan, publishPythonReleaseProject} from './publish-package-release.mjs';
 import {runRelease} from './release.mjs';
@@ -36,15 +36,15 @@ let root: string, python: string,
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'actql-python-publish-'));
   python = execFileSync('python3', ['-c', 'import os,sys;print(os.path.realpath(sys.executable))'], {encoding: 'utf8'}).trim();
-  const cohort = join(root, 'original'); await writeInertPythonReleaseCohort(cohort, python);
+  const {descriptor, fetchPythonCandidateMetadata} = await writeInertSdkCandidate(join(root, 'original'), python);
   const request = {schemaVersion: 'actql-release-request/0.1', releaseId: 'inert-python-publish-only', version: '0.0.7-rc.1',
     source: {repository: 'https://github.com/actql/actql', commit: 'a'.repeat(40), branch: 'main'},
     targets: [{id: 'python', ecosystem: 'pypi', packages: ['actql-sdk'],
-      platforms: ['darwin-arm64'], profiles: ['remote'], destination: 'https://upload.pypi.org/legacy/', channels: []}],
+      platforms: ['linux-x64', 'darwin-arm64'], profiles: ['remote'], destination: 'https://upload.pypi.org/legacy/', channels: []}],
     notes: {summary: 'Inert protocol test, no candidate or publisher', breakingChanges: [], migration: [], knownLimitations: ['No engine, public runtime or trust']}};
   const policy: ReleasePolicy = {schemaVersion: 'actql-release-policy/0.1', allowedLines: ['0.0'], publicationAuthority: 'external-owner-approval-required'};
   const directory = join(root, 'preparation');
-  const fixed = await freezeReleaseSet({request, policy, cohorts: [{targetId: 'python', kind: 'python-wheels', directory: cohort}], destination: directory, python});
+  const fixed = await freezeReleaseSet({request, policy, cohorts: [descriptor], destination: directory, python, fetchPythonCandidateMetadata});
   const inputs = join(root, 'review-inputs'); await mkdir(inputs); const evidence = [];
   for (const kind of ['recipe', 'toolchain', 'build', 'acceptance']) {
     const file = `${kind}.txt`, bytes = Buffer.from(`INERT supplied ${kind}, never accepted evidence\n`); await writeFile(join(inputs, file), bytes);
@@ -52,7 +52,7 @@ before(async () => {
   }
   const review = {schemaVersion: 'actql-release-review-request/0.1', manifestSha256: fixed.sha256, evidence,
     provenance: [{targetId: 'python', recipeEvidence: 'recipe', toolchainEvidence: 'toolchain', build: {kind: 'local', run: 'inert', artifactId: null, evidence: 'build'}}],
-    environments: [{targetId: 'python', platforms: ['darwin-arm64'], profiles: ['remote'], node: null, python: 'inert metadata only', abi: 'inert', limitations: ['No runtime']}],
+    environments: [{targetId: 'python', platforms: ['linux-x64', 'darwin-arm64'], profiles: ['remote'], node: null, python: 'inert metadata only', abi: 'inert', limitations: ['No runtime']}],
     acceptance: [{targetId: 'python', phase: 'prepublication-install', status: 'passed', evidence: ['acceptance'], limitations: ['Supplied label only; not real acceptance']},
       {targetId: 'python', phase: 'public-install', status: 'not-run', evidence: [], limitations: ['No public candidate']}],
     changes: {previousSource: null, diffEvidence: null}, executionScope: {publish: ['python'], promote: [], resumeIdenticalMissing: ['python']}};
@@ -234,12 +234,23 @@ test('Python publish: explicit unaccepted evidence never enters a project job', 
   assert.equal(f.calls.length, 0);
 });
 
-test('Python publish: preflight fixed-byte tamper missing wheel or wrong retained digest refuses before any public or job call', async t => {
-  for (const kind of ['changed', 'missing', 'digest']) {
-    const f = await fixture(t), first = f.artifacts[0], path = join(f.options.directory, first.path);
-    if (kind === 'changed') await writeFile(path, 'Changed frozen input before preflight');
-    else if (kind === 'missing') await rm(path); else f.options.expectedSha256 = 'f'.repeat(64);
-    await assert.rejects(f.publish('actql-sdk')); assert.equal(f.jobs.length, 0); assert.equal(f.calls.length, 0);
+test('Python publish: preflight requires the fixed wheel, both original ZIPs and the retained digest', async t => {
+  for (const [change, message] of [
+    ['wheel tamper', /Expected values to be strictly equal/u],
+    ['missing wheel', /must contain exactly its original acceptance ZIPs and SDK wheel/u],
+    ['Darwin ZIP tamper', /Invalid artifact ZIP: SHA-256 mismatch/u],
+    ['missing Darwin ZIP', {code: 'ENOENT'}],
+    ['wrong retained digest', /differs from the externally retained digest/u],
+  ] as const) {
+    const f = await fixture(t), wheel = join(f.options.directory, f.artifacts[0].path);
+    const archive = join(f.options.directory, 'python/darwin-arm64.zip');
+    if (change === 'wheel tamper') await writeFile(wheel, 'Changed frozen input before preflight');
+    else if (change === 'missing wheel') await rm(wheel);
+    else if (change === 'Darwin ZIP tamper') await writeFile(archive, Buffer.alloc(128));
+    else if (change === 'missing Darwin ZIP') await rm(archive);
+    else f.options.expectedSha256 = 'f'.repeat(64);
+    await assert.rejects(f.publish('actql-sdk'), message);
+    assert.equal(f.jobs.length, 0); assert.equal(f.calls.length, 0);
   }
 });
 

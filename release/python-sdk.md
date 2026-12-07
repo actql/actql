@@ -1,12 +1,41 @@
 # Fixed Python SDK release verification
 
-The PyPI target selects `actql-sdk`. For `release.mjs freeze`, use the
-`python-wheels` cohort kind and point at the original `python-sdk` Release
-candidate artifact directory. It contains the original `acceptance.json` and
-exactly one `actql_sdk-<version>-py3-none-any.whl`. Freeze checks the source
-SHA, projected PEP 440 version, original wheel SHA-256, archive members,
-RECORD, public types and project dependencies. The fixed set keeps the
-wheel and receipt bytes. Review evidence and approval are separate.
+The PyPI target selects `actql-sdk` for Linux x64 and Darwin arm64. For
+`release.mjs freeze`, supply the `python-wheels` descriptor with the
+selection directory, independently retained `pairSha256` and paths to the
+two original Actions ZIPs from a dispatched Release candidate run:
+
+```json
+{
+  "targetId": "python",
+  "kind": "python-wheels",
+  "directory": "/absolute/selection",
+  "pairSha256": "<sha256 of python-sdk-candidate.json>",
+  "producerArchives": {
+    "linux-x64": "/absolute/linux.zip",
+    "darwin-arm64": "/absolute/darwin.zip"
+  }
+}
+```
+
+`python-sdk-candidate.json` contains `repository` (`actql/actql`),
+`sourceSha`, `packageVersion` (the projected PEP 440 version), `runId`,
+`attempt`, and two `producers` records in Linux, Darwin order. Each entry
+names its `platform`, numeric `jobId` and `artifactId`, and
+`archiveSha256` (64 hex characters). Obtain and retain these identities
+from the selected Release candidate run before preparing the fixed set.
+Freeze matches the live read-only GitHub Actions metadata to the selected
+repository, run, attempt, jobs, successful acceptance steps, and artifact
+names and digests. Missing or unavailable metadata stops the freeze.
+
+Each ZIP supplies its original `acceptance.json` and the exact wheel.
+Each receipt identifies its producer platform. Both receipts must identify the same source, projected version,
+wheel name and wheel SHA-256, and both wheel members must have identical
+bytes. The wheel publisher stamps archive entries with the selected commit
+time and uses fixed packaging permissions. Freeze also checks all wheel members, RECORD, public types and
+dependencies. The fixed set preserves the selection and both ZIPs as review
+evidence and exposes a single wheel as the publishable artifact. Offline
+readback replays the byte checks. Owner approval remains a separate step.
 
 ## Fixed public consumer acceptance
 

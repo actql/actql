@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, readFile, writeFile, rm, cp, rename, symlink} from 'node
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {before, after, type TestContext} from 'node:test';
-import {writeInertPythonReleaseCohort} from './fixtures/release-python-wheels.mjs';
+import {writeInertSdkCandidate} from './fixtures/release-python-wheels.mjs';
 import {admitCohort, stagePackage} from './package-release.mjs';
 import {freezeReleaseSet, verifyReleaseSet, resumeReleaseSet, releaseSetSummary} from './release-set.mjs';
 import {runRelease} from './release.mjs';
@@ -19,18 +19,18 @@ type Artifact = FixedReleaseManifest['artifacts'][number];
 const policy: ReleasePolicy = JSON.parse(await readFile(new URL('../release/policy.json', import.meta.url), 'utf8'));
 const source = 'a'.repeat(40), version = '0.0.7'; // Synthetic, not a selected product release.
 const sha = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-let scratch: string, nodeDirectory: string, pythonDirectory: string;
+let scratch: string, nodeDirectory: string, sdk: Awaited<ReturnType<typeof writeInertSdkCandidate>>;
 const request = (python = false): ReleaseRequest => ({schemaVersion: 'actql-release-request/0.1',
   releaseId: 'synthetic-fixed-bytes', version: python ? '0.0.7-rc.1' : version,
   source: {repository: 'https://github.com/actql/actql', commit: source, branch: 'main'},
   targets: [python ? {id: 'python', ecosystem: 'pypi', packages: ['actql-sdk'],
-    platforms: ['darwin-arm64'], profiles: ['remote'], destination: 'https://upload.pypi.org/legacy/', channels: []}
+    platforms: ['linux-x64', 'darwin-arm64'], profiles: ['remote'], destination: 'https://upload.pypi.org/legacy/', channels: []}
     : {id: 'node', ecosystem: 'npm', packages: ['@actql/client-wire', '@actql/sdk', '@actql/local-node', '@actql/node'],
       platforms: ['linux-x64-gnu'], profiles: ['local'], destination: 'https://registry.npmjs.org/', channels: ['candidate-synthetic']}],
   notes: {summary: 'Synthetic archive metadata only', breakingChanges: [], migration: [],
     knownLimitations: ['No engine, Source, normal install, platform or public acceptance']}});
-const descriptor = (python: boolean): CohortDescriptor => ({targetId: python ? 'python' : 'node',
-  kind: python ? 'python-wheels' : 'node-npm', directory: python ? pythonDirectory : nodeDirectory});
+const descriptor = (python: boolean): CohortDescriptor => python ? sdk.descriptor :
+  {targetId: 'node', kind: 'node-npm', directory: nodeDirectory};
 
 before(async () => {
   scratch = await mkdtemp(join(tmpdir(), 'actql-release-set-'));
@@ -61,14 +61,13 @@ before(async () => {
     recipeSha256: 'b'.repeat(64), cohortSha256: 'c'.repeat(64), toolchain: {fixture: true},
     generation: 'normal-prepack-then-metadata-and-license-only', packages}));
   // Same original independently authored metadata; no engine or image.
-  pythonDirectory = join(scratch, 'original-python');
-  await writeInertPythonReleaseCohort(pythonDirectory, 'python3');
+  sdk = await writeInertSdkCandidate(join(scratch, 'original-python'), 'python3');
 });
 after(async () => {if (scratch) await rm(scratch, {recursive: true, force: true});});
 
 async function freeze(t: TestContext, python = false) {
   const destination = join(scratch, `fixed-${crypto.randomUUID()}`);
-  const fixed = await freezeReleaseSet({request: request(python), policy, cohorts: [descriptor(python)], destination});
+  const fixed = await freezeReleaseSet({request: request(python), policy, cohorts: [descriptor(python)], destination, fetchPythonCandidateMetadata: sdk.fetchPythonCandidateMetadata});
   return {destination, fixed};
 }
 
@@ -88,7 +87,7 @@ test('actual Python wheel metadata checker uses the common RC version and preser
   assert.equal(fixed.manifest.artifacts.length, 1);
   const [artifact] = fixed.manifest.artifacts;
   assert.equal(artifact.version, '0.0.7rc1');
-  assert.deepEqual(await readFile(join(destination, artifact.path)), await readFile(join(pythonDirectory, artifact.file)));
+  assert.deepEqual(await readFile(join(destination, artifact.path)), sdk.wheel);
   assert.match(fixed.manifest.cohorts[0].verification, /public install and owner approval remain separate/u);
   assert.deepEqual(await verifyReleaseSet(destination, {expectedSha256: fixed.sha256}), fixed);
 });
@@ -175,31 +174,67 @@ test('original cohort tag must be explicitly included before freeze and on cold 
   await assert.rejects(verifyReleaseSet(destination, {expectedSha256: sha(bytes)}), /cohort tag/u);
 });
 
-test('SDK freeze refuses surplus wheels, false receipt claims, and a mismatched RECORD', async () => {
-  const directory = join(scratch, 'changed-sdk');
-  await cp(pythonDirectory, directory, {recursive: true});
-  const receiptFile = join(directory, 'acceptance.json'), original = await readFile(receiptFile);
-  const receipt = JSON.parse(original.toString('utf8'));
-  for (const changes of [{packageVersion: '0.0.8'}, {wheel: 'other.whl'}, {wheelSha256: 'f'.repeat(64)},
-    {sourceSha: 'b'.repeat(40)}, {approved: true}]) {
+test('SDK freeze refuses altered provenance and missing platform acceptance before creating output', async () => {
+  const input = {request: request(true), policy, cohorts: [sdk.descriptor], fetchPythonCandidateMetadata: sdk.fetchPythonCandidateMetadata};
+  const reject = async (change: Partial<FreezeOptions>, message: RegExp) => {
     const destination = join(scratch, crypto.randomUUID());
-    await writeFile(receiptFile, JSON.stringify({...receipt, ...changes}));
-    await assert.rejects(freezeReleaseSet({request: request(true), policy, cohorts: [{...descriptor(true), directory}], destination}));
+    await assert.rejects(freezeReleaseSet({...input, ...change, destination}), message);
     await assert.rejects(readFile(join(destination, 'release-set.json')), {code: 'ENOENT'});
+  };
+  const requestOnePlatform = request(true);
+  requestOnePlatform.targets[0].platforms = ['linux-x64'];
+  await reject({request: requestOnePlatform}, /requires Linux x64 and Darwin arm64/u);
+  await reject({cohorts: [{...sdk.descriptor, pairSha256: 'f'.repeat(64)}]}, /SDK candidate selection SHA-256 mismatch/u);
+  await reject({cohorts: [{...sdk.descriptor, producerArchives: {...sdk.descriptor.producerArchives,
+    'darwin-arm64': sdk.descriptor.producerArchives['linux-x64']}}]}, /Invalid artifact ZIP: SHA-256 mismatch/u);
+  for (const [path, changes, message] of [
+    ['runs/70/attempts/3', {run_attempt: 2}, /Foreign SDK Actions attempt/u],
+    ['runs/70/attempts/3', {event: 'pull_request'}, /requires a dispatched fixed source/u],
+    ['runs/70/attempts/3', {repository: {id: 61, full_name: 'other/actql'}}, /Foreign SDK run repository/u],
+    ['jobs/81', {id: 80}, /Foreign SDK acceptance job/u],
+    ['jobs/81', {conclusion: 'failure'}, /SDK platform job did not accept the wheel/u],
+    ['jobs/81', {steps: []}, /Missing successful SDK acceptance step/u],
+    ['artifacts/91', {id: 90}, /Foreign SDK producer artifact/u],
+    ['artifacts/91', {digest: 'sha256:' + 'f'.repeat(64)}, /Foreign SDK producer artifact/u],
+  ] as const) {
+    const original = sdk.metadata.get(path);
+    try {
+      sdk.metadata.set(path, {...original as object, ...changes});
+      await reject({}, message);
+    } finally {sdk.metadata.set(path, original);}
   }
-  await writeFile(receiptFile, original);
-  await writeFile(join(directory, 'foreign.whl'), 'unselected');
-  await assert.rejects(freezeReleaseSet({request: request(true), policy, cohorts: [{...descriptor(true), directory}],
-    destination: join(scratch, 'surplus')}), /exactly the original SDK receipt and one platform-independent wheel/u);
-  const corrupted = await writeInertPythonReleaseCohort(join(scratch, 'bad-record'), 'python3', {invalidRecord: true});
-  await assert.rejects(freezeReleaseSet({request: request(true), policy, cohorts: [corrupted],
-    destination: join(scratch, 'invalid-record')}), /Wheel original digest mismatch/u);
 });
 
-test('fixed SDK verification refuses a surplus wheel even when it is absent from the manifest', async t => {
+test('SDK freeze refuses surplus wheels, false receipt claims and different platform wheels', async () => {
+  const cases: [Parameters<typeof writeInertSdkCandidate>[2], RegExp][] = [
+    [{extraMember: true}, /exactly the original receipt and wheel/u],
+    [{changeReceipt: (platform, receipt) => platform === 'darwin-arm64' ? {...receipt, sourceSha: 'b'.repeat(40)} : receipt},
+      /Foreign SDK receipt source/u],
+    [{changeReceipt: (_platform, receipt) => ({...receipt, platform: 'linux-x64'})}, /Foreign SDK receipt platform/u],
+    [{changeReceipt: (_platform, receipt) => ({...receipt, packageVersion: '0.0.8'})}, /Foreign SDK receipt version/u],
+    [{changeReceipt: (_platform, receipt) => ({...receipt, wheelSha256: 'f'.repeat(64)})}, /Original SDK wheel digest mismatch/u],
+    [{changeDarwin: wheel => Buffer.concat([wheel, Buffer.from('different')])}, /Linux and Darwin must accept the identical SDK wheel/u],
+    [{invalidRecord: true}, /Wheel original digest mismatch/u],
+    [{nativeMember: true}, /Unexpected SDK wheel members/u],
+  ];
+  for (const [options, message] of cases) {
+    const candidate = await writeInertSdkCandidate(join(scratch, crypto.randomUUID()), 'python3', options);
+    const destination = join(scratch, crypto.randomUUID());
+    await assert.rejects(freezeReleaseSet({request: request(true), policy, cohorts: [candidate.descriptor],
+      destination, fetchPythonCandidateMetadata: candidate.fetchPythonCandidateMetadata}), message);
+    await assert.rejects(readFile(join(destination, 'release-set.json')), {code: 'ENOENT'});
+  }
+});
+
+test('fixed SDK verification refuses a missing platform archive and a surplus wheel', async t => {
   const {destination, fixed} = await freeze(t, true);
+  const darwin = join(destination, 'python', 'darwin-arm64.zip');
+  const original = await readFile(darwin);
+  await rm(darwin);
+  await assert.rejects(verifyReleaseSet(destination, {expectedSha256: fixed.sha256}), {code: 'ENOENT'});
+  await writeFile(darwin, original);
   await writeFile(join(destination, 'python', 'surplus.whl'), 'unselected');
-  await assert.rejects(verifyReleaseSet(destination, {expectedSha256: fixed.sha256}), /exactly its receipt and SDK wheel/u);
+  await assert.rejects(verifyReleaseSet(destination, {expectedSha256: fixed.sha256}), /exactly its original acceptance ZIPs and SDK wheel/u);
 });
 
 test('fixed header binds the explicit release line and every version projection', async t => {

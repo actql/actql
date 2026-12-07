@@ -412,9 +412,10 @@ file is an explicit array of `{targetId, kind, directory}` records. Supported
 kinds are `node-npm`, `native-npm`, `python-wheels` and `native-standalone`.
 Native npm launcher packages and standalone archives retain separate manifests
 and acceptance. The standalone connection reuses an existing Native npm OS
-payload and does not compile another binary. A PyPI target selects a single
-`actql-sdk` wheel and its unchanged candidate receipt. Both supported consumer
-platforms use the same `py3-none-any` artifact.
+payload and does not compile another binary. A PyPI target selects one
+`actql-sdk` wheel through the [SDK candidate selection](python-sdk.md).
+The original Linux and Darwin acceptance archives must identify identical
+`py3-none-any` bytes.
 
 Each selected target must retain its complete, dependency-ordered child cohort,
 exact source/version and explicitly selected cohort tag. The existing ecosystem

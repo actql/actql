@@ -441,14 +441,15 @@ async function pythonPublishSelection(directory: string, expectedSha256: string,
   const child = fixed.manifest.cohorts.find(value => value.targetId === targetId);
   assert(child?.kind === 'python-wheels');
   // Cold verification runs from the protected immutable validator checkout.
-  const output: {manifest_sha256: string} = JSON.parse(execFileSync(python,
-    ['-E', '-s', '-B', fileURLToPath(new URL('./python_sdk_release.py', import.meta.url)), '--verify-directory',
-      dirname(join(resolve(directory), child.path)), '--source', fixed.manifest.request.source.commit,
-      '--version', fixed.manifest.release.pythonVersion],
+  const artifacts = fixed.manifest.artifacts.filter(value => value.targetId === targetId);
+  const [wheel] = artifacts;
+  const output = JSON.parse(execFileSync(python,
+    ['-E', '-s', '-B', fileURLToPath(new URL('./python_sdk_release.py', import.meta.url)), '--verify-wheel',
+      join(resolve(directory), wheel.path), '--version', wheel.version],
     {encoding: 'utf8', timeout: 60_000, maxBuffer: 4 * 1024 * 1024}));
-  assert.equal(output.manifest_sha256, child.sha256, 'Cold verifier did not read the selected original SDK receipt');
+  assert.deepEqual(output, {wheelSha256: wheel.sha256, wheelBytes: wheel.bytes}, 'Cold verifier selected a different original SDK wheel');
   await verifyReleaseSet(directory, {expectedSha256});
-  return {fixed, target, uses, artifacts: fixed.manifest.artifacts.filter(value => value.targetId === targetId)};
+  return {fixed, target, uses, artifacts};
 }
 
 export async function pythonPublishPlan(directory: string, expectedSha256: string, targetId: string, python: string, actionRevision: string) {

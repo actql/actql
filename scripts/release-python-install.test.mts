@@ -8,7 +8,7 @@ import {pythonReleaseInstallSelection, pythonPublicConsumerEnvironment, pythonIn
   pythonUvConsumerEnvironment, pythonUvInstallCommand, pythonUvProject, pythonUvProjectParents, verifyPythonPublicReleaseBinding} from './release-public-install.mjs';
 import {runPythonReleaseInstall} from './test-python-release-install.mjs';
 import {freezeReleaseSet} from './release-set.mjs';
-import {writeInertPythonReleaseCohort} from './fixtures/release-python-wheels.mjs';
+import {writeInertSdkCandidate} from './fixtures/release-python-wheels.mjs';
 
 test('Python public consumer: fixed digest, target, absolute interpreter and new destination are explicit', () => {
   const value = pythonReleaseInstallSelection(['fixed', 'a'.repeat(64), 'python', '/selected/python', '/new/consumer']);
@@ -86,7 +86,7 @@ test('Python public consumer: physical destination refuses a source-parent alias
 
 test('Python public consumer selects identical SDK wheel bytes for Linux and Darwin', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-python-public-sdk-')); t.after(() => rm(root, {recursive: true}));
-  const candidate = await writeInertPythonReleaseCohort(join(root, 'original'), 'python3', {version: '0.0.3'});
+  const {descriptor, fetchPythonCandidateMetadata} = await writeInertSdkCandidate(join(root, 'original'), 'python3', {version: '0.0.3'});
   const request = {schemaVersion: 'actql-release-request/0.1', releaseId: 'synthetic-public-sdk', version: '0.0.3',
     source: {repository: 'https://github.com/actql/actql', commit: 'a'.repeat(40), branch: 'main'},
     targets: [{id: 'python', ecosystem: 'pypi', packages: ['actql-sdk'],
@@ -95,13 +95,13 @@ test('Python public consumer selects identical SDK wheel bytes for Linux and Dar
   const policy: Parameters<typeof freezeReleaseSet>[0]['policy'] = {
     schemaVersion: 'actql-release-policy/0.1', allowedLines: ['0.0'], publicationAuthority: 'external-owner-approval-required'};
   const directory = join(root, 'fixed');
-  const fixed = await freezeReleaseSet({request, policy, cohorts: [candidate], destination: directory});
+  const fixed = await freezeReleaseSet({request, policy, cohorts: [descriptor], destination: directory, fetchPythonCandidateMetadata});
   const selection = {directory, manifestSha256: fixed.sha256, targetId: 'python'};
   const linux = await verifyPythonPublicReleaseBinding(selection, 'linux-x64');
   const darwin = await verifyPythonPublicReleaseBinding(selection, 'darwin-arm64');
   assert.deepEqual(linux.plan, darwin.plan);
   assert.equal(linux.plan.artifacts.length, 1);
-  assert.equal(linux.cohort.path, 'python/acceptance.json');
+  assert.equal(linux.cohort.path, 'python/python-sdk-candidate.json');
   assert.match(linux.plan.artifacts[0].path, /actql_sdk-0\.0\.3-py3-none-any\.whl$/u);
   await assert.rejects(verifyPythonPublicReleaseBinding(selection, 'darwin-x64'), /outside the fixed SDK target/u);
   await assert.rejects(verifyPythonPublicReleaseBinding({...selection, manifestSha256: '0'.repeat(64)}, 'darwin-arm64'));

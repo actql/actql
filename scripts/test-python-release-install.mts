@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import type {BinaryLike} from 'node:crypto';
 import type {Stats} from 'node:fs';
 import {copyFile, lstat, mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
-import {dirname, join, resolve} from 'node:path';
+import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyReleaseSet} from './release-set.mjs';
 import {observePythonReleaseTarget} from './release-registry.mjs';
@@ -17,7 +17,6 @@ type PythonInstallRecord = {
   spawnFailure?: string;
   terminationReason?: 'original-child-timeout' | 'output-limit';
 };
-type CohortVerification = {manifest_sha256: string};
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const sha = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
@@ -85,11 +84,10 @@ export async function runPythonReleaseInstall(args: string[]) {
     "import platform,sys;print({('darwin','arm64'):'darwin-arm64',('linux','x86_64'):'linux-x64'}.get((sys.platform,platform.machine()),'unsupported'))"],
   root, setupEnv);
   assert.equal(platform.stdout, actualPlatform + '\n', 'Selected Python interpreter differs from the actual consumer platform');
+  const [wheel] = plan.artifacts;
   const verification = await run(selection.python, ['-E', '-s', '-B', join(repository, 'scripts/python_sdk_release.py'),
-    '--verify-directory', dirname(join(selection.directory, cohort.path)), '--source', fixed.manifest.request.source.commit,
-    '--version', fixed.manifest.release.pythonVersion], root, setupEnv);
-  const verified: CohortVerification = JSON.parse(verification.stdout);
-  assert.equal(verified.manifest_sha256, cohort.sha256);
+    '--verify-wheel', wheel.path, '--version', wheel.version], root, setupEnv);
+  assert.deepEqual(JSON.parse(verification.stdout), {wheelSha256: wheel.sha256, wheelBytes: wheel.bytes});
   const observe = () => observePythonReleaseTarget(selection.directory, fixed.sha256, target.id);
   const initial = await observe();
   await writeFile(join(root, 'public-before.json'), `${JSON.stringify(initial, null, 2)}\n`, {flag: 'wx', mode: 0o600});

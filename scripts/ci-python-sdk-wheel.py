@@ -3,7 +3,9 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import platform
 import re
 import subprocess
 import sys
@@ -33,7 +35,7 @@ def version_projection(version):
 
 
 def build_wheel(source, release_version, destination, temporary):
-    archive = git('archive', '--format=tar', source, PACKAGE)
+    archive = git('-c', 'tar.umask=0022', 'archive', '--format=tar', source, PACKAGE)
     with tarfile.open(fileobj=io.BytesIO(archive), mode='r:') as snapshot:
         snapshot.extractall(temporary, filter='data')
     stage = temporary / PACKAGE
@@ -42,8 +44,11 @@ def build_wheel(source, release_version, destination, temporary):
     project = tomllib.loads(original.decode())['project']
     manifest.write_bytes(release_project_metadata(
         original, 'actql-sdk', project['version'], release_version))
-    run(sys.executable, '-I', '-m', 'pip', '--disable-pip-version-check', 'wheel',
-        '--no-deps', '--wheel-dir', destination, stage, cwd=temporary)
+    source_epoch = git('show', '-s', '--format=%ct', source).decode().strip()
+    subprocess.run([sys.executable, '-I', '-m', 'pip', '--disable-pip-version-check', 'wheel',
+                    '--no-deps', '--wheel-dir', destination, stage],
+                   cwd=temporary, env={**os.environ, 'SOURCE_DATE_EPOCH': source_epoch},
+                   umask=0o022, check=True)
     wheels = list(destination.glob('actql_sdk-*-py3-none-any.whl'))
     if len(wheels) != 1 or len(list(destination.iterdir())) != 1:
         raise ValueError('Expected exactly one platform-independent actql-sdk wheel')
@@ -97,7 +102,9 @@ def main():
         interpreters = accept_wheel(wheel, version, (sys.executable, *args.python), temporary)
         if hashlib.sha256(wheel.read_bytes()).hexdigest() != digest:
             raise ValueError('SDK wheel changed during acceptance')
-    receipt = {'sourceSha': args.source, 'packageName': 'actql-sdk', 'packageVersion': version,
+    machine = platform.machine()
+    producer_platform = f'{sys.platform}-{"x64" if machine == "x86_64" else machine}'
+    receipt = {'platform': producer_platform, 'sourceSha': args.source, 'packageName': 'actql-sdk', 'packageVersion': version,
                'wheel': wheel.name, 'wheelSha256': digest,
                'acceptedPythonVersions': interpreters}
     (destination / 'acceptance.json').write_text(json.dumps(receipt, indent=2) + '\n')
