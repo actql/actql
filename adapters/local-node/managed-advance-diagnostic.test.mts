@@ -1,4 +1,5 @@
 import {createClientDispatchCleanup} from '../host-node/client-dispatch-cleanup.mjs';
+import {beginManagedFailureProgress, settleFailedManagedOperations} from '../host-common/managed-failure.mjs';
 import {runInstalledStrategy, StrategyHostError} from '../host-common/strategy.mjs';
 import {runtimeFailure} from '../host-common/compiler-binding.generated.mjs';
 import {dispatchFailureSnapshot as snapshot, publicBudgetFailureMessage as publicBudgetMessage, retainedBudgetFailureMessage as retainedBudgetMessage} from '../host-node/client-dispatch-diagnostic.mjs';
@@ -203,20 +204,52 @@ test('capture work getter uses the actual unboxed FixedArray Option and refuses 
 });
 
 
-test('managed failure snapshot preserves original diagnostic through the existing owned primary wrapper only', () => {
-  const source=readFileSync(new URL('../host-common/managed-failure.mjs',import.meta.url),'utf8');
-  const body=parse(source,{ecmaVersion:'latest',sourceType:'module'}).body;
-  const memberNode=body.flatMap(value=>value.type==='VariableDeclaration'?value.declarations:[]).find(value=>(value.id as Identifier).name==='member')!;
-  const factory=body.find(value=>value.type==='FunctionDeclaration'&&value.id!.name==='ownedFailure')!;
-  const member=Function('return ('+source.slice(memberNode.init!.start,memberNode.init!.end)+');')();
-  const owned=Function('member','return ('+source.slice(factory.start,factory.end)+');')(member);
-  const original=Object.assign(new Error('original'),{code:'MoonBitHostFailure'}),result=runtimeFailure({});
-  assert.throws(()=>checkedLocalManagedAdvance({strategyModule_local_ManagedAdvanceCaptureWork(){return [41,100000];}},result,()=>{throw original;},41),error=>error===original);
-  const wrapper=owned(original,'ManagedExecutionFailed'),cleanupHandle={original:'same-cleanup'};
-  wrapper.cleanupHandle=cleanupHandle;
-  assert.notStrictEqual(wrapper,original);assert.strictEqual(wrapper.primaryFailure,original);assert.strictEqual(wrapper.cause,original);
-  assert.deepEqual(snapshot(wrapper)!.primaryDiagnostic,(original as OriginalFailure).primaryDiagnostic);
-  assert.strictEqual(wrapper.cleanupHandle,cleanupHandle);assert.equal(wrapper.code,original.code);assert.deepEqual(wrapper.cleanupErrors,[]);
+function managedCleanupProgressFixture() {
+  const closeOperations = 1, awaitStop = 2, settleExecution = 3, finished = 5;
+  let action = closeOperations;
+  const progress = {};
+  const observe = (actual: unknown) => {assert.strictEqual(actual, progress); return true;};
+  return {
+    strategyHostBeginManagedFailureProgress: () => progress,
+    strategyHostManagedFailureAction(actual: unknown) {observe(actual); return action;},
+    strategyHostRecordManagedFailureAdditionalClosed: observe,
+    strategyHostRecordManagedFailureOperationsCloseAttempted: observe,
+    strategyHostRecordManagedFailureOperationsClosed(actual: unknown) {observe(actual); action = awaitStop; return true;},
+    strategyHostRecordManagedFailureCleanupStopped(actual: unknown) {observe(actual); action = settleExecution; return true;},
+    strategyHostRecordManagedFailureExecutionSettled(actual: unknown) {observe(actual); action = finished; return true;},
+    strategyHostRecordManagedFailureCleanupRefreshed: observe,
+  };
+}
+
+test('managed failure snapshot preserves original diagnostic through the existing owned primary wrapper only', async () => {
+  let stopped = false, closes = 0, settles = 0;
+  const original = Object.assign(new Error('original'), {
+    code: 'MoonBitHostFailure', cleanupPending: true,
+    cleanupHandle: {status: () => ({pending: !stopped}), async retry() {stopped = true;}},
+  });
+  const result = runtimeFailure({});
+  assert.throws(() => checkedLocalManagedAdvance({strategyModule_local_ManagedAdvanceCaptureWork() {return [41, 100000];}},
+    result, () => {throw original;}, 41), error => error === original);
+
+  const owner = beginManagedFailureProgress(managedCleanupProgressFixture(), true, true);
+  const wrapper = settleFailedManagedOperations({
+    close() {closes++;}, settle() {settles++;},
+  }, () => undefined, original, owner);
+  assert('primaryFailure' in wrapper);
+  assert.notStrictEqual(wrapper, original);
+  assert.strictEqual(wrapper.primaryFailure, original);
+  assert.strictEqual(wrapper.cause, original);
+  const diagnostic = (original as OriginalFailure).primaryDiagnostic;
+  assert(diagnostic);
+  assert.strictEqual(wrapper.primaryDiagnostic, diagnostic);
+  assert.deepEqual(snapshot(wrapper)!.primaryDiagnostic, diagnostic);
+  assert.equal(wrapper.code, original.code);
+  assert.deepEqual(wrapper.cleanupErrors, []);
+  assert.equal(wrapper.cleanupHandle.status().pending, true);
+  assert.equal(settles, 0);
+  assert.equal((await wrapper.cleanupHandle.retry()).pending, false);
+  assert.equal(closes, 1);
+  assert.equal(settles, 1);
 });
 
 test('managed failure diagnostic wrapper lookup never traverses getters cause chains or recursive primary slots', () => {
