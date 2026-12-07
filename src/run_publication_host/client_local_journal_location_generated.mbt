@@ -30,6 +30,9 @@ const CLIENT_LOCAL_JOURNAL_ADOPTION_KEY : String = "adoption"
 const CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION : String = "actql-native-local-journal-custody/0.1"
 
 ///|
+pub const CLIENT_CAPTURED_CONTENT_NAMESPACE : String = "captured_content"
+
+///|
 const CLIENT_LOCAL_SETTINGS_NAMESPACE : String = "client_local_settings"
 
 ///|
