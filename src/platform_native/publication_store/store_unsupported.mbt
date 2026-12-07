@@ -441,8 +441,8 @@ pub fn Store::inspect_committed_run_receipt(
 }
 
 ///|
-pub fn Store::inspect_committed_result_manifest(
-  _self : Store,
+pub fn NativePublicationRead::inspect_committed_result_manifest(
+  _self : NativePublicationRead,
   _namespace_id : String,
   _authority_scope_cid : String,
   _run_definition_cid : String,

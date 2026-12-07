@@ -184,6 +184,7 @@ pub(all) struct NativePublicationPayloadInfo {
 type NativePublicationRead
 pub fn NativePublicationRead::effect_checkpoint_restore_construction(Self, @checkpoint_runtime.SealedCheckpoint) -> Result[(@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn NativePublicationRead::inspect_committed_publication(Self, String, String, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract?, NativePublicationStoreIssue]
+pub fn NativePublicationRead::inspect_committed_result_manifest(Self, String, String, String, @run_publication.CommittedPublicationLimits) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationContract)?, NativePublicationStoreIssue]
 pub fn NativePublicationRead::lookup_result_delivery(Self, @run_publication.DeliveryAttemptLookupScope) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue]
 pub fn NativePublicationRead::model_entered_raw_read_construction(Self, @run_publication.BoundModelRawResponse) -> Result[(ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn NativePublicationRead::model_settlement_restore_construction(Self, @run_publication.PublicationContract, String, String, String, ModelSettlementReadRole, String) -> Result[(ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
@@ -337,7 +338,6 @@ pub fn Store::close(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::custody_location(Self) -> Result[(String, UInt64, UInt64), NativePublicationStoreIssue]
 pub fn Store::effect_capture_restore_construction(Self, @run_publication.PublicationContract, String) -> Result[(EffectCaptureReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn Store::generated_content_custody_construction_inventory(Self, Int32, @run_publication.GeneratedContentReference) -> @execution_relation.PreparationRepresentationUnits?
-pub fn Store::inspect_committed_result_manifest(Self, String, String, String, @run_publication.CommittedPublicationLimits) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationContract)?, NativePublicationStoreIssue]
 pub fn Store::inspect_committed_result_manifest_in_original_read(Self, @sqlite.NativeStoreRead, String, String, String, @run_publication.CommittedPublicationLimits) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationContract)?, NativePublicationStoreIssue]
 pub fn Store::inspect_committed_run_receipt(Self, String, String, String, @run_publication.CommittedPublicationLimits, borrowed_journal~ : @sqlite.NativeStoreWrite) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationContract)?, NativePublicationStoreIssue]
 pub fn Store::inspect_payload(Self, String) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]

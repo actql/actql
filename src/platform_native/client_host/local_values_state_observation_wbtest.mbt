@@ -346,7 +346,9 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       store,
       "local-test",
       (n, a, r, limits) => {
-        store.inspect_committed_result_manifest(n, a, r, limits)
+        store.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
       },
       operations=standalone_journal_access(host.database),
     )
@@ -455,7 +457,9 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       store,
       "local-test",
       (n, a, r, limits) => {
-        store.inspect_committed_result_manifest(n, a, r, limits)
+        store.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
       },
       operations=standalone_journal_access(host.database),
     )
@@ -909,7 +913,9 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       store,
       "local-test",
       (n, a, r, limits) => {
-        store.inspect_committed_result_manifest(n, a, r, limits)
+        store.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
       },
       operations=standalone_journal_access(host.database),
     )

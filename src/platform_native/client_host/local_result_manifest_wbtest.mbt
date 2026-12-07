@@ -98,7 +98,9 @@ test "original Result inventory refuses foreign custody and retains empty public
       store,
       "local-test",
       (n, a, r, limits) => {
-        store.inspect_committed_result_manifest(n, a, r, limits)
+        store.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
       },
       operations=standalone_journal_access(host.database),
     )
@@ -172,7 +174,9 @@ test "original Result inventory refuses foreign custody and retains empty public
       store,
       "local-test",
       (n, a, r, limits) => {
-        store.inspect_committed_result_manifest(n, a, r, limits)
+        store.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
       },
       operations=standalone_journal_access(host.database),
     )
@@ -188,7 +192,9 @@ test "original Result inventory refuses foreign custody and retains empty public
       foreign,
       "local-test",
       (n, a, r, limits) => {
-        foreign.inspect_committed_result_manifest(n, a, r, limits)
+        foreign.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
       },
       operations=standalone_journal_access(host.database),
     )
@@ -203,7 +209,9 @@ test "original Result inventory refuses foreign custody and retains empty public
       store,
       "other-namespace",
       (n, a, r, limits) => {
-        store.inspect_committed_result_manifest(n, a, r, limits)
+        store.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
       },
       operations=standalone_journal_access(host.database),
     )
@@ -222,7 +230,9 @@ test "original Result inventory refuses foreign custody and retains empty public
     store,
     "local-test",
     (n, a, r, limits) => {
-      store.inspect_committed_result_manifest(n, a, r, limits)
+      store.with_publication_read(read => {
+        read.inspect_committed_result_manifest(n, a, r, limits)
+      })
     },
     operations=standalone_journal_access(host.database),
   )

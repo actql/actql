@@ -3928,25 +3928,6 @@ pub fn Store::inspect_committed_run_receipt(
 }
 
 ///|
-/// Read the actual committed index and its manifest under one Store snapshot.
-pub fn Store::inspect_committed_result_manifest(
-  self : Store,
-  namespace_id : String,
-  authority_scope_cid : String,
-  run_definition_cid : String,
-  limits : @publication.CommittedPublicationLimits,
-) -> Result[
-  (@publication.PublicationContract, @publication.PublicationContract)?,
-  NativePublicationStoreIssue,
-] {
-  self.with_read(fn(store_read) {
-    self.inspect_committed_result_manifest_in_scope(
-      store_read, namespace_id, authority_scope_cid, run_definition_cid, limits,
-    )
-  })
-}
-
-///|
 /// Read the manifest on the combined Journal's already entered Read.
 pub fn Store::inspect_committed_result_manifest_in_original_read(
   self : Store,
@@ -3967,16 +3948,18 @@ pub fn Store::inspect_committed_result_manifest_in_original_read(
   self
   .require_operation_ready(false, false)
   .bind(_ => {
-    self.inspect_committed_result_manifest_in_scope(
-      store_read, namespace_id, authority_scope_cid, run_definition_cid, limits,
-    )
+    lend_publication_read(self, store_read, read => {
+      read.inspect_committed_result_manifest(
+        namespace_id, authority_scope_cid, run_definition_cid, limits,
+      )
+    })
   })
 }
 
 ///|
-fn Store::inspect_committed_result_manifest_in_scope(
-  self : Store,
-  store_read : @sqlite.NativeStoreRead,
+/// Read the actual committed index and manifest inside the caller's Store Read.
+pub fn NativePublicationRead::inspect_committed_result_manifest(
+  scope : NativePublicationRead,
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
@@ -3985,6 +3968,9 @@ fn Store::inspect_committed_result_manifest_in_scope(
   (@publication.PublicationContract, @publication.PublicationContract)?,
   NativePublicationStoreIssue,
 ] {
+  guard scope.live else { return Err(InvalidConfiguration) }
+  let self = scope.store
+  let store_read = scope.rows
   let read = () => {
     self
     .inspect_committed_publication_in_scope(
