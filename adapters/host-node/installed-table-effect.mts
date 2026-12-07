@@ -541,7 +541,7 @@ export async function createInstalledTableEffect({moon, environmentWire, sourceI
         store, control, maxBytes: limits.maxInputBytes, invocation: plan.invocation,
         retention: plan.effectInputRetention, contractLimits: plan.contractLimits,
         localEvidenceContext: plan.localEvidenceContext,
-        sourceBindingCid: hash({version: 'actql-installed-local-table-source/0.1',
+        sourceBindingCid: hash({version: 'actql-installed-table-source-binding/0.1',
           run_invocation_cid: plan.invocation.identity, store_authority_cid: store.storeAuthorityCid}), signal});
       if (sources.dependencies !== undefined) retainPinnedEffectDependencyPayloads({sources,
         execution, store, storedResults, control, runDefinition: plan.runDefinition});

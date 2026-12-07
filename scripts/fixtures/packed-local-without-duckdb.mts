@@ -2,7 +2,7 @@
 // a substitute Host. Expected rows and columns are independent literals.
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {mkdir, readFile, stat, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises';
 import {createRequire, registerHooks} from 'node:module';
 import {resolve} from 'node:path';
 import {canonicalJson} from '@actql/sdk/host-port';
@@ -159,6 +159,13 @@ try {
   assert.deepEqual(await attached.result('answer').all(), [{id: 1}, {id: 2}]);
 } finally { await reopenedInventory.close(); }
 assert.equal(sourceSecretCalls, 0, 'unused Sources must not resolve secrets');
+for (const name of sourceNames) {
+  const journalRoot = resolve(name + '-journal');
+  // GCS opens its credential journal when installed. A source-free Run and
+  // its resumed read must leave no additional source artifacts behind.
+  assert.deepEqual(await readdir(journalRoot), ['credential-journal.sqlite3']);
+  assert((await stat(resolve(journalRoot, 'credential-journal.sqlite3'))).isFile());
+}
 assert.equal(networkCalls, 0, 'Local Values and retained Results must not use the network');
 assert.deepEqual(physicalLoads, [], 'unselected DuckDB must not be resolved or loaded');
 hook.deregister();
