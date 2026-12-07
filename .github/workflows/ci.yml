@@ -1047,6 +1047,9 @@ jobs:
         run: >-
           node scripts/local-checks.mjs test node --
           --test-name-pattern '^public ' adapters/host-node/ordinary-private-evidence-initialization.test.mjs
+      - name: Test original metadata physical custody
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/original-metadata-physical-port.test.mjs
       - name: Test Local runtime source and external connector builds
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'connectors' }}
         run: |
