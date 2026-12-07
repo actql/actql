@@ -278,6 +278,12 @@ export function selectInstalledAcquisition(
   return select(profile, runtime);
 }
 
+export function selectInstalledEffect(
+  select: ReturnType<typeof bindInstalledEffectSelector>, profile: unknown, runtime: unknown,
+) {
+  return select(profile, runtime);
+}
+
 // Load the selected connector's source installation module and check that
 // it is one: every required entry is a function.
 export async function loadInstalledConnectorModule(entry: {source?: {load(): unknown}}) {

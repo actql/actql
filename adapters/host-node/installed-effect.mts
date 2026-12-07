@@ -28,7 +28,7 @@ export {installedEffectFor} from './installed-effect-inventory.mjs';
 import {installedConnectors} from
   '../connectors-builtin/installations.generated.mjs';
 import {bindInstalledEffectSelector, installedConnectorForTable,
-  loadInstalledEffectModule, providerBundleUrl,
+  loadInstalledEffectModule, providerBundleUrl, selectInstalledEffect,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {EffectOwner} from './installed-effect-inventory.mjs';
@@ -137,7 +137,7 @@ async function readConstructedProfile(path: unknown, readers: Readers,
 // back to the standard installation.
 async function selectInstallation(profile: unknown, connectorTable: unknown, moon?: unknown) {
   const entry = connectorTable === undefined
-    ? await selectBuiltinEffect(profile, moon)
+    ? await selectInstalledEffect(selectBuiltinEffect, profile, moon)
     : installedConnectorForTable(connectorTable, 'effect', profile,
       'InvalidInstalledEffectProfile');
   return {entry, module: await loadInstalledEffectModule(entry)};
