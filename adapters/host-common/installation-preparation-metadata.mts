@@ -1,7 +1,6 @@
 // Original Credential DATA over one captured Common runtime. This view never
 // supplies an operational Host request, current authority, funding or claim.
 import {checked} from './runtime-result.mjs';
-import {registerCredentialHttpAdmission} from './remote-credential-control.mjs';
 import {installationPreparationSubjectKeys as subjectKeys,
   installationPreparationSubjectKinds as subjectKinds,
   installationPreparationRequestKeys as requestKeys} from './installation-preparation-fields.generated.mjs';
@@ -58,7 +57,7 @@ function stringProjection(value: unknown, length: number) {
   return Object.freeze([...(value as string[])]);
 }
 
-export function createInstallationPreparationMetadata(moon: unknown) {
+export function createInstallationPreparationMetadata(moon: unknown, bindControl?: (control: object) => void) {
   const methods = Object.fromEntries(names.map(name => [name,
     (moon as RuntimeView)?.['clientInstallationPreparation' + name]]));
   if (names.some(name => typeof methods[name] !== 'function')) {
@@ -185,7 +184,7 @@ export function createInstallationPreparationMetadata(moon: unknown) {
         },
         useProjection: (token: unknown) => stringProjection(call('UseProjection', own(uses, token, subject)), 4),
       });
-      registerCredentialHttpAdmission(control, moon);
+      bindControl?.(control);
       controls.set(subject as object, control); return control;
     },
     retireMetadataView() {
