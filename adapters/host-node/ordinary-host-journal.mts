@@ -62,7 +62,7 @@ type OrdinaryJournalView = Readonly<{
   publicationOwnership(): object;
   assertInitializationCurrent(): undefined;
   privateEvidenceInitializationOwnership(): object;
-  assertPrivateEvidenceFirstInitialization(): undefined;
+  privateEvidenceRootAdmission(): RootAdmission | undefined;
   retainPrivateEvidenceInitialization(duty: object): undefined;
 }>;
 const installations = new WeakMap<object, Readonly<{
@@ -454,16 +454,10 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       assertOriginalPreparedLocalPublicationStoreOwnership(ownership, join(root, 'publication'));
       return ownership!;
     },
-    assertPrivateEvidenceFirstInitialization(): undefined {
+    privateEvidenceRootAdmission() {
       current();
       assertOriginalPreparedLocalPublicationStoreOwnership(ownership, join(root, 'publication'));
-      // This initializer's actual marker creation, not absent key/Store
-      // directories, establishes the first setup. A saved intent separately
-      // resumes its original generation on later installations.
-      if (rootFormatAdmission !== 'new') {
-        throw Object.assign(new Error('PrivateEvidenceFirstInitializationUnavailable'),
-          {code: 'PrivateEvidenceFirstInitializationUnavailable'});
-      }
+      return rootFormatAdmission;
     },
     retainPrivateEvidenceInitialization(duty: object): undefined {
       current();

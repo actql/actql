@@ -123,3 +123,57 @@ test "Content reopens only the independent key of its original logical Store" {
   assert_true(created[1] is ContentKeyBinding)
   assert_true(created[2] is ContentKeyMaterial)
 }
+
+///|
+test "key startup distinguishes directory presence from the original first installation" {
+  assert_true(
+    plan_client_content_key_directory("fresh", "", false, false, "")
+    is CreateContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("fresh", "", false, true, "")
+    is ConflictingContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("retained", "", false, false, "")
+    is RefuseContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("checkpoint", "new", true, false, "")
+    is CreateContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("checkpoint", "new", false, false, "")
+    is RefuseContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("checkpoint", "current", true, false, "")
+    is RefuseContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("checkpoint", "new", true, true, "")
+    is ReadContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory(
+      "publication", "current", false, false, "",
+    )
+    is NoContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory("publication", "new", false, false, "")
+    is ObserveUnopenedContentKeyStore,
+  )
+  assert_true(
+    plan_client_content_key_directory(
+      "publication", "new", false, false, "occupied",
+    )
+    is NoContentKeyDirectory,
+  )
+  assert_true(
+    plan_client_content_key_directory(
+      "publication", "new", false, false, "unopened",
+    )
+    is CreateContentKeyDirectory,
+  )
+}

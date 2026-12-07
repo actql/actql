@@ -2974,6 +2974,8 @@ pub fn park_client_model_read_consumer_for_state_write(ClientModelReadScope, Cli
 
 pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource) -> ClientContentKeyStep[E]
 
+pub fn plan_client_content_key_directory(String, String, Bool, Bool, String) -> ClientContentKeyDirectoryPlan
+
 pub fn plan_fact_manifest_identity_cid(PlanFactManifestIdentity) -> String
 
 pub fn plan_fact_manifest_identity_wire(PlanFactManifestIdentity) -> String
@@ -4279,6 +4281,15 @@ pub(all) enum ClientCompiledRunPlanIssue {
 }
 
 type ClientComposedKeyedProducer
+
+pub(all) enum ClientContentKeyDirectoryPlan {
+  CreateContentKeyDirectory
+  ReadContentKeyDirectory
+  ObserveUnopenedContentKeyStore
+  NoContentKeyDirectory
+  RefuseContentKeyDirectory
+  ConflictingContentKeyDirectory
+}
 
 pub(all) enum ClientContentKeyFile {
   ContentKeyBinding

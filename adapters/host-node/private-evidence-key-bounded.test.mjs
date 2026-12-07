@@ -8,7 +8,7 @@ import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {reopenConfiguredEvidenceKey} from './local-continuation-evidence.mjs';
+import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 
 const authority = 'sha256:' + 'a'.repeat(64);
@@ -21,7 +21,7 @@ async function fixture(t, bytes) {
   const binding = digest(JSON.stringify(['local', authority])) + digest(bytes);
   await writeFile(join(directory, 'private-evidence-binding'), binding, {mode: 0o600});
   await writeFile(path, bytes, {mode: 0o600});
-  return {directory, path, reopen: () => reopenConfiguredEvidenceKey(directory, authority)};
+  return {directory, path, reopen: () => openNodeEvidenceKey(directory, authority, {mode: 'retained'})};
 }
 
 function watchKeyOpen(t, path, instrument, beforeOpen) {
@@ -54,10 +54,15 @@ test('private key rejects an exposed replacement after the real owner-only path 
   const f = await fixture(t, bytes);
   const replacement = join(f.directory, 'replacement.key');
   await writeFile(replacement, bytes, {mode: 0o644});
-  let replacements = 0, original, reads = 0, closes = 0;
+  let replacements = 0, original, observedMode, reads = 0, closes = 0;
   const restore = watchKeyOpen(t, f.path, handle => {
     original = handle;
-    const read = handle.read, close = handle.close;
+    const read = handle.read, close = handle.close, statHandle = handle.stat;
+    handle.stat = async function(...args) {
+      const actual = await Reflect.apply(statHandle, this, args);
+      observedMode = actual.mode & 0o077n;
+      return actual;
+    };
     handle.read = function(...args) {reads++; return Reflect.apply(read, this, args);};
     handle.close = function(...args) {closes++; return Reflect.apply(close, this, args);};
   }, async () => {
@@ -67,6 +72,7 @@ test('private key rejects an exposed replacement after the real owner-only path 
   });
   await assert.rejects(f.reopen(), {code: 'PrivateEvidenceKeyExposed'});
   assert.equal(replacements, 1);
+  assert.equal(observedMode, 0o044n);
   assert.equal(reads, 0);
   assert.equal(closes, 1);
   assert.equal(original.fd, -1);

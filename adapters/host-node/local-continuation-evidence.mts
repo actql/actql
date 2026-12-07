@@ -48,7 +48,7 @@ type Holder = Readonly<{close(): unknown}>;
 type Current = () => unknown;
 type InstallationOptions = Readonly<{storeDirectory: string; storeAuthorityCid: string;
   preparedOwnership: Parameters<typeof assertOriginalPreparedLocalPublicationStoreOwnership>[0];
-  assertCurrent: Current; assertFirstInitialization(): unknown; runtime?: unknown}>;
+  assertCurrent: Current; rootAdmission: KeyRootAdmission; runtime?: unknown}>;
 type AdoptedStore = Readonly<{storeAuthorityCid: unknown; status(): Readonly<{closed: boolean}>}>;
 type EvidenceOptions = Readonly<{stateDirectory: string; key: Uint8Array; keyId: string;
   contractControl?: unknown;
@@ -69,8 +69,8 @@ const NAMES = Object.freeze(['captured_input', 'invocation_request',
   'source_capture', 'original_model_state'] as const);
 const ATTEMPT = /^[A-Za-z0-9._:-]{1,128}$/u;
 
-const fail: (code: string, cause?: unknown) => never = (code, cause) => {
-  throw Object.assign(new Error(code, {cause}), {code});
+const fail: (code: string, cause?: unknown, message?: string) => never = (code, cause, message = code) => {
+  throw Object.assign(new Error(message, {cause}), {code});
 };
 const cidOf = (bytes: BinaryLike) =>
   `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -144,12 +144,18 @@ async function durableOriginalWrite(path: string, bytes: Uint8Array, current: Cu
   current();
 }
 
+type KeyRootAdmission = 'new' | 'current' | undefined;
+type KeyMode = 'fresh' | 'retained' | 'publication' | 'checkpoint';
+type KeyDirectoryPlan = 'create' | 'reopen' | 'observe-store' | 'skip';
+type KeyStoreAdmission = 'unopened' | 'occupied';
+type KeyStartup = Readonly<{mode: KeyMode; rootAdmission?: KeyRootAdmission;
+  hasSuppliedResultKey?: boolean; observeStore?(): Promise<KeyStoreAdmission>}>;
 type KeyRead = (name: string, maximum: number) => Promise<Buffer>;
 type KeyCreate = (name: string, bytes: Uint8Array) => Promise<Buffer>;
 type NodeKeyRuntime = Readonly<{
-  clientSelectNodeConfiguredEvidenceKey(authority: string, fresh: boolean,
-    read: KeyRead, create: KeyCreate): Promise<unknown>;
-  clientInstallNodeContentEvidenceKey(installation: object, authority: string, fresh: boolean,
+  clientPlanNodeContentEvidenceDirectory(mode: KeyMode, rootAdmission: string,
+    hasSuppliedResultKey: boolean, directoryExists: boolean, storeAdmission: string): unknown;
+  clientSelectNodeEvidenceKey(installation: object | undefined, authority: string, fresh: boolean,
     read: KeyRead, create: KeyCreate): Promise<unknown>;
 }>;
 
@@ -161,7 +167,10 @@ async function readPrivateEvidenceInstallationFile(path: string, maximum: number
     catch (cause) {body.fill(0); throw cause;}
   } catch (cause) {
     const error = cause as PhysicalFailure | undefined;
-    if (error?.cleanupHandle === undefined && error?.code === 'ENOENT') fail('PrivateEvidenceKeyUnavailable', cause);
+    if (error?.cleanupHandle === undefined && error?.code === 'ENOENT') {
+      fail('PrivateEvidenceKeyUnavailable', cause,
+        'PrivateEvidenceKeyUnavailable: The original private evidence is incomplete. Reinstall the Local Host to create a new key.');
+    }
     if (error?.cleanupHandle === undefined && error?.code === 'ELOOP') fail('PrivateEvidenceKeyExposed', cause);
     if (error?.cleanupHandle === undefined && error?.code === 'InvalidPublicationStoreObject') {
       fail('InvalidPrivateEvidenceKey', cause);
@@ -170,10 +179,47 @@ async function readPrivateEvidenceInstallationFile(path: string, maximum: number
   }
 }
 
-async function selectNodeEvidenceKey(stateDirectory: string, authority: string,
-    fresh: boolean, current: Current, runtime?: unknown, installation?: object) {
+function checkedKeyResult(result: unknown): unknown {
+  try {return checked(result);}
+  catch (cause) {
+    if ((cause as PhysicalFailure | undefined)?.code === 'MoonBitHostFailure') throw (cause as Error).cause;
+    throw cause;
+  }
+}
+
+async function observePrivateEvidenceDirectory(directory: string) {
+  try {
+    const original = await lstat(directory);
+    if (!original.isDirectory() || (original.mode & 0o077) !== 0) fail('PrivateEvidenceKeyExposed');
+    return true;
+  } catch (cause) {
+    if ((cause as PhysicalFailure | undefined)?.code === 'ENOENT') return false;
+    throw cause;
+  }
+}
+
+async function prepareNodeEvidenceKey(stateDirectory: string, authority: string,
+  startup: KeyStartup, current: Current, runtime?: unknown, installation?: object) {
   const moon = (runtime ?? await import(new URL('../../_build/js/release/build/' +
     'connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href)) as NodeKeyRuntime;
+  current();
+  const exists = await observePrivateEvidenceDirectory(stateDirectory);
+  const planFor = (storeAdmission = '') => checkedKeyResult(moon.clientPlanNodeContentEvidenceDirectory(
+    startup.mode, startup.rootAdmission ?? '', startup.hasSuppliedResultKey ?? false, exists, storeAdmission)) as KeyDirectoryPlan;
+  let plan = planFor();
+  if (plan === 'observe-store') plan = planFor(await startup.observeStore!());
+  if (plan === 'skip') return undefined;
+  if (plan === 'observe-store') return fail('InvalidPrivateEvidenceInstallation');
+  const createDirectory = plan === 'create';
+  if (createDirectory) {
+    current();
+    try {await mkdir(stateDirectory, {mode: 0o700});}
+    catch (cause) {
+      if ((cause as PhysicalFailure | undefined)?.code === 'EEXIST') fail('PrivateEvidenceInitializationConflict', cause);
+      throw cause;
+    }
+    await syncPrivateEvidenceInitializationPath(stateDirectory, current);
+  }
   const read: KeyRead = (name, maximum) =>
     readPrivateEvidenceInstallationFile(join(stateDirectory, name), maximum, current);
   const create: KeyCreate = async (name, bytes) => {
@@ -187,56 +233,20 @@ async function selectNodeEvidenceKey(stateDirectory: string, authority: string,
     await syncPrivateEvidenceInitializationPath(stateDirectory, current);
     return Buffer.alloc(0);
   };
-  const selection = installation === undefined
-    ? await moon.clientSelectNodeConfiguredEvidenceKey(authority, fresh, read, create)
-    : await moon.clientInstallNodeContentEvidenceKey(installation, authority, fresh, read, create);
-  try {return checked(selection) as Buffer;}
-  catch (cause) {
-    if ((cause as PhysicalFailure | undefined)?.code === 'MoonBitHostFailure') throw (cause as Error).cause;
-    throw cause;
-  }
+  const key = checkedKeyResult(await moon.clientSelectNodeEvidenceKey(installation, authority, createDirectory, read, create)) as Buffer;
+  return {key, reopened: !createDirectory};
 }
 
-export async function initializeConfiguredEvidenceKey(
-  stateDirectory: string, authority: string, current: Current = () => {}, runtime?: unknown,
-) {
-  return prepareNodeJournalEvidenceKey(stateDirectory, authority, true, current, runtime);
-}
-
-export async function prepareNodeJournalEvidenceKey(
-  stateDirectory: string, authority: string, fresh: boolean, current: Current,
+export async function openNodeEvidenceKey(
+  stateDirectory: string, authority: string, startup: KeyStartup, current: Current = () => {},
   runtime?: unknown, installation?: object,
 ) {
-  current();
-  if (fresh) {
-    await mkdir(stateDirectory, {mode: 0o700});
-    await syncPrivateEvidenceInitializationPath(stateDirectory, current);
-  } else {
-    await assertPrivateEvidenceDirectory(stateDirectory);
-  }
-  return selectNodeEvidenceKey(stateDirectory, authority, fresh, current, runtime, installation);
-}
-
-async function assertPrivateEvidenceDirectory(directory: string) {
-  const original = await lstat(directory);
-  if (!original.isDirectory() || (original.mode & 0o077) !== 0) fail('PrivateEvidenceKeyExposed');
-}
-
-export async function reopenConfiguredEvidenceKey(stateDirectory: string, authority: string,
-  runtime?: unknown, current: Current = () => {}, assertFirstInitialization?: Current) {
-  current();
-  try {await assertPrivateEvidenceDirectory(stateDirectory);}
-  catch (cause) {
-    if ((cause as PhysicalFailure | undefined)?.code !== 'ENOENT') throw cause;
-    if (assertFirstInitialization === undefined) fail('PrivateEvidenceKeyUnavailable', cause);
-    assertFirstInitialization();
-    return initializeConfiguredEvidenceKey(stateDirectory, authority, current, runtime);
-  }
-  return selectNodeEvidenceKey(stateDirectory, authority, false, current, runtime);
+  return (await prepareNodeEvidenceKey(stateDirectory, authority, startup, current, runtime, installation))?.key
+    ?? fail('PrivateEvidenceKeyUnavailable');
 }
 
 export async function preparePrivateEvidenceKeyInstallation(stateDirectory: string,
-  {storeDirectory, storeAuthorityCid, preparedOwnership, assertCurrent, assertFirstInitialization, runtime}: InstallationOptions) {
+  {storeDirectory, storeAuthorityCid, preparedOwnership, assertCurrent, rootAdmission, runtime}: InstallationOptions) {
   const current = () => {
     assertCurrent();
     assertOriginalPreparedLocalPublicationStoreOwnership(preparedOwnership, storeDirectory);
@@ -245,24 +255,20 @@ export async function preparePrivateEvidenceKeyInstallation(stateDirectory: stri
   if (resolve(stateDirectory) !== resolve(storeDirectory, '..', 'checkpoints')) {
     fail('InvalidPrivateEvidenceInstallation');
   }
-  let fresh = false;
-  try {await assertPrivateEvidenceDirectory(stateDirectory);}
-  catch (cause) {
-    if ((cause as PhysicalFailure | undefined)?.code !== 'ENOENT') throw cause;
-    try {
-      assertFirstInitialization();
-      await assertOriginalPreparedLocalPublicationStoreFirstInitialization(preparedOwnership, storeDirectory);
-    } catch (failure) {
-      const code = (failure as PhysicalFailure | undefined)?.code;
-      if (code === 'PublicationStoreFirstInitializationUnavailable' ||
-          code === 'PrivateEvidenceFirstInitializationUnavailable') return undefined;
-      throw failure;
-    }
-    fresh = true;
-  }
-  const key = fresh
-    ? await initializeConfiguredEvidenceKey(stateDirectory, storeAuthorityCid, current, runtime)
-    : await selectNodeEvidenceKey(stateDirectory, storeAuthorityCid, false, current, runtime);
+  const selected = await prepareNodeEvidenceKey(stateDirectory, storeAuthorityCid, {
+    mode: 'publication', rootAdmission,
+    async observeStore() {
+      try {
+        await assertOriginalPreparedLocalPublicationStoreFirstInitialization(preparedOwnership, storeDirectory);
+        return 'unopened';
+      } catch (cause) {
+        if ((cause as PhysicalFailure | undefined)?.code === 'PublicationStoreFirstInitializationUnavailable') return 'occupied';
+        throw cause;
+      }
+    },
+  }, current, runtime);
+  if (selected === undefined) return undefined;
+  const {key, reopened} = selected;
   const storePath = join(storeDirectory, 'store.json');
   const expected = Buffer.from(JSON.stringify(publicationStoreContract(storeAuthorityCid)));
   async function confirmStore() {
@@ -270,7 +276,7 @@ export async function preparePrivateEvidenceKeyInstallation(stateDirectory: stri
     if (!wire.equals(expected)) fail('PrivateEvidenceAdoptedStateMissing');
   }
   try {
-    if (!fresh) {
+    if (reopened) {
       await confirmStore();
       await syncPrivateEvidenceInitializationPath(join(stateDirectory, 'private-evidence-binding'), current);
       await syncPrivateEvidenceInitializationPath(join(stateDirectory, PRIVATE_EVIDENCE_KEY_FILE), current);
@@ -279,7 +285,9 @@ export async function preparePrivateEvidenceKeyInstallation(stateDirectory: stri
   } catch (cause) {key.fill(0); throw cause;}
   return Object.freeze({key, keyId: cidOf(key), async adoptStore(store: AdoptedStore) {
     current();
-    if (store.storeAuthorityCid !== storeAuthorityCid || store.status().closed !== false) {
+    const status = store.status;
+    if (typeof status !== 'function' || store.storeAuthorityCid !== storeAuthorityCid ||
+        Reflect.apply(status, store, [])?.closed !== false) {
       fail('InvalidPrivateEvidenceInstallation');
     }
     await confirmStore();

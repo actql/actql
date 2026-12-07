@@ -117,7 +117,7 @@ export function prepareOrdinaryHostResult(originals: HostJournalOriginals,
           storeDirectory: join(subject!.root, 'publication'), storeAuthorityCid: subject!.storeAuthorityCid,
           preparedOwnership: originalOwnership, runtime: subject!.runtime,
           assertCurrent: () => {current(); journal.assertInitializationCurrent();},
-          assertFirstInitialization: () => journal.assertPrivateEvidenceFirstInitialization(),
+          rootAdmission: journal.privateEvidenceRootAdmission(),
         });
         keyOperationPending = false;
         current();

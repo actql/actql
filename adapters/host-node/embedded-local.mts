@@ -4381,8 +4381,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const supplied = effectInstallation?.privateEvidenceKey ?? mockAccount?.evidenceKey.key;
         // A supplied Result key leaves Checkpoint key creation with the new Root.
         return {storeAuthorityCid, runtime: moon, assertCurrent,
-          assertFirstInitialization: supplied !== undefined && rootCreation === 'new'
-            ? assertCurrent : undefined};
+          rootAdmission: rootCreation, hasSuppliedResultKey: supplied !== undefined};
       },
       contractControl: control,
       modelResumeVerifier: modelController?.verifier,

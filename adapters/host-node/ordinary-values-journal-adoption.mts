@@ -2,7 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {lstatSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {checked} from '../host-common/runtime-result.mjs';
-import {prepareNodeJournalEvidenceKey} from './local-continuation-evidence.mjs';
+import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {prepareLocalPayloadArea} from '../connectors/local/site/root-payload-area.mjs';
 import {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -119,7 +119,7 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     prepareContentEvidenceKey(runtime: unknown, authorityCid: string): Promise<Uint8Array> {
       if (journal === undefined) return fail();
       const {installation} = journal.publisherInstallation(runtime);
-      return prepareNodeJournalEvidenceKey(join(root, 'checkpoints'), authorityCid, kind === 'fresh',
+      return openNodeEvidenceKey(join(root, 'checkpoints'), authorityCid, {mode: kind},
         () => publisher.assertOriginalStore(), runtime, installation);
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,

@@ -1,4 +1,34 @@
 ///|
+pub(all) enum ClientContentKeyDirectoryPlan {
+  CreateContentKeyDirectory
+  ReadContentKeyDirectory
+  ObserveUnopenedContentKeyStore
+  NoContentKeyDirectory
+  RefuseContentKeyDirectory
+  ConflictingContentKeyDirectory
+}
+
+///|
+pub fn plan_client_content_key_directory(
+  mode : String,
+  root_admission : String,
+  has_supplied_result_key : Bool,
+  directory_exists : Bool,
+  store_admission : String,
+) -> ClientContentKeyDirectoryPlan {
+  match (mode, directory_exists, root_admission, has_supplied_result_key, store_admission) {
+    ("fresh", false, _, _, _) => CreateContentKeyDirectory
+    ("fresh", true, _, _, _) => ConflictingContentKeyDirectory
+    ("retained" | "publication" | "checkpoint", true, _, _, _) => ReadContentKeyDirectory
+    ("publication", false, "new", _, "") => ObserveUnopenedContentKeyStore
+    ("publication", false, "new", _, "unopened")
+    | ("checkpoint", false, "new", true, _) => CreateContentKeyDirectory
+    ("publication", false, _, _, _) => NoContentKeyDirectory
+    _ => RefuseContentKeyDirectory
+  }
+}
+
+///|
 pub(all) enum ClientContentKeySource {
   SuppliedContentKey(Bytes)
   CreateContentKey

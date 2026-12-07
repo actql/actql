@@ -42,53 +42,50 @@ async fn node_content_file_step(
 }
 
 ///|
-#export_name("clientInstallNodeContentEvidenceKey")
-pub fn client_install_node_content_evidence_key(
-  installation : ClientNodeLocalJournalInstallation,
+#export_name("clientPlanNodeContentEvidenceDirectory")
+pub fn client_plan_node_content_evidence_directory(
+  mode : String,
+  root_admission : String,
+  has_supplied_result_key : Bool,
+  directory_exists : Bool,
+  store_admission : String,
+) -> Result[String, @node_journal.HostError] {
+  match
+    @publication_host.plan_client_content_key_directory(
+      mode, root_admission, has_supplied_result_key, directory_exists, store_admission,
+    ) {
+    CreateContentKeyDirectory => Ok("create")
+    ReadContentKeyDirectory => Ok("reopen")
+    ObserveUnopenedContentKeyStore => Ok("observe-store")
+    NoContentKeyDirectory => Ok("skip")
+    RefuseContentKeyDirectory =>
+      Err(node_publication_coded_error("PrivateEvidenceKeyUnavailable"))
+    ConflictingContentKeyDirectory =>
+      Err(node_publication_coded_error("PrivateEvidenceInitializationConflict"))
+  }
+}
+
+///|
+#export_name("clientSelectNodeEvidenceKey")
+pub fn client_select_node_evidence_key(
+  installation : ClientNodeLocalJournalInstallation?,
   authority : String,
   fresh : Bool,
   read : (String, Int32) -> @js_async.Promise[Bytes],
   create : (String, Bytes) -> @js_async.Promise[Bytes],
 ) -> @js_async.Promise[Result[Bytes, @node_journal.HostError]] {
-  let store_id = @publication_host.client_local_journal_installation_store_id(
-    installation.installation,
-  )
-  drive_node_content_evidence_key(
-    @publication_host.client_publication_logical_store_binding(
-      store_id, "local", authority,
-    ),
-    fresh,
-    read,
-    create,
-  )
-}
-
-///|
-#export_name("clientSelectNodeConfiguredEvidenceKey")
-pub fn client_select_node_configured_evidence_key(
-  authority : String,
-  fresh : Bool,
-  read : (String, Int32) -> @js_async.Promise[Bytes],
-  create : (String, Bytes) -> @js_async.Promise[Bytes],
-) -> @js_async.Promise[Result[Bytes, @node_journal.HostError]] {
-  drive_node_content_evidence_key(
-    @publication_host.client_publication_configured_store_binding(authority),
-    fresh,
-    read,
-    create,
-  )
-}
-
-///|
-fn drive_node_content_evidence_key(
-  store : Result[
-    @publication_host.ClientPublicationLogicalStoreBinding,
-    @publication_host.ClientPublicationStoreBindingIssue,
-  ],
-  fresh : Bool,
-  read : (String, Int32) -> @js_async.Promise[Bytes],
-  create : (String, Bytes) -> @js_async.Promise[Bytes],
-) -> @js_async.Promise[Result[Bytes, @node_journal.HostError]] {
+  let store = match installation {
+    Some(journal) =>
+      @publication_host.client_publication_logical_store_binding(
+        @publication_host.client_local_journal_installation_store_id(
+          journal.installation,
+        ),
+        "local",
+        authority,
+      )
+    None =>
+      @publication_host.client_publication_configured_store_binding(authority)
+  }
   @js_async.Promise::from_async(() => {
     guard store is Ok(binding) else {
       return Err(

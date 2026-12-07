@@ -18,7 +18,7 @@ import {diagnosticObserver} from '../host-common/diagnostic-observer.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate} from
   './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
-import {reopenConfiguredEvidenceKey, openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openNodeEvidenceKey, openContinuationEvidence} from './local-continuation-evidence.mjs';
 import {openSqliteCheckpointJournal} from
   './sqlite-checkpoint-journal.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
@@ -72,7 +72,7 @@ type Authorization = Pick<GateOptions, 'accountConfig' | 'accountConfiguration' 
   observe?(name: string, detail: unknown): unknown; faultInjection?(name: string, detail: unknown): unknown;
 }>;
 type ContentEvidence = Readonly<{storeAuthorityCid: string; runtime?: unknown;
-  assertCurrent?(): unknown; assertFirstInitialization?(): unknown}>;
+  assertCurrent?(): unknown; rootAdmission?: 'new' | 'current'; hasSuppliedResultKey?: boolean}>;
 type Installation = Readonly<{
   root: string; namespaceId: string; authorityScopeCid: string; ownerPrincipal: string;
   siteKey: string; realizationKey: string; environmentCid: string; contractControl: ContractControl;
@@ -346,8 +346,9 @@ export async function installRemoteCheckpoints({root, namespaceId,
   const state = join(root, 'checkpoints');
   const selectedKey = await contentEvidence?.();
   if (selectedKey === undefined) fail('PrivateEvidenceKeyUnavailable');
-  key = await reopenConfiguredEvidenceKey(state, selectedKey.storeAuthorityCid, selectedKey.runtime,
-    selectedKey.assertCurrent, selectedKey.assertFirstInitialization);
+  key = await openNodeEvidenceKey(state, selectedKey.storeAuthorityCid, {mode: 'checkpoint',
+    rootAdmission: selectedKey.rootAdmission, hasSuppliedResultKey: selectedKey.hasSuppliedResultKey},
+    selectedKey.assertCurrent, selectedKey.runtime);
   const checkpointKey = key;
   const keyId = `sha256:${hex(checkpointKey)}`;
 
