@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {runtimePair} from './compiler-binding.generated.mjs';
-import {checkHttpRequestMethodBody, exchangeLimits, ownHttpRequest, ownHttpByteRequest,
-  ownRequestHeaders, ownResponseHeaderNames, requestTarget} from
-  './http-exchange.mjs';
+import {checkHttpRequestMethodBody, exchangeLimits, ownHttpRequest as admitRequest,
+  ownHttpByteRequest as admitByteRequest, ownRequestHeaders as admitHeaders,
+  ownResponseHeaderNames as admitObservedHeaders, requestTarget} from './http-exchange.mjs';
+import {ownRuntimeRequestValidation} from './remote-credential-control.mjs';
+import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+
+const validation = ownRuntimeRequestValidation(commonMoon)!;
+const ownHttpRequest = (input: Parameters<typeof admitRequest>[0], limits?: Parameters<typeof admitRequest>[1]) =>
+  admitRequest(input, limits, validation);
+const ownHttpByteRequest = (input: Parameters<typeof admitByteRequest>[0]) => admitByteRequest(input, validation);
+const ownRequestHeaders = (headers?: unknown) => admitHeaders(headers, validation.headers);
+const ownResponseHeaderNames = (names?: unknown) => admitObservedHeaders(names, validation.responseHeaderNames);
 
 test('request target encodes ordered query pairs onto an exact path', () => {
   assert.equal(requestTarget('/repos/o/r/issues'), '/repos/o/r/issues');
@@ -54,6 +63,8 @@ test('requests assembled without a binding refuse reserved names and oversized l
     get() {assert.fail('read a header in an oversized list');},
   });
   assert.throws(() => ownRequestHeaders(oversized), {code: 'InvalidHttpRequestHeaders'});
+  assert.throws(() => admitHeaders([['accept', 'application/json']], () => ''),
+    {code: 'InvalidHttpRequestHeaders'});
 });
 
 test('an owned request fixes method, target, headers and body together', () => {
@@ -76,7 +87,7 @@ test('shared method/body rules preserve legacy shapes and bound new methods', ()
     assert.deepEqual(ownHttpRequest({method, path: '/items/1'}),
       {method, target: '/items/1', headers: []});
     assert.doesNotThrow(() => checkHttpRequestMethodBody(method, undefined,
-      {requireBody: true}));
+      {requireBody: true, validate: validation.body}));
     for (const body of ['', '{}', null, Buffer.from('{}')]) {
       assert.throws(() => ownHttpRequest({method, path: '/items/1', body}),
         {code: 'InvalidHttpRequestBody'});
@@ -87,14 +98,14 @@ test('shared method/body rules preserve legacy shapes and bound new methods', ()
       assert.deepEqual(ownHttpRequest({method, path: '/items/1', body}),
         {method, target: '/items/1', headers: [], body});
       assert.doesNotThrow(() => checkHttpRequestMethodBody(method, body,
-        {requireBody: true}));
+        {requireBody: true, validate: validation.body}));
     }
     for (const body of [null, 0, {}, Buffer.from('{}')]) {
       assert.throws(() => ownHttpRequest({method, path: '/items/1', body}),
         {code: 'InvalidHttpRequestBody'});
     }
     assert.throws(() => checkHttpRequestMethodBody(method, undefined,
-      {requireBody: true}), {code: 'InvalidHttpRequestBody'});
+      {requireBody: true, validate: validation.body}), {code: 'InvalidHttpRequestBody'});
   }
   for (const method of ['POST', 'PATCH']) {
     assert.deepEqual(ownHttpRequest({method, path: '/items/1'}),
@@ -104,7 +115,7 @@ test('shared method/body rules preserve legacy shapes and bound new methods', ()
   assert.throws(() => ownHttpRequest({method: 'PUT', path: '/items/1'}),
     {code: 'InvalidHttpRequestBody'});
   for (const method of ['HEAD', 'OPTIONS', 'TRACE', 'put', 'delete', '', null]) {
-    assert.throws(() => checkHttpRequestMethodBody(method, undefined),
+    assert.throws(() => checkHttpRequestMethodBody(method, undefined, {validate: validation.body}),
       {code: 'InvalidHttpRequestMethod'});
   }
 });

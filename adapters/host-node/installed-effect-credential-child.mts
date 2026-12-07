@@ -1,10 +1,10 @@
 import {types as nodeTypes} from 'node:util';
-import {runtimeIsOk} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {httpsCredentialResponseWindowBytes, httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum}
   from '../site-node/https-credential-resource.mjs';
 import {credentialInvocationBindingKeys} from '../host-common/credential-scope-fields.generated.mjs';
 import {ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/remote-credential-control.mjs';
 import {rejectInstalledEffectPlan as fail, installedEffectPlanText as text}
   from './installed-effect-recipe.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -146,11 +146,7 @@ export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, 
     responseHeadersRequire=runtime?.clientProgramInstalledEffectOperationResponseHeadersRequire,
     charge=runtime?.clientProgramInstalledEffectOperationCharge,
     retire=runtime?.clientProgramInstalledEffectOperationRetire;
-  const observeHeaders=runtime && !nodeTypes.isProxy(runtime)
-    ? Object.getOwnPropertyDescriptor(runtime,'clientCredentialHttpObserveResponseHeaders')?.value
-    : undefined;
-  const validResponseHeaderNames=(names: readonly string[]) => names.length===0 ||
-    (typeof observeHeaders==='function' && runtimeIsOk(observeHeaders(names,[])));
+  const validation = ownRuntimeRequestValidation(runtime);
   if (![readPlan,select,isPhysical,transfer,responseBackingFits,borrow,start,charge,retire].every(value=>typeof value==='function')) {
     fail('InstalledEffectOperationRuntimeUnavailable');
   }
@@ -250,7 +246,7 @@ export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, 
     if(bytes>maxRequestBytes)fail('InstalledEffectRequestByteLimit');
     // Own the declaration before Common checks its names and reservation.
     const names=responseHeadersRequire===undefined?undefined:
-      ownResponseHeaderNames(fields.responseHeaders?.value,validResponseHeaderNames);
+      ownResponseHeaderNames(fields.responseHeaders?.value, validation?.responseHeaderNames);
     if(names!==undefined) {
       checked(Reflect.apply(responseHeadersRequire!,runtime,[token,names,httpsCredentialResponseHeaderByteLimit]));
       originalRecord();

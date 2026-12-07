@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import type {FunctionDeclaration} from 'acorn';
 import type {bindInstalledSourceConstruction} from '../../../host-node/installed-host-services.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
+import {fixtureHttpCredential} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import test from 'node:test';
 import {createInstalledRowSourceAcquisition} from '../../../host-node/installed-row-source-acquisition.mjs';
 import {readFile} from 'node:fs/promises';
@@ -291,7 +292,7 @@ function fixture(mode: string, accounting?: Accounting) {
     moon, plan, values, apiVersion: 'v62.0',
     initialAuthorization: {grant, scope, useId: 'same-query-use'},
     authorizationForPage: forbidden,
-    credential: {port: 'credential'},
+    credential: {...fixtureHttpCredential, port: 'credential'},
     refreshCatalog: async () => ({status: 'complete', observation}),
     limits: {maxBytes: 1024, maxNodes: 100, maxDepth: 8, maxRows: 2,
       maxLocatorUnits: 1024, maxPages: 2, maxTotalRows: 2},
@@ -331,7 +332,8 @@ function managedSourceFixture({rejected = false, consumeFailure = false, respons
   const root = Object.freeze({grant: Object.freeze({}), scope: Object.freeze({
     ...Object.fromEntries(credentialInvocationBindingKeys.map(key => [key, 'same'])), operation,
     runInvocationCid: 'original-run', dispatchRequestCid: 'original-dispatch', siteGeneration: 1})});
-  const originalCredential = Object.freeze({}), boundCredential = Object.freeze({});
+  const originalCredential = Object.freeze({...fixtureHttpCredential});
+  const boundCredential = Object.freeze({...fixtureHttpCredential});
   const originals = new Set<{grant: object; scope: object}>([root]), chargeByBody = new Map<ArrayBufferView, object>();
   let pages = 0, closes = 0, charges = 0, consumed = 0;
   const preparedRead = Object.freeze({acquisition, wholeInput, resource: 'Account', nonce: 'original',

@@ -288,7 +288,7 @@ fn GitHubRead::declaration(
   self : Self,
 ) -> @progress.Declaration[Json, Issue, @catalog.RateLimitBasis] {
   {
-    next: (after, _) => self.request(after),
+    next: after => self.request(after),
     accept: (reply, remaining) => self.accept(reply, remaining),
     inspect: response => {
       let headers : @catalog.HeaderObservation = { entries: response.headers, }

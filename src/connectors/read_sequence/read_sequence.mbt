@@ -46,12 +46,6 @@ pub fn start(limits : Limits) -> ReadSequence {
 }
 
 ///|
-/// Rows the current read may still deliver. The provider chooses its request size.
-pub fn ReadSequence::remaining_rows(self : Self) -> Int64 {
-  self.remaining_rows
-}
-
-///|
 /// Reserve physical requests before sending them. The ordinal is zero based.
 pub fn ReadSequence::spend_requests(
   self : Self,

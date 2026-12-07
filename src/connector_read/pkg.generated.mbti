@@ -25,7 +25,7 @@ pub(all) struct Custody[Row, Cause] {
 }
 
 pub(all) struct Declaration[Row, Issue, Quota] {
-  next : (String?, Int64) -> Result[@connector_io.Request?, Issue]
+  next : (String?) -> Result[@connector_io.Request?, Issue]
   accept : (@connector_io.Receipt, Int32) -> Result[Page[Row], Issue]
   inspect : (@connector_io.Response) -> Result[Quota, Issue]
   exhausted : (Quota) -> Bool

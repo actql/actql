@@ -20,7 +20,6 @@ pub struct ReadSequence {
   // private fields
 }
 pub fn ReadSequence::accept_page(Self, rows~ : Int32, next_cursor~ : String?) -> Step
-pub fn ReadSequence::remaining_rows(Self) -> Int64
 pub fn ReadSequence::spend_requests(Self) -> Result[RequestSpend, Refusal]
 
 #derive(Eq, @debug.Debug)

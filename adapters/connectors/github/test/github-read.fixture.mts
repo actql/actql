@@ -14,7 +14,8 @@ import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source
 import {callHttpsCredentialResource, openHttpsCredentialBinding, closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';
-import {GITHUB_GRAPHQL_READ_OPERATION} from '../site/github-issue-graphql-read.mjs';
+import {GITHUB_GRAPHQL_READ_OPERATION, prepareGitHubRead,
+  prepareGitHubSourceReadSequence} from '../site/github-issue-graphql-read.mjs';
 import {runNodeConnectorRead} from '../../../host-common/node-connector-read.mjs';
 import type {NodeConnectorReadOptions, Prefix, Response, Row} from '../../../host-common/node-connector-read.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
@@ -139,8 +140,34 @@ export async function openGitHubReadFixture(t: TestContext, state: World,
       ...overrides};
     const {moon: decoder, repository, filters = {state: 'all'}, limits,
       chargePage, consumeObservation, consumePage} = options;
-    const prefix: Prefix = {read: undefined};
     const rows: Row[] = [];
+    // Unmodified requests exercise the production GitHub sequence. The
+    // fixture supplies the physical child and records the original rows.
+    if (rowRun === undefined && beforeAuthorize === undefined && Object.keys(overrides).length === 0) {
+      const nonce = `read-${id}`;
+      const initial = {grant, scope, useId: `${nonce}-read-0`};
+      const project = (method: (...args: unknown[]) => unknown, receiver: unknown, args: readonly unknown[]) =>
+        Reflect.apply(method, receiver, args);
+      const managed = prepareGitHubSourceReadSequence({moon: decoder, site: {credential}, repository, limits,
+        preparedRead: {resource, nonce, runInvocationCid: scope.runInvocationCid,
+          dispatchRequestCid: scope.dispatchRequestCid},
+        originalAuthorization: initial, retireProjection: project,
+        responseCapacity() {assert.fail('the exercise supplies the fixture transport');},
+      });
+      try {
+        await managed.read({project, consumeObservation() {}, consumePage(items: readonly Row[]) {
+          rows.push(...items);
+        }, readChild(plan: {prepare(): {original: Parameters<typeof callHttpsCredentialResource>[0]}}) {
+          return callHttpsCredentialResource(plan.prepare().original);
+        }}, initial);
+        return Object.freeze({rows: Object.freeze(rows), complete: true});
+      } finally {
+        assert.equal(managed.retire(), true);
+      }
+    }
+    // Explicit fault and accounting ports exercise the same exchange and
+    // codec, with authority, ticket or filter controls supplied by the test.
+    const prefix: Prefix = {read: undefined};
     let charge: unknown;
     try {
       const pages = await runNodeConnectorRead({
@@ -158,11 +185,9 @@ export async function openGitHubReadFixture(t: TestContext, state: World,
         },
       }, {
         prefix, originalChanged: 'GitHubResponseOriginalChanged',
-        prepare: () => decoder.githubPrepareRead(resource, repository?.nodeId, repository?.databaseId,
-          repository?.nameWithOwner, filters.state, filters.labels ?? [], filters.since !== undefined, filters.since,
-          limits?.maxPages, limits?.maxRows, limits?.perPage, limits?.maxBytes, limits?.maxNodes,
-          limits?.maxDepth, limits?.maxRequestBytes, limits?.maxSubjects,
-          chargePage !== undefined && (consumeObservation === undefined || consumePage === undefined)),
+        prepare: () => prepareGitHubRead(decoder, resource, repository, limits, filters,
+          chargePage !== undefined && (consumeObservation === undefined || consumePage === undefined),
+          (method, args) => Reflect.apply(method, decoder, args)),
         run: (read, ports) => decoder.githubRunRead(read, chargePage === undefined ? ports : {
           ...ports,
           async send(...args) {

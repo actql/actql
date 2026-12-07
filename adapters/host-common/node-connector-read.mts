@@ -64,9 +64,8 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
     isolateRunResponseBody: true});
   const {control, journal} = originalCredential;
   const {useProjection, identity: grantIdentity} = control;
-  const {clientCredentialHttpTextOriginalMatches: matches,
-    requestValidation: validation} = credentialHttpAdmission(control);
-  if (typeof matches !== 'function' || validation === undefined) {
+  const {clientCredentialHttpTextOriginalMatches: matches} = credentialHttpAdmission(control);
+  if (typeof matches !== 'function') {
     fail('CredentialHttpAdmissionUnavailable');
   }
   const remember = (value: unknown) => {
@@ -76,12 +75,10 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
     }
   };
   let readFailure: {cause: unknown} | undefined;
-  let responseRefused = false;
   const checkRead = () => {
     if (readFailure !== undefined) throw readFailure.cause;
     try {
       signal?.throwIfAborted();
-      if (responseRefused) fail(originalChanged);
     } catch (cause) {
       readFailure = {cause}; remember(cause); throw cause;
     }
@@ -102,7 +99,7 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
         authorization, credential: originalCredential, callResource,
         operation, method, path, headers, body, responseHeaders,
         maxRequestBytes, maxResponseBytes, signal,
-      }, validation) as Response;
+      }) as Response;
       try {
         const facts = withHttpsCredentialRunResponseOriginal(response, control, journal, value => {
           const use = Reflect.apply(useProjection, control, [value.use]);
@@ -121,7 +118,7 @@ export async function runNodeConnectorRead({credential, callResource, authorizat
         admittedResponses.add(response);
         return response;
       } catch (cause) {
-        responseRefused = true;
+        readFailure = {cause};
         throw cause;
       }
     },

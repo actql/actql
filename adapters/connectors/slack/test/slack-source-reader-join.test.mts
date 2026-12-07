@@ -1,3 +1,4 @@
+import {fixtureHttpCredential, fixtureCommonRuntime} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -62,7 +63,7 @@ const fail=(code: string)=>{throw Object.assign(new Error(code),{code});};
 test('actual Slack service reader RowRun and Catalog join carries bounded POST and original requests',async()=>{
   // Actual three JS bodies and original Catalog; Account/Resource/charge/Host
   // capacity ports are explicit. No normal admission or physical ACK claim.
-  const installation={},selection={},site={},capacity={},runtime='original-runtime',credential={};
+  const installation={},selection={},site={},capacity={},runtime='original-runtime',credential={...fixtureHttpCredential};
   const physicalSite={},requests: {operation: string; request: Request}[]=[],rows: Row[]=[],charged=new Set<Charge>();let serial=0,consumed=0;
   const scope=(operation: string)=>Object.freeze({...Object.fromEntries(credentialInvocationBindingKeys.map(name=>[name,'original:'+name])),operation});
   const grant=Object.freeze({scope:scope('slack:users:list'),grant:{}});
@@ -90,7 +91,7 @@ test('actual Slack service reader RowRun and Catalog join carries bounded POST a
   const serviceSource=read('adapters/host-node/installed-host-services.mjs',mode==='original');
   const ports={services:Object.freeze({}),current(){},publicationOnly:false,nodeTypes,fail,requireSourceConstructor:()=>selection,
     sourceImplementations,selected,siteInstallations,sourceContexts,
-    installedRowCredentialOperationSite:()=>originalSite,createInstalledCredentialSourceReader};
+    installedRowCredentialOperationSite:()=>originalSite,createInstalledCredentialSourceReader, moon: fixtureCommonRuntime};
   // Select the actual service Owner, separately from the bound initialization
   // wrapper that forwards this same constructor under original Source custody.
   const create=Function(...Object.keys(ports),'return '+property(serviceSource,'createSourceReader','createInstalledHostServices')+';')(...Object.values(ports));

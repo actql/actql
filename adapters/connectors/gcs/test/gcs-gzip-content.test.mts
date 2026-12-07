@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readGcsVersionedContent} from '../site/gcs-versioned-content.mjs';
 import * as providerMoon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
+import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 
 // Fixed gzip member for ASCII 123456789; the product never imports a gzip
 // codec. SHA/MD5 and the bitwise Castagnoli reference were evaluated separately
@@ -30,7 +31,7 @@ type FixtureOptions = Mutable<Omit<Options, 'callResource' | 'target' | 'limits'
   callResource(invocation: Invocation): Promise<PhysicalResponse | undefined>;
   target: Mutable<Options['target']>;
   limits: Mutable<Options['limits']>;
-  credential: {journal: {fixture?: boolean; foreign?: boolean}};
+  credential: {control: object; journal: {fixture?: boolean; foreign?: boolean}};
 };
 type FixtureInput = {
   media?: Buffer;
@@ -64,7 +65,7 @@ function fixture({media = gzip, mediaHeaders = [['content-encoding', 'gzip']],
   const state: FixtureState = {calls: [], requests: [], charges: [], verified: [], received: [], events: []};
   const options: FixtureOptions = {moon: providerMoon, target: {bucket: 'bucket', prefix: 'in/', objectName: 'in/e\u0301%2F.json', generation},
     limits: {maxMetadataBytes: 4096, maxContentBytes: maxBytes, maxRequestBytes: 4096,
-      maxAttempts: 2, maxTimeMs: 1000}, credential: {journal: {fixture: true}},
+      maxAttempts: 2, maxTimeMs: 1000}, credential: {control: fixtureHttpControl, journal: {fixture: true}},
     initialAuthorization: {grant: {}, scope, useId: 'metadata'},
     authorizationForRequest: async request => {
       state.requests.push(request);

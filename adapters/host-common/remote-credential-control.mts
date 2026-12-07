@@ -1,4 +1,5 @@
 import {checked} from './runtime-result.mjs';
+import {types as nodeTypes} from 'node:util';
 import {runtimeIsOk} from './compiler-binding.generated.mjs';
 import type {HttpRequestValidation} from './http-exchange.mjs';
 
@@ -21,14 +22,36 @@ type CredentialHttpBindings = {
     useId: string, observedVerb: string, expectedVerb: string, observedTarget: string,
     expectedTarget: string, observedBytes: number, expectedBytes: number, observedBody: string,
     expectedBody: string): boolean;
-  requestValidation?: Required<HttpRequestValidation>;
+  requestValidation?: HttpRequestValidation | undefined;
 };
 
-type CredentialHttpDraftExports = {
-  clientCredentialHttpDraftBody: NonNullable<HttpRequestValidation['body']>;
-  clientCredentialHttpRequestHeaders: NonNullable<HttpRequestValidation['headers']>;
-  clientCredentialHttpMediaType: NonNullable<HttpRequestValidation['mediaType']>;
-};
+const validations = new WeakMap<object, HttpRequestValidation>();
+
+// Capture the Common methods used to construct a request before borrowing a
+// credential. Installed invocations acquire the full policy from their control.
+export function ownRuntimeRequestValidation(runtime: unknown): HttpRequestValidation | undefined {
+  if (runtime === null || typeof runtime !== 'object' || nodeTypes.isProxy(runtime)) return undefined;
+  const existing = validations.get(runtime);
+  if (existing !== undefined) return existing;
+  function method<Type>(name: string): Type | undefined {
+    const field = Object.getOwnPropertyDescriptor(runtime, name);
+    return field && Object.hasOwn(field, 'value') && typeof field.value === 'function'
+      ? Function.prototype.bind.call(field.value, runtime)
+      : undefined;
+  }
+  const body = method<NonNullable<HttpRequestValidation['body']>>('clientCredentialHttpDraftBody');
+  const headers = method<NonNullable<HttpRequestValidation['headers']>>('clientCredentialHttpRequestHeaders');
+  const mediaType = method<(value: string) => boolean>('clientCredentialHttpMediaType');
+  const observeHeaders = method<(names: readonly string[], raw: readonly string[]) => unknown>(
+    'clientCredentialHttpObserveResponseHeaders');
+  if (body === undefined && headers === undefined && mediaType === undefined && observeHeaders === undefined) return undefined;
+  const validation = Object.freeze({...body && {body}, ...headers && {headers},
+    ...mediaType && {mediaType},
+    ...observeHeaders && {responseHeaderNames: (names: readonly string[]) =>
+      runtimeIsOk(observeHeaders(names, []))}});
+  validations.set(runtime, validation);
+  return validation;
+}
 
 const admissions = new WeakMap<object, CredentialHttpBindings>();
 
@@ -37,20 +60,14 @@ const admissions = new WeakMap<object, CredentialHttpBindings>();
 export function registerCredentialHttpAdmission<Control extends object>(control: Control, moon: unknown): Control {
   const {clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
     clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome,
-    clientCredentialHttpDraftBody: body, clientCredentialHttpRequestHeaders: headers,
-    clientCredentialHttpMediaType: mediaType, clientCredentialHttpTextOriginalMatches} =
-    (moon ?? {}) as Partial<CredentialHttpBindings & CredentialHttpDraftExports>;
+    clientCredentialHttpTextOriginalMatches} = (moon ?? {}) as Partial<CredentialHttpBindings>;
   if (typeof clientCredentialHttpAdmission === 'function' &&
       typeof clientCredentialHttpHeaderCounts === 'function' &&
       typeof clientCredentialHttpObserveResponseHeaders === 'function' &&
       typeof clientCredentialHttpOutcome === 'function') {
-    const requestValidation = typeof body === 'function' && typeof headers === 'function' && typeof mediaType === 'function'
-      ? Object.freeze({body, headers, mediaType,
-        responseHeaderNames: (names: readonly string[]) => runtimeIsOk(clientCredentialHttpObserveResponseHeaders(names, []))})
-      : undefined;
     admissions.set(control, Object.freeze({clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
       clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome,
-      clientCredentialHttpTextOriginalMatches, requestValidation}));
+      clientCredentialHttpTextOriginalMatches, requestValidation: ownRuntimeRequestValidation(moon)}));
   }
   return control;
 }

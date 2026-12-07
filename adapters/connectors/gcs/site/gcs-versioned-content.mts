@@ -280,7 +280,7 @@ export async function readGcsVersionedContent(options: ContentOptions) {
       headers: selected.headers, responseHeaders: observedHeaders,
       maxRequestBytes: limits.maxRequestBytes,
       maxResponseBytes: Math.max(1, maxBytes), signal,
-    }, validation) as Response;
+    }) as Response;
     if (!Buffer.isBuffer(response.body)) fail('InvalidGcsContentResponse');
     // Account original wire bytes even for a rejected or malformed reply.
     const charge = await callbacks.chargeBody(response.body,

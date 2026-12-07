@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {recordCheckpointApproval} from '../../../host-common/checkpoint-approval.mjs';
+import {fixtureHttpCredential, fixtureHttpValidation} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {kintoneDeleteDriver, kintoneUpdateDriver, KINTONE_UPDATE_TARGET_VERSION} from '../host/kintone-update-driver.mjs';
 import {cid, encode, bytes, identity, revision, form, value, policy, observation, fixture as requestFixture} from './kintone-update.fixture.mjs';
@@ -115,7 +116,7 @@ function fixture(changes: FixtureChanges = {}, kind: 'update' | 'delete' = 'upda
   const finalize = (logical: ReturnType<typeof prepare>) => driver.finalizeRequest({request: logical.request, requestTag: cid('c')});
   const send = (current: object, request: object, changes: InvocationChanges = {}) => {
     const invocation = {member, current, request,
-      credential: {binding: {}} as {binding: object; control?: unknown}, authorization: {grant: {}, useId: 'one-write',
+      credential: {...fixtureHttpCredential, binding: {}}, authorization: {grant: {}, useId: 'one-write',
         scope: {resourceOrigin: config.origin, connectorRegistration: 'kintone', operation}},
       async callResource(input: ResourceCall) {state.writes.push(input); if (state.writeError) throw state.writeError; return state.response;},
       ...changes};
@@ -179,6 +180,7 @@ test('kintone driver preserves same-issued metadata and distinct serial original
   assert.throws(() => f.finalize(logical[0]!), {code: 'KintoneUpdateFinalizationUnavailable'});
   const grants = logical.map((_, row) => Object.freeze({grant: {row}, useId: 'target-' + row})), uses: number[] = [];
   const rows = await withDeclaredUpdateTargetReads({
+    validation: fixtureHttpValidation,
     readChild: f.describeOptions.readChild, rowCount: logical.length,
     operation: 'kintone:records:target-read', slot: {slot: 'target',
       maxRequestBytes: f.config.limits.maxRequestBytes, maxResponseBytes: f.config.limits.maxResponseBytes},

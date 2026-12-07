@@ -11,6 +11,7 @@ import {admitGcsObjectMetadata} from '../site/gcs-owned-object-request.mjs';
 import {prepareGcsComposeBinding, prepareOwnedGcsComposition, ownedGcsCompositionBody,
   recheckOwnedGcsComposition, ownedGcsCompositionResponseMatches, sendOwnedGcsComposition,
   projectOwnedGcsCompositionResponse} from '../site/gcs-owned-compose-request.mjs';
+import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 
 type Prepare = Parameters<typeof prepareOwnedGcsComposition>[0];
 type Send = Parameters<typeof sendOwnedGcsComposition>[0];
@@ -62,7 +63,7 @@ const prepare = (owner: ReturnType<typeof binding>, extra: Partial<Prepare> = {}
 const authorization = (changes?: Partial<Scope>) => ({grant: {}, useId: 'explicit-original-claim-counter', scope: {
   resourceOrigin: 'https://storage.googleapis.com', operation: 'gcs:object:compose', ...changes}});
 const send = (request: Send['request'], callResource: Port, changes: Partial<Send> = {}) => sendOwnedGcsComposition({request, callResource,
-  authorization: authorization(), credential: {explicitPhysicalCounterOnly: true},
+  authorization: authorization(), credential: {control: fixtureHttpControl, explicitPhysicalCounterOnly: true},
   maxRequestBytes: 2048, maxResponseBytes: 8192, ...changes});
 const responseBody = (changes?: Data) => Buffer.from(JSON.stringify({bucket: 'bucket', name,
   generation: '9007199254740994', metageneration: '1', size: '10', crc32c: 'ml8N0A==',

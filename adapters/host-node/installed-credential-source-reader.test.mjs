@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {fixtureHttpCredential} from '../host-common/fixtures/credential-http.fixture.mjs';
 import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 import {startInstalledRowRun} from './installed-row-run.mjs';
 
@@ -19,7 +20,7 @@ function projectedReaderFixture({page, chargeFailure, consumeFailure, consumePen
   const original = Object.freeze({grant: {}, useId: 'original', scope: Object.freeze({operation: 'read'})});
   let sends = 0, charges = 0, consumes = 0, closes = 0;
   const consumed = deferred();
-  const acquisition = Object.freeze({credential: Object.freeze({}), close() {
+  const acquisition = Object.freeze({credential: Object.freeze({...fixtureHttpCredential}), close() {
     assert.equal(this, acquisition);closes++;events.push('close');return 'closed';
   }});
   const site = Object.freeze({}), originalSite = Object.freeze({site,
@@ -126,7 +127,7 @@ test('shared reader typed page stop retains the pending original consumption unt
 
 function fixture({pendingRead, pendingBinding = false, responseGrowth = false, growthFailure,
   providerRetirementFailure, providerRetirementAllowed = () => true} = {}) {
-  const events = [], raw = {grant: {}, scope: {operation: 'read'}}, credential = {}, capacity = {}, charge = {}, began = deferred();
+  const events = [], raw = {grant: {}, scope: {operation: 'read'}}, credential = {...fixtureHttpCredential}, capacity = {}, charge = {}, began = deferred();
   const response = Object.freeze({body: Buffer.from('same received bytes')});
   let current = true, bindingCanClose = !pendingBinding, providerRetired = false, requestSignal;
   let retainedOptions, cleanup, coreRetired = false, preparedReader;
@@ -289,7 +290,7 @@ test('same pending Source read cannot retire through stop or a copied factory', 
 });
 
 function directFixture({gate, pendingBinding = false, failCharge = false, beforeSend = false, transferFailure, query, maxQueryBytes} = {}) {
-  const events = [], raw = {grant:{},scope:{operation:'read'}}, credential = {}, capacity = {}, began = deferred();
+  const events = [], raw = {grant:{},scope:{operation:'read'}}, credential = {...fixtureHttpCredential}, capacity = {}, began = deferred();
   const bodies = ['account', 'schema', 'page', 'final-schema'].map(value => Object.freeze({body: Buffer.from(value)}));
   let cleanup, bindingClosed = !pendingBinding, retired = false, sent = 0;
   const originalSite = Object.freeze({site: Object.freeze({}), callResource(input) {
@@ -439,7 +440,7 @@ function nativeReaderFixture({foreign = false, typed = false, replacement = fals
     authorization: Object.freeze({...original, useId: 'original-native-use'})});
   const names = Object.freeze(['id']), cells = Object.freeze([Object.freeze([Object.freeze({checked: 'original'})])]);
   const response = Object.freeze({accepted: true, statusCode: 200, body: Buffer.from('native response')});
-  const charge = Object.freeze({}), credential = Object.freeze({}), site = Object.freeze({});
+  const charge = Object.freeze({}), credential = Object.freeze({...fixtureHttpCredential}), site = Object.freeze({});
   let sends = 0, closes = 0, uses = 0, consumes = 0, charges = 0, retired = 0;
   const consuming = deferred();
   const preparedRead = Object.freeze({originalAcquisition: Object.freeze({})});

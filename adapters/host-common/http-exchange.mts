@@ -5,8 +5,6 @@
 // and admits only the response headers an installation declared, under fixed
 // caps. No secret passes here: the credential resource attaches it.
 //
-import {createRequire} from 'node:module';
-import {types as nodeTypes} from 'node:util';
 import {reservedCredentialHeaders} from './credential-http-reserved.generated.mjs';
 
 type UncheckedRequest = {method: unknown; path: unknown; query?: unknown; headers?: unknown; body?: unknown};
@@ -20,39 +18,6 @@ export type HttpRequestValidation = Readonly<{
   mediaType?: (value: string) => boolean;
   responseHeaderNames?: (names: readonly string[]) => boolean;
 }>;
-
-type CommonRequestValidation = {
-  clientCredentialHttpDraftBody: HttpDraftBodyValidation;
-  clientCredentialHttpRequestHeaders: HttpRequestHeaderValidation;
-  clientCredentialHttpMediaType: NonNullable<HttpRequestValidation['mediaType']>;
-  clientCredentialHttpResponseHeaderNames: NonNullable<HttpRequestValidation['responseHeaderNames']>;
-};
-
-const require = createRequire(import.meta.url);
-let defaultValidation: CommonRequestValidation | undefined;
-function commonRequestValidation() {
-  // The authoring toolkit also imports the constants and reserved-name data
-  // from this module. Request construction alone needs the shipped runtime.
-  defaultValidation ??= require('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js') as
-    CommonRequestValidation;
-  return defaultValidation;
-}
-
-// Capture the Common methods used to construct a request before borrowing a
-// credential. Installed invocations acquire the full policy from their control.
-export function ownRuntimeRequestValidation(runtime: unknown): HttpRequestValidation | undefined {
-  if (runtime === null || typeof runtime !== 'object' || nodeTypes.isProxy(runtime)) return undefined;
-  function method<Type>(name: string): Type | undefined {
-    const field = Object.getOwnPropertyDescriptor(runtime, name);
-    return field && Object.hasOwn(field, 'value') && typeof field.value === 'function'
-      ? Function.prototype.bind.call(field.value, runtime)
-      : undefined;
-  }
-  const body = method<HttpDraftBodyValidation>('clientCredentialHttpDraftBody');
-  const headers = method<HttpRequestHeaderValidation>('clientCredentialHttpRequestHeaders');
-  if (body === undefined) return headers === undefined ? undefined : Object.freeze({headers});
-  return headers === undefined ? Object.freeze({body}) : Object.freeze({body, headers});
-}
 
 const fail: (code: string) => never = code => {
   throw Object.assign(new Error(code), {code});
@@ -72,7 +37,8 @@ export const exchangeLimits = Object.freeze({
 // resource requires it. PUT always requires a string; GET/DELETE never take
 // one. This validates transport shape, not JSON or provider Effect meaning.
 export function checkHttpRequestMethodBody(method: unknown, body: unknown,
-  {requireBody = false, validate = commonRequestValidation().clientCredentialHttpDraftBody} = {}) {
+  {requireBody = false, validate}: {requireBody?: boolean; validate?: HttpDraftBodyValidation | undefined} = {}) {
+  if (validate === undefined) fail('CredentialHttpAdmissionUnavailable');
   const issue = validate(typeof method === 'string' ? method : '', body !== undefined, requireBody);
   if (issue !== '') fail(issue);
   if (body !== undefined && typeof body !== 'string') fail('InvalidHttpRequestBody');
@@ -88,25 +54,28 @@ const reservedRequestHeaders = new Set(reservedCredentialHeaders);
 // owns is reserved.
 export function ownRequestHeaders(headers: unknown = [], validate?: HttpRequestHeaderValidation) {
   if (!Array.isArray(headers)) fail('InvalidHttpRequestHeaders');
-  const validateHeaders = validate ?? commonRequestValidation().clientCredentialHttpRequestHeaders;
+  if (validate === undefined) fail('CredentialHttpAdmissionUnavailable');
   const owned: (readonly [string, string])[] = [];
-  let pair: unknown[];
-  let name: string;
-  const issue = validateHeaders(headers.length, index => {
+  const count = headers.length;
+  let pending: {pair: unknown[]; name: string} | undefined;
+  const issue = validate(count, index => {
+    if (index !== owned.length || pending !== undefined) fail('InvalidHttpRequestHeaders');
     const selected: unknown = headers[index];
     if (!Array.isArray(selected) || selected.length !== 2) fail('InvalidHttpRequestHeaders');
     const field: unknown = selected[0];
     if (typeof field !== 'string') fail('InvalidHttpRequestHeaders');
-    pair = selected;
-    name = field;
-    return name;
-  }, () => {
-    const value: unknown = pair[1];
+    pending = {pair: selected, name: field};
+    return field;
+  }, index => {
+    if (index !== owned.length || pending === undefined) fail('InvalidHttpRequestHeaders');
+    const value: unknown = pending.pair[1];
     if (typeof value !== 'string') fail('InvalidHttpRequestHeaders');
-    owned.push(Object.freeze([name, value] as const));
+    owned.push(Object.freeze([pending.name, value] as const));
+    pending = undefined;
     return value;
   });
   if (issue !== '') fail(issue);
+  if (owned.length !== count || pending !== undefined) fail('InvalidHttpRequestHeaders');
   return Object.freeze(owned);
 }
 
@@ -208,7 +177,8 @@ export function ownHttpByteRequest({method, path, query, headers, body,
       !Number.isSafeInteger(maxBodyBytes) || (maxBodyBytes as number) < 0) fail('InvalidHttpRequestBody');
   const selected = inspectHttpBodyBytes(bodyBytes);
   if (selected.length > (maxBodyBytes as number)) fail('InvalidHttpRequestBody');
-  const validateMediaType = validation?.mediaType ?? commonRequestValidation().clientCredentialHttpMediaType;
+  const validateMediaType = validation?.mediaType;
+  if (validateMediaType === undefined) fail('CredentialHttpAdmissionUnavailable');
   if (typeof bodyMediaType !== 'string' || !validateMediaType(bodyMediaType)) {
     fail('InvalidHttpRequestBody');
   }
@@ -255,7 +225,6 @@ export function ownResponseHeaderNames(names: unknown = [],
     if (typeof name !== 'string') fail('InvalidHttpResponseHeaderNames');
     return name;
   });
-  const validateNames = validate ?? commonRequestValidation().clientCredentialHttpResponseHeaderNames;
-  if (!validateNames(owned)) fail('InvalidHttpResponseHeaderNames');
+  if (owned.length > 0 && (validate === undefined || !validate(owned))) fail('InvalidHttpResponseHeaderNames');
   return Object.freeze(owned);
 }

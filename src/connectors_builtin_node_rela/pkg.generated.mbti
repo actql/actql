@@ -98,8 +98,6 @@ pub fn client_credential_http_outcome(String, Bool, Bool, Int32) -> Result[NodeC
 
 pub fn client_credential_http_request_headers(Int32, (Int32) -> String, (Int32) -> String) -> String
 
-pub fn client_credential_http_response_header_names(FixedArray[String]) -> Bool
-
 pub fn client_credential_http_text_original_matches(FixedArray[String], String, String, String, String, String, String, String, Double, Double, String, String) -> Bool
 
 pub fn client_effect_mapped_row_matches(String, JsEffectRequestRow) -> Bool
@@ -204,7 +202,7 @@ pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsI
 
 pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses
 
-pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Int32) -> Bool
+pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
 pub fn client_local_checkpoint_proof_actor(@run_publication_host.ClientLocalCheckpointProof) -> String
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {fixtureHttpCredential} from '../host-common/fixtures/credential-http.fixture.mjs';
 import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 
 // Actual generic reader; explicit Site, grant, binding and charge ports. These
@@ -11,8 +12,8 @@ function fixture({undeclared=false, foreign=false, pendingClose=false, denyCurre
   const form=Object.freeze({grant:{},scope:Object.freeze({operation:'form'})});
   const response=Object.freeze({accepted:true,statusCode:200,body:Buffer.from('{}')});
   const charge={}, events: string[]=[];let sends=0, bindings=0, allowClose=!pendingClose, formChecks=0;
-  const parent=Object.freeze({credential:Object.freeze({}),close(){events.push('root-close');return 'closed';}});
-  const child=Object.freeze({credential:Object.freeze({}),close:badClose?undefined:function(){
+  const parent=Object.freeze({credential:Object.freeze({...fixtureHttpCredential}),close(){events.push('root-close');return 'closed';}});
+  const child=Object.freeze({credential:Object.freeze({...fixtureHttpCredential}),close:badClose?undefined:function(){
     events.push('child-close');return allowClose?'closed':'pending';},retire(){events.push('child-retire');return true;}});
   type Current = {assertCurrent(): unknown; observeCurrent(): unknown};
   let childCurrent: Current | undefined;

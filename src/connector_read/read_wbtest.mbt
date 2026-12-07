@@ -17,7 +17,7 @@ async test "a quota stop keeps an accepted page and its unfetched position" {
   let calls = []
   let consumed = []
   let declared : Declaration[Int32, String, Int32] = {
-    next: (after, _) => Ok(Some(fixture_request(after))),
+    next: after => Ok(Some(fixture_request(after))),
     inspect: _ => Ok(0),
     exhausted: quota => quota == 0,
     accept: (receipt, _) => Ok(Rows([1], Cursor("next"), receipt.use_cid)),
@@ -67,7 +67,7 @@ async test "a repeated cursor stops before disclosing the rejected page" {
   let calls = Ref(0)
   let consumed = []
   let declared : Declaration[Int32, String, Unit] = {
-    next: (after, _) => Ok(Some(fixture_request(after))),
+    next: after => Ok(Some(fixture_request(after))),
     inspect: _ => Ok(()),
     exhausted: _ => false,
     accept: (receipt, _) => Ok(Rows([1], Cursor("repeat"), receipt.use_cid)),
@@ -109,7 +109,7 @@ async test "a repeated cursor stops before disclosing the rejected page" {
 ///|
 fn progressing_fixture() -> Declaration[Int32, String, Unit] {
   {
-    next: (after, _) => Ok(Some(fixture_request(after))),
+    next: after => Ok(Some(fixture_request(after))),
     inspect: _ => Ok(()),
     exhausted: _ => false,
     accept: (receipt, _) => {
@@ -129,11 +129,11 @@ async test "multiple pages consume observations before advancing the logical cur
   let delivered = []
   let observations = Ref(0)
   let bodies = [b"a", b"observation", b"b"]
-  let remaining = []
+  let cursors = []
   let declared = {
     ..progressing_fixture(),
-    next: (after, rows) => {
-      remaining.push((after, rows))
+    next: after => {
+      cursors.push(after)
       Ok(Some(fixture_request(after)))
     },
   }
@@ -166,7 +166,7 @@ async test "multiple pages consume observations before advancing the logical cur
   )
   guard outcome is Ok(pages) else { abort("expected complete pages") }
   assert_eq(calls, [(0, b""), (1, b"next"), (2, b"next")])
-  assert_eq(remaining, [(None, 2L), (Some("next"), 1L), (Some("next"), 1L)])
+  assert_eq(cursors, [None, Some("next"), Some("next")])
   assert_eq(observations.val, 1)
   assert_eq(delivered, [(1, [1]), (2, [2])])
   assert_eq(pages.map(page => page.use_cid), ["0", "2"])

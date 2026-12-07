@@ -132,8 +132,8 @@ export function ownInvocationContext({authorization, credential, limits,
 // ordered query pairs, allowed non-secret request headers, body, and the
 // response header names their installation declared. The common boundary
 // assembles one scoped physical invocation without interpreting its outcome.
-export function invokeScopedCredentialOperation(request: ScopedOperation, validation?: HttpRequestValidation) {
-  return invokeCredentialRequest(request, request, undefined, undefined, validation);
+export function invokeScopedCredentialOperation(request: ScopedOperation) {
+  return invokeCredentialRequest(request, request);
 }
 
 export function invocationRequestValidation(credential: unknown) {
@@ -157,8 +157,7 @@ function invokeCredentialRequest({
   maxResponseBytes,
   responseCustody,
 }: TransportRequest, {authorization, credential, callResource, signal}: InvocationPorts,
-  installedOperation?: string, installedLimits?: InstalledLimits,
-  validation?: HttpRequestValidation) {
+  installedOperation?: string, installedLimits?: InstalledLimits) {
   if (installedLimits !== undefined) {
     operation = installedOperation;
     ({maxRequestBytes, maxResponseBytes} = installedLimits);
@@ -167,7 +166,7 @@ function invokeCredentialRequest({
       typeof operation !== 'string' || operation.length === 0 ||
       typeof method !== 'string' || typeof path !== 'string' ||
       (body !== undefined && typeof body !== 'string')) fail();
-  validation ??= invocationRequestValidation(credential);
+  const validation = invocationRequestValidation(credential);
   const binary = bodyBytes !== undefined || bodyMediaType !== undefined;
   const request = binary
     ? ownHttpByteRequest({method, path, query, headers, body, bodyBytes,

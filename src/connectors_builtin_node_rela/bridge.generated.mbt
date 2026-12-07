@@ -7403,16 +7403,6 @@ pub fn client_credential_http_media_type(value : String) -> Bool {
 }
 
 ///|
-#export_name("clientCredentialHttpResponseHeaderNames")
-pub fn client_credential_http_response_header_names(
-  names : FixedArray[String],
-) -> Bool {
-  @credential_io.valid_credential_response_header_names(
-    Array::from_iter(names.iter()),
-  )
-}
-
-///|
 #export_name("clientCredentialHttpAdmission")
 pub fn client_credential_http_admission(
   http_method : String,
@@ -7510,32 +7500,17 @@ pub fn client_credential_http_text_original_matches(
 type JsInstalledSourceResponse
 
 ///|
-#external
-type JsInstalledSourceResponses
+struct JsInstalledSourceResponses {
+  values : Array[JsInstalledSourceResponse]
+}
 
 ///|
-extern "js" fn new_installed_source_responses() -> JsInstalledSourceResponses = "() => []"
-
-///|
-extern "js" fn retain_installed_source_response(
-  responses : JsInstalledSourceResponses,
-  response : JsInstalledSourceResponse,
-) -> Double = "(responses, response) => responses.push(response)"
-
-///|
-extern "js" fn last_installed_source_response(
-  responses : JsInstalledSourceResponses,
-) -> JsInstalledSourceResponse = "(responses) => responses.at(-1)"
-
-///|
-extern "js" fn clear_installed_source_responses(
-  responses : JsInstalledSourceResponses,
-) -> Unit = "(responses) => { responses.length = 0; }"
+extern "js" fn absent_installed_source_response() -> JsInstalledSourceResponse = "() => undefined"
 
 ///|
 #export_name("clientInstalledSourceResponsesNew")
 pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses {
-  new_installed_source_responses()
+  { values: [], }
 }
 
 ///|
@@ -7544,10 +7519,10 @@ pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses {
 pub fn client_installed_source_responses_retain(
   responses : JsInstalledSourceResponses,
   response : JsInstalledSourceResponse,
-  max_responses : Int32,
+  max_responses : Double,
 ) -> Bool {
-  retain_installed_source_response(responses, response) <=
-  max_responses.to_double()
+  responses.values.push(response)
+  responses.values.length().to_double() <= max_responses
 }
 
 ///|
@@ -7555,7 +7530,10 @@ pub fn client_installed_source_responses_retain(
 pub fn client_installed_source_responses_last(
   responses : JsInstalledSourceResponses,
 ) -> JsInstalledSourceResponse {
-  last_installed_source_response(responses)
+  match responses.values.last() {
+    Some(response) => response
+    None => absent_installed_source_response()
+  }
 }
 
 ///|
@@ -7563,7 +7541,7 @@ pub fn client_installed_source_responses_last(
 pub fn client_installed_source_responses_clear(
   responses : JsInstalledSourceResponses,
 ) -> Unit {
-  clear_installed_source_responses(responses)
+  responses.values.clear()
 }
 
 ///|

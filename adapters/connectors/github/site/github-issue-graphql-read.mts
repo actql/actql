@@ -19,6 +19,7 @@ type Runtime = Readonly<{
 type Managed = {prefix: Prefix | undefined; escaped: Set<object>; context: unknown; project: Method | undefined};
 type ReadSetup = Readonly<{resource: string; nonce: string; runInvocationCid: string;
   dispatchRequestCid: string; signal?: AbortSignal}>;
+type ReadFilters = Readonly<{state: string; labels?: readonly string[]; since?: string}>;
 type SequenceOptions = Readonly<{
   moon: Runtime; site: Readonly<{credential: Credential}>; repository: Repository; preparedRead: ReadSetup;
   originalAuthorization: Authorization; limits: Limits;
@@ -35,6 +36,14 @@ type Sequence = Readonly<{
 
 export const GITHUB_GRAPHQL_READ_OPERATION = 'github:graphql:read';
 export const GITHUB_GRAPHQL_PATH = '/graphql';
+
+export function prepareGitHubRead(moon: Runtime, resource: string, repository: Repository,
+  limits: Limits, filters: ReadFilters, missingAccounting: boolean, project: (method: Method, args: unknown[]) => unknown) {
+  return project(moon.githubPrepareRead, [resource, repository?.nodeId, repository?.databaseId,
+    repository?.nameWithOwner, filters.state, filters.labels ?? [], filters.since !== undefined, filters.since,
+    limits?.maxPages, limits?.maxRows, limits?.perPage, limits?.maxBytes, limits?.maxNodes,
+    limits?.maxDepth, limits?.maxRequestBytes, limits?.maxSubjects, missingAccounting]) as Preparation;
+}
 
 const fail: (code: string, details?: object) => never = (code, details = {}) => {
   throw Object.assign(new Error(code), {code, ...details});
@@ -97,10 +106,7 @@ export function prepareGitHubSourceReadSequence(options: SequenceOptions | undef
           consumePage:rows=>Reflect.apply(consumePage,context,[rows]),
         }, {
           prefix, escaped: managed!.escaped, originalChanged: 'GitHubResponseOriginalChanged',
-          prepare: () => invoke(moon!.githubPrepareRead, [resource, repository?.nodeId, repository?.databaseId,
-            repository?.nameWithOwner, 'all', [], false, undefined,
-            limits?.maxPages, limits?.maxRows, limits?.perPage, limits?.maxBytes, limits?.maxNodes,
-            limits?.maxDepth, limits?.maxRequestBytes, limits?.maxSubjects, false]) as Preparation,
+          prepare: () => prepareGitHubRead(moon!, resource!, repository!, limits!, {state: 'all'}, false, invoke),
           run: (read, ports) => moon!.githubRunRead(read, ports),
           current: () => { invoke(() => undefined, []); },
         });

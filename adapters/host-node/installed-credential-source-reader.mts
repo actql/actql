@@ -4,8 +4,8 @@
 // One installed RowRun reader owner. Standard providers describe/decode pages;
 // advanced drivers retain their existing protocol under this same custody.
 import {types} from 'node:util';
-import {runtimeIsOk} from '../host-common/compiler-binding.generated.mjs';
 import {ownHttpRequest, ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/remote-credential-control.mjs';
 import {ownInvocationAuthorization, invocationBindingsMatch, invocationScopeFields,
   invokeScopedCredentialOperation} from '../host-common/owned-invocation-context.mjs';
 import {isolatedCredentialResponseByteLength,
@@ -133,12 +133,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
   const retainResponse = ownMethod<boolean>(runtime, 'clientInstalledSourceResponsesRetain');
   const lastResponse = ownMethod<Response | undefined>(runtime, 'clientInstalledSourceResponsesLast');
   const clearResponses = ownMethod<void>(runtime, 'clientInstalledSourceResponsesClear');
-  const validateBody = ownMethod<string>(runtime, 'clientCredentialHttpDraftBody');
-  const validateHeaders = ownMethod<string>(runtime, 'clientCredentialHttpRequestHeaders');
-  const observeHeaders = ownMethod(runtime, 'clientCredentialHttpObserveResponseHeaders');
-  // An empty observation validates the declaration before a child is issued.
-  const validResponseHeaderNames = (names: readonly string[]) => runtimeIsOk(observeHeaders(names, []));
-  const validation = {body: validateBody, headers: validateHeaders, responseHeaderNames: validResponseHeaderNames};
+  const validation = ownRuntimeRequestValidation(runtime);
   // The installation selects one processing protocol and captures its methods
   // once. Per-read callbacks below still belong to each original acquisition.
   let prepareProvider: Method | undefined = ownMethod(options, managedSequence ? 'prepareReadSequence' : 'preparePageReader');
@@ -404,7 +399,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
           const described = callProjection(fetchPage, provider, [Object.freeze({pageIndex:index,rowCount,receivedBodyBytes:responseBytes})]);
           const request = described === null || typeof described !== 'object' || types.isProxy(described)
             ? undefined : ownHttpRequest(described, undefined, validation);
-          const responseHeaders = ownResponseHeaderNames(described?.responseHeaders ?? [], validResponseHeaderNames);
+          const responseHeaders = ownResponseHeaderNames(described?.responseHeaders ?? [], validation?.responseHeaderNames);
           const boundedPost = request?.method === 'POST' && maxRequestBytes !== undefined &&
             typeof request.body === 'string' && Buffer.byteLength(request.body) <= maxRequestBytes;
           if (request === undefined || !boundedPost &&
@@ -420,7 +415,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
             operation,method:request.method,path:request.target,headers:request.headers,
             ...(request.body === undefined ? {} : {body:request.body}),
             ...(maxRequestBytes === undefined ? {} : {maxRequestBytes}),
-            responseHeaders,maxResponseBytes,responseCustody,signal}, validation));
+            responseHeaders,maxResponseBytes,responseCustody,signal}));
           const receivedBodyBytes = responseBytes;
           await verify();
           const page = callProjection(decodePage, provider, [response,
@@ -516,7 +511,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
               const described = prepared.request;
               if (described === null || typeof described !== 'object' || types.isProxy(described)) fail('InvalidInstalledSourcePageRequest');
               const request = ownHttpRequest(described, queryConstruction, validation);
-              const responseHeaders = ownResponseHeaderNames(described.responseHeaders ?? [], validResponseHeaderNames);
+              const responseHeaders = ownResponseHeaderNames(described.responseHeaders ?? [], validation?.responseHeaderNames);
               const post = request.method === 'POST' && maxRequestBytes !== undefined &&
                 typeof request.body === 'string' && Buffer.byteLength(request.body) <= maxRequestBytes;
               if (!post && (request.method !== 'GET' || request.body !== undefined)) fail('InvalidInstalledSourcePageRequest');
@@ -608,7 +603,7 @@ export function createInstalledCredentialSourceReader(options: unknown, runtime:
                 operation,method:request.method,path:request.target,headers:request.headers,
                 ...(request.body === undefined ? {} : {body:request.body}),
                 ...(maxRequestBytes === undefined ? {} : {maxRequestBytes}),
-                responseHeaders,maxResponseBytes,responseCustody,signal}, validation));
+                responseHeaders,maxResponseBytes,responseCustody,signal}));
               const response = received.response;
               lastCharge = received.charge;
               // Retention and the original physical charge precede aggregate

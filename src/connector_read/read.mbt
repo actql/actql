@@ -13,7 +13,7 @@ pub(all) enum Page[Row] {
 
 ///|
 pub(all) struct Declaration[Row, Issue, Quota] {
-  next : (String?, Int64) -> Result[@http.Request?, Issue]
+  next : (String?) -> Result[@http.Request?, Issue]
   accept : (@http.Receipt, Int32) -> Result[Page[Row], Issue]
   inspect : (@http.Response) -> Result[Quota, Issue]
   exhausted : (Quota) -> Bool
@@ -98,7 +98,7 @@ pub async fn[Row, Issue, Quota, Cause] read(
   let mut last_quota = None
   let stop = issue => Err({ issue, accepted, unfetched: { after, page, }, })
   while true {
-    let request = match (declared.next)(after, sequence.remaining_rows()) {
+    let request = match (declared.next)(after) {
       Ok(Some(request)) => request
       Ok(None) => return Ok(accepted)
       Err(issue) => return stop(Provider(issue, last_quota))

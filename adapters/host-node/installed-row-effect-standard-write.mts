@@ -144,7 +144,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
         const observed = await invokeScopedCredentialOperation({authorization, credential, callResource,
           operation: readOperation, method: readMethod, path: template.target, headers: template.headers,
           ...(absentBody ? {} : {body: preparedBody}), responseHeaders: readResponseHeaders,
-          maxRequestBytes: requestBytes, maxResponseBytes: responseBytes, signal}, validation) as TransportObservation;
+          maxRequestBytes: requestBytes, maxResponseBytes: responseBytes, signal}) as TransportObservation;
         signal?.throwIfAborted();
         const facts = Object.freeze({resource, value, request, providerEvidence,
           accepted: observed.accepted,
@@ -210,8 +210,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
           const observed = await invokeScopedCredentialOperation({authorization, credential, callResource,
             operation, method: checkMethod, path: template.target, headers: template.headers,
             ...(absentBody ? {} : {body: value}),
-            responseHeaders: readResponseHeaders, maxRequestBytes: requestBytes, maxResponseBytes: responseBytes, signal},
-          validation) as TransportObservation;
+            responseHeaders: readResponseHeaders, maxRequestBytes: requestBytes, maxResponseBytes: responseBytes, signal}) as TransportObservation;
           signal?.throwIfAborted();
           const projection = Object.freeze({resource, value: mappedValue, request,
             accepted: observed.accepted,
@@ -445,7 +444,7 @@ export function deriveInstalledRowWrite(write: unknown, connectorRegistration: u
       signal?.throwIfAborted();
       const response = await invokeScopedCredentialOperation({authorization, credential,
         callResource, operation, method, path: exact.target, headers: exact.headers,
-        body: exact.body, responseHeaders, maxRequestBytes, maxResponseBytes, signal}, validation) as TransportObservation;
+        body: exact.body, responseHeaders, maxRequestBytes, maxResponseBytes, signal}) as TransportObservation;
       return Object.freeze({observation: Object.freeze({useCid: response.useCid,
         statusCode: response.statusCode, body: response.body}), headers: response.headers});
     },
