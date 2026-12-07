@@ -12,7 +12,7 @@ pub let add_comment_mutation : String
 
 pub fn add_comment_request(String, String) -> Result[String, CommentRequestIssue]
 
-pub fn admit_original_marked_comment_request(Bytes, PageLimits, String, String, String) -> Result[Unit, GraphqlResponseIssue]
+pub fn admit_original_marked_comment_request(Bytes, PageLimits, String, String, String, String, String) -> Result[Unit, GraphqlResponseIssue]
 
 pub let api_version : String
 
@@ -54,6 +54,8 @@ pub let comment_subject_query : String
 
 pub fn comment_subject_request(String) -> Result[String, CommentRequestIssue]
 
+pub fn confirmed_comment_effect_outcome(ConfirmedComment) -> @json.Json
+
 pub fn finalize_comment_request(String, String, String, String) -> Result[FinalizedCommentRequest, CommentRequestIssue]
 
 pub fn header_value(HeaderObservation, String) -> String?
@@ -94,7 +96,7 @@ pub let max_comment_subject_units : Int32
 
 pub fn observe_comment_subject(@connector_io.Response, PageLimits, String, GraphqlRepository) -> Result[CommentSubject, CommentSubjectFailure]
 
-pub fn project_comment_confirmation_response(Bytes, PageLimits, Int64, String, String, GraphqlRepository, String, String) -> Result[Unit, GraphqlResponseIssue]
+pub fn project_comment_confirmation_response(Bytes, PageLimits, Int64, String, String, GraphqlRepository, String, String) -> Result[ConfirmedComment, GraphqlResponseIssue]
 
 pub fn project_comment_subject_response(Bytes, PageLimits, String, String, Int64, String) -> Result[CommentSubject, GraphqlResponseIssue]
 
@@ -204,6 +206,13 @@ pub(all) struct CommentSubject {
 pub(all) enum CommentSubjectFailure {
   Exchange(ExchangeFailure)
   Graphql(GraphqlResponseIssue)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ConfirmedComment {
+  id : Int64
+  node_id : String
+  subject_id : String
 }
 
 #derive(Eq, @debug.Debug)

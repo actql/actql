@@ -57,6 +57,14 @@ type SettleInput = Readonly<{
   rowIndex: number;
   projected?: Readonly<{kind?: string; outcome?: Readonly<{state?: string}>}>;
 }>;
+type OutcomeReceipt = ReturnType<Ledger['recordAdmittedRowOutcome']>['receipt'];
+type TerminalTransition = ReturnType<Ledger['commitAdmittedRowOutcome']>['transition'];
+type OutcomePorts = Readonly<{
+  outcomeState(): string | undefined;
+  record(): OutcomeReceipt;
+  commit(): TerminalTransition;
+  invalidOutcome(): never;
+}>;
 type Admission<Member> = Readonly<{
   applyPreview: Preview;
   memberIndex: number;
@@ -72,6 +80,8 @@ type CommitControls<Member extends MemberRef> = Readonly<{
     clientAdmitEffectCommitScopes(members: readonly (readonly string[])[],
       decisions: readonly (Decision | undefined)[], subjectCid: string,
       reject: () => never): ReadonlyMap<string, Decision>;
+    clientSettleEffectResponse(kind: string, ports: OutcomePorts):
+      Readonly<{outcomeReceipt: OutcomeReceipt; terminal: TerminalTransition}> | undefined;
   }>;
   effect: Pick<EffectControl, 'admitMemberRow' | 'dispatchKeyCid'>;
   ownerOf(member: Member): Readonly<{
@@ -112,23 +122,20 @@ export function createInstalledRowEffectCommit<Member extends MemberRef>({
     members.map(member => [ownerOf(member).connection, member.resource]), decisions ?? [], subjectCid,
     () => reject('InstalledRowEffectCommitNotAuthorized'));
 
-  // Settle one row from a typed provider outcome. Anything else leaves the
-  // row's possible dispatch unknown; it is never resent.
   const settle = ({ledger, claim, applyPreview, memberIndex, rowIndex,
     projected}: SettleInput) => {
-    if (projected?.kind !== 'typed-success-response' &&
-        projected?.kind !== 'typed-failure-response') return undefined;
-    const outcome = projected.outcome;
-    if (!['applied', 'failed'].includes(outcome?.state as string)) {
-      reject('InvalidInstalledRowEffectOutcome');
-    }
-    const recorded = ledger.recordAdmittedRowOutcome({claim,
-      preview: applyPreview, memberIndex, previewRowIndex: rowIndex,
-      outcomeWire: canonicalValueJson(outcome, {dataKeys: true})});
-    const terminal = ledger.commitAdmittedRowOutcome({claim,
-      preview: applyPreview, memberIndex, previewRowIndex: rowIndex});
-    return Object.freeze({outcomeReceipt: recorded.receipt,
-      terminal: terminal.transition});
+    let outcome: NonNullable<SettleInput['projected']>['outcome'];
+    const row = {claim, preview: applyPreview, memberIndex, previewRowIndex: rowIndex};
+    return moon.clientSettleEffectResponse(projected?.kind ?? '', {
+      outcomeState() {
+        outcome = projected?.outcome;
+        return outcome?.state;
+      },
+      record: () => ledger.recordAdmittedRowOutcome({...row,
+        outcomeWire: canonicalValueJson(outcome, {dataKeys: true})}).receipt,
+      commit: () => ledger.commitAdmittedRowOutcome(row).transition,
+      invalidOutcome: () => reject('InvalidInstalledRowEffectOutcome'),
+    });
   };
 
   // Bind a row's request to its admitted Preview row: the request must write

@@ -52,6 +52,30 @@ extern "js" fn JsEffectSendValue::has_response_bytes(self : Self) -> Bool = "(ob
 extern "js" fn JsEffectSendValue::is_absent(self : Self) -> Bool = "(value) => value === undefined"
 
 ///|
+extern "js" fn JsEffectSendValue::project(
+  self : Self,
+  stored : JsEffectSendValue,
+) -> JsEffectSendValue = "(project, stored) => project(stored)"
+
+///|
+#export_name("clientProjectRecordedEffectResponse")
+pub fn client_project_recorded_effect_response(
+  physical : JsEffectSendValue,
+  stored : JsEffectSendValue,
+  project : JsEffectSendValue,
+) -> JsEffectSendValue {
+  @effect.project_recorded_effect_response(
+    physical,
+    stored,
+    if project.is_absent() {
+      None
+    } else {
+      Some(value => project.project(value))
+    },
+  )
+}
+
+///|
 extern "js" fn missing_batch_response() -> JsEffectSendValue =
   #|() => { throw Object.assign(new Error('EffectPhysicalResponseMissingAfterStore'),
   #|  {code: 'EffectPhysicalResponseMissingAfterStore'}); }
