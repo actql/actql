@@ -73,11 +73,13 @@ test('Table owned Site captures only an own synchronous close while borrowed Sit
   const inherited = Object.create({close() {return true;}});
   const asynchronous = {async close() {return true;}};
   for (const authorization of [accessor, inherited, asynchronous, {close: new Proxy(() => true, {})}]) {
-    assert.throws(() => fixture(authorization), {code: 'InvalidInstalledTableAuthorization'});
+    assert.throws(() => fixture(authorization, {createSite: installedTableReadSite}),
+      {code: 'InvalidInstalledTableAuthorization'});
   }
   assert.equal(gets, 0);
   const borrowed = {get close() {gets++; return () => true;}};
-  const {site, request} = fixture(borrowed, {ownAuthorization: false});
+  const {site, request} = fixture(borrowed,
+    {ownAuthorization: false, createSite: installedTableReadSite});
   assert.ok(site.issueReadGrant(request)); site.close(); site.close();
   assert.equal(gets, 0);
   assert.throws(() => site.issueReadGrant(request), {code: 'InstalledTableSiteClosed'});
