@@ -3,6 +3,8 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {parse} from 'acorn';
 import {createHostObservationConnection,installHostObservation} from '../host-common/observation.mjs';
+import {createNodeInProcessClientHost, type HostInstallation} from './in-process-client.mjs';
+import type {NodeResultDelivery} from './in-process-result.mjs';
 
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
 
@@ -10,6 +12,7 @@ type FixtureRows = {frames: AsyncIterable<unknown>};
 type FixtureResult = FixtureRows & {close(): Promise<void>};
 type FixtureObservation = {run(work: () => unknown): unknown; release(): void};
 type ObservationStorage = NonNullable<Parameters<typeof installHostObservation>[1]>;
+type LiveResult = {frames: AsyncIterable<{value: Record<string, unknown>}>; close(): Promise<void>};
 type WrapRows = (response: FixtureRows, onConsumed?: () => unknown,
   observation?: FixtureObservation) => FixtureResult;
 
@@ -31,6 +34,30 @@ function observing(){
     include:['run'],measurements:{include:['rows']},events:{level:'diagnostic'}}),
     {journal:{observationStorage:()=>({consume:()=>({accepted:true})})}} as unknown as ObservationStorage)!;
   return{observer,records};
+}
+
+async function readLiveResult(deliverResult: NodeResultDelivery, onConsumed?: () => void,
+  captureResultOperation?: HostInstallation['captureResultOperation']) {
+  const host = createNodeInProcessClientHost({
+    authenticate: () => 'principal',
+    authorizeConnection({operation, ref: target, principalId}) {
+      assert.equal(operation, 'read');
+      assert.equal(principalId, 'principal');
+      assert.deepEqual(target, ref);
+      return true;
+    },
+    negotiate: () => assert.fail('The existing read needs no new connection'),
+    maxRowBytes: 1024,
+    captureResultObservation: () => onConsumed,
+    captureResultOperation,
+    deliverResult,
+  });
+  const response = await host.perform('read', {
+    connection: {mode: 'local', owner: 'local', consentRefs: [], runners: []},
+    ref, resultName: 'answer', attemptId: 'original-read',
+  });
+  assert(response && typeof response === 'object' && 'frames' in response && 'close' in response);
+  return response as LiveResult;
 }
 
 test('actual Result iterator continues the one ingress context through its original finally',async()=>{
@@ -83,12 +110,18 @@ test('partial and unopened Result responses release optional context without inv
 });
 
 test('an optional context callback cannot repeat iterator work or replace its error',async()=>{
-  let starts=0,releases=0;
-  const marker=new Error('OriginalIterator');
-  const response={frames:{[Symbol.asyncIterator](){return{next(){starts++;throw marker;}};}}};
-  const wrapped=wrap(response,undefined,{run(work){try{work();}finally{work();}},release(){releases++;throw new Error('OptionalRelease');}});
-  await assert.rejects(async()=>{for await(const row of wrapped.frames)assert.fail(String(row));},error=>error===marker);
-  assert.equal(starts,1);assert.equal(releases,1);await wrapped.close();assert.equal(releases,1);
+  let starts = 0, releases = 0;
+  const marker = Object.assign(new Error('OriginalIterator'), {code: 'ResultUnavailable'});
+  const rows = await readLiveResult(() => {starts++; throw marker;}, undefined, () => ({
+    run(work) {try {return work();} finally {work();}},
+    release() {releases++; throw new Error('OptionalRelease');},
+  }));
+  await assert.rejects(async () => {for await (const row of rows.frames) assert.fail(String(row));},
+    {code: 'ResultUnavailable'});
+  assert.equal(starts, 1);
+  assert.equal(releases, 1);
+  await rows.close();
+  assert.equal(releases, 1);
 });
 
 test('Result usage observation follows actual successful frame completion once',async()=>{
