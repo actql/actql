@@ -17,6 +17,8 @@ import {verifyNativeCliRelease, withNativeMockReleaseAdmission, originalNativeMo
 import {serveNativeMockCampaign} from './native-mock-campaign.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
+import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
+import {stageOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
 import {approvalCallCounts, assertApprovalCallCounts, approvalResources, approvalPhases, publishNativeApprovalReceipt, nativeApprovalObservationOptions,
   nativeApprovalObservedCommand, retainNativeApprovalObservation, observeNativeMockHarnessPhase} from './native-approval-performance.mjs';
 import {captureNativeMockCommand, mockTemplates, runNativeCliMockScenario, runNativeNullableMockScenarios,
@@ -135,6 +137,20 @@ export function nativeMockInstallOptions(extra: readonly string[], platform: str
   }
   return options;
 }
+
+export async function openNativeMockInstallRegistry(root: string,
+  native: {directory: string; manifest: NativeManifest},
+  node?: {directory: string; manifest: NodeManifest}) {
+  const cohorts = node ? [native, node] : [native];
+  const transportVersion = node?.manifest.packages.find(item => item.name === '@actql/local-node')?.dependencies.undici;
+  if (transportVersion === undefined) return openReleaseTestRegistry(cohorts);
+
+  const cache = join(root, 'transport-cache');
+  await preparePackedClientInstallCache(cache);
+  const {directory, transport} = await stageOrdinaryParityTransport(root, transportVersion, cache, repository);
+  return openReleaseTestRegistry([...cohorts, {directory, manifest: {packages: [transport]}}]);
+}
+
 export async function runNativeCliMockInstall(input: string, {measureResources = false, diagnoseSyscalls = false,
   releaseAdmission, projectSequenceNodeRelease, originalMockRegressions = false, sharedFileMock = false}: RunOptions = {}) {
   assert(input, 'Native mock acceptance requires its fixed release directory');
@@ -183,8 +199,8 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
   }
   const scratch = await observe('scratch-creation', () => createOwnedScratch({parent: tmpdir(), prefix: 'actql-native-mock-install-',
     label: 'Native mock public workflow external installation'}));
-  const registry = await observe('registry-open', () => openReleaseTestRegistry([{directory, manifest},
-    ...(nodeManifest ? [{directory: nodeDirectory!, manifest: nodeManifest}] : [])]));
+  const registry = await observe('registry-open', () => openNativeMockInstallRegistry(scratch.path, {directory, manifest},
+    nodeManifest ? {directory: nodeDirectory!, manifest: nodeManifest} : undefined));
   const root = scratch.path, prefix = join(root, 'global'), records: CommandRecord[] = [],
     scenarios: (StandardScenario | SharedScenario)[] = [];
   // No inherited account, provider key, Host selection, library override, SDK or
