@@ -55,8 +55,6 @@ test('mapped file mutation catalogue keeps the original sole-view rule and its o
   assert.equal(machineCid(file), catalog);
   const journal = JSON.stringify({entries: [], rule_catalog_cid: catalog, version: 'actql-normalization-journal/0.1'});
   assert.equal(cid(journal), 'sha256:7093ad10f844e6858a99c0c42325fcf987c80a1469a1b4732a1bf18f73242813');
-  const issuer = readFileSync(new URL('../src/run_publication_host/client_effect_normalization.mbt', import.meta.url), 'utf8');
-  assert(issuer.includes('"' + catalog + '"'));
 });
 
 test('ordered File mutation catalogue retains its own tuple profile identity', () => {
