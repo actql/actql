@@ -19,7 +19,7 @@ pub fn ClientEffectHostAttestationUse::application_recovery_work_bound(
   self : ClientEffectHostAttestationUse,
   max_wire_bytes : Int32,
 ) -> Int64? {
-  let units = self.attestation.review.captured.length()
+  let units = self.review.captured.length()
   guard units > 0 && units <= max_wire_bytes else { return None }
   let span = 1L + 3L * units.to_int64()
   Some(256L + 128L * span)
@@ -35,7 +35,7 @@ pub fn ClientEffectHostAttestationUse::restore_saved_application(
   fund : (Int32, Int32, Int32) -> Bool,
   work : (Int32) -> Bool,
 ) -> Result[ClientEffectSavedApplication, ClientEffectResolutionOriginalIssue] {
-  let original = self.attestation.review.reference
+  let original = self.review.reference
   let checkpoint = original.waiting.checkpoint.artifact
   let scope = client_request_logical_scope(original.waiting.run.request)
   let selected = @credential.local_signing_credential_grant_scope(self.grant)
@@ -64,7 +64,13 @@ pub fn ClientEffectHostAttestationUse::restore_saved_application(
     return Err(InvalidOriginal)
   }
   let computation = match
-    self.attestation.restore_computation(limits, fund, work) {
+    restore_client_effect_saved_computation(
+      original,
+      self.review.captured,
+      limits,
+      fund,
+      work,
+    ) {
     Ok(value) => value
     Err(_) => return Err(InvalidOriginal)
   }

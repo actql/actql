@@ -4635,6 +4635,7 @@ pub struct ClientEffectHostAttestationUse {
   attestation : ClientEffectResolutionAttestationOriginal
   grant : @remote_credential.LocalSigningCredentialGrant
   use_entry : @remote_credential.LocalSigningCredentialUse
+  // private fields
 }
 pub fn ClientEffectHostAttestationUse::application_recovery_work_bound(Self, Int32) -> Int64?
 pub fn ClientEffectHostAttestationUse::checkpoint_cid(Self) -> String
@@ -4795,9 +4796,9 @@ pub(all) enum ClientEffectReceiptBindingsIssue {
 }
 
 pub struct ClientEffectResolutionAttestationOriginal {
-  review : ClientEffectSavedReviewConfirmation
   admitted : @checkpoint_runtime.AdmittedResolution
   at : String
+  // private fields
 }
 pub fn ClientEffectResolutionAttestationOriginal::attestation_preimage(Self) -> String
 pub fn ClientEffectResolutionAttestationOriginal::observed_at_ms(Self) -> Int64?
@@ -4828,12 +4829,12 @@ pub(all) enum ClientEffectResolutionOriginalIssue {
 }
 
 pub struct ClientEffectResolutionProofChallenge {
-  review : ClientEffectSavedReviewConfirmation
   admitted : @checkpoint_runtime.AdmittedResolution
   at : String
   actor : String
   resolution_proof : (String, String, String)
   approval_proof : (String, String, String)?
+  // private fields
 }
 pub fn ClientEffectResolutionProofChallenge::proofs(Self) -> (String, (String, String, String), (String, String, String)?)
 pub fn[E] ClientEffectResolutionProofChallenge::require_waiting(Self, (String, String, Int32) -> Result[ClientJournalPhysicalRow?, E], E, observed_run? : ClientJournalPhysicalRow?) -> Result[Unit, E]
@@ -5194,6 +5195,7 @@ pub struct ClientEffectWaitingOriginal {
 pub fn ClientEffectWaitingOriginal::confirm_public_review(Self, String, Int32, Int32, Int32) -> Result[String, ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::inspection(Self) -> ClientRunJournalInspection
 pub fn ClientEffectWaitingOriginal::pending_page_original(Self, String) -> ClientCheckpointPendingOriginal?
+pub fn ClientEffectWaitingOriginal::prepare_configured_resolution_proof(Self, String, String?, ClientEffectResolutionReviewer, String, () -> Bool, @checkpoint_runtime.WireLimits) -> Result[ClientEffectResolutionProofChallenge, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectWaitingOriginal::review_opening(Self, String) -> Result[(String, String), ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::status_wire(Self) -> Result[String, ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::write_summary(Self, @encode_core.Writer) -> Bool raise

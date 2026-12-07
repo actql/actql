@@ -17,10 +17,26 @@ pub(all) enum ClientEffectResolutionOriginalIssue {
 }
 
 ///|
+priv enum ClientEffectResolutionSource {
+  LocalReview(ClientEffectSavedReviewConfirmation)
+  ConfiguredWaiting(ClientEffectWaitingOriginal)
+}
+
+///|
+fn ClientEffectResolutionSource::waiting(
+  self : Self,
+) -> ClientEffectWaitingOriginal {
+  match self {
+    LocalReview(review) => review.reference.waiting
+    ConfiguredWaiting(waiting) => waiting
+  }
+}
+
+///|
 /// One candidate signed answer's existing two proof coordinates. Only the
 /// trusted Host's exact physical verifier can advance this original.
 pub struct ClientEffectResolutionProofChallenge {
-  review : ClientEffectSavedReviewConfirmation
+  priv original : ClientEffectResolutionSource
   admitted : @checkpoint.AdmittedResolution
   at : String
   actor : String
@@ -29,10 +45,10 @@ pub struct ClientEffectResolutionProofChallenge {
 }
 
 ///|
-/// Retain the actual authenticated Review with this prepared decision before
-/// the independent Host attestation role acquires its key.
+/// Retain the exact waiting Run with the admitted decision before the
+/// independent Host attestation role acquires its key.
 pub struct ClientEffectResolutionAttestationOriginal {
-  review : ClientEffectSavedReviewConfirmation
+  priv original : ClientEffectResolutionSource
   admitted : @checkpoint.AdmittedResolution
   at : String
 }
@@ -125,7 +141,60 @@ pub fn prepare_client_effect_resolution_proof_challenge(
   ClientEffectResolutionProofChallenge,
   ClientEffectResolutionOriginalIssue,
 ] {
-  let waiting = review.reference.waiting
+  prepare_waiting_effect_resolution_proof(
+    LocalReview(review),
+    resolution_wire,
+    approval_evidence_wire,
+    selected,
+    at,
+    current,
+    limits,
+  )
+}
+
+///|
+/// The configured gate authenticates its own waiting record and uses the
+/// reviewer set committed with that record.
+pub fn ClientEffectWaitingOriginal::prepare_configured_resolution_proof(
+  self : Self,
+  resolution_wire : String,
+  approval_evidence_wire : String?,
+  selected : ClientEffectResolutionReviewer,
+  at : String,
+  current : () -> Bool,
+  limits : @checkpoint.WireLimits,
+) -> Result[
+  ClientEffectResolutionProofChallenge,
+  ClientEffectResolutionOriginalIssue,
+] {
+  guard self.checkpoint.effect_authorization is Some(_) else {
+    return Err(InvalidOriginal)
+  }
+  prepare_waiting_effect_resolution_proof(
+    ConfiguredWaiting(self),
+    resolution_wire,
+    approval_evidence_wire,
+    selected,
+    at,
+    current,
+    limits,
+  )
+}
+
+///|
+fn prepare_waiting_effect_resolution_proof(
+  original : ClientEffectResolutionSource,
+  resolution_wire : String,
+  approval_evidence_wire : String?,
+  selected : ClientEffectResolutionReviewer,
+  at : String,
+  current : () -> Bool,
+  limits : @checkpoint.WireLimits,
+) -> Result[
+  ClientEffectResolutionProofChallenge,
+  ClientEffectResolutionOriginalIssue,
+] {
+  let waiting = original.waiting()
   let checkpoint = waiting.checkpoint.artifact
   let authority = selected.registration
   guard current() &&
@@ -170,7 +239,7 @@ pub fn prepare_client_effect_resolution_proof_challenge(
     return Err(ReviewerRefused)
   }
   Ok({
-    review,
+    original,
     admitted,
     at,
     actor,
@@ -208,7 +277,7 @@ pub fn ClientEffectResolutionProofChallenge::verified(
       return Err(ReviewerRefused)
     }
   }
-  Ok({ review: self.review, admitted: self.admitted, at: self.at, })
+  Ok({ original: self.original, admitted: self.admitted, at: self.at, })
 }
 
 ///|
@@ -241,7 +310,7 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_journal_decision(
   ClientEffectResolutionJournalDecision,
   ClientEffectResolutionOriginalIssue,
 ] {
-  let original = self.review.reference.waiting
+  let original = self.original.waiting()
   let checkpoint = original.checkpoint
   guard current() &&
     client_saved_submission_run_row(original.submission) is Some(before) &&
@@ -529,7 +598,7 @@ pub fn[E] ClientEffectResolutionProofChallenge::require_waiting(
   custody_lost : E,
   observed_run~ : ClientJournalPhysicalRow? = None,
 ) -> Result[Unit, E] {
-  let waiting = self.review.reference.waiting
+  let waiting = self.original.waiting()
   let submitted = client_saved_submission_row(waiting.submission)
   let artifact = waiting.checkpoint.artifact
   let checkpoint = artifact.checkpoint

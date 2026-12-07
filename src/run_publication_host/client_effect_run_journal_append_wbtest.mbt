@@ -667,36 +667,6 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     partial_review.checkpoint_cid,
   )
   assert_eq(hosted_checkpoint.effect_authorization, Some(gate))
-  let approval = first_effect_fixture_rejection_proof(
-    partial_review, definition_cid, "reviewer", at, cp_limits,
-  )
-  for key in ["review-key", "other-installed-key"] {
-    let signed = @checkpoint.seal_prepared_resolution_proof(
-      approval,
-      key,
-      "A".repeat(86) + "==",
-    ).unwrap()
-    let observed = admit_waiting_effect_resolution(
-      hosted_checkpoint,
-      signed,
-      None,
-      {
-        key_id: key,
-        reviewer_id: "reviewer",
-        expected_authority_scope_cid: scope,
-        authority_context_cid: configured.authorization_context_cid,
-        policy_cid: gate.configuration_cid.unwrap(),
-        proof_preimage: approval.preimage(),
-      },
-      at,
-      cp_limits,
-    )
-    if key == "review-key" {
-      assert_true(observed is Ok(_))
-    } else {
-      assert_true(observed is Err(AuthorityNotPermitted))
-    }
-  }
   assert_true(
     prepare_client_effect_waiting_step(
       materials,
@@ -829,6 +799,56 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     observe(configured_rows, binding, (_, _, _) => Ok(()), Some(resume_binding))
     is Err("custody"),
   )
+  let hosted_rows = actual_rows.copy()
+  hosted_rows[2] = ("client_runs", { ..waiting, body: hosted.body, })
+  hosted_rows[3] = ("client_effect_custody", hosted.witness)
+  hosted_rows[4] = ("client_checkpoint_id_index", hosted.locator)
+  let hosted_waiting = observe(
+    hosted_rows,
+    binding,
+    (_, _, _) => Ok(()),
+    Some(configured),
+  ).unwrap()
+  let proof = first_effect_fixture_rejection_proof(
+    partial_review, definition_cid, "reviewer", at, cp_limits,
+  )
+  let signature = "A".repeat(86) + "=="
+  for key in ["review-key", "other-installed-key"] {
+    let signed = @checkpoint.seal_prepared_resolution_proof(
+      proof, key, signature,
+    ).unwrap()
+    let selected : ClientEffectResolutionReviewer = {
+      registration: { key_id: key, reviewer_id: "reviewer", },
+      policy_cid: gate.configuration_cid.unwrap(),
+    }
+    let candidate = hosted_waiting.prepare_configured_resolution_proof(
+      signed,
+      None,
+      selected,
+      at,
+      () => true,
+      cp_limits,
+    )
+    if key == "review-key" {
+      assert_true(
+        view.prepare_configured_resolution_proof(
+          signed,
+          None,
+          selected,
+          at,
+          () => true,
+          cp_limits,
+        )
+        is Err(InvalidOriginal),
+      )
+      assert_eq(
+        candidate.unwrap().proofs(),
+        ("reviewer", (key, proof.preimage(), signature), None),
+      )
+    } else {
+      assert_true(candidate is Err(Resolution(AuthorityNotPermitted)))
+    }
+  }
   assert_eq(view.checkpoint.artifact.wire, artifact.wire)
   let summary = @encode.writer(8192, 50, 4)
   assert_true(view.write_summary(summary))

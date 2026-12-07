@@ -3,6 +3,7 @@
 /// object does not acknowledge either physical write or permission to sign.
 pub struct ClientEffectHostAttestationUse {
   attestation : ClientEffectResolutionAttestationOriginal
+  priv review : ClientEffectSavedReviewConfirmation
   grant : @credential.LocalSigningCredentialGrant
   use_entry : @credential.LocalSigningCredentialUse
 }
@@ -34,9 +35,12 @@ pub fn ClientEffectResolutionAttestationOriginal::restore_computation(
   fund : (Int32, Int32, Int32) -> Bool,
   work : (Int32) -> Bool,
 ) -> Result[ClientEffectSavedComputation, ClientCheckpointJournalIssue] {
+  guard self.original is LocalReview(review) else {
+    return Err(InvalidMaterial)
+  }
   restore_client_effect_saved_computation(
-    self.review.reference,
-    self.review.captured,
+    review.reference,
+    review.captured,
     limits,
     fund,
     work,
@@ -53,6 +57,9 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_use(
   sampled_at : Int64,
   current : () -> Bool,
 ) -> Result[ClientEffectHostAttestationUse, ClientEffectResolutionOriginalIssue] {
+  guard self.original is LocalReview(review) else {
+    return Err(InvalidOriginal)
+  }
   let sign : @authorization.AccessTuple = {
     principal: selected.principal,
     connection: selected.connection,
@@ -60,7 +67,7 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_use(
     operation: "sign",
   }
   let resolve = { ..sign, resource: "run", operation: "resolve", }
-  let waiting = self.review.reference.waiting
+  let waiting = review.reference.waiting
   let artifact = waiting.checkpoint.artifact
   let checkpoint = artifact.checkpoint
   let request = waiting.run.request
@@ -81,8 +88,8 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_use(
     is Some(checkpoint_expiry) &&
     selected.authority_scope_cid == client_request_authority_scope_cid(request) &&
     submission_id == client_request_caller_id(request) &&
-    self.review.reference.unit_definition_cid is Some(unit_id) &&
-    valid_client_request_cid(self.review.reference.preview.invocation_cid) else {
+    review.reference.unit_definition_cid is Some(unit_id) &&
+    valid_client_request_cid(review.reference.preview.invocation_cid) else {
     return Err(InvalidOriginal)
   }
   let lines = selected.key_public.trim().split("\n").collect()
@@ -121,7 +128,7 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_use(
     request_cid: client_request_intent_cid(request),
     request_scope_cid: client_request_scope_cid(request),
     run_definition_cid: definition_id,
-    run_invocation_cid: self.review.reference.preview.invocation_cid,
+    run_invocation_cid: review.reference.preview.invocation_cid,
     submission_scope_cid: submission_id,
     unit_definition_cid: unit_id,
     purpose: @credential.HostAttestation,
@@ -149,7 +156,7 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_use(
     current() else {
     return Err(InvalidOriginal)
   }
-  Ok({ attestation: self, grant, use_entry, })
+  Ok({ attestation: self, review, grant, use_entry, })
 }
 
 ///|
