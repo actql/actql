@@ -11,6 +11,7 @@ import {join} from 'node:path';
 import {parse, type Program} from 'acorn';
 import {nativeResidentPortableCoreBuildArgs} from './native-resident-portable-preparation.mjs';
 import {residentAllocationFailureSummary, residentConsumerFailureSummary, retainResidentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
+import {crashResidentReconciliationObserver} from './fixtures/native-resident-lifecycle.mjs';
 
 type Statement = Program['body'][number];
 type VariableDeclaration = Extract<Statement, {type: 'VariableDeclaration'}>;
@@ -242,15 +243,12 @@ test('Native Resident supervisor TERM stops only its owned group and remains non
 
 
 test('Native Resident reconciliation observer crash retains unknown evidence without a cleanup ACK', {timeout: 5000}, async t => {
-  const declaration = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id!.name === 'crashResidentReconciliationObserver');
-  assert(declaration);
-  const crashObserver = Function('assert', `return (${source.slice(declaration.start, declaration.end)});`)(assert);
   const f = await childFixture(t, `import{writeFileSync}from'node:fs';
     writeFileSync(new URL('./unknown.txt',import.meta.url),'original unresolved allocation debt');
     process.on('SIGTERM',()=>{});setInterval(()=>{},1000);process.send({ready:true});`);
   const child = fork(f.script, [], {stdio: ['ignore', 'ignore', 'inherit', 'ipc']});
-  const exited = once(child, 'exit');
+  const exited = new Promise<[number | null, NodeJS.Signals | null]>(resolve =>
+    child.once('exit', (code, signal) => resolve([code, signal])));
   t.after(async () => {
     if (child.exitCode === null && child.signalCode === null) {
       child.kill('SIGKILL');
@@ -260,7 +258,7 @@ test('Native Resident reconciliation observer crash retains unknown evidence wit
   const [ready] = await once(child, 'message');
   assert.equal(ready.ready, true);
   const original = await readFile(join(f.directory, 'unknown.txt'));
-  assert.equal(await crashObserver({child, exited}), undefined);
+  assert.equal(await crashResidentReconciliationObserver({child, exited}), undefined);
   assert.equal(child.signalCode, 'SIGKILL');
   assert.deepEqual(await readFile(join(f.directory, 'unknown.txt')), original);
   // No release/close response or physical resource observation was supplied.

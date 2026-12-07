@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {prepareNativeResidentHttpLibrary, prepareNativeResidentSite, prepareNativeRuntimeBundle, prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
 import {nativeResidentPortableCoreBuildArgs, verifyNativeResidentPortablePreparation} from './native-resident-portable-preparation.mjs';
 import {retainResidentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
+import {crashResidentReconciliationObserver} from './fixtures/native-resident-lifecycle.mjs';
 import test from 'node:test';
 import {execFileSync, fork, spawn, type ChildProcess} from 'node:child_process';
 import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
@@ -191,17 +192,6 @@ async function runResidentPhaseWatchdog(script: string, {
       // again. Return the same nonzero/unconfirmed result as close-before-KILL.
     });
   });
-}
-
-// The irreconcilable-allocation fixture deliberately retains durable debt.
-// Recreate only its owned observer process abruptly: graceful close cannot
-// acknowledge that debt, and process death is never a resource cleanup ACK.
-async function crashResidentReconciliationObserver(site: ResidentSite) {
-  assert.equal(site.child.kill('SIGKILL'), true,
-    'the original reconciliation observer must still be live');
-  const [code, signal] = await site.exited;
-  assert.equal(code, null);
-  assert.equal(signal, 'SIGKILL');
 }
 
 // These are process-exit observations only. The original controls still own
