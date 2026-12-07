@@ -89,16 +89,13 @@ test('packed Graph Host families have disjoint complete Local and HTTPS selectio
 });
 
 test('finite Mean partitions retain every authored normal oracle once', async () => {
-  const {graphMeanSourceOracles} = await import('./fixtures/graph-mean-source-input.mjs');
+  const {graphMeanSourceOracles, graphMeanSourcePartition} = await import('./fixtures/graph-mean-source-input.mjs');
   assert.equal(graphMeanSourceOracles.length, 6);
-  const groups = [graphMeanSourceOracles.slice(0, 4), graphMeanSourceOracles.slice(4)];
+  const groups = [graphMeanSourcePartition('basic'), graphMeanSourcePartition('asymmetric')];
   assert.deepEqual(groups.map(group => group.length), [4, 2]);
-  assert.deepEqual(groups.flat().map(sample => sample.name),
-    graphMeanSourceOracles.map(sample => sample.name));
+  assert.deepEqual(groups.flat(), graphMeanSourceOracles);
   const body = await readFile(new URL('./graph-public-host.test.mjs', import.meta.url), 'utf8');
   assert.match(body, /\btest\(\s*name\s*,\s*\{\s*timeout\s*:\s*60_000\s*\}/u);
-  assert.ok(body.includes("partition === 'basic' ? graphMeanSourceOracles.slice(0, 4)"));
-  assert.ok(body.includes('graphMeanSourceOracles.slice(4)'));
   for (const sample of ['graph-reach-json-connected-out', 'graph-shortest-json-weighted-parallel-edges']) {
     assert.ok(body.includes(sample), 'cancellation uses a positive-work operation, not the constructor');
   }
