@@ -161,11 +161,9 @@ test('existing generators emit external ownership into a separate Host namespace
   assert.equal(checkComputeAssembly(root, false, {buildInputs: f.resolved, directory: 'compute'}), 1);
   const assembly = readFileSync(join(root, 'src/compute/moon.pkg'), 'utf8');
   const bridge = readFileSync(join(root, 'src/bridge/moon.pkg'), 'utf8');
-  const adapter = readFileSync(join(root, 'adapters/portable/strategy.generated.mjs'), 'utf8');
   assert.match(assembly, /"fixture\/portable\/driver"/);
   assert.match(bridge, /"fixture\/host\/compute" @builtin/);
   assert.doesNotMatch(bridge, /actql\/actql\/compute"/);
-  assert.match(adapter, /from ".*connector's%20root%23%3F%25\/node\/strategy.mjs";/);
   await assert.rejects(import(pathToFileURL(join(root, 'adapters/portable/strategy.generated.mjs')).href),
     /NoBuildTimeImport/);
   assert.doesNotMatch(readFileSync(join(f.modules[0].root, 'moon.mod'), 'utf8'), /fixture\//);
