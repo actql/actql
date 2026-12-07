@@ -2,7 +2,7 @@
 /// The range of one pending Checkpoint page in the original Journal.
 pub struct ClientCheckpointPendingPage {
   namespace_name : String
-  after : String
+  after_key : String
   count : Int32
 }
 
@@ -45,8 +45,14 @@ fn client_checkpoint_pending_namespace(authority_scope_cid : String) -> String {
 }
 
 ///|
-/// The primary key is the public cursor. Keep only the physical addresses
-/// needed to reuse the original validator under the same Read.
+/// Hex preserves SQLite's UTF-8 ordering. The separator sorts before digits,
+/// so a timestamp prefix sorts before the complete timestamp, as in SQL.
+fn client_checkpoint_pending_key(at : String, cid : String) -> String {
+  @sha.hex_bytes(@utf8.encode(at)) + "!" + cid
+}
+
+///|
+/// Keep only the physical addresses needed to validate the same Read.
 pub fn client_checkpoint_pending_insert(
   authority_scope_cid : String,
   persisted_at : String,
@@ -66,7 +72,10 @@ pub fn client_checkpoint_pending_insert(
     Ok({
       target: {
         namespace_name: client_checkpoint_pending_namespace(authority_scope_cid),
-        key: persisted_at + "|" + checkpoint.checkpoint_cid,
+        key: client_checkpoint_pending_key(
+          persisted_at,
+          checkpoint.checkpoint_cid,
+        ),
       },
       expected_revision: None,
       body: @utf8.encode(@encode.finish(writer)),
@@ -127,16 +136,19 @@ pub fn client_checkpoint_pending_page(
   if limit < 1 || limit > 100 {
     return Err(InvalidMaterial)
   }
-  if !after.is_empty() {
+  let after_key = if after.is_empty() {
+    ""
+  } else {
     guard after.split("|").to_array() is [at, cid] &&
       !at.is_empty() &&
       !cid.is_empty() else {
       return Err(InvalidMaterial)
     }
+    client_checkpoint_pending_key(at.to_owned(), cid.to_owned())
   }
   Ok({
     namespace_name: client_checkpoint_pending_namespace(authority_scope_cid),
-    after,
+    after_key,
     count: limit + 1,
   })
 }
@@ -158,7 +170,8 @@ pub fn[E] ClientCheckpointPendingPage::write(
     return Err(custody_lost)
   }
   let limit = self.count - 1
-  let mut cursor = self.after
+  let mut after_key = self.after_key
+  let mut next = ""
   try {
     @encode.begin_object(writer)
     @encode.key(writer, "items")
@@ -179,7 +192,7 @@ pub fn[E] ClientCheckpointPendingPage::write(
         expected.target.key == row.order.key &&
         expected.body == row.order.body &&
         row.order.revision == expected.successor_revision() &&
-        row.order.key.lexical_compare(cursor) > 0 else {
+        row.order.key.lexical_compare(after_key) > 0 else {
         return Err(custody_lost)
       }
       if ordinal < limit {
@@ -191,13 +204,14 @@ pub fn[E] ClientCheckpointPendingPage::write(
           ) {
           return Err(custody_lost)
         }
-        cursor = row.order.key
+        after_key = row.order.key
+        next = original.persisted_at + "|" + original.checkpoint.checkpoint_cid
       }
     }
     @encode.end_array(writer)
     if rows.length() == self.count {
       @encode.key(writer, "next")
-      @encode.string_value(writer, cursor)
+      @encode.string_value(writer, next)
     }
     @encode.end_object(writer)
     Ok(())

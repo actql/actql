@@ -508,7 +508,18 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   assert_eq(change.guards[0].row.body, claimed_row.body)
   assert_eq(change.mutations.length(), 4)
   let pending = change.mutations[3]
-  assert_eq(pending.target.key, at + "|" + artifact.checkpoint_cid)
+  let exact_cursor = at + "|" + artifact.checkpoint_cid
+  let prefix_cursor = at[0:at.length() - 1].to_owned() +
+    "|" +
+    artifact.checkpoint_cid
+  assert_eq(
+    pending.target.key,
+    client_checkpoint_pending_page(scope, exact_cursor, 1).unwrap().after_key,
+  )
+  assert_true(
+    client_checkpoint_pending_page(scope, prefix_cursor, 1).unwrap().after_key <
+    pending.target.key,
+  )
   let indexed : ClientCheckpointPendingRow = {
     order: inventory_row(pending.target.key, pending.body),
     originals: FixedArray::from_array(

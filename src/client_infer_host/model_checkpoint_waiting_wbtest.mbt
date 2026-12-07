@@ -272,7 +272,11 @@ test "Model waiting requires the exact original Run and commits one scoped locat
   )
   assert_eq(
     mutations[2].target.key,
-    written_at + "|" + checkpoint.checkpoint_cid,
+    @publication_host.client_checkpoint_pending_page(
+      field_cid,
+      written_at + "|" + checkpoint.checkpoint_cid,
+      1,
+    ).unwrap().after_key,
   )
   assert_eq(mutations[2].expected_revision, None)
   let (restored, policy, observation) = @publication_host.decode_client_run_journal_row_with_retained_identity(

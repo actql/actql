@@ -4237,7 +4237,7 @@ pub(all) struct ClientCheckpointPendingOriginal {
 
 pub struct ClientCheckpointPendingPage {
   namespace_name : String
-  after : String
+  after_key : String
   count : Int32
 }
 pub fn[E] ClientCheckpointPendingPage::write(Self, @encode_core.Writer, FixedArray[ClientCheckpointPendingRow], (FixedArray[ClientJournalPhysicalExactRow]) -> Result[ClientCheckpointPendingOriginal, E], E) -> Result[Unit, E]

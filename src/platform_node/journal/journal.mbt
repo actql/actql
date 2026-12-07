@@ -40,7 +40,7 @@ pub fn ReadRows::read_pending_checkpoints(
 ] {
   self
   .record_reader()
-  .read_linked_page(page.namespace_name, page.after, page.count, fund)
+  .read_linked_page(page.namespace_name, page.after_key, page.count, fund)
   .map(linked => {
     let entries : Array[@publication_host.ClientCheckpointPendingRow] = []
     let mut owner_start = 0
