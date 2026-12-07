@@ -10,6 +10,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse, type Program} from 'acorn';
 import {nativeResidentPortableCoreBuildArgs} from './native-resident-portable-preparation.mjs';
+import {residentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
 
 type Statement = Program['body'][number];
 type VariableDeclaration = Extract<Statement, {type: 'VariableDeclaration'}>;
@@ -35,10 +36,6 @@ assert(original);
 const supervise: Watchdog = Function('fork', 'residentPhaseKinds', `return (${source.slice(original.start, original.end)});`)(fork, kinds);
 
 test('Resident consumer diagnostics preserve the original refusal under relay noise without private fields',()=>{
-  const declaration=syntax.body.find(node=>node.type==='FunctionDeclaration' &&
-    node.id!.name==='residentConsumerFailureSummary');
-  assert(declaration);
-  const summarize=Function(`return (${source.slice(declaration.start,declaration.end)});`)();
   const refused={kind:'consumer-refused',reason:'retained-input',boundary:'producer-route',request_cid:'private-request',
     body:'private-frame',message:'private-message'};
   const lines=[{kind:'holder-input-frame',operation:'retained-plan'},
@@ -47,15 +44,15 @@ test('Resident consumer diagnostics preserve the original refusal under relay no
     {kind:'consumer-accept-pending',reason:'private-provider-message',boundary:'private-frame'},
     {kind:'private-event',reason:'private-provider-message'}];
   const original=JSON.stringify(lines);
-  assert.deepEqual(summarize(lines),[
+  assert.deepEqual(residentConsumerFailureSummary(lines),[
     {kind:'holder-input-frame',operation:'consumer',count:1},
     {kind:'consumer-refused',reason:'retained-input',boundary:'producer-route',count:1},
     {kind:'consumer-relayed',sent:false,count:1000},
     {kind:'consumer-accept-pending',reason:'unselected',boundary:'unselected',count:1},
   ]);
   assert.equal(JSON.stringify(lines),original);
-  assert.equal(JSON.stringify(summarize(lines)).includes('private-'),false);
-  assert.deepEqual(summarize([]),[]);
+  assert.equal(JSON.stringify(residentConsumerFailureSummary(lines)).includes('private-'),false);
+  assert.deepEqual(residentConsumerFailureSummary([]),[]);
 });
 
 test('First original Native allocation failure retains exact closed scalars without private stderr', () => {
