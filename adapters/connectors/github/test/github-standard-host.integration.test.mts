@@ -27,7 +27,7 @@ import {selectInstalledHostEnvironment} from
 import {openHttpsExchangeFixture} from
   '../../../site-node/https-exchange-fixture.mjs';
 import {graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
-import {cleanUpGitHubSourceFixture} from './github-standard-host-cleanup.fixture.mjs';
+import {cleanUpGitHubSourceFixture, githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 import {observeTwoSourceProvider} from
   '../../../../scripts/fixtures/two-source-public-query.mjs';
 // The comment Effect's acceptance runs with the source's.
@@ -273,24 +273,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     const server = createServer({key: tlsKey, cert: tlsCertificate},
       host.handler);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    let closed = false, serverClosed = false, closeFlight: Promise<void> | undefined;
-    const close = () => {
-      if (closed) return Promise.resolve();
-      if (closeFlight !== undefined) return closeFlight;
-      // Retain one pending original close before invoking either owner. A
-      // transport close is separate from Host retirement, including retries.
-      closeFlight = Promise.resolve().then(async () => {
-        if (!serverClosed) {
-          server.closeAllConnections?.();
-          await new Promise<void>((resolve, reject) => server.close(error =>
-            error ? reject(error) : resolve()));
-          serverClosed = true;
-        }
-        await host.close();
-        closed = true;
-      }).finally(() => {closeFlight = undefined;});
-      return closeFlight;
-    };
+    const close = githubSourceFixtureClose(server, host);
     closers.push(close);
     const client = await connect({mode: 'remote',
       endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,

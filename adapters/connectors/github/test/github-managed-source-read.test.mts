@@ -7,7 +7,7 @@ import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {types} from 'node:util';
-import {parse, type AnyNode, type Identifier, type FunctionDeclaration, type ExportNamedDeclaration, type VariableDeclaration} from 'acorn';
+import {parse, type Identifier, type FunctionDeclaration, type ExportNamedDeclaration} from 'acorn';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeField, runtimeIsError} from '../../../host-common/compiler-binding.generated.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
@@ -38,9 +38,6 @@ type LoaderSequenceOptions = {readSequenceConstruction: {
   capacity: unknown; originalLimits: unknown; maxRequestBytes: number;
   sequence: {operation: string; maxUses: number; children: readonly unknown[]};
 }};
-type TestServer = {closeAllConnections(): void; close(done: (error?: Error) => void): void};
-type TestHost = {close(): Promise<void>};
-type CloseFactory = (server: TestServer, host: TestHost) => () => Promise<void>;
 type AccountRuntime = {
   executionAuthorizationAdmit(wire: string): unknown;
   executionAuthorizationAccountJson(account: unknown): string;
@@ -260,35 +257,6 @@ test('GitHub original decoder failure survives caller stop and its same close re
   assert.equal(f.reader.observe().cleanupConfirmed,true);
 });
 
-// Actual Source fixture callbacks with explicit transport/Host ports. These
-// counters establish caller duties only, not a physical cleanup acknowledgment.
-function sourceFixtureLifetimeCallbacks() {
-  const source = readFileSync(new URL('./github-standard-host.integration.test.mjs', import.meta.url), 'utf8');
-  const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const closes: CloseFactory[] = [];
-  const walk = (node: AnyNode | null) => {
-    if (node === null || typeof node !== 'object') return;
-    if (node.type === 'BlockStatement') {
-      const index = node.body.findIndex(statement => statement.type === 'VariableDeclaration' &&
-        statement.declarations.some(declaration => (declaration.id as Identifier).name === 'close' &&
-          source.slice(declaration.init?.start, declaration.init?.end).includes('await host.close()')));
-      if (index >= 0) {
-        const selected = (node.body[index] as VariableDeclaration).declarations.find(declaration => (declaration.id as Identifier).name === 'close');
-        const controls = node.body.slice(0, index).filter(statement =>
-          statement.type === 'VariableDeclaration' && statement.kind === 'let');
-        closes.push(new Function('server', 'host', controls.map(statement =>
-          source.slice(statement.start, statement.end)).join('\n') +
-          '\nreturn (' + source.slice(selected!.init!.start, selected!.init!.end) + ');') as CloseFactory);
-      }
-    }
-    for (const child of Object.values(node)) if (Array.isArray(child)) child.forEach(walk);
-    else if (child && typeof child === 'object') walk(child as AnyNode);
-  };
-  walk(tree);
-  assert.equal(closes.length, 1);
-  return {close: closes[0]!};
-}
-
 test('GitHub Source fixture retries the same pending Host close after transport closure', async () => {
   for (const failure of [new Error('OriginalHostCleanupPending'), undefined]) {
     let serverCloses = 0, hostCloses = 0;
@@ -330,7 +298,7 @@ test('GitHub Source fixture shares its pending original close instead of returni
   let hostCloses = 0, finish: () => void;
   const host = {close() {hostCloses++; return new Promise<void>(resolve => {finish = resolve;});}};
   const server = {closeAllConnections() {}, close(done: (error?: Error) => void) {done();}};
-  const close = sourceFixtureLifetimeCallbacks().close(server, host);
+  const close = githubSourceFixtureClose(server, host);
   const first = close(), second = close();
   assert.strictEqual(second, first);
   let settled = false;
