@@ -49,19 +49,13 @@ fn confirm_effect_ledger_custody(
       Ok(_) => Err(CustodyLost)
     }
   }
-  let (body, responses) = match
+  let (body, revision) = match
     effect_ledger_custody_with_responses(database, record, reads~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   match stored {
-    Ok(saved) if saved.body == body &&
-      record.checkpoint.unwrap().effect_ledger
-      .filter(entry => @effect.effect_ledger_entry_state_code(entry) != 0)
-      .length()
-      .to_int64() +
-      responses.to_int64() ==
-      saved.revision => Ok(())
+    Ok(saved) if saved.body == body && saved.revision == revision => Ok(())
     Err(@sqlite.NotFound) => Err(CustodyLost)
     Err(issue) => Err(Physical(issue))
     _ => Err(CustodyLost)

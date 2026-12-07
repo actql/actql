@@ -493,7 +493,7 @@ test "Native row dispatch distinguishes precommit failure from lost committed re
         is Err(_),
       )
       for entry in restored.checkpoint.unwrap().effect_ledger {
-        let key = native_effect_ledger_entry_key(
+        let key = @host.client_effect_ledger_entry_key(
           @host.client_request_scope_cid(request),
           restored.checkpoint.unwrap().artifact.checkpoint_cid,
           @effect.effect_ledger_entry_cid(entry),

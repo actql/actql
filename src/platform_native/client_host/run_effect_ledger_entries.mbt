@@ -1,16 +1,5 @@
 ///|
-let effect_ledger_entry_table = "client_effect_ledger_entries"
-
-///|
-// All components are admitted same-Run SHA-256 CIDs. The ordered entry CIDs
-// live in the Checkpoint body and are independently confirmed by custody.
-fn native_effect_ledger_entry_key(
-  scope : String,
-  checkpoint : String,
-  entry : String,
-) -> String {
-  scope + "/" + checkpoint + "/" + entry
-}
+let effect_ledger_entry_table : String = @host.CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE
 
 ///|
 fn prepare_native_effect_ledger_entry_key(
@@ -121,7 +110,7 @@ fn read_native_client_effect_ledger_entry(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let key = native_effect_ledger_entry_key(scope, checkpoint, entry)
+  let key = @host.client_effect_ledger_entry_key(scope, checkpoint, entry)
   let limits = native_client_effect_ledger_limits()
   let stored = match reads {
     None => {
@@ -154,18 +143,9 @@ fn read_native_client_effect_ledger_entry(
       Err(issue) => return Err(issue)
     }
   }
-  let wire = @utf8.decode(body) catch { _ => return Err(CustodyLost) }
-  match
-    @effect.admit_effect_ledger_entry(
-      wire,
-      // Canonical equality cannot require more than this exact input.
-      body.length(),
-      limits.max_nodes,
-      limits.max_depth,
-    ) {
-    Ok(original) if @effect.effect_ledger_entry_cid(original) == entry &&
-      @effect.effect_ledger_entry_scope_cid(original) == scope => Ok(original)
-    _ => Err(CustodyLost)
+  match @host.admit_client_effect_ledger_entry_original(body, scope, entry) {
+    Some(original) => Ok(original)
+    None => Err(CustodyLost)
   }
 }
 
@@ -310,7 +290,7 @@ fn persist_native_client_effect_ledger_entries(
         Err(issue) => return Err(issue)
       }
     }
-    let key = native_effect_ledger_entry_key(
+    let key = @host.client_effect_ledger_entry_key(
       scope,
       checkpoint_cid,
       @effect.effect_ledger_entry_cid(original),

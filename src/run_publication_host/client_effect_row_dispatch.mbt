@@ -139,7 +139,7 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_write(
     return Err(DispatchOriginalChanged)
   }
   let receipt_limits = client_effect_receipt_wire_limits()
-  let (suffix, responses) = match
+  let (suffix, revision) = match
     client_effect_ledger_original_suffix(
       checkpoint,
       entry => {
@@ -204,12 +204,8 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_write(
     Ok(evidence) => evidence
     Err(issue) => return Err(issue)
   }
-  let durable_entries = checkpoint.effect_ledger
-    .iter()
-    .filter(entry => entry.state != @effect.Prepared)
-    .count()
   guard witness.key == row.key &&
-    witness.revision == (durable_entries + responses).to_int64() &&
+    witness.revision == revision &&
     witness.body == @utf8.encode(base + suffix) else {
     return Err(DispatchOriginalChanged)
   }

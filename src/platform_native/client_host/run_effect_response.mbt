@@ -68,7 +68,7 @@ fn effect_ledger_custody_with_responses(
   database : @sqlite.Database,
   record : NativeClientRunRecord,
   reads~ : NativeClientJournalReadAccess? = None,
-) -> Result[(Bytes, Int32), NativeClientRunJournalIssue] {
+) -> Result[(Bytes, Int64), NativeClientRunJournalIssue] {
   guard record.checkpoint is Some(checkpoint) else { return Err(CustodyLost) }
   @host.client_effect_ledger_witness(
     record.request,

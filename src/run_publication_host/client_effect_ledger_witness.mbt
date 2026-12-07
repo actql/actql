@@ -34,6 +34,7 @@ fn client_effect_ledger_base_text(
 /// Rebuild the independent witness from authenticated responses and receipts
 /// borrowed on one Store snapshot. The response reader returns the original
 /// metadata after checking it against the original payload and dispatch.
+/// The second value is the revision of this exact witness.
 pub fn[E] client_effect_ledger_witness(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
@@ -44,7 +45,7 @@ pub fn[E] client_effect_ledger_witness(
     E,
   ],
   custody_lost : E,
-) -> Result[(Bytes, Int32), E] {
+) -> Result[(Bytes, Int64), E] {
   guard client_effect_ledger_base_text(request, definition, checkpoint)
     is Some(base) else {
     return Err(custody_lost)
@@ -63,12 +64,13 @@ fn[E] client_effect_ledger_original_suffix(
     E,
   ],
   custody_lost : E,
-) -> Result[(String, Int32), E] {
+) -> Result[(String, Int64), E] {
   if checkpoint.effect_ledger.is_empty() {
-    return Ok(("", 0))
+    return Ok(("", 0L))
   }
   let body = StringBuilder()
   let responses : Map[String, @effect.EffectLedgerEntry] = Map([])
+  let mut prepared = 0
   for entry in checkpoint.effect_ledger {
     match entry.state {
       @effect.Dispatching =>
@@ -101,10 +103,14 @@ fn[E] client_effect_ledger_original_suffix(
           @publication.publication_contract_identity(receipt),
         )
       }
-      @effect.Prepared | @effect.Unknown => ()
+      @effect.Prepared => prepared += 1
+      @effect.Unknown => ()
     }
   }
-  Ok((body.to_string(), responses.length()))
+  let revision = checkpoint.effect_ledger.length() -
+    prepared +
+    responses.length()
+  Ok((body.to_string(), revision.to_int64()))
 }
 
 ///|

@@ -110,7 +110,7 @@ test "Native companion refuses missing changed and underfunded entry custody" {
   let entry = @effect.effect_ledger_entry_cid(dispatch.dispatching)
   let scope = @host.client_request_scope_cid(request)
   let checkpoint = dispatch.checkpoint_cid
-  let key = native_effect_ledger_entry_key(scope, checkpoint, entry)
+  let key = @host.client_effect_ledger_entry_key(scope, checkpoint, entry)
   let physical = database.read(effect_ledger_entry_table, key).unwrap()
   let geometry = native_effect_ledger_entry_admission_quote(
     physical.body.length(),
@@ -201,7 +201,7 @@ test "Native companion upgrades an inline Effect history only on its next author
   .unwrap()
   |> ignore
   for entry in checkpoint.effect_ledger {
-    let key = native_effect_ledger_entry_key(
+    let key = @host.client_effect_ledger_entry_key(
       scope,
       checkpoint.artifact.checkpoint_cid,
       @effect.effect_ledger_entry_cid(entry),
@@ -395,7 +395,7 @@ test "Native companion audits authenticated entries with headers only" {
   )
   database.commit().unwrap()
 
-  let key = native_effect_ledger_entry_key(
+  let key = @host.client_effect_ledger_entry_key(
     @host.client_request_scope_cid(request),
     dispatch.checkpoint_cid,
     @effect.effect_ledger_entry_cid(dispatch.dispatching),
