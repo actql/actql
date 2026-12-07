@@ -26,14 +26,14 @@ fn observe_run_result_availability(
   manifest : @publication.PublicationContract,
   store : @publication_store.Store,
   namespace_id : String,
-  write : @sqlite.NativeStoreWrite,
+  write : NativeClientBorrowedJournalWrite,
   policy_originals : String?,
   name : String,
   observed_at : String,
 ) -> Result[@publication.ResultAvailability, NativeClientRunJournalIssue] {
   let (retention, trusted_at) = match
     store.observe_original_result_status(
-      write,
+      write.rows,
       namespace_id,
       original.scope,
       @publication.publication_contract_identity(original.definition),
@@ -111,6 +111,12 @@ fn run_observation_store_binding(
 }
 
 ///|
+type NativeRunResultObserver = (String) -> Result[
+  @publication.ResultAvailability,
+  NativeClientRunJournalIssue,
+]
+
+///|
 fn NativeLocalHostConnection::observe_original_run_availability(
   self : NativeLocalHostConnection,
   capture : NativeLocalJournalCapture,
@@ -122,6 +128,10 @@ fn NativeLocalHostConnection::observe_original_run_availability(
   observed_at : String,
   now : Double,
   operations : NativeClientJournalOperationAccess,
+  observe : (@publication.PublicationContract, String?) -> Result[
+    NativeRunResultObserver,
+    NativeClientRunJournalIssue,
+  ],
 ) -> Result[
   (
     NativeClientSavedRunState,
@@ -202,27 +212,16 @@ fn NativeLocalHostConnection::observe_original_run_availability(
     Err(issue) =>
       return Err(Journal(PublicationObservation(DeliveryIssuance(issue))))
   }
-  guard (operations.publication.require_write)() is Ok(write) else {
-    return Err(Journal(CustodyLost))
+  let observe_result = match observe(manifest, policy_originals) {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(issue))
   }
-  let observations : Array[@publication.ResultAvailability] = []
+  let observations = []
   for name in names {
-    let observed = match
-      observe_run_result_availability(
-        self.journal,
-        original,
-        manifest,
-        store,
-        namespace_id,
-        write,
-        policy_originals,
-        name,
-        observed_at,
-      ) {
-      Ok(value) => value
+    match observe_result(name) {
+      Ok(value) => observations.push(value)
       Err(issue) => return Err(Journal(issue))
     }
-    observations.push(observed)
   }
   if !authority.current_for(self.journal, original.request) {
     return Err(Journal(AuthorizationDenied))

@@ -1422,8 +1422,17 @@ pub fn native_run_publication_store_commit_access(
 }
 
 ///|
+/// A refused commit still reaches the publisher's normal reducer and fence.
+pub fn native_run_publication_refused_commit_access(
+  issue : NativeRunPublicationIssue,
+) -> NativeRunPublicationCommitAccess {
+  { apply: (_, _, _) => Refused(issue), }
+}
+
+///|
 pub fn native_run_publication_journal_commit_access(
-  journal : @store.NativeJournalPublicationWrite,
+  store : @store.Store,
+  journal : @sqlite.NativeStoreWrite,
   context : (@publication.PublicationContract) -> Result[
     @publication_host.CommittedReadContext,
     NativeRunPublicationIssue,
@@ -1434,7 +1443,8 @@ pub fn native_run_publication_journal_commit_access(
       match context(request) {
         Ok(context) =>
           native_publication_physical_commit(
-            journal.with_publication_write(
+            store.with_journal_publication_write(
+              journal,
               write,
               committed_context=Some(context),
             ),

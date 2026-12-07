@@ -118,151 +118,149 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       ).map_err(issue => Review(Checkpoint(issue))),
     )
     |> ignore
-    let result = self.with_current_adoption_material_in_original_read((
-      host,
-      material,
-      operations,
-    ) => {
-      guard (operations.publication.require_write)() is Ok(write) else {
-        return Err(OriginalResourceScopePending)
-      }
-      let record = match
-        host.journal.retained(first.request, reads=Some(operations.reads)) {
-        Ok(Some(value)) => value
-        Ok(None) => return Err(Journal(CustodyLost))
-        Err(issue) => return Err(Journal(issue))
-      }
-      let (authority, device, inode) = match store.custody_location() {
-        Ok(value) => value
-        Err(issue) => return Err(Journal(PublicationObservation(issue)))
-      }
-      let store_binding = match
-        installed_publication_binding(namespace_id, authority, device, inode) {
-        Ok(value) => value
-        Err(issue) => return Err(Journal(issue))
-      }
-      if !physical_equal(first.journal, host.journal) ||
-        first.definition_cid !=
-        @publication.publication_contract_identity(definition) ||
-        record.revision < first.observed_revision ||
-        !record.dispatch_reserved ||
-        !record.physical_start_claimed ||
-        record.cancellation_requested() ||
-        record.checkpoint is Some(_) ||
-        record.effect_material_originals is None ||
-        record.publication_binding != Some(store_binding) ||
-        authority != @publication.effect_capture_holding_authority(binding) ||
-        @publication.publication_contract_identity(record.definition) !=
-        @publication.publication_contract_identity(definition) {
-        return Err(Journal(ForeignRun))
-      }
-      let current = () => {
-        owner_current() &&
-        self.operation_scope(host, material, principal, connection) is Ok(scope) &&
-        scope == @host.client_request_authority_scope_cid(first.request) &&
-        self.operation_account(host, material, {
-          principal,
-          connection,
-          resource: "run",
-          operation: "submit",
-        })
-        is Ok(@authorization.Allow(_))
-      }
-      if !current() {
-        return Err(Journal(AuthorizationDenied))
-      }
-      let key = match native_content_evidence_key(host, operations.reads) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let persist = fn() -> Result[Unit, NativeClientMockModelIssue] raise NativeMockModelStop {
-        mock_model_require(
-          store
-          .require_borrowed_journal_write(write)
-          .map_err(issue => Store(issue)),
-        )
-        mock_model_require(
-          store
-          .save_effect_capture_in_journal_write(
-            write,
-            binding,
-            self.crypto,
-            key,
-            capture => saved.capture = Some(capture),
-          )
-          .map_err(issue => Store(issue)),
-        )
-        saved.capture_confirmed = true
-        if !current() {
-          return Err(Review(Journal(AuthorizationDenied)))
+    let result = self.with_borrowed_journal_in_original_read(
+      () => Err(OriginalResourceScopePending),
+      (host, material, operations, borrowed) => {
+        let write = borrowed.rows
+        let record = match
+          host.journal.retained(first.request, reads=Some(operations.reads)) {
+          Ok(Some(value)) => value
+          Ok(None) => return Err(Journal(CustodyLost))
+          Err(issue) => return Err(Journal(issue))
         }
-        mock_model_require(
-          store
-          .save_effect_preview_in_journal_write(
-            write,
-            preview_identity,
-            review_wire,
-            authoring_cid,
-            authority,
-            self.crypto,
-            key,
-            max_bytes,
-            max_nodes,
-            max_depth,
-            preview => saved.preview = Some(preview),
-          )
-          .map_err(issue => Store(issue)),
-        )
-        saved.preview_confirmed = true
-        if !current() {
-          return Err(Review(Journal(AuthorizationDenied)))
-        }
-        let persisted = mock_model_require(
-          store
-          .save_effect_checkpoint_in_journal_write(
-            write,
-            checkpoint,
-            continuation_wire,
-            authority,
-            self.crypto,
-            key,
-            checkpoint => saved.checkpoint = Some(checkpoint),
-          )
-          .map_err(issue => Store(issue)),
-        )
-        saved.checkpoint_confirmed = true
-        // Store confirmations precede this independent Journal transition.
-        // Keep known COMMIT inside the callback BEFORE Read return can fail.
-        saved.waiting_attempted = true
-        let waiting = match
-          host.journal.wait_effect_checkpoint_with_operations(
-            first.request,
-            allowed,
-            persisted,
-            record.revision,
-            resume_binding,
-            [],
-            current_time(),
-            current,
-            operations~,
-          ) {
+        let (authority, device, inode) = match store.custody_location() {
           Ok(value) => value
-          Err(issue) => {
-            // The original transaction Owner retains uncertainty for
-            // lost COMMIT/rollback. All other failures precede COMMIT or have
-            // its successful rollback. This clears no Read/Store duty and
-            // never retries waiting; it only permits their actual cleanup.
-            if !issue.requires_transaction_reconciliation() {
-              saved.waiting_attempted = false
-            }
-            return Err(Review(Journal(issue)))
-          }
+          Err(issue) => return Err(Journal(PublicationObservation(issue)))
         }
-        saved.waiting = Some(waiting)
-        Ok(())
-      }
-      Ok(persist() catch { NativeMockModelStop(issue) => Err(issue) })
-    })
+        let store_binding = match
+          installed_publication_binding(namespace_id, authority, device, inode) {
+          Ok(value) => value
+          Err(issue) => return Err(Journal(issue))
+        }
+        if !physical_equal(first.journal, host.journal) ||
+          first.definition_cid !=
+          @publication.publication_contract_identity(definition) ||
+          record.revision < first.observed_revision ||
+          !record.dispatch_reserved ||
+          !record.physical_start_claimed ||
+          record.cancellation_requested() ||
+          record.checkpoint is Some(_) ||
+          record.effect_material_originals is None ||
+          record.publication_binding != Some(store_binding) ||
+          authority != @publication.effect_capture_holding_authority(binding) ||
+          @publication.publication_contract_identity(record.definition) !=
+          @publication.publication_contract_identity(definition) {
+          return Err(Journal(ForeignRun))
+        }
+        let current = () => {
+          owner_current() &&
+          self.operation_scope(host, material, principal, connection)
+          is Ok(scope) &&
+          scope == @host.client_request_authority_scope_cid(first.request) &&
+          self.operation_account(host, material, {
+            principal,
+            connection,
+            resource: "run",
+            operation: "submit",
+          })
+          is Ok(@authorization.Allow(_))
+        }
+        if !current() {
+          return Err(Journal(AuthorizationDenied))
+        }
+        let key = match native_content_evidence_key(host, operations.reads) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        let persist = fn() -> Result[Unit, NativeClientMockModelIssue] raise NativeMockModelStop {
+          mock_model_require(
+            store
+            .require_borrowed_journal_write(write)
+            .map_err(issue => Store(issue)),
+          )
+          mock_model_require(
+            store
+            .save_effect_capture_in_journal_write(
+              write,
+              binding,
+              self.crypto,
+              key,
+              capture => saved.capture = Some(capture),
+            )
+            .map_err(issue => Store(issue)),
+          )
+          saved.capture_confirmed = true
+          if !current() {
+            return Err(Review(Journal(AuthorizationDenied)))
+          }
+          mock_model_require(
+            store
+            .save_effect_preview_in_journal_write(
+              write,
+              preview_identity,
+              review_wire,
+              authoring_cid,
+              authority,
+              self.crypto,
+              key,
+              max_bytes,
+              max_nodes,
+              max_depth,
+              preview => saved.preview = Some(preview),
+            )
+            .map_err(issue => Store(issue)),
+          )
+          saved.preview_confirmed = true
+          if !current() {
+            return Err(Review(Journal(AuthorizationDenied)))
+          }
+          let persisted = mock_model_require(
+            store
+            .save_effect_checkpoint_in_journal_write(
+              write,
+              checkpoint,
+              continuation_wire,
+              authority,
+              self.crypto,
+              key,
+              checkpoint => saved.checkpoint = Some(checkpoint),
+            )
+            .map_err(issue => Store(issue)),
+          )
+          saved.checkpoint_confirmed = true
+          // Store confirmations precede this independent Journal transition.
+          // Keep known COMMIT inside the callback BEFORE Read return can fail.
+          saved.waiting_attempted = true
+          let waiting = match
+            host.journal.wait_effect_checkpoint_with_operations(
+              first.request,
+              allowed,
+              persisted,
+              record.revision,
+              resume_binding,
+              [],
+              current_time(),
+              current,
+              operations~,
+            ) {
+            Ok(value) => value
+            Err(issue) => {
+              // The original transaction Owner retains uncertainty for
+              // lost COMMIT/rollback. All other failures precede COMMIT or have
+              // its successful rollback. This clears no Read/Store duty and
+              // never retries waiting; it only permits their actual cleanup.
+              if !issue.requires_transaction_reconciliation() {
+                saved.waiting_attempted = false
+              }
+              return Err(Review(Journal(issue)))
+            }
+          }
+          saved.waiting = Some(waiting)
+          Ok(())
+        }
+        Ok(persist() catch { NativeMockModelStop(issue) => Err(issue) })
+      },
+    )
     match result {
       Ok(value) => value
       Err(issue) => Err(Original(issue))

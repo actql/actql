@@ -23,20 +23,30 @@ fn[T] read_binding_with_material_in_original_read(
   capture : NativeLocalJournalCapture,
   call : (
     NativeLocalHostConnection,
-    @host.ClientLocalAdoptedHostMaterial[
-      @sqlite.Database,
-      NativeLocalAdoptionIssue,
-    ],
+    NativeLocalAdoptionMaterial,
     NativeClientJournalOperationAccess,
   ) -> Result[T, NativeLocalReadBindingIssue],
 ) -> Result[T, NativeLocalReadBindingIssue] {
+  join_original_read_binding(keep => {
+    capture.with_current_adoption_material_in_original_read((
+      host,
+      material,
+      operations,
+    ) => keep(call(host, material, operations)))
+  })
+}
+
+///|
+fn[T] join_original_read_binding(
+  run : (
+    (Result[T, NativeLocalReadBindingIssue]) -> Result[
+      Unit,
+      NativeLocalAdoptionIssue,
+    ],
+  ) -> Result[Unit, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalReadBindingIssue] {
   let output : Ref[Result[T, NativeLocalReadBindingIssue]?] = Ref(None)
-  let captured = capture.with_current_adoption_material_in_original_read((
-    host,
-    material,
-    operations,
-  ) => {
-    let result = call(host, material, operations)
+  let captured = run(result => {
     output.val = Some(result)
     match result {
       Err(Journal(issue) | SubmittedResult(Journal(issue))) if issue.requires_transaction_reconciliation() =>
@@ -95,26 +105,35 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
     prepare(cost, cost) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  read_binding_in_original_read(self, (host, operations) => {
-    host
-    .bind_result_read_policy_for_run_with_capture(
-      policy,
-      original.reference,
-      original.request,
-      now,
-      capture=Some(self),
-      material_file~,
-      file_configuration~,
-      requested_result=Some((original, store, namespace_id, result_name)),
-      construction=Some(prepare),
-      requested_operations=operations,
-    )
-    .bind(binding => {
-      match (store, binding.selection.sink, file_configuration) {
-        (Some(_), _, _) | (None, Stdout, _) | (None, File, Some(_)) =>
-          Ok(binding)
-        _ => Err(SelectionMismatch)
-      }
+  join_original_read_binding(keep => {
+    self.with_current_adoption_queries((host, _, queries) => {
+      let store_read = store.map(store => {
+        (store, queries.loan.manifest_read(store))
+      })
+      keep(
+        host
+        .bind_result_read_policy_for_run_with_capture(
+          policy,
+          original.reference,
+          original.request,
+          now,
+          capture=Some(self),
+          material_file~,
+          file_configuration~,
+          requested_result=Some(
+            (original, store_read, namespace_id, result_name),
+          ),
+          construction=Some(prepare),
+          requested_operations=queries.operation_access(),
+        )
+        .bind(binding => {
+          match (store, binding.selection.sink, file_configuration) {
+            (Some(_), _, _) | (None, Stdout, _) | (None, File, Some(_)) =>
+              Ok(binding)
+            _ => Err(SelectionMismatch)
+          }
+        }),
+      )
     })
   })
 }

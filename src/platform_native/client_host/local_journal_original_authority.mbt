@@ -79,6 +79,12 @@ fn NativeLocalJournalCapture::retire_original_adoption_observation(
 }
 
 ///|
+type NativeLocalAdoptionMaterial = @host.ClientLocalAdoptedHostMaterial[
+  @sqlite.Database,
+  NativeLocalAdoptionIssue,
+]
+
+///|
 // Only the current captured Read may invoke this observation. The same
 // physical Journal queries leave/reenter that Read around every SQLite call;
 // snapshot facts may be reused only while the same original remains live.
@@ -87,11 +93,44 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
   self : NativeLocalJournalCapture,
   operation : (
     NativeLocalHostConnection,
-    @host.ClientLocalAdoptedHostMaterial[
-      @sqlite.Database,
-      NativeLocalAdoptionIssue,
-    ],
+    NativeLocalAdoptionMaterial,
     NativeClientJournalOperationAccess,
+  ) -> Result[T, NativeLocalAdoptionIssue],
+  installation_written~ : Ref[Bool]? = None,
+) -> Result[T, NativeLocalAdoptionIssue] {
+  self.with_current_adoption_queries(
+    (host, material, queries) => {
+      operation(host, material, queries.operation_access())
+    },
+    installation_written~,
+  )
+}
+
+///|
+fn[T] NativeLocalJournalCapture::with_borrowed_journal_in_original_read(
+  self : Self,
+  unavailable : () -> Result[T, NativeLocalAdoptionIssue],
+  operation : (
+    NativeLocalHostConnection,
+    NativeLocalAdoptionMaterial,
+    NativeClientJournalOperationAccess,
+    NativeClientBorrowedJournalWrite,
+  ) -> Result[T, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
+  self.with_current_adoption_queries((host, material, queries) => {
+    queries.loan.lend_write(unavailable, write => {
+      operation(host, material, queries.operation_access(), write)
+    })
+  })
+}
+
+///|
+fn[T] NativeLocalJournalCapture::with_current_adoption_queries(
+  self : Self,
+  operation : (
+    NativeLocalHostConnection,
+    NativeLocalAdoptionMaterial,
+    NativeLocalJournalReadQueries,
   ) -> Result[T, NativeLocalAdoptionIssue],
   installation_written~ : Ref[Bool]? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
@@ -122,7 +161,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
           if self.read_operation.may_reuse() {
             self.read_material = Some(material)
           }
-          operation(host, material, queries.operation_access())
+          operation(host, material, queries)
         }
       }
     },
@@ -153,7 +192,7 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
   if self.read_operation.is_invalidated() {
     return Err(OriginalResourceScopePending)
   }
-  let (publication, finish) = match
+  let (loan, finish) = match
     original.borrow_combined_journal_queries(host.database) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -167,7 +206,7 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
     crypto: Some(host.epoch.crypto),
     stamp_original: None,
     write_host: Some(host),
-    publication,
+    loan,
     stamped_write: None,
     failure: None,
     invalidate_snapshot: table => {
@@ -268,12 +307,10 @@ fn NativeLocalJournalOriginalResources::borrow_combined_journal_queries(
   self : Self,
   database : @sqlite.Database,
 ) -> Result[
-  (NativeClientPublicationAccess, () -> Result[Unit, NativeLocalAdoptionIssue]),
+  (NativeClientJournalLoan, () -> Result[Unit, NativeLocalAdoptionIssue]),
   NativeLocalAdoptionIssue,
 ] {
-  let standalone = () => {
-    Ok((standalone_client_publication_access(), () => Ok(())))
-  }
+  let standalone = () => Ok((IndependentJournalRead, () => Ok(())))
   guard self.bound_journal_route(database) is Some(route) else {
     return standalone()
   }
@@ -288,7 +325,7 @@ fn NativeLocalJournalOriginalResources::borrow_combined_journal_queries(
   .map_err(journal_store_operation_issue)
   .map(write => {
     (
-      borrowed_client_publication_access(database, write),
+      BorrowedJournalWrite({ rows: write, }),
       () => {
         route
         .finish_captured_journal_read()
@@ -513,10 +550,7 @@ pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(
 fn NativeLocalJournalCapture::original_submit_allowed(
   self : NativeLocalJournalCapture,
   host : NativeLocalHostConnection,
-  material : @host.ClientLocalAdoptedHostMaterial[
-    @sqlite.Database,
-    NativeLocalAdoptionIssue,
-  ],
+  material : NativeLocalAdoptionMaterial,
   principal : String,
   connection : String,
   expected_scope : String,
@@ -532,10 +566,7 @@ fn NativeLocalJournalCapture::original_submit_allowed(
 fn NativeLocalJournalCapture::original_run_operation_allowed(
   self : NativeLocalJournalCapture,
   host : NativeLocalHostConnection,
-  material : @host.ClientLocalAdoptedHostMaterial[
-    @sqlite.Database,
-    NativeLocalAdoptionIssue,
-  ],
+  material : NativeLocalAdoptionMaterial,
   principal : String,
   connection : String,
   expected_scope : String,

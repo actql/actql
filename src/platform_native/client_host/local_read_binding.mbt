@@ -182,7 +182,12 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
   file_configuration~ : String? = None,
   requested_result~ : (
     NativeClientOriginalRunSelection,
-    @publication_store.Store?,
+    (
+      @publication_store.Store,
+      NativeClientPublicationPairRead[
+        @publication_store.NativePublicationStoreIssue,
+      ],
+    )?,
     String,
     String,
   )? = None,
@@ -279,7 +284,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
             // This binding stays inside Native's saved Result Read. The
             // selected name is proved by that same original Store snapshot.
             None => true
-            Some(store) =>
+            Some((store, inspect)) =>
               match
                 self.lookup_original_result_names_json_with_operations(
                   policy.crypto,
@@ -288,6 +293,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
                   original,
                   store,
                   namespace_id,
+                  inspect,
                   operations~,
                   capture=Some(current),
                   requested_name=Some(name),

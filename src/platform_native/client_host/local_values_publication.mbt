@@ -156,23 +156,16 @@ pub fn NativeClientValuesWork::install_publication_service(
     None => None
     Some(access) => Some(binding => access.bind_publication(binding))
   }
-  let fence_original : ((
-    String,
-    (NativeClientJournalOperationAccess) -> Result[
-      @native_publication.NativeRunPublicationResult,
-      @native_publication.NativeRunPublicationIssue,
-    ],
-  ) -> Result[
-    @native_publication.NativeRunPublicationResult,
-    @native_publication.NativeRunPublicationIssue,
-  ])? = match self.original_access {
+  let fence_original : NativeClientPublicationFence? = match
+    self.original_access {
     None => None
     Some(access) =>
-      Some((binding, commit) => {
+      Some((binding, independent, borrowed) => {
         access.fence_publication(
           self.definition,
           binding,
-          commit,
+          independent,
+          borrowed,
           atomic_publication=store.uses_combined_publication(),
         )
       })

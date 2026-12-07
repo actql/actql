@@ -106,6 +106,7 @@ fn NativeLocalHostConnection::observe_retained_run_receipt_with_operations(
   parent : String,
   name : String,
   operations : NativeClientJournalOperationAccess,
+  inspect : NativeClientPublicationPairRead[NativeLocalObservedRunStateIssue],
   capture : NativeLocalJournalCapture,
 ) -> Result[NativeLocalRetainedRunReceipt, NativeLocalObservedRunStateIssue] {
   if !native_local_receipt_export_path(
@@ -181,20 +182,16 @@ fn NativeLocalHostConnection::observe_retained_run_receipt_with_operations(
     Ok(actual) if actual == binding => ()
     _ => return Err(ForeignOriginal)
   }
-  guard (operations.publication.require_write)() is Ok(borrowed_journal) else {
-    return Err(OriginalUnavailable)
-  }
   let (index, receipt) = match
-    store.inspect_committed_run_receipt(
+    inspect(
       namespace_id,
       authority.scope,
       @publication.publication_contract_identity(definition),
       { wire_bytes: 65536, nodes: 8192, depth: 64, },
-      borrowed_journal~,
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Err(OriginalUnavailable)
-    Err(issue) => return Err(Journal(PublicationObservation(issue)))
+    Err(issue) => return Err(issue)
   }
   if @publication.check_original_stored_run_receipt_references(
       index, definition, manifest, receipt,
@@ -240,11 +237,7 @@ pub fn NativeLocalJournalCapture::observe_retained_run_receipt_in_original_read(
   Result[NativeLocalRetainedRunReceipt, NativeLocalObservedRunStateIssue],
   NativeLocalAdoptionIssue,
 ] {
-  self.with_current_adoption_material_in_original_read((
-    host,
-    _material,
-    operations,
-  ) => {
+  self.with_current_adoption_queries((host, _, queries) => {
     Ok(
       host.observe_retained_run_receipt_with_operations(
         self.crypto,
@@ -256,7 +249,20 @@ pub fn NativeLocalJournalCapture::observe_retained_run_receipt_in_original_read(
         path,
         parent,
         name,
-        operations,
+        queries.operation_access(),
+        (namespace_id, scope, definition, limits) => {
+          queries.loan.lend_write(() => Err(OriginalUnavailable), borrowed_journal => {
+            store
+            .inspect_committed_run_receipt(
+              namespace_id,
+              scope,
+              definition,
+              limits,
+              borrowed_journal=borrowed_journal.rows,
+            )
+            .map_err(issue => Journal(PublicationObservation(issue)))
+          })
+        },
         self,
       ),
     )

@@ -227,7 +227,7 @@ fn journal_metadata_decode_original(
       crypto: None,
       stamp_original: None,
       write_host: None,
-      publication: standalone_client_publication_access(),
+      loan: IndependentJournalRead,
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),

@@ -8,6 +8,19 @@ priv enum NativeClientWorkPublicationServiceIssue[E] {
 }
 
 ///|
+type NativeClientPublicationFenceResult = Result[
+  @native_publication.NativeRunPublicationResult,
+  @native_publication.NativeRunPublicationIssue,
+]
+
+///|
+type NativeClientPublicationFence = (
+  String,
+  () -> NativeClientPublicationFenceResult,
+  (NativeClientBorrowedJournalWrite) -> NativeClientPublicationFenceResult,
+) -> NativeClientPublicationFenceResult
+
+///|
 fn[E] install_native_client_work_publication_service(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
@@ -26,16 +39,7 @@ fn[E] install_native_client_work_publication_service(
     @native_publication.NativeRunPublicationAuthorization,
   ) -> Bool)? = None,
   bind_original~ : ((String) -> Result[Unit, E])? = None,
-  fence_original~ : ((
-    String,
-    (NativeClientJournalOperationAccess) -> Result[
-      @native_publication.NativeRunPublicationResult,
-      @native_publication.NativeRunPublicationIssue,
-    ],
-  ) -> Result[
-    @native_publication.NativeRunPublicationResult,
-    @native_publication.NativeRunPublicationIssue,
-  ])? = None,
+  fence_original~ : NativeClientPublicationFence? = None,
 ) -> Result[
   @native_publication.NativeRunPublicationService,
   NativeClientWorkPublicationServiceIssue[E],
@@ -152,6 +156,24 @@ fn[E] install_native_client_work_publication_service(
   let standalone_commit = @native_publication.native_run_publication_store_commit_access(
     store,
   )
+  let independent_commit = committed_context
+    .map(_ => {
+      @native_publication.native_run_publication_refused_commit_access(
+        CommitFenceUnavailable,
+      )
+    })
+    .unwrap_or(standalone_commit)
+  let borrowed_commit = (write : NativeClientBorrowedJournalWrite) => {
+    committed_context
+    .map(context => {
+      @native_publication.native_run_publication_journal_commit_access(
+        store,
+        write.rows,
+        context,
+      )
+    })
+    .unwrap_or(standalone_commit)
+  }
   @native_publication.install_native_run_publication_service(
     store,
     authority,
@@ -179,24 +201,8 @@ fn[E] install_native_client_work_publication_service(
             () => commit(standalone_commit),
           )
         Some(fence) =>
-          fence(binding, operations => {
-            match committed_context {
-              None => commit(standalone_commit)
-              Some(context) => {
-                guard (operations.publication.require_write)() is Ok(write) else {
-                  return Err(@native_publication.CommitFenceUnavailable)
-                }
-                match store.borrow_journal_publication_write(write) {
-                  Ok(journal) =>
-                    commit(
-                      @native_publication.native_run_publication_journal_commit_access(
-                        journal, context,
-                      ),
-                    )
-                  Err(issue) => Err(@native_publication.Store(issue))
-                }
-              }
-            }
+          fence(binding, () => commit(independent_commit), write => {
+            commit(borrowed_commit(write))
           })
       }
     },

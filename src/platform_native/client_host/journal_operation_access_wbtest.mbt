@@ -35,7 +35,7 @@ fn journal_test_operation_access(
 ) -> NativeClientJournalOperationAccess {
   {
     reads: journal_test_read_access(database, calls),
-    publication: standalone_client_publication_access(),
+    publication_read: @publication_store.standalone_publication_read_entry(),
     lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
     before_construction: None,
     install_read_evidence_schema: max_rows => {

@@ -616,6 +616,29 @@ test "Native Store confirms one winning index and an unreturned Journal commit s
     authority,
     token + "-unreturned",
   )
+  let refused_stages = []
+  let refused = install_native_run_publication_service(
+    store,
+    install_native_run_publication_authority(fact => {
+      refused_stages.push(fact.stage)
+      true
+    }),
+    65536,
+    4096,
+    32,
+    commit_guard=commit => {
+      commit(
+        native_run_publication_refused_commit_access(CommitFenceUnavailable),
+      )
+    },
+  ).unwrap()
+  assert_true(
+    publish_effect_free_run_native(
+      refused, other_evidence, other_intent, other_occurrence,
+    )
+    is Err(CommitFenceUnavailable),
+  )
+  assert_eq(refused_stages, ["request", "commit"])
   let retained : Ref[NativeRunPublicationResult?] = Ref(None)
   let stages : Array[String] = []
   let unavailable_return = install_native_run_publication_service(

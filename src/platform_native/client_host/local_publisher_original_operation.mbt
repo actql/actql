@@ -3,10 +3,11 @@
 // route. No public callback, raw handle or caller permission is accepted.
 fn[T] NativeLocalStoreOperation::with_publisher_read(
   self : NativeLocalStoreOperation,
-  call : (NativeLocalHostConnection, NativeClientJournalOperationAccess) -> Result[
-    T,
-    NativeLocalPublisherBindingIssue,
-  ],
+  call : (
+    NativeLocalHostConnection,
+    NativeClientJournalOperationAccess,
+    NativeClientJournalLoan,
+  ) -> Result[T, NativeLocalPublisherBindingIssue],
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
   let receiver = self.receiver
   guard self.bridge is Some(bridge) &&
@@ -20,7 +21,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
     Ok(value) => value
     Err(issue) => return Err(OriginalOperation(None, issue))
   }
-  let (entered, publication) = if original.store_operation is Some(active) {
+  let (entered, loan) = if original.store_operation is Some(active) {
     if !physical_equal(active, receiver) ||
       receiver.phase != StoreRouteRead ||
       !(original.host.observe_local_host_consuming_read_scope(
@@ -31,18 +32,16 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       !(bridge.pending_scope() is Ok(true)) {
       return Err(OriginalOperation(None, StoreOperationUnavailable))
     }
-    (false, standalone_client_publication_access())
+    (false, IndependentJournalRead)
   } else {
     match host.database.enter_store_operation(Some(bridge)) {
       Ok(access) => {
-        let publication = if host.database.matches_original_store_operation(
-            bridge,
-          ) {
-          borrowed_client_publication_access(host.database, access)
+        let loan = if host.database.matches_original_store_operation(bridge) {
+          BorrowedJournalWrite({ rows: access, })
         } else {
-          standalone_client_publication_access()
+          IndependentJournalRead
         }
-        (true, publication)
+        (true, loan)
       }
       Err(issue) => {
         let retained = receiver.primary.unwrap_or(StoreOperationSqlite(issue))
@@ -59,7 +58,11 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       _material,
       operations,
     ) => {
-      let result = call(host, { ..operations, publication, })
+      let result = call(
+        host,
+        { ..operations, publication_read: loan.read_entry(host.database), },
+        loan,
+      )
       output.val = Some(result)
       match result {
         Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
@@ -150,6 +153,20 @@ fn[T] NativeLocalPublisherBinding::with_original_journal_read(
     NativeLocalPublisherBindingIssue,
   ],
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
+  self.with_original_journal_loan((host, operations, _) => {
+    call(host, operations)
+  })
+}
+
+///|
+fn[T] NativeLocalPublisherBinding::with_original_journal_loan(
+  self : Self,
+  call : (
+    NativeLocalHostConnection,
+    NativeClientJournalOperationAccess,
+    NativeClientJournalLoan,
+  ) -> Result[T, NativeLocalPublisherBindingIssue],
+) -> Result[T, NativeLocalPublisherBindingIssue] {
   guard self.operation is Some(operation) &&
     operation.bridge is Some(original) &&
     self.store.matches_original_operation(original) else {
@@ -234,7 +251,7 @@ pub fn NativeLocalHostConnection::bind_original_run_publisher(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  selected.with_publisher_read((host, operations) => {
+  selected.with_publisher_read((host, operations, _) => {
     if !physical_equal(host, self) {
       return Err(SelectionMismatch)
     }

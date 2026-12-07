@@ -67,10 +67,7 @@ fn NativeLocalReadPolicyBinding::require_request_in_snapshot(
   original : @host.ClientRequestIdentity,
   request : @result_access.NativeResultAccessRequest,
   observed_at : String,
-  material : @host.ClientLocalAdoptedHostMaterial[
-    @sqlite.Database,
-    NativeLocalAdoptionIssue,
-  ],
+  material : NativeLocalAdoptionMaterial,
   reads : NativeClientJournalReadAccess,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   match self.require_current_in_snapshot(material, reads) {
@@ -137,10 +134,7 @@ fn NativeLocalReadPolicyBinding::require_request_in_snapshot(
 ///|
 fn NativeLocalReadPolicyBinding::require_current_in_snapshot(
   self : NativeLocalReadPolicyBinding,
-  material : @host.ClientLocalAdoptedHostMaterial[
-    @sqlite.Database,
-    NativeLocalAdoptionIssue,
-  ],
+  material : NativeLocalAdoptionMaterial,
   reads : NativeClientJournalReadAccess,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   match self.current_operation_fact() {
@@ -242,36 +236,18 @@ fn NativeLocalReadPolicyBinding::resolve_policy_from_snapshot(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    match require_installed_result_store(store, record, facts.request) {
-      Ok(_) => ()
+    let resolved = match
+      observe_installed_committed_result(
+        store,
+        record,
+        facts.request,
+        self.scope,
+        self.capture,
+        committed_result,
+        read => operations.publication_read.with_read(store, read),
+      ) {
+      Ok(value) => value
       Err(issue) => return Err(Journal(issue))
-    }
-    let resolved = match committed_result {
-      Some(exact) => exact
-      None =>
-        match
-          read_or_reuse_committed_result(
-            store,
-            facts.request.namespace_id,
-            self.scope,
-            facts.request.run_definition_cid,
-            facts.request.result_name,
-            capture=self.capture,
-            () => {
-              operations.publication.read.with_read(store, read => {
-                observe_committed_result_in_read(
-                  read,
-                  facts.request.namespace_id,
-                  self.scope,
-                  facts.request.run_definition_cid,
-                  facts.request.result_name,
-                )
-              })
-            },
-          ).bind(require_resolved_committed_result) {
-          Ok(value) => value
-          Err(issue) => return Err(Journal(issue))
-        }
     }
     self.select_result_policy_from_run(original, facts, record, resolved)
   })

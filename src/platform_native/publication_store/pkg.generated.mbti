@@ -133,9 +133,6 @@ pub struct NativeEffectCatalogResponse {
 type NativeGeneratedContentOutput
 pub fn NativeGeneratedContentOutput::advance(Self, Int32) -> (Result[Bool, @run_publication.ContentSerializationIssue], Int32)
 
-type NativeJournalPublicationWrite
-pub fn[T] NativeJournalPublicationWrite::with_publication_write(Self, (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue], committed_context? : @run_publication_host.CommittedReadContext?) -> Result[T, NativePublicationStoreIssue]
-
 pub struct NativeLocalPreparationRawObservation {
   use_cid : String
   status : Int32
@@ -334,7 +331,6 @@ type Store
 pub fn Store::acquire_payload_cleanup(Self, @publication_payload.PublicationPayloadRequest) -> Result[PayloadCleanupOwner, NativePublicationStoreIssue]
 pub fn Store::begin_payload(Self, @publication_payload.PublicationPayloadRequest) -> Result[PayloadWriter, NativePublicationStoreIssue]
 pub fn Store::begin_result_delivery(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int32, Int64, evidence? : NativePublicationFirstDeliveryEvidence?) -> Result[ResultDelivery, NativePublicationStoreIssue]
-pub fn Store::borrow_journal_publication_write(Self, @sqlite.NativeStoreWrite) -> Result[NativeJournalPublicationWrite, NativePublicationStoreIssue]
 pub fn Store::capacity_usage(Self) -> Result[@sqlite.NativeCapacityUsage, NativePublicationStoreIssue]
 pub fn Store::captured_content_custody_construction_inventory(Self, Int32, candidate? : @run_publication.CapturedContentReference?) -> @execution_relation.PreparationRepresentationUnits?
 pub fn Store::close(Self) -> Result[Bool, NativePublicationStoreIssue]
@@ -406,6 +402,7 @@ pub fn Store::saved_generated_content_custody_construction_inventory(Self, Int32
 pub fn Store::select_committed_publication_store(Self, @run_publication_host.ClientLocalJournalInstallationOriginal, (UInt64, UInt64), String) -> Result[@run_publication_host.ClientLocalPublicationStoreOriginal, NativePublicationStoreIssue]
 pub fn Store::uses_combined_publication(Self) -> Bool
 pub fn[T] Store::with_journal_publication_read(Self, @sqlite.NativeStoreRead, (NativePublicationRead) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
+pub fn[T] Store::with_journal_publication_write(Self, @sqlite.NativeStoreWrite, (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue], committed_context? : @run_publication_host.CommittedReadContext?) -> Result[T, NativePublicationStoreIssue]
 pub fn[T] Store::with_publication_read(Self, (NativePublicationRead) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
 pub fn[T] Store::with_publication_write(Self, (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
 

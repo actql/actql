@@ -290,6 +290,23 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
         at,
         sample.to_double(),
         queries.operation_access(),
+        (manifest, policy) => {
+          queries.loan.lend_write(() => Err(CustodyLost), write => {
+            Ok(name => {
+              observe_run_result_availability(
+                host.journal,
+                original,
+                manifest,
+                store,
+                namespace_id,
+                write,
+                policy,
+                name,
+                at,
+              )
+            })
+          })
+        },
       ) {
       Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
         Err(Journal(issue))

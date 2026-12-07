@@ -842,19 +842,9 @@ pub fn[T] Store::with_publication_write(
 }
 
 ///|
-type NativeJournalPublicationWrite
-
-///|
-pub fn Store::borrow_journal_publication_write(
-  _self : Store,
-  _journal : @sqlite.NativeStoreWrite,
-) -> Result[NativeJournalPublicationWrite, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn[T] NativeJournalPublicationWrite::with_publication_write(
+pub fn[T] Store::with_journal_publication_write(
   _self : Self,
+  _journal : @sqlite.NativeStoreWrite,
   _run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
   committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[T, NativePublicationStoreIssue] {

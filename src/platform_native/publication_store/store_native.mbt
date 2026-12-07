@@ -489,30 +489,16 @@ pub fn[T] Store::with_publication_write(
 }
 
 ///|
-/// A checked loan from the Store's own already entered Journal.
-struct NativeJournalPublicationWrite {
-  store : Store
-  journal : @sqlite.NativeStoreWrite
-}
-
-///|
-pub fn Store::borrow_journal_publication_write(
-  self : Store,
-  journal : @sqlite.NativeStoreWrite,
-) -> Result[NativeJournalPublicationWrite, NativePublicationStoreIssue] {
-  self
-  .require_borrowed_journal_write(journal)
-  .map(_ => { store: self, journal, })
-}
-
-///|
-pub fn[T] NativeJournalPublicationWrite::with_publication_write(
+/// Activate one borrowed Journal Write. This is the only physical loan check
+/// for the publication commit; it runs after binding the committed context.
+pub fn[T] Store::with_journal_publication_write(
   self : Self,
+  journal : @sqlite.NativeStoreWrite,
   run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
   committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
-  self.store.with_borrowed_journal_write(self.journal, rows => {
-    lend_publication_write(self.store, rows, committed_context, run)
+  self.with_borrowed_journal_write(journal, rows => {
+    lend_publication_write(self, rows, committed_context, run)
   })
 }
 

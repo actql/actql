@@ -244,7 +244,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
       authority,
       capture.crypto,
       fund,
-      operations.publication.read,
+      operations.publication_read,
     )
     let ((restored, persisted, continuation), (workspace, fallback_block)) = match
       observed {

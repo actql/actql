@@ -290,17 +290,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   let detached = host.database.enter_store_operation(None).unwrap()
   let attempted = Ref(false)
   assert_true(
-    store
-    .borrow_journal_publication_write(detached)
-    .bind(journal => {
-      journal.with_publication_write(
-        _ => {
-          attempted.val = true
-          Ok(())
-        },
-        committed_context=Some(committed_context),
-      )
-    })
+    store.with_journal_publication_write(
+      detached,
+      _ => {
+        attempted.val = true
+        Ok(())
+      },
+      committed_context=Some(committed_context),
+    )
     is Err(@publication_store.InvalidConfiguration),
   )
   assert_false(attempted.val)
@@ -348,6 +345,9 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       names_original,
       store,
       "local-test",
+      (n, a, r, limits) => {
+        store.inspect_committed_result_manifest(n, a, r, limits)
+      },
       operations=standalone_journal_access(host.database),
     )
     .unwrap(),
@@ -454,6 +454,9 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       names_original,
       store,
       "local-test",
+      (n, a, r, limits) => {
+        store.inspect_committed_result_manifest(n, a, r, limits)
+      },
       operations=standalone_journal_access(host.database),
     )
     .unwrap(),
@@ -905,6 +908,9 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       names_original,
       store,
       "local-test",
+      (n, a, r, limits) => {
+        store.inspect_committed_result_manifest(n, a, r, limits)
+      },
       operations=standalone_journal_access(host.database),
     )
     is Err(PublicationObservation(@publication_store.Closed)),

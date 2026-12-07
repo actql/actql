@@ -6,6 +6,7 @@ import {
   "actql/actql/execution_relation",
   "actql/actql/physical_strategy_host",
   "actql/actql/platform_native/publication_store",
+  "actql/actql/platform_native/sqlite",
   "actql/actql/publication_payload",
   "actql/actql/run_publication_host",
   "moonbitlang/core/ref",
@@ -28,7 +29,9 @@ pub fn install_native_run_publication_context_authority((NativeRunPublicationAut
 
 pub fn install_native_run_publication_service(@publication_store.Store, NativeRunPublicationAuthority, Int32, Int32, Int32, client_request? : @run_publication_host.ClientRequestIdentity?, store_current? : (() -> Result[Unit, @publication_store.NativePublicationStoreIssue])?, commit_guard? : ((NativeRunPublicationCommitAccess) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationService, NativeRunPublicationIssue]
 
-pub fn native_run_publication_journal_commit_access(@publication_store.NativeJournalPublicationWrite, (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.CommittedReadContext, NativeRunPublicationIssue]) -> NativeRunPublicationCommitAccess
+pub fn native_run_publication_journal_commit_access(@publication_store.Store, @sqlite.NativeStoreWrite, (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.CommittedReadContext, NativeRunPublicationIssue]) -> NativeRunPublicationCommitAccess
+
+pub fn native_run_publication_refused_commit_access(NativeRunPublicationIssue) -> NativeRunPublicationCommitAccess
 
 pub fn native_run_publication_store_commit_access(@publication_store.Store) -> NativeRunPublicationCommitAccess
 

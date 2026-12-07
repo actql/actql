@@ -19,15 +19,10 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
   self : NativeLocalValuesOriginalAccess,
   definition : @publication.PublicationContract,
   binding : String,
-  commit : (NativeClientJournalOperationAccess) -> Result[
-    @native_publication.NativeRunPublicationResult,
-    @native_publication.NativeRunPublicationIssue,
-  ],
+  independent : () -> NativeClientPublicationFenceResult,
+  borrowed : (NativeClientBorrowedJournalWrite) -> NativeClientPublicationFenceResult,
   atomic_publication~ : Bool = false,
-) -> Result[
-  @native_publication.NativeRunPublicationResult,
-  @native_publication.NativeRunPublicationIssue,
-] {
+) -> NativeClientPublicationFenceResult {
   let receiver = self.operation.receiver
   guard receiver.domain is StoreBusinessDomain(execution) else {
     self.retain(OriginalOperation(None, StoreOperationUnavailable)) |> ignore
@@ -63,51 +58,46 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
     self.retain(OriginalOperation(None, StoreOperationUnavailable)) |> ignore
     return Err(@native_publication.CommitFenceUnavailable)
   }
-  let output : Ref[
-    Result[
-      @native_publication.NativeRunPublicationResult,
-      @native_publication.NativeRunPublicationIssue,
-    ]?,
-  ] = Ref(None)
-  let captured = receiver.capture.with_current_adoption_material_in_original_read((
-      host,
-      material,
-      operations,
-    ) => {
-      if !physical_equal(host, self.host) {
-        return Err(CustodyLost)
+  let output : Ref[NativeClientPublicationFenceResult?] = Ref(None)
+  let captured = receiver.capture.with_current_adoption_queries((
+    host,
+    material,
+    queries,
+  ) => {
+    let operations = queries.operation_access()
+    if !physical_equal(host, self.host) {
+      return Err(CustodyLost)
+    }
+    let current = () => {
+      receiver.capture.original_submit_allowed(
+        host,
+        material,
+        self.principal,
+        self.connection,
+        @host.client_request_authority_scope_cid(self.request),
+      )
+      is Ok(true)
+    }
+    match
+      host.journal.fence_publication_outcome(
+        self.request,
+        definition,
+        binding,
+        current,
+        () => queries.loan.lend_write(independent, borrowed),
+        operations,
+        atomic_publication~,
+      ) {
+      Ok(result) => {
+        output.val = Some(result)
+        Ok(())
       }
-      let current = () => {
-        receiver.capture.original_submit_allowed(
-          host,
-          material,
-          self.principal,
-          self.connection,
-          @host.client_request_authority_scope_cid(self.request),
-        )
-        is Ok(true)
+      Err(issue) => {
+        self.retain(Journal(issue)) |> ignore
+        Err(Journal(issue))
       }
-      match
-        host.journal.fence_publication_outcome(
-          self.request,
-          definition,
-          binding,
-          current,
-          () => commit(operations),
-          operations,
-          atomic_publication~,
-        ) {
-        Ok(result) => {
-          output.val = Some(result)
-          Ok(())
-        }
-        Err(issue) => {
-          self.retain(Journal(issue)) |> ignore
-          Err(Journal(issue))
-        }
-      }
-    },
-  )
+    }
+  })
   match captured {
     Err(issue) => {
       let routing = StoreOperationCapture(issue)

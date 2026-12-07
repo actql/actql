@@ -14,7 +14,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_locked(
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let host = authority.host
   let reads = operations.reads
-  let entry = operations.publication.read
+  let entry = operations.publication_read
   guard authority.purpose is ReadRunMaterials &&
     authority.capture is Some(capture) &&
     physical_equal(capture, self) &&

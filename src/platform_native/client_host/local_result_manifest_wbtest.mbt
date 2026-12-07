@@ -97,6 +97,9 @@ test "original Result inventory refuses foreign custody and retains empty public
       original,
       store,
       "local-test",
+      (n, a, r, limits) => {
+        store.inspect_committed_result_manifest(n, a, r, limits)
+      },
       operations=standalone_journal_access(host.database),
     )
     is Err(ForeignRun),
@@ -168,6 +171,9 @@ test "original Result inventory refuses foreign custody and retains empty public
       original,
       store,
       "local-test",
+      (n, a, r, limits) => {
+        store.inspect_committed_result_manifest(n, a, r, limits)
+      },
       operations=standalone_journal_access(host.database),
     )
     .unwrap(),
@@ -181,6 +187,9 @@ test "original Result inventory refuses foreign custody and retains empty public
       original,
       foreign,
       "local-test",
+      (n, a, r, limits) => {
+        foreign.inspect_committed_result_manifest(n, a, r, limits)
+      },
       operations=standalone_journal_access(host.database),
     )
     is Err(ForeignRun),
@@ -193,6 +202,9 @@ test "original Result inventory refuses foreign custody and retains empty public
       original,
       store,
       "other-namespace",
+      (n, a, r, limits) => {
+        store.inspect_committed_result_manifest(n, a, r, limits)
+      },
       operations=standalone_journal_access(host.database),
     )
     is Err(ForeignRun),
@@ -209,6 +221,9 @@ test "original Result inventory refuses foreign custody and retains empty public
     original,
     store,
     "local-test",
+    (n, a, r, limits) => {
+      store.inspect_committed_result_manifest(n, a, r, limits)
+    },
     operations=standalone_journal_access(host.database),
   )
   assert_true(store.close().unwrap())

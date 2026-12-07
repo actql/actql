@@ -13,7 +13,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
 ) -> Result[@publication.BoundModelHttpFailure, NativeClientRunJournalIssue] {
   let host = authority.host
   let reads = operations.reads
-  let entry = operations.publication.read
+  let entry = operations.publication_read
   guard authority.purpose is ReadRunMaterials &&
     authority.capture is Some(capture) &&
     physical_equal(capture, self) &&
@@ -593,7 +593,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
   }
   let capture = self.capture
   let wire = match
-    with_saved_model_read(http.store, operations.publication.read, read => {
+    with_saved_model_read(http.store, operations.publication_read, read => {
       let leaves = match
         capture.read_saved_model_leaves(
           resources,

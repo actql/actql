@@ -259,11 +259,7 @@ pub fn NativeLocalJournalCapture::lookup_original_result_names_json_in_original_
   Result[String?, NativeClientRunJournalIssue],
   NativeLocalAdoptionIssue,
 ] {
-  self.with_current_adoption_material_in_original_read((
-    host,
-    _material,
-    operations,
-  ) => {
+  self.with_current_adoption_queries((host, _, queries) => {
     Ok(
       host.lookup_original_result_names_json_with_operations(
         self.crypto,
@@ -272,7 +268,8 @@ pub fn NativeLocalJournalCapture::lookup_original_result_names_json_in_original_
         original,
         store,
         namespace_id,
-        operations~,
+        queries.loan.manifest_read(store),
+        operations=queries.operation_access(),
         capture=Some(self),
       ),
     )

@@ -1,4 +1,10 @@
 ///|
+type NativeCommittedResultLookup = Result[
+  @publication_store.NativeCommittedResult?,
+  @publication_store.NativePublicationStoreIssue,
+]
+
+///|
 // Pure committed publication DATA, selected only after the actual Store call
 // and original return succeeded. It owns no reader, FD, grant or cleanup ACK.
 // The existing command capture drops these references on failure and at end.
@@ -23,10 +29,7 @@ fn read_or_reuse_committed_result(
   run_definition_cid : String,
   result_name : String,
   capture~ : NativeLocalJournalCapture? = None,
-  observe : () -> Result[
-    @publication_store.NativeCommittedResult?,
-    @publication_store.NativePublicationStoreIssue,
-  ],
+  observe : () -> NativeCommittedResultLookup,
 ) -> Result[
   @publication_store.NativeCommittedResult?,
   NativeClientRunJournalIssue,
@@ -56,16 +59,8 @@ fn read_or_reuse_committed_result(
             // Association metadata is insufficient. A closed/retiring Store or
             // an unacknowledged original return cannot expose a retained value.
             match store.retained_data_current() {
-              Err(issue) => {
-                let primary : NativeClientRunJournalIssue = PublicationObservation(
-                  issue,
-                )
-                if owner.read_operation_issue is None {
-                  owner.read_operation_issue = Some(Journal(primary))
-                }
-                owner.clear_read_operation_facts()
-                return Err(primary)
-              }
+              Err(issue) =>
+                return owner.invalidate_committed_result_observation(issue)
               Ok(_) => return Ok(Some(observed.result))
             }
           }
@@ -76,37 +71,43 @@ fn read_or_reuse_committed_result(
   if !canonical {
     native_timing_count(43)
   }
-  match observe() {
-    Err(issue) => {
-      let primary : NativeClientRunJournalIssue = PublicationObservation(issue)
-      if capture is Some(owner) && owner.read_operation.is_entered() {
-        if owner.read_operation_issue is None {
-          owner.read_operation_issue = Some(Journal(primary))
-        }
-        owner.clear_read_operation_facts()
-      }
-      Err(primary)
-    }
+  let result = observe()
+  guard capture is Some(owner) && owner.read_operation.is_entered() else {
+    return result.map_err(issue => PublicationObservation(issue))
+  }
+  match result {
+    Err(issue) => owner.invalidate_committed_result_observation(issue)
     Ok(value) => {
-      if capture is Some(owner) && owner.read_operation.is_entered() {
-        if !owner.read_operation.may_reuse() ||
-          owner.read_operation_issue is Some(_) {
-          return Err(CustodyLost)
-        }
-        if !canonical && value is Some(result) {
-          owner.read_committed_results.push({
-            store,
-            namespace_id,
-            authority_scope_cid,
-            run_definition_cid,
-            result_name,
-            result,
-          })
-        }
+      if !owner.read_operation.may_reuse() ||
+        owner.read_operation_issue is Some(_) {
+        return Err(CustodyLost)
+      }
+      if !canonical && value is Some(result) {
+        owner.read_committed_results.push({
+          store,
+          namespace_id,
+          authority_scope_cid,
+          run_definition_cid,
+          result_name,
+          result,
+        })
       }
       Ok(value)
     }
   }
+}
+
+///|
+fn[T] NativeLocalJournalCapture::invalidate_committed_result_observation(
+  self : Self,
+  issue : @publication_store.NativePublicationStoreIssue,
+) -> Result[T, NativeClientRunJournalIssue] {
+  let primary : NativeClientRunJournalIssue = PublicationObservation(issue)
+  if self.read_operation_issue is None {
+    self.read_operation_issue = Some(Journal(primary))
+  }
+  self.clear_read_operation_facts()
+  Err(primary)
 }
 
 ///|
@@ -117,58 +118,69 @@ fn observe_committed_result_in_read(
   scope : String,
   definition : String,
   name : String,
-) -> Result[
-  @publication_store.NativeCommittedResult?,
-  @publication_store.NativePublicationStoreIssue,
-] {
+) -> NativeCommittedResultLookup {
   read.resolve_committed_result(
     namespace_id, scope, definition, name, 65536, 8192, 64,
   )
 }
 
 ///|
-fn require_installed_result_store(
+fn observe_installed_committed_result(
   store : @publication_store.Store,
   record : NativeClientRunRecord,
   request : @result_access.NativeResultAccessRequest,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  if request.run_definition_cid !=
-    @publication.publication_contract_identity(record.definition) {
-    return Err(ForeignRun)
-  }
-  store
-  .custody_location()
-  .map_err(issue => PublicationObservation(issue))
-  .bind(location => {
-    let (authority, device, inode) = location
-    installed_publication_binding(
-      request.namespace_id,
-      authority,
-      device,
-      inode,
-    )
-  })
-  .bind(binding => {
-    if record.publication_binding == Some(binding) {
-      Ok(())
-    } else {
-      Err(ForeignRun)
-    }
-  })
-}
-
-///|
-fn require_resolved_committed_result(
-  value : @publication_store.NativeCommittedResult?,
+  scope : String,
+  capture : NativeLocalJournalCapture?,
+  committed : @publication_store.NativeCommittedResult?,
+  with_read : (
+    (@publication_store.NativePublicationRead) -> NativeCommittedResultLookup,
+  ) -> NativeCommittedResultLookup,
 ) -> Result[
   @publication_store.NativeCommittedResult,
   NativeClientRunJournalIssue,
 ] {
-  match value {
-    Some(original) => Ok(original)
-    None =>
-      Err(PublicationObservation(@publication_store.DeliveryAttemptUnresolved))
+  guard request.run_definition_cid ==
+    @publication.publication_contract_identity(record.definition) else {
+    return Err(ForeignRun)
   }
+  let binding = match
+    run_observation_store_binding(store, request.namespace_id) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard record.publication_binding == Some(binding) else {
+    return Err(ForeignRun)
+  }
+  if committed is Some(exact) {
+    return Ok(exact)
+  }
+  read_or_reuse_committed_result(
+    store,
+    request.namespace_id,
+    scope,
+    request.run_definition_cid,
+    request.result_name,
+    capture~,
+    () => {
+      with_read(read => {
+        observe_committed_result_in_read(
+          read,
+          request.namespace_id,
+          scope,
+          request.run_definition_cid,
+          request.result_name,
+        )
+      })
+    },
+  ).bind(value => {
+    match value {
+      Some(exact) => Ok(exact)
+      None =>
+        Err(
+          PublicationObservation(@publication_store.DeliveryAttemptUnresolved),
+        )
+    }
+  })
 }
 
 ///|

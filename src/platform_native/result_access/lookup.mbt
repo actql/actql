@@ -4,18 +4,6 @@
 pub fn lookup_native_result_delivery_attempt(
   service : NativeResultAccessService,
   request : @publication.DeliveryAttemptLookupScope,
-) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
-  lookup_native_result_delivery_attempt_with_read(
-    service,
-    request,
-    @store.standalone_publication_read_entry(),
-  )
-}
-
-///|
-pub fn lookup_native_result_delivery_attempt_with_read(
-  service : NativeResultAccessService,
-  request : @publication.DeliveryAttemptLookupScope,
   entry : @store.NativePublicationReadEntry,
 ) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
   if request.namespace_id.is_empty() ||

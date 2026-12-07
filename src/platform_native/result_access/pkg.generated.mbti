@@ -13,9 +13,7 @@ pub fn install_native_result_access_service(@publication_store.Store, NativeResu
 
 pub fn install_native_result_sink(NativeResultAccessSession, Int32, Int64, (Bytes) -> NativeResultSinkWrite, () -> Bool) -> Result[NativeResultSink, NativeResultSinkIssue]
 
-pub fn lookup_native_result_delivery_attempt(NativeResultAccessService, @run_publication.DeliveryAttemptLookupScope) -> Result[@publication_store.NativeResultDeliveryLookup?, NativeResultAccessIssue]
-
-pub fn lookup_native_result_delivery_attempt_with_read(NativeResultAccessService, @run_publication.DeliveryAttemptLookupScope, @publication_store.NativePublicationReadEntry) -> Result[@publication_store.NativeResultDeliveryLookup?, NativeResultAccessIssue]
+pub fn lookup_native_result_delivery_attempt(NativeResultAccessService, @run_publication.DeliveryAttemptLookupScope, @publication_store.NativePublicationReadEntry) -> Result[@publication_store.NativeResultDeliveryLookup?, NativeResultAccessIssue]
 
 pub fn open_native_result_access(NativeResultAccessService, NativeResultAccessRequest) -> Result[NativeResultAccessSession, NativeResultAccessIssue]
 

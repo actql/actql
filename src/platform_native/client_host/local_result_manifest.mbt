@@ -1,4 +1,35 @@
 ///|
+type NativeClientPublicationPairRead[Issue] = (
+  String,
+  String,
+  String,
+  @publication.CommittedPublicationLimits,
+) -> Result[
+  (@publication.PublicationContract, @publication.PublicationContract)?,
+  Issue,
+]
+
+///|
+fn NativeClientJournalLoan::manifest_read(
+  self : Self,
+  store : @publication_store.Store,
+) -> NativeClientPublicationPairRead[
+  @publication_store.NativePublicationStoreIssue,
+] {
+  (namespace_id, scope, definition, limits) => {
+    self.lend_write(() => Err(InvalidConfiguration), write => {
+      store.inspect_committed_result_manifest_in_original_read(
+        write.rows.read_access(),
+        namespace_id,
+        scope,
+        definition,
+        limits,
+      )
+    })
+  }
+}
+
+///|
 /// Observe only the original Run's committed Result names. The opaque ID
 /// selection supplies identity, never permission. The existing journal joins
 /// its authenticated Submission and Run before this actual Store is inspected.
@@ -11,6 +42,9 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
   original : NativeClientOriginalRunSelection,
   store : @publication_store.Store,
   namespace_id : String,
+  inspect : NativeClientPublicationPairRead[
+    @publication_store.NativePublicationStoreIssue,
+  ],
   operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
   requested_name~ : String? = None,
@@ -83,27 +117,7 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
     nodes: 8192,
     depth: 64,
   }
-  let manifest = match capture {
-    None =>
-      store.inspect_committed_result_manifest(
-        namespace_id,
-        authority.scope,
-        definition_cid,
-        limits,
-      )
-    Some(_) => {
-      guard (operations.publication.require_write)() is Ok(write) else {
-        return Err(PublicationObservation(InvalidConfiguration))
-      }
-      store.inspect_committed_result_manifest_in_original_read(
-        write.read_access(),
-        namespace_id,
-        authority.scope,
-        definition_cid,
-        limits,
-      )
-    }
-  }
+  let manifest = inspect(namespace_id, authority.scope, definition_cid, limits)
   let names = match manifest {
     Ok(None) => None
     Err(issue) => return Err(PublicationObservation(issue))

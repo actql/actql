@@ -238,7 +238,7 @@ pub fn install_native_client_cancellation_publication(
         )
       }
       let entry = if store.uses_combined_publication() {
-        operations.publication.read
+        operations.publication_read
       } else {
         @publication_store.standalone_publication_read_entry()
       }

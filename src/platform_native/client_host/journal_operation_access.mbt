@@ -4,7 +4,7 @@
 // Journal, permission, initialization route or acknowledgement.
 priv struct NativeClientJournalOperationAccess {
   reads : NativeClientJournalReadAccess
-  publication : NativeClientPublicationAccess
+  publication_read : @publication_store.NativePublicationReadEntry
   lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
   before_construction : ((Int32, Int32, Int32) -> Result[
     Unit,
@@ -82,7 +82,7 @@ fn standalone_journal_access(
       },
       scan: (table, key) => database.scan_after(table, key),
     },
-    publication: standalone_client_publication_access(),
+    publication_read: @publication_store.standalone_publication_read_entry(),
     lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
     before_construction: None,
     read_evidence_usage: (wire, rows, bytes) => {
@@ -367,34 +367,42 @@ fn submitted_encode_construction(
 }
 
 ///|
-// Only the Journal owner can supply the Write. A standalone caller supplies
-// its own Read entry and refuses operations requiring Journal custody.
-priv struct NativeClientPublicationAccess {
-  read : @publication_store.NativePublicationReadEntry
-  require_write : () -> Result[
-    @sqlite.NativeStoreWrite,
-    NativeLocalAdoptionIssue,
-  ]
+priv struct NativeClientBorrowedJournalWrite {
+  rows : @sqlite.NativeStoreWrite
 }
 
 ///|
-fn standalone_client_publication_access() -> NativeClientPublicationAccess {
-  {
-    read: @publication_store.standalone_publication_read_entry(),
-    require_write: () => Err(OriginalResourceScopePending),
+// Kept by the physical owner. Ordinary operations receive only a Read entry;
+// a borrower body receives its required Write directly.
+priv enum NativeClientJournalLoan {
+  IndependentJournalRead
+  BorrowedJournalWrite(NativeClientBorrowedJournalWrite)
+}
+
+///|
+fn NativeClientJournalLoan::read_entry(
+  self : Self,
+  database : @sqlite.Database,
+) -> @publication_store.NativePublicationReadEntry {
+  match self {
+    IndependentJournalRead =>
+      @publication_store.standalone_publication_read_entry()
+    BorrowedJournalWrite(write) =>
+      @publication_store.journal_publication_read_entry(
+        database,
+        write.rows.read_access(),
+      )
   }
 }
 
 ///|
-fn borrowed_client_publication_access(
-  database : @sqlite.Database,
-  write : @sqlite.NativeStoreWrite,
-) -> NativeClientPublicationAccess {
-  {
-    read: @publication_store.journal_publication_read_entry(
-      database,
-      write.read_access(),
-    ),
-    require_write: () => Ok(write),
+fn[T] NativeClientJournalLoan::lend_write(
+  self : Self,
+  independent : () -> T,
+  borrowed : (NativeClientBorrowedJournalWrite) -> T,
+) -> T {
+  match self {
+    IndependentJournalRead => independent()
+    BorrowedJournalWrite(write) => borrowed(write)
   }
 }

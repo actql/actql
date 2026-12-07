@@ -40,36 +40,18 @@ fn NativeLocalHostConnection::resolve_result_policy_original_with_operations(
     Ok(UnresolvedHistory) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
   }
-  match require_installed_result_store(store, record, facts.request) {
-    Ok(_) => ()
+  let resolved = match
+    observe_installed_committed_result(
+      store,
+      record,
+      facts.request,
+      authority.scope,
+      capture,
+      committed_result,
+      read => operations.publication_read.with_read(store, read),
+    ) {
+    Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  let resolved = match committed_result {
-    Some(exact) => exact
-    None =>
-      match
-        read_or_reuse_committed_result(
-          store,
-          facts.request.namespace_id,
-          authority.scope,
-          facts.request.run_definition_cid,
-          facts.request.result_name,
-          capture~,
-          () => {
-            operations.publication.read.with_read(store, read => {
-              observe_committed_result_in_read(
-                read,
-                facts.request.namespace_id,
-                authority.scope,
-                facts.request.run_definition_cid,
-                facts.request.result_name,
-              )
-            })
-          },
-        ).bind(require_resolved_committed_result) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
   }
   if !authority.current_for(self.journal, request) {
     return Err(AuthorizationDenied)

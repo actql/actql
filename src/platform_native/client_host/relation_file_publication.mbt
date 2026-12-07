@@ -422,11 +422,12 @@ pub fn NativeClientRelationFileWork::install_publication_service(
       .bind_publication(binding)
       .map_err(issue => NativeClientSourceWorkIssue::OriginalOperation(issue))
     }),
-    fence_original=Some((binding, commit) => {
+    fence_original=Some((binding, independent, borrowed) => {
       self.access.base.fence_publication(
         self.definition,
         binding,
-        commit,
+        independent,
+        borrowed,
         atomic_publication=store.uses_combined_publication(),
       )
     }),
