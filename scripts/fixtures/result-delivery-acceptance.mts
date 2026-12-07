@@ -41,7 +41,6 @@ type FixtureReadRows = (accept: ((row: string) => unknown) &
   beforeBufferGrowth?: (required: number) => number | PromiseLike<number>) => Promise<unknown>;
 type FixtureOptions = Readonly<{
   rows?: readonly string[];
-  originals?: boolean;
   authorize?: (facts: AuthorizationFacts, operation: Omit<ReadRequest, 'format'>) => boolean | PromiseLike<boolean>;
   lookup?: (selection: {attempt: unknown; record: unknown; hostReleaseReceipt: unknown},
     request: LookupRequest) => unknown;
@@ -130,6 +129,16 @@ function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptio
     assert(value);
     return value;
   };
+  let claiming = false;
+  const append = async (record: Record, attempt: Attempt, receipt?: DeliveryContractView) => {
+    assert.equal(JSON.parse(record.wire).delivery_attempt_cid, attempt.identity);
+    await options.beforeAppend?.(record);
+    if (state.record?.wire === record.wire) return;
+    assert.equal(control.deliveryTransition(state.record, record), true);
+    if (receipt !== undefined) contracts.set(receipt.identity, receipt);
+    state.record = record;
+    state.records.push(record.wire);
+  };
   const store = {
     async confirmCommittedIndex(_key: Parameters<ConfirmIndex>[0], readDemand?: ReadDemand) {
       readDemand?.(Buffer.byteLength(index.wire));
@@ -158,24 +167,23 @@ function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptio
       return options.lookup({attempt, record, hostReleaseReceipt}, request);
     }} : {}),
     async observeTrustedClock() {},
-    async createDeliveryAttempt(wire: string, grantWire: string, original?: IssuedDeliveryAttemptOriginal): Promise<Selection> {
+    async beginDeliveryAttempt(original: IssuedDeliveryAttemptOriginal, streaming: Record): Promise<Selection> {
       state.admissions++;
-      const facts = options.originals && original !== undefined
-        ? control.readIssuedDeliveryAttempt(original) : undefined;
-      if (facts !== undefined) {
-        assert.equal(facts.attempt.wire, wire);
-        assert.equal(facts.grant.wire, grantWire);
-      }
-      const proposed = facts?.attempt ?? control.admit('delivery_attempt', wire, limits);
-      const grant = facts?.grant ?? control.admit('result_read_grant', grantWire, limits);
-      if (!state.selected) {
+      if (claiming) throw Object.assign(new Error('ResultDeliveryAttemptUnresolved'),
+        {code: 'ResultDeliveryAttemptUnresolved'});
+      if (state.selected) return {created: false, attempt: JSON.parse(state.selected.wire)};
+      const {attempt: proposed, grant} = control.readIssuedDeliveryAttempt(original);
+      const injected = options.selection?.(proposed, {index, manifest, grant});
+      if (injected !== undefined) return injected;
+      claiming = true;
+      try {
+        await append(streaming, proposed);
         state.selected = proposed;
         state.grantUses++;
-        return options.selection?.(proposed, {index, manifest, grant}) ??
-          {created: true, attempt: JSON.parse(proposed.wire),
-            ...(facts === undefined ? {} : {original})};
+        return {created: true, attempt: JSON.parse(proposed.wire), original};
+      } finally {
+        claiming = false;
       }
-      return {created: false, attempt: JSON.parse(state.selected.wire)};
     },
     async latestDeliveryRecordContract(identity: string) {
       assert(state.selected);
@@ -188,18 +196,12 @@ function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptio
     },
     async confirmDeliveryRecord(wire: unknown) { assert(state.record); assert.equal(wire, state.record.wire); },
     async appendDeliveryRecord(wire: string) {
-      const next = control.admit('delivery_record', wire, limits);
       assert(state.selected);
-      assert.equal(JSON.parse(next.wire).delivery_attempt_cid, state.selected.identity);
-      await options.beforeAppend?.(next);
-      if (state.record?.wire === next.wire) return;
-      assert.equal(control.deliveryTransition(state.record, next), true);
-      state.record = next;
-      state.records.push(wire);
+      await append(control.admit('delivery_record', wire, limits), state.selected);
     },
-    async putPublicationContract(name: string, wire: string) {
-      const value = control.admit(name, wire, limits);
-      contracts.set(value.identity, value);
+    async appendDeliveryCompletion(attempt: Attempt, receipt: DeliveryContractView, record: Record) {
+      assert.equal(attempt, state.selected);
+      await append(record, attempt, receipt);
     },
     async withCommittedResultRows(
       _key: Parameters<ReadRows>[0], definition: string,
@@ -374,48 +376,59 @@ export const deliveryAcceptanceCases: {
     assert.equal(terminal.confirmed_byte_count, Buffer.byteLength(output));
   },
   async 'repeated cleanup retains first/latest failures without repeating the original delivery'(api, control) {
-    const original = Object.freeze(new Error('initial streaming append failure'));
+    const original = Object.freeze(new Error('reading result material failed'));
+    const firstAppend = Object.freeze(new Error('terminal append failed'));
     const retries = [undefined, Object.freeze(new Error('retry failure')), 'primitive retry', null];
-    let appends = 0, allow = false;
     const wires: string[] = [];
-    const f = fixture(api, control, {beforeAppend: async record => {
-      wires.push(record.wire);
-      if (++appends === 1) throw original;
-      if (!allow) throw retries[appends - 2];
-    }});
+    const f = fixture(api, control, {
+      format: 'jsonl',
+      async readRows() { throw original; },
+      beforeAppend(record) {
+        if (JSON.parse(record.wire).state === 'streaming') return;
+        wires.push(record.wire);
+        if (wires.length === 1) throw firstAppend;
+        if (wires.length <= retries.length + 1) throw retries[wires.length - 2];
+      },
+    });
     let failure!: DeliveryFailure;
     await assert.rejects(f.deliver(), error => {failure = deliveryFailure(error); return true;});
     const initial = failure.cleanupHandle.status();
-    assert.deepEqual(initial.errors, [original]);
+    assert.deepEqual(initial.errors, [firstAppend]);
     for (let index = 0; index < retries.length; index++) {
       const status = await failure.cleanupHandle.retry();
       assert.equal(status.pending, true);
-      assert.deepEqual(status.errors, [original, retries[index]]);
-      assert.deepEqual(initial.errors, [original]);
-      assert.equal(f.state.readers, 0); assert.deepEqual(f.state.chunks, []);
-      assert.equal(f.state.finishes, 0); assert.deepEqual(f.state.records, []);
+      assert.deepEqual(status.errors, [firstAppend, retries[index]]);
+      assert.deepEqual(initial.errors, [firstAppend]);
+      assert.equal(f.state.readers, 1); assert.deepEqual(f.state.chunks, []);
+      assert.equal(f.state.finishes, 0);
+      assert.deepEqual(f.state.records.map(wire => JSON.parse(wire).state), ['streaming']);
       assert.equal(wires.at(-1), wires[0]);
     }
-    allow = true;
     assert.equal((await failure.cleanupHandle.retry()).pending, false);
     assert.equal(failure.cause, original); assert.equal(failure.primaryFailure, original);
-    assert.deepEqual(failure.cleanupErrors, [original, retries.at(-1)]);
+    assert.deepEqual(failure.cleanupErrors, [firstAppend, retries.at(-1)]);
     assert.deepEqual(f.state.records.map(wire => JSON.parse(wire).state), ['streaming', 'failed']);
-    assert.equal(f.state.readers, 0); assert.deepEqual(f.state.chunks, []);
+    assert.equal(f.state.readers, 1); assert.deepEqual(f.state.chunks, []);
     assert.equal(f.state.finishes, 0);
-    const finishedAppends = appends;
-    await failure.cleanupHandle.retry(); assert.equal(appends, finishedAppends);
+    const finishedAppends = wires.length;
+    await failure.cleanupHandle.retry(); assert.equal(wires.length, finishedAppends);
   },
   async 'concurrent cleanup shares one pending append and retry Promise'(api, control) {
     let entered!: () => void, release!: () => void;
     let appends = 0;
     const arrived = new Promise<void>(resolve => { entered = resolve; });
     const gate = new Promise<void>(resolve => { release = resolve; });
-    const original = Object.freeze(new Error('initial streaming append failed'));
-    const f = fixture(api, control, {beforeAppend: async () => {
-      if (++appends === 1) throw original;
-      if (appends === 2) { entered(); await gate; }
-    }});
+    const original = Object.freeze(new Error('reading result material failed'));
+    const firstAppend = Object.freeze(new Error('terminal append failed'));
+    const f = fixture(api, control, {
+      format: 'jsonl',
+      async readRows() { throw original; },
+      async beforeAppend(record) {
+        if (JSON.parse(record.wire).state === 'streaming') return;
+        if (++appends === 1) throw firstAppend;
+        if (appends === 2) { entered(); await gate; }
+      },
+    });
     let failure!: DeliveryFailure;
     await assert.rejects(f.deliver(), error => { failure = deliveryFailure(error); return true; });
     const first = failure.cleanupHandle.retry();
@@ -429,54 +442,51 @@ export const deliveryAcceptanceCases: {
     assert.equal(failure.cleanupPending, false);
     assert.equal(failure.cause, original);
     assert.equal(failure.primaryFailure, original);
-    assert.deepEqual(failure.cleanupErrors, [original]);
+    assert.deepEqual(failure.cleanupErrors, [firstAppend]);
     assert.deepEqual(f.state.records.map(wire => JSON.parse(wire).state),
       ['streaming', 'failed']);
-    assert.equal(appends, 3);
+    assert.equal(appends, 2);
     assert.equal((await failure.cleanupHandle.retry()).pending, false);
-    assert.equal(appends, 3, 'settled retries must not append again');
-    assert.equal(f.state.readers, 0);
+    assert.equal(appends, 2, 'settled retries must not append again');
+    assert.equal(f.state.readers, 1);
     assert.deepEqual(f.state.chunks, []);
     assert.equal(f.state.finishes, 0);
   },
   async 'concurrent cleanup cannot skip a failed terminal append'(api, control) {
-    let entered!: () => void, releaseFirst!: () => void, releaseSecond!: () => void;
-    let appends = 0, streamingRetries = 0;
+    let entered!: () => void, release!: () => void;
     const arrived = new Promise<void>(resolve => { entered = resolve; });
-    const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
-    const secondGate = new Promise<void>(resolve => { releaseSecond = resolve; });
-    const original = new Error('initial streaming append failed');
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const original = new Error('reading result material failed');
+    const firstAppend = new Error('terminal append failed');
     const terminalFailure = new Error('terminal append unavailable');
-    let terminalAvailable = false;
     const attempted: string[] = [];
-    const f = fixture(api, control, {beforeAppend: async record => {
-      attempted.push(record.wire);
-      if (++appends === 1) throw original;
-      if (JSON.parse(record.wire).state === 'streaming') {
-        if (++streamingRetries === 1) { entered(); await firstGate; }
-        else await secondGate;
-      } else if (!terminalAvailable) throw terminalFailure;
-    }});
+    const f = fixture(api, control, {
+      format: 'jsonl',
+      async readRows() { throw original; },
+      async beforeAppend(record) {
+        if (JSON.parse(record.wire).state === 'streaming') return;
+        attempted.push(record.wire);
+        if (attempted.length === 1) throw firstAppend;
+        if (attempted.length === 2) { entered(); await gate; throw terminalFailure; }
+      },
+    });
     let failure!: DeliveryFailure;
     await assert.rejects(f.deliver(), error => { failure = deliveryFailure(error); return true; });
     const first = failure.cleanupHandle.retry();
     await arrived;
     const second = failure.cleanupHandle.retry();
-    releaseFirst();
-    const firstStatus = await first;
-    releaseSecond();
-    const secondStatus = await second;
+    assert.equal(first, second);
+    release();
+    const [firstStatus, secondStatus] = await Promise.all([first, second]);
     assert.equal(firstStatus.pending, true);
     assert.equal(secondStatus.pending, true, 'no caller may discharge an unpersisted terminal');
     assert.equal(firstStatus, secondStatus);
     assert.equal(failure.cleanupPending, true);
     assert(f.state.record);
     assert.equal(JSON.parse(f.state.record.wire).state, 'streaming');
-    assert.deepEqual(failure.cleanupErrors, [original, terminalFailure]);
+    assert.deepEqual(failure.cleanupErrors, [firstAppend, terminalFailure]);
     assert.equal(failure.cause, original);
     assert.equal(failure.primaryFailure, original);
-    assert.equal(streamingRetries, 1);
-    terminalAvailable = true;
     const resumed = failure.cleanupHandle.retry();
     assert.notEqual(resumed, first, 'a failed flight must allow a later retry');
     assert.equal((await resumed).pending, false);
@@ -484,40 +494,45 @@ export const deliveryAcceptanceCases: {
     assert.deepEqual(f.state.records.map(wire => JSON.parse(wire).state),
       ['streaming', 'failed']);
     assert.equal(attempted[0], attempted[1]);
-    assert.equal(attempted[2], attempted[3], 'retry must retain the exact terminal wire');
-    assert.deepEqual(failure.cleanupErrors, [original, terminalFailure]);
+    assert.equal(attempted[1], attempted[2], 'retry must retain the exact terminal wire');
+    assert.deepEqual(failure.cleanupErrors, [firstAppend, terminalFailure]);
     await failure.cleanupHandle.retry();
-    assert.equal(attempted.length, 4);
-    assert.equal(f.state.readers, 0);
+    assert.equal(attempted.length, 3);
+    assert.equal(f.state.readers, 1);
     assert.deepEqual(f.state.chunks, []);
     assert.equal(f.state.finishes, 0);
   },
   async 'a rejected cleanup flight releases its guard for a later retry'(api, control) {
-    const original = new Error('initial streaming append failed');
+    const original = new Error('reading result material failed');
+    const firstAppend = new Error('terminal append failed');
     const observeFailure = new Error('cleanup handle could not be observed');
     const interruptedAppend = Object.defineProperty(new Error('retry append failed'), 'cleanupHandle', {
       get() { throw observeFailure; },
     });
     let appends = 0;
-    const f = fixture(api, control, {beforeAppend() {
-      appends++;
-      if (appends === 1) throw original;
-      if (appends === 2) throw interruptedAppend;
-    }});
+    const f = fixture(api, control, {
+      format: 'jsonl',
+      async readRows() { throw original; },
+      beforeAppend(record) {
+        if (JSON.parse(record.wire).state === 'streaming') return;
+        if (++appends === 1) throw firstAppend;
+        if (appends === 2) throw interruptedAppend;
+      },
+    });
     let failure!: DeliveryFailure;
     await assert.rejects(f.deliver(), error => { failure = deliveryFailure(error); return true; });
     const first = failure.cleanupHandle.retry();
     assert.equal(failure.cleanupHandle.retry(), first);
     await assert.rejects(first, error => error === observeFailure);
     assert.equal(failure.cleanupPending, true);
-    assert.deepEqual(failure.cleanupErrors, [original]);
+    assert.deepEqual(failure.cleanupErrors, [firstAppend]);
     assert.equal(appends, 2);
     const resumed = failure.cleanupHandle.retry();
     assert.notEqual(resumed, first);
     assert.equal((await resumed).pending, false);
-    assert.equal(appends, 4);
+    assert.equal(appends, 3);
     assert.equal(failure.cause, original);
-    assert.equal(f.state.readers, 0);
+    assert.equal(f.state.readers, 1);
     assert.deepEqual(f.state.chunks, []);
     assert.equal(f.state.finishes, 0);
   },
@@ -568,11 +583,12 @@ export const deliveryAcceptanceCases: {
       assert.equal(f.state.readers, 0);
       assert.equal(f.state.chunks.length, 0);
       assert.equal(f.state.records.length, 0);
-      assert.equal(f.state.grantUses, 1);
+      assert.equal(f.state.grantUses, 0);
     } finally { release(); await first; }
     assert.equal(f.state.readers, 1);
     assert.equal(f.state.finishes, 1);
     assert.equal(f.state.records.length, 2);
+    assert.equal(f.state.grantUses, 1);
   },
   async 'malformed or differently bound Store selections never expose bytes'(api, control) {
     for (const variant of ['cid', 'format', 'attemptId', 'grant', 'created-time']) {

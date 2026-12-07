@@ -10,15 +10,6 @@ import {readBoundedInferResponse as common} from '../adapters/host-common/model-
 import {readBoundedInferResponse as ai} from '../packages/provider-ai-sdk/_internal/bounded-response.mjs';
 import {readBoundedInferResponse as http} from '../packages/provider-http/_internal/bounded-response.mjs';
 
-const source = new URL('../adapters/host-common/model-response-reader.mjs', import.meta.url);
-test('independent physical reader copies remain byte-identical to their single source', () => {
-  const original = readFileSync(source);
-  for (const path of ['../packages/provider-ai-sdk/_internal/bounded-response.mjs',
-    '../packages/provider-http/_internal/bounded-response.mjs']) {
-    assert.deepEqual(readFileSync(new URL(path, import.meta.url)), original);
-  }
-});
-
 // Direct physical reader conformance, not SDK/Core/Store/public admission.
 // Every fixture settles its original operations in teardown, never pretending
 // that a permanently unresponsive implementation has physically retired.

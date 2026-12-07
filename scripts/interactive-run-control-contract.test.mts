@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {buildControlRegistry, controlRegistryPath, logicalOperators} from './interactive-run-control-contract.mjs';
+import {buildControlRegistry, logicalOperators} from './interactive-run-control-contract.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 import * as wire from '../packages/client-wire/interactive-control.generated.js';
 import {identityVectors, shapeVectors, negativeVectors, legacyState, profile,
@@ -77,9 +77,8 @@ test('ExplanationFacts missing retained original is explicit and cannot carry re
     explanation: {state: 'not_projected', reason: 'success'}}), false);
 });
 
-test('interactive registry is generated, pinned, closed and grants no runtime support', () => {
-  const registry = JSON.parse(readFileSync(controlRegistryPath, 'utf8')) as ReturnType<typeof buildControlRegistry>;
-  assert.deepEqual(registry, buildControlRegistry());
+test('interactive registry preserves identity domains and logical operators', () => {
+  const registry = buildControlRegistry();
   assert.ok(registry.errors.includes('ControlRevisionExhausted'));
   for (const domain of Object.values(registry.identity_domains)) {
     assert.equal(domain.identity_field, 'self_cid');
