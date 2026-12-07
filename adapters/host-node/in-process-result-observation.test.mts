@@ -148,12 +148,28 @@ test('partial and unopened Result responses release optional context without inv
 test('an optional context callback cannot repeat iterator work or replace its error',async()=>{
   let starts = 0, releases = 0;
   const marker = Object.assign(new Error('OriginalIterator'), {code: 'ResultUnavailable'});
-  const rows = await readLiveResult(() => {starts++; throw marker;}, undefined, () => ({
-    run(work) {try {return work();} finally {work();}},
+  const rows = await readLiveResult(async (_request, sink) => {
+    starts++;
+    for (const id of [1, 2, 3]) await writeLiveRow(sink, id);
+    throw marker;
+  }, undefined, () => ({
+    run(work) {
+      const original = work();
+      void Promise.resolve(work()).catch(() => {});
+      return original;
+    },
     release() {releases++; throw new Error('OptionalRelease');},
   }));
-  await assert.rejects(async () => {for await (const row of rows.frames) assert.fail(String(row));},
-    {code: 'ResultUnavailable'});
+  const values: Record<string, unknown>[] = [];
+  let failure: unknown;
+  try {
+    for await (const row of rows.frames) values.push(row.value);
+  } catch (error) {
+    failure = error;
+  }
+  assert.deepEqual(values, [{id: 1}, {id: 2}, {id: 3}]);
+  assert(failure instanceof Error && 'code' in failure);
+  assert.equal(failure.code, 'ResultUnavailable');
   assert.equal(starts, 1);
   assert.equal(releases, 1);
   await rows.close();
