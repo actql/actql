@@ -414,6 +414,16 @@ async fn LocalCommandPreparationOriginal::read_saved_files(
             (attempt_id, artifact, outcome)
           }
         }
+        if business.close_result_children_after_return() is Err(issue) {
+          let pending = "LocalResultCleanupPending: " +
+            command_preparation_cleanup_kind(issue)
+          stop(
+            match outcome {
+              Ok(_) => pending
+              Err(primary) => primary + "; cleanup=" + pending
+            },
+          )
+        }
         if delivery.json {
           reports.push(
             local_result_delivery_report(
@@ -424,13 +434,6 @@ async fn LocalCommandPreparationOriginal::read_saved_files(
         if outcome is Err(issue) {
           failure = Some(issue)
           break
-        }
-        if index + 1 < count &&
-          business.close_result_children_after_return() is Err(issue) {
-          stop(
-            "LocalResultCleanupPending: " +
-            command_preparation_cleanup_kind(issue),
-          )
         }
       }
       if receipt_export is Some((path, generation)) &&
