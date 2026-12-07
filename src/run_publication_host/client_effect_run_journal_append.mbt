@@ -205,6 +205,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
   confirm_cancellation : () -> Result[Unit, E],
   custody_lost : E,
   indexed_store~ : Bool = false,
+  publication_store~ : ClientLocalNodeValuesPublicationBinding? = None,
 ) -> Result[ClientEffectRunJournalAppend, ClientRunJournalAppendIssue[E]] {
   let record = snapshot.record
   guard record.run_admission is None &&
@@ -226,6 +227,17 @@ pub fn[E] prepare_client_effect_run_journal_append(
     return Err(ChangedIntent)
   }
   let definition = materials.run_definition
+  let publication_binding = match publication_store {
+    None => None
+    Some(store) =>
+      match
+        client_local_node_values_publication_binding_originals(
+          store, definition,
+        ) {
+        Some((_, body)) => Some(body)
+        None => return Err(InvalidOriginal)
+      }
+  }
   let preparing = snapshot.submission
   match read("client_submitted_intents", preparing.key) {
     Ok(Some(row)) if row.key == preparing.key &&
@@ -312,6 +324,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
       publication_policy,
       Some(packet),
       indexed_store~,
+      publication_binding~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

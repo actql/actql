@@ -69,9 +69,21 @@ pub fn prepare_client_effect_waiting_step(
     run.physical_start_claimed &&
     !run.cancellation_requested() &&
     run.checkpoint is None &&
-    run.publication_binding is None &&
     run.effect_material_originals is Some(_) &&
     @publication.run_definition_namespace(definition) == Some(store.0) else {
+    return Err(ForeignOriginal)
+  }
+  guard client_publication_store_binding_body(
+      store.0,
+      store.1,
+      store.2,
+      store.3,
+    )
+    is Ok(binding) &&
+    (
+      run.publication_binding is None ||
+      run.publication_binding == Some(binding)
+    ) else {
     return Err(ForeignOriginal)
   }
   match
@@ -112,11 +124,6 @@ pub fn prepare_client_effect_waiting_step(
     ) {
     Ok(value) => value
     Err(issue) => return Err(Waiting(issue))
-  }
-  let binding = match
-    client_publication_store_binding_body(store.0, store.1, store.2, store.3) {
-    Ok(binding) => binding
-    Err(_) => return Err(ForeignOriginal)
   }
   let body = match
     client_run_journal_row_body(

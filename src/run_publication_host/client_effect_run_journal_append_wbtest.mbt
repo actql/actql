@@ -57,7 +57,17 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     )
     .unwrap()
     .unwrap()
-  fn project(current, cancel) {
+  let store_authority = "sha256:" + "d".repeat(64)
+  let binding = select_client_local_node_values_publication_binding(
+    definition, "local", store_authority, 11UL, 22UL,
+  ).unwrap()
+  let foreign_definition = issue_client_effect_run_definition(
+    allowed, "local", "other-effect-run", at, until,
+  ).unwrap()
+  let foreign_binding = select_client_local_node_values_publication_binding(
+    foreign_definition, "local", store_authority, 11UL, 22UL,
+  ).unwrap()
+  fn project(current, cancel, publication_store) {
     prepare_client_effect_run_journal_append(
       snapshot,
       intent,
@@ -73,6 +83,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
       run_append_validate,
       cancel,
       "custody",
+      publication_store~,
     )
   }
   assert_true(
@@ -85,14 +96,18 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
         }
       },
       () => Err("must not inspect cancellation"),
+      Some(binding),
     )
     is Err(Observation("custody")),
   )
   assert_true(
-    project(read, () => Err("cancel observation failed"))
+    project(read, () => Err("cancel observation failed"), Some(binding))
     is Err(Observation("cancel observation failed")),
   )
-  let candidate = project(read, () => Ok(())).unwrap()
+  assert_true(
+    project(read, () => Ok(()), Some(foreign_binding)) is Err(InvalidOriginal),
+  )
+  let candidate = project(read, () => Ok(()), Some(binding)).unwrap()
   let (run, preparing, ready, locator) = client_effect_run_journal_append_rows(
     candidate,
   )
@@ -186,6 +201,13 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     body,
   ).unwrap()
   assert_true(policy is Some(_) && observation is Some(_))
+  assert_eq(
+    row.publication_binding,
+    client_local_node_values_publication_binding_originals(binding, definition).map(value => {
+        value.1
+      },
+    ),
+  )
   assert_false(
     row.dispatch_reserved ||
     row.physical_start_claimed ||
@@ -210,6 +232,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   let already = client_run_journal_row_body({
     ..row,
     effect_material_originals: None,
+    publication_binding: None,
     publication_policy_originals: None,
   }).unwrap()
   assert_true(
@@ -222,6 +245,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
         }
       },
       () => Err("must not inspect cancellation"),
+      Some(binding),
     )
     is Err(ForeignRun),
   )
@@ -328,12 +352,9 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   )
   assert_true(start(reserved, true, Some(claim)) is Err(InvalidOriginal))
 
-  assert_eq(claimed.publication_binding, None)
+  assert_eq(claimed.publication_binding, row.publication_binding)
   let binding = client_publication_store_binding_body(
-    "local",
-    "sha256:" + "b".repeat(64),
-    11UL,
-    22UL,
+    "local", store_authority, 11UL, 22UL,
   ).unwrap()
   let definition_cid = @publication.publication_contract_identity(definition)
   let cp_limits : @checkpoint.WireLimits = {
@@ -374,7 +395,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     claimed_row,
     artifact,
     persisted,
-    ("local", "sha256:" + "b".repeat(64), 11UL, 22UL),
+    ("local", store_authority, 11UL, 22UL),
     at,
     true,
   ).unwrap()
@@ -383,10 +404,24 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
       materials,
       candidate,
       claim,
+      claimed_row,
+      artifact,
+      persisted,
+      ("local", store_authority, 11UL, 23UL),
+      at,
+      true,
+    )
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    prepare_client_effect_waiting_step(
+      materials,
+      candidate,
+      claim,
       { ..claimed_row, revision: 3L, },
       artifact,
       persisted,
-      ("local", "sha256:" + "b".repeat(64), 11UL, 22UL),
+      ("local", store_authority, 11UL, 22UL),
       at,
       true,
     )

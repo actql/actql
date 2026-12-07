@@ -35,6 +35,7 @@ pub fn[I, E] prepare_request_effect_journal_append(
   custody_lost : E,
   stage_wire~ : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])? = None,
   indexed_store~ : Bool = false,
+  publication_store~ : @publication_host.ClientLocalNodeValuesPublicationBinding? = None,
 ) -> Result[
   @publication_host.ClientEffectRunJournalAppend,
   @publication_host.ClientRunJournalAppendIssue[E],
@@ -76,6 +77,7 @@ pub fn[I, E] prepare_request_effect_journal_append(
       confirm_cancellation,
       custody_lost,
       indexed_store~,
+      publication_store~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
