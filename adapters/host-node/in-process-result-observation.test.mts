@@ -60,6 +60,10 @@ async function readLiveResult(deliverResult: NodeResultDelivery, onConsumed?: ()
   return response as LiveResult;
 }
 
+function writeLiveRow(sink: Parameters<NodeResultDelivery>[1], id: number) {
+  return sink.write(Buffer.from(JSON.stringify({id}) + '\n'));
+}
+
 test('actual Result iterator continues the one ingress context through its original finally',async()=>{
   const{observer,records}=observing();let rows!: FixtureResult,receiver: unknown,starts=0;
   const response={frames:{async *[Symbol.asyncIterator](){
@@ -125,15 +129,23 @@ test('an optional context callback cannot repeat iterator work or replace its er
 });
 
 test('Result usage observation follows actual successful frame completion once',async()=>{
-  const log: string[]=[];
-  const response={frames:{async *[Symbol.asyncIterator](){
-    try{log.push('row');yield {id:1};}finally{log.push('original cleanup');}
-  }}};
-  const rows=wrap(response,()=>{log.push('usage');});
-  assert.deepEqual(log,[]);
-  const actual=[];for await(const row of rows.frames)actual.push(row);
-  assert.deepEqual(actual,[{id:1}]);assert.deepEqual(log,['row','original cleanup','usage']);
-  await rows.close();assert.deepEqual(log,['row','original cleanup','usage']);
+  const log: string[] = [];
+  const rows = await readLiveResult(async (_request, sink) => {
+    try {
+      log.push('row');
+      await writeLiveRow(sink, 1);
+    } finally {
+      log.push('original cleanup');
+    }
+    await sink.finish();
+  }, () => {log.push('usage');});
+  assert.deepEqual(log, []);
+  const actual = [];
+  for await (const row of rows.frames) actual.push(row.value);
+  assert.deepEqual(actual, [{id: 1}]);
+  assert.deepEqual(log, ['row', 'original cleanup', 'usage']);
+  await rows.close();
+  assert.deepEqual(log, ['row', 'original cleanup', 'usage']);
 });
 
 test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows',async()=>{
