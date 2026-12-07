@@ -71,6 +71,18 @@ priv enum LocalCommandPresentation {
 }
 
 ///|
+fn LocalCommandPresentation::map_response(
+  self : Self,
+  display : (String) -> String raise ClientStop,
+) -> Self raise ClientStop {
+  match self {
+    PresentedCommand(wire) => PresentedCommand(display(wire))
+    PresentSavedFiles(files) =>
+      PresentSavedFiles({ ..files, response: display(files.response), })
+  }
+}
+
+///|
 fn LocalCommandResultOriginal::file_presentation(
   original : Self,
   settings : LocalHostSettings,
@@ -331,12 +343,12 @@ fn LocalCommandPreparationOriginal::execute_selected_run(
     let result = self.present_retained_run(
       host, capture, configuration, runtime, crypto, child, reply,
     )
-    return if !json && result is PresentedCommand(wire) {
-      PresentedCommand(
-        self.display_saved_waiting_run(capture, configuration, wire),
-      )
-    } else {
+    return if json {
       result
+    } else {
+      result.map_response(wire => {
+        self.display_saved_waiting_run(capture, configuration, wire)
+      })
     }
   }
   let original_input = match preflight {
@@ -370,9 +382,9 @@ fn LocalCommandPreparationOriginal::execute_selected_run(
     child,
     selection,
   )
-  if !json && result is PresentedCommand(wire) {
-    PresentedCommand(self.display_fresh_waiting_run(settings, wire))
-  } else {
+  if json {
     result
+  } else {
+    result.map_response(wire => self.display_fresh_waiting_run(settings, wire))
   }
 }

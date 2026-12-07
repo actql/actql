@@ -316,9 +316,16 @@ export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) 
   assert.equal(JSON.parse(await readFile(join(project, 'run.receipt.json'), 'utf8')).version, 'actql-run-receipt/0.1');
   const paths = names.map(name => join(project, name + '.jsonl'));
   const before = await Promise.all(paths.map(path => lstat(path, {bigint: true})));
-  const retained = JSON.parse((await cli(args, project)).stdout) as NativeNamedFileReport;
+  const retainedReceipt = 'retained-run.receipt.json';
+  const retained = JSON.parse((await cli([...args, '--receipt', retainedReceipt], project)).stdout) as NativeNamedFileReport;
   assert.equal(retained.run.run_id, fresh.run.run_id);
   assert.deepEqual(retained.deliveries, fresh.deliveries);
+  assert.deepEqual(await readFile(join(project, retainedReceipt)), await readFile(join(project, 'run.receipt.json')));
+  console.log('Native source-free progress: retained Run receipt verified');
+  const human = await cli(args.filter(argument => argument !== '--json'), project);
+  assert.deepEqual(human.stdout.split('\n').slice(0, 2),
+    [`Run: ${JSON.stringify(fresh.run.run_id)}`, 'State: "succeeded"']);
+  console.log('Native source-free progress: human Run file delivery verified');
   for (const [index, path] of paths.entries()) {
     const after = await lstat(path, {bigint: true});
     assert.equal(after.ino, before[index].ino);

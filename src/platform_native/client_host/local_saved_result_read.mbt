@@ -274,7 +274,7 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
         return Err(SavedResultOriginalMismatch)
       }
       match
-        retained_saved_result_evidence(
+        self.retained_saved_result_evidence(
           selected,
           attempt,
           grant,
@@ -283,23 +283,17 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
           facts,
           policy_cid,
           row.body,
+          receipt,
         ) {
-        Ok(Some(fields)) => {
+        Ok(true) => {
           if file is Some((path, parent, name)) && receipt is Some(_) {
-            guard epoch_text(fields, "sink") == Some("file") &&
-              epoch_text(fields, "read_original_cid") ==
-              Some(self.selection_cid) &&
-              read_local_file_destination_original(fields) is Ok(destination) else {
-              return Err(SavedResultOriginalMismatch)
-            }
             if self.open_file_output_directory(path, parent, name) is Err(issue) {
               return Err(denied(issue))
             }
-            self.file_original = Some(destination)
           }
           (grant, row.body, None)
         }
-        Ok(None) => return Err(SavedResultOriginalMismatch)
+        Ok(false) => return Err(SavedResultOriginalMismatch)
         Err(issue) => return Err(SavedResultIssuanceFailure(issue))
       }
     }
@@ -449,7 +443,8 @@ fn prepare_native_saved_result_clock(
 }
 
 ///|
-fn retained_saved_result_evidence(
+fn NativeLocalReadPolicyBinding::retained_saved_result_evidence(
+  self : Self,
   selected : @publication.CommittedResultSelection,
   attempt : @publication.PublicationContract,
   grant : @publication.PublicationContract,
@@ -458,7 +453,8 @@ fn retained_saved_result_evidence(
   facts : @result_access.NativeResultReadFacts,
   policy_cid : String,
   body : Bytes,
-) -> Result[@decode.ObjectView?, @publication.DeliveryIssuanceIssue] {
+  receipt : @publication.PublicationContract?,
+) -> Result[Bool, @publication.DeliveryIssuanceIssue] {
   guard local_read_evidence_object(
       body,
       ["authorization_context", "data_ceiling", "egress_admission", "request"],
@@ -486,17 +482,32 @@ fn retained_saved_result_evidence(
     )
     is Ok(exact) &&
     exact == body else {
-    return Ok(None)
+    return Ok(false)
   }
-  let cid = wire => "sha256:" + @sha.hex(@utf8.encode(wire))
-  selected
-  .delivery_attempt_matches_evidence(
-    attempt,
-    grant,
-    scope,
-    cid(authorization),
-    cid(ceiling),
-    cid(egress),
+  let (authorization_cid, ceiling_cid, egress_cid) = if self.selection.sink
+    is File &&
+    receipt is Some(_) {
+    guard epoch_text(fields, "sink") == Some("file") &&
+      epoch_text(fields, "read_original_cid") == Some(self.selection_cid) &&
+      read_local_file_destination_original(fields) is Ok(destination) else {
+      return Ok(false)
+    }
+    self.file_original = Some(destination)
+    // Match the archived packet using the Run and Read policy already
+    // admitted on this loan. Its preimages also supply the three grant CIDs.
+    guard self.read_admission_preimages(request, facts, policy_cid)
+      is Ok(original) &&
+      original.authorization.wire == authorization &&
+      original.ceiling.wire == ceiling &&
+      original.egress.wire == egress else {
+      return Ok(false)
+    }
+    (original.authorization.cid, original.ceiling.cid, original.egress.cid)
+  } else {
+    let cid = wire => "sha256:" + @sha.hex(@utf8.encode(wire))
+    (cid(authorization), cid(ceiling), cid(egress))
+  }
+  selected.delivery_attempt_matches_evidence(
+    attempt, grant, scope, authorization_cid, ceiling_cid, egress_cid,
   )
-  .map(matches => if matches { Some(fields) } else { None })
 }

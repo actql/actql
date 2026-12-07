@@ -3766,19 +3766,20 @@ fn Store::inspect_committed_publication_in_scope(
 }
 
 ///|
-/// Read the committed index and its Run receipt in one Store snapshot.
+/// Read the committed index and its Run receipt on the caller's Journal loan.
 pub fn Store::inspect_committed_run_receipt(
   self : Store,
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
   limits : @publication.CommittedPublicationLimits,
-  borrowed_journal~ : @sqlite.NativeStoreWrite? = None,
+  borrowed_journal~ : @sqlite.NativeStoreWrite,
 ) -> Result[
   (@publication.PublicationContract, @publication.PublicationContract)?,
   NativePublicationStoreIssue,
 ] {
-  let inspect = store_read => {
+  self.with_borrowed_journal_write(borrowed_journal, () => {
+    let store_read = borrowed_journal.read_access()
     let read = () => {
       self
       .inspect_committed_publication_in_scope(
@@ -3810,14 +3811,7 @@ pub fn Store::inspect_committed_run_receipt(
         read()
       }
     })
-  }
-  match borrowed_journal {
-    Some(original) =>
-      self.with_borrowed_journal_write(original, () => {
-        inspect(original.read_access())
-      })
-    None => self.with_read(inspect)
-  }
+  })
 }
 
 ///|

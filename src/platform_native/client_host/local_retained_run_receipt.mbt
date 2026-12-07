@@ -181,13 +181,16 @@ fn NativeLocalHostConnection::observe_retained_run_receipt_with_operations(
     Ok(actual) if actual == binding => ()
     _ => return Err(ForeignOriginal)
   }
+  guard operations.store_write is Some(borrowed_journal) else {
+    return Err(OriginalUnavailable)
+  }
   let (index, receipt) = match
     store.inspect_committed_run_receipt(
       namespace_id,
       authority.scope,
       @publication.publication_contract_identity(definition),
       { wire_bytes: 65536, nodes: 8192, depth: 64, },
-      borrowed_journal=operations.store_write,
+      borrowed_journal~,
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Err(OriginalUnavailable)

@@ -420,7 +420,7 @@ pub fn Store::inspect_committed_run_receipt(
   _authority_scope_cid : String,
   _run_definition_cid : String,
   _limits : @publication.CommittedPublicationLimits,
-  borrowed_journal? : @sqlite.NativeStoreWrite?,
+  borrowed_journal~ : @sqlite.NativeStoreWrite,
 ) -> Result[
   (@publication.PublicationContract, @publication.PublicationContract)?,
   NativePublicationStoreIssue,
