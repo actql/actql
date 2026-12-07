@@ -4095,25 +4095,6 @@ pub fn client_program_issue_source_free_exported_local_effect_result_artifact(
 }
 
 ///|
-#export_name("clientProgramLocalEffectTableStorageMapping")
-pub fn client_program_local_effect_table_storage_mapping(
-  artifact : @publication_host.ClientEffectLocalResultArtifact,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @local_table.IcebergStorageMapping,
-  @local_table.IcebergStorageMappingIssue,
-] {
-  @local_table.issue_table_storage_mapping(
-    @publication_host.client_effect_local_relation_export_receipt(artifact),
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 #export_name("clientProgramBindTableInput")
 pub fn client_program_bind_table_input(
   owner : @publication_host.PreparedClientEffectComputation,
@@ -4145,38 +4126,6 @@ pub fn client_program_bind_table_input(
   @publication_host.bind_client_table_input(
     owner, inputs, member_index, artifact, identity, scope, operation_wire, reference,
     max_bytes, max_nodes, max_depth,
-  )
-}
-
-///|
-#export_name("clientProgramLocalTableStorageMappingJson")
-pub fn client_program_local_table_storage_mapping_json(
-  value : @local_table.IcebergStorageMapping,
-) -> String {
-  @local_table.table_storage_mapping_json(value)
-}
-
-///|
-#export_name("clientProgramLocalTableStorageMappingCid")
-pub fn client_program_local_table_storage_mapping_cid(
-  value : @local_table.IcebergStorageMapping,
-) -> String {
-  @local_table.table_storage_mapping_cid(value)
-}
-
-///|
-#export_name("clientProgramAdmitLocalTableStorageMapping")
-pub fn client_program_admit_local_table_storage_mapping(
-  wire : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @local_table.IcebergStorageMapping,
-  @local_table.IcebergStorageMappingIssue,
-] {
-  @local_table.admit_table_storage_mapping(
-    wire, max_bytes, max_nodes, max_depth,
   )
 }
 
@@ -4666,22 +4615,6 @@ pub fn client_program_table_operation_commit_outcome(
     operation, response_wire, status_code, expected_row_count, max_bytes, max_nodes,
     max_depth,
   ).map_err(issue => Commit(issue))
-}
-
-///|
-/// Local Connector physical admission is separate from the common logical
-/// commit Owner. Only the selected installation projects its saved response.
-#export_name("clientProgramLocalTableCommitResponse")
-pub fn client_program_local_table_commit_response(
-  response_wire : String,
-  status_code : Int32,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, @effect.TableCommitIssue] {
-  @local_table.project_iceberg_commit_response(
-    response_wire, status_code, max_bytes, max_nodes, max_depth,
-  )
 }
 
 ///|
@@ -10979,4 +10912,91 @@ pub fn client_program_effect_recovery_bindings_from_keys__js(
       )
     Err(js_boundary_error_3) => Err(js_boundary_error_3)
   }
+}
+
+///|
+#export_name("clientProgramInstallAcquisitionProfiles")
+pub fn client_program_install_acquisition_profiles(
+  names : FixedArray[String],
+  versions : FixedArray[String],
+) -> Result[@connector.InstalledAcquisitionProfiles[Int32], String] {
+  if names.length() != versions.length() {
+    return Err("InvalidInstalledConnectorEntry")
+  }
+  let declarations : Array[@connector.ProfileBundle[Int32, Unit, Unit]] = []
+  let mut names_units = 0
+  for index, name in names {
+    names_units += name.length()
+    declarations.push({
+      bundle: {
+        name,
+        acquisition: Some((_, _) => index),
+        fixed_compute: None,
+        effect: None,
+      },
+      acquisition_profile: Some(versions[index]),
+      effect_profile: None,
+    })
+  }
+  @connector.install_acquisition_profiles(
+    declarations,
+    names.length(),
+    names_units,
+  ).map_err(issue => {
+    match issue {
+      DuplicateProfile => "InstalledConnectorVersionAmbiguous"
+      _ => "InvalidInstalledConnectorEntry"
+    }
+  })
+}
+
+///|
+#export_name("clientProgramSelectAcquisitionProfile")
+pub fn client_program_select_acquisition_profile(
+  profiles : @connector.InstalledAcquisitionProfiles[Int32],
+  version : String,
+) -> Int32 {
+  profiles.select(version).unwrap_or(-1)
+}
+
+///|
+#export_name("clientProgramInstallEffectProfiles")
+pub fn client_program_install_effect_profiles(
+  names : FixedArray[String],
+  versions : FixedArray[String],
+) -> Result[@connector.InstalledEffectProfiles[Int32], String] {
+  if names.length() != versions.length() {
+    return Err("InvalidInstalledConnectorEntry")
+  }
+  let declarations : Array[@connector.ProfileBundle[Unit, Unit, Int32]] = []
+  let mut names_units = 0
+  for index, name in names {
+    names_units += name.length()
+    declarations.push({
+      bundle: {
+        name,
+        acquisition: None,
+        fixed_compute: None,
+        effect: Some((_, _) => index),
+      },
+      acquisition_profile: None,
+      effect_profile: Some(versions[index]),
+    })
+  }
+  @connector.install_effect_profiles(declarations, names.length(), names_units).map_err(issue => {
+      match issue {
+        DuplicateProfile => "InstalledConnectorVersionAmbiguous"
+        _ => "InvalidInstalledConnectorEntry"
+      }
+    },
+  )
+}
+
+///|
+#export_name("clientProgramSelectEffectProfile")
+pub fn client_program_select_effect_profile(
+  profiles : @connector.InstalledEffectProfiles[Int32],
+  version : String,
+) -> Int32 {
+  profiles.select(version).unwrap_or(-1)
 }

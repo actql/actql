@@ -139,7 +139,7 @@ pub fn prepare_installed_arena_domain_reply(InstalledArenaHost, InstalledArenaBa
 
 pub fn prepare_installed_arena_from_primitives(String, Bytes, Int64, Int64, Int, Int, Int, Int64, Int64, Int64, Int64) -> Result[InstalledArenaHost, @host_bootstrap.NativeBootstrapIssue]
 
-pub fn prepare_installed_arena_host(String, Bytes, Int64, Int64, @physical_resources.LedgerLimits, Int64, journal_shared_wal_bytes? : Int64, publication_shared_wal_bytes? : Int64) -> Result[InstalledArenaHost, @host_bootstrap.NativeBootstrapIssue]
+pub fn prepare_installed_arena_host(String, Bytes, Int64, Int64, @physical_resources.LedgerLimits, Int64, journal_shared_wal_bytes? : Int64) -> Result[InstalledArenaHost, @host_bootstrap.NativeBootstrapIssue]
 
 pub fn prepare_installed_arena_initial_domain_reply(InstalledArenaHost, InstalledArenaBackingBorrow, Int, Int, Int, Int, Int64) -> InstalledArenaDomainReply
 
@@ -402,7 +402,6 @@ pub fn InstalledArenaHost::return_backing_borrow(Self, InstalledArenaBackingBorr
 pub fn InstalledArenaHost::return_borrow(Self, InstalledArenaBorrow) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]
 pub fn InstalledArenaHost::return_process_transport(Self, InstalledArenaDomain, InstalledArenaProcess) -> Result[Unit, @host_bootstrap.NativeBackedProcessRegionIssue]
 pub fn InstalledArenaHost::select_local_host_journal_shared_wal(Self, InstalledArenaLocalHostResources) -> Result[Int64, InstalledArenaLocalHostResourcesIssue]
-pub fn InstalledArenaHost::select_local_host_publication_shared_wal(Self, InstalledArenaLocalHostResources) -> Result[Int64, InstalledArenaLocalHostResourcesIssue]
 pub fn InstalledArenaHost::spawn_prepared_process_child(Self, InstalledArenaDomain, InstalledArenaProcess) -> Result[Unit, @host_bootstrap.NativeBackedProcessRegionIssue]
 pub fn InstalledArenaHost::stop_live_channel(Self, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[Self, InstalledArenaDomain]) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::transfer_domain(Self, InstalledArenaDomain) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]

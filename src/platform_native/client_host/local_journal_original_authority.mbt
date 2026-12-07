@@ -102,7 +102,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
         self.check_original_read_lifetime().map(_ => material)
       } else {
         native_timing_count(33)
-        @host.bind_client_local_adopted_host_material(host.database, () => {
+        host.bind_current_adoption_material(() => {
           host.current_adoption_material_with_reads(
             () => self.check_current_in_original_read(),
             reads=Some(queries.access()),
@@ -114,7 +114,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
               }
             }),
           )
-        }).map_err(local_current_material_issue)
+        })
       }
       match admitted {
         Err(issue) => Err(issue)
@@ -153,6 +153,10 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
   if self.read_operation.is_invalidated() {
     return Err(OriginalResourceScopePending)
   }
+  let acquired = match original.borrow_combined_journal_queries(host.database) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   // The public command entry admitted current originals. Retain that material
   // throughout this operation; a trusted query or phase exchange is not an
   // additional Account/configuration admission boundary.
@@ -162,6 +166,7 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
     crypto: Some(host.epoch.crypto),
     stamp_original: None,
     write_host: Some(host),
+    store_write: acquired.map(acquired => acquired.1),
     stamped_write: None,
     failure: None,
     invalidate_snapshot: table => {
@@ -186,6 +191,7 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
     },
   }
   let result = operation(host, queries)
+  let returned = return_combined_journal_queries(acquired)
   let retire_installation_snapshot = installation_written is Some(written) &&
     written.val
   if retire_installation_snapshot {
@@ -193,10 +199,11 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
   }
   if retire_installation_snapshot ||
     queries.failure is Some(_) ||
+    returned is Err(_) ||
     self.read_operation_issue is Some(_) {
     self.clear_read_operation_facts()
   }
-  match (queries.failure, self.read_operation_issue, result) {
+  let selected = match (queries.failure, self.read_operation_issue, result) {
     (
       Some(issue),
       _,
@@ -214,6 +221,97 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
     }
     (None, Some(issue), _) => Err(issue)
     (None, None, result) => result
+  }
+  match returned {
+    Ok(_) => selected
+    Err(issue) => {
+      if self.read_operation_issue is None {
+        self.read_operation_issue = Some(issue)
+      }
+      match selected {
+        Err(_) => selected
+        Ok(_) => Err(issue)
+      }
+    }
+  }
+}
+
+///|
+fn NativeLocalJournalOriginalResources::bound_journal_route(
+  self : Self,
+  database : @sqlite.Database,
+) -> NativeLocalStoreOperation? {
+  match self.combined_store_operation {
+    Some(route) if route.bridge is Some(bridge) &&
+      database.matches_original_store_operation(bridge) => Some(route)
+    _ => None
+  }
+}
+
+///|
+fn NativeLocalJournalOriginalResources::has_combined_journal_read(
+  self : Self,
+  database : @sqlite.Database,
+  route : NativeLocalStoreOperation,
+) -> Bool {
+  self.store_operation is Some(active) &&
+  physical_equal(active, route.receiver) &&
+  active.phase == StoreRouteRead &&
+  !active.cleanup &&
+  active.ready &&
+  journal_database_matches_store_receiver_ffi(database, active)
+}
+
+///|
+fn NativeLocalJournalOriginalResources::borrow_combined_journal_queries(
+  self : Self,
+  database : @sqlite.Database,
+) -> Result[
+  (NativeLocalStoreOperation, @sqlite.NativeStoreWrite)?,
+  NativeLocalAdoptionIssue,
+] {
+  guard self.bound_journal_route(database) is Some(route) else {
+    return Ok(None)
+  }
+  match self.store_operation {
+    Some(_) => {
+      guard self.has_combined_journal_read(database, route) else {
+        return Err(OriginalResourceScopePending)
+      }
+      Ok(None)
+    }
+    None =>
+      route
+      .begin_captured_journal_read()
+      .map(access => Some((route, access)))
+      .map_err(journal_store_operation_issue)
+  }
+}
+
+///|
+fn return_combined_journal_queries(
+  acquired : (NativeLocalStoreOperation, @sqlite.NativeStoreWrite)?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  match acquired {
+    Some((route, _)) =>
+      route
+      .finish_captured_journal_read()
+      .map_err(journal_store_operation_issue)
+    None => Ok(())
+  }
+}
+
+///|
+fn journal_store_operation_issue(
+  issue : NativeLocalStoreOperationIssue,
+) -> NativeLocalAdoptionIssue {
+  match issue {
+    StoreOperationCapture(issue) => issue
+    StoreOperationResources(issue) => OriginalResources(issue)
+    StoreOperationSqlite(issue) => Physical(issue)
+    StoreOperationUnavailable
+    | StoreOperationForeignOriginal
+    | StoreOperationExecution(_) => OriginalResourceScopePending
   }
 }
 

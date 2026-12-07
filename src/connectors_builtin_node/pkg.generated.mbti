@@ -15,7 +15,6 @@ import {
   "actql/actql/connector_sdk",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/local",
-  "actql/actql/connectors/local/table",
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
   "actql/actql/connectors_builtin",
@@ -78,8 +77,6 @@ pub fn client_begin_journal_fact_write(@run_publication_host.ClientJournalFactGe
 pub fn client_bind_journal_fact_generation(@run_publication_host.ClientJournalPhysicalConnection) -> @run_publication_host.ClientJournalFactGeneration
 
 pub fn client_bind_journal_physical_connection(Double, Double, Double, Double) -> Result[@run_publication_host.ClientJournalPhysicalConnection, Unit]
-
-pub fn client_bind_node_committed_result_reader(@run_publication_host.ClientLocalPublicationStoreOriginal) -> ClientNodeCommittedResultReader
 
 pub fn client_bind_node_generated_content_store(@journal.Journal, String, String, Int64, Int64, Int64, () -> Unit) -> ClientNodeGeneratedContentStore
 
@@ -157,7 +154,9 @@ pub fn client_confirm_node_values_ready_write(@run_publication_host.ClientLocalN
 
 pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
-pub fn client_drive_node_saved_result(ClientNodeCommittedResultReader, @journal.Journal, String, String, String, String, String, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, () -> AuthorizationAccount, Int32, Int32, Int64, Int64, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, NodeSavedResultIO, () -> String) -> @js_async.Promise[NodeSavedDeliveryReply]
+pub fn client_drive_effect_send(JsEffectSendPorts) -> @js_async.Promise[JsEffectSendValue]
+
+pub fn client_drive_node_saved_result(@run_publication_host.ClientLocalPublicationStoreOriginal, @journal.Journal, String, String, String, String, String, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, () -> AuthorizationAccount, Int32, Int32, Int64, Int64, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, NodeSavedResultIO, () -> String) -> @js_async.Promise[NodeSavedDeliveryReply]
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
@@ -492,8 +491,6 @@ pub fn client_program_admit_installed_effect_captured_run(@client_local_host.Cli
 pub fn client_program_admit_installed_structured_sdk_capability(@model_execution.StructuredModelCapability, @model_execution.AdmittedModelProvider, @check_environment.ModelResponseProfileInstallation) -> Result[@model_execution.AdmittedStructuredModelProvider, @model_execution.StructuredModelCapabilityIssue]
 
 pub fn client_program_admit_local_effect_source_evidence(@run_publication_host.PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, @run_publication_host.ClientEffectLocalManifest, @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation], @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication.CapturedEffectSourceArtifact, Int32, Int32, Int32) -> Result[@run_publication.CapturedLocalEffectSourceEvidence, @run_publication.CapturedLocalEffectSourceIssue]
-
-pub fn client_program_admit_local_table_storage_mapping(String, Int32, Int32, Int32) -> Result[@table.IcebergStorageMapping, @table.IcebergStorageMappingIssue]
 
 pub fn client_program_admit_local_values_aoa_identity(@run_publication_host.PreparedClientProgram, Int32, String, String) -> Result[Unit, @run_publication_host.ClientValuesAoAAdmissionIssue]
 
@@ -2163,7 +2160,11 @@ pub fn client_program_infer_target_name(@run_publication_host.PreparedClientProg
 
 pub fn client_program_initial_jev_decision_profile() -> @check_environment.DecisionProbabilityProfile
 
+pub fn client_program_install_acquisition_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledCapabilityProfiles[Int32], String]
+
 pub fn client_program_install_async_model_provider(String) -> @model_execution.ModelProvider?
+
+pub fn client_program_install_effect_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledCapabilityProfiles[Int32], String]
 
 pub fn client_program_install_mock_profile(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@check_environment.ModelMockProfile, @check_environment.ModelTaskIssue]
 
@@ -3697,8 +3698,6 @@ pub fn client_program_local_effect_table_definition_cid(@run_publication_host.Cl
 
 pub fn client_program_local_effect_table_definition_json(@run_publication_host.ClientEffectLocalTableDefinition) -> String
 
-pub fn client_program_local_effect_table_storage_mapping(@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], Int32, Int32, Int32) -> Result[@table.IcebergStorageMapping, @table.IcebergStorageMappingIssue]
-
 pub fn client_program_local_file_timestamp(Int64, Int32) -> String?
 
 pub fn client_program_local_mock_account_before_signing_prepared(String, String, String, Array[(String, String)], Array[String], (String, String)?, Array[(String, String)], Int32, (Int64, Int64) -> Bool) -> Bool
@@ -3730,12 +3729,6 @@ pub fn client_program_local_standard_account_configuration(String, String, Strin
 pub fn client_program_local_standard_account_configuration_prepared(String, String, String, FixedArray[String], FixedArray[(String, String)], (String, String)?, String?, (Int64, Int64) -> Bool) -> Result[String, @execution_authorization.LocalStandardProfileIssue]?
 
 pub fn client_program_local_standard_account_profile() -> (String, String, String, String)
-
-pub fn client_program_local_table_commit_response(String, Int32, Int32, Int32, Int32) -> Result[String, @effect_application.TableCommitIssue]
-
-pub fn client_program_local_table_storage_mapping_cid(@table.IcebergStorageMapping) -> String
-
-pub fn client_program_local_table_storage_mapping_json(@table.IcebergStorageMapping) -> String
 
 pub fn client_program_local_values_aoa_cid(@run_publication_host.ClientValuesAoAIdentity) -> String
 
@@ -5449,9 +5442,13 @@ pub fn client_program_salesforce_source_target(@actql/actql/connectors/salesforc
 
 pub fn client_program_salesforce_source_target__js(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @query_planning.QueryRequirement) -> Result[FixedArray[String], @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
+pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
+
 pub fn client_program_select_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, @client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionEstimate, Array[String]) -> Result[@client_local_host.ClientDuckDBAcquisitionSelection, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_select_duckdb_acquisition__js(@query_planning.QueryRequirement, String, String, String, String, String, @client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionEstimate, FixedArray[String]) -> Result[@client_local_host.ClientDuckDBAcquisitionSelection, @client_local_host.ClientDuckDBAcquisitionIssue]
+
+pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
 pub fn client_program_select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -6001,9 +5998,9 @@ pub fn client_read_node_values_lookup(String, String, String, Double, Double, ((
 
 pub fn client_read_node_values_pending_start(@run_publication_host.ClientLocalNodeValuesFirstWrite, String, @run_publication_host.ClientRequestIdentity, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool) -> Result[(@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), Int32]
 
-pub fn client_read_node_values_sdk_delivery_attempt(ClientNodeCommittedResultReader, @journal.Journal, String, String, String, String, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, () -> AuthorizationAccount, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool, () -> String) -> Result[String, @journal.HostError]
+pub fn client_read_node_values_sdk_delivery_attempt(@run_publication_host.ClientLocalPublicationStoreOriginal, @journal.Journal, String, String, String, String, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, () -> AuthorizationAccount, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool, () -> String) -> Result[String, @journal.HostError]
 
-pub fn client_read_node_values_sdk_result_description(ClientNodeCommittedResultReader, @journal.Journal, String, String, String, String, String, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, () -> AuthorizationAccount, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool, () -> @journal.HostError, () -> String, Int64, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[String, @journal.HostError]
+pub fn client_read_node_values_sdk_result_description(@run_publication_host.ClientLocalPublicationStoreOriginal, @journal.Journal, String, String, String, String, String, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, () -> AuthorizationAccount, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool, () -> @journal.HostError, () -> String, Int64, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[String, @journal.HostError]
 
 pub fn client_read_node_values_submission(String, String, String, Double, Double, ((@run_publication_host.ClientSubmissionEpochCustody, Double, Double, Bytes, (String, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalNodeValuesSubmission?, String]) -> Result[@run_publication_host.ClientLocalNodeValuesSubmission?, String], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeValuesSubmission?, String]
 
@@ -8145,9 +8142,6 @@ type ClientLocalEffectHost
 
 type ClientLocalPreparationInputOriginal
 
-type ClientNodeCommittedResultReader
-pub fn[T] ClientNodeCommittedResultReader::read(Self, @journal.Journal, String, String, @run_publication.CommittedPublicationLimits, (Int64) -> Bool, (Int64) -> Bool, () -> Bool, @run_publication_host.ClientCommittedResultReadShape, (ClientNodePublicationRead) -> Result[@run_publication_host.ClientLocalSavedRunOriginal, ClientNodeValuesStoredPublicationIssue], (@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.CommittedReadContext) -> Result[Unit, ClientNodeValuesStoredPublicationIssue], (@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCommittedResultRead, ClientNodePublicationRead) -> Result[T, ClientNodeValuesStoredPublicationIssue]) -> Result[@run_publication_host.ClientJournalReadReply[T, @run_publication_host.ClientJournalOriginalDataStamp], ClientNodeValuesStoredPublicationIssue]
-
 type ClientNodeGeneratedContentHolding
 pub fn ClientNodeGeneratedContentHolding::client_persist_node_generated_content(Self, @run_publication.GeneratedContentReference, () -> Bool, Int32, Int32, Int32, Int32) -> Result[@value_admission.CheckedValue, @journal.HostError]
 pub fn ClientNodeGeneratedContentHolding::client_retire_node_generated_content(Self) -> Result[Unit, @journal.HostError]
@@ -8310,6 +8304,12 @@ pub enum JsCapturedRunPreparationLimits {
 type JsClientInferOccurrences
 
 type JsClientSerializationOccurrences
+
+#external
+pub type JsEffectSendPorts
+
+#external
+pub type JsEffectSendValue
 
 type NativeJsonValue
 

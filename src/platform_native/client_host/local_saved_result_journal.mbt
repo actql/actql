@@ -1,0 +1,290 @@
+///|
+/// The write reply keeps its own physical connection and original plan.
+struct NativeSavedResultWriteAttempt {
+  database : @sqlite.Database
+  changes : FixedArray[@host.ClientJournalPhysicalMutation]
+  mut observed : Bool
+}
+
+///|
+fn native_saved_result_commit_observation(
+  issue : NativeClientRunJournalIssue,
+) -> @sqlite.NativeSqliteTransactionObservation? {
+  match issue {
+    JournalStepFailed(
+      SqlStep(@sqlite.Commit, observation)
+      | ScopeStep(@sqlite.Commit, _, Some(observation)),
+      _,
+    ) => Some(observation)
+    _ => None
+  }
+}
+
+///|
+/// Reuse the Native Journal's exact guards, conditional writes and return
+/// classification. Only a physically issued COMMIT can lend its attempt.
+pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
+  with_read : (
+    (NativeLocalJournalCapture) -> Result[
+      NativeJournalCommitReceipt,
+      NativeLocalAdoptionIssue,
+    ],
+  ) -> Result[NativeJournalCommitReceipt, Issue],
+  plan : @host.ClientJournalPhysicalWritePlan,
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+  commit_issue : (NativeClientRunJournalIssue) -> Issue,
+  commit_cause : (NativeClientRunJournalIssue) -> Cause,
+  return_cause : (Issue) -> Cause?,
+  delivery_reservation~ : (String, Int64)? = None,
+  delivery_clock~ : @host.ClientJournalPhysicalWritePlan? = None,
+  delivery_deletion~ : @host.LocalSDKDeliveryDeletionFence? = None,
+) -> @host.ClientJournalCommitObservation[
+  Mark,
+  NativeSavedResultWriteAttempt,
+  Cause,
+  Issue,
+] {
+  let attempt : Ref[NativeSavedResultWriteAttempt?] = Ref(None)
+  let unissued : Ref[NativeClientRunJournalIssue?] = Ref(None)
+  let write_plan = match delivery_clock {
+    Some(clock) if plan.mutations
+      .iter()
+      .any(mutation => {
+        mutation.target.namespace_name ==
+        @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
+      }) =>
+      @host.ClientJournalPhysicalWritePlan::{
+        guards: FixedArray::from_array(
+          plan.guards.iter().concat(clock.guards.iter()).collect(),
+        ),
+        mutations: FixedArray::from_array(
+          clock.mutations.iter().concat(plan.mutations.iter()).collect(),
+        ),
+      }
+    _ => plan
+  }
+  let outcome = compare_exchange_native_journal_plan(
+    write => {
+      with_read(capture => {
+        let result = write(capture)
+        if result is Ok(JournalCommitUncertain(issue)) &&
+          native_saved_result_commit_observation(issue) is Some(observation) &&
+          capture.opening is JournalAcquired(host) {
+          if observation.result is Err({ reply: @sqlite.SqlNotIssued, .. }) {
+            unissued.val = Some(issue)
+          } else {
+            attempt.val = Some({
+              database: host.database,
+              changes: plan.mutations,
+              observed: false,
+            })
+          }
+        }
+        result
+      })
+    },
+    write_plan,
+    current,
+    commit_cause,
+    return_cause,
+    delivery_reservation~,
+    delivery_deletion~,
+  )
+  match outcome {
+    @host.Committed(_) => Committed(None)
+    @host.Conflict(issue) => Conflict(issue)
+    @host.DefinitelyNotCommitted(issue) => DefinitelyNotCommitted(issue)
+    @host.Unavailable(issue) => Unavailable(issue)
+    @host.OutcomeUnknown(_, cause) =>
+      match unissued.val {
+        Some(issue) => DefinitelyNotCommitted(commit_issue(issue))
+        None => OutcomeUnknown(attempt.val, cause)
+      }
+  }
+}
+
+///|
+pub fn[Mark, Evidence, Cause] read_native_saved_result_attempt(
+  store : @publication_store.Store,
+  attempt : NativeSavedResultWriteAttempt,
+  plan : @host.ClientSavedResultReadPlan[Mark],
+  confirm : (
+    @host.ClientJournalReadReply[
+      @host.ClientSavedResultOriginal[Evidence],
+      Mark,
+    ],
+  ) -> Bool,
+  storage_cause : (@publication_store.NativePublicationStoreIssue) -> Cause,
+) -> Result[Bool, @host.ClientSavedResultReadIssue[Cause]] {
+  guard plan is @host.ObserveSavedResultWrite(_, changes) &&
+    physical_equal(attempt.changes, changes) &&
+    !attempt.observed else {
+    return Err(SavedResultAttemptUnresolved)
+  }
+  attempt.observed = true
+  store
+  .observe_saved_result_commit(attempt.database, changes, rows => {
+    confirm({ original: SavedResultWriteOriginal(rows), stamp: None, })
+  })
+  .map_err(cause => SavedResultStorageFailure(storage_cause(cause)))
+}
+
+///|
+pub(all) enum NativeSavedResultCause {
+  SavedResultNativeStore(@publication_store.NativePublicationStoreIssue)
+  SavedResultNativeJournal(NativeClientRunJournalIssue)
+  SavedResultNativeBinding(NativeLocalReadBindingIssue)
+}
+
+///|
+/// The selected body and its schema came from the opening Read. Core lends
+/// this evidence only after START returns, and retains no SQL callback.
+struct NativeSavedResultEvidence {
+  capture : NativeLocalJournalCapture
+  selected : @publication.CommittedResultRead
+  schema : String
+  max_bytes : Int64
+  request_scope : String
+  maximum_scopes : Int64
+  clock : @host.ClientJournalPhysicalWritePlan?
+  deletion : @host.LocalSDKDeliveryDeletionFence
+}
+
+///|
+pub type NativeSavedResultReadReply = @host.ClientJournalReadReply[
+  @host.ClientSavedResultOriginal[NativeSavedResultEvidence],
+  @host.ClientJournalOriginalDataStamp,
+]
+
+///|
+/// Assemble Core's ports around the CLI's original synchronous Read and Write
+/// loans. Each callback must return its original before the next Core step.
+pub fn[Cause] bind_native_saved_result_ports(
+  store : @publication_store.Store,
+  request : @host.ClientSavedResultReadRequest,
+  max_row_bytes : Int32,
+  read : (@host.ClientSavedResultReadRequest, String) -> Result[
+    NativeSavedResultReadReply,
+    @host.ClientSavedResultReadIssue[Cause],
+  ],
+  write : (
+    (NativeLocalJournalCapture) -> Result[
+      NativeJournalCommitReceipt,
+      NativeLocalAdoptionIssue,
+    ],
+  ) -> Result[
+    NativeJournalCommitReceipt,
+    @host.ClientSavedResultReadIssue[Cause],
+  ],
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+  cause : (NativeSavedResultCause) -> Cause,
+) -> (
+  @host.ClientSavedResultJournal[
+    @host.ClientJournalOriginalDataStamp,
+    NativeSavedResultEvidence,
+    NativeSavedResultWriteAttempt,
+    Cause,
+  ],
+  @host.ClientSavedResultMaterialPort[NativeSavedResultEvidence, Cause],
+) {
+  let storage = issue => cause(SavedResultNativeStore(issue))
+  let commit = issue => cause(SavedResultNativeJournal(issue))
+  (
+    {
+      read_original: plan => {
+        match plan {
+          @host.ReadSavedResult(request, at) => read(request, at)
+          @host.ObserveSavedResultWrite(_, _) =>
+            Err(SavedResultOriginalMismatch)
+        }
+      },
+      compare_exchange: (plan, evidence) => {
+        compare_exchange_native_saved_result_plan(
+          write,
+          plan,
+          current,
+          issue => @host.SavedResultStorageFailure(commit(issue)),
+          commit,
+          issue => {
+            match issue {
+              @host.SavedResultStorageFailure(cause) => Some(cause)
+              _ => None
+            }
+          },
+          delivery_reservation=Some(
+            (evidence.request_scope, evidence.maximum_scopes),
+          ),
+          delivery_clock=evidence.clock,
+          delivery_deletion=Some(evidence.deletion),
+        )
+      },
+      read_attempt: (attempt, plan, confirm) => {
+        read_native_saved_result_attempt(store, attempt, plan, confirm, storage)
+      },
+    },
+    {
+      open: (selected, format, evidence) => {
+        guard physical_equal(selected, evidence.selected) &&
+          format == request.format else {
+          return Err(storage(@publication_store.StateCollision))
+        }
+        evidence
+        .with_material_read(store, cause, () => {
+          store.open_saved_result_material(
+            selected,
+            format,
+            evidence.schema,
+            request.chunk_bytes,
+            max_row_bytes,
+            request.limits,
+            Int64::min(
+              evidence.max_bytes,
+              request.max_output_bytes.unwrap_or(evidence.max_bytes),
+            ),
+          )
+        })
+        .map(lease => @host.ClientSavedResultMaterialLease::{
+          read: (offset, maximum) => {
+            evidence.with_material_read(store, cause, () => {
+              (lease.read)(offset, maximum)
+            })
+          },
+          release: () => {
+            evidence.with_material_read(store, cause, lease.release)
+          },
+        })
+      },
+    },
+  )
+}
+
+///|
+/// The admitted material already carries its grant and Result. Enter only its
+/// actual Host Read so Store can borrow it synchronously. Release before the
+/// next sink wait, without rerunning the Journal's authorization or selection.
+fn[T, Cause] NativeSavedResultEvidence::with_material_read(
+  self : Self,
+  store : @publication_store.Store,
+  cause : (NativeSavedResultCause) -> Cause,
+  material : () -> Result[T, @publication_store.NativePublicationStoreIssue],
+) -> Result[T, Cause] {
+  let capture = self.capture
+  let adoption = issue => cause(SavedResultNativeBinding(Adoption(issue)))
+  guard !capture.closing &&
+    capture.read_operation_issue is None &&
+    capture.opening is JournalAcquired(host) &&
+    capture.original_resources is Some(original) &&
+    original.bound_journal_route(host.database) is Some(route) &&
+    physical_equal(route.receiver.capture, capture) &&
+    route.bridge is Some(bridge) &&
+    store.matches_original_operation(bridge) &&
+    capture.read_operation.try_enter() is Some(entered) else {
+    return Err(adoption(OriginalResourceScopePending))
+  }
+  capture.read_operation = entered
+  let result = original.stage(@arena.HostRead, () => Ok(material()))
+  capture.read_operation = @host.client_journal_read_operation_idle()
+  result
+  .map_err(adoption)
+  .bind(result => result.map_err(issue => cause(SavedResultNativeStore(issue))))
+}

@@ -89,6 +89,7 @@ jobs:
       plan: ${{ steps.select.outputs.plan }}
       python_wheels: ${{ steps.select.outputs.python_wheels }}
       python_wheel_matrix: ${{ steps.select.outputs.python_wheel_matrix }}
+      python_native_acceptance: ${{ steps.select.outputs.python_native_acceptance }}
       moon_test_selection: ${{ steps.select.outputs.moon_test_selection }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -325,10 +326,13 @@ jobs:
         run: node --test scripts/native-cli-default-numeric.test.mjs
       - name: Test explicit release policy and publication refusal
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
-        run: node --test scripts/release-policy.test.mjs scripts/release-version-schema.test.mjs scripts/release-set.test.mjs scripts/release-review.test.mjs scripts/release-promotion-review.test.mjs scripts/release-registry.test.mjs scripts/release-stage.test.mjs scripts/release-native-registry.test.mjs scripts/release-native-publish.test.mjs scripts/release-native-latest.test.mjs scripts/release-public-install.test.mjs scripts/release-python-install.test.mjs scripts/release-python-publish.test.mjs scripts/release-python-cold-verifier.test.mjs scripts/release-native-install.test.mjs scripts/release-lanes.test.mjs scripts/release-fixed-source.test.mjs scripts/native-standalone-release.test.mjs scripts/native-cli-version.test.mjs scripts/installed-interface-correspondence.test.mjs scripts/initial-control-package-images.test.mjs
+        run: node --test scripts/release-policy.test.mjs scripts/release-version-schema.test.mjs scripts/release-review.test.mjs scripts/release-promotion-review.test.mjs scripts/release-registry.test.mjs scripts/release-stage.test.mjs scripts/release-native-registry.test.mjs scripts/release-native-publish.test.mjs scripts/release-native-latest.test.mjs scripts/release-public-install.test.mjs scripts/release-python-install.test.mjs scripts/release-python-publish.test.mjs scripts/release-python-cold-verifier.test.mjs scripts/release-native-install.test.mjs scripts/release-lanes.test.mjs scripts/release-fixed-source.test.mjs scripts/native-standalone-release.test.mjs scripts/native-cli-version.test.mjs scripts/installed-interface-correspondence.test.mjs scripts/initial-control-package-images.test.mjs
       - name: Test release candidate assembly and public consumer controls
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test scripts/node-directory-native-inputs.test.mjs scripts/produce-native-cli-darwin-local.test.mjs scripts/test-package-release-readme.test.mjs scripts/test-native-cli-public-install.test.mjs scripts/release-candidate-ci.test.mjs scripts/release-project-sequences.test.mjs scripts/release-project-node-action.test.mjs scripts/release-project-sequence-install.test.mjs scripts/native-cli-mock-regressions.test.mjs
+        run: node --test scripts/release-set.test.mjs scripts/node-directory-native-inputs.test.mjs scripts/produce-native-cli-darwin-local.test.mjs scripts/test-package-release-readme.test.mjs scripts/test-native-cli-public-install.test.mjs scripts/release-candidate-ci.test.mjs scripts/release-project-sequences.test.mjs scripts/release-project-node-action.test.mjs scripts/release-project-sequence-install.test.mjs scripts/native-cli-mock-regressions.test.mjs
+      - name: Test Python SDK release installation audits
+        if: needs.select-targets.outputs.profile != 'documentation'
+        run: python3 -B -m unittest discover -s packages/python-sdk/tests -p 'test_release_*install.py' -v
       - name: Install the pinned Python SDK test dependencies
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4 pydantic==2.12.5
@@ -905,6 +909,9 @@ jobs:
         run: |
           moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope
           node scripts/build-sdk-package.mjs --prepare
+      - name: Test the Local SQLite catalog and pending Content index
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        run: node --test adapters/store-local/local-sqlite-format-inspection.test.mjs
       - name: Test funded Model registry, Account and REST Common boundaries
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         env:
@@ -1110,17 +1117,8 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/client-readme-input
-      - name: Select the existing locked Table fixture interpreter
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Prepare locked physical dependencies for cold Effect restoration
-        run: |
-          python -m venv "$RUNNER_TEMP/readme-table-python"
-          "$RUNNER_TEMP/readme-table-python/bin/python" -m pip install --require-hashes -r adapters/connectors/local/iceberg/requirements.lock
       - name: Test collection, original README workflows and Effect denial/cancel/current controls
         env:
-          ACTQL_TABLE_PYTHON: ${{ runner.temp }}/readme-table-python/bin/python
           PYTHONDONTWRITEBYTECODE: '1'
         run: node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"
       - name: Test direct and CTE UNION budgets through original Results and cold Saved
@@ -1673,7 +1671,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-family-custody.test.mjs adapters/host-node/table-owned-site-retirement.test.mjs adapters/host-node/table-original-metadata.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-family-custody.test.mjs adapters/host-node/table-owned-site-retirement.test.mjs
   # Mutation checks run on schedule and manual dispatch only.
   client-distribution-mutations:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && github.event_name != 'pull_request' && needs.select-targets.outputs.profile == 'full' }}
@@ -1822,37 +1820,6 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
-      - name: Prepare locked Table physical dependencies
-        id: table-python
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
-        run: |
-          python -m venv "$RUNNER_TEMP/table-python"
-          "$RUNNER_TEMP/table-python/bin/python" -m pip install --require-hashes -r adapters/connectors/local/iceberg/requirements.lock
-      - name: Test packed Table Source inventory and cold Saved
-        id: packed-table-source
-        if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' && steps.table-python.outcome == 'success' }}
-        env:
-          ACTQL_TABLE_PYTHON: ${{ runner.temp }}/table-python/bin/python
-          ACTQL_TABLE_CASE_GROUP: source-inventory
-        run: |
-          test -n "${ACTQL_PACKED_CLIENT_PACKAGES:-}"
-          test -z "${ACTQL_TABLE_NORMAL_RELEASE:-}"
-          node --test scripts/packed-table-private-input.test.mjs
-      - name: Summarize packed Table Source failure
-        id: packed-table-source-summary
-        if: ${{ always() && matrix.group == 'connectors' && (steps.table-python.outcome == 'failure' || steps.packed-table-source.outcome == 'failure') }}
-        env:
-          CLIENT_ARTIFACT_ID: ${{ needs.client-packages.outputs.artifact-id }}
-          TABLE_PYTHON_OUTCOME: ${{ steps.table-python.outcome }}
-          TABLE_TEST_OUTCOME: ${{ steps.packed-table-source.outcome }}
-        run: |
-          {
-            printf '### Packed Table Source inventory\n\n'
-            printf 'Source: `%s`; Client artifact: `%s`.\n\n' "$GITHUB_SHA" "$CLIENT_ARTIFACT_ID"
-            printf 'Selection: `source-inventory` (one required case).\n\n'
-            printf 'Python preparation: `%s`; acceptance: `%s`.\n\n' "$TABLE_PYTHON_OUTCOME" "$TABLE_TEST_OUTCOME"
-            printf 'See [this run logs](%s/%s/actions/runs/%s) for the original setup or test failure.\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
-          } >> "$GITHUB_STEP_SUMMARY"
       - name: Test packed Local runtime assets
         if: ${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         run: node scripts/test-packed-local-node-assets.mjs
@@ -2200,12 +2167,15 @@ jobs:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
       ((github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && needs.select-targets.result == 'skipped') ||
-        (!inputs.native_shared_remote_linux && needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full')) }}
+        (!inputs.native_shared_remote_linux && needs.select-targets.result == 'success' &&
+          (needs.select-targets.outputs.profile == 'full' || needs.select-targets.outputs.python_native_acceptance == 'true'))) }}
     outputs:
       artifact-id: ${{ steps.local_evidence.outputs.artifact-id }}
       artifact-run-id: ${{ github.run_id }}
       artifact-run-attempt: ${{ github.run_attempt }}
       artifact-source-sha: ${{ github.sha }}
+      manifest-sha256: ${{ steps.local_cohort.outputs.manifest-sha256 }}
+      node-manifest-sha256: ${{ steps.python_native_node.outputs.manifest-sha256 }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.native_shared_remote_linux && 90 || 75 }}
     steps:
@@ -2351,6 +2321,8 @@ jobs:
             "$RUNNER_TEMP/native-cli-linux-local/release" \
             "$RUNNER_TEMP/native-cli-linux-local/cohort.json" \
             "$RUNNER_TEMP/native-cli-linux-local/production/artifact"
+          digest="$(sha256sum "$RUNNER_TEMP/native-cli-linux-local/release/release.json")"
+          printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
       - name: Require actual bounded Crypto allocator conformance
         if: ${{ !cancelled() && steps.local_cohort.outcome == 'success' }}
         timeout-minutes: 3
@@ -2366,6 +2338,14 @@ jobs:
           output="$RUNNER_TEMP/native-cli-linux-local"
           node scripts/package-release.mjs prepare "$output/node-release" release/0.0.2/node-cohort.json
           node scripts/test-native-cli-release-install.mjs "$output/release" "$output/node-release" --verified-remote-http
+      - name: Produce the matching Node cohort for cross-client acceptance
+        id: python_native_node
+        if: needs.select-targets.outputs.python_native_acceptance == 'true'
+        run: |
+          output="$RUNNER_TEMP/native-cli-linux-local/node-release"
+          node scripts/package-release.mjs prepare "$output" release/0.0.2/node-cohort.json
+          digest="$(sha256sum "$output/release.json")"
+          printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
       - name: Retain exact component and Local artifact receipts
         id: local_evidence
         if: always()
@@ -2800,7 +2780,7 @@ jobs:
     # protection. Never publish Draft-only evidence under that name.
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && 'draft-preparation' || 'check' }}
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux }}
-    needs: [select-targets, preflight, lint, core, host, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels,
+    needs: [select-targets, preflight, lint, core, host, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels, python-native-linux,
       native-separated-network, workers, connector-addition, duckdb-node, focused-tests, main-performance, health-quick, client-readme-packed, client-direct-model]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -3044,6 +3024,67 @@ jobs:
         env:
           WHEEL_PLATFORM: ${{ matrix.platform }}
         run: printf '%s=%s\n' "$WHEEL_PLATFORM" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+  python-native-linux:
+    name: Python SDK and Native Remote acceptance (Linux x64)
+    needs: [select-targets, native-cli-linux-local, python-wheels]
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() &&
+      needs.select-targets.result == 'success' && needs.select-targets.outputs.python_native_acceptance == 'true' &&
+      needs.native-cli-linux-local.result == 'success' && needs.python-wheels.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NPM_TOKEN: ''
+      NODE_AUTH_TOKEN: ''
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          python: 'true'
+      - name: Require the original same-source Native and Node cohorts
+        env:
+          ARTIFACT_ID: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          ARTIFACT_RUN_ID: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
+          ARTIFACT_RUN_ATTEMPT: ${{ needs.native-cli-linux-local.outputs.artifact-run-attempt }}
+          ARTIFACT_SOURCE_SHA: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+          EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
+        run: node scripts/native-cli-ci-artifact.mjs
+      - name: Download the original Native and Node cohorts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          path: ${{ runner.temp }}/python-native/cohorts
+          merge-multiple: true
+      - name: Download the accepted Linux wheel
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: python-sdk-wheel-linux-x64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-native/sdk/linux-x64
+      - name: Download the accepted Darwin wheel
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: python-sdk-wheel-darwin-arm64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-native/sdk/darwin-arm64
+      - name: Prepare the verified Remote HTTPS component for the test
+        timeout-minutes: 25
+        uses: ./.github/actions/prepare-python-native-test-http
+        with:
+          source: ${{ github.sha }}
+          platform: linux-x64-gnu
+          destination: ${{ runner.temp }}/python-native/remote
+      - name: Read the same original Runs through the installed Python SDK and Native CLI
+        env:
+          NATIVE_MANIFEST: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          NODE_MANIFEST: ${{ needs.native-cli-linux-local.outputs.node-manifest-sha256 }}
+        run: |
+          root="$RUNNER_TEMP/python-native"
+          mkdir "$root/scratch"
+          TMPDIR="$root/scratch" node scripts/test-native-cli-release-install.mjs \
+            "$root/cohorts/release" "$root/cohorts/node-release" --python-sdk-ci "$root/sdk" "$NATIVE_MANIFEST" "$NODE_MANIFEST" \
+            "$root/remote/preparation.json"
   native-separated-network:
     name: native-separated-network (${{ matrix.profile }})
     needs: [select-targets]

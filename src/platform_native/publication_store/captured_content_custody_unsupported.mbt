@@ -173,6 +173,13 @@ pub fn CapturedContentCustody::abandon_unpublished_generated(
 }
 
 ///|
+pub fn CapturedContentCustody::finish_published_generated(
+  _self : Self,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn CapturedContentCustody::retry_cleanup(
   _self : Self,
 ) -> Result[Bool, NativePublicationStoreIssue] {

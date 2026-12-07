@@ -1,10 +1,10 @@
 ///|
 // Presentation selection only. Names must come from the actual committed
 // Manifest, never a Policy allowlist or a current project declaration.
-fn local_result_name(
+fn local_result_names(
   original_names : String,
-  requested : String?,
-) -> String raise ClientStop {
+  requested : Array[String?],
+) -> Array[String] raise ClientStop {
   guard @decode.elements(local_input_cursor(original_names)) is Ok(items) else {
     stop("LocalResultInventoryUnavailable")
   }
@@ -20,20 +20,30 @@ fn local_result_name(
     names[name] = true
     sole = name
   }
-  match requested {
-    Some(name) => {
-      if !names.contains(name) {
-        stop("LocalResultNotDeclared")
+  requested.map(name => {
+    match name {
+      Some(name) => {
+        if !names.contains(name) {
+          stop("LocalResultNotDeclared")
+        }
+        name
       }
-      name
-    }
-    None => {
-      if names.length() != 1 {
-        stop("LocalResultNameRequired")
+      None => {
+        if names.length() != 1 {
+          stop("LocalResultNameRequired")
+        }
+        sole
       }
-      sole
     }
-  }
+  })
+}
+
+///|
+fn local_result_name(
+  original_names : String,
+  requested : String?,
+) -> String raise ClientStop {
+  local_result_names(original_names, [requested])[0]
 }
 
 ///|
@@ -71,15 +81,7 @@ fn LocalCommandResultOriginal::deliver(
 ) -> String raise ClientStop {
   native_timing_begin(6)
   defer native_timing_end(6)
-  let directory = @env.current_dir().unwrap_or_else(() => {
-    stop("ProjectConfigurationDirectoryUnavailable")
-  })
-  let delivery = local_result_delivery_selection(child, directory)
-  if delivery.files.is_empty() {
-    local_result_stdout_only(child)
-  } else if table {
-    stop("ConflictingLocalResultDelivery")
-  }
+  local_result_stdout_only(child)
   let format = local_result_format(child)
   let scope = self.scope
   let original = self.original
@@ -125,13 +127,7 @@ fn LocalCommandResultOriginal::deliver(
     self.capture.check_current_in_original_read(),
     "committed Result current",
   )
-  let names = self.result_names
-  if !delivery.files.is_empty() {
-    return local_result_file_deliveries(
-      settings, crypto, child, self, selected, names, delivery,
-    )
-  }
-  let result_name = local_result_name(names, optional(child, "result"))
+  let result_name = self.result_name
   let request : @local_result.NativeResultAccessRequest = {
     namespace_id: selected.namespace_id,
     authority_scope_cid: scope,

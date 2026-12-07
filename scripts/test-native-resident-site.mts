@@ -6,8 +6,11 @@
 import assert from 'node:assert/strict';
 import {prepareNativeResidentHttpLibrary, prepareNativeResidentSite, prepareNativeRuntimeBundle, prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
 import {nativeResidentPortableCoreBuildArgs, verifyNativeResidentPortablePreparation} from './native-resident-portable-preparation.mjs';
+import {retainResidentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
+import {crashResidentReconciliationObserver, stopConcurrentResidentControls, timedResidentPreparation} from './fixtures/native-resident-lifecycle.mjs';
+import {isResidentDiagnosticPhase, runResidentPhaseWatchdog} from './fixtures/native-resident-watchdog.mjs';
 import test from 'node:test';
-import {execFileSync, fork, spawn, type ChildProcess} from 'node:child_process';
+import {execFileSync, spawn, type ChildProcess} from 'node:child_process';
 import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
 import {once} from 'node:events';
 import {request as httpsRequest} from 'node:https';
@@ -76,217 +79,14 @@ type RetainedCoordinatorRecord = {request: ReturnType<Coordinator['admitDispatch
 type ResidentLine = {kind: string; text?: string; operation?: string; sent?: string; reason?: string;
   boundary?: string; attempt?: string; payloads?: string; point?: string; request_cid?: string;
   scope?: string; step?: string; claimant?: string};
-type FailureObservation = {kind: string; operation?: string; sent?: boolean | 'unselected'; reason?: string; boundary?: string};
 type ResidentSite = {child: ChildProcess; lines: ResidentLine[];
   exited: Promise<[number | null, NodeJS.Signals | null]>; stderr(): string};
-type ResidentPhaseFacts = {phase: string; line: number};
-type WatchdogReport = Partial<ResidentPhaseFacts> & {event: 'phase' | 'timeout' | 'supervisor-signal'; cleanup?: 'unconfirmed'};
-type WatchdogOptions = {forkChild?: typeof fork; phaseTimeoutMilliseconds?: number; killGraceMilliseconds?: number;
-  report?: (value: WatchdogReport) => void};
-type WatchdogResult = {code: number | null; signal: NodeJS.Signals | null; timedOut: boolean; lastPhase?: ResidentPhaseFacts};
 type ObservationError = Error & {code?: string; issueCode?: string};
 type ObservationFailure = {code?: string; message: string; cause?: unknown; issueCode?: string;
   binding: GatewayObservation['binding']; observation: unknown};
 
-// Attribute existing preparation work separately from fixture and execution time.
-// These closed phase labels contain no paths, case values or private failure data.
-function timedResidentPreparation<Value>(phase: string, prepare: () => Value) {
-  const started = performance.now(); let succeeded = false;
-  try { const original = prepare(); succeeded = true; return original; }
-  finally {
-    try {
-      console.error('ACTQL_NATIVE_CI_PHASE ' + JSON.stringify({scope: 'resident-preparation',
-        phase, milliseconds: Math.round(performance.now() - started), succeeded}));
-    } catch { /* Timing output cannot replace the original return or failure. */ }
-  }
-}
-
-// This harness's post-install watchdog owns only its fresh test process group.
-// Phase DATA is not a child stop, Store release, Site capacity or Host ACK.
-const residentPhaseKinds = new Set([
-  'bundle-activated', 'engine-contracts-enter', 'engine-contracts-return',
-  'run-environment-enter', 'run-environment-return', 'run-prepare-return',
-  'run-compile-return', 'run-allowed-return', 'run-definition-return',
-  'run-materials-enter', 'run-materials-return', 'oversized-materials-check',
-  'oversized-materials-return', 'result-definition-enter', 'result-definition-return',
-  'site-start', 'first-dispatch-enter', 'first-dispatch-return',
-  'wait-for-enter', 'wait-for-return', 'within-enter', 'within-return',
-  'concurrent-controls-stop-enter', 'concurrent-left-exit-return',
-  'concurrent-right-exit-return', 'concurrent-controls-stop-return',
-  'finally-enter', 'owned-children-closed', 'proxy-close-enter',
-  'gateway-close-enter', 'receiver-close-enter', 'store-cleanup-enter',
-  'cleanup-calls-returned',
-]);
-
-// Retain an earlier consumer refusal even when repeated relay offers fill the
-// tail. Closed labels only: no request identities, frame bodies or messages.
-function residentConsumerFailureSummary(lines: readonly (ResidentLine | null | undefined)[]) {
-  const kinds = new Set(['holder-started', 'holder-exited', 'holder-input-invalid',
-    'holder-input-frame', 'effect-computation-custody-retained', 'consumer-relayed',
-    'consumer-refused', 'consumer-unavailable', 'consumer-accept-pending',
-    'consumer-executed', 'consumer-failed', 'consumer-already-started']);
-  const reasons = new Set(['materials', 'retained-input', 'holder-custody', 'envelope',
-    'bundle-holding', 'owned-execution', 'journal', 'protocol', 'envelope-missing',
-    'values', 'start-claim-lost', 'start-cancelled', 'executor-entry-unrecorded',
-    ...['foreign-coordinator', 'foreign-site', 'stale-generation', 'foreign-runtime',
-      'foreign-connector', 'foreign-grant', 'foreign-issuer', 'unsupported-budget',
-      'materials-missing', 'materials-rejected', 'task-materials-rejected',
-      'foreign-source', 'unsupported-task', 'not-current', 'queue-full']
-      .flatMap(reason => [reason, 'refused-' + reason])]);
-  const selected = new Map<string, FailureObservation & {count: number}>();
-  const boundaries = new Set(['execution-family', 'producer-route',
-    'consumer-preparation', 'successor-custody']);
-  for (const line of lines) {
-    if (!kinds.has(line?.kind!)) continue;
-    if (line!.kind === 'holder-input-frame' && line!.operation !== 'consumer') continue;
-    const value: FailureObservation = {kind: line!.kind};
-    if (line!.kind === 'holder-input-frame') value.operation = 'consumer';
-    if (line!.kind === 'consumer-relayed') value.sent = line!.sent === 'true' ? true
-      : line!.sent === 'false' ? false : 'unselected';
-    if (line!.reason !== undefined) value.reason = reasons.has(line!.reason) ? line!.reason : 'unselected';
-    if (line!.boundary !== undefined) value.boundary = boundaries.has(line!.boundary) ? line!.boundary : 'unselected';
-    const key = JSON.stringify(value), previous = selected.get(key);
-    if (previous) previous.count++;
-    else selected.set(key, {...value, count: 1});
-  }
-  return [...selected.values()];
-}
-
-// First exact scalar line from the existing scoped Read failure emitter only.
-// Decimal strings preserve uint64 values; this is no allocation or cleanup ACK.
-function residentAllocationFailureSummary(stderr: string) {
-  const names = ['requested', 'known', 'depth', 'active', 'current', 'occupied',
-    'peak', 'control', 'pages', 'page_bytes', 'status', 'extent_domain',
-    'managed_prepared', 'managed_preparing', 'managed_remaining', 'managed_maximum'];
-  const pattern = new RegExp('^actql-scoped-allocation-failed' + names.map(name =>
-    ' ' + name + '=' + (name === 'status' ? '(-?(?:0|[1-9][0-9]{0,9}))'
-      : '((?:0|[1-9][0-9]{0,19}))')).join('') + '\\r?$', 'gm');
-  for (const match of stderr.matchAll(pattern)) {
-    const values = match.slice(1);
-    if (values.some((value, index) => index === 10
-      ? BigInt(value) < -2147483648n || BigInt(value) > 2147483647n
-      : BigInt(value) > 18446744073709551615n)) continue;
-    return Object.fromEntries(names.map((name, index) => [name, values[index]]));
-  }
-  return null;
-}
-
-// Publish only the same closed observer DATA already printed by this original
-// failure. Raw scratch and errors remain private; publication cannot replace it.
-async function retainResidentConsumerFailureSummary(directory: string, lines: readonly ResidentLine[], stderr = '') {
-  const observations = residentConsumerFailureSummary(lines);
-  console.error('ACTQL_NATIVE_RESIDENT_CONSUMER_FAILURE ' + JSON.stringify(observations));
-  try {
-    await writeFile(join(directory, 'resident-consumer-summary.json'),
-      JSON.stringify({version: 1, diagnosticOnly: true, observations,
-        allocationFailure: residentAllocationFailureSummary(stderr)}) + '\n',
-      {flag: 'wx', mode: 0o600});
-  } catch {
-    console.error('NativeResidentFailureSummaryUnavailable');
-  }
-}
-
-async function runResidentPhaseWatchdog(script: string, {
-  forkChild = fork, phaseTimeoutMilliseconds = 120000, killGraceMilliseconds = 5000,
-  report = value => console.error('ACTQL_NATIVE_RESIDENT_WATCHDOG ' + JSON.stringify(value)),
-}: WatchdogOptions = {}) {
-  const child = forkChild(script, process.argv.slice(2), {
-    env: {...process.env, ACTQL_TEST_RESIDENT_PHASE_CHILD: '1'},
-    detached: true, stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
-  });
-  let timer: NodeJS.Timeout | undefined, forceTimer: NodeJS.Timeout | undefined,
-    armed = false, timedOut = false, forceStopRequested = false,
-    supervisorSignal: NodeJS.Signals | undefined, lastPhase: ResidentPhaseFacts | undefined;
-  const signalOriginalGroup = (signal: NodeJS.Signals) => {
-    try { process.kill(-child.pid!, signal); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
-  };
-  const groupExists = () => {
-    try { process.kill(-child.pid!, 0); return true; }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; throw error; }
-  };
-  return await new Promise<WatchdogResult>((resolve, reject) => {
-    let closed: {code: number | null; signal: NodeJS.Signals | null} | undefined, finished = false;
-    const finish = () => {
-      if (finished || closed === undefined) return;
-      finished = true;
-      clearTimeout(timer); clearTimeout(forceTimer);
-      resolve({...closed, code: timedOut ? 124 : supervisorSignal === 'SIGINT' ? 130
-        : supervisorSignal === 'SIGTERM' ? 143 : closed.code, timedOut, lastPhase});
-    };
-    const stopOriginalGroup = (event: 'timeout' | 'supervisor-signal', signal?: NodeJS.Signals) => {
-      if (timedOut || supervisorSignal !== undefined) return;
-      if (event === 'timeout') timedOut = true;
-      else supervisorSignal = signal;
-      report({event, ...lastPhase, cleanup: 'unconfirmed'});
-      signalOriginalGroup('SIGTERM');
-      forceTimer = setTimeout(() => {
-        signalOriginalGroup('SIGKILL');
-        forceStopRequested = true;
-        finish();
-      }, killGraceMilliseconds);
-    };
-    const onTerm = () => stopOriginalGroup('supervisor-signal', 'SIGTERM');
-    const onInterrupt = () => stopOriginalGroup('supervisor-signal', 'SIGINT');
-    process.once('SIGTERM', onTerm);
-    process.once('SIGINT', onInterrupt);
-    const returnSignalHandlers = () => {
-      process.removeListener('SIGTERM', onTerm);
-      process.removeListener('SIGINT', onInterrupt);
-    };
-    child.once('close', returnSignalHandlers);
-    child.once('error', returnSignalHandlers);
-    child.on('message', (value: Partial<ResidentPhaseFacts & {kind: string}> | undefined) => {
-      if (timedOut || supervisorSignal !== undefined || value?.kind !== 'native-resident-phase' ||
-          !residentPhaseKinds.has(value.phase!) ||
-          !Number.isSafeInteger(value.line) || value.line! < 0 || value.line! > 10000) return;
-      lastPhase = {phase: value.phase!, line: value.line!};
-      report({event: 'phase', ...lastPhase});
-      if (value.phase === 'bundle-activated') armed = true;
-      if (!armed) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => stopOriginalGroup('timeout'), phaseTimeoutMilliseconds);
-    });
-    child.once('error', error => {
-      clearTimeout(timer); clearTimeout(forceTimer); reject(error);
-    });
-    child.once('close', (code, signal) => {
-      closed = {code, signal};
-      if ((!timedOut && supervisorSignal === undefined) || forceStopRequested || !groupExists()) finish();
-      // A descendant that ignored TERM still belongs to this original test
-      // group. Keep the existing grace before its bounded forced shutdown.
-      // If KILL preceded this close event, its expired timer cannot settle us
-      // again. Return the same nonzero/unconfirmed result as close-before-KILL.
-    });
-  });
-}
-
-// The irreconcilable-allocation fixture deliberately retains durable debt.
-// Recreate only its owned observer process abruptly: graceful close cannot
-// acknowledge that debt, and process death is never a resource cleanup ACK.
-async function crashResidentReconciliationObserver(site: ResidentSite) {
-  assert.equal(site.child.kill('SIGKILL'), true,
-    'the original reconciliation observer must still be live');
-  const [code, signal] = await site.exited;
-  assert.equal(code, null);
-  assert.equal(signal, 'SIGKILL');
-}
-
-// These are process-exit observations only. The original controls still own
-// their graceful shutdown; a stalled control remains watchdog failure.
-async function stopConcurrentResidentControls(left: ResidentSite, right: ResidentSite) {
-  residentPhase('concurrent-controls-stop-enter');
-  left.child.kill('SIGTERM');
-  right.child.kill('SIGTERM');
-  await Promise.all([
-    left.exited.then(() => residentPhase('concurrent-left-exit-return')),
-    right.exited.then(() => residentPhase('concurrent-right-exit-return')),
-  ]);
-  residentPhase('concurrent-controls-stop-return');
-}
-
 function residentPhase(phase: string) {
-  if (!residentPhaseKinds.has(phase)) throw new Error('InvalidResidentDiagnosticPhase');
+  if (!isResidentDiagnosticPhase(phase)) throw new Error('InvalidResidentDiagnosticPhase');
   const line = Number(new Error().stack?.split('\n').slice(2)
     .map(frame => /test-native-resident-site\.mjs:(\d+):/u.exec(frame)?.[1])
     .find(value => value !== undefined) ?? 0);
@@ -3021,7 +2821,7 @@ try {
   assert.equal(fifthTerminal.state[0], 3);
   await within(gateway.release({dispatch: fifth}), 'fifth release');
   assert.equal((await entries()).length, 5);
-  await stopConcurrentResidentControls(left, right);
+  await stopConcurrentResidentControls(left, right, residentPhase);
 
   // 8. A released output also frees its payload in the Site's Store: runs
   //    one after another never exhaust a Store sized for one payload.

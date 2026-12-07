@@ -277,21 +277,21 @@ fn verify_captured_private_table_input(
     @publication_host.client_effect_local_artifact_invocation_cid(artifact),
     @publication_host.client_effect_local_invocation_cid(invocation),
   )
-  let mapping = @local_table.issue_table_storage_mapping(
-    @publication_host.client_effect_local_relation_export_receipt(artifact),
+  let schema_cid = @execution.relation_schema_cid(
+    @execution.completed_relation_export_schema_identity(receipt),
+  )
+  let mapping_fields = "\"schema_cid\":\"" +
+    schema_cid +
+    "\",\"version\":\"test-storage-mapping/0.1\""
+  let mapping_cid = native_publication_cid("{" + mapping_fields + "}")
+  let reference = @effect.admit_storage_mapping_reference(
+    RelationKind,
+    "{\"mapping_cid\":\"" + mapping_cid + "\"," + mapping_fields + "}",
     65536,
     4096,
     16,
   ).unwrap()
-  let reference = @local_table.storage_mapping_reference(
-    mapping, 65536, 4096, 16,
-  ).unwrap()
-  assert_eq(
-    @local_table.table_storage_mapping_schema_cid(mapping),
-    @execution.relation_schema_cid(
-      @execution.completed_relation_export_schema_identity(receipt),
-    ),
-  )
+  assert_eq(@effect.storage_mapping_reference_schema_cid(reference), schema_cid)
   let identity = @publication_host.issue_source_free_client_effect_local_identity(
     prepared, inputs, 0, artifact, 100, 65536, 4096, 32,
   ).unwrap()
@@ -324,9 +324,9 @@ fn verify_captured_private_table_input(
       @request_scope.logical_request_scope_cid(scope) +
       "\",\"namespace\":[\"analytics\"],"
     let suffix = "\"schema_cid\":\"" +
-      @local_table.table_storage_mapping_schema_cid(mapping) +
+      schema_cid +
       "\",\"storage_mapping_cid\":\"" +
-      @local_table.table_storage_mapping_cid(mapping) +
+      mapping_cid +
       "\",\"table_name\":\"private_input\",\"version\":\"actql-table-operation/0.1\"}"
     let request_cid = native_publication_cid(prefix + suffix)
     prefix + "\"request_cid\":\"" + request_cid + "\"," + suffix

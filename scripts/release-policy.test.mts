@@ -66,11 +66,13 @@ test('source and scope remain explicit and duplicate or redirected targets are r
 });
 
 test('Python has an explicit package/platform/profile selection and no npm-style channel', () => {
-  const target = {id: 'python', ecosystem: 'pypi', packages: ['actql', 'actql-sdk', 'actql-local-runtime'],
-    platforms: ['manylinux_2_28_x86_64'], profiles: ['local'], destination: 'https://upload.pypi.org/legacy/', channels: []};
+  const target = {id: 'python', ecosystem: 'pypi', packages: ['actql-sdk'],
+    platforms: ['linux-x64', 'darwin-arm64'], profiles: ['remote'], destination: 'https://upload.pypi.org/legacy/', channels: []};
   const selected = admitReleaseRequest({...request(), targets: [target]}, policy);
   assert.deepEqual(selected.request.targets, [target]);
   assert.throws(() => admitReleaseRequest({...request(), targets: [{...target, channels: ['latest']}]}, policy));
+  assert.throws(() => admitReleaseRequest({...request(), targets: [{...target, packages: ['actql-sdk', 'actql']}]}, policy),
+    /PyPI accepts only the SDK/u);
   // Request syntax does not certify platform readiness; plan states that gap.
   assert(releasePlan({...request(), targets: [target]}, policy).pending.some(value => value.includes('platform acceptance')));
 });

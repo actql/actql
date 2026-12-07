@@ -5,6 +5,90 @@ priv enum NativeDeliveryTerminalWrite {
 }
 
 ///|
+/// The original connection is already fenced. Return the exact lookup Read
+/// before acknowledging its observation, including on a failed comparison.
+pub fn Store::observe_saved_result_commit(
+  self : Store,
+  database : @sqlite.Database,
+  mutations : FixedArray[@run_host.ClientJournalPhysicalMutation],
+  confirm : (FixedArray[@run_host.ClientJournalPhysicalRow?]) -> Bool,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  if !physical_equal(self.database, database) ||
+    self.saved_result_lookup is Some(_) {
+    return Err(StateCollision)
+  }
+  self.with_write(
+    fn(_) {
+      self
+      .require_original_publication_database_file()
+      .bind(_ => {
+        let lookup = match self.database.prepare_lookup_read() {
+          Ok(@sqlite.ReadyLookupRead(value)) => value
+          Ok(@sqlite.PendingLookupRead(value, issue)) => {
+            self.saved_result_lookup = Some(value)
+            return Err(Database(issue))
+          }
+          Err(issue) => return Err(Database(issue))
+        }
+        self.saved_result_lookup = Some(lookup)
+        let observed = observe_saved_result_commit_rows(lookup, mutations).map(
+          confirm,
+        )
+        match lookup.finish() {
+          Err(issue) =>
+            Err(
+              OperationCleanup(
+                match observed {
+                  Ok(_) => None
+                  Err(primary) => Some(primary)
+                },
+                Database(issue),
+              ),
+            )
+          Ok(_) => {
+            self.saved_result_lookup = None
+            observed.bind(value => {
+              self.require_original_publication_database_file().map(_ => value)
+            })
+          }
+        }
+      })
+    },
+    cleanup_work=true,
+    final_close=true,
+    physical_cleanup=true,
+  )
+}
+
+///|
+fn observe_saved_result_commit_rows(
+  lookup : @sqlite.NativeLookupRead,
+  mutations : FixedArray[@run_host.ClientJournalPhysicalMutation],
+) -> Result[
+  FixedArray[@run_host.ClientJournalPhysicalRow?],
+  NativePublicationStoreIssue,
+] {
+  let rows : Array[@run_host.ClientJournalPhysicalRow?] = []
+  for mutation in mutations {
+    let key = mutation.target
+    match
+      lookup.read_with_body_limit(
+        key.namespace_name,
+        key.key,
+        mutation.body.length().to_int64(),
+      ) {
+      Ok(row) =>
+        rows.push(
+          Some({ key: key.key, revision: row.revision, body: row.body, }),
+        )
+      Err(@sqlite.NotFound) => rows.push(None)
+      Err(issue) => return Err(Database(issue))
+    }
+  }
+  Ok(FixedArray::from_array(rows))
+}
+
+///|
 priv struct NativeDeliveryTerminalOriginal {
   proposal : @publication.PublicationStoreTerminalProposal
   mut commit_failure : @sqlite.NativeSqliteJournalCommitFailure?

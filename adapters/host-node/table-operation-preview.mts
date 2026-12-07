@@ -7,7 +7,6 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {checkedTableWriteBinding, verifyTableWriteBinding} from './table-write-binding.mjs';
 
-import type {createIcebergPhysicalBridge} from '../connectors/local/host/iceberg-process.mjs';
 
 type WireBounds = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type MaterialBounds = WireBounds & Readonly<{maxWork: number}>;
@@ -36,12 +35,14 @@ type Runtime = Parameters<typeof checkedTableWriteBinding>[0] & Readonly<{
     bindingWork: number, planFields: number, planBytes: number, planNodes: number, planDepth: number,
     members: number, targets: number, footprintWork: number, sourceWork: number): unknown;
 }>;
-type Bridge = Pick<ReturnType<typeof createIcebergPhysicalBridge>, 'issueStorageMapping' | 'admitStorageMapping'>;
+type Bridge = Readonly<{
+  issueStorageMapping(input: {control: object; artifact: unknown; limits: MaterialBounds}): WireIdentity;
+  admitStorageMapping(input: {control: object; mappingWire: string; limits: MaterialBounds}): WireIdentity;
+}>;
 type WireIdentity = Readonly<{wire: string; identity: string}>;
 type TableInput = Readonly<{wire: string}>;
 type TablePreview = Readonly<{operationWire: string; subjectCid: string}>;
-type Control = Parameters<Bridge['issueStorageMapping']>[0]['control'] &
-  Parameters<Bridge['admitStorageMapping']>[0]['control'] & Readonly<{
+type Control = Readonly<{
     issueSourceFreeLocalEffectIdentity(prepared: unknown, inputs: unknown, index: number,
       artifact: WireIdentity, limits: MaterialBounds): WireIdentity;
     bindTableInput(prepared: unknown, inputs: unknown, index: number, artifact: WireIdentity,

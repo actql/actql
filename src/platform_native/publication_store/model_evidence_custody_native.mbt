@@ -192,6 +192,7 @@ struct ModelEnteredRawReadExtent {
 pub fn Store::model_entered_raw_read_construction(
   self : Store,
   raw : @publication.BoundModelRawResponse,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
@@ -205,6 +206,7 @@ pub fn Store::model_entered_raw_read_construction(
   }
   self.observe_entered_model_raw_extent(
     @publication.model_raw_response_store_binding(raw),
+    original_read~,
   )
 }
 
@@ -212,11 +214,12 @@ pub fn Store::model_entered_raw_read_construction(
 fn Store::observe_entered_model_raw_extent(
   self : Store,
   selection : (String, String, String, String, Int32),
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  self.with_read(fn(store_read) {
+  let observe_extent = fn(store_read : @sqlite.NativeStoreRead) {
     match require_store_open(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -262,7 +265,8 @@ fn Store::observe_entered_model_raw_extent(
         },
       ),
     )
-  })
+  }
+  self.with_read(observe_extent, original_read~)
 }
 
 ///|
@@ -272,6 +276,7 @@ pub fn ModelEnteredRawReadExtent::verify_original(
   self : ModelEnteredRawReadExtent,
   crypto : @signature.Library,
   key : Bytes,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.store.inspect_private_evidence_wire_at_extent(
     "model_evidence_custody",
@@ -300,6 +305,7 @@ pub fn ModelEnteredRawReadExtent::verify_original(
       }
       Ok(())
     },
+    original_read~,
   )
 }
 
@@ -441,11 +447,12 @@ pub fn Store::model_settlement_restore_construction(
   attempt_cid : String,
   role : ModelSettlementReadRole,
   evidence_cid : String,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  self.with_read(fn(store_read) {
+  let observe_extent = fn(store_read : @sqlite.NativeStoreRead) {
     match require_store_open(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -501,7 +508,8 @@ pub fn Store::model_settlement_restore_construction(
         { ..layout, retained, },
       ),
     )
-  })
+  }
+  self.with_read(observe_extent, original_read~)
 }
 
 ///|
@@ -511,6 +519,7 @@ pub fn ModelSettlementReadExtent::read_original_wire(
   self : ModelSettlementReadExtent,
   crypto : @signature.Library,
   key : Bytes,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[String, NativePublicationStoreIssue] {
   self.store
   .read_private_evidence_wire_at_extent(
@@ -521,6 +530,7 @@ pub fn ModelSettlementReadExtent::read_original_wire(
     self.evidence_cid,
     crypto,
     key,
+    original_read~,
   )
   .bind(wire => {
     if @scalar.admit_utf8_length(wire, self.max_wire) is Ok(_) {

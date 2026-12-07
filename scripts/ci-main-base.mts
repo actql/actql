@@ -69,9 +69,10 @@ export function fullCheckpointJobs(gateJobs: readonly string[]) {
   assert(Array.isArray(gateJobs) && gateJobs.includes('preflight') && gateJobs.includes('core'), 'Invalid gate policy');
   // Main metrics and the health monitor are push-only, not proof-reuse inputs.
   // The focused-only profile is an alternative to full execution, not a
-  // missing full-family obligation. Manual macOS opt-in is checked separately;
+  // missing full-family obligation. Cross-client acceptance is PR-only.
+  // Manual macOS opt-in is checked separately;
   // do not generalize these exceptions to arbitrary skipped or missing jobs.
-  return ['check', ...gateJobs.filter(name => !['focused-tests', 'main-performance', 'health-quick'].includes(name))
+  return ['check', ...gateJobs.filter(name => !['focused-tests', 'main-performance', 'health-quick', 'python-native-linux'].includes(name))
     .flatMap(name => name === 'core' ? ['core (js)', 'core (wasm)',
       ...nativeCoreCiPartitions.map(partition => `core (native ${partition})`)] : name === 'native-separated-network'
       ? ['native-separated-network (direct)', 'native-separated-network (store)']

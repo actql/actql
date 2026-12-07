@@ -99,8 +99,10 @@ export function admitReleaseRequest(value: unknown, policy: unknown) {
     assert(Array.isArray(target.channels));
     assert.equal(new Set(target.channels).size, target.channels.length, 'Duplicate channels');
     target.channels.forEach(admitReleaseChannel);
-    if (target.ecosystem === 'pypi') assert.equal(target.channels.length, 0, 'PyPI has no npm-style channels');
-    else assert(target.channels.length, 'Select release channels explicitly');
+    if (target.ecosystem === 'pypi') {
+      assert.deepEqual(target.packages, ['actql-sdk'], 'PyPI accepts only the SDK release wheel');
+      assert.equal(target.channels.length, 0, 'PyPI has no npm-style channels');
+    } else assert(target.channels.length, 'Select release channels explicitly');
   }
   exact(value.notes, ['summary', 'breakingChanges', 'migration', 'knownLimitations']);
   text(value.notes.summary);

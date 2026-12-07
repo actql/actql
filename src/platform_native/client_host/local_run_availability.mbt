@@ -2,15 +2,14 @@
 // A query refusal is not absence. Only a completed original return permits an
 // unknown observation; a pending physical scope remains a command failure.
 fn run_availability_query_issue(
-  operation : NativeLocalStoreOperation,
   issue : @publication_store.NativePublicationStoreIssue,
 ) -> Result[@publication.ResultAvailabilityReason, NativeClientRunJournalIssue] {
-  match operation.pending_scope() {
-    Ok(false) => ()
-    _ => return Err(PublicationObservation(issue))
-  }
   match issue {
     @publication_store.OperationRouting(_, _)
+    | @publication_store.Database(
+      @sqlite.OperationRoutingBefore(_)
+      | @sqlite.OperationRoutingAfter(_, _),
+    )
     | @publication_store.OperationCleanup(_, _)
     | @publication_store.CleanupPending
     | @publication_store.ReaderBusy
@@ -23,116 +22,63 @@ fn run_availability_query_issue(
 ///|
 fn observe_run_result_availability(
   journal : NativeClientRunJournal,
-  authority : NativeLocalPolicyAuthority,
   original : NativeClientOriginalRunSelection,
   manifest : @publication.PublicationContract,
   store : @publication_store.Store,
   namespace_id : String,
-  operation : NativeLocalStoreOperation,
+  write : @sqlite.NativeStoreWrite,
+  policy_originals : String?,
   name : String,
   observed_at : String,
-  reads : NativeClientJournalReadAccess,
 ) -> Result[@publication.ResultAvailability, NativeClientRunJournalIssue] {
-  if !authority.current_for(journal, original.request) {
-    return Err(AuthorizationDenied)
-  }
-  let resolved = match
-    store.resolve_committed_result(
+  let (retention, trusted_at) = match
+    store.observe_original_result_status(
+      write,
       namespace_id,
       original.scope,
       @publication.publication_contract_identity(original.definition),
       name,
-      65536,
-      8192,
-      64,
+      observed_at,
+      { wire_bytes: 65536, nodes: 8192, depth: 64, },
+      resolved => {
+        if @publication.publication_contract_identity(resolved.result_manifest) !=
+          @publication.publication_contract_identity(manifest) {
+          return Err(NativeClientRunJournalIssue::CustodyLost)
+        }
+        journal
+        .select_publication_policy(
+          policy_originals,
+          OriginalRequest,
+          resolved.read.effective_data_policy_cid,
+        )
+        .map(_ => ())
+      },
     ) {
-    Ok(Some(value)) => value
-    Ok(None) =>
+    Ok(Ok(Some(value))) => value
+    Ok(Ok(None)) =>
       return Ok({
         name,
         state: @publication.Unavailable,
         reason: @publication.NotPublished,
       })
-    Err(issue) =>
-      return run_availability_query_issue(operation, issue).map(reason => {
-        name,
-        state: @publication.Unknown,
-        reason,
-      })
-  }
-  if @publication.publication_contract_identity(resolved.result_manifest) !=
-    @publication.publication_contract_identity(manifest) {
-    return Err(CustodyLost)
-  }
-  // Retained Policy availability is metadata, not a new Policy evaluation or
-  // named-Result Account grant. Payload reading remains separately authorized.
-  match
-    journal.lookup_publication_policy_original(
-      original.request,
-      resolved.read.effective_data_policy_cid,
-      authority,
-      reads=Some(reads),
-    ) {
-    Ok(_) => ()
-    Err(PublicationPolicy(@checked.MissingDependency)) =>
+    Ok(Err(PublicationPolicy(@checked.MissingDependency))) =>
       return Ok({
         name,
         state: @publication.Unavailable,
         reason: @publication.PolicyUnavailable,
       })
-    Err(issue) => return Err(issue)
-  }
-  let schema = match store.read_result_schema(resolved.read.result_schema_cid) {
-    Ok(value) => value
+    Ok(Err(issue)) => return Err(issue)
     Err(issue) =>
-      return run_availability_query_issue(operation, issue).map(reason => {
-        name,
-        state: @publication.Unknown,
-        reason,
-      })
-  }
-  match
-    store.observe_publication_payload_facts(
-      [resolved.binding],
-      [schema],
-      65536,
-      8192,
-      64,
-    ) {
-    Ok(_) => ()
-    Err(issue) =>
-      return run_availability_query_issue(operation, issue).map(reason => {
-        name,
-        state: @publication.Unknown,
-        reason,
-      })
-  }
-  let clock = match
-    @publication.result_retention_clock_contract_cid(resolved.retention) {
-    Ok(value) => value
-    Err(issue) => return Err(PublicationObservation(DeliveryIssuance(issue)))
-  }
-  let trusted_at = match store.observe_trusted_clock(clock, observed_at) {
-    Ok(value) => value
-    Err(issue) =>
-      return run_availability_query_issue(operation, issue).map(reason => {
+      return run_availability_query_issue(issue).map(reason => {
         name,
         state: @publication.Unknown,
         reason,
       })
   }
   let retention = match
-    @publication.result_read_availability(
-      manifest,
-      name,
-      resolved.retention,
-      trusted_at,
-    ) {
+    @publication.result_read_availability(manifest, name, retention, trusted_at) {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(DeliveryIssuance(issue)))
-  }
-  if !authority.current_for(journal, original.request) {
-    return Err(AuthorizationDenied)
   }
   match retention {
     "available" =>
@@ -219,7 +165,7 @@ fn NativeLocalHostConnection::observe_original_run_availability(
     Err(issue) => return Err(Journal(issue))
   }
   // Authenticate the namespace/physical Store before any Result lookup.
-  let retained_binding = match
+  let (retained_binding, policy_originals) = match
     self.journal.transaction_with_reads(
       () => {
         if !authority.current_for(self.journal, original.request) {
@@ -241,7 +187,7 @@ fn NativeLocalHostConnection::observe_original_run_availability(
         if run.run_observation_originals is None {
           return Err(CustodyLost)
         }
-        Ok(run.publication_binding)
+        Ok((run.publication_binding, run.publication_policy_originals))
       },
       reads=Some(operations.reads),
     ) {
@@ -256,25 +202,30 @@ fn NativeLocalHostConnection::observe_original_run_availability(
     Err(issue) =>
       return Err(Journal(PublicationObservation(DeliveryIssuance(issue))))
   }
+  guard operations.store_write is Some(write) else {
+    return Err(Journal(CustodyLost))
+  }
   let observations : Array[@publication.ResultAvailability] = []
   for name in names {
     let observed = match
       observe_run_result_availability(
         self.journal,
-        authority,
         original,
         manifest,
         store,
         namespace_id,
-        operation,
+        write,
+        policy_originals,
         name,
         observed_at,
-        operations.reads,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))
     }
     observations.push(observed)
+  }
+  if !authority.current_for(self.journal, original.request) {
+    return Err(Journal(AuthorizationDenied))
   }
   let run_id = match @publication.run_definition_run_id(original.definition) {
     Ok(value) => value

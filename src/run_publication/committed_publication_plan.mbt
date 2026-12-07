@@ -321,14 +321,6 @@ pub fn[E] PublicationCommitPreparation::admit_stored_publication(
 }
 
 ///|
-pub fn AdmittedCommittedPublication::matches_head(
-  self : AdmittedCommittedPublication,
-  head : CommittedPublicationHead,
-) -> Bool {
-  self.head == head
-}
-
-///|
 /// Once the corresponding original Store mark is admitted, select one Result
 /// without retaining or rebuilding the full publication. The record and
 /// any requested schema are read from the same snapshot as the admitted head.
@@ -538,9 +530,24 @@ pub fn CommittedResultSelection::read_available_at(
 }
 
 ///|
+/// Compare the complete retained wire after applying the Run's adopted Source
+/// policy to the original retention envelope when one was selected.
 pub fn CommittedResultSelection::matches_retention(
   self : Self,
   retention : PublicationContract,
+  limits : CommittedPublicationLimits,
+  data_policy_cid? : String,
 ) -> Bool {
-  self.record.retention.wire == retention.wire
+  let expected = match data_policy_cid {
+    None => Ok(retention)
+    Some(cid) =>
+      issue_result_retention_for_data_policy(
+        retention,
+        cid,
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      )
+  }
+  expected is Ok(original) && self.record.retention.wire == original.wire
 }

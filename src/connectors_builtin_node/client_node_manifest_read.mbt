@@ -18,7 +18,7 @@ extern "js" fn node_manifest_match(
 
 ///|
 extern "js" fn node_manifest_observe(
-  rows : @node_journal.WriteRows,
+  rows : @node_journal.ReadRows,
   kind : String,
   namespace_name : String,
   key : String,
@@ -53,6 +53,21 @@ fn node_manifest_match_exact(
 }
 
 ///|
+fn node_manifest_selection_current(
+  rows : @node_journal.ReadRows,
+  original : @publication_host.ClientCommittedResultRead,
+) -> Bool {
+  let deletion = original.deletion.target()
+  node_manifest_observe(rows, "key", deletion.namespace_name, deletion.key, (
+    key,
+    revision,
+    body_bytes,
+  ) => { key, revision, body_bytes, })
+  is None &&
+  node_manifest_match_exact(rows, [original.head, original.record])
+}
+
+///|
 fn node_manifest_issue(
   issue : @publication_host.ClientManifestReadIssue,
 ) -> @node_journal.HostError {
@@ -74,33 +89,32 @@ fn node_manifest_issue(
 ///|
 fn write_node_manifest_use(
   journal : @node_journal.Journal,
-  before : @publication_host.ClientJournalOriginalDataStamp,
-  head : @publication_host.ClientJournalPhysicalExactRow,
+  clock_stamp : @publication_host.ClientJournalOriginalDataStamp,
+  original : @publication_host.ClientCommittedResultRead,
   plan : @publication_host.ClientManifestReadUse,
 ) -> Result[Unit, @node_journal.HostError] {
   let mut staged = false
   let written = journal.write(
     (rows, write) => {
-      if !write.follows(before) {
+      if !write.follows(clock_stamp) {
         @node_journal.abort_write(
-          node_publication_coded_error("ResultDescriptionUnavailable"),
+          node_description_issue(DescriptionUnavailable),
         )
       }
+      let read = node_manifest_write_rows(rows)
       let result = plan.stage(
         target => {
           let (kind, key) = match target {
             ReadKey(key) => ("key", key)
             ReadAfter(key) => ("after", key)
           }
-          node_manifest_observe(rows, kind, key.namespace_name, key.key, (
+          node_manifest_observe(read, kind, key.namespace_name, key.key, (
             key,
             revision,
             body_bytes,
           ) => { key, revision, body_bytes, })
         },
-        exact => {
-          node_manifest_match_exact(node_manifest_write_rows(rows), exact)
-        },
+        exact => node_manifest_match_exact(read, exact),
         mutation => {
           rows.insert(
             mutation.target.namespace_name,
@@ -121,12 +135,7 @@ fn write_node_manifest_use(
     Err(cause) =>
       if staged &&
         journal.recover(cause, rows => {
-          rows.matches_exact(
-            head.namespace_name,
-            head.row.key,
-            head.row.revision,
-            head.row.body,
-          ) &&
+          node_manifest_selection_current(rows, original) &&
           plan.observed(exact => node_manifest_match_exact(rows, exact))
         })
         is Ok(true) {
@@ -156,7 +165,7 @@ fn node_description_issue(
 /// Manifest grant use. The same journal owns all three scopes.
 #export_name("clientReadNodeValuesSdkResultDescription")
 pub fn client_read_node_values_sdk_result_description(
-  reader : ClientNodeCommittedResultReader,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
   journal : @node_journal.Journal,
   namespace_id : String,
   authority_scope_cid : String,
@@ -187,9 +196,10 @@ pub fn client_read_node_values_sdk_result_description(
   let (_, _, named) = @publication_host.client_local_node_values_installed_control(
     policy,
   )
-  let (original, before) = match
+  let before = Ref(None)
+  let original = match
     with_node_values_saved_result(
-      reader,
+      store,
       journal,
       namespace_id,
       authority_scope_cid,
@@ -205,9 +215,9 @@ pub fn client_read_node_values_sdk_result_description(
       cancelled,
       ReadResultWithSchema(now()),
       (_, original, _) => Ok(original),
+      record_stamp=Some(stamp => before.val = Some(stamp)),
     ) {
-    Ok({ original, stamp: Some(before), }) => (original, before)
-    Ok(_) => return Err(node_description_issue(DescriptionUnavailable))
+    Ok(original) => original
     Err(OriginalMissing) =>
       return Err(node_description_issue(DescriptionGrantDenied))
     Err(cause) => return Err(node_committed_result_read_error(cause, named))
@@ -216,6 +226,9 @@ pub fn client_read_node_values_sdk_result_description(
   guard selected.retention_clock_contract_cid() is Ok(clock) else {
     return Err(node_description_issue(DescriptionInvalidClock))
   }
+  guard before.val is Some(before_stamp) else {
+    return Err(node_description_issue(DescriptionUnavailable))
+  }
   let mut sampled = ""
   let clock_stamp = match
     journal.write(
@@ -223,7 +236,7 @@ pub fn client_read_node_values_sdk_result_description(
         if cancelled() {
           @node_journal.abort_write(cancel_cause())
         }
-        if !write.follows(before) {
+        if !write.follows(before_stamp) {
           @node_journal.abort_write(
             node_description_issue(DescriptionUnavailable),
           )
@@ -283,9 +296,7 @@ pub fn client_read_node_values_sdk_result_description(
     fund_body,
   )
   .map_err(node_manifest_issue)
-  .bind(plan => {
-    write_node_manifest_use(journal, clock_stamp, original.head, plan)
-  })
+  .bind(plan => write_node_manifest_use(journal, clock_stamp, original, plan))
   .bind(_ => {
     let returned_at = now()
     if cancelled() {

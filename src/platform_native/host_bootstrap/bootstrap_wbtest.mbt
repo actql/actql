@@ -218,9 +218,8 @@ test "installed Journal shared WAL reserves exact bytes until original backing r
   let original = { identity: 31, }
   let foreign = { identity: 31, }
   let bytes = 64L * test_page_bytes_ffi()
-  let shared_wal_bytes = 2L * test_page_bytes_ffi()
-  let publication_wal_bytes = 3L * test_page_bytes_ffi()
-  let total = bytes + shared_wal_bytes + publication_wal_bytes
+  let shared_wal_bytes = 5L * test_page_bytes_ffi()
+  let total = bytes + shared_wal_bytes
   let baseline = test_supplier(original, bytes)
   let refuse = prepare_installed_arena_supplier(
     original,
@@ -231,7 +230,6 @@ test "installed Journal shared WAL reserves exact bytes until original backing r
     { ..baseline.limits, execution_bytes: total - 1L, },
     baseline.control_envelope_bytes,
     journal_shared_wal_bytes=shared_wal_bytes,
-    publication_shared_wal_bytes=publication_wal_bytes,
   )
   assert_true(refuse is Err(Unavailable))
   let selected = prepare_installed_arena_supplier(
@@ -243,7 +241,6 @@ test "installed Journal shared WAL reserves exact bytes until original backing r
     { ..baseline.limits, execution_bytes: total, },
     baseline.control_envelope_bytes,
     journal_shared_wal_bytes=shared_wal_bytes,
-    publication_shared_wal_bytes=publication_wal_bytes,
   ).unwrap()
   let host = match selected.acquire(original).unwrap() {
     Acquired(host) => host
@@ -251,23 +248,12 @@ test "installed Journal shared WAL reserves exact bytes until original backing r
   }
   assert_eq(host.usage().reserved_execution_bytes, total)
   assert_true(host.select_journal_shared_wal(original) is Err(Unavailable))
-  assert_true(host.select_publication_shared_wal(original) is Err(Unavailable))
   host
   .claim(original, selected.source, selected.recipe, selected.generation)
   .unwrap()
   assert_true(host.select_journal_shared_wal(foreign) is Err(ForeignOriginal))
-  assert_true(
-    host.select_publication_shared_wal(foreign) is Err(ForeignOriginal),
-  )
   assert_eq(host.select_journal_shared_wal(original).unwrap(), shared_wal_bytes)
-  assert_eq(
-    host.select_publication_shared_wal(original).unwrap(),
-    publication_wal_bytes,
-  )
   assert_true(host.select_journal_shared_wal(original) is Err(AlreadyConsumed))
-  assert_true(
-    host.select_publication_shared_wal(original) is Err(AlreadyConsumed),
-  )
   let child = host.allocate(original, 1L).unwrap()
   let borrowed = host.borrow(original, child).unwrap()
   assert_true(host.try_close(original) is Err(ReadersPending))
@@ -277,5 +263,4 @@ test "installed Journal shared WAL reserves exact bytes until original backing r
   host.try_close(original).unwrap()
   assert_eq(host.usage().reserved_execution_bytes, 0L)
   assert_true(host.select_journal_shared_wal(original) is Err(Closing))
-  assert_true(host.select_publication_shared_wal(original) is Err(Closing))
 }

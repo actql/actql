@@ -10,16 +10,15 @@ import {compileFunction, runInNewContext} from 'node:vm';
 import {parse as parseJavaScript} from 'acorn';
 import {parse} from 'yaml';
 import {compareReports, finishReport, markdown, summarize, exitStatus, digest, measurementProfile, type HealthMetric, type HealthReport} from './health-monitor-report.mjs';
-import {parseArguments, requiredQuickMetrics, missingReleaseInputs, recordGuardExit, applyComparison, environmentIdentity, verifyPythonInstalledAfter, verifyNativeInstalledAfter, fixtureIdentities, sourceIdentity, type CollectedMetric} from './health-monitor.mjs';
+import {parseArguments, requiredQuickMetrics, missingReleaseInputs, recordGuardExit, applyComparison, environmentIdentity, verifyNativeInstalledAfter, fixtureIdentities, sourceIdentity, type CollectedMetric} from './health-monitor.mjs';
 import {packDistributionPackages} from './measure-distribution-artifacts.mjs';
-import {formalCollectorVerdict, pythonRuntimeIdentity, assertPythonCollectorRuntime, pythonInstalledInventory} from './health-monitor-release.mjs';
+import {formalCollectorVerdict} from './health-monitor-release.mjs';
 import {quickNodeMetrics,execute,distributionMetrics,mockWorkflowMetrics,observeInstalledHealthNodeModules,prepareHealthPackages} from './health-monitor-adapters.mjs';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {twoModelDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {createHash} from 'node:crypto';
 import {inventory} from './package-release.mjs';
-import {verifyNodeBenchmarkPackages} from './benchmark-node-operations.mjs';
 import {nodeWarmSmallQueryFixtures} from './benchmark-node-operations.mjs';
 import * as releaseAdapters from './health-monitor-release.mjs';
 import {nativeOperationsData} from './fixtures/health-native-operations.mjs';
@@ -585,8 +584,7 @@ test('Native Release retains separate references, exact raw evidence and existin
   assert.deepEqual(profile.filter(row => row.target === 'native' && row.temperature === 'cold').map(row => [row.id, row.requiredSamples]),
     [['cold-new-run', 100], ['cold-result', 100]]);
   assert.equal(profile.some(row => row.target === 'native' && ['first-init', 'cold-existing'].includes(row.id)), false);
-  assert.deepEqual(profile.filter(row => row.target === 'python' && row.temperature === 'cold').map(row => [row.id, row.requiredSamples]),
-    [['first-init', 30], ['cold-existing', 30]]);
+  assert.equal(profile.some(row => row.target === 'python'), false);
 });
 
 test('Native Release preserves partial failed samples and the original command error without retry', async () => {
@@ -663,7 +661,6 @@ function fixture(mode = 'quick'): FixtureReport {
     methodologySha256: '2'.repeat(64), baseline: {id: 'synthetic-unit-only', reviewed: true, reason: 'test vector, never a product baseline'},
     artifacts: [{name: 'test', sourceSha: 'a'.repeat(40), sha256: '3'.repeat(64)}], errors: [],
     metrics: []} as Omit<FixtureReport,'id'> as FixtureReport;
-  if (mode === 'release') report.environment.pythonRuntime = {version: '3.12.12', executableSha256: '5'.repeat(64)};
   report.metrics = measurementProfile(mode, report.environment).map(row => ({...row, evidence: 'synthetic unit only',
     fixtureSha256: '4'.repeat(64), ...(row.kind === 'latency' ? {samples: samples(10, row.requiredSamples)} : {value: 1000})}));
   if (mode === 'release') {
@@ -677,15 +674,7 @@ function fixture(mode = 'quick'): FixtureReport {
           : {kind, startNs: 1, observedNs: 2, endNs: 3};
     }
   }
-  if (mode === 'release') report.metrics.push({id: 'synthetic-contained.wasm', target: 'python', kind: 'size',
-    artifactKind: 'wasm', value: 1000, unit: 'bytes', required: true, fixtureSha256: '4'.repeat(64), evidence: 'synthetic unit only'});
   if (mode === 'release') {
-    const files = [{path: 'synthetic-unit-only', bytes: 1000, mode: 0o644, sha256: '7'.repeat(64)}];
-    const installed = {roots: ['synthetic-unit-only'], files, bytes: 1000, sha256: digest(JSON.stringify(files))};
-    report.artifacts.push({name: 'python-products-installed', artifactKind: 'installed', sourceSha: report.source.sha,
-      sha256: installed.sha256, installedBytes: installed.bytes, installedInventory: installed});
-    report.pythonInstalledInventoryAfter = structuredClone(installed);
-    report.pythonInstalledPayloadsUnchanged = true;
     const native = {sourceSha: report.source.sha, cohortSha256: '8'.repeat(64), platform: 'linux-x64-gnu',
       packages: Object.fromEntries(['actql', '@actql/cli-linux-x64-gnu'].map(name => [name,
         {installedBytes: 1000, payloads: 1, inventorySha256: '9'.repeat(64)}]))};
@@ -739,7 +728,7 @@ test('CPU, toolchain, fixture, build or dirty mismatch refuses comparison', () =
   }
 });
 
-test('Release methodology identity binds actual cold and Native Python collector sources', async () => {
+test('Release methodology identity binds the original Node and Native collectors', async () => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-methodology-'));
   const quickFiles = ['scripts/benchmark-node-operations.mjs', 'scripts/node-benchmark-evidence.mts',
     'adapters/host-node/fixtures/mock-project-effect-public.mjs',
@@ -749,9 +738,7 @@ test('Release methodology identity binds actual cold and Native Python collector
     'scripts/package-release.mjs', 'scripts/package-inventory.mts', 'scripts/installed-connector-bin.mts',
     'scripts/connector-authoring-toolkit.mts', 'scripts/operation-performance.mjs', 'scripts/operation-performance-sample-summary.mts', 'scripts/ordinary-operation-packages.mjs'];
   const releaseOnly = ['scripts/benchmark-node-process-operations.mjs', 'scripts/benchmark-ordinary-processes.py',
-    'scripts/health-monitor-release.mjs', 'scripts/health-release-artifacts.py', 'scripts/native-cli-release.mjs',
-    'scripts/python-release-latency-policy.mts', 'scripts/health-python-release-evidence.mts',
-    'scripts/python_release_cohort.py', 'scripts/build-python-product-wheels.py', 'scripts/release-version.mts'];
+    'scripts/health-monitor-release.mjs', 'scripts/health-release-artifacts.py', 'scripts/native-cli-release.mjs'];
   const files = [...quickFiles, ...releaseOnly];
   for (const file of files) {
     await mkdir(join(root, file, '..'), {recursive: true}); await writeFile(join(root, file), 'authored source-tool DATA\n');
@@ -846,131 +833,6 @@ test('Compare runs offline with no git/npm/moon executables and never changes it
   assert.deepEqual((await readdir(output)).sort(), ['report.json', 'summary.md']);
 });
 
-async function writePythonHealthOriginals(directory: string, report: FixtureReport, python: string) {
-  const source = report.source.sha;
-  const output = spawnSync(python, ['-I', '-B', '-c', `
-import hashlib, json, pathlib, sys, zipfile
-root = pathlib.Path(sys.argv[1]); (root / 'wheels').mkdir(parents=True)
-source = sys.argv[2]; version = '0.0.3'; wheels = []
-for name, requires in [('actql-sdk', ['httpx==0.28.1', 'rfc8785==0.1.4']),
-                       ('actql-local-runtime', ['wasmtime==51.0.0']),
-                       ('actql', ['actql-sdk==0.0.3', 'actql-local-runtime==0.0.3'])]:
-    stem = name.replace('-', '_') + '-' + version
-    tag = 'py3-none-manylinux_2_28_x86_64' if name == 'actql-local-runtime' else 'py3-none-any'
-    wheel = root / 'wheels' / (stem + '-' + tag + '.whl')
-    with zipfile.ZipFile(wheel, 'w') as archive:
-        archive.writestr(stem + '.dist-info/METADATA', f'Name: {name}\\nVersion: {version}\\n' +
-                         ''.join('Requires-Dist: ' + item + '\\n' for item in requires))
-        archive.writestr(stem + '.dist-info/WHEEL', 'Tag: ' + tag + '\\n')
-        if name == 'actql':
-            for entry in ['__init__.py', '__init__.pyi', 'py.typed']:
-                archive.writestr('actql/' + entry, '')
-    contents = wheel.read_bytes()
-    wheels.append(dict(distribution=name, file=wheel.name, bytes=len(contents), sha256=hashlib.sha256(contents).hexdigest()))
-cohort = dict(source_sha=source, package_version=version, platform='linux-x64', core_abi=91, wheels=wheels,
-              host_capacity_sha256=None, runtime_executed=False, public_local_accepted=False,
-              recovery_accepted=False, published=False)
-for name in ('artifact', 'module', 'duckdb', 'image', 'engine_recipe'):
-    cohort[name + '_sha256'] = 'a' * 64
-cohort['release_metadata'] = dict(version=version, source_package_version='0.0.0.dev0',
-    source_artifact_sha256='b' * 64, transforms=[dict(file=name, before_sha256='b' * 64, after_sha256='a' * 64)
-    for name in ['stages/python-product/pyproject.toml', 'stages/python-sdk/pyproject.toml',
-                 'stages/python-local-runtime/pyproject.toml', 'stages/python-local-runtime/src/actql_local_runtime/artifact.json']])
-(root / 'cohort.json').write_text(json.dumps(cohort))
-`, directory, source], {encoding: 'utf8', timeout: 15_000});
-  assert.equal(output.status, 0, output.stderr);
-  const path = join(directory, 'cohort.json'), cohortBytes = await readFile(path);
-  const cohort = JSON.parse(cohortBytes as unknown as string), cohortSha256 = digest(cohortBytes);
-  report.pythonReleaseCohort = {path, sha256: cohortSha256};
-  for (const wheel of cohort.wheels) report.artifacts.push({name: wheel.distribution, version: cohort.package_version,
-    sourceSha: source, artifactKind: 'wheel', file: wheel.file, acquisitionBytes: wheel.bytes, sha256: wheel.sha256});
-  const {version, executableSha256} = report.environment.pythonRuntime!;
-  for (const metric of report.metrics.filter(row => row.target === 'python' && row.kind === 'latency')) {
-    const wallMs = ({'warm-result': 300, 'cold-existing': 1000} as Record<string, number | undefined>)[metric.id] ?? 10;
-    for (const sample of metric.samples!) sample.wallNs = wallMs * 1e6;
-    const raw = {sourceSha: source, cohortSha256, executionPath: 'python-sdk',
-      protocol: {adapter: 'python', operation: metric.id}, environment: {python: version, pythonExecutableSha256: executableSha256},
-      installedPayloadsUnchanged: true, cleanup: {closed: true},
-      latency: [{operation: metric.id, mode: 'final', profiled: false, fixtureSha256: metric.fixtureSha256, samples: metric.samples}]};
-    const bytes = JSON.stringify(raw);
-    metric.evidence = join(directory, metric.id + '.json');
-    metric.evidenceSha256 = digest(bytes);
-    await writeFile(metric.evidence as string, bytes);
-  }
-}
-
-test('Release Health comparison and offline replay use the selected policy from both original wheel cohorts', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-health-python-compare-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const locator = spawnSync('python3', ['-I', '-B', '-c', 'import sys; print(sys.executable)'], {encoding: 'utf8'});
-  assert.equal(locator.status, 0, locator.stderr);
-  const python = locator.stdout.trim(), base = fixture('release'), current = fixture('release');
-  current.source.sha = 'b'.repeat(40); current.sourceAfter!.sha = current.source.sha;
-  for (const artifact of current.artifacts) artifact.sourceSha = current.source.sha;
-  const native = current.artifacts.find(row => row.name === 'native-products-installed');
-  (native!.installedInventory as NativeInventory).sourceSha = current.source.sha;
-  native!.sha256 = digest(JSON.stringify(native!.installedInventory));
-  current.nativeInstalledInventoryAfter = structuredClone(native!.installedInventory as NativeInventory);
-  await writePythonHealthOriginals(join(root, 'base-cohort'), base, python);
-  await writePythonHealthOriginals(join(root, 'current-cohort'), current, python);
-  const basePath = join(root, 'base.json'), currentPath = join(root, 'current.json');
-  const baseBytes = JSON.stringify(base), currentBytes = JSON.stringify(current);
-  await writeFile(basePath, baseBytes); await writeFile(currentPath, currentBytes);
-  await applyComparison(current as unknown as CliReport, {base: basePath, python});
-  assert.equal(current.comparison!.comparable, true, JSON.stringify(current.comparison!.reasons));
-  assert.equal(current.comparison!.status, 'pass');
-  const replay = (label: string, currentFile: string) => {
-    const output = join(root, label);
-    const result = spawnSync(process.execPath, [new URL('./health-monitor.mjs', import.meta.url).pathname,
-      'compare', '--base', basePath, '--current', currentFile, '--output', output, '--python', python],
-    {env: {...process.env, PATH: '/nonexistent'}, encoding: 'utf8', timeout: 30_000});
-    return {result, output};
-  };
-  const valid = replay('valid', currentPath);
-  assert.equal(valid.result.status, 0, valid.result.stderr);
-  const compared = JSON.parse(await readFile(join(valid.output, 'report.json')) as unknown as string);
-  for (const metric of ['warm-result', 'cold-existing'] as const) {
-    assert.equal(compared.verdicts.find((row: FixtureMetric) => row.target === 'python' && row.metric === metric)?.status, 'pass');
-  }
-  assert.equal(await readFile(basePath, 'utf8'), baseBytes);
-  assert.equal(await readFile(currentPath, 'utf8'), currentBytes);
-
-  const foreign = structuredClone(current);
-  foreign.pythonReleaseCohort = base.pythonReleaseCohort;
-  await assert.rejects(applyComparison(foreign as unknown as CliReport, {base: basePath, python}), /cohort differs from the selected source/u);
-  const modified = structuredClone(current);
-  modified.metrics.find(row => row.target === 'python' && row.id === 'warm-result')!.samples![0].wallNs++;
-  await assert.rejects(applyComparison(modified as unknown as CliReport, {base: basePath, python}), /samples differ from their original measurements/u);
-  const archived = join(root, 'base-cohort', 'wheels', base.artifacts.find(row => row.artifactKind === 'wheel')!.file!);
-  const originalWheel = await readFile(archived);
-  await writeFile(archived, Buffer.concat([originalWheel, Buffer.from('changed')]));
-  try {
-    await assert.rejects(applyComparison(structuredClone(current) as unknown as CliReport, {base: basePath, python}), /Python release wheel bytes changed/u);
-  } finally {await writeFile(archived, originalWheel);}
-  const missing = structuredClone(current);
-  delete missing.pythonReleaseCohort;
-  const missingPath = join(root, 'missing.json');
-  await writeFile(missingPath, JSON.stringify({...missing, latencyProfile: 'python-v0.0.3-public'}));
-  const refused = replay('refused', missingPath);
-  assert.equal(refused.result.status, 3, refused.result.stderr);
-  assert.match(refused.result.stderr, /Missing original Python Health cohort/u);
-  for (const artifact of missing.artifacts.filter(row => row.artifactKind === 'wheel')) artifact.version = '0.0.1';
-  await applyComparison(missing as unknown as CliReport, {base: basePath, python});
-  assert.equal(missing.comparison!.comparable, false);
-  assert.match(missing.comparison!.reasons!.join('\n'), /current: incomplete required profile measurements/u);
-
-  const baselineDirectory = join(root, 'benchmarks/health/baselines');
-  await mkdir(baselineDirectory, {recursive: true});
-  await writeFile(join(baselineDirectory, 'linux-x64.json'), baseBytes);
-  const originalCohort = base.pythonReleaseCohort!.path;
-  await rename(originalCohort, originalCohort + '.hidden');
-  const incomplete = structuredClone(current);
-  await assert.rejects(applyComparison(incomplete as unknown as CliReport, {python}, root), {code: 'ENOENT'});
-  assert.equal(incomplete.comparison!.baselineSelection, 'default');
-  assert.equal(incomplete.comparison!.available, true);
-  assert.equal(incomplete.comparison!.status, 'error');
-  assert.match(incomplete.comparison!.reasons!.join('\n'), /base-cohort.*cohort\.json/u);
-});
 test('source/config and gated workflow declare exact Quick 10/5 and fail closed', async t => {
   assert.deepEqual(policy.quick, {warmSamples: 10, coldSamples: 5});
   assert.deepEqual(policy.release, {warmSamples: 100, coldSamples: 30});
@@ -1089,7 +951,8 @@ test('original failed warm samples are retained without a cold retry or new publ
   assert.equal(emitted[0].samples![0].verified, false);
 });
 test('Release missing mandatory platform inputs exits incomplete before any Runtime build', async () => {
-  assert.equal(missingReleaseInputs({}).length, 7);
+  assert.deepEqual(missingReleaseInputs({}), ['nativeManifest', 'nativeConsumer', 'nodeControls']);
+  assert.deepEqual(missingReleaseInputs({nativeManifest: 'manifest', nativeConsumer: 'consumer', nodeControls: 'controls'}), []);
   const root = await mkdtemp(join(tmpdir(), 'actql-health-release-unit-')), output = join(root, 'run');
   const result = spawnSync(process.execPath, [new URL('./health-monitor.mjs', import.meta.url).pathname,
     'release', '--output', output], {encoding: 'utf8'});
@@ -1099,12 +962,19 @@ test('Release missing mandatory platform inputs exits incomplete before any Runt
   assert.match(report.metrics.find((row: FixtureMetric) => row.id === 'required-release-inputs').reason, /no build or formal workload started/);
   assert.equal(report.artifacts.length, 0); assert.equal(report.guardExitCode, undefined);
 });
-test('original guard exit is recorded for both normal success and admission refusal', () => {
+test('original guard exit preserves verdicts on success, refusal, and timeout', () => {
   const success = finishReport(fixture()); recordGuardExit(success as unknown as CliReport, 0);
   assert.equal(success.guardExitCode, 0); assert.equal(success.status, 'pass');
   const refused = finishReport(fixture()); recordGuardExit(refused as unknown as CliReport, 1);
   assert.equal(refused.guardExitCode, 1); assert.equal(refused.status, 'error');
   assert.match(refused.errors[0].message as string, /Original guard exited 1/);
+  const timedOut = finishReport(fixture('release'));
+  const verdicts = structuredClone(timedOut.verdicts);
+  recordGuardExit(timedOut as unknown as CliReport, 124);
+  assert.equal(timedOut.guardExitCode, 124);
+  assert.equal(timedOut.status, 'error');
+  assert.equal(timedOut.exitCode, 3);
+  assert.deepEqual(timedOut.verdicts, verdicts);
 });
 test('collector errors disqualify a reviewed baseline even with complete measurements', () => {
   const base = fixture(); base.errors.push({target: 'collector', message: 'original cleanup failure'});
@@ -1232,78 +1102,6 @@ test('malformed default baseline preserves its error and never becomes a measure
   }
 });
 
-test('Release comparison binds the selected Python runtime independently of its controller', () => {
-  const runtime = {version: '3.12.12', executableSha256: '5'.repeat(64)};
-  const withRuntime = (value: FixtureReport['environment']['pythonRuntime']) => {
-    const report = fixture('release');
-    report.environment.pythonRuntime = value;
-    report.environmentAfter = structuredClone(report.environment);
-    return report;
-  };
-  const base = withRuntime(runtime);
-  for (const changed of [
-    {...runtime, version: '3.13.0'},
-    {...runtime, executableSha256: '6'.repeat(64)},
-    undefined,
-    {version: 'unavailable', executableSha256: 'unavailable'},
-  ] as const) {
-    const comparison = compareReports(base, withRuntime(changed), policy);
-    assert.equal(comparison.comparable, false, 'controller identity cannot substitute for the selected venv runtime');
-    assert.match(comparison.reasons!.join(';'), /pythonRuntime/u);
-  }
-  for (const malformed of [
-    {version: [runtime.version], executableSha256: runtime.executableSha256},
-    {version: runtime.version, executableSha256: [runtime.executableSha256]},
-    {version: runtime.version},
-  ] as const) {
-    assert.equal(compareReports(withRuntime(malformed as unknown as FixtureReport['environment']['pythonRuntime']), withRuntime(malformed as unknown as FixtureReport['environment']['pythonRuntime']), policy).comparable, false,
-      'identical malformed runtime metadata cannot establish compatibility');
-  }
-  assert.equal(compareReports(base, withRuntime({...runtime}), policy).comparable, true);
-});
-
-test('Release identity observes only the selected Python interpreter metadata', async () => {
-  const probe = spawnSync('python3', ['-I', '-B', '-c',
-    'import json,platform,sys;print(json.dumps(dict(executable=sys.executable,version=platform.python_version())))'], {encoding: 'utf8'});
-  assert.equal(probe.status, 0, probe.stderr);
-  const selected = JSON.parse(probe.stdout), root = await mkdtemp(join(tmpdir(), 'actql-health-python-tool-'));
-  await mkdir(join(root, 'bin'));
-  await symlink(selected.executable, join(root, 'bin/python'));
-  const expected = {version: selected.version,
-    executableSha256: digest(await readFile(selected.executable))};
-  assert.deepEqual(pythonRuntimeIdentity(root), expected);
-  const observed = await environmentIdentity({pythonVenv: root, python: join(root, 'absent-controller')});
-  assert.deepEqual(observed.pythonRuntime, expected);
-  assert.match(observed.python, /^unavailable:/u, 'controller failure cannot substitute for selected runtime identity');
-  assert.equal(Object.hasOwn(await environmentIdentity(), 'pythonRuntime'), false,
-    'ordinary Quick without a venv retains its original environment shape');
-  assert.throws(() => pythonRuntimeIdentity(join(root, 'absent')));
-});
-
-test('Release adapter rejects a collector using a different Python runtime', () => {
-  const expected = {version: '3.12.12', executableSha256: '5'.repeat(64)};
-  const original = {environment: {python: expected.version, pythonExecutableSha256: expected.executableSha256}};
-  assert.doesNotThrow(() => assertPythonCollectorRuntime(original, expected));
-  for (const changed of [
-    {python: '3.13.0', pythonExecutableSha256: expected.executableSha256},
-    {python: expected.version, pythonExecutableSha256: '6'.repeat(64)},
-    {},
-  ] as const) assert.throws(() => assertPythonCollectorRuntime({environment: changed}, expected));
-});
-
-test('missing selected Release interpreter saves its original error without starting a workload', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-health-python-missing-'));
-  const result = spawnSync(process.execPath, [new URL('./health-monitor.mjs', import.meta.url).pathname,
-    'release', '--python-venv', join(root, 'absent'), '--output', join(root, 'requested')], {encoding: 'utf8'});
-  assert.equal(result.status, 3, result.stderr);
-  const saved = result.stderr.match(/Report: (.+)/u)?.[1]; assert.ok(saved, result.stderr);
-  const report = JSON.parse(await readFile(join(saved, 'report.json')) as unknown as string);
-  assert.equal(report.status, 'error');
-  assert.match(report.errors[0].message, /ENOENT/u);
-  assert.equal(report.guardExitCode, undefined, 'metadata failure precedes collector admission');
-  assert.match(await readFile(join(saved, 'summary.md'), 'utf8'), /Error \(runner\)/u);
-});
-
 async function releaseArtifactsFor(platform: string, arch: string, verifiedNativeManifest?: object) {
   const ports: HealthPortBindings = {
     'node:os': {platform: () => platform, arch: () => arch, cpus, release, totalmem},
@@ -1366,7 +1164,7 @@ test('Native installed metrics cover only the selected platform while acquisitio
     return {ready, artifacts, metrics};
   };
   const result = await run(installed);
-  assert.equal(result.ready, false, 'the absent Python cohort remains incomplete');
+  assert.equal(result.ready, true, 'the selected Native artifacts satisfy artifact admission');
   assert.deepEqual(result.metrics.filter(row => row.target === 'native' && row.artifactKind === 'npm')
     .map(row => [row.id, row.value]), names.map((name, i) => [name, i + 10]));
   assert.deepEqual(result.metrics.filter(row => row.artifactKind === 'installed' && row.value !== undefined)
@@ -1467,133 +1265,9 @@ test('Native after-check uses the original read-only verifier even after collect
   assert.deepEqual(absent, {artifacts: [], errors: []}); assert.equal(inspections, 3);
 });
 
-test('Linux Release selects the original Python wheel platform through the actual ordinary verifier', async t => {
-  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-health-linux-platform-', label: 'Linux wheel platform control'});
-  t.after(() => scratch.passed());
-  const repository = new URL('../', import.meta.url).pathname;
-  const prepared = spawnSync('python3', ['-I', '-B', join(repository, 'scripts/fixtures/health-python-installed.py'), scratch.path],
-    {encoding: 'utf8'});
-  assert.equal(prepared.status, 0, prepared.stderr);
-  const fixture = JSON.parse(prepared.stdout), original = JSON.parse(await readFile(fixture.manifest) as unknown as string);
-  const adapter = await releaseArtifactsFor('linux', 'x64');
-  const launch = `import json, platform, runpy, sys
-platform.system = lambda: 'Linux'
-platform.machine = lambda: 'x86_64'
-ordinary = runpy.run_path(sys.argv[1])
-assert ordinary['platform_key']() == 'linux-x64-gnu'
-inspection = runpy.run_path(sys.argv[2])
-print(json.dumps(inspection['inspect'](*sys.argv[3:])))`;
-  const inspect = () => spawnSync('python3', ['-I', '-B', '-c', launch,
-    join(repository, 'scripts/benchmark-ordinary-processes.py'), join(repository, 'scripts/health-release-artifacts.py'),
-    fixture.manifest, fixture.consumer, fixture.source], {encoding: 'utf8', timeout: 15_000});
-  let inspections = 0;
-  const measure = async (selection: string) => {
-    await writeFile(fixture.manifest, JSON.stringify({...original, platform: selection}));
-    const artifacts: FixtureArtifact[] = [], metrics: ReleaseArtifactMetric[] = [];
-    await adapter({options: {pythonManifest: fixture.manifest, pythonConsumer: fixture.consumer}, repository,
-      source: {sha: fixture.source}, async command() {
-        inspections++;
-        const result = inspect(); assert.equal(result.status, 0, result.stderr); return {stdout: result.stdout};
-      }, onArtifact: row => artifacts.push(row), onMetric: metric => metrics.push(metric)});
-    return {artifacts, metrics};
-  };
-  const accepted = await measure('linux-x64');
-  assert.equal(accepted.artifacts.filter(row => row.artifactKind === 'wheel').length, 3);
-  assert.equal(accepted.metrics.find(row => row.id === 'installed:python-products')?.value, fixture.installedBytes);
-  const nativeLabel = await measure('linux-x64-gnu');
-  assert.equal(nativeLabel.artifacts.length, 0);
-  assert.equal(nativeLabel.metrics.find(row => row.id === 'python-platform-artifacts')?.status, 'incomplete');
-  assert.equal(inspections, 1);
-  const directRefusal = inspect();
-  assert.equal(directRefusal.status, 1, directRefusal.stderr);
-  assert.match(directRefusal.stderr, /manifest\['platform'\] == platform_key\('python'\)/u);
-});
-
-test('Python installed sizes measure product namespaces instead of wheel expansion bytes', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-health-python-data-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const prepared = spawnSync('python3', ['-I', '-B',
-    new URL('./fixtures/health-python-installed.py', import.meta.url).pathname, root], {encoding: 'utf8'});
-  assert.equal(prepared.status, 0, prepared.stderr);
-  const fixture = JSON.parse(prepared.stdout);
-  const selected = JSON.parse(await readFile(fixture.manifest, 'utf8'));
-  const [platform, arch] = selected.platform.split('-');
-  const adapter = await releaseArtifactsFor(platform, arch);
-  const artifacts: FixtureArtifact[] = [], metrics: ReleaseArtifactMetric[] = [];
-  await adapter({options: {pythonManifest: fixture.manifest, pythonConsumer: fixture.consumer},
-    repository: new URL('../', import.meta.url).pathname, source: {sha: fixture.source},
-    command: async (command: string, args: readonly string[]) => {
-      const result = spawnSync(command, args, {encoding: 'utf8'});
-      assert.equal(result.status, 0, result.stderr); return {stdout: result.stdout};
-    }, onArtifact: row => artifacts.push(row), onMetric: row => metrics.push(row)});
-  const installed = metrics.find(row => row.id === 'installed:python-products');
-  assert.ok(installed, 'an actual installed observation is required');
-  assert.equal(installed.value, fixture.installedBytes);
-  for (const name of ['actql', 'actql-sdk', 'actql-local-runtime'] as const) {
-    const wheel = artifacts.find(row => row.name === name);
-    assert.equal(wheel!.unpackedBytes, fixture.unpackedBytes[name]);
-    assert.equal(wheel!.verifiedPayloadBytes, fixture.verifiedPayloadBytes[name]);
-    assert.equal(wheel!.installedBytes, undefined, 'archive expansion is not actual installed size');
-  }
-  const report = {artifacts, errors: [], installedPayloadsUnchanged: true} as unknown as CliReport;
-  await verifyPythonInstalledAfter(report, {pythonConsumer: fixture.consumer});
-  assert.equal(report.pythonInstalledPayloadsUnchanged, true);
-  assert.equal(report.errors.length, 0);
-  await writeFile(join(fixture.consumer, 'actql-1.2.3.dist-info/INSTALLER'), 'changed installer metadata');
-  const original = {target: 'collector', message: 'original source-tool error'};
-  report.errors.push(original);
-  await verifyPythonInstalledAfter(report, {pythonConsumer: fixture.consumer});
-  assert.equal(report.pythonInstalledPayloadsUnchanged, false);
-  assert.equal(report.installedPayloadsUnchanged, false);
-  assert.equal(report.errors[0], original);
-  assert.match(report.errors[1].message as string, /changed after collection/u);
-});
-
-test('Python product inventory deduplicates namespaces and refuses foreign paths or payload bindings', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-health-python-scope-'));
-  const prepared = spawnSync('python3', ['-I', '-B',
-    new URL('./fixtures/health-python-installed.py', import.meta.url).pathname, root], {encoding: 'utf8'});
-  assert.equal(prepared.status, 0, prepared.stderr);
-  const fixture = JSON.parse(prepared.stdout);
-  const inspected = spawnSync('python3', ['-I', '-B',
-    new URL('./health-release-artifacts.py', import.meta.url).pathname,
-    fixture.manifest, fixture.consumer, fixture.source], {encoding: 'utf8'});
-  assert.equal(inspected.status, 0, inspected.stderr);
-  const artifacts = JSON.parse(inspected.stdout);
-  const duplicate = artifacts.map((row: FixtureMetric) => ({...row, installedRoots: [...row.installedRoots!, fixture.roots[0]]}));
-  assert.equal((await pythonInstalledInventory(fixture.consumer, duplicate)).bytes, fixture.installedBytes);
-  for (const name of ['..', '../foreign', '/outside', 'a\\b', ''] as const) {
-    const changed = structuredClone(artifacts); changed[0].installedRoots.push(name);
-    await assert.rejects(pythonInstalledInventory(fixture.consumer, changed), /Unsafe installed wheel namespace/u);
-  }
-  const alias = join(root, 'consumer-alias'); await symlink(fixture.consumer, alias, 'dir');
-  await assert.rejects(pythonInstalledInventory(alias, artifacts), /consumer cannot be linked/u);
-  const linked = join(fixture.consumer, 'linked-product');
-  await symlink(join(fixture.consumer, 'actql'), linked, 'dir');
-  const changed = structuredClone(artifacts); changed[0].installedRoots.push('linked-product');
-  await assert.rejects(pythonInstalledInventory(fixture.consumer, changed), /namespace cannot be linked/u);
-  const foreign = structuredClone(artifacts); foreign[0].verifiedPayloads[0].sha256 = 'f'.repeat(64);
-  await assert.rejects(pythonInstalledInventory(fixture.consumer, foreign), /Verified Python payload changed/u);
-});
-
-test('Release cannot omit its actual Python product installed observation', () => {
-  const current = fixture('release');
-  current.metrics = current.metrics.filter(row => row.id !== 'installed:python-products');
-  assert.equal(finishReport(current).status, 'incomplete');
-});
-
-test('Release requires consistent actual Python installed before and after observations', () => {
-  const missing = fixture('release'); delete missing.pythonInstalledInventoryAfter;
-  assert.equal(finishReport(missing).status, 'incomplete');
-  const changed = fixture('release'); changed.pythonInstalledInventoryAfter!.sha256 = 'f'.repeat(64);
-  assert.equal(finishReport(changed).status, 'error');
-  const inconsistent = fixture('release'); inconsistent.pythonInstalledInventoryAfter!.files[0].bytes++;
-  assert.equal(finishReport(inconsistent).status, 'incomplete');
-});
-
 test('Release public E2E rejects old two-second cold limits and a lone maximum over200ms', () => {
   for (const [id, target, p95, maximum] of [['cold-existing', 'node-local', 300, 400],
-    ['first-init', 'python', 1000, 1000], ['warm-select', 'node-local', 5, 201]] as const) {
+    ['first-init', 'node-local', 1000, 1000], ['warm-select', 'node-local', 5, 201]] as const) {
     const report = fixture('release'), metric = report.metrics.find(row => row.id === id && row.target === target);
     for (const row of metric!.samples!) row.wallNs = p95 * 1e6;
     metric!.samples!.at(-1)!.wallNs = maximum * 1e6;
@@ -1603,6 +1277,10 @@ test('Release public E2E rejects old two-second cold limits and a lone maximum o
   }
 });
 test('Release cannot pass without complete samples, matching artifacts and a reviewed regression baseline', () => {
+  const complete = fixture('release');
+  assert.equal(complete.metrics.some(row => row.target === 'python'), false);
+  assert.equal(finishReport(complete).status, 'pass');
+  assert.equal(compareReports(fixture('release'), complete, policy).comparable, true);
   const absent = fixture('release'); delete absent.comparison;
   assert.equal(finishReport(absent).status, 'incomplete');
   const short = fixture('release'); short.metrics.find(row => row.id === 'warm-select')!.samples!.pop();

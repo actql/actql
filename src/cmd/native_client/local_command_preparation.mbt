@@ -433,11 +433,6 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         } else {
           self.native_storage.journal_shared_wal_bytes
         },
-        publication_shared_wal_bytes=if remote_budget is Some(_) {
-          0L
-        } else {
-          self.native_storage.publication_shared_wal_bytes
-        },
       ).map_err(issue => CommandHost(issue)),
     )
     // Retain the actual original before its one anonymous mapping attempt.
@@ -1196,8 +1191,9 @@ fn[T] LocalCommandPreparationOriginal::with_command_journal_read(
     @local_host.NativeLocalHostConnection,
     @local_host.NativeLocalJournalCapture,
   ) -> T,
+  resume_result~ : @local_host.NativeLocalReadPolicyBinding? = None,
 ) -> Result[T, @local_host.NativeLocalAdoptionIssue] {
-  journal.with_original_read(host => {
+  let entered = host => {
     self.journal_read_open = true
     let value = operation(host, journal)
     // The normal observer requires a live joined pair, not its later stopped
@@ -1211,7 +1207,8 @@ fn[T] LocalCommandPreparationOriginal::with_command_journal_read(
     }
     self.journal_read_open = false
     value
-  })
+  }
+  journal.with_original_read(entered, resume_result~)
 }
 
 ///|

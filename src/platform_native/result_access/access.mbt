@@ -342,7 +342,7 @@ pub fn open_native_result_access(
     material_generation_cid: resolved.read.material_generation_cid,
     observed_at: initial_time,
   }
-  let (admission, evidence) = if service.store.uses_stamped_publication_reads() {
+  let (admission, evidence) = if service.store.uses_combined_publication() {
     match service.authority.prepare_first_delivery {
       Some(prepare) =>
         match prepare(facts) {

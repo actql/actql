@@ -1,0 +1,46 @@
+name: Prepare verified Remote HTTPS for cross-client acceptance
+description: Build and verify the standalone test component passed to the installed Native CLI.
+inputs:
+  source:
+    description: Exact checked-out source revision
+    required: true
+  platform:
+    description: Selected Native package platform
+    required: true
+  destination:
+    description: New component directory
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SELECTED_SOURCE: ${{ inputs.source }}
+        SELECTED_PLATFORM: ${{ inputs.platform }}
+        DESTINATION: ${{ inputs.destination }}
+      run: |
+        test "$(git rev-parse HEAD)" = "$SELECTED_SOURCE"
+        tool() {
+          python3 -c 'import os, shutil, sys; print(os.path.realpath(shutil.which(sys.argv[1])))' "$1"
+        }
+        if [ "$SELECTED_PLATFORM" = linux-x64-gnu ]; then
+          test "$(uname -s):$(uname -m)" = Linux:x86_64
+          if ! test -x /usr/bin/clang-19; then
+            bash scripts/ci-install-linux-clang.sh
+          fi
+          gnupg_root="${DESTINATION}-gnupg"
+          bash scripts/ci-prepare-test-gnupg.sh "$gnupg_root"
+          gpg="$gnupg_root/usr/bin/gpg"
+          gpgv="$gnupg_root/usr/bin/gpgv"
+          selected=(--target linux-x64 --clang "$(realpath /usr/bin/clang-19)")
+        else
+          test "$SELECTED_PLATFORM" = darwin-arm64
+          test "$(uname -s):$(uname -m)" = Darwin:arm64
+          selected=(--target darwin-arm64 --clang "$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)")
+          gpg="$(tool gpg)"
+          gpgv="$(tool gpgv)"
+        fi
+        python3 scripts/prepare-native-resident-http-component.py \
+          --source "$SELECTED_SOURCE" "${selected[@]}" \
+          --make "$(tool make)" --perl "$(tool perl)" --gpg "$gpg" --gpgv "$gpgv" \
+          --destination "$DESTINATION" --seconds 1200 --tls-jobs 2

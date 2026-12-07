@@ -379,7 +379,7 @@ fn commit_effectful_index_native(
   ],
   recover_prepared~ : (() -> Bool)? = None,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
-  (service.commit_guard)(() => {
+  (service.commit_guard)(journal_write => {
     let (scope, port) = match bind_in_original_fence() {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -391,6 +391,11 @@ fn commit_effectful_index_native(
       index,
       scope.denied,
       () => {
+        let committed_write = match
+          service.original_committed_write(request, journal_write) {
+          Ok(value) => value
+          Err(issue) => return @publication.Refused(issue)
+        }
         let committed = service.store.commit_publication(
           evidence.run_definition,
           evidence.invocation,
@@ -412,8 +417,15 @@ fn commit_effectful_index_native(
           service.max_depth,
           effectful=Some(evidence.final_evidence),
           recover_prepared~,
+          committed_write~,
         )
-        match native_publication_physical_commit(committed, request, attempt) {
+        match
+          native_publication_physical_commit(
+            committed,
+            request,
+            attempt,
+            journal_write=committed_write is Some(_),
+          ) {
           // The recovery lease binds this exact prepared occurrence.
           // A different committed index may not replace that occurrence.
           @publication.DefiniteIndexConflict(issue) if recover_prepared

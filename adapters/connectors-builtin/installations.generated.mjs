@@ -58,7 +58,7 @@ export const installedConnectors = Object.freeze([
     name: "github", registration: "github",
     revision: "github/0.1",
     implementationFiles: Object.freeze([
-      Object.freeze({path: "adapters/connectors/github/host/installed-github-effect.mjs", href: new URL("../connectors/github/host/installed-github-effect.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/github/host/github-effect-ports.mjs", href: new URL("../connectors/github/host/github-effect-ports.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/github/host/installed-github-source.mjs", href: new URL("../connectors/github/host/installed-github-source.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/github/site/github-comment-create.mjs", href: new URL("../connectors/github/site/github-comment-create.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/github/site/github-issue-graphql-read.mjs", href: new URL("../connectors/github/site/github-issue-graphql-read.mjs", import.meta.url).href}),
@@ -74,8 +74,11 @@ export const installedConnectors = Object.freeze([
     }),
     effect: Object.freeze({
       profileVersion: "actql-installed-github-effect/0.1",
-      load: () => import("../connectors/github/host/installed-github-effect.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledGitHubEffectProfile, identityParts: module.installedGitHubEffectIdentityParts, publish: module.publishInstalledGitHubEffect, load: module.loadInstalledGitHubEffect})),
+      load: async () => {
+        const [{bindEffect}, provider] = await Promise.all([import("../connectors/github/host/github-effect-ports.mjs"),
+          import(new URL("../../_build/js/release/build/connectors/github/host_node/host_node.js", import.meta.url).href)]);
+        return bindEffect(provider, Object.freeze({"registration":"github","revision":"github/0.1"}));
+      },
     }),
   }),
   Object.freeze({
@@ -151,33 +154,6 @@ export const installedConnectors = Object.freeze([
       profileVersion: "actql-installed-kintone-effect/0.1",
       load: () => import("../connectors/kintone/host/installed-kintone-effect.mjs")
         .then(module => Object.freeze({check: module.checkInstalledKintoneEffectProfile, identityParts: module.installedKintoneEffectIdentityParts, load: module.loadInstalledKintoneEffect})),
-    }),
-  }),
-  Object.freeze({
-    name: "local", registration: "local",
-    revision: "local/0.1",
-    implementationFiles: Object.freeze([
-      Object.freeze({path: "adapters/connectors/local/host/iceberg-process.mjs", href: new URL("../connectors/local/host/iceberg-process.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/host/installed-local-table.mjs", href: new URL("../connectors/local/host/installed-local-table.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/README.md", href: new URL("../connectors/local/iceberg/README.md", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/catalog.py", href: new URL("../connectors/local/iceberg/catalog.py", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/custody.py", href: new URL("../connectors/local/iceberg/custody.py", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/physical.py", href: new URL("../connectors/local/iceberg/physical.py", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/process_worker.py", href: new URL("../connectors/local/iceberg/process_worker.py", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/requirements.in", href: new URL("../connectors/local/iceberg/requirements.in", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/local/iceberg/requirements.lock", href: new URL("../connectors/local/iceberg/requirements.lock", import.meta.url).href}),
-      Object.freeze({path: "spec/contracts/actql-local-table-iceberg.json", href: new URL("../../spec/contracts/actql-local-table-iceberg.json", import.meta.url).href}),
-    ]),
-    responseHeaders: Object.freeze([]),
-    source: Object.freeze({
-      profileVersion: "actql-installed-local-table-source/0.1",
-      load: () => import("../connectors/local/host/installed-local-table.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledTableSourceProfile, identityParts: module.installedTableSourceIdentityParts, load: module.loadInstalledTableSource})),
-    }),
-    effect: Object.freeze({
-      profileVersion: "actql-installed-local-table-effect/0.1",
-      load: () => import("../connectors/local/host/installed-local-table.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledTableEffectProfile, identityParts: module.installedTableEffectIdentityParts, load: module.loadInstalledTableEffect})),
     }),
   }),
   Object.freeze({

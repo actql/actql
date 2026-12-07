@@ -254,8 +254,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/fixtures/reference-effect-managed.fixture.mjs
 !/adapters/host-node/fixtures/retained-row-store.mjs
 !/adapters/host-node/fixtures/table-completed-capture.mjs
-!/adapters/host-node/fixtures/table-physical-fixture.mjs
-!/adapters/host-node/fixtures/table-text-restart.mjs
 !/adapters/host-node/fixtures/values-cleanup-contention.fixture.mjs
 !/adapters/host-node/generated-content-holding.test.mjs
 !/adapters/host-node/generated-content-original-selection.integration.test.mjs
@@ -399,9 +397,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/installed-source-reader-page-demand.test.mjs
 !/adapters/host-node/installed-source-reference-recovery.test.mjs
 !/adapters/host-node/installed-source-service-entry.test.mjs
-!/adapters/host-node/installed-table-commit.test.mjs
 !/adapters/host-node/installed-table-effect.test.mjs
-!/adapters/host-node/installed-table-installation.test.mjs
 !/adapters/host-node/installed-table-source.test.mjs
 !/adapters/host-node/installed-update-originals.test.mjs
 !/adapters/host-node/installed-update-targets.test.mjs
@@ -521,7 +517,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/public-wire-retention.test.mjs
 !/adapters/host-node/publication-snapshot-original-public.test.mjs
 !/adapters/host-node/publication-validation-close-public.test.mjs
-!/adapters/host-node/real-cross-connector-installed.test.mjs
 !/adapters/host-node/recovered-effect-parent-custody.test.mjs
 !/adapters/host-node/remote-acquisition-checkpoint.test.mjs
 !/adapters/host-node/remote-checkpoint-host.test.mjs
@@ -562,12 +557,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/strategy.test.mjs
 !/adapters/host-node/submission-epoch-public.test.mjs
 !/adapters/host-node/synthetic-held-values-public.test.mjs
-!/adapters/host-node/table-approved-commit.test.mjs
 !/adapters/host-node/table-dependent-input.fixture.mjs
 !/adapters/host-node/table-durable-capture.test.mjs
-!/adapters/host-node/table-iceberg-process.test.mjs
 !/adapters/host-node/table-owned-site-retirement.test.mjs
-!/adapters/host-node/table-public-commit.test.mjs
 !/adapters/host-node/table-scope-binding.test.mjs
 !/adapters/host-node/table-source-schema.test.mjs
 !/adapters/host-node/two-source-capture-boundaries.test.mjs

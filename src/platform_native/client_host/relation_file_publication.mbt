@@ -415,6 +415,7 @@ pub fn NativeClientRelationFileWork::install_publication_service(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    original_host=Some(self.access.base.host),
     request_authorize~,
     bind_original=Some(binding => {
       self.access.base
@@ -422,7 +423,12 @@ pub fn NativeClientRelationFileWork::install_publication_service(
       .map_err(issue => NativeClientSourceWorkIssue::OriginalOperation(issue))
     }),
     fence_original=Some((binding, commit) => {
-      self.access.base.fence_publication(self.definition, binding, commit)
+      self.access.base.fence_publication(
+        self.definition,
+        binding,
+        commit,
+        atomic_publication=store.uses_combined_publication(),
+      )
     }),
   ).map_err(issue => {
     match issue {

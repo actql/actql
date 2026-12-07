@@ -2,26 +2,44 @@
 // below are fixture DATA, not Core DispatchKey/approval/claim or send evidence.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {GITHUB_COMMENT_STAMP_RECIPE, prepareGitHubCommentLogicalRequest,
+import {GITHUB_COMMENT_STAMP_RECIPE, type LogicalRequestFields,
   finalizeGitHubCommentRequest, prepareGitHubCommentRequest} from '../site/github-comment-create.mjs';
+
+type Finalizer = Parameters<typeof finalizeGitHubCommentRequest>[0]['moon'];
+type Encoder = Parameters<typeof prepareGitHubCommentRequest>[0]['moon'];
+const live = await import(new URL(
+  '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href) as Finalizer & Encoder & {
+    githubLogicalCommentRequest(origin: string, resource: string, row: unknown): LogicalRequestFields;
+  };
+
+function prepareGitHubCommentLogicalRequest({origin, subjectId, body}: {origin: string; subjectId: string; body: string}) {
+  return live.githubLogicalCommentRequest(origin, 'issue_comments', {subject_id: subjectId, body});
+}
 
 const origin = 'https://api.github.test', subjectId = 'I_original';
 const tag = 'sha256:' + 'a'.repeat(64);
-function providerPort(encode?: (subject: string, body: string) => string) {
-  const calls: {subject: string; body: string}[] = [];
-  const moon = {githubAddCommentRequestJson(subject: string, body: string) {
-    assert.equal(this, moon); calls.push({subject, body});
-    return encode ? encode(subject, body) : JSON.stringify({body: JSON.stringify({
-      query: 'fixture addComment', variables: {subjectId: subject, body}})});
-  }};
+function providerPort(encode: Finalizer['githubFinalizeCommentRequestJson'] = live.githubFinalizeCommentRequestJson) {
+  const calls: {subject: string; body: string; tag?: string}[] = [];
+  const moon = {
+    githubCommentRequestCid: live.githubCommentRequestCid,
+    githubAddCommentRequestJson(subject: string, body: string) {
+      calls.push({subject, body});
+      return live.githubAddCommentRequestJson(subject, body);
+    },
+    githubFinalizeCommentRequestJson(origin: string, subject: string, body: string, tag: string) {
+      assert.equal(this, moon);
+      calls.push({subject, body, tag});
+      return encode(origin, subject, body, tag);
+    },
+  };
   return {moon, calls};
 }
 
 test('Comment logical preparation stays separate and finalizes exact body and original tag DATA', () => {
   const f = providerPort();
   for (const [body, expectedCid] of [
-    ['cafe\u0301\r\n東京', 'sha256:a46018b4e159a81fe7ede2dac60002c11a8c52ca8934bafef1942098f37b1508'],
-    ['', 'sha256:7808fc3a9dfd5ab825eca4f467ee0418b7aa6caf000b2c4728a107b633fd383f'],
+    ['cafe\u0301\r\n東京', 'sha256:be33ff3419befeaa34d29b10ca98162a1c6242e26a3aaf4d9b0d7f4a11c9c358'],
+    ['', 'sha256:b3a5661ffe8934567c377e0485ff45eb3372d0178fdd291b4429d34d564e4a27'],
   ]) {
     const before = f.calls.length;
     const logical = prepareGitHubCommentLogicalRequest({origin, subjectId, body});
@@ -31,11 +49,11 @@ test('Comment logical preparation stays separate and finalizes exact body and or
     assert.equal(Object.hasOwn(logical, 'requestCid'), false);
     const final = finalizeGitHubCommentRequest({moon: f.moon, request: logical, requestTag: tag});
     assert.equal(f.calls.length, before + 1);
-    assert.equal(f.calls.at(-1)!.body, body + '\n\n<!-- actql:effect:' + tag + ' -->');
+    assert.deepEqual(f.calls.at(-1), {subject: subjectId, body, tag});
     assert.equal(final.logicalBody, body); assert.equal(final.requestTag, tag);
     assert.equal(final.requestCid, expectedCid); assert(Object.isFrozen(final));
     for (const key of Object.keys(logical) as (keyof typeof logical)[]) assert.equal(final[key], logical[key]);
-    assert.equal(JSON.parse(final.body).variables.body, f.calls.at(-1)!.body);
+    assert.equal(JSON.parse(final.body).variables.body, body + '\n\n<!-- actql:effect:' + tag + ' -->');
     assert.equal(JSON.parse(final.body).variables.subjectId, subjectId);
   }
   assert.deepEqual(GITHUB_COMMENT_STAMP_RECIPE,
@@ -66,7 +84,7 @@ test('Comment marker refuses malformed or missing DATA without invoking an encod
   }
   for (const body of [undefined, null, '\ud800']) {
     assert.throws(() => prepareGitHubCommentLogicalRequest({origin, subjectId, body: body as string}),
-      {code: 'InvalidGitHubCommentRequest'});
+      {code: typeof body === 'string' ? 'InvalidGitHubCommentRequest' : 'GitHubCommentValueRefused'});
   }
   for (const changed of [{...logical, method: 'PUT'}, {...logical, path: '/other'},
     {...logical, requestCid: tag}, {...logical, version: 'foreign'}]) {

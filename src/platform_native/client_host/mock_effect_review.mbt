@@ -123,6 +123,9 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       material,
       operations,
     ) => {
+      guard operations.store_write is Some(write) else {
+        return Err(OriginalResourceScopePending)
+      }
       let record = match
         host.journal.retained(first.request, reads=Some(operations.reads)) {
         Ok(Some(value)) => value
@@ -179,26 +182,30 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
         Err(issue) => return Err(issue)
       }
       let persist = fn() -> Result[Unit, NativeClientMockModelIssue] raise NativeMockModelStop {
-        let capture = mock_model_require(
+        mock_model_require(
           store
-          .prepare_effect_capture_custody(binding, self.crypto, key)
+          .require_borrowed_journal_write(write)
           .map_err(issue => Store(issue)),
         )
-        saved.capture = Some(capture)
-        mock_model_require(capture.persist().map_err(issue => Store(issue)))
-        let actual = mock_model_require(
-          capture.confirm().map_err(issue => Store(issue)),
+        mock_model_require(
+          store
+          .save_effect_capture_in_journal_write(
+            write,
+            binding,
+            self.crypto,
+            key,
+            capture => saved.capture = Some(capture),
+          )
+          .map_err(issue => Store(issue)),
         )
-        if @publication.publication_contract_json(actual) != capture_wire {
-          return Err(ForeignOriginal)
-        }
         saved.capture_confirmed = true
         if !current() {
           return Err(Review(Journal(AuthorizationDenied)))
         }
-        let preview = mock_model_require(
+        mock_model_require(
           store
-          .prepare_effect_preview_custody(
+          .save_effect_preview_in_journal_write(
+            write,
             preview_identity,
             review_wire,
             authoring_cid,
@@ -208,42 +215,27 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
             max_bytes,
             max_nodes,
             max_depth,
+            preview => saved.preview = Some(preview),
           )
           .map_err(issue => Store(issue)),
         )
-        saved.preview = Some(preview)
-        mock_model_require(preview.persist().map_err(issue => Store(issue)))
-        let (_, actual) = mock_model_require(
-          preview.confirm().map_err(issue => Store(issue)),
-        )
-        if actual != review_wire {
-          return Err(ForeignOriginal)
-        }
         saved.preview_confirmed = true
         if !current() {
           return Err(Review(Journal(AuthorizationDenied)))
         }
-        let checkpoint_custody = mock_model_require(
+        let persisted = mock_model_require(
           store
-          .prepare_effect_checkpoint_custody(
+          .save_effect_checkpoint_in_journal_write(
+            write,
             checkpoint,
             continuation_wire,
             authority,
             self.crypto,
             key,
+            checkpoint => saved.checkpoint = Some(checkpoint),
           )
           .map_err(issue => Store(issue)),
         )
-        saved.checkpoint = Some(checkpoint_custody)
-        mock_model_require(
-          checkpoint_custody.persist().map_err(issue => Store(issue)),
-        )
-        let (persisted, actual) = mock_model_require(
-          checkpoint_custody.confirm().map_err(issue => Store(issue)),
-        )
-        if actual != continuation_wire {
-          return Err(ForeignOriginal)
-        }
         saved.checkpoint_confirmed = true
         // Store confirmations precede this independent Journal transition.
         // Keep known COMMIT inside the callback BEFORE Read return can fail.

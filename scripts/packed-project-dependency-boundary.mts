@@ -10,20 +10,15 @@ import type {assertRecordWorkflowWork} from '../adapters/host-node/fixtures/work
 export const packedDependencyBoundaryCases = Object.freeze([
   Object.freeze({case: 'count', sourceStarts: 1, writes: 8,
     fixture: 'scripts/fixtures/packed-project-dependency-boundary.mjs'}),
-  Object.freeze({case: 'width', sourceStarts: 24, writes: 1,
-    fixture: 'scripts/fixtures/packed-table-dependency-width.mjs'}),
 ]);
 export const packedDependencyBoundaryPhases = Object.freeze(['capture', 'approve', 'saved'] as const);
 const fixtureMembers = [
   'scripts/fixtures/packed-project-dependency-boundary.mjs',
   'scripts/fixtures/project-file-dependency-boundary-cases.mjs',
   'scripts/fixtures/project-effect-dependency-observation.mjs',
-  'scripts/fixtures/packed-table-dependency-width.mjs',
-  'scripts/fixtures/table-dependency-width-cases.mjs',
   'scripts/fixtures/project-file-store-ledger-observation.mjs',
   'scripts/fixtures/record-approval/scoped-fds.fixture.mjs',
   'adapters/host-node/fixtures/work-observation.fixture.mjs',
-  'adapters/host-node/fixtures/table-test-modules.mjs',
   'adapters/host-common/connector-manifest.fixture.mjs',
   'adapters/host-common/publication-contract-control.fixture.mjs',
   'spec/local-check-environment.json',
@@ -35,11 +30,6 @@ const fixtureMembers = [
 type Phase = typeof packedDependencyBoundaryPhases[number];
 type SelectedCase = typeof packedDependencyBoundaryCases[number];
 type DependencyInventory = {uniqueData: number; canonicalDataBodyBytes: number; snapshotCid: string};
-type CatalogCommit = {
-  operation: {request_cid: string; action?: unknown; catalog_identity_cid?: unknown;
-    namespace?: unknown; table_name?: unknown};
-  receipt: {request_cid: string; row_count?: unknown};
-};
 type PhaseObservation = {
   phase: Phase; pid: number; complete: unknown; firstClose: unknown; firstCloseCalls: unknown;
   aliveScopedFD: unknown; cleanup: unknown; submits: unknown; approvals: unknown; ref: unknown;
@@ -47,15 +37,12 @@ type PhaseObservation = {
   workObservation: Parameters<typeof assertRecordWorkflowWork>[0] & {unbound?: unknown};
   requestMemory: unknown; sourceFreeMaxWork: unknown; zeroWritesBeforeApproval?: unknown;
   results?: {answer: unknown}; case?: unknown; originalInputsAndProgramAbsent?: unknown;
-  targets?: unknown[]; wholeSources?: {relationCid: string}[];
-  target?: {record: CatalogCommit; rows: unknown[]; generation: unknown};
+  targets?: unknown[];
 };
 type OriginalHandoff = {
   ref: unknown; captureComplete: unknown; capturePid: unknown; dependencies: unknown;
   approveComplete?: unknown; approvePid?: unknown; results?: unknown;
   targets?: unknown; ledger?: {successfulStores: unknown};
-  unavailableDataFiles?: unknown[]; seedRecords?: CatalogCommit[]; allCommits?: CatalogCommit[];
-  catalog?: {catalogCid: unknown}; target?: unknown;
 };
 type FailureView = {name?: unknown; code?: unknown; message?: unknown};
 type CommandResult = {code: number | null; signal?: NodeJS.Signals | null; pid: number};
@@ -101,8 +88,7 @@ export function assertPackedDependencyBoundaryPhase({selected, phase, actual, pi
   assert(Number.isSafeInteger(data.canonicalDataBodyBytes) && data.canonicalDataBodyBytes > 0);
   assert.match(data.snapshotCid, /^sha256:[0-9a-f]{64}$/u);
   assert.deepEqual(data, original.dependencies);
-  if (selected.case === 'count') assert(data.uniqueData > 4096);
-  else assert(data.canonicalDataBodyBytes > 16777216);
+  assert(data.uniqueData > 4096);
   const work = actual.workObservation;
   assert.equal(work?.complete, true);
   assert.equal(work.modelCallStarts, 0); assert.equal(work.totals.modelCallStarts, 0);
@@ -120,52 +106,16 @@ export function assertPackedDependencyBoundaryPhase({selected, phase, actual, pi
     assert.equal(original.approvePid, phase === 'approve' ? pid : previous[1].pid);
     assert.deepEqual(actual.results, original.results);
   }
-  if (selected.case === 'count') {
-    assert.equal(actual.case, 'count');
-    assert.equal(actual.originalInputsAndProgramAbsent, true);
-    if (phase !== 'capture') {
-      assert.equal(actual.targets!.length, selected.writes);
-      assert.deepEqual(actual.targets, original.targets);
-      assert.equal(original.ledger!.successfulStores, selected.writes);
-    }
-  } else {
-    assert.equal(actual.wholeSources!.length, selected.sourceStarts);
-    assert.equal(new Set(actual.wholeSources!.map(value => value.relationCid)).size, selected.sourceStarts);
-    assert.equal(original.unavailableDataFiles!.length, selected.sourceStarts);
-    if (phase !== 'capture') {
-      // A Table write is its actual new Catalog operation and generation,
-      // not a File replacement diagnostic. Preserve every seed record and
-      // bind the one authored target's complete read to that same operation.
-      assert.equal(original.seedRecords!.length, selected.sourceStarts);
-      const seeds = new Map(original.seedRecords!.map(record =>
-        [record.operation.request_cid, record]));
-      assert.equal(seeds.size, selected.sourceStarts);
-      assert.equal(original.allCommits!.length, seeds.size + selected.writes);
-      assert.equal(new Set(original.allCommits!.map(record => record.operation.request_cid)).size,
-        original.allCommits!.length);
-      const writes = [];
-      for (const record of original.allCommits!) {
-        assert.equal(record.receipt.request_cid, record.operation.request_cid);
-        const seed = seeds.get(record.operation.request_cid);
-        if (seed !== undefined) assert.deepEqual(record, seed);
-        else writes.push(record);
-      }
-      assert.equal(writes.length, selected.writes);
-      assert.deepEqual(actual.target!.record, writes[0]);
-      assert.equal(actual.target!.record.operation.action, 'create');
-      assert.equal(actual.target!.record.operation.catalog_identity_cid, original.catalog!.catalogCid);
-      assert.deepEqual(actual.target!.record.operation.namespace, ['test']);
-      assert.equal(actual.target!.record.operation.table_name, 'summary');
-      assert.equal(actual.target!.record.receipt.row_count, actual.target!.rows.length);
-      assert.deepEqual(actual.target!.rows, actual.results!.answer);
-      assert.deepEqual(actual.target!.generation, actual.target!.record.receipt);
-      assert.deepEqual(actual.target, original.target);
-    }
+  assert.equal(actual.case, 'count');
+  assert.equal(actual.originalInputsAndProgramAbsent, true);
+  if (phase !== 'capture') {
+    assert.equal(actual.targets!.length, selected.writes);
+    assert.deepEqual(actual.targets, original.targets);
+    assert.equal(original.ledger!.successfulStores, selected.writes);
   }
   if (phase === 'saved') {
     assert.deepEqual(actual.results, previous[1].results);
-    if (selected.case === 'count') assert.deepEqual(actual.targets, previous[1].targets);
-    else assert.deepEqual(actual.target, previous[1].target);
+    assert.deepEqual(actual.targets, previous[1].targets);
   }
 }
 
@@ -174,9 +124,7 @@ export async function runPackedDependencyBoundaries({prepared, root, repository,
   assert(isAbsolute(root) && isAbsolute(repository));
   assert.equal(typeof command, 'function'); assert(Array.isArray(report.cases));
   assert(!process.env.NODE_OPTIONS && !process.env.NODE_PATH &&
-    !process.env.ACTQL_LOCAL_SOURCE_PROFILE && !process.env.ACTQL_LOCAL_EFFECT_PROFILE &&
-    !process.env.ACTQL_TEST_TABLE_PACKED_APPLICATION, 'No ambient product overrides');
-  assert(isAbsolute(process.env.ACTQL_TABLE_PYTHON ?? ''), 'Require the locked Table interpreter');
+    !process.env.ACTQL_LOCAL_SOURCE_PROFILE && !process.env.ACTQL_LOCAL_EFFECT_PROFILE, 'No ambient product overrides');
   await mkdir(root);
   const software = join(prepared.consumer, 'node_modules');
   const failures: unknown[] = [], cleanupStart = cleanup.length;
@@ -191,7 +139,6 @@ export async function runPackedDependencyBoundaries({prepared, root, repository,
     const env: NodeJS.ProcessEnv = {...process.env, HOME: home, PYTHONDONTWRITEBYTECODE: '1',
       PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(':')};
     delete env.ACTQL_PACKED_CLIENT_PACKAGES;
-    if (selected.case === 'width') env.ACTQL_TEST_TABLE_PACKED_APPLICATION = prepared.consumer;
     const alias = join(application, 'node_modules'), handoff = join(application, 'original.json');
     await symlink(software, alias, 'dir');
     const previous: PhaseObservation[] = [], records: PhaseRecord[] = packedDependencyBoundaryPhases.map(phase => ({
@@ -208,10 +155,10 @@ export async function runPackedDependencyBoundaries({prepared, root, repository,
         let observed: CommandResult | undefined, primary: unknown, failed = false;
         try {
           const args = [join(application, selected.fixture), phase,
-            ...(selected.case === 'count' ? ['count'] : []), handoff];
+            'count', handoff];
           observed = await command(process.execPath, args, {cwd: application, env,
             name: `dependency-${selected.case}-${phase}`,
-            timeout: phase === 'capture' ? selected.case === 'width' ? 300000 : 180000 : 120000});
+            timeout: phase === 'capture' ? 180000 : 120000});
           assert.equal(observed.code, 0); assert.equal(observed.signal ?? null, null);
           const actual = JSON.parse(await readFile(join(application,
             `${selected.case}-${phase}.observation.json`), 'utf8')) as PhaseObservation;
@@ -240,7 +187,8 @@ export async function runPackedDependencyBoundaries({prepared, root, repository,
       catch (error) {cleanup.push(error);}
     }
   }
-  report.complete = failures.length === 0 && cleanup.length === cleanupStart && report.cases.length === 6 &&
+  const expectedReports = packedDependencyBoundaryCases.length * packedDependencyBoundaryPhases.length;
+  report.complete = failures.length === 0 && cleanup.length === cleanupStart && report.cases.length === expectedReports &&
     report.cases.every(value => value.completed && value.status === 'passed');
   const errors = [...failures, ...cleanup.slice(cleanupStart)];
   if (errors.length) throw new AggregateError(errors, 'PackedDependencyBoundariesFailed', {cause: errors[0]});

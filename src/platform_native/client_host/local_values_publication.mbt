@@ -158,7 +158,7 @@ pub fn NativeClientValuesWork::install_publication_service(
   }
   let fence_original : ((
     String,
-    () -> Result[
+    (@sqlite.NativeStoreWrite?) -> Result[
       @native_publication.NativeRunPublicationResult,
       @native_publication.NativeRunPublicationIssue,
     ],
@@ -169,7 +169,12 @@ pub fn NativeClientValuesWork::install_publication_service(
     None => None
     Some(access) =>
       Some((binding, commit) => {
-        access.fence_publication(self.definition, binding, commit)
+        access.fence_publication(
+          self.definition,
+          binding,
+          commit,
+          atomic_publication=store.uses_combined_publication(),
+        )
       })
   }
   install_native_client_work_publication_service(
@@ -184,6 +189,7 @@ pub fn NativeClientValuesWork::install_publication_service(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    original_host=self.original_access.map(access => access.host),
     request_authorize~,
     bind_original~,
     fence_original~,

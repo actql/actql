@@ -20,7 +20,6 @@ priv struct NativeLocalReadFileDestination {
   mut primary : @filesystem.NativeFilesystemIssue?
   mut write_attempted : Bool
   mut finish_attempted : Bool
-  mut sink_installed : Bool
   mut closing : Bool
   mut closed : Bool
 }
@@ -51,7 +50,6 @@ fn local_read_file_destination(
     primary: None,
     write_attempted: false,
     finish_attempted: false,
-    sink_installed: false,
     closing: false,
     closed: false,
   }

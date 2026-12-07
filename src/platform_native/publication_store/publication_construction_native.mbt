@@ -122,6 +122,10 @@ fn Store::check_original_commit_in_read(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index : @publication.PublicationContract,
+  consume~ : ((@publication.PublicationCommitPreparation) -> Result[
+    Unit,
+    @publication.PublicationCommitIssue,
+  ])? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let selected = match self.operation_original {
     None => None
@@ -139,8 +143,22 @@ fn Store::check_original_commit_in_read(
   }
   guard selected is Some(original) else {
     return @local.check_program_commit_validation(
-      capture, run_definition, invocation, definitions, artifacts, derivations, orderings,
-      retentions, bindings, manifest, receipt, captured_run, request, attempt, index,
+      capture,
+      run_definition,
+      invocation,
+      definitions,
+      artifacts,
+      derivations,
+      orderings,
+      retentions,
+      bindings,
+      manifest,
+      receipt,
+      captured_run,
+      request,
+      attempt,
+      index,
+      consume~,
     ).map_err(issue => PublicationPreparation(issue))
   }
   match original.prepare_publication_scaffold() {
@@ -206,6 +224,7 @@ fn Store::check_original_commit_in_read(
         }
       }
     },
+    consume~,
   )
   match native_failure.val {
     Some(issue) => Err(Database(issue))

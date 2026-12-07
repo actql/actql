@@ -161,10 +161,14 @@ fn LocalCommandPreparationOriginal::open_business_store(
     .sqlite_original()
     .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
   business.store_root_operation = Some(original)
-  guard self.canonical_publication_storage(operation) is Some(storage) &&
-    self.journal is Some(capture) else {
+  guard self.journal is Some(capture) else {
     stop("LocalPublicationOriginalStorageUnavailable")
   }
+  let combined = command_preparation_result(
+    operation
+    .combined_journal_original()
+    .map_err(issue => CommandStoreOperation(issue)),
+  )
   let expected_managed = match expected_managed {
     Some(original) => Some(original)
     None => local_host_result(capture.managed_root_original_in_original_read())
@@ -189,8 +193,7 @@ fn LocalCommandPreparationOriginal::open_business_store(
       existing=true,
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       root_ownership~,
-      canonical_storage=Some(storage),
-      canonical_identity=operation.initial_publication_ownership(),
+      combined_journal=Some(combined),
     ) {
     Ok(store) => {
       business.store = Some(store)

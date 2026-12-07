@@ -40,7 +40,7 @@ export const focusedFixtureObjects = Object.freeze({
   'src/query_integration/duckdb_native_query_wbtest.mbt': 'b32cbe013055b19be26c3db899181a95c0ea487e',
   'src/query_integration/engine_fixtures_wbtest.mbt': '1e78886d09eddd47ecbddc552ace3ed6297fdf8d',
   'src/query_integration/managed_zero_input_request_wbtest.mbt': 'd34b2433e06929baa87f38d47c195b0432ab198b',
-  'src/query_integration/moon.pkg': 'e5156b15c5ea6af60d0d82fff438053d77a8677b',
+  'src/query_integration/moon.pkg': '43ce53ef2de07760970e63aa31c077f52da712c6',
   'src/query_integration/pinned_engine_contracts_wbtest.mbt': '27e525b45fc98f161dc47263cd1dacd7ffa73355',
   'src/query_integration/query_capture_wbtest.mbt': '4075ab85106806651f9f625575506310d1ce0586',
   'src/query_integration/query_catalog_fixture_wbtest.mbt': '0f696e9357640fbcd03a2a6f95106c14baeac30c',

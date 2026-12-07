@@ -157,7 +157,7 @@ fn NodeSavedResultIO::error(
 ///|
 #export_name("clientDriveNodeSavedResult")
 pub fn client_drive_node_saved_result(
-  reader : ClientNodeCommittedResultReader,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
   journal : @node_journal.Journal,
   namespace_id : String,
   authority_scope_cid : String,
@@ -209,7 +209,7 @@ pub fn client_drive_node_saved_result(
         @node_journal.HostError,
       ] = { read: () => @node_journal.attempt(now), }
       let result = drive_node_values_saved_result(
-        reader,
+        store,
         journal,
         namespace_id,
         authority_scope_cid,

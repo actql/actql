@@ -12,6 +12,7 @@ import {isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
+import {DatabaseSync} from 'node:sqlite';
 import {platformKey} from '../packages/native-cli/bin/actql.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {verifyNativeCliRelease} from './native-cli-release.mjs';
@@ -67,6 +68,9 @@ type SavedPlan = {version: string; run_ref: unknown; plan_view: {
 }};
 type RecordingMeta = Record<string, unknown> & {overflow: boolean};
 type NativeRunState = {version: string; status: string; run_id: string; result_availability: Record<string, unknown>};
+type NativeNamedFileReport = {version: string; run: NativeRunState; delivery_status: string;
+  deliveries: {delivery_id: string; status: string; request: {result: string; result_cid: string};
+    receipt?: {delivered_byte_count: number; delivered_sha256: string}; error?: {code: string}}[]};
 type NativeCheck = {outcome: string; version: string; report: {verdict: string; runnable: {verdict: string}}};
 type NativePlanSummary = {version: string};
 type ProcessReport = {header: {glibcVersionRuntime?: string}};
@@ -207,16 +211,182 @@ export async function observeNativeNamedResults({root, cli}: RootCli) {
   assert.deepEqual(Object.keys(saved.result_availability).sort(), names);
   await readResults();
   const fileName = 'saved-before-change.jsonl';
-  const delivered = await cli(['result', state.run_id, '--result', 'before_change', '--format', 'jsonl',
-    '--output', fileName], project);
+  const receiptName = 'saved-before-change.receipt.json';
+  const deliveryArgs = ['result', state.run_id, '--result', 'before_change', '--format', 'jsonl',
+    '--output', fileName, '--json'];
+  const delivered = await cli([...deliveryArgs, '--receipt', receiptName], project);
   assert(!pids.has(delivered.sourceFreeWork!.pid), 'Use a fresh Native process for the Saved File delivery');
   pids.add(delivered.sourceFreeWork!.pid);
+  const report = JSON.parse(delivered.stdout) as NativeNamedFileReport;
+  assert.equal(report.version, 'actql-cli-run-response/0.1');
+  assert.equal(report.run.run_id, state.run_id);
+  assert.equal(report.delivery_status, 'delivered');
+  assert.equal(report.deliveries.length, 1);
+  const entry = report.deliveries[0];
+  assert.equal(entry.status, 'delivered');
+  assert.equal(entry.request.result, 'before_change');
+  assert.match(entry.request.result_cid, /^sha256:[0-9a-f]{64}$/u);
   const savedFile = await readFile(join(project, fileName), 'utf8');
   assert.deepEqual(savedFile.trimEnd().split('\n').map(line => JSON.parse(line) as unknown), results.before_change);
+  const receipt = JSON.parse(await readFile(join(project, receiptName), 'utf8'));
+  assert.deepEqual(entry.receipt, receipt);
+  assert.equal(entry.receipt?.delivered_byte_count, Buffer.byteLength(savedFile));
+  assert.equal(entry.receipt?.delivered_sha256, createHash('sha256').update(savedFile).digest('hex'));
+  const altered = savedFile.replace('3', '9');
+  assert.notEqual(altered, savedFile);
+  await writeFile(join(project, fileName), altered);
+  const unconfirmedName = 'unconfirmed.receipt.json';
+  const refused = await cli([...deliveryArgs, '--receipt', unconfirmedName], project, 1);
+  const pending = JSON.parse(refused.stdout) as NativeNamedFileReport;
+  assert.equal(pending.run.run_id, state.run_id);
+  assert.equal(pending.delivery_status, 'pending');
+  assert.equal(pending.deliveries.length, 1);
+  const unconfirmed = pending.deliveries[0];
+  assert.equal(unconfirmed.status, 'pending');
+  assert.equal(unconfirmed.error?.code, 'LocalResultDeliveryUnconfirmed');
+  assert.equal(unconfirmed.delivery_id, entry.delivery_id);
+  assert.deepEqual(unconfirmed.request, entry.request);
+  assert.equal(unconfirmed.receipt, undefined);
+  await assert.rejects(readFile(join(project, unconfirmedName)), {code: 'ENOENT'});
+  assert.equal(await readFile(join(project, fileName), 'utf8'), altered);
   return {runId: state.run_id, results, submissionCalls: 1, nativeRunAndResultProcesses: pids.size,
     coldNamedFileDelivered: true,
     fixtureSha256: createHash('sha256').update(fixture).digest('hex'),
     undeclaredResultRefused: true, foreignRunRefused: true, coldSavedWithoutProgram: true};
+}
+
+export async function observeNativeSavedFileGroup({project, cli, runId, results}: ProjectCli & {
+  runId: string; results: Record<string, readonly unknown[]>;
+}) {
+  const names = ['before_change', 'after_change'];
+  const files = names.map(name => 'group-' + name + '.jsonl');
+  const args = ['result', runId, ...names.flatMap((name, index) => ['--deliver', name + '=jsonl:' + files[index]]), '--json'];
+  const receiptPath = 'group.receipts.json';
+  const delivered = JSON.parse((await cli([...args, '--receipt', receiptPath], project)).stdout) as NativeNamedFileReport;
+  assert.equal(delivered.run.run_id, runId);
+  assert.equal(delivered.delivery_status, 'delivered');
+  assert.deepEqual(delivered.deliveries.map(entry => [entry.request.result, entry.status]), names.map(name => [name, 'delivered']));
+  const receipts = JSON.parse(await readFile(join(project, receiptPath), 'utf8')) as unknown[];
+  assert.deepEqual(receipts, delivered.deliveries.map(entry => entry.receipt));
+  const output = await Promise.all(files.map(file => readFile(join(project, file), 'utf8')));
+  for (const [index, body] of output.entries()) {
+    assert.deepEqual(body.trimEnd().split('\n').map(line => JSON.parse(line) as unknown), results[names[index]]);
+    assert.equal(delivered.deliveries[index].receipt?.delivered_byte_count, Buffer.byteLength(body));
+    assert.equal(delivered.deliveries[index].receipt?.delivered_sha256, createHash('sha256').update(body).digest('hex'));
+  }
+  const firstPath = join(project, files[0]);
+  const before = await lstat(firstPath, {bigint: true});
+  const secondPath = join(project, files[1]);
+  const altered = output[1].replace('7', '9');
+  assert.notEqual(altered, output[1]);
+  await writeFile(secondPath, altered);
+  const partialPath = 'group-partial.receipts.json';
+  const partial = JSON.parse((await cli([...args, '--receipt', partialPath], project, 1)).stdout) as NativeNamedFileReport;
+  assert.equal(partial.run.run_id, runId);
+  assert.equal(partial.delivery_status, 'pending');
+  assert.deepEqual(partial.deliveries.map(entry => entry.status), ['delivered', 'pending']);
+  assert.deepEqual(partial.deliveries[0], delivered.deliveries[0]);
+  assert.equal(partial.deliveries[1].delivery_id, delivered.deliveries[1].delivery_id);
+  assert.deepEqual(partial.deliveries[1].request, delivered.deliveries[1].request);
+  assert.equal(partial.deliveries[1].error?.code, 'LocalResultDeliveryUnconfirmed');
+  assert.equal(partial.deliveries[1].receipt, undefined);
+  assert.deepEqual(JSON.parse(await readFile(join(project, partialPath), 'utf8')), [receipts[0]]);
+  const after = await lstat(firstPath, {bigint: true});
+  assert.equal(after.ino, before.ino);
+  assert.equal(after.mtimeNs, before.mtimeNs);
+  assert.equal(await readFile(secondPath, 'utf8'), altered);
+}
+
+export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) {
+  const project = join(root, 'run-file-presentation');
+  await cli(['init', project], root);
+  const input = 'named-results.aql';
+  const {aql, results} = JSON.parse(await readFile(new URL('./fixtures/named-result-publication.json', import.meta.url), 'utf8')) as
+    {aql: string; results: Record<string, readonly unknown[]>};
+  await writeFile(join(project, input), aql, {flag: 'wx', mode: 0o600});
+  const submission = 'submission.json';
+  const issued = await cli(['new-submission', '--request-id', 'source-free-file-presentation'], project);
+  await writeFile(join(project, submission), issued.stdout, {flag: 'wx', mode: 0o600});
+  const names = Object.keys(results);
+  const args = ['run', input, '--json', '--submission-ref-file', submission, '--operation-attempt-id', 'file-presentation',
+    ...names.flatMap(name => ['--deliver', name + '=jsonl:' + name + '.jsonl'])];
+  const fresh = JSON.parse((await cli([...args, '--receipt', 'run.receipt.json'], project)).stdout) as NativeNamedFileReport;
+  assert.equal(fresh.run.status, 'succeeded');
+  assert.equal(fresh.delivery_status, 'delivered');
+  assert.deepEqual(fresh.deliveries.map(entry => [entry.request.result, entry.status]), names.map(name => [name, 'delivered']));
+  assert.equal(JSON.parse(await readFile(join(project, 'run.receipt.json'), 'utf8')).version, 'actql-run-receipt/0.1');
+  const paths = names.map(name => join(project, name + '.jsonl'));
+  const before = await Promise.all(paths.map(path => lstat(path, {bigint: true})));
+  const retainedReceipt = 'retained-run.receipt.json';
+  const retained = JSON.parse((await cli([...args, '--receipt', retainedReceipt], project)).stdout) as NativeNamedFileReport;
+  assert.equal(retained.run.run_id, fresh.run.run_id);
+  assert.deepEqual(retained.deliveries, fresh.deliveries);
+  assert.deepEqual(await readFile(join(project, retainedReceipt)), await readFile(join(project, 'run.receipt.json')));
+  console.log('Native source-free progress: retained Run receipt verified');
+  const human = await cli(args.filter(argument => argument !== '--json'), project);
+  assert.deepEqual(human.stdout.split('\n').slice(0, 2),
+    [`Run: ${JSON.stringify(fresh.run.run_id)}`, 'State: "succeeded"']);
+  console.log('Native source-free progress: human Run file delivery verified');
+  const undeclared = await cli([
+    'run', input, '--json', '--submission-ref-file', submission, '--operation-attempt-id', 'file-presentation',
+    '--deliver', `${names[0]}=jsonl:unwritten.jsonl`, '--deliver', 'undeclared=jsonl:undeclared.jsonl',
+    '--receipt', 'undeclared.receipt.json',
+  ], project, 1);
+  assert.equal(undeclared.stdout, '');
+  assert.match(undeclared.stderr, /\bLocalResultNotDeclared\b/u);
+  for (const path of ['unwritten.jsonl', 'undeclared.jsonl']) {
+    await assert.rejects(lstat(join(project, path)), {code: 'ENOENT'});
+  }
+  assert.deepEqual(await readFile(join(project, 'undeclared.receipt.json')), await readFile(join(project, 'run.receipt.json')));
+  for (const [index, path] of paths.entries()) {
+    const after = await lstat(path, {bigint: true});
+    assert.equal(after.ino, before[index].ino);
+    assert.equal(after.mtimeNs, before[index].mtimeNs);
+    const body = await readFile(path, 'utf8');
+    assert.deepEqual(body.trimEnd().split('\n').map(row => JSON.parse(row) as unknown), results[names[index]]);
+  }
+
+  const output = 'retained-result.jsonl', receipt = 'result.receipt.json';
+  const fileArgs = ['result', fresh.run.run_id, '--result', names[0]!, '--format', 'jsonl', '--output', output];
+  await cli([...fileArgs, '--receipt', receipt], project);
+  const body = await readFile(join(project, output));
+  const outputStat = await lstat(join(project, output), {bigint: true});
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const database = new DatabaseSync(join(project, '.actql', stateDirectory, journalDatabaseFile));
+  try {
+    const namespace = 'client_local_read_evidence';
+    const reservations = database.prepare('SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity WHERE namespace = ?').all(namespace);
+    assert.equal(reservations.length, 1);
+    const {reservation_key: key, reserved_bytes: bytes, reserved_objects: objects} = reservations[0]!;
+    assert.equal(typeof key, 'string');
+    assert.equal(bytes, 65_536);
+    assert.equal(objects, 1);
+    assert.equal(database.prepare('DELETE FROM actql_capacity WHERE namespace = ? AND reservation_key = ?').run(namespace, key).changes, 1);
+    try {
+      const refusedReceipt = 'refused-result.receipt.json';
+      const refused = await cli([...fileArgs, '--receipt', refusedReceipt], project, 1);
+      assert.equal(refused.stdout, '');
+      assert.match(refused.stderr, /\bLocalReadStartRefused\b/u);
+      await assert.rejects(lstat(join(project, refusedReceipt)), {code: 'ENOENT'});
+      assert.deepEqual(await readFile(join(project, output)), body);
+      const unchanged = await lstat(join(project, output), {bigint: true});
+      assert.equal(unchanged.ino, outputStat.ino);
+      assert.equal(unchanged.mtimeNs, outputStat.mtimeNs);
+    } finally {
+      assert.equal(database.prepare('INSERT INTO actql_capacity VALUES (?, ?, ?, ?)').run(namespace, key, bytes, objects).changes, 1);
+    }
+  } finally { database.close(); }
+  const restoredReceipt = 'restored-result.receipt.json';
+  await cli([...fileArgs, '--receipt', restoredReceipt], project);
+  assert.deepEqual(await readFile(join(project, restoredReceipt)), await readFile(join(project, receipt)));
+  console.log('Native source-free progress: retained Result receipt requires its original reservation');
+
+  for (const operation of ['sql', 'aql']) {
+    const output = operation + '.jsonl';
+    const result = await cli([operation, 'SELECT 247 AS n', '--format', 'jsonl', '--output', output], project);
+    assert.equal(result.stdout, '');
+    assert.deepEqual(JSON.parse(await readFile(join(project, output), 'utf8')), {n: 247});
+  }
 }
 
 // Independent scalar, aggregate and window expectations under the ordinary
@@ -1364,6 +1534,11 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     assert.equal(env.ACTQL_NATIVE_TIMINGS, undefined);
     assert.equal((JSON.parse(await readFile(join(project, 'actql.config.json'), 'utf8')) as {profile?: unknown}).profile, undefined);
     const namedResults = await phase('named-results', () => observeNativeNamedResults({root, cli: sourceFreeCli}));
+    await phase('grouped-saved-files', () => observeNativeSavedFileGroup({
+      project: join(root, 'named-results'), cli: sourceFreeCli,
+      runId: namedResults.runId, results: namedResults.results,
+    }));
+    await phase('run-and-query-files', () => observeNativeRunAndQueryFileOutputs({root, cli}));
     const defaultNumeric = await phase('default-numeric', () => observeNativeDefaultNumericQueries({project, cli: sourceFreeCli}));
     const defaultUnionMetadata = await phase('union-metadata', () => observeNativeDefaultUnionMetadata({root, cli: sourceFreeCli}));
     const defaultUnionRows = await phase('union-rows', () => observeNativeUnionRows({root, cli: sourceFreeCli}));

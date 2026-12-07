@@ -12,7 +12,6 @@ import {
   "actql/actql/client_source_publication",
   "actql/actql/connector_sdk",
   "actql/actql/connectors/local",
-  "actql/actql/connectors/local/table",
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
   "actql/actql/connectors_builtin",
@@ -262,8 +261,6 @@ pub fn client_program_admit_effect_run_materials_with_compilation(String, String
 pub fn client_program_admit_infer_run_materials(String, String, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Result[@run_publication_host.ClientTaskRunMaterials, ClientInferRunMaterialsBridgeIssue]
 
 pub fn client_program_admit_local_effect_source_evidence(@run_publication_host.PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, @run_publication_host.ClientEffectLocalManifest, @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation], @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication.CapturedEffectSourceArtifact, Int32, Int32, Int32) -> Result[@run_publication.CapturedLocalEffectSourceEvidence, @run_publication.CapturedLocalEffectSourceIssue]
-
-pub fn client_program_admit_local_table_storage_mapping(String, Int32, Int32, Int32) -> Result[@table.IcebergStorageMapping, @table.IcebergStorageMappingIssue]
 
 pub fn client_program_admit_local_values_aoa_identity(@run_publication_host.PreparedClientProgram, Int32, String, String) -> Result[Unit, @run_publication_host.ClientValuesAoAAdmissionIssue]
 
@@ -1219,6 +1216,10 @@ pub fn client_program_infer_run_materials_graphs__js(@run_publication_host.Clien
 
 pub fn client_program_infer_run_materials_prepared(@run_publication_host.ClientTaskRunMaterials) -> @run_publication_host.PreparedClientProgram
 
+pub fn client_program_install_acquisition_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledCapabilityProfiles[Int32], String]
+
+pub fn client_program_install_effect_profiles(FixedArray[String], FixedArray[String]) -> Result[@connector_sdk.InstalledCapabilityProfiles[Int32], String]
+
 pub fn client_program_installed_calendar_artifact_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_installed_chat_configuration_matches(@run_publication.RunEvidenceValue, String, String, String, String, String, String) -> Bool
@@ -2035,15 +2036,7 @@ pub fn client_program_local_effect_table_definition_cid(@run_publication_host.Cl
 
 pub fn client_program_local_effect_table_definition_json(@run_publication_host.ClientEffectLocalTableDefinition) -> String
 
-pub fn client_program_local_effect_table_storage_mapping(@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], Int32, Int32, Int32) -> Result[@table.IcebergStorageMapping, @table.IcebergStorageMappingIssue]
-
 pub fn client_program_local_file_timestamp(Int64, Int32) -> String?
-
-pub fn client_program_local_table_commit_response(String, Int32, Int32, Int32, Int32) -> Result[String, @effect_application.TableCommitIssue]
-
-pub fn client_program_local_table_storage_mapping_cid(@table.IcebergStorageMapping) -> String
-
-pub fn client_program_local_table_storage_mapping_json(@table.IcebergStorageMapping) -> String
 
 pub fn client_program_local_values_aoa_cid(@run_publication_host.ClientValuesAoAIdentity) -> String
 
@@ -3111,9 +3104,13 @@ pub fn client_program_salesforce_source_target(@actql/actql/connectors/salesforc
 
 pub fn client_program_salesforce_source_target__js(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @query_planning.QueryRequirement) -> Result[FixedArray[String], @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
+pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
+
 pub fn client_program_select_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, @client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionEstimate, Array[String]) -> Result[@client_local_host.ClientDuckDBAcquisitionSelection, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_select_duckdb_acquisition__js(@query_planning.QueryRequirement, String, String, String, String, String, @client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionEstimate, FixedArray[String]) -> Result[@client_local_host.ClientDuckDBAcquisitionSelection, @client_local_host.ClientDuckDBAcquisitionIssue]
+
+pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
 pub fn client_program_select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledManagedRunIssue]
 

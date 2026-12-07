@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
+import {writeInertSdkCandidate} from './fixtures/release-python-wheels.mjs';
 import {releaseVersion} from './release-version.mjs';
 import {prepareReleaseReview, releaseSetSummary, verifyReleaseSet} from './release-set.mjs';
 import {runRelease} from './release.mjs';
@@ -209,7 +210,7 @@ test('release review: request and evidence bounds, traversal and invalid ids sto
 test('release review: one coherent Node/Python/standalone set preserves each original child and all ordered evidence scopes', async t => {
   const f = await fixture(t), source = f.manifest.request.source.commit, version = f.manifest.request.version;
   const groups: ReleaseTarget[] = [
-    {id: 'python', ecosystem: 'pypi', packages: ['actql-sdk'], platforms: ['darwin-arm64'], profiles: ['remote'],
+    {id: 'python', ecosystem: 'pypi', packages: ['actql-sdk'], platforms: ['linux-x64', 'darwin-arm64'], profiles: ['remote'],
       destination: 'https://upload.pypi.org/legacy/', channels: []},
     {id: 'native', ecosystem: 'native', packages: ['actql-linux-x64-gnu', 'actql-checksums'], platforms: ['linux-x64-gnu'], profiles: ['remote'],
       destination: 'https://github.com/actql/actql', channels: ['candidate-synthetic']},
@@ -224,15 +225,19 @@ test('release review: one coherent Node/Python/standalone set preserves each ori
         version: target.id === 'python' ? '0.0.7rc1' : version, file, bytes: bytes.length, sha256: sha(bytes), path: `${target.id}/${file}`};
       await writeFile(join(f.directory, artifact.path), bytes); artifacts.push(artifact);
     }
-    const child = target.id === 'python' ? {source_sha: source, package_version: '0.0.7rc1', platform: 'darwin-arm64',
-      wheels: artifacts.map(item => ({distribution: item.name, file: item.file, bytes: item.bytes, sha256: item.sha256}))}
-      : {schemaVersion: 'actql-native-standalone/0.1', sourceSha: source, packageVersion: version, platforms: target.platforms,
+    if (target.id === 'python') {
+      const {cohort} = await writeInertSdkCandidate(join(f.directory, target.id), 'python3',
+        {wheel: await readFile(join(f.directory, artifacts[0].path)), source});
+      f.manifest.cohorts.push(cohort);
+    } else {
+      const child = {schemaVersion: 'actql-native-standalone/0.1', sourceSha: source, packageVersion: version, platforms: target.platforms,
         requestedProfiles: target.profiles, archives: artifacts.slice(0, -1), checksums: artifacts.at(-1)};
-    const path = `${target.id}/${target.id === 'python' ? 'cohort.json' : 'native-standalone.json'}`, bytes = wire(child);
-    await writeFile(join(f.directory, path), bytes);
+      const path = `${target.id}/native-standalone.json`, bytes = wire(child);
+      await writeFile(join(f.directory, path), bytes);
+      f.manifest.cohorts.push({targetId: target.id, kind: 'native-standalone',
+        path, bytes: bytes.length, sha256: sha(bytes), verification: 'Inert multi-entry cold-byte fixture only'});
+    }
     f.manifest.request.targets.push(target); f.manifest.artifacts.push(...artifacts);
-    f.manifest.cohorts.push({targetId: target.id, kind: target.id === 'python' ? 'python-wheels' : 'native-standalone',
-      path, bytes: bytes.length, sha256: sha(bytes), verification: 'Inert multi-entry cold-byte fixture only'});
     f.request.provenance.push({...structuredClone(f.request.provenance[0]), targetId: target.id});
     f.request.environments.push({targetId: target.id, platforms: target.platforms, profiles: target.profiles, node: null,
       python: target.id === 'python' ? '>=3.12 <3.13' : null, abi: 'Supplied inert declaration, not Linux or runtime support', limitations: ['No executable/install']});
@@ -247,7 +252,7 @@ test('release review: one coherent Node/Python/standalone set preserves each ori
   assert.deepEqual(result.manifest.artifacts, f.manifest.artifacts); assert.equal(result.manifest.cohorts.length, 3);
   assert.deepEqual(result.review!.provenance.map(item => item.targetId), ['node', 'python', 'native']);
   assert.equal(result.review!.acceptance.length, 6); assert.equal(result.manifest.acceptance, 'unaccepted');
-  for (const item of [...f.manifest.cohorts, ...f.manifest.artifacts]) assert.deepEqual(await readFile(join(f.directory, item.path)), await readFile(join(f.destination, item.path)));
+  for (const item of [...f.manifest.cohorts.flatMap(value => [value, ...(value.archives ?? [])]), ...f.manifest.artifacts]) assert.deepEqual(await readFile(join(f.directory, item.path)), await readFile(join(f.destination, item.path)));
   const summary = releaseSetSummary(result);
   assert.deepEqual(summary.review, f.request); assert.match(summary.markdown, /Reported native\/public-install: not-run/u);
   assert.deepEqual(await readFile(join(f.directory, 'release-set.json')), original);

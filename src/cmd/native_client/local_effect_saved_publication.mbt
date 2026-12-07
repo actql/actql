@@ -189,7 +189,7 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
         stop("LocalRunInstallationRequired")
       }),
       store,
-      journal_operation=observation.journal_operation,
+      journal_operation=Some(observation.operation),
     ) {
     Ok(value) => value
     Err(issue) => {

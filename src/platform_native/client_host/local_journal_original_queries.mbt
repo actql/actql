@@ -8,6 +8,7 @@ priv struct NativeLocalJournalReadQueries {
   crypto : @crypto.Library?
   stamp_original : (NativeLocalHostConnection, @filesystem.NativeFileGeneration)?
   write_host : NativeLocalHostConnection?
+  store_write : @sqlite.NativeStoreWrite?
   mut stamped_write : @host.ClientJournalStampedWrite?
   mut failure : NativeLocalAdoptionIssue?
   invalidate_snapshot : (String?) -> Unit
@@ -430,27 +431,50 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
   )? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   self.stage(@arena.HostRead, fn() {
+    // An audit already holds the actual Host Read, before the public
+    // callback. Lend that interval so tag 0 only observes its lifetime.
+    let auditing = match self.bound_journal_route(database) {
+      Some(route) if self.store_operation is None &&
+        route.receiver.capture.read_operation.try_enter() is Some(entered) => {
+        let capture = route.receiver.capture
+        capture.read_operation = entered
+        Some(capture)
+      }
+      _ => None
+    }
+    defer (if auditing is Some(capture) {
+      capture.read_operation = @host.client_journal_read_operation_idle()
+    })
+    let acquired = match self.borrow_combined_journal_queries(database) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
     let queries : NativeLocalJournalReadQueries = {
       original: self,
       database,
       crypto: Some(crypto),
       stamp_original,
       write_host: None,
+      store_write: None,
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
     }
     let result = audit(queries)
-    match (queries.failure, result) {
+    let returned = return_combined_journal_queries(acquired)
+    match (queries.failure, result, returned) {
       (
         _,
         Err(
           JournalStepFailed(_, _)
           | Journal(JournalStepFailed(_, _) | Epoch(JournalStepFailed(_, _))),
         ),
+        _,
       ) => result
-      (Some(original), _) => Err(original)
-      (None, value) => value
+      (Some(original), _, _) => Err(original)
+      (None, Err(_), _) => result
+      (None, Ok(_), Err(issue)) => Err(issue)
+      (None, Ok(_), Ok(_)) => result
     }
   })
 }
@@ -571,6 +595,7 @@ fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
       crypto: Some(crypto),
       stamp_original: None,
       write_host: None,
+      store_write: None,
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
@@ -596,6 +621,7 @@ fn NativeLocalJournalReadQueries::operation_access(
 ) -> NativeClientJournalOperationAccess {
   {
     reads: self.access(),
+    store_write: self.store_write,
     lookup_claim: (namespace_name, key) => {
       self
       .query(() => self.database.lookup_claim_ordinal(namespace_name, key))
@@ -740,31 +766,50 @@ fn NativeLocalJournalReadQueries::stage_journal_write_plan(
   self : Self,
   plan : @host.ClientJournalPhysicalWritePlan,
 ) -> Result[Unit, NativeJournalStageIssue] {
-  if !plan.guards.is_empty() {
-    match
-      self
-      .fund_journal_guards(plan.guards.length())
-      .bind(_ => self.physical_match_exact_rows(plan.guards)) {
-      Ok(true) => ()
-      Ok(false) => return Err(JournalStageConflict(CustodyLost))
-      Err(issue) =>
-        return Err(JournalStageFailed(Physical(issue.sqlite_issue())))
-    }
+  if self.match_journal_plan_guards(plan.guards) is Err(issue) {
+    return Err(issue)
   }
   for mutation in plan.mutations {
-    if self.write_journal_row(
+    match
+      self.write_journal_row(
         mutation.target,
         mutation.expected_revision,
         mutation.body,
-      )
-      is Err(issue) {
-      if issue is @sqlite.Collision {
-        return Err(JournalStageConflict(Physical(issue)))
+      ) {
+      Ok(_) => ()
+      Err(@sqlite.Collision) if mutation.retains_exact_original() => {
+        let original : @host.ClientJournalPhysicalExactRow = {
+          namespace_name: mutation.target.namespace_name,
+          row: { key: mutation.target.key, revision: 0L, body: mutation.body, },
+        }
+        if self.match_journal_plan_guards([original]) is Err(issue) {
+          return Err(issue)
+        }
       }
-      return Err(JournalStageFailed(Physical(issue)))
+      Err(@sqlite.Collision as issue) =>
+        return Err(JournalStageConflict(Physical(issue)))
+      Err(issue) => return Err(JournalStageFailed(Physical(issue)))
     }
   }
   Ok(())
+}
+
+///|
+fn NativeLocalJournalReadQueries::match_journal_plan_guards(
+  self : Self,
+  guards : FixedArray[@host.ClientJournalPhysicalExactRow],
+) -> Result[Unit, NativeJournalStageIssue] {
+  if guards.is_empty() {
+    return Ok(())
+  }
+  match
+    self
+    .fund_journal_guards(guards.length())
+    .bind(_ => self.physical_match_exact_rows(guards)) {
+    Ok(true) => Ok(())
+    Ok(false) => Err(JournalStageConflict(CustodyLost))
+    Err(issue) => Err(JournalStageFailed(Physical(issue.sqlite_issue())))
+  }
 }
 
 ///|
@@ -780,6 +825,8 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(
   current : () -> Result[Unit, NativeClientRunJournalIssue],
   commit_cause : (NativeClientRunJournalIssue) -> Cause,
   return_cause : (Issue) -> Cause?,
+  delivery_reservation~ : (String, Int64)? = None,
+  delivery_deletion~ : @host.LocalSDKDeliveryDeletionFence? = None,
 ) -> @host.ClientJournalCommitObservation[Unit, Unit, Cause, Issue] {
   let mut progress = BeforeJournalWrite
   let returned = with_read(capture => {
@@ -788,6 +835,15 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(
         () => {
           progress = EnteredJournalWrite
           current().bind(_ => {
+            if delivery_reservation is Some((scope, maximum)) {
+              match
+                queries.reserve_saved_result_evidence(
+                  plan, scope, maximum, delivery_deletion,
+                ) {
+                Ok(_) => ()
+                Err(issue) => return Err(issue)
+              }
+            }
             match queries.stage_journal_write_plan(plan) {
               Ok(_) => current()
               Err(JournalStageConflict(issue)) => {
@@ -830,6 +886,95 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(
           OutcomeUnknown(None, Some(commit_cause(failure)))
       }
   }
+}
+
+///|
+fn NativeLocalJournalReadQueries::reserve_saved_result_evidence(
+  self : Self,
+  plan : @host.ClientJournalPhysicalWritePlan,
+  scope : String,
+  maximum : Int64,
+  deletion : @host.LocalSDKDeliveryDeletionFence?,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  for mutation in plan.mutations {
+    if mutation.target.namespace_name !=
+      @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE {
+      continue
+    }
+    if deletion is Some(fence) {
+      let available = fence.require_available(
+        (target, limit) => {
+          match
+            self
+            .query(() => {
+              self.database.read_with_body_limit(
+                target.namespace_name,
+                target.key,
+                limit.to_int64(),
+              )
+            })
+            .bind(reply => reply) {
+            Ok(row) =>
+              Ok(
+                Some({
+                  key: target.key,
+                  revision: row.revision,
+                  body: row.body,
+                }),
+              )
+            Err(@sqlite.NotFound) => Ok(None)
+            Err(issue) => Err(NativeClientRunJournalIssue::Physical(issue))
+          }
+        },
+        () => Ok(()),
+        PublicationObservation(@publication_store.DeliveryAttemptUnresolved),
+        CustodyLost,
+      )
+      if available is Err(issue) {
+        return Err(issue)
+      }
+    }
+    let operations = self.operation_access()
+    let prepared = @host.prepare_client_publication_read_evidence_reservation(
+      scope,
+      maximum,
+      mutation.body.length().to_int64(),
+      (scope, limit) => {
+        self
+        .physical_sql(() => {
+          self.database.publication_read_evidence_scope_usage(
+            scope,
+            limit.rows,
+            limit.body_bytes,
+          )
+        })
+        .map(usage => {
+          let (rows, body_bytes) = usage
+          @host.ClientJournalPhysicalInventory::{ rows, body_bytes, }
+        })
+        .map_err(issue => issue.sqlite_issue())
+      },
+    )
+    let reservation = match prepared {
+      Ok(Some(value)) => value
+      Ok(None) | Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
+      Err(issue) => return Err(Physical(issue))
+    }
+    return match
+      (operations.reserve_capacity)(
+        reservation.key.namespace_name,
+        reservation.key.key,
+        reservation.amount.reserved_bytes,
+        reservation.amount.reserved_objects,
+        reservation.maximum.reserved_bytes,
+        reservation.maximum.reserved_objects,
+      ) {
+      Ok(fresh) if fresh == reservation.insert_required => Ok(())
+      Ok(_) => Err(CustodyLost)
+      Err(issue) => Err(Physical(issue))
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -1092,7 +1237,7 @@ fn NativeLocalJournalReadQueries::check_stamped_installation_rows(
           "client_local_adoption",
           "adoption",
           0L,
-          host.adoption_body,
+          host.adoption_row_body(),
         )
       }) {
       Ok(true) => Ok(stamp)

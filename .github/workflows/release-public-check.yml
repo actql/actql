@@ -190,16 +190,8 @@ jobs:
           assert.equal(JSON.parse(bytes).sourceSha, process.env.SOURCE_SHA);
           assert.equal(process.platform, process.env.EXPECTED_PLATFORM); assert.equal(process.arch, process.env.EXPECTED_ARCH);
           JS
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Prepare the existing locked cold-restoration dependencies
-        run: |
-          python -m venv "$RUNNER_TEMP/readme-table-python"
-          "$RUNNER_TEMP/readme-table-python/bin/python" -m pip install --require-hashes -r adapters/connectors/local/iceberg/requirements.lock
       - name: Consume only the original exact public Node version and bytes
         env:
-          ACTQL_TABLE_PYTHON: ${{ runner.temp }}/readme-table-python/bin/python
           MANIFEST_SHA256: ${{ needs.candidate.outputs.node-manifest-sha256 }}
         run: |
           node scripts/test-package-release-readme.mjs "$RUNNER_TEMP/node-public-input/node-release-rc" \

@@ -301,12 +301,49 @@ test('v0.0.3 requires the installed SDK on both release runners', () => {
   const needs: Record<string, DependencyResult> =
     Object.fromEntries(combined.needs.map(name => [name, {result: 'success'}]));
   needs['python-sdk'].result = 'skipped';
+  needs['python-native'].result = 'skipped';
   needs.source.outputs = {'package-version': '0.0.2'};
   assert.equal(run(gate, {needs}).status, 0);
   needs.source.outputs['package-version'] = '0.0.3';
   assert.notEqual(run(gate, {needs}).status, 0);
   needs['python-sdk'].result = 'success';
+  const missingCrossAcceptance = run(gate, {needs});
+  assert.notEqual(missingCrossAcceptance.status, 0);
+  assert.match(missingCrossAcceptance.stderr, /PYTHON_NATIVE_RESULT=skipped/u);
+  needs['python-native'].result = 'success';
   assert.equal(run(gate, {needs}).status, 0);
+});
+
+test('SDK and Native Remote acceptance consumes the two original SDK wheels and the fixed Native and Host inputs', () => {
+  const consumer = jobs['python-native'];
+  assert.deepEqual(consumer.needs, ['source', 'node-packages', 'native-packages', 'python-sdk']);
+  assert.match(consumer.if, /mode == 'acceptance'.*package-version == '0\.0\.3'/u);
+  assert.deepEqual(consumer.strategy.matrix.include, [
+    {platform: 'linux-x64-gnu', runner: 'ubuntu-24.04'},
+    {platform: 'darwin-arm64', runner: 'macos-26'},
+  ]);
+  const downloads = consumer.steps.filter(step => isAction(step, 'download-artifact'));
+  assert.deepEqual(downloads.map(step => step.with['artifact-ids'] ?? step.with.name), [
+    '${{ needs.native-packages.outputs.artifact-id }}', '${{ needs.node-packages.outputs.artifact-id }}',
+    'python-sdk-release-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-linux-x64',
+    'python-sdk-release-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-darwin-arm64',
+  ]);
+  const transport = consumer.steps.find(step => step.uses === './.github/actions/prepare-python-native-test-http');
+  assert(transport);
+  assert.deepEqual(transport.with, {source: sourceRef, platform: '${{ matrix.platform }}', destination: '${{ runner.temp }}/python-native/remote'});
+  const preparation: {runs: {steps: Step[]}} = parse(readFileSync(
+    new URL('../.github/actions/prepare-python-native-test-http/action.yml', import.meta.url), 'utf8'));
+  const producer = preparation.runs.steps.find(step => step.run?.includes('scripts/prepare-native-resident-http-component.py'));
+  assert(producer?.run);
+  assert.doesNotMatch(producer.run, /--model-resolver/u);
+  assert.match(producer.run, /scripts\/ci-prepare-test-gnupg\.sh/u);
+  assert.match(producer.run, /--gpg "\$gpg" --gpgv "\$gpgv"/u);
+  const acceptance = calls(consumer, 'test-native-cli-release-install.mjs');
+  assert.match(acceptance.run, /--python-sdk "\$root\/sdk" "\$NATIVE_MANIFEST" "\$NODE_MANIFEST"/u);
+  assert.match(acceptance.run, /"\$root\/remote\/preparation\.json"/u);
+  assert.equal(acceptance.env.NATIVE_MANIFEST, '${{ needs.native-packages.outputs.manifest-sha256 }}');
+  assert.equal(acceptance.env.NODE_MANIFEST, '${{ needs.node-packages.outputs.manifest-sha256 }}');
+  assert.deepEqual(consumer.steps.filter(step => isAction(step, 'upload-artifact')), []);
 });
 
 test('the actual public metadata recipe rejects wrong source run artifacts and latest before emitting consumer inputs', t => {

@@ -30,6 +30,11 @@ export function packedFixtureSupport(root: string, entries: readonly string[],
   return support;
 }
 
+export async function stagePackedModelDiagnostic({repository, destination}: FixturePaths) {
+  const name = 'packed-infer-preparation-diagnostic.mjs';
+  await copyFile(join(repository, 'scripts', 'fixtures', name), join(destination, name));
+}
+
 export async function stageShortQueryFixtures({repository, destination}: FixturePaths) {
   const entry = 'scripts/fixtures/packed-short-queries.mjs';
   const files = [];

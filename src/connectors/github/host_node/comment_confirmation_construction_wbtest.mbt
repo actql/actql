@@ -70,7 +70,7 @@ test "confirmed native semantic workspace includes failed marked-body and suppli
       2L * expected_text,
     )
   }
-  let (before, _, _) = installed_standard_create_construction_profile().unwrap()[2]
+  let (before, _, _) = installed_standard_create_construction_profile().unwrap()[3]
   for i in [5, 6] {
     let (after, _, _) = installed_standard_create_confirmed_construction_profile().unwrap()[i]
     assert_eq(

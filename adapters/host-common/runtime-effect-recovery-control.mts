@@ -15,8 +15,6 @@ type TableLedgerBinding = Readonly<{
 
 // Generated Common bindings expose Result and nominal owner handles opaquely.
 type CommonEffectRecoveryBindings = Readonly<{
-  clientProgramAdmitLocalTableStorageMapping(wire: string, maxBytes: number, maxNodes: number,
-    maxDepth: number): unknown;
   clientProgramBindRecoveredTablePreview(preview: unknown, memberIndex: number, invocation: unknown,
     source: unknown, captured: unknown, scope: unknown, mappingWire: string,
     storeAuthorityCid: string, maxBytes: number, maxNodes: number, maxDepth: number,
@@ -30,12 +28,6 @@ type CommonEffectRecoveryBindings = Readonly<{
   clientProgramCheckSourceFreeLocalEffectPreviewIdentities(owner: unknown, inputs: unknown,
     previewWire: string, runIdentityCid: string, authoringContextCid: string, identities: unknown,
     maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
-  clientProgramLocalEffectTableStorageMapping(artifact: unknown, maxBytes: number, maxNodes: number,
-    maxDepth: number): unknown;
-  clientProgramLocalTableCommitResponse(responseWire: string, statusCode: number, maxBytes: number,
-    maxNodes: number, maxDepth: number): unknown;
-  clientProgramLocalTableStorageMappingCid(value: unknown): string;
-  clientProgramLocalTableStorageMappingJson(value: unknown): string;
   clientProgramRecoverEffectCommandContent(run: unknown, owner: unknown, definition: unknown,
     captured: unknown, preview: unknown, invocation: unknown, source: unknown,
     storeAuthorityCid: string, generationIndex: number, memberIndex: number, row: number,
@@ -180,27 +172,6 @@ export function createEffectRecoveryControls(moon: CommonEffectRecoveryBindings,
           retained = undefined;
         }});
     },
-    localEffectTableStorageMapping(artifact: unknown, limits: Limits) {
-      issuanceLimits(limits, 'Table storage mapping');
-      const owned = localEffectArtifactTokens.get(artifact as object);
-      if (owned === undefined) throw new TypeError('Foreign Table input Artifact');
-      const issued = checked(moon.clientProgramLocalEffectTableStorageMapping(
-        owned, limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
-      return Object.freeze({
-        identity: moon.clientProgramLocalTableStorageMappingCid(issued),
-        wire: moon.clientProgramLocalTableStorageMappingJson(issued),
-      });
-    },
-    admitLocalTableStorageMapping(wire: string, limits: Limits) {
-      issuanceLimits(limits, 'Local Table storage mapping');
-      if (typeof wire !== 'string') throw new TypeError('Invalid Local Table mapping');
-      const admitted = checked(moon.clientProgramAdmitLocalTableStorageMapping(
-        wire, limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
-      return Object.freeze({
-        identity: moon.clientProgramLocalTableStorageMappingCid(admitted),
-        wire: moon.clientProgramLocalTableStorageMappingJson(admitted),
-      });
-    },
     bindTableInput(owner: unknown, inputs: unknown, memberIndex: number, artifact: unknown,
       identity: unknown, scope: unknown, operationWire: string, mappingWire: string, limits: Limits) {
       issuanceLimits(limits, 'Table input');
@@ -299,14 +270,6 @@ export function createEffectRecoveryControls(moon: CommonEffectRecoveryBindings,
       const owned = tablePreviewTokens.get(preview as object);
       if (owned === undefined) throw new TypeError('Foreign Table Preview');
       return moon.clientProgramTablePreviewInputAvailable(owned);
-    },
-    localTableCommitResponse(responseWire: unknown, statusCode: number, limits: Limits) {
-      issuanceLimits(limits, 'Local Table physical response');
-      if (typeof responseWire !== 'string' || !Number.isSafeInteger(statusCode)) {
-        throw new TypeError('Invalid Local Table physical response');
-      }
-      return checked(moon.clientProgramLocalTableCommitResponse(responseWire,
-        statusCode, limits.maxWireBytes, limits.maxNodes, limits.maxDepth)) as string;
     },
     tablePreviewCommitOutcome(preview: unknown, responseWire: unknown, statusCode: number, limits: Limits) {
       issuanceLimits(limits, 'Table commit outcome');

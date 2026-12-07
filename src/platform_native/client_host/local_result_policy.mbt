@@ -92,6 +92,9 @@ fn NativeLocalHostConnection::resolve_result_policy_original_with_operations(
           definition_cid,
           facts.request.result_name,
           capture~,
+          original_read=operations
+            .bind(value => value.store_write)
+            .map(write => write.read_access()),
         ) {
         Ok(Some(value)) => value
         Ok(None) =>

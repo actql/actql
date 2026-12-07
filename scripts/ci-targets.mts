@@ -112,7 +112,7 @@ function toolingOnly(paths: readonly string[]) {
   return paths.length > 0 && paths.every(path => toolingRoots.some(root => path.startsWith(root)));
 }
 export const gateJobs = Object.freeze(['select-targets', 'preflight', 'lint', 'core', 'host', 'client',
-  'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'spec', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-wheels',
+  'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-installed', 'native-cli-linux-local-mock', 'native', 'spec', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-wheels', 'python-native-linux',
   'native-separated-network', 'workers', 'connector-addition', 'duckdb-node', 'focused-tests', 'main-performance', 'health-quick', 'client-readme-packed', 'client-direct-model']);
 const validPath = (path: unknown): path is string => typeof path === 'string' && path.length > 0 && !/[\0\r\n]/u.test(path)
   && !path.startsWith('/') && !path.split('/').some(part => ['', '.', '..'].includes(part));
@@ -181,6 +181,8 @@ export function gateJobRequired(selection: Selection, name: string) {
     ['schedule', 'pull_request'].includes(selection.event);
   if (name === 'health-quick') return selection.profile === 'full' && selection.event === 'schedule';
   if (name === 'focused-tests') return ['focused-tests', 'draft-focused'].includes(selection.profile);
+  if (name === 'python-native-linux') return pythonNativeAcceptanceRequired(selection);
+  if (name === 'native-cli-linux-local' && pythonNativeAcceptanceRequired(selection)) return true;
   if (name === 'python-wheels') return pythonWheelAcceptanceRequired(selection);
   if (name === 'pipeline-differential') return deepProofRequired(selection);
   return selection.profile === 'full' && (name !== 'native-macos' || selection.macos);
@@ -192,12 +194,32 @@ const sdkWheelInputs = new Set([
   '.github/actions/test-python-sdk-wheel/action.yml',
   'scripts/ci-python-sdk-wheel.py', 'scripts/fixtures/python-sdk-installed-https.py',
   'scripts/fixtures/python-client-types.py',
-  'scripts/python_release_cohort.py', 'scripts/release-version.mts', 'package.json',
+  'scripts/python_sdk_release.py', 'scripts/python_interface_inventory.py', 'scripts/release-version.mts', 'package.json',
 ]);
 const pythonWheelInputs = new Set([
   ...sdkWheelInputs, ciWorkflow,
   'scripts/ci-targets.mjs', 'scripts/ci-targets.mts', 'scripts/ci-targets.test.mts',
 ]);
+const pythonNativeInputs = new Set([
+  ciWorkflow,
+  '.github/workflows/release-candidate.yml',
+  '.github/actions/prepare-python-native-test-http/action.yml',
+  '.github/actions/test-python-sdk-wheel/action.yml',
+  'release/0.0.2/node-cohort.json', 'scripts/package-release.mts',
+  'scripts/ci-python-sdk-wheel.py', 'scripts/ci-prepare-test-gnupg.sh',
+  'scripts/fixtures/python-sdk-native-acceptance.py', 'scripts/fixtures/release-native-host.mts',
+  'scripts/release-native-install.mts', 'scripts/test-native-cli-release-install.mts',
+]);
+const pythonNativeRoots = [
+  'packages/python-sdk/', 'packages/native-cli/', 'packages/node/', 'packages/local-node/',
+  'src/cmd/native_client/', 'src/platform_native/client_host/', 'adapters/host-node/',
+];
+
+export function pythonNativeAcceptanceRequired(selection: Selection) {
+  return selection.event === 'pull_request' && selection.paths.some(path => pythonNativeInputs.has(path)
+    || pythonNativeRoots.some(root => path.startsWith(root)));
+}
+
 const wheelPlatforms = Object.freeze([
   Object.freeze({platform: 'linux-x64', runner: 'ubuntu-24.04', system: 'Linux', architecture: 'x86_64'}),
   Object.freeze({platform: 'darwin-arm64', runner: 'macos-15', system: 'Darwin', architecture: 'arm64'}),
@@ -247,12 +269,12 @@ function readDarwinWorkflowChanges(base: string, head: string, git: GitRead) {
 
 export function pythonWheelMatrix(selection: Selection) {
   if (!pythonWheelAcceptanceRequired(selection)) return {include: []};
-  return {include: selection.darwinWheels ? wheelPlatforms : wheelPlatforms.slice(0, 1)};
+  return {include: selection.darwinWheels || pythonNativeAcceptanceRequired(selection) ? wheelPlatforms : wheelPlatforms.slice(0, 1)};
 }
 
 export function pythonWheelAcceptanceRequired(selection: Selection) {
   validateSelection(selection);
-  if (selection.profile === 'full') return true;
+  if (selection.profile === 'full' || pythonNativeAcceptanceRequired(selection)) return true;
   if (!selection.profile.startsWith('draft')) return false;
   // Failed/unavailable diff cannot silently omit the lane. --no-renames keeps
   // deleted old paths and added new paths in this same source-bound inventory.
@@ -630,7 +652,7 @@ async function main() {
   assert(sha.test(sourceRevision) && sourceRevision === process.env.GITHUB_SHA, 'Unexpected tested checkout');
   const plan = {sourceRevision, selection: selected};
   const wheelMatrix = pythonWheelMatrix(selected);
-  appendFileSync(process.env.GITHUB_OUTPUT!, `targets=${JSON.stringify(selected.targets)}\nmacos=${selected.macos}\nprofile=${selected.profile}\nmoon_test_selection=${Boolean(selected.moonTests)}\ndeep_proofs=${deepProofRequired(selected)}\npython_wheels=${wheelMatrix.include.length > 0}\npython_wheel_matrix=${JSON.stringify(wheelMatrix)}\nplan=${JSON.stringify(plan)}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT!, `targets=${JSON.stringify(selected.targets)}\nmacos=${selected.macos}\nprofile=${selected.profile}\nmoon_test_selection=${Boolean(selected.moonTests)}\ndeep_proofs=${deepProofRequired(selected)}\npython_wheels=${wheelMatrix.include.length > 0}\npython_wheel_matrix=${JSON.stringify(wheelMatrix)}\npython_native_acceptance=${pythonNativeAcceptanceRequired(selected)}\nplan=${JSON.stringify(plan)}\n`);
   console.log(JSON.stringify(selected, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
     `Job profile: ${selected.profile}\n\nCore targets when selected: ${selected.targets.join(', ')}\n\nNative macOS workloads: ${selected.macos ? 'required' : 'not applicable for this run'}\n\nPython SDK wheel acceptance: ${wheelMatrix.include.map(row => row.platform).join(", ") || "not selected"}\n\n${selected.reason}\n\nDeep proof campaigns: ${deepProofRequired(selected) ? "required" : "not applicable to changed inputs"}.\n\nUnselected families produce no execution evidence. Selected proof campaigns retain all three targets.\n`);

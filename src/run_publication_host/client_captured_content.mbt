@@ -367,6 +367,91 @@ pub fn client_captured_content_custody_body(
 }
 
 ///|
+pub(all) enum ClientCapturedContentRecord {
+  CapturedContentCleanupPending
+  CapturedContentRetired
+  CapturedContentSealed(String, UInt64, UInt64, Int64)
+}
+
+///|
+/// A pending or retiring row still holds its reservation. A sealed or retired
+/// row must match the canonical original at its expected revision.
+pub fn read_client_captured_content_record(
+  holding : String,
+  revision : Int64,
+  body : Bytes,
+  max_bytes : Int32,
+) -> ClientCapturedContentRecord? {
+  guard @source.parse_json_bytes_preserving(body, {
+      max_input_bytes: max_bytes,
+      max_nodes: 8,
+      max_depth: 2,
+    })
+    is Ok(source) &&
+    @decode.admit(source, {
+      max_nodes: 8,
+      max_depth: 2,
+      max_string_bytes: max_bytes,
+      max_total_string_bytes: max_bytes,
+    })
+    is Ok(record) else {
+    return None
+  }
+  let field = index => {
+    @decode.element_at(record, index).bind(child => {
+      @decode.text(child).to_option()
+    })
+  }
+  guard field(0) == Some(CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION) &&
+    field(1) == Some(holding) &&
+    field(2) is Some(wire) &&
+    field(3) is Some(phase) else {
+    return None
+  }
+  match (phase, revision, @decode.array_length(record)) {
+    ("pending" | "retiring", _, _) => Some(CapturedContentCleanupPending)
+    ("retired", 1L | 3L, Some(4)) =>
+      if client_captured_content_custody_body(
+          holding,
+          wire,
+          RetiredContent,
+          max_bytes,
+        ) ==
+        Some(body) {
+        Some(CapturedContentRetired)
+      } else {
+        None
+      }
+    ("sealed", 1L, Some(7)) => {
+      guard field(4) is Some(first) &&
+        field(5) is Some(second) &&
+        field(6) is Some(third) else {
+        return None
+      }
+      try {
+        let first = @string.parse_uint64(first)
+        let second = @string.parse_uint64(second)
+        let third = @string.parse_int64(third)
+        let mark = (first.to_string(), second.to_string(), third.to_string())
+        guard client_captured_content_custody_body(
+            holding,
+            wire,
+            SealedContent(mark),
+            max_bytes,
+          ) ==
+          Some(body) else {
+          return None
+        }
+        Some(CapturedContentSealed(wire, first, second, third))
+      } catch {
+        _ => None
+      }
+    }
+    _ => None
+  }
+}
+
+///|
 /// Names and record bodies selected once for the original captured holding.
 /// The Store still owns its quota, file and write scope.
 pub struct ClientCapturedContentStoragePlan {

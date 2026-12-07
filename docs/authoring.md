@@ -142,7 +142,7 @@ FROM LIST_FILES(gcs.objects, glob => r'invoices/*.pdf') AS f
 |> SELECT f.path, inv.value.supplier, inv.value.total, inv.value.due_date;
 ```
 
-Files that *are* tables — CSV, Parquet, JSON lines, Iceberg — are read as
+Files that *are* tables — CSV, Parquet and JSON lines — are read as
 ordinary tables through a Connector that declares them, such as
 [Local files](connectors/local-files.md): `FROM local.orders` gives typed
 rows, not bytes.

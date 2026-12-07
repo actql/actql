@@ -99,7 +99,7 @@ for (const path of generatedInstallationInputs) {
   cpSync(join(root, path), join(isolated, path));
 }
 mkdirSync(join(isolated, 'vendor/duckdb'), {recursive:true});
-cpSync(join(root, 'vendor/duckdb/1.4.3'), join(isolated, 'vendor/duckdb/1.4.3'), {
+cpSync(join(root, 'vendor/duckdb/2.0.1'), join(isolated, 'vendor/duckdb/2.0.1'), {
   recursive: true,
 });
 mkdirSync(join(isolated, 'vendor/cpp-httplib'), {recursive: true});

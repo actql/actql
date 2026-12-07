@@ -102,6 +102,30 @@ test('the combined store refuses both split formats and an altered catalog witho
   }
 });
 
+test('pending Content uses the combined catalog index and ignores sealed records', t => {
+  const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
+  const {database} = store;
+  const body = Buffer.from('opaque');
+  const insert = database.prepare(combined.insertRecord);
+  insert.run('captured_content', '', body);
+  insert.run('captured_content', 'sealed', body);
+  insert.run('unrelated', 'pending', body);
+  database.prepare(combined.replaceRecord).run('captured_content', 'sealed', 0n, body);
+
+  const next = database.prepare(combined.readPendingContent);
+  assert.equal(next.get(body.length, '')?.record_key, '');
+  assert.equal(next.get(body.length - 1, '')?.body, null);
+  assert.equal(next.get(body.length, 'pending'), undefined);
+  assert.equal(next.get(body.length, 'sealed'), undefined);
+  assert.match(String(database.prepare('EXPLAIN QUERY PLAN ' + combined.readPendingContent)
+    .get(body.length, '')?.detail), /\bUSING INDEX actql_captured_content_pending\b/u);
+  store.inspectCombined();
+  database.exec('DROP INDEX actql_captured_content_pending');
+  const original = store.snapshot();
+  assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+  assert.deepEqual(store.snapshot(), original);
+});
+
 test('inspect a retained WAL with no changes to original DB, WAL or SHM', t => {
   const {database, inspect, snapshot} = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0');
   const current = snapshot();

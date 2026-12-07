@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {expectedLogicalTableReceipt} from './fixtures/table-logical-receipt.mjs';
+import {projectFixtureTableResponse} from './fixtures/table-provider.fixture.mjs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 // @ts-expect-error TS7016: the shared Client Program bridge test still has a JavaScript fixture.
@@ -29,7 +30,7 @@ type Effect = Pick<ReturnType<typeof effectApplicationControl>, 'logicalItemLoca
 type Operation = Readonly<{request_cid: string; effect_identity_cid: string; catalog_identity_cid: string;
   schema_cid: string; storage_mapping_cid: string}>;
 type Fixture = Readonly<{
-  moon: Parameters<typeof openEffectLedger>[0]['moon']; sourceControl: Reconciliation['control'] & Required<Pick<Reconciliation['control'], 'localTableCommitResponse'>>;
+  moon: Parameters<typeof openEffectLedger>[0]['moon']; sourceControl: Reconciliation['control'];
   effect: Effect; tablePreview: object; tableLimits: Reconciliation['limits']; operations: readonly Operation[];
   authored: Readonly<{_0: string; _1: readonly (readonly unknown[])[]}>; scope: unknown; directory: string;
 }>;
@@ -65,8 +66,7 @@ for (const empty of [false, true]) {
       const claim = {scope: f.scope, locator, key, basis,
         intentFingerprintCid: binding.rowPreviewCid, canonicalRequestCid: operation.request_cid};
       const expected = receipt(operation, empty), reply = {ok: true, result: expected};
-      const projectCommitResponse: ProjectResponse = ({responseWire, statusCode, limits}) =>
-        control.localTableCommitResponse(responseWire, statusCode, limits);
+      const projectCommitResponse: ProjectResponse = projectFixtureTableResponse;
       const responseBytes = Buffer.from(JSON.stringify(reply));
       const opens: Ledger[] = [];
       const open = (name: string) => {

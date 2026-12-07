@@ -1,4 +1,7 @@
 ///|
+let captured_content_namespace : String = @run_host.CLIENT_CAPTURED_CONTENT_NAMESPACE
+
+///|
 // Physical child custody of the EXISTING Store. Common keeps the original
 // Run/keyed request/ContentRef. No separate Root, Ledger or permission exists.
 struct CapturedContentCustody {
@@ -74,67 +77,10 @@ fn captured_content_generation(
   guard captured_content_record_bound(wire, max_bytes) is Some(bound) else {
     return Err(StateCollision)
   }
-  // A longer body cannot be the canonical original checked below. Refuse it
-  // before constructing its preserving parser/index, including failed/cold
-  // readback. The original database read and Store limit remain unchanged.
-  if body.length() > bound {
-    return Err(StateCollision)
-  }
-  try {
-    let source = match
-      @source.parse_json_bytes_preserving(body, {
-        max_input_bytes: bound,
-        max_nodes: 8,
-        max_depth: 2,
-      }) {
-      Ok(value) => value
-      Err(_) => return Err(StateCollision)
-    }
-    let cursor = match
-      @decode.admit(source, {
-        max_nodes: 8,
-        max_depth: 2,
-        max_string_bytes: bound,
-        max_total_string_bytes: bound,
-      }) {
-      Ok(value) => value
-      Err(_) => return Err(StateCollision)
-    }
-    guard @decode.array_length(cursor) == Some(7) else {
-      return Err(StateCollision)
-    }
-    let field = index => {
-      @decode.element_at(cursor, index).bind(child => {
-        @decode.text(child).to_option()
-      })
-    }
-    guard field(0) == Some(@run_host.CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION) &&
-      field(1) == Some(holding) &&
-      field(2) == Some(wire) &&
-      field(3) == Some("sealed") &&
-      field(4) is Some(device) &&
-      field(5) is Some(inode) &&
-      field(6) is Some(size) else {
-      return Err(StateCollision)
-    }
-    let generation : @filesystem.NativeFileGeneration = {
-      device: @string.parse_uint64(device),
-      inode: @string.parse_uint64(inode),
-      size: @string.parse_int64(size),
-    }
-    // Exact canonical original record, not a permissive second wire format.
-    guard captured_content_record(
-        holding,
-        wire,
-        SealedContent(captured_content_mark(generation)),
-        max_bytes,
-      )
-      is Ok(original) &&
-      original == body else {
-      return Err(StateCollision)
-    }
-    Ok(generation)
-  } catch {
+  match
+    @run_host.read_client_captured_content_record(holding, 1L, body, bound) {
+    Some(CapturedContentSealed(observed, device, inode, size)) if observed ==
+      wire => Ok({ device, inode, size, })
     _ => Err(StateCollision)
   }
 }
@@ -433,7 +379,8 @@ fn CapturedContentCustody::persist_in_scope(
   bytes : Bytes,
   count : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  match store_write.insert("captured_content", self.holding, self.intent) {
+  match
+    store_write.insert(captured_content_namespace, self.holding, self.intent) {
     Ok(0L) => self.intent_owned = true
     Ok(_) => return Err(StateCollision)
     Err(@sqlite.Collision) => {
@@ -500,7 +447,7 @@ fn CapturedContentCustody::persist_in_scope(
   let committed = allocation_prepare(self.store, "captured-content-terminal", fn() {
     database(
       store_write.compare_exchange(
-        "captured_content",
+        captured_content_namespace,
         self.holding,
         0L,
         terminal,
@@ -533,7 +480,7 @@ fn CapturedContentCustody::confirm_record_in_scope(
   store_read : @sqlite.NativeStoreRead,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let stored = match
-    database(store_read.read("captured_content", self.holding)) {
+    database(store_read.read(captured_content_namespace, self.holding)) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -714,19 +661,32 @@ pub fn CapturedContentCustody::retry_cleanup(
 }
 
 ///|
+/// The command has returned its original Journal Read. A confirmed publication
+/// only retires its own child through the same Store's final cleanup route.
+pub fn CapturedContentCustody::finish_published_generated(
+  self : Self,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  guard self.original is Generated(_) && self.committed else {
+    return Err(StateCollision)
+  }
+  self.retire_generated_or_close(discard=false, final_close=true)
+}
+
+///|
 /// The command calls this only after proving its publication was never
 /// entered. A sealed private holding then has no public Result borrower.
 pub fn CapturedContentCustody::abandon_unpublished_generated(
   self : Self,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   guard self.original is Generated(_) else { return Err(StateCollision) }
-  self.retire_generated_or_close(discard=true)
+  self.retire_generated_or_close(discard=true, final_close=true)
 }
 
 ///|
 fn CapturedContentCustody::retire_generated_or_close(
   self : Self,
   discard~ : Bool,
+  final_close~ : Bool = false,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(true)
@@ -750,7 +710,9 @@ fn CapturedContentCustody::retire_generated_or_close(
       if self.intent_owned && !self.committed {
         let row = match
           database(
-            store_write.read_access().read("captured_content", self.holding),
+            store_write
+            .read_access()
+            .read(captured_content_namespace, self.holding),
           ) {
           Ok(value) => value
           Err(issue) => return Err(issue)
@@ -807,7 +769,7 @@ fn CapturedContentCustody::retire_generated_or_close(
         }
         match
           store_write.compare_exchange(
-            "captured_content",
+            captured_content_namespace,
             self.holding,
             0L,
             self.retired_record,
@@ -816,7 +778,9 @@ fn CapturedContentCustody::retire_generated_or_close(
           Err(@sqlite.Collision) => {
             let row = match
               database(
-                store_write.read_access().read("captured_content", self.holding),
+                store_write
+                .read_access()
+                .read(captured_content_namespace, self.holding),
               ) {
               Ok(value) => value
               Err(issue) => return Err(issue)
@@ -843,6 +807,7 @@ fn CapturedContentCustody::retire_generated_or_close(
       Ok(true)
     },
     cleanup_work=true,
+    final_close~,
   )
 }
 
@@ -861,7 +826,9 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
   }
   self.verified = false
   let row = match
-    database(store_write.read_access().read("captured_content", self.holding)) {
+    database(
+      store_write.read_access().read(captured_content_namespace, self.holding),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -897,7 +864,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
     match
       database(
         store_write.compare_exchange(
-          "captured_content",
+          captured_content_namespace,
           self.holding,
           1L,
           retiring,
@@ -929,7 +896,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
   match
     database(
       store_write.compare_exchange(
-        "captured_content",
+        captured_content_namespace,
         self.holding,
         2L,
         self.retired_record,
@@ -954,71 +921,23 @@ fn recover_captured_content_records(
   let mut retained = 0
   while true {
     let row = match
-      store_write.read_access().scan_after("captured_content", cursor) {
+      store_write.read_access().scan_after(captured_content_namespace, cursor) {
       Ok(value) => value
       Err(@sqlite.NotFound) => break
       Err(issue) => return Err(Database(issue))
     }
     cursor = row.key
-    let source = match
-      @source.parse_json_bytes_preserving(row.body, {
-        max_input_bytes: store.max_record_bytes,
-        max_nodes: 8,
-        max_depth: 2,
-      }) {
-      Ok(value) => value
-      Err(_) => return Err(StateCollision)
-    }
-    let data = match
-      @decode.admit(source, {
-        max_nodes: 8,
-        max_depth: 2,
-        max_string_bytes: store.max_record_bytes,
-        max_total_string_bytes: store.max_record_bytes,
-      }) {
-      Ok(value) => value
-      Err(_) => return Err(StateCollision)
-    }
-    let field = index => {
-      @decode.element_at(data, index).bind(child => {
-        @decode.text(child).to_option()
-      })
-    }
-    guard field(0) == Some(@run_host.CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION) &&
-      field(1) == Some(row.key) &&
-      field(2) is Some(wire) &&
-      field(3) is Some(state) else {
-      return Err(StateCollision)
-    }
-    if state == "pending" || state == "retiring" {
-      return Err(CleanupPending)
-    }
-    if state == "retired" &&
-      (row.revision == 1L || row.revision == 3L) &&
-      @decode.array_length(data) == Some(4) {
-      match
-        captured_content_record(
-          row.key,
-          wire,
-          RetiredContent,
-          store.max_record_bytes,
-        ) {
-        Ok(original) if original == row.body => continue
-        _ => return Err(StateCollision)
-      }
-    }
-    if state != "sealed" || row.revision != 1L {
-      return Err(StateCollision)
-    }
     match
-      captured_content_generation(
-        row.body,
+      @run_host.read_client_captured_content_record(
         row.key,
-        wire,
+        row.revision,
+        row.body,
         store.max_record_bytes,
       ) {
-      Ok(_) => retained += 1
-      Err(issue) => return Err(issue)
+      Some(CapturedContentSealed(_, _, _, _)) => retained += 1
+      Some(CapturedContentRetired) => ()
+      Some(CapturedContentCleanupPending) => return Err(CleanupPending)
+      None => return Err(StateCollision)
     }
   }
   Ok(retained)

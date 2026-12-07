@@ -672,6 +672,205 @@ fn[E] read_committed_publication_contract(
 }
 
 ///|
+pub fn[E] map_stored_committed_result_issue(
+  issue : StoredPublicationReadIssue[E],
+  invalid : (CommittedPublicationIssue) -> E,
+) -> E {
+  match issue {
+    Read(cause) => cause
+    Bounds => invalid(CommittedPublicationBounds)
+    Contract(_) => invalid(CommittedPublicationWire)
+    Missing(_) | References => invalid(CommittedPublicationOriginal)
+  }
+}
+
+///|
+/// The exact selected result and the original contracts used by its caller.
+pub(all) struct StoredCommittedResult {
+  public_index_entry : PublicationContract
+  result_manifest : PublicationContract
+  retention : PublicationContract
+  binding : PublicationContract
+  read : CommittedResultRead
+}
+
+///|
+pub fn[E] read_stored_committed_result(
+  head : CommittedPublicationHead,
+  result_name : String,
+  body : Bytes,
+  read : (String, String) -> Result[Bytes?, E],
+  limits : CommittedPublicationLimits,
+  invalid : (CommittedPublicationIssue) -> E,
+) -> Result[StoredCommittedResult, E] {
+  decode_committed_result_record(body, limits)
+  .map_err(invalid)
+  .bind(record => {
+    confirm_committed_result_record(
+      head, result_name, record, body, read, limits,
+    ).map_err(issue => map_stored_committed_result_issue(issue, invalid))
+  })
+}
+
+///|
+/// Validate and select the exact row within the borrowed Store Read.
+pub fn[E] select_stored_committed_result(
+  head : CommittedPublicationHead,
+  request : PublicationRequestContext,
+  context_cid : String,
+  result_name : String,
+  body : Bytes,
+  read : (String, String) -> Result[Bytes?, E],
+  read_schema : (String) -> Result[Bytes?, E],
+  limits : CommittedPublicationLimits,
+  invalid : (CommittedPublicationIssue) -> E,
+) -> Result[CommittedResultSelection, E] {
+  decode_committed_result_record(body, limits)
+  .map_err(invalid)
+  .bind(record => {
+    confirm_committed_result_record(
+      head, result_name, record, body, read, limits,
+    )
+    .map_err(issue => map_stored_committed_result_issue(issue, invalid))
+    .bind(_ => {
+      read_schema(record.schema_cid()).bind(schema => {
+        head
+        .select_result(
+          request, context_cid, result_name, record, schema, limits,
+        )
+        .map_err(invalid)
+      })
+    })
+  })
+}
+
+///|
+/// Rebuild only the selected projection from its canonical originals. The
+/// complete graph is still checked on publication, import and explicit audit.
+fn[E] confirm_committed_result_record(
+  head : CommittedPublicationHead,
+  result_name : String,
+  record : CommittedResultRecord,
+  body : Bytes,
+  read : (String, String) -> Result[Bytes?, E],
+  limits : CommittedPublicationLimits,
+) -> Result[StoredCommittedResult, StoredPublicationReadIssue[E]] {
+  let root = head.root
+  let result = record.result
+  if result.result_name != result_name || record.root != root {
+    return Err(References)
+  }
+  fn contract(name, cid) {
+    read_committed_publication_contract(name, cid, read, limits)
+  }
+  fn contracts(
+    targets : Array[(String, String)],
+  ) -> Result[Array[PublicationContract], StoredPublicationReadIssue[E]] {
+    let originals : Array[PublicationContract] = []
+    for (name, cid) in targets {
+      match contract(name, cid) {
+        Ok(value) => originals.push(value)
+        Err(issue) => return Err(issue)
+      }
+    }
+    Ok(originals)
+  }
+  let roots = match
+    contracts([
+      ("public_index_entry", root.index_cid),
+      ("result_manifest", root.manifest_cid),
+    ]) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let index = roots[0]
+  let manifest = roots[1]
+  guard project_public_index_read(index) is Ok(projected) &&
+    validate_public_read_root(index, manifest) is Ok(_) &&
+    projected.namespace_id == root.namespace_id &&
+    projected.authority_scope_cid == root.authority_scope_cid &&
+    projected.run_definition_cid == root.run_definition_cid &&
+    projected.invocation_cid == root.invocation_cid &&
+    projected.publication_request_cid == head.request_cid &&
+    projected.publication_attempt_cid == head.attempt_cid &&
+    contract_string(index, "committed_at") == Some(head.committed_at) &&
+    public_index_run_observation_cids(index) is Ok((receipt, capture)) &&
+    receipt == head.receipt_cid &&
+    capture == head.capture_cid &&
+    projected.durable_result_binding_cids.length() == head.result_count &&
+    projected.durable_result_binding_cids.contains(
+      result.durable_result_binding_cid,
+    ) &&
+    manifest_result_artifact_cid(manifest, result_name) ==
+    Some(result.result_artifact_cid) &&
+    result_read_definition_cid(manifest, result_name) ==
+    Ok(result.result_definition_cid) else {
+    return Err(References)
+  }
+  let selected = match
+    contracts([
+      ("result_definition", result.result_definition_cid),
+      ("result_artifact", result.result_artifact_cid),
+      ("durable_result_binding", result.durable_result_binding_cid),
+    ]) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let definition = selected[0]
+  let artifact = selected[1]
+  let binding = selected[2]
+  guard contract_string(binding, "result_definition_cid") ==
+    Some(definition.identity) &&
+    contract_string(artifact, "ordering_evidence_cid") is Some(ordering_cid) &&
+    contract_string(artifact, "effective_retention_policy_cid")
+    is Some(retention_cid) else {
+    return Err(References)
+  }
+  let evidence = match
+    contracts([
+      ("result_retention_policy", retention_cid),
+      ("ordering_evidence", ordering_cid),
+    ]) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let retention = evidence[0]
+  let ordering = evidence[1]
+  guard ordering_derivation_cid(ordering) is Some(derivation) else {
+    return Err(References)
+  }
+  contract("derivation_evidence", derivation).bind(witness => {
+    guard validate_result_occurrence_ordering_evidence(
+        definition,
+        witness,
+        ordering,
+        result.logical_result_cid,
+        result.result_schema_cid,
+        result.effective_data_policy_cid,
+      )
+      is Ok(order) &&
+      validate_result_artifact_evidence(definition, artifact, order, retention)
+      is Ok(_) else {
+      return Err(References)
+    }
+    guard prepare_committed_result_record(
+        head, definition, artifact, binding, retention,
+      ).bind(expected => expected.encode(limits))
+      is Ok(expected) &&
+      expected == body else {
+      return Err(References)
+    }
+    Ok({
+      public_index_entry: index,
+      result_manifest: manifest,
+      retention,
+      binding,
+      read: result,
+    })
+  })
+}
+
+///|
 /// Classify an absent projection after authorization and metadata retention
 /// have been checked in the original Read. An admitted Manifest proves only
 /// the absence of the requested name. It cannot reconstruct a missing row.

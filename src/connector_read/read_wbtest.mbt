@@ -1,0 +1,245 @@
+///|
+fn fixture_request(after : String?) -> @http.Request {
+  {
+    operation: "read",
+    verb: Post,
+    path: "/read",
+    headers: [],
+    response_headers: [],
+    body: @utf8.encode(after.unwrap_or("")),
+    max_request_bytes: 128,
+    max_response_bytes: 128,
+  }
+}
+
+///|
+async test "a quota stop keeps an accepted page and its unfetched position" {
+  let calls = []
+  let consumed = []
+  let declared : Declaration[Int32, String, Int32] = {
+    next: after => Ok(Some(fixture_request(after))),
+    inspect: _ => Ok(0),
+    exhausted: quota => quota == 0,
+    accept: (receipt, _) => Ok(Rows([1], Cursor("next"), receipt.use_cid)),
+  }
+  let stopped = read(
+    declared,
+    { max_requests: 2, max_rows: 2L, },
+    (request, ordinal) => {
+      calls.push((ordinal, request.body))
+      Ok({
+        response: { accepted: true, status: 200, headers: [], body: b"a", },
+        use_cid: "original",
+      })
+    },
+    {
+      current: () => Ok(()),
+      observe: () => Err("unexpected observation"),
+      consume: (rows, _) => {
+        consumed.append(rows)
+        Ok(())
+      },
+    },
+  )
+  guard stopped
+    is Err(
+      {
+        issue: RateLimited(0),
+        accepted,
+        unfetched: { after: Some("next"), page: 2, },
+      },
+    ) else {
+    abort("expected an accepted page followed by rate-limited unfetched input")
+  }
+  assert_eq(calls, [(0, b"")])
+  assert_eq(consumed, [1])
+  assert_eq(accepted[0].use_cid, "original")
+}
+
+///|
+async test "a repeated cursor stops before disclosing the rejected page" {
+  let calls = Ref(0)
+  let consumed = []
+  let declared : Declaration[Int32, String, Unit] = {
+    next: after => Ok(Some(fixture_request(after))),
+    inspect: _ => Ok(()),
+    exhausted: _ => false,
+    accept: (receipt, _) => Ok(Rows([1], Cursor("repeat"), receipt.use_cid)),
+  }
+  let stopped = read(
+    declared,
+    { max_requests: 2, max_rows: 2L, },
+    (_, ordinal) => {
+      calls.val += 1
+      Ok({
+        response: { accepted: true, status: 200, headers: [], body: b"x", },
+        use_cid: ordinal.to_string(),
+      })
+    },
+    {
+      current: () => Ok(()),
+      observe: () => Err("unexpected observation"),
+      consume: (rows, _) => {
+        consumed.append(rows)
+        Ok(())
+      },
+    },
+  )
+  guard stopped
+    is Err(
+      {
+        issue: Allowance(RepeatedCursor),
+        accepted,
+        unfetched: { after: Some("repeat"), page: 2, },
+      },
+    ) else {
+    abort("expected cursor cycle after the first page")
+  }
+  assert_eq(calls.val, 2)
+  assert_eq(accepted.length(), 1)
+  assert_eq(consumed, [1])
+}
+
+///|
+fn progressing_fixture() -> Declaration[Int32, String, Unit] {
+  {
+    next: after => Ok(Some(fixture_request(after))),
+    inspect: _ => Ok(()),
+    exhausted: _ => false,
+    accept: (receipt, _) => {
+      match receipt.response.body {
+        b"a" => Ok(Rows([1], Cursor("next"), receipt.use_cid))
+        b"observation" => Ok(Observation)
+        b"b" => Ok(Rows([2], Done, receipt.use_cid))
+        _ => Err("unexpected receipt")
+      }
+    },
+  }
+}
+
+///|
+async test "multiple pages consume observations before advancing the logical cursor" {
+  let calls = []
+  let delivered = []
+  let observations = Ref(0)
+  let bodies = [b"a", b"observation", b"b"]
+  let outcome : Result[Array[AcceptedPage], Stopped[String, Unit, String]] = read(
+    progressing_fixture(),
+    { max_requests: 3, max_rows: 2L, },
+    (request, ordinal) => {
+      calls.push((ordinal, request.body))
+      Ok({
+        response: {
+          accepted: true,
+          status: 200,
+          headers: [],
+          body: bodies[ordinal],
+        },
+        use_cid: ordinal.to_string(),
+      })
+    },
+    {
+      current: () => Ok(()),
+      observe: () => {
+        observations.val += 1
+        Ok(())
+      },
+      consume: (rows, page) => {
+        delivered.push((page, rows))
+        Ok(())
+      },
+    },
+  )
+  guard outcome is Ok(pages) else { abort("expected complete pages") }
+  assert_eq(calls, [(0, b""), (1, b"next"), (2, b"next")])
+  assert_eq(observations.val, 1)
+  assert_eq(delivered, [(1, [1]), (2, [2])])
+  assert_eq(pages.map(page => page.use_cid), ["0", "2"])
+}
+
+///|
+async test "request and row allowances retain the first page and refuse the second" {
+  for refusal in [@sequence.RequestLimit, @sequence.RowLimit] {
+    let calls = Ref(0)
+    let delivered = []
+    let max_requests = if refusal is RequestLimit { 1 } else { 2 }
+    let outcome = read(
+      progressing_fixture(),
+      { max_requests, max_rows: 1L, },
+      (_, ordinal) => {
+        calls.val += 1
+        let body = if ordinal == 0 { b"a" } else { b"b" }
+        Ok({
+          response: { accepted: true, status: 200, headers: [], body, },
+          use_cid: ordinal.to_string(),
+        })
+      },
+      {
+        current: () => Ok(()),
+        observe: () => Err("unexpected observation"),
+        consume: (rows, _) => {
+          delivered.append(rows)
+          Ok(())
+        },
+      },
+    )
+    guard outcome
+      is Err(
+        {
+          issue: Allowance(issue),
+          accepted,
+          unfetched: { after: Some("next"), page: 2, },
+        },
+      ) else {
+      abort("expected the next page to be refused")
+    }
+    assert_eq(issue, refusal)
+    assert_eq(calls.val, max_requests)
+    assert_eq(delivered, [1])
+    assert_eq(accepted.map(page => page.use_cid), ["0"])
+  }
+}
+
+///|
+async test "cancellation at the exchange keeps the accepted prefix and sends no later request" {
+  let calls = []
+  let delivered = []
+  let stop = Ref("original cancellation")
+  let outcome = read(
+    progressing_fixture(),
+    { max_requests: 3, max_rows: 3L, },
+    (request, ordinal) => {
+      calls.push(request.body)
+      if ordinal == 0 {
+        Ok({
+          response: { accepted: true, status: 200, headers: [], body: b"a", },
+          use_cid: "first",
+        })
+      } else {
+        Err(stop)
+      }
+    },
+    {
+      current: () => Ok(()),
+      observe: () => Err(Ref("unexpected observation")),
+      consume: (rows, _) => {
+        delivered.append(rows)
+        Ok(())
+      },
+    },
+  )
+  guard outcome
+    is Err(
+      {
+        issue: Exchange(cause),
+        accepted,
+        unfetched: { after: Some("next"), page: 2, },
+      },
+    ) else {
+    abort("expected cancellation before the second page")
+  }
+  assert_true(physical_equal(cause, stop))
+  assert_eq(accepted.map(page => page.use_cid), ["first"])
+  assert_eq(calls, [b"", b"next"])
+  assert_eq(delivered, [1])
+}

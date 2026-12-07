@@ -297,6 +297,7 @@ type NativeStoreWrite
 pub fn NativeStoreWrite::compare_exchange(Self, String, String, Int64, Bytes) -> Result[Int64, NativeSqliteIssue]
 pub fn NativeStoreWrite::insert(Self, String, String, Bytes) -> Result[Int64, NativeSqliteIssue]
 pub fn NativeStoreWrite::insert_original_store_cleanup(Self, NativeStoreOperationOriginal, String, String, Bytes) -> Result[Int64, NativeSqliteIssue]
+pub fn NativeStoreWrite::insert_with_body_extent(Self, String, String, Bytes, Int64) -> Result[Int64, NativeSqliteIssue]
 pub fn NativeStoreWrite::read_access(Self) -> NativeStoreRead
 pub fn NativeStoreWrite::release_capacity(Self, String, String, Int64, Int64) -> Result[Bool, NativeSqliteIssue]
 pub fn NativeStoreWrite::reserve_capacity(Self, String, String, Int64, Int64, Int64, Int64) -> Result[Bool, NativeSqliteIssue]

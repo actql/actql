@@ -17,11 +17,12 @@ fn initialize_native_local_client_custody(
   initial_signing~ : NativeLocalInitialSigningCapture? = None,
   bootstrap~ : NativeClientJournalBootstrapAccess? = None,
   canonical_queries~ : NativeLocalJournalReadQueries? = None,
+  adoption_marker~ : Bytes? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if initialization is SharedGenesis && initial_signing is Some(_) {
     return Err(InvalidInput)
   }
-  let adoption = first.exact_row().row.body
+  let adoption = adoption_marker.unwrap_or(first.exact_row().row.body)
   let reads = bootstrap_journal_reads(bootstrap)
   if client_journal_transaction_fenced(database, reads) {
     return Err(Fenced)

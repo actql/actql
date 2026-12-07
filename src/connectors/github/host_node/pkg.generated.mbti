@@ -3,9 +3,9 @@ package "actql/actql/connectors/github/host_node"
 
 import {
   "actql/actql/client_row_source_host",
+  "actql/actql/connector_read_node",
   "actql/actql/connector_sdk",
-  "actql/actql/connectors/github/catalog",
-  "actql/actql/connectors/read_sequence",
+  "actql/actql/connectors/github/read",
   "actql/actql/execution_relation",
   "actql/actql/source_value",
   "moonbitlang/core/async/js_async",
@@ -19,69 +19,41 @@ pub fn github_add_comment_request_json(String, String) -> String
 
 pub fn github_api_version() -> String
 
+pub fn github_check_effect_profile(CommentProfileInput, (String) -> Bool) -> CommentProfileInput
+
 pub fn github_classify_failure_json(Int32, Array[String], Array[String]) -> String
 
 pub fn github_classify_failure_json__js(Int32, FixedArray[String], FixedArray[String]) -> String
+
+pub fn github_comment_binding_cids(String, String, String, Double, String, String, String, Double, String, String, String, String) -> FixedArray[String]
 
 pub fn github_comment_confirmation_json(Bytes, Int32, Int32, Int32, Double, String, String, String, Double, String, String, String) -> String
 
 pub fn github_comment_confirmation_request_json(String) -> String
 
-pub fn github_comment_outcome_json(Int32, Array[String], Array[String], Bytes, Int32, Int32, Int32, String) -> String
+pub fn github_comment_effect_outcome_json(Int32, FixedArray[String], FixedArray[String], Bytes, Int32, Int32, Int32, String, Bool) -> String
 
-pub fn github_comment_outcome_json__js(Int32, FixedArray[String], FixedArray[String], Bytes, Int32, Int32, Int32, String) -> String
+pub fn github_comment_exchange_json(String, Bool) -> String
 
-pub fn github_comment_subject_json(Bytes, Int32, Int32, Int32, String, String, Double, String) -> String
+pub fn github_comment_request_cid(String, String) -> String?
+
+pub fn github_comment_subject_exchange_json(Bool, Int32, FixedArray[String], FixedArray[String], Bytes, Int32, Int32, Int32, String, String, Double, String) -> String
 
 pub fn github_comment_subject_request_construction_capacity() -> @execution_relation.ExecutionCapacity?
 
 pub fn github_comment_subject_request_json(String) -> String
 
-pub fn github_graphql_read_issue_json(@catalog.GraphqlResponseIssue) -> String
+pub fn github_finalize_comment_request_json(String, String, String, String) -> String
 
-pub fn github_issue_comments_read_accept(@catalog.IssueCommentsRead, Bytes) -> Result[Unit, @catalog.GraphqlResponseIssue]
+pub fn github_install_comment_effect(EffectInstallationPorts) -> @js_async.Promise[InstalledCommentEffect]
 
-pub fn github_issue_comments_read_begin(String, Double, String, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.IssueCommentsRead, @catalog.GraphqlResponseIssue]
-
-pub fn github_issue_comments_read_close(@catalog.IssueCommentsRead) -> Unit
-
-pub fn github_issue_comments_read_next_request_json(@catalog.IssueCommentsRead, Int32) -> Result[String, @catalog.GraphqlResponseIssue]
-
-pub fn github_issue_comments_read_page_json(@catalog.IssueCommentsRead) -> Result[String, @catalog.GraphqlResponseIssue]
-
-pub fn github_issue_page_read_accept(@catalog.IssuePageRead, Bytes) -> Result[Unit, @catalog.GraphqlResponseIssue]
-
-pub fn github_issue_page_read_begin(Bytes, Int32, Int32, Int32, Int32, Int32, String, Double, String) -> Result[@catalog.IssuePageRead, @catalog.GraphqlResponseIssue]
-
-pub fn github_issue_page_read_close(@catalog.IssuePageRead) -> Unit
-
-pub fn github_issue_page_read_finish(@catalog.IssuePageRead, @read_sequence.ReadSequence) -> Result[Result[(String, String?), String], @catalog.GraphqlResponseIssue]
-
-pub fn github_issue_page_read_next_request_json(@catalog.IssuePageRead, Int32) -> Result[String, @catalog.GraphqlResponseIssue]
-
-pub fn github_issues_page_json(Bytes, Int32, Int32, Int32, Int32, String, Double, String) -> String
-
-pub fn github_issues_request_json(String, Int32, Bool, String, String, Array[String], Bool, String) -> String
-
-pub fn github_issues_request_json__js(String, Int32, Bool, String, String, FixedArray[String], Bool, String) -> String
+pub fn github_logical_comment_request(String, String, CommentRowInput) -> LogicalCommentRequest
 
 pub fn github_original_marked_comment_request_json(Bytes, Int32, Int32, Int32, String, String, String) -> String
 
+pub fn github_prepare_read(String, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool) -> @connector_read_node.Preparation
+
 pub fn github_publish_repository(String, String, String, String, String, PublicationPorts) -> @js_async.Promise[PublicationOutput]
-
-pub fn github_pull_request_page_read_accept(@catalog.PullRequestPageRead, Bytes) -> Result[Unit, @catalog.GraphqlResponseIssue]
-
-pub fn github_pull_request_page_read_begin(Bytes, Int32, Int32, Int32, Int32, Int32, String, Double, String) -> Result[@catalog.PullRequestPageRead, @catalog.GraphqlResponseIssue]
-
-pub fn github_pull_request_page_read_close(@catalog.PullRequestPageRead) -> Unit
-
-pub fn github_pull_request_page_read_finish(@catalog.PullRequestPageRead, @read_sequence.ReadSequence) -> Result[Result[(String, String?), String], @catalog.GraphqlResponseIssue]
-
-pub fn github_pull_request_page_read_next_request_json(@catalog.PullRequestPageRead, Int32) -> Result[String, @catalog.GraphqlResponseIssue]
-
-pub fn github_pull_requests_request_json(String, Int32, Bool, String, String, Array[String]) -> String
-
-pub fn github_pull_requests_request_json__js(String, Int32, Bool, String, String, FixedArray[String]) -> String
 
 pub fn github_rate_limit_basis_json(Array[String], Array[String]) -> String
 
@@ -95,13 +67,13 @@ pub fn github_request_headers_json() -> String
 
 pub fn github_response_headers_json() -> String
 
+pub fn github_retire_read(@read.GitHubRead) -> Bool
+
+pub fn github_run_read(@read.GitHubRead, @connector_read_node.Ports) -> @js_async.Promise[@connector_read_node.NodeReadOutput]
+
 pub fn github_source_read_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn github_source_read_prefix_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn github_spend_read_request(@read_sequence.ReadSequence) -> Result[(Int32, Int32), String]
-
-pub fn github_start_read_sequence(Int32, Double) -> @read_sequence.ReadSequence
 
 pub fn installed_standard_create_confirmed_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
@@ -126,7 +98,22 @@ pub(all) enum CommentEffectDeclarationIssue {
   Installation(@connector_sdk.EffectDeclarationIssue)
 }
 
+#external
+pub type CommentProfileInput
+
+#external
+pub type CommentRowInput
+
 type DecodedPublication
+
+#external
+pub type EffectInstallationPorts
+
+#external
+pub type InstalledCommentEffect
+
+#external
+pub type LogicalCommentRequest
 
 #external
 pub type PublicationOutput

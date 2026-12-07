@@ -631,12 +631,18 @@ pub fn NativeTerminalSerializationWork::publication_service(
     65536,
     8192,
     64,
+    original_host=Some(access.host),
     request_authorize=Some((context, facts) => {
       publisher.authorize_request(context, facts)
     }),
     bind_original=Some(binding => access.bind_publication(binding)),
     fence_original=Some((binding, commit) => {
-      access.fence_publication(publisher.definition, binding, commit)
+      access.fence_publication(
+        publisher.definition,
+        binding,
+        commit,
+        atomic_publication=publisher.store.uses_combined_publication(),
+      )
     }),
   ).map_err(issue => {
     match issue {

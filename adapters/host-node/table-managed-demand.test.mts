@@ -6,7 +6,8 @@ import {mkdtemp, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createInstalledTableEffect} from './installed-table-effect.mjs';
-import {createIcebergPhysicalBridge} from '../connectors/local/host/iceberg-process.mjs';
+import {supportsFixtureTableOperation, issueFixtureTableMapping, admitFixtureTableMapping}
+  from './fixtures/table-provider.fixture.mjs';
 import {withFixtureConnector} from '../host-common/connector-manifest.fixture.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -74,10 +75,23 @@ for (const empty of [false, true]) {
     async t => {
         const f = await tablePlanFixture(empty);
         const {moon} = f;
-        const bridge = createIcebergPhysicalBridge({python: new URL('file:///usr/bin/python3'),
-          run: 'table-managed-demand', catalog: {database: join(f.directory, 'catalog.db'),
-            warehouse: join(f.directory, 'warehouse'), catalogCid: cid('3'),
-            limits: {bytes: 1048576, files: 16, operations: 8}}});
+        const bridge = {
+          supportsOperation: supportsFixtureTableOperation,
+          issueStorageMapping: issueFixtureTableMapping,
+          admitStorageMapping: admitFixtureTableMapping,
+          frameLimits: {maxBytes: 4194304, maxNodes: 100000, maxDepth: 32},
+          effectPlanConstruction: Object.freeze({
+            retained: Object.freeze({nodes: 400000n, text: 33554432n, wire: 8388608n}),
+            workspace: Object.freeze({nodes: 200064n, text: 16777216n, wire: 8388616n}),
+          }),
+          projectCommitResponse() { return assert.fail('Planning cannot project a provider response'); },
+          prepareWrite() { return assert.fail('Planning cannot prepare a physical write'); },
+          status() { return assert.fail('Planning cannot inspect a physical write'); },
+          inspect() { return assert.fail('Planning cannot inspect a physical write'); },
+          cleanup() { return assert.fail('Planning cannot clean up a physical write'); },
+          execute() { return assert.fail('Planning cannot execute a physical write'); },
+          reconcileOperation() { return assert.fail('Planning cannot reconcile a physical write'); },
+        };
         const options: InstalledTableEffect = {moon, environmentWire: '{}', connectorId: 'table',
           connectorRegistration: 'table', connectorRevision: 'table/0.1', connection: 'table',
           runtimeBundleCid: cid('8'), bindingCid: cid('9'), catalogCid: cid('3'),

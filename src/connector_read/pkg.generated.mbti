@@ -1,0 +1,67 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connector_read"
+
+import {
+  "actql/actql/connector_io",
+  "actql/actql/connectors/read_sequence",
+}
+
+// Values
+pub async fn[Row, Issue, Quota, Cause] read(Declaration[Row, Issue, Quota], @read_sequence.Limits, async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, Cause] noraise, Custody[Row, Cause]) -> Result[Array[AcceptedPage], Stopped[Issue, Quota, Cause]] noraise
+
+// Errors
+
+// Types and methods
+pub(all) struct AcceptedPage {
+  page : Int32
+  use_cid : String
+  rows : Int32
+}
+
+pub(all) struct Custody[Row, Cause] {
+  current : () -> Result[Unit, Cause]
+  observe : async () -> Result[Unit, Cause] noraise
+  consume : async (Array[Row], Int32) -> Result[Unit, Cause] noraise
+}
+
+pub(all) struct Declaration[Row, Issue, Quota] {
+  next : (String?) -> Result[@connector_io.Request?, Issue]
+  accept : (@connector_io.Receipt, Int32) -> Result[Page[Row], Issue]
+  inspect : (@connector_io.Response) -> Result[Quota, Issue]
+  exhausted : (Quota) -> Bool
+}
+
+pub(all) enum Page[Row] {
+  Observation
+  Rows(Array[Row], Position, String)
+}
+
+pub(all) enum Position {
+  Cursor(String)
+  More
+  Done
+}
+
+pub(all) enum ReadIssue[Issue, Quota, Cause] {
+  Provider(Issue, Quota?)
+  RateLimited(Quota)
+  Allowance(@read_sequence.Refusal)
+  Exchange(Cause)
+  Observation(Cause)
+  Page(Cause)
+}
+
+pub(all) struct Stopped[Issue, Quota, Cause] {
+  issue : ReadIssue[Issue, Quota, Cause]
+  accepted : Array[AcceptedPage]
+  unfetched : Unfetched
+}
+
+pub(all) struct Unfetched {
+  after : String?
+  page : Int32
+}
+
+// Type aliases
+
+// Traits

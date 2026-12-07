@@ -27,15 +27,15 @@ import {retainInstalledHostServiceInstallation, installedSourceConfigurationRead
 export {installedEffectFor} from './installed-effect-inventory.mjs';
 import {installedConnectors} from
   '../connectors-builtin/installations.generated.mjs';
-import {installedConnectorFor, installedConnectorForTable, installedEffectTable,
-  loadInstalledEffectModule, providerBundleUrl,
+import {bindInstalledEffectSelector, installedConnectorForTable,
+  loadInstalledEffectModule, providerBundleUrl, selectInstalledEffect,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {EffectOwner} from './installed-effect-inventory.mjs';
 import type {createInstalledEffectSite} from './installed-effect-site.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
-type Installation = ReturnType<typeof installedConnectorFor>;
+type Installation = Awaited<ReturnType<ReturnType<typeof bindInstalledEffectSelector>>>;
 type ReadLimits = Readonly<{maxBytes?: number}>;
 type ReadProfile = (path: unknown, options?: ReadLimits) => Awaitable<unknown>;
 type Readers = ReturnType<typeof captureConfigurationReaders> & Readonly<{readProfile?: ReadProfile}>;
@@ -70,7 +70,7 @@ type LoadedEffectInventory = Awaited<ReturnType<typeof composeInstalledEffects<s
 type EffectPaths = Readonly<{effectProfilePath?: string; effectProfilePaths?: readonly string[]}>;
 
 
-const installations = installedEffectTable(installedConnectors);
+const selectBuiltinEffect = bindInstalledEffectSelector(installedConnectors);
 
 const refuse: (code: string, cause?: unknown) => never = (code, cause) => {
   const failure = Object.assign(new TypeError(code, {cause}), {code});
@@ -135,9 +135,9 @@ async function readConstructedProfile(path: unknown, readers: Readers,
 // Select the installed connector of an Effect profile. An unknown version
 // is refused before any Site or provider I/O; an explicit table never falls
 // back to the standard installation.
-async function selectInstallation(profile: unknown, connectorTable: unknown) {
+async function selectInstallation(profile: unknown, connectorTable: unknown, moon?: unknown) {
   const entry = connectorTable === undefined
-    ? installedConnectorFor(installations, profile, 'InvalidInstalledEffectProfile')
+    ? await selectInstalledEffect(selectBuiltinEffect, profile, moon)
     : installedConnectorForTable(connectorTable, 'effect', profile,
       'InvalidInstalledEffectProfile');
   return {entry, module: await loadInstalledEffectModule(entry)};
@@ -219,7 +219,7 @@ export async function publishInstalledEffectProfile(path: unknown, {root, princi
   moon, runtimeUrl, baseEnvironmentWire, resolveSecret, signal, connectorTable}: PublishOptions) {
   const profile = await readProfile(path);
   const {providerProfile} = splitUpdateTargetProfile(profile);
-  const {entry, module} = await selectInstallation(profile, connectorTable);
+  const {entry, module} = await selectInstallation(profile, connectorTable, moon);
   if (module.publish === undefined) {
     refuse('InstalledEffectPublicationUnsupported');
   }
@@ -243,7 +243,7 @@ async function loadEffect(path: unknown, {root, principalId, moon,
     const readers = captureConfigurationReaders(configurationReader, undefined,
       () => refuse('InstalledConfigurationReaderUnavailable'));
     const {profile, providerProfile, queryUpdateTargets, construction} = await readConstructedProfile(path, readers, configurationReader);
-    const {entry, module} = await selectInstallation(profile, connectorTable);
+    const {entry, module} = await selectInstallation(profile, connectorTable, moon);
     const checked = construction === undefined ? module.check(providerProfile)
       : construction.construct(() => module.check(providerProfile));
     const readRuntimeIdentity = installationServices === undefined ? undefined

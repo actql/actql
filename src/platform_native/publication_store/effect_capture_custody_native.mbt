@@ -179,6 +179,7 @@ fn Store::read_private_evidence_wire_at_extent(
   semantic_cid : String,
   crypto : @signature.Library,
   key : Bytes,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[String, NativePublicationStoreIssue] {
   self.inspect_private_evidence_wire_at_extent(
     table,
@@ -189,6 +190,7 @@ fn Store::read_private_evidence_wire_at_extent(
     crypto,
     key,
     wire => Ok(wire),
+    original_read~,
   )
 }
 
@@ -203,8 +205,9 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
   crypto : @signature.Library,
   key : Bytes,
   consume : (String) -> Result[T, NativePublicationStoreIssue],
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  let inspect = fn(store_read : @sqlite.NativeStoreRead) {
     match require_store_open(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -220,7 +223,8 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
     }
     let wire = @utf8.decode(plain) catch { _ => return Err(StateCollision) }
     consume(wire)
-  })
+  }
+  self.with_read(inspect, original_read~)
 }
 
 ///|
@@ -270,6 +274,27 @@ fn Store::prepare_effect_capture_custody_in_scope(
     crypto,
     key,
   ).map(private_custody => { private_custody, binding, })
+}
+
+///|
+/// Use the caller's Write admitted by require_borrowed_journal_write.
+/// Retain the custody before the first persistent action.
+pub fn Store::save_effect_capture_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  binding : @publication.EffectCaptureHoldingBinding,
+  crypto : @signature.Library,
+  key : Bytes,
+  retain : (EffectCaptureCustody) -> Unit,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self
+  .prepare_effect_capture_custody_in_scope(binding, crypto, key)
+  .bind(child => {
+    retain(child)
+    child
+    .persist_in_scope(write)
+    .bind(_ => child.confirm_in_scope(write.read_access()).map(_ => ()))
+  })
 }
 
 ///|
@@ -523,6 +548,36 @@ fn Store::restore_effect_preview_custody_in_scope(
 }
 
 ///|
+/// Use the caller's Write admitted by require_borrowed_journal_write.
+/// Retain the custody before the first persistent action.
+pub fn Store::save_effect_preview_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  identity : @publication.EffectPreviewIdentity,
+  wire : String,
+  authoring_cid : String,
+  store_authority : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retain : (EffectPreviewCustody) -> Unit,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self
+  .prepare_effect_preview_custody_in_scope(
+    identity, wire, authoring_cid, store_authority, crypto, key, max_bytes, max_nodes,
+    max_depth,
+  )
+  .bind(child => {
+    retain(child)
+    child
+    .persist_in_scope(write)
+    .bind(_ => child.confirm_in_scope(write.read_access()).map(_ => ()))
+  })
+}
+
+///|
 pub fn EffectPreviewCustody::persist(
   self : EffectPreviewCustody,
 ) -> Result[Unit, NativePublicationStoreIssue] {
@@ -616,7 +671,8 @@ fn PrivateEffectEvidenceCustody::read(
     return Err(CleanupPending)
   }
   let row = match
-    store_read.read_with_body_limit(
+    read_publication_bounded_row(
+      store_read,
       self.table,
       self.holding,
       self.reservation_bytes,
@@ -706,7 +762,18 @@ fn PrivateEffectEvidenceCustody::persist(
     }
     match
       allocation_prepare(self.store, self.step_prefix + "-before-persist", () => {
-        match store_write.insert(self.table, self.holding, self.envelope) {
+        // A prepared raw observation reserves both the descriptor and response.
+        let inserted = if self.preparation is Some(_) {
+          store_write.insert(self.table, self.holding, self.envelope)
+        } else {
+          store_write.insert_with_body_extent(
+            self.table,
+            self.holding,
+            self.envelope,
+            self.reservation_bytes,
+          )
+        }
+        match inserted {
           Ok(_) | Err(@sqlite.Collision) => Ok(())
           Err(issue) => Err(Database(issue))
         }
@@ -940,6 +1007,33 @@ fn Store::prepare_effect_checkpoint_custody_in_scope(
 }
 
 ///|
+/// Use the caller's Write admitted by require_borrowed_journal_write.
+/// Retain the custody before the first persistent action.
+pub fn Store::save_effect_checkpoint_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  continuation_wire : String,
+  store_authority : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  retain : (EffectCheckpointCustody) -> Unit,
+) -> Result[@checkpoint.PersistedCheckpoint, NativePublicationStoreIssue] {
+  self
+  .prepare_effect_checkpoint_custody_in_scope(
+    checkpoint, continuation_wire, store_authority, crypto, key,
+  )
+  .bind(child => {
+    retain(child)
+    child
+    .persist_in_scope(write)
+    .bind(_ => {
+      child.confirm_in_scope(write.read_access()).map(confirmed => confirmed.0)
+    })
+  })
+}
+
+///|
 pub fn EffectCheckpointCustody::persist(
   self : EffectCheckpointCustody,
 ) -> Result[Unit, NativePublicationStoreIssue] {
@@ -1070,11 +1164,12 @@ fn Store::restore_effect_checkpoint_custody_in_scope(
 pub fn Store::effect_checkpoint_restore_construction(
   self : Store,
   checkpoint : @checkpoint.SealedCheckpoint,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
 ] {
-  self.with_read(fn(store_read) {
+  let observe = fn(store_read : @sqlite.NativeStoreRead) {
     match require_store_open(self) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -1142,7 +1237,8 @@ pub fn Store::effect_checkpoint_restore_construction(
         },
       ),
     )
-  })
+  }
+  self.with_read(observe, original_read~)
 }
 
 ///|
@@ -1170,8 +1266,8 @@ pub fn Store::restore_confirmed_effect_checkpoint_custody(
 }
 
 ///|
-/// Return the material of the confirmed pair only after its physical
-/// snapshot and original Store scope have both returned.
+/// Observe the confirmed pair inside one physical snapshot. A supplied
+/// original Read stays with the caller, which owns its eventual return.
 pub fn Store::observe_restored_effect_checkpoint(
   self : Store,
   checkpoint : @checkpoint.SealedCheckpoint,
@@ -1179,11 +1275,15 @@ pub fn Store::observe_restored_effect_checkpoint(
   crypto : @signature.Library,
   key : Bytes,
   continuation_extent : @sqlite.NativeJournalHeader,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[
   (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
   NativePublicationStoreIssue,
 ] {
   if !self.canonical_publication {
+    if original_read is Some(_) {
+      return Err(InvalidConfiguration)
+    }
     return self
       .restore_confirmed_effect_checkpoint_custody(
         checkpoint,
@@ -1197,7 +1297,7 @@ pub fn Store::observe_restored_effect_checkpoint(
   guard self.operation_original is Some(_) else {
     return Err(InvalidConfiguration)
   }
-  let restored = self.with_read(fn(store_read) {
+  let observe = fn(store_read : @sqlite.NativeStoreRead) {
     self.with_canonical_publication_snapshot(() => {
       let stamp = match self.observe_publication_read_stamp(store_read) {
         Ok(value) => value
@@ -1214,8 +1314,8 @@ pub fn Store::observe_restored_effect_checkpoint(
         fixed_snapshot=true,
       )
     })
-  })
-  match restored {
+  }
+  match self.with_read(observe, original_read~) {
     Ok((stamp, custody, persisted, continuation)) => {
       custody.saved_observation = Some({ stamp, })
       Ok((custody, persisted, continuation))
@@ -1229,13 +1329,14 @@ pub fn Store::observe_restored_effect_checkpoint(
 
 ///|
 /// Refresh only this original encrypted pair. Comparison and any exact
-/// fallback reads run inside the same physical snapshot. A declined
-/// transaction stop or Store return cannot refresh the held observation.
+/// fallback reads run inside the same physical snapshot. If the caller
+/// supplies a Read, it still owns the return of that Read.
 pub fn EffectCheckpointCustody::reobserve_saved_pair(
   self : EffectCheckpointCustody,
   retained_bytes : Int64,
   workspace_bytes : Int64,
   contiguous_bytes : Int64,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let store = self.checkpoint.store
   guard store.canonical_publication &&
@@ -1251,7 +1352,7 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
     return Err(InvalidConfiguration)
   }
   self.saved_observation = None
-  let observed = store.with_read(fn(store_read) {
+  let observe = fn(store_read : @sqlite.NativeStoreRead) {
     store.with_canonical_publication_snapshot(() => {
       self.reobserve_saved_pair_in_snapshot(store_read, prior.stamp, () => {
         original
@@ -1261,8 +1362,8 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
         .map_err(issue => Database(issue))
       })
     })
-  })
-  match observed {
+  }
+  match store.with_read(observe, original_read~) {
     Ok(stamp) => {
       self.saved_observation = Some({ stamp, })
       Ok(())
@@ -1333,7 +1434,8 @@ fn[T] Store::restore_confirmed_effect_checkpoint_custody_in_scope(
         "effect_continuation_custody", holding, header,
       )
     None =>
-      store_read.read_with_body_limit(
+      read_publication_bounded_row(
+        store_read,
         "effect_continuation_custody",
         holding,
         self.max_record_bytes.to_int64(),

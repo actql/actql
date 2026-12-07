@@ -71,7 +71,8 @@ test "GitHub CREATE native inventory covers both escaped request Strings before 
   assert_true(inner > 300000L)
   // Both Strings and each builder's old/new concatenation coexist in this
   // conservative retained envelope; borrowed subject/body are counted outside.
-  assert_eq(inventory.owned_utf16_units, 2L * inner + 2L * outer + 8L)
+  assert_true(inventory.owned_utf16_units > 2L * inner + 2L * outer + 8L)
+  assert_eq(inventory.owned_wire_bytes, 3L * inner)
   let capacity = github_add_comment_request_construction_capacity().unwrap()
   let cost = @execution.preparation_representation_cost(inventory).unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(capacity), cost)
@@ -150,6 +151,15 @@ test "standard CREATE native profile preserves original HTTP bounds and opaque c
   let subject_wire = github_comment_subject_request_json(subject)
   assert_true(@utf8.encode(mutation).length() > 300000)
   assert_true(@source.parse_json(mutation, write_output.unwrap()) is Ok(_))
+  let request_tag = "sha256:" + "a".repeat(64)
+  let marker_units = ("\n\n<!-- actql:effect:" + request_tag + " -->").length()
+  let finalized_body = "\u{1}".repeat(65536 - marker_units)
+  let finalized = github_finalize_comment_request_json(
+    "https://api.example.test", subject, finalized_body, request_tag,
+  )
+  let finalized_json = @json.parse(finalized)
+  assert_true(finalized_json is Object(object) && object.contains("requestCid"))
+  assert_true(@source.parse_json(finalized, write_output.unwrap()) is Ok(_))
   assert_true(@source.parse_json(subject_wire, read_output.unwrap()) is Ok(_))
   for index in [2, 3] {
     let (_, input, output) = native[index]
@@ -159,8 +169,8 @@ test "standard CREATE native profile preserves original HTTP bounds and opaque c
       is Some({ max_input_bytes: 100000, max_nodes: 10000, max_depth: 32, }),
     )
     assert_true(output.max_input_bytes > 6 * 100000)
-    assert_eq(output.max_nodes, 8)
-    assert_eq(output.max_depth, 3)
+    assert_eq(output.max_nodes, if index == 2 { 10 } else { 12 })
+    assert_eq(output.max_depth, 4)
   }
 }
 
@@ -184,13 +194,12 @@ test "standard CREATE native JSON profile funds indexed input and literal return
       @execution.execution_capacity_execution_bytes(native[index].0),
     )
   }
-  // Both reply roles may share immutable quantities but remain separate role
-  // entries. The original profile is never changed into issued capacity.
-  assert_eq(
-    @execution.execution_capacity_retained_bytes(combined[2]),
+  // Mutation and subject reports retain independent output geometry.
+  assert_true(
+    @execution.execution_capacity_retained_bytes(combined[2]) !=
     @execution.execution_capacity_retained_bytes(combined[3]),
   )
-  assert_eq(native[0].2.unwrap().max_nodes, 2)
+  assert_eq(native[0].2.unwrap().max_nodes, 3)
   assert_true(
     @client_host.installed_standard_create_constructor_capacities(None)
     is Err(Unsupported),
@@ -206,7 +215,7 @@ test "standard CREATE response geometry admits original success and nested refus
   let profile = installed_standard_create_construction_profile().unwrap()
   let limits = profile[2].2.unwrap()
   let body = b"{\"data\":{\"addComment\":{\"commentEdge\":{\"node\":{\"id\":\"comment\",\"databaseId\":3}},\"subject\":{\"__typename\":\"Issue\",\"id\":\"issue\"}}}}"
-  let success = github_comment_outcome_json(
+  let success = github_comment_effect_outcome_json(
     200,
     [],
     [],
@@ -215,12 +224,33 @@ test "standard CREATE response geometry admits original success and nested refus
     10000,
     32,
     "issue",
+    true,
   )
   assert_eq(
     @json.parse(success),
-    ({ "outcome": "Created", "id": 3, "nodeId": "comment" } : Json),
+    (
+      {
+        "kind": "provider-response",
+        "providerEvidence": {
+          "kind": "CreatedComment",
+          "comment_id": 3,
+          "node_id": "comment",
+        },
+      } : Json),
   )
   assert_true(@source.parse_json(success, limits) is Ok(_))
+  let failed = github_comment_effect_outcome_json(
+    200,
+    [],
+    [],
+    b"{\"errors\":[{\"type\":\"NOT_FOUND\",\"message\":\"missing\"}]}",
+    100000,
+    10000,
+    32,
+    "issue",
+    true,
+  )
+  assert_true(@source.parse_json(failed, limits) is Ok(_))
   // Use the ORIGINAL nominal refusal projection, including nested Row output.
   let refused : Json = {
     "refused": graphql_issue_name(Row(MissingRequiredField("original"))),

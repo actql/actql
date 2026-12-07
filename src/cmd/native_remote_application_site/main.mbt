@@ -549,7 +549,10 @@ fn command() -> @argparse.Command {
       @argparse.OptionArg("expected-task", required=true),
       @argparse.OptionArg("max-polls", default_values=["0"]),
       @argparse.OptionArg("max-rows", default_values=["100000"]),
-      @argparse.OptionArg("max-bytes", default_values=["268435456"]),
+      @argparse.OptionArg(
+        "max-bytes",
+        about="Byte limit override for the Site. Defaults: 512 MiB for the runtime bundle Store, 256 MiB for the other limits.",
+      ),
       @argparse.OptionArg("max-file-bytes", default_values=["1048576"]),
       @argparse.OptionArg("max-record-bytes", default_values=["1048576"]),
       @argparse.OptionArg("max-operations", default_values=["64"]),
@@ -562,7 +565,13 @@ fn command() -> @argparse.Command {
 ///|
 fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
   let max_rows = required_int(matches, "max-rows")
-  let max_bytes = required_int64(matches, "max-bytes")
+  let (max_bytes, runtime_store_max_bytes) = if matches.values.get("max-bytes")
+    is Some(_) {
+    let explicit = required_int64(matches, "max-bytes")
+    (explicit, explicit)
+  } else {
+    (268435456L, 536870912L)
+  }
   let max_file_bytes = required_int64(matches, "max-file-bytes")
   let max_record_bytes = required_int64(matches, "max-record-bytes")
   let max_polls = required_int(matches, "max-polls")
@@ -652,7 +661,7 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
         },
       ],
       target,
-      max_bytes,
+      runtime_store_max_bytes,
       64,
       1024,
       max_record_bytes,

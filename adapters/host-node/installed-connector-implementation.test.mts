@@ -7,15 +7,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {captureInstalledConnectorImplementation} from './installed-connector-implementation.mjs';
-import {createIcebergPhysicalBridge} from '../connectors/local/host/iceberg-process.mjs';
 
 const hash = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-implementation-binding-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const path = 'adapters/connectors/local/iceberg/worker.py';
+  const path = 'adapters/connectors/local/fixture/worker.py';
   const file = join(root, path);
-  await mkdir(join(root, 'adapters/connectors/local/iceberg'), {recursive: true});
+  await mkdir(join(root, 'adapters/connectors/local/fixture'), {recursive: true});
   await writeFile(file, 'original worker\n');
   const entry = {name: 'local', registration: 'local', revision: 'local/0.1',
     implementationFiles: [{path, href: pathToFileURL(file).href}]};
@@ -41,7 +40,7 @@ test('implementation identity binds revision and contract bytes, not only a path
   const f = await fixture(t);
   const original = captureInstalledConnectorImplementation(f.entry).identity;
   assert.notEqual(captureInstalledConnectorImplementation({...f.entry, revision: 'local/0.2'}).identity, original);
-  const path = 'spec/contracts/actql-local-table-iceberg.json';
+  const path = 'spec/contracts/fixture-implementation.json';
   await mkdir(join(f.root, 'spec/contracts'), {recursive: true});
   const file = join(f.root, path);
   await writeFile(file, '{"contract":"first"}');
@@ -78,32 +77,9 @@ test('implementation inventory refuses duplicate, foreign, linked and oversized 
   assert.throws(() => captureInstalledConnectorImplementation(f.entry), {code: 'ConnectorImplementationByteLimit'});
 });
 
-test('changed installed implementation cannot prepare, dispatch or reconcile with a different worker', async t => {
-  const f = await fixture(t);
-  const implementation = captureInstalledConnectorImplementation(f.entry);
-  const bridge = createIcebergPhysicalBridge({implementation, run: 'binding-check',
-    python: pathToFileURL(join(f.root, 'uninstalled-python')),
-    catalog: {database: join(f.root, 'absent.db'), warehouse: join(f.root, 'absent-warehouse'),
-      catalogCid: hash('catalog'), limits: {bytes: 1048576, files: 16, operations: 16}}});
-  const schemaWire = '{}';
-  const operation = {action: 'create', input_carrier: {kind: 'relation', cid: hash('input')},
-    request_cid: hash('request'), schema_cid: hash(schemaWire)};
-  const material = {operation, mapping: {}, rows: [], reservation: {bytes: 1, files: 1}, schemaWire};
-  const prepared = bridge.prepareWrite(material);
-  await writeFile(f.file, 'changed worker\n');
-  assert.throws(() => bridge.prepareWrite(material), {code: 'InstalledConnectorImplementationChanged'});
-  await assert.rejects(bridge.execute(prepared, {useCid: hash('use')}),
-    {code: 'InstalledConnectorImplementationChanged'});
-  await assert.rejects(bridge.reconcileOperation(operation), {code: 'InstalledConnectorImplementationChanged'});
-  assert.deepEqual(bridge.status(prepared), {attempted: false, stopped: false});
-  const {access} = await import('node:fs/promises');
-  await assert.rejects(access(join(f.root, 'absent.db')), {code: 'ENOENT'});
-  await assert.rejects(access(join(f.root, 'absent-warehouse')), {code: 'ENOENT'});
-});
-
 test('implementation observation refuses a linked parent even within the same package', async t => {
   const f = await fixture(t);
-  const original = join(f.root, 'adapters/connectors/local/iceberg');
+  const original = join(f.root, 'adapters/connectors/local/fixture');
   const relocated = join(f.root, 'adapters/connectors/local/relocated');
   await rename(original, relocated);
   await symlink(relocated, original, 'dir');

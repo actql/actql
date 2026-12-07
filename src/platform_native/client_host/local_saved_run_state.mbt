@@ -479,10 +479,10 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
         .saved_run_state_locked(reference, request, reads~)
         .bind(saved => {
           let (submitted, run) = saved
-          let model = match (authority.capture, reads, model_store) {
+          let model = match (authority.capture, operations, model_store) {
             (
               Some(captured),
-              Some(physical),
+              Some(access),
               Some((store, namespace_id, operation)),
             ) =>
               Some(
@@ -495,7 +495,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
                       namespace_id,
                       operation,
                       (attempt, raw),
-                      physical,
+                      access,
                     )
                   },
                   (attempt, digest) => {
@@ -506,7 +506,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
                       namespace_id,
                       operation,
                       (attempt, digest),
-                      physical,
+                      access,
                     )
                   },
                 ),

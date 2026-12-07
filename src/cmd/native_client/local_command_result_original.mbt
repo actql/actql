@@ -9,7 +9,9 @@ priv struct LocalCommandResultOriginal {
   policy : @local_host.NativeLocalRunPolicyBinding
   store : @local_store.Store
   scope : String
-  result_names : String
+  namespace_id : String
+  result_name : String
+  report_state : @local_host.NativeClientSavedRunState?
 }
 
 ///|
@@ -33,6 +35,12 @@ fn[T] local_result_host_value(
 }
 
 ///|
+priv enum LocalResultPreparation {
+  BindPresentation
+  SelectForSavedRead
+}
+
+///|
 fn LocalCommandPreparationOriginal::prepare_original_result(
   self : LocalCommandPreparationOriginal,
   host : @local_host.NativeLocalHostConnection,
@@ -46,6 +54,7 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
   configuration~ : LocalCommandConfiguration? = None,
   retained~ : @local_host.NativeClientSavedRunStateSelection? = None,
   adopted~ : LocalCommandAdoptedResultSettings? = None,
+  preparation~ : LocalResultPreparation = BindPresentation,
 ) -> LocalCommandResultOriginal raise ClientStop {
   native_timing_begin(6)
   defer native_timing_end(6)
@@ -266,31 +275,43 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
     capture.check_current_in_original_read(),
     "Store current",
   )
-  let reference_names = match
-    local_result_host_value(
-      capture.lookup_original_result_names_json_in_original_read(
-        settings.principal,
-        settings.connection,
-        original,
-        store,
-        namespace_id,
-      ),
-      "committed Result inventory",
-    ) {
-    Ok(Some(value)) => value
-    Ok(None) => stop("LocalResultPublicationUnavailable")
-    Err(issue) => stop(local_saved_state_issue(@local_host.Journal(issue)))
-  }
   let requested = if delivery.files.is_empty() {
     optional(child, "result")
   } else {
     delivery.files[0].result_name
   }
-  let result_name = local_result_name(reference_names, requested)
-  // Two additional retained aliases in this SAME existing command record.
+  let result_name = match (preparation, requested) {
+    (SelectForSavedRead, Some(name)) if delivery.files.length() <= 1 => name
+    _ => {
+      let reference_names = match
+        local_result_host_value(
+          capture.lookup_original_result_names_json_in_original_read(
+            settings.principal,
+            settings.connection,
+            original,
+            store,
+            namespace_id,
+          ),
+          "committed Result inventory",
+        ) {
+        Ok(Some(value)) => value
+        Ok(None) => stop("LocalResultPublicationUnavailable")
+        Err(issue) => stop(local_saved_state_issue(@local_host.Journal(issue)))
+      }
+      if delivery.files.length() > 1 {
+        local_result_names(
+          reference_names,
+          delivery.files.map(destination => destination.result_name),
+        )[0]
+      } else {
+        local_result_name(reference_names, requested)
+      }
+    }
+  }
+  // Retain the original selection in the existing command record.
   guard @execution.preparation_representation_cost({
       record_headers: 0L,
-      reference_slots: 2L,
+      reference_slots: 4L,
       scalar_words: 0L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -306,7 +327,11 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
   let binding_result = capture.bind_requested_original_result_read_in_original_read(
     policy,
     original,
-    store,
+    if preparation is SelectForSavedRead {
+      None
+    } else {
+      Some(store)
+    },
     namespace_id,
     result_name,
     @env.now().to_double(),
@@ -337,7 +362,13 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
     policy,
     store,
     scope,
-    result_names: reference_names,
+    namespace_id,
+    result_name,
+    report_state: if delivery.json && preparation is SelectForSavedRead {
+      Some(saved.state())
+    } else {
+      None
+    },
   }
 }
 
@@ -463,7 +494,7 @@ fn LocalCommandPreparationOriginal::prepare_sdk_product_journal(
 // Open an ordinary saved Result through the same adopted Journal and
 // Publication owners. The standard installation's settings are selected
 // by their Common roles; the adopted SDK read describes the original Run.
-fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
+async fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
   self : LocalCommandPreparationOriginal,
   parent : String,
   runtime : LocalPackagedRuntime,
@@ -486,35 +517,50 @@ fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
   let source_path = parent + "/source"
   let settings = local_sdk_product_host_settings(parent, roles, runtime)
   self.prepare_sdk_product_journal(parent, source_path, roles, false)
-  command_preparation_result(
-    self.read_command(fn(host, capture) {
-      try {
-        guard self.host is Some(physical) &&
-          self.pair is Some(pair) &&
-          physical.borrow_local_host_sqlite(pair) is Ok(sqlite) else {
-          stop("LocalBusinessOriginalUnavailable")
-        }
-        let crypto = command_preparation_result(
-          self.library(true),
-          stage=Some("result-Crypto"),
-        )
-        let adopted = self.adopted_result_settings(capture, roles, runtime)
-        let (principal, connection) = adopted.policy.subjects()
-        let settings = { ..settings, principal, connection, }
-        let original = self.prepare_original_result(
-          host,
-          capture,
-          settings,
-          roles.compute,
-          runtime,
-          sqlite,
-          child,
-          adopted=Some(adopted),
-        )
-        Ok(original.deliver(settings, crypto, child))
-      } catch {
-        ClientStop(message) => Err(message)
-      }
-    }),
+  self.read_saved_stdout((host, capture) => {
+    let (original, settings, crypto) = self.prepare_adopted_result_in_read(
+      host, capture, settings, roles, runtime, child,
+    )
+    original.select_saved_result(
+      settings.principal,
+      local_result_format(child),
+      _ => local_generation_cid(crypto),
+    )
+  })
+}
+
+///|
+fn LocalCommandPreparationOriginal::prepare_adopted_result_in_read(
+  self : Self,
+  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
+  settings : LocalHostSettings,
+  roles : @run_host.ClientLocalProductSDKSettings,
+  runtime : LocalPackagedRuntime,
+  child : @argparse.Matches,
+) -> (LocalCommandResultOriginal, LocalHostSettings, @local_crypto.Library) raise ClientStop {
+  guard self.host is Some(physical) &&
+    self.pair is Some(pair) &&
+    physical.borrow_local_host_sqlite(pair) is Ok(sqlite) else {
+    stop("LocalBusinessOriginalUnavailable")
+  }
+  let crypto = command_preparation_result(
+    self.library(true),
+    stage=Some("result-Crypto"),
   )
+  let adopted = self.adopted_result_settings(capture, roles, runtime)
+  let (principal, connection) = adopted.policy.subjects()
+  let settings = { ..settings, principal, connection, }
+  let original = self.prepare_original_result(
+    host,
+    capture,
+    settings,
+    roles.compute,
+    runtime,
+    sqlite,
+    child,
+    adopted=Some(adopted),
+    preparation=SelectForSavedRead,
+  )
+  (original, settings, crypto)
 }

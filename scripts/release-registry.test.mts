@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
+import {writeInertSdkCandidate} from './fixtures/release-python-wheels.mjs';
 import {releaseVersion} from './release-version.mjs';
 import {observeReleaseSet, observePythonReleaseTarget, observeNpmReleaseTarget} from './release-registry.mjs';
 import {runRelease} from './release.mjs';
@@ -23,7 +24,7 @@ async function fixture(t: TestContext) {
   const files = ['actql-node-0.0.7-rc.1.tgz', 'actql_sdk-0.0.7rc1-py3-none-any.whl'];
   const targets = [{id: 'node', ecosystem: 'npm', packages: [names[0]], platforms: ['darwin-arm64'],
     profiles: ['local'], destination: 'https://registry.npmjs.org/', channels: ['candidate-synthetic']},
-  {id: 'python', ecosystem: 'pypi', packages: [names[1]], platforms: ['darwin-arm64'],
+  {id: 'python', ecosystem: 'pypi', packages: [names[1]], platforms: ['linux-x64', 'darwin-arm64'],
     profiles: ['remote'], destination: 'https://upload.pypi.org/legacy/', channels: []}];
   const artifacts = targets.map((target, index) => ({targetId: target.id, ecosystem: target.ecosystem,
     name: names[index], version: index === 0 ? version : '0.0.7rc1', file: files[index],
@@ -34,15 +35,18 @@ async function fixture(t: TestContext) {
     await mkdir(join(directory, target.id));
     const artifact = artifacts[index];
     await writeFile(join(directory, artifact.path), payloads[index]);
-    const child = index === 0 ? {version: 'actql-package-release/0.1', sourceSha: source,
+    if (index === 1) {
+      const {cohort} = await writeInertSdkCandidate(join(directory, target.id), 'python3', {wheel: payloads[index]});
+      cohorts.push(cohort);
+      continue;
+    }
+    const child = {version: 'actql-package-release/0.1', sourceSha: source,
       cohort: {packageVersion: version, registry: target.destination, tag: 'candidate-synthetic'},
       packages: [{name: artifact.name, version: artifact.version, file: artifact.file,
-        bytes: artifact.bytes, sha256: artifact.sha256, integrity: artifact.integrity}]}
-      : {source_sha: source, package_version: artifact.version, platform: 'darwin-arm64',
-        wheels: [{distribution: artifact.name, file: artifact.file, bytes: artifact.bytes, sha256: artifact.sha256}]};
-    const bytes = wire(child), file = index === 0 ? 'release.json' : 'cohort.json';
+        bytes: artifact.bytes, sha256: artifact.sha256, integrity: artifact.integrity}]};
+    const bytes = wire(child), file = 'release.json';
     await writeFile(join(directory, target.id, file), bytes);
-    cohorts.push({targetId: target.id, kind: index === 0 ? 'node-npm' : 'python-wheels',
+    cohorts.push({targetId: target.id, kind: 'node-npm',
       path: `${target.id}/${file}`, bytes: bytes.length, sha256: sha(bytes),
       verification: 'Independent cold-byte transport fixture only; no complete producer or install qualification'});
   }

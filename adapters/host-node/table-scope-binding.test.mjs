@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {expectedLogicalTableReceipt} from './fixtures/table-logical-receipt.mjs';
+import {projectFixtureTableResponse} from './fixtures/table-provider.fixture.mjs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
@@ -71,11 +72,10 @@ test('Table scope binding rejects foreign Preview keys and standalone saved sett
         execute: async () => ({observation: {useCid: cid('7'), statusCode: 200,
           body: Buffer.from(response)}})});
       assert.equal(control.tablePreviewCommitOutcome(valid,
-        control.localTableCommitResponse(response, 200, limits), 200, limits),
+        projectFixtureTableResponse({responseWire: response, statusCode: 200}), 200, limits),
         canonicalJson({state: 'applied', result: expectedLogicalTableReceipt(receipt)}, {dataKeys: true}));
       assert.throws(() => settleSavedTableCommit({control, ledger, tablePreview: valid, claim, limits,
-        bridge: {projectCommitResponse: ({responseWire, statusCode, limits}) =>
-          control.localTableCommitResponse(responseWire, statusCode, limits)}}),
+        bridge: {projectCommitResponse: projectFixtureTableResponse}}),
         {code: 'MoonBitHostFailure'});
       assert.equal(ledger.readClaimedOutcome(claim), undefined);
       assert.equal(ledger.readClaimedResponse(claim).responseBytes.toString('utf8'), response);

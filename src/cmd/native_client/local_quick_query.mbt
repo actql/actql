@@ -193,47 +193,36 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     }
     return self.read_selected_status(configuration, runtime, input_root, child)
   }
-  command_preparation_result(
-    self.read_command(fn(host, capture) {
-      try {
-        let (adopted, settings) = sdk_settings(capture)
-        if saved_explain {
-          guard self.inner_library is Some(crypto) else {
-            stop("LocalBusinessOriginalUnavailable")
-          }
-          return Ok(
-            local_saved_run_explain(
-              host,
-              settings,
-              crypto,
-              child,
-              capture=Some(capture),
-            ),
-          )
-        }
-        let configuration = sdk_configuration(capture, adopted, settings)
-        if quick_query {
-          Ok(
-            self.execute_original_quick_query(
-              host, capture, configuration, runtime, input_root, operation, child,
-            ),
-          )
-        } else {
-          guard self.inner_library is Some(crypto) else {
-            stop("LocalBusinessOriginalUnavailable")
-          }
-          Ok(
-            self.execute_selected_run(
-              host, capture, configuration, runtime, crypto, input_root, operation,
-              child,
-            ),
-          )
-        }
-      } catch {
-        ClientStop(message) => Err(message)
+  self.present_command((host, capture) => {
+    let (adopted, settings) = sdk_settings(capture)
+    if saved_explain {
+      guard self.inner_library is Some(crypto) else {
+        stop("LocalBusinessOriginalUnavailable")
       }
-    }),
-  )
+      return PresentedCommand(
+        local_saved_run_explain(
+          host,
+          settings,
+          crypto,
+          child,
+          capture=Some(capture),
+        ),
+      )
+    }
+    let configuration = sdk_configuration(capture, adopted, settings)
+    if quick_query {
+      self.execute_original_quick_query(
+        host, capture, configuration, runtime, input_root, operation, child,
+      )
+    } else {
+      guard self.inner_library is Some(crypto) else {
+        stop("LocalBusinessOriginalUnavailable")
+      }
+      self.execute_selected_run(
+        host, capture, configuration, runtime, crypto, input_root, operation, child,
+      )
+    }
+  })
 }
 
 ///|
@@ -291,7 +280,7 @@ fn LocalCommandPreparationOriginal::execute_original_quick_query(
   input_root : String,
   operation : String,
   child : @argparse.Matches,
-) -> String raise ClientStop {
+) -> LocalCommandPresentation raise ClientStop {
   let settings = configuration.settings
   let configuration_name = configuration.configuration_name
   let presentation = local_quick_query_format(child)
@@ -355,8 +344,27 @@ fn LocalCommandPreparationOriginal::execute_original_quick_query(
       publication=Some(publication),
       configuration=Some(configuration),
       adopted=configuration.adopted_sdk(),
+      preparation=if output is Some(_) {
+        SelectForSavedRead
+      } else {
+        BindPresentation
+      },
     )
-    selected.deliver(settings, crypto, result, table~)
+    if output is Some(path) {
+      selected.file_presentation(
+        settings,
+        crypto,
+        {
+          files: [{ result_name: None, format, path, }],
+          receipt: None,
+          json: false,
+        },
+        "",
+        correlation,
+      )
+    } else {
+      PresentedCommand(selected.deliver(settings, crypto, result, table~))
+    }
   } catch {
     ClientStop(issue) => stop(issue + correlation)
   }

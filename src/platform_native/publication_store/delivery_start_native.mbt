@@ -267,46 +267,25 @@ fn Store::commit_first_delivery_metadata(
 }
 
 ///|
-fn read_delivery_evidence_in_snapshot(
+/// Confirm the retained File evidence reservation on the selected Result's
+/// original SQLite loan.
+pub fn Store::require_first_delivery_evidence_reservation(
+  self : Store,
   store_read : @sqlite.NativeStoreRead,
-  scope : String,
-  key : String,
-  maximum : Int64,
-) -> Result[Bytes, NativePublicationStoreIssue] {
+  request : @run_host.ClientRequestIdentity,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard self.canonical_publication &&
+    self.operation_original is Some(original) &&
+    store_read.matches_original_store_operation(original) else {
+    return Err(InvalidConfiguration)
+  }
   let namespace_name = @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
   let limits = @run_host.client_publication_read_evidence_limits()
+  let scope = @run_host.client_request_scope_cid(request)
   match store_read.read_capacity(namespace_name, scope) {
     Ok(usage) if usage.reserved_bytes == limits.body_bytes &&
-      usage.reserved_objects == 1L => ()
-    Ok(_) => return Err(StateCollision)
-    Err(issue) => return Err(Database(issue))
-  }
-  match store_read.read_with_body_limit(namespace_name, key, maximum) {
-    Ok(row) if row.revision == 0L && !row.body.is_empty() => Ok(row.body)
+      usage.reserved_objects == 1L => Ok(())
     Ok(_) => Err(StateCollision)
     Err(issue) => Err(Database(issue))
   }
-}
-
-///|
-/// Observe the exact original evidence and its reservation in one Read of
-/// this Store. Historical File recovery still needs the original body itself.
-pub fn Store::read_first_delivery_evidence(
-  self : Store,
-  request : @run_host.ClientRequestIdentity,
-  attempt_id : String,
-) -> Result[Bytes, NativePublicationStoreIssue] {
-  guard self.canonical_publication &&
-    self.operation_original is Some(_) &&
-    !attempt_id.is_empty() else {
-    return Err(InvalidConfiguration)
-  }
-  let scope = @run_host.client_request_scope_cid(request)
-  let key = @publication.delivery_attempt_storage_key(attempt_id)
-  let maximum = @run_host.client_publication_read_evidence_limits().body_bytes
-  self.with_read(store_read => {
-    self.with_canonical_publication_snapshot(() => {
-      read_delivery_evidence_in_snapshot(store_read, scope, key, maximum)
-    })
-  })
 }

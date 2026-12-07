@@ -37,36 +37,20 @@ pub(all) enum NativePublicationStoreIssue {
   CleanupPending
   ReaderBusy
   ExistingDeliveryAttempt
+  SelectedResultMissing
   DeliveryAttemptUnresolved
   OperationRouting(NativePublicationStoreIssue?, @sqlite.NativeSqliteIssue)
   OperationCleanup(NativePublicationStoreIssue?, NativePublicationStoreIssue)
 }
 
 ///|
-/// Separate, originally funded Publication DB/WAL capture and live SHM limits.
-pub struct NativePublicationSharedStorage {
-  database_name : String
-  snapshot_bytes : Int64
-  shared_wal_bytes : Int64
-}
-
-///|
-/// Select format data for the supplied extents. The installed Host retains
-/// the actual reservation and adopted root.
-pub fn select_native_publication_shared_storage(
-  snapshot_bytes : Int64,
-  shared_wal_bytes : Int64,
-) -> Result[NativePublicationSharedStorage, NativePublicationStoreIssue] {
-  if snapshot_bytes <= 0L ||
-    shared_wal_bytes <= 0L ||
-    shared_wal_bytes > 2147483647L {
-    return Err(InvalidConfiguration)
-  }
-  Ok({
-    database_name: @run_host.client_local_publication_database_filename(),
-    snapshot_bytes,
-    shared_wal_bytes,
-  })
+/// One Native receiver whose calls finish before its Host Read is returned.
+pub(all) struct NativeSavedResultMaterialLease {
+  read : (Int64, Int32) -> Result[
+    @run_host.ClientSavedResultChunk?,
+    NativePublicationStoreIssue,
+  ]
+  release : () -> Result[Unit, NativePublicationStoreIssue]
 }
 
 ///|
@@ -170,10 +154,4 @@ pub(all) struct NativePublicationCommit {
 }
 
 ///|
-pub(all) struct NativeCommittedResult {
-  public_index_entry : @publication.PublicationContract
-  result_manifest : @publication.PublicationContract
-  retention : @publication.PublicationContract
-  binding : @publication.PublicationContract
-  read : @publication.CommittedResultRead
-}
+pub type NativeCommittedResult = @publication.StoredCommittedResult

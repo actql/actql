@@ -20,6 +20,7 @@ fn[E] install_native_client_work_publication_service(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  original_host~ : NativeLocalHostConnection? = None,
   request_authorize~ : ((
     @publication.PublicationRequestContext,
     @native_publication.NativeRunPublicationAuthorization,
@@ -27,7 +28,7 @@ fn[E] install_native_client_work_publication_service(
   bind_original~ : ((String) -> Result[Unit, E])? = None,
   fence_original~ : ((
     String,
-    () -> Result[
+    (@sqlite.NativeStoreWrite?) -> Result[
       @native_publication.NativeRunPublicationResult,
       @native_publication.NativeRunPublicationIssue,
     ],
@@ -95,6 +96,53 @@ fn[E] install_native_client_work_publication_service(
       )
   }
 
+  let committed_context = if store.uses_combined_publication() {
+    guard original_host is Some(host) &&
+      physical_equal(host.journal, journal) &&
+      fence_original is Some(_) else {
+      return Err(Service(@native_publication.InvalidConfiguration))
+    }
+    let limits : @publication.CommittedPublicationLimits = {
+      wire_bytes: max_wire_bytes,
+      nodes: max_nodes,
+      depth: max_depth,
+    }
+    Some(publication_request => {
+      guard journal.transaction_active &&
+        journal.publication_read_locked &&
+        journal.operation_record is Some(run) &&
+        run.local_run_policy_originals is Some(policy) else {
+        return Err(@native_publication.CommitFenceUnavailable)
+      }
+      let parent = match host.session.parent.private_ownership() {
+        Ok(value) => value
+        Err(issue) =>
+          return Err(
+            @native_publication.Store(@publication_store.Filesystem(issue)),
+          )
+      }
+      let original = match
+        store.select_committed_publication_store(
+          host.session.journal_installation,
+          (parent.device, parent.inode),
+          namespace_id,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(@native_publication.Store(issue))
+      }
+      @host.bind_client_committed_run_write_context(
+        original,
+        run.request,
+        run.definition,
+        policy,
+        run.publication_binding,
+        publication_request,
+        limits,
+      ).map_err(_ => @native_publication.AccessDenied)
+    })
+  } else {
+    None
+  }
   @native_publication.install_native_run_publication_service(
     store,
     authority,
@@ -102,11 +150,25 @@ fn[E] install_native_client_work_publication_service(
     max_nodes,
     max_depth,
     client_request=Some(request),
+    store_current=Some(() => {
+      if committed_context is Some(_) &&
+        journal.transaction_active &&
+        journal.publication_read_locked {
+        store.journal_publication_current(journal.database)
+      } else {
+        store.retained_data_current()
+      }
+    }),
+    committed_context~,
     commit_guard=commit => {
       match fence_original {
         None =>
           journal.fence_publication(
-            request, definition, binding, current_authorization, commit,
+            request,
+            definition,
+            binding,
+            current_authorization,
+            () => commit(None),
           )
         Some(fence) => fence(binding, commit)
       }

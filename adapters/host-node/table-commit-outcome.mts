@@ -10,7 +10,6 @@ type ReceiptState = Readonly<{terminalState: string | undefined}>;
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Binding = Readonly<{operationWire: string; preview: unknown; memberIndex: number}>;
 type Control = Readonly<{
-  localTableCommitResponse?(responseWire: string, statusCode: number, limits: unknown): unknown;
   tablePreviewLedgerBinding(preview: object): Binding;
   tablePreviewCommitOutcome(preview: object, responseWire: unknown, statusCode: number, limits: Limits): string;
 }>;

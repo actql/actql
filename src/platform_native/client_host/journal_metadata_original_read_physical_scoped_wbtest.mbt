@@ -85,11 +85,10 @@ fn journal_metadata_original_read_resources(
       holdings: 1024,
       transfer_bytes: 32L * mib,
       retained_bytes: 0L,
-      execution_bytes: arena_bytes + 2L * shared_wal_bytes,
+      execution_bytes: arena_bytes + shared_wal_bytes,
     },
     65536L,
     journal_shared_wal_bytes=shared_wal_bytes,
-    publication_shared_wal_bytes=shared_wal_bytes,
   ).unwrap()
   host.acquire().unwrap()
   let backing = host.borrow_backing().unwrap()
@@ -164,6 +163,7 @@ fn journal_metadata_original_read_resources(
     active_phase: None,
     interrupted: false,
     store_operation: None,
+    combined_store_operation: None,
   }
   let database : Ref[@sqlite.Database?] = Ref(None)
   let journal : Ref[NativeClientRunJournal?] = Ref(None)
@@ -227,6 +227,7 @@ fn journal_metadata_decode_original(
       crypto: None,
       stamp_original: None,
       write_host: None,
+      store_write: None,
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
@@ -749,6 +750,239 @@ fn native_scoped_model_credential(
     Err(OriginalResources(_)) => fail(stage.val + " refused original resources")
     Err(_) => fail(stage.val + " refused original Read")
   }
+}
+
+///|
+fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
+  let fixture = journal_metadata_original_read_fixture()
+  let arena = fixture.host
+  let backing = arena.borrow_backing().unwrap()
+  arena.enter_backing_borrow_scope(backing).unwrap()
+  let domain = match
+    arena
+    .prepare_domain_in_process(backing, 32L * 1048576L, {
+      planning_work: 32,
+      attempts: 16,
+      holdings: 8,
+      transfer_bytes: 1048576L,
+      retained_bytes: 1048576L,
+      execution_bytes: 16L * 1048576L,
+    })
+    .unwrap() {
+    @arena.PreparedDomain(value) => value
+    @arena.PendingDomain(_, issue) =>
+      raise JournalMetadataFixtureDomainFailure("business", issue)
+  }
+  arena.transfer_domain(domain).unwrap()
+  arena.leave_backing_borrow_scope(backing).unwrap()
+  arena.return_backing_borrow(backing).unwrap()
+  arena.prepare_domain_read(domain).unwrap()
+  let execution = match
+    arena.prepare_domain_retained_execution(domain).unwrap() {
+    @arena.ReadyRetainedExecution(value) => value
+    @arena.PendingRetainedExecution(_, _) => fail("business execution pending")
+  }
+  let (installed, _, _, _) = local_installation_fixture(name)
+  let input = {
+    ..adoption_capture_test_input(name),
+    configuration_files: installed.session.settings.files.map(file => file.name),
+  }
+  let crypto = installed.epoch.crypto
+  installed.close().unwrap()
+  let adoption = fixture.original
+    .stage(@arena.HostRead, fn() {
+      prepare_native_local_existing_adoption_capture_in_current_read_context(
+        input, crypto, 256,
+      ).bind(adoption => {
+        match
+          adoption
+          .open(
+            construction=Some(value => {
+              fixture.original.prepare_account_construction(value)
+            }),
+          )
+          .issue() {
+          None => Ok(adoption)
+          Some(AdoptionOriginal(issue)) => Err(issue)
+          Some(_) => Err(CustodyLost)
+        }
+      })
+    })
+    .unwrap()
+  let capture = adoption
+    .capture_journal_with_original_resources(
+      arena,
+      fixture.pair,
+      fixture.read,
+      100.0,
+      8,
+      8388608L,
+      metadata_retained=fixture.original.metadata_retained,
+    )
+    .unwrap()
+  let runtime = local_runtime_empty(None)
+  runtime.ready = true
+  let library = arena.borrow_local_host_sqlite(fixture.pair).unwrap()
+  let operation = prepare_native_local_store_operation(
+    capture, execution, runtime, library,
+  ).unwrap()
+  assert_true(operation.begin_captured_journal_read() is Err(_))
+  let check = fn(host : NativeLocalHostConnection) raise {
+    host.packaged_runtime = Some({
+      current: runtime,
+      installed_assets: (
+        @host.client_local_product_assets(),
+        native_values_work_test_installed_contracts(),
+      ),
+      files: [],
+      pair: None,
+      principal: "operator",
+      connection: "cli",
+      scope: "",
+    })
+    operation.activate().unwrap()
+    let bridge = operation.sqlite_original().unwrap()
+    let combined = operation.combined_journal_original().unwrap()
+    let (database, _, _) = combined
+    assert_true(physical_equal(database, host.database))
+    let read_adoption = () => {
+      capture.with_original_journal_queries((_, queries) => {
+        let read = queries.access().read
+        read("client_local_adoption", "adoption").map_err(issue => {
+          Physical(issue)
+        })
+      })
+    }
+    assert_true(read_adoption() is Ok(_))
+    assert_false(operation.pending_scope().unwrap())
+    assert_true(
+      operation.begin_captured_journal_read()
+      is Err(StoreOperationForeignOriginal),
+    )
+    if !bind {
+      assert_true(
+        @publication_store.open_original_local_store_with_custody(
+          library,
+          bridge,
+          @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap() +
+          "/store",
+          "sha256:" + "1".repeat(64),
+          -1L,
+          8L,
+          4096L,
+          combined_journal=Some(combined),
+        )
+        is Err(RefusedBeforeAcquisition(InvalidConfiguration)),
+      )
+      assert_false(database.matches_original_store_operation(bridge))
+      assert_true(read_adoption() is Ok(_))
+      return
+    }
+    // The combined Store associates this exact live bridge before lending
+    // the already opened Journal again.
+    bridge.enter_store().unwrap()
+    database.bind_original_store_operation(bridge).unwrap()
+    bridge.leave_store().unwrap()
+    assert_true(
+      database.read("client_local_adoption", "adoption")
+      is Err(@sqlite.OperationRoutingBefore(_)),
+    )
+    let loaded = read_adoption().unwrap()
+    assert_false(operation.pending_scope().unwrap())
+    operation.begin_captured_journal_read().unwrap() |> ignore
+    assert_true(operation.begin_captured_journal_read() is Err(_))
+    assert_eq(read_adoption().unwrap().body, loaded.body)
+    assert_true(operation.pending_scope().unwrap())
+    operation.finish_captured_journal_read().unwrap()
+    assert_false(operation.pending_scope().unwrap())
+    assert_true(operation.finish_captured_journal_read() is Err(_))
+    capture.check_current_in_original_read().unwrap()
+    assert_true(
+      database.read("client_local_adoption", "adoption")
+      is Err(@sqlite.OperationRoutingBefore(_)),
+    )
+    assert_true(
+      arena.observe_domain_retained_execution_scope(execution)
+      is Ok(@bootstrap.BackedReadUnentered),
+    )
+  }
+  match
+    capture.with_original_read(host => {
+      try check(host) catch {
+        error => Err(error)
+      } noraise {
+        _ => Ok(())
+      }
+    }) {
+    Ok(Ok(_)) => ()
+    Ok(Err(issue)) => raise issue
+    Err(InvalidInput) => fail("captured business Journal Read was not admitted")
+    Err(CustodyLost) => fail("captured business Journal Read lost custody")
+    Err(OriginalResources(_) | OriginalResourceScopePending) =>
+      fail("captured business Journal Read failed its physical scope")
+    Err(_) => fail("captured business Journal Read did not return")
+  }
+  let host = capture.original_host().unwrap()
+  let audited = capture.original_resources
+    .unwrap()
+    .audit_read_stage(host.database, crypto, queries => {
+      let reads = queries.access()
+      queries.with_original_journal_snapshot(reads, () => {
+        local_adoption_row(
+          host.database,
+          host.adoption_row_body(),
+          reads=Some(reads),
+        )
+      })
+    })
+  match audited {
+    Ok(_) => ()
+    Err(CustodyLost) =>
+      fail("the original current audit observed a different adoption")
+    Err(JournalStepFailed(SqlStep(@sqlite.BeginDeferred, observation), _)) if observation.result
+      is Err({ issue: @sqlite.OperationRoutingBefore(_), .. }) =>
+      fail("the original current audit attempted SQLite without its bridge")
+    Err(_) => fail("the original current audit did not return")
+  }
+  let read_again = capture.with_original_read(_ => {
+    capture.with_original_journal_queries((_, queries) => {
+      (queries.access().read)("client_local_adoption", "adoption").map_err(issue => {
+        Physical(issue)
+      })
+    })
+  })
+  match read_again {
+    Ok(Ok(_)) => ()
+    Ok(Err(_)) => fail("the second Journal callback failed")
+    Err(InvalidInput) => fail("the second Journal Read was not admitted")
+    Err(CustodyLost) => fail("the second Journal Read lost original custody")
+    Err(OriginalResources(_) | OriginalResourceScopePending) =>
+      fail("the second Journal Read failed its physical scope")
+    Err(JournalStepFailed(_, _)) =>
+      fail("the second Journal Read failed its current SQLite transaction")
+    Err(_) => fail("the second Journal Read did not return")
+  }
+  operation.close_captured_journal_database().unwrap()
+  assert_true(
+    capture.original_resources.unwrap().combined_store_operation is None,
+  )
+  operation.close_checked().unwrap()
+  assert_true(adoption.close().issue() is None)
+  runtime.close().unwrap()
+  crypto.close_checked().unwrap()
+  arena.close_domain_retained_execution(execution).unwrap()
+  arena.close_domain_after_owner_ack(domain).unwrap()
+  account_original_read_close_fixture(fixture)
+}
+
+///|
+test "Native business Journal borrows its already bound SQLite under the original Read" {
+  native_business_journal_loan_case("journal-business-loan", true)
+}
+
+///|
+test "Native business Journal releases its unbound Store candidate after refusal" {
+  native_business_journal_loan_case("journal-business-refusal", false)
 }
 
 ///|
