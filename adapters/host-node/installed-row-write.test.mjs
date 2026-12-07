@@ -18,12 +18,10 @@ import {prepareInstalledRowEffectCaptureInputs} from './installed-row-effect-cap
 import {registerInstalledEffectDependencyOriginal, retireInstalledEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
 import {createInstalledRowEffectPlanCapture} from './installed-row-effect-plan-capture.mjs';
 import {openRowSourceCredentialSite} from './installed-row-source.mjs';
-import {prepareGitHubCommentRequest, sendGitHubIssueComment,
-  GITHUB_COMMENT_CREATE_OPERATION} from '../connectors/github/site/github-comment-create.mjs';
+import {prepareGitHubCommentRequest} from '../connectors/github/site/github-comment-create.mjs';
 import * as githubComment from '../connectors/github/site/github-comment-create.mjs';
 import {githubAddCommentRequestJson, githubCommentExchangeJson, githubCommentRequestCid,
-  githubFinalizeCommentRequestJson, githubRequestHeadersJson,
-  githubResponseHeadersJson} from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
+  githubFinalizeCommentRequestJson, githubCommentSubjectExchangeJson} from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
@@ -354,26 +352,28 @@ function selectedWrite(path, ports) {
   return Function(...Object.keys(ports), `return (${source.slice(selected[0].start, selected[0].end)});`)(...Object.values(ports));
 }
 
-function normalGitHubReadFixture({reply, transportFailure, nativeFailure = 'Unknown', nativeProjection} = {}) {
+function normalGitHubReadFixture({reply, transportFailure, foreignRepository = false} = {}) {
   const events = [], repository = Object.freeze({nodeId: 'R_original', databaseId: 7,
     nameWithOwner: 'owner/original'}), site = {apiOrigin: origin};
   const commentLimits = {maxRequestBytes: 300_000, maxResponseBytes: 100_000, maxNodes: 10_000, maxDepth: 32};
-  const originalBody = Buffer.from('{"original":"response"}');
+  const originalBody = Buffer.from(JSON.stringify({data: {node: {
+    __typename: 'Issue', id: 'I_original', number: 3,
+    repository: {__typename: 'Repository', id: 'R_original',
+      databaseId: foreignRepository ? 13 : 7, nameWithOwner: 'owner/original'},
+  }}}));
   const providerMoon = {
     githubAddCommentRequestJson: (subject, body) => JSON.stringify({body: JSON.stringify({subject, body})}),
-    githubCommentOutcomeJson() {}, githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}',
+    githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}',
     githubCommentSubjectRequestJson(subject) {
       assert.equal(subject, 'I_original'); events.push('body'); return '{"body":"original-subject-request"}';
     },
-    githubCommentSubjectJson(bytes, ...bounds) {
+    githubCommentSubjectExchangeJson(accepted, status, names, values, bytes, ...bounds) {
       assert.equal(bytes, originalBody);
+      assert.deepEqual(names, ['x-ratelimit-remaining']);
+      assert.deepEqual(values, ['0']);
       assert.deepEqual(bounds, [100_000, 10_000, 32, 'I_original', 'R_original', 7, 'owner/original']);
       events.push('project');
-      return JSON.stringify(nativeProjection ?? {subject: {node_id: 'I_original', number: 3}});
-    },
-    githubClassifyFailureJson(status, names, values) {
-      assert.equal(status, reply.statusCode); assert.deepEqual(names, ['x-ratelimit-remaining']);
-      assert.deepEqual(values, ['0']); events.push('classify'); return JSON.stringify({kind: nativeFailure});
+      return githubCommentSubjectExchangeJson(accepted, status, names, values, bytes, ...bounds);
     },
   };
   const write = selectedWrite('../connectors/github/host/installed-github-effect.mjs', {
@@ -423,9 +423,9 @@ test('standard GitHub subject read uses common HTTP with the original body and r
 test('standard GitHub subject read preserves observed refusal and uncertain reply categories', async () => {
   for (const [options, code, known] of [
     [{reply: {accepted: false, statusCode: 200}}, 'GitHubCommentSubjectUnverified', false],
-    [{reply: {statusCode: 404}, nativeFailure: 'NotFound'}, 'GitHubCommentSubjectRejected', true],
-    [{reply: {statusCode: 429}, nativeFailure: 'RateLimited'}, 'GitHubRateLimited', false],
-    [{nativeProjection: {refused: {kind: 'ForeignRepository'}}}, 'GitHubCommentForeignRepository', true],
+    [{reply: {statusCode: 404}}, 'GitHubCommentSubjectRejected', true],
+    [{reply: {statusCode: 429}}, 'GitHubRateLimited', false],
+    [{foreignRepository: true}, 'GitHubCommentForeignRepository', true],
   ]) {
     const f = normalGitHubReadFixture(options);
     await assert.rejects(f.check(), error => {
@@ -450,9 +450,9 @@ test('standard GitHub subject read keeps cancellation and the original transport
 test('GitHub normal declaration keeps original GraphQL request, sender envelope and read-before-write check', async () => {
   let checks = 0;
   const providerMoon = {githubCommentRequestCid, githubAddCommentRequestJson, githubFinalizeCommentRequestJson,
-    githubCommentOutcomeJson() {}, githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}', githubRequestHeadersJson, githubResponseHeadersJson,
+    githubCommentEffectOutcomeJson: () => '{"kind":"provider-response"}',
     githubCommentSubjectRequestJson: () => '{"body":"original-subject-request"}',
-    githubCommentSubjectJson() {checks++;return '{"subject":{"node_id":"I_original","number":7}}';}};
+    githubCommentSubjectExchangeJson() {checks++;return '{"subject":{"node_id":"I_original","number":7}}';}};
   const site = {apiOrigin: origin}, repository = Object.freeze({nodeId: 'repository',databaseId:7,nameWithOwner:'owner/original'});
   const write = selectedWrite('../connectors/github/host/installed-github-effect.mjs', {
     ...githubComment,
@@ -481,12 +481,21 @@ test('GitHub normal declaration keeps original GraphQL request, sender envelope 
   assert.deepEqual(prepared.request, {...old, logicalBody: value.body, requestTag});
   assert.equal(prepared.requestCid, old.requestCid);
   assert.equal(driver.requestFacts(prepared.request).value, value);
-  const calls = [], context = {request: prepared.request, authorization: authorization(GITHUB_COMMENT_CREATE_OPERATION),
+  const calls = [], context = {request: prepared.request, authorization: authorization('github:issues:comment:create'),
     credential: {}, callResource: args => {calls.push(args); return response;}};
   const actual = await driver.send(context);
-  const previous = await sendGitHubIssueComment({...context, moon: providerMoon,
-    limits: {...write.http, maxNodes: 10_000, maxDepth: 32}});
-  assert.deepEqual(actual, previous); assert.deepEqual(calls[0], calls[1]);
+  assert.deepEqual(actual, {observation: {useCid: response.useCid,
+    statusCode: response.statusCode, body: response.body}, headers: response.headers});
+  assert.equal(calls.length, 1);
+  assert.strictEqual(calls[0].grant, context.authorization.grant);
+  assert.equal(calls[0].useId, context.authorization.useId);
+  assert.deepEqual([...calls[0].operations], [['github:issues:comment:create', {
+    method: 'POST', path: '/graphql', body: old.body,
+    headers: [['accept', 'application/vnd.github+json'],
+      ['x-github-api-version', '2026-03-10'], ['user-agent', 'actql-github-connector/0.1']],
+    responseHeaders: ['link', 'retry-after', 'x-ratelimit-limit', 'x-ratelimit-remaining',
+      'x-ratelimit-reset', 'x-ratelimit-resource'],
+  }]]);
   assert.deepEqual(driver.project({request: prepared.request, ...actual}), {kind: 'provider-response'});
 });
 

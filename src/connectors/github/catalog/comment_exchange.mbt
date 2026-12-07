@@ -38,3 +38,35 @@ pub fn comment_http_request(
     max_response_bytes: comment_page_limits.max_bytes,
   }
 }
+
+///|
+pub(all) enum CommentSubjectFailure {
+  Exchange(ExchangeFailure)
+  Graphql(GraphqlResponseIssue)
+}
+
+///|
+/// Observe the original, authorized subject check. A repository mismatch
+/// cannot be repaired by choosing a different Issue or repository.
+pub fn observe_comment_subject(
+  response : @http.Response,
+  limits : PageLimits,
+  subject_id : String,
+  repository : GraphqlRepository,
+) -> Result[CommentSubject, CommentSubjectFailure] {
+  if !response.accepted || response.status != 200 {
+    return Err(
+      Exchange(
+        classify_failure(response.status, { entries: response.headers, }),
+      ),
+    )
+  }
+  project_comment_subject_response(
+    response.body,
+    limits,
+    subject_id,
+    repository.node_id,
+    repository.database_id,
+    repository.name_with_owner,
+  ).map_err(issue => Graphql(issue))
+}

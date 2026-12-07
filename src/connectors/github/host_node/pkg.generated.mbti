@@ -31,13 +31,9 @@ pub fn github_comment_effect_outcome_json(Int32, FixedArray[String], FixedArray[
 
 pub fn github_comment_exchange_json(String, Bool) -> String
 
-pub fn github_comment_outcome_json(Int32, Array[String], Array[String], Bytes, Int32, Int32, Int32, String, Bool) -> String
-
-pub fn github_comment_outcome_json__js(Int32, FixedArray[String], FixedArray[String], Bytes, Int32, Int32, Int32, String, Bool) -> String
-
 pub fn github_comment_request_cid(String, String) -> String?
 
-pub fn github_comment_subject_json(Bytes, Int32, Int32, Int32, String, String, Double, String) -> String
+pub fn github_comment_subject_exchange_json(Bool, Int32, FixedArray[String], FixedArray[String], Bytes, Int32, Int32, Int32, String, String, Double, String) -> String
 
 pub fn github_comment_subject_request_construction_capacity() -> @execution_relation.ExecutionCapacity?
 

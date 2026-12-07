@@ -182,73 +182,6 @@ pub fn github_comment_request_cid(origin : String, body : String) -> String? {
 }
 
 ///|
-/// Project a subject check: `{"subject": {"node_id", "number"}}` or
-/// `{"refused": {...}}`.
-#export_name("githubCommentSubjectJson")
-pub fn github_comment_subject_json(
-  body : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  subject_id : String,
-  expected_node_id : String,
-  expected_database_id : Double,
-  expected_name_with_owner : String,
-) -> String {
-  let json : Json = match
-    @catalog.project_comment_subject_response(
-      body,
-      { max_bytes, max_nodes, max_depth, max_rows: 1, },
-      subject_id,
-      expected_node_id,
-      expected_database_id.to_int64(),
-      expected_name_with_owner,
-    ) {
-    Ok(subject) =>
-      {
-        "subject": {
-          "node_id": Json(subject.node_id),
-          "number": Json::number(subject.number.to_double()),
-        },
-      }
-    Err(issue) => { "refused": graphql_issue_name(issue) }
-  }
-  json.stringify()
-}
-
-///|
-/// Classify a comment mutation response: `{"outcome": "Created", "id": n,
-/// "nodeId": "..."}`, `{"outcome": "Refused", "status": n}`,
-/// `{"outcome": "Rejected", "type": "..."}` or `{"outcome": "Unknown"}`.
-pub fn github_comment_outcome_json(
-  status : Int32,
-  names : Array[String],
-  values : Array[String],
-  body : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  subject_id : String,
-  headers_observed : Bool,
-) -> String {
-  let json : Json = match
-    comment_outcome_from_observation(
-      status, names, values, body, max_bytes, max_nodes, max_depth, subject_id, headers_observed,
-    ) {
-    Created(id~, node_id~) =>
-      {
-        "outcome": "Created",
-        "id": Json::number(id.to_double()),
-        "nodeId": Json(node_id),
-      }
-    Refused(status~) => { "outcome": "Refused", "status": Json(status) }
-    Rejected(kind~) => { "outcome": "Rejected", "type": Json(kind) }
-    Unknown => { "outcome": "Unknown" }
-  }
-  json.stringify()
-}
-
-///|
 fn comment_outcome_from_observation(
   status : Int32,
   names : Array[String],
@@ -351,33 +284,6 @@ pub fn github_rate_limit_basis_json__js(
   let js_boundary_export_result = github_rate_limit_basis_json(
     Array::from_fixed_array(js_arg_0),
     Array::from_fixed_array(js_arg_1),
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("githubCommentOutcomeJson")
-pub fn github_comment_outcome_json__js(
-  js_arg_0 : Int32,
-  js_arg_1 : FixedArray[String],
-  js_arg_2 : FixedArray[String],
-  js_arg_3 : Bytes,
-  js_arg_4 : Int32,
-  js_arg_5 : Int32,
-  js_arg_6 : Int32,
-  js_arg_7 : String,
-  js_arg_8 : Bool,
-) -> String {
-  let js_boundary_export_result = github_comment_outcome_json(
-    js_arg_0,
-    Array::from_fixed_array(js_arg_1),
-    Array::from_fixed_array(js_arg_2),
-    js_arg_3,
-    js_arg_4,
-    js_arg_5,
-    js_arg_6,
-    js_arg_7,
-    js_arg_8,
   )
   js_boundary_export_result
 }

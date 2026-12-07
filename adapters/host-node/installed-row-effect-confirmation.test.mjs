@@ -60,7 +60,7 @@ function recipe() {
   const op = 'github:graphql:read';
   return {requestConstruction: {operationIndex: 0}, requestFinalization: {operationIndex: 1},
     rowOperations: [{operation: 'logical'}, {operation: 'finalization'},
-      {operation: provider.GITHUB_COMMENT_CREATE_OPERATION}, {operation: op}, {operation: op}],
+      {operation: 'github:issues:comment:create'}, {operation: op}, {operation: op}],
     credentialOperations: [{phase: 'write', operationIndex: 2, ...limits},
       {phase: 'apply-confirm', operationIndex: 3, ...limits},
       {phase: 'resume-confirm', operationIndex: 4, ...limits}]};
@@ -73,7 +73,7 @@ function fixture(options = {}) {
   const events = [], readCalls = [];
   let current = true, grantCount = 0, decision = {action: options.action ?? 'dispatch'};
   const readOperation = 'github:graphql:read';
-  const writeOperation = provider.GITHUB_COMMENT_CREATE_OPERATION;
+  const writeOperation = 'github:issues:comment:create';
   const grant = Object.freeze({useId: 'read authorization', grant: Object.freeze({}),
     scope: Object.freeze({operation: readOperation, resourceOrigin: 'https://api.github.test'})});
   const writeAuthorization = Object.freeze({useId: 'write authorization', grant: Object.freeze({}),

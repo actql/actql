@@ -133,17 +133,16 @@ pub fn installed_standard_create_http_limits() -> Array[Int32] {
 
 ///|
 fn github_comment_response_export_geometry() -> @source.ParseLimits {
-  // The original output has <=8 Json nodes at depth<=3 (success/refusal
-  // alternatives co-count). IdRepresentationChanged is the longest fixed
-  // protocol label here; use its ORIGINAL projection, not another label table.
+  // The subject observation includes the original refusal or exchange
+  // description. Its output includes the disposition of that refusal.
   // Eight complete such fixed records conservatively cover keys, punctuation,
   // number spellings and all fixed labels. The one variable String may come
   // from the bounded response; six bytes per original byte cover JSON escapes.
   let fixed = graphql_issue_name(IdRepresentationChanged).stringify().length()
   {
     max_input_bytes: 6 * @catalog.comment_page_limits.max_bytes + 8 * fixed,
-    max_nodes: 8,
-    max_depth: 3,
+    max_nodes: 12,
+    max_depth: 4,
   }
 }
 

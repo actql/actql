@@ -169,8 +169,8 @@ test "standard CREATE native profile preserves original HTTP bounds and opaque c
       is Some({ max_input_bytes: 100000, max_nodes: 10000, max_depth: 32, }),
     )
     assert_true(output.max_input_bytes > 6 * 100000)
-    assert_eq(output.max_nodes, if index == 2 { 10 } else { 8 })
-    assert_eq(output.max_depth, if index == 2 { 4 } else { 3 })
+    assert_eq(output.max_nodes, if index == 2 { 10 } else { 12 })
+    assert_eq(output.max_depth, 4)
   }
 }
 
@@ -194,10 +194,9 @@ test "standard CREATE native JSON profile funds indexed input and literal return
       @execution.execution_capacity_execution_bytes(native[index].0),
     )
   }
-  // The mutation's nested failure has a larger output than the subject
-  // reply. Each role remains funded by its own native and Host geometry.
+  // Mutation and subject reports retain independent output geometry.
   assert_true(
-    @execution.execution_capacity_retained_bytes(combined[2]) >
+    @execution.execution_capacity_retained_bytes(combined[2]) !=
     @execution.execution_capacity_retained_bytes(combined[3]),
   )
   assert_eq(native[0].2.unwrap().max_nodes, 3)
@@ -216,7 +215,7 @@ test "standard CREATE response geometry admits original success and nested refus
   let profile = installed_standard_create_construction_profile().unwrap()
   let limits = profile[2].2.unwrap()
   let body = b"{\"data\":{\"addComment\":{\"commentEdge\":{\"node\":{\"id\":\"comment\",\"databaseId\":3}},\"subject\":{\"__typename\":\"Issue\",\"id\":\"issue\"}}}}"
-  let success = github_comment_outcome_json(
+  let success = github_comment_effect_outcome_json(
     200,
     [],
     [],
@@ -229,7 +228,15 @@ test "standard CREATE response geometry admits original success and nested refus
   )
   assert_eq(
     @json.parse(success),
-    ({ "outcome": "Created", "id": 3, "nodeId": "comment" } : Json),
+    (
+      {
+        "kind": "provider-response",
+        "providerEvidence": {
+          "kind": "CreatedComment",
+          "comment_id": 3,
+          "node_id": "comment",
+        },
+      } : Json),
   )
   assert_true(@source.parse_json(success, limits) is Ok(_))
   let failed = github_comment_effect_outcome_json(
