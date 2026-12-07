@@ -2423,11 +2423,46 @@ pub fn PayloadWriter::append(
   self : PayloadWriter,
   chunk : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.store.with_write(fn(_) { self.append_in_scope(chunk) })
+  self.store.with_write(fn(_) { self.append_file(chunk) })
 }
 
 ///|
-fn PayloadWriter::append_in_scope(
+/// Write bounded chunks to the staging file already admitted by begin_payload.
+/// The replay uses its caller's execution scope. Only begin, seal and cleanup
+/// need the Store's row access.
+pub fn[E] PayloadWriter::append_stream(
+  self : PayloadWriter,
+  next : () -> Result[Bytes?, E],
+  finish : () -> Result[Bytes, E],
+) -> Result[Result[Unit, E], NativePublicationStoreIssue] {
+  let key = record_key(@payload.publication_payload_record_request(self.record))
+  guard !self.closed && self.store.active_writers.contains(key) else {
+    return Err(Closed)
+  }
+  if self.store.require_operation_ready(false, false) is Err(issue) {
+    return Err(issue)
+  }
+  if self.store.retained_data_current() is Err(issue) {
+    return Err(issue)
+  }
+  while true {
+    match next() {
+      Ok(Some(chunk)) =>
+        if self.append_file(chunk) is Err(issue) {
+          return Err(issue)
+        }
+      Ok(None) => break
+      Err(issue) => return Ok(Err(issue))
+    }
+  }
+  match finish() {
+    Ok(tail) => self.append_file(tail).map(_ => Ok(()))
+    Err(issue) => Ok(Err(issue))
+  }
+}
+
+///|
+fn PayloadWriter::append_file(
   self : PayloadWriter,
   chunk : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
