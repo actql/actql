@@ -236,125 +236,10 @@ fn graphql_issue_name(issue : @catalog.GraphqlResponseIssue) -> Json {
 }
 
 ///|
-fn graphql_repository_json(repository : @catalog.GraphqlRepository) -> Json {
-  {
-    "node_id": Json(repository.node_id),
-    "database_id": Json::number(repository.database_id.to_double()),
-    "name_with_owner": Json(repository.name_with_owner),
-  }
-}
-
-///|
 /// Scalar validation over borrowed names, with no request or allocation.
 #export_name("githubRepositoryAccessValid")
 pub fn github_repository_access_valid(owner : String, name : String) -> Bool {
   @catalog.repository_access_valid(owner, name)
-}
-
-///|
-/// One Issue page request body for the published node ID, or a refusal:
-/// `{"body": "..."}` or `{"refused": "..."}`. Callers supply variables only.
-pub fn github_issues_request_json(
-  node_id : String,
-  first : Int32,
-  has_after : Bool,
-  after : String,
-  state : String,
-  labels : Array[String],
-  has_since : Bool,
-  since : String,
-) -> String {
-  let json : Json = match
-    @catalog.issues_request(
-      node_id,
-      first,
-      if has_after {
-        Some(after)
-      } else {
-        None
-      },
-      { state, labels, since: if has_since { Some(since) } else { None }, },
-    ) {
-    Ok(body) => { "body": Json(body) }
-    Err(issue) => {
-      let name = match issue {
-        InvalidNodeId => "InvalidNodeId"
-        InvalidPageSize => "InvalidPageSize"
-        InvalidCursor => "InvalidCursor"
-        InvalidState => "InvalidState"
-        InvalidLabel => "InvalidLabel"
-        InvalidSince => "InvalidSince"
-      }
-      { "refused": Json(name) }
-    }
-  }
-  json.stringify()
-}
-
-///|
-/// Project one Issue page of the published repository:
-/// `{"page": {...}}` or `{"refused": {"kind": ...}}`.
-#export_name("githubIssuesPageJson")
-pub fn github_issues_page_json(
-  body : Bytes,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_rows : Int32,
-  expected_node_id : String,
-  expected_database_id : Double,
-  expected_name_with_owner : String,
-) -> String {
-  let json : Json = match
-    @catalog.project_issues_response(
-      body,
-      { max_bytes, max_nodes, max_depth, max_rows, },
-      expected_node_id,
-      expected_database_id.to_int64(),
-      expected_name_with_owner,
-    ) {
-    Ok(page) =>
-      if page.pending_fields.is_empty() {
-        { "page": graphql_page_json(page) }
-      } else {
-        { "refused": { "kind": "IncompleteIssueFields" } }
-      }
-    Err(issue) => { "refused": graphql_issue_name(issue) }
-  }
-  json.stringify()
-}
-
-///|
-// Signed64 values cross the canonical Relation boundary as exact decimal
-// strings under their int64 Contracts, never as binary64 JSON placeholders.
-fn issue_row_json(row : @catalog.IssueRow) -> Json {
-  {
-    "number": Json(row.number.to_string()),
-    "node_id": Json(row.node_id),
-    "title": Json(row.title),
-    "state": Json(row.state),
-    "state_reason": optional_text(row.state_reason),
-    "body": optional_text(row.body),
-    "author": optional_text(row.author),
-    "assignees": Json(row.assignees),
-    "labels": Json(row.labels),
-    "url": Json(row.url),
-    "comments": Json(row.comments.to_string()),
-    "milestone": optional_text(row.milestone),
-    "created_at": Json(row.created_at),
-    "updated_at": Json(row.updated_at),
-    "closed_at": optional_text(row.closed_at),
-  }
-}
-
-///|
-fn graphql_page_json(page : @catalog.GraphqlIssuePage) -> Json {
-  {
-    "rows": Json(page.rows.map(issue_row_json)),
-    "hasNextPage": Json(page.has_next_page),
-    "endCursor": optional_text(page.end_cursor),
-    "repository": graphql_repository_json(page.repository),
-  }
 }
 
 ///|
@@ -404,31 +289,6 @@ pub fn github_comment_outcome_json__js(
     js_arg_3,
     js_arg_4,
     js_arg_5,
-    js_arg_6,
-    js_arg_7,
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("githubIssuesRequestJson")
-pub fn github_issues_request_json__js(
-  js_arg_0 : String,
-  js_arg_1 : Int32,
-  js_arg_2 : Bool,
-  js_arg_3 : String,
-  js_arg_4 : String,
-  js_arg_5 : FixedArray[String],
-  js_arg_6 : Bool,
-  js_arg_7 : String,
-) -> String {
-  let js_boundary_export_result = github_issues_request_json(
-    js_arg_0,
-    js_arg_1,
-    js_arg_2,
-    js_arg_3,
-    js_arg_4,
-    Array::from_fixed_array(js_arg_5),
     js_arg_6,
     js_arg_7,
   )

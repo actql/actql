@@ -50,7 +50,7 @@ import {installDuckDBSourceProfile, checkInstalledDuckDBSourceProfile, createIns
 
 import {bindBuiltinSourceInstallations} from '../connectors-builtin/builtin-source-installations.generated.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
-import {installedConnectorFor, installedConnectorForTable, installedConnectorTable,
+import {bindInstalledAcquisitionSelector, installedConnectorForTable,
   loadInstalledConnectorModule, providerBundleUrl,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
@@ -58,7 +58,7 @@ import type {ConfigurationReader} from './source-alias-construction.mjs';
 import type {InventoryMember, LoadOptions} from './installed-source-inventory.mjs';
 import type {OriginalPublication} from './installed-source-publication.mjs';
 
-type Installation = ReturnType<typeof installedConnectorFor>;
+type Installation = ReturnType<typeof installedConnectorForTable>;
 type Constructor = ReturnType<typeof captureSourceAliasConstruction>;
 type AliasProfile = ReturnType<typeof splitSourceAliasProfile>;
 type QueryAliases = AliasProfile['queryAliases'];
@@ -99,7 +99,7 @@ const duckdbSourceModule = Object.freeze({
       {root, principalId, installation});
   },
 });
-const installations = installedConnectorTable([
+const selectBuiltinAcquisition = bindInstalledAcquisitionSelector([
   ...bindBuiltinSourceInstallations({duckdbSourceModule}), ...installedConnectors,
 ]);
 
@@ -120,9 +120,9 @@ export function installedSourcePublicationFacts(source: unknown) {
 // Select the installed connector of a Host profile and load its
 // installation module. An explicit table is complete, including built-ins;
 // an unknown version is refused before any installation I/O.
-async function selectInstallation(profile: unknown, connectorTable: unknown) {
+async function selectInstallation(profile: unknown, connectorTable: unknown, moon: unknown) {
   const entry = connectorTable === undefined
-    ? installedConnectorFor(installations, profile)
+    ? await selectBuiltinAcquisition(profile, moon)
     : installedConnectorForTable(connectorTable, 'source', profile);
   return {entry, module: await loadInstalledConnectorModule(entry)};
 }
@@ -153,16 +153,16 @@ export async function installedSourceIdentity(path: unknown, {connectorTable, co
   const readers = captureConfigurationReaders(configurationReader, undefined,
     () => {throw new TypeError('InstalledConfigurationReaderUnavailable');});
   return identityFromAliasProfile(await readAliasProfile(path, readers, configurationReader),
-    {connectorTable, configurationReader}, readers.readJson, construct);
+    {connectorTable, configurationReader, moon}, readers.readJson, construct);
 }
 
 async function identityFromAliasProfile({profile, providerProfile, queryAliases}: ProfileSnapshot,
-  {connectorTable, configurationReader}: IdentityOptions, read: unknown, construct: Constructor, optional = false) {
+  {connectorTable, configurationReader, moon}: IdentityOptions, read: unknown, construct: Constructor, optional = false) {
   // Omission and an explicitly empty alias publication have the same meaning.
   if (queryAliases.length === 0) delete profile.queryAliases;
   let parts: unknown;
   try {
-    const {entry, module} = await selectInstallation(profile, connectorTable);
+    const {entry, module} = await selectInstallation(profile, connectorTable, moon);
     parts = await module.identityParts(profile, providerProfile, read, entry, {configurationReader});
   } catch (cause) {
     if (!optional || (cause as CleanupFault)?.cleanupHandle !== undefined || (cause as CleanupFault)?.cleanupPending === true) throw cause;
@@ -257,7 +257,7 @@ export async function publishInstalledSourceProfile(path: unknown, {root, princi
     // Preserve the parsed original before a trusted checker receives its own
     // provider profile. This exact value observation has no new CID domain.
     original.profileWire = JSON.stringify(profile);
-    const {entry, module} = await selectInstallation(profile, connectorTable);
+    const {entry, module} = await selectInstallation(profile, connectorTable, moon);
     const publish = module.publish, check = module.check;
     if (publish === undefined) {
       throw Object.assign(new TypeError('InstalledSourcePublicationUnsupported'),
@@ -314,7 +314,7 @@ async function loadInstalledSourceMember(path: string, {root, principalId, moon,
   const read = readers.readJson;
   const {profile, providerProfile, queryAliases, construction} = await readProfile(path,
     selected => readAliasProfile(selected, readers, configurationReader));
-  const {entry, module} = await selectInstallation(profile, connectorTable);
+  const {entry, module} = await selectInstallation(profile, connectorTable, moon);
   const checked = (construction === undefined ? module.check(providerProfile)
     : construction.construct(() => module.check(providerProfile))) as SourceCheck;
   let identityParts: unknown, publicationRevision: string | undefined;
@@ -364,7 +364,7 @@ async function loadInstalledSourceMember(path: string, {root, principalId, moon,
         // propagate unchanged, including an undefined or null thrown cause.
         const currentProfile = await readAliasProfile(path, readers, configurationReader);
         current = await identityFromAliasProfile(currentProfile,
-          {connectorTable, configurationReader}, read, construct, true);
+          {connectorTable, configurationReader, moon}, read, construct, true);
       }
       if (current === publicationRevision) {
         sourcePublications.set(source, Object.freeze({path,

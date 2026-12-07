@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash, type Hash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
-import * as generatedMoon from '../../../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {callHttpsCredentialResource, withHttpsCredentialRunResponseOriginal} from '../../../site-node/https-credential-resource.mjs';
 import {issueReads} from './github-graphql.fixture.mjs';
 import {openGitHubReadFixture as setup, accountedGitHubRows as accountedIssueRows} from './github-read.fixture.mjs';
@@ -20,11 +19,6 @@ type FixtureWorld = Omit<World, 'repositories' | 'names'> & {
 type Stopped = Error & {code: string; stopped: boolean;
   acceptedPages: readonly {rows: number}[]; basis: {remaining: number};
   unfetched: {page: number; after: string | null}; refusal: {kind: string; basis?: unknown}};
-const moon = generatedMoon as typeof generatedMoon & {githubIssuesRequestJson(
-  nodeId: string, first: number, hasCursor: boolean, cursor: string, state: string,
-  labels: string[], hasSince: boolean, since: string,
-): string};
-
 const A = {nodeId: 'R_A', databaseId: 1296269, nameWithOwner: 'octo/hello'};
 const issues = (count: number) => Array.from({length: count}, (_, index) =>
   ({number: index + 1}));
@@ -260,10 +254,11 @@ test('filters reach the fixed query only as typed variables', async t => {
   assert.deepEqual(first.variables, {id: 'R_A', first: 100, after: null,
     states: ['OPEN'], labels: ['日本語ラベル'],
     since: '2026-10-01T00:00:00Z'});
-  assert.equal(first.query, JSON.parse(moon.githubIssuesRequestJson('R_A',
-    1, false, '', 'all', [], false, '')).body &&
-    JSON.parse(JSON.parse(moon.githubIssuesRequestJson('R_A', 1, false, '',
-      'all', [], false, '')).body).query);
+  const {fixture: unfilteredFixture, read: readUnfiltered} = await setup(t, world());
+  await readUnfiltered();
+  assert.equal(first.query, issueReads(unfilteredFixture)[0].query);
+  assert.match(first.query, /^query ActqlIssues\(/u);
+  assert.ok(!first.query.includes('日本語ラベル'));
   assert.ok(!first.query.includes('mutation'));
   await assert.rejects(context.read({filters: {state: 'draft', labels: []}}),
     {code: 'InvalidGitHubReadFilters'});

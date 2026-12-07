@@ -2,19 +2,43 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import './github-repository-validation.test.mjs';
 import {readFileSync} from 'node:fs';
-import {types} from 'node:util';
+import {registerHooks} from 'node:module';
 import {parse, type AnyNode, type Identifier, type FunctionDeclaration, type ExportNamedDeclaration, type VariableDeclaration} from 'acorn';
-import {checked} from '../../../host-common/runtime-result.mjs';
-import {runtimeField, runtimeIsError} from '../../../host-common/compiler-binding.generated.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {invokeScopedCredentialOperation, invocationBindingsMatch} from '../../../host-common/owned-invocation-context.mjs';
 import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
 
 type SequenceOwner = typeof import('../site/github-issue-graphql-read.mjs').prepareGitHubSourceReadSequence;
 type Sequence = ReturnType<SequenceOwner>;
 type SequenceInput = Parameters<SequenceOwner>[0];
-const paging = await import(new URL('../../../../_build/js/release/build/connectors/github/host_node/host_node.js',
-  import.meta.url).href) as Pick<SequenceInput['moon'], 'githubStartReadSequence' | 'githubSpendReadRequest'>;
+// The synthetic Site has no signed transport receipt. Inject its explicitly
+// supplied custody port at the test module's import boundary.
+const custodyKey = Symbol.for('actql.test.github.managed-custody');
+const originals = new WeakMap<object, {credential: {control: object; journal: object}; facts: object}>();
+const fixtureGlobals = globalThis as typeof globalThis & Record<symbol, unknown>;
+fixtureGlobals[custodyKey] = (response: object, control: unknown, journal: unknown,
+  project: (value: object) => unknown) => {
+  const original = originals.get(response);
+  assert(original);
+  assert.equal(control, original.credential.control);
+  assert.equal(journal, original.credential.journal);
+  return project(original.facts);
+};
+const managedModule = new URL('../site/github-issue-graphql-read.mjs?managed-custody-fixture', import.meta.url);
+const custodyModule = 'data:text/javascript,' + encodeURIComponent(
+  'export const withHttpsCredentialRunResponseOriginal = (...args) => ' +
+  'globalThis[Symbol.for("actql.test.github.managed-custody")](...args);');
+const hooks = registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL === managedModule.href && specifier.endsWith('/https-credential-resource.mjs')) {
+      return {url: custodyModule, shortCircuit: true};
+    }
+    return next(specifier, context);
+  },
+});
+const prepare = await import(managedModule.href).then(module => module.prepareGitHubSourceReadSequence as SequenceOwner)
+  .finally(() => hooks.deregister());
+type ReadPorts = Parameters<SequenceInput['moon']['githubRunRead']>[1];
+
 type PreparedRead = SequenceInput['preparedRead'];
 type OriginalAuthorization = NonNullable<SequenceInput['originalAuthorization']>;
 type RetireProjection = SequenceInput['retireProjection'];
@@ -54,50 +78,46 @@ function protocolFixture({foreign = false, pagePending, projectionFailure, resou
   const events: string[] = [], grant = {}, scope = Object.freeze({operation:'github:graphql:read',
     runInvocationCid:'original-run',dispatchRequestCid:'original-dispatch'});
   const original = Object.freeze({grant,scope,useId:'nonce-read-0'});
-  const facts = new WeakMap<object, object>(), charge = {}, capacities: unknown[] = [], responseExtents: [number, number][] = [];
+  const charge = {}, capacities: unknown[] = [], responseExtents: [number, number][] = [];
   const credential = Object.freeze({control:Object.freeze({
     identity(actual: unknown) {assert.equal(actual,grant);return 'original-grant';},
     useProjection(value: unknown) {return value;},
   }),journal:{}});
-  let commentReplies = 0, sends = 0, closeAttempts = 0;
-  const methods = {
-    githubStartReadSequence: paging.githubStartReadSequence,
-    githubSpendReadRequest: paging.githubSpendReadRequest,
-    githubIssuesRequestJson() {events.push('request');return '{"body":"original native request"}';},
-    githubIssuePageReadBegin() {events.push('decode');if(projectionFailure)throw projectionFailure;return {$tag:1,_0:{}};},
-    githubIssuePageReadNextRequestJson() {return {$tag:1,_0:'{"body":null}'};},
-    githubIssuePageReadAccept(){assert.fail('No nested page');},
-    githubIssuePageReadFinish() {beforeFinish?.();if(finishFailure!==undefined)throw finishFailure;return {$tag:1,_0:{$tag:1,_0:{_0:'[{"id":"original"}]',_1:undefined}}};},
-    githubIssuePageReadClose() {events.push('codec-close');if(closeAttempts++<closeFailures)throw closeFailure;},
-    githubGraphqlReadIssueJson() {assert.fail('No codec refusal');},
-    githubRequestHeadersJson(){return '[]';},githubResponseHeadersJson(){return '[]';},
-    githubRateLimitBasisJson(){return '{"remaining":3}';},githubClassifyFailureJson(){assert.fail('No HTTP refusal');},
-  };
-  const moon=Object.freeze({...methods,
-    githubPullRequestsRequestJson:methods.githubIssuesRequestJson,
-    githubPullRequestPageReadBegin:methods.githubIssuePageReadBegin,
-    githubPullRequestPageReadNextRequestJson:methods.githubIssuePageReadNextRequestJson,
-    githubPullRequestPageReadAccept:methods.githubIssuePageReadAccept,
-    githubPullRequestPageReadFinish:methods.githubIssuePageReadFinish,
-    githubPullRequestPageReadClose:methods.githubIssuePageReadClose,
-    githubIssueCommentsReadBegin(){return {$tag:1,_0:{}};},
-    githubIssueCommentsReadNextRequestJson(){return {$tag:1,_0:commentReplies===2 ? '{"body":null}' : '{"body":"original native request"}'};},
-    githubIssueCommentsReadAccept(){commentReplies++;return {$tag:1,_0:undefined};},
-    githubIssueCommentsReadPageJson(){return {$tag:1,_0:commentReplies===1 ? '{"page":null}' : '{"page":{"rows":[{"id":"original"}]}}'};},
-    githubIssueCommentsReadClose:methods.githubIssuePageReadClose,
+  let sends = 0, closeAttempts = 0;
+  const decoder = {};
+  const moon: SequenceInput['moon'] = Object.freeze({
+    githubPrepareRead(selected: unknown) {
+      assert.equal(selected, resource);
+      return decoder;
+    },
+    async githubRunRead(read: unknown, ports: ReadPorts) {
+      assert.equal(read, decoder);
+      const send = async (ordinal: number) => {
+        events.push('request');
+        const response = await ports.send(ordinal, scope.operation, 'POST', '/graphql',
+          Buffer.from('original native request'), [], [], 16384, 4000000);
+        ports.current();
+        assert.equal(response.body.toString(), 'original native bytes');
+      };
+      await send(0);
+      events.push('decode');
+      if (projectionFailure) throw projectionFailure;
+      if (resource === 'issue_comments') {
+        await ports.observe();
+        await send(1);
+      }
+      beforeFinish?.();
+      if (finishFailure !== undefined) throw finishFailure;
+      await ports.consume('[{"id":"original"}]', 1);
+      ports.current();
+      return {kind: 'complete' as const, wire: '[{"page":1,"useCid":"original-use-0","rows":1}]'};
+    },
+    githubRetireRead(read: unknown) {
+      assert.equal(read, decoder);
+      events.push('codec-close');
+      if (closeAttempts++ < closeFailures) throw closeFailure;
+    },
   });
-  const source = readFileSync(new URL('../site/github-issue-graphql-read.mjs',import.meta.url),'utf8');
-  const tree = parse(source,{ecmaVersion:'latest',sourceType:'module'});
-  const body = tree.body.filter(node => node.type !== 'ImportDeclaration').map(node => {
-    const original = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
-    return source.slice(original!.start,original!.end);
-  }).join('\n');
-  const prepare = new Function('checked','runtimeField','runtimeIsError','withHttpsCredentialRunResponseOriginal',
-    'invokeScopedCredentialOperation','invocationBindingsMatch','types',body+'\nreturn prepareGitHubSourceReadSequence;')(
-      checked,runtimeField,runtimeIsError,(response: object,control: unknown,journal: unknown,project: (value: object) => unknown) => {
-        assert.equal(control,credential.control);assert.equal(journal,credential.journal);
-        const value=facts.get(response);assert(value);return project(value);
-      },invokeScopedCredentialOperation,invocationBindingsMatch,types) as SequenceOwner;
   let provider: Sequence | undefined;
   const site = Object.freeze({credential});
   const acquisition = Object.freeze({credential,close(){events.push('binding-close');return 'closed';}});
@@ -109,9 +129,11 @@ function protocolFixture({foreign = false, pagePending, projectionFailure, resou
       assert.equal(this,site);await input.currentBeforeSend();
       assert.equal(input.maxRequestBytes,16384);assert.equal(input.operations.get(scope.operation)!.body,'original native request');
       const response=Object.freeze({accepted:true,statusCode:200,headers:[],body:Buffer.from('original native bytes'),useCid:'original-use-'+sends});
-      facts.set(response,Object.freeze({response,method:'POST',path:'/graphql',requestBodyText:'original native request',
-        requestBodyBytes:Buffer.byteLength('original native request'),scope:input.scope,
-        use:['original-use-'+sends,'original-grant',input.useId]}));
+      originals.set(response, {credential, facts: Object.freeze({
+        response, method: 'POST', path: '/graphql', requestBodyText: 'original native request',
+        requestBodyBytes: Buffer.byteLength('original native request'), scope: input.scope,
+        use: ['original-use-' + sends, 'original-grant', input.useId],
+      })});
       sends++;input.responseCustody.retain(response);events.push('receive');return response;
     }});
   const factory=createInstalledCredentialSourceReader({capacity:{},originalSite,assertCurrent(){},
