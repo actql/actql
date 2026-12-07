@@ -248,7 +248,7 @@ pub fn NativeLocalRetainedProductOpening::observe(
               device: physical.database.device,
               inode: physical.database.inode,
             },
-            131072L,
+            @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
             shared_wal_bytes,
             existing=true,
           ) {

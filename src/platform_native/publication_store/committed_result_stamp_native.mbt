@@ -131,7 +131,7 @@ pub fn[Run, T] Store::read_saved_result_original(
       store_read, namespace_id, authority_scope_cid, run_definition_cid,
     )
     .bind(_ => {
-      let read = target => read_publication_point(store_read, target)
+      let read = target => self.read_publication_point(store_read, target)
       @run_host.read_client_committed_result_in_original(
         original_store,
         deletion,
@@ -283,7 +283,8 @@ fn Store::resolve_combined_store_result(
     )
   })
   .bind(key => {
-    let head = match read_combined_publication_head(store_read, key, limits) {
+    let head = match
+      self.read_combined_publication_head(store_read, key, limits) {
       Ok((value, _)) => value
       Err(Database(@sqlite.NotFound)) => return Ok(None)
       Err(issue) => return Err(issue)
@@ -296,7 +297,7 @@ fn Store::resolve_combined_store_result(
     }
     let read = (namespace_name, key) => {
       @run_host.read_client_publication_store_row(
-        target => read_publication_point(store_read, target),
+        target => self.read_publication_point(store_read, target),
         {
           key: { namespace_name, key, },
           max_body_bytes: limits.wire_bytes.to_int64(),

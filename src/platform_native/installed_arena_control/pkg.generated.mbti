@@ -402,6 +402,7 @@ pub fn InstalledArenaHost::return_backing_borrow(Self, InstalledArenaBackingBorr
 pub fn InstalledArenaHost::return_borrow(Self, InstalledArenaBorrow) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]
 pub fn InstalledArenaHost::return_process_transport(Self, InstalledArenaDomain, InstalledArenaProcess) -> Result[Unit, @host_bootstrap.NativeBackedProcessRegionIssue]
 pub fn InstalledArenaHost::select_local_host_journal_shared_wal(Self, InstalledArenaLocalHostResources) -> Result[Int64, InstalledArenaLocalHostResourcesIssue]
+pub fn InstalledArenaHost::spawn_prepared_process_child(Self, InstalledArenaDomain, InstalledArenaProcess) -> Result[Unit, @host_bootstrap.NativeBackedProcessRegionIssue]
 pub fn InstalledArenaHost::stop_live_channel(Self, InstalledArenaDomain, @host_bootstrap.NativeBackedLiveChannel[Self, InstalledArenaDomain]) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::transfer_domain(Self, InstalledArenaDomain) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
 pub fn InstalledArenaHost::try_close(Self) -> Result[Unit, @host_bootstrap.NativeBootstrapIssue]

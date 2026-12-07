@@ -2962,7 +2962,7 @@ fn load_publication_contract(
   identity : String,
 ) -> Result[@publication.PublicationContract, NativePublicationStoreIssue] {
   let wire = match
-    read_publication_wire_point(
+    store.read_publication_wire_point(
       store_read,
       @run_host.ReadPublicationContract(
         identity,
@@ -2988,16 +2988,40 @@ fn load_publication_contract(
 }
 
 ///|
-fn read_publication_point(
+fn read_publication_bounded_row(
+  store_read : @sqlite.NativeStoreRead,
+  namespace_name : String,
+  key : String,
+  maximum : Int64,
+) -> Result[@sqlite.NativeJournalValue, @sqlite.NativeSqliteIssue] {
+  if maximum <= @run_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64() {
+    return store_read.read_with_body_limit(namespace_name, key, maximum)
+  }
+  // Publication keeps the original Store's wire limit in the shared Journal.
+  store_read
+  .observe_body_extent(namespace_name, key)
+  .bind(original => {
+    if original.body_bytes > maximum {
+      Err(@sqlite.BodyTooLarge)
+    } else {
+      store_read.read_exact_body_extent(namespace_name, key, original)
+    }
+  })
+}
+
+///|
+fn Store::read_publication_point(
+  self : Store,
   store_read : @sqlite.NativeStoreRead,
   target : @run_host.ClientJournalPhysicalBodyTarget,
 ) -> Result[@run_host.ClientJournalPhysicalRow?, NativePublicationStoreIssue] {
   let key = target.key
   match
-    store_read.read_with_body_limit(
+    read_publication_bounded_row(
+      store_read,
       key.namespace_name,
       key.key,
-      target.max_body_bytes,
+      Int64::min(target.max_body_bytes, self.max_record_bytes.to_int64()),
     ) {
     Ok(row) =>
       Ok(Some({ key: key.key, revision: row.revision, body: row.body, }))
@@ -3007,32 +3031,13 @@ fn read_publication_point(
 }
 
 ///|
-fn read_publication_wire_point(
+fn Store::read_publication_wire_point(
+  self : Store,
   store_read : @sqlite.NativeStoreRead,
   plan : @run_host.ClientPublicationReadPlan,
 ) -> Result[String, NativePublicationStoreIssue] {
   @run_host.read_client_publication_store_wire(
-    target => {
-      // Publication kept its configured wire bound when it joined the Journal.
-      // Borrow and copy a body only within that original Publication bound.
-      let { namespace_name, key, } = target.key
-      match store_read.observe_body_extent(namespace_name, key) {
-        Ok(original) if original.body_bytes <= target.max_body_bytes =>
-          store_read
-          .read_exact_body_extent(namespace_name, key, original)
-          .map(row => {
-            Some(@run_host.ClientJournalPhysicalRow::{
-              key,
-              revision: row.revision,
-              body: row.body,
-            })
-          })
-          .map_err(issue => Database(issue))
-        Ok(_) => Err(Database(@sqlite.BodyTooLarge))
-        Err(@sqlite.NotFound) => Ok(None)
-        Err(issue) => Err(Database(issue))
-      }
-    },
+    target => self.read_publication_point(store_read, target),
     plan,
     StateCollision,
   ).bind(wire => {
@@ -3096,7 +3101,7 @@ fn Store::read_result_schema_in_scope(
     return Err(CleanupPending)
   }
   let wire = match
-    read_publication_wire_point(
+    self.read_publication_wire_point(
       store_read,
       @run_host.ReadPublicationSchema(
         result_schema_cid,
@@ -3628,7 +3633,8 @@ fn Store::read_publication_index_pointer_row(
 }
 
 ///|
-fn read_combined_publication_head(
+fn Store::read_combined_publication_head(
+  self : Store,
   read : @sqlite.NativeStoreRead,
   key : String,
   limits : @publication.CommittedPublicationLimits,
@@ -3641,7 +3647,12 @@ fn read_combined_publication_head(
 ] {
   let namespace_name = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
   let row = match
-    read.read_with_body_limit(namespace_name, key, limits.wire_bytes.to_int64()) {
+    read_publication_bounded_row(
+      read,
+      namespace_name,
+      key,
+      Int32::min(limits.wire_bytes, self.max_record_bytes).to_int64(),
+    ) {
     Ok(row) => row
     Err(issue) => return Err(Database(issue))
   }
@@ -3707,7 +3718,7 @@ fn Store::inspect_committed_publication_in_scope(
   }
   let identity = if self.borrowed_journal_root is Some(_) {
     match
-      read_combined_publication_head(store_read, key, {
+      self.read_combined_publication_head(store_read, key, {
         wire_bytes: max_wire_bytes,
         nodes: max_nodes,
         depth: max_depth,
@@ -3913,7 +3924,7 @@ fn Store::require_publication_delivery_available(
   }
   fence.require_available(
     (key, limit) => {
-      read_publication_point(store_read, {
+      self.read_publication_point(store_read, {
         key,
         max_body_bytes: limit.to_int64(),
       })
@@ -4082,7 +4093,7 @@ fn require_committed_publication(
   }
   if store.borrowed_journal_root is Some(_) {
     return match
-      read_combined_publication_head(store_read, key, {
+      store.read_combined_publication_head(store_read, key, {
         wire_bytes: max_wire_bytes,
         nodes: max_nodes,
         depth: max_depth,
@@ -5582,7 +5593,7 @@ fn read_result_delivery_attempt(
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
   let observed = if store.canonical_publication {
     @run_host.read_client_publication_attempt_pointer(
-      target => read_publication_point(store_read, target),
+      target => store.read_publication_point(store_read, target),
       attempt_id,
       StateCollision,
     )
@@ -5645,7 +5656,8 @@ fn read_result_delivery_records(
         64,
         (namespace_name, key, maximum) => {
           match
-            store_read.read_with_body_limit(
+            read_publication_bounded_row(
+              store_read,
               namespace_name,
               key,
               maximum.to_int64(),

@@ -257,6 +257,7 @@ pub fn[T, C] NativeHostBootstrap::retire_stopped_process_region(Self[T], T, Nati
 pub fn[T] NativeHostBootstrap::return_borrow(Self[T], T, NativeBootstrapBorrow[T]) -> Result[Unit, NativeBootstrapIssue]
 pub fn[T, C] NativeHostBootstrap::return_process_channel_transport(Self[T], T, NativeBackedProcessRegion[T, C]) -> Result[Unit, NativeBackedProcessRegionIssue]
 pub fn[T] NativeHostBootstrap::select_journal_shared_wal(Self[T], T) -> Result[Int64, NativeBootstrapIssue]
+pub fn[T, C] NativeHostBootstrap::settle_backed_region_after_owner_ack(Self[T], T, NativeBackedExecutionLoan[T, C], C, @physical_resources.LedgerUsage?) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T, C] NativeHostBootstrap::start_backed_channel_ledger(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.ImportedChildLedger) -> Result[Unit, NativeBackedOriginalReadIssue]
 pub fn[T, C] NativeHostBootstrap::stop_backed_channel_ledger(Self[T], T, NativeBackedLiveChannel[T, C], @physical_resources.ImportedChildLedger) -> Result[Unit, NativeBackedOriginalReadIssue]
 pub fn[T, C] NativeHostBootstrap::stop_backed_live_channel(Self[T], T, NativeBackedLiveChannel[T, C]) -> Result[Unit, NativeBackedExecutionIssue]
