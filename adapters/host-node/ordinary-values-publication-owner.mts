@@ -9,20 +9,19 @@ import {beginPreparedStoreAdoption, releasePreparedOwnership, retainPreparedStor
 import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {bindNodeValuesPayloadStorage} from './client-values-payload-storage.mjs';
 import type {openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
-import type {bindScopedNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
 
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
-type Journal = ReturnType<typeof bindScopedNodeValuesJournal>;
 type ContentRuntime = Readonly<{
-  clientRecoverNodeGeneratedContent(journal: Journal, root: string): unknown;
-  clientBindNodeGeneratedContentStore(journal: Journal, root: string, authority: string,
+  clientRecoverNodeGeneratedContent(journal: ScopedFacts, root: string): unknown;
+  clientBindNodeGeneratedContentStore(journal: ScopedFacts, root: string, authority: string,
     maxBytes: bigint, maxObjects: bigint, maxReservations: bigint, current: () => undefined): object;
 }>;
 
 export async function openOrdinaryValuesPublisher(
   state: State, owner: object, supplied: unknown, authorityCid: string,
-  assertHostCurrent: () => undefined, moon: unknown, journal: Journal,
+  assertHostCurrent: () => undefined, moon: unknown, journal: ScopedFacts,
 ) {
   const configuration = validateConfiguration(supplied);
   const directory = join(state.root, 'publication');
