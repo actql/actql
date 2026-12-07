@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
+import {ClientError, getSubmissionAttempt, getSubmissionInput} from '../../packages/sdk/index.mjs';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
@@ -944,7 +944,8 @@ test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN
     const query = source.slice(0, source.indexOf('|> INFER')).trimEnd() + ';';
     // The original catalogue declares int64, whose schema-directed JSON wire
     // is canonical decimal String, not Number (language signed64-values).
-    const result = await client.sql(query);
+    const pending = client.sql(query);
+    const result = await pending;
     assert.equal(lostReplies, 1);
     const availableUntil = publicationTime + 3600000;
     t.mock.timers.setTime(availableUntil - 1);
@@ -954,6 +955,16 @@ test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN
     ]);
     await checkSingleReference(() => result.execution.status());
     await checkSingleReference(() => result.describe());
+    const submission = getSubmissionInput(pending)?.submissionRef;
+    assert(submission);
+    const {authorityScopeCid, epochNonce, notBefore, expiresAt} = submission.epoch;
+    const epoch = moon.clientSubmissionEpoch(authorityScopeCid, epochNonce, notBefore, expiresAt);
+    assert(epoch);
+    const requestId = moon.clientSubmissionRequestId(epoch, submission.nonce);
+    assert(requestId);
+    const cancellation = await client.cancelRequest(requestId);
+    assert.equal(cancellation.kind, 'already_terminal');
+    assert.deepEqual(cancellation.ref, result.execution.ref);
     const original = new DatabaseSync(join('.actql', storeLocation.stateDirectory, storeLocation.journalDatabaseFile));
     try {
       const reference = original.prepare('SELECT record_key, body FROM actql_records WHERE namespace = ?');

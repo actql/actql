@@ -25,7 +25,7 @@ type AuthenticateEpoch = (payload: string, tag: Uint8Array) => boolean;
 type Runtime = Readonly<{
   clientPrepareNodeRequestCancellation(namespace: string, scope: string, requestId: string, point: ReadRows,
     authenticate: AuthenticateEpoch, terminal: (run: object) => boolean, submission: Funding['submission'],
-    decode: Funding['run'], encode: Funding['encode'], current: () => boolean): unknown;
+    decode: Funding['run'], encode: Funding['encode'], current: () => boolean, retained: object): unknown;
   clientVisitNodeRequestCancellationStorage(plan: object, ...visit: StorageVisit): boolean;
   clientConfirmNodeRequestCancellation(plan: object, namespace: string, scope: string, requestId: string, point: ReadRows,
     authenticate: AuthenticateEpoch, submission: Funding['submission'], encode: Funding['encode'],
@@ -84,7 +84,8 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
   }
   return Object.freeze({
     cancelRequest(scope: RequestScope, requestId: string, fund: Funding, current: () => boolean,
-      terminal: (run: object, current: () => boolean) => boolean, stop: (ref: WireRunRef) => void): WireRequestCancellation {
+      retained: object, terminal: (run: object, rows: Rows, current: () => boolean) => boolean,
+      stop: (ref: WireRunRef) => void): WireRequestCancellation {
       const {namespaceId, authorityScopeCid} = scope;
       let staged: Readonly<{plan: object; ref?: WireRunRef}> | undefined;
       let rolledBack = false;
@@ -97,7 +98,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
           return journal.epoch.withOriginal(rows, words => fund.body(journalNonnegativeI64(words)), authority => {
             const [point] = physicalReads(rows, fund);
             const raw = runtime.clientPrepareNodeRequestCancellation(namespaceId, authorityScopeCid, requestId,
-              point, authority.authenticate, run => terminal(run, live), fund.submission, fund.run, fund.encode, live);
+              point, authority.authenticate, run => terminal(run, rows, live), fund.submission, fund.run, fund.encode, live, retained);
             if (runtimeIsError(raw)) {
               const code = runtimeField(raw, 0);
               if (typeof code === 'string') throw Object.assign(new Error(code), {code});

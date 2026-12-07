@@ -549,12 +549,13 @@ export function bindNodeValuesPublicationInstallation(
       if ('cause' in reply) throw reply.cause;
       return reply.receipt;
     },
-    observeRequestCancellationTerminal(run: object, journalCurrent: () => boolean, fund: SavedFunding): boolean {
+    observeRequestCancellationTerminal(run: object, rows: Parameters<Parameters<Database['store']['read']>[0]>[0],
+      journalCurrent: () => boolean, fund: SavedFunding): boolean {
       if (typeof runtime.clientObserveNodeValuesRequestCancellationPublication !== 'function') {
         throw new TypeError('ClientNodeValuesRequestCancellationPublicationUnavailable');
       }
       const physical = database.observePhysical();
-      return journal.withPublisherInstallation(moon, installation => database.store.read(rows => {
+      return journal.withPublisherInstallation(moon, installation => {
         const current = () => journalCurrent() === true && rows.matchExact([]) &&
           database.observePhysical() === physical && observeAuthority() === authority;
         const observed = checked(runtime.clientObserveNodeValuesRequestCancellationPublication(
@@ -564,7 +565,7 @@ export function bindNodeValuesPublicationInstallation(
           throw new TypeError('InvalidClientNodeValuesRequestCancellationPublication');
         }
         return observed;
-      }));
+      });
     },
     matchesRun(request: object, retainedRequestCid: string, retainedBinding: string) {
       return journal.withPublisherInstallation(moon, installation =>

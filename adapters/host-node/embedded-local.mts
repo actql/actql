@@ -4105,8 +4105,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         try {
           const fund = {...bindNodeJournalReadFunding(workspace, request),
             encode: (bytes: number, nodes: number, depth: number) => workspace.journalConstruction(request, bytes, nodes, depth)};
-          return cancellation.cancelRequest(scope, request.requestId, fund, authorized,
-            (run, live) => publication.observeRequestCancellationTerminal(run, live, fund),
+          const retained = moon.clientBindNodeValuesRetainedRead(local.policy.original, fund.nested, fund.construction);
+          return cancellation.cancelRequest(scope, request.requestId, fund, authorized, retained,
+            (run, rows, live) => publication.observeRequestCancellationTerminal(run, rows, live, fund),
             ref => {dispatch.cancel(ref);});
         } catch (cause) {failure = cause; throw cause;}
         finally {workspace.close(request, failure);}

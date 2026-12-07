@@ -105,11 +105,16 @@ pub fn[E] read_client_local_node_values_submission(
     return Err(custody_lost)
   }
   read_client_local_node_retained_submission(
-    namespace_id, scope_cid, empty, run, policy, read, fund_run, fund_nested, fund_tasks,
-    custody_lost,
+    namespace_id, scope_cid, record, submission, run, policy, read, fund_run, fund_nested,
+    fund_tasks, custody_lost,
   ).map(original => {
-    let (snapshot, locator) = original
-    Some({ snapshot, locator: Some(locator), authority, clock, })
+    let (selected, locator) = original
+    Some({
+      snapshot: selected.snapshot,
+      locator: Some(locator),
+      authority,
+      clock,
+    })
   })
 }
 
@@ -120,7 +125,8 @@ pub fn[E] read_client_local_node_values_submission(
 fn[E] read_client_local_node_retained_submission(
   namespace_id : String,
   scope_cid : String,
-  observed : ClientSavedSubmissionSnapshot,
+  record : ClientSubmittedJournalEncoding,
+  submission : ClientJournalPhysicalRow,
   run : ClientJournalPhysicalRow,
   policy : ClientLocalNodeValuesInstalledPolicy,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
@@ -131,11 +137,12 @@ fn[E] read_client_local_node_retained_submission(
   fund_nested : (Int32, Int32, Int32) -> Result[Unit, E],
   fund_tasks : (Int64) -> Result[Unit, E],
   custody_lost : E,
-) -> Result[(ClientSavedSubmissionSnapshot, ClientJournalPhysicalRow), E] {
-  guard client_local_node_values_installed_scope_cid(policy) == scope_cid else {
+) -> Result[(ClientLocalSavedRunOriginal, ClientJournalPhysicalRow), E] {
+  guard record.preparation_problem is None &&
+    client_local_node_values_installed_scope_cid(policy) == scope_cid else {
     return Err(custody_lost)
   }
-  let reference = observed.record.reference
+  let reference = record.reference
   let wire = @utf8.encode(client_submission_reference_record_wire(reference))
   let read_locator = definition_cid => {
     let key = client_saved_run_reference_locator_key(
@@ -148,7 +155,7 @@ fn[E] read_client_local_node_retained_submission(
       _ => Err(custody_lost)
     }
   }
-  let retained_locator = match observed.record.run_admission {
+  let retained_locator = match record.run_admission {
     Some((_, definition_cid, _)) =>
       match read_locator(definition_cid) {
         Ok(locator) => Some((definition_cid, locator))
@@ -173,7 +180,7 @@ fn[E] read_client_local_node_retained_submission(
     inspect_client_local_saved_run_reference(
       reference,
       run,
-      observed.record.intent,
+      record.intent,
       policy.saved_policy(),
       read_original,
       fund_run,
@@ -202,8 +209,8 @@ fn[E] read_client_local_node_retained_submission(
   }
   let no_task : ClientTaskMaterialsOriginal[Unit]? = None
   read_decoded_client_saved_submission_row(
-    observed.submission,
-    observed.record,
+    submission,
+    record,
     read_original,
     (_, _) => Ok(selected),
     custody_lost,
@@ -212,72 +219,7 @@ fn[E] read_client_local_node_retained_submission(
     internally_accepted=Some((run, selected)),
   )
   .bind(selection.complete)
-  .map(original => (original.snapshot, locator))
-}
-
-///|
-/// Re-admit the same source-free Run and immutable locator for Ready and
-/// cancellation. The returned wires are the exact input for a Run successor.
-fn[E] inspect_client_source_free_submission_run(
-  namespace_id : String,
-  record : ClientSubmittedJournalEncoding,
-  run : ClientJournalPhysicalRow,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  fund_run : (ClientRunJournalConstruction) -> Result[
-    Unit,
-    ClientJournalDecodingIssue,
-  ],
-  custody_lost : E,
-) -> Result[
-  (ClientSavedRunOriginal, ClientJournalPhysicalRow, String, String),
-  E,
-] {
-  let reference = record.reference
-  guard record.preparation_problem is None &&
-    inspect_client_saved_run_with_wires(
-      reference,
-      run,
-      custody_lost,
-      Some(fund_run),
-      None,
-      true,
-      None,
-    )
-    is Ok((original, policy, observation)) &&
-    validate_client_saved_run_original_policy(original) is Ok(_) else {
-    return Err(custody_lost)
-  }
-  let definition = original.run.definition
-  let request = original.run.request
-  if record.run_admission is Some(admission) &&
-    validate_client_submitted_retained_run(
-      reference,
-      admission,
-      request,
-      definition,
-      run.revision,
-    )
-    is Err(_) {
-    return Err(custody_lost)
-  }
-  guard @publication.run_definition_namespace(definition) == Some(namespace_id) &&
-    client_saved_run_reference_locator(reference, request, definition)
-    is Ok((locator_key, locator_body)) else {
-    return Err(custody_lost)
-  }
-  match
-    read(
-      "client_run_reference_index",
-      locator_key,
-      locator_body.length().to_int64(),
-    ) {
-    Ok(Some(locator)) if locator.key == locator_key &&
-      locator.revision == 0L &&
-      locator.body == locator_body =>
-      Ok((original, locator, policy, observation))
-    Err(issue) => Err(issue)
-    _ => Err(custody_lost)
-  }
+  .map(original => (original, locator))
 }
 
 ///|

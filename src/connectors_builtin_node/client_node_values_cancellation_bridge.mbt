@@ -433,6 +433,7 @@ pub fn client_prepare_node_request_cancellation(
   fund_run : ClientNodeJournalDecodeFunding,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
+  retained : ClientNodeValuesRetainedRead,
 ) -> Result[
   (
     @publication_host.ClientRequestCancellationJournalWrite,
@@ -466,6 +467,15 @@ pub fn client_prepare_node_request_cancellation(
       }
     },
     current,
+    retained.policy,
+    (bytes, nodes, depth) => {
+      if (retained.fund_nested)(bytes, nodes, depth) {
+        Ok(())
+      } else {
+        Err(2)
+      }
+    },
+    bytes => if (retained.fund_tasks)(bytes) { Ok(()) } else { Err(2) },
   )
   .map_err(issue => {
     match issue {
