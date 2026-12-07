@@ -1855,7 +1855,7 @@ test('Draft normal Python and CI changes automatically select real wheel accepta
   for (const path of ['.github/workflows/ci.yml', '.github/actions/test-python-sdk-wheel/action.yml',
     'scripts/ci-targets.mjs', 'scripts/release-version.mts', 'scripts/ci-python-sdk-wheel.py',
     'scripts/fixtures/python-sdk-installed-https.py', 'scripts/fixtures/python-client-types.py',
-    'scripts/python_release_cohort.py',
+    'scripts/python_sdk_release.py', 'scripts/python_interface_inventory.py',
     'package.json', 'packages/python-sdk/src/example.py']) {
     const selection = selectTargets([path], {draft: true});
     assert.equal(pythonWheelAcceptanceRequired(selection), true, path);
@@ -1869,8 +1869,7 @@ test('Draft normal Python and CI changes automatically select real wheel accepta
   }
   for (const path of ['README.md', 'docs/development.md', 'src/source_span/span.mbt',
     'packages/node-sdk/index.mjs', 'scripts/unrelated.mjs', 'packages/python-sdk-other/test.py',
-    'packages/python-local-runtime/new.py', 'packages/python-product/pyproject.toml',
-    'scripts/fixtures/python-local-public-success-abi.py']) {
+    'packages/python-local-runtime/new.py', 'packages/python-product/pyproject.toml']) {
     assert.equal(pythonWheelAcceptanceRequired(selectTargets([path], {draft: true})), false, path);
   }
   for (const paths of [[], null, ['../invalid']]) {

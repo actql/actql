@@ -362,8 +362,6 @@ def chain_failure():
         selected = json.loads(manifest.read_bytes())
         executable = environment.resolve()/'bin/python'
         routes = (
-            ('warm-select','publication-reply-loss','python-local-public-success-abi.py',
-             lambda state: [SOURCE,str(state),'installed-commit-unknown']),
             ('warm-result','saved-continuation','python-local-saved-continuation.py',
              lambda state: [str(state),'--installed-continuation',SOURCE]),
         )

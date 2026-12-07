@@ -192,7 +192,7 @@ const sdkWheelInputs = new Set([
   '.github/actions/test-python-sdk-wheel/action.yml',
   'scripts/ci-python-sdk-wheel.py', 'scripts/fixtures/python-sdk-installed-https.py',
   'scripts/fixtures/python-client-types.py',
-  'scripts/python_release_cohort.py', 'scripts/release-version.mts', 'package.json',
+  'scripts/python_sdk_release.py', 'scripts/python_interface_inventory.py', 'scripts/release-version.mts', 'package.json',
 ]);
 const pythonWheelInputs = new Set([
   ...sdkWheelInputs, ciWorkflow,

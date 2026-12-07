@@ -6,11 +6,9 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {latencySummary, assessPublicLatencySamples, resourceSummary} from './operation-performance-sample-summary.mjs';
 import type {PublicLatencySample} from './operation-performance-sample-summary.mjs';
-import {pythonReleaseLatencyLimits} from './python-release-latency-policy.mjs';
 
 type Platform = {platform?: string; architecture?: string};
-type PythonRuntime = {version?: string; executableSha256?: string};
-type Environment = Platform & {pythonRuntime?: PythonRuntime | null} & Record<string, unknown>;
+type Environment = Platform & Record<string, unknown>;
 type Source = {sha?: string; dirty?: boolean};
 type MetricDefinition = {
   id: string;
@@ -29,14 +27,12 @@ export type HealthMetric = MetricDefinition & {
   samples?: readonly PublicLatencySample[];
   value?: number | null;
   evidence?: unknown;
-  evidenceSha256?: string;
   fixtureSha256?: string;
 };
 
 type NativeInventory = {sourceSha: string; platform: string; cohortSha256: string;
   packages: Record<string, {installedBytes: number; payloads: number; inventorySha256: string}>};
-type PythonInventory = {bytes: number; files: {bytes: number}[]; sha256: string};
-type Artifact<T = NativeInventory | PythonInventory> = {
+type Artifact = {
   name: string;
   sourceSha?: string;
   sha256?: string;
@@ -45,7 +41,7 @@ type Artifact<T = NativeInventory | PythonInventory> = {
   file?: string;
   acquisitionBytes?: number;
   installedBytes?: number;
-  installedInventory?: T;
+  installedInventory?: NativeInventory;
 };
 type Verdict = {target: string; metric: string; status: string; reason: string; required?: boolean; evidence?: unknown};
 type ComparisonVerdict = Verdict & {absoluteDelta?: number; relativeDelta?: number; unit?: string};
@@ -73,9 +69,6 @@ export type HealthReport = {
   installedPayloadsUnchanged?: boolean;
   nativeInstalledInventoryAfter?: NativeInventory;
   nativeInstalledPayloadsUnchanged?: boolean;
-  pythonInstalledInventoryAfter?: PythonInventory;
-  pythonInstalledPayloadsUnchanged?: boolean;
-  pythonReleaseCohort?: {path: string; sha256: string};
   methodologySha256?: string;
   baseline?: {id?: string; reason?: string; reviewed?: boolean};
   guardExitCode?: number;
@@ -114,8 +107,7 @@ const publicLatencyMetric = (metric: HealthMetric) => metric.kind === 'latency' 
   (metric.id.startsWith('warm-') || /^(cold-existing-state|cold-new-state)-process-first-result(?:-close)?$/u.test(metric.id) || ['first-init', 'cold-existing', 'cold-new-run', 'cold-result',
     'cold-process-first-result-close'].includes(metric.id));
 
-export function assessMeasurements(report: Pick<HealthReport, 'mode' | 'metrics'>,
-  pythonReleaseMetrics?: ReadonlySet<string>): Verdict[] {
+export function assessMeasurements(report: Pick<HealthReport, 'mode' | 'metrics'>): Verdict[] {
   if (!Array.isArray(report.metrics) || report.metrics.length === 0) return [{target: 'report', metric: 'required-measurements',
     required: true, status: 'incomplete', reason: 'No required measurements observed', evidence: null}];
   return report.metrics.map(metric => {
@@ -132,9 +124,7 @@ export function assessMeasurements(report: Pick<HealthReport, 'mode' | 'metrics'
           status = 'incomplete'; reason = `Required ${metric.requiredSamples} samples; observed ${metric.samples.length}`;
         } else if (report.mode === 'release' && publicLatencyMetric(metric)) {
           try {
-            const pythonLimits = metric.target === 'python' && pythonReleaseMetrics?.has(metric.id)
-              ? pythonReleaseLatencyLimits(metric.id) : undefined;
-            const checked = assessPublicLatencySamples(metric.samples, metric.requiredSamples!, metric.id, pythonLimits);
+            const checked = assessPublicLatencySamples(metric.samples, metric.requiredSamples!, metric.id);
             if (checked.failures.length) {status = 'regression'; reason = checked.failures.join('; ');}
             else if (checked.missing.length) {status = 'incomplete'; reason = checked.missing.join('; ');}
             else {
@@ -175,12 +165,10 @@ export function measurementProfile(mode: string, environment: Platform = {}): Me
   if (mode !== 'release') return [];
   rows.push(...['warm-select', 'warm-result', 'warm-status', 'warm-join', 'warm-union', 'warm-decimal-sum', 'warm-parameters', 'warm-unicode'].map(id => latency(id)),
     ...['first-init', 'cold-existing', 'mock-workflow'].map(id => latency(id, true)));
-  for (const target of ['native', 'python']) rows.push(...['warm-select', 'warm-result', 'warm-status', 'warm-join', 'warm-union', 'warm-decimal-sum', 'warm-parameters', 'warm-unicode'].map(id => latency(id, false, target)));
-  rows.push(...['first-init', 'cold-existing'].map(id => latency(id, true, 'python')));
+  rows.push(...['warm-select', 'warm-result', 'warm-status', 'warm-join', 'warm-union', 'warm-decimal-sum', 'warm-parameters', 'warm-unicode']
+    .map(id => latency(id, false, 'native')));
   rows.push(...['cold-new-run', 'cold-result'].map(id => ({...latency(id, true, 'native'), requiredSamples: 100})),
     ...['init-separate', 'first-query-separate'].map(id => ({id, target: 'native', kind: 'reference', unit: 'ms', required: true})));
-  rows.push(...['actql', 'actql-sdk', 'actql-local-runtime'].map(id => size(id, 'python', 'wheel')));
-  rows.push(size('installed:python-products', 'python', 'installed'));
   const key = ({'darwin-arm64': 'darwin-arm64', 'linux-x64': 'linux-x64-gnu'} as Record<string, string | undefined>)[
     environment.platform + '-' + environment.architecture];
   if (key) rows.push(size('actql', 'native', 'npm'), size('@actql/cli-' + key, 'native', 'npm'),
@@ -190,7 +178,7 @@ export function measurementProfile(mode: string, environment: Platform = {}): Me
   return rows;
 }
 
-function profileAssessment(report: HealthReport, pythonReleaseMetrics?: ReadonlySet<string>): Verdict[] {
+function profileAssessment(report: HealthReport): Verdict[] {
   const mode = report.mode === 'compare' ? report.measuredMode : report.mode;
   if (!['quick', 'release'].includes(mode as string)) return assessMeasurements(report);
   const metrics = Array.isArray(report.metrics) ? report.metrics : [];
@@ -214,14 +202,14 @@ function profileAssessment(report: HealthReport, pythonReleaseMetrics?: Readonly
       output.push({metric: expected.id, target: expected.target, required: true, status: 'incomplete',
         reason: 'Saved measurement does not match fixed command profile/counts', evidence: metric.evidence}); continue;
     }
-    output.push(...assessMeasurements({mode: mode!, metrics: [{...metric, ...expected}]}, pythonReleaseMetrics));
+    output.push(...assessMeasurements({mode: mode!, metrics: [{...metric, ...expected}]}));
   }
   output.push(...assessMeasurements({mode: mode!, metrics: metrics.filter(row => !keys.has(row.target + ':' + row.id))}).filter(row => row.metric !== 'required-measurements'));
   if (mode === 'release') {
     const platformKey = ({'darwin-arm64': 'darwin-arm64', 'linux-x64': 'linux-x64-gnu'} as Record<string, string | undefined>)[
       report.environment?.platform! + '-' + report.environment?.architecture];
     const names = ['actql', '@actql/cli-' + platformKey].sort();
-    const artifacts = (report.artifacts ?? []).filter(row => row.name === 'native-products-installed') as Artifact<NativeInventory>[];
+    const artifacts = (report.artifacts ?? []).filter(row => row.name === 'native-products-installed');
     const before = artifacts.length === 1 ? artifacts[0] : undefined, after = report.nativeInstalledInventoryAfter;
     const valid = (observation: NativeInventory | undefined) => platformKey && observation?.sourceSha === report.source?.sha &&
       observation!.platform === platformKey && typeof observation!.cohortSha256 === 'string' &&
@@ -243,54 +231,18 @@ function profileAssessment(report: HealthReport, pythonReleaseMetrics?: Readonly
           : 'Native installed before/after identity observation missing or inconsistent'});
     }
   }
-  if (mode === 'release') {
-    const artifacts = (report.artifacts ?? []).filter(row => row.name === 'python-products-installed') as Artifact<PythonInventory>[];
-    const before = artifacts.length === 1 ? artifacts[0] : undefined;
-    const after = report.pythonInstalledInventoryAfter;
-    const metric = metrics.find(row => row.target === 'python' && row.id === 'installed:python-products');
-    const valid = (snapshot: PythonInventory | undefined) => Array.isArray(snapshot?.files) && snapshot.files.length > 0 &&
-      Number.isSafeInteger(snapshot.bytes) && snapshot.bytes > 0 &&
-      jsonDigest(snapshot.files) === snapshot.sha256 &&
-      snapshot.files.every(row => Number.isSafeInteger(row?.bytes) && row.bytes >= 0) &&
-      snapshot.files.reduce((sum, row) => sum + row.bytes, 0) === snapshot.bytes;
-    const changed = report.pythonInstalledPayloadsUnchanged === false ||
-      (before?.sha256 && after?.sha256 && before.sha256 !== after.sha256);
-    if (changed || report.pythonInstalledPayloadsUnchanged !== true || !valid(before?.installedInventory) ||
-        !valid(after) || before?.sourceSha !== report.source?.sha || before?.sha256 !== before?.installedInventory?.sha256 ||
-        before?.installedBytes !== metric?.value || after?.bytes !== metric?.value) {
-      output.push({metric: 'python-installed-custody', target: 'python', required: true,
-        status: changed ? 'error' : 'incomplete', reason: changed
-          ? 'Python installed product namespaces changed after collection'
-          : 'Python installed before/after identity observation missing or inconsistent'});
-    }
-  }
-  if (mode === 'release' && !metrics.some(row => row.target === 'python' && row.artifactKind === 'wasm' && Number.isFinite(row.value))) {
-    output.push({metric: 'distributed-wasm', target: 'python', required: true, status: 'incomplete', reason: 'Required actual distributed Wasm measurement absent'});
-  }
   return output;
 }
 
 const environmentFields = ['platform', 'architecture', 'osRelease', 'cpuModel', 'logicalCpus',
   'node', 'nodeExecutableSha256', 'python', 'moon', 'toolchainSha256', 'buildSettings'];
-export function compareReports(base: HealthReport, current: HealthReport, policy: Policy,
-    pythonReleaseMetrics: {base?: ReadonlySet<string>; current?: ReadonlySet<string>} = {}): Comparison {
+export function compareReports(base: HealthReport, current: HealthReport, policy: Policy): Comparison {
   assert(base?.format === 'actql-health/0.1' && current?.format === 'actql-health/0.1', 'Unsupported report format');
   const reasons: string[] = [];
   for (const key of environmentFields) {
     if (base.environment?.[key] == null || current.environment?.[key] == null ||
         String(base.environment[key]).startsWith('unavailable') || String(current.environment[key]).startsWith('unavailable') ||
         jsonDigest(base.environment[key]) !== jsonDigest(current.environment[key])) reasons.push(`environment.${key}`);
-  }
-  if (base.mode === 'release' || current.mode === 'release' ||
-      base.environment?.pythonRuntime !== undefined || current.environment?.pythonRuntime !== undefined) {
-    const valid = (value: PythonRuntime | null | undefined) => value !== null && typeof value === 'object' &&
-      typeof value.version === 'string' && typeof value.executableSha256 === 'string' &&
-      /^\d+\.\d+\.\d+[a-z0-9.+-]*$/iu.test(value.version ?? '') &&
-      /^[a-f0-9]{64}$/u.test(value.executableSha256 ?? '');
-    if (!valid(base.environment?.pythonRuntime) || !valid(current.environment?.pythonRuntime) ||
-        jsonDigest(base.environment!.pythonRuntime) !== jsonDigest(current.environment!.pythonRuntime)) {
-      reasons.push('environment.pythonRuntime');
-    }
   }
   if (base.mode !== current.mode) reasons.push('mode/sample methodology');
   if (base.methodologySha256 !== current.methodologySha256) reasons.push('fixture/methodology digest');
@@ -304,7 +256,7 @@ export function compareReports(base: HealthReport, current: HealthReport, policy
     if (!report.installedPayloadsUnchanged || !report.sourceAfter || !report.environmentAfter) reasons.push(`${label}: before/after custody observation missing`);
     if (report.sourceAfter && jsonDigest(report.sourceAfter) !== jsonDigest(report.source)) reasons.push(`${label}: source before/after differs`);
     if (report.environmentAfter && jsonDigest(report.environmentAfter) !== jsonDigest(report.environment)) reasons.push(`${label}: environment before/after differs`);
-    if (profileAssessment(report, pythonReleaseMetrics[label]).some(row => row.required && row.status !== 'pass')) {
+    if (profileAssessment(report).some(row => row.required && row.status !== 'pass')) {
       reasons.push(`${label}: incomplete required profile measurements`);
     }
     for (const artifact of report.artifacts ?? []) {
@@ -339,7 +291,7 @@ export function compareReports(base: HealthReport, current: HealthReport, policy
     let status = 'pass', reason = 'Within configured comparison thresholds';
     if (metric.kind === 'size') {
       const threshold = metric.artifactKind === 'browser-gzip' ? policy.size.browserGzip
-        : ['npm', 'wheel', 'native', 'wasm'].includes(metric.artifactKind!) ? policy.size.package : null;
+        : ['npm', 'native', 'wasm'].includes(metric.artifactKind!) ? policy.size.package : null;
       if (threshold && relativeDelta >= threshold.regression) status = 'regression';
       else if (threshold && relativeDelta >= threshold.warning) status = 'warning';
       if (!threshold) reason = 'Reference size delta; no configured gate for this artifact kind';
@@ -366,8 +318,8 @@ export function compareReports(base: HealthReport, current: HealthReport, policy
   return {available: true, comparable: true, baselineId: base.baseline!.id, status: worst(verdicts), reasons: [], verdicts};
 }
 
-export function finishReport<T extends HealthReport>(report: T, pythonReleaseMetrics?: ReadonlySet<string>) {
-  report.verdicts = profileAssessment(report, pythonReleaseMetrics);
+export function finishReport<T extends HealthReport>(report: T) {
+  report.verdicts = profileAssessment(report);
   if ((report.mode === 'release' || report.mode === 'compare' && report.measuredMode === 'release') &&
       (!report.comparison?.available || report.comparison.comparable !== true)) {
     report.verdicts.push({metric: 'matched-performance-baseline', target: 'report', required: true,

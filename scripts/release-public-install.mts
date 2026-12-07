@@ -5,8 +5,7 @@ import {createHash} from 'node:crypto';
 import {readFile, lstat, readdir, realpath} from 'node:fs/promises';
 import {join, resolve, dirname, isAbsolute, basename, relative, sep} from 'node:path';
 import {inventory, nodePackages, nodeReleaseIncludesProvider, verifyPackageRelease} from './package-release.mjs';
-import {checkedBytes, verifyReleaseSet} from './release-set-verification.mjs';
-import {readPythonReleasePair} from './release-python-wheel-pair.mjs';
+import {verifyReleaseSet} from './release-set-verification.mjs';
 import {releaseVersion} from './release-version.mjs';
 
 type NodeManifest = Awaited<ReturnType<typeof verifyPackageRelease>>;
@@ -20,7 +19,7 @@ type NpmLock = {
     dependencies?: Record<string, string>} | undefined>;
 };
 type NodeEntry = 'node' | 'sdk' | 'provider-ai-sdk';
-type PythonEntry = 'actql' | 'actql-sdk';
+type PythonEntry = 'actql-sdk';
 
 export const publicNpmRegistry = 'https://registry.npmjs.org/';
 
@@ -39,27 +38,13 @@ export async function verifyPythonPublicReleaseBinding(selection: FixedSelection
   const target = fixed.manifest.request.targets.find(value => value.id === selection.targetId);
   assert.equal(target?.ecosystem, 'pypi');
   assert.equal(target.destination, 'https://upload.pypi.org/legacy/');
-  assert.deepEqual(target.packages, ['actql-sdk', 'actql-local-runtime', 'actql']);
-  assert(target.platforms.includes(actualPlatform) && target.profiles.includes('local'));
+  assert.deepEqual(target.packages, ['actql-sdk']);
+  assert(target.platforms.includes(actualPlatform), 'The consumer platform is outside the fixed SDK target');
   const cohort = fixed.manifest.cohorts.find(value => value.targetId === target.id);
-  assert(cohort?.kind === 'python-wheels' || cohort?.kind === 'python-wheel-pair');
-  const approved = fixed.manifest.artifacts.filter(value => value.targetId === target.id).map(value =>
+  assert(cohort?.kind === 'python-wheels');
+  const artifacts = fixed.manifest.artifacts.filter(value => value.targetId === target.id).map(value =>
     ({name: value.name, version: value.version, path: join(selection.directory, value.path), bytes: value.bytes, sha256: value.sha256}));
-  const plan = {manifestSha256: fixed.sha256, targetId: target.id};
-  if (cohort.kind === 'python-wheels') {
-    assert.equal(actualPlatform, 'darwin-arm64', 'Legacy Python consumer selects only Darwin arm64');
-    return {fixed, target, cohort, original: cohort, plan: {...plan, artifacts: approved}};
-  }
-  assert(cohort.kind === 'python-wheel-pair');
-  const bytes = await checkedBytes(selection.directory, cohort, 4 * 1024 * 1024);
-  const pair = readPythonReleasePair(bytes, fixed.manifest.request.source.commit, fixed.manifest.release.version, target);
-  const selectedIndex = pair.receipts.findIndex(value => value.platform === actualPlatform);
-  const selected = pair.receipts[selectedIndex], original = cohort.originalManifests[selectedIndex];
-  assert(selected && original, 'Missing selected original Python platform cohort');
-  const files = new Set(Object.values(selected.wheels).map(item => item.file));
-  const artifacts = approved.filter(value => files.has(basename(value.path)));
-  assert.deepEqual(artifacts.map(value => value.name), target.packages, 'Incomplete selected platform install plan');
-  return {fixed, target, cohort, original, plan: {...plan, artifacts, approvedArtifacts: approved, platform: actualPlatform}};
+  return {fixed, target, cohort, plan: {manifestSha256: fixed.sha256, targetId: target.id, artifacts}};
 }
 
 export function pythonPublicConsumerEnvironment(parent: NodeJS.ProcessEnv, root: string, interpreter: string) {
@@ -76,7 +61,7 @@ export function pythonPublicConsumerEnvironment(parent: NodeJS.ProcessEnv, root:
 }
 
 export function pythonInstallCommand(version: string, entry: PythonEntry, report: string) {
-  assert(['actql', 'actql-sdk'].includes(entry)); assert(isAbsolute(report));
+  assert.equal(entry, 'actql-sdk'); assert(isAbsolute(report));
   const selected = releaseVersion(version);
   return ['-I', '-B', '-m', 'pip', '--isolated', 'install', '--index-url', 'https://pypi.org/simple',
     '--only-binary=:all:', '--no-cache-dir', '--no-compile', '--disable-pip-version-check', '--no-input',
@@ -113,7 +98,7 @@ export async function pythonUvProjectParents(root: string) {
 }
 
 export function pythonUvInstallCommand(version: string, entry: PythonEntry, python: string) {
-  assert(['actql', 'actql-sdk'].includes(entry)); assert(isAbsolute(python));
+  assert.equal(entry, 'actql-sdk'); assert(isAbsolute(python));
   const selected = releaseVersion(version);
   return ['add', '--python', python, '--no-managed-python', '--no-python-downloads', '--no-config',
     '--default-index', 'https://pypi.org/simple', '--no-build', '--no-sources', '--no-cache',

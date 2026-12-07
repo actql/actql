@@ -1,5 +1,6 @@
 // Cold metadata verification must not load installed SDK/runtime dependencies.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {execFileSync, type SpawnSyncReturns} from 'node:child_process';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -14,15 +15,13 @@ test('cold Python cohort verifier keeps complete wheel checks without SDK or sit
   t.after(() => rm(root, {recursive: true}));
   const python = execFileSync('python3', ['-E', '-S', '-c', 'import sys;print(sys.executable)'], {encoding: 'utf8'}).trim();
   await writeInertPythonReleaseCohort(directory, python);
-  const args = ['-E', '-S', 'scripts/python_release_cohort.py', '--verify-directory', directory,
-    '--source', 'a'.repeat(40), '--version', '0.0.7rc1'];
-  const verified: {cohort: {wheels: {distribution: string; file: string}[]};
-    qualification: string} = JSON.parse(execFileSync(python, args, {encoding: 'utf8', stdio: 'pipe'}));
-  assert.deepEqual(verified.cohort.wheels.map(item => item.distribution), ['actql-sdk', 'actql-local-runtime', 'actql']);
-  assert.match(verified.qualification, /not component execution, install, Linux or public acceptance/u);
-  const wheel = join(directory, 'wheels', verified.cohort.wheels[0].file), original = await readFile(wheel);
-  await writeFile(wheel, Buffer.concat([original, Buffer.from('changed')]));
+  const receipt = await readFile(join(directory, 'acceptance.json'));
+  const wheel = join(directory, JSON.parse(receipt.toString('utf8')).wheel), original = await readFile(wheel);
+  const args = ['-E', '-S', '-B', 'scripts/python_sdk_release.py', '--verify-wheel', wheel, '--version', '0.0.7rc1'];
+  const verified: unknown = JSON.parse(execFileSync(python, args, {encoding: 'utf8', stdio: 'pipe'}));
+  assert.deepEqual(verified, {wheelSha256: createHash('sha256').update(original).digest('hex'), wheelBytes: original.length});
+  await writeFile(wheel, Buffer.alloc(original.length));
   assert.throws(() => execFileSync(python, args, {encoding: 'utf8', stdio: 'pipe'}),
     failure => (failure as CommandFailure).status !== 0 &&
-      (failure as CommandFailure).stderr.includes('Python release wheel bytes changed'));
+      (failure as CommandFailure).stderr.includes('File is not a zip file'));
 });

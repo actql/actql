@@ -9,7 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import test_release_public_install as fixtures
-from python_release_cohort import verify_installed_release
+from python_sdk_release import verify_installed_release
 
 
 def toml_value(value):
@@ -29,9 +29,9 @@ class ReleaseUvInstallTests(TestCase):
         self.addCleanup(self.fixture.doCleanups)
         self.plan = self.fixture.plan
 
-    def installed(self, entry='actql'):
+    def installed(self, entry='actql-sdk'):
         site, _, _ = self.fixture.installed(entry)
-        names = ['actql-sdk'] if entry == 'actql-sdk' else list(self.fixture.payloads)
+        names = ['actql-sdk']
         packages = []
         for name in names:
             info = site / (name.replace('-', '_') + '-' + self.fixture.version + '.dist-info')
@@ -61,20 +61,19 @@ class ReleaseUvInstallTests(TestCase):
     def save(self, path, body):
         path.write_text('\n'.join(key + ' = ' + toml_value(value) for key, value in body.items()) + '\n')
 
-    def audit(self, site, lock, project, entry='actql'):
+    def audit(self, site, lock, project, entry='actql-sdk'):
         return verify_installed_release(self.plan, lock, entry, site, manager='uv', project_path=project)
 
-    def test_exact_sdk_and_product_use_resolution_evidence_and_full_original_payload_reader(self):
-        for entry in ('actql-sdk', 'actql'):
-            site, lock, project, _, _ = self.installed(entry)
-            before = (lock.read_bytes(), project.read_bytes())
-            value = self.audit(site, lock, project, entry)
-            self.assertEqual(value['manager'], 'uv')
-            self.assertEqual(value['evidenceKind'], 'uv-resolution-lock')
-            self.assertNotIn('reportSha256', value)
-            self.assertEqual(len(value['payloads']), 1 if entry == 'actql-sdk' else 3)
-            self.assertEqual((lock.read_bytes(), project.read_bytes()), before)
-            self.assertNotIn('actql_local_runtime', sys.modules)
+    def test_exact_sdk_uses_resolution_evidence_and_full_original_payload_reader(self):
+        site, lock, project, _, _ = self.installed()
+        before = (lock.read_bytes(), project.read_bytes())
+        value = self.audit(site, lock, project)
+        self.assertEqual(value['manager'], 'uv')
+        self.assertEqual(value['evidenceKind'], 'uv-resolution-lock')
+        self.assertNotIn('reportSha256', value)
+        self.assertEqual([row['name'] for row in value['payloads']], ['actql-sdk'])
+        self.assertEqual((lock.read_bytes(), project.read_bytes()), before)
+        self.assertNotIn('actql_local_runtime', sys.modules)
 
     def test_foreign_registry_direct_local_missing_duplicate_or_alternate_actql_resolution_refuses(self):
         for change in ('registry', 'direct', 'missing', 'duplicate', 'alternate', 'source-dist', 'revision', 'fork'):
@@ -112,8 +111,8 @@ class ReleaseUvInstallTests(TestCase):
             with self.subTest(change=change):
                 site, lock_path, project_path, lock, project = self.installed()
                 if change == 'extra': project['project']['dependencies'].append('actql-sdk==' + self.fixture.version)
-                elif change == 'unbounded': project['project']['dependencies'] = ['actql']
-                elif change == 'sources': project['tool'] = {'uv': {'sources': {'actql': {'path': '/old'}}}}
+                elif change == 'unbounded': project['project']['dependencies'] = ['actql-sdk']
+                elif change == 'sources': project['tool'] = {'uv': {'sources': {'actql-sdk': {'path': '/old'}}}}
                 elif change == 'workspace': project['tool'] = {'uv': {'workspace': {'members': ['../*']}}}
                 elif change == 'root': lock['package'][-1]['source'] = {'editable': '.'}
                 elif change == 'index': project['tool'] = {'uv': {'index': [{'url': 'https://private.invalid', 'default': True}]}}
@@ -125,7 +124,7 @@ class ReleaseUvInstallTests(TestCase):
         site, lock, project_path, _, project = self.installed()
         project['tool'] = {'uv': {'index': [{'url': 'https://pypi.org/simple', 'default': True}]}}
         self.save(project_path, project)
-        self.assertEqual(len(self.audit(site, lock, project_path)['payloads']), 3)
+        self.assertEqual(len(self.audit(site, lock, project_path)['payloads']), 1)
 
     def test_uv_still_checks_actual_installer_requested_record_payload_mode_and_namespace(self):
         for change in ('installer', 'requested', 'record', 'payload', 'mode', 'surplus', 'linked', 'cache'):
