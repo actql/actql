@@ -1,11 +1,13 @@
 ///|
-#borrow(client, encoded_method, url, headers, body, installation)
+#borrow(client, encoded_method, url, target, headers, body, installation)
 extern "C" fn get_local_preparation_ffi(
   client : Client,
   encoded_method : Bytes,
   method_length : Int32,
   url : Bytes,
   url_length : Int32,
+  target : Bytes,
+  target_length : Int32,
   headers : Bytes,
   headers_length : Int32,
   body : Bytes,
@@ -24,6 +26,7 @@ pub fn Client::get_local_preparation(
   url : String,
   installation : @filesystem.PrivateFileProjection,
   expires_at_milliseconds : Int64,
+  request_target~ : @io.CredentialRequestTarget? = None,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
@@ -35,6 +38,9 @@ pub fn Client::get_local_preparation(
   let headers = b"accept: application/json\n"
   let body = b""
   let encoded_url = @utf8.encode(url)
+  let encoded_target = request_target
+    .map(target => @utf8.encode(target.text()))
+    .unwrap_or(b"")
   match
     get_local_preparation_ffi(
       self,
@@ -42,6 +48,8 @@ pub fn Client::get_local_preparation(
       encoded_method.length(),
       encoded_url,
       encoded_url.length(),
+      encoded_target,
+      encoded_target.length(),
       headers,
       headers.length(),
       body,

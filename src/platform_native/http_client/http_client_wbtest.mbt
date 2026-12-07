@@ -103,6 +103,20 @@ test "native HTTPS client verifies mTLS and bounds response bytes" {
     .unwrap()
   assert_eq(authorized.status, 200)
   assert_eq(authorized.body, b"{\"authorized\":true}")
+  let request_target = "/original/../credential?cursor=%2f%2B"
+  let exact = client
+    .request_bearer_file(
+      Get,
+      url + request_target,
+      [{ name: "accept", value: "application/json", }],
+      b"",
+      secret,
+      9223372036854775807L,
+      request_target=@io.credential_request_target(request_target),
+    )
+    .unwrap()
+  assert_eq(exact.status, 200)
+  assert_eq(exact.body, b"{\"authorized\":true}")
   guard client.get_bearer_file(url + "/credential", secret, 1L)
     is Err(DeadlineExpired) else {
     fail("expired credential deadline started an HTTPS request")

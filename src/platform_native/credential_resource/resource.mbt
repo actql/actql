@@ -106,19 +106,27 @@ struct NativeCredentialResourceService {
 }
 
 ///|
+fn connector_http_method(verb : @http.NativeHttpMethod) -> @io.Method {
+  match verb {
+    Get => Get
+    Post => Post
+    Put => Put
+    Patch => Patch
+  }
+}
+
+///|
 fn valid_operation(value : NativeCredentialOperation) -> Bool {
-  value.max_request_bytes >= 0 &&
-  value.max_request_bytes <= 65536 &&
+  @io.valid_credential_request_bytes(
+    connector_http_method(value.verb),
+    0,
+    value.max_request_bytes,
+  ) &&
   (value.verb != @http.Get || value.max_request_bytes == 0) &&
   @credential.valid_origin(value.resource_origin) &&
   !value.operation.is_empty() &&
   value.operation.length() <= 512 &&
-  value.path.has_prefix("/") &&
-  !value.path.has_prefix("//") &&
-  value.path.length() <= 2048 &&
-  !value.path.contains("?") &&
-  !value.path.contains("#") &&
-  !value.path.contains("\u{0}") &&
+  @io.credential_request_target(value.path) is Some(_) &&
   !value.secret_path.is_empty() &&
   value.secret_path.length() <= 4096 &&
   !value.secret_path.contains("\u{0}")
@@ -606,8 +614,13 @@ fn call_native_credential_resource_owned_scope(
   current : (() -> Bool)?,
 ) -> Result[NativeCredentialResponse, NativeCredentialResourceIssue] {
   guard owned_operation_for(service, scope) is Some(operation) &&
+    @io.credential_request_target(operation.path) is Some(request_target) &&
     operation.verb == verb &&
-    body.length() <= operation.max_request_bytes else {
+    @io.valid_credential_request_bytes(
+      connector_http_method(verb),
+      body.length(),
+      operation.max_request_bytes,
+    ) else {
     return Err(AccessDenied)
   }
   let preparation_file = preparation_installation_for(service, scope)
@@ -811,6 +824,7 @@ fn call_native_credential_resource_owned_scope(
         operation.resource_origin + operation.path,
         original,
         expires_at,
+        request_target=Some(request_target),
       )
     None =>
       service.client.request_bearer_file(
@@ -827,6 +841,7 @@ fn call_native_credential_resource_owned_scope(
         saved_body,
         operation.secret_path,
         expires_at,
+        request_target=Some(request_target),
       )
   }
   let response = match transport {

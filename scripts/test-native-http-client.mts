@@ -401,7 +401,7 @@ verification: try {
       response.end(JSON.stringify({both: authorized}));
       return;
     }
-    if (request.url === '/credential') {
+    if (request.url === '/credential' || request.url === '/original/../credential?cursor=%2f%2B') {
       if (request.method !== 'GET' ||
           request.headers.authorization !== 'Bearer native-secret') {
         response.writeHead(403).end();

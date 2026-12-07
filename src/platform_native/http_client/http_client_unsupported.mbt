@@ -122,7 +122,9 @@ pub fn Client::request_bearer_file(
   _body : Bytes,
   _secret_path : String,
   _expires_at_milliseconds : Int64,
+  request_target~ : @io.CredentialRequestTarget? = None,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
+  ignore(request_target)
   Err(UnsupportedTarget)
 }
 

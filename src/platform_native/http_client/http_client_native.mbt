@@ -201,13 +201,15 @@ extern "C" fn client_request_ffi(
 ) -> Int32 = "actql_native_http_client_request"
 
 ///|
-#borrow(client, verb, url, headers, body, secret_path)
+#borrow(client, verb, url, target, headers, body, secret_path)
 extern "C" fn client_request_bearer_file_ffi(
   client : Client,
   verb : Bytes,
   verb_length : Int32,
   url : Bytes,
   url_length : Int32,
+  target : Bytes,
+  target_length : Int32,
   headers : Bytes,
   headers_length : Int32,
   body : Bytes,
@@ -780,6 +782,7 @@ pub fn Client::request_bearer_file(
   body : Bytes,
   secret_path : String,
   expires_at_milliseconds : Int64,
+  request_target~ : @io.CredentialRequestTarget? = None,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
@@ -794,6 +797,9 @@ pub fn Client::request_bearer_file(
   }
   let encoded_method = @utf8.encode(method_name(verb))
   let encoded_url = @utf8.encode(url)
+  let encoded_target = request_target
+    .map(target => @utf8.encode(target.text()))
+    .unwrap_or(b"")
   let encoded_secret_path = @utf8.encode(secret_path)
   match
     client_request_bearer_file_ffi(
@@ -802,6 +808,8 @@ pub fn Client::request_bearer_file(
       encoded_method.length(),
       encoded_url,
       encoded_url.length(),
+      encoded_target,
+      encoded_target.length(),
       encoded_headers,
       encoded_headers.length(),
       body,
