@@ -62,9 +62,9 @@ pub fn select_client_local_node_values_installed_policy(
   guard adoption.length() > 0 &&
     adoption.length() <= 8192 &&
     profile_wire.length() > 0 &&
-    profile_wire.length() <= 8192 &&
+    profile_wire.length() <= LOCAL_POLICY_JSON_BYTES &&
     sdk_read_wire.length() > 0 &&
-    sdk_read_wire.length() <= 8192 &&
+    sdk_read_wire.length() <= LOCAL_POLICY_JSON_BYTES &&
     installation.account.retains_original_bytes(originals.account) else {
     return Err(InvalidOriginal)
   }

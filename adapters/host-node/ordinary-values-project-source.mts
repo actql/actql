@@ -23,11 +23,6 @@ type Identity = ReturnType<LocalSqliteProjectSourceFiles['identity']>;
 type Directory = Readonly<{path: string; identity: Identity}>;
 const selected = localSqliteProjectSourceFileNames.filter(name => name !== 'account.json');
 const {resultsDirectory} = localSqlitePublicationFormat.storeLocation;
-function limit(name: SourceName, subject: NodeValuesAccountSubject) {
-  if (name === 'account.json') return subject.accountByteLimit;
-  return name === 'run-policy-profile.json' || name === 'sdk-read.json' ? 8192 : 65536;
-}
-
 export function prepareOrdinaryValuesProjectSource(moon: unknown, root: string, observedAt: string,
   account: unknown, original: Uint8Array, subject: NodeValuesAccountSubject, standardConnection?: string,
 ) {
@@ -39,7 +34,7 @@ export function prepareOrdinaryValuesProjectSource(moon: unknown, root: string, 
     (name, body) => {
       const key = localSqliteProjectSourceFileNames.find(value => value === name);
       if (key === undefined || bodies.has(key) || !(body instanceof Uint8Array) ||
-          body.length === 0 || body.length > limit(key, subject)) return false;
+          body.length === 0 || body.length > subject.fileByteLimit(key)) return false;
       bodies.set(key, Buffer.from(body));
       return true;
     })));
@@ -79,7 +74,7 @@ export function readOrdinaryValuesProjectSource(moon: unknown, installationRoot:
   const watch = (name: SourceName) => {
     const path = join(source.path, name);
     const original = lstatSync(path, {bigint: true, throwIfNoEntry: false});
-    const file = files.read(name, limit(name, subject));
+    const file = files.read(name, subject.fileByteLimit(name));
     if (original?.isFile() !== true || original.dev !== file.identity.device ||
         original.ino !== file.identity.inode || original.size !== file.identity.size) return fail();
     const assertCurrent = () => {
@@ -98,7 +93,7 @@ export function readOrdinaryValuesProjectSource(moon: unknown, installationRoot:
     identity: files.resultsIdentity()});
   const watchedStore = watch('store.json');
   const store = watchedStore.file;
-  const settings = selected.map(name => ({name, ...(name === 'store.json' ? store : files.read(name, limit(name, subject)))}));
+  const settings = selected.map(name => ({name, ...(name === 'store.json' ? store : files.read(name, subject.fileByteLimit(name)))}));
   const requireSetting = (name: SourceName) => settings.find(file => file.name === name)?.body ?? fail();
   const policyFiles: NodeValuesPolicyFiles = Object.freeze({subject, bytes: Object.freeze([
     account.body, requireSetting('retention.json'), requireSetting('retention-policy.json'), store.body,

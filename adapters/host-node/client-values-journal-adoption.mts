@@ -36,7 +36,7 @@ export type NodeValuesInstalledPolicy = Readonly<{
   namedResultAuthority: boolean; accountFile: string | undefined; then?: never;
 }>;
 type AccountSubject = Readonly<{[accountSubject]: true}>;
-export type NodeValuesAccountSubject = Readonly<{original: AccountSubject; accountByteLimit: number}>;
+export type NodeValuesAccountSubject = Readonly<{original: AccountSubject; fileByteLimit(name: string): number}>;
 export type NodeValuesPolicyFiles = Readonly<{subject: NodeValuesAccountSubject; bytes: readonly Uint8Array[]}>;
 
 type ProjectSettingsRuntime = Readonly<{
@@ -186,7 +186,8 @@ export function selectNodeValuesAccountSubject(moon: unknown, principal: string,
     clientSelectNodeLocalAccountSubject(principal: string, connection: string | undefined, account: object | undefined): unknown;
   }>;
   const selected = checked(runtime.clientSelectNodeLocalAccountSubject(principal, configured?.connection, configured?.account));
-  return Object.freeze({original: runtimeField(selected, 0) as AccountSubject, accountByteLimit: runtimeField(selected, 1) as number});
+  return Object.freeze({original: runtimeField(selected, 0) as AccountSubject,
+    fileByteLimit: runtimeField(selected, 1) as NodeValuesAccountSubject['fileByteLimit']});
 }
 
 export function selectNodeValuesInstalledPolicy(moon: unknown, installation: SelectedNodeJournalInstallation,

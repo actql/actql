@@ -399,23 +399,20 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
           : {account: observed.account, accountOriginal: observed.wire};
         state.publisher.prepareFreshProjectSource(moon, account, subject, observedAt, subjects?.controlConnection);
       } else state.publisher.readRetainedProjectSource(moon, subject);
-      let authorization: ValuesAuthorization | undefined;
-      function selectAuthorization(policy: NodeValuesInstalledPolicy): undefined {
-        if (policy.accountFile === undefined) {
-          authorization = configured ?? noAccountOriginal();
-        } else {
-          const accountConfig = join(root, policy.accountFile);
-          if (state.kind === 'retained' && lstatSync(accountConfig, {bigint: true, throwIfNoEntry: false})?.isFile() !== true) {
-            noAccountOriginal();
-          }
-          authorization = Object.freeze({accountConfig, siteKey: policy.connection});
+      let authorization = configured;
+      function selectStandardAuthorization(policy: NodeValuesInstalledPolicy): undefined {
+        const accountConfig = join(root, policy.accountFile ?? noAccountOriginal());
+        if (state.kind === 'retained' && lstatSync(accountConfig, {bigint: true, throwIfNoEntry: false})?.isFile() !== true) {
+          noAccountOriginal();
         }
+        authorization = Object.freeze({accountConfig, siteKey: policy.connection});
         return undefined;
       }
-      const journal = await openSelectedValuesJournal(() => state.openJournal(moon, selectedOptions, selectAuthorization));
+      const journal = await openSelectedValuesJournal(() => state.openJournal(moon, selectedOptions,
+        configured === undefined ? selectStandardAuthorization : undefined));
       current();
       const policy = valuesPolicy(journal, moon);
-      if (state.kind === 'fresh') selectAuthorization(policy);
+      if (configured === undefined && state.kind === 'fresh') selectStandardAuthorization(policy);
       const {authorityScopeCid, principal, connection} = policy;
       valuesPublisherFlight = openValuesPublisherDatabase(state, prepared, options, moon, principal, journal);
       const publisher = await valuesPublisherFlight;

@@ -6230,6 +6230,7 @@ pub(all) enum ClientLocalProductBootstrapProfile {
   ConfiguredHost
 }
 pub fn ClientLocalProductBootstrapProfile::account_byte_limit(Self) -> Int32
+pub fn ClientLocalProductBootstrapProfile::source_file_byte_limit(Self) -> (String) -> Int32
 
 pub(all) struct ClientLocalProductCommonOriginals {
   account : Bytes

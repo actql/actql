@@ -97,6 +97,23 @@ pub fn ClientLocalProductBootstrapProfile::account_byte_limit(
 }
 
 ///|
+/// Maximum physical copies of the existing Local source assets at adoption.
+pub fn ClientLocalProductBootstrapProfile::source_file_byte_limit(
+  self : ClientLocalProductBootstrapProfile,
+) -> (String) -> Int32 {
+  let roles = client_local_product_sdk_settings()
+  name => {
+    if name == roles.account {
+      self.account_byte_limit()
+    } else if name == roles.profile || name == roles.sdk_read {
+      LOCAL_POLICY_JSON_BYTES
+    } else {
+      65536
+    }
+  }
+}
+
+///|
 /// Project the existing SDK bootstrap originals onto their source filesystem
 /// roles. The physical installer owns each exclusive creation and generation.
 pub fn ClientLocalProductSDKBootstrapOriginals::source_files(

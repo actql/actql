@@ -273,7 +273,7 @@ pub fn client_select_node_local_account_subject(
   connection : String?,
   account : AuthorizationAccount?,
 ) -> Result[
-  (ClientNodeLocalAccountSubject, Int32),
+  (ClientNodeLocalAccountSubject, (String) -> Int32),
   @publication_host.ClientLocalProductConfigurationIssue,
 ] {
   let (configured, profile) = match (connection, account) {
@@ -282,7 +282,7 @@ pub fn client_select_node_local_account_subject(
       (Some((connection, account)), @publication_host.ConfiguredHost)
     _ => return Err(UnsupportedAsset)
   }
-  Ok(({ principal, configured, }, profile.account_byte_limit()))
+  Ok(({ principal, configured, }, profile.source_file_byte_limit()))
 }
 
 ///|
