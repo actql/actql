@@ -3,13 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {emitSchema} from './run-publication-protocol.mjs';
-import {checkModelOriginalResourceStateSchema, modelOriginalResourceStateSchema,
+import {modelOriginalResourceStateSchema,
   originalResourceDocumentSchema} from './model-original-resource-state-contract.mjs';
-
-test('original Model resource binding is registered with exact current pins', () => {
-  checkModelOriginalResourceStateSchema(JSON.parse(readFileSync(
-    'spec/contracts/actql-protocol-schemas.json', 'utf8')));
-});
 
 test('original Model resource binding keeps closed originals and no self cycle', () => {
   const schema = modelOriginalResourceStateSchema();

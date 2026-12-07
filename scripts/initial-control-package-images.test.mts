@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
@@ -133,6 +133,58 @@ test('the normal Local image captures the pinned Undici once for Local and selec
   manifest.dependencies.undici = '7.30.1';
   f.put('packages/local-node/package.json', JSON.stringify(manifest));
   assert.throws(f.render, /WrongInitialControlDependencyVersion:undici/u);
+});
+
+test('an extracted Local image resolves dependencies only from the explicit producer package', t => {
+  const f = fixture(t);
+  const manifest = JSON.parse(readFileSync(join(f.destination, 'package.json'), 'utf8'));
+  manifest.dependencies.undici = '7.30.0';
+  f.put('packages/local-node/package.json', JSON.stringify(manifest));
+  const undici = {name: 'undici', version: '7.30.0', main: 'index.js'};
+  f.put('node_modules/undici/package.json', JSON.stringify(undici));
+  f.put('node_modules/undici/index.js', 'module.exports = "producer dependency";\n');
+  f.put('packages/provider-ai-sdk/package.json', JSON.stringify({name: '@actql/provider-ai-sdk',
+    version: '0.0.0-development', type: 'module', exports: './index.mjs', files: ['index.mjs'],
+    peerDependencies: {'@actql/local-node': '0.0.0-development'}}));
+  f.put('packages/provider-ai-sdk/index.mjs', 'export const prepared = true;\n');
+  const peer = join(f.root, 'node_modules/@actql/local-node');
+  symlinkSync(f.destination, peer);
+  const expected = f.render();
+  const extracted = mkdtempSync(join(tmpdir(), 'actql-extracted-local-image-'));
+  t.after(() => rmSync(extracted, {recursive: true}));
+  cpSync(f.destination, extracted, {recursive: true});
+  cpSync(join(f.root, 'node_modules/undici'), join(extracted, 'node_modules/undici'), {recursive: true});
+  const render = () => renderInitialControlPackageOriginal({...f.options,
+    destination: extracted, producerPackageRoot: f.destination});
+  assert.deepEqual(render(), expected);
+
+  const otherLocal = join(f.root, 'packages/other-local');
+  cpSync(f.destination, otherLocal, {recursive: true});
+  unlinkSync(peer);
+  symlinkSync(otherLocal, peer);
+  assert.throws(render, /WrongInitialControlLocalDependency/u);
+  unlinkSync(peer);
+  symlinkSync(f.destination, peer);
+  f.put('node_modules/undici/package.json', JSON.stringify({...undici, version: '7.30.1'}));
+  assert.throws(render, /WrongInitialControlDependencyVersion:undici/u);
+  rmSync(join(f.root, 'node_modules/undici'), {recursive: true});
+  assert.throws(render, /UnpreparedInitialControlDependency:undici/u);
+});
+
+test('an extracted Local image rejects a producer peer linked outside the workspace', t => {
+  const f = fixture(t);
+  f.put('packages/provider-ai-sdk/package.json', JSON.stringify({name: '@actql/provider-ai-sdk',
+    version: '0.0.0-development', type: 'module', exports: './index.mjs', files: ['index.mjs'],
+    peerDependencies: {'@actql/local-node': '0.0.0-development'}}));
+  f.put('packages/provider-ai-sdk/index.mjs', 'export const prepared = true;\n');
+  const outside = mkdtempSync(join(tmpdir(), 'actql-outside-producer-peer-'));
+  t.after(() => rmSync(outside, {recursive: true}));
+  cpSync(f.destination, outside, {recursive: true});
+  symlinkSync(outside, join(f.root, 'node_modules/@actql/local-node'));
+  const render = (producerPackageRoot: string) => renderInitialControlPackageOriginal({...f.options,
+    destination: outside, producerPackageRoot});
+  assert.throws(() => render(f.destination), /WrongInitialControlLocalDependency/u);
+  assert.throws(() => render(outside), /WrongInitialControlLocalDependency/u);
 });
 
 test('optional SDK rollback cannot leave dangling package indices in public Node coverage', t => {

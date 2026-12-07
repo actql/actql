@@ -27,7 +27,8 @@ type AccessProgress = Pick<ReturnType<typeof publicationProgressControl>,
   'recordResultAccessInitialAvailability' | 'recordResultAccessReadAdmission' |
   'recordResultAccessGrant'>;
 type LocalStore = Awaited<ReturnType<typeof openLocalPublicationStore>>;
-type Store = Pick<Delivery['store'], 'confirmCommittedIndex' | 'readPublicationContract'> &
+type Store = Pick<Delivery['store'], 'confirmCommittedIndex' | 'readPublicationContract' |
+  'beginDeliveryAttempt' | 'appendDeliveryCompletion'> &
   Partial<Delivery['store']> &
   Pick<LocalStore, 'readCommittedResultRetentionExtension' | 'observeTrustedClock'> &
   Partial<Pick<LocalStore, 'readCommittedPublication' | 'sampleTrustedClock' | 'lookupDeliveryAttempt' |
@@ -395,6 +396,8 @@ function validateServiceConfiguration(configuration: ServiceConfiguration) {
       typeof configuration.store !== 'object' ||
       typeof configuration.store.confirmCommittedIndex !== 'function' ||
       typeof configuration.store.readPublicationContract !== 'function' ||
+      typeof configuration.store.beginDeliveryAttempt !== 'function' ||
+      typeof configuration.store.appendDeliveryCompletion !== 'function' ||
       typeof configuration.store.observeTrustedClock !== 'function' ||
       configuration.store.sampleTrustedClock !== undefined &&
         typeof configuration.store.sampleTrustedClock !== 'function' ||

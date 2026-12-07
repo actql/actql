@@ -120,30 +120,45 @@ test "empty delivery output observation cannot acknowledge a failed sink" {
 }
 
 ///|
-test "a receipt refusal leaves the shared terminal on the original successful transfer" {
+async test "a receipt refusal leaves the shared driver on the original successful transfer" {
   let calls : Array[String] = []
-  let transferred : ResultDeliveryTerminal[Int64, String] = observe_result_delivery_transfer(
-    Ok(13L),
-  )
-  let ready : ResultDeliveryTerminal[Int64, String] = transferred.drive_result_delivery_terminal(
-    confirmed => {
-      calls.push("finish")
-      observe_result_delivery_sink_finish(confirmed, Ok(()))
+  let outcome : Result[Unit, String] = drive_result_delivery_publication(
+    () => {
+      calls.push("select")
+      Ok(ContinueResultDelivery("selected"))
     },
-    _ => abort("receipt selected before sink finish"),
-    _ => abort("interrupted a successful transfer"),
-  )
-  let confirmed_bytes = Ref(0L)
-  let outcome : Result[Unit, String] = ready.drive_result_delivery_terminal(
-    _ => abort("repeated sink finish"),
-    confirmed => {
-      confirmed_bytes.val = confirmed
+    selected => {
+      assert_eq(selected, "selected")
+      calls.push("start")
+      Ok(ContinueResultDelivery("started"))
+    },
+    started => {
+      assert_eq(started, "started")
+      calls.push("transfer")
+      Ok(13L)
+    },
+    (started, confirmed) => {
+      assert_eq(started, "started")
+      assert_eq(confirmed, 13L)
+      calls.push("finish")
+      Ok(())
+    },
+    (_, confirmed) => {
+      assert_eq(confirmed, 13L)
+      calls.push("prepare")
+      Ok("original receipt")
+    },
+    (_, _) => abort("wrote an interruption after sink finish"),
+    (started, receipt, confirmed) => {
+      assert_eq(started, "started")
+      assert_eq(receipt, "original receipt")
+      assert_eq(confirmed, 13L)
       calls.push("receipt")
       Err("commit outcome unknown")
     },
-    _ => abort("wrote an interruption after sink finish"),
   )
   assert_true(outcome is Err("commit outcome unknown"))
-  assert_eq(confirmed_bytes.val, 13L)
-  assert_eq(calls, ["finish", "receipt"])
+  assert_eq(calls, [
+    "select", "start", "transfer", "finish", "prepare", "receipt",
+  ])
 }

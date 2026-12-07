@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {existsSync, lstatSync, readFileSync, readdirSync, realpathSync} from 'node:fs';
-import {dirname, isAbsolute, join} from 'node:path';
+import {dirname, isAbsolute, join, relative, sep} from 'node:path';
 import {createRequire} from 'node:module';
 import {admitCohort, releasePackageMetadata} from './package-release.mjs';
 import {ordinaryCompatibilityNode} from './build-node-directory-native.mjs';
@@ -23,7 +23,7 @@ type NativeDescriptor = {version: string; source?: {packageVersion?: string}; ta
   platform: string; arch: string; engine: Engine; compatibilityEngine?: Engine;
   original: {platform: string; arch: string; binary: ImageFact};
   originalSource: string; originalSha256: string}[]};
-type RenderOptions = {root: string; destination: string;
+type RenderOptions = {root: string; destination: string; producerPackageRoot?: string;
   inputs: {runtimeFiles: readonly string[]; buildInputs?: unknown};
   outputs: ReadonlyMap<string, Buffer>; nativeOutputs?: ReadonlyMap<string, Buffer>; compatibilityEngine?: Engine};
 
@@ -97,21 +97,42 @@ function publicCodeFiles(root: string, manifest: Manifest, cohort: Cohort | unde
     .map(([path, bytes]) => manifestFact(path, bytes, cohort));
 }
 
-function packageRoot(name: string, from: string) {
-  const require = createRequire(join(from, 'package.json'));
+function inside(root: string, path: string) {
+  const suffix = relative(root, path);
+  return !isAbsolute(suffix) && suffix !== '..' && !suffix.startsWith('..' + sep);
+}
+
+function packageRoot(name: string, from: string, workspace?: string) {
+  const importer = workspace === undefined ? from : realpathSync(from);
+  const require = createRequire(join(importer, 'package.json'));
+  const manifestRoot = (directories: readonly string[]) => {
+    for (const directory of directories) {
+      const candidate = join(directory, name, 'package.json');
+      if (!existsSync(candidate)) continue;
+      const selected = realpathSync(dirname(candidate));
+      if (workspace !== undefined && (!inside(workspace, selected) || !inside(workspace, realpathSync(candidate)))) {
+        if (name === '@actql/local-node') fail('WrongInitialControlLocalDependency');
+        return undefined;
+      }
+      if (JSON.parse(readFileSync(candidate, 'utf8')).name === name) return selected;
+    }
+    return undefined;
+  };
+  if (workspace !== undefined) {
+    // Only the producer's ordinary ancestor node_modules directories can
+    // supply a package. Ambient Node search paths cannot supply a missing one.
+    const directories = (require.resolve.paths(name) ?? []).filter(directory =>
+      directory === join(dirname(directory), 'node_modules') &&
+      inside(workspace, dirname(directory)) && inside(dirname(directory), importer));
+    return manifestRoot(directories);
+  }
   let file;
   try { file = require.resolve(name); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'MODULE_NOT_FOUND' && (error as NodeJS.ErrnoException).code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error;
     // A declared type-only package can have no runtime export. Its actual
     // nearest package manifest still belongs to this dependency selection.
-    for (const directory of require.resolve.paths(name) ?? []) {
-      const candidate = join(directory, name, 'package.json');
-      if (existsSync(candidate) && JSON.parse(readFileSync(candidate, 'utf8')).name === name) {
-        return realpathSync(dirname(candidate));
-      }
-    }
-    return undefined;
+    return manifestRoot(require.resolve.paths(name) ?? []);
   }
   let at = dirname(realpathSync(file));
   for (;;) {
@@ -126,7 +147,8 @@ function packageRoot(name: string, from: string) {
 // Use the installed package's declared dependency graph, not a parallel list of
 // Connector modules. Paths in the recipe are package-relative; build locations
 // and operational receipts never enter the published image inventory.
-function packageGraph(cohort: Cohort | undefined, localPeer?: Readonly<{root: string; manifest: Manifest}>) {
+function packageGraph(cohort: Cohort | undefined, localPeer?: Readonly<{root: string; manifest: Manifest}>,
+    resolveDependency = packageRoot) {
   const packages: PackageImage[] = [], roots = new Map<string, number>();
   function rollback(before: number) {
     packages.length = before;
@@ -150,7 +172,7 @@ function packageGraph(cohort: Cohort | undefined, localPeer?: Readonly<{root: st
     const dependencies = {...manifest.dependencies, ...manifest.peerDependencies};
     for (const dependency of Object.keys(dependencies).sort()) {
       if (manifest.peerDependenciesMeta?.[dependency]?.optional === true) continue;
-      const resolved = packageRoot(dependency, directory);
+      const resolved = resolveDependency(dependency, directory);
       if (resolved === undefined) fail('UnpreparedInitialControlDependency:' + dependency);
       if (localPeer !== undefined && dependency === '@actql/local-node' && name === '@actql/provider-ai-sdk') {
         exactVersion(localPeer.manifest, dependencies[dependency], dependency);
@@ -173,15 +195,17 @@ export function registeredExternalPackageImages(consumer: string, name: string):
   return packages;
 }
 
-function dependencyImages(root: string, destination: string, localManifest: Manifest, cohort: Cohort | undefined) {
+function dependencyImages(root: string, localRoot: string, localManifest: Manifest,
+    cohort: Cohort | undefined, producerWorkspace?: string) {
+  const resolveDependency = (name: string, from: string) => packageRoot(name, from, producerWorkspace);
   const {packages, collect, rollback, exactVersion} = packageGraph(cohort,
-    {root: realpathSync(destination), manifest: localManifest});
+    {root: realpathSync(localRoot), manifest: localManifest}, resolveDependency);
   const bindings: Dependency[] = [];
   for (const name of Object.keys(localManifest.dependencies ?? {}).sort()) {
     // Public ActQL dependencies are Source-owned packages in the same normal
     // build. Their actual installed correspondence is checked again in preload.
     const own = name.startsWith('@actql/') ? join(root, 'packages', name.slice('@actql/'.length)) : undefined;
-    const directory = own !== undefined && existsSync(join(own, 'package.json')) ? own : packageRoot(name, destination);
+    const directory = own !== undefined && existsSync(join(own, 'package.json')) ? own : resolveDependency(name, localRoot);
     if (directory === undefined) fail('UnpreparedInitialControlDependency:' + name);
     bindings.push({name, package: collect(name, directory, localManifest.dependencies![name])});
   }
@@ -216,7 +240,7 @@ function dependencyImages(root: string, destination: string, localManifest: Mani
           exactVersion(localManifest, manifest.dependencies![name], name);
           dependencies.push({name, local: true});
         } else {
-          const directory = packageRoot(name, node);
+          const directory = resolveDependency(name, node);
           if (directory === undefined) fail('UnpreparedInitialControlDependency:' + name);
           dependencies.push({name, package: collect(name, directory, manifest.dependencies![name])});
         }
@@ -240,7 +264,7 @@ function dependencyImages(root: string, destination: string, localManifest: Mani
 // import rewrite. Normal runtime assets are read from that same destination.
 // This returns only generated Source; it cannot issue or price a scope.
 export function renderInitialControlPackageOriginal({
-  root, destination, inputs, outputs, nativeOutputs = new Map(), compatibilityEngine,
+  root, destination, producerPackageRoot, inputs, outputs, nativeOutputs = new Map(), compatibilityEngine,
 }: RenderOptions) {
   if (!(outputs instanceof Map) || !outputs.has(initialControlPackageOriginal)) {
     fail('MissingInitialControlPackageTemplate');
@@ -338,7 +362,8 @@ export function renderInitialControlPackageOriginal({
       exported('./' + path);
     }
   }
-  const dependencies = dependencyImages(root, destination, manifest, cohort);
+  const dependencies = dependencyImages(root, producerPackageRoot ?? destination, manifest, cohort,
+    producerPackageRoot === undefined ? undefined : realpathSync(root));
   const facts = [...images].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
     .map(([path, bytes]) => {
       if (!concrete(path)) fail('InvalidInitialControlImage');

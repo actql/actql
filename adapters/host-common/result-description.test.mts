@@ -23,6 +23,8 @@ type Request = Parameters<typeof describeAuthorizedResult>[1];
 type MockStore = {
   confirmCommittedIndex(ref: Request['indexKey']): Promise<unknown>;
   readPublicationContract(): Promise<unknown>;
+  beginDeliveryAttempt(): never;
+  appendDeliveryCompletion(): never;
   observeTrustedClock(...args: Parameters<Observation>): Promise<unknown>;
   readCommittedResultRetentionExtension(): Promise<void>;
   readCommittedResultDescriptionEvidence(key: Request['indexKey'], definition: string, original: unknown): Promise<unknown>;
@@ -51,11 +53,13 @@ function fixture({authorize = async () => true, admit,
   api = {installResultAccessAuthority, installResultAccessService}}: Fixture = {}) {
   const calls: unknown[][] = [];
   const index = {public_index_entry_cid: cid('2'), result_manifest_cid: cid('3')};
+  const write = () => assert.fail('Description must not write delivery state');
   const store: MockStore = {
     async confirmCommittedIndex(ref) {
       calls.push(['index', ref]); return committed() ? index : undefined;
     },
     async readPublicationContract() { calls.push(['contract']); return {}; },
+    beginDeliveryAttempt: write, appendDeliveryCompletion: write,
     async observeTrustedClock(...args) {
       calls.push(['clock']); return observeClock?.(...args);
     },
