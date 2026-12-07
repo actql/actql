@@ -569,8 +569,45 @@ function publicationCommitCallerFixture({committed = true, differentIndex = fals
   return {options, index, selected, request, attempt, reads, events, committing, acknowledge};
 }
 
+function publicationCommitLookupFixture(primary: Error, observeLookup: () => void) {
+  const f = publicationCommitCallerFixture(), {control, store, evidence} = f.options;
+  const index = Object.freeze({...f.index, wire: JSON.stringify({...JSON.parse(f.index.wire),
+    publication_request_cid: f.request.identity})});
+  const calls = {commits: 0, lookups: 0, validations: 0};
+  control.issuePublicIndexEntry = () => index;
+  control.publicationCommitFailureAction = (attempted, failed, found) => {
+    if (!attempted) return 'reconcile_commit';
+    if (failed) return 'return_unknown';
+    assert(found, 'The fixture confirms the same original Index after reconciliation');
+    return 'adopt_committed_index';
+  };
+  store.commitIndex = async (_wire, _inventory, _evidence, original) => {
+    assert.strictEqual(original, index);
+    calls.commits++;
+    throw primary;
+  };
+  store.confirmCommittedIndex = async () => {
+    if (calls.commits === 0) return undefined;
+    calls.lookups++;
+    observeLookup();
+    return {public_index_entry_cid: index.identity};
+  };
+  store.readPublicationContract = async (identity, name) => {
+    const contracts = {public_index_entry: index, publication_request: f.request, publication_attempt: f.attempt};
+    const original = contracts[name as keyof typeof contracts];
+    assert.equal(identity, original.identity);
+    return original;
+  };
+  store.validateCommittedEvidence = async (actual, original) => {
+    assert.strictEqual(actual, index);
+    assert.strictEqual(original, evidence);
+    calls.validations++;
+    return true;
+  };
+  return {index, calls, publish: () => publishEffectFreeRun(f.options)};
+}
+
 test('publication original commit lookup retains captured cleanup methods and receiver', async () => {
-  const {lookupOriginalCommit} = publicationLifetimeLoops();
   let pending = true, retries = 0;
   let release!: () => void, entered!: () => void;
   const ready = new Promise<void>(resolve => {entered = resolve;});
@@ -581,12 +618,17 @@ test('publication original commit lookup retains captured cleanup methods and re
   };
   const primary = Object.assign(new Error('original'), {code: 'PublicationMetadataCommitOutcomeUnknown',
     outcome: 'unknown', cleanupPending: true, cleanupHandle: cleanup});
-  const expected = {}, flight = lookupOriginalCommit(primary, async () => {
-    assert.equal(pending, false); return expected;
-  });
-  await ready;
+  const f = publicationCommitLookupFixture(primary, () => assert.equal(pending, false));
+  const flight = f.publish();
+  await Promise.race([ready, flight.then(() => assert.fail('Publication returned before original cleanup'))]);
+  assert.equal(f.calls.lookups, 0);
   cleanup.status = cleanup.retry = () => assert.fail('replacement cleanup method');
-  release(); assert.strictEqual(await flight, expected); assert.equal(retries, 1);
+  release();
+  const published = await flight;
+  assert.equal(published.state, 'succeeded');
+  assert.strictEqual(published.index, f.index);
+  assert.equal(retries, 1);
+  assert.deepEqual(f.calls, {commits: 1, lookups: 1, validations: 1});
 });
 
 test('publication original commit lookup keeps unresolved storage failure and actual lookup errors', async () => {
