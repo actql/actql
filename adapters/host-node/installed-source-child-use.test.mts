@@ -1,54 +1,7 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {types as nodeTypes} from 'node:util';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {parse} from 'acorn';
 import {createInstalledRowSourceAcquisition} from './installed-row-source-acquisition.mjs';
-
-// Execute the actual shared callback with explicit current/Site ports. These
-// controls issue no authority, perform no transport and establish no funding.
-const source = readFileSync(new URL('./installed-row-source-acquisition.mjs', import.meta.url), 'utf8');
-const syntax = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-const owner = syntax.body.map(node => node.type === 'ExportNamedDeclaration' ? node.declaration : node)
-  .find(node => node?.type === 'FunctionDeclaration' && node.id?.name === 'createInstalledRowSourceAcquisition');
-assert(owner);
-type Span = {type: string; start: number; end: number};
-type Property = {type?: string; key?: {name?: string}; value?: Span};
-const callbacks: Span[] = [];
-function visit(node: unknown) {
-  if (!node || typeof node !== 'object') return;
-  const property = node as Property;
-  if (property.type === 'Property' && property.key?.name === 'authorizeReadChild' &&
-      property.value?.type === 'ArrowFunctionExpression') callbacks.push(property.value);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(visit);
-    else if (value && typeof value === 'object') visit(value);
-  }
-}
-visit(owner);
-assert.equal(callbacks.length, 1);
-const callback = source.slice(callbacks[0].start, callbacks[0].end);
-
-function fixture(current?: () => unknown) {
-  const grant = Object.freeze({scope: {}, grant: {}});
-  let calls = 0;
-  const ports = {readerDemand: undefined, owner: {resource: 'records'}, operation: 'read',
-    nodeTypes, fail: (code: string) => {throw Object.assign(new Error(code), {code});},
-    currentRead: async () => {calls++;if (current) await current();},
-    prepared: {}, access: {}, signal: undefined,
-    site: {issueReadGrant() {assert.fail('No child-specific grant in this control');}},
-    granted: {}, grant, limits: {maxPages: 2}, runInvocationCid: 'original-run',
-    dispatchRequestCid: 'original-request', nonce: 'original', directReadIdentity: undefined,
-    text: (value: unknown) => typeof value === 'string' && value.length > 0};
-  const authorize = Function(...Object.keys(ports),
-    'let readChildIndex=0,rootReadUses=0,propertyOccurrences=0;' +
-    'const readChildUses=new Map(),readChildOriginals=new WeakMap();return ' + callback + ';')
-    (...Object.values(ports)) as (operation: string, ordinal: number) => Promise<{
-      originalAuthorization: typeof grant; authorization: {useId: string};
-    }>;
-  return {authorize, grant, calls: () => calls};
-}
 
 type AcquisitionPorts = Parameters<typeof createInstalledRowSourceAcquisition>[0];
 type ReaderInput = Parameters<NonNullable<AcquisitionPorts['readPages']>>[0];
@@ -64,13 +17,13 @@ async function liveChildFixture(t: TestContext, current?: () => unknown) {
   const {open} = createInstalledRowSourceAcquisition({
     preparations: new WeakMap([[preparedSource, owner]]),
     sourceAccess: access,
-    async currentRead(original, originalAccess) {
+    async currentRead(original: unknown, originalAccess: unknown) {
       assert.equal(original, preparedSource);
       assert.equal(originalAccess, access);
       if (currentReads++ > 0) await current?.();
       return {action: 'dispatch'};
     },
-    site: {issueReadGrant({operation}) {
+    site: {issueReadGrant({operation}: {operation: string}) {
       assert.equal(operation, 'read');
       assert.equal(++grants, 1, 'reuse the root grant for each child');
       return grant;
@@ -92,11 +45,11 @@ async function liveChildFixture(t: TestContext, current?: () => unknown) {
     preparingSourceReads: new Set(),
     operationBindings: new Map([['records', 'read']]),
     text: (value: unknown) => typeof value === 'string' && value.length > 0,
-    async readPages(options) {
+    async readPages(options: ReaderInput) {
       reader.resolve(options);
       await closeReader.promise;
     },
-  } as AcquisitionPorts);
+  } as unknown as AcquisitionPorts);
   const opened = open({preparedProgram, preparedSource, occurrence} as Parameters<typeof open>[0]);
   t.after(async () => {closeReader.resolve(); await opened;});
   const {authorizeReadChild, rowRun} = await Promise.race([
@@ -105,7 +58,13 @@ async function liveChildFixture(t: TestContext, current?: () => unknown) {
   assert(authorizeReadChild);
   assert(rowRun);
   return {grant, requestId: rowRun.requestId, calls: () => currentReads - 1,
-    authorize: (operation: string, ordinal: number) => authorizeReadChild(operation, ordinal, undefined, undefined)};
+    async authorize(operation: string, ordinal: number) {
+      const answer = await authorizeReadChild(operation, ordinal, undefined, undefined);
+      assert(answer && typeof answer === 'object' && 'originalAuthorization' in answer && 'authorization' in answer);
+      const authorization = answer.authorization;
+      assert(authorization && typeof authorization === 'object' && 'useId' in authorization);
+      return {originalAuthorization: answer.originalAuthorization, authorization};
+    }};
 }
 
 test('undeclared child authorization spends each ordinal once within its existing page budget', async t => {
@@ -123,10 +82,10 @@ test('undeclared child authorization spends each ordinal once within its existin
   assert.equal(f.calls(), 2);
 });
 
-test('undeclared child authorization consumes its ordinal before reentrant or failed current checks', async () => {
-  let f: ReturnType<typeof fixture>, entered = false;
+test('undeclared child authorization consumes its ordinal before reentrant or failed current checks', async t => {
+  let f: Awaited<ReturnType<typeof liveChildFixture>>, entered = false;
   const original = new Error('OriginalCurrentRefusal');
-  f = fixture(async () => {
+  f = await liveChildFixture(t, async () => {
     if (entered) return;
     entered = true;
     await assert.rejects(f.authorize('read', 0), {code: 'InvalidInstalledSourceReadChild'});
