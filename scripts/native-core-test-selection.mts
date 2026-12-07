@@ -191,11 +191,17 @@ export function nativeCoreScopedAllocationProfile(source: string) {
     ? 'scoped-review-values' : 'runtime-values';
 }
 
+const nativeSavedResultTimingTestNames = new Set([
+  'Native saved Result chunks reuse Current regardless of the chunk count',
+  'Native saved Result START refuses a replaced current source before writing',
+  'Native saved Result failed chunk returns its flag before the next Store read',
+]);
+
 function nativeCoreScopedNamedTimingCase(source: string, name: string | undefined) {
   return source === nativeMockPhysicalTestFile && name === nativeMockAccountReadTestName ||
     source === nativeJournalMetadataOriginalReadTestFile &&
       (name === nativeJournalStampedPointTestName || name === nativeJournalConfigurationBatchTestName ||
-        name === nativeJournalScopeReuseTestName);
+        name === nativeJournalScopeReuseTestName || name !== undefined && nativeSavedResultTimingTestNames.has(name));
 }
 
 // The same installed SQLite component is admitted once per process. The

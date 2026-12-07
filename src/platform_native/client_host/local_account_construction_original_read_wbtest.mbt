@@ -84,7 +84,21 @@ fn account_original_read_close_fixture(
 fn close_journal_metadata_read_resources(
   fixture : JournalMetadataOriginalReadFixture,
 ) -> Unit {
-  fixture.host.close_local_host_resources(fixture.pair).unwrap()
+  match fixture.host.close_local_host_resources(fixture.pair) {
+    Ok(_) => ()
+    Err(@arena.Sqlite(@arena.Library(@sqlite.Physical(reason)))) =>
+      abort("Could not close the scoped Journal fixture: " + reason)
+    Err(@arena.Sqlite(_)) =>
+      abort(
+        "Could not close the scoped Journal fixture: SQLite Library refused",
+      )
+    Err(@arena.Read(_)) =>
+      abort("Could not close the scoped Journal fixture: original Read refused")
+    Err(@arena.Domain(_)) =>
+      abort(
+        "Could not close the scoped Journal fixture: original domain refused",
+      )
+  }
   fixture.host.close_domain_after_owner_ack(fixture.sqlite_domain).unwrap()
   fixture.host.close_domain_after_owner_ack(fixture.read_domain).unwrap()
   fixture.host.try_close().unwrap()
