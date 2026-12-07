@@ -626,9 +626,7 @@ pub fn client_recover_node_generated_content(
   .write(
     (rows, _) => {
       let writer = rows.record_writer()
-      let next = writer.scan_revision(
-        node_content_namespace, 0L, node_content_record_limit,
-      )
+      let next = writer.scan_pending_content(node_content_record_limit)
       let mut last = ""
       while true {
         let (holding, body) = match next(last) {
