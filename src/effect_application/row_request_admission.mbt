@@ -64,12 +64,6 @@ pub fn effect_row_mapped_request_matches(
 }
 
 ///|
-/// Compare values already encoded in the Host's canonical data format.
-pub fn effect_row_data_matches(left : String, right : String) -> Bool {
-  left == right
-}
-
-///|
 fn effect_row_value_target_matches(
   kind : String,
   expected_value : EffectRowRequestField?,
@@ -79,19 +73,12 @@ fn effect_row_value_target_matches(
 ) -> Bool {
   let matches_value = match expected_value {
     None => !has_value()
-    Some(field) =>
-      effect_row_data_matches(
-        canonical_field(field),
-        canonical_field(RequestValue),
-      )
+    Some(field) => canonical_field(field) == canonical_field(RequestValue)
   }
   matches_value &&
   (
     !effect_row_targets_existing(kind) ||
-    effect_row_data_matches(
-      canonical_field(expected_target),
-      canonical_field(RequestTarget),
-    )
+    canonical_field(expected_target) == canonical_field(RequestTarget)
   )
 }
 

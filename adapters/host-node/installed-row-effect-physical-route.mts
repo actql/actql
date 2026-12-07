@@ -71,13 +71,20 @@ type RouteInput<Member extends MemberRef> = Readonly<{
 type ConfirmationInput = Readonly<{
   memberIndex: number; rowIndex: number; projected: Projection | undefined; current: unknown; signal?: AbortSignal;
 }>;
+type ConfirmationPhase = 'apply-confirm' | 'resume-confirm';
+type ConfirmationRuntime = Readonly<{
+  clientStartEffectResponseConfirmation(hook: Hook | undefined, projection: Projection | undefined, phase: string,
+    start: (hook: Hook, projection: Projection, requirePhase: () => ConfirmationPhase,
+      adopt: (confirmed: unknown) => Projection) => Promise<Projection>,
+    invalidPlan: () => never): Promise<Projection> | undefined;
+}>;
 type DispatchBinding<Member extends MemberRef> = Readonly<{
   members: readonly Readonly<{claims: readonly EffectDispatchClaim[]}>[];
   subjectCid: string; signal?: AbortSignal; decisions: Parameters<CommitPorts<Member>['commitDecisions']>[0];
 }>;
 type DispatchInput = Readonly<{memberIndex: number; rowIndex: number; claim: EffectDispatchClaim; currentPreflight: object}>;
 type RouteControls<Member extends MemberRef> = Readonly<{
-  moon: Readonly<{clientEffectResponseNeedsConfirmation(projected: unknown): boolean}>;
+  moon: ConfirmationRuntime;
   recipeOf(member: Member): InstalledEffectPlanRecipe | undefined;
   ownerOf(member: Member): Owner;
   fail(code: string, cause?: unknown): never;
@@ -97,8 +104,6 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
   admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse, settle,
 }: RouteControls<Member>) {
   const reject: RouteControls<Member>['fail'] = fail;
-  const needsConfirmation = (projected: Projection | undefined): projected is Projection =>
-    moon.clientEffectResponseNeedsConfirmation(projected);
   // Current use and physical dispatch over one set of members. `entries`
   // and `previewRows` are each member's rows in the approved Preview's order.
   const physicalRoute = ({members, entries, previewRows, runInvocationCid,
@@ -214,43 +219,48 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
       const member = members[memberIndex];
       if (member === undefined) reject('InvalidInstalledRowEffectConfirmation');
       const {site, responseConfirmation} = ownerOf(member);
-      if (responseConfirmation === undefined || !needsConfirmation(projected)) return undefined;
       // Keep the synchronous path unchanged when there is no read to start.
-      return (async () => {
+      const unavailable = () => reject('InstalledEffectConfirmationPlanUnavailable');
+      async function start(confirmation: Hook, originalProjection: Projection,
+        requirePhase: () => ConfirmationPhase, adopt: (confirmed: unknown) => Projection) {
         requireOpen();
         active++;
         try {
           const sourceIndex = dispatchIndexes[memberIndex]?.[rowIndex];
           const entry = entries![memberIndex]?.[sourceIndex!];
-          if (entry === undefined || !['apply', 'resume'].includes(operationPhase) ||
-              typeof physicalOperations !== 'function') reject('InstalledEffectConfirmationPlanUnavailable');
+          if (entry === undefined || typeof physicalOperations !== 'function') {
+            return unavailable();
+          }
+          const phase = requirePhase();
           signal?.throwIfAborted();
           assertClaimedCurrent();
           // Effect approval/current cannot stand in for this separately scoped
           // read. Keep the original request/dispatch and already captured reply.
-          const decision = await readDecision(member, responseConfirmation.resource,
+          const decision = await readDecision(member, confirmation.resource,
             subjectCid, signal, assertClaimedCurrent);
           assertClaimedCurrent();
-          const facts = {operation: responseConfirmation.operation, decision,
-            resource: responseConfirmation.resource, runInvocationCid,
+          const facts = {operation: confirmation.operation, decision,
+            resource: confirmation.resource, runInvocationCid,
             dispatchRequestCid: dispatches[memberIndex], maxUses: 1};
           const originalAuthorization = controlConstruction === undefined ? site.issueReadGrant(facts)
             : (controlConstruction.grant ?? controlConstruction)(site, site.issueReadGrant, [facts]);
           assertClaimedCurrent();
           const confirmed = await physicalOperations({member, rowIndex: sourceIndex!,
-            phase: `${operationPhase}-confirm`, operation: responseConfirmation.operation,
+            phase, operation: confirmation.operation,
             site, originalAuthorization,
-            useId: `${dispatches[memberIndex]}-${operationPhase}-confirm-${subjectCid}-${rowIndex}`,
-            resource: responseConfirmation.resource, purpose: 'read', runInvocationCid,
+            useId: `${dispatches[memberIndex]}-${phase}-${subjectCid}-${rowIndex}`,
+            resource: confirmation.resource, purpose: 'read', runInvocationCid,
             dispatchRequestCid: dispatches[memberIndex], assertCurrent: assertClaimedCurrent, signal,
-            invoke: (context: unknown) => Reflect.apply(responseConfirmation.request, responseConfirmation.receiver,
+            invoke: (context: unknown) => Reflect.apply(confirmation.request, confirmation.receiver,
               [{member, request: entry.request, current: description, ...context as object,
-                providerEvidence: projected.providerEvidence, signal, controlConstruction}])});
+                providerEvidence: originalProjection.providerEvidence, signal, controlConstruction}])});
           assertClaimedCurrent();
           signal?.throwIfAborted();
-          return confirmed === undefined ? projected : confirmed as Projection;
+          return adopt(confirmed);
         } finally {active--;}
-      })();
+      }
+      return moon.clientStartEffectResponseConfirmation(responseConfirmation, projected, operationPhase,
+        start, unavailable);
     };
     const bindDispatch = ({members: claims, subjectCid: activeSubject, signal,
       decisions}: DispatchBinding<Member>) => {

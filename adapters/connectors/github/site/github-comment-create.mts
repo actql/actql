@@ -33,11 +33,12 @@ type WireRequest = Readonly<{body: string; refused?: undefined}> | Readonly<{ref
 type WireRefusal = Readonly<{kind: string; type?: string}>;
 type SubjectReply = Readonly<{subject: Readonly<{number: number; node_id: string}>; code?: undefined}> |
   Readonly<{code: string; definitive: boolean; refusal?: WireRefusal; failure?: unknown}>;
-type OriginalReply = Readonly<{original?: Readonly<{subject_id: string}>; refused?: WireRefusal}>;
+type OriginalReply = Readonly<{refused?: WireRefusal}>;
 type ConfirmedEffect = Readonly<{kind: 'typed-success-response'; outcome: Readonly<{
   state: 'applied'; action: 'created'; result: Readonly<{id: string; node_id: string}>;
 }>}>;
-type ConfirmationReply = Readonly<{subject_id?: string; observation?: ConfirmedEffect; refused?: string}>;
+type ConfirmationReply = Readonly<{observation: ConfirmedEffect; refused?: undefined}> |
+  Readonly<{refused: string}>;
 type CodecLimits = readonly [maxBytes: number, maxNodes: number, maxDepth: number];
 type RequestIdentity = Readonly<{githubCommentRequestCid(origin: string, body: string): string | null | undefined}>;
 type RequestCodec = RequestIdentity & Readonly<{githubAddCommentRequestJson(subject: string, body: string): string}>;
@@ -161,7 +162,7 @@ export function restoreGitHubCommentRequest({moon, request, logical, requestTag,
   const admitted = JSON.parse(moon.githubOriginalMarkedCommentRequestJson(
     Buffer.from(original.body, 'utf8'), owned.maxRequestBytes,
     owned.maxNodes, owned.maxDepth, savedBinding, approvedBinding, original.requestCid)) as OriginalReply;
-  if (admitted.refused !== undefined || admitted.original?.subject_id !== expected.subjectId) fail(invalid);
+  if (admitted.refused !== undefined) fail(invalid);
   return Object.freeze(request) as MarkedRequest;
 }
 
@@ -203,12 +204,6 @@ export function projectGitHubCommentConfirmation({moon, request, providerEvidenc
     request.logicalBody, request.requestTag)) as ConfirmationReply;
   if (projected.refused !== undefined) return undefined;
   const confirmed = projected.observation;
-  if (projected.subject_id !== request.subjectId || confirmed?.kind !== 'typed-success-response' ||
-      confirmed.outcome?.state !== 'applied' || confirmed.outcome.action !== 'created' ||
-      confirmed.outcome.result?.id !== String(providerEvidence.comment_id) ||
-      confirmed.outcome.result.node_id !== providerEvidence.node_id) {
-    fail('ForeignGitHubCommentConfirmation');
-  }
   Object.freeze(confirmed.outcome.result);
   Object.freeze(confirmed.outcome);
   return Object.freeze(confirmed);

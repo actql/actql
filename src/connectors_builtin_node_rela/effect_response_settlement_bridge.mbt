@@ -9,10 +9,7 @@ pub type JsEffectSettlementPorts
 pub type JsEffectSettlementValue
 
 ///|
-#export_name("clientEffectRowDataMatches")
-pub fn client_effect_row_data_matches(left : String, right : String) -> Bool {
-  @effect.effect_row_data_matches(left, right)
-}
+extern "js" fn JsEffectSettlementValue::is_absent(self : Self) -> Bool = "(value) => value === undefined"
 
 ///|
 extern "js" fn JsEffectSettlementValue::projection_kind(self : Self) -> String = "(projection) => projection?.kind ?? ''"
@@ -34,30 +31,69 @@ fn effect_response_projection(
 }
 
 ///|
-#export_name("clientEffectResponseNeedsConfirmation")
-pub fn client_effect_response_needs_confirmation(
+#export_name("clientStartEffectResponseConfirmation")
+pub fn client_start_effect_response_confirmation(
+  confirmation : JsEffectSettlementValue,
   projection : JsEffectSettlementValue,
-) -> Bool {
-  @effect.effect_response_needs_confirmation(
-    effect_response_projection(projection.projection_kind()),
-    () => projection.has_provider_evidence(),
+  operation_phase : String,
+  start : (
+    JsEffectSettlementValue,
+    JsEffectSettlementValue,
+    () -> String,
+    (JsEffectSettlementValue) -> JsEffectSettlementValue,
+  ) -> JsEffectSettlementValue,
+  invalid_plan : () -> String,
+) -> JsEffectSettlementValue {
+  if confirmation.is_absent() ||
+    !@effect.effect_response_needs_confirmation(
+      effect_response_projection(projection.projection_kind()),
+      () => projection.has_provider_evidence(),
+    ) {
+    return no_effect_settlement()
+  }
+  start(
+    confirmation,
+    projection,
+    () => {
+      match operation_phase {
+        "apply" => "apply-confirm"
+        "resume" => "resume-confirm"
+        _ => invalid_plan()
+      }
+    },
+    confirmed => if confirmed.is_absent() { projection } else { confirmed },
   )
 }
 
 ///|
-extern "js" fn retained_effect_outcome() -> JsEffectSettlementValue =
-  #|() => Object.freeze({kind: 'retained-outcome'})
+extern "js" fn effect_recovery_continuation(
+  continuation : ((JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue,
+) -> JsEffectSettlementValue =
+  #|continuation => continuation
 
 ///|
-extern "js" fn recovered_effect_projection(
-  projected : JsEffectSettlementValue,
-) -> JsEffectSettlementValue =
-  #|(projected) => Object.freeze({kind: 'projection', projected})
+extern "js" fn JsEffectSettlementValue::continue_recovery(
+  self : Self,
+  finish : (JsEffectSettlementValue) -> JsEffectSettlementValue,
+) -> JsEffectSettlementValue = "(continueRecovery, finish) => continueRecovery(finish)"
+
+///|
+#export_name("clientContinueEffectResponseRecovery")
+pub fn client_continue_effect_response_recovery(
+  recovered : JsEffectSettlementValue,
+  finish : (JsEffectSettlementValue) -> JsEffectSettlementValue,
+) -> JsEffectSettlementValue {
+  if recovered.is_absent() {
+    finish(no_effect_settlement())
+  } else {
+    recovered.continue_recovery(finish)
+  }
+}
 
 ///|
 #export_name("clientRecoverEffectResponseProjection")
 pub fn client_recover_effect_response_projection(
-  confirmation_available : Bool,
+  confirmation : JsEffectSettlementValue,
   outcome_is_recorded : () -> Bool,
   commit_original : () -> Unit,
   project_stored : () -> JsEffectSettlementValue,
@@ -66,7 +102,7 @@ pub fn client_recover_effect_response_projection(
     @effect.EffectRecoveredProjection[JsEffectSettlementValue],
     Unit,
   ] = @effect.recover_effect_response_projection(
-    confirmation_available,
+    !confirmation.is_absent(),
     outcome_is_recorded,
     () => {
       commit_original()
@@ -75,8 +111,10 @@ pub fn client_recover_effect_response_projection(
     () => Ok(project_stored()),
   )
   match result {
-    Ok(RetainedOutcome) => retained_effect_outcome()
-    Ok(Reprojected(projected)) => recovered_effect_projection(projected)
+    Ok(RetainedOutcome) =>
+      effect_recovery_continuation(_ => no_effect_settlement())
+    Ok(Reprojected(projected)) =>
+      effect_recovery_continuation(finish => finish(projected))
     Err(_) => abort("Unreachable JS recovery port result")
   }
 }

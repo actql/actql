@@ -115,8 +115,6 @@ pub fn effect_risk_acceptance_unsigned_payload_cid(EffectRiskAcceptanceBody) -> 
 
 pub fn effect_row_action_code(EffectRowAction) -> Int32
 
-pub fn effect_row_data_matches(String, String) -> Bool
-
 pub fn effect_row_mapped_request_matches(String, () -> Bool, () -> Bool, (EffectRowRequestField) -> String) -> Bool
 
 pub fn effect_row_preview_matches(String, () -> Bool, (EffectRowRequestField) -> String) -> Bool

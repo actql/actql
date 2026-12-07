@@ -3,15 +3,12 @@
 pub type CommentProfileInput
 
 ///|
-extern "js" fn CommentProfileInput::own_keys(self : Self) -> FixedArray[String] =
-  #|value => value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : []
-
-///|
-fn CommentProfileInput::has_keys(self : Self, required : Array[String]) -> Bool {
-  let names = self.own_keys()
-  names.length() == required.length() &&
-  required.iter().all(name => names.contains(name))
-}
+extern "js" fn CommentProfileInput::has_keys(
+  self : Self,
+  keys : FixedArray[String],
+) -> Bool =
+  #|(value, keys) => value !== null && typeof value === 'object' &&
+  #|  !Array.isArray(value) && Object.keys(value).sort().join('\0') === keys.join('\0')
 
 ///|
 extern "js" fn CommentProfileInput::property(self : Self, key : String) -> Self = "(value, key) => value[key]"
@@ -58,7 +55,7 @@ extern "js" fn invalid_profile(code : String) -> CommentProfileInput =
 fn read_profile_field(
   input : CommentProfileInput,
 ) -> @catalog.CommentProfileField? {
-  guard input.has_keys(@catalog.CommentProfileField::field_names()) else {
+  guard input.has_keys(["field", "null_behavior", "target"]) else {
     return None
   }
   Some({
@@ -72,9 +69,7 @@ fn read_profile_field(
 fn read_profile_write(
   input : CommentProfileInput,
 ) -> @catalog.CommentProfileWrite? {
-  guard input.has_keys(@catalog.CommentProfileWrite::field_names()) else {
-    return None
-  }
+  guard input.has_keys(["resource", "sources"]) else { return None }
   let sources = []
   for
     field in input
@@ -93,17 +88,22 @@ pub fn github_check_effect_profile(
   is_absolute : (String) -> Bool,
 ) -> CommentProfileInput {
   let invalid = "InvalidInstalledEffectProfile"
-  guard input.has_keys(@catalog.CommentEffectProfile::field_names()) else {
+  guard input.has_keys([
+    "accountConfigurationWire", "connectorId", "publicationPath", "siteProfilePath",
+    "version", "writes",
+  ]) else {
     return invalid_profile(invalid)
   }
   let connector_id = input.property("connectorId").string()
   let account = input.property("accountConfigurationWire").string()
   let site = input.property("siteProfilePath").string()
   let publication = input.property("publicationPath").string()
-  let version = input.property("version").string()
-  guard @catalog.valid_comment_profile_header(
-    version, connector_id, account, site, publication, is_absolute,
-  ) else {
+  let version = @catalog.installed_comment_profile_version
+  guard input.property("version").string() == version &&
+    !connector_id.is_empty() &&
+    !account.is_empty() &&
+    is_absolute(site) &&
+    is_absolute(publication) else {
     return invalid_profile(invalid)
   }
   let writes = []

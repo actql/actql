@@ -425,7 +425,7 @@ fn LocalCommandPreparationOriginal::apply_saved_effect_files(
       .application_original_in_original_read()
       .unwrap_or_else(() => stop("LocalCheckpointOriginalUnavailable"))
     let (locator, key, basis) = continuation
-      .prepare_application_row_in_original_read(
+      .prepare_application_file_row_in_original_read(
         member_index,
         ordinal,
         row.request_cid,

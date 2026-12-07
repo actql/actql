@@ -3,7 +3,6 @@ package "actql/actql/connectors/github/catalog"
 
 import {
   "actql/actql/connector_io",
-  "actql/actql/decode_core",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -12,8 +11,6 @@ import {
 pub let add_comment_mutation : String
 
 pub fn add_comment_request(String, String) -> Result[String, CommentRequestIssue]
-
-pub fn admit_comment_effect_profile(@decode_core.Cursor, (String) -> Bool) -> Result[CommentEffectProfile, CommentProfileIssue]
 
 pub fn admit_original_marked_comment_request(Bytes, PageLimits, String, String, String, String, String) -> Result[Unit, GraphqlResponseIssue]
 
@@ -141,21 +138,9 @@ pub fn source_read_query_units() -> Int32
 
 pub let user_agent : String
 
-pub fn valid_comment_profile_header(String, String, String, String, String, (String) -> Bool) -> Bool
-
 // Errors
 
 // Types and methods
-pub(all) struct CommentEffectProfile {
-  version : String
-  connector_id : String
-  account_configuration_wire : String
-  site_profile_path : String
-  publication_path : String
-  writes : Array[CommentProfileWrite]
-}
-pub fn CommentEffectProfile::field_names() -> Array[String]
-
 pub(all) enum CommentExchange {
   CheckSubject
   CreateComment
@@ -175,7 +160,6 @@ pub(all) struct CommentProfileField {
   field : String
   null_behavior : String
 }
-pub fn CommentProfileField::field_names() -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CommentProfileIssue {
@@ -188,7 +172,6 @@ pub(all) struct CommentProfileWrite {
   resource : String
   sources : Array[CommentProfileField]
 }
-pub fn CommentProfileWrite::field_names() -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CommentRequestIssue {

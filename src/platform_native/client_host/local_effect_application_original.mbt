@@ -301,15 +301,16 @@ fn retained_effect_ordered_row_key(
 
 ///|
 /// Prepare only the original row's immutable Ledger inputs. The public
-/// continuation selects Program/Unit, Preview, key and source retention from
-/// its retained Saved owner. The caller supplies its actual finalized request.
-/// Neither CID is a permission, holding or send grant. The existing original
-/// Read backs these constructors before they run.
+/// continuation selects Program/Unit, Preview and key from its retained Saved
+/// owner; the caller supplies its actual finalized request and selected
+/// retention contract. Neither CID is a permission, holding or send grant.
+/// The existing original Read backs these constructors before they run.
 pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read(
   self : NativeLocalEffectResumeOriginal,
   member_index : Int32,
   row_ordinal : Int32,
   canonical_request_cid : String,
+  retention_contract_cid : String,
 ) -> Result[
   (
     @effect.LogicalItemLocator,
@@ -322,17 +323,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard @publication.effect_preview_member_effect_id(
-      original.preview,
-      member_index,
-    )
-    is Some(effect_id) &&
-    @publication.captured_run_effect_source_retention_cid(
-      original.captured,
-      effect_id,
-    )
-    is Some(retention_contract_cid) &&
-    self.subject is Some(SavedSigningSubject(read)) &&
+  guard self.subject is Some(SavedSigningSubject(read)) &&
     original.ordered_row_key(member_index, row_ordinal) is Some(key) else {
     return Err(HostAttestationUnavailable)
   }
@@ -370,6 +361,13 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read
   // max_item_bytes + 18 * max_name_bytes + 512, nodes + 8, depth + 2.
   // Names are already checked; 3 bytes per retained UTF16 unit bounds their
   // UTF8 representation without allocating an unbacked measurement buffer.
+  guard @publication.effect_preview_member_effect_id(
+      original.preview,
+      member_index,
+    )
+    is Some(effect_id) else {
+    return Err(HostAttestationUnavailable)
+  }
   let name_units = Int32::max(
     program.id.length(),
     Int32::max(node.length(), effect_id.length()),
@@ -848,6 +846,43 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_orig
     Err(_) => return Err(HostAttestationUnavailable)
   }
   Ok((request, cid, identity, changes_wire, version))
+}
+
+///|
+/// The saved computation's SAME member selects its existing retention policy;
+/// no caller CID stands in for a missing contract or physical Store holding.
+pub fn NativeLocalEffectResumeOriginal::prepare_application_file_row_in_original_read(
+  self : Self,
+  member_index : Int32,
+  row_ordinal : Int32,
+  canonical_request_cid : String,
+) -> Result[
+  (
+    @effect.LogicalItemLocator,
+    @effect.EffectDispatchKey,
+    @effect.EffectLedgerBasis,
+  ),
+  NativeLocalInitialHostAttestationIssue,
+] {
+  let original = match self.application_original_in_original_read() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @publication.effect_preview_member_effect_id(
+      original.preview,
+      member_index,
+    )
+    is Some(effect_id) &&
+    @publication.captured_run_effect_source_retention_cid(
+      original.captured,
+      effect_id,
+    )
+    is Some(retention) else {
+    return Err(HostAttestationUnavailable)
+  }
+  self.prepare_application_row_in_original_read(
+    member_index, row_ordinal, canonical_request_cid, retention,
+  )
 }
 
 ///|
