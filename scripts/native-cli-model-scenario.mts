@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {constants} from 'node:fs';
-import {lstat, mkdir, open, readFile, realpath, rename, unlink, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, open, readFile, realpath, rename, rmdir, unlink, writeFile} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {Duplex} from 'node:stream';
@@ -822,6 +822,31 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       assert.deepEqual(wrapper.ref, lookup.ref);
       assert.deepEqual(wrapper.submissionRef, lookup.submissionRef);
       assert(typeof saved.sqliteOpenCalls === 'number' && typeof foreign.sqliteOpenCalls === 'number');
+      if (terminal || dependent === 'lost-reply') {
+        assert.deepEqual([foreign.sqliteOpenCalls, saved.sqliteOpenCalls], [1, 1]);
+        // Both commands already hold the same Journal. Block only Publication
+        // admission to prove it happens after both references have matched.
+        const lock = join(project, 'results', '.actql-publication.lock');
+        const originalLock = join(root, 'publication-observation.lock');
+        await rename(lock, originalLock);
+        try {
+          await mkdir(lock, {mode: 0o700});
+          try {
+            for (const [phase, file, message] of [
+              ['status-foreign-ref-store-blocked', 'foreign-run-ref.json', 'LocalOriginalRunReferenceMismatch'],
+              ['status-ref-store-blocked', 'run-ref.json', 'LocalRunObservationStoreCleanupPending'],
+            ] as const) {
+              const blocked = await cli(phase, args(file), {expectedFailure: {code: 'ACTQL_E_COMMAND_FAILED', message}});
+              assert.equal(blocked.physicalRequests, before);
+              assert.deepEqual(blocked.events, []);
+            }
+          } finally {
+            await rmdir(lock);
+          }
+        } finally {
+          await rename(originalLock, lock);
+        }
+      }
       return {wrapper, opened: saved.sqliteOpenCalls, foreignOpened: foreign.sqliteOpenCalls};
     }
     const protectedChecks: ProtectedCheck[] = [];
@@ -904,7 +929,6 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       const {wrapper, opened, foreignOpened} = await referenceStatus(lookup);
       assert.deepEqual(wrapper.state, terminalRun.state);
       assert.equal(wrapper.controlRevision, terminalRun.controlRevision);
-      assert(opened > foreignOpened, 'Expected Store open only after matching both references');
       assert.deepEqual(await observeCustody(), custody, 'Cold status changed original Run or Model custody');
       requireSends(1);
       assert.equal(new Set(phases.map(phase => phase.pid)).size, phases.length);
@@ -974,7 +998,6 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       const {wrapper, opened, foreignOpened} = await referenceStatus(lookup);
       assert.deepEqual(wrapper.state, terminalRun.state);
       assert.equal(wrapper.controlRevision, terminalRun.controlRevision);
-      assert(opened > foreignOpened, 'Expected the original Store open only after matching both references');
       assert.deepEqual(await observeCustody(), custody, 'Cold status changed original Run or Model custody');
       const [producer] = custody.observed;
       const readStatus = (phase: string, options?: CommandOptions): Promise<ModelCommand> =>
