@@ -91,7 +91,7 @@ type ValuesObservation = Parameters<ReturnType<typeof installNodeValuesSubmissio
   Pick<ValuesPreparing, 'fundEncode' | 'maxRecords'>;
 type ValuesRetained = NonNullable<ReturnType<ReturnType<typeof installNodeValuesSubmission>['observe']>>;
 type ValuesEffectWrite = ReturnType<typeof installNodeValuesSubmission>['effectFirstWrite'];
-type ValuesEffectAdmission = Omit<Parameters<ValuesEffectWrite>[0], keyof ValuesObservation | 'requestObservedAt'>;
+type ValuesEffectAdmission = Omit<Parameters<ValuesEffectWrite>[0], keyof ValuesObservation | 'intent' | 'requestObservedAt'>;
 export type NodeValuesSubmissionOriginal = ValuesObservation & Readonly<{
   journal: ReturnType<typeof openNodeValuesJournal>;
   request: Submission;
@@ -404,7 +404,8 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         reply = await submit(submitted, Object.freeze({...original, journal: values.journal,
           request: submitted, intent: originalIntent,
           effectFirstWrite(input: ValuesEffectAdmission) {
-            const committed = submission.effectFirstWrite({...input, ...original, requestObservedAt: clock.observedAt});
+            const committed = submission.effectFirstWrite({...input, ...original,
+              intent: originalIntent, requestObservedAt: clock.observedAt});
             effectAdmission = committed.admissionWire;
             return committed.pending;
           }}));

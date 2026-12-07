@@ -7,6 +7,7 @@ pub fn client_commit_node_effect_first_write(
   journal : @node_journal.Journal,
   owner : @client_local_host.ClientInstalledManagedRun,
   materials : @publication_host.ClientEffectJournalMaterials,
+  intent : @publication_host.ClientSubmittedIntent,
   select_submission : (@node_journal.WriteRows) -> @publication_host.ClientLocalNodeValuesSubmission,
   policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
   retention : @publication.PublicationContract,
@@ -28,6 +29,7 @@ pub fn client_commit_node_effect_first_write(
         @client_local_host.prepare_installed_node_effect_first_write(
           owner,
           materials,
+          intent,
           submitted,
           policy,
           retention,

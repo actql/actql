@@ -64,7 +64,8 @@ type Runtime = NameRuntime & Readonly<{
     fundSubmission: FundDecode, fundRun: FundDecode, current: () => boolean): unknown;
   clientNodeValuesReadyAdmissionWire(snapshot: RuntimeObject): unknown;
   clientCommitNodeEffectFirstWrite(journal: Journal['scopedFacts'], managedRun: object, materials: object,
-    submission: (rows: Rows) => RuntimeObject, policy: object, retention: object, publisher: NodeValuesPublicationBinding,
+    intent: RuntimeObject, submission: (rows: Rows) => RuntimeObject, policy: object, retention: object,
+    publisher: NodeValuesPublicationBinding,
     startedAt: number, observedAt: string, maxRecords: number, fundBody: (bytes: bigint) => boolean,
     fundCandidate: (held: bigint, scratch: bigint) => boolean, fundEncode: FundEncode, assertCurrent: () => void): unknown;
 }>;
@@ -88,7 +89,8 @@ type Ready = Observation & Readonly<{
   fundEncode: FundEncode;
 }>;
 type EffectFirstWrite = Observation & Readonly<{
-  managedRun: object; materials: object; policy: object; retention: object; publisher: NodeValuesPublicationBinding;
+  managedRun: object; materials: object; intent: RuntimeObject; policy: object; retention: object;
+  publisher: NodeValuesPublicationBinding;
   startedAt: number; requestObservedAt: string; maxRecords: number; fundEncode: FundEncode;
   fundCandidate(held: bigint, scratch: bigint): boolean;
 }>;
@@ -490,7 +492,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
   return Object.freeze({
     observeName,
     effectFirstWrite(input: EffectFirstWrite) {
-      const first = runtime.clientCommitNodeEffectFirstWrite(journal.scopedFacts, input.managedRun, input.materials,
+      const first = runtime.clientCommitNodeEffectFirstWrite(journal.scopedFacts, input.managedRun, input.materials, input.intent,
         rows => {
           const observed = read(rows, input);
           if (observed === undefined) throw issue('ClientSubmittedIntentCustodyLost');

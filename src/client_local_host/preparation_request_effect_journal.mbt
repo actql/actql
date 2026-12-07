@@ -118,6 +118,7 @@ pub fn[I, E] prepare_request_effect_journal_append(
 pub fn[E] prepare_installed_node_effect_first_write(
   owner : ClientInstalledManagedRun,
   material : @publication_host.ClientEffectJournalMaterials,
+  intent : @publication_host.ClientSubmittedIntent,
   observed : @publication_host.ClientLocalNodeValuesSubmission,
   installed_policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
   retention : @publication.PublicationContract,
@@ -176,7 +177,7 @@ pub fn[E] prepare_installed_node_effect_first_write(
   }
   @publication_host.prepare_client_effect_run_journal_append(
     snapshot,
-    record.intent,
+    intent,
     material,
     profile,
     retention,
