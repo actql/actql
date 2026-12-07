@@ -149,15 +149,34 @@ test('Result usage observation follows actual successful frame completion once',
 });
 
 test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows',async()=>{
-  let reads=0,closes=0;
-  const marker=new Error('OriginalRows');
-  const partial=wrap({frames:{async *[Symbol.asyncIterator](){try{yield 1;yield 2;}finally{closes++;}}}},()=>{reads++;});
-  for await(const row of partial.frames){assert.equal(row,1);break;}
-  assert.equal(reads,0);assert.equal(closes,1);
-  const failed=wrap({frames:{async *[Symbol.asyncIterator](){throw marker;}}},()=>{reads++;});
-  await assert.rejects(async()=>{for await(const row of failed.frames)assert.fail(String(row));},error=>error===marker);
-  assert.equal(reads,0);
-  const successful=wrap({frames:{async *[Symbol.asyncIterator](){yield 3;}}},()=>{throw new Error('OptionalObserver');});
-  const result=[];for await(const row of successful.frames)result.push(row);
-  assert.deepEqual(result,[3]);await successful.close();
+  let reads = 0, closes = 0;
+  const marker = Object.assign(new Error('OriginalRows'), {code: 'ResultUnavailable'});
+  const partial = await readLiveResult(async (_request, sink) => {
+    try {
+      await writeLiveRow(sink, 1);
+      await writeLiveRow(sink, 2);
+      await sink.finish();
+    } finally {
+      closes++;
+    }
+  }, () => {reads++;});
+  for await (const row of partial.frames) {
+    assert.deepEqual(row.value, {id: 1});
+    break;
+  }
+  assert.equal(reads, 0);
+  assert.equal(closes, 1);
+  const failed = await readLiveResult(() => {throw marker;}, () => {reads++;});
+  await assert.rejects(async () => {for await (const row of failed.frames) assert.fail(String(row));},
+    {code: 'ResultUnavailable'});
+  assert.equal(reads, 0);
+  const successful = await readLiveResult(async (_request, sink) => {
+    await writeLiveRow(sink, 3);
+    await sink.finish();
+  }, () => {reads++; throw new Error('OptionalObserver');});
+  const result = [];
+  for await (const row of successful.frames) result.push(row.value);
+  assert.deepEqual(result, [{id: 3}]);
+  await successful.close();
+  assert.equal(reads, 1);
 });
