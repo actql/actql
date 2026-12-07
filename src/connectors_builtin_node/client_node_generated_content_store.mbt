@@ -32,7 +32,7 @@ pub fn client_bind_node_generated_content_store(
 }
 
 ///|
-let node_content_namespace = "captured_content"
+let node_content_namespace : String = @publication_host.CLIENT_CAPTURED_CONTENT_NAMESPACE
 
 ///|
 let node_content_quota_namespace = "publication_payload"
@@ -626,9 +626,7 @@ pub fn client_recover_node_generated_content(
   .write(
     (rows, _) => {
       let writer = rows.record_writer()
-      let next = writer.scan_revision(
-        node_content_namespace, 0L, node_content_record_limit,
-      )
+      let next = writer.scan_pending_content(node_content_record_limit)
       let mut last = ""
       while true {
         let (holding, body) = match next(last) {
