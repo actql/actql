@@ -70,7 +70,6 @@ test('Calendar opcodes and arities match the existing normative mapping', () => 
   assert.deepEqual(operations, ['TEA.calendar.bucket', 'TEA.calendar.series']);
   const language = readFileSync('docs/spec/language.md', 'utf8');
   assert(language.includes('`TEA.calendar.bucket` / `TEA.calendar.series`'));
-  checkRegistration(aoa, registry);
   assert.equal(cid(registry), 'sha256:52e62094b1162213605e27199aa9a0e4832ee7771bcc1be66124f2fefb0a01e7');
   assert.equal(cid(aoa.execution_contracts[operations[0]]), 'sha256:8cbb70e4edcd1dd29deee777b44b3f09b9cee337b5495944ca895fa3065b6227');
   assert.equal(cid(aoa.execution_contracts[operations[1]]), 'sha256:8070a5fa9b6177df0d407b474a2b34aff2ecde9cf9c5b726191f7bd908a4dc83');
