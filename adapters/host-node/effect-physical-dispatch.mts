@@ -47,6 +47,9 @@ type EffectSendRuntime = Readonly<{
     record(ticket: Extract<Ownership<Ticket>, {claimed: true}>, observed: Observed,
       observation: AdmittedObservation): Recorded;
   }>): Promise<Readonly<{claimed: false; ownership: RefusedOwnership}> | Recorded>;
+  clientProjectRecordedEffectResponse<Physical, Response, Projected>(
+    physical: Physical, stored: Response, project: ((stored: Response) => Projected) | undefined,
+  ): Physical | Projected;
   clientRequireEffectBatchResponse<Response>(response: Response | undefined): Response;
 }>;
 
@@ -110,8 +113,7 @@ export async function captureClaimedEffectResponse<Original extends Physical, Re
         statusCode: observation.statusCode,
         responseBytes: observation.body,
       });
-      // Interpret provider bytes only after they are durable.
-      const projected = projectStored === undefined ? physical : projectStored(stored.response);
+      const projected = runtime.clientProjectRecordedEffectResponse(physical, stored.response, projectStored);
       return Object.freeze({claimed: true, ownership, physical: projected, response: stored.response});
     },
   });

@@ -8,6 +8,9 @@ import {createInstalledRowEffectDriverControls} from './installed-row-effect-dri
 import {createInstalledRowEffectReadDecision} from './installed-row-effect-authorization.mjs';
 import {parse} from 'acorn';
 import * as providerMoon from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
+import {clientStartEffectResponseConfirmation, clientRecoverEffectResponseProjection,
+  clientContinueEffectResponseRecovery}
+  from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {captureInstalledStandardCreateLimits, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
@@ -122,7 +125,7 @@ function fixture(options = {}) {
     }}};
   const ownerOf = original => {assert.strictEqual(original, member); return owner;};
   const readDecision = createInstalledRowEffectReadDecision({ownerOf});
-  const routeControls = {ownerOf, fail, readDecision};
+  const routeControls = {moon: {clientStartEffectResponseConfirmation}, ownerOf, fail, readDecision};
   const routeInput = {
     members: [member], entries: [[{request: originalRequest, requestCid: originalRequest.requestCid, value}]],
     previewRows: [[{}]], runInvocationCid: 'original invocation', dispatches: ['original dispatch'],
@@ -146,7 +149,11 @@ function fixture(options = {}) {
   return {route, routeControls, routeInput, driver, write, construction, owner, events, readCalls, originalRequest, credential, callResource,
     projectOwnedResponse, writeAuthorization,
     grantCount: () => grantCount, revoke: () => {current = false;},
-    confirm: projected => route.confirmResponse({memberIndex: 0, rowIndex: 0, projected, current: {}, signal: undefined})};
+    confirm: async projected => {
+      const confirmation = route.startResponseConfirmation({memberIndex: 0, rowIndex: 0, projected,
+        current: {}, signal: undefined});
+      return confirmation === undefined ? projected : confirmation;
+    }};
 }
 function readReply(request) {
   return Buffer.from(JSON.stringify({data: {node: {__typename: 'IssueComment', id: 'IC_original', databaseId: 7,
@@ -221,6 +228,10 @@ test('actual initial and cold confirmation keep different physical phases and fr
     const h = fixture({phase}); applied(await h.confirm(pending));
     assert.equal(h.readCalls.length, 1); assert.equal(h.grantCount(), 1);
   }
+  const preview = fixture({phase: 'preview'});
+  await assert.rejects(preview.confirm(pending), {code: 'InstalledEffectConfirmationPlanUnavailable'});
+  assert.equal(preview.grantCount(), 0);
+  assert.equal(preview.readCalls.length, 0);
 });
 
 test('actual route retains its original entries while the confirmation read is unsettled', async () => {
@@ -254,7 +265,9 @@ function cold(h, {outcome, commitError, callSignal} = {}) {
     commentEdge: {node: {id: 'IC_original', databaseId: 7}}, subject: {__typename: 'Issue', id: value.subject_id}}}}));
   const stored = {credentialUseCid: tag, statusCode: 200, responseBytes: response};
   const entry = {request: h.originalRequest, requestCid: h.originalRequest.requestCid};
-  const moon = {}, scope = {}, keys = [[{}]], admitted = {}, members = [member];
+  const moon = {clientStartEffectResponseConfirmation, clientRecoverEffectResponseProjection,
+    clientContinueEffectResponseRecovery};
+  const scope = {}, keys = [[{}]], admitted = {}, members = [member];
   const body = {invocation_cid: 'original invocation', run_identity_cid: 'original run',
     authoring_context: {authoring_context_cid: 'original authoring'},
     effects: [{changes: [{}], capability_evidence_cid: 'original capability'}]};

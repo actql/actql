@@ -27,6 +27,7 @@ fn retained_effect_preview_inputs(
     PairedInitialReviewerFixture,
     @client.NativeClientSubmissionReference,
   )? = None,
+  custody_probe? : Ref[(() -> Bool)?],
 ) -> Unit raise {
   let owner = materials.prepared
   let retention = retained_compute_effect_retention()
@@ -243,7 +244,14 @@ fn retained_effect_preview_inputs(
   // source/dependency facts through the complete computation capture Owner.
   if original_work is None {
     retained_effect_source_store(
-      consumer, materials, inputs, artifact, admitted_source, local_result, stop_custodies,
+      consumer,
+      materials,
+      inputs,
+      artifact,
+      admitted_source,
+      local_result,
+      stop_custodies,
+      custody_probe?,
     )
   }
   assert_true(

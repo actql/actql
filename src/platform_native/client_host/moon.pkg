@@ -68,6 +68,8 @@ import {
 }
 
 import {
+  "actql/actql/publication_payload" @payload,
+  "moonbitlang/core/async",
   "moonbitlang/core/json",
 } for "wbtest"
 

@@ -33,6 +33,23 @@ pub fn comment_effect_outcome(status : Int32, outcome : CommentOutcome) -> Json 
 }
 
 ///|
+/// Project success only from the exactly confirmed provider observation.
+/// The Host still owns the original claim and terminal receipt.
+pub fn confirmed_comment_effect_outcome(comment : ConfirmedComment) -> Json {
+  {
+    "kind": "typed-success-response",
+    "outcome": {
+      "state": "applied",
+      "action": "created",
+      "result": {
+        "id": Json(comment.id.to_string()),
+        "node_id": Json(comment.node_id),
+      },
+    },
+  }
+}
+
+///|
 fn comment_refusal(code : String, details : Json) -> Json {
   {
     "kind": "typed-failure-response",

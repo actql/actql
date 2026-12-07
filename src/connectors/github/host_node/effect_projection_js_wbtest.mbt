@@ -65,3 +65,39 @@ test "GitHub comment Effect uses the installed bundle and existing write sidecar
     is Err(WriteSpec(InvalidSpecification)),
   )
 }
+
+///|
+#cfg(target="js")
+extern "js" fn check_comment_profile_fixture(
+  wire : String,
+  check : (CommentProfileInput, (String) -> Bool) -> CommentProfileInput,
+) -> String =
+  #|(wire, check) => {
+  #|  try {
+  #|    const profile = check(JSON.parse(wire), path => path.startsWith('/'));
+  #|    return JSON.stringify(profile);
+  #|  } catch (issue) {
+  #|    return issue.code;
+  #|  }
+  #|}
+
+///|
+test "GitHub Effect installation admits only the common exact field names" {
+  let original =
+    #|{"connectorId":"original","version":"actql-installed-github-effect/0.1","siteProfilePath":"/site.json","publicationPath":"/publication.json","accountConfigurationWire":"{}","writes":[{"resource":"issue_comments","sources":[{"field":"cafe\u0301","target":"body","null_behavior":"reject"}]}]}
+  let admitted = check_comment_profile_fixture(
+    original, github_check_effect_profile,
+  )
+  assert_eq(@json.parse(admitted), @json.parse(original))
+  for
+    invalid in [
+      original.replace(old="\"connectorId\":", new="\"otherId\":"),
+      original.replace(old="\"resource\":", new="\"otherResource\":"),
+      original.replace(old="\"field\":", new="\"otherField\":"),
+    ] {
+    assert_eq(
+      check_comment_profile_fixture(invalid, github_check_effect_profile),
+      "InvalidInstalledEffectProfile",
+    )
+  }
+}

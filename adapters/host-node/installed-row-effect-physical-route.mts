@@ -71,12 +71,20 @@ type RouteInput<Member extends MemberRef> = Readonly<{
 type ConfirmationInput = Readonly<{
   memberIndex: number; rowIndex: number; projected: Projection | undefined; current: unknown; signal?: AbortSignal;
 }>;
+type ConfirmationPhase = 'apply-confirm' | 'resume-confirm';
+type ConfirmationRuntime = Readonly<{
+  clientStartEffectResponseConfirmation(hook: Hook | undefined, projection: Projection | undefined, phase: string,
+    start: (hook: Hook, projection: Projection, requirePhase: () => ConfirmationPhase,
+      adopt: (confirmed: unknown) => Projection) => Promise<Projection>,
+    invalidPlan: () => never): Promise<Projection> | undefined;
+}>;
 type DispatchBinding<Member extends MemberRef> = Readonly<{
   members: readonly Readonly<{claims: readonly EffectDispatchClaim[]}>[];
   subjectCid: string; signal?: AbortSignal; decisions: Parameters<CommitPorts<Member>['commitDecisions']>[0];
 }>;
 type DispatchInput = Readonly<{memberIndex: number; rowIndex: number; claim: EffectDispatchClaim; currentPreflight: object}>;
 type RouteControls<Member extends MemberRef> = Readonly<{
+  moon: ConfirmationRuntime;
   recipeOf(member: Member): InstalledEffectPlanRecipe | undefined;
   ownerOf(member: Member): Owner;
   fail(code: string, cause?: unknown): never;
@@ -91,7 +99,7 @@ type RouteControls<Member extends MemberRef> = Readonly<{
 }> & ReadPorts<Member> & CommitPorts<Member> & CapabilityPorts<Member>;
 
 export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>({
-  recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
+  moon, recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
   observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
   admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse, settle,
 }: RouteControls<Member>) {
@@ -207,45 +215,52 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
         return refreshed;
       } finally { active--; }
     };
-    const confirmResponse = async ({memberIndex, rowIndex, projected, current: description, signal}: ConfirmationInput) => {
+    const startResponseConfirmation = ({memberIndex, rowIndex, projected, current: description, signal}: ConfirmationInput) => {
       const member = members[memberIndex];
       if (member === undefined) reject('InvalidInstalledRowEffectConfirmation');
       const {site, responseConfirmation} = ownerOf(member);
-      if (responseConfirmation === undefined || projected?.kind !== 'provider-response' ||
-          projected.providerEvidence === undefined) return projected;
-      requireOpen();
-      active++;
-      try {
-        const sourceIndex = dispatchIndexes[memberIndex]?.[rowIndex];
-        const entry = entries![memberIndex]?.[sourceIndex!];
-        if (entry === undefined || !['apply', 'resume'].includes(operationPhase) ||
-            typeof physicalOperations !== 'function') reject('InstalledEffectConfirmationPlanUnavailable');
-        signal?.throwIfAborted();
-        assertClaimedCurrent();
-        // Effect approval/current cannot stand in for this separately scoped
-        // read. Keep the original request/dispatch and already captured reply.
-        const decision = await readDecision(member, responseConfirmation.resource,
-          subjectCid, signal, assertClaimedCurrent);
-        assertClaimedCurrent();
-        const facts = {operation: responseConfirmation.operation, decision,
-          resource: responseConfirmation.resource, runInvocationCid,
-          dispatchRequestCid: dispatches[memberIndex], maxUses: 1};
-        const originalAuthorization = controlConstruction === undefined ? site.issueReadGrant(facts)
-          : (controlConstruction.grant ?? controlConstruction)(site, site.issueReadGrant, [facts]);
-        assertClaimedCurrent();
-        const confirmed = await physicalOperations({member, rowIndex: sourceIndex!,
-          phase: `${operationPhase}-confirm`, operation: responseConfirmation.operation,
-          site, originalAuthorization,
-          useId: `${dispatches[memberIndex]}-${operationPhase}-confirm-${subjectCid}-${rowIndex}`,
-          resource: responseConfirmation.resource, purpose: 'read', runInvocationCid,
-          dispatchRequestCid: dispatches[memberIndex], assertCurrent: assertClaimedCurrent, signal,
-          invoke: (context: unknown) => Reflect.apply(responseConfirmation.request, responseConfirmation.receiver,
-            [{member, request: entry.request, current: description, ...context as object,
-              providerEvidence: projected.providerEvidence, signal, controlConstruction}])});
-        assertClaimedCurrent();
-        signal?.throwIfAborted();
-        return confirmed === undefined ? projected : confirmed as Projection;
-      } finally {active--;}
+      // Keep the synchronous path unchanged when there is no read to start.
+      const unavailable = () => reject('InstalledEffectConfirmationPlanUnavailable');
+      async function start(confirmation: Hook, originalProjection: Projection,
+        requirePhase: () => ConfirmationPhase, adopt: (confirmed: unknown) => Projection) {
+        requireOpen();
+        active++;
+        try {
+          const sourceIndex = dispatchIndexes[memberIndex]?.[rowIndex];
+          const entry = entries![memberIndex]?.[sourceIndex!];
+          if (entry === undefined || typeof physicalOperations !== 'function') {
+            return unavailable();
+          }
+          const phase = requirePhase();
+          signal?.throwIfAborted();
+          assertClaimedCurrent();
+          // Effect approval/current cannot stand in for this separately scoped
+          // read. Keep the original request/dispatch and already captured reply.
+          const decision = await readDecision(member, confirmation.resource,
+            subjectCid, signal, assertClaimedCurrent);
+          assertClaimedCurrent();
+          const facts = {operation: confirmation.operation, decision,
+            resource: confirmation.resource, runInvocationCid,
+            dispatchRequestCid: dispatches[memberIndex], maxUses: 1};
+          const originalAuthorization = controlConstruction === undefined ? site.issueReadGrant(facts)
+            : (controlConstruction.grant ?? controlConstruction)(site, site.issueReadGrant, [facts]);
+          assertClaimedCurrent();
+          const confirmed = await physicalOperations({member, rowIndex: sourceIndex!,
+            phase, operation: confirmation.operation,
+            site, originalAuthorization,
+            useId: `${dispatches[memberIndex]}-${phase}-${subjectCid}-${rowIndex}`,
+            resource: confirmation.resource, purpose: 'read', runInvocationCid,
+            dispatchRequestCid: dispatches[memberIndex], assertCurrent: assertClaimedCurrent, signal,
+            invoke: (context: unknown) => Reflect.apply(confirmation.request, confirmation.receiver,
+              [{member, request: entry.request, current: description, ...context as object,
+                providerEvidence: originalProjection.providerEvidence, signal, controlConstruction}])});
+          assertClaimedCurrent();
+          signal?.throwIfAborted();
+          return adopt(confirmed);
+        } finally {active--;}
+      }
+      return moon.clientStartEffectResponseConfirmation(responseConfirmation, projected, operationPhase,
+        start, unavailable);
     };
     const bindDispatch = ({members: claims, subjectCid: activeSubject, signal,
       decisions}: DispatchBinding<Member>) => {
@@ -364,11 +379,9 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
             preview: applyPreview, request: entry.request, current: now[memberIndex],
             observation: captured.physical.observation, headers: captured.physical.headers};
           let projected = projectOwnedResponse(member, projectionFacts, controlConstruction);
-          if (ownerOf(member).responseConfirmation !== undefined && projected?.kind === 'provider-response' &&
-              projected.providerEvidence !== undefined) {
-            projected = await confirmResponse({memberIndex, rowIndex, projected,
-              current: now[memberIndex], signal});
-          }
+          const confirmation = startResponseConfirmation({memberIndex, rowIndex, projected,
+            current: now[memberIndex], signal});
+          if (confirmation !== undefined) projected = await confirmation;
           const settled = settle({ledger, claim: ownedClaim, applyPreview,
             memberIndex, rowIndex, projected});
           return Object.freeze({claimed: true, physical: projected,
@@ -376,7 +389,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
         } finally { active--; }
       };
     };
-    return {current, bindDispatch, confirmResponse, assertClaimedCurrent, retire};
+    return {current, bindDispatch, startResponseConfirmation, assertClaimedCurrent, retire};
   };
 
   return physicalRoute;

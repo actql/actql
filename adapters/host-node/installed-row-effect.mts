@@ -268,13 +268,9 @@ const cidPattern = /^sha256:[0-9a-f]{64}$/u;
 const cid = (value: unknown) => `sha256:${createHash('sha256')
   .update(canonicalJson(value)).digest('hex')}`;
 const pendingCid = `sha256:${'0'.repeat(64)}`;
-// Data values (row values, targets, outcomes) keep their exact strings and
-// JSON keys through the shared value encoder's explicit data mode. The
-// configuration encoder serves only structural identity preimages here.
+// Data comparisons preserve exact strings and JSON keys.
 const sameValue = (left: unknown, right: unknown) =>
-  canonicalValueJson(left, {dataKeys: true}) ===
-    canonicalValueJson(right, {dataKeys: true});
-
+  canonicalValueJson(left, {dataKeys: true}) === canonicalValueJson(right, {dataKeys: true});
 const {commandContentBorrower, commandContentRow, prepareInstalledCreateRows} = createInstalledRowEffectCaptureValues(fail);
 
 const exportLimits = (output: OutputLimits) => [output.maxResultFields,
@@ -524,7 +520,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   });
 
   const physicalRoute = createInstalledRowEffectPhysicalRoute<RowMember>({
-    recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
+    moon, recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
     observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
     admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse, settle,
   }) as ReturnType<typeof createInstalledRowEffectPhysicalRoute<RowMember>> & CaptureControls['physicalRoute'];
