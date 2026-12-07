@@ -99,7 +99,7 @@ test('the generated built-in Source selects the supplied implementation under it
   assert.strictEqual(await loadInstalledConnectorModule(entry), implementation);
 });
 
-test('explicit empty selection generates empty role projections without reading other manifests', t => {
+test('explicit empty selection generates empty role projections without reading other manifests', async t => {
   const root = fixture(t);
   put(root, 'src/connectors/broken/connector-bundle.json', 'invalid unselected declaration');
   assert.equal(checkNodeAssembly(root, true, options([])), 0);
@@ -107,8 +107,10 @@ test('explicit empty selection generates empty role projections without reading 
   assert.deepEqual(readHostBundles(root, {names: []}), []);
   assert.doesNotMatch(readFileSync(join(root, 'src/selected_compute/compute.generated.mbt'), 'utf8'), /let mut count/);
   assert.equal(checkComputeAssembly(root, false, {names: [], directory: 'selected_compute'}), 0);
-  assert.equal(installedConnectorTable([]).size, 0);
-  assert.equal(installedEffectTable([]).size, 0);
+  const tablePath = 'adapters/selected-node/installations.generated.mjs';
+  const {installedConnectors} = await import(pathToFileURL(join(root, tablePath)).href);
+  assert.equal(installedConnectorTable(installedConnectors).size, 0);
+  assert.equal(installedEffectTable(installedConnectors).size, 0);
 
   const strategy = join(root, 'adapters/selected-node/strategy.generated.mjs');
   const declarations = join(root, 'adapters/selected-node/strategy.generated.d.mts');
