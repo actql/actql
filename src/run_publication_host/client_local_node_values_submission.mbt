@@ -377,9 +377,13 @@ pub fn[E] prepare_client_local_node_effect_first_write(
   ],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
   custody_lost : E,
-) -> Result[ClientJournalPhysicalWritePlan, ClientRunJournalAppendIssue[E]] {
+) -> Result[
+  (ClientLocalNodeValuesPendingStart, ClientJournalPhysicalWritePlan),
+  ClientRunJournalAppendIssue[E],
+] {
   guard observed.clock.validity is Admissible &&
     physical_equal(observed.snapshot.submission, candidate.preparing) &&
+    candidate.node_publication is Some(publication) &&
     client_node_submission_epoch_floor_body(
       observed.clock,
       observed.authority.revision,
@@ -399,7 +403,8 @@ pub fn[E] prepare_client_local_node_effect_first_write(
     Err(Observation(issue)) => return Err(Observation(issue))
     Err(_) => return Err(InvalidOriginal)
   }
-  guard candidate.write_plan(locators) is Some(plan) else {
+  guard candidate.write_plan(locators) is Some(plan) &&
+    locators.by_definition is Some(locator) else {
     return Err(ForeignRun)
   }
   let deadline = match
@@ -428,10 +433,31 @@ pub fn[E] prepare_client_local_node_effect_first_write(
     })
   }
   mutations.push(deadline)
-  Ok({
-    guards: FixedArray::from_array(guards),
-    mutations: FixedArray::from_array(mutations),
-  })
+  let pending : ClientLocalNodeValuesPendingStart = {
+    request: candidate.request,
+    reference: observed.snapshot.record.reference,
+    intent: observed.snapshot.record.intent,
+    definition: candidate.definition,
+    publication,
+    run: candidate.run,
+    locator,
+    submission: {
+      key: candidate.ready.target.key,
+      revision: candidate.ready.successor_revision(),
+      body: candidate.ready.body,
+    },
+    preparing_revision: None,
+    captured_task_materials: None,
+  }
+  Ok(
+    (
+      pending,
+      {
+        guards: FixedArray::from_array(guards),
+        mutations: FixedArray::from_array(mutations),
+      },
+    ),
+  )
 }
 
 ///|

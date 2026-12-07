@@ -10,6 +10,7 @@ pub struct ClientEffectRunJournalAppend {
   preparing : ClientJournalPhysicalRow
   ready : ClientJournalPhysicalMutation
   locator : (String, Bytes)
+  node_publication : ClientLocalNodeValuesPublicationBinding?
 }
 
 ///|
@@ -430,7 +431,15 @@ pub fn[E] prepare_client_effect_run_journal_append(
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
   }
-  Ok({ request, definition, run, preparing, ready, locator, })
+  Ok({
+    request,
+    definition,
+    run,
+    preparing,
+    ready,
+    locator,
+    node_publication: publication_store,
+  })
 }
 
 ///|

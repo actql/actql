@@ -33,11 +33,13 @@ type Runtime = Readonly<{
   clientObserveNodeValuesStartStep(step: RuntimeObject, reference: string, read: ReadBody,
     fundSubmission: FundDecode, current: () => boolean): unknown;
 }>;
-type Reserved = Readonly<{
-  kind: 'reserved';
+export type NodeValuesPendingStart = Readonly<{
   ref: Ref;
   definition: RuntimeObject;
   pending: RuntimeObject;
+}>;
+type Reserved = NodeValuesPendingStart & Readonly<{
+  kind: 'reserved';
   dispatch: RuntimeObject;
 }>;
 type PhysicalClaimRuntime = Readonly<{
@@ -80,7 +82,6 @@ export function borrowNodeValuesSettledStop(stop: NodeValuesSettledStop, ref: Re
 }
 
 type Input = Readonly<{
-  accepted: AcceptedNodeValuesFirstWrite;
   requested: object;
   facts: NodeValuesJournal['facts'];
   referenceWire: string;
@@ -93,13 +94,21 @@ type Input = Readonly<{
   fundDecode: FundDecode;
   fundEncode: FundEncode;
   settle?(stop: NodeValuesSettledStop): Promise<void>;
-}>;
+}> & (Readonly<{accepted: AcceptedNodeValuesFirstWrite}> |
+  Readonly<{committed: NodeValuesPendingStart}>);
 
 function original(value: unknown): RuntimeObject {
   if (typeof value !== 'object' || value === null || Reflect.has(value, 'then')) {
     throw new TypeError('InvalidClientNodeValuesStartOriginal');
   }
   return value as RuntimeObject;
+}
+
+export function nodeValuesPendingStart(value: unknown): NodeValuesPendingStart {
+  const selected = original(value);
+  return Object.freeze({pending: original(runtimeField(selected, 0)), definition: original(runtimeField(selected, 1)),
+    ref: Object.freeze({namespaceId: runtimeField(selected, 2) as string,
+      authorityScopeCid: runtimeField(selected, 3) as string, runDefinitionCid: runtimeField(selected, 4) as string})});
 }
 
 function createRead(rows: Rows, fund: FundBody): ReadBody {
@@ -128,20 +137,14 @@ export function installNodeValuesDispatchReservation(moon: unknown, store: Store
     throw new TypeError('ClientNodeValuesDispatchReservationUnavailable');
   }
   return async (input: Input) => {
-    const {accepted, requested, referenceWire, current, authorizeRunStart, fundBody, fundSubmission, fundDecode, fundEncode} = input;
-    const {namespaceId, authorityScopeCid, runDefinitionCid} = input.ref;
-    const ref = Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid});
+    const {requested, referenceWire, current, authorizeRunStart, fundBody, fundSubmission, fundDecode, fundEncode} = input;
     if (current() !== true) throw denied();
     const isCurrent = (rows: Rows) => currentLoan(rows, current);
-    const {pending, definition} = store.readStamped(rows => {
-      const selected = checked(runtime.clientReadNodeValuesPendingStart(accepted, referenceWire, requested,
-        createRead(rows, fundBody), fundSubmission, isCurrent(rows)));
-      if (runtimeField(selected, 2) !== ref.namespaceId ||
-          runtimeField(selected, 3) !== ref.authorityScopeCid ||
-          runtimeField(selected, 4) !== ref.runDefinitionCid) throw denied();
-      return Object.freeze({pending: original(runtimeField(selected, 0)),
-        definition: original(runtimeField(selected, 1))});
-    });
+    const {pending, definition, ref} = 'committed' in input ? input.committed : store.readStamped(rows =>
+      nodeValuesPendingStart(checked(runtime.clientReadNodeValuesPendingStart(input.accepted,
+        referenceWire, requested, createRead(rows, fundBody), fundSubmission, isCurrent(rows)))));
+    if (ref.namespaceId !== input.ref.namespaceId || ref.authorityScopeCid !== input.ref.authorityScopeCid ||
+        ref.runDefinitionCid !== input.ref.runDefinitionCid) throw denied();
     let authorized;
     try { authorized = await authorizeRunStart(Object.freeze({ref, definition})); }
     catch { authorized = false; }
@@ -178,7 +181,7 @@ type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
 export function bindNodeValuesDispatch(
   reserve: ReturnType<typeof installNodeValuesDispatchReservation>,
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
-  input: Input & Pick<PhysicalClaimInput, 'observePublication'>,
+  input: Extract<Input, {accepted: AcceptedNodeValuesFirstWrite}> & Pick<PhysicalClaimInput, 'observePublication'>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
 ) {
   let reservation: Reserved | undefined;

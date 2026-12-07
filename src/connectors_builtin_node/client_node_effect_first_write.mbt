@@ -18,13 +18,13 @@ pub fn client_commit_node_effect_first_write(
   fund_candidate : (Int64, Int64) -> Bool,
   fund_encoding : (Int32, Int32, Int32) -> Bool,
   assert_current : () -> Unit,
-) -> @publication_host.ClientEffectRunJournalAppend {
+) -> ClientNodePendingStart {
   let mut candidate = None
   let outcome = journal.commit_first_run(
     rows => {
       let submitted = select_submission(rows)
       let records = rows.record_reader()
-      let (original, plan) = match
+      let (pending, plan) = match
         @client_local_host.prepare_installed_node_effect_first_write(
           owner,
           materials,
@@ -69,7 +69,14 @@ pub fn client_commit_node_effect_first_write(
           panic()
         }
       }
-      candidate = Some(original)
+      candidate = node_values_pending_start(pending)
+      if candidate is None {
+        @node_journal.abort_write(
+          node_effect_first_write_error(
+            "ClientEffectRunJournalOriginalUnavailable",
+          ),
+        )
+      }
       plan
     },
     assert_current,

@@ -1,11 +1,8 @@
 ///|
 fn verify_node_values_original_finite_policy(
-  first : ClientLocalNodeValuesAdmission,
+  issued : String,
+  admit : (String) -> ClientLocalNodeValuesAdmission raise,
 ) -> Unit raise {
-  let (_, reference, request, definition, _, _) = client_local_node_values_admission_originals(
-    first,
-  )
-  let issued = @publication.run_definition_lifetime(definition).unwrap().0
   let principal = "owner"
   let connection = "node-control"
   let subjects : @authorization.LocalStandardAccountSubjects = {
@@ -153,6 +150,10 @@ fn verify_node_values_original_finite_policy(
     configured.profile,
     issued,
   ).unwrap()
+  let first = admit(client_local_node_values_installed_scope_cid(selected))
+  let (_, reference, request, definition, _, _) = client_local_node_values_admission_originals(
+    first,
+  )
   let original = bind_client_local_node_values_policy(
     first, selected, retention,
   ).unwrap()

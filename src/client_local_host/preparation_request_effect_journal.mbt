@@ -137,7 +137,7 @@ pub fn[E] prepare_installed_node_effect_first_write(
   custody_lost : E,
 ) -> Result[
   (
-    @publication_host.ClientEffectRunJournalAppend,
+    @publication_host.ClientLocalNodeValuesPendingStart,
     @publication_host.ClientJournalPhysicalWritePlan,
   ),
   @publication_host.ClientRunJournalAppendIssue[E],
@@ -207,11 +207,11 @@ pub fn[E] prepare_installed_node_effect_first_write(
   ).bind(candidate => {
     @publication_host.prepare_client_local_node_effect_first_write(
       observed, candidate, request_observed_at, read, encode, custody_lost,
-    ).bind(write => {
+    ).bind(first => {
       if check_installed_managed_run_original(owner, ledger, original) is Err(_) {
         return Err(@publication_host.InvalidOriginal)
       }
-      Ok((candidate, write))
+      Ok(first)
     })
   })
 }

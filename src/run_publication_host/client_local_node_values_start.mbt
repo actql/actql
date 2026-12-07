@@ -1,9 +1,17 @@
 ///|
-/// The same live pending caller's first accepted Values Run. This observation
+/// The same live pending caller's first accepted Local Run. This observation
 /// precedes the existing async authorization and supplies no dispatch grant.
 struct ClientLocalNodeValuesPendingStart {
-  first : ClientLocalNodeValuesFirstWrite
+  request : ClientRequestIdentity
+  reference : ClientSubmissionReferenceRecord
+  intent : ClientSubmittedIntent
+  definition : @publication.PublicationContract
+  publication : ClientLocalNodeValuesPublicationBinding
+  run : ClientRunJournalAppend
+  locator : ClientJournalPhysicalMutation
   submission : ClientJournalPhysicalRow
+  preparing_revision : Int64?
+  captured_task_materials : ClientCapturedTaskRunMaterials?
 }
 
 ///|
@@ -28,7 +36,7 @@ pub fn ClientLocalNodeValuesStartStep::captured_result_names(
   self : Self,
   definition : @publication.PublicationContract,
 ) -> Array[String] {
-  let original = self.pending.first.original
+  let original = self.pending
   guard self.physical &&
     @publication.publication_contract_identity(original.definition) ==
     @publication.publication_contract_identity(definition) &&
@@ -64,16 +72,29 @@ pub fn[E] read_client_local_node_values_pending_start(
     !client_local_node_values_first_write_matches_reference(first, reference) {
     return Err(custody_lost)
   }
+  let original = first.original
+  let pending = {
+    request: original.request,
+    reference: original.reference,
+    intent: original.intent,
+    definition: original.definition,
+    publication: first.publication,
+    run: first.run,
+    locator: first.locator,
+    submission: original.preparing,
+    preparing_revision: Some(original.preparing.revision),
+    captured_task_materials: original.captured_task_materials,
+  }
   read_node_values_start_submission(
-    first,
-    first.original.preparing,
+    pending,
+    pending.submission,
     0L,
     read,
     fund_submission,
     custody_lost,
   ).bind(submission => {
     confirm_node_values_first_run_rows(first, read, custody_lost).map(_ => {
-      first,
+      ..pending,
       submission,
     })
   })
@@ -87,13 +108,12 @@ pub fn client_local_node_values_pending_start_originals(
   ClientRequestIdentity,
   @publication.PublicationContract,
 ) {
-  let original = value.first.original
-  (original.reference, original.request, original.definition)
+  (value.reference, value.request, value.definition)
 }
 
 ///|
 fn[E] read_node_values_start_submission(
-  first : ClientLocalNodeValuesFirstWrite,
+  original : ClientLocalNodeValuesPendingStart,
   prior : ClientJournalPhysicalRow,
   run_revision : Int64,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
@@ -103,17 +123,13 @@ fn[E] read_node_values_start_submission(
   ],
   custody_lost : E,
 ) -> Result[ClientJournalPhysicalRow, E] {
-  let original = first.original
   let (target, bound) = client_local_node_values_preparing_point(
     original.reference,
   )
   // Only Preparing can change here. Once the real Ready was selected, later
   // phases must check that same exact row, even if its generation is reused.
-  let limit = if prior.revision == original.preparing.revision {
-    bound
-  } else {
-    prior.body.length().to_int64()
-  }
+  let preparing = original.preparing_revision == Some(prior.revision)
+  let limit = if preparing { bound } else { prior.body.length().to_int64() }
   let actual = match read(target.namespace_name, target.key, limit) {
     Ok(Some(row)) if row.key == target.key &&
       row.body.length().to_int64() <= limit => row
@@ -123,7 +139,7 @@ fn[E] read_node_values_start_submission(
   if actual.revision == prior.revision && actual.body == prior.body {
     return Ok(actual)
   }
-  if prior.revision != original.preparing.revision ||
+  if !preparing ||
     prior.revision == 9223372036854775807L ||
     actual.revision != prior.revision + 1L {
     return Err(custody_lost)
@@ -159,7 +175,7 @@ fn[E] read_node_values_start_submission(
 
 ///|
 fn[E] read_node_values_start_original(
-  first : ClientLocalNodeValuesFirstWrite,
+  first : ClientLocalNodeValuesPendingStart,
   submission : ClientJournalPhysicalRow,
   revision : Int64,
   body : Bytes,
@@ -220,18 +236,18 @@ pub fn[E] prepare_client_local_node_values_start_step(
   if !current_authorization {
     return Err(Start(AuthorizationDenied))
   }
-  let original = pending.first.original
+  let original = pending
   match client_request_identity_relation(requested, original.request) {
     SameRequest => ()
     DifferentRequest => return Err(Start(DifferentRequest))
     ChangedIntent => return Err(Start(ChangedIntent))
   }
   if !physical_equal(publication.definition, original.definition) ||
-    publication.body != pending.first.publication.body {
+    publication.body != pending.publication.body {
     return Err(ChangedOriginal)
   }
   let (submission, revision, expected) = match dispatch {
-    None => (pending.submission, 0L, pending.first.run.body)
+    None => (pending.submission, 0L, pending.run.body)
     Some(observed) => {
       if !physical_equal(observed.selected.pending, pending) ||
         observed.selected.physical {
@@ -255,13 +271,7 @@ pub fn[E] prepare_client_local_node_values_start_step(
   }
   let (submission, before) = match
     read_node_values_start_original(
-      pending.first,
-      submission,
-      revision,
-      expected,
-      read,
-      fund_submission,
-      custody_lost,
+      pending, submission, revision, expected, read, fund_submission, custody_lost,
     ) {
     Ok(rows) => rows
     Err(issue) => return Err(Observation(issue))
@@ -334,10 +344,8 @@ pub fn[E] prepare_client_local_node_values_start_step(
 pub fn client_local_node_values_start_step_rows(
   value : ClientLocalNodeValuesStartStep,
 ) -> (Array[ClientJournalPhysicalExactRow], ClientJournalPhysicalRow, Bytes) {
-  let first = value.pending.first
-  let (preparing, _) = client_local_node_values_preparing_point(
-    first.original.reference,
-  )
+  let first = value.pending
+  let (preparing, _) = client_local_node_values_preparing_point(first.reference)
   let locator : ClientJournalPhysicalRow = {
     key: first.locator.target.key,
     revision: 0L,
@@ -366,8 +374,9 @@ pub fn[E] observe_client_local_node_values_start_step(
   ],
   custody_lost : E,
 ) -> Result[ClientLocalNodeValuesObservedStartStep, E] {
-  let first = value.pending.first
-  if !client_local_node_values_first_write_matches_reference(first, reference) {
+  let first = value.pending
+  if client_submission_reference_record_wire(first.reference) !=
+    client_submission_reference_record_wire(reference) {
     return Err(custody_lost)
   }
   read_node_values_start_original(

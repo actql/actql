@@ -214,7 +214,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     None,
   ).unwrap()
   let observed = { snapshot, locator: None, authority, clock, }
-  let offer = prepare_client_local_node_effect_first_write(
+  let (pending, offer) = prepare_client_local_node_effect_first_write(
     observed,
     candidate,
     at,
@@ -253,6 +253,65 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       }
     }),
   )
+  let read_committed = (table, key, _) => inventory_read(successor, table, key)
+  fn start(read, current, publisher, dispatch) {
+    prepare_client_local_node_values_start_step(
+      pending,
+      request,
+      current,
+      publisher,
+      read,
+      _ => Ok(()),
+      _ => Ok(()),
+      (_, _, _) => Ok(()),
+      "custody",
+      dispatch~,
+    )
+  }
+  assert_true(
+    start((table, key, _) => read(table, key), true, binding, None)
+    is Err(Observation("custody")),
+  )
+  assert_true(
+    start(read_committed, false, binding, None)
+    is Err(Start(AuthorizationDenied)),
+  )
+  assert_true(
+    start(read_committed, true, foreign_binding, None) is Err(ChangedOriginal),
+  )
+  let dispatch = start(read_committed, true, binding, None).unwrap()
+  let (guards, before_dispatch, dispatch_body) = client_local_node_values_start_step_rows(
+    dispatch,
+  )
+  assert_eq(guards[0].row.body, ready)
+  assert_eq(before_dispatch.body, body)
+  let dispatched = { ..before_dispatch, revision: 1L, body: dispatch_body, }
+  let read_dispatched = (table, target, limit) => {
+    if table == "client_runs" && target == dispatched.key {
+      Ok(Some(dispatched))
+    } else {
+      read_committed(table, target, limit)
+    }
+  }
+  assert_true(
+    start(read_dispatched, true, binding, None) is Err(Observation("custody")),
+  )
+  let dispatch = observe_client_local_node_values_start_step(
+    dispatch,
+    reference,
+    read_dispatched,
+    _ => Ok(()),
+    "custody",
+  ).unwrap()
+  let claim = start(read_dispatched, true, binding, Some(dispatch)).unwrap()
+  let (_, predecessor, claim_body) = client_local_node_values_start_step_rows(
+    claim,
+  )
+  assert_eq((predecessor.revision, predecessor.body), (1L, dispatch_body))
+  let (claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
+    claim_body,
+  ).unwrap()
+  assert_true(claimed.dispatch_reserved && claimed.physical_start_claimed)
   assert_true(
     prepare_client_local_node_effect_first_write(
       observed,
@@ -267,6 +326,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   let (row, policy, observation) = decode_client_run_journal_row_with_observation_originals(
     body,
   ).unwrap()
+  assert_eq(claimed.effect_material_originals, row.effect_material_originals)
   assert_true(policy is Some(_) && observation is Some(_))
   assert_eq(
     row.publication_binding,

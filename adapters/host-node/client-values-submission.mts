@@ -9,6 +9,7 @@ import type {WireOperationAttemptRef, WireSubmissionAttempt, WireSubmissionOutco
 import {maxEpochTtlMs} from './client-request-journal-format.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import type {NodeValuesPublicationBinding} from './client-values-first-write.mjs';
+import {nodeValuesPendingStart} from './client-values-dispatch-reservation.mjs';
 
 type Journal = Pick<ReturnType<typeof openNodeValuesJournal>, 'epoch' | 'facts' | 'store' | 'scopedFacts'>;
 type Rows = Parameters<Parameters<Journal['store']['read']>[0]>[0];
@@ -489,7 +490,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
   return Object.freeze({
     observeName,
     effectFirstWrite(input: EffectFirstWrite) {
-      return original(runtime.clientCommitNodeEffectFirstWrite(journal.scopedFacts, input.managedRun, input.materials,
+      return nodeValuesPendingStart(runtime.clientCommitNodeEffectFirstWrite(journal.scopedFacts, input.managedRun, input.materials,
         rows => {
           const observed = read(rows, input);
           if (observed === undefined) throw issue('ClientSubmittedIntentCustodyLost');

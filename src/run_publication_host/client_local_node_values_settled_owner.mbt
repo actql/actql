@@ -25,7 +25,7 @@ pub fn[E] read_client_local_node_values_settled_owner(
     ClientJournalEncodingIssue,
   ])? = None,
 ) -> Result[ClientLocalNodeValuesSettledOwner, E] {
-  let original = step.pending.first.original
+  let original = step.pending
   guard step.physical &&
     client_saved_submission_run_identity(current) is Some((request, definition)) &&
     current.run is Some(run) &&
