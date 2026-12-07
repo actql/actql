@@ -368,7 +368,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
             library.open_owned_shared_journal_with_custody(
               database_path,
               ownership,
-              131072L,
+              @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
               shared_wal_bytes,
               existing=!first,
             ) {

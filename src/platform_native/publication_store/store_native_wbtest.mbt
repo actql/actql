@@ -1519,7 +1519,7 @@ fn Store::read_saved_result_publication_row(
 ) -> Result[Bytes?, NativePublicationStoreIssue] {
   self
   .with_read(store_read => {
-    read_publication_point(store_read, {
+    self.read_publication_point(store_read, {
       key: { namespace_name, key, },
       max_body_bytes,
     })
@@ -1535,17 +1535,21 @@ fn Store::read_saved_result_publication_row(
 
 ///|
 test "native publication wire uses its original bound on the shared SQLite loan" {
-  guard native_payload_fixture("publication-wire-bound", 512L)
+  guard native_payload_fixture(
+      "publication-wire-bound",
+      512L,
+      max_record_bytes=@run_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+    )
     is Some((store, _, _, _)) else {
     return
   }
-  let body = Bytes::make(131073, b'x')
+  let body = Bytes::make(131074, b'x')
   let namespace_name = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
   let key = "capture"
   store
   .with_write(write => {
     write
-    .insert_with_body_extent(namespace_name, key, body, 131073L)
+    .insert_with_body_extent(namespace_name, key, body, 131074L)
     .map_err(issue => Database(issue))
   })
   .unwrap()
@@ -1554,22 +1558,18 @@ test "native publication wire uses its original bound on the shared SQLite loan"
     .with_read(read => {
       Ok(
         (
-          read.read_with_body_limit(namespace_name, key, 131073L),
-          read_publication_wire_point(
-            read,
-            ReadPublicationContract(key, 131073L, Some(0L)),
-          ),
-          read_publication_wire_point(
-            read,
-            ReadPublicationContract(key, 131072L, None),
-          ),
+          read.read_with_body_limit(namespace_name, key, 131074L),
+          read_publication_bounded_row(read, namespace_name, key, 131074L),
+          read_publication_bounded_row(read, namespace_name, key, 131073L),
         ),
       )
     })
     .unwrap()
   assert_true(journal is Err(@sqlite.Physical(_)))
-  assert_eq(@utf8.encode(publication.unwrap()), body)
-  assert_true(limited is Err(Database(@sqlite.BodyTooLarge)))
+  let row = publication.unwrap()
+  assert_eq(row.revision, 0L)
+  assert_eq(row.body, body)
+  assert_true(limited is Err(@sqlite.BodyTooLarge))
   store.close().unwrap() |> ignore
 }
 
@@ -1702,7 +1702,7 @@ test "native combined publication reads the common head at its exact SQLite row"
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 512L, 8L, 65536L).unwrap()
   let (head, exact) = reopened
-    .with_read(read => read_combined_publication_head(read, key, limits))
+    .with_read(read => store.read_combined_publication_head(read, key, limits))
     .unwrap()
   assert_eq(
     head.index_cid(),
@@ -1781,7 +1781,9 @@ test "native combined publication reads the common head at its exact SQLite row"
   .unwrap()
   |> ignore
   assert_true(
-    reopened.with_read(read => read_combined_publication_head(read, key, limits))
+    reopened.with_read(read => {
+      reopened.read_combined_publication_head(read, key, limits)
+    })
     is Err(StateCollision),
   )
   assert_true(reopened.close().unwrap())

@@ -667,7 +667,8 @@ fn PrivateEffectEvidenceCustody::read(
     return Err(CleanupPending)
   }
   let row = match
-    store_read.read_with_body_limit(
+    read_publication_bounded_row(
+      store_read,
       self.table,
       self.holding,
       self.reservation_bytes,
@@ -757,7 +758,13 @@ fn PrivateEffectEvidenceCustody::persist(
     }
     match
       allocation_prepare(self.store, self.step_prefix + "-before-persist", () => {
-        match store_write.insert(self.table, self.holding, self.envelope) {
+        match
+          store_write.insert_with_body_extent(
+            self.table,
+            self.holding,
+            self.envelope,
+            self.reservation_bytes,
+          ) {
           Ok(_) | Err(@sqlite.Collision) => Ok(())
           Err(issue) => Err(Database(issue))
         }
@@ -1411,7 +1418,8 @@ fn[T] Store::restore_confirmed_effect_checkpoint_custody_in_scope(
         "effect_continuation_custody", holding, header,
       )
     None =>
-      store_read.read_with_body_limit(
+      read_publication_bounded_row(
+        store_read,
         "effect_continuation_custody",
         holding,
         self.max_record_bytes.to_int64(),
