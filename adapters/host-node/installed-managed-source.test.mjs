@@ -714,14 +714,17 @@ test('common row Source publication retains its readonly metadata and retirement
 });
 
 test('common row Source publication retains the original Environment when present', async () => {
-  const {types} = await import('node:util');
-  const source = readFileSync(new URL('./installed-row-source.mjs', import.meta.url), 'utf8');
-  const begin = source.indexOf('  let selectedSurface;'), end = source.indexOf('  let publicationFields', begin);
-  const select = new Function('publicationSurface', 'nodeTypes', 'fail', 'environment', source.slice(begin, end) + ';return selectedSurface;');
-  const original = Object.freeze([...sourcePublicationFields]);
-  assert.deepEqual(select(original, types, code => {throw new Error(code);}, Object.freeze({})),
-    [...sourcePublicationFields, 'retirePreparedSource', 'prepareRetained', 'environmentOriginal']);
-  assert.deepEqual(original, sourcePublicationFields, 'Keep the original provider DATA unchanged');
+  const publicationSurface = Object.freeze([...sourcePublicationFields]);
+  const environment = Object.freeze({wire: '{}'});
+  const adapter = await openRowSource({publicationSurface, environment, environmentWire: environment.wire});
+  try {
+    assert.deepEqual(Object.keys(adapter),
+      [...sourcePublicationFields, 'retirePreparedSource', 'prepareRetained', 'environmentOriginal']);
+    assert.strictEqual(adapter.environmentOriginal, environment);
+    assert.deepEqual(publicationSurface, sourcePublicationFields, 'Keep the original provider DATA unchanged');
+  } finally {
+    await adapter.close();
+  }
 });
 
 test('DuckDB readonly and held-read preparations share their checked target and policy descriptor', async () => {
