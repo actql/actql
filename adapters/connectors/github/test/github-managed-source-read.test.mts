@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './github-repository-validation.test.mjs';
+import {githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 import {readFileSync} from 'node:fs';
 import {types} from 'node:util';
 import {parse, type AnyNode, type Identifier, type FunctionDeclaration, type ExportNamedDeclaration, type VariableDeclaration} from 'acorn';
@@ -299,7 +300,7 @@ test('GitHub Source fixture retries the same pending Host close after transport 
     let serverCloses = 0, hostCloses = 0;
     const server = {closeAllConnections() {}, close(done: (error?: Error) => void) {serverCloses++; done();}};
     const host = {async close() {if (++hostCloses === 1) throw failure;}};
-    const close = sourceFixtureLifetimeCallbacks().close(server, host);
+    const close = githubSourceFixtureClose(server, host);
     let threw = false;
     try {await close();} catch (error) {threw = true; assert.strictEqual(error, failure);}
     assert.equal(threw, true);
