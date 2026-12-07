@@ -1,7 +1,7 @@
 import {runtimePair} from './compiler-binding.generated.mjs';
 import {prepareOriginalHttpChatRequest} from './original-chat-request.mjs';
 import {fixedInferResponseLimits, readBoundedInferResponse} from './bounded-response.mjs';
-import type {RequestLimits, ResponseLimits, QuantityCapacity} from '../index.d.ts';
+import type {RequestLimits, ResponseLimits, QuantityCapacity} from './limits.d.ts';
 
 type Projection = Parameters<typeof prepareOriginalHttpChatRequest>[0];
 type PhysicalResponse = Parameters<typeof readBoundedInferResponse>[0];

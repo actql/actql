@@ -56,14 +56,15 @@ const hostAdapters = [
 ];
 // The same source emits the explicit low-level HTTP package and the
 // SDK-free ordinary Host adapter. Local has no Provider package dependency.
-export const localNodeModelHttpCopySources = Object.freeze(
-  ['normal-http-chat', 'installed-http-chat', 'model-port', 'original-chat-request',
+export const localNodeModelHttpCopySources = Object.freeze([
+  ...['normal-http-chat', 'installed-http-chat', 'model-port', 'original-chat-request',
     'original-materials', 'bounded-response', 'compiler-binding.generated']
-    .flatMap(name => ['.mjs', '.d.mts'].map(extension => Object.freeze({
-      path: 'adapters/host-node/model-http/' + name + extension,
-      source: 'packages/provider-http/_internal/' + name + extension,
-    }))),
-);
+    .flatMap(name => [name + '.mjs', name + '.d.mts']),
+  'limits.d.ts',
+].map(file => Object.freeze({
+  path: 'adapters/host-node/model-http/' + file,
+  source: 'packages/provider-http/_internal/' + file,
+})));
 const hostContracts = [
   'adapters/host-node/original-model-http-transport.d.mts',
   'adapters/host-common/model-response-reader.d.mts',
