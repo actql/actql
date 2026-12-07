@@ -4,6 +4,7 @@
 pub fn lookup_native_result_delivery_attempt(
   service : NativeResultAccessService,
   request : @publication.DeliveryAttemptLookupScope,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
   if request.namespace_id.is_empty() ||
     !valid_cid(request.authority_scope_cid) ||
@@ -21,7 +22,7 @@ pub fn lookup_native_result_delivery_attempt(
   if !authorize(request) {
     return Err(AccessDenied)
   }
-  let observed = service.store.lookup_result_delivery(request)
+  let observed = service.store.lookup_result_delivery(request, original_read~)
   // Do not disclose saved facts or distinguish absence/errors after a policy
   // change while Store access was in progress. No grant/byte/Run state changes.
   if !authorize(request) {

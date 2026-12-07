@@ -645,7 +645,9 @@ pub fn Store::observe_saved_result_commit(
 pub fn Store::lookup_result_delivery(
   _self : Store,
   _scope : @publication.DeliveryAttemptLookupScope,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
+  ignore(original_read)
   Err(UnsupportedTarget)
 }
 

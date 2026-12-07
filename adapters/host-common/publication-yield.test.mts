@@ -7,8 +7,7 @@ import {parse} from 'acorn';
 import {createCapturedPublicationControls} from './runtime-captured-publication-control.mjs';
 import {createPublicationValidationControls} from './runtime-publication-validation-control.mjs';
 import {publishCompletedEffectFreeRun} from './completed-run-publication.mjs';
-import {publishEffectFreeRun} from './run-publication.mjs';
-import type {RunPublicationError} from './run-publication.mjs';
+import {publishEffectFreeRun, RunPublicationError} from './run-publication.mjs';
 import {retainFirstAndLatestCleanupError} from './managed-failure.mjs';
 import {checkedLocalManagedAdvance} from '../local-node/managed-advance-diagnostic.mjs';
 import {prepareLocalCarrierSnapshot} from '../local-node/carrier-snapshot.mjs';
@@ -460,12 +459,10 @@ type ExtractedLifetime = {
   uncertainFailure(primary: unknown, reconciliation: unknown, recordFailure: unknown,
     control: Pick<Control, 'publicationUnknownRetryAction'>,
     reconcile: () => Promise<{outcome: 'uncommitted'}>, retire: () => void): PublicationFailure;
-  lookupOriginalCommit<Value>(primary: unknown, lookup: () => Promise<Value>): Promise<Value>;
 };
 function publicationLifetimeLoops() {
   const text = readFileSync(new URL('./run-publication.mjs', import.meta.url), 'utf8');
-  const names = new Set(['RunPublicationError', 'member', 'fail', 'cleanupState',
-    'uncertainFailure', 'lookupOriginalCommit']);
+  const names = new Set(['RunPublicationError', 'member', 'fail', 'cleanupState', 'uncertainFailure']);
   const declarations = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .map(node => node.type === 'ExportNamedDeclaration' ? node.declaration : node)
     .filter(node => node != null && (
@@ -473,7 +470,7 @@ function publicationLifetimeLoops() {
       node.type === 'VariableDeclaration' && node.declarations.some(item => item.id.type === 'Identifier' && names.has(item.id.name))))
     .map(node => text.slice(node!.start, node!.end)).join('\n');
   return new Function('retainFirstAndLatestCleanupError', declarations +
-    '\nreturn {uncertainFailure, lookupOriginalCommit};')(
+    '\nreturn {uncertainFailure};')(
       retainFirstAndLatestCleanupError) as ExtractedLifetime;
 }
 
@@ -569,8 +566,45 @@ function publicationCommitCallerFixture({committed = true, differentIndex = fals
   return {options, index, selected, request, attempt, reads, events, committing, acknowledge};
 }
 
+function publicationCommitLookupFixture(primary: Error, observeLookup: () => void) {
+  const f = publicationCommitCallerFixture(), {control, store, evidence} = f.options;
+  const index = Object.freeze({...f.index, wire: JSON.stringify({...JSON.parse(f.index.wire),
+    publication_request_cid: f.request.identity})});
+  const calls = {commits: 0, lookups: 0, validations: 0};
+  control.issuePublicIndexEntry = () => index;
+  control.publicationCommitFailureAction = (attempted, failed, found) => {
+    if (!attempted) return 'reconcile_commit';
+    if (failed) return 'return_unknown';
+    assert(found, 'The fixture confirms the same original Index after reconciliation');
+    return 'adopt_committed_index';
+  };
+  store.commitIndex = async (_wire, _inventory, _evidence, original) => {
+    assert.strictEqual(original, index);
+    calls.commits++;
+    throw primary;
+  };
+  store.confirmCommittedIndex = async () => {
+    if (calls.commits === 0) return undefined;
+    calls.lookups++;
+    observeLookup();
+    return {public_index_entry_cid: index.identity};
+  };
+  store.readPublicationContract = async (identity, name) => {
+    const contracts = {public_index_entry: index, publication_request: f.request, publication_attempt: f.attempt};
+    const original = contracts[name as keyof typeof contracts];
+    assert.equal(identity, original.identity);
+    return original;
+  };
+  store.validateCommittedEvidence = async (actual, original) => {
+    assert.strictEqual(actual, index);
+    assert.strictEqual(original, evidence);
+    calls.validations++;
+    return true;
+  };
+  return {index, calls, publish: () => publishEffectFreeRun(f.options)};
+}
+
 test('publication original commit lookup retains captured cleanup methods and receiver', async () => {
-  const {lookupOriginalCommit} = publicationLifetimeLoops();
   let pending = true, retries = 0;
   let release!: () => void, entered!: () => void;
   const ready = new Promise<void>(resolve => {entered = resolve;});
@@ -581,18 +615,22 @@ test('publication original commit lookup retains captured cleanup methods and re
   };
   const primary = Object.assign(new Error('original'), {code: 'PublicationMetadataCommitOutcomeUnknown',
     outcome: 'unknown', cleanupPending: true, cleanupHandle: cleanup});
-  const expected = {}, flight = lookupOriginalCommit(primary, async () => {
-    assert.equal(pending, false); return expected;
-  });
-  await ready;
+  const f = publicationCommitLookupFixture(primary, () => assert.equal(pending, false));
+  const flight = f.publish();
+  await Promise.race([ready, flight.then(() => assert.fail('Publication returned before original cleanup'))]);
+  assert.equal(f.calls.lookups, 0);
   cleanup.status = cleanup.retry = () => assert.fail('replacement cleanup method');
-  release(); assert.strictEqual(await flight, expected); assert.equal(retries, 1);
+  release();
+  const published = await flight;
+  assert.equal(published.state, 'succeeded');
+  assert.strictEqual(published.index, f.index);
+  assert.equal(retries, 1);
+  assert.deepEqual(f.calls, {commits: 1, lookups: 1, validations: 1});
 });
 
 test('publication original commit lookup keeps unresolved storage failure and actual lookup errors', async () => {
-  const {lookupOriginalCommit} = publicationLifetimeLoops();
   for (const mode of ['throw', 'pending', 'confirmed']) {
-    let pending = true, lookups = 0, retries = 0;
+    let pending = true, retries = 0;
     const primary = Object.assign(new Error('original'), {code: 'PublicationMetadataCommitOutcomeUnknown',
       outcome: 'unknown', cleanupPending: true, cleanupHandle: {
         status: () => ({pending}), async retry() {
@@ -602,21 +640,32 @@ test('publication original commit lookup keeps unresolved storage failure and ac
         },
       }});
     const changed = new Error('actual selected commit differs');
-    await assert.rejects(lookupOriginalCommit(primary, async () => {
-      lookups++; throw changed;
-    }), error => error === (mode === 'confirmed' ? changed : primary));
-    assert.equal(retries, 1); assert.equal(lookups, mode === 'confirmed' ? 1 : 0);
+    const f = publicationCommitLookupFixture(primary, () => {throw changed;});
+    await assert.rejects(f.publish(), error => {
+      assert(error instanceof RunPublicationError);
+      assert.equal(error.code, 'RunPublicationUnknown');
+      assert.strictEqual(error.primaryFailure, primary);
+      assert.strictEqual(error.reconciliationFailure, mode === 'confirmed' ? changed : primary);
+      assert.equal(error.cleanupHandle?.status().pending, true);
+      return true;
+    });
+    assert.equal(retries, 1);
+    assert.deepEqual(f.calls, {commits: 1, lookups: mode === 'confirmed' ? 1 : 0, validations: 0});
   }
 });
 
 test('publication original commit lookup leaves generic and legacy failures on the full lookup path', async () => {
-  const {lookupOriginalCommit} = publicationLifetimeLoops();
   for (const properties of [{code: 'EIO', outcome: 'unknown'},
     {code: 'PublicationMetadataCommitOutcomeUnknown'}, {}]) {
+    let cleanupReads = 0;
     const primary = Object.assign(new Error('original'), properties, {cleanupPending: true});
-    Object.defineProperty(primary, 'cleanupHandle', {get() {assert.fail('unrelated cleanup inspected');}});
-    const actual = {}, value = await lookupOriginalCommit(primary, async () => actual);
-    assert.strictEqual(value, actual);
+    Object.defineProperty(primary, 'cleanupHandle', {get() {cleanupReads++; return undefined;}});
+    const f = publicationCommitLookupFixture(primary, () => assert.equal(cleanupReads, 0));
+    const published = await f.publish();
+    assert.equal(published.state, 'succeeded');
+    assert.strictEqual(published.index, f.index);
+    assert.equal(cleanupReads, 0);
+    assert.deepEqual(f.calls, {commits: 1, lookups: 1, validations: 1});
   }
 });
 

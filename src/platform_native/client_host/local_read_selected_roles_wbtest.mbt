@@ -5,8 +5,8 @@ fn selected_read_roles_fixture(
   name : String,
   existing~ : Bool = false,
   accepted_policy~ : Bool = false,
+  root~ : String = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap(),
 ) -> NativeLocalHostConnection raise {
-  let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let names = [
     name + ".profile",
     name + ".run-a",
