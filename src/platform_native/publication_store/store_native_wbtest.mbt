@@ -1307,7 +1307,7 @@ fn commit_native_fixture(
   store : Store,
   fixture : NativePublicationCommitFixture,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
-  store.with_publication_write(EnterPublicationStore, fn(write) {
+  store.with_publication_write(fn(write) {
     write.commit_publication(
       fixture.run_definition,
       fixture.invocation,
@@ -1350,7 +1350,7 @@ test "native visibility insert reconciles a reply lost before or after the write
     let index = @publication.project_public_index_read(fixture.index).unwrap()
     let read = (original : Store) => {
       original
-      .with_publication_read(EnterPublicationStore, fn(read) {
+      .with_publication_read(fn(read) {
         read.inspect_committed_publication(
           index.namespace_id,
           index.authority_scope_cid,
@@ -1464,7 +1464,7 @@ test "native File publication preparation retains the original occurrence and st
   )
   assert_true(
     store
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.inspect_committed_publication(
         "namespace_id", scope, definition, 65536, 4096, 32,
       )
@@ -1852,7 +1852,7 @@ async test "native publication commit is unique durable and restart-visible" {
   )
   assert_true(
     store
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.inspect_committed_publication(
         "namespace_id",
         fixture.authority_scope_cid,
@@ -1866,7 +1866,7 @@ async test "native publication commit is unique durable and restart-visible" {
     is None,
   )
   assert_true(
-    store.with_publication_write(EnterPublicationStore, fn(write) {
+    store.with_publication_write(fn(write) {
       write.commit_publication(
         fixture.run_definition,
         fixture.invocation,
@@ -1892,7 +1892,7 @@ async test "native publication commit is unique durable and restart-visible" {
   )
   assert_true(
     store
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.inspect_committed_publication(
         "namespace_id",
         fixture.authority_scope_cid,
@@ -1906,7 +1906,7 @@ async test "native publication commit is unique durable and restart-visible" {
     is None,
   )
   assert_true(
-    store.with_publication_write(EnterPublicationStore, fn(write) {
+    store.with_publication_write(fn(write) {
       write.commit_publication(
         fixture.run_definition,
         fixture.invocation,
@@ -1966,7 +1966,7 @@ async test "native publication commit is unique durable and restart-visible" {
     32,
   ).unwrap()
   assert_true(
-    store.with_publication_write(EnterPublicationStore, fn(write) {
+    store.with_publication_write(fn(write) {
       write.commit_publication(
         fixture.run_definition,
         fixture.invocation,
@@ -1993,7 +1993,7 @@ async test "native publication commit is unique durable and restart-visible" {
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 512L, 8L, 65536L).unwrap()
   let visible = reopened
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.inspect_committed_publication(
         "namespace_id",
         fixture.authority_scope_cid,
@@ -2014,7 +2014,7 @@ async test "native publication commit is unique durable and restart-visible" {
     fixture.schema_wire,
   )
   let resolved = reopened
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.resolve_committed_result(
         "namespace_id",
         fixture.authority_scope_cid,
@@ -2037,7 +2037,7 @@ async test "native publication commit is unique durable and restart-visible" {
     @publication.publication_contract_identity(fixture.manifest),
   )
   assert_true(
-    reopened.with_publication_read(EnterPublicationStore, fn(read) {
+    reopened.with_publication_read(fn(read) {
       read.resolve_committed_result(
         "namespace_id",
         fixture.authority_scope_cid,
@@ -2423,13 +2423,13 @@ test "native lookup keeps retained admission without a streaming record unresolv
   }
   let detached = store.with_write(write => Ok(write)).unwrap()
   assert_true(
-    store.with_publication_read(BorrowPublicationJournal(detached), read => {
+    store.with_journal_publication_read(detached.read_access(), read => {
       read.lookup_result_delivery(scope)
     })
     is Err(InvalidConfiguration),
   )
   for _ in 0..<2 {
-    guard store.with_publication_read(EnterPublicationStore, fn(read) {
+    guard store.with_publication_read(fn(read) {
         read.lookup_result_delivery(scope)
       })
       is Ok(Some(value)) else {

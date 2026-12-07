@@ -232,7 +232,7 @@ pub fn install_native_client_cancellation_publication(
       } else {
         None
       }
-      let observed = store.with_publication_read(
+      let observed = store.with_routed_publication_read(
         local_publication_store_route(borrowed),
         read => {
           read.inspect_committed_publication(

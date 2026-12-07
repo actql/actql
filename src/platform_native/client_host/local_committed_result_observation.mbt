@@ -74,7 +74,7 @@ fn local_committed_result_observation(
   if !canonical {
     native_timing_count(43)
   }
-  let result = store.with_publication_read(route, read => {
+  let result = store.with_routed_publication_read(route, read => {
     read.resolve_committed_result(
       namespace_id, authority_scope_cid, run_definition_cid, result_name, 65536,
       8192, 64,

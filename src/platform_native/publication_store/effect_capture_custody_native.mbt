@@ -1314,7 +1314,7 @@ pub fn Store::observe_restored_effect_checkpoint(
       )
     })
   }
-  match self.with_publication_read(route, read => observe(read.rows)) {
+  match self.with_routed_publication_read(route, read => observe(read.rows)) {
     Ok((stamp, custody, persisted, continuation)) => {
       custody.saved_observation = Some({ stamp, })
       Ok((custody, persisted, continuation))
@@ -1362,7 +1362,7 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
       })
     })
   }
-  match store.with_publication_read(route, read => observe(read.rows)) {
+  match store.with_routed_publication_read(route, read => observe(read.rows)) {
     Ok(stamp) => {
       self.saved_observation = Some({ stamp, })
       Ok(())

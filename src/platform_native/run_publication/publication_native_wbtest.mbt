@@ -595,7 +595,7 @@ test "Native Store confirms one winning index and an unreturned Journal commit s
         ) {
         Ok(result) => {
           winner.val = Some(result)
-          work(@store.EnterPublicationStore)
+          work(native_run_publication_store_commit_access(store))
         }
         Err(issue) => Err(issue)
       }
@@ -629,7 +629,7 @@ test "Native Store confirms one winning index and an unreturned Journal commit s
     32,
     // Inject loss only at the Journal return, after recording real Store success.
     commit_guard=work => {
-      match work(@store.EnterPublicationStore) {
+      match work(native_run_publication_store_commit_access(store)) {
         Ok(result) => {
           retained.val = Some(result)
           Err(CommitFenceUnavailable)

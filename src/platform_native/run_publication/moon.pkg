@@ -4,6 +4,7 @@ import {
   "actql/actql/client_local_host" @local,
   "actql/actql/execution_relation" @execution,
   "actql/actql/platform_native/publication_store" @store,
+  "actql/actql/platform_native/sqlite",
   "actql/actql/publication_payload" @payload,
   "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/physical_strategy" @checked_strategy,
@@ -21,5 +22,4 @@ import {
   "actql/actql/source_value" @source,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
-  "actql/actql/platform_native/sqlite",
 } for "wbtest"

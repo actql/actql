@@ -179,7 +179,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
       return Err(Journal(CustodyLost))
     }
     let route = local_publication_store_route(Some(operations))
-    let observed = self.store.with_publication_read(route, read => {
+    let observed = self.store.with_routed_publication_read(route, read => {
       read.effect_checkpoint_restore_construction(checkpoint.artifact)
     })
     let (extent, layout) = match observed {

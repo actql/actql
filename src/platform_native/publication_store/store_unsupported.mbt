@@ -817,6 +817,23 @@ type NativePublicationRead
 ///|
 pub fn[T] Store::with_publication_read(
   _self : Store,
+  _run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn[T] Store::with_journal_publication_read(
+  _self : Store,
+  _rows : @sqlite.NativeStoreRead,
+  _run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn[T] Store::with_routed_publication_read(
+  _self : Store,
   _route : NativePublicationStoreRoute,
   _run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
@@ -828,6 +845,25 @@ type NativePublicationWrite
 
 ///|
 pub fn[T] Store::with_publication_write(
+  _self : Store,
+  _run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn[T] Store::with_journal_publication_write(
+  _self : Store,
+  _journal : @sqlite.NativeStoreWrite,
+  _run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+  committed_context~ : @run_host.CommittedReadContext? = None,
+) -> Result[T, NativePublicationStoreIssue] {
+  ignore(committed_context)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn[T] Store::with_routed_publication_write(
   _self : Store,
   _route : NativePublicationStoreRoute,
   _run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],

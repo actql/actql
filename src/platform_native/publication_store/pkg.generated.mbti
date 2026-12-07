@@ -397,8 +397,12 @@ pub fn Store::save_effect_preview_in_journal_write(Self, @sqlite.NativeStoreWrit
 pub fn Store::saved_generated_content_custody_construction_inventory(Self, Int32, @run_publication.StoredGeneratedContentReference) -> @execution_relation.PreparationRepresentationUnits?
 pub fn Store::select_committed_publication_store(Self, @run_publication_host.ClientLocalJournalInstallationOriginal, (UInt64, UInt64), String) -> Result[@run_publication_host.ClientLocalPublicationStoreOriginal, NativePublicationStoreIssue]
 pub fn Store::uses_combined_publication(Self) -> Bool
-pub fn[T] Store::with_publication_read(Self, NativePublicationStoreRoute, (NativePublicationRead) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
-pub fn[T] Store::with_publication_write(Self, NativePublicationStoreRoute, (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue], committed_context? : @run_publication_host.CommittedReadContext?) -> Result[T, NativePublicationStoreIssue]
+pub fn[T] Store::with_journal_publication_read(Self, @sqlite.NativeStoreRead, (NativePublicationRead) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
+pub fn[T] Store::with_journal_publication_write(Self, @sqlite.NativeStoreWrite, (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue], committed_context? : @run_publication_host.CommittedReadContext?) -> Result[T, NativePublicationStoreIssue]
+pub fn[T] Store::with_publication_read(Self, (NativePublicationRead) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
+pub fn[T] Store::with_publication_write(Self, (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
+pub fn[T] Store::with_routed_publication_read(Self, NativePublicationStoreRoute, (NativePublicationRead) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]
+pub fn[T] Store::with_routed_publication_write(Self, NativePublicationStoreRoute, (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue], committed_context? : @run_publication_host.CommittedReadContext?) -> Result[T, NativePublicationStoreIssue]
 
 // Type aliases
 pub using @run_publication {type StoredCommittedResult as NativeCommittedResult}

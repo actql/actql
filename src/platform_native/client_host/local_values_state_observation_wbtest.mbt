@@ -282,7 +282,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   ).unwrap()
   let attempted = Ref(false)
   assert_true(
-    store.with_publication_write(
+    store.with_routed_publication_write(
       EnterPublicationStore,
       _ => {
         attempted.val = true

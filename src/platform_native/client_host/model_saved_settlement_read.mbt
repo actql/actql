@@ -153,7 +153,7 @@ fn NativeLocalJournalCapture::read_saved_model_store_leaf(
 ) -> Result[String, NativeClientRunJournalIssue] {
   let attempt_cid = @publication.run_evidence_value_identity(original.attempt)
   store
-  .with_publication_read(route, read => {
+  .with_routed_publication_read(route, read => {
     let (point, layout) = match
       read.model_settlement_restore_construction(
         definition,
@@ -593,7 +593,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     return Err(CustodyLost)
   }
   let verified = store
-    .with_publication_read(route, read => {
+    .with_routed_publication_read(route, read => {
       let (point, layout) = match
         read.model_entered_raw_read_construction(raw) {
         Err(issue) => return Err(issue)

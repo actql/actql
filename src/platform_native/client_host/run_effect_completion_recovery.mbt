@@ -202,7 +202,7 @@ pub fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original
   let definition_cid = @publication.publication_contract_identity(definition)
   let scope = @host.client_request_authority_scope_cid(self.request)
   let committed = match
-    store.with_publication_read(EnterPublicationStore, fn(read) {
+    store.with_publication_read(fn(read) {
       read.inspect_committed_publication(
         publisher.namespace_id,
         scope,

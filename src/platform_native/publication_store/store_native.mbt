@@ -412,20 +412,43 @@ struct NativePublicationRead {
 ///|
 pub fn[T] Store::with_publication_read(
   self : Store,
+  run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  self.with_read(rows => lend_publication_read(self, rows, run))
+}
+
+///|
+pub fn[T] Store::with_journal_publication_read(
+  self : Store,
+  rows : @sqlite.NativeStoreRead,
+  run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  self.with_borrowed_read(rows, read => lend_publication_read(self, read, run))
+}
+
+///|
+fn[T] lend_publication_read(
+  store : Store,
+  rows : @sqlite.NativeStoreRead,
+  run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  let read : NativePublicationRead = { store, rows, live: true, }
+  defer {
+    read.live = false
+  }
+  run(read)
+}
+
+///|
+pub fn[T] Store::with_routed_publication_read(
+  self : Store,
   route : NativePublicationStoreRoute,
   run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
-  let lend = (rows : @sqlite.NativeStoreRead) => {
-    let read : NativePublicationRead = { store: self, rows, live: true, }
-    defer {
-      read.live = false
-    }
-    run(read)
-  }
   match route {
-    EnterPublicationStore => self.with_read(lend)
+    EnterPublicationStore => self.with_publication_read(run)
     BorrowPublicationJournal(write) =>
-      self.with_borrowed_read(write.read_access(), lend)
+      self.with_journal_publication_read(write.read_access(), run)
   }
 }
 
@@ -454,31 +477,51 @@ struct NativePublicationWrite {
 ///|
 pub fn[T] Store::with_publication_write(
   self : Store,
+  run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  self.with_write(rows => lend_publication_write(self, rows, None, run))
+}
+
+///|
+pub fn[T] Store::with_journal_publication_write(
+  self : Store,
+  journal : @sqlite.NativeStoreWrite,
+  run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+  committed_context~ : @run_host.CommittedReadContext? = None,
+) -> Result[T, NativePublicationStoreIssue] {
+  self.with_borrowed_journal_write(journal, rows => {
+    lend_publication_write(self, rows, committed_context, run)
+  })
+}
+
+///|
+fn[T] lend_publication_write(
+  store : Store,
+  rows : @sqlite.NativeStoreWrite,
+  context : @run_host.CommittedReadContext?,
+  run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  let write : NativePublicationWrite = { store, rows, context, live: true, }
+  defer {
+    write.live = false
+  }
+  run(write)
+}
+
+///|
+pub fn[T] Store::with_routed_publication_write(
+  self : Store,
   route : NativePublicationStoreRoute,
   run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
   committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
-  let lend = (rows, context) => {
-    let write : NativePublicationWrite = {
-      store: self,
-      rows,
-      context,
-      live: true,
-    }
-    defer {
-      write.live = false
-    }
-    run(write)
-  }
   match route {
     EnterPublicationStore => {
       guard committed_context is None else { return Err(InvalidConfiguration) }
-      self.with_write(rows => lend(rows, None))
+      self.with_publication_write(run)
     }
     BorrowPublicationJournal(write) =>
-      self.with_borrowed_journal_write(write, rows => {
-        lend(rows, committed_context)
-      })
+      self.with_journal_publication_write(write, run, committed_context~)
   }
 }
 

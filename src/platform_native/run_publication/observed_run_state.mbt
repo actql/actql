@@ -202,7 +202,7 @@ pub fn NativeRunStateCandidate::require_original_store_current(
   }
   let store = pending.service().store
   match
-    store.with_publication_read(EnterPublicationStore, fn(read) {
+    store.with_publication_read(fn(read) {
       read.inspect_committed_publication(
         pending.intent().namespace_id,
         pending.intent().authority_scope_cid,
@@ -348,7 +348,7 @@ fn NativePreparedCapturedRunPublication::run_state_observation_inputs(
     return Err(Publication(AccessDenied))
   }
   let index = match
-    service.store.with_publication_read(EnterPublicationStore, fn(read) {
+    service.store.with_publication_read(fn(read) {
       read.inspect_committed_publication(
         self.intent.namespace_id,
         self.intent.authority_scope_cid,
@@ -735,7 +735,7 @@ fn NativePreparedCapturedRunPublication::finish_observed_run_state(
     Err(issue) => return Err(Publication(Store(issue)))
   }
   let current_index = match
-    self.service.store.with_publication_read(EnterPublicationStore, fn(read) {
+    self.service.store.with_publication_read(fn(read) {
       read.inspect_committed_publication(
         self.intent.namespace_id,
         self.intent.authority_scope_cid,
