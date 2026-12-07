@@ -774,26 +774,56 @@ test('publication computation lifetime retires on the original terminal failure 
   assert.deepEqual(f.events, ['commit', 'ack']);
 });
 
+async function unknownPublicationCleanupFixture(primary: Error,
+  reconcile: () => Promise<void>, retire: () => void) {
+  const f = publicationCommitCallerFixture(), {control, store, evidence} = f.options;
+  let commits = 0;
+  control.publicationCommitFailureAction = () => 'return_unknown';
+  control.publicationUnknownRetryAction = (resolved, pending, available, attempted) => {
+    if (!resolved) return 'reconcile';
+    if (pending && available && !attempted) return 'retry_upstream_cleanup';
+    return 'finished';
+  };
+  control.retireCapturedComputation = function (original) {
+    assert.strictEqual(this, control);
+    assert.strictEqual(original, evidence.capturedRun);
+    retire();
+  };
+  store.commitIndex = async (_wire, _inventory, _evidence, index) => {
+    assert.strictEqual(index, f.index);
+    assert.equal(++commits, 1);
+    throw primary;
+  };
+  store.confirmCommittedIndex = async () => {
+    if (commits !== 0) await reconcile();
+    return undefined;
+  };
+  let error: PublicationFailure | undefined;
+  await assert.rejects(publishEffectFreeRun(f.options), (failure: unknown) => {
+    assert(failure instanceof RunPublicationError);
+    assert.equal(failure.code, 'RunPublicationUnknown');
+    assert.strictEqual(failure.primaryFailure, primary);
+    assert(failure.cleanupHandle);
+    error = failure as PublicationFailure;
+    return true;
+  });
+  assert(error);
+  assert.equal(commits, 1);
+  return error;
+}
+
 test('publication computation lifetime stays with failed or pending Unknown and retires after same-owner settlement', async () => {
-  const loops = publicationLifetimeLoops();
   let pending = true, failed = true, retired = 0, reconciliations = 0;
   let finish!: () => void;
   let gate = Promise.resolve();
   const primary = Object.assign(new Error('original Unknown'), {cleanupPending: true,
     cleanupHandle: {status: () => ({pending}), async retry() {}}});
   const refusal = new Error('same original reconciliation refused');
-  const control: Pick<Control, 'publicationUnknownRetryAction'> = {publicationUnknownRetryAction(resolved, upstreamPending, available, attempted) {
-    // Existing Common action port: a finished retry may still be pending.
-    if (attempted && !resolved) return 'invalid';
-    if (!resolved) return 'reconcile';
-    if (upstreamPending && available && !attempted) return 'retry_upstream_cleanup';
-    return 'finished';
-  }};
-  const error = loops.uncertainFailure(primary, undefined, undefined, control, async () => {
+  const error = await unknownPublicationCleanupFixture(primary, async () => {
     reconciliations++; await gate;
     if (failed) throw refusal;
-    return Object.freeze({outcome: 'uncommitted'});
   }, () => {retired++;});
+  assert.equal(reconciliations, 0);
   assert.equal(error.cleanupHandle.status().pending, true); assert.equal(retired, 0);
   await assert.rejects(error.cleanupHandle.retry(), reason => reason === refusal);
   assert.equal(retired, 0);
