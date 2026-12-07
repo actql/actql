@@ -3,7 +3,7 @@ import test, {type TestContext} from 'node:test';
 import {mkdtemp, readFile, writeFile, mkdir, readdir, rename, symlink, unlink, readlink, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
-import {createRequire} from 'node:module';
+import {createRequire, registerHooks} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {compileFunction, runInNewContext} from 'node:vm';
@@ -1279,30 +1279,47 @@ test('missing selected Release interpreter saves its original error without star
   assert.match(await readFile(join(saved, 'summary.md'), 'utf8'), /Error \(runner\)/u);
 });
 
-test('Native artifact adapter cannot publish installed observations before consumer verification', async () => {
+async function releaseArtifactsFor(platform: string, arch: string, verifiedNativeManifest?: object) {
+  const entry = new URL('./health-monitor-release.mjs', import.meta.url);
+  entry.searchParams.set('fixture', digest(JSON.stringify([platform, arch, verifiedNativeManifest])));
+  const ports = new Map([['node:os', `export * from 'node:os';
+export const platform = () => ${JSON.stringify(platform)};
+export const arch = () => ${JSON.stringify(arch)};`]]);
+  if (verifiedNativeManifest !== undefined) {
+    ports.set('./native-cli-release.mjs',
+      `export async function verifyNativeCliRelease() { return ${JSON.stringify(verifiedNativeManifest)}; }`);
+  }
+  const hooks = registerHooks({resolve(specifier, context, next) {
+    const source = context.parentURL === entry.href ? ports.get(specifier) : undefined;
+    return source === undefined ? next(specifier, context)
+      : {url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true};
+  }});
+  try {
+    const {releaseArtifacts} = await import(entry.href) as typeof import('./health-monitor-release.mjs');
+    return releaseArtifacts;
+  } finally {
+    hooks.deregister();
+  }
+}
+
+type ReleaseArtifactMetric = Parameters<Parameters<typeof releaseAdapters.releaseArtifacts>[0]['onMetric']>[0];
+
+test('Native artifact adapter cannot publish installed observations before consumer verification', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-native-consumer-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   const manifestPath = join(root, 'release.json'), absent = join(root, 'absent-consumer');
   const source = 'a'.repeat(40);
   const manifest = {sourceSha: source, platforms: {'darwin-arm64': {}},
     packages: [{name: 'actql', version: '1.2.3', file: 'actql-1.2.3.tgz', bytes: 1,
       sha256: 'b'.repeat(64), files: [{path: 'package.json', bytes: 2}]}]};
   await writeFile(manifestPath, JSON.stringify(manifest));
-  const text = await readFile(new URL('./health-monitor-release.mjs', import.meta.url), 'utf8');
-  const start = text.indexOf('export async function releaseArtifacts(');
-  const end = text.indexOf('export async function releaseMeasurements(', start);
-  assert.ok(start >= 0 && end > start);
-  // Isolate the existing adapter route. Archive verification is a fulfilled
-  // dependency here; the real installed verifier is tested with tiny tar data.
-  const selected = runInNewContext('(' + text.slice(start, end).replace('export ', '') + ')', {
-    assert, readFile, join, platform: () => 'darwin', arch: () => 'arm64',
-    verifyNativeCliRelease: async () => manifest, jsonDigest: (value: unknown) => digest(JSON.stringify(value)), digest,
-  });
-  const original = new Error('Selected installed consumer absent'), artifacts = [], metrics = [];
+  const selected = await releaseArtifactsFor('darwin', 'arm64', manifest);
+  const original = new Error('Selected installed consumer absent'), artifacts: FixtureArtifact[] = [];
   let calls = 0;
   await assert.rejects(selected({options: {nativeManifest: manifestPath, nativeConsumer: absent},
     repository: root, source: {sha: source},
     command: async (_command: string, args: readonly string[]) => {calls++; assert.ok(args.includes(absent)); throw original;},
-    onArtifact: async (row: FixtureArtifact) => artifacts.push(row), onMetric: async (row: FixtureMetric) => metrics.push(row as FixtureMetric)}), error => error === original);
+    onArtifact: row => artifacts.push(row), onMetric: () => {}}), error => error === original);
   assert.equal(calls, 1);
   assert.equal(artifacts.length, 0, 'no unverified installed-size observation');
 });
