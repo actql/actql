@@ -7,8 +7,7 @@ import {parse} from 'acorn';
 import {createCapturedPublicationControls} from './runtime-captured-publication-control.mjs';
 import {createPublicationValidationControls} from './runtime-publication-validation-control.mjs';
 import {publishCompletedEffectFreeRun} from './completed-run-publication.mjs';
-import {publishEffectFreeRun} from './run-publication.mjs';
-import type {RunPublicationError} from './run-publication.mjs';
+import {publishEffectFreeRun, RunPublicationError} from './run-publication.mjs';
 import {retainFirstAndLatestCleanupError} from './managed-failure.mjs';
 import {checkedLocalManagedAdvance} from '../local-node/managed-advance-diagnostic.mjs';
 import {prepareLocalCarrierSnapshot} from '../local-node/carrier-snapshot.mjs';
@@ -632,9 +631,8 @@ test('publication original commit lookup retains captured cleanup methods and re
 });
 
 test('publication original commit lookup keeps unresolved storage failure and actual lookup errors', async () => {
-  const {lookupOriginalCommit} = publicationLifetimeLoops();
   for (const mode of ['throw', 'pending', 'confirmed']) {
-    let pending = true, lookups = 0, retries = 0;
+    let pending = true, retries = 0;
     const primary = Object.assign(new Error('original'), {code: 'PublicationMetadataCommitOutcomeUnknown',
       outcome: 'unknown', cleanupPending: true, cleanupHandle: {
         status: () => ({pending}), async retry() {
@@ -644,10 +642,17 @@ test('publication original commit lookup keeps unresolved storage failure and ac
         },
       }});
     const changed = new Error('actual selected commit differs');
-    await assert.rejects(lookupOriginalCommit(primary, async () => {
-      lookups++; throw changed;
-    }), error => error === (mode === 'confirmed' ? changed : primary));
-    assert.equal(retries, 1); assert.equal(lookups, mode === 'confirmed' ? 1 : 0);
+    const f = publicationCommitLookupFixture(primary, () => {throw changed;});
+    await assert.rejects(f.publish(), error => {
+      assert(error instanceof RunPublicationError);
+      assert.equal(error.code, 'RunPublicationUnknown');
+      assert.strictEqual(error.primaryFailure, primary);
+      assert.strictEqual(error.reconciliationFailure, mode === 'confirmed' ? changed : primary);
+      assert.equal(error.cleanupHandle?.status().pending, true);
+      return true;
+    });
+    assert.equal(retries, 1);
+    assert.deepEqual(f.calls, {commits: 1, lookups: mode === 'confirmed' ? 1 : 0, validations: 0});
   }
 });
 
