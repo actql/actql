@@ -144,6 +144,12 @@ pub fn github_add_comment_request_json(
 }
 
 ///|
+#export_name("githubCommentRequestCid")
+pub fn github_comment_request_cid(origin : String, body : String) -> String? {
+  @catalog.comment_request_cid(origin, body)
+}
+
+///|
 /// Project a subject check: `{"subject": {"node_id", "number"}}` or
 /// `{"refused": {...}}`.
 #export_name("githubCommentSubjectJson")

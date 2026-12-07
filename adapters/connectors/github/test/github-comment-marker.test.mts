@@ -5,11 +5,16 @@ import test from 'node:test';
 import {GITHUB_COMMENT_STAMP_RECIPE, prepareGitHubCommentLogicalRequest,
   finalizeGitHubCommentRequest, prepareGitHubCommentRequest} from '../site/github-comment-create.mjs';
 
+const {githubCommentRequestCid} = await import(new URL(
+  '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href) as {
+  githubCommentRequestCid(origin: string, body: string): string | null | undefined;
+};
+
 const origin = 'https://api.github.test', subjectId = 'I_original';
 const tag = 'sha256:' + 'a'.repeat(64);
 function providerPort(encode?: (subject: string, body: string) => string) {
   const calls: {subject: string; body: string}[] = [];
-  const moon = {githubAddCommentRequestJson(subject: string, body: string) {
+  const moon = {githubCommentRequestCid, githubAddCommentRequestJson(subject: string, body: string) {
     assert.equal(this, moon); calls.push({subject, body});
     return encode ? encode(subject, body) : JSON.stringify({body: JSON.stringify({
       query: 'fixture addComment', variables: {subjectId: subject, body}})});

@@ -2,6 +2,7 @@
 package "actql/actql/connectors/github/catalog"
 
 import {
+  "actql/actql/connector_io",
   "moonbitlang/core/debug",
 }
 
@@ -30,7 +31,15 @@ pub let comment_confirmation_query : String
 
 pub fn comment_confirmation_request(String) -> Result[String, CommentRequestIssue]
 
+pub fn comment_http_request(CommentExchange, Bytes) -> @connector_io.Request
+
+pub let comment_http_request_bytes : Int32
+
+pub let comment_page_limits : PageLimits
+
 pub fn comment_read_query_units() -> Int32
+
+pub fn comment_request_cid(String, String) -> String?
 
 pub let comment_subject_query : String
 
@@ -111,6 +120,12 @@ pub let user_agent : String
 // Errors
 
 // Types and methods
+pub(all) enum CommentExchange {
+  CheckSubject
+  CreateComment
+  ConfirmComment
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CommentOutcome {
   Created(id~ : Int64, node_id~ : String)

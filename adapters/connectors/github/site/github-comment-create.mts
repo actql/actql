@@ -10,7 +10,6 @@
 // to decide an unknown send. The subject check refuses a pull request,
 // another repository or an unreadable node before the send; it does not
 // exclude a move between the check and the send.
-import {createHash} from 'node:crypto';
 import {types} from 'node:util';
 import {callHttpsCredentialResource} from
   '../../../site-node/https-credential-resource.mjs';
@@ -44,8 +43,9 @@ type MutationReply = Readonly<{outcome: 'Created'; id: number; nodeId: string}> 
   Readonly<{outcome: 'Unknown'}>;
 type Failure = Readonly<{kind: string}>;
 type CodecLimits = readonly [maxBytes: number, maxNodes: number, maxDepth: number];
-type RequestCodec = Readonly<{githubAddCommentRequestJson(subject: string, body: string): string}>;
-type RestoreCodec = Readonly<{githubOriginalMarkedCommentRequestJson(body: Uint8Array, ...args: [...CodecLimits,
+type RequestIdentity = Readonly<{githubCommentRequestCid(origin: string, body: string): string | null | undefined}>;
+type RequestCodec = RequestIdentity & Readonly<{githubAddCommentRequestJson(subject: string, body: string): string}>;
+type RestoreCodec = RequestIdentity & Readonly<{githubOriginalMarkedCommentRequestJson(body: Uint8Array, ...args: [...CodecLimits,
   expectedSubject: string, logicalBody: string, requestTag: string]): string}>;
 type SubjectCodec = Readonly<{
   githubCommentSubjectRequestJson(subject: string): string;
@@ -106,7 +106,7 @@ function checkLimits(limits: Limits) {
 // bytes for the Effect Ledger claim. Nothing in it is secret.
 export function prepareGitHubCommentRequest({moon, origin, subjectId, body}: RequestData & Readonly<{moon: RequestCodec}>) {
   if (!moon || typeof moon.githubAddCommentRequestJson !== 'function' ||
-      typeof origin !== 'string' || !origin.startsWith('https://') ||
+      typeof moon.githubCommentRequestCid !== 'function' || typeof origin !== 'string' || !origin.startsWith('https://') ||
       typeof subjectId !== 'string' || typeof body !== 'string') {
     fail('InvalidGitHubCommentRequest');
   }
@@ -115,11 +115,10 @@ export function prepareGitHubCommentRequest({moon, origin, subjectId, body}: Req
   if (prepared.refused !== undefined) {
     fail('InvalidGitHubCommentRequest', {refusal: prepared.refused});
   }
-  const path = GITHUB_GRAPHQL_PATH;
+  const requestCid = moon.githubCommentRequestCid(origin, prepared.body);
+  if (typeof requestCid !== 'string') fail('InvalidGitHubCommentRequest');
   return Object.freeze({version: REQUEST_VERSION, origin, method: 'POST',
-    path, subjectId, body: prepared.body,
-    requestCid: exactRequestCid([REQUEST_VERSION, origin, 'POST', path,
-      prepared.body])});
+    path: GITHUB_GRAPHQL_PATH, subjectId, body: prepared.body, requestCid});
 }
 
 // Logical DATA only: no physical request or request CID exists at this phase.
@@ -203,13 +202,13 @@ export function restoreGitHubCommentRequest({moon, request, logical, requestTag,
       original.method !== expected.method || original.path !== expected.path ||
       original.subjectId !== expected.subjectId || original.logicalBody !== expected.logicalBody ||
       typeof requestTag !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(requestTag) ||
-      original.requestTag !== requestTag || typeof moon?.githubOriginalMarkedCommentRequestJson !== 'function') {
+      original.requestTag !== requestTag || typeof moon?.githubOriginalMarkedCommentRequestJson !== 'function' ||
+      typeof moon.githubCommentRequestCid !== 'function') {
     fail('InvalidGitHubOriginalCommentRequest');
   }
   const owned = checkLimits(limits);
   if (Buffer.byteLength(original.body) > owned.maxRequestBytes ||
-      original.requestCid !== exactRequestCid([REQUEST_VERSION, original.origin,
-        original.method, original.path, original.body])) {
+      original.requestCid !== moon.githubCommentRequestCid(original.origin, original.body)) {
     fail('InvalidGitHubOriginalCommentRequest');
   }
   const admitted = JSON.parse(moon.githubOriginalMarkedCommentRequestJson(
@@ -266,19 +265,6 @@ export function projectGitHubCommentConfirmation({moon, request, providerEvidenc
   return Object.freeze({kind: 'typed-success-response',
     outcome: Object.freeze({state: 'applied', action: 'created',
       result: Object.freeze({id: String(comment.id), node_id: comment.node_id})})});
-}
-
-// The identity of the exact request: each part's exact UTF-8 bytes, length
-// prefixed, with no logical canonicalization. Two requests whose sent bytes
-// differ in any way (NFC/NFD, CRLF/LF, escaping) never share a CID.
-function exactRequestCid(parts: readonly string[]) {
-  const hash = createHash('sha256');
-  for (const part of parts) {
-    const bytes = Buffer.from(part, 'utf8');
-    hash.update(`${bytes.byteLength}:`);
-    hash.update(bytes);
-  }
-  return `sha256:${hash.digest('hex')}`;
 }
 
 async function exchange({moon, authorization, credential, callResource,

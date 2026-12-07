@@ -47,9 +47,11 @@ const pending = Object.freeze({kind: 'provider-response', providerEvidence: evid
 const writeNode = installed.nodes.filter(n => n.type === 'Property' && n.key.name === 'write' && n.value.type === 'ObjectExpression');
 assert.equal(writeNode.length, 1);
 function originalWrite() {
+  const site = {apiOrigin: 'https://api.github.test'};
   return installed.evaluate(writeNode[0].value, {...provider,
-    GITHUB_GRAPHQL_PATH: '/graphql', GITHUB_GRAPHQL_READ_OPERATION: 'github:graphql:read',
-    site: {apiOrigin: 'https://api.github.test'}, boundaryCid: tag, providerMoon,
+    createExchange: JSON.parse(providerMoon.githubCommentExchangeJson(site.apiOrigin, true)),
+    readExchange: JSON.parse(providerMoon.githubCommentExchangeJson(site.apiOrigin, false)),
+    site, boundaryCid: tag, providerMoon,
     commentLimits: limits, repository, fail,
     commentValue: installed.fn('commentValue', {sameKeys: installed.variable('sameKeys'), fail}),
     commentOutcome: installed.fn('commentOutcome'),

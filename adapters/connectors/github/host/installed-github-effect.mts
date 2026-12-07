@@ -27,13 +27,11 @@ import {captureInstalledStandardCreateLimits} from
 import {rowSourceCheckEnvironment, rowSourceMapping} from
   '../../../host-node/installed-row-source.mjs';
 import {captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';
-import {GITHUB_COMMENT_CREATE_OPERATION, prepareGitHubCommentSubjectRequest,
+import {prepareGitHubCommentSubjectRequest,
   projectGitHubCommentSubjectResponse, prepareGitHubCommentLogicalRequest,
   GITHUB_COMMENT_STAMP_RECIPE, finalizeGitHubCommentRequest, restoreGitHubCommentRequest,
   prepareGitHubCommentConfirmationRequest, projectGitHubCommentConfirmation,
   projectGitHubCommentObservation} from '../site/github-comment-create.mjs';
-import {GITHUB_GRAPHQL_PATH, GITHUB_GRAPHQL_READ_OPERATION} from
-  '../site/github-issue-graphql-read.mjs';
 import {openGitHubSite, publishGitHubRepository, readGitHubPublication,
   readGitHubSite, restoreGitHubDeclaration} from
   './installed-github-source.mjs';
@@ -48,7 +46,7 @@ type CommentProvider = SourcePublish['providerMoon'] &
   Parameters<typeof restoreGitHubCommentRequest>[0]['moon'] &
   Parameters<typeof projectGitHubCommentConfirmation>[0]['moon'] &
   Parameters<typeof projectGitHubCommentObservation>[0]['moon'] &
-  Readonly<{githubRequestHeadersJson(): string; githubResponseHeadersJson(): string}>;
+  Readonly<{githubCommentExchangeJson(origin: string, create: boolean): string}>;
 type InstallOptions = Omit<PublishOptions, 'providerMoon' | 'installation'> & Readonly<{
   providerMoon: CommentProvider; baseEnvironmentWire: string; ledgerRoot: string;
   installation?: EffectOptions['installation'] & Pick<NonNullable<SourcePublish['installation']>, 'responseHeaders'>;
@@ -66,6 +64,10 @@ type LegacyMapping = ReturnType<typeof rowSourceMapping> & Readonly<{resource: s
 type Prepared = Readonly<{mappings: NonNullable<EffectOptions['mappings']>;
   environment?: Readonly<{wire: string}>}>;
 type Comment = Readonly<{subject_id: string; body: string}>;
+type CommentExchange = Readonly<{operation: string; http: Readonly<{
+  origin: string; method: 'POST'; path: string; headers: readonly (readonly [string, string])[];
+  responseHeaders: readonly string[]; maxRequestBytes: number; maxResponseBytes: number;
+}>}>;
 type CommentObservation = ReturnType<typeof projectGitHubCommentObservation> & Readonly<{errorType?: string}>;
 type Finalize = Omit<Parameters<typeof finalizeGitHubCommentRequest>[0], 'moon'>;
 type Restore = Pick<Parameters<typeof restoreGitHubCommentRequest>[0], 'request' | 'logical' | 'requestTag'>;
@@ -234,6 +236,8 @@ export async function loadInstalledGitHubEffect(profile: unknown, {root, princip
   const opened = await openGitHubSite(checked, site, {root, principalId,
     moon, runtimeBundleCid, resolveSecret, publication, installation, sourceInitialization}, installationServices);
   try {
+    const createExchange = JSON.parse(providerMoon.githubCommentExchangeJson(site.apiOrigin, true)) as CommentExchange;
+    const readExchange = JSON.parse(providerMoon.githubCommentExchangeJson(site.apiOrigin, false)) as CommentExchange;
     const repository = Object.freeze({nodeId: publication.repository.node_id,
       databaseId: publication.repository.id,
       nameWithOwner: `${site.owner}/${site.repo}`});
@@ -257,12 +261,7 @@ export async function loadInstalledGitHubEffect(profile: unknown, {root, princip
       ledgerRoot,
       installation,
       write: {
-        kind: 'create', operation: GITHUB_COMMENT_CREATE_OPERATION,
-        resourceKind: 'issue_comment', boundaryCid,
-        http: {origin: site.apiOrigin, method: 'POST', path: GITHUB_GRAPHQL_PATH,
-          headers: JSON.parse(providerMoon.githubRequestHeadersJson()),
-          responseHeaders: JSON.parse(providerMoon.githubResponseHeadersJson()),
-          maxRequestBytes: commentLimits.maxRequestBytes, maxResponseBytes: commentLimits.maxResponseBytes},
+        kind: 'create', ...createExchange, resourceKind: 'issue_comment', boundaryCid,
         request({resource, value}: Readonly<{resource: string; value: unknown}>) {
           if (typeof providerMoon.githubCommentOutcomeJson !== 'function') fail('InvalidGitHubCommentSend');
           const comment = commentValue(resource, value);
@@ -274,19 +273,11 @@ export async function loadInstalledGitHubEffect(profile: unknown, {root, princip
           finalize: ({request, requestTag}: Finalize) => finalizeGitHubCommentRequest({moon: providerMoon, request, requestTag}),
           restore: ({request, logical, requestTag}: Restore) => restoreGitHubCommentRequest({moon: providerMoon,
             request, logical, requestTag, limits: commentLimits})},
-        confirmation: {resource: 'issue_comments', operation: GITHUB_GRAPHQL_READ_OPERATION,
-          http: {origin: site.apiOrigin, method: 'POST', path: GITHUB_GRAPHQL_PATH,
-            headers: JSON.parse(providerMoon.githubRequestHeadersJson()),
-            responseHeaders: JSON.parse(providerMoon.githubResponseHeadersJson()),
-            maxRequestBytes: commentLimits.maxRequestBytes, maxResponseBytes: commentLimits.maxResponseBytes},
+        confirmation: {resource: 'issue_comments', ...readExchange,
           body: ({providerEvidence}: ConfirmationRequest) => prepareGitHubCommentConfirmationRequest({moon: providerMoon, providerEvidence}),
           project: ({request, providerEvidence, observation, accepted}: Confirmation) => projectGitHubCommentConfirmation({
             moon: providerMoon, request, providerEvidence, repository, limits: commentLimits, observation, accepted})},
-        check: {resource: 'issues', operation: GITHUB_GRAPHQL_READ_OPERATION,
-          http: {origin: site.apiOrigin, method: 'POST', path: GITHUB_GRAPHQL_PATH,
-            headers: JSON.parse(providerMoon.githubRequestHeadersJson()),
-            responseHeaders: JSON.parse(providerMoon.githubResponseHeadersJson()),
-            maxRequestBytes: commentLimits.maxRequestBytes, maxResponseBytes: commentLimits.maxResponseBytes},
+        check: {resource: 'issues', ...readExchange,
           body: ({request}: SubjectRequest) => prepareGitHubCommentSubjectRequest({moon: providerMoon,
             subjectId: request.subjectId, repository, limits: commentLimits}),
           project({request, observation, headers, accepted}: SubjectObservation) {

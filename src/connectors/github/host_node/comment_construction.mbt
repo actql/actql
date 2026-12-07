@@ -103,26 +103,12 @@ pub fn github_comment_subject_request_construction_capacity() -> @execution.Exec
 }
 
 ///|
-// Existing installed comment implementation bounds, not new user/profile
-// knobs or Resource limits. The normal HTTP caller and this native recipe
-// project the SAME constants instead of defining a second four-value table.
-let github_comment_http_request_bytes : Int32 = 300000
-
-///|
-let github_comment_page_limits : @catalog.PageLimits = {
-  max_bytes: 100000,
-  max_nodes: 10000,
-  max_depth: 32,
-  max_rows: 1,
-}
-
-///|
 pub fn installed_standard_create_http_limits() -> Array[Int32] {
   [
-    github_comment_http_request_bytes,
-    github_comment_page_limits.max_bytes,
-    github_comment_page_limits.max_nodes,
-    github_comment_page_limits.max_depth,
+    @catalog.comment_http_request_bytes,
+    @catalog.comment_page_limits.max_bytes,
+    @catalog.comment_page_limits.max_nodes,
+    @catalog.comment_page_limits.max_depth,
   ]
 }
 
@@ -136,7 +122,7 @@ fn github_comment_response_export_geometry() -> @source.ParseLimits {
   // from the bounded response; six bytes per original byte cover JSON escapes.
   let fixed = graphql_issue_name(IdRepresentationChanged).stringify().length()
   {
-    max_input_bytes: 6 * github_comment_page_limits.max_bytes + 8 * fixed,
+    max_input_bytes: 6 * @catalog.comment_page_limits.max_bytes + 8 * fixed,
     max_nodes: 8,
     max_depth: 3,
   }
@@ -202,9 +188,9 @@ pub fn installed_standard_create_construction_profile() -> Array[
     return None
   }
   let input : @source.ParseLimits = {
-    max_input_bytes: github_comment_page_limits.max_bytes,
-    max_nodes: github_comment_page_limits.max_nodes,
-    max_depth: github_comment_page_limits.max_depth,
+    max_input_bytes: @catalog.comment_page_limits.max_bytes,
+    max_nodes: @catalog.comment_page_limits.max_nodes,
+    max_depth: @catalog.comment_page_limits.max_depth,
   }
   Some([
     (write, None, Some(write_export)),
