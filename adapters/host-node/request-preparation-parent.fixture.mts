@@ -44,6 +44,7 @@ type FixtureOptions = {
   sourceFreeMaxWork?: number;
   validate?: () => void;
   validateRetained?: () => void;
+  requestForPrepared?: (prepared: object) => object;
   control?: bigint[];
   policyLimits?: bigint[];
 };
@@ -73,7 +74,7 @@ export const input = () => ({version:'actql/0.1',id:'parent',stages:[{id:'main',
 }}],results:{rows:{from:'v',fields:['n']}}}],results:{answer:{from:{stage:'main',result:'rows'}}}});
 export const connection = Object.freeze({mode:'local',owner:'local',consentRefs:Object.freeze([]),runners:Object.freeze([])});
 export async function fixture({beginFailure, environment, observe, sourceFreeMaxWork,
-  validate = () => {}, validateRetained = validate, control = [1024n, 0n],
+  validate = () => {}, validateRetained = validate, requestForPrepared, control = [1024n, 0n],
   policyLimits = [10000n, 10000n, 10000n, 100000n, 100000n, 100000n]}: FixtureOptions = {}): Promise<ParentFixture> {
   const calls: string[] = [], shapes: {units: bigint; values: bigint}[] = [];
   const policy = {}, parent = {};
@@ -145,6 +146,10 @@ export async function fixture({beginFailure, environment, observe, sourceFreeMax
   const view = await prepareOrdinarySourceManagedInstallation(originals, {
     validator(actual){assert.equal(actual,originals);validate();},
     retainedValidator(actual){assert.equal(actual,originals);validateRetained();},
+    ...(requestForPrepared === undefined ? {} : {request(actual: typeof originals, prepared: object) {
+      assert.strictEqual(actual, originals);
+      return requestForPrepared(prepared);
+    }}),
     preparationContext(actual) {
       assert.equal(actual, originals);
       // Each case selects the Common ports it exercises. Unselected ports
