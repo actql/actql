@@ -24,7 +24,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
   self : NativeLocalValuesOriginalAccess,
   definition : @publication.PublicationContract,
   binding : String,
-  commit : (@sqlite.NativeStoreWrite?) -> Result[
+  commit : (@publication_store.NativePublicationStoreRoute) -> Result[
     @native_publication.NativeRunPublicationResult,
     @native_publication.NativeRunPublicationIssue,
   ],
@@ -98,7 +98,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
           definition,
           binding,
           current,
-          () => commit(operations.store_write),
+          () => commit(operations.publication_route),
           operations=Some(operations),
           atomic_publication~,
         ) {

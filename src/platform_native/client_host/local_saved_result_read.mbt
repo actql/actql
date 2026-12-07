@@ -76,7 +76,8 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
     operations,
   ) => {
     guard physical_equal(host, self.host) &&
-      operations.store_write is Some(access) else {
+      operations.publication_route
+      is @publication_store.BorrowPublicationJournal(access) else {
       return Err(SelectionMismatch)
     }
     Ok(

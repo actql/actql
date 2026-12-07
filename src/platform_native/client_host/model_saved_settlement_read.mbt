@@ -13,7 +13,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
 ) -> Result[@publication.BoundModelHttpFailure, NativeClientRunJournalIssue] {
   let host = authority.host
   let reads = operations.reads
-  let original_read = operations.store_write.map(write => write.read_access())
+  let route = local_publication_store_route(Some(operations))
   guard authority.purpose is ReadRunMaterials &&
     authority.capture is Some(capture) &&
     physical_equal(capture, self) &&
@@ -25,7 +25,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     !namespace_id.is_empty() else {
     return Err(ForeignRun)
   }
-  match require_saved_model_read_current(authority, run, store, original_read) {
+  match require_saved_model_read_current(authority, run, store, route) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -93,8 +93,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
       (@publication_store.Capture, "model_slot_capture", original.capture_cid),
       (@publication_store.RawDescriptor, "model_raw_response", original.raw_cid),
     ] {
-    match
-      require_saved_model_read_current(authority, run, store, original_read) {
+    match require_saved_model_read_current(authority, run, store, route) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -102,12 +101,12 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
       self.read_saved_model_store_leaf(
         resources,
         store,
+        route,
         run.definition,
         original,
         role,
         cid,
         key,
-        original_read,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -124,7 +123,7 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  require_saved_model_read_current(authority, run, store, original_read).bind(_ => {
+  require_saved_model_read_current(authority, run, store, route).bind(_ => {
     @publication.bind_retained_model_http_failure(
       run.definition,
       original.scope_cid,
@@ -145,35 +144,36 @@ fn NativeLocalJournalCapture::read_saved_model_store_leaf(
   self : Self,
   resources : NativeLocalJournalOriginalResources,
   store : @publication_store.Store,
+  route : @publication_store.NativePublicationStoreRoute,
   definition : @publication.PublicationContract,
   original : NativeSavedModelSettlement,
   role : @publication_store.ModelSettlementReadRole,
   cid : String,
   key : Bytes,
-  original_read : @sqlite.NativeStoreRead?,
 ) -> Result[String, NativeClientRunJournalIssue] {
-  let (point, layout) = match
-    store.model_settlement_restore_construction(
-      definition,
-      original.scope_cid,
-      original.slot_cid,
-      @publication.run_evidence_value_identity(original.attempt),
-      role,
-      cid,
-      original_read~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(PublicationObservation(issue))
-  }
-  // The earlier Journal rows and admitted leaves coexist with each new
-  // plaintext. Cipher/codec scratch returns before the next role.
-  self
-  .fund_saved_model_store_read(resources, layout, retained=true)
-  .bind(_ => {
-    point
-    .read_original_wire(self.crypto, key, original_read~)
-    .map_err(issue => PublicationObservation(issue))
+  let attempt_cid = @publication.run_evidence_value_identity(original.attempt)
+  store
+  .with_publication_read(route, read => {
+    let (point, layout) = match
+      read.model_settlement_restore_construction(
+        definition,
+        original.scope_cid,
+        original.slot_cid,
+        attempt_cid,
+        role,
+        cid,
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(value) => value
+    }
+    match self.fund_saved_model_store_read(resources, layout, retained=true) {
+      Err(issue) => Ok(Err(issue))
+      Ok(_) =>
+        read.read_original_wire(point, self.crypto, key).map(wire => Ok(wire))
+    }
   })
+  .map_err(issue => PublicationObservation(issue))
+  .bind(value => value)
 }
 
 ///|
@@ -210,15 +210,15 @@ fn require_saved_model_read_current(
   authority : NativeLocalPolicyAuthority,
   run : NativeClientRunRecord,
   store : @publication_store.Store,
-  original_read : @sqlite.NativeStoreRead?,
+  route : @publication_store.NativePublicationStoreRoute,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !authority.current_for(authority.host.journal, run.request) {
     return Err(AuthorizationDenied)
   }
-  let current = if original_read is Some(_) {
-    store.journal_publication_current(authority.host.database)
-  } else {
-    store.retained_data_current()
+  let current = match route {
+    BorrowPublicationJournal(_) =>
+      store.journal_publication_current(authority.host.database)
+    EnterPublicationStore => store.retained_data_current()
   }
   current.map_err(issue => PublicationObservation(issue))
 }
@@ -496,7 +496,6 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
   remaining_work : Ref[Int32],
 ) -> Result[NativeCompletedModelDependencySlot, NativeClientRunJournalIssue] {
   let reads = operations.reads
-  let original_read = operations.store_write.map(write => write.read_access())
   let attempt = @model.model_attempt_identity(evidence)
   let authority = @model.model_attempt_authority(evidence)
   let accounting = @model.model_attempt_accounting(evidence)
@@ -518,6 +517,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     return Err(CustodyLost)
   }
   let store = http.store
+  let route = local_publication_store_route(Some(operations))
   let capture = self.capture
   let leaves = []
   for
@@ -544,12 +544,12 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
       capture.read_saved_model_store_leaf(
         resources,
         store,
+        route,
         self.definition,
         original,
         role,
         cid,
         key,
-        original_read,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -592,29 +592,36 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     is Ok(_) else {
     return Err(CustodyLost)
   }
-  let (point, layout) = match
-    store.model_entered_raw_read_construction(raw, original_read~) {
-    Ok(value) => value
-    Err(issue) => return Err(PublicationObservation(issue))
-  }
-  match capture.fund_saved_model_store_read(resources, layout, retained=false) {
+  let verified = store
+    .with_publication_read(route, read => {
+      let (point, layout) = match
+        read.model_entered_raw_read_construction(raw) {
+        Err(issue) => return Err(issue)
+        Ok(value) => value
+      }
+      match
+        capture.fund_saved_model_store_read(resources, layout, retained=false) {
+        Err(issue) => Ok(Err(issue))
+        Ok(_) =>
+          read.verify_original(point, capture.crypto, key).map(_ => Ok(()))
+      }
+    })
+    .map_err(issue => PublicationObservation(issue))
+    .bind(value => value)
+  match verified {
     Ok(_) => ()
     Err(issue) => return Err(issue)
-  }
-  match point.verify_original(capture.crypto, key, original_read~) {
-    Ok(_) => ()
-    Err(issue) => return Err(PublicationObservation(issue))
   }
   let wire = match
     capture.read_saved_model_store_leaf(
       resources,
       store,
+      route,
       self.definition,
       original,
       @publication_store.CaptureBundle(limits.max_bytes),
       success.bundle_cid,
       key,
-      original_read,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

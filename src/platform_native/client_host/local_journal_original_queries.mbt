@@ -8,7 +8,7 @@ priv struct NativeLocalJournalReadQueries {
   crypto : @crypto.Library?
   stamp_original : (NativeLocalHostConnection, @filesystem.NativeFileGeneration)?
   write_host : NativeLocalHostConnection?
-  store_write : @sqlite.NativeStoreWrite?
+  publication_route : @publication_store.NativePublicationStoreRoute
   mut stamped_write : @host.ClientJournalStampedWrite?
   mut failure : NativeLocalAdoptionIssue?
   invalidate_snapshot : (String?) -> Unit
@@ -455,7 +455,7 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
       crypto: Some(crypto),
       stamp_original,
       write_host: None,
-      store_write: None,
+      publication_route: EnterPublicationStore,
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
@@ -595,7 +595,7 @@ fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
       crypto: Some(crypto),
       stamp_original: None,
       write_host: None,
-      store_write: None,
+      publication_route: EnterPublicationStore,
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
@@ -621,7 +621,7 @@ fn NativeLocalJournalReadQueries::operation_access(
 ) -> NativeClientJournalOperationAccess {
   {
     reads: self.access(),
-    store_write: self.store_write,
+    publication_route: self.publication_route,
     lookup_claim: (namespace_name, key) => {
       self
       .query(() => self.database.lookup_claim_ordinal(namespace_name, key))

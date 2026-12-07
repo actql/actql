@@ -81,6 +81,7 @@ fn NativeLocalHostConnection::resolve_result_policy_original_with_operations(
   if record.publication_binding != Some(binding) {
     return Err(ForeignRun)
   }
+  let route = local_publication_store_route(operations)
   let resolved = match committed_result {
     Some(value) => value
     None =>
@@ -92,9 +93,7 @@ fn NativeLocalHostConnection::resolve_result_policy_original_with_operations(
           definition_cid,
           facts.request.result_name,
           capture~,
-          original_read=operations
-            .bind(value => value.store_write)
-            .map(write => write.read_access()),
+          route,
         ) {
         Ok(Some(value)) => value
         Ok(None) =>

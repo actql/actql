@@ -29,15 +29,17 @@ fn NativeLocalReadPolicyBinding::prepare_destination_facts(
   // Join the physical Store custody and retained checked Policy before the
   // material workspace. Metadata observation is not a payload read or grant.
   let resolved = match
-    store.resolve_committed_result(
-      request.namespace_id,
-      request.authority_scope_cid,
-      request.run_definition_cid,
-      request.result_name,
-      65536,
-      8192,
-      64,
-    ) {
+    store.with_publication_read(EnterPublicationStore, fn(read) {
+      read.resolve_committed_result(
+        request.namespace_id,
+        request.authority_scope_cid,
+        request.run_definition_cid,
+        request.result_name,
+        65536,
+        8192,
+        64,
+      )
+    }) {
     Ok(Some(value)) => value
     Ok(None) => return Err(Journal(CustodyLost))
     Err(issue) => return Err(Journal(PublicationObservation(issue)))

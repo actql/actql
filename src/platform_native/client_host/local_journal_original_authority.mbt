@@ -166,7 +166,10 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
     crypto: Some(host.epoch.crypto),
     stamp_original: None,
     write_host: Some(host),
-    store_write: acquired.map(acquired => acquired.1),
+    publication_route: match acquired {
+      Some((_, write)) => BorrowPublicationJournal(write)
+      None => EnterPublicationStore
+    },
     stamped_write: None,
     failure: None,
     invalidate_snapshot: table => {
