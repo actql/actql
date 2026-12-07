@@ -10,33 +10,8 @@ type FixtureResult = Readonly<{
     $tag: number;
     _0: unknown;
 }>;
-type BoxedFields = Readonly<{
-    $tag?: number;
-} & Record<`_${number}`, unknown>>;
-type Capture = (original: object, signal?: AbortSignal, retain?: boolean) => Promise<unknown>;
 const source = readFileSync(process.env.CAPTURE_RELAY_SOURCE_ROOT ? `${process.env.CAPTURE_RELAY_SOURCE_ROOT}/adapters/host-common/runtime-captured-publication-control.mjs` : new URL('../host-common/runtime-captured-publication-control.mjs', import.meta.url), 'utf8');
 const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-let selected!: AnyNode, projectionNode: AnyNode | undefined;
-function walk(n: AnyNode) { if (!n || typeof n !== 'object')
-    return; if (n.type === 'VariableDeclarator' && (n.id as Identifier)?.name === 'finishCapturedPreparation')
-    selected = n.init!; if (n.type === 'VariableDeclarator' && (n.id as Identifier)?.name === 'capturedPreparationLimits')
-    projectionNode = n.init!; for (const x of Object.values(n)) {
-    if (Array.isArray(x))
-        x.forEach(walk);
-    else if (x && typeof x === 'object')
-        walk(x);
-} }
-walk(ast);
-assert(selected);
-function harness(vector: readonly number[] = [2000003, 300007, 73]) {
-    const original = {}, contract = {}, captured = {}, calls: string[] = [], retained = new WeakMap<object, object>();
-    const moon = { strategyCapturedRunPreparationLimits(value: unknown): unknown { assert.equal(value, original); calls.push('limits'); return { $tag: 1, _0: vector }; }, strategyCapturedRunAdvance(value: unknown, q: number): FixtureResult { assert.equal(value, original); assert.equal(q, 256); calls.push('advance'); return { $tag: 1, _0: true }; }, strategyCapturedRunFinish(value: unknown) { assert.equal(value, original); calls.push('finish'); return { $tag: 1, _0: contract }; }, strategyCapturedRunFinishRetained(value: unknown) { assert.equal(value, original); calls.push('finishRetained'); return { $tag: 1, _0: contract }; }, strategyCapturedRunCancel(value: unknown) { assert.equal(value, original); calls.push('cancel'); } };
-    const projection = projectionNode === undefined ? undefined : new Function('moon', 'runtimeIsBoxedSome', 'runtimeField', `return ${source.slice(projectionNode.start, projectionNode.end)}`)(moon, (value: BoxedFields | undefined) => value?.$tag === 1, (value: BoxedFields, index: number) => value[`_${index}`]);
-    const run = new Function('moon', 'checked', 'inspect', 'capturedComputationPreparations', 'runtimeIsBoxedSome', 'runtimeField', 'capturedPreparationLimits', `return ${source.slice(selected.start, selected.end)}`)(moon, (r: FixtureResult) => { if (r.$tag === 0)
-        throw r._0; return r._0; }, (value: unknown, limits: unknown) => { assert.equal(value, contract); assert.deepEqual(limits, { maxWireBytes: 2000003, maxNodes: 300007, maxDepth: 73 }); assert(Object.isFrozen(limits)); calls.push('inspect'); return captured; }, retained, (value: BoxedFields | undefined) => value?.$tag === 1, (value: BoxedFields, index: number) => value[`_${index}`], projection) as Capture;
-    return { run, original, captured, calls, retained, moon };
-}
-
 type CaptureBindings = Parameters<typeof createCapturedPublicationControls>[0];
 const originalLimits = {maxWireBytes: 2000003, maxNodes: 300007, maxDepth: 73};
 const metadataLimits = {maxWireBytes: 11, maxNodes: 13, maxDepth: 17};
@@ -136,9 +111,9 @@ test('captured advance failure and abort preserve cancellation and do not retain
 });
 test('captured projection requires the actual boxed Option array ABI and rejects unboxed lookalikes', async () => {
     for (const value of [{ $tag: 0 }, [2000003, 300007, 73], { _0: [2000003, 300007, 73] }]) {
-        const h = harness();
+        const h = liveCapture();
         h.moon.strategyCapturedRunPreparationLimits = () => value;
-        await assert.rejects(h.run(h.original), TypeError);
+        await assert.rejects(h.issue(), TypeError);
         assert.equal(h.calls.includes('advance'), false);
         assert.equal(h.calls.at(-1), 'cancel');
     }
