@@ -2215,6 +2215,7 @@ jobs:
       artifact-run-attempt: ${{ github.run_attempt }}
       artifact-source-sha: ${{ github.sha }}
       manifest-sha256: ${{ steps.local_cohort.outputs.manifest-sha256 }}
+      node-manifest-sha256: ${{ steps.python_native_node.outputs.manifest-sha256 }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.native_shared_remote_linux && 90 || 75 }}
     steps:
@@ -2377,6 +2378,14 @@ jobs:
           output="$RUNNER_TEMP/native-cli-linux-local"
           node scripts/package-release.mjs prepare "$output/node-release" release/0.0.2/node-cohort.json
           node scripts/test-native-cli-release-install.mjs "$output/release" "$output/node-release" --verified-remote-http
+      - name: Produce the matching Node cohort for cross-client acceptance
+        id: python_native_node
+        if: needs.select-targets.outputs.python_native_acceptance == 'true'
+        run: |
+          output="$RUNNER_TEMP/native-cli-linux-local/node-release"
+          node scripts/package-release.mjs prepare "$output" release/0.0.2/node-cohort.json
+          digest="$(sha256sum "$output/release.json")"
+          printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
       - name: Retain exact component and Local artifact receipts
         id: local_evidence
         if: always()
@@ -3042,8 +3051,6 @@ jobs:
         uses: ./.github/actions/test-python-sdk-wheel
         with:
           source: ${{ github.sha }}
-          # Cross-client CI uses the same test version as the normal Native Linux cohort.
-          version: ${{ needs.select-targets.outputs.python_native_acceptance == 'true' && '0.0.2' || '' }}
           destination: ${{ runner.temp }}/python-sdk-wheel
       - name: Retain the exact accepted SDK wheel
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -3075,7 +3082,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           python: 'true'
-      - name: Require the original same-source Native cohort
+      - name: Require the original same-source Native and Node cohorts
         env:
           ARTIFACT_ID: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
           ARTIFACT_RUN_ID: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
@@ -3085,11 +3092,11 @@ jobs:
           EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
           EXPECTED_SOURCE_SHA: ${{ github.sha }}
         run: node scripts/native-cli-ci-artifact.mjs
-      - name: Download the original Native cohort
+      - name: Download the original Native and Node cohorts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           artifact-ids: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
-          path: ${{ runner.temp }}/python-native/native
+          path: ${{ runner.temp }}/python-native/cohorts
           merge-multiple: true
       - name: Download the accepted Linux wheel
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -3111,13 +3118,12 @@ jobs:
       - name: Read the same original Runs through the installed Python SDK and Native CLI
         env:
           NATIVE_MANIFEST: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
+          NODE_MANIFEST: ${{ needs.native-cli-linux-local.outputs.node-manifest-sha256 }}
         run: |
           root="$RUNNER_TEMP/python-native"
-          node scripts/package-release.mjs prepare "$root/node" release/0.0.2/node-cohort.json
-          node_manifest="$(sha256sum "$root/node/release.json")"
           mkdir "$root/scratch"
           TMPDIR="$root/scratch" node scripts/test-native-cli-release-install.mjs \
-            "$root/native/release" "$root/node" --python-sdk "$root/sdk" "$NATIVE_MANIFEST" "${node_manifest%% *}" \
+            "$root/cohorts/release" "$root/cohorts/node-release" --python-sdk-ci "$root/sdk" "$NATIVE_MANIFEST" "$NODE_MANIFEST" \
             "$root/remote/preparation.json"
   native-separated-network:
     name: native-separated-network (${{ matrix.profile }})

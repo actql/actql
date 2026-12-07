@@ -20,22 +20,27 @@ runs:
         DESTINATION: ${{ inputs.destination }}
       run: |
         test "$(git rev-parse HEAD)" = "$SELECTED_SOURCE"
+        tool() {
+          python3 -c 'import os, shutil, sys; print(os.path.realpath(shutil.which(sys.argv[1])))' "$1"
+        }
         if [ "$SELECTED_PLATFORM" = linux-x64-gnu ]; then
           test "$(uname -s):$(uname -m)" = Linux:x86_64
           if ! test -x /usr/bin/clang-19; then
             bash scripts/ci-install-linux-clang.sh
           fi
-          sudo apt-get install --yes --no-install-recommends gnupg gpgv
+          gnupg_root="${DESTINATION}-gnupg"
+          bash scripts/ci-prepare-test-gnupg.sh "$gnupg_root"
+          gpg="$gnupg_root/usr/bin/gpg"
+          gpgv="$gnupg_root/usr/bin/gpgv"
           selected=(--target linux-x64 --clang "$(realpath /usr/bin/clang-19)")
         else
           test "$SELECTED_PLATFORM" = darwin-arm64
           test "$(uname -s):$(uname -m)" = Darwin:arm64
           selected=(--target darwin-arm64 --clang "$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)")
+          gpg="$(tool gpg)"
+          gpgv="$(tool gpgv)"
         fi
-        tool() {
-          python3 -c 'import os, shutil, sys; print(os.path.realpath(shutil.which(sys.argv[1])))' "$1"
-        }
         python3 scripts/prepare-native-resident-http-component.py \
           --source "$SELECTED_SOURCE" "${selected[@]}" \
-          --make "$(tool make)" --perl "$(tool perl)" --gpg "$(tool gpg)" --gpgv "$(tool gpgv)" \
+          --make "$(tool make)" --perl "$(tool perl)" --gpg "$gpg" --gpgv "$gpgv" \
           --destination "$DESTINATION" --seconds 1200 --tls-jobs 2

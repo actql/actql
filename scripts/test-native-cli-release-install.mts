@@ -10,7 +10,7 @@ import {verifyNativeCliRelease, sharedRuntimeSourceDelta} from './native-cli-rel
 import {verifyPackageRelease} from './package-release.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
-import {admitInstalledNativeRemoteHttp, nativeCliReleaseInstallSelection, readInstalledPythonSdkPair} from './release-native-install.mjs';
+import {admitInstalledNativeRemoteHttp, nativeCliReleaseInstallSelection, readInstalledPythonSdkPair, requireCrossClientManifest} from './release-native-install.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
@@ -24,6 +24,10 @@ type CommandRecord = {command: string; args: readonly string[]; code: number | n
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const {cliDirectory, sdkDirectory, sharedClients, verifiedRemoteHttp, pythonSdk} = nativeCliReleaseInstallSelection(process.argv.slice(2));
+if (pythonSdk) {
+  await requireCrossClientManifest(cliDirectory, pythonSdk.cliSha256);
+  await requireCrossClientManifest(sdkDirectory, pythonSdk.nodeSha256);
+}
 const cli = await verifyNativeCliRelease(cliDirectory), sdk = await verifyPackageRelease(sdkDirectory);
 const runtimeSourceDelta = sharedRuntimeSourceDelta(repository, sdk.sourceSha, cli.sourceSha);
 assert.equal(runtimeSourceDelta, '', 'This combined acceptance requires unchanged Host/protocol runtime inputs between its distinct fixed sources');
@@ -37,7 +41,7 @@ async function verifyPythonInputs() {
   assert(pythonSdk);
   for (const [directory, expected, packages] of [[cliDirectory, pythonSdk.cliSha256, cli.packages],
     [sdkDirectory, pythonSdk.nodeSha256, sdk.packages]] as const) {
-    assert.equal(sha(await readFile(join(directory, 'release.json'))), expected, 'Release manifest differs from the original candidate');
+    await requireCrossClientManifest(directory, expected);
     for (const item of packages) {
       const bytes = await readFile(join(directory, item.file));
       assert.equal(bytes.length, item.bytes, `Original archive size differs: ${item.file}`);
@@ -45,7 +49,10 @@ async function verifyPythonInputs() {
     }
   }
   assert.equal(cli.cohort.packageVersion, sdk.cohort.packageVersion, 'Cross-client acceptance requires one candidate version');
-  const wheel = await readInstalledPythonSdkPair(pythonSdk.directory, cli.sourceSha, cli.cohort.packageVersion);
+  const version = pythonSdk.sourceVersion
+    ? JSON.parse(await readFile(join(repository, 'package.json'), 'utf8')).version
+    : cli.cohort.packageVersion;
+  const wheel = await readInstalledPythonSdkPair(pythonSdk.directory, cli.sourceSha, version);
   const target = process.platform === 'darwin' && process.arch === 'arm64' ? 'darwin-arm64' : 'linux-x64';
   const preparation = originalDescriptor(pythonSdk.remotePreparation);
   const {library} = verifiedNativeRemoteHttpPackage({...preparation, source: cli.sourceSha}, {source: cli.sourceSha, target});

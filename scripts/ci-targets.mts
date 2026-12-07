@@ -201,14 +201,23 @@ const pythonWheelInputs = new Set([
   'scripts/ci-targets.mjs', 'scripts/ci-targets.mts', 'scripts/ci-targets.test.mts',
 ]);
 const pythonNativeInputs = new Set([
+  ciWorkflow,
   '.github/workflows/release-candidate.yml',
   '.github/actions/prepare-python-native-test-http/action.yml',
+  '.github/actions/test-python-sdk-wheel/action.yml',
+  'release/0.0.2/node-cohort.json', 'scripts/package-release.mts',
+  'scripts/ci-python-sdk-wheel.py', 'scripts/ci-prepare-test-gnupg.sh',
   'scripts/fixtures/python-sdk-native-acceptance.py', 'scripts/fixtures/release-native-host.mts',
   'scripts/release-native-install.mts', 'scripts/test-native-cli-release-install.mts',
 ]);
+const pythonNativeRoots = [
+  'packages/python-sdk/', 'packages/native-cli/', 'packages/node/', 'packages/local-node/',
+  'src/cmd/native_client/', 'src/platform_native/client_host/', 'adapters/host-node/',
+];
 
 export function pythonNativeAcceptanceRequired(selection: Selection) {
-  return selection.event === 'pull_request' && selection.paths.some(path => pythonNativeInputs.has(path));
+  return selection.event === 'pull_request' && selection.paths.some(path => pythonNativeInputs.has(path)
+    || pythonNativeRoots.some(root => path.startsWith(root)));
 }
 
 const wheelPlatforms = Object.freeze([
@@ -265,11 +274,11 @@ export function pythonWheelMatrix(selection: Selection) {
 
 export function pythonWheelAcceptanceRequired(selection: Selection) {
   validateSelection(selection);
-  if (selection.profile === 'full') return true;
+  if (selection.profile === 'full' || pythonNativeAcceptanceRequired(selection)) return true;
   if (!selection.profile.startsWith('draft')) return false;
   // Failed/unavailable diff cannot silently omit the lane. --no-renames keeps
   // deleted old paths and added new paths in this same source-bound inventory.
-  return pythonNativeAcceptanceRequired(selection) || selection.paths.length === 0 || selection.paths.some(path => pythonWheelInputs.has(path)
+  return selection.paths.length === 0 || selection.paths.some(path => pythonWheelInputs.has(path)
     || path.startsWith('packages/python-sdk/'));
 }
 

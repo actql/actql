@@ -18,20 +18,26 @@ type Archive = Payload & {bytes: number; sha256: string; archiveRoot: string};
 type PlatformFacts = Pick<Parameters<typeof admitInstalledBinary>[0], 'glibc' | 'macOS'>;
 
 const sha = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
+export async function requireCrossClientManifest(directory: string, expected: string) {
+  assert.equal(sha(await readFile(join(directory, 'release.json'))), expected,
+    'Release manifest differs from the original candidate');
+}
+
 export function nativeCliReleaseInstallSelection(args: readonly string[]): {
   cliDirectory: string; sdkDirectory: string; sharedClients: boolean; verifiedRemoteHttp?: boolean;
-  pythonSdk?: {directory: string; cliSha256: string; nodeSha256: string; remotePreparation: string};
+  pythonSdk?: {directory: string; cliSha256: string; nodeSha256: string; remotePreparation: string; sourceVersion?: true};
 } {
   assert(Array.isArray(args) &&
     args.every(value => typeof value === 'string' && value.length > 0) &&
     (args.length === 2 || args.length === 3 && ['--shared-clients', '--verified-remote-http'].includes(args[2]) ||
-      args.length === 7 && args[2] === '--python-sdk'),
-  'usage: test-native-cli-release-install.mjs <CLI-RC> <Node-RC> [--shared-clients|--verified-remote-http|--python-sdk <SDK pair> <CLI manifest SHA-256> <Node manifest SHA-256> <Remote preparation>]');
-  if (args[2] === '--python-sdk') {
+      args.length === 7 && ['--python-sdk', '--python-sdk-ci'].includes(args[2])),
+  'usage: test-native-cli-release-install.mjs <CLI-RC> <Node-RC> [--shared-clients|--verified-remote-http|{--python-sdk|--python-sdk-ci} <SDK pair> <CLI manifest SHA-256> <Node manifest SHA-256> <Remote preparation>]');
+  if (args.length === 7) {
     const [directory, cliSha256, nodeSha256, remotePreparation] = args.slice(3);
     for (const pin of [cliSha256, nodeSha256]) assert.match(pin, /^[a-f0-9]{64}$/u, 'Expected a fixed release manifest digest');
     return {cliDirectory: resolve(args[0]), sdkDirectory: resolve(args[1]), sharedClients: false,
-      pythonSdk: {directory: resolve(directory), cliSha256, nodeSha256, remotePreparation: resolve(remotePreparation)}};
+      pythonSdk: {directory: resolve(directory), cliSha256, nodeSha256, remotePreparation: resolve(remotePreparation),
+        ...(args[2] === '--python-sdk-ci' ? {sourceVersion: true} : {})}};
   }
   return {cliDirectory: resolve(args[0]), sdkDirectory: resolve(args[1]),
     sharedClients: args.length === 3,
