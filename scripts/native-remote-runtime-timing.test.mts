@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import test, {type TestContext} from 'node:test';
-import {timedRemotePhase} from './fixtures/native-remote-phase-timing.mjs';
+import {timedRemoteAsyncPhase, timedRemotePhase} from './fixtures/native-remote-phase-timing.mjs';
 import {parse, type ArrowFunctionExpression, type CallExpression, type Identifier, type Literal, type Node} from 'acorn';
 
 type PhaseRecord = {scope: string; phase: string; milliseconds: number; succeeded: boolean};
@@ -53,10 +53,10 @@ test('remote phase timing preserves synchronous results and primary errors even 
   assert.throws(() => timedRemotePhase('runtime', () => {throw failure;}), error => error === failure);
 });
 
-test('remote async phase reports only after the original pending operation settles', async () => {
-  const f = fixture(), original = {}; let resolveOriginal!: (value: object) => void, calls = 0;
+test('remote async phase reports only after the original pending operation settles', async t => {
+  const f = phaseReceipt(t), original = {}; let resolveOriginal!: (value: object) => void, calls = 0;
   const pending = new Promise<object>(resolve => {resolveOriginal = resolve;});
-  const result = f.timedRemoteAsyncPhase('query', () => {calls++; return pending;});
+  const result = timedRemoteAsyncPhase('query', () => {calls++; return pending;});
   f.clock.now = 23.6;
   await Promise.resolve();
   assert.equal(calls, 1); assert.deepEqual(f.records, []);
