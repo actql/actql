@@ -2332,6 +2332,11 @@ jobs:
             "$RUNNER_TEMP/native-cli-linux-local/production/artifact"
           digest="$(sha256sum "$RUNNER_TEMP/native-cli-linux-local/release/release.json")"
           printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
+      - name: Test Native CLI recovery of the original saved delivery
+        timeout-minutes: 5
+        env:
+          C_INCLUDE_PATH: ${{ runner.temp }}/native-cli-linux-local/production/include
+        run: node scripts/test-native-saved-delivery-recovery.mjs "$RUNNER_TEMP/native-cli-linux-local/production/artifact"
       - name: Require actual bounded Crypto allocator conformance
         if: ${{ !cancelled() && steps.local_cohort.outcome == 'success' }}
         timeout-minutes: 3
