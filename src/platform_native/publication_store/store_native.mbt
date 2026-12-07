@@ -5680,8 +5680,9 @@ fn read_result_delivery_records(
 pub fn Store::lookup_result_delivery(
   self : Store,
   scope : @publication.DeliveryAttemptLookupScope,
+  original_read~ : @sqlite.NativeStoreRead? = None,
 ) -> Result[NativeResultDeliveryLookup?, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
+  let observe = (store_read : @sqlite.NativeStoreRead) => {
     if self.canonical_publication {
       self.with_canonical_publication_snapshot(() => {
         self.lookup_result_delivery_in_scope(store_read, scope)
@@ -5689,7 +5690,17 @@ pub fn Store::lookup_result_delivery(
     } else {
       self.lookup_result_delivery_in_scope(store_read, scope)
     }
-  })
+  }
+  if original_read is Some(read) {
+    guard self.operation_original is Some(original) &&
+      read.matches_original_store_operation(original) &&
+      original.pending_scope() is Ok(true) else {
+      return Err(InvalidConfiguration)
+    }
+    self.require_operation_ready(false, false, false).bind(_ => observe(read))
+  } else {
+    self.with_read(observe)
+  }
 }
 
 ///|
