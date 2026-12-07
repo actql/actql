@@ -2696,6 +2696,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     authorization = await withStandardAccountSubjects(realizationKey, projectSources,
       subjects => standardAccountPreparation!.adopt(moon, subjects, store!));
   }
+  function openCanonicalHost(standardRealization: string,
+      projectSources?: ReturnType<typeof readInstalledProjectSourcePreparation>['sources']) {
+    const options = {directory: join(root, 'publication'), ...hostResultStorePolicy};
+    const source = {moon, principal: principalId, observedAt: now()};
+    const account = mockAccount?.authorization ?? configuredAccount;
+    const epoch = {submissionEpochNow: authorization?.faultInjection?.submissionEpochNow,
+      submissionEpochTtlMs: authorization?.faultInjection?.submissionEpochTtlMs};
+    return account === undefined
+      ? withStandardAccountSubjects(standardRealization, projectSources, subjects =>
+        preparation.openCanonicalValuesInstallation(options, {...source, profile: 'standard', subjects},
+          epoch, accountConstruction))
+      : preparation.openCanonicalValuesInstallation(options, {...source, profile: 'configured',
+        authorization: {...account, siteKey: account.siteKey ?? 'actql-remote-host'}}, epoch, accountConstruction);
+  }
+  let projectCanonicalHost: Awaited<ReturnType<typeof openCanonicalHost>> | undefined;
   async function releaseLocalSigningRecovery(recovered: RecoveredEffect | undefined) {
     // Recovery acquired real prepared-schema owners. Signing only borrows the
     // authenticated metadata, so relinquish those temporary owners without
@@ -3088,20 +3103,28 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (selectedSourcePaths.length !== 0) {
         throw clientOperationError('InstalledProjectSourceCompositionUnavailable');
       }
-      if (standardAccountPreparation !== undefined) {
+      if (useCanonicalResult || standardAccountPreparation !== undefined) {
         const bundle = preparation.originalProjectLocalFiles(moon);
         await loadProjectTasks();
-        await preparation.prepareResultPublication();
-        store = await preparation.openResultPublicationStore(root, storeAuthorityCid, control);
+        if (useCanonicalResult) {
+          projectCanonicalHost = await openCanonicalHost(bundle.realizationKey, bundle.sources);
+          authorization = projectCanonicalHost.authorization;
+        } else {
+          await preparation.prepareResultPublication();
+          store = await preparation.openResultPublicationStore(root, storeAuthorityCid, control);
+        }
         if (modelRuntimeView !== undefined) {
-          bindInferTrustedStore(modelRuntimeView, runtimeOriginals(), store, publicationStoreModule);
+          const publisher = projectCanonicalHost?.publisher.view ?? store;
+          bindInferTrustedStore(modelRuntimeView, runtimeOriginals(), publisher, publicationStoreModule);
           assertModelRuntime();
         }
-        await adoptStandardAccount(bundle.realizationKey, bundle.sources);
+        if (!useCanonicalResult) {
+          await adoptStandardAccount(bundle.realizationKey, bundle.sources);
+          projectStandardAccountAdopted = true;
+        }
         if (preparation.originalProjectLocalFiles(moon) !== bundle) {
           throw clientOperationError('InstalledSourcePreparationChanged');
         }
-        projectStandardAccountAdopted = true;
       }
       sourceProfile = await preparation.installProjectSources(moon, baseEnvironmentWire,
         () => createLocalAuthorizationGate({...authorization, principal: principalId, accountConstruction}) as ReturnType<ProjectSourceInstallation['authorizationFor']>) as ProjectContentSource & InstalledHostSourceProfile;
@@ -3559,16 +3582,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
   }
   if (useCanonicalResult) {
-    const publicationOptions = {directory: join(root, 'publication'), ...hostResultStorePolicy};
-    const accountSource = {moon, principal: principalId, observedAt: now()};
-    const installedAccount = mockAccount?.authorization ?? configuredAccount;
-    const local = installedAccount === undefined
-      ? await withStandardAccountSubjects(REALIZATION_KEY, undefined, subjects =>
-        preparation.openCanonicalValuesInstallation(publicationOptions,
-          {...accountSource, profile: 'standard', subjects}, undefined, accountConstruction))
-      : await preparation.openCanonicalValuesInstallation(publicationOptions,
-        {...accountSource, profile: 'configured', authorization: {...installedAccount,
-          siteKey: installedAccount.siteKey ?? 'actql-remote-host'}}, undefined, accountConstruction);
+    const local = projectCanonicalHost ?? await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     const scope = Object.freeze({namespaceId: 'local', authorityScopeCid: local.authorityScopeCid});
     const current = () => {
       if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
