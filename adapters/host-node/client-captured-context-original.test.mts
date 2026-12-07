@@ -10,8 +10,6 @@ type FixtureResult = Readonly<{
     $tag: number;
     _0: unknown;
 }>;
-const source = readFileSync(process.env.CAPTURE_RELAY_SOURCE_ROOT ? `${process.env.CAPTURE_RELAY_SOURCE_ROOT}/adapters/host-common/runtime-captured-publication-control.mjs` : new URL('../host-common/runtime-captured-publication-control.mjs', import.meta.url), 'utf8');
-const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
 type CaptureBindings = Parameters<typeof createCapturedPublicationControls>[0];
 const originalLimits = {maxWireBytes: 2000003, maxNodes: 300007, maxDepth: 73};
 const metadataLimits = {maxWireBytes: 11, maxNodes: 13, maxDepth: 17};
@@ -118,30 +116,12 @@ test('captured projection requires the actual boxed Option array ABI and rejects
         assert.equal(h.calls.at(-1), 'cancel');
     }
 });
-test('ordinary captured issuance requires the Node original-owned entry, never the explicit low-level budget entry', () => {
-    let method!: Method;
-    function select(n: AnyNode) { if (!n || typeof n !== 'object')
-        return; if (n.type === 'Property' && (n.key as Identifier)?.name === 'issueEffectFreeCapturedRun')
-        method = n.value as Method; for (const x of Object.values(n)) {
-        if (Array.isArray(x))
-            x.forEach(select);
-        else if (x && typeof x === 'object')
-            select(x);
-    } }
-    select(ast);
-    assert(method);
-    const calls: string[] = [];
-    function visit(n: AnyNode) { if (!n || typeof n !== 'object')
-        return; if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && (n.callee.object as Identifier).name === 'moon')
-        calls.push((n.callee.property as Identifier).name); for (const x of Object.values(n)) {
-        if (Array.isArray(x))
-            x.forEach(visit);
-        else if (x && typeof x === 'object')
-            visit(x);
-    } }
-    visit(method);
-    assert.equal(calls.filter(x => x === 'strategyBeginOriginalEffectFreeCapturedRun').length, 1);
-    assert.equal(calls.includes('strategyBeginEffectFreeCapturedRun'), false);
+test('ordinary captured issuance requires the Node original-owned entry, never the explicit low-level budget entry', async () => {
+    let starts = 0;
+    const h = liveCapture(undefined, () => {starts++;});
+    assert.equal(await h.issue(), h.captured);
+    assert.equal(starts, 1);
+    assert.equal(h.retained.get(h.captured), h.original);
 });
 test('retained chain and commit verification project the same completed original extent, not metadata limits', async () => {
     const name = 'runtime-publication-validation-control.mjs';
