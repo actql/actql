@@ -466,6 +466,39 @@ pub fn client_program_issue_request_effect_run_materials(
 }
 
 ///|
+#export_name("clientProgramIssueRequestEffectJournalMaterials")
+pub fn client_program_issue_request_effect_journal_materials(
+  parent : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  input : ClientLocalPreparationInputOriginal,
+  allowed : @publication_host.ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  request : @publication_host.ClientRequestIdentity,
+) -> ClientNodeReply[
+  @publication_host.ClientEffectJournalMaterials,
+  ClientRequestProgramModuleBridgeIssue,
+] {
+  let prepared = @publication_host.client_effect_allowed_run_owner(allowed)
+  let material = @client_local_host.construct_request_effect_materials(
+    parent,
+    input,
+    prepared,
+    before_body => {
+      @publication_host.issue_client_effect_journal_materials(
+        allowed, definition, request, before_body,
+      )
+    },
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(material))
+}
+
+///|
 /// A cold ordinary Request retains its already funded compiler. Read complete
 /// saved materials under that same parent and retain the returned originals;
 /// the wire cannot select this path without the nominal prepared/compiler pair.

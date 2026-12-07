@@ -1,12 +1,22 @@
 ///|
 test "first Effect append binds actual preparing bytes and leaves start unclaimed" {
+  verify_first_effect_run_journal_append(normalized=true)
+}
+
+///|
+test "installed Effect append saves the original compiler materials without normalization" {
+  verify_first_effect_run_journal_append(normalized=false)
+}
+
+///|
+fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   let now = 1500.0
   let at = @values.epoch_milliseconds_timestamp(now.to_int64()).unwrap()
   let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
   let retention = issue_client_local_run_retention_policy(profile, at).unwrap()
   let until = @publication.result_retention_available_until(retention).unwrap()
   let reference = saved_snapshot_reference()
-  let (prepared, base, _) = original_effect_materials_fixture(normalized=true)
+  let (prepared, base, _) = original_effect_materials_fixture(normalized~)
   let (program, _, _) = client_composed_effect_base_fixture()
   let intent = prepare_client_submitted_intent(
     "{\"input\":" + program + ",\"kind\":\"program\",\"parameters\":null}",
@@ -30,18 +40,49 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   let definition = issue_client_effect_run_definition(
     allowed, "local", "first-effect-run", at, until,
   ).unwrap()
-  let issued = issue_prepared_client_effect_normalization_materials(
-    allowed,
-    definition,
-    issue_prepared_client_effect_normalization(prepared).unwrap(),
-    request=Some(request),
-  ).unwrap()
-  let materials = bind_prepared_client_effect_original_materials(
-    allowed,
-    definition,
-    issued,
-    request=Some(request),
-  ).unwrap()
+  let (journal_material, wire) = if normalized {
+    let issued = issue_prepared_client_effect_normalization_materials(
+      allowed,
+      definition,
+      issue_prepared_client_effect_normalization(prepared).unwrap(),
+      request=Some(request),
+    ).unwrap()
+    let materials = bind_prepared_client_effect_original_materials(
+      allowed,
+      definition,
+      issued,
+      request=Some(request),
+    ).unwrap()
+    (
+      client_normalized_effect_journal_materials(materials).unwrap(),
+      client_effect_issued_normalization_materials_wire(issued),
+    )
+  } else {
+    assert_true(
+      issue_client_effect_journal_materials(allowed, definition, request, (
+        _,
+        _,
+        _,
+        _,
+      ) => false)
+      is Err(Input(MaterialsConstructionRefused(_))),
+    )
+    (
+      issue_client_effect_journal_materials(allowed, definition, request, (
+        _,
+        _,
+        _,
+        _,
+      ) => true).unwrap(),
+      issue_prepared_client_effect_run_materials(
+        allowed,
+        definition,
+        request=Some(request),
+        before_body=Some((_, _, _, _) => true),
+      ).unwrap(),
+    )
+  }
+  let materials = journal_material.originals()
   let before = inventory_row(
     reference.request_id,
     client_submitted_intent_journal_row_body(reference.wire, intent).unwrap(),
@@ -71,7 +112,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     prepare_client_effect_run_journal_append(
       snapshot,
       intent,
-      materials,
+      journal_material,
       profile,
       retention,
       "sha256:" + "b".repeat(64),
@@ -243,10 +284,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   let packet = read_client_effect_material_journal_packet(
     row.effect_material_originals.unwrap(),
   ).unwrap()
-  assert_eq(
-    packet.materials_wire,
-    client_effect_issued_normalization_materials_wire(issued),
-  )
+  assert_eq(packet.materials_wire, wire)
   assert_eq(packet.submission_reference, reference.wire)
   let observed = decode_client_submitted_journal_row(ready).unwrap()
   assert_eq(

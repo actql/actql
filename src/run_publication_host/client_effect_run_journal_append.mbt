@@ -13,6 +13,61 @@ pub struct ClientEffectRunJournalAppend {
 }
 
 ///|
+/// The checked originals and already funded bytes used by the first Write.
+struct ClientEffectJournalMaterials {
+  originals : ClientEffectRunMaterials
+  wire : String
+}
+
+///|
+pub fn ClientEffectJournalMaterials::originals(
+  self : Self,
+) -> ClientEffectRunMaterials {
+  self.originals
+}
+
+///|
+pub fn client_normalized_effect_journal_materials(
+  originals : ClientEffectRunMaterials,
+) -> ClientEffectJournalMaterials? {
+  guard originals.normalization is Some(custody) &&
+    custody.issued is Some(issued) else {
+    return None
+  }
+  Some({ originals, wire: issued.wire, })
+}
+
+///|
+/// Keep the installed compiler and its own material encoding. The caller
+/// supplies the original Request's existing construction budget.
+pub fn issue_client_effect_journal_materials(
+  allowed : ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  request : ClientRequestIdentity,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
+) -> Result[ClientEffectJournalMaterials, ClientEffectRunMaterialsIssue] {
+  issue_prepared_client_effect_run_materials(
+    allowed,
+    definition,
+    request=Some(request),
+    before_body=Some(before_body),
+  ).map(wire => {
+    let compilation = allowed.compilation
+    {
+      originals: {
+        normalization: None,
+        prepared: compilation.owner,
+        compilation,
+        allowed,
+        run_definition: definition,
+        request: Some(request),
+      },
+      wire,
+    }
+  })
+}
+
+///|
 pub fn client_effect_run_journal_append_rows(
   candidate : ClientEffectRunJournalAppend,
 ) -> (ClientRunJournalAppend, ClientJournalPhysicalRow, Bytes, (String, Bytes)) {
@@ -190,7 +245,7 @@ fn client_first_effect_saved_submission_matches(
 pub fn[E] prepare_client_effect_run_journal_append(
   snapshot : ClientSavedSubmissionSnapshot,
   intent : ClientSubmittedIntent,
-  materials : ClientEffectRunMaterials,
+  material : ClientEffectJournalMaterials,
   profile : ClientLocalRunPolicyProfile,
   retention : @publication.PublicationContract,
   host_adoption_cid : String,
@@ -208,6 +263,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
   indexed_store~ : Bool = false,
   publication_store~ : ClientLocalNodeValuesPublicationBinding? = None,
 ) -> Result[ClientEffectRunJournalAppend, ClientRunJournalAppendIssue[E]] {
+  let materials = material.originals
   let record = snapshot.record
   guard record.run_admission is None &&
     record.preparation_problem is None &&
@@ -295,9 +351,6 @@ pub fn[E] prepare_client_effect_run_journal_append(
       read_selection_cid,
     )
     is Ok(policy) &&
-    materials.normalization is Some(custody) &&
-    custody.issued is Some(issued) &&
-    client_effect_normalization_materials_cid(materials) is Some(materials_cid) &&
     capture_client_effect_run_observation_originals(
       materials.prepared,
       materials.allowed,
@@ -305,6 +358,14 @@ pub fn[E] prepare_client_effect_run_journal_append(
     )
     is Ok(observation) else {
     return Err(InvalidOriginal)
+  }
+  let materials_cid = match materials.normalization {
+    Some(_) =>
+      match client_effect_normalization_materials_cid(materials) {
+        Some(value) => value
+        None => return Err(InvalidOriginal)
+      }
+    None => "sha256:" + @sha.hex(@utf8.encode(material.wire))
   }
   let publication_policy = if prepared_client_effect_publication_data_policy_cid(
       materials.prepared,
@@ -324,7 +385,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
     client_effect_material_journal_packet_wire({
       intent_cid: client_submitted_intent_cid(intent),
       materials_cid,
-      materials_wire: client_effect_issued_normalization_materials_wire(issued),
+      materials_wire: material.wire,
       request_scope_cid: client_request_scope_cid(request),
       run_definition_cid: definition_cid,
       submission_reference: reference,
@@ -377,13 +438,12 @@ pub fn[E] prepare_client_effect_run_journal_append(
 /// The saved preparing bytes and issued material are the same immutable
 /// originals that the writer and the physical census will validate.
 pub fn client_effect_run_journal_candidate_workspace(
-  materials : ClientEffectRunMaterials,
+  material : ClientEffectJournalMaterials,
   snapshot : ClientSavedSubmissionSnapshot,
 ) -> (Int64, Int64)? {
-  guard materials.normalization is Some(custody) &&
-    custody.issued is Some(issued) &&
-    @encode.quoted_string_construction_extent(issued.wire)
-    is Some((material, _)) &&
+  let materials = material.originals
+  guard @encode.quoted_string_construction_extent(material.wire)
+    is Some((wire, _)) &&
     @encode.quoted_string_construction_extent(
       client_submission_reference_record_wire(snapshot.record.reference),
     )
@@ -402,7 +462,7 @@ pub fn client_effect_run_journal_candidate_workspace(
     is Some((authorization, _)) else {
     return None
   }
-  let packet = Int64::min(131072L, 512L + material + reference)
+  let packet = Int64::min(131072L, 512L + wire + reference)
   let observation = Int64::min(131072L, 128L + prepared + authorization)
   // Both envelopes emit valid JSON with no literal control code units.
   // Quoting those newly emitted bytes at most doubles their extent.
@@ -448,7 +508,7 @@ pub fn client_effect_run_journal_candidate_workspace(
       // coexist with one emitter, including its copied UTF-8 and hash input.
       owned_utf16_units: writer.owned_utf16_units + 4L * maximum.to_int64(),
       owned_wire_bytes: maximum.to_int64() +
-      3L * issued.wire.length().to_int64(),
+      3L * material.wire.length().to_int64(),
     })
     is Some(work) else {
     return None

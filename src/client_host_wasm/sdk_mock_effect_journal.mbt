@@ -206,10 +206,9 @@ fn stage_sdk_mock_effect_journal(
     Err(code) => return code
     Ok(_) => ()
   }
-  guard @host.client_effect_run_journal_candidate_workspace(
-      journal.materials,
-      snapshot,
-    )
+  guard @host.client_normalized_effect_journal_materials(journal.materials)
+    is Some(material) &&
+    @host.client_effect_run_journal_candidate_workspace(material, snapshot)
     is Some((retained, scratch)) else {
     return -4
   }
@@ -335,7 +334,7 @@ fn stage_sdk_mock_effect_journal(
       parent,
       preparation.slot,
       journal.plan,
-      journal.materials,
+      material,
       snapshot,
       sdk.profile,
       journal.retention,

@@ -11,7 +11,7 @@ pub fn[I, E] prepare_request_effect_journal_append(
   plan_input : @resources.PreparationBodyBorrow[
     ClientInstalledEffectManagedPlan,
   ],
-  materials : @publication_host.ClientEffectRunMaterials,
+  material : @publication_host.ClientEffectJournalMaterials,
   snapshot : @publication_host.ClientSavedSubmissionSnapshot,
   profile : @publication_host.ClientLocalRunPolicyProfile,
   retention : @publication.PublicationContract,
@@ -40,6 +40,7 @@ pub fn[I, E] prepare_request_effect_journal_append(
   @publication_host.ClientEffectRunJournalAppend,
   @publication_host.ClientRunJournalAppendIssue[E],
 ] {
+  let materials = material.originals()
   guard owner.phase == EffectBodyReady &&
     owner.compiled_effect is Some(prepared) &&
     physical_equal(prepared, materials.prepared) &&
@@ -64,7 +65,7 @@ pub fn[I, E] prepare_request_effect_journal_append(
     @publication_host.prepare_client_effect_run_journal_append(
       snapshot,
       intent,
-      materials,
+      material,
       profile,
       retention,
       host_adoption_cid,
@@ -116,7 +117,7 @@ pub fn[I, E] prepare_request_effect_journal_append(
 /// Store. The caller enters the Write after adopting that Plan.
 pub fn[E] prepare_installed_node_effect_first_write(
   owner : ClientInstalledManagedRun,
-  materials : @publication_host.ClientEffectRunMaterials,
+  material : @publication_host.ClientEffectJournalMaterials,
   observed : @publication_host.ClientLocalNodeValuesSubmission,
   installed_policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
   retention : @publication.PublicationContract,
@@ -141,6 +142,7 @@ pub fn[E] prepare_installed_node_effect_first_write(
   ),
   @publication_host.ClientRunJournalAppendIssue[E],
 ] {
+  let materials = material.originals()
   let (snapshot, run) = @publication_host.client_local_node_values_submission_originals(
     observed,
   )
@@ -165,7 +167,7 @@ pub fn[E] prepare_installed_node_effect_first_write(
     return Err(@publication_host.InvalidOriginal)
   }
   guard @publication_host.client_effect_run_journal_candidate_workspace(
-      materials, snapshot,
+      material, snapshot,
     )
     is Some((held, scratch)) &&
     fund(held, scratch) else {
@@ -174,7 +176,7 @@ pub fn[E] prepare_installed_node_effect_first_write(
   @publication_host.prepare_client_effect_run_journal_append(
     snapshot,
     record.intent,
-    materials,
+    material,
     profile,
     retention,
     adoption,
