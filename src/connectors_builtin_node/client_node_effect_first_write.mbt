@@ -18,15 +18,7 @@ pub fn client_commit_node_effect_first_write(
   fund_candidate : (Int64, Int64) -> Bool,
   fund_encoding : (Int32, Int32, Int32) -> Bool,
   assert_current : () -> Unit,
-) -> (
-  @publication_host.ClientEffectRunJournalAppend?,
-  @publication_host.ClientJournalCommitObservation[
-    @publication_host.ClientJournalOriginalDataStamp,
-    @node_journal.HostError,
-    @node_journal.HostError,
-    @node_journal.HostError,
-  ],
-) {
+) -> @publication_host.ClientEffectRunJournalAppend {
   let mut candidate = None
   let outcome = journal.commit_first_run(
     rows => {
@@ -82,10 +74,24 @@ pub fn client_commit_node_effect_first_write(
     },
     assert_current,
   )
-  if outcome is @publication_host.Committed(_) {
-    (candidate, outcome)
-  } else {
-    (None, outcome)
+  match (outcome, candidate) {
+    (@publication_host.Committed(_), Some(accepted)) => accepted
+    (
+      @publication_host.Conflict(cause)
+      | @publication_host.DefinitelyNotCommitted(cause)
+      | @publication_host.Unavailable(cause)
+      | @publication_host.OutcomeUnknown(_, Some(cause)),
+      _,
+    ) => {
+      @node_journal.abort_write(cause)
+      panic()
+    }
+    _ => {
+      @node_journal.abort_write(
+        node_effect_first_write_error("ClientEffectRunJournalCommitUnknown"),
+      )
+      panic()
+    }
   }
 }
 

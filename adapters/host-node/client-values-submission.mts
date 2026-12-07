@@ -8,8 +8,9 @@ import type {WireOperationAttemptRef, WireSubmissionAttempt, WireSubmissionOutco
   from '../../packages/client-wire/index.js';
 import {maxEpochTtlMs} from './client-request-journal-format.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import type {NodeValuesPublicationBinding} from './client-values-first-write.mjs';
 
-type Journal = Pick<ReturnType<typeof openNodeValuesJournal>, 'epoch' | 'facts' | 'store'>;
+type Journal = Pick<ReturnType<typeof openNodeValuesJournal>, 'epoch' | 'facts' | 'store' | 'scopedFacts'>;
 type Rows = Parameters<Parameters<Journal['store']['read']>[0]>[0];
 type RuntimeObject = object & {then?: never};
 type Data = SynchronousRuntimeData;
@@ -61,6 +62,10 @@ type Runtime = NameRuntime & Readonly<{
   clientReadRequestLookupDeadline(namespace: string, scope: string, requestId: string, read: ReadBody,
     fundSubmission: FundDecode, fundRun: FundDecode, current: () => boolean): unknown;
   clientNodeValuesReadyAdmissionWire(snapshot: RuntimeObject): unknown;
+  clientCommitNodeEffectFirstWrite(journal: Journal['scopedFacts'], managedRun: object, materials: object,
+    submission: (rows: Rows) => RuntimeObject, policy: object, retention: object, publisher: NodeValuesPublicationBinding,
+    startedAt: number, observedAt: string, maxRecords: number, fundBody: (bytes: bigint) => boolean,
+    fundCandidate: (held: bigint, scratch: bigint) => boolean, fundEncode: FundEncode, assertCurrent: () => void): unknown;
 }>;
 type Observation = Readonly<{
   namespaceId: string;
@@ -80,6 +85,11 @@ type Ready = Observation & Readonly<{
   admissionRevision: bigint;
   requestObservedAt?: string;
   fundEncode: FundEncode;
+}>;
+type EffectFirstWrite = Observation & Readonly<{
+  managedRun: object; materials: object; policy: object; retention: object; publisher: NodeValuesPublicationBinding;
+  startedAt: number; requestObservedAt: string; maxRecords: number; fundEncode: FundEncode;
+  fundCandidate(held: bigint, scratch: bigint): boolean;
 }>;
 type PreparingRuntime = NameRuntime & Readonly<{
   clientSubmittedIntentCid(intent: RuntimeObject): string;
@@ -478,6 +488,16 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
   };
   return Object.freeze({
     observeName,
+    effectFirstWrite(input: EffectFirstWrite) {
+      return original(runtime.clientCommitNodeEffectFirstWrite(journal.scopedFacts, input.managedRun, input.materials,
+        rows => {
+          const observed = read(rows, input);
+          if (observed === undefined) throw issue('ClientSubmittedIntentCustodyLost');
+          return observed;
+        }, input.policy, input.retention, input.publisher, input.startedAt, input.requestObservedAt, input.maxRecords,
+        bytes => input.fundBody(encodeJournalWord64(bytes, 'i64')), input.fundCandidate, input.fundEncode,
+        () => {if (!input.current()) throw issue('ClientSubmissionEpochUnauthorized');}));
+    },
     lookupRequest(input: Omit<Observation, 'referenceWire' | 'observedAt'> & {requestId: string}) {
       return journal.facts.read(rows => {
         const found = optional(committedData(runtime.clientReadRequestLookupDeadline(

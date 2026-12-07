@@ -472,6 +472,7 @@ pub fn client_program_issue_request_effect_journal_materials(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
+  prepared : @publication_host.PreparedClientEffectComputation,
   allowed : @publication_host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   request : @publication_host.ClientRequestIdentity,
@@ -479,11 +480,11 @@ pub fn client_program_issue_request_effect_journal_materials(
   @publication_host.ClientEffectJournalMaterials,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  let prepared = @publication_host.client_effect_allowed_run_owner(allowed)
   let material = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
+    codec_owner=Some(@publication_host.client_effect_allowed_run_owner(allowed)),
     before_body => {
       @publication_host.issue_client_effect_journal_materials(
         allowed, definition, request, before_body,

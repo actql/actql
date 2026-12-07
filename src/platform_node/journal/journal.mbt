@@ -322,6 +322,7 @@ pub fn Journal::commit_first_run(
     (rows, stage) => {
       assert_current()
       let change = prepare(rows)
+      assert_current()
       stage(change)
       staged = Some(change)
     },

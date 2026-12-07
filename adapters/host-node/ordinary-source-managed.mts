@@ -206,7 +206,8 @@ type RetainedEffectMaterials = Readonly<{
 }>;
 type EffectMaterialWire = Readonly<{wire: string}>;
 type EffectMaterialMethod = 'clientProgramIssueRequestEffectPreparedOriginal' |
-  'clientProgramIssueRequestEffectRunMaterials' | 'clientProgramAdmitRequestEffectRunMaterialsWithCompilation';
+  'clientProgramIssueRequestEffectRunMaterials' | 'clientProgramIssueRequestEffectJournalMaterials' |
+  'clientProgramAdmitRequestEffectRunMaterialsWithCompilation';
 type EffectScopePreparation = (parent: unknown, receipt: object, plan: object,
   ...quantities: [] | [tokens: bigint, costUnits: bigint, durationMs: bigint]) => unknown;
 type EffectBorrowMethods = NonNullable<OrdinarySourceRequestState['effectBorrowMethods']> &
@@ -215,6 +216,8 @@ type EffectBorrowMethods = NonNullable<OrdinarySourceRequestState['effectBorrowM
     clientProgramIssueRequestEffectPreparedOriginal?(parent: unknown, receipt: object,
       prepared: object, compilation: unknown): unknown;
     clientProgramIssueRequestEffectRunMaterials?(parent: unknown, receipt: object,
+      prepared: object, allowed: unknown, definition: unknown, identity: unknown): unknown;
+    clientProgramIssueRequestEffectJournalMaterials?(parent: unknown, receipt: object,
       prepared: object, allowed: unknown, definition: unknown, identity: unknown): unknown;
     clientProgramAdmitRequestEffectRunMaterialsWithCompilation?(parent: unknown, receipt: object,
       prepared: object, wire: string, runDefinitionCid: string, compilation: unknown, identity: unknown,
@@ -1057,6 +1060,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
                 'clientProgramPrepareRequestEffectKeyedOriginal',
                 'clientProgramIssueRequestEffectPreparedOriginal',
                 'clientProgramIssueRequestEffectRunMaterials',
+                'clientProgramIssueRequestEffectJournalMaterials',
                 'clientProgramAdmitRequestEffectRunMaterialsWithCompilation'] as const)) {
                 names.push(name);
                 methods.push(Object.getOwnPropertyDescriptor(moon, name)?.value);
@@ -1294,6 +1298,11 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       }
       return constructEffectMaterials(prepared, request, 'clientProgramIssueRequestEffectRunMaterials',
         [allowed, definition, identity ?? null]) as string;
+    },
+    issueEffectJournalMaterials(prepared: object, request: object, allowed: unknown, definition: unknown, identity: unknown) {
+      current();
+      return constructEffectMaterials(prepared, request, 'clientProgramIssueRequestEffectJournalMaterials',
+        [allowed, definition, identity]) as object;
     },
     captureEffectRunExplanation<Evidence extends EffectPlanEvidence>(prepared: object, request: object, facts: EffectExplanationFacts,
         readEvidence: (budget: number) => Evidence | undefined, journal: RequestJournal, hasIntent: boolean) {

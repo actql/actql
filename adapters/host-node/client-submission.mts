@@ -90,10 +90,13 @@ type ValuesPreparing = Parameters<ReturnType<typeof installNodeValuesPreparing>>
 type ValuesObservation = Parameters<ReturnType<typeof installNodeValuesSubmission>['observe']>[0] &
   Pick<ValuesPreparing, 'fundEncode' | 'maxRecords'>;
 type ValuesRetained = NonNullable<ReturnType<ReturnType<typeof installNodeValuesSubmission>['observe']>>;
+type ValuesEffectWrite = ReturnType<typeof installNodeValuesSubmission>['effectFirstWrite'];
+type ValuesEffectAdmission = Omit<Parameters<ValuesEffectWrite>[0], keyof ValuesObservation | 'requestObservedAt'>;
 export type NodeValuesSubmissionOriginal = ValuesObservation & Readonly<{
   journal: ReturnType<typeof openNodeValuesJournal>;
   request: Submission;
   intent: ValuesPreparing['intent'];
+  effectFirstWrite(input: ValuesEffectAdmission): ReturnType<ValuesEffectWrite>;
 }>;
 type ValuesLookupInstallation = Pick<Installation, 'authorizedScope' | 'preparationCustody' | 'bindOwnedRequest'> & Readonly<{
   moon: unknown;
@@ -398,7 +401,9 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       let reply;
       try {
         reply = await submit(submitted, Object.freeze({...original, journal: values.journal,
-          request: submitted, intent: originalIntent}));
+          request: submitted, intent: originalIntent,
+          effectFirstWrite: (input: ValuesEffectAdmission) =>
+            submission.effectFirstWrite({...input, ...original, requestObservedAt: clock.observedAt})}));
       } catch (primary) {
         try {
           await assertScope(value, scope);
