@@ -2,8 +2,8 @@
 // These mechanism cases import no Native/Host runtime and issue no cleanup ACK.
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
-import {fork} from 'node:child_process';
-import {EventEmitter, once} from 'node:events';
+import {ChildProcess, fork} from 'node:child_process';
+import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -20,7 +20,7 @@ type VariableDeclaration = Extract<Statement, {type: 'VariableDeclaration'}>;
 type Identifier = {name: string};
 type OriginalPhase = {phase: string; line: number};
 type WatchdogObservation = Partial<OriginalPhase> & {event: string; cleanup?: string};
-type WatchdogResult = {code: number; timedOut: boolean; signal: NodeJS.Signals | null;
+type WatchdogResult = {code: number | null; timedOut: boolean; signal: NodeJS.Signals | null;
   lastPhase?: OriginalPhase};
 type WatchdogOptions = {phaseTimeoutMilliseconds?: number; killGraceMilliseconds?: number;
   report(record: WatchdogObservation): void};
@@ -171,28 +171,25 @@ test('Native Resident concurrent stop identifies the remaining control without c
     line: 7, cleanup: 'unconfirmed'});
 });
 
-test('Native Resident watchdog settles after force stop precedes child close while the group remains observable', async () => {
-  const child = new EventEmitter() as EventEmitter & {pid: number};
-  child.pid = 43123;
-  const supervisor = new EventEmitter() as EventEmitter & {argv: string[]; kill(pid: number, signal: NodeJS.Signals): boolean};
-  supervisor.argv = ['node', 'watchdog'];
-  const signals: NodeJS.Signals[] = [], timers: (() => void)[] = [], reports: WatchdogObservation[] = [];
-  supervisor.kill = (pid, signal) => {
+test('Native Resident watchdog settles after force stop precedes child close while the group remains observable', async t => {
+  const child = Object.assign(new ChildProcess(), {pid: 43123});
+  const signals: NodeJS.Signals[] = [], reports: WatchdogObservation[] = [];
+  t.mock.method(process, 'kill', (pid: number, signal: NodeJS.Signals) => {
     assert.equal(pid, -child.pid);
     signals.push(signal);
     return true; // The original group remains observable, not a cleanup ACK.
-  };
-  const run: Watchdog = Function('fork', 'residentPhaseKinds', 'process', 'setTimeout', 'clearTimeout',
-    `return (${watchdogSource.slice(original.start, original.end)});`)(() => child, kinds, supervisor,
-      (callback: () => void) => { timers.push(callback); return callback; }, () => {});
+  });
+  t.mock.timers.enable({apis: ['setTimeout']});
   let completed: WatchdogResult | undefined;
-  const outcome = run('original.mjs', {report: value => reports.push(value)});
+  const outcome = runResidentPhaseWatchdog('original.mjs', {
+    forkChild: () => child, phaseTimeoutMilliseconds: 100, killGraceMilliseconds: 100,
+    report: value => reports.push(value),
+  });
   outcome.then(value => { completed = value; });
   child.emit('message', {kind: 'native-resident-phase', phase: 'bundle-activated', line: 7});
-  assert.equal(timers.length, 1);
-  timers.shift()!(); // Original phase timeout, then its original KILL grace.
-  assert.equal(timers.length, 1);
-  timers.shift()!(); // Direct child's close notification has not arrived yet.
+  t.mock.timers.tick(100);
+  assert.deepEqual(signals, ['SIGTERM']);
+  t.mock.timers.tick(100); // The direct child's close notification has not arrived.
   assert.equal(completed, undefined);
   assert.deepEqual(signals, ['SIGTERM', 'SIGKILL']);
   child.emit('close', null, 'SIGKILL');
