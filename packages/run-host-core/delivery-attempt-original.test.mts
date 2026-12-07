@@ -81,7 +81,7 @@ test('normal Result access preserves the issued attempt through Store selection'
       return base.admit(name, ...args);
     },
   };
-  const f = createResultDeliveryFixture(api, control, {originals: true});
+  const f = createResultDeliveryFixture(api, control);
   const result = await f.deliver();
   assert.equal(result.idempotent, false);
   assert.equal(f.state.chunks.join(''), '[{"value":7}]');
@@ -100,15 +100,15 @@ test('normal Result access preserves the issued attempt through Store selection'
 
 test('copied Store selection echoes cannot expose Result rows', async () => {
   const control = openResultDeliveryControl();
-  const f = createResultDeliveryFixture(api, control, {originals: true});
-  const select = f.store.createDeliveryAttempt;
-  f.store.createDeliveryAttempt = async (...args) => {
+  const f = createResultDeliveryFixture(api, control);
+  const select = f.store.beginDeliveryAttempt;
+  f.store.beginDeliveryAttempt = async (...args) => {
     const reply = await select(...args);
     return {...reply, original: {...reply.original as object}};
   };
   await assert.rejects(f.deliver(), {code: 'InvalidResultDeliveryAttemptState'});
   assert.equal(f.state.readers, 0);
-  assert.equal(f.state.records.length, 0);
+  assert.deepEqual(f.state.records.map(wire => JSON.parse(wire).state), ['streaming']);
   assert.equal(f.state.chunks.length, 0);
   assert.equal(f.state.grantUses, 1);
 });

@@ -19,48 +19,7 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(
     if request.chunk_bytes <= 0 {
       return Err(SavedResultInvalidChunkBound)
     }
-    let at = match (clock.read)() {
-      Ok(at) => at
-      Err(cause) => return Err(SavedResultClockFailure(cause))
-    }
-    let view = match (journal.read_original)(ReadSavedResult(request, at)) {
-      Ok(view) => view
-      Err(issue) => return Err(issue)
-    }
-    guard view.original is SavedResultReadOriginal(original) else {
-      return Err(SavedResultOriginalMismatch)
-    }
-    if cancelled() || @async.is_being_cancelled() {
-      return Err(SavedResultCancelled)
-    }
-    match original {
-      ConfirmSavedResult(completion) => Ok(completion)
-      BeginSavedResult(start) => {
-        let progress = match
-          @publication.prepare_delivery_sink_progress(start.max_bytes) {
-          Ok(value) => value
-          Err(issue) => return Err(SavedResultProgressFailure(issue))
-        }
-        let mark = match
-          @async.protect_from_cancel(() => {
-            let outcome = (journal.compare_exchange)(start.plan, start.evidence)
-            confirm_saved_result_write(
-              journal,
-              SavedResultStartWrite,
-              request.attempt_id,
-              view.stamp,
-              start.plan,
-              outcome,
-            )
-          }) {
-          Ok((mark, _)) => mark
-          Err((issue, _)) => return Err(issue)
-        }
-        complete_saved_result(
-          request, journal, material, sink, clock, cancelled, start, mark, progress,
-        )
-      }
-    }
+    drive_saved_result(request, journal, material, sink, clock, cancelled)
   }).unwrap_or(Err(SavedResultCancelled)) catch {
     cause => Err(SavedResultExecutionFailure(cause))
   }
@@ -216,16 +175,13 @@ async fn[Evidence, Cause] transfer_saved_result(
 }
 
 ///|
-async fn[Mark, Evidence, Attempt, Cause] complete_saved_result(
+async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
   request : ClientSavedResultReadRequest,
   journal : ClientSavedResultJournal[Mark, Evidence, Attempt, Cause],
   material : ClientSavedResultMaterialPort[Evidence, Cause],
   sink : ClientSavedResultSink[Cause],
   clock : ClientSavedResultClock[Cause],
   cancelled : () -> Bool,
-  start : ClientSavedResultStart[Evidence],
-  mark : Mark?,
-  progress : @publication.DeliverySinkProgress,
 ) -> Result[SavedResultCompletion, ClientSavedResultReadIssue[Cause]] {
   let observed_at : Ref[Result[String, Cause]?] = Ref(None)
   let failure_tail = Ref(None)
@@ -241,13 +197,58 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_result(
     }
     at.map_err(cause => SavedResultClockFailure(cause))
   }
-  @publication.complete_result_delivery_transfer(
+  @publication.drive_result_delivery_publication(
     () => {
+      let at = match (clock.read)() {
+        Ok(at) => at
+        Err(cause) => return Err(SavedResultClockFailure(cause))
+      }
+      let view = match (journal.read_original)(ReadSavedResult(request, at)) {
+        Ok(view) => view
+        Err(issue) => return Err(issue)
+      }
+      guard view.original is SavedResultReadOriginal(original) else {
+        return Err(SavedResultOriginalMismatch)
+      }
+      if cancelled() || @async.is_being_cancelled() {
+        return Err(SavedResultCancelled)
+      }
+      match original {
+        ConfirmSavedResult(completion) => Ok(ReturnResultDelivery(completion))
+        BeginSavedResult(start) =>
+          Ok(ContinueResultDelivery((start, view.stamp)))
+      }
+    },
+    selected => {
+      let (start, stamp) = selected
+      let progress = match
+        @publication.prepare_delivery_sink_progress(start.max_bytes) {
+        Ok(value) => value
+        Err(issue) => return Err(SavedResultProgressFailure(issue))
+      }
+      @async.protect_from_cancel(() => {
+        let outcome = (journal.compare_exchange)(start.plan, start.evidence)
+        confirm_saved_result_write(
+          journal,
+          SavedResultStartWrite,
+          request.attempt_id,
+          stamp,
+          start.plan,
+          outcome,
+        )
+      })
+      .map(reply => {
+        @publication.ContinueResultDelivery((start, reply.0, progress))
+      })
+      .map_err(failure => failure.0)
+    },
+    delivery => {
+      let (start, _, progress) = delivery
       transfer_saved_result(
         request, start, material, sink, progress, failure_tail, cancelled,
       )
     },
-    _ => {
+    (_, _) => {
       @async.handle_cancellation(() => {
         if cancelled() {
           return Err(SavedResultCancelled)
@@ -257,7 +258,8 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_result(
         cause => Err(SavedResultExecutionFailure(cause))
       }
     },
-    _ => {
+    (delivery, _) => {
+      let (start, _, progress) = delivery
       let summary = match progress.confirm_finished() {
         Ok(value) => value
         Err(issue) => return Err(SavedResultProgressFailure(issue))
@@ -278,7 +280,8 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_result(
         .map_err(issue => SavedResultIssuanceFailure(issue))
       })
     },
-    primary => {
+    (delivery, primary) => {
+      let (start, mark, progress) = delivery
       let (confirmed, outstanding) = match progress.stop_unaccepted_offer() {
         Ok(value) => value
         Err(issue) =>
@@ -335,7 +338,8 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_result(
         Err(issue) => SavedResultFailureUnrecorded(primary, issue, None)
       }
     },
-    (prepared, confirmed) => {
+    (delivery, prepared, confirmed) => {
+      let (start, mark, _) = delivery
       let (receipt, record, digest) = prepared
       let plan = saved_result_terminal_plan(start, record, Some(receipt))
       let (phase, write) = bind_saved_result_terminal_write(
