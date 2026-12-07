@@ -139,32 +139,34 @@ pub fn ResidentSourceCompute::persist_effect_source_payload(
     Err(issue) => return fail_before_seal(Export(issue))
   }
   stream.val = Some(output)
-  while true {
-    if !custody.current() {
-      return fail_before_seal(Unavailable)
-    }
-    match @execution.next_completed_output_export(output) {
-      Ok(Some(chunk)) =>
-        match writer.append(@utf8.encode(chunk)) {
-          Ok(_) => ()
-          Err(issue) => return fail_before_seal(Custody(Store(issue)))
+  let appended = writer.append_stream(
+    fn() -> Result[Bytes?, ResidentEffectSourcePersistenceIssue] {
+      guard custody.current() else { return Err(Unavailable) }
+      @execution.next_completed_output_export(output)
+      .map(chunk => chunk.map(text => @utf8.encode(text)))
+      .map_err(issue => Export(issue))
+    },
+    fn() -> Result[Bytes, ResidentEffectSourcePersistenceIssue] {
+      match @execution.finish_completed_relation_export(output) {
+        Err(issue) => Err(Export(issue))
+        Ok((completed, tail)) => {
+          receipt.val = Some(completed)
+          if custody.current() {
+            Ok(@utf8.encode(tail))
+          } else {
+            Err(Unavailable)
+          }
         }
-      Ok(None) => break
-      Err(issue) => return fail_before_seal(Export(issue))
-    }
-  }
-  let (completed, tail) = match
-    @execution.finish_completed_relation_export(output) {
-    Ok(value) => value
-    Err(issue) => return fail_before_seal(Export(issue))
-  }
-  receipt.val = Some(completed)
-  if !custody.current() {
-    return fail_before_seal(Unavailable)
-  }
-  match writer.append(@utf8.encode(tail)) {
-    Ok(_) => ()
+      }
+    },
+  )
+  match appended {
+    Ok(Ok(_)) => ()
+    Ok(Err(issue)) => return fail_before_seal(issue)
     Err(issue) => return fail_before_seal(Custody(Store(issue)))
+  }
+  guard receipt.val is Some(completed) else {
+    return fail_before_seal(ReceiptMismatch)
   }
   let (digest, bytes, _, _) = @execution.output_stream_identity(
     @execution.completed_relation_export_content(completed),
