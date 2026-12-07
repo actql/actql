@@ -1,66 +1,4 @@
 ///|
-#external
-pub type NodeReadPorts
-
-///|
-priv enum NodeReadFailure {
-  Original(@journal.HostError)
-  MissingOutcome
-}
-
-///|
-type ReadRefusal = (@journal.HostError) -> Unit
-
-///|
-extern "js" fn NodeReadPorts::send(
-  self : Self,
-  ordinal : Int32,
-  operation : String,
-  verb : String,
-  path : String,
-  body : Bytes,
-  headers : FixedArray[FixedArray[String]],
-  response_headers : FixedArray[String],
-  max_request_bytes : Int32,
-  max_response_bytes : Int32,
-  done : (Bool, Int32, FixedArray[FixedArray[String]], Bytes, String) -> Unit,
-  refused : ReadRefusal,
-) -> @js_async.Promise[Unit] =
-  #|(ports, ordinal, operation, method, path, body, headers, responseHeaders, maxRequestBytes, maxResponseBytes, done, refused) =>
-  #|  Promise.resolve().then(() => ports.send(ordinal, operation, method, path, body, headers, responseHeaders, maxRequestBytes, maxResponseBytes))
-  #|    .then(reply => done(reply.accepted, reply.statusCode, reply.headers, reply.body, reply.useCid)).catch(refused)
-
-///|
-extern "js" fn NodeReadPorts::current(self : Self) -> Unit = "(ports) => ports.current()"
-
-///|
-extern "js" fn NodeReadPorts::observe(self : Self) -> @js_async.Promise[Unit] = "(ports) => Promise.resolve().then(() => ports.observe())"
-
-///|
-extern "js" fn NodeReadPorts::consume(
-  self : Self,
-  rows : String,
-  page : Int32,
-) -> @js_async.Promise[Unit] = "(ports, rows, page) => Promise.resolve().then(() => ports.consume(rows, page))"
-
-///|
-#external
-pub type NodeReadOutput
-
-///|
-extern "js" fn complete_read(wire : String) -> NodeReadOutput = "(wire) => ({kind: 'complete', wire})"
-
-///|
-extern "js" fn stopped_read(code : String, wire : String) -> NodeReadOutput = "(code, wire) => ({kind: 'stopped', code, wire, hasCause: false})"
-
-///|
-extern "js" fn stopped_read_with_cause(
-  code : String,
-  wire : String,
-  cause : @journal.HostError,
-) -> NodeReadOutput = "(code, wire, cause) => ({kind: 'stopped', code, wire, hasCause: true, cause})"
-
-///|
 fn json_request_issue(issue : @catalog.GraphqlRequestIssue) -> Json {
   Json(
     match issue {
@@ -88,28 +26,22 @@ fn exchange_failure_json(issue : @catalog.ExchangeFailure) -> Json {
 }
 
 ///|
-fn page_json(page : @progress.AcceptedPage) -> Json {
-  {
-    "page": Json(page.page),
-    "useCid": Json(page.use_cid),
-    "rows": Json(page.rows),
-  }
-}
-
-///|
-fn stop_read(
-  stopped : @progress.Stopped[
+fn classify_read_stop(
+  issue : @progress.ReadIssue[
     @github_read.Issue,
     @catalog.RateLimitBasis,
-    NodeReadFailure,
+    @node_read.NodeReadFailure,
   ],
-) -> NodeReadOutput {
-  let extra : Map[String, Json] = Map([])
-  let mut cause = None
-  let code = match stopped.issue {
+  extra : Map[String, Json],
+) -> String {
+  match issue {
     Provider(Request(issue), _) => {
       extra["refusal"] = json_request_issue(issue)
-      "InvalidGitHubReadRequest"
+      if issue is InvalidState {
+        "InvalidGitHubReadFilters"
+      } else {
+        "InvalidGitHubReadRequest"
+      }
     }
     Provider(Decode(issue), quota) => {
       extra["refusal"] = graphql_issue_name(issue)
@@ -138,77 +70,112 @@ fn stop_read(
     Allowance(RequestLimit) => "GitHubReadPageLimit"
     Allowance(RowLimit) => "GitHubReadRowLimit"
     Allowance(RepeatedCursor) => "GitHubCursorCycle"
-    Exchange(issue) => {
-      if issue is Original(value) {
-        cause = Some(value)
-      }
-      "GitHubReadInterrupted"
-    }
-    Observation(issue) => {
-      if issue is Original(value) {
-        cause = Some(value)
-      }
-      "GitHubObservationNotAdmitted"
-    }
-    Page(issue) => {
-      if issue is Original(value) {
-        cause = Some(value)
-      }
-      "GitHubPageNotAdmitted"
-    }
-  }
-  extra["acceptedPages"] = Json(stopped.accepted.map(page_json))
-  extra["unfetched"] = {
-    "after": optional_text(stopped.unfetched.after),
-    "page": Json(stopped.unfetched.page),
-  }
-  let wire = Json::object(extra).stringify()
-  match cause {
-    None => stopped_read(code, wire)
-    Some(cause) => stopped_read_with_cause(code, wire, cause)
+    Exchange(_) => "GitHubReadInterrupted"
+    Observation(_) => "GitHubObservationNotAdmitted"
+    Page(_) => "GitHubPageNotAdmitted"
   }
 }
+
+///|
+fn positive_int(value : @node_read.Input) -> Int32? {
+  let raw = value.number()
+  let integer = raw.to_int()
+  if integer > 0 && integer.to_double() == raw {
+    Some(integer)
+  } else {
+    None
+  }
+}
+
+///|
+fn read_filters(
+  state : @node_read.Input,
+  labels : @node_read.Input,
+  has_since : Bool,
+  since : @node_read.Input,
+) -> @catalog.IssueFilters? {
+  guard state.is_string() &&
+    labels.is_array() &&
+    (!has_since || since.is_string()) else {
+    return None
+  }
+  let original = labels.array()
+  let length = original.length()
+  let captured = []
+  // Read indices once. Caller-owned iteration and Array species never supply data.
+  for index in 0..<length {
+    let label = original[index]
+    guard label.is_string() else { return None }
+    captured.push(label.string())
+  }
+  Some({
+    state: state.string(),
+    labels: captured,
+    since: if has_since {
+      Some(since.string())
+    } else {
+      None
+    },
+  })
+}
+
+///|
+extern "js" fn ready(read : @github_read.GitHubRead) -> @node_read.Preparation = "(read) => ({kind: 'ready', read})"
 
 ///|
 #export_name("githubPrepareRead")
 pub fn github_prepare_read(
   resource : String,
-  node_id : String,
-  database_id : Double,
-  name_with_owner : String,
-  state : String,
-  labels : FixedArray[String],
+  node_id : @node_read.Input,
+  database_id : @node_read.Input,
+  name_with_owner : @node_read.Input,
+  state : @node_read.Input,
+  labels : @node_read.Input,
   has_since : Bool,
-  since : String,
-  max_requests : Int32,
-  max_rows : Int32,
-  page_size : Int32,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_request_bytes : Int32,
-  max_subjects : Int32,
-) -> @github_read.GitHubRead? {
-  let labels = Array::from_fixed_array(labels)
-  let resource : @github_read.Resource = match resource {
-    "issues" =>
-      Issues({
-        state,
-        labels,
-        since: if has_since {
-          Some(since)
-        } else {
-          None
-        },
-      })
-    "pull_requests" if !has_since => PullRequests({ state, labels, })
-    "issue_comments" => Comments
-    _ => return None
+  since : @node_read.Input,
+  max_requests : @node_read.Input,
+  max_rows : @node_read.Input,
+  page_size : @node_read.Input,
+  max_bytes : @node_read.Input,
+  max_nodes : @node_read.Input,
+  max_depth : @node_read.Input,
+  max_request_bytes : @node_read.Input,
+  max_subjects : @node_read.Input,
+  incomplete_observation : Bool,
+) -> @node_read.Preparation {
+  guard node_id.is_string() && name_with_owner.is_string() else {
+    return @node_read.refused("InvalidGitHubRead")
   }
-  Some(
-    @github_read.GitHubRead::new(
-      { node_id, database_id: database_id.to_int64(), name_with_owner, },
-      resource,
+  let raw_id = database_id.number()
+  let id = raw_id.to_int64()
+  guard id.to_double() == raw_id && raw_id.abs() <= 9007199254740991.0 else {
+    return @node_read.refused("InvalidGitHubRead")
+  }
+  let bounds : @github_read.Limits = match
+    (
+      positive_int(max_requests),
+      positive_int(max_rows),
+      positive_int(page_size),
+      positive_int(max_bytes),
+      positive_int(max_nodes),
+      positive_int(max_depth),
+      positive_int(max_request_bytes),
+      if resource == "issue_comments" {
+        positive_int(max_subjects)
+      } else {
+        Some(1)
+      },
+    ) {
+    (
+      Some(max_requests),
+      Some(max_rows),
+      Some(page_size),
+      Some(max_bytes),
+      Some(max_nodes),
+      Some(max_depth),
+      Some(max_request_bytes),
+      Some(max_subjects),
+    ) if page_size <= 100 =>
       {
         max_requests,
         max_rows,
@@ -218,14 +185,47 @@ pub fn github_prepare_read(
         max_depth,
         max_request_bytes,
         max_subjects,
+      }
+    _ => return @node_read.refused("InvalidGitHubReadLimits")
+  }
+  let selected : @github_read.Resource = match resource {
+    "issue_comments" => {
+      if incomplete_observation {
+        return @node_read.refused("GitHubObservationNotAdmitted")
+      }
+      Comments
+    }
+    "issues" | "pull_requests" => {
+      guard read_filters(state, labels, has_since, since) is Some(filters) else {
+        return @node_read.refused("InvalidGitHubReadFilters")
+      }
+      if resource == "issues" {
+        Issues(filters)
+      } else {
+        guard !has_since else {
+          return @node_read.refused("InvalidGitHubReadFilters")
+        }
+        PullRequests({ state: filters.state, labels: filters.labels, })
+      }
+    }
+    _ => return @node_read.refused("InvalidGitHubRead")
+  }
+  ready(
+    @github_read.GitHubRead::new(
+      {
+        node_id: node_id.string(),
+        database_id: id,
+        name_with_owner: name_with_owner.string(),
       },
+      selected,
+      bounds,
     ),
   )
 }
 
 ///|
 #export_name("githubRetireRead")
-pub fn github_retire_read(read : @github_read.GitHubRead) -> Unit {
+pub fn github_retire_read(read : @github_read.GitHubRead) -> Bool {
   read.retire()
 }
 
@@ -233,71 +233,12 @@ pub fn github_retire_read(read : @github_read.GitHubRead) -> Unit {
 #export_name("githubRunRead")
 pub fn github_run_read(
   read : @github_read.GitHubRead,
-  ports : NodeReadPorts,
-) -> @js_async.Promise[NodeReadOutput] {
+  ports : @node_read.Ports,
+) -> @js_async.Promise[@node_read.NodeReadOutput] {
   @js_async.Promise::from_async(() => {
-    let outcome = read.run(
-      (request, ordinal) => {
-        let headers = request.headers.map(pair => {
-          FixedArray::from_array([pair.0, pair.1])
-        })
-        try! @journal.await_host(
-          (done, refused) => {
-            ports.send(
-              ordinal,
-              request.operation,
-              request.verb.name(),
-              request.path,
-              request.body,
-              FixedArray::from_array(headers),
-              FixedArray::from_array(request.response_headers),
-              request.max_request_bytes,
-              request.max_response_bytes,
-              (accepted, status, headers, body, use_cid) => {
-                done({
-                  response: {
-                    accepted,
-                    status,
-                    body,
-                    headers: Array::from_fixed_array(headers).map(pair => {
-                      (pair[0], pair[1])
-                    }),
-                  },
-                  use_cid,
-                })
-              },
-              refused,
-            )
-          },
-          cause => Original(cause),
-          MissingOutcome,
-        )
-      },
-      {
-        current: () => {
-          @journal.attempt(() => ports.current()).map_err(cause => {
-            Original(cause)
-          })
-        },
-        observe: () => {
-          try! @journal.await_action(
-            () => ports.observe(),
-            cause => Original(cause),
-            MissingOutcome,
-          )
-        },
-        consume: (rows, page) => {
-          try! @journal.await_action(
-            () => ports.consume(Json(rows).stringify(), page),
-            cause => Original(cause),
-            MissingOutcome,
-          )
-        },
-      },
+    @node_read.output(
+      read.run(ports.http(), ports.custody()),
+      classify_read_stop,
     )
-    match outcome {
-      Ok(pages) => complete_read(Json(pages.map(page_json)).stringify())
-      Err(stopped) => stop_read(stopped)
-    }
   })
 }

@@ -4,7 +4,7 @@ import test from 'node:test';
 import {createHash, type Hash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {callHttpsCredentialResource, withHttpsCredentialRunResponseOriginal} from '../../../site-node/https-credential-resource.mjs';
-import {issueReads} from './github-graphql.fixture.mjs';
+import {graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
 import {openGitHubReadFixture as setup, accountedGitHubRows as accountedIssueRows} from './github-read.fixture.mjs';
 
 type Read = Awaited<ReturnType<typeof setup>>['read'];
@@ -176,6 +176,46 @@ test('HTTP 200 errors and partial data are never a page', async t => {
   const refused = await stopOf(partial.read());
   assert.equal(refused.code, 'GitHubGraphQLRefused');
   assert.deepEqual(refused.refusal, {kind: 'Errors', type: 'FORBIDDEN'});
+});
+
+test('the Node exchange preserves quota headers on both 429 and 403', async t => {
+  for (const status of [429, 403]) {
+    const normal = graphqlRoute(() => world());
+    const context = await setup(t, world({answer: variables => variables.after === null
+      ? normal.handle({body: JSON.stringify({query: 'query ActqlIssues(', variables})})
+      : {status, headers: {'x-ratelimit-remaining': '0', 'retry-after': '13'},
+        body: {message: 'rate limit exceeded'}}}));
+    const failure = await stopOf(context.read());
+    assert.equal(failure.code, 'GitHubRateLimited');
+    assert.equal(failure.basis.remaining, 0);
+    assert.deepEqual(failure.acceptedPages.map(page => page.rows), [2]);
+    assert.deepEqual(failure.unfetched, {page: 2, after: Buffer.from('cursor:1').toString('base64')});
+    assert.equal(context.fixture.seen().length, 2);
+  }
+});
+
+test('aborting an in-flight Node exchange stops before any page or retry', async t => {
+  const requested = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const controller = new AbortController();
+  const context = await setup(t, world({answer: async () => {
+    requested.resolve();
+    await release.promise;
+    return {body: {data: null}};
+  }}));
+  let published = 0;
+  const reading = stopOf(context.read({signal: controller.signal, consumePage: () => { published++; }}));
+  try {
+    await Promise.race([requested.promise, reading.then(() => assert.fail('read stopped before the provider request'))]);
+    controller.abort(new Error('stop in-flight read'));
+    const failure = await reading;
+    assert.equal(failure.stopped, true);
+    assert.deepEqual(failure.acceptedPages, []);
+    assert.equal(published, 0);
+    assert.equal(context.fixture.seen().length, 1);
+  } finally {
+    release.resolve();
+  }
 });
 
 test('a missing, repeated or non-advancing cursor stops the read', async t => {

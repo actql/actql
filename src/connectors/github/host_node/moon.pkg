@@ -8,6 +8,7 @@ import {
   "actql/actql/connectors/github/catalog",
   "actql/actql/connectors/github/read" @github_read,
   "actql/actql/connector_read" @progress,
+  "actql/actql/connector_read_node" @node_read,
   "actql/actql/encode_core" @encode,
   "actql/actql/decode_core" @decode,
   "actql/actql/decode_shape" @shape,

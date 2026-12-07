@@ -85,7 +85,7 @@ test "PullRequest read emits all declared fields without coercing native identit
     },
   ]
   assert_eq(Json(rows), expected)
-  read.retire()
+  assert_true(read.retire())
   assert_true((plan.next)(None) is Err(_))
 }
 
@@ -158,7 +158,7 @@ test "comment read projects exactly six Source columns and preserves Int64 ident
   assert_eq(Json(rows), expected)
   assert_false(wire.contains("IC_not_public_key"))
   assert_false(wire.contains("node_id"))
-  read.retire()
+  assert_true(read.retire())
   assert_true((plan.next)(None) is Err(_))
 }
 
@@ -172,4 +172,74 @@ test "comment read refuses absent request and subject limits before sending" {
     (comments_read(20, 0).declaration().next)(None)
     is Err(Decode(InvalidResponse)),
   )
+}
+
+///|
+async test "GitHub 429 and a quota-marked 403 stop the actual reader" {
+  for status in [429, 403] {
+    let sent = Ref(0)
+    let outcome = pr_read("R_A").run(
+      (_, _) => {
+        sent.val += 1
+        Ok({
+          response: {
+            accepted: false,
+            status,
+            headers: [("x-ratelimit-remaining", "0"), ("retry-after", "13")],
+            body: b"",
+          },
+          use_cid: "refused",
+        })
+      },
+      {
+        current: () => Ok(()),
+        observe: () => Err("unexpected observation"),
+        consume: (_, _) => Err("unexpected page"),
+      },
+    )
+    guard outcome
+      is Err(
+        {
+          issue: Provider(Rejected(RateLimited(basis)), _),
+          accepted,
+          unfetched: { after: None, page: 1, },
+        },
+      ) else {
+      abort("expected a provider rate-limit refusal")
+    }
+    assert_eq(basis.remaining, Some(0L))
+    assert_eq(accepted.length(), 0)
+    assert_eq(sent.val, 1)
+  }
+}
+
+///|
+async test "GitHub errors in HTTP 200 refuse the actual reader before custody" {
+  let sent = Ref(0)
+  let outcome = pr_read("R_A").run(
+    (_, _) => {
+      sent.val += 1
+      Ok(
+        test_receipt(
+          b"{\"data\":null,\"errors\":[{\"type\":\"FORBIDDEN\",\"message\":\"refused\"}]}",
+        ),
+      )
+    },
+    {
+      current: () => Ok(()),
+      observe: () => Err("unexpected observation"),
+      consume: (_, _) => Err("unexpected page"),
+    },
+  )
+  assert_true(
+    outcome
+    is Err(
+      {
+        issue: Provider(Decode(Errors(_)), _),
+        accepted: [],
+        unfetched: { after: None, page: 1, },
+      },
+    ),
+  )
+  assert_eq(sent.val, 1)
 }

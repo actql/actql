@@ -34,6 +34,14 @@ priv struct Decoder {
 }
 
 ///|
+priv enum Lifecycle {
+  Unused
+  Running
+  Finished
+  Retired
+}
+
+///|
 pub struct GitHubRead {
   repository : @catalog.GraphqlRepository
   resource : Resource
@@ -42,9 +50,7 @@ pub struct GitHubRead {
   mut pending : String?
   mut comments : @catalog.IssueCommentsRead?
   retirements : Array[() -> Unit]
-  mut retired : Bool
-  mut running : Bool
-  mut started : Bool
+  priv mut lifecycle : Lifecycle
 }
 
 ///|
@@ -61,9 +67,7 @@ pub fn GitHubRead::new(
     pending: None,
     comments: None,
     retirements: [],
-    retired: false,
-    running: false,
-    started: false,
+    lifecycle: Unused,
   }
 }
 
@@ -94,6 +98,9 @@ fn GitHubRead::outer_request(
       .map(body => Some(body))
       .map_err(error => Request(error))
     Comments => {
+      guard self.repository.database_id <= 2147483647L else {
+        return Err(Decode(InvalidResponse))
+      }
       let original = match self.comments {
         Some(original) => original
         None =>
@@ -126,7 +133,7 @@ fn GitHubRead::request(
   self : Self,
   after : String?,
 ) -> Result[@http.Request?, Issue] {
-  if self.retired {
+  if self.lifecycle is Retired {
     return Err(Decode(InvalidResponse))
   }
   let body = match self.pending {
@@ -277,7 +284,7 @@ fn GitHubRead::accept(
 }
 
 ///|
-pub fn GitHubRead::declaration(
+fn GitHubRead::declaration(
   self : Self,
 ) -> @progress.Declaration[Json, Issue, @catalog.RateLimitBasis] {
   {
@@ -297,9 +304,11 @@ pub fn GitHubRead::declaration(
 
 ///|
 /// Retire codec state separately from the Host's transport and RowRun owner.
-pub fn GitHubRead::retire(self : Self) -> Unit {
-  guard !self.running else { return }
-  self.retired = true
+pub fn GitHubRead::retire(self : Self) -> Bool {
+  if self.lifecycle is Running {
+    return false
+  }
+  self.lifecycle = Retired
   for retire in self.retirements.rev() {
     retire()
   }
@@ -307,6 +316,7 @@ pub fn GitHubRead::retire(self : Self) -> Unit {
   self.child = None
   self.pending = None
   self.comments = None
+  true
 }
 
 ///|
@@ -318,17 +328,16 @@ pub async fn[Cause] GitHubRead::run(
   Array[@progress.AcceptedPage],
   @progress.Stopped[Issue, @catalog.RateLimitBasis, Cause],
 ] noraise {
-  if self.started || self.retired {
+  guard self.lifecycle is Unused else {
     return Err({
       issue: Provider(Decode(InvalidResponse), None),
       accepted: [],
       unfetched: { after: None, page: 1, },
     })
   }
-  self.started = true
-  self.running = true
+  self.lifecycle = Running
   defer {
-    self.running = false
+    self.lifecycle = Finished
   }
   @progress.read(
     self.declaration(),

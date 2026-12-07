@@ -20,14 +20,10 @@ pub struct GitHubRead {
   mut pending : String?
   mut comments : @catalog.IssueCommentsRead?
   retirements : Array[() -> Unit]
-  mut retired : Bool
-  mut running : Bool
-  mut started : Bool
   // private fields
 }
-pub fn GitHubRead::declaration(Self) -> @connector_read.Declaration[@json.Json, Issue, @catalog.RateLimitBasis]
 pub fn GitHubRead::new(@catalog.GraphqlRepository, Resource, Limits) -> Self
-pub fn GitHubRead::retire(Self) -> Unit
+pub fn GitHubRead::retire(Self) -> Bool
 pub async fn[Cause] GitHubRead::run(Self, async (@connector_io.Request, Int32) -> Result[@connector_io.Receipt, Cause] noraise, @connector_read.Custody[@json.Json, Cause]) -> Result[Array[@connector_read.AcceptedPage], @connector_read.Stopped[Issue, @catalog.RateLimitBasis, Cause]] noraise
 
 pub(all) enum Issue {

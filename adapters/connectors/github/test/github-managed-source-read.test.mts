@@ -24,12 +24,16 @@ fixtureGlobals[custodyKey] = (response: object, control: unknown, journal: unkno
   return project(original.facts);
 };
 const managedModule = new URL('../site/github-issue-graphql-read.mjs?managed-custody-fixture', import.meta.url);
+const managedReadModule = new URL('../../../host-common/node-connector-read.mjs?managed-custody-fixture', import.meta.url);
 const custodyModule = 'data:text/javascript,' + encodeURIComponent(
   'export const withHttpsCredentialRunResponseOriginal = (...args) => ' +
   'globalThis[Symbol.for("actql.test.github.managed-custody")](...args);');
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    if (context.parentURL === managedModule.href && specifier.endsWith('/https-credential-resource.mjs')) {
+    if (context.parentURL === managedModule.href && specifier.endsWith('/node-connector-read.mjs')) {
+      return {url: managedReadModule.href, shortCircuit: true};
+    }
+    if (context.parentURL === managedReadModule.href && specifier.endsWith('/https-credential-resource.mjs')) {
       return {url: custodyModule, shortCircuit: true};
     }
     return next(specifier, context);
@@ -88,7 +92,7 @@ function protocolFixture({foreign = false, pagePending, projectionFailure, resou
   const moon: SequenceInput['moon'] = Object.freeze({
     githubPrepareRead(selected: unknown) {
       assert.equal(selected, resource);
-      return decoder;
+      return {kind: 'ready' as const, read: decoder};
     },
     async githubRunRead(read: unknown, ports: ReadPorts) {
       assert.equal(read, decoder);
@@ -116,9 +120,11 @@ function protocolFixture({foreign = false, pagePending, projectionFailure, resou
       assert.equal(read, decoder);
       events.push('codec-close');
       if (closeAttempts++ < closeFailures) throw closeFailure;
+      return true;
     },
   });
   let provider: Sequence | undefined;
+  const consumption = Promise.withResolvers<void>();
   const site = Object.freeze({credential});
   const acquisition = Object.freeze({credential,close(){events.push('binding-close');return 'closed';}});
   const originalSite = Object.freeze({site,referenceCurrent:()=>true,
@@ -158,9 +164,9 @@ function protocolFixture({foreign = false, pagePending, projectionFailure, resou
       assert.equal(supplied.authorization.scope,scope);events.push('original-occurrence');return supplied;
     },chargePage(){events.push('charge');return charge;},consumeObservation(original: unknown){assert.equal(resource,'issue_comments');assert.equal(original,charge);events.push('observation');},
     async consumePage(rows: unknown,metadata: {charge: unknown}){assert.deepEqual(rows,[{id:'original'}]);assert.equal(metadata.charge,charge);
-      events.push('consume');if(pagePending)await pagePending;},
+      events.push('consume');consumption.resolve();if(pagePending)await pagePending;},
   }),undefined,(capacity: unknown)=>{capacities.push(capacity);events.push('grow-retained');});
-  return {events,reader,factory,capacities,responseExtents,provider:()=>provider!};
+  return {events,reader,factory,capacities,responseExtents,consuming:consumption.promise,provider:()=>provider!};
 }
 
 test('GitHub native Source joins bounded POST original child charge growth and shared Reader retirement', async () => {
@@ -190,7 +196,7 @@ test('GitHub native Source keeps failed decoder prefix under original Reader unt
 test('GitHub native Source cannot retire its original prefix while page consumption is pending', async () => {
   let complete: () => void;const pending=new Promise<void>(resolve=>{complete=resolve;});
   const f=protocolFixture({pagePending:pending}),read=f.reader.read();
-  while(!f.events.includes('consume'))await new Promise(resolve=>setImmediate(resolve));
+  await Promise.race([f.consuming, read.then(() => assert.fail('read finished before consumption was observed'))]);
   f.reader.requestStop();assert.equal(f.provider().retire(),false);assert.equal(f.factory.retire(),false);
   complete!();await assert.rejects(read);assert.equal(f.reader.observe().cleanupConfirmed,true);assert.equal(f.factory.retire(),true);
 });

@@ -14,8 +14,10 @@ const issue = (milestone?: unknown) => ({number: 1, id: 'I_1',
   createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-02T00:00:00Z',
   closedAt: null});
 async function project(value: ReturnType<typeof issue>) {
-  const decoder = moon.githubPrepareRead('issues', 'R_A', 17, 'octo/repo', 'all', [],
-    false, '', 2, 100, 10, 100000, 10000, 32, 16384, 1);
+  const prepared = moon.githubPrepareRead('issues', 'R_A', 17, 'octo/repo', 'all', [],
+    false, '', 2, 100, 10, 100000, 10000, 32, 16384, 1, false);
+  if (prepared.kind === 'refused') assert.fail(prepared.code);
+  const decoder = prepared.read;
   const rows: {milestone: unknown; node_id: string}[] = [];
   let request = '';
   try {
