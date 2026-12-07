@@ -285,43 +285,49 @@ const confirmationReads = (api: Api) => api.seen().filter(entry => entry.pathnam
   .map(entry => JSON.parse(entry.body) as Recorded)
   .filter(request => request.query.startsWith('query ActqlConfirmComment('));
 
-test('an approved comment is sent once and its original Result survives a process restart',
-  async t => {
-    const setup = await installation(t);
-    const first = await setup.openHost();
-    const {execution, state} = await submitted(setup, first, 'comment-once',
-      [{node_id: 'I_7', comment: 'hello from actql'}]);
-    assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
-    // Held: the subject was checked for the Preview and again by the apply
-    // attempt that reached the commit decision; nothing was sent.
-    assert.equal(subjectChecks(setup.api).length, 2);
-    assert.equal(commentSends(setup.api).length, 0);
-    await first.close();
-    const second = await setup.openHost();
-    await approve(second, execution);
-    await second.close();
-    const {host: third, state: done} = await resumed(setup, execution);
-    assert.equal(done.status, 'succeeded', JSON.stringify(done));
-    // Exactly one comment, on Issue 7, with the exact body.
-    assert.deepEqual(setup.state.comments.map(comment => ({...comment,
-      body: logicalCommentBody(comment.body)})), [{subjectId: 'I_7',
-      body: 'hello from actql', databaseId: 1000}]);
-    assert.deepEqual(commentSends(setup.api).map(request =>
-      ({...request.variables, body: logicalCommentBody(request.variables.body)})),
-    [{subjectId: 'I_7', body: 'hello from actql'}]);
-    assert.deepEqual(confirmationReads(setup.api).map(request => request.variables), [{id: 'IC_1000'}]);
-    // The subject was checked again before the approved send.
-    assert.equal(subjectChecks(setup.api).length, 3);
-    await third.close();
-    const priorRequests = setup.api.seen().length;
-    const saved = await setup.coldSaved(execution.ref, true);
-    assert.equal(saved.runId, done.run_id);
-    assert.equal(saved.status, 'succeeded');
-    assert.deepEqual(saved.rows, [{node_id: 'I_7', comment: 'hello from actql'}]);
-    assert.equal(setup.api.seen().length, priorRequests);
-    assert.equal(commentSends(setup.api).length, 1);
-    assert.equal(setup.state.comments.length, 1);
-  });
+for (const fullDatabaseId of ['7362838366', '9007199254740993']) {
+  test(`an approved comment with ID ${fullDatabaseId} is sent once and survives a process restart`,
+    async t => {
+      const setup = await installation(t);
+      setup.state.firstCommentDatabaseId = fullDatabaseId;
+      const first = await setup.openHost();
+      const {execution, state} = await submitted(setup, first, 'comment-once',
+        [{node_id: 'I_7', comment: 'hello from actql'}]);
+      assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
+      // Held: the subject was checked for the Preview and again by the apply
+      // attempt that reached the commit decision; nothing was sent.
+      assert.equal(subjectChecks(setup.api).length, 2);
+      assert.equal(commentSends(setup.api).length, 0);
+      await first.close();
+      const second = await setup.openHost();
+      await approve(second, execution);
+      await second.close();
+      const {host: third, state: done} = await resumed(setup, execution);
+      assert.equal(done.status, 'succeeded', JSON.stringify(done));
+      // Exactly one comment, on Issue 7, with the exact body.
+      assert.deepEqual(setup.state.comments.map(comment => ({...comment,
+        body: logicalCommentBody(comment.body)})), [{subjectId: 'I_7',
+        body: 'hello from actql', fullDatabaseId}]);
+      assert.deepEqual(commentSends(setup.api).map(request =>
+        ({...request.variables, body: logicalCommentBody(request.variables.body)})),
+      [{subjectId: 'I_7', body: 'hello from actql'}]);
+      assert.match(commentSends(setup.api)[0]!.query, /node \{ id fullDatabaseId \}/u);
+      const confirmations = confirmationReads(setup.api);
+      assert.deepEqual(confirmations.map(request => request.variables), [{id: `IC_${fullDatabaseId}`}]);
+      assert.match(confirmations[0]!.query, /IssueComment \{ id fullDatabaseId body/u);
+      // The subject was checked again before the approved send.
+      assert.equal(subjectChecks(setup.api).length, 3);
+      await third.close();
+      const priorRequests = setup.api.seen().length;
+      const saved = await setup.coldSaved(execution.ref, true);
+      assert.equal(saved.runId, done.run_id);
+      assert.equal(saved.status, 'succeeded');
+      assert.deepEqual(saved.rows, [{node_id: 'I_7', comment: 'hello from actql'}]);
+      assert.equal(setup.api.seen().length, priorRequests);
+      assert.equal(commentSends(setup.api).length, 1);
+      assert.equal(setup.state.comments.length, 1);
+    });
+}
 
 test('signed rejection cancels the original comment without a provider mutation', async t => {
   const setup = await installation(t);

@@ -7,7 +7,7 @@ fn confirmation_repository() -> GraphqlRepository {
 fn confirmation_reply(
   content : String,
   node_id~ : String = "IC_original",
-  id~ : Int32 = 7,
+  id~ : String = "7",
   subject~ : String = "I_original",
   repository~ : String = "R_original",
   kind~ : String = "IssueComment",
@@ -18,7 +18,7 @@ fn confirmation_reply(
         "node": {
           "__typename": Json(kind),
           "id": Json(node_id),
-          "databaseId": Json(id),
+          "fullDatabaseId": Json(id),
           "body": Json(content),
           "issue": { "__typename": "Issue", "id": Json(subject) },
           "repository": {
@@ -121,7 +121,7 @@ test "saved comment request preserves exact bytes and its original authorization
 ///|
 test "comment confirmation requests only the original opaque comment" {
   let expected : Json = {
-    "query": "query ActqlConfirmComment($id: ID!) { node(id: $id) { __typename ... on IssueComment { id databaseId body issue { __typename id } repository { __typename id databaseId nameWithOwner } } } }",
+    "query": "query ActqlConfirmComment($id: ID!) { node(id: $id) { __typename ... on IssueComment { id fullDatabaseId body issue { __typename id } repository { __typename id databaseId nameWithOwner } } } }",
     "variables": { "id": "IC_original" },
   }
   assert_eq(
@@ -190,7 +190,7 @@ test "comment confirmation refuses a foreign comment subject repository or nativ
   for
     reply in [
       confirmation_reply(physical, node_id="IC_other"),
-      confirmation_reply(physical, id=8),
+      confirmation_reply(physical, id="8"),
       confirmation_reply(physical, subject="I_other"),
       confirmation_reply(physical, repository="R_other"),
       confirmation_reply(physical, kind="PullRequestReviewComment"),

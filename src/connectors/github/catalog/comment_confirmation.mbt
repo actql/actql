@@ -2,7 +2,7 @@
 /// Read only the comment named by the original Created response. This does
 /// not enumerate repository history or infer an outcome from an HTTP status.
 /// IssueComment fields follow https://docs.github.com/en/graphql/reference/issues#issuecomment.
-pub let comment_confirmation_query : String = "query ActqlConfirmComment($id: ID!) { node(id: $id) { __typename ... on IssueComment { id databaseId body issue { __typename id } repository { __typename id databaseId nameWithOwner } } } }"
+pub let comment_confirmation_query : String = "query ActqlConfirmComment($id: ID!) { node(id: $id) { __typename ... on IssueComment { id fullDatabaseId body issue { __typename id } repository { __typename id databaseId nameWithOwner } } } }"
 
 ///|
 pub fn comment_confirmation_request(
@@ -144,7 +144,6 @@ pub fn project_comment_confirmation_response(
   request_tag : String,
 ) -> Result[ConfirmedComment, GraphqlResponseIssue] {
   if comment_id < 1L ||
-    comment_id > 2147483647L ||
     !valid_subject_id(comment_node_id) ||
     !valid_subject_id(subject_id) ||
     !comment_confirmation_tag_valid(request_tag) {
@@ -174,8 +173,7 @@ pub fn project_comment_confirmation_response(
   }
   guard required_text(node, "id") is Ok(actual_node_id) &&
     actual_node_id == comment_node_id &&
-    required_integer(node, "databaseId", body, limits.max_bytes)
-    is Ok(actual_id) &&
+    required_comment_database_id(node) is Ok(actual_id) &&
     actual_id == comment_id &&
     @decode.lookup(node, "issue") is Some(issue_cursor) &&
     @decode.open_object(issue_cursor) is Ok(issue) &&
