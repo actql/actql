@@ -2,7 +2,7 @@ import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding}
   from './client-values-first-write.mjs';
 import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim}
   from './client-values-dispatch-reservation.mjs';
-import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
+import type {NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
@@ -10,6 +10,7 @@ import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
+import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
 type Journal = ReturnType<typeof openNodeValuesJournal>;
 type Start = ReturnType<typeof installNodeClientDispatchOwner>['start'];
@@ -33,6 +34,14 @@ type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
       selectModelJournal: NonNullable<Parameters<Start>[3]['selectModelJournal']>}>
 );
 type InstalledPolicy = NonNullable<Parameters<typeof sourceFreeValuesPlan>[0]['installedValuesPolicy']>;
+type EffectFirstWrite = Parameters<NodeValuesSubmissionOriginal['effectFirstWrite']>[0];
+type EffectStart = Readonly<{
+  requested: object;
+  definition: object;
+  firstWrite: Omit<EffectFirstWrite, 'policy' | 'publisher'>;
+  track(ref: Reference, enter: (run: NodeValuesPhysicalContinuation<unknown>) => Promise<unknown>): void;
+  observePublication(ref: Reference): boolean | Promise<boolean>;
+}>;
 type PublisherSelection =
   | Readonly<{publisher: Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
       observePublication?: undefined}>
@@ -133,15 +142,51 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
             runTerminalContent: bound.terminal === true ? publication.runTerminalContent : undefined})});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
   }
-  return (submission: Submission, prepared: NodeValuesSubmissionOriginal) => {
+  function withInstalledPolicy<Value extends SynchronousRuntimeData>(submission: Submission, prepared: NodeValuesSubmissionOriginal,
+      use: (policy: InstalledPolicy) => Value): Value {
     if (prepared.request !== submission || prepared.journal !== journal || prepared.namespaceId !== namespaceId ||
         prepared.current() !== true) throw unavailable();
-    const {bound, policy} = journal.withPublisherInstallation(moon, (_, policy) => {
+    return journal.withPublisherInstallation(moon, (_, policy) => {
       if (policy === undefined || prepared.authorityScopeCid !== policy.authorityScopeCid) throw unavailable();
-      return {bound: prepare(submission, policy, prepared), policy};
+      return use(policy);
     });
+  }
+
+  function submit(submission: Submission, prepared: NodeValuesSubmissionOriginal) {
+    const {bound, policy} = withInstalledPolicy(submission, prepared, policy =>
+      ({bound: prepare(submission, policy, prepared), policy}));
     return 'capturedTask' in bound
       ? bound.prepareSources().then(sources => admitAndStart(submission, prepared, bound, policy, sources))
       : admitAndStart(submission, prepared, bound, policy);
-  };
+  }
+
+  return Object.freeze(Object.assign(submit, {
+    effect(submission: Submission, prepared: NodeValuesSubmissionOriginal,
+        prepare: (policy: InstalledPolicy) => EffectStart) {
+      const {effect, committed} = withInstalledPolicy(submission, prepared, policy => {
+        const effect = prepare(policy);
+        const committed = prepared.effectFirstWrite({...effect.firstWrite, policy: policy.original,
+          publisher: selectPublicationBinding(effect.definition)});
+        return {effect, committed};
+      });
+      const {ref} = committed;
+      const {referenceWire, current, fundBody, fundSubmission, fundRun, fundEncode} = prepared;
+      const input = {
+        committed, ref, requested: effect.requested, referenceWire, current,
+        facts: journal.facts, selectPublicationBinding, fundBody, fundSubmission, fundDecode: fundRun, fundEncode,
+        authorizeRunStart: (selected: AuthorizeStart) => authorizeStart(submission, selected),
+        observePublication: effect.observePublication,
+        ...(original.settle === undefined ? {} : {
+          settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
+        }),
+      };
+      effect.track(ref, async run => {
+        const reservation = await reserve(input);
+        const entered = claim(reservation, input, run);
+        if (entered.kind !== 'entered') throw unavailable();
+        return entered.output;
+      });
+      return Object.freeze({ref, durability: 'durable' as const, revision: 0});
+    },
+  }));
 }

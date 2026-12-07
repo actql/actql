@@ -176,6 +176,9 @@ type PhysicalClaimInput = Pick<Input, 'requested' | 'facts' | 'referenceWire' | 
 type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
   Readonly<{kind: 'not_entered'}>;
 
+export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBinding,
+  committed: RuntimeObject) => Output;
+
 // The installed dispatch supervisor owns scheduling and settlement. This
 // continuation supplies the two exact Journal boundaries for one live call.
 export function bindNodeValuesDispatch(
@@ -230,7 +233,7 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     return async (ref: Ref) => await Reflect.apply(confirm, legacy, [ref]) !== undefined;
   })();
   return <Output,>(reservation: Reserved, input: PhysicalClaimInput,
-    enter: (bindStop: StopExecutionBinding) => Output): PhysicalEntry<Output> => {
+    enter: NodeValuesPhysicalContinuation<Output>): PhysicalEntry<Output> => {
     if (typeof enter !== 'function') throw new TypeError('ClientNodeValuesPhysicalEntryUnavailable');
     const {requested, referenceWire, current, fundBody, fundSubmission, fundDecode, fundEncode} = input;
     if (current() !== true) throw denied();
@@ -323,6 +326,6 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
         }
       };
     };
-    return Object.freeze({kind: 'entered', output: enter(bindStop)});
+    return Object.freeze({kind: 'entered', output: enter(bindStop, committed)});
   };
 }
