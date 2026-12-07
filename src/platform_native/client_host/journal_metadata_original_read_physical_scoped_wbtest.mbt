@@ -1637,8 +1637,8 @@ priv struct SavedResultChunkFixture {
 ///|
 fn saved_result_chunk_fixture(
   physical : JournalMetadataOriginalReadFixture,
+  name : String,
 ) -> SavedResultChunkFixture raise {
-  let name = "saved-result-chunks"
   let (installed, _, _, _) = local_installation_fixture(name)
   let input = {
     ..adoption_capture_test_input(name),
@@ -1842,24 +1842,23 @@ fn SavedResultChunkFixture::close(self : SavedResultChunkFixture) -> Unit raise 
 
 ///|
 async fn run_saved_result_chunk_case(
+  name : String,
   run : async (SavedResultChunkFixture) -> Unit,
 ) -> Unit {
   let physical = journal_metadata_original_read_fixture()
-  async fn run_owned() {
-    let fixture = saved_result_chunk_fixture(physical)
+  // Optimized async continuations can retain the fixture until the task
+  // returns. Join that task before acknowledging the parent Library and Read.
+  @async.with_task_group(async fn(_) {
+    let fixture = saved_result_chunk_fixture(physical, name)
     run(fixture)
     fixture.close()
-  }
-
-  // Chunk and evidence aliases belong to the inner case. Return those before
-  // closing the original pair, which still verifies all physical obligations.
-  run_owned()
+  })
   account_original_read_close_fixture(physical)
 }
 
 ///|
 async test "Native saved Result chunks reuse Current regardless of the chunk count" {
-  run_saved_result_chunk_case(async fn(fixture) {
+  run_saved_result_chunk_case("saved-result-chunk-current", async fn(fixture) {
     let (_, material) = fixture.ports()
     for maximum in [4, 16] {
       let lease = (material.open)(
@@ -1891,7 +1890,7 @@ async test "Native saved Result chunks reuse Current regardless of the chunk cou
 
 ///|
 async test "Native saved Result START refuses a replaced current source before writing" {
-  run_saved_result_chunk_case(async fn(fixture) {
+  run_saved_result_chunk_case("saved-result-start-current", async fn(fixture) {
     let (journal, _) = fixture.ports()
     let plan : @host.ClientJournalPhysicalWritePlan = {
       guards: [],
@@ -1926,7 +1925,7 @@ async test "Native saved Result START refuses a replaced current source before w
 
 ///|
 async test "Native saved Result failed chunk returns its flag before the next Store read" {
-  run_saved_result_chunk_case(async fn(fixture) {
+  run_saved_result_chunk_case("saved-result-failed-chunk", async fn(fixture) {
     let (_, material) = fixture.ports()
     let lease = (material.open)(
       fixture.evidence.selected,
