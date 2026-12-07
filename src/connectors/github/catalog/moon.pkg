@@ -7,6 +7,8 @@ import {
   "actql/actql/decode_scalar" @scalar,
   "actql/actql/sha256" @sha,
   "actql/actql/connector_io" @http,
+  "actql/actql/canonical_json" @canonical,
+  "actql/actql/canonical_value" @text,
   "moonbitlang/core/encoding/utf8",
 }
 

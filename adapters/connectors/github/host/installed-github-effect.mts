@@ -14,7 +14,6 @@
 // before any comment is sent. That check does not exclude a move between it
 // and the send. A send is never repeated: a lost or unclassified reply stays
 // unknown.
-import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
@@ -46,7 +45,12 @@ type CommentProvider = SourcePublish['providerMoon'] &
   Parameters<typeof restoreGitHubCommentRequest>[0]['moon'] &
   Parameters<typeof projectGitHubCommentConfirmation>[0]['moon'] &
   Parameters<typeof projectGitHubCommentEffectObservation>[0]['moon'] &
-  Readonly<{githubCommentExchangeJson(origin: string, create: boolean): string}>;
+  Readonly<{
+    githubCommentExchangeJson(origin: string, create: boolean): string;
+    githubCommentBindingCids(contextCid: string, origin: string, repositoryNodeId: string, repositoryId: number,
+      owner: string, repo: string, siteKey: string, siteGeneration: number, namespaceId: string, environment: string,
+      credentialAuthorityId: string, credentialKeyId: string): readonly string[];
+  }>;
 type InstallOptions = Omit<PublishOptions, 'providerMoon' | 'installation'> & Readonly<{
   providerMoon: CommentProvider; baseEnvironmentWire: string; ledgerRoot: string;
   installation?: EffectOptions['installation'] & Pick<NonNullable<SourcePublish['installation']>, 'responseHeaders'>;
@@ -95,9 +99,6 @@ const absolute = (value: unknown): value is string => text(value) && isAbsolute(
 const sameKeys = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
   !Array.isArray(value) &&
   Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
-const cid = (value: unknown) => `sha256:${createHash('sha256')
-  .update(canonicalJson(value)).digest('hex')}`;
-
 function checkWrite(write: unknown): Write {
   if (!sameKeys(write, ['resource', 'sources']) || !text(write.resource) ||
       !Array.isArray(write.sources) || write.sources.length === 0 ||
@@ -220,23 +221,18 @@ export async function loadInstalledGitHubEffect(profile: unknown, {root, princip
     const repository = Object.freeze({nodeId: publication.repository.node_id,
       databaseId: publication.repository.id,
       nameWithOwner: `${site.owner}/${site.repo}`});
-    const boundaryCid = cid({version: 'actql-github-comment-boundary/0.1',
-      api_origin: site.apiOrigin, repository_id: publication.repository.id,
-      repository_node_id: publication.repository.node_id});
+    const [bindingCid, boundaryCid] = providerMoon.githubCommentBindingCids(
+      opened.authorization.context.contextCid, site.apiOrigin, repository.nodeId, repository.databaseId,
+      site.owner, site.repo, site.siteKey, site.siteGeneration, site.namespaceId, site.environment,
+      site.credentialAuthorityId, site.credentialKeyId);
+    if (bindingCid === undefined || boundaryCid === undefined) fail('InvalidGitHubEffectBinding');
     return await createInstalledRowEffect({moon, providerMoon,
       mappings, declaration, declared, environment, sourceInitialization,
       environmentWire: environment.wire, connectorId: checked.connectorId,
       connectorRegistration: registration, connectorRevision: revision,
       connection: opened.connection, site: opened.site,
       authorization: opened.authorization, runtimeBundleCid,
-      bindingCid: cid({version: 'actql-installed-github-effect-binding/0.1',
-        contextCid: opened.authorization.context.contextCid,
-        apiOrigin: site.apiOrigin, repository: publication.repository,
-        owner: site.owner, repo: site.repo, siteKey: site.siteKey,
-        siteGeneration: site.siteGeneration, namespaceId: site.namespaceId,
-        environment: site.environment,
-        credentialAuthorityId: site.credentialAuthorityId,
-        credentialKeyId: site.credentialKeyId}),
+      bindingCid,
       ledgerRoot,
       installation,
       write: {

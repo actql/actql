@@ -28,6 +28,8 @@ pub fn classify_comment_response(Int32, HeaderObservation?, Bytes, PageLimits, S
 
 pub fn classify_failure(Int32, HeaderObservation) -> ExchangeFailure
 
+pub fn comment_binding_cids(CommentSiteBinding) -> (String, String)?
+
 pub let comment_confirmation_query : String
 
 pub fn comment_confirmation_request(String) -> Result[String, CommentRequestIssue]
@@ -147,6 +149,21 @@ pub(all) enum CommentRequestIssue {
   InvalidBody
   InvalidRequestTag
   RequestIdentityUnavailable
+}
+
+pub(all) struct CommentSiteBinding {
+  context_cid : String
+  origin : String
+  repository_node_id : String
+  repository_id : Int64
+  owner : String
+  repo : String
+  site_key : String
+  site_generation : Int64
+  namespace_id : String
+  environment : String
+  credential_authority_id : String
+  credential_key_id : String
 }
 
 #derive(Eq, @debug.Debug)
