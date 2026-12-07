@@ -101,7 +101,7 @@ test "GitHub Source backs initial requests then grows only actual native respons
 test "GitHub Source quotes outer cursor history and bounded failure aliases" {
   let response_bytes = 512
   let quote = github_source_read_prefix_construction_capacity(
-    4000000, 400000, 32, 100, 10, 100, response_bytes, 16384, 10, 5120L,
+    4000000, 400000, 32, 100, 10, 100, response_bytes, 16384, 10, 5120L, 4608L, response_bytes,
   ).unwrap()
   // The exact 10-response quote still funds the cursor-history wrapper and
   // two escape entries: 24 + 2 * (4H11R13W), or 536 bytes on both axes.
@@ -129,6 +129,8 @@ test "GitHub Source prefix quotes retained occurrences without constructing futu
       original_node_http_header_bound(),
       responses,
       responses.to_int64() * bytes.to_int64(),
+      Int32::max(0, responses - 1).to_int64() * bytes.to_int64(),
+      bytes,
     ).unwrap()
   }
   let initial = quote(0, 0)
@@ -182,6 +184,8 @@ test "GitHub Source prefix quotes retained occurrences without constructing futu
         original_node_http_header_bound(),
         count,
         1153L,
+        0L,
+        1153,
       )
       is None,
     )
@@ -198,6 +202,8 @@ test "GitHub Source prefix quotes retained occurrences without constructing futu
       original_node_http_header_bound(),
       0,
       0L,
+      0L,
+      0,
     )
     is None,
   )
@@ -216,6 +222,8 @@ test "GitHub first full row page does not quote two pages or a byte per label ob
     original_node_http_header_bound(),
     1,
     47562L,
+    0L,
+    47562,
   ).unwrap()
   assert_true(@execution.execution_capacity_execution_bytes(page) < 536870912L)
   let next = github_source_read_prefix_construction_capacity(
@@ -229,6 +237,8 @@ test "GitHub first full row page does not quote two pages or a byte per label ob
     original_node_http_header_bound(),
     2,
     95124L,
+    47562L,
+    47562,
   ).unwrap()
   assert_true(
     @execution.execution_capacity_retained_bytes(next) >
@@ -238,7 +248,7 @@ test "GitHub first full row page does not quote two pages or a byte per label ob
 
 ///|
 test "GitHub Source quotes the actual retained bytes of uneven responses" {
-  let quote = (responses, retained) => {
+  let quote = (responses, retained, previous, current) => {
     github_source_read_prefix_construction_capacity(
       4000000,
       400000,
@@ -250,11 +260,13 @@ test "GitHub Source quotes the actual retained bytes of uneven responses" {
       original_node_http_header_bound(),
       responses,
       retained,
+      previous,
+      current,
     )
   }
-  let first = quote(1, 32768L).unwrap()
-  let equal = quote(3, 98304L).unwrap()
-  let uneven = quote(3, 38912L).unwrap()
+  let first = quote(1, 32768L, 0L, 32768).unwrap()
+  let equal = quote(3, 98304L, 65536L, 32768).unwrap()
+  let uneven = quote(3, 38912L, 34816L, 4096).unwrap()
   assert_true(
     @execution.execution_capacity_retained_bytes(first) <
     @execution.execution_capacity_retained_bytes(uneven),
@@ -271,9 +283,11 @@ test "GitHub Source quotes the actual retained bytes of uneven responses" {
     @execution.execution_capacity_execution_bytes(uneven) <
     @execution.execution_capacity_execution_bytes(equal),
   )
-  for invalid in [-1L, 32767L, 98305L] {
-    assert_true(quote(3, invalid) is None)
+  for invalid in [-1L, 32767L, 38911L, 98305L] {
+    assert_true(quote(3, invalid, 34816L, 4096) is None)
   }
+  assert_true(quote(3, 38912L, -1L, 4096) is None)
+  assert_true(quote(3, 38912L, 34816L, -1) is None)
 }
 
 ///|

@@ -27,7 +27,8 @@ type ReadSetup = Readonly<{resource: string; nonce: string; runInvocationCid: st
 type SequenceOptions = Readonly<{
   moon: Runtime; site: Readonly<{credential: Credential}>; repository: Repository; preparedRead: ReadSetup;
   originalAuthorization: Authorization; limits: Limits;
-  responseCapacity(largestBodyBytes: number, occurrences: number, retainedBodyBytes: bigint): unknown;
+  responseCapacity(largestBodyBytes: number, occurrences: number, retainedBodyBytes: bigint,
+    previousBodyBytes: bigint, currentBodyBytes: number): unknown;
   retireProjection: (operation: Method, receiver: Runtime, args: readonly unknown[]) => unknown;
 }>;
 type RetirableSequenceOptions = {[Key in keyof SequenceOptions]: SequenceOptions[Key] | undefined};
@@ -108,7 +109,7 @@ export function prepareGitHubSourceReadSequence(options: SequenceOptions | undef
   let credential: Credential | undefined=site!.credential,
     managed: Managed | undefined={prefix:undefined,escaped:new Set(),context:undefined,project:undefined};
   let phase: 'prepared' | 'running' | 'finished' | 'retired' = 'prepared';
-  let largest=0,responses=0,capacity: unknown;
+  let largest=0,responses=0,previousBodyBytes=0n,capacity: unknown;
   const sequence=Object.freeze({
     responseCapacity(bytes: number, _body: unknown, _target: unknown, retainedBodyBytes: bigint, occurrences: number) {
       if(this!==sequence||phase!=='running'||!Number.isSafeInteger(bytes)||bytes<0||bytes>limits!.maxBytes||
@@ -117,7 +118,8 @@ export function prepareGitHubSourceReadSequence(options: SequenceOptions | undef
       // The Host's original Reader owns the retained prefix. The largest
       // body still bounds the workspace for one physical response.
       largest=Math.max(largest,bytes);responses=occurrences;
-      capacity=responseCapacity!(largest,responses,retainedBodyBytes);
+      capacity=responseCapacity!(largest,responses,retainedBodyBytes,previousBodyBytes,bytes);
+      previousBodyBytes=retainedBodyBytes;
       return capacity;
     },
     async read(context: unknown,initialAuthorization: Authorization) {

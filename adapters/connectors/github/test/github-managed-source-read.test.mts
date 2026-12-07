@@ -82,7 +82,8 @@ function protocolFixture({foreign = false, isolatedBody = true, pagePending, pro
   const events: string[] = [], grant = {}, scope = Object.freeze({operation:'github:graphql:read',
     runInvocationCid:'original-run',dispatchRequestCid:'original-dispatch'});
   const original = Object.freeze({grant,scope,useId:'nonce-read-0'});
-  const charge = {}, capacities: unknown[] = [], responseExtents: [number, number, bigint][] = [];
+  const charge = {}, capacities: unknown[] = [];
+  const responseExtents: [number, number, bigint, bigint, number][] = [];
   const credential = Object.freeze({control:Object.freeze({
     identity(actual: unknown) {assert.equal(actual,grant);return 'original-grant';},
     useProjection(value: unknown) {return value;},
@@ -150,8 +151,9 @@ function protocolFixture({foreign = false, isolatedBody = true, pagePending, pro
       provider=prepare({moon,site,repository:{nodeId:'R_original',databaseId:13,nameWithOwner:'o/r'},
         preparedRead:input.preparedRead,originalAuthorization:original,
         limits:{maxPages:10,maxRows:100,maxBytes:4000000,maxNodes:400000,maxDepth:32,perPage:100,maxRequestBytes:16384,maxSubjects:100},
-        retireProjection,responseCapacity(bytes: number, responses: number, retainedBodyBytes: bigint){
-          responseExtents.push([bytes,responses,retainedBodyBytes]);
+        retireProjection,responseCapacity(bytes: number, responses: number, retainedBodyBytes: bigint,
+          previousBodyBytes: bigint, currentBodyBytes: number){
+          responseExtents.push([bytes,responses,retainedBodyBytes,previousBodyBytes,currentBodyBytes]);
           events.push('grow-before-decode');return {bytes,responses,retainedBodyBytes};}} as unknown as SequenceInput);
       return provider;
     }});
@@ -243,7 +245,7 @@ test('GitHub actual loader forwards original native capacity sequence and comple
       assert.equal(original.length,16);assert.equal(original[0],4000000);assert.equal(original[6],10);
       assert.equal(columns,64);assert.equal(secret,128);assert.equal(domain,native);return capacity;}});
   const providerMoon=Object.freeze({githubSourceReadPrefixConstructionCapacity(...args: unknown[]){
-    assert.deepEqual(args,[4000000,400000,32,100,10,100,0,16384,0,0n]);quotes++;return native;}});
+    assert.deepEqual(args,[4000000,400000,32,100,10,100,0,16384,0,0n,0n,0]);quotes++;return native;}});
   const ports={readLimits:limits,rowLimits,httpsCredentialResponseHeaderByteLimit:16384,viewsUrl:new URL('file:///authored/views.json'),
     checkInstalledGitHubSourceProfile:(profile: unknown)=>profile,readSite:async()=>site,readGitHubPublication:async()=>publication,
     GITHUB_GRAPHQL_READ_OPERATION:'github:graphql:read',TARGET_VERSION:'actql-installed-github-target/0.1',
@@ -438,7 +440,7 @@ test('GitHub Source grows the original prefix for each equal-sized response befo
   const f = protocolFixture({resource:'issue_comments'});
   try {
     await f.reader.read();
-    assert.deepEqual(f.responseExtents, [[21,1,21n],[21,2,42n]]);
+    assert.deepEqual(f.responseExtents, [[21,1,21n,0n,21],[21,2,42n,21n,21]]);
     assert.deepEqual(f.capacities, [{bytes:21,responses:1,retainedBodyBytes:21n},
       {bytes:21,responses:2,retainedBodyBytes:42n}]);
     assert.equal(f.events.filter(value => value === 'receive').length, 2);
@@ -449,7 +451,7 @@ test('GitHub Source forwards the retained byte total of uneven responses before 
   const f = protocolFixture({resource:'issue_comments', responseBodies:['x'.repeat(32768), 'y'.repeat(2048)]});
   try {
     await f.reader.read();
-    assert.deepEqual(f.responseExtents, [[32768,1,32768n],[32768,2,34816n]]);
+    assert.deepEqual(f.responseExtents, [[32768,1,32768n,0n,32768],[32768,2,34816n,32768n,2048]]);
     assert.deepEqual(f.capacities, [{bytes:32768,responses:1,retainedBodyBytes:32768n},
       {bytes:32768,responses:2,retainedBodyBytes:34816n}]);
     assert.equal(f.events.filter(value => value === 'charge').length, 2);

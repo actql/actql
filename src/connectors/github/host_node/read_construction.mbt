@@ -90,7 +90,19 @@ pub fn github_source_read_prefix_construction_capacity(
   header_bytes : Int32,
   responses : Int32,
   retained_response_bytes : Int64,
+  previous_response_bytes : Int64,
+  current_response_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
+  guard current_response_bytes <= response_bytes &&
+    @execution.checked_preparation_add_product(
+      previous_response_bytes,
+      current_response_bytes.to_int64(),
+      1L,
+    )
+    is Some(minimum_retained_bytes) &&
+    retained_response_bytes >= minimum_retained_bytes else {
+    return None
+  }
   github_read_prefix_construction_capacity(
     max_bytes, max_nodes, max_depth, max_rows, pages, max_subjects, response_bytes,
     header_bytes, responses, retained_response_bytes,
