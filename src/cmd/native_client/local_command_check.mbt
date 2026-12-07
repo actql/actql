@@ -920,6 +920,24 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       delivery,
     )
   }
+  let quick_query = local_quick_query_requested(operation, child)
+  if quick_query || (public_run && operation == local_run_original_operation()) {
+    return self.present_command((host, capture) => {
+      require_configuration(capture)
+      let runtime = preparation_runtime.unwrap_or_else(() => {
+        stop("LocalBusinessOriginalUnavailable")
+      })
+      if quick_query {
+        self.execute_original_quick_query(
+          host, capture, configuration, runtime, input_root, operation, child,
+        )
+      } else {
+        self.execute_selected_run(
+          host, capture, configuration, runtime, crypto, input_root, operation, child,
+        )
+      }
+    })
+  }
   let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
     "lookup-preparation-raw" {
     Some(Ref(None))
@@ -1176,25 +1194,6 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         } else if operation == "reconcile" {
           self.reconcile_saved_file_by_ref(
             capture, configuration, input_root, child,
-          )
-        } else if local_quick_query_requested(operation, child) {
-          let runtime = preparation_runtime.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          return Ok(
-            self.execute_original_quick_query(
-              host, capture, configuration, runtime, input_root, operation, child,
-            ),
-          )
-        } else if public_run && operation == local_run_original_operation() {
-          let runtime = preparation_runtime.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          return Ok(
-            self.execute_selected_run(
-              host, capture, configuration, runtime, crypto, input_root, operation,
-              child,
-            ),
           )
         } else {
           let runtime = self.runtime.unwrap()

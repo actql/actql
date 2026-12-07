@@ -247,6 +247,258 @@ fn LocalCommandResultOriginal::select_saved_file(
 }
 
 ///|
+priv struct LocalSavedFilesPreparation {
+  business : LocalCommandBusinessOriginal
+  original : LocalCommandResultOriginal
+  first : LocalSavedResultRead
+  locations : Array[LocalProductLocation]
+  receipt_export : (String, String)?
+}
+
+///|
+fn LocalCommandResultOriginal::prepare_saved_files(
+  original : Self,
+  business : LocalCommandBusinessOriginal,
+  settings : LocalHostSettings,
+  crypto : @local_crypto.Library,
+  delivery : LocalResultDeliverySelection,
+) -> LocalSavedFilesPreparation raise ClientStop {
+  let binding = original.binding
+  let locations = delivery.files.map(destination => {
+    let location = local_result_file_location(destination.path)
+    binding.require_external_file_output_location(
+      destination.path,
+      location.parent_path,
+      location.directory_name,
+    )
+    |> local_result_read_value
+    location
+  })
+  let receipt = delivery.receipt.map(path => {
+    let target = local_result_file_location(path)
+    binding.require_external_file_output_location(
+      path,
+      target.parent_path,
+      target.directory_name,
+    )
+    |> local_result_read_value
+    (path, local_generation_cid(crypto))
+  })
+  let first = original.select_saved_file(
+    binding,
+    original.result_name,
+    delivery.files[0],
+    settings.principal,
+  )
+  business.result_binding = Some(binding)
+  { business, original, first, locations, receipt_export: receipt, }
+}
+
+///|
+async fn LocalCommandPreparationOriginal::present_saved_files(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  prepared : LocalSavedFilesPreparation,
+  settings : LocalHostSettings,
+  delivery : LocalResultDeliverySelection,
+) -> String raise ClientStop {
+  let { business, original, first, locations, receipt_export, } = prepared
+  let reports : Array[Json] = []
+  let receipts : Array[String] = []
+  let count = delivery.files.length()
+  let run_id = @publication.run_definition_run_id(
+    original.original.definition(),
+  ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
+  let mut failure = None
+  let mut uncertain = false
+  for index in 0..<count {
+    let destination = delivery.files[index]
+    let location = locations[index]
+    let name = destination.result_name.unwrap_or(original.result_name)
+    let selection = if index == 0 {
+      Ok(first)
+    } else {
+      self
+      .with_command_journal_read(
+        capture,
+        (_, current) => {
+          try {
+            let binding = current.bind_requested_original_result_read_in_original_read(
+                original.policy,
+                original.original,
+                None,
+                original.namespace_id,
+                name,
+                @env.now().to_double(),
+                (r, e) => {
+                  match self.prepare_host_metadata(r, e) {
+                    Ok(_) => true
+                    Err(issue) => {
+                      self.retain_primary(issue)
+                      false
+                    }
+                  }
+                },
+                file_configuration=Some("file-read.json"),
+              )
+              |> local_result_read_value
+            let selected = original.select_saved_file(
+              binding,
+              name,
+              destination,
+              settings.principal,
+            )
+            business.result_binding = Some(binding)
+            Ok(selected)
+          } catch {
+            ClientStop(issue) => Err(issue)
+          }
+        },
+        resume_result=Some(original.binding),
+      )
+      .map_err(local_host_issue)
+      .bind(value => value)
+    }
+    let (attempt_id, artifact, outcome) = match selection {
+      Err(issue) => ("", None, Err(issue))
+      Ok(selected) => {
+        let attempt_id = selected.request.attempt_id
+        let sink = selected.binding.saved_result_file_sink(issue => {
+          NativeSavedResult(SavedResultNativeBinding(issue))
+        })
+        let (completion, artifact) = self.deliver_saved_result(
+          capture,
+          selected,
+          sink,
+          file=Some(
+            (destination.path, location.parent_path, location.directory_name),
+          ),
+        )
+        let outcome = match completion {
+          Err(
+            SavedResultStorageFailure(
+              NativeSavedResult(
+                SavedResultNativeStore(@local_store.SelectedResultMissing),
+              ),
+            ),
+          ) => stop("LocalResultNotDeclared")
+          Err(issue) => {
+            uncertain = issue
+              is (SavedResultCommitUnknown(_, _, _)
+              | SavedResultCompletionUnrecorded(
+                SavedResultCommitUnknown(_, _, _),
+                _,
+              )
+              | SavedResultFailureUnrecorded(
+                _,
+                SavedResultCommitUnknown(_, _, _),
+                _,
+              ))
+            Err(local_saved_result_diagnostic(issue, attempt_id))
+          }
+          Ok(value) if value.origin is RecoveredDeliveryCommit => {
+            uncertain = true
+            Err(
+              "LocalReadConfirmationUnknown attempt-id=" +
+              attempt_id +
+              " lookup=delivery-attempt",
+            )
+          }
+          Ok(value) =>
+            selected.binding
+            .verify_saved_result_file(value)
+            .map_err(local_read_issue)
+            .map(wire => {
+              if receipt_export is Some(_) {
+                receipts.push(wire)
+              }
+              value.receipt
+            })
+        }
+        (attempt_id, artifact, outcome)
+      }
+    }
+    if delivery.json {
+      reports.push(
+        local_result_delivery_report(
+          run_id, index, destination, name, artifact, attempt_id, outcome,
+        ),
+      )
+    }
+    if outcome is Err(issue) {
+      failure = Some(issue)
+      break
+    }
+    if index + 1 < count &&
+      business.close_result_children_after_return() is Err(issue) {
+      stop(
+        "LocalResultCleanupPending: " + command_preparation_cleanup_kind(issue),
+      )
+    }
+  }
+  if receipt_export is Some((path, generation)) &&
+    (count > 1 || !receipts.is_empty()) {
+    let exported = try {
+      let wire = if count == 1 {
+        receipts[0]
+      } else {
+        @run_host.client_result_delivery_receipt_file(receipts, count).unwrap_or_else(() => {
+            stop("LocalResultReceiptUnavailable")
+          },
+        )
+      }
+      local_write_result_receipt(path, wire, () => generation)
+      Ok(())
+    } catch {
+      ClientStop(issue) => Err(issue)
+    }
+    if exported is Err(issue) {
+      stop(
+        match failure {
+          None => issue
+          Some(primary) => primary + "; receipt-export=" + issue
+        },
+      )
+    }
+  }
+  if !delivery.json {
+    if failure is Some(issue) {
+      stop(issue)
+    }
+    return ""
+  }
+  let saved = if uncertain {
+    original.report_state.unwrap_or_else(() => {
+      stop("LocalOriginalRunStateUnavailable")
+    })
+  } else {
+    match
+      self.with_command_journal_read(
+        capture,
+        (_, current) => {
+          Ok(
+            local_result_delivery_run_state(
+              current,
+              settings,
+              original.original,
+            ),
+          ) catch {
+            ClientStop(issue) => Err(issue)
+          }
+        },
+        resume_result=Some(original.binding),
+      ) {
+      Ok(Ok(state)) => state
+      Ok(Err(issue)) => stop(issue)
+      Err(issue) => stop(local_host_issue(issue))
+    }
+  }
+  let pending = failure is Some(_)
+  command_result_delivery_failed.val = pending
+  local_result_delivery_json(saved, reports, pending)
+}
+
+///|
 async fn LocalCommandPreparationOriginal::read_saved_files(
   self : Self,
   prepare : (
@@ -262,237 +514,12 @@ async fn LocalCommandPreparationOriginal::read_saved_files(
   }
   self.with_saved_result_preparation(
     (host, capture) => {
-      let original = prepare(host, capture)
-      let binding = original.binding
-      let locations = delivery.files.map(destination => {
-        let location = local_result_file_location(destination.path)
-        binding.require_external_file_output_location(
-          destination.path,
-          location.parent_path,
-          location.directory_name,
-        )
-        |> local_result_read_value
-        location
-      })
-      let receipt = delivery.receipt.map(path => {
-        let target = local_result_file_location(path)
-        binding.require_external_file_output_location(
-          path,
-          target.parent_path,
-          target.directory_name,
-        )
-        |> local_result_read_value
-        (path, local_generation_cid(crypto))
-      })
-      let first = original.select_saved_file(
-        binding,
-        original.result_name,
-        delivery.files[0],
-        settings.principal,
+      prepare(host, capture).prepare_saved_files(
+        business, settings, crypto, delivery,
       )
-      business.result_binding = Some(binding)
-      (original, first, locations, receipt)
     },
     (capture, prepared) => {
-      let (original, first, locations, receipt_export) = prepared
-      let reports : Array[Json] = []
-      let receipts : Array[String] = []
-      let count = delivery.files.length()
-      let run_id = @publication.run_definition_run_id(
-        original.original.definition(),
-      ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
-      let mut failure = None
-      let mut uncertain = false
-      for index in 0..<count {
-        let destination = delivery.files[index]
-        let location = locations[index]
-        let name = destination.result_name.unwrap_or(original.result_name)
-        let selection = if index == 0 {
-          Ok(first)
-        } else {
-          self
-          .with_command_journal_read(
-            capture,
-            (_, current) => {
-              try {
-                let binding = current.bind_requested_original_result_read_in_original_read(
-                    original.policy,
-                    original.original,
-                    None,
-                    original.namespace_id,
-                    name,
-                    @env.now().to_double(),
-                    (r, e) => {
-                      match self.prepare_host_metadata(r, e) {
-                        Ok(_) => true
-                        Err(issue) => {
-                          self.retain_primary(issue)
-                          false
-                        }
-                      }
-                    },
-                    file_configuration=Some("file-read.json"),
-                  )
-                  |> local_result_read_value
-                let selected = original.select_saved_file(
-                  binding,
-                  name,
-                  destination,
-                  settings.principal,
-                )
-                business.result_binding = Some(binding)
-                Ok(selected)
-              } catch {
-                ClientStop(issue) => Err(issue)
-              }
-            },
-            resume_result=Some(original.binding),
-          )
-          .map_err(local_host_issue)
-          .bind(value => value)
-        }
-        let (attempt_id, artifact, outcome) = match selection {
-          Err(issue) => ("", None, Err(issue))
-          Ok(selected) => {
-            let attempt_id = selected.request.attempt_id
-            let sink = selected.binding.saved_result_file_sink(issue => {
-              NativeSavedResult(SavedResultNativeBinding(issue))
-            })
-            let (completion, artifact) = self.deliver_saved_result(
-              capture,
-              selected,
-              sink,
-              file=Some(
-                (
-                  destination.path,
-                  location.parent_path,
-                  location.directory_name,
-                ),
-              ),
-            )
-            let outcome = match completion {
-              Err(
-                SavedResultStorageFailure(
-                  NativeSavedResult(
-                    SavedResultNativeStore(@local_store.SelectedResultMissing),
-                  ),
-                ),
-              ) => stop("LocalResultNotDeclared")
-              Err(issue) => {
-                uncertain = issue
-                  is (SavedResultCommitUnknown(_, _, _)
-                  | SavedResultCompletionUnrecorded(
-                    SavedResultCommitUnknown(_, _, _),
-                    _,
-                  )
-                  | SavedResultFailureUnrecorded(
-                    _,
-                    SavedResultCommitUnknown(_, _, _),
-                    _,
-                  ))
-                Err(local_saved_result_diagnostic(issue, attempt_id))
-              }
-              Ok(value) if value.origin is RecoveredDeliveryCommit => {
-                uncertain = true
-                Err(
-                  "LocalReadConfirmationUnknown attempt-id=" +
-                  attempt_id +
-                  " lookup=delivery-attempt",
-                )
-              }
-              Ok(value) =>
-                selected.binding
-                .verify_saved_result_file(value)
-                .map_err(local_read_issue)
-                .map(wire => {
-                  if receipt_export is Some(_) {
-                    receipts.push(wire)
-                  }
-                  value.receipt
-                })
-            }
-            (attempt_id, artifact, outcome)
-          }
-        }
-        if delivery.json {
-          reports.push(
-            local_result_delivery_report(
-              run_id, index, destination, name, artifact, attempt_id, outcome,
-            ),
-          )
-        }
-        if outcome is Err(issue) {
-          failure = Some(issue)
-          break
-        }
-        if index + 1 < count &&
-          business.close_result_children_after_return() is Err(issue) {
-          stop(
-            "LocalResultCleanupPending: " +
-            command_preparation_cleanup_kind(issue),
-          )
-        }
-      }
-      if receipt_export is Some((path, generation)) &&
-        (count > 1 || !receipts.is_empty()) {
-        let exported = try {
-          let wire = if count == 1 {
-            receipts[0]
-          } else {
-            @run_host.client_result_delivery_receipt_file(receipts, count).unwrap_or_else(() => {
-                stop("LocalResultReceiptUnavailable")
-              },
-            )
-          }
-          local_write_result_receipt(path, wire, () => generation)
-          Ok(())
-        } catch {
-          ClientStop(issue) => Err(issue)
-        }
-        if exported is Err(issue) {
-          stop(
-            match failure {
-              None => issue
-              Some(primary) => primary + "; receipt-export=" + issue
-            },
-          )
-        }
-      }
-      if !delivery.json {
-        if failure is Some(issue) {
-          stop(issue)
-        }
-        return ""
-      }
-      let saved = if uncertain {
-        original.report_state.unwrap_or_else(() => {
-          stop("LocalOriginalRunStateUnavailable")
-        })
-      } else {
-        match
-          self.with_command_journal_read(
-            capture,
-            (_, current) => {
-              Ok(
-                local_result_delivery_run_state(
-                  current,
-                  settings,
-                  original.original,
-                ),
-              ) catch {
-                ClientStop(issue) => Err(issue)
-              }
-            },
-            resume_result=Some(original.binding),
-          ) {
-          Ok(Ok(state)) => state
-          Ok(Err(issue)) => stop(issue)
-          Err(issue) => stop(local_host_issue(issue))
-        }
-      }
-      let pending = failure is Some(_)
-      command_result_delivery_failed.val = pending
-      local_result_delivery_json(saved, reports, pending)
+      self.present_saved_files(capture, prepared, settings, delivery)
     },
   )
 }

@@ -81,15 +81,7 @@ fn LocalCommandResultOriginal::deliver(
 ) -> String raise ClientStop {
   native_timing_begin(6)
   defer native_timing_end(6)
-  let directory = @env.current_dir().unwrap_or_else(() => {
-    stop("ProjectConfigurationDirectoryUnavailable")
-  })
-  let delivery = local_result_delivery_selection(child, directory)
-  if delivery.files.is_empty() {
-    local_result_stdout_only(child)
-  } else if table {
-    stop("ConflictingLocalResultDelivery")
-  }
+  local_result_stdout_only(child)
   let format = local_result_format(child)
   let scope = self.scope
   let original = self.original
@@ -135,11 +127,6 @@ fn LocalCommandResultOriginal::deliver(
     self.capture.check_current_in_original_read(),
     "committed Result current",
   )
-  if !delivery.files.is_empty() {
-    return local_result_file_deliveries(
-      settings, crypto, child, self, selected, delivery,
-    )
-  }
   let result_name = self.result_name
   let request : @local_result.NativeResultAccessRequest = {
     namespace_id: selected.namespace_id,

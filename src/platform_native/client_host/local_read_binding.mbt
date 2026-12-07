@@ -49,11 +49,6 @@ struct NativeLocalReadPolicyBinding {
   )?
   mut file_destination : NativeLocalReadFileDestination?
   mut file_original : NativeLocalReadFileOriginal?
-  mut file_store : @publication_store.Store?
-  mut file_preparation : (
-    @host.ClientRequestIdentity,
-    @result_access.NativeResultAccessRequest,
-  )?
   upgrade_packet : Bytes?
   run_policy_original : (
     NativeClientSubmissionReference,
@@ -120,8 +115,6 @@ pub fn NativeLocalHostConnection::bind_result_read_policy(
     table_stdout: None,
     file_destination: None,
     file_original: None,
-    file_store: None,
-    file_preparation: None,
     upgrade_packet: None,
     run_policy_original: None,
     result_policy_original: None,
@@ -431,8 +424,6 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
     table_stdout: None,
     file_destination: None,
     file_original: None,
-    file_store: None,
-    file_preparation: None,
     upgrade_packet: match policy.origin {
       Selected => None
       Upgraded(packet, _) => Some(packet)

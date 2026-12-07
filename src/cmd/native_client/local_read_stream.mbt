@@ -202,7 +202,6 @@ fn local_admitted_result_stream(
   retained~ : LocalCommandBusinessOriginal,
   captured_selection~ : @local_host.NativeClientOriginalRunSelection,
   material~ : @local_result.NativeResultMaterialReceiver? = None,
-  file_destination~ : LocalResultFileSelection? = None,
 ) -> String raise ClientStop {
   let attempt_id = request.attempt_id
   guard retained.store is Some(actual) &&
@@ -212,7 +211,7 @@ fn local_admitted_result_stream(
     (
       retained.result_binding is None ||
       (
-        (material is Some(_) || file_destination is Some(_)) &&
+        material is Some(_) &&
         retained.result_binding is Some(prior) &&
         physical_equal(prior, binding)
       )
@@ -227,23 +226,6 @@ fn local_admitted_result_stream(
   let refusal : Ref[@local_host.NativeLocalReadBindingIssue?] = Ref(None)
   retained.result_binding = Some(binding)
   retained.result_refusal = Some(refusal)
-  if file_destination is Some(destination) {
-    guard material is None else { stop("LocalReadOriginalCustodyUnavailable") }
-    let location = local_result_file_location(destination.path)
-    match
-      binding.open_file_output_parent(
-        selected.request,
-        store,
-        request,
-        local_utc_now(),
-        destination.path,
-        location.parent_path,
-        location.directory_name,
-      ) {
-      Ok(_) => ()
-      Err(issue) => stop(local_read_issue(issue))
-    }
-  }
   let authority = @local_result.install_native_result_access_authority(
     queried => {
       if !local_same_read_request(queried, request) {
@@ -378,24 +360,12 @@ fn local_admitted_result_stream(
       stop("LocalReadHistoryUnknown attempt-id=" + attempt_id)
     })
   }
-  if prior is Some(previous) {
-    if file_destination is Some(_) {
-      return binding.completed_file_receipt_in_original_read(
-          captured_selection, request, previous,
-        )
-        |> local_result_read_value
-    }
+  if prior is Some(_) {
     stop(
       "LocalReadAttemptAlreadyStarted attempt-id=" +
       attempt_id +
       " lookup=delivery-attempt",
     )
-  }
-  if file_destination is Some(_) {
-    match binding.create_file_output_writer(local_utc_now()) {
-      Ok(_) => ()
-      Err(issue) => stop(local_read_issue(issue) + " attempt-id=" + attempt_id)
-    }
   }
   let session = {
     native_timing_begin(25)
@@ -482,11 +452,7 @@ fn local_admitted_result_stream(
     }
     return ""
   }
-  let sink_result = if file_destination is Some(_) {
-    binding.install_file_result_sink(session, max_output).map_err(_ => ())
-  } else {
-    native_local_stdout_sink(session, max_output).map_err(_ => ())
-  }
+  let sink_result = native_local_stdout_sink(session, max_output)
   let sink = match sink_result {
     Ok(value) => value
     Err(_) => {
@@ -503,13 +469,7 @@ fn local_admitted_result_stream(
   while true {
     match sink.poll() {
       Ok(SinkProgress) => ()
-      Ok(SinkComplete(receipt)) => {
-        if file_destination is Some(_) && receipt.recovered_commit is Some(_) {
-          // File output still has its independent current Store/egress check.
-          result = Some("LocalReadConfirmationUnknown")
-        }
-        break
-      }
+      Ok(SinkComplete(_)) => break
       Ok(SinkFailed(_, _)) => {
         result = Some("LocalReadInterrupted")
         break
@@ -529,16 +489,6 @@ fn local_admitted_result_stream(
       stop(local_read_issue(issue) + " attempt-id=" + attempt_id)
     }
     stop(reason + " attempt-id=" + attempt_id + " lookup=delivery-attempt")
-  }
-  if file_destination is Some(_) {
-    let lookup = match sink.lookup_completed_attempt() {
-      Ok(Some(value)) => value
-      _ => stop("LocalReadConfirmationUnknown attempt-id=" + attempt_id)
-    }
-    return binding.completed_file_receipt_in_original_read(
-        captured_selection, request, lookup,
-      )
-      |> local_result_read_value
   }
   ""
 }

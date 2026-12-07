@@ -296,6 +296,44 @@ export async function observeNativeSavedFileGroup({project, cli, runId, results}
   assert.equal(await readFile(secondPath, 'utf8'), altered);
 }
 
+export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) {
+  const project = join(root, 'run-file-presentation');
+  await cli(['init', project], root);
+  const input = 'named-results.aql';
+  const {aql, results} = JSON.parse(await readFile(new URL('./fixtures/named-result-publication.json', import.meta.url), 'utf8')) as
+    {aql: string; results: Record<string, readonly unknown[]>};
+  await writeFile(join(project, input), aql, {flag: 'wx', mode: 0o600});
+  const submission = 'submission.json';
+  const issued = await cli(['new-submission', '--request-id', 'source-free-file-presentation'], project);
+  await writeFile(join(project, submission), issued.stdout, {flag: 'wx', mode: 0o600});
+  const names = Object.keys(results);
+  const args = ['run', input, '--json', '--submission-ref-file', submission, '--operation-attempt-id', 'file-presentation',
+    ...names.flatMap(name => ['--deliver', name + '=jsonl:' + name + '.jsonl'])];
+  const fresh = JSON.parse((await cli([...args, '--receipt', 'run.receipt.json'], project)).stdout) as NativeNamedFileReport;
+  assert.equal(fresh.run.status, 'succeeded');
+  assert.equal(fresh.delivery_status, 'delivered');
+  assert.deepEqual(fresh.deliveries.map(entry => [entry.request.result, entry.status]), names.map(name => [name, 'delivered']));
+  assert.equal(JSON.parse(await readFile(join(project, 'run.receipt.json'), 'utf8')).version, 'actql-run-receipt/0.1');
+  const paths = names.map(name => join(project, name + '.jsonl'));
+  const before = await Promise.all(paths.map(path => lstat(path, {bigint: true})));
+  const retained = JSON.parse((await cli(args, project)).stdout) as NativeNamedFileReport;
+  assert.equal(retained.run.run_id, fresh.run.run_id);
+  assert.deepEqual(retained.deliveries, fresh.deliveries);
+  for (const [index, path] of paths.entries()) {
+    const after = await lstat(path, {bigint: true});
+    assert.equal(after.ino, before[index].ino);
+    assert.equal(after.mtimeNs, before[index].mtimeNs);
+    const body = await readFile(path, 'utf8');
+    assert.deepEqual(body.trimEnd().split('\n').map(row => JSON.parse(row) as unknown), results[names[index]]);
+  }
+  for (const operation of ['sql', 'aql']) {
+    const output = operation + '.jsonl';
+    const result = await cli([operation, 'SELECT 247 AS n', '--format', 'jsonl', '--output', output], project);
+    assert.equal(result.stdout, '');
+    assert.deepEqual(JSON.parse(await readFile(join(project, output), 'utf8')), {n: 247});
+  }
+}
+
 // Independent scalar, aggregate and window expectations under the ordinary
 // init profile.
 export const nativeDefaultNumericQueries: readonly ExpectedNumeric[] = Object.freeze([
@@ -1445,6 +1483,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       project: join(root, 'named-results'), cli: sourceFreeCli,
       runId: namedResults.runId, results: namedResults.results,
     }));
+    await phase('run-and-query-files', () => observeNativeRunAndQueryFileOutputs({root, cli}));
     const defaultNumeric = await phase('default-numeric', () => observeNativeDefaultNumericQueries({project, cli: sourceFreeCli}));
     const defaultUnionMetadata = await phase('union-metadata', () => observeNativeDefaultUnionMetadata({root, cli: sourceFreeCli}));
     const defaultUnionRows = await phase('union-rows', () => observeNativeUnionRows({root, cli: sourceFreeCli}));

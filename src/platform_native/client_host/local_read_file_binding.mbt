@@ -36,42 +36,6 @@ pub fn NativeLocalReadPolicyBinding::require_external_file_output_location(
 }
 
 ///|
-/// Acquire and retain only the original parent first. No output is created
-/// before the caller has checked this exact attempt's durable history. This
-/// receiver is available only under an independently adopted File selection.
-pub fn NativeLocalReadPolicyBinding::open_file_output_parent(
-  self : NativeLocalReadPolicyBinding,
-  original : @host.ClientRequestIdentity,
-  store : @publication_store.Store,
-  request : @result_access.NativeResultAccessRequest,
-  observed_at : String,
-  path : String,
-  parent : String,
-  name : String,
-) -> Result[Unit, NativeLocalReadBindingIssue] {
-  if self.file_destination is Some(_) {
-    return Err(SelectionMismatch)
-  }
-  match self.require_external_file_output_location(path, parent, name) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  match self.prepare_destination_facts(original, store, request, observed_at) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  self.file_store = Some(store)
-  self.file_preparation = Some((original, request))
-  self
-  .open_file_output_directory(path, parent, name)
-  .bind(_ => {
-    self
-    .prepare_destination_facts(original, store, request, observed_at)
-    .map(_ => ())
-  })
-}
-
-///|
 fn NativeLocalReadPolicyBinding::open_file_output_directory(
   self : Self,
   path : String,
@@ -97,34 +61,6 @@ fn NativeLocalReadPolicyBinding::open_file_output_directory(
   // Retain before the constructor, its first current check or cleanup can fail.
   self.file_destination = Some(destination)
   destination.open_parent().map_err(issue => FileOutput(issue))
-}
-
-///|
-/// Exclusive physical creation only after history lookup acknowledged absence.
-/// It creates no grant, attempt or receipt and never overwrites an existing
-/// destination. The same retained receiver owns every partial failure.
-pub fn NativeLocalReadPolicyBinding::create_file_output_writer(
-  self : NativeLocalReadPolicyBinding,
-  observed_at : String,
-) -> Result[Unit, NativeLocalReadBindingIssue] {
-  if self.selection.sink != File || self.file_original is Some(_) {
-    return Err(SelectionMismatch)
-  }
-  guard self.file_store is Some(store) &&
-    self.file_preparation is Some((original, request)) else {
-    return Err(FileOutputUnavailable)
-  }
-  match self.prepare_destination_facts(original, store, request, observed_at) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  self
-  .open_file_output_writer()
-  .bind(_ => {
-    self
-    .prepare_destination_facts(original, store, request, observed_at)
-    .map(_ => ())
-  })
 }
 
 ///|
@@ -216,47 +152,5 @@ pub fn NativeLocalReadPolicyBinding::close_file_output(
         Err(issue) => return Err(FileOutput(issue))
       }
   }
-  self.file_store = None
-  self.file_preparation = None
   Ok(())
-}
-
-///|
-/// Install one sink over the same already-admitted session and the retained
-/// exclusive Writer. Session correlation is not authorization: the binding's
-/// existing current read/delivery checks remain in the access service.
-pub fn NativeLocalReadPolicyBinding::install_file_result_sink(
-  self : NativeLocalReadPolicyBinding,
-  session : @result_access.NativeResultAccessSession,
-  max_output_bytes : Int64,
-) -> Result[@result_access.NativeResultSink, NativeLocalReadBindingIssue] {
-  guard self.selection.sink == File &&
-    self.file_store is Some(store) &&
-    self.file_preparation is Some((_, request)) &&
-    self.file_destination is Some(destination) &&
-    self.file_original is Some(original) &&
-    !destination.sink_installed &&
-    max_output_bytes >= 0 &&
-    max_output_bytes <= self.selection.max_bytes &&
-    session.matches_original(store, request) else {
-    return Err(SelectionMismatch)
-  }
-  match destination.original_data() {
-    Ok(actual) if actual == original => ()
-    Ok(_) => return Err(SelectionMismatch)
-    Err(issue) => return Err(FileOutput(issue))
-  }
-  let sink = match
-    @result_access.install_native_result_sink(
-      session,
-      Int64::min(16384L, Int64::max(1L, max_output_bytes)).to_int(),
-      max_output_bytes,
-      bytes => destination.append(bytes),
-      () => destination.finish(),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(FileOutputUnavailable)
-  }
-  destination.sink_installed = true
-  Ok(sink)
 }

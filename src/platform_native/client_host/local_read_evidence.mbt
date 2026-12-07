@@ -452,8 +452,6 @@ fn NativeLocalHostConnection::validate_read_evidence(
     table_stdout: None,
     file_destination: None,
     file_original,
-    file_store: None,
-    file_preparation: None,
     upgrade_packet: upgrade.map(value => value.packet),
     run_policy_original,
     result_policy_original: None,
@@ -906,35 +904,6 @@ fn local_read_egress_fields(
     ],
     16384,
   )
-}
-
-///|
-// Ordinary disclosure joins only this target's actual reserved holding and
-// fixed adoption/issuance anchors. Whole retained-evidence integrity remains
-// an explicit audit; unrelated history cannot authorize or block this target.
-fn NativeLocalHostConnection::require_retained_read_evidence_target(
-  original : NativeLocalHostConnection,
-  request : @host.ClientRequestIdentity,
-  operations~ : NativeClientJournalOperationAccess? = None,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
-  match original.read_evidence_issuance(reads~) {
-    Ok((count, _)) if count > 0 => ()
-    Ok(_) => return Err(CustodyLost)
-    Err(issue) => return Err(issue)
-  }
-  match
-    read_client_journal_capacity(
-      original.database,
-      "client_local_read_evidence",
-      @host.client_request_scope_cid(request),
-      operations,
-    ) {
-    Ok(holding) if holding.reserved_bytes == 65536L &&
-      holding.reserved_objects == 1L => Ok(())
-    Ok(_) | Err(@sqlite.NotFound) => Err(CustodyLost)
-    Err(issue) => Err(Physical(issue))
-  }
 }
 
 ///|
