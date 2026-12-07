@@ -611,8 +611,7 @@ test('combined upstream Source Unit publication remains available when later Mod
     clientProgramEffectDefinitionCid: () => 'original-definition', clientProgramEffectCompilationResultNames: () => ['joined'],
     clientProgramCapturedSourceLogicalCid: identity => 'logical-' + identity.slot,
     clientProgramCapturedSourceSchemaCid: () => 'original-schema',
-    clientProgramCapturedSourceDependencyBodies: identity => ['rows-' + identity.slot, 'schema'],
-    clientProgramEffectPublicationPolicyBodies: () => ({ok: []})};
+    clientProgramCapturedSourceDependencyBodies: identity => ({_0: 'rows-' + identity.slot, _1: 'schema'})};
   acquired.control = {
     issueInstalledEffectInitialRetention(parent, prepared, request, plan, policy, selection, limits) {
       assert.strictEqual(this,acquired.control);
@@ -641,20 +640,16 @@ test('combined upstream Source Unit publication remains available when later Mod
       assert.strictEqual(original, unitInputs); assert.equal(unit, 0); assert.strictEqual(policy, retention);
       calls.push('combined-0'); return combined;
     }};
-  const run = composedSourceFunction('./local-values-plan.mjs', 'acquiredMultiEffectPublicationPlan', {
-    limits: localContractLimits, runtimeField: (value, index) => value[index], runtimeOptionalField: (value, index) => value[index],
-    checked: value => value.ok, buildLocalPublicationPlan(options) {
-      assert.strictEqual(options.originalRetention,retention);
-      assert.strictEqual(options.retentionSelection,retentionSelection);
-      return {plan: {}, retention, retentionDependencies: []};
-    },
-  });
-  const plan = run({acquired, sources, sourcePlan, managedRun, sourceHost, issuedModel, modelOriginals: [model]});
+  useEffectPublicationPorts(acquired, retention);
+  acquired.control.seal = () => assert.fail('the original retention must reach publication');
+  const plan = acquiredMultiEffectPublicationPlan({acquired, sources, sourcePlan, managedRun, sourceHost,
+    issuedModel, modelOriginals: [model]});
+  assert.strictEqual(plan.effectInputRetention, retention);
   assert.deepEqual(calls, ['complete-model', 'original-source-units', 'initial-retention', 'combined-0']);
   assert.strictEqual(plan.localEvidenceContext.acquiredEvidenceByUnit[0], combined);
   assert.strictEqual(plan.localEvidenceContext.modelOriginalByUnit[1], model);
   assert.equal(plan.localEvidenceContext.acquisitionDependencies.length, 4);
-  assert.throws(() => run({acquired, sources, issuedModel: {}, modelOriginals: [model]}),
+  assert.throws(() => acquiredMultiEffectPublicationPlan({acquired, sources, issuedModel: {}, modelOriginals: [model]}),
     /WholeEffectProducerUnitOriginalRequired/u);
 });
 
