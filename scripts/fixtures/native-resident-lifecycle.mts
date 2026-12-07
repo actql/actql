@@ -29,3 +29,16 @@ export async function stopConcurrentResidentControls(left: ResidentProcess, righ
   ]);
   residentPhase('concurrent-controls-stop-return');
 }
+
+// Attribute existing preparation work separately from fixture and execution time.
+// These closed phase labels contain no paths, case values or private failure data.
+export function timedResidentPreparation<Value>(phase: string, prepare: () => Value) {
+  const started = performance.now(); let succeeded = false;
+  try { const original = prepare(); succeeded = true; return original; }
+  finally {
+    try {
+      console.error('ACTQL_NATIVE_CI_PHASE ' + JSON.stringify({scope: 'resident-preparation',
+        phase, milliseconds: Math.round(performance.now() - started), succeeded}));
+    } catch { /* Timing output cannot replace the original return or failure. */ }
+  }
+}

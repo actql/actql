@@ -11,7 +11,7 @@ import {join} from 'node:path';
 import {parse, type Program} from 'acorn';
 import {nativeResidentPortableCoreBuildArgs} from './native-resident-portable-preparation.mjs';
 import {residentAllocationFailureSummary, residentConsumerFailureSummary, retainResidentConsumerFailureSummary} from './fixtures/native-resident-failure-summary.mjs';
-import {crashResidentReconciliationObserver} from './fixtures/native-resident-lifecycle.mjs';
+import {crashResidentReconciliationObserver, timedResidentPreparation} from './fixtures/native-resident-lifecycle.mjs';
 
 type Statement = Program['body'][number];
 type VariableDeclaration = Extract<Statement, {type: 'VariableDeclaration'}>;
@@ -301,18 +301,15 @@ test('Resident preparation timings preserve the exact original six producer call
       .map(phase => ({scope: 'resident-preparation', phase, milliseconds: 1, succeeded: true})));
 });
 
-test('Resident preparation timing retains original failure and never turns observer failure into execution failure', () => {
-  const declaration = syntax.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id!.name === 'timedResidentPreparation');
-  assert(declaration);
+test('Resident preparation timing retains original failure and never turns observer failure into execution failure', t => {
   const records: PreparationTiming[] = [], original = new Error('Original producer failure'); let calls = 0;
-  const create = (observe: (line: string) => unknown): (<T>(phase: string, operation: () => T) => T) => Function('performance', 'console', `return (${source.slice(declaration.start, declaration.end)});`)(
-    {now: () => 10}, {error: observe});
-  const timed = create(line => records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length))));
-  assert.throws(() => timed('portable-core-build', () => {calls++; throw original;}), error => error === original);
+  t.mock.method(performance, 'now', () => 10);
+  const report = t.mock.method(console, 'error', (line: string) =>
+    records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length))));
+  assert.throws(() => timedResidentPreparation('portable-core-build', () => {calls++; throw original;}), error => error === original);
   assert.equal(calls, 1);
   assert.deepEqual(records, [{scope: 'resident-preparation', phase: 'portable-core-build', milliseconds: 0, succeeded: false}]);
-  const broken = create(() => {throw new Error('Diagnostic sink failure');});
-  assert.throws(() => broken('portable-core-build', () => {throw original;}), error => error === original);
-  const value = {}; assert.strictEqual(broken('portable-core-build', () => value), value);
+  report.mock.mockImplementation(() => {throw new Error('Diagnostic sink failure');});
+  assert.throws(() => timedResidentPreparation('portable-core-build', () => {throw original;}), error => error === original);
+  const value = {}; assert.strictEqual(timedResidentPreparation('portable-core-build', () => value), value);
 });
