@@ -1,16 +1,22 @@
 ///|
-pub enum NativeLocalHttpEffectSend[Cause] {
+pub enum NativeLocalHttpEffectSend {
   ResponseRecorded(@connector_io.Receipt)
-  TransportUnknown(Cause)
-  TransportDidNotSend(Cause)
+  TransportUnknown(@credential_resource.NativeCredentialResourceIssue)
+  TransportDidNotSend(@credential_resource.NativeCredentialResourceIssue)
 }
 
 ///|
-pub enum NativeLocalHttpEffectIssue[Cause] {
+pub enum NativeLocalHttpEffectIssue {
   DispatchRefused(NativeLocalInitialHostAttestationIssue)
   ResponseNotRecorded(NativeLocalInitialHostAttestationIssue)
-  UnsentNotRecorded(Cause, NativeLocalInitialHostAttestationIssue)
-  UnknownNotRecorded(Cause, NativeLocalInitialHostAttestationIssue)
+  UnsentNotRecorded(
+    @credential_resource.NativeCredentialResourceIssue,
+    NativeLocalInitialHostAttestationIssue,
+  )
+  UnknownNotRecorded(
+    @credential_resource.NativeCredentialResourceIssue,
+    NativeLocalInitialHostAttestationIssue,
+  )
 }
 
 ///|
@@ -21,7 +27,7 @@ pub enum NativeLocalHttpEffectIssue[Cause] {
 /// row can be observed without invoking the sender.
 /// An interruption while awaiting the original exchange applies to that
 /// dispatch only, so record it through the same possible-dispatch path.
-pub async fn[Cause] send_local_http_effect_once(
+pub async fn send_local_http_effect_once(
   acquire : () -> Result[
     NativeClientEffectRowDispatchAction,
     NativeLocalInitialHostAttestationIssue,
@@ -29,28 +35,27 @@ pub async fn[Cause] send_local_http_effect_once(
   request : @connector_io.Request,
   send : async (NativeClientEffectDispatchClaim, @connector_io.Request) -> Result[
     @connector_io.Receipt,
-    @effect.EffectSendFailure[Cause],
+    @credential_resource.NativeCredentialResourceIssue,
   ] noraise,
   record_response : (
     NativeClientEffectDispatchClaim,
     @journal.NativeEffectSavedResponse,
     Int32,
   ) -> Result[Unit, NativeLocalInitialHostAttestationIssue],
-  record_unsent~ : (NativeClientEffectDispatchClaim, Cause) -> Result[
-    Unit,
-    NativeLocalInitialHostAttestationIssue,
-  ],
+  record_unsent~ : (
+    NativeClientEffectDispatchClaim,
+    @credential_resource.NativeCredentialResourceIssue,
+  ) -> Result[Unit, NativeLocalInitialHostAttestationIssue],
   record_unknown : (NativeClientEffectDispatchClaim) -> Result[
     Unit,
     NativeLocalInitialHostAttestationIssue,
   ],
-  interruption_cause~ : Cause,
 ) -> Result[
   @effect.EffectSendClaim[
-    NativeLocalHttpEffectSend[Cause],
+    NativeLocalHttpEffectSend,
     NativeClientEffectRowDispatchAction,
   ],
-  NativeLocalHttpEffectIssue[Cause],
+  NativeLocalHttpEffectIssue,
 ] {
   @effect.send_effect_once(
     () => {
@@ -66,7 +71,14 @@ pub async fn[Cause] send_local_http_effect_once(
       let observed = @async.handle_cancellation(() => send(ticket, request)) catch {
         _ => None
       }
-      observed.unwrap_or(Err(@effect.PossiblySent(interruption_cause)))
+      match observed {
+        Some(Ok(receipt)) => Ok(receipt)
+        // The native bearer-file port reports this cause before HTTP starts.
+        Some(Err(Transport(@http.CredentialUnavailable) as issue)) =>
+          Err(@effect.DefinitelyNotSent(issue))
+        Some(Err(issue)) => Err(@effect.PossiblySent(issue))
+        None => Err(@effect.PossiblySent(Transport(@http.Cancelled)))
+      }
     },
     (ticket, receipt) => {
       record_response(

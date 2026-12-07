@@ -29,11 +29,11 @@ async test "Native HTTP Effect keeps the unknown original row after a lost physi
   let observed_request : Ref[@connector_io.Request?] = Ref(None)
   let send : async (NativeClientEffectDispatchClaim, @connector_io.Request) -> Result[
     @connector_io.Receipt,
-    @effect.EffectSendFailure[String],
+    @credential_resource.NativeCredentialResourceIssue,
   ] noraise = (_claim, actual) => {
     observed_request.val = Some(actual)
     physical_count.val += 1
-    Err(@effect.PossiblySent("original lost-reply cause"))
+    Err(Transport(@http.Transport("credential file unavailable")))
   }
   let recorder = (journal : NativeClientRunJournal, ticket, response, bytes) => {
     journal
@@ -53,12 +53,18 @@ async test "Native HTTP Effect keeps the unknown original row after a lost physi
     (ticket, response, bytes) => recorder(journal, ticket, response, bytes),
     ticket => unknown(journal, ticket),
     record_unsent=(_, _) => abort("no proof of non-delivery"),
-    interruption_cause="cancelled after claim",
   )
   assert_eq(observed_request.val.unwrap().path, "/graphql")
   assert_eq(observed_request.val.unwrap().body, b"original comment request")
   assert_true(
-    first is Ok(@effect.Acquired(TransportUnknown("original lost-reply cause"))),
+    first
+    is Ok(
+      @effect.Acquired(
+        TransportUnknown(
+          Transport(@http.Transport("credential file unavailable")),
+        ),
+      ),
+    ),
   )
   let repeated = send_local_http_effect_once(
     () => acquire(journal, claim, 1001L),
@@ -67,7 +73,6 @@ async test "Native HTTP Effect keeps the unknown original row after a lost physi
     (ticket, response, bytes) => recorder(journal, ticket, response, bytes),
     ticket => unknown(journal, ticket),
     record_unsent=(_, _) => abort("no proof of non-delivery"),
-    interruption_cause="cancelled after claim",
   )
   assert_true(repeated is Ok(@effect.Retained(OriginalRowRetained(_))))
   assert_eq(physical_count.val, 1)
@@ -94,7 +99,6 @@ async test "Native HTTP Effect keeps the unknown original row after a lost physi
       (ticket, response, bytes) => recorder(journal, ticket, response, bytes),
       ticket => unknown(journal, ticket),
       record_unsent=(_, _) => abort("no proof of non-delivery"),
-      interruption_cause="cancelled after claim",
     )
     is Ok(@effect.Retained(OriginalRowRetained(retained))) else {
     fail("reopened Journal did not retain the original unknown dispatch")
@@ -138,7 +142,7 @@ async test "Native HTTP Effect retains one dispatch if recording transport uncer
       (ticket, _) => {
         sends.val += 1
         dispatch_cid.val = ticket.dispatching.cid
-        Err(@effect.PossiblySent("original response lost"))
+        Err(Transport(@http.Transport("original response lost")))
       },
       (_, _, _) => abort("the exchange returned no response"),
       ticket => {
@@ -153,12 +157,11 @@ async test "Native HTTP Effect retains one dispatch if recording transport uncer
         .map_err(issue => HostAttestationJournal(issue))
       },
       record_unsent=(_, _) => abort("no proof of non-delivery"),
-      interruption_cause="cancelled after claim",
     )
     guard first
       is Err(
         UnknownNotRecorded(
-          "original response lost",
+          Transport(@http.Transport("original response lost")),
           HostAttestationJournal(JournalStepFailed(step, None)),
         ),
       ) else {
@@ -186,7 +189,6 @@ async test "Native HTTP Effect retains one dispatch if recording transport uncer
         (_, _, _) => abort("recovery cannot record a new exchange"),
         _ => abort("recovery cannot record a new exchange"),
         record_unsent=(_, _) => abort("no proof of non-delivery"),
-        interruption_cause="cancelled after claim",
       )
       is Ok(@effect.Retained(OriginalRowRetained(retained))) else {
       fail("recovery did not retain the original row")
@@ -230,7 +232,7 @@ async test "Native HTTP Effect records Unknown when the in-flight coroutine is c
           sends.val += 1
           entered.release()
           reply.acquire()
-          Err(@effect.PossiblySent("ordinary transport failure"))
+          Err(Transport(@http.Transport("ordinary transport failure")))
         },
         (_, _, _) => abort("a cancelled exchange returned a response"),
         ticket => {
@@ -240,10 +242,9 @@ async test "Native HTTP Effect records Unknown when the in-flight coroutine is c
           .map_err(issue => HostAttestationJournal(issue))
         },
         record_unsent=(_, _) => abort("no proof of non-delivery"),
-        interruption_cause="cancelled after claim",
       )
       recorded.val = result
-        is Ok(@effect.Acquired(TransportUnknown("cancelled after claim")))
+        is Ok(@effect.Acquired(TransportUnknown(Transport(@http.Cancelled))))
     })
     entered.acquire()
     in_flight.cancel()
@@ -299,26 +300,30 @@ async test "Native HTTP Effect retains the original claim when the unsent record
     native_http_effect_test_request(),
     (ticket, _) => {
       dispatch_cid.val = ticket.dispatching.cid
-      Err(@effect.DefinitelyNotSent("credential file unavailable"))
+      Err(Transport(@http.CredentialUnavailable))
     },
     (_, _, _) => abort("a proven unsent request has no response"),
     _ => abort("a proven unsent request is not an uncertain exchange"),
     record_unsent=(ticket, cause) => {
-      observed.push((ticket.dispatching.cid, cause))
+      observed.push(
+        (
+          ticket.dispatching.cid,
+          cause is Transport(@http.CredentialUnavailable),
+        ),
+      )
       Err(HostAttestationJournal(CustodyLost))
     },
-    interruption_cause="cancelled after claim",
   )
   assert_true(
     refused
     is Err(
       UnsentNotRecorded(
-        "credential file unavailable",
+        Transport(@http.CredentialUnavailable),
         HostAttestationJournal(CustodyLost),
       ),
     ),
   )
-  assert_eq(observed, [(dispatch_cid.val, "credential file unavailable")])
+  assert_eq(observed, [(dispatch_cid.val, true)])
   database.close_checked().unwrap()
 
   let reopened = epoch_test_database(name)
@@ -344,7 +349,6 @@ async test "Native HTTP Effect retains the original claim when the unsent record
       record_unsent=(_, _) => {
         abort("recovery cannot invent proof of non-delivery")
       },
-      interruption_cause="cancelled after claim",
     )
     is Ok(@effect.Retained(OriginalRowRetained(retained))) else {
     fail("recovery did not retain the original dispatch")
