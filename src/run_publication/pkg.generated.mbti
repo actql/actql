@@ -1222,6 +1222,8 @@ pub fn project_effect_review_projection(EffectPreviewIdentity, String, String, A
 
 pub fn project_interactive_legacy_state(String, Int32, Int32, Int32) -> Result[String, RunControlReadIssue]
 
+pub fn[Reply] project_local_debug_resume_reply(String, Double, LocalDebugResumeCompletion, () -> Unit, () -> Reply?, (String) -> Reply, Int32, Int32, Int32) -> Result[Reply, LocalDebugResumeReplyIssue]
+
 pub fn project_public_index_read(PublicationContract) -> Result[PublicIndexRead, DeliveryIssuanceIssue]
 
 pub fn project_publication_request_context(PublicationContract) -> Result[PublicationRequestContext, PublicationPublisherIssue]
@@ -2607,6 +2609,21 @@ pub(all) struct InteractiveRelationSampleLimits {
 }
 
 type InteractiveRelationSampleSelection
+
+pub(all) enum LocalDebugResumeCompletion {
+  ResumeAccepted(String, Double)
+  ResumeAcceptanceUnknown
+  ResumeExpired
+  ResumeDenied
+  InvalidResumeAcceptance
+}
+
+pub(all) enum LocalDebugResumeReplyIssue {
+  InvalidLocalDebugResumeReply
+  LocalDebugResumeExpired
+  LocalDebugResumeDenied
+  LocalDebugResumeReplyLimit
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LocalSDKReadSelectionIssue {

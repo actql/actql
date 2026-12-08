@@ -8293,6 +8293,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       lookupControlOperation: installClientControlHistoryLookup(history),
       resumeRun: installClientRunResume({...history, commandMaxWireBytes: controlHistoryLimits.maxWireBytes,
         authorizeResume: authorizeDebugResume,
+        completeResume: moon.clientNodeProjectDebugResumeReply,
         resumeOriginal(ref, actor, wire) {
           if (reopeningDebugEntries.has(ref.runDefinitionCid)) throw clientOperationError('ClientRunDebugEntryRevisionConflict');
           return dispatch.live(ref) ? dispatch.resumeDebugTask(ref, actor, wire) : reopenDebugEntry(ref, actor, wire);
