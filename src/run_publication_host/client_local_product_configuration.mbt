@@ -24,7 +24,7 @@ pub(all) struct ClientLocalProductCommonOriginals {
 }
 
 ///|
-priv struct ProductStandardBootstrapAccount {
+priv struct ProductInstalledBootstrapAccount {
   wire : String
   principal : String
   control_connection : String
@@ -176,7 +176,7 @@ fn product_assemble_common(
   )? = None,
   original_result_read~ : Bool = false,
   file_account~ : (String, String)? = None,
-  standard_account~ : ProductStandardBootstrapAccount? = None,
+  installed_account~ : ProductInstalledBootstrapAccount? = None,
 ) -> Result[ProductCommonAssembly, ClientLocalProductConfigurationIssue] raise ProductConfigurationFailure {
   if !product_absolute_location(configuration_root) {
     return Err(InvalidLocation)
@@ -267,7 +267,7 @@ fn product_assemble_common(
     is Err(_) {
     return Err(InvalidResultPolicy)
   }
-  let principal = standard_account
+  let principal = installed_account
     .map(account => account.principal)
     .unwrap_or(PRODUCT_DEFAULT_LOCAL_PRINCIPAL)
   guard (
@@ -275,7 +275,7 @@ fn product_assemble_common(
       (mock is None && mock_preparation is None && original_result_read)
     ) &&
     (
-      standard_account is None ||
+      installed_account is None ||
       (
         file_account is None &&
         mock is None &&
@@ -285,7 +285,7 @@ fn product_assemble_common(
     ) else {
     return Err(UnsupportedAsset)
   }
-  let connection = match (standard_account, file_account) {
+  let connection = match (installed_account, file_account) {
     (Some(account), _) => account.control_connection
     (None, Some((control, _))) => control
     (None, None) =>
@@ -293,7 +293,8 @@ fn product_assemble_common(
       .map(subjects => subjects.control_connection)
       .unwrap_or(PRODUCT_DEFAULT_LOCAL_CONNECTION)
   }
-  let account = match (standard_account, file_account, mock, mock_preparation) {
+  let account = match
+    (installed_account, file_account, mock, mock_preparation) {
     (Some(account), _, _, _) => account.wire
     (None, Some((_, account)), None, None) => account
     (None, Some(_), _, _) => return Err(UnsupportedAsset)
@@ -1065,7 +1066,7 @@ fn product_common_bootstrap_originals(
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
   file_account~ : (String, String)? = None,
-  standard_account~ : ProductStandardBootstrapAccount? = None,
+  installed_account~ : ProductInstalledBootstrapAccount? = None,
 ) -> Result[
   ClientLocalProductCommonOriginals,
   ClientLocalProductConfigurationIssue,
@@ -1080,7 +1081,7 @@ fn product_common_bootstrap_originals(
         mock~,
         mock_preparation~,
         file_account~,
-        standard_account~,
+        installed_account~,
       ),
     )
     Ok({

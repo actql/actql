@@ -158,7 +158,7 @@ type FootprintControls = Parameters<typeof createInstalledRowEffectFootprint<Row
 type RecoveryBackingControls = Parameters<typeof createInstalledRowEffectRecoveryBacking<RowMember>>[0];
 type InstalledMapping = Extract<Member,{mapping:object}>['mapping'] & Readonly<{target: string}>;
 type InstalledCommand = Extract<Member,{command:object}>['command'];
-type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityControls['moon'] &
+type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityControls['moon'] & ReadControls['moon'] &
   Parameters<typeof createInstalledRowEffectMembers>[0]['moon'] & ProjectionOwner['moon'] &
   Parameters<typeof createInstalledRowEffectPreview<Member>>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectPreviewContext<RowMember, unknown>>[0]['moon'] &
@@ -510,7 +510,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   });
   const managedReadChild = createInstalledRowEffectReadChild<RowMember>({ownerOf, recipeOf, requireSynchronousEffectResource, fail});
   const {describeMember, checkRows, observeRows} = createInstalledRowEffectReadOperations<RowMember>({
-    ownerOf, requestValidation: ownRuntimeRequestValidation(moon), recipeOf, managedReadChild,
+    moon, ownerOf, requestValidation: ownRuntimeRequestValidation(moon), recipeOf, managedReadChild,
     resourceFields, readDecision, sameValue, cidPattern, fail,
   }) as ReturnType<typeof createInstalledRowEffectReadOperations<RowMember>> &
     Pick<CaptureControls, 'describeMember' | 'checkRows' | 'observeRows'>;
