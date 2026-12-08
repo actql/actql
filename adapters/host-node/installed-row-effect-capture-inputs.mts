@@ -76,6 +76,7 @@ type Options<Member extends MemberRef, Output extends {maxWireBytes: number}, So
   moon: Runtime; control: Control; store: Store; execution: SourceInput['execution']; checkedHost: unknown;
   prepared: unknown; identity: unknown; plan: Plan<Output>; members: readonly Member[];
   runInvocationCid: string; signal?: AbortSignal; managedEffect?: Run; assertCurrent?: Current;
+  retainEffectSource?: SourceInput['retainEffectSource'];
   ownInputs(release: () => Promise<void>, finish: () => void): void;
   ownChildren(children: RequestChildren): void;
   runLimits(run: Run | undefined): RunLimits;
@@ -94,7 +95,7 @@ type Options<Member extends MemberRef, Output extends {maxWireBytes: number}, So
 export function prepareInstalledRowEffectCaptureInputs<Member extends MemberRef, Output extends {maxWireBytes: number},
   Sources extends SourceSet, RunLimits extends Limits>({
   moon, control, store, execution, checkedHost, prepared, identity, plan, members, runInvocationCid, signal,
-  managedEffect, assertCurrent, ownInputs, ownChildren, runLimits, prepareCredentialOperation, ownerOf, recipeOf,
+  managedEffect, retainEffectSource, assertCurrent, ownInputs, ownChildren, runLimits, prepareCredentialOperation, ownerOf, recipeOf,
   singular, cid, exportLimits, preparePinnedEffectSourceSet, readSourceSet, readEntries, retireRoute, fail,
 }: Options<Member, Output, Sources, RunLimits>) {
   const reject: Options<Member, Output, Sources, RunLimits>['fail'] = fail;
@@ -263,7 +264,7 @@ export function prepareInstalledRowEffectCaptureInputs<Member extends MemberRef,
     reject('InstalledEffectPublishedTargetUnavailable');
   }
   const sourceExport = preparePinnedEffectSourceSet({moon,
-    dependencyConstruction: controlConstruction,
+    dependencyConstruction: controlConstruction, retainEffectSource,
     ...(commandWorkspaces.length ? {commandWorkspaces: Object.freeze([...commandWorkspaces])} : {}),
     ...(publishedTargets === undefined ? {} : {publishedTargets}),
     onCommandKey(memberIndex, key) { commandKeys[memberIndex] = key; },

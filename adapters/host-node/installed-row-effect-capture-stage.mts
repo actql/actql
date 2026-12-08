@@ -96,6 +96,7 @@ type StageInputs = Readonly<{
   targetReads?: RouteInput['targetReads']; contentOwner?: unknown;
   managedEffect?: NonNullable<BaseCapture['managedEffect']> & NonNullable<PreviewInput['managedEffect']>;
   updateTargetSelections?: unknown;
+  retainEffectSource?: SourceInputs['retainEffectSource'];
   own(sourceSet: SourceSet): void; ownInputs: BaseCapture['ownInputs'];
   ownChildren: BaseCapture['ownChildren']; assertCurrent?: RowOptions['assertCurrent'];
 }>;
@@ -155,7 +156,8 @@ export function createInstalledRowEffectCaptureStage({
   async function captureStage({control, store, execution, checkedHost,
     prepared, identity, plan, previewContext, unit, members,
     runInvocationCid, dispatches, requestScope, storedResults, signal,
-    targetReads, contentOwner, managedEffect, updateTargetSelections, own, ownInputs, ownChildren, assertCurrent}: StageInputs): Promise<CaptureResult> {
+    targetReads, contentOwner, managedEffect, updateTargetSelections, retainEffectSource,
+    own, ownInputs, ownChildren, assertCurrent}: StageInputs): Promise<CaptureResult> {
     let sourceSet: SourceSet | undefined;
     let createOriginals: ReturnType<Preview['memberOriginal']>[] | undefined;
     let entries: Entries | undefined;
@@ -164,7 +166,7 @@ export function createInstalledRowEffectCaptureStage({
       proposals, currents, rowsOf, observations, publishedTargets, physicalOperations, retireRequestAliases,
       childrenPending, releaseInputs, sourceExport} = prepareInstalledRowEffectCaptureInputs({
       moon, control, store, execution, checkedHost, prepared, identity, plan, members, runInvocationCid, signal,
-      managedEffect, assertCurrent, ownInputs, ownChildren, runLimits, prepareCredentialOperation, ownerOf, recipeOf,
+      managedEffect, retainEffectSource, assertCurrent, ownInputs, ownChildren, runLimits, prepareCredentialOperation, ownerOf, recipeOf,
       singular, cid, exportLimits, preparePinnedEffectSourceSet, fail,
       readSourceSet: () => sourceSet,
       readEntries: () => entries,

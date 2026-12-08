@@ -35,10 +35,11 @@ type CaptureFacts<Control, Plan> = Readonly<{
   signal?: AbortSignal; targetReads?: RouteOptions['targetReads']; contentOwner?: unknown;
   publicationPlan?: Plan; plan?: Plan; previewContext?: PreviewContext; unit?: EffectUnit;
   managedEffect?: Managed; updateTargetSelections?: Selection;
+  retainEffectSource?: ActualStage['retainEffectSource'];
 }>;
 type StageInputs<Member, Control, Plan> =
   Pick<CaptureFacts<Control, Plan>, 'control' | 'store' | 'execution' | 'checkedHost' | 'prepared' | 'identity'
-    | 'signal' | 'targetReads' | 'contentOwner' | 'managedEffect' | 'updateTargetSelections'> & Readonly<{
+    | 'signal' | 'targetReads' | 'contentOwner' | 'managedEffect' | 'updateTargetSelections' | 'retainEffectSource'> & Readonly<{
   plan: Plan; previewContext: PreviewContext; unit: EffectUnit; members: readonly Member[];
   runInvocationCid: string; dispatches: readonly string[]; requestScope: unknown; storedResults: StoredResults;
   assertCurrent?: RouteOptions['assertCurrent'];
@@ -113,7 +114,8 @@ export function createInstalledRowEffectCaptureEntry<Member, Control extends Res
         return await captureStage({control, store, execution, checkedHost,
           prepared, identity, plan, previewContext, unit, members,
           runInvocationCid, dispatches, requestScope, storedResults, signal,
-          targetReads, contentOwner, managedEffect: facts.managedEffect, updateTargetSelections, assertCurrent, own: value => { sourceSet = value; },
+          targetReads, contentOwner, managedEffect: facts.managedEffect, updateTargetSelections, assertCurrent,
+          retainEffectSource: facts.retainEffectSource, own: value => { sourceSet = value; },
           ownChildren: value => { requestChildren = value; },
           ownInputs: (release, finish) => { releaseInputs = release; finishCapture = finish; }});
       } finally { finishCapture?.(); }
