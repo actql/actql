@@ -18,6 +18,7 @@ pub fn reserve_native_publication_store_entrance(
   expected_parent : @filesystem.NativeFileOwnership,
   name : String,
   path : String,
+  expected_root : @filesystem.NativeFileOwnership,
 ) -> Result[NativePublicationStoreEntrance, NativePublicationStoreOpenError] {
   guard parent.private_ownership() is Ok(actual) && actual == expected_parent else {
     return Err(RefusedBeforeAcquisition(StateCollision))
@@ -40,6 +41,11 @@ pub fn reserve_native_publication_store_entrance(
       return Err(
         CleanupRequired(store_open_failure(Filesystem(issue), root=Some(root))),
       )
+  }
+  guard ownership == expected_root else {
+    return Err(
+      CleanupRequired(store_open_failure(StateCollision, root=Some(root))),
+    )
   }
   let lock = match root.acquire_lock_with_custody(publication_store_lock_name) {
     Ok(lock) => lock

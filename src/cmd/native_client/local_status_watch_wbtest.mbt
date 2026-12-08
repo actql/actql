@@ -39,6 +39,7 @@ fn local_status_watch_probe(
           wire,
           original_checkpoint: original_checkpoint(wire),
           cancellation_requested: cancellation_requested(index),
+          journal_only: false,
         }
       },
       current: () => current.val,
@@ -209,6 +210,7 @@ async test "watch refuses post-read current loss missing revision foreign Run an
         wire: run_display_minimal,
         original_checkpoint: false,
         cancellation_requested: false,
+        journal_only: false,
       }
     },
   }
@@ -363,4 +365,41 @@ async test "watch reports cancellation acceptance without advancing the Run stat
     running,
     local_status_cancellation_json(running, true),
   ])
+}
+
+///|
+test "Native status presents a retained Store confirmation as pending when it used only the Journal" {
+  let wire =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"succeeded","revision":9,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"read_result","results":["answer"]},"result_available":true,"result_availability":{"answer":{"state":"available","reason":"confirmed_present","observed_at":"2026-10-17T00:00:00.000Z"}}}
+  let retained = local_status_unverified_results(wire)
+  let expected =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"succeeded","revision":9,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"refresh_availability","results":["answer"]},"result_available":false,"result_availability":{"answer":{"state":"unknown","reason":"verification_pending","observed_at":"2026-10-17T00:00:00.000Z"}}}
+  assert_eq(@json.parse(retained), @json.parse(expected))
+  assert_true(
+    @publication.run_wait_ready_until(
+      retained,
+      None,
+      @publication.Final,
+      65536,
+      8192,
+      64,
+    )
+    is Ok(true),
+  )
+  let empty =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"succeeded","revision":9,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"none"},"result_available":false,"result_availability":{}}
+  assert_eq(local_status_unverified_results(empty), empty)
+  let projected = local_status_cancellation_json(
+    empty,
+    false,
+    journal_only=true,
+  )
+  guard @json.parse(projected) is Object(fields) else {
+    fail("Journal status must be an object")
+  }
+  assert_eq(
+    fields.get("status_observation"),
+    Some(Json::string("journal_only")),
+  )
+  assert_eq(local_status_cancellation_json(empty, false), empty)
 }

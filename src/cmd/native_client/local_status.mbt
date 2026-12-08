@@ -41,13 +41,47 @@ fn local_command_status_selected(
 }
 
 ///|
+// A retained confirmation describes an earlier observation. Present the same
+// Journal Run and revision using the existing unverified availability reason.
+fn local_status_unverified_results(wire : String) -> String raise ClientStop {
+  let state = @json.parse(wire) catch {
+    _ => stop("LocalOriginalRunStateUnavailable")
+  }
+  guard state is Object(fields) &&
+    fields.get("result_availability") is Some(Object(availability)) else {
+    stop("LocalOriginalRunStateUnavailable")
+  }
+  let names : Array[String] = []
+  for name, observation in availability {
+    guard observation is Object(facts) else {
+      stop("LocalOriginalRunStateUnavailable")
+    }
+    facts["state"] = Json::string("unknown")
+    facts["reason"] = Json::string("verification_pending")
+    names.push(name)
+  }
+  if names.is_empty() {
+    return wire
+  }
+  names.sort_by(@canonical_value.compare_utf16)
+  fields["result_available"] = Json::boolean(false)
+  fields["next_action"] = Json::object(
+    Map([
+      ("kind", Json::string("refresh_availability")),
+      ("results", Json::array(names.map(Json::string))),
+    ]),
+  )
+  encode_request_json(state, 65536)
+}
+
+///|
 // Extend the CLI projection after the saved portable State has been admitted.
-// Keep its original wire when no accepted cancellation is present.
 fn local_status_cancellation_json(
   wire : String,
   cancellation_requested : Bool,
+  journal_only~ : Bool = false,
 ) -> String raise ClientStop {
-  if !cancellation_requested {
+  if !cancellation_requested && !journal_only {
     return wire
   }
   let state = @json.parse(wire) catch {
@@ -56,8 +90,16 @@ fn local_status_cancellation_json(
   guard state is Object(fields) else {
     stop("LocalOriginalRunStateUnavailable")
   }
-  fields["cancellation_requested"] = Json::boolean(true)
-  encode_request_json(Json::object(fields), 65536)
+  if cancellation_requested {
+    fields["cancellation_requested"] = Json::boolean(true)
+  }
+  // A Run with no named Results has no availability entry to qualify.
+  if journal_only &&
+    fields.get("result_availability") is Some(Object(values)) &&
+    values.is_empty() {
+    fields["status_observation"] = Json::string("journal_only")
+  }
+  encode_request_json(state, 65536)
 }
 
 ///|
@@ -66,6 +108,7 @@ fn local_render_saved_run_status(
   submission : @local_host.NativeClientSubmissionReference,
   wire : String,
   cancellation_requested : Bool,
+  journal_only~ : Bool = false,
   control_revision : Int64,
   child : @argparse.Matches,
   current : () -> Bool,
@@ -78,17 +121,22 @@ fn local_render_saved_run_status(
       stop("LocalRunStateReadAuthorizationDenied")
     }
     return if child.flags.get("json").unwrap_or(false) {
-      local_status_cancellation_json(wire, cancellation_requested)
+      local_status_cancellation_json(
+        wire,
+        cancellation_requested,
+        journal_only~,
+      )
     } else {
-      let text = human_display(wire)
-      if cancellation_requested {
-        text + "\nCancellation accepted."
-      } else {
-        text
-      }
+      let sample = local_status_cancellation_json(
+        wire,
+        cancellation_requested,
+        journal_only~,
+      )
+      local_status_watch_display(sample, human_display)
     }
   }
-  let original = @json.parse(wire) catch {
+  let projected = local_status_cancellation_json(wire, false, journal_only~)
+  let original = @json.parse(projected) catch {
     _ => stop("LocalOriginalRunStateUnavailable")
   }
   let submission = @json.parse(

@@ -2084,10 +2084,26 @@ fn PayloadCleanupOwner::retry_in_scope(
 pub fn Store::begin_payload(
   self : Store,
   request : @payload.PublicationPayloadRequest,
-  attempt~ : @publication.PublicationContract? = None,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
   self.with_payload_writer(fn(store_write) {
-    self.begin_payload_in_scope(store_write, request, attempt~)
+    self.begin_payload_in_scope(store_write, request)
+  })
+}
+
+///|
+/// Retain the original Run and its attempt in the reservation transaction.
+pub fn Store::begin_run_payload(
+  self : Store,
+  request : @payload.PublicationPayloadRequest,
+  attempt : @publication.PublicationContract,
+  run : @publication.PublicationContract,
+) -> Result[PayloadWriter, NativePublicationStoreIssue] {
+  self.with_payload_writer(fn(store_write) {
+    self.begin_payload_in_scope(
+      store_write,
+      request,
+      original=Some((attempt, run)),
+    )
   })
 }
 
@@ -2122,7 +2138,10 @@ fn Store::admit_initial_payload(
   request : @payload.PublicationPayloadRequest,
   key : String,
   body : Bytes,
-  attempt~ : @publication.PublicationContract? = None,
+  original~ : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+  )? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let db = self.database
   if db.transaction_fenced() {
@@ -2173,10 +2192,13 @@ fn Store::admit_initial_payload(
       Ok(false) => return Err(StateCollision)
       Err(issue) => return Err(Database(issue))
     }
-    if attempt is Some(original) {
-      // Recovery must be able to join the generation to its exact Run even
-      // when the process dies before sealing or building a public index.
-      if put_publication_contract(store_write, original) is Err(issue) {
+    if original is Some((attempt, run)) {
+      // The contracts will be reused unchanged at commit. Until then, they
+      // still prove the allocated generation's exact Run across a reopen.
+      if put_publication_contract(store_write, run) is Err(issue) {
+        return Err(issue)
+      }
+      if put_publication_contract(store_write, attempt) is Err(issue) {
         return Err(issue)
       }
     }
@@ -2215,15 +2237,25 @@ fn Store::begin_payload_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
   request : @payload.PublicationPayloadRequest,
-  attempt~ : @publication.PublicationContract? = None,
+  original~ : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+  )? = None,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
-  if attempt is Some(original) &&
+  if original is Some((attempt, run)) &&
     (
-      @publication.publication_contract_name(original) != "publication_attempt" ||
-      @publication.publication_contract_identity(original) !=
+      @publication.publication_contract_identity(attempt) !=
       @payload.publication_payload_request_attempt(request) ||
+      @publication.publication_attempt_run_definition(attempt) !=
+      Some(@publication.publication_contract_identity(run)) ||
+      @publication.run_definition_run_id(run) is Err(_) ||
       @scalar.admit_utf8_length(
-        @publication.publication_contract_json(original),
+        @publication.publication_contract_json(attempt),
+        self.max_record_bytes,
+      )
+      is Err(_) ||
+      @scalar.admit_utf8_length(
+        @publication.publication_contract_json(run),
         self.max_record_bytes,
       )
       is Err(_)
@@ -2259,7 +2291,7 @@ fn Store::begin_payload_in_scope(
       request,
       key,
       @utf8.encode(initial),
-      attempt~,
+      original~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)

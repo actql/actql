@@ -5,6 +5,7 @@ struct NativeClientSavedRunState {
   original : @host.ClientRunStateOriginal?
   state_wire : String
   control_revision : Int64
+  cancellation_requested : Bool
 }
 
 ///|
@@ -28,6 +29,11 @@ pub fn NativeClientSavedRunState::is_original_checkpoint(
   self : NativeClientSavedRunState,
 ) -> Bool {
   self.original is None
+}
+
+///|
+pub fn NativeClientSavedRunState::cancellation_requested(self : Self) -> Bool {
+  self.cancellation_requested
 }
 
 ///|
@@ -311,6 +317,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
     original: Some(state),
     state_wire: state.state_wire(),
     control_revision: run.revision,
+    cancellation_requested: run.cancellation_requested(),
   })
 }
 

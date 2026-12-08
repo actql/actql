@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {readFile, readdir, stat, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 
@@ -56,7 +56,7 @@ async function waitForStoppedBeforeBinding(db: DatabaseSync, original: ReturnTyp
       if (typeof row.record_key !== 'string' || existing.has(row.record_key) || !unbound(row.body)) continue;
       if (!original.child.kill('SIGSTOP')) break;
       const retained = current.get(row.record_key);
-      if (retained && unbound(retained.body)) return;
+      if (retained && unbound(retained.body)) return row.record_key;
       original.child.kill('SIGCONT');
     }
     await pause(1);
@@ -218,14 +218,34 @@ async function withBlockedNamedResult(binary: string, args: readonly string[], p
   }
 }
 
-async function committedResultFiles(project: string, selected?: readonly string[]) {
+async function physicalResultFiles(project: string, selected?: readonly string[]) {
   const root = join(project, '.actql', 'results');
   const paths = selected ?? (await readdir(root)).filter(name => name.startsWith('payload-')).sort();
-  assert(paths.length > 0, 'committed Named Result must have physical payload');
+  assert(paths.length > 0, 'retained Named Result must have a physical payload');
   return Promise.all(paths.map(async name => {
     const path = join(root, name);
     return {name, inode: (await stat(path, {bigint: true})).ino, bytes: await readFile(path)};
   }));
+}
+
+// Leave another genuine Run of the very same Program without a public index.
+async function leaveUnpublishedSibling(project: string, database: string, binary: string,
+  runArgs: readonly string[], environment: NodeJS.ProcessEnv) {
+  const db = new DatabaseSync(database, {readOnly: true});
+  const known = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'publication_payload'");
+  const existing = new Set(known.all().map(row => String(row.record_key)));
+  const sibling = stoppedNative(binary, runArgs, project, environment);
+  try {
+    const pending = await waitForStoppedSave(db, project, sibling, existing, Date.now() + 120_000, true);
+    assert(pending.sealed.length > 0);
+    assert(sibling.child.kill('SIGKILL'));
+    assert.equal((await sibling.completed).signal, 'SIGKILL');
+    return await physicalResultFiles(project, pending.sealed.map(({path}) => basename(path)));
+  } finally {
+    db.close();
+    if (sibling.child.exitCode === null && sibling.child.signalCode === null) sibling.child.kill('SIGKILL');
+    await sibling.completed;
+  }
 }
 
 export async function runNativeSaveCancellationScenario({root, binary, environment, run, crash} : {
@@ -252,24 +272,22 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
   const retainedRowCount = 160;
   let retainedResult: string[] | undefined;
   if (crash) {
-    // A separate committed Run supplies enough JSONL to keep a real reader
-    // blocked. The interrupted save below still uses the smaller fixture.
-    const stage = program.stages[0]!;
-    const step = stage.steps[0]!;
-    const readerProgram = {
-      ...program, id: 'named-result-during-recovery',
-      stages: [{...stage, steps: [{...step, values: {...step.values,
-        rows: Array.from({length: retainedRowCount}, (_, index) => ({x: index.toString() + 'q'.repeat(280)})),
-      }}]}],
-      results: {[names[0]!]: program.results[names[0]!]},
-    };
-    await writeFile(join(project, 'reader-input.json'), JSON.stringify(readerProgram), {mode: 0o600, flag: 'wx'});
-    const retained = json(await command(['run', 'reader-input.json', '--format', 'json', '--json']));
+    // The previous Run uses the exact same Program, with its own Run ID and
+    // material generations. Reading one of its Results fills a real pipe.
+    const retained = json(await command(runArgs));
     assert.equal(retained.status, 'succeeded');
     retainedResult = ['result', retained.run_id, '--result', names[0]!, '--format', 'jsonl'];
+    const checked = json(await command(['status', retained.run_id, '--json']));
+    assert.equal(checked.status, 'succeeded');
+    assert.equal(checked.result_available, true);
+    for (const name of names) {
+      assert.equal(checked.result_availability[name].state, 'available');
+      assert.equal(checked.result_availability[name].reason, 'confirmed_present');
+    }
   }
-  const retainedFiles = retainedResult ? await committedResultFiles(project) : undefined;
+  const retainedFiles = retainedResult ? await physicalResultFiles(project) : undefined;
   const database = join(project, '.actql', 'state', 'client.sqlite3');
+  const sibling = crash ? await leaveUnpublishedSibling(project, database, binary, runArgs, environment) : undefined;
   const db = new DatabaseSync(database, {readOnly: true});
   const initial = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'publication_payload'").all();
   const existing = new Set(initial.map(row => String(row.record_key)));
@@ -303,6 +321,20 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
     assert.equal(before.state.status, 'running');
     assert.equal(before.cancellation_requested, undefined);
     assert.equal(before.controlRevision, found.controlRevision);
+    if (retainedResult) {
+      // The same published Run was physically confirmed above. While another
+      // CLI holds the flock, its Journal status never repeats that confirmation.
+      const published = json(await command(['status', retainedResult[1]!, '--json']));
+      assert.equal(published.run_id, retainedResult[1]);
+      assert.equal(published.status, 'succeeded');
+      assert.equal(published.result_available, false);
+      assert.equal(published.cancellation_requested, undefined);
+      assert.deepEqual(published.next_action, {kind: 'refresh_availability', results: names});
+      for (const name of names) {
+        assert.equal(published.result_availability[name].state, 'unknown');
+        assert.equal(published.result_availability[name].reason, 'verification_pending');
+      }
+    }
     const initialRows = runRows(db);
     refusal(await command(runArgs));
     refusal(await command([...runArgs, '--submission-ref-file', submission, '--operation-attempt-id', 'racing-original']));
@@ -320,30 +352,23 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
       writer.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'client_runs' AND record_key = ?")
         .run(Buffer.from('{}'), originalRun[0]!.record_key!);
       const observed = await command(['--mode', 'local', 'status', ...selector, '--json']);
-      if (observed.code === 0) {
-        assert.deepEqual(json(observed), before);
-      } else {
-        // A concurrent SQLite Write may hold the existing epoch-clock CAS.
-        // A refused clock must not expose any part of the uncommitted Run.
-        assert.equal(observed.signal, null);
-        assert.equal(observed.code, 1, observed.stderr);
-        assert.equal(observed.stdout, '');
-        assert.match(observed.stderr, /Local(?:OriginalRunStateCustodyUnavailable|RunStateLookupUnknown)/u);
-      }
+      // Both commands must confirm the durable epoch watermark. This
+      // unfinished Write owns the SQLite writer so their epoch CAS refuses.
+      assert.equal(observed.signal, null, observed.stderr);
+      assert.equal(observed.code, 1, observed.stderr);
+      assert.equal(observed.stdout, '');
+      assert.match(observed.stderr, /Local(?:OriginalRunStateCustodyUnavailable|RunStateLookupUnknown)/u);
       const lookedUp = await command(lookupArgs);
-      if (lookedUp.code === 0) {
-        assert.deepEqual(json(lookedUp), found);
-      } else {
-        assert.equal(lookedUp.signal, null, lookedUp.stderr);
-        assert.equal(lookedUp.code, 1, lookedUp.stderr);
-        assert.equal(lookedUp.stdout, '');
-        assert.match(lookedUp.stderr, /LocalSubmissionLookupUnavailable/u);
-      }
+      assert.equal(lookedUp.signal, null, lookedUp.stderr);
+      assert.equal(lookedUp.code, 1, lookedUp.stderr);
+      assert.equal(lookedUp.stdout, '');
+      assert.match(lookedUp.stderr, /LocalSubmissionLookupUnavailable/u);
     } finally {
       writer.exec('ROLLBACK');
       writer.close();
     }
     assert.deepEqual(await status(), before);
+    assert.deepEqual(json(await command(lookupArgs)), found);
     const cancelArgs = [...selector, '--expected-revision', found.controlRevision,
       '--cancel-id', 'cancel-while-saving'];
     const reply = json(await command(['--mode', 'local', 'cancel', ...cancelArgs,
@@ -367,13 +392,13 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
       assert.equal((await stat(payload.path, {bigint: true})).size, payload.size);
       assert(payload.sealed.length > 0);
       for (const {path} of payload.sealed) assert((await stat(path)).isFile());
-      assert(retainedResult && retainedFiles);
+      assert(retainedResult && retainedFiles && sibling);
       const retainedNames = retainedFiles.map(file => file.name);
       const retainedOutput = await withBlockedNamedResult(binary, retainedResult, project, environment, async () => {
         const rows = runRows(db);
         refusal(await command(retry));
         assert.deepEqual(runRows(db), rows, 'recovery entered while a Named Result reader held its Store');
-        assert.deepEqual(await committedResultFiles(project, retainedNames), retainedFiles);
+        assert.deepEqual(await physicalResultFiles(project, retainedNames), retainedFiles);
         assert.equal((await stat(payload.path, {bigint: true})).size, payload.size);
       });
       const lines = retainedOutput.trimEnd().split('\n');
@@ -392,15 +417,21 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
         {namespace: 'publication_payload', key: sealed.key, revision: Number(row.revision)}, () => command(runArgs));
       assert.equal(recovered.status, 'cancelled');
       assert.equal(json(await command(retry)).status, 'cancelled');
-      assert.deepEqual(await committedResultFiles(project, retainedNames), retainedFiles);
+      assert.deepEqual(await physicalResultFiles(project, retainedNames), retainedFiles);
+      assert.deepEqual(await physicalResultFiles(project, sibling.map(file => file.name)), sibling,
+        'recovery of a cancelled Run must preserve sealed, unpublished Results owned by another Run of the same Program');
       const available = await command(retainedResult);
       assert.equal(available.code, 0, available.stderr);
       assert.equal(available.stdout, retainedOutput);
+      const checkedAgain = json(await command(['status', retainedResult[1]!, '--json']));
+      assert.equal(checkedAgain.result_available, true);
+      assert.equal(checkedAgain.result_availability[names[0]!].reason, 'confirmed_present');
     } else {
       assert.equal(json(stopped).status, 'cancelled');
     }
     const final = await status();
     assert.equal(final.state.status, 'cancelled');
+    assert(final.controlRevision !== accepted.controlRevision);
     assert.deepEqual(Object.keys(final.state.result_availability).sort(), names);
     for (const value of Object.values(final.state.result_availability) as {state: string; reason: string}[]) {
       assert.equal(value.state, 'unavailable');
@@ -439,6 +470,27 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
         {namespace: 'client_runs', key: String(checkpointRow.record_key), revision: Number(checkpointRow.revision)},
         () => command(runArgs));
       assert.equal(approval.status, 'succeeded');
+      const beforeLost = new Set(db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'client_runs'")
+        .all().map(row => String(row.record_key)));
+      const lockPath = join(project, '.actql', 'results', '.actql-publication.lock');
+      const lockBefore = await stat(lockPath, {bigint: true});
+      const unbound = stoppedNative(binary, runArgs, project, environment);
+      try {
+        const key = await waitForStoppedBeforeBinding(db, unbound, beforeLost, Date.now() + 120_000);
+        const original = db.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?");
+        const admission = original.get(key);
+        assert(admission);
+        assert(unbound.child.kill('SIGKILL'));
+        assert.equal((await unbound.completed).signal, 'SIGKILL');
+        const replacement = json(await command(runArgs));
+        assert.equal(replacement.status, 'succeeded');
+        assert.deepEqual(original.get(key), admission, 'fresh Run must leave the unbound original unchanged');
+        assert.equal((await stat(lockPath, {bigint: true})).ino, lockBefore.ino);
+      } finally {
+        if (unbound.child.exitCode === null && unbound.child.signalCode === null) unbound.child.kill('SIGKILL');
+        await unbound.completed;
+      }
+
     }
     return {mode: crash ? 'reopen' : 'live', stagedBytes: Number(payload.size), results: names.length};
   } finally {

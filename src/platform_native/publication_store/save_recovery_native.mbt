@@ -6,6 +6,7 @@ pub fn Store::reclaim_cancelled_save(
   self : Store,
   namespace_id : String,
   scope_cid : String,
+  original_run_id : String,
   definition_cid : String,
   limits : @publication.CommittedPublicationLimits,
 ) -> Result[Int32, NativePublicationStoreIssue] {
@@ -48,18 +49,33 @@ pub fn Store::reclaim_cancelled_save(
       }
       let request = @payload.durable_publication_payload_record_request(durable)
       let attempt_cid = @payload.publication_payload_request_attempt(request)
-      match
+      let attempt = match
         load_publication_contract(
           read, self, "publication_attempt", attempt_cid,
         ) {
-        // Payloads without the durable attempt witness are never selected.
+        Ok(attempt) => attempt
+        // An unrelated payload can lack a Run witness. It is never selected.
         Err(Database(@sqlite.NotFound)) => continue
         Err(issue) => return Err(issue)
-        Ok(attempt) =>
-          if @publication.publication_attempt_run_definition(attempt) !=
-            Some(definition_cid) {
-            continue
-          }
+      }
+      guard @publication.publication_attempt_run_definition(attempt)
+        is Some(run_cid) else {
+        return Err(StateCollision)
+      }
+      let run = match
+        load_publication_contract(read, self, "run_definition", run_cid) {
+        Ok(run) => run
+        Err(issue) => return Err(issue)
+      }
+      // The durable Run ID and namespace select the original owner. The
+      // definition CID also binds its exact definition and authority.
+      if @publication.run_definition_run_id(run) != Ok(original_run_id) ||
+        @publication.publication_contract_run_definition_scope(run) !=
+        Some(namespace_id) {
+        continue
+      }
+      if run_cid != definition_cid {
+        return Err(StateCollision)
       }
       let record = match
         protocol(@payload.restore_durable_publication_payload_record(durable)) {

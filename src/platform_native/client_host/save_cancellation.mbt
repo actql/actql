@@ -255,6 +255,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
     publisher.store.reclaim_cancelled_save(
       namespace_id,
       publisher.authority.scope,
+      @host.client_request_caller_id(request),
       definition,
       { wire_bytes: 65536, nodes: 8192, depth: 64, },
     ) {
@@ -285,6 +286,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
             original: Some(saved.original),
             state_wire: saved.original.state_wire(),
             control_revision: run.revision,
+            cancellation_requested: run.cancellation_requested(),
           })
         }
         let facts : @host.ClientRunCancellationFacts = {
@@ -456,7 +458,14 @@ fn NativeClientRunJournal::observe_unfinished_save(
       projection.wire(0L) is Ok(state_wire) else {
       return Err(CustodyLost)
     }
-    Ok(Some({ original: None, state_wire, control_revision: run.revision, }))
+    Ok(
+      Some({
+        original: None,
+        state_wire,
+        control_revision: run.revision,
+        cancellation_requested: run.cancellation_requested(),
+      }),
+    )
   })
 }
 

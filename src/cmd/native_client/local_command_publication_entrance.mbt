@@ -26,7 +26,7 @@ fn LocalCommandPreparationOriginal::prepare_publication_entrance(
   let outcome = local_host_result(
     self.with_command_journal_read(journal, (_, _) => {
       try {
-        self.reserve_publication_entrance_in_read(managed)
+        ignore(self.reserve_publication_entrance_in_read(managed))
         Ok(())
       } catch {
         ClientStop(message) => Err(message)
@@ -42,7 +42,8 @@ fn LocalCommandPreparationOriginal::prepare_publication_entrance(
 fn LocalCommandPreparationOriginal::reserve_publication_entrance_in_read(
   self : Self,
   managed : String,
-) -> Unit raise ClientStop {
+  allow_journal_status~ : Bool = false,
+) -> Bool raise ClientStop {
   guard self.publication_entrance_parent is None &&
     self.publication_entrance_parent_failure is None &&
     self.publication_entrance is None &&
@@ -53,6 +54,11 @@ fn LocalCommandPreparationOriginal::reserve_publication_entrance_in_read(
   let expected_parent = self
     .canonical_publication_parent(name)
     .unwrap_or_else(() => stop("LocalPublicationOriginalLocationChanged"))
+  let expected_managed = self.expected_publication_root()
+  let path = managed + "/" + name
+  guard expected_managed.path == path else {
+    stop("LocalPublicationOriginalLocationChanged")
+  }
   let parent = match
     @local_filesystem.open_private_root_in_current_read_context_with_custody(
       managed,
@@ -70,7 +76,8 @@ fn LocalCommandPreparationOriginal::reserve_publication_entrance_in_read(
       parent,
       expected_parent,
       name,
-      managed + "/" + name,
+      path,
+      { device: expected_managed.device, inode: expected_managed.inode, },
     ) {
     Ok(entrance) => {
       self.publication_entrance = Some(entrance)
@@ -78,12 +85,26 @@ fn LocalCommandPreparationOriginal::reserve_publication_entrance_in_read(
       .close()
       .unwrap_or_else(() => stop("LocalManagedRootCleanupPending"))
       self.publication_entrance_parent = None
+      true
     }
     Err(RefusedBeforeAcquisition(_)) =>
       stop("LocalPublicationOriginalLocationChanged")
     Err(CleanupRequired(failure)) => {
       self.publication_entrance_failure = Some(failure)
       match failure.issue() {
+        Filesystem(@local_filesystem.Lock(_)) if allow_journal_status => {
+          // The adopted directory already matched. A status may use the
+          // authenticated Journal after returning both failed-open children.
+          failure
+          .retry_cleanup()
+          .unwrap_or_else(() => stop("LocalPublicationEntranceUnavailable"))
+          self.publication_entrance_failure = None
+          parent
+          .close()
+          .unwrap_or_else(() => stop("LocalManagedRootCleanupPending"))
+          self.publication_entrance_parent = None
+          false
+        }
         Filesystem(@local_filesystem.Lock(_)) =>
           stop("LocalPublicationStoreLockUnavailable")
         _ => stop("LocalPublicationEntranceUnavailable")

@@ -221,7 +221,14 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
           command_preparation_result(
             operation.activate().map_err(issue => CommandStoreOperation(issue)),
           )
-          self.open_business_store(sqlite, managed, run, expected_managed~)
+          self.open_business_store(
+            sqlite,
+            managed,
+            run,
+            expected_managed.unwrap_or_else(() => {
+              self.expected_publication_root()
+            }),
+          )
         }
         Some(store) => {
           // The retained receipt already opened this same original Store.

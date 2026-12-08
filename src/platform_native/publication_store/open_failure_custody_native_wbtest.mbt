@@ -202,18 +202,42 @@ test "Store configuration refusal starts no partial owner and keeps the primary 
 }
 
 ///|
+test "Native Store entrance rejects the wrong results inode before creating its flock" {
+  let (_, path) = store_open_custody_fixture("publication-entrance-before-lock")
+  let parent = @filesystem.open_private_root(path).unwrap()
+  let authority = parent.private_ownership().unwrap()
+  let owner = parent.create_directory("original").unwrap()
+  ignore(parent.create_directory("results").unwrap())
+  let attempt = reserve_native_publication_store_entrance(
+    parent,
+    authority,
+    "results",
+    path + "/results",
+    owner,
+  )
+  guard attempt is Err(CleanupRequired(failure)) else {
+    fail("the wrong results inode reached the flock acquisition")
+  }
+  assert_true(failure.issue() is StateCollision)
+  assert_true(failure.lock is None && failure.failed_lock is None)
+  assert_true(failure.root.unwrap().check_directory_members([]) is Ok(_))
+  failure.retry_cleanup().unwrap()
+  parent.close().unwrap()
+}
+
+///|
 test "Native Store entrance rejects a reopened directory with different ownership before writing" {
   let (library, path) = store_open_custody_fixture(
     "publication-entrance-foreign",
   )
   let parent = @filesystem.open_private_root(path).unwrap()
   let authority = parent.private_ownership().unwrap()
-  ignore(parent.create_directory("results").unwrap())
+  let owner = parent.create_directory("results").unwrap()
   let wrong = parent.create_directory("other").unwrap()
   let store_path = path + "/other"
   // Keep the requested path equal so it cannot hide an ownership mismatch.
   let entrance = reserve_native_publication_store_entrance(
-    parent, authority, "results", store_path,
+    parent, authority, "results", store_path, owner,
   ).unwrap()
   let opened = open_store_owned_with_custody(
     library,
@@ -247,7 +271,7 @@ test "Native Store entrance hands the same held flock to the Store until close" 
   let owner = parent.create_directory("results").unwrap()
   let store_path = path + "/results"
   let entrance = reserve_native_publication_store_entrance(
-    parent, authority, "results", store_path,
+    parent, authority, "results", store_path, owner,
   ).unwrap()
   let original = entrance.held.unwrap()
   parent.close().unwrap()

@@ -97,7 +97,12 @@ fn LocalCommandPreparationOriginal::open_captured_reference_store(
     command_preparation_result(
       operation.activate().map_err(issue => CommandStoreOperation(issue)),
     )
-    owner.open_business_store(sqlite, managed, run)
+    owner.open_business_store(
+      sqlite,
+      managed,
+      run,
+      owner.expected_publication_root(),
+    )
   } else {
     owner.open_run_observation_store(sqlite, managed, run)
   }

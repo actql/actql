@@ -75,7 +75,11 @@ pub fn persist_effectful_result_snapshot_native(
     return Err(issue)
   }
   let writer = match
-    store.begin_payload(request, attempt=Some(context.publication_attempt)) {
+    store.begin_run_payload(
+      request,
+      context.publication_attempt,
+      context.run_definition,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Store(issue))
   }

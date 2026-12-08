@@ -31,12 +31,25 @@ fn require_adopted_publication_parent(
 }
 
 ///|
+fn LocalCommandPreparationOriginal::expected_publication_root(
+  self : Self,
+) -> @run_host.ClientLocalOriginalManagedRoot raise ClientStop {
+  guard self.journal is Some(capture) else {
+    stop("LocalPublicationOriginalStorageUnavailable")
+  }
+  local_host_result(capture.managed_root_original_in_original_read()).unwrap_or_else(() => {
+      stop("LocalPublicationOriginalLocationChanged")
+    },
+  )
+}
+
+///|
 fn LocalCommandPreparationOriginal::prepare_business_store_path(
   self : LocalCommandPreparationOriginal,
   managed : String,
   name : String,
-  expected_managed~ : @run_host.ClientLocalOriginalManagedRoot? = None,
-) -> (String, @local_filesystem.NativeFileOwnership?) raise ClientStop {
+  expected_managed : @run_host.ClientLocalOriginalManagedRoot,
+) -> (String, @local_filesystem.NativeFileOwnership) raise ClientStop {
   let business = self.business.unwrap_or_else(() => {
     stop("LocalBusinessOriginalUnavailable")
   })
@@ -76,16 +89,13 @@ fn LocalCommandPreparationOriginal::prepare_business_store_path(
     .private_ownership()
     .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
   let path = managed + "/" + name
-  if expected_managed is Some(original) &&
-    (
-      expected_parent is None ||
-      path != original.path ||
-      ownership.device != original.device ||
-      ownership.inode != original.inode
-    ) {
+  if expected_parent is None ||
+    path != expected_managed.path ||
+    ownership.device != expected_managed.device ||
+    ownership.inode != expected_managed.inode {
     stop("LocalPublicationOriginalLocationChanged")
   }
-  (path, expected_parent.map(_ => ownership))
+  (path, ownership)
 }
 
 ///|

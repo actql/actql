@@ -173,9 +173,17 @@ pub fn open_existing_store_with_custody(
 pub fn Store::begin_payload(
   _self : Store,
   _request : @payload.PublicationPayloadRequest,
-  attempt~ : @publication.PublicationContract? = None,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
-  ignore(attempt)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::begin_run_payload(
+  _self : Store,
+  _request : @payload.PublicationPayloadRequest,
+  _attempt : @publication.PublicationContract,
+  _run : @publication.PublicationContract,
+) -> Result[PayloadWriter, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -853,6 +861,7 @@ pub fn Store::reclaim_cancelled_save(
   _self : Store,
   _namespace_id : String,
   _scope_cid : String,
+  _original_run_id : String,
   _definition_cid : String,
   _limits : @publication.CommittedPublicationLimits,
 ) -> Result[Int32, NativePublicationStoreIssue] {
@@ -868,6 +877,7 @@ pub fn reserve_native_publication_store_entrance(
   _expected_parent : @filesystem.NativeFileOwnership,
   _name : String,
   _path : String,
+  _expected_root : @filesystem.NativeFileOwnership,
 ) -> Result[NativePublicationStoreEntrance, NativePublicationStoreOpenError] {
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }

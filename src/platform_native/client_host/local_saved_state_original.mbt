@@ -29,6 +29,7 @@ fn restore_native_saved_run_state(
             original: value.original,
             state_wire: value.state_wire,
             control_revision: value.control_revision,
+            cancellation_requested: run.cancellation_requested(),
           }),
           false,
         ),

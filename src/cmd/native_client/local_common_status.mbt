@@ -194,6 +194,7 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
         selected.original.reference(),
         sample.wire,
         sample.cancellation_requested,
+        journal_only=sample.journal_only,
         control,
         child,
         () => self.current_selected_status(selected.authority),
@@ -236,7 +237,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
   let by_reference = local_status_uses_reference_files(child)
   let store : Ref[@local_store.Store?] = Ref(None)
   let observed : Ref[@local_host.NativeClientStatusEvidence?] = Ref(None)
-  let cancellation_requested = Ref(false)
+  let journal_only = Ref(false)
   let check_store = (evidence : @local_host.NativeClientStatusEvidence) => {
     if store.val is Some(actual) &&
       evidence.check_store(actual, selected.namespace_id) is Err(issue) {
@@ -274,7 +275,6 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
               @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue)),
             )
         }
-        cancellation_requested.val = original.cancellation_requested()
         if observed.val is Some(evidence) && check_store(evidence) is Err(issue) {
           return Err(issue)
         }
@@ -325,8 +325,12 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     authorize: () => Ok(()),
     observe: (_, sample) => {
       self.status_read_scope((host, capture) => {
-        let result = try {
-          let retain_only = by_reference || cancellation_requested.val
+        let observe = fn() -> Result[
+          @run_host.ClientStatusObservation[
+            @local_host.NativeClientStatusEvidence,
+          ],
+          LocalCommonStatusIssue,
+        ] raise ClientStop {
           let prior = local_host_result(
             capture.restore_status_original_in_original_read(
               selected.authority,
@@ -335,9 +339,14 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
             ),
           )
           match prior {
-            Ok(value) if retain_only || !value.has_published_manifest() =>
+            Ok(value) if !value.has_published_manifest() ||
+              value.cancellation_requested() =>
               @local_host.native_status_retained_observation(value)
-            Err(@local_host.ModelProofRequired) if retain_only =>
+            Ok(value) if by_reference => {
+              journal_only.val = true
+              @local_host.native_status_retained_observation(value)
+            }
+            Err(@local_host.ModelProofRequired) if by_reference =>
               @local_host.native_status_retained_observation(
                 self.read_model_terminal_observation_state(
                   host,
@@ -349,13 +358,27 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
                   selected.namespace_id,
                 ),
               )
-            Err(issue) if retain_only =>
+            Err(issue) if by_reference =>
               Err(
                 @run_host.StatusObservationFailure(
                   @local_host.StatusSavedState(issue),
                 ),
               )
             _ => {
+              let open = self.run_observation is Some(observation) &&
+                observation.store is Some(_)
+              if prior is Ok(value) && !open {
+                let managed = local_host_result(
+                  capture.managed_root_path_in_original_read(),
+                ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
+                if !self.reserve_publication_entrance_in_read(
+                    managed,
+                    allow_journal_status=true,
+                  ) {
+                  journal_only.val = true
+                  return @local_host.native_status_retained_observation(value)
+                }
+              }
               let run_file = self.bind_run_observation_runtime(
                 host, capture, configuration, runtime,
               )
@@ -376,7 +399,8 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
               )
             }
           }
-        } catch {
+        }
+        let result = observe() catch {
           ClientStop(message) => {
             command_failure.val = Some(message)
             return Err(@run_host.StatusOriginalUnavailable)
@@ -435,9 +459,14 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
   let prior = evidence.prior()
   (
     {
-      wire,
+      wire: if journal_only.val {
+        local_status_unverified_results(wire)
+      } else {
+        wire
+      },
       original_checkpoint: prior.is_original_checkpoint(),
-      cancellation_requested: cancellation_requested.val,
+      cancellation_requested: prior.cancellation_requested(),
+      journal_only: journal_only.val,
     },
     prior.control_revision(),
   )

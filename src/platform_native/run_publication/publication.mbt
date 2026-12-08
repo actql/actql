@@ -580,9 +580,10 @@ pub fn persist_publication_output_native(
     return Err(issue)
   }
   let writer = match
-    store.begin_payload(
+    store.begin_run_payload(
       payload_request,
-      attempt=Some(context.publication_attempt),
+      context.publication_attempt,
+      context.run_definition,
     ) {
     Ok(value) => value
     Err(issue) => {
