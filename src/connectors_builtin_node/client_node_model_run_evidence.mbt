@@ -92,7 +92,7 @@ fn retain_node_model_run_evidence(
         capacity=selected.length(),
       )
       for original in selected {
-        guard seal_node_model_evidence_bytes(
+        guard seal_node_private_evidence_bytes(
             storage.key,
             original.aad,
             @utf8.encode(original.wire),

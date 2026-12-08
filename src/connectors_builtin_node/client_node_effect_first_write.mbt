@@ -122,16 +122,34 @@ pub fn client_commit_node_effect_waiting(
   fund_encoding : (Int32, Int32, Int32, Int32) -> Bool,
   assert_current : () -> Unit,
   effect_authorization : String,
+  continuation_wire : String,
+  storage : ClientNodeModelEvidenceStorage,
+  max_reservations : Int64,
 ) -> (String, String, String, String, () -> Bool) {
   let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
     claim.receipt,
   )
   let mut receipt = None
   let outcome = journal.commit_run_write(
-    _ => {
-      let (checkpoint, approval) = match
+    rows => {
+      let (checkpoint, approval, continuation) = match
         @publication_host.admit_client_effect_checkpoint_gate(
-          checkpoint_body, effect_authorization, fund_checkpoint,
+          checkpoint_body,
+          effect_authorization,
+          continuation_wire,
+          @publication.private_evidence_plaintext_limit(
+            storage.max_record_bytes,
+          ),
+          extent => {
+            match @publication.private_evidence_record_bytes(extent) {
+              Some(envelope) =>
+                (storage.fund)(
+                  4L * extent.to_int64() + 3L * envelope.to_int64() + 512L,
+                )
+              None => false
+            }
+          },
+          fund_checkpoint,
         ) {
         Ok(gate) => gate
         Err(issue) => {
@@ -181,7 +199,54 @@ pub fn client_commit_node_effect_waiting(
         row: { key: key.key, revision: 0L, body, },
       }
       let (checkpoint_cid, checkpoint_id, state) = step.receipt()
-      let write = { ..plan, guards: [plan.guards[0], execution], }
+      guard @publication.private_evidence_aad(
+          "continuation_record",
+          checkpoint.checkpoint.continuation_state_cid,
+        )
+        is Some(aad) &&
+        @publication.private_evidence_record_bytes(continuation.length())
+        is Some(extent) &&
+        reserve_node_model_evidence(
+          rows,
+          storage,
+          (extent.to_int64(), 1L),
+          max_reservations,
+        )
+        is Ok(_) &&
+        seal_node_private_evidence_bytes(storage.key, aad, continuation)
+        is Some(envelope) else {
+        @node_journal.abort_write(
+          node_effect_journal_error("ClientEffectRunJournalCapacityUnavailable"),
+        )
+        return None
+      }
+      insert_node_delivery_reservation(
+        rows,
+        model_evidence_quota,
+        "effect-continuation:" + checkpoint_cid,
+        extent.to_int64(),
+        1L,
+      )
+      let holding : @publication_host.ClientJournalPhysicalMutation = {
+        target: {
+          namespace_name: "effect_continuation_custody",
+          key: checkpoint_cid,
+        },
+        expected_revision: None,
+        body: envelope,
+      }
+      let count = plan.mutations.length()
+      let write = {
+        ..plan,
+        guards: [plan.guards[0], execution],
+        mutations: FixedArray::makei(count + 1, index => {
+          if index == count {
+            holding
+          } else {
+            plan.mutations[index]
+          }
+        }),
+      }
       receipt = Some(
         (checkpoint_cid, checkpoint_id, state.run_id, state.wire, write),
       )

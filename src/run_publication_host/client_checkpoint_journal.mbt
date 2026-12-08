@@ -201,9 +201,12 @@ fn decode_client_effect_checkpoint_authorization(
 pub fn admit_client_effect_checkpoint_gate(
   body : String,
   authorization : String,
+  continuation : String,
+  continuation_limit : Int32,
+  fund_continuation : (Int32) -> Bool,
   fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[
-  (@checkpoint.SealedCheckpoint, ClientEffectCheckpointAuthorization),
+  (@checkpoint.SealedCheckpoint, ClientEffectCheckpointAuthorization, Bytes),
   ClientEffectWaitingStepIssue,
 ] {
   let limits = client_checkpoint_journal_limits()
@@ -222,7 +225,18 @@ pub fn admit_client_effect_checkpoint_gate(
     is Some(gate) else {
     return Err(Waiting(InvalidMaterial))
   }
-  Ok((checkpoint, gate))
+  guard @scalar.admit_utf8_length(continuation, continuation_limit)
+    is Ok(extent) &&
+    extent > 0 &&
+    fund_continuation(extent) else {
+    return Err(Encoding(CapacityExceeded))
+  }
+  let retained = @utf8.encode(continuation)
+  guard "sha256:" + @sha.hex(retained) ==
+    checkpoint.checkpoint.continuation_state_cid else {
+    return Err(Waiting(InvalidMaterial))
+  }
+  Ok((checkpoint, gate, retained))
 }
 
 ///|

@@ -13,6 +13,7 @@ import {encodeJournalWord64} from '../host-common/runtime-result-delivery-contro
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -52,7 +53,7 @@ type EffectCheckpointGate = Readonly<{
 }>;
 type EffectCheckpointReceipt = Readonly<{checkpointCid: string; checkpointId: string;
   runId: string; runState: WireRunState; runStateWire: string}>;
-type PersistEffectCheckpoint = (input: EffectCheckpointGate) => EffectCheckpointReceipt;
+type PersistEffectCheckpoint = (input: EffectCheckpointGate, continuation: string) => Promise<EffectCheckpointReceipt>;
 type PhysicalEffect = Parameters<NodeValuesPhysicalContinuation<unknown>>;
 type EffectWaitingRuntime = Readonly<{
   clientCommitNodeEffectWaiting(journal: Journal['scopedFacts'], claim: PhysicalEffect[1],
@@ -60,7 +61,9 @@ type EffectWaitingRuntime = Readonly<{
     at: string, fundRun: NodeValuesSubmissionOriginal['fundRun'],
     fundCheckpoint: NodeValuesSubmissionOriginal['fundEncode'],
     fundEncoding: (bytes: number, nodes: number, depth: number, held: number) => boolean,
-    assertCurrent: () => void, approval: string): unknown;
+    assertCurrent: () => void, approval: string, continuation: string,
+    storage: Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund(bytes: bigint): boolean},
+    maxReservations: bigint): unknown;
 }>;
 type EffectStart = Readonly<{
   requested: object;
@@ -216,14 +219,14 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       : admitAndStart(submission, prepared, bound, policy);
   }
 
-  function bindEffectCheckpoint(prepared: NodeValuesSubmissionOriginal, original: PhysicalEffect[1],
+  function bindEffectCheckpoint(prepared: NodeValuesSubmissionOriginal, claim: PhysicalEffect[1],
       assertSameOwner: PhysicalEffect[2]) {
     const {current, fundRun, fundEncode} = prepared;
     const runtime = moon as EffectWaitingRuntime;
     let confirmed: Readonly<{cid: string; observe(): boolean}> | undefined;
-    const persist: PersistEffectCheckpoint = gate => {
+    const persist: PersistEffectCheckpoint = (gate, continuation) => original.withModelEvidenceKey(evidence => {
       const {body, binding, authorities, decisionSubjectCid, requestedClaims, configurationCid} = gate;
-      const receipt = runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, original,
+      const receipt = runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, claim,
         typeof body === 'string' ? body : JSON.stringify(body), {
           authorization_context_cid: binding.authorizationContextCid,
           environment_binding_cid: binding.environmentBindingCid,
@@ -236,14 +239,15 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
           configuration_cid: configurationCid ?? null,
           decision_subject_cid: decisionSubjectCid,
           requested_claims: [...requestedClaims].sort(),
-        }));
+        }), continuation, {...evidence, fund: bytes => original.fundModelEvidence(prepared, bytes)},
+        BigInt(localSqliteFormat.ordinaryReservationLimit));
       const runStateWire = runtimeField(receipt, 3) as string;
       const checkpointCid = runtimeField(receipt, 0) as string;
       confirmed = {cid: checkpointCid, observe: runtimeField(receipt, 4) as () => boolean};
       return Object.freeze({checkpointCid,
         checkpointId: runtimeField(receipt, 1) as string, runId: runtimeField(receipt, 2) as string,
         runState: JSON.parse(runStateWire) as WireRunState, runStateWire});
-    };
+    });
     return {persist, observe(checkpointCid: string) {
       return confirmed?.cid === checkpointCid ? confirmed.observe() : undefined;
     }};

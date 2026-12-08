@@ -147,7 +147,7 @@ pub fn client_retain_node_model_captured_input(
           run.max_reservations,
         )
         is Ok(_) &&
-        seal_node_model_evidence_bytes(
+        seal_node_private_evidence_bytes(
           storage.key,
           aad,
           body,

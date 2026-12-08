@@ -77,7 +77,7 @@ fn seal_node_model_evidence(
   guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
     return None
   }
-  seal_node_model_evidence_bytes(
+  seal_node_private_evidence_bytes(
     key,
     aad,
     @utf8.encode(@publication.run_evidence_value_json(evidence)),
@@ -85,7 +85,7 @@ fn seal_node_model_evidence(
 }
 
 ///|
-fn seal_node_model_evidence_bytes(
+fn seal_node_private_evidence_bytes(
   key : Bytes,
   aad : Bytes,
   plain : Bytes,
