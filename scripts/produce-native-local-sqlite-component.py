@@ -120,8 +120,8 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path,
         (ROOT / 'scripts/native-cli-local-runtime.mjs', 65536),
         (ROOT / 'packages/native-cli/lib/local-runtime.mjs', 65536),
         (SQLITE.SOURCE / 'prepare.py', 65536), (SQLITE.SOURCE / 'source.json', 65536),
-        (ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h', 65536),
-        (ROOT / 'packages/python-local-runtime/native/pre-root/scoped-read-source.json', 65536),
+        (NATIVE.STOCK_RUNTIME_RECIPE, 65536),
+        *((path, 65536) for path in NATIVE.COMMAND_HEADERS.values()),
     )}
     destination.mkdir(parents=True, exist_ok=False)
     (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
