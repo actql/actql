@@ -750,6 +750,7 @@ pub fn open_original_local_store_with_custody(
   ignore(diagnostic_ceiling)
   ignore(root_ownership)
   ignore(combined_journal)
+  ignore(entrance)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 
@@ -869,7 +870,7 @@ pub fn Store::reclaim_cancelled_save(
 }
 
 ///|
-struct NativePublicationStoreEntrance {}
+type NativePublicationStoreEntrance
 
 ///|
 pub fn reserve_native_publication_store_entrance(

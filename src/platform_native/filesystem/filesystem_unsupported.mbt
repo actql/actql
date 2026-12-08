@@ -68,6 +68,7 @@ pub fn Root::lock_original_directory(
   _original : NativeFileOwnership,
   shared~ : Bool = false,
 ) -> Result[Unit, NativeFilesystemIssue] {
+  ignore(shared)
   Err(UnsupportedTarget)
 }
 
