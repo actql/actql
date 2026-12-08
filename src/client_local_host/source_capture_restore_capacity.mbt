@@ -109,7 +109,6 @@ fn source_capture_restoration_capacity(
   original_capacity? : (Int64, Int64),
   metadata_facts~ : @execution.RetainedReadmissionFacts? = None,
 ) -> @execution.ExecutionCapacity? {
-  let max_rows = input_policy.map(value => value.max_rows).unwrap_or(100)
   let wire = input_policy
     .map(value => value.wire)
     .unwrap_or_else(source_capture_wire)
@@ -131,7 +130,9 @@ fn source_capture_restoration_capacity(
   } else {
     descriptor.length()
   }
-  let count = if descriptor.length() > 8192 || rows.length() > max_rows {
+  let exceeds_policy = input_policy is Some(policy) &&
+    rows.length() > policy.max_rows
+  let count = if descriptor.length() > 8192 || exceeds_policy {
     0
   } else {
     rows.length()

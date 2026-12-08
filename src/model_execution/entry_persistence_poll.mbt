@@ -51,6 +51,33 @@ pub fn model_call_entry_persistence(
 }
 
 ///|
+/// Start the physical save once, using the original Entry's retained view.
+pub fn begin_model_call_entry_persistence(
+  entry : ModelCallEntry,
+  prepared : ModelPreparedCallSet,
+  start_save : (() -> Unit, () -> Unit) -> Unit,
+) -> ModelCallEntryPersistence? {
+  if entry.persistence is Some(view) && physical_equal(entry.prepared, prepared) {
+    return Some(view)
+  }
+  let observed = Ref(ModelEntryPersistenceObservation::Pending)
+  guard model_call_entry_persistence(entry, prepared, () => observed.val)
+    is Some(view) else {
+    return None
+  }
+  start_save(
+    () => {
+      observed.val = match acknowledge_saved_model_call_entry(entry, prepared) {
+        Some(acknowledgement) => Saved(acknowledgement)
+        None => Unknown
+      }
+    },
+    () => observed.val = Unknown,
+  )
+  Some(view)
+}
+
+///|
 /// Polling never re-enters a save or issues a transport claim. A terminal
 /// result is immutable; the original ACK is checked by physical identity.
 pub fn poll_model_call_entry_persistence(

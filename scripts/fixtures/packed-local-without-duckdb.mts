@@ -2,7 +2,7 @@
 // a substitute Host. Expected rows and columns are independent literals.
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, readdir, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire, registerHooks} from 'node:module';
 import {resolve} from 'node:path';
 import {canonicalJson} from '@actql/sdk/host-port';
@@ -264,6 +264,43 @@ if (mode === 'initial') {
         }
         const listing = await project.aql('FROM LIST_FILES(local) |> SELECT path |> ORDER BY path');
         assert.deepEqual(await listing.all(), [...selection].sort().map(resource => ({path: resource + '.csv'})));
+        if (originalIssueProject) {
+          const csv = resolve('data', 'small.csv');
+          const writeGeneration = async (contents: string) => {
+            const replacement = resolve('small.csv.next');
+            await writeFile(replacement, contents, {flag: 'wx'});
+            await rename(replacement, csv);
+          };
+          for (const count of [255, 256, 257]) {
+            const rows = Array.from({length: count}, (_, offset) =>
+              ({id: String(offset + 1), name: 'A'}));
+            const wire = 'id,name\n' + rows.map(row => row.id + ',' + row.name + '\n').join('');
+            await writeGeneration(wire);
+            const sql = 'SELECT id, name FROM local.small ORDER BY id';
+            const result = await project.sql(sql);
+            assert.deepEqual(await result.all(), rows);
+            if (count === 257) {
+              const replacement = wire.replace('1,A\n', '1,B\n');
+              assert.equal(replacement.length, wire.length);
+              await writeGeneration(replacement);
+              assert.deepEqual(await (await project.sql(sql)).all(), [{id: '1', name: 'B'}, ...rows.slice(1)]);
+              assert.deepEqual(await result.all(), rows);
+            }
+          }
+          await writeGeneration(data.small);
+          // The physical reader visits all regular files, including filtered
+          // ones. Isolate its former cumulative file bound from execution
+          // limits on the materialized result of an unfiltered listing.
+          const bulk = resolve('data', 'bulk');
+          await mkdir(bulk);
+          for (let index = 1; index <= 1_000; index++) {
+            await writeFile(resolve(bulk, String(index) + '.txt'), '', {flag: 'wx'});
+            if (index >= 998) {
+              const result = await project.aql("FROM LIST_FILES(local, glob => '*.csv') |> SELECT path");
+              assert.deepEqual(await result.all(), [{path: 'small.csv'}]);
+            }
+          }
+        }
       } finally { await project.close(); }
       await assert.rejects(stat(resolve('.actql/publication/owner/owner.json')), {code: 'ENOENT'});
       for (const resource of selection) {
@@ -273,4 +310,40 @@ if (mode === 'initial') {
   }
   assert.equal(networkCalls, 0);
   console.log('Packed Local CSV: fresh one- and two-table Projects checked and returned exact typed rows and first close');
+}
+
+if (mode === 'initial') {
+  const consumerRoot = process.cwd();
+  process.chdir(resolve(consumerRoot, 'source-mock'));
+  try {
+    const project = await connect({mode: 'local', profile: 'mock', installation: {directory: '.actql'}});
+    try {
+      const data = resolve('mock', 'data.json');
+      const original = JSON.parse(await readFile(data, 'utf8'));
+      const publish = async () => {
+        const next = data + '.next';
+        await writeFile(next, JSON.stringify(original), {flag: 'wx'});
+        await rename(next, data);
+      };
+      for (const count of [99, 100, 101]) {
+        const rows = Array.from({length: count}, (_, index) =>
+          ({account_id: 'account-' + index, active_users: index, trend: 'down'}));
+        original.snowflake.usage_30d.rows = rows;
+        await publish();
+        const sql = 'SELECT account_id, trend FROM snowflake.usage_30d';
+        const result = await project.sql(sql);
+        const expected = rows.map(({account_id, trend}) => ({account_id, trend}));
+        const byId = (a: {account_id: string}, b: {account_id: string}) => a.account_id.localeCompare(b.account_id);
+        assert.deepEqual((await result.all() as typeof expected).sort(byId), expected.sort(byId));
+        if (count === 101) {
+          rows[0].trend = 'flat';
+          await publish();
+          const latest = await project.sql(sql);
+          const updated = rows.map(({account_id, trend}) => ({account_id, trend}));
+          assert.deepEqual((await latest.all() as typeof updated).sort(byId), updated.sort(byId));
+          assert.deepEqual((await result.all() as typeof expected).sort(byId), expected);
+        }
+      }
+    } finally { await project.close(); }
+  } finally { process.chdir(consumerRoot); }
 }

@@ -42,7 +42,7 @@ export function interfaceGenerationFreshness(root: string) {
   for (const name of generators) execFileSync(process.execPath, [join(root, 'scripts', name), '--check',
     ...(name === 'check-stage-semantics.mjs' ? ['--root', root] : [])], {
     cwd: root, timeout: 60000, maxBuffer: 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']});
-  const localGenerators = ['generate-local-wasm-abi.py', 'generate-local-native-runtime-binding.py',
+  const localGenerators = ['generate-local-native-runtime-binding.py',
     'generate-local-native-shim-bindings.py'];
   for (const name of localGenerators) execFileSync('python3', ['-B', join(root, 'scripts', name), '--check'], {
     cwd: root, timeout: 15000, maxBuffer: 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']});

@@ -1,20 +1,57 @@
 ///|
-/// Bookkeeping of the already authenticated Release, not execution authority.
-/// The original admitted graph bounds this holder's distinct task duties.
+priv struct HolderRelease {
+  request : @remote.DispatchRequest
+  mut relay_pending : Bool
+}
+
+///|
+/// Bookkeeping of the already authenticated Release. Each explicit delivery
+/// gets an offer, including a repeat asking for the holder's observation.
 fn remember_holder_release(
   holder : @remote.DispatchRequest,
-  retained : Map[String, @remote.DispatchRequest],
+  retained : Map[String, HolderRelease],
   request : @remote.DispatchRequest,
   max_tasks : Int32,
-) -> Bool {
-  guard holder_can_receive(holder, request) else { return false }
+) -> HolderRelease? {
+  guard holder_can_receive(holder, request) else { return None }
   let identity = @remote.dispatch_request_identity(request)
-  if retained.contains(identity) {
-    return true
+  if retained.get(identity) is Some(original) {
+    original.relay_pending = true
+    return Some(original)
   }
-  guard max_tasks > 0 && retained.length() < max_tasks else { return false }
-  retained[identity] = request
-  true
+  guard max_tasks > 0 && retained.length() < max_tasks else { return None }
+  let release = { request, relay_pending: true, }
+  retained[identity] = release
+  Some(release)
+}
+
+///|
+fn relay_holder_release(
+  identity : String,
+  release : HolderRelease,
+  send : (String) -> Bool,
+) -> Bool {
+  if release.relay_pending && send("release " + identity) {
+    release.relay_pending = false
+    report("release-relayed", [("request_cid", identity)])
+  }
+  !release.relay_pending
+}
+
+///|
+/// A failed offer can advance a different, older frame. Retry the same
+/// authenticated Release on the live holder's progress cadence before any
+/// new Review tick. A relay leaves the original duty available to recovery.
+fn relay_holder_progress(
+  releases : Map[String, HolderRelease],
+  send : (String) -> Bool,
+) -> Unit {
+  for identity, release in releases {
+    if !relay_holder_release(identity, release, send) {
+      return
+    }
+  }
+  ignore(send("effect-review"))
 }
 
 ///|
@@ -71,12 +108,12 @@ fn begin_ended_holder_releases(
     None => return false
   }
   let mut begun = true
-  for request in original.original.releases.values() {
+  for release in original.original.releases.values() {
     if !begin_ended_holder_release(
         journal,
         delegation,
         environment.site_generation,
-        request,
+        release.request,
       ) {
       begun = false
     }
@@ -176,13 +213,13 @@ fn finish_ended_holder_releases(
 ) -> Bool raise CommandStop {
   let identities = original.original.releases.keys().to_array()
   for identity in identities {
-    guard original.original.releases.get(identity) is Some(request) else {
+    guard original.original.releases.get(identity) is Some(release) else {
       continue
     }
     if finish_stopped_control_release(
         matches,
         environment,
-        request,
+        release.request,
         delegation,
         recovery,
         close_failures,

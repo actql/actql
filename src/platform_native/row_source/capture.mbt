@@ -434,7 +434,6 @@ fn file_capture_selected_input_valid(
   limits.page.max_depth > 0 &&
   limits.page.max_depth <= 32 &&
   limits.page.max_rows > 0 &&
-  limits.page.max_rows <= 100 &&
   limits.max_work > 0 &&
   limits.max_work <= 20000000 &&
   limits.chunk_bytes > 0 &&

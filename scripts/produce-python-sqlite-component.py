@@ -367,22 +367,29 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path, sdk: 
     return record
 
 
-PROCESS_IMPORTS = frozenset('actql_' + name for name in (
-    'native_owned_current', 'native_owned_retire', 'native_file_scoped_allocate',
-    'native_file_scoped_free', 'read_context_retain',
-    'read_context_release_after_owner_ack', 'bootstrap_current_read_context'))
+PROCESS_IMPORTS = frozenset((
+    'actql_native_owned_current', 'actql_native_owned_retire',
+    'actql_native_file_scoped_allocate', 'actql_native_file_scoped_free',
+    'actql_read_context_retain', 'actql_read_context_release_after_owner_ack',
+    'actql_bootstrap_current_read_context'))
+COMMAND_IMPORTS = frozenset(('actql_native_read_is_current',))
+COMMAND_EXPORTS = (EXPORTS - {'_actql_sqlite_component_bind'}) | {
+    '_actql_sqlite_component_bind_command_heap'}
+COMMAND_READ_HEADER = ROOT / 'src/platform_native/host_bootstrap/read_lifetime.h'
 
-
-def inspect_process_component(library: Path, *, execute: Any = subprocess.check_output) -> dict[str, Any]:
+def inspect_process_component(library: Path, *, command_heap: bool = False,
+                              execute: Any = subprocess.check_output) -> dict[str, Any]:
     """Check the component image only; no process provider or physical admission."""
     observed = identity(library, 64 * 1024 * 1024)
     def read(tool: str, arguments: list[str]) -> str:
         return cast(str, execute([tool, *arguments], text=True))
     names = {line.split()[-1] for line in read('/usr/bin/nm', ['-gU', str(library)]).splitlines()}
-    require(names == EXPORTS, 'Unexpected process SQLite component exports')
+    require(names == (COMMAND_EXPORTS if command_heap else EXPORTS),
+            'Unexpected process SQLite component exports')
     undefined = set(read('/usr/bin/nm', ['-u', str(library)]).split())
+    imports = COMMAND_IMPORTS if command_heap else PROCESS_IMPORTS
     require({name for name in undefined if name.startswith('_actql_')} ==
-            {'_' + name for name in PROCESS_IMPORTS},
+            {'_' + name for name in imports},
             'Original process SQLite provider imports differ')
     links = read('/usr/bin/otool', ['-L', str(library)])
     dependencies = [line.strip().split(' (', 1)[0] for line in links.splitlines()[1:]]
@@ -396,12 +403,12 @@ def inspect_process_component(library: Path, *, execute: Any = subprocess.check_
     require(identity(library, 64 * 1024 * 1024) == observed,
             'Process SQLite component changed during inspection')
     return {'library': observed, 'exports': sorted(names),
-            'provider_imports': sorted(PROCESS_IMPORTS), 'links': links,
+            'provider_imports': sorted(imports), 'links': links,
             'minimum_macos': minimum[1]}
 
 
 def build_process_import(source: str, archive: Path, clang: Path, sdk: Path,
-                         destination: Path, seconds: int) -> dict[str, Any]:
+                         destination: Path, seconds: int, *, command_heap: bool = False) -> dict[str, Any]:
     """Compile for the existing Native executable namespace, never another DLL.
 
     The same original process provider is still mandatory at actual bind. This
@@ -423,6 +430,8 @@ def build_process_import(source: str, archive: Path, clang: Path, sdk: Path,
         (sdk / 'SDKSettings.json', 1024 * 1024), (SOURCE / 'source.json', 65536),
         (ROOT / 'scripts/produce-python-sqlite-component.py', 65536),
         (ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h', 65536))}
+    if command_heap:
+        inputs[str(COMMAND_READ_HEADER)] = identity(COMMAND_READ_HEADER, 65536)
     deadline = time.monotonic() + seconds
     steps: list[dict[str, Any]] = []
     environment = {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'SDKROOT': str(sdk),
@@ -441,11 +450,13 @@ def build_process_import(source: str, archive: Path, clang: Path, sdk: Path,
     common = [str(clang), '-std=c11', staged['optimization'], '-fPIC', '-fvisibility=hidden',
               '-mmacosx-version-min=11.0', '-isysroot', str(sdk), '-I' + str(stage),
               '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root')]
+    if command_heap:
+        common += ['-DACTQL_SQLITE_COMMAND_HEAP', '-I' + str(COMMAND_READ_HEADER.parent)]
     run('compile', common + ['-MD', '-MF', str(destination / 'component.d'),
                             '-c', str(stage / 'component.c'), '-o', str(obj)])
     run('link-process-imports', common + ['-dynamiclib', str(obj),
         '-Wl,-undefined,dynamic_lookup', '-Wl,-install_name,@rpath/' + LIBRARY, '-o', str(library)])
-    inspected = inspect_process_component(library)
+    inspected = inspect_process_component(library, command_heap=command_heap)
     dependencies = shlex.split((destination / 'component.d').read_text().replace('\\\n', ' ').split(':', 1)[1])
     compiled = {path: compiled_input(Path(path), sdk) for path in sorted(set(dependencies))}
     for path, expected in inputs.items():
@@ -480,6 +491,7 @@ def linux_process_architecture(process_target: str) -> tuple[str, str, int]:
 
 
 def inspect_linux_process_component(library: Path, *, process_target: str = 'linux-arm64-gnu',
+                                    command_heap: bool = False,
                                     execute: Any = subprocess.check_output) -> dict[str, Any]:
     """Inspect the selected ELF image; actual same-process binding is separate."""
     architecture, image, machine = linux_process_architecture(process_target)
@@ -495,7 +507,8 @@ def inspect_linux_process_component(library: Path, *, process_target: str = 'lin
         return cast(str, execute([tool, *arguments], text=True))
     definitions = read('/usr/bin/nm', ['-D', '--defined-only', str(library)])
     names = {line.split()[-1] for line in definitions.splitlines() if line.strip()}
-    require(names == {name[1:] for name in EXPORTS}, 'Unexpected Linux SQLite component exports')
+    expected_exports = COMMAND_EXPORTS if command_heap else EXPORTS
+    require(names == {name[1:] for name in expected_exports}, 'Unexpected Linux SQLite component exports')
     unresolved = read('/usr/bin/nm', ['-D', '--undefined-only', str(library)])
     imports: set[str] = set()
     for line in unresolved.splitlines():
@@ -509,7 +522,8 @@ def inspect_linux_process_component(library: Path, *, process_target: str = 'lin
             require(not name.startswith('sqlite3_') and re.fullmatch(
                 r'[A-Za-z_][A-Za-z0-9_]*@GLIBC_[0-9]+(?:\.[0-9]+)*', name) is not None,
                 'Unexpected Linux component system import')
-    require(imports == PROCESS_IMPORTS, 'Original process SQLite provider imports differ')
+    require(imports == (COMMAND_IMPORTS if command_heap else PROCESS_IMPORTS),
+            'Original process SQLite provider imports differ')
     dynamic = read('/usr/bin/readelf', ['--dynamic', '--wide', str(library)])
     dependencies = re.findall(r'\(NEEDED\).*\[([^\]]+)\]', dynamic)
     require(len(dependencies) == len(set(dependencies)) and 'libc.so.6' in dependencies
@@ -534,6 +548,7 @@ def inspect_linux_process_component(library: Path, *, process_target: str = 'lin
 def build_linux_process_import(source: str, archive: Path, clang: Path,
                                destination: Path, seconds: int, *,
                                process_target: str = 'linux-arm64-gnu',
+                               command_heap: bool = False,
                                system_header_roots: tuple[Path, ...] = ()) -> dict[str, Any]:
     """Prepare one ELF for the same original process; never a second provider.
 
@@ -565,6 +580,8 @@ def build_linux_process_import(source: str, archive: Path, clang: Path,
         (ROOT / 'scripts/produce-python-sqlite-component.py', 65536),
         (ROOT / 'scripts/linux_component_headers.py', 65536),
         (ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h', 65536))}
+    if command_heap:
+        inputs[str(COMMAND_READ_HEADER)] = identity(COMMAND_READ_HEADER, 65536)
     destination.mkdir(parents=True, exist_ok=False)
     deadline, steps = time.monotonic() + seconds, []
     environment = {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'}
@@ -591,17 +608,20 @@ def build_linux_process_import(source: str, archive: Path, clang: Path,
     if process_target == 'linux-arm64-gnu':
         common.append('-mno-outline-atomics')
     common += ['-I' + str(stage), '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root')]
+    if command_heap:
+        common += ['-DACTQL_SQLITE_COMMAND_HEAP', '-I' + str(COMMAND_READ_HEADER.parent)]
     run('compile', common + ['-MD', '-MF', str(destination / 'component.d'),
                             '-c', str(stage / 'component.c'), '-o', str(obj)])
     exports = destination / 'component.exports'
-    exports.write_text('{ global:\n' + ''.join('  ' + name[1:] + ';\n' for name in sorted(EXPORTS))
+    expected_exports = COMMAND_EXPORTS if command_heap else EXPORTS
+    exports.write_text('{ global:\n' + ''.join('  ' + name[1:] + ';\n' for name in sorted(expected_exports))
                        + 'local: *;\n};\n')
     run('link-process-imports', [str(clang), '-shared', '-nostartfiles', str(obj),
         '-Wl,--version-script=' + str(exports), '-Wl,-soname,' + LINUX_LIBRARY,
         '-Wl,-z,now', '-Wl,-z,relro', '-o', str(library), '-ldl', '-lpthread', '-lm'])
     require(Path('/usr/bin/nm').resolve(strict=True) == nm
             and Path('/usr/bin/readelf').resolve(strict=True) == readelf, 'Selected Linux inspection tool changed')
-    inspected = inspect_linux_process_component(library, process_target=process_target)
+    inspected = inspect_linux_process_component(library, process_target=process_target, command_heap=command_heap)
     require(Path('/usr/bin/nm').resolve(strict=True) == nm
             and Path('/usr/bin/readelf').resolve(strict=True) == readelf, 'Selected Linux inspection tool changed')
     dependencies = shlex.split((destination / 'component.d').read_text().replace('\\\n', ' ').split(':', 1)[1])
@@ -644,6 +664,7 @@ if __name__ == '__main__':
     binding = parser.add_mutually_exclusive_group(required=True)
     binding.add_argument('--provider-receipt', type=Path)
     binding.add_argument('--process-provider', action='store_true')
+    parser.add_argument('--command-heap', action='store_true')
     parser.add_argument('--clang', type=Path, required=True)
     parser.add_argument('--sdk', type=Path)
     parser.add_argument('--process-target', choices=('darwin-arm64', 'linux-arm64-gnu', 'linux-x64-gnu'), default='darwin-arm64')
@@ -654,6 +675,7 @@ if __name__ == '__main__':
     parser.add_argument('--diagnostic-retained-provider-source',
                         help='Explicit mixed-source candidate only; never a matching release cohort')
     args = parser.parse_args()
+    require(not args.command_heap or args.process_provider, 'A command heap requires a process component')
     require(not args.system_header_root or (args.process_provider and args.process_target.startswith('linux-')),
             'Additional system-header roots require a Linux process component')
     if args.process_provider:
@@ -662,11 +684,12 @@ if __name__ == '__main__':
         if args.process_target in ('linux-arm64-gnu', 'linux-x64-gnu'):
             require(args.sdk is None, 'Linux process preparation does not accept a Darwin SDK')
             result = build_linux_process_import(args.source, args.archive, args.clang, args.destination, args.seconds,
-                process_target=args.process_target, system_header_roots=tuple(args.system_header_root))
+                process_target=args.process_target, command_heap=args.command_heap,
+                system_header_roots=tuple(args.system_header_root))
         else:
             require(args.sdk is not None, 'Darwin process preparation requires its selected SDK')
             result = build_process_import(args.source, args.archive, args.clang,
-                args.sdk, args.destination, args.seconds)
+                args.sdk, args.destination, args.seconds, command_heap=args.command_heap)
     else:
         require(args.sdk is not None and args.process_target == 'darwin-arm64',
                 'The original Python bundle requires its selected Darwin SDK and provider')
