@@ -95,8 +95,9 @@ test('named credential read caller keeps metadata authorization separate from sa
   const after = f.read(metadata, {grant: metadata.grant, useId: 'schema-after', maxResponseBytes: 64}, 3, 'schema-after');
   assert.strictEqual(before.originalAuthorization, metadata); assert.strictEqual(after.originalAuthorization, metadata);
   assert.strictEqual(target.originalAuthorization, f.originalTarget);
-  assert.equal(target.targetReadUse, f.targetView.useId);
-  assert.equal(before.targetReadUse, undefined); assert.equal(after.targetReadUse, undefined);
+  assert.equal(target.boundedReadUse, f.targetView.useId);
+  assert.equal(before.boundedReadUse, 'schema-before');
+  assert.equal(after.boundedReadUse, 'schema-after');
   assert.deepEqual(f.consumed, [f.targetView]);
   assert.deepEqual(f.calls.map(value => [value.credentialSlot, value.resource, value.purpose]), [
     ['schema-before', 'properties', 'read'], ['target', 'companies', 'target-read'], ['schema-after', 'properties', 'read'],
