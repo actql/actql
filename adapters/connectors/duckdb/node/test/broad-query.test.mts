@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { authorizeLocalDatabase } from '../session.mjs';
-import { runBroadQuery } from '../broad-query.mjs';
+import { runBroadQuery } from '../broad-acquisition.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 import {acquisitionOutcome} from '../../../../host-common/acquisition-outcome.mjs';
 

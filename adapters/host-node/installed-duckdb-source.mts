@@ -22,11 +22,7 @@ export {INSTALLED_DUCKDB_SOURCE_VERSION, checkInstalledDuckDBSourceProfile,
 
 import type {installDuckDBSourceProfile} from './installed-duckdb-profile.mjs';
 
-type InstalledProfile = Awaited<ReturnType<typeof installDuckDBSourceProfile>>;
-type Profile = Omit<InstalledProfile, 'transportLimits'> & Readonly<{
-  transportLimits: InstalledProfile['transportLimits'] &
-    Readonly<{maxChunkBytes?: number; maxChunkRows?: number}>;
-}>;
+type Profile = Awaited<ReturnType<typeof installDuckDBSourceProfile>>;
 type CaptureInput = Parameters<typeof prepareCapturedDuckDBSource>[0];
 type CaptureOpen = Parameters<typeof openCapturedDuckDBSource>[0];
 type RetainedInput = Parameters<typeof prepareRetainedCapturedDuckDBSource>[0];
@@ -180,14 +176,13 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
     wholePhysical = computePhysicalCapacity(profile.transportLimits);
     const maxPageDepth = moon.clientProgramDuckDBWholeSourcePageDepth();
     // A frame's JSON node count cannot exceed its encoded byte allowance.
-    const maxPageNodes = profile.transportLimits.maxChunkBytes ?? profile.transportLimits.maxTransportBytes;
+    const maxPageNodes = profile.transportLimits.maxChunkBytes;
     if (!Number.isSafeInteger(maxPageNodes) || maxPageNodes > 2147483647 ||
         !Number.isSafeInteger(maxPageDepth) || maxPageDepth < 1) {
       throw new TypeError('InstalledSourceCapacityUnavailable');
     }
     wholeLimits = Object.freeze({maxRows: profile.transportLimits.maxRows,
-      maxBytes: profile.transportLimits.maxChunkBytes ?? profile.transportLimits.maxTransportBytes,
-      maxPageRows: profile.transportLimits.maxChunkRows ?? profile.transportLimits.maxRows,
+      maxBytes: maxPageNodes, maxPageRows: profile.transportLimits.maxChunkRows,
       maxPageNodes, maxPageDepth});
     return wholeLimits;
   };

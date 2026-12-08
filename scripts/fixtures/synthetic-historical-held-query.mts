@@ -23,6 +23,7 @@ interface HeldQueryInput extends HeldFixtureInput {
   }>;
   readonly mode?: 'local' | 'remote';
   readonly runHeld?: boolean;
+  readonly requirementMaxRows?: number;
   readonly effectEnvironmentWire?: string;
   readonly modelEnvironmentWire?: string;
   readonly hostCapacityPolicy?: Readonly<Record<string, number>>;
@@ -68,7 +69,7 @@ const dataCid = (value: unknown) => hash(wire(value));
 // independently authored below from this exact source meaning.
 export async function writeSyntheticHistoricalHeldQuery({directory, document,
   requestId, authorization, sourceProfile, runtimeRootUrl, now = Date.now(), mode = 'remote', runHeld, effectEnvironmentWire, modelEnvironmentWire,
-  hostCapacityPolicy,
+  hostCapacityPolicy, requirementMaxRows = 1000,
   expressionContractUrl = new URL('spec/contracts/actql-expressions.json', runtimeRootUrl)}: HeldQueryInput) {
   const program: typeof expectedProgram = JSON.parse(document);
   const model = modelEnvironmentWire !== undefined;
@@ -180,7 +181,7 @@ export async function writeSyntheticHistoricalHeldQuery({directory, document,
   const outputSchema = model ? inputSchema : {id: {nullable: false, type: 'number'}};
   const requirement = {version: 'actql-query-acquisition/0.1',
     filter: {expression_cid: cid(model ? {eq: [{field: 'id'}, {field: 'id'}]} : {gt: [{field: 'id'}, {$param: 'minimum'}]}), occurrence: '/steps/0/filter'},
-    input_contract_cid: cid(inputSchema), logical_guards: {max_rows: 100, max_value_bytes: 10000},
+    input_contract_cid: cid(inputSchema), logical_guards: {max_rows: requirementMaxRows, max_value_bytes: 10000},
     output_contract_cid: cid(outputSchema),
     owner: {input: model ? 'source' : 'remote', program_source_cid: programDefinitionCid, stage: model ? 'main' : 'acquire'},
     parameter_values_cid: parameterValuesCid, request: {},
