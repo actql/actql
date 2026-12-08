@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import ast
-import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -16,23 +14,11 @@ def prepare(destination: Path, moon: Path, clang: Path, sdk: Path) -> Path:
     if sys.platform != 'darwin' or destination.exists():
         raise ValueError('Select the existing macOS Native route and a fresh actor directory')
     destination.mkdir()
-    spec = importlib.util.spec_from_file_location('original_scoped_source',
-        ROOT / 'packages/python-local-runtime/native/pre-root/prepare_scoped_read.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    source = destination / 'allocator-source'
-    module.prepare(moon, source)
-    # Consume the existing exact finite provider export inventory. This does
-    # not import or run a producer, allocate another component or select SQL.
-    recipe = ast.parse((ROOT / 'scripts/produce-python-sqlite-component.py').read_text())
-    imports = next(n for n in recipe.body if isinstance(n, ast.Assign) and
-                   any(isinstance(t, ast.Name) and t.id == 'PROCESS_IMPORTS' for t in n.targets))
-    ports = frozenset(ast.literal_eval(imports.value.args[0]))
-    if len(ports) != 7 or any(not name.startswith('actql_') for name in ports):
-        raise ValueError('Original selected component provider inventory changed')
     flags = [str(clang), '-std=c11', '-O0', '-DACTQL_SCOPED_READ_ALLOCATOR',
-             '-DMOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC', '-isysroot', str(sdk),
-             '-I' + str(source)]
+             '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY', '-DACTQL_SQLITE_NATIVE_READ_CUSTODY',
+             '-DACTQL_FILE_NATIVE_READ_CUSTODY',
+             '-isysroot', str(sdk), '-I' + str(moon / 'include'),
+             '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root')]
     commands = []
 
     def run(name, command):
@@ -45,23 +31,12 @@ def prepare(destination: Path, moon: Path, clang: Path, sdk: Path) -> Path:
             sys.stderr.buffer.write(result.stderr)
             raise ValueError('Private read-statement actor compilation failed: ' + name)
 
-    objects = []
-    for name, original, extra in [
-        ('bootstrap', ROOT / 'src/platform_native/host_bootstrap/bootstrap_stub.c',
-         ['-DACTQL_SCOPED_READ_PROVIDER="' + str(source / 'owned_capacity.c') + '"']),
-        ('runtime', source / 'runtime.c', []),
-        ('backtrace', source / 'backtrace.c', []),
-        ('filesystem', ROOT / 'src/platform_native/filesystem/filesystem_stub.c', []),
-        ('read-statement', ROOT / 'packages/python-local-runtime/native/sqlite-component/fixtures/read_statement.c', []),
-    ]:
-        output = destination / (name + '.o')
-        run(name, [*flags, *extra, '-c', str(original), '-o', str(output)])
-        objects.append(str(output))
+    actor = ROOT / 'packages/python-local-runtime/native/sqlite-component/fixtures/read_statement.c'
+    filesystem = ROOT / 'src/platform_native/filesystem/filesystem_stub.c'
     binary = destination / 'read-statement'
-    run('link', [str(clang), '-Wl,-dead_strip', '-Wl,-exported_symbol,_main',
-        *('-Wl,-exported_symbol,_' + name for name in sorted(ports)), *objects,
-        str(source / 'libmoonbitrun.o'), str(source / 'libbacktrace.a'),
-        '-isysroot', str(sdk), '-o', str(binary)])
+    run('link', [*flags, '-Wl,-dead_strip', '-Wl,-exported_symbol,_main',
+        '-Wl,-exported_symbol,_actql_native_read_is_current', '-pthread',
+        str(actor), str(filesystem), str(moon / 'lib/runtime/runtime.c'), '-o', str(binary)])
     return binary
 
 
