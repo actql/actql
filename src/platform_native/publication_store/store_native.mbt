@@ -2175,24 +2175,7 @@ fn Store::admit_initial_payload(
     @publication.PublicationContract,
   )? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  let db = self.database
-  if db.transaction_fenced() {
-    return Err(CleanupPending)
-  }
-  match db.begin_journal_write() {
-    Ok(_) => ()
-    Err(failure) => {
-      let original = Begin(failure)
-      if failure.reply is @sqlite.SqlConfirmed ||
-        failure.reply is @sqlite.SqlReplyLost ||
-        failure.issue is @sqlite.OperationRoutingBefore(_) ||
-        failure.issue is @sqlite.OperationRoutingAfter(_, _) {
-        self.payload_admission_failure = Some(original)
-      }
-      return Err(original.issue())
-    }
-  }
-  let metadata = () => {
+  self.with_payload_admission_transaction(() => {
     match load_record(store_write.read_access(), key) {
       Ok(existing) => {
         if @payload.publication_payload_request_identity(
@@ -2233,11 +2216,41 @@ fn Store::admit_initial_payload(
       if put_publication_contract(store_write, attempt) is Err(issue) {
         return Err(issue)
       }
+      if self.uses_combined_publication() &&
+        mark_cancellable_save_allocated(store_write, run) is Err(issue) {
+        return Err(issue)
+      }
     }
     match store_write.insert("publication_payload", key, body) {
       Ok(0L) => Ok(())
       Ok(_) => Err(StateCollision)
       Err(issue) => Err(Database(issue))
+    }
+  })
+}
+
+///|
+// Save entry and payload reservation use the same SQLite write protocol.
+// Lost replies retain the Store's existing admission cleanup custody.
+fn Store::with_payload_admission_transaction(
+  self : Store,
+  metadata : () -> Result[Unit, NativePublicationStoreIssue],
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let db = self.database
+  if db.transaction_fenced() {
+    return Err(CleanupPending)
+  }
+  match db.begin_journal_write() {
+    Ok(_) => ()
+    Err(failure) => {
+      let original = Begin(failure)
+      if failure.reply is @sqlite.SqlConfirmed ||
+        failure.reply is @sqlite.SqlReplyLost ||
+        failure.issue is @sqlite.OperationRoutingBefore(_) ||
+        failure.issue is @sqlite.OperationRoutingAfter(_, _) {
+        self.payload_admission_failure = Some(original)
+      }
+      return Err(original.issue())
     }
   }
   if metadata() is Err(primary) {

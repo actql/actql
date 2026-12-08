@@ -125,7 +125,9 @@ pub fn prepare_effectful_run_publication_native(
       service.max_depth,
     ) {
     Ok(_) =>
-      Ok({
+      service
+      .retain_save_entry(evidence.run_definition, attempt)
+      .map(_ => {
         request,
         attempt,
         material_generations: material_generations.copy(),

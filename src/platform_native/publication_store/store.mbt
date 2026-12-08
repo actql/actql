@@ -1,4 +1,12 @@
 ///|
+pub const CANCELLABLE_SAVE_NAMESPACE = "client_cancellable_save"
+
+///|
+// The original binding is already canonical and bounded by its issuer. The
+// preceding line is the CID of the existing publication_attempt contract.
+pub const CANCELLABLE_SAVE_MAX_BYTES = 4168L
+
+///|
 pub(all) enum NativePublicationStoreIssue {
   UnsupportedTarget
   CheckpointEvidence(@checkpoint.CheckpointIssue)
