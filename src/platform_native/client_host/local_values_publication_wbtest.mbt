@@ -175,3 +175,85 @@ test "Native Values original packet refuses foreign physical preparation" {
     run_policy_originals_wire(prepared, compiled=other) is Err(ForeignRun),
   )
 }
+
+///|
+test "Native Values export refuses authority lost while building the original bridge" {
+  let database = epoch_test_database("values-export-current")
+  defer database.close_checked().unwrap()
+  initialize_native_client_run_journal(database).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let (request, prepared, compiled, definition) = journal_test_run(
+    "values-export-current", "values-export-current-run",
+  )
+  journal.bind_run(request, prepared, compiled, definition, true).unwrap()
+  |> ignore
+  let assets = @host.client_local_product_assets()
+  let fragment = Some(assets.fragment)
+  let contracts = @local.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    fragment,
+    assets.ordered,
+  ).unwrap()
+  let requirements = @local.prepare_source_free_local_requirements(
+    prepared,
+    contracts,
+    assets.values,
+    fragment,
+    assets.ordered,
+  ).unwrap()
+  let ledger = @resources.create_ledger(requirements.maximum_limits()).unwrap()
+  let export_checks = Ref(None)
+  let current = () => {
+    match export_checks.val {
+      None => true
+      Some(checks) => {
+        export_checks.val = Some(checks + 1)
+        checks == 0
+      }
+    }
+  }
+  let work = match
+    open_native_client_local_values_work(
+      journal,
+      request,
+      prepared,
+      compiled,
+      definition,
+      contracts,
+      assets.values,
+      fragment,
+      assets.ordered,
+      64,
+      1000,
+      current,
+      ledger=Some(ledger),
+      requirements=Some(requirements),
+    ) {
+    Ok(work) => work
+    Err(failure) => {
+      failure.close() |> ignore
+      fail("original Values Work failed to open")
+    }
+  }
+  let (rows, limits) = requirements.publication_limits(prepared, 65536).unwrap()
+  let (entries, name_bytes) = requirements
+    .publication_entry_limits(prepared)
+    .unwrap()
+  // Both attempts borrow the same retained completion. Only the latter loses
+  // the original caller's authority after the production exporter opens it.
+  let before = @resources.ledger_usage(ledger)
+  let admitted = work
+    .prepare_result_export(0, rows, entries, name_bytes, limits)
+    .unwrap()
+  admitted.close()
+  export_checks.val = Some(0)
+  assert_true(
+    work.prepare_result_export(0, rows, entries, name_bytes, limits)
+    is Err(Start(AuthorizationDenied)),
+  )
+  assert_eq(export_checks.val, Some(2))
+  assert_eq(@resources.ledger_usage(ledger), before)
+  assert_true(work.close())
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+}

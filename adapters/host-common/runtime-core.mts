@@ -405,6 +405,8 @@ type DirectCommonBindings = Readonly<{
   strategyRunEvidenceName(value: unknown): string;
   strategyRunEvidenceSeal(name: string, body_wire: string, max_wire_bytes: number, max_nodes: number,
     max_depth: number): unknown;
+  clientNodeEffectCheckpointReviewMatches(review: unknown, previewCid: string | undefined, authorityScopeCid: string,
+    claims: readonly string[], redactionPolicyCid: string | undefined): boolean;
   strategyRunPublicationAdmit(template: unknown, prepared: unknown, authorization: unknown,
     compiled_plan: unknown): unknown;
 }>;
@@ -975,6 +977,9 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxDepth,
       )));
     },
+    effectCheckpointReviewMatches: (review: unknown, previewCid: string | undefined, authorityScopeCid: string,
+      claims: readonly string[], redactionPolicyCid?: string) =>
+      moon.clientNodeEffectCheckpointReviewMatches(evidenceToken(review), previewCid, authorityScopeCid, claims, redactionPolicyCid),
     issueRunInvocation(template: unknown, observation: unknown, limits: WireLimits) {
       limits = captureContractLimits(limits, 'Run Invocation');
       return inspect(checked(moon.strategyIssueRunInvocation(

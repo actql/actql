@@ -1,3 +1,4 @@
+import {configuredPreparationOwner} from './test-configured-preparation-owner.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -342,19 +343,16 @@ test('Request Content runtime retains original prefix start and cleanup without 
 });
 
 test('Request Content custody selects terminal source-free or managed source Serialization and keeps mixed purposes separate',()=>{
-  const source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');let selected;
-  const walk=node=>{if(!node||typeof node!=='object')return;
-    if(node.type==='VariableDeclarator'&&node.id?.name==='localPreparationCustody')selected=node.init.arguments[0];
-    for(const value of Object.values(node)){if(Array.isArray(value))value.forEach(walk);else if(value&&typeof value==='object')walk(value);}};
-  walk(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(selected);
+  const source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');
   const values=new WeakMap(),moon={clientProgramPreparationBorrowSibling(){},
     clientProgramSerializationOccurrences:p=>values.get(p).serializations,
     clientProgramComposedInferOccurrences:p=>({$tag:1,_0:values.get(p).infers}),
     clientProgramAcquisitionCount:p=>values.get(p).acquisitions};
-  const select=Function('preparation','prepareSubmit','moon','runtimeIsOk','runtimeField',
-    `return (${source.slice(selected.start,selected.end)});`)(
-    {canRetireManagedPreparation:()=>true,managesInstalledSources:()=>true},
-    {kindOf:p=>values.get(p).kind},moon,v=>v.$tag===1,(v,i)=>v['_'+i]);
+  const select = configuredPreparationOwner(source, {
+    preparation: {canRetireManagedPreparation:()=>true,managesInstalledSources:()=>true,retainUndispatchedRetirement(){}},
+    prepareSubmit: {kindOf:p=>values.get(p).kind},
+    moon, runtimeIsOk: v=>v.$tag===1, runtimeField:(v,i)=>v['_'+i],
+  });
   const base={kind:'effect_free',serializations:[{}],infers:[],acquisitions:0};
   const prepared={};values.set(prepared,base);assert.equal(select(prepared),true);
   const keyed={};values.set(keyed,{...base,acquisitions:2});assert.equal(select(keyed),true);

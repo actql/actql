@@ -6,6 +6,30 @@ struct ClientLocalNodeValuesInstalledPolicy {
   read : @publication.LocalSDKResultReadSelection
   adoption_cid : String
   authority_scope_cid : String
+  account : ClientLocalNodePolicyAccount
+}
+
+///|
+priv enum ClientLocalNodePolicyAccount {
+  OriginalConfiguration
+  ConfiguredAccount(@authorization.AdmittedAccountConfiguration)
+}
+
+///|
+pub fn ClientLocalNodeValuesInstalledPolicy::account_file(
+  self : ClientLocalNodeValuesInstalledPolicy,
+) -> String? {
+  match self.account {
+    ConfiguredAccount(_) => None
+    OriginalConfiguration =>
+      if @publication.local_sdk_result_read_selection_uses_requested_named_authority(
+          self.read,
+        ) {
+        Some("account/account.json")
+      } else {
+        Some("source/account.json")
+      }
+  }
 }
 
 ///|
@@ -29,6 +53,9 @@ pub fn select_client_local_node_values_installed_policy(
   observed_principal : String,
   expected_connection : String?,
   adoption : Bytes,
+  bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
+  https_scope~ : String? = None,
+  current_account~ : @authorization.AdmittedAccountConfiguration? = None,
 ) -> Result[
   (ClientLocalNodeValuesInstalledPolicy, String),
   ClientLocalRunPolicyProfileIssue,
@@ -36,9 +63,9 @@ pub fn select_client_local_node_values_installed_policy(
   guard adoption.length() > 0 &&
     adoption.length() <= 8192 &&
     profile_wire.length() > 0 &&
-    profile_wire.length() <= 8192 &&
+    profile_wire.length() <= LOCAL_POLICY_JSON_BYTES &&
     sdk_read_wire.length() > 0 &&
-    sdk_read_wire.length() <= 8192 &&
+    sdk_read_wire.length() <= LOCAL_POLICY_JSON_BYTES &&
     installation.account.retains_original_bytes(originals.account) else {
     return Err(InvalidOriginal)
   }
@@ -49,7 +76,11 @@ pub fn select_client_local_node_values_installed_policy(
     _ => return Err(InvalidOriginal)
   }
   let (profile, result_policy) = match
-    admit_client_local_run_policy_profile_with_result(profile_text, originals) {
+    admit_client_local_run_policy_profile_with_result(
+      profile_text,
+      originals,
+      bootstrap~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -67,12 +98,17 @@ pub fn select_client_local_node_values_installed_policy(
           connection~,
           requested_named=true,
         )
-        is Ok(read) &&
-        client_local_product_standard_installation_control(
+        is Ok(read) else {
+        return Err(InvalidOriginal)
+      }
+      guard client_local_product_named_installation_control(
           installation,
           installation.account,
           read,
           observed_principal,
+          bootstrap,
+          expected_connection,
+          current_account,
         )
         is Ok((principal, connection)) else {
         return Err(InvalidOriginal)
@@ -80,7 +116,13 @@ pub fn select_client_local_node_values_installed_policy(
       (principal, connection, read)
     }
     None => {
+      if !(bootstrap is StandardLocal) {
+        return Err(InvalidOriginal)
+      }
       let (principal, connection) = client_local_product_default_control()
+      if expected_connection is Some(expected) && expected != connection {
+        return Err(InvalidOriginal)
+      }
       guard admit_client_local_product_installed_sdk_read(
           installation,
           read_text,
@@ -93,24 +135,38 @@ pub fn select_client_local_node_values_installed_policy(
       (principal, connection, read)
     }
   }
-  if expected_connection is Some(expected) && expected != connection {
-    return Err(InvalidOriginal)
-  }
   let adoption_cid = "sha256:" + @sha.hex(adoption)
-  let body = match
-    client_local_authority_scope_body(
-      installation.account,
-      adoption_cid,
-      principal,
-      connection,
-    ) {
-    Ok(original) => original
-    Err(_) => return Err(InvalidOriginal)
+  let authority_scope_cid = match (bootstrap, https_scope) {
+    (ConfiguredHttpsHost, Some(scope)) if local_run_policy_original_cid(scope) =>
+      scope
+    (StandardLocal | ConfiguredHost, None) =>
+      match
+        client_local_authority_scope_body(
+          installation.account,
+          adoption_cid,
+          principal,
+          connection,
+        ) {
+        Ok(original) => "sha256:" + @sha.hex(original)
+        Err(_) => return Err(InvalidOriginal)
+      }
+    _ => return Err(InvalidOriginal)
   }
-  let authority_scope_cid = "sha256:" + @sha.hex(body)
+  let account = match bootstrap {
+    StandardLocal => OriginalConfiguration
+    ConfiguredHost | ConfiguredHttpsHost =>
+      ConfiguredAccount(installation.account)
+  }
   Ok(
     (
-      { profile, result_policy, read, adoption_cid, authority_scope_cid, },
+      {
+        profile,
+        result_policy,
+        read,
+        adoption_cid,
+        authority_scope_cid,
+        account,
+      },
       profile.result_policy_cid,
     ),
   )
@@ -122,6 +178,29 @@ pub fn client_local_node_values_installed_scope_cid(
   selected : ClientLocalNodeValuesInstalledPolicy,
 ) -> String {
   selected.authority_scope_cid
+}
+
+///|
+/// The named Result gate evaluates the live Account. The Run scope uses the
+/// adopted Account original, so editing grants cannot change the saved scope.
+pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
+  self : ClientLocalNodeValuesInstalledPolicy,
+  scope : String,
+) -> Bool {
+  match self.account {
+    ConfiguredAccount(_) => scope == self.authority_scope_cid
+    OriginalConfiguration => true
+  }
+}
+
+///|
+pub fn[Cause] ClientLocalNodeValuesInstalledPolicy::unpublished_result_read_issue(
+  self : ClientLocalNodeValuesInstalledPolicy,
+) -> ClientSavedResultReadIssue[Cause] {
+  match self.profile.bootstrap {
+    ConfiguredHttpsHost => SavedResultAccessDenied
+    StandardLocal | ConfiguredHost => SavedResultUnavailable
+  }
 }
 
 ///|
@@ -149,6 +228,10 @@ pub fn client_local_node_values_allows_submission(
   current_account : @authorization.AdmittedAccountConfiguration,
   named_realization : String,
 ) -> Bool {
+  if selected.account is ConfiguredAccount(expected) &&
+    current_account.account_id() != expected.account_id() {
+    return false
+  }
   let (principal, connection, named) = client_local_node_values_installed_control(
     selected,
   )
@@ -233,9 +316,9 @@ pub fn client_local_node_values_authorize_committed_result(
 pub fn client_local_node_values_retention_parameters(
   selected : ClientLocalNodeValuesInstalledPolicy,
   issued_at : String,
-) -> (String, String, String, String, String, String, String)? {
-  client_local_run_policy_retention_deadlines(issued_at).map(deadlines => {
-    let (available, deletion, metadata) = deadlines
+) -> (String, String, String, String, String, String, String, String)? {
+  client_local_run_policy_retention_deadlines(selected.profile, issued_at).map(deadlines => {
+    let (available, deletion, extension, metadata) = deadlines
     let profile = selected.profile
     (
       profile.retention_contract_cid,
@@ -244,6 +327,7 @@ pub fn client_local_node_values_retention_parameters(
       profile.clock_contract_cid,
       available,
       deletion,
+      extension,
       metadata,
     )
   })

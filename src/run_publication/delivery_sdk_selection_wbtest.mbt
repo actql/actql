@@ -54,6 +54,18 @@ test "current SDK scopes preserve their independent canonical bodies and identit
 }
 
 ///|
+test "SDK read selection exposes the original data Policy CID" {
+  let profile = "sha256:1f4fe66d15e3cb0b6e2515d6f3734202d404fabf980c4939e0b41faef5be2243"
+  let policy = "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563"
+  let issued = issue_local_sdk_result_read_selection(profile, policy).unwrap()
+  let admitted = admit_local_sdk_result_read_selection(
+    sdk_read_fixture, profile, policy,
+  ).unwrap()
+  assert_eq(local_sdk_result_read_selection_data_policy_cid(issued), policy)
+  assert_eq(local_sdk_result_read_selection_data_policy_cid(admitted), policy)
+}
+
+///|
 test "SDK selection refuses the retired unmarked form and other scope substitutions" {
   let profile = "sha256:1f4fe66d15e3cb0b6e2515d6f3734202d404fabf980c4939e0b41faef5be2243"
   let policy = "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563"

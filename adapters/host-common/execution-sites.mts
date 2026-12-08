@@ -38,7 +38,8 @@ type SiteTiming = Readonly<{
 }>;
 type SitePlanningFacts = SiteTiming & Readonly<{
   durationMilliseconds: bigint | null;
-  capacitySupported: boolean;
+  site: SiteHandle;
+  capacity: Capacity;
   acceptsSiteTransfer: boolean;
   transferProviderAvailable: boolean;
   transferRequired: readonly boolean[];
@@ -174,7 +175,6 @@ type CandidateOptions<Input extends SiteInput> = Readonly<{
 }>;
 type SiteCandidate = NonNullable<ReturnType<typeof executionSiteCandidate>>;
 type AcceptedCandidate = Extract<SiteCandidate, {excluded: undefined}>;
-type CandidateSelection = Pick<AcceptedCandidate, 'site' | 'excluded' | 'durationMilliseconds' | 'selectionKey'>;
 type SiteBinding = {candidate: AcceptedCandidate; state: ControlledSite; consumed: boolean};
 type ControlledHandle<Handle> = Readonly<{control: SiteControl; handle: Handle}>;
 type RetainedValue<Handle> = ControlledHandle<Handle> & Readonly<{value: unknown}>;
@@ -508,36 +508,22 @@ export function classifyManagedExecutionSiteFallback(
   return result;
 }
 
-// Candidate facts are produced by environment placement adapters, while the
-// portable Site control owns the cost and stable-key decision.
-export function selectExecutionSiteCandidateIndex(
-  candidates: readonly CandidateSelection[],
-  {
-    invalid = 'InvalidExecutionSiteCandidateSet',
-    duplicate = 'DuplicateExecutionSiteSelectionKey',
-  } = {},
+// Return the Planner's address in this installation's candidate inventory.
+export function planExecutionSitePlacement(
+  installation: object,
+  candidates: readonly AcceptedCandidate[],
+  invalid = 'InvalidExecutionSiteCandidateSet',
+  duplicate = 'DuplicateExecutionSiteSelectionKey',
 ) {
-  if (!Array.isArray(candidates)) fail(invalid);
+  const control = installations.get(installation)?.control ?? fail(invalid);
   if (candidates.length === 0) return -1;
-  let control: SiteControl | undefined;
-  for (const candidate of candidates) {
-    if (candidate === null || typeof candidate !== 'object' ||
-        candidate.excluded !== undefined) {
-      fail(invalid);
-    }
-    const state = controlled(siteState(candidate.site));
-    if (control !== undefined && control !== state.control) fail(invalid);
-    control = state.control;
-  }
-  const selected = control!.selectCandidate(
+  if (candidates.some(candidate => candidate.installation !== installation)) fail(invalid);
+  const selected = control.selectCandidate(
     candidates.map(candidate => candidate.durationMilliseconds),
     candidates.map(candidate => candidate.selectionKey),
   );
   if (selected === -3) fail(duplicate);
-  if (!Number.isSafeInteger(selected) || selected < 0 ||
-      selected >= candidates.length) {
-    fail(invalid);
-  }
+  if (!Number.isSafeInteger(selected) || selected < 0 || selected >= candidates.length) fail(invalid);
   return selected;
 }
 
@@ -579,11 +565,6 @@ export function executionSiteCandidate<Input extends SiteInput>({
   }
   const destination = controlled(siteState(site));
   if (!destination.control.available(destination.handle)) return undefined;
-  const capacitySupported = destination.control.capacitySupports(
-    destination.handle,
-    capacity.retainedBytes,
-    capacity.executionBytes,
-  );
   const transfers: SiteTransfer<Input>[] = [];
   const inputSites: InputSite[] = [];
   const provider = installed.policy.transferProvider;
@@ -652,7 +633,8 @@ export function executionSiteCandidate<Input extends SiteInput>({
   const plan = destination.control.planCandidate(Object.freeze({
     durationMilliseconds,
     startupMilliseconds: destination.startupMilliseconds,
-    capacitySupported,
+    site: destination.handle,
+    capacity,
     acceptsSiteTransfer,
     transferProviderAvailable: provider !== undefined,
     transferMilliseconds: destination.transferMilliseconds,
