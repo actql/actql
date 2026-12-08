@@ -193,37 +193,35 @@ pub fn NativeLocalJournalCapture::select_saved_run_original_in_original_read(
     return Err(CustodyLost)
   }
   self.with_original_journal_queries((host, queries) => {
-    let reads = Some(queries.access())
+    let access = queries.access()
+    let reads = Some(access)
     let scope = authority.scope
-    let selected = host.journal.transaction_with_reads(
-      () => {
-        match selector {
-          ReadRunId(id) =>
-            host.journal.select_saved_state_run_id_locked(
-              host.epoch,
-              scope,
-              id,
-              reads~,
-            )
-          ReadSubmissionReference(reference) =>
-            host.journal.run_reference_original_locked(
-              host.epoch,
-              reference,
-              scope,
-              reads~,
-            )
-        }
-      },
-      reads~,
-    )
-    Ok(
-      match selected {
-        Ok(Some((reference, request, definition))) =>
-          Ok({ reference, request, definition, scope, })
-        Ok(None) => Err(Unavailable)
-        Err(issue) => Err(Journal(issue))
-      },
-    )
+    queries.with_original_journal_snapshot(access, () => {
+      let selected = match selector {
+        ReadRunId(id) =>
+          host.journal.select_saved_state_run_id_in_snapshot(
+            host.epoch,
+            scope,
+            id,
+            reads,
+          )
+        ReadSubmissionReference(reference) =>
+          host.journal.run_reference_original_locked(
+            host.epoch,
+            reference,
+            scope,
+            reads~,
+          )
+      }
+      Ok(
+        match selected {
+          Ok(Some((reference, request, definition))) =>
+            Ok({ reference, request, definition, scope, })
+          Ok(None) => Err(Unavailable)
+          Err(issue) => Err(Journal(issue))
+        },
+      )
+    })
   })
 }
 
@@ -243,16 +241,59 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
     return Err(CustodyLost)
   }
   self.with_original_journal_queries((host, queries) => {
-    Ok(
-      host.lookup_submitted_run_state_with_authority(
-        original.reference,
-        original.request,
-        now,
-        authority,
-        operations=queries.operation_access(),
-        model_store~,
-      ),
-    )
+    if model_store is Some(_) {
+      return Ok(
+        host.lookup_submitted_run_state_with_authority(
+          original.reference,
+          original.request,
+          now,
+          authority,
+          operations=queries.operation_access(),
+          model_store~,
+        ),
+      )
+    }
+    let reads = queries.access()
+    queries.with_original_journal_snapshot(reads, () => {
+      host.journal.invalidate_operation_run()
+      let state = host.journal
+        .verify_submission_locked(
+          host.epoch,
+          original.reference,
+          authority.scope,
+          true,
+          reads=Some(reads),
+        )
+        .bind(_ => {
+          host.journal.saved_run_state_locked(
+            original.reference,
+            original.request,
+            reads=Some(reads),
+          )
+        })
+        .bind(pair => {
+          let (submission, run) = pair
+          match restore_native_saved_run_state(submission, run) {
+            Ok((None, false)) if submission.run_state_original is None &&
+              submission.run_state_observation == Some((0L, None)) &&
+              run.physical_start_claimed &&
+              run.dispatch_reserved &&
+              run.publication_binding is Some(_) =>
+              host.journal
+              .observe_unfinished_save(run, reads)
+              .map(value => (value, false))
+            other => other
+          }
+        })
+      Ok(
+        match state {
+          Ok((Some(value), _)) => Ok(value)
+          Ok((None, true)) => Err(ModelProofRequired)
+          Ok((None, false)) => Err(Unavailable)
+          Err(issue) => Err(Journal(issue))
+        },
+      )
+    })
   })
 }
 

@@ -200,3 +200,108 @@ test "Store configuration refusal starts no partial owner and keeps the primary 
   )
   root.close().unwrap()
 }
+
+///|
+test "Native Store entrance rejects the wrong results inode before creating its flock" {
+  let (_, path) = store_open_custody_fixture("publication-entrance-before-lock")
+  let parent = @filesystem.open_private_root(path).unwrap()
+  let authority = parent.private_ownership().unwrap()
+  let owner = parent.create_directory("original").unwrap()
+  ignore(parent.create_directory("results").unwrap())
+  let attempt = reserve_native_publication_store_entrance(
+    parent,
+    authority,
+    "results",
+    path + "/results",
+    owner,
+  )
+  guard attempt is Err(CleanupRequired(failure)) else {
+    fail("the wrong results inode reached the flock acquisition")
+  }
+  assert_true(failure.issue() is StateCollision)
+  assert_true(failure.lock is None && failure.failed_lock is None)
+  assert_true(failure.root.unwrap().check_directory_members([]) is Ok(_))
+  failure.retry_cleanup().unwrap()
+  parent.close().unwrap()
+}
+
+///|
+test "Native Store entrance rejects a reopened directory with different ownership before writing" {
+  let (library, path) = store_open_custody_fixture(
+    "publication-entrance-foreign",
+  )
+  let parent = @filesystem.open_private_root(path).unwrap()
+  let authority = parent.private_ownership().unwrap()
+  let owner = parent.create_directory("results").unwrap()
+  let wrong = parent.create_directory("other").unwrap()
+  let store_path = path + "/other"
+  // Keep the requested path equal so it cannot hide an ownership mismatch.
+  let entrance = reserve_native_publication_store_entrance(
+    parent, authority, "results", store_path, owner,
+  ).unwrap()
+  let opened = open_store_owned_with_custody(
+    library,
+    store_path,
+    native_payload_cid("publication-entrance-foreign"),
+    128L,
+    4L,
+    4096L,
+    false,
+    root_ownership=Some(wrong),
+    entrance=Some(entrance),
+  )
+  guard opened is Err(CleanupRequired(failure)) else {
+    fail("a different directory received the original publication lock")
+  }
+  assert_true(failure.issue() is StateCollision)
+  assert_true(failure.lock is None && failure.database is None)
+  let other = failure.root.unwrap()
+  assert_true(other.check_directory_members([]) is Ok(_))
+  assert_true(entrance.held is Some(_))
+  failure.retry_cleanup().unwrap()
+  entrance.close().unwrap()
+  parent.close().unwrap()
+}
+
+///|
+test "Native Store entrance hands the same held flock to the Store until close" {
+  let (library, path) = store_open_custody_fixture("publication-entrance")
+  let parent = @filesystem.open_private_root(path).unwrap()
+  let authority = parent.private_ownership().unwrap()
+  let owner = parent.create_directory("results").unwrap()
+  let store_path = path + "/results"
+  let entrance = reserve_native_publication_store_entrance(
+    parent, authority, "results", store_path, owner,
+  ).unwrap()
+  let original = entrance.held.unwrap()
+  parent.close().unwrap()
+  let competitor = @filesystem.open_root(store_path).unwrap()
+  assert_true(
+    competitor.acquire_lock(publication_store_lock_name)
+    is Err(@filesystem.Lock(_)),
+  )
+  let store = open_store_owned_with_custody(
+    library,
+    store_path,
+    native_payload_cid("publication-entrance"),
+    128L,
+    4L,
+    4096L,
+    false,
+    root_ownership=Some(owner),
+    entrance=Some(entrance),
+  ).unwrap()
+  assert_true(physical_equal(store.lock, original))
+  assert_true(entrance.held is None)
+  entrance.close().unwrap()
+  assert_true(
+    competitor.acquire_lock(publication_store_lock_name)
+    is Err(@filesystem.Lock(_)),
+  )
+  assert_true(store.close() is Ok(true))
+  let succeeding = competitor
+    .acquire_lock_with_custody(publication_store_lock_name)
+    .unwrap()
+  succeeding.close_checked().unwrap()
+  competitor.close().unwrap()
+}

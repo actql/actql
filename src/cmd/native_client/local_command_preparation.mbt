@@ -134,6 +134,10 @@ priv struct LocalCommandPreparationOriginal {
   mut initial_product_selected : Bool
   mut adoption : @local_host.NativeLocalAdoptionCapture?
   mut retained_product : @local_host.NativeLocalRetainedProductOpening?
+  mut publication_entrance_parent : @local_filesystem.Root?
+  mut publication_entrance_parent_failure : @local_filesystem.NativeRootOpenFailure?
+  mut publication_entrance : @local_store.NativePublicationStoreEntrance?
+  mut publication_entrance_failure : @local_store.NativePublicationStoreOpenFailure?
   mut product_parent : @local_filesystem.Root?
   mut product_parent_failure : @local_filesystem.NativeRootOpenFailure?
   mut selected_root : @local_filesystem.Root?
@@ -308,6 +312,10 @@ fn prepare_local_command_preparation_original(
     initial_product_selected: false,
     adoption: None,
     retained_product: None,
+    publication_entrance_parent: None,
+    publication_entrance_parent_failure: None,
+    publication_entrance: None,
+    publication_entrance_failure: None,
     product_parent: None,
     product_parent_failure: None,
     selected_root: None,
@@ -977,6 +985,8 @@ fn LocalCommandPreparationOriginal::close_checked(
           )
           self.standalone_cleanup_open = true
         }
+        self.cleanup_stage = "publication-entrance"
+        command_preparation_value(self.close_publication_entrance())
         if self.read_failure is Some(failure) {
           command_preparation_value(
             failure

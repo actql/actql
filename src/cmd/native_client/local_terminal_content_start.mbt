@@ -135,6 +135,10 @@ fn local_execute_original_publish_terminal_content(
       service, results, normalization, authoring, intent, occurrence,
     ) {
     Ok(value) => value
+    Err(TerminalContentPublication(Prepare(Output(_, SaveCancelled)))) =>
+      return local_finish_original_cancelled_save(
+        selection, reference, business, operation, publisher, compiled,
+      )
     Err(TerminalContentPublication(issue)) => {
       let original : @local_host.NativeClientValuesPublicationIssue = Publication(
         issue,
@@ -148,6 +152,6 @@ fn local_execute_original_publish_terminal_content(
   business.publication_pending = Some(pending)
   local_commit_original_publication(
     selection, settings, request, reference, business, operation, publisher, pending,
-    evidence_entries,
+    evidence_entries, compiled,
   )
 }

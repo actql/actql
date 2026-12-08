@@ -162,6 +162,25 @@ fn NativeClientRunJournal::select_saved_state_run_id_locked(
   if !self.transaction_active {
     return Err(CustodyLost)
   }
+  self.select_saved_state_run_id_in_snapshot(authority, scope, run_id, reads)
+}
+
+///|
+/// The lookup is shared by read-only snapshots and the existing Write owners.
+fn NativeClientRunJournal::select_saved_state_run_id_in_snapshot(
+  self : Self,
+  authority : NativeClientEpochAuthority,
+  scope : String,
+  run_id : String,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[
+  (
+    NativeClientSubmissionReference,
+    @host.ClientRequestIdentity,
+    @publication.PublicationContract,
+  )?,
+  NativeClientRunJournalIssue,
+] {
   // Count actual indexed identity selections, not cached Run admissions.
   native_timing_count(30)
   match

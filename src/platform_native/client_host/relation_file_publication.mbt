@@ -416,6 +416,7 @@ pub fn NativeClientRelationFileWork::install_publication_service(
     max_nodes,
     max_depth,
     original_host=Some(self.access.base.host),
+    original_operation=Some(self.access.base.operation),
     request_authorize~,
     bind_original=Some(binding => {
       self.access.base

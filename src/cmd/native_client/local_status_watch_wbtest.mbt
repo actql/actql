@@ -13,6 +13,7 @@ priv struct LocalStatusWatchProbe {
 fn local_status_watch_probe(
   wires : Array[String],
   original_checkpoint~ : (String) -> Bool = _ => false,
+  cancellation_requested~ : (Int32) -> Bool = _ => false,
 ) -> LocalStatusWatchProbe {
   let reads = Ref(0)
   let emitted = []
@@ -34,7 +35,12 @@ fn local_status_watch_probe(
           } else {
             wires.length() - 1
           }]
-        { wire, original_checkpoint: original_checkpoint(wire), }
+        {
+          wire,
+          original_checkpoint: original_checkpoint(wire),
+          cancellation_requested: cancellation_requested(index),
+          journal_only: false,
+        }
       },
       current: () => current.val,
       interrupted: () => interrupted.val,
@@ -200,7 +206,12 @@ async test "watch refuses post-read current loss missing revision foreign Run an
     ..probe.operations,
     read_original: () => {
       probe.current.val = false
-      { wire: run_display_minimal, original_checkpoint: false, }
+      {
+        wire: run_display_minimal,
+        original_checkpoint: false,
+        cancellation_requested: false,
+        journal_only: false,
+      }
     },
   }
   assert_eq(
@@ -335,4 +346,60 @@ async test "final watch passes original Checkpoint and reconciliation without ch
     succeeded,
   )
   assert_eq(unversioned.emitted, [original, next])
+}
+
+///|
+async test "watch reports cancellation acceptance without advancing the Run state" {
+  let running = run_display_minimal
+  let done = running
+    .replace(old="\"running\"", new="\"cancelled\"")
+    .replace(old="\"revision\":7", new="\"revision\":8")
+  let probe = local_status_watch_probe([running, running, running, done], cancellation_requested=index => {
+    index >= 1
+  })
+  assert_eq(
+    local_status_watch_loop(local_watch_test_options, probe.operations),
+    local_status_cancellation_json(done, true),
+  )
+  assert_eq(probe.emitted, [
+    running,
+    local_status_cancellation_json(running, true),
+  ])
+}
+
+///|
+test "Native status presents a retained Store confirmation as pending when it used only the Journal" {
+  let wire =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"succeeded","revision":9,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"read_result","results":["answer"]},"result_available":true,"result_availability":{"answer":{"state":"available","reason":"confirmed_present","observed_at":"2026-10-17T00:00:00.000Z"}}}
+  let retained = local_status_unverified_results(wire)
+  let expected =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"succeeded","revision":9,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"refresh_availability","results":["answer"]},"result_available":false,"result_availability":{"answer":{"state":"unknown","reason":"verification_pending","observed_at":"2026-10-17T00:00:00.000Z"}}}
+  assert_eq(@json.parse(retained), @json.parse(expected))
+  assert_true(
+    @publication.run_wait_ready_until(
+      retained,
+      None,
+      @publication.Final,
+      65536,
+      8192,
+      64,
+    )
+    is Ok(true),
+  )
+  let empty =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"succeeded","revision":9,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"none"},"result_available":false,"result_availability":{}}
+  assert_eq(local_status_unverified_results(empty), empty)
+  let projected = local_status_cancellation_json(
+    empty,
+    false,
+    journal_only=true,
+  )
+  guard @json.parse(projected) is Object(fields) else {
+    fail("Journal status must be an object")
+  }
+  assert_eq(
+    fields.get("status_observation"),
+    Some(Json::string("journal_only")),
+  )
+  assert_eq(local_status_cancellation_json(empty, false), empty)
 }

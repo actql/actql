@@ -165,6 +165,16 @@ fn local_execute_original_publish_values(
       model_leader~,
     ) {
     Ok(value) => value
+    Err(Publication(Prepare(Output(_, SaveCancelled)))) =>
+      return local_finish_original_cancelled_save(
+        selection,
+        reference,
+        business,
+        operation,
+        publisher,
+        compiled,
+        model=model_leader,
+      )
     Err(issue) => {
       business.publication_failure = Some(issue)
       local_publication_failure_tags(issue, native_timing_amount)
@@ -173,8 +183,17 @@ fn local_execute_original_publish_values(
   }
   business.publication_pending = Some(pending)
   local_commit_original_publication(
-    selection, settings, request, reference, business, operation, publisher, pending,
+    selection,
+    settings,
+    request,
+    reference,
+    business,
+    operation,
+    publisher,
+    pending,
     evidence_entries,
+    compiled,
+    model=model_leader,
   )
 }
 
@@ -215,6 +234,8 @@ fn local_commit_original_publication(
   publisher : @local_host.NativeLocalPublisherBinding,
   pending : @local_publication.NativePreparedCapturedRunPublication,
   evidence_entries : Int32,
+  compiled : @run_host.ClientCompiledRun,
+  model~ : @local_host.NativeClientMockModelWork? = None,
 ) -> String raise ClientStop {
   // The existing Journal fence owns the parent Read, while each Store method
   // owns its individual SQL exchange. No whole-publication Store flight.
@@ -230,6 +251,24 @@ fn local_commit_original_publication(
       Ok(value) => {
         business.publication_result = Some(value)
         value
+      }
+      Err(SaveCancelled) => {
+        // An acknowledged rollback precedes this typed cancellation. A lost
+        // commit still uses the existing publication reconciliation path.
+        business.publication_attempted = false
+        if !(pending.cancel() is Ok(true)) {
+          stop("LocalPublicationCleanupPending")
+        }
+        business.publication_pending = None
+        return local_finish_original_cancelled_save(
+          selection,
+          reference,
+          business,
+          operation,
+          publisher,
+          compiled,
+          model~,
+        )
       }
       Err(issue) => {
         business._retained_publication_commit_failure = Some(issue)
@@ -279,4 +318,38 @@ fn local_commit_original_publication(
   // revision and independent RunRead/current fences. Do not select by an
   // inferred ID or enter the legacy unscoped reader after this boundary.
   saved.wire()
+}
+
+///|
+fn local_finish_original_cancelled_save(
+  selection : LocalCommandBusinessPreparation,
+  reference : @local_host.NativeClientSubmissionReference,
+  business : LocalCommandBusinessOriginal,
+  operation : @local_host.NativeLocalStoreOperation,
+  publisher : @local_host.NativeLocalPublisherBinding,
+  compiled : @run_host.ClientCompiledRun,
+  model~ : @local_host.NativeClientMockModelWork? = None,
+) -> String raise ClientStop {
+  if business.active {
+    operation
+    .return_business_to_original_read()
+    .unwrap_or_else(() => stop("LocalBusinessScopeReturnPending"))
+    business.active = false
+  }
+  if business.terminal_content_custody is Some(custody) {
+    if !(custody.abandon_unpublished_generated() is Ok(true)) {
+      stop("LocalPublicationCleanupPending")
+    }
+    business.terminal_content_custody = None
+  }
+  selection.capture
+  .retain_cancelled_effect_free_save_in_original_read(
+    publisher,
+    reference,
+    compiled,
+    local_utc_now(),
+    model~,
+  )
+  .unwrap_or_else(() => stop("LocalCancellationNeedsReconciliation"))
+  .wire()
 }

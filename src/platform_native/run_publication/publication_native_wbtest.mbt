@@ -724,3 +724,93 @@ test "Native publisher preserves a conflict inside unconfirmed Store return" {
     ),
   )
 }
+
+///|
+test "Native cancelled save observes 65536 written bytes before stopping a large batch" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY")
+    is Some(library_path) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(parent) else {
+    return
+  }
+  let token = "cancel-bounded-write-" + @env.now().to_string()
+  // The other publication cases keep committed generations in the shared root.
+  let original_parent = @filesystem.open_root(parent).unwrap()
+  original_parent.create_directory(token).unwrap() |> ignore
+  original_parent.close().unwrap()
+  let path = parent + "/" + token
+  let authority = publication_test_cid(token + "-authority")
+  let library = @sqlite.load_library(library_path).unwrap_or_else(() => {
+    abort("failed to load SQLite fixture")
+  })
+  let store = @store.open_store(library, path, authority, 262144L, 8L, 65536L).unwrap_or_else(() => {
+      abort("open test Store")
+    },
+  )
+  let physical = @filesystem.open_root(path).unwrap_or_else(() => {
+    abort("open staging observation root")
+  })
+  let request = @payload.prepare_publication_payload_request(
+    authority,
+    publication_test_cid(token + "-attempt"),
+    publication_test_cid(token + "-generation"),
+    publication_test_cid(token + "-definition"),
+    publication_test_cid(token + "-relation"),
+    publication_test_cid(token + "-schema"),
+    publication_test_cid(token + "-order"),
+    publication_test_cid(token + "-codec"),
+    150000L,
+    1L,
+  ).unwrap_or_else(() => abort("invalid bounded payload fixture"))
+  let staging = @payload.publication_payload_staging_name(request)
+  let writer = store
+    .begin_payload(request)
+    .unwrap_or_else(() => abort("failed to create staged payload fixture"))
+  let observed : Array[Int64] = []
+  let cancellation = {
+    observe: Some(() => {
+      let original = physical
+        .inspect_generation(staging)
+        .unwrap_or_else(() => abort("failed to observe staged file"))
+        .unwrap_or_else(() => abort("staged file missing"))
+      observed.push(original.size)
+      Ok(observed.length() == 2)
+    }),
+    cadence: @publication_host.client_save_cancellation_cadence(),
+  }
+  cancellation
+  .observe_now()
+  .unwrap_or_else(() => abort("initial observation refused"))
+  let reads = Ref(0)
+  let tails = Ref(0)
+  let appended = append_cancellable_result_stream(
+    writer,
+    cancellation,
+    () => {
+      reads.val += 1
+      Ok(Some("x".repeat(150000)))
+    },
+    () => {
+      tails.val += 1
+      Ok("tail")
+    },
+    issue => issue,
+  )
+  assert_true(appended is Ok(Err(SaveCancelled)))
+  assert_eq(observed, [0L, 65536L])
+  assert_eq(reads.val, 1)
+  assert_eq(tails.val, 0)
+  assert_true(writer.cancel() is Ok(_))
+  assert_true(physical.inspect_generation(staging) is Ok(None))
+  assert_eq(
+    store.capacity_usage().unwrap_or_else(() => abort("capacity unavailable")).reserved_bytes,
+    0L,
+  )
+  assert_true(physical.close() is Ok(_))
+  assert_true(store.close() is Ok(true))
+  println(
+    "save cancellation file offsets: " +
+    observed[0].to_string() +
+    ", " +
+    observed[1].to_string(),
+  )
+}

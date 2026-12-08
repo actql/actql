@@ -6,6 +6,7 @@ pub(all) enum NativeRunPublicationIssue {
   InvalidConfiguration
   AccessDenied
   CommitConflict
+  SaveCancelled
   // The physical fence did not confirm completion. This is not resend evidence.
   CommitFenceUnavailable
   Store(@store.NativePublicationStoreIssue)
@@ -41,6 +42,12 @@ pub(all) enum NativePublicationOutputIssue {
   )
   BindingCleanup(
     @publication.DurableResultBindingIssue,
+    @store.NativePublicationStoreIssue,
+  )
+  SaveCancelled
+  SaveCancellationObservation(@store.NativePublicationStoreIssue)
+  SaveCancellationCleanup(
+    @store.NativePublicationStoreIssue?,
     @store.NativePublicationStoreIssue,
   )
   TerminalWorkLimit
@@ -218,6 +225,7 @@ struct NativeRunPublicationService {
   max_nodes : Int32
   max_depth : Int32
   client_request : @publication_host.ClientRequestIdentity?
+  save_cancellation : (() -> Result[Bool, @store.NativePublicationStoreIssue])?
   store_current : () -> Result[Unit, @store.NativePublicationStoreIssue]
   commit_guard : (
     (NativeRunPublicationCommitAccess) -> Result[
@@ -255,6 +263,7 @@ pub fn install_native_run_publication_service(
   max_nodes : Int32,
   max_depth : Int32,
   client_request~ : @publication_host.ClientRequestIdentity? = None,
+  save_cancellation~ : (() -> Result[Bool, @store.NativePublicationStoreIssue])? = None,
   store_current~ : (() -> Result[Unit, @store.NativePublicationStoreIssue])? = None,
   commit_guard? : (
     (NativeRunPublicationCommitAccess) -> Result[
@@ -273,6 +282,7 @@ pub fn install_native_run_publication_service(
       max_nodes,
       max_depth,
       client_request,
+      save_cancellation,
       store_current: store_current.unwrap_or(() => store.retained_data_current()),
       commit_guard: commit_guard.unwrap_or(work => {
         work(native_run_publication_store_commit_access(store))
@@ -331,6 +341,7 @@ fn reclaim_after_store_failure(
 priv enum NativeResultCursorIssue {
   NativeResultCursorFailure(@publication_host.PublicationOutputExportIssue)
   NativeResultCursorWorkLimit
+  NativeResultCursorCancellation(NativePublicationOutputIssue)
 }
 
 ///|
@@ -339,6 +350,7 @@ priv enum NativeResultCursorIssue {
 fn native_result_next(
   remaining : Ref[Int32],
   complete : () -> Result[Bool, @publication_host.PublicationOutputExportIssue],
+  cancellation : NativeSaveCancellation,
   advance : (Int32) -> (
     @execution.CompletedOutputExportAdvance?,
     Int32,
@@ -354,6 +366,9 @@ fn native_result_next(
     remaining.val -= used
     if issue is Some(cause) {
       return Err(NativeResultCursorFailure(cause))
+    }
+    if cancellation.check(0, 1) is Err(issue) {
+      return Err(NativeResultCursorCancellation(issue))
     }
     guard progress is Some(progress) else {
       return Err(NativeResultCursorWorkLimit)
@@ -389,6 +404,7 @@ pub fn persist_publication_output_native(
   max_depth : Int32,
   publication~ : @local.ClientProgramPublication? = None,
   work_remaining~ : Ref[Int32]? = None,
+  save_cancellation~ : (() -> Result[Bool, @store.NativePublicationStoreIssue])? = None,
 ) -> Result[NativePublishedOutput, NativePublicationOutputIssue] {
   if max_wire_bytes < 1 ||
     max_nodes < 1 ||
@@ -405,14 +421,31 @@ pub fn persist_publication_output_native(
     output.cancel()
     return Err(InvalidOutputConfiguration)
   }
+  let cancellation : NativeSaveCancellation = {
+    observe: save_cancellation,
+    cadence: @publication_host.client_save_cancellation_cadence(),
+  }
+  if cancellation.observe_now() is Err(issue) {
+    output.cancel()
+    return Err(issue)
+  }
   let mut identified = false
   while !identified {
     let next = match work_remaining {
       Some(work) =>
-        native_result_next(work, () => output.rows_complete(), quantum => {
+        native_result_next(work, () => output.rows_complete(), cancellation, quantum => {
           output.advance(quantum)
         })
-      None => output.next().map_err(issue => NativeResultCursorFailure(issue))
+      None =>
+        output
+        .next()
+        .map_err(issue => NativeResultCursorFailure(issue))
+        .bind(chunk => {
+          cancellation
+          .check(0, 1)
+          .map(_ => chunk)
+          .map_err(issue => NativeResultCursorCancellation(issue))
+        })
     }
     match next {
       Ok(Some(_)) => ()
@@ -421,11 +454,19 @@ pub fn persist_publication_output_native(
         output.cancel()
         return Err(Output(issue))
       }
+      Err(NativeResultCursorCancellation(issue)) => {
+        output.cancel()
+        return Err(issue)
+      }
       Err(NativeResultCursorWorkLimit) => {
         output.cancel()
         return Err(TerminalWorkLimit)
       }
     }
+  }
+  if cancellation.observe_now() is Err(issue) {
+    output.cancel()
+    return Err(issue)
   }
   match output.finish() {
     Ok(_) => ()
@@ -494,7 +535,14 @@ pub fn persist_publication_output_native(
       let mut done = false
       while !done {
         match @local.advance_program_snapshot(cursor, 256) {
-          Ok((ready, _)) => done = ready
+          Ok((ready, _)) => {
+            if cancellation.check(0, 1) is Err(issue) {
+              @local.cancel_program_snapshot(cursor)
+              output.cancel()
+              return Err(issue)
+            }
+            done = ready
+          }
           Err(issue) => {
             @local.cancel_program_snapshot(cursor)
             output.cancel()
@@ -534,7 +582,16 @@ pub fn persist_publication_output_native(
       return Err(Payload(issue))
     }
   }
-  let writer = match store.begin_payload(payload_request) {
+  if cancellation.observe_now() is Err(issue) {
+    output.cancel()
+    return Err(issue)
+  }
+  let writer = match
+    store.begin_run_payload(
+      payload_request,
+      context.publication_attempt,
+      context.run_definition,
+    ) {
     Ok(value) => value
     Err(issue) => {
       output.cancel()
@@ -548,23 +605,38 @@ pub fn persist_publication_output_native(
       return Err(cancel_writer_after_output_failure(writer, issue))
     }
   }
-  let appended = writer.append_stream(
-    () => {
-      let next = match work_remaining {
-        Some(work) =>
-          native_result_next(work, () => replay.rows_complete(), quantum => {
-            replay.advance(quantum)
-          })
-        None => replay.next().map_err(issue => NativeResultCursorFailure(issue))
-      }
-      next.map(chunk => chunk.map(text => @utf8.encode(text)))
-    },
-    () => {
-      replay
-      .finish()
-      .map(text => @utf8.encode(text))
-      .map_err(issue => NativeResultCursorFailure(issue))
-    },
+  let replay_chunk = () => {
+    match work_remaining {
+      Some(work) =>
+        native_result_next(work, () => replay.rows_complete(), cancellation, quantum => {
+          replay.advance(quantum)
+        })
+      None =>
+        replay
+        .next()
+        .map_err(issue => NativeResultCursorFailure(issue))
+        .bind(chunk => {
+          cancellation
+          .check(0, 1)
+          .map(_ => chunk)
+          .map_err(issue => NativeResultCursorCancellation(issue))
+        })
+    }
+  }
+  let tail = () => {
+    cancellation
+    .observe_now()
+    .map_err(issue => NativeResultCursorCancellation(issue))
+    .bind(_ => {
+      replay.finish().map_err(issue => NativeResultCursorFailure(issue))
+    })
+  }
+  let appended = append_cancellable_result_stream(
+    writer,
+    cancellation,
+    replay_chunk,
+    tail,
+    issue => NativeResultCursorCancellation(issue),
   )
   match appended {
     Ok(Ok(_)) => ()
@@ -572,6 +644,11 @@ pub fn persist_publication_output_native(
       replay.cancel()
       output.cancel()
       return Err(cancel_writer_after_output_failure(writer, issue))
+    }
+    Ok(Err(NativeResultCursorCancellation(issue))) => {
+      replay.cancel()
+      output.cancel()
+      return Err(cancel_writer_after_save_cancellation(writer, issue))
     }
     Ok(Err(NativeResultCursorWorkLimit)) => {
       replay.cancel()
@@ -586,6 +663,10 @@ pub fn persist_publication_output_native(
       output.cancel()
       return Err(cancel_writer_after_store_failure(writer, issue))
     }
+  }
+  if cancellation.observe_now() is Err(issue) {
+    output.cancel()
+    return Err(cancel_writer_after_save_cancellation(writer, issue))
   }
   let payload = match writer.seal() {
     Ok(value) => value

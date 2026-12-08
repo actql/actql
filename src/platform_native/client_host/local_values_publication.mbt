@@ -183,6 +183,7 @@ pub fn NativeClientValuesWork::install_publication_service(
     max_nodes,
     max_depth,
     original_host=self.original_access.map(access => access.host),
+    original_operation=self.original_access.map(access => access.operation),
     request_authorize~,
     bind_original~,
     fence_original~,

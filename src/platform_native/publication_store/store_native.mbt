@@ -619,6 +619,7 @@ pub fn open_original_local_store_with_custody(
     @filesystem.Root,
     @filesystem.NativeFileOwnership,
   )? = None,
+  entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -626,7 +627,8 @@ pub fn open_original_local_store_with_custody(
     max_record_bytes > 2147483647L {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
-  if combined_journal is Some(_) && root_ownership is None {
+  if (combined_journal is Some(_) && root_ownership is None) ||
+    (entrance is Some(_) && combined_journal is None) {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
   match original.enter_store() {
@@ -650,6 +652,7 @@ pub fn open_original_local_store_with_custody(
     operation_original=Some(original),
     root_ownership~,
     combined_journal~,
+    entrance~,
   )
   // Every failed constructor is retained before attempting the return scope.
   if result is Err(CleanupRequired(failure)) {
@@ -1328,7 +1331,9 @@ pub fn open_existing_store_with_custody(
 }
 
 ///|
-fn require_combined_publication_layout(
+/// Check the adopted publication directory's physical layout before using
+/// the combined Journal. This operation acquires no writer lock.
+pub fn require_combined_publication_layout(
   root : @filesystem.Root,
   root_path : String,
 ) -> Result[Unit, NativePublicationStoreIssue] {
@@ -1367,6 +1372,7 @@ fn open_store_owned_with_custody(
     @filesystem.Root,
     @filesystem.NativeFileOwnership,
   )? = None,
+  entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -1407,18 +1413,29 @@ fn open_store_owned_with_custody(
         return Err(CleanupRequired(store_open_failure(issue, root=Some(root))))
     }
   }
-  let lock = match root.acquire_lock_with_custody(".actql-publication.lock") {
-    Ok(value) => value
-    Err(failure) =>
-      return Err(
-        CleanupRequired(
-          store_open_failure(
-            Filesystem(failure.issue()),
-            root=Some(root),
-            failed_lock=Some(failure),
-          ),
-        ),
-      )
+  let lock = match entrance {
+    Some(admitted) =>
+      match admitted.take(root, root_path, root_ownership) {
+        Ok(lock) => lock
+        Err(issue) =>
+          return Err(
+            CleanupRequired(store_open_failure(issue, root=Some(root))),
+          )
+      }
+    None =>
+      match root.acquire_lock_with_custody(publication_store_lock_name) {
+        Ok(value) => value
+        Err(failure) =>
+          return Err(
+            CleanupRequired(
+              store_open_failure(
+                Filesystem(failure.issue()),
+                root=Some(root),
+                failed_lock=Some(failure),
+              ),
+            ),
+          )
+      }
   }
   let format = if combined_journal is Some(_) {
     require_combined_publication_layout(root, root_path)
@@ -2106,6 +2123,23 @@ pub fn Store::begin_payload(
 }
 
 ///|
+/// Retain the original Run and its attempt in the reservation transaction.
+pub fn Store::begin_run_payload(
+  self : Store,
+  request : @payload.PublicationPayloadRequest,
+  attempt : @publication.PublicationContract,
+  run : @publication.PublicationContract,
+) -> Result[PayloadWriter, NativePublicationStoreIssue] {
+  self.with_payload_writer(fn(store_write) {
+    self.begin_payload_in_scope(
+      store_write,
+      request,
+      original=Some((attempt, run)),
+    )
+  })
+}
+
+///|
 fn Store::with_payload_writer(
   self : Store,
   acquire : (@sqlite.NativeStoreWrite) -> Result[
@@ -2136,6 +2170,10 @@ fn Store::admit_initial_payload(
   request : @payload.PublicationPayloadRequest,
   key : String,
   body : Bytes,
+  original~ : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+  )? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let db = self.database
   if db.transaction_fenced() {
@@ -2186,6 +2224,16 @@ fn Store::admit_initial_payload(
       Ok(false) => return Err(StateCollision)
       Err(issue) => return Err(Database(issue))
     }
+    if original is Some((attempt, run)) {
+      // The contracts will be reused unchanged at commit. Until then, they
+      // still prove the allocated generation's exact Run across a reopen.
+      if put_publication_contract(store_write, run) is Err(issue) {
+        return Err(issue)
+      }
+      if put_publication_contract(store_write, attempt) is Err(issue) {
+        return Err(issue)
+      }
+    }
     match store_write.insert("publication_payload", key, body) {
       Ok(0L) => Ok(())
       Ok(_) => Err(StateCollision)
@@ -2221,7 +2269,31 @@ fn Store::begin_payload_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
   request : @payload.PublicationPayloadRequest,
+  original~ : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+  )? = None,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
+  if original is Some((attempt, run)) &&
+    (
+      @publication.publication_contract_identity(attempt) !=
+      @payload.publication_payload_request_attempt(request) ||
+      @publication.publication_attempt_run_definition(attempt) !=
+      Some(@publication.publication_contract_identity(run)) ||
+      @publication.run_definition_run_id(run) is Err(_) ||
+      @scalar.admit_utf8_length(
+        @publication.publication_contract_json(attempt),
+        self.max_record_bytes,
+      )
+      is Err(_) ||
+      @scalar.admit_utf8_length(
+        @publication.publication_contract_json(run),
+        self.max_record_bytes,
+      )
+      is Err(_)
+    ) {
+    return Err(StateCollision)
+  }
   if self.closed {
     return Err(Closed)
   }
@@ -2246,7 +2318,13 @@ fn Store::begin_payload_in_scope(
     Err(issue) => return Err(issue)
   }
   match
-    self.admit_initial_payload(store_write, request, key, @utf8.encode(initial)) {
+    self.admit_initial_payload(
+      store_write,
+      request,
+      key,
+      @utf8.encode(initial),
+      original~,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }

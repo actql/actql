@@ -34,6 +34,7 @@ fn[E] install_native_client_work_publication_service(
   max_nodes : Int32,
   max_depth : Int32,
   original_host~ : NativeLocalHostConnection? = None,
+  original_operation~ : NativeLocalStoreOperation? = None,
   request_authorize~ : ((
     @publication.PublicationRequestContext,
     @native_publication.NativeRunPublicationAuthorization,
@@ -175,6 +176,17 @@ fn[E] install_native_client_work_publication_service(
       None => refused
     }
   }
+  let save_cancellation = match (original_host, original_operation) {
+    (Some(host), Some(operation)) if store.uses_combined_publication() => {
+      let observed = Ref(None)
+      Some(() => {
+        operation.observe_save_cancellation(
+          host, request, definition, binding, namespace_id, observed,
+        )
+      })
+    }
+    _ => None
+  }
   @native_publication.install_native_run_publication_service(
     store,
     authority,
@@ -182,6 +194,7 @@ fn[E] install_native_client_work_publication_service(
     max_nodes,
     max_depth,
     client_request=Some(request),
+    save_cancellation~,
     store_current=Some(() => {
       if committed_context is Some(_) &&
         journal.transaction_active &&
