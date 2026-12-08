@@ -62,7 +62,6 @@ static void original_read_identity(const char *image) {
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
   moonbit_bytes_t path = bytes(image);
   actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(image), 256);
-  moonbit_decref(path);
   assert(actql_native_http_library_ready(library));
   actql_native_http_client *client = child(library);
   assert(actql_native_http_client_ready(client));
@@ -82,6 +81,15 @@ static void original_read_identity(const char *image) {
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   assert(actql_native_http_library_close_checked(library) == -3);
   assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
+  // Reenter the same original for cleanup. The pending close must retain the
+  // old Library while refusing to acquire a replacement loader reference.
+  assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  actql_native_http_library *replacement = actql_native_http_load_library_with_custody(
+    path, (int32_t)strlen(image), 256);
+  assert(!actql_native_http_library_ready(replacement) && !replacement->dynamic_library);
+  assert(actql_native_http_retire_failed_library(replacement) == 0);
+  moonbit_decref(replacement); moonbit_decref(path);
+  assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   assert(actql_native_http_library_close_checked(library) == 0);
   moonbit_decref(client); moonbit_decref(library);
   for (size_t i = 0; i < 2; ++i) assert(actql_bootstrap_close_read_context(domain[i]) == 0);

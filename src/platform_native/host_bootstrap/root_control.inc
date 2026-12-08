@@ -78,6 +78,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_prepare_root_control(
         actql_read_context_current() != NULL ||
         actql_native_owned_current() != record->lease) return ACTQL_OWNED_INVALID;
     record->control_attempted = true;
+    native_read_initialize(&record->control_lifetime);
     int status = actql_read_context_create(record->lease, &record->control_context);
     if (status == ACTQL_OWNED_OK) {
         status = actql_read_context_retain(record->control_context);
@@ -113,9 +114,13 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_enter_root_control(
 #if defined(ACTQL_ROOT_CONTROL_CONTEXT)
     if (record == NULL || record->control_context == NULL || !record->control_user ||
         record->control_active != 0 || actql_read_context_current() != NULL ||
-        actql_native_owned_current() != record->lease) return ACTQL_OWNED_INVALID;
+        actql_native_owned_current() != record->lease ||
+        !native_read_can_enter(&record->control_lifetime)) return ACTQL_OWNED_INVALID;
     int status = actql_read_context_enter(record->control_context);
-    if (status == ACTQL_OWNED_OK) record->control_active = 1;
+    if (status == ACTQL_OWNED_OK) {
+        native_read_enter(&record->control_lifetime);
+        record->control_active = 1;
+    }
     return status;
 #else
     (void)record;
@@ -128,9 +133,13 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_leave_root_control(
 #if defined(ACTQL_ROOT_CONTROL_CONTEXT)
     if (record == NULL || record->control_context == NULL || record->control_active != 1 ||
         actql_read_context_current() != record->control_context ||
-        actql_native_owned_current() != record->lease) return ACTQL_OWNED_INVALID;
+        actql_native_owned_current() != record->lease ||
+        !actql_native_read_is_current(&record->control_lifetime)) return ACTQL_OWNED_INVALID;
     int status = actql_read_context_leave(record->control_context);
-    if (status == ACTQL_OWNED_OK) record->control_active = 0;
+    if (status == ACTQL_OWNED_OK) {
+        native_read_leave();
+        record->control_active = 0;
+    }
     return status;
 #else
     (void)record;
@@ -225,6 +234,8 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_root_control(
 #if defined(ACTQL_ROOT_CONTROL_CONTEXT)
     if (record == NULL || record->control_active != 0 ||
         actql_read_context_current() != NULL) return ACTQL_OWNED_INVALID;
+    if (record->control_context != NULL && !native_read_begin_close(&record->control_lifetime))
+        return ACTQL_OWNED_BUSY;
     if (record->control_user) {
         int status = actql_read_context_release_after_owner_ack(record->control_context);
         if (status != ACTQL_OWNED_OK) return status;

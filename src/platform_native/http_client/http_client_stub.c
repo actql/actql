@@ -6,6 +6,7 @@
 #include "../filesystem/private_file_projection.h"
 #include "../filesystem/observed_component_member.h"
 #include "component_tls_lifetime.h"
+#include "../host_bootstrap/read_lifetime.h"
 
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -34,12 +35,6 @@ typedef int CURLINFO;
 typedef int64_t curl_off_t;
 typedef struct curl_slist curl_slist;
 typedef struct curl_waitfd curl_waitfd;
-typedef struct actql_read_context actql_read_context;
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-extern actql_read_context *actql_bootstrap_current_read_context(void);
-extern int actql_read_context_retain(actql_read_context *);
-extern int actql_read_context_release_after_owner_ack(actql_read_context *);
-#endif
 
 typedef CURLcode (*actql_curl_global_init_fn)(long);
 typedef void (*actql_curl_global_cleanup_fn)(void);
@@ -188,8 +183,7 @@ typedef struct {
   bool tls_owned;
   bool failed_init_cleanup_confirmed;
   const actql_http_component_tls_api *tls_api;
-  actql_read_context *original_read;
-  bool read_retained;
+  actql_native_read_lifetime *original_read;
   bool init_owned;
   bool cleanup_threadsafe;
   actql_curl_global_cleanup_fn global_cleanup;
@@ -252,8 +246,7 @@ typedef struct {
 
 static bool actql_http_read_current(actql_native_http_library *library) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  return library && library->read_retained &&
-    library->original_read && actql_bootstrap_current_read_context() == library->original_read;
+  return library && actql_native_read_is_current(library->original_read);
 #else
   return library != NULL;
 #endif
@@ -261,9 +254,8 @@ static bool actql_http_read_current(actql_native_http_library *library) {
 
 static bool actql_http_release_read(actql_native_http_library *library) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  if (library->read_retained) {
-    if (actql_read_context_release_after_owner_ack(library->original_read) != 0) return false;
-    library->read_retained = false;
+  if (library->original_read) {
+    if (!actql_native_read_release_after_ack(library->original_read)) return false;
     library->original_read = NULL;
   }
 #else
@@ -735,10 +727,8 @@ static void *actql_native_http_load_library_impl(
   library->diagnostic_ceiling = diagnostic_ceiling;
   library->load_failed = true;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  library->original_read = actql_bootstrap_current_read_context();
-  if (!library->original_read || actql_read_context_retain(library->original_read) != 0)
-    return library;
-  library->read_retained = true;
+  library->original_read = actql_native_read_retain_current();
+  if (!library->original_read) return library;
   if (select_model_member) {
     const char *original_path = actql_native_observed_component_member_path(member);
     if (original_path) {

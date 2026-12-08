@@ -54,11 +54,16 @@ _Static_assert(sizeof(stock_files) + sizeof(stock_file_entry) <= ACTQL_BUNDLE_ST
                "Selected Linux bundle stock-File control page");
 #endif
 
+#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+#include "read_lifetime.inc"
+#endif
+
 typedef struct {
     actql_owned_capacity *lease;
     int status;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     actql_read_context *control_context;
+    actql_native_read_lifetime control_lifetime;
     bool control_attempted, control_user;
     size_t control_active;
 #endif
@@ -539,6 +544,7 @@ typedef struct {
     /* Same domain carrier, not another external allocation or cleanup owner.
      * This derived layout needs its own real control/holding inventory. */
     actql_read_context *read_context;
+    actql_native_read_lifetime read_lifetime;
     size_t read_active;
     bool read_attempted;
     bool read_user;
@@ -556,6 +562,7 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_acquire_domain(actql_bootstrap_view *vi
     record->lease = NULL;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     record->read_context = NULL;
+    native_read_initialize(&record->read_lifetime);
     record->read_active = 0;
     record->read_attempted = false;
     record->read_user = false;
@@ -722,6 +729,9 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_cleanup_snapshot(
     uint64_t values[16] = {0};
     int status = actql_read_context_cleanup_snapshot(record->read_context, values, 16);
     if (status != ACTQL_OWNED_OK) return status;
+    size_t holders = native_read_holders(&record->read_lifetime);
+    if (values[0] > UINT64_MAX - holders) return ACTQL_OWNED_INVALID;
+    values[0] += holders;
     for (int32_t index = 0; index < count; index++) output[index] = (int64_t)values[index];
     return ACTQL_OWNED_OK;
 #else
@@ -808,7 +818,8 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_enter_read_context(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     if (record->read_context == NULL || record->read_prepare_scope ||
-        record->read_active == SIZE_MAX) return ACTQL_OWNED_INVALID;
+        record->read_active == SIZE_MAX ||
+        !native_read_can_enter(&record->read_lifetime)) return ACTQL_OWNED_INVALID;
     int status = actql_native_owned_enter(record->lease);
     if (status != ACTQL_OWNED_OK) return status;
     /* Normal Common entry already requires read_user/current. Once that
@@ -821,6 +832,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_enter_read_context(
         if (left != ACTQL_OWNED_OK) record->read_prepare_scope = true;
         return status;
     }
+    native_read_enter(&record->read_lifetime);
     record->read_active++;
     return ACTQL_OWNED_OK;
 #else
@@ -832,9 +844,11 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_enter_read_context(
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_leave_read_context(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-    if (record->read_active == 0) return ACTQL_OWNED_INVALID;
+    if (record->read_active == 0 || !actql_native_read_is_current(&record->read_lifetime))
+        return ACTQL_OWNED_INVALID;
     int status = actql_read_context_leave(record->read_context);
     if (status != ACTQL_OWNED_OK) return status;
+    native_read_leave();
     record->read_active--;
     status = actql_native_owned_leave(record->lease);
     if (status != ACTQL_OWNED_OK) record->read_prepare_scope = true;
@@ -891,6 +905,9 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_read_context(
         record->read_prepare_scope = false;
     }
     if (record->read_context == NULL) return ACTQL_OWNED_OK;
+    /* The owner keeps its cleanup scope available until the last component
+     * returns its nominal Read holder after physical retirement. */
+    if (!native_read_begin_close(&record->read_lifetime)) return ACTQL_OWNED_BUSY;
     if (record->read_user) {
         int status = actql_read_context_release_after_owner_ack(record->read_context);
         if (status != ACTQL_OWNED_OK) return status;
@@ -907,7 +924,8 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_read_context(
  * observation; valid-pointer NULL cannot substitute raw TLS/depth checks. */
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_control_scope_clear(void) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-    return actql_read_context_control_scope_clear();
+    return active_native_read == NULL && native_read_depth == 0 &&
+        actql_read_context_control_scope_clear();
 #else
     return actql_native_owned_control_scope_clear();
 #endif
