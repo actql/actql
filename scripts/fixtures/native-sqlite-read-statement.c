@@ -221,6 +221,20 @@ static int controls(void) {
   puts("active and failed close retain the same Database and never repeat consumed finalize or fake ACK: PASS");
 
   init(&library, &database);
+  REQUIRE(sqlite3_prepare_v2(database.database, "SELECT abs(-9223372036854775808)", -1,
+    &database.record_read_statement, NULL) == SQLITE_OK);
+  REQUIRE(sqlite3_prepare_v2(database.database,
+    "INSERT INTO actql_records VALUES('first','one',0,NULL)", -1,
+    &database.record_scan_statement, NULL) == SQLITE_OK);
+  REQUIRE(sqlite3_step(database.record_read_statement) == SQLITE_ERROR);
+  REQUIRE(sqlite3_step(database.record_scan_statement) == SQLITE_CONSTRAINT);
+  REQUIRE(actql_retire_record_read_statements(&database) == SQLITE_ERROR);
+  REQUIRE(database.record_read_statement == NULL && database.record_scan_statement == NULL);
+  REQUIRE(sqlite3_next_stmt(database.database, NULL) == NULL);
+  REQUIRE(actql_native_sqlite_close_checked(&database) == 1 && finalizes == 2);
+  puts("close retires both cached statements and preserves the first finalize failure: PASS");
+
+  init(&library, &database);
   actql_native_sqlite_library other_library;
   actql_native_sqlite_database other;
   REQUIRE(read_one(&database) == 0);
@@ -232,6 +246,6 @@ static int controls(void) {
   REQUIRE(read_one(&other) == 0 && prepares == before);
   REQUIRE(actql_native_sqlite_close_checked(&other) == 1);
   puts("different original Databases never share a slot and closed originals execute no SQL: PASS");
-  puts("Physical read statement C cases: 8/8");
+  puts("Physical read statement C cases: 9/9");
   return 0;
 }

@@ -904,3 +904,22 @@ pub fn NativePublicationStoreEntrance::close(
 ) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn Store::retain_cancellable_save_entry(
+  _self : Store,
+  _run : @publication.PublicationContract,
+  _attempt : @publication.PublicationContract,
+  _binding : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::confirm_cancelled_save_before_allocation(
+  _self : Store,
+  _run_cid : String,
+  _binding : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}

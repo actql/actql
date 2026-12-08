@@ -39,19 +39,26 @@ type PreparedLocalProject = Readonly<{
 
 const limitNames = ['maxEntries','maxDepth','maxPathBytes','maxFiles','maxFileBytes','maxReadBytes',
   'maxPages','maxPageBytes','maxPageRows','maxAttempts','maxDurationMs','maxListingBytes'] as const;
-type LocalLimits = Readonly<Record<typeof limitNames[number], number>>;
+const optionalLimitNames = ['maxListingPages', 'maxLookupBytes'] as const;
+type LocalLimits = Readonly<Record<typeof limitNames[number], number> &
+  Partial<Record<typeof optionalLimitNames[number], number>>>;
 
 export function bindLocalProjectFilePreparation({fail: refuse,canonical,cid,positive,text: isText}: Helpers) {
   const fail: Helpers['fail'] = refuse;
   const text: Helpers['text'] = isText;
   function ownLimits(input: unknown): LocalLimits {
     const fields: Record<string, PropertyDescriptor> = input !== null && typeof input === 'object' ? Object.getOwnPropertyDescriptors(input) : {};
-    if (Reflect.ownKeys(fields).length !== limitNames.length ||
-        limitNames.some(name => !Object.hasOwn(fields[name] ?? {}, 'value'))) fail('LocalFilesLimitsUnavailable');
-    const value = Object.freeze(Object.fromEntries(limitNames.map(name => [name, fields[name].value]))) as LocalLimits;
+    const keys = [...limitNames, ...optionalLimitNames.filter(name => Object.hasOwn(fields, name))];
+    if (Reflect.ownKeys(fields).length !== keys.length ||
+        keys.some(name => !Object.hasOwn(fields[name] ?? {}, 'value'))) fail('LocalFilesLimitsUnavailable');
+    const value = Object.freeze(Object.fromEntries(keys.map(name => [name, fields[name].value]))) as LocalLimits;
     if (limitNames.filter(name => name !== 'maxFileBytes').some(name => !positive(value[name])) ||
         !Number.isSafeInteger(value.maxFileBytes) || value.maxFileBytes < 0 ||
-        value.maxEntries > 100000 || value.maxDepth > 128 || value.maxPathBytes > 4096 ||
+        (value.maxListingPages !== undefined && (!positive(value.maxListingPages) ||
+          value.maxListingPages > value.maxListingBytes)) ||
+        (value.maxLookupBytes !== undefined && (!Number.isSafeInteger(value.maxLookupBytes) ||
+          value.maxLookupBytes < value.maxPageBytes)) ||
+        value.maxDepth > 128 || value.maxPathBytes > 4096 ||
         value.maxFiles > value.maxEntries || value.maxReadBytes < value.maxFileBytes ||
         value.maxAttempts < value.maxPages || value.maxPageRows > value.maxFiles) fail('LocalFilesLimitsUnavailable');
     return value;

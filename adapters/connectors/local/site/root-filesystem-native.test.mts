@@ -405,6 +405,7 @@ test('consumed close failure remains Unknown and does not retry a possibly recyc
 
 const limits=Object.freeze({maxEntries:16,maxDepth:4,maxPathBytes:256,maxFiles:8,
   maxFileBytes:131072,maxReadBytes:524288});
+const listingLimits = Object.freeze({maxExaminedBytes: 256, maxDurationMs: 30000});
 test('actual Local consumer lists original files and pins exact content version through its same Root',async()=>{
   const path=directory('consumer');mkdirSync(join(path,'inbound'));
   const bytes=Buffer.from('\uFEFForiginal e\u0301\n');writeFileSync(join(path,'inbound','one.txt'),bytes);
@@ -414,7 +415,7 @@ test('actual Local consumer lists original files and pins exact content version 
   const filesystem=openLocalFileRoot({native,path,assertCurrent(){}});
   const listing=filesystem.openReader({limits,assertCurrent(){}}),rows: FileObservation[] = [];
   try {
-    await listing.list({contentVersion:true,onFile(row){rows.push(row);}});
+    await listing.list({...listingLimits,contentVersion:true,onFile(row){rows.push(row);}});
     assert.deepEqual(rows.map(row=>row.path).sort(),['empty.txt','inbound/one.txt']);
     const original=rows.find(row=>row.path==='inbound/one.txt')!;
     assert.equal(original.version,'sha256:'+createHash('sha256').update(bytes).digest('hex'));
@@ -430,13 +431,56 @@ test('actual Local consumer lists original files and pins exact content version 
   } finally {assert.equal(listing.close().pending,false);assert.equal(filesystem.close().pending,false);}
 });
 
+test('actual Local enumeration charges examined names with no emitted file', async () => {
+  const path = directory('scan-byte-limit');
+  mkdirSync(join(path, 'aa'));
+  mkdirSync(join(path, 'bb'));
+  const filesystem = openLocalFileRoot({native, path, assertCurrent() {}});
+  const refused = filesystem.openReader({limits, assertCurrent() {}});
+  try {
+    const onFile = () => assert.fail('Unexpected file');
+    for (const supplied of [{maxExaminedBytes: 4}, {maxDurationMs: 30000}]) {
+      assert.throws(() => Reflect.apply(refused.list, refused, [{...supplied, onFile}]),
+        {code: 'InvalidLocalFileListing'});
+    }
+    await assert.rejects(refused.list({...listingLimits, maxExaminedBytes: 3, onFile}),
+      {code: 'LocalFileListingScanBytesLimit'});
+    assert.equal(refused.close().pending, false);
+    const exact = filesystem.openReader({limits, assertCurrent() {}});
+    try {
+      await exact.list({...listingLimits, maxExaminedBytes: 4, onFile});
+    } finally { assert.equal(exact.close().pending, false); }
+  } finally {
+    assert.equal(refused.close().pending, false);
+    assert.equal(filesystem.close().pending, false);
+  }
+});
+
+test('actual Local listing enforces its duration with a live Run signal and current reader', async t => {
+  const path = directory('scan-duration-limit');
+  writeFileSync(join(path, 'one'), 'one');
+  const filesystem = openLocalFileRoot({native, path, assertCurrent() {}});
+  const signal = new AbortController().signal;
+  const reader = filesystem.openReader({limits, signal, assertCurrent() {}});
+  let elapsed = 0;
+  t.mock.method(performance, 'now', () => elapsed);
+  try {
+    await assert.rejects(reader.list({...listingLimits, maxDurationMs: 100, onFile() { elapsed = 101; }}),
+      {code: 'LocalFileListingDurationLimit'});
+    assert.equal(signal.aborted, false);
+  } finally {
+    assert.equal(reader.close().pending, false);
+    assert.equal(filesystem.close().pending, false);
+  }
+});
+
 test('actual Local consumer keeps in-flight child pending and closes it after original callback settles',async()=>{
   const path=directory('consumer-pending');writeFileSync(join(path,'one'),'one');
   const filesystem=openLocalFileRoot({native,path,assertCurrent(){}});
   const reader=filesystem.openReader({limits,assertCurrent(){}});
   let enter: () => void,release: () => void;
   const entered=new Promise<void>(resolve=>{enter=resolve;}),barrier=new Promise<void>(resolve=>{release=resolve;});
-  const flight=reader.list({async onFile(){enter!();await barrier;}});
+  const flight=reader.list({...listingLimits,async onFile(){enter!();await barrier;}});
   const outcome=flight.then(()=>({ok:true}),error=>({error}));
   await entered;
   assert.equal(filesystem.close().pending,true);

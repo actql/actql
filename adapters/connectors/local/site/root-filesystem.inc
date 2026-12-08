@@ -6,7 +6,6 @@
 
 #include "root-filesystem-platform.inc"
 
-#define LOCAL_MAX_ENTRIES 100000
 #define LOCAL_NAME_BYTES 1024
 #define LOCAL_ROOT_BYTES 4096
 #define LOCAL_READ_BYTES 65536
@@ -175,10 +174,11 @@ static napi_value local_fs_open_root(napi_env env, napi_callback_info info) {
 static napi_value local_fs_open_child(napi_env env, napi_callback_info info, bool directory) {
   napi_value args[3]; size_t count = directory ? 3 : 2; void *data = NULL;
   char name[LOCAL_NAME_BYTES + 1]; uint64_t entries = 0;
+  /* The entry bound crosses N-API as a JavaScript safe integer. */
   if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok ||
       count != (directory ? 3u : 2u) || !data ||
       !local_fs_text(env, args[1], name, LOCAL_NAME_BYTES, false, directory) ||
-      (directory && !bound(env, args[2], LOCAL_MAX_ENTRIES, &entries)))
+      (directory && !bound(env, args[2], UINT64_C(9007199254740991), &entries)))
     return unavailable(env, "InvalidLocalFileChild");
   local_fs_original *parent = local_fs_argument(env, args[0], data);
   if (!parent || !parent->directory || parent->depth >= LOCAL_DEPTH ||

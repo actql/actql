@@ -996,17 +996,24 @@ test "relation projections share one admitted original and retain exact external
 
 ///|
 test "relation projections share cumulative work across successful and failed attempts" {
-  let original = admit_relation_document(
-    @utf8.encode(mock_document_text()),
-    relation_document_test_limits(),
-    100000,
-  ).unwrap()
+  let input = @utf8.encode(mock_document_text())
+  let limits = relation_document_test_limits()
   let warehouse = mock_document_warehouse()
+  let allowance = 100000
+  let full = admit_relation_document(input, limits, allowance).unwrap()
+  relation_document_test_project_warehouse(full, warehouse).unwrap() |> ignore
+  let first_cost = allowance -
+    relation_document_usage(full).unwrap().remaining_work
+  relation_document_test_project_account(full, mock_document_account()).unwrap()
+  |> ignore
+  let total_cost = allowance -
+    relation_document_usage(full).unwrap().remaining_work
+  let original = admit_relation_document(input, limits, total_cost - 1).unwrap()
   relation_document_test_project_warehouse(original, warehouse).unwrap()
   |> ignore
   let after_first = relation_document_usage(original).unwrap()
   assert_eq(after_first.projections, 1)
-  assert_true(after_first.remaining_work < 50000)
+  assert_eq(after_first.remaining_work, total_cost - 1 - first_cost)
   assert_true(
     relation_document_test_project_account(original, mock_document_account())
     is Err(_),
