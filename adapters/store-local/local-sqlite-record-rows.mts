@@ -154,7 +154,7 @@ export function prepareLocalSqliteRecordRows(
     recordWriteLoan(): NodeSqliteRecordWriteLoan {
       const loan = loans.get(this);
       if (points === undefined || loan?.write !== true) throw new Error('LocalSqliteStoreWriteScopeRequired');
-      return points.bindWrite(loan.currentScope, insertRecord, replaceRecord, insertRecordIfAbsent);
+      return points.bindWrite(loan.currentScope, insertRecord, replaceRecord, insertRecordIfAbsent, removeExactRecord);
     },
     observe(target: ReadTarget): RecordHeader | undefined {
       const scope = current(this);

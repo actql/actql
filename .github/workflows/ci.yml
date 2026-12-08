@@ -1029,7 +1029,7 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
           node scripts/local-checks.mjs test node --
-          --test-name-pattern '^(ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens)|combined Journal retries a pending Publisher return|configured (Account adoption|Local))|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)'
+          --test-name-pattern '^(ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens|Mock Host (approves and publishes|preserves an uncertain|closes a refused))|combined Journal retries a pending Publisher return|configured (Account adoption|Local))|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)'
           adapters/host-node/ordinary-host-connected.actual.test.mjs adapters/host-node/client-interactive-read-public.test.mjs
       - name: Test owner-bound private evidence key initialization
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}

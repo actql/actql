@@ -69,13 +69,14 @@ fn node_values_cancellation_run(
   row : @publication_host.ClientJournalPhysicalRow,
   fund : ClientNodeJournalDecodeFunding,
 ) -> Result[@publication_host.ClientRunJournalEncoding, Int32] {
-  guard @publication_host.decode_client_run_journal_row_with_observation_originals(
+  guard @publication_host.decode_native_client_run_journal_row_with_checkpoint_companion(
       row.body,
+      None,
       before_construction=Some(stage => {
         client_fund_node_run_journal_decode(stage, fund)
       }),
     )
-    is Ok((run, _, _)) &&
+    is Ok((run, _, _, _, None)) &&
     @publication_host.client_request_scope_cid(run.request) == row.key else {
     return Err(2)
   }
@@ -433,6 +434,7 @@ pub fn client_prepare_node_request_cancellation(
   fund_run : ClientNodeJournalDecodeFunding,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
+  retained : ClientNodeValuesRetainedRead,
 ) -> Result[
   (
     @publication_host.ClientRequestCancellationJournalWrite,
@@ -466,6 +468,15 @@ pub fn client_prepare_node_request_cancellation(
       }
     },
     current,
+    retained.policy,
+    (bytes, nodes, depth) => {
+      if (retained.fund_nested)(bytes, nodes, depth) {
+        Ok(())
+      } else {
+        Err(2)
+      }
+    },
+    bytes => if (retained.fund_tasks)(bytes) { Ok(()) } else { Err(2) },
   )
   .map_err(issue => {
     match issue {

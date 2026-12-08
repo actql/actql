@@ -148,6 +148,7 @@ type ResultPlan = Readonly<{retention: Contract; evidenceContext: object; transf
 type ResultRequest = ResultPlan & Readonly<{
   outputLimits: unknown; contractLimits: Limits; runDefinition: Contract; invocation: Contract; resultProgress?: unknown;
 }>;
+type RetainResult = (index: number, request: ResultRequest, signal?: AbortSignal, resource?: unknown) => Awaitable<LiveResult>;
 type StoredResult = PreparedEntry & Readonly<{publication: Readonly<{
   artifact: Contract; derivation: Contract; ordering: Contract; durableBinding: Contract;
 }>}>;
@@ -183,11 +184,12 @@ type CompletedFreeOptions = Omit<ResultOptions, 'store' | 'control'> & CaptureIn
   Pick<FreePublication, 'request' | 'attempt' | 'now' | 'signal'> &
   Readonly<{store: FreePublication['store']; control: FreeControl}>;
 type RecoveryOptions = Readonly<{store: CaptureStore; control: CaptureControl; runDefinition: ContractInput; contractLimits: Limits}>;
-type EffectCaptureOptions = RecoveryOptions & CaptureInputs & Readonly<{
+type EffectCaptureInput = Omit<RecoveryOptions, 'store' | 'runDefinition'> & CaptureInputs & Readonly<{
   runDefinition: Contract; execution: Execution; storedResults: StoredResults<LiveResult>; invocation: Contract;
   preview: Preview; plans: readonly EffectPlanWire[]; effectSourceHoldings: readonly SourceHolding[];
   connectorRecovery: readonly ConnectorRecoveryInput[]; signal?: AbortSignal;
 }>;
+type EffectCaptureOptions = EffectCaptureInput & Readonly<{store: CaptureStore}>;
 type Computation = Readonly<{manifest: Contract; computationReceipt: Contract; capturedRun: Contract}>;
 type EffectConfirmation = Readonly<{store: CaptureStore; control: CaptureControl; computation: Computation; preview: Preview}>;
 type EffectOwnerOptions = EffectConfirmation & Readonly<{execution: Execution | null; storedResults: StoredResults}>;
@@ -505,7 +507,9 @@ async function exportCompletedRunResultSet({
   outputLimits, contractLimits, signal,
   resultProgress,
 }: Omit<ResultOptions, 'store' | 'control'> & Readonly<{store: unknown; control: ReleaseControl}>,
-  exported: LiveResult[], publicationResource?: unknown) {
+  exported: LiveResult[], publicationResource?: unknown,
+  retain: RetainResult = (index, request, signal, resource) =>
+    execution.storePublicationResult(index, store, request, signal, resource)) {
   validateExecution(execution);
   if (!Array.isArray(results) ||
       results.length !== execution.resultInventory.length ||
@@ -524,7 +528,7 @@ async function exportCompletedRunResultSet({
         typeof result.evidenceContext !== 'object') {
       fail('InvalidCompletedRunResultSet');
     }
-    const stored = await execution.storePublicationResult(index, store, {
+    const stored = await retain(index, {
       outputLimits, contractLimits, runDefinition, invocation,
       retention: result.retention,
       evidenceContext: result.evidenceContext,
@@ -558,10 +562,10 @@ async function exportCompletedRunResultSet({
 // Prepare the exact checked Named Result inventory for either Run kind.
 // This is not publication: the caller retains every prepared Store owner
 // until the enclosing chain is committed or explicitly released.
-export async function storeCompletedRunResultSet(options: ResultOptions) {
+export async function storeCompletedRunResultSet(options: ResultOptions, retain?: RetainResult) {
   const exported: LiveResult[] = [];
   try {
-    const stored = await exportCompletedRunResultSet(options, exported);
+    const stored = await exportCompletedRunResultSet(options, exported, undefined, retain);
     completedResultOwners.set(stored, {
       execution: options.execution, store: options.store,
       control: options.control,
@@ -577,7 +581,7 @@ export async function storeCompletedRunResultSet(options: ResultOptions) {
   } catch (error) {
     if (exported.length === 0 &&
         member(error, 'cleanupPending') !== true) throw error;
-    await releasePreparedResults(exported, error, options?.control);
+    return releasePreparedResults(exported, error, options.control);
   }
 }
 
@@ -636,6 +640,12 @@ export function retainCompletedEffectDependencyPayloads({
 // failed physical cleanup retains its retry handle.
 export function releaseCompletedRunPreparedPayloads(storedResults: StoredResults, control: ReleaseControl) {
   return releaseCompletedResultOwner(storedResults, control, false);
+}
+
+// Return the local payload loans. The scoped Journal owns the durable
+// capture and its unresolved attempts.
+export function returnCompletedEffectCaptureLoans(storedResults: StoredResults, control: ReleaseControl) {
+  return releaseCompletedResultOwner(storedResults, control, true);
 }
 
 // Relinquish process-local payload custody without selecting a new durable
@@ -775,25 +785,14 @@ function releaseCompletedResultOwner(storedResults: StoredResults, control: Rele
   return flight;
 }
 
-// Bind an already retained Effectful computation to its exact private
-// Preview. The prepared Store owners remain with the caller until the final
-// publication commit or an explicit release; issuing evidence is not commit.
-export async function issueCompletedEffectfulComputationEvidence(options: EffectCaptureOptions) {
-  if (!exactKeys(options, [
-    'execution', 'store', 'storedResults', 'control', 'admission', 'runDefinition',
-    'invocation', 'observation', 'normalizationJournal', 'authoringContext',
-    'receiptEvidence', 'captureEvidence', 'preview', 'plans',
-    'effectSourceHoldings', 'connectorRecovery',
-    'contractLimits',
-    ...(Object.hasOwn(options ?? {}, 'signal') ? ['signal'] : []),
-  ])) fail('InvalidCompletedEffectfulComputationOptions');
-  const {
-    execution, store, storedResults, control, admission, runDefinition,
-    invocation, observation, normalizationJournal, authoringContext,
-    receiptEvidence, captureEvidence, preview, plans, effectSourceHoldings,
-    connectorRecovery,
-    contractLimits, signal,
-  } = options;
+// Prepare the original Capture and its inventory before lending it to a
+// persistence owner. This step does not commit or retire any Store records.
+async function prepareCompletedEffectfulCapture({
+  execution, storedResults, control, admission, runDefinition,
+  invocation, observation, normalizationJournal, authoringContext,
+  receiptEvidence, captureEvidence, preview, plans, effectSourceHoldings,
+  connectorRecovery, contractLimits, signal,
+}: EffectCaptureInput, storeAuthorityCid: string) {
   validateExecution(execution);
   const owner = completedResultOwners.get(storedResults);
   if (owner?.execution !== execution || owner.control !== control ||
@@ -807,8 +806,7 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
       !Array.isArray(plans) ||
       !Array.isArray(effectSourceHoldings) ||
       !Array.isArray(connectorRecovery) ||
-      typeof store?.commitPhysicalHolding !== 'function' ||
-      typeof store.storeAuthorityCid !== 'string' ||
+      typeof storeAuthorityCid !== 'string' ||
       !['capturedEffectSourceHoldingCid',
         'capturedEffectSourceMatchesPreview',
         'capturedEffectSourceArtifactCid',
@@ -883,7 +881,7 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     if (
         control.capturedEffectSourceMatchesPreview(
           preview, holding.memberIndex, invocation, source,
-          holding.localEvidence, store.storeAuthorityCid, contractLimits,
+          holding.localEvidence, storeAuthorityCid, contractLimits,
         ) !== true ||
         record?.namespace !== 'effect-source' ||
         record?.holding_cid !==
@@ -892,7 +890,7 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
           control.capturedEffectSourceArtifactCid(source) ||
         record.manifest_cid !== holding.artifact.identity ||
         control.capturedEffectSourceStoreAuthorityCid(source) !==
-          store.storeAuthorityCid) {
+          storeAuthorityCid) {
       fail('InvalidCompletedEffectSourceHolding');
     }
   }
@@ -928,7 +926,7 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
       byte_count: value.binding.byteCount,
     })));
   const captureHoldingCid = control.effectComputationCaptureHoldingCid(
-    runDefinition, store.storeAuthorityCid,
+    runDefinition, storeAuthorityCid,
   );
   const objects = new Map<string, Readonly<{physical: Physical; physicalPrepared?: PreparedPhysical}>>();
   for (const result of [...storedResults.results,
@@ -957,11 +955,11 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     }))),
   });
   const previewBinding = control.effectPrivateEvidenceBinding(
-    preview, store.storeAuthorityCid,
+    preview, storeAuthorityCid,
   );
   const captureRecordWire = JSON.stringify({
     version: 'actql-completed-effectful-capture/0.1',
-    store_authority_cid: store.storeAuthorityCid,
+    store_authority_cid: storeAuthorityCid,
     run_definition: runDefinition.wire,
     invocation: invocation.wire,
     definitions: definitions.map(value => value.wire),
@@ -1007,7 +1005,36 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     }
     schemas.set(schema.cid, schema);
   }
-  const sourceSchemas = [...schemas.values()];
+  return {owner, ownedHoldings, captureHolding, captureRecordWire,
+    sourceSchemas: [...schemas.values()], prepared: Array.from(objects.values(), value => value.physicalPrepared!),
+    issued: Object.freeze({manifest, computationReceipt: receipt, capturedRun})};
+}
+
+export async function captureCompletedEffectfulComputationEvidence(
+  options: EffectCaptureInput & Readonly<{store: Pick<CaptureStore, 'storeAuthorityCid'>}>,
+) {
+  const {issued, captureRecordWire} = await prepareCompletedEffectfulCapture(options, options.store.storeAuthorityCid);
+  return Object.freeze({computation: issued, wire: captureRecordWire});
+}
+
+// Bind an already retained Effectful computation to its exact private
+// Preview. The prepared Store owners remain with the caller until the final
+// publication commit or an explicit release.
+export async function issueCompletedEffectfulComputationEvidence(options: EffectCaptureOptions) {
+  if (!exactKeys(options, [
+    'execution', 'store', 'storedResults', 'control', 'admission', 'runDefinition',
+    'invocation', 'observation', 'normalizationJournal', 'authoringContext',
+    'receiptEvidence', 'captureEvidence', 'preview', 'plans',
+    'effectSourceHoldings', 'connectorRecovery',
+    'contractLimits',
+    ...(Object.hasOwn(options ?? {}, 'signal') ? ['signal'] : []),
+  ]) || typeof options.store?.commitPhysicalHolding !== 'function') {
+    fail('InvalidCompletedEffectfulComputationOptions');
+  }
+  const {store, execution, storedResults, control, runDefinition, invocation, preview} = options;
+  const storeAuthorityCid = store.storeAuthorityCid;
+  const {owner, ownedHoldings, captureHolding, captureRecordWire, sourceSchemas, prepared, issued} =
+    await prepareCompletedEffectfulCapture(options, storeAuthorityCid);
   if (owner.effectSourceSchemaInputs === undefined) {
     owner.effectSourceSchemaInputs = Object.freeze(sourceSchemas);
     owner.effectSourceSchemas = [];
@@ -1023,7 +1050,6 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     ));
   }
   const commitHolding = store.commitPhysicalHolding.bind(store);
-  const prepared = [...objects.values()].map(result => result.physicalPrepared!);
   const sourceHoldingCids = ownedHoldings.map(holding =>
     holding.record.holding_cid);
   // Retain responsibility before any fallible Store operation, including a
@@ -1042,9 +1068,9 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     owner.captureRecordWire = captureRecordWire;
     owner.captureRecordOwner = preparePrivatePublicationHolding(store,
       Object.freeze({
-        name: 'effect_capture', semanticCid: capturedRun.identity,
+        name: 'effect_capture', semanticCid: issued.capturedRun.identity,
         holdingCid: control.effectComputationRecordHoldingCid(
-          runDefinition, store.storeAuthorityCid,
+          runDefinition, storeAuthorityCid,
         ),
         wire: captureRecordWire,
       }));
@@ -1052,8 +1078,6 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     fail('CompletedEffectfulCaptureConflict');
   }
   await owner.captureRecordOwner.commit();
-  const issued = Object.freeze({manifest, computationReceipt: receipt,
-    capturedRun});
   completedEffectfulOwners.set(issued, Object.freeze({
     execution, store, storedResults, control, preview,
     runDefinition, invocation, captureHolding,
@@ -1364,39 +1388,8 @@ async function recoverCompletedEffectfulComputationOwned(options: RecoveryOption
   }
 }
 
-// One trusted consumer of the same temporary decrypted backing. The Store's
-// original reader spans the complete typed/schema construction and its awaits.
-async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: CaptureControl, contractLimits: Limits,
-  admittedRun: Contract, captureHoldingCid: string, recordHoldingCid: string, record: InspectedHolding, read: PrivateRead,
-  recoveryResources: RecoveryResources | undefined, extent: Extent | undefined) {
-  if (extent !== undefined) {
-    // The acquired original must agree with the inspected immutable holding.
-    // This bounded inverse never needs to emit a metadata wire larger than
-    // the original outer record that contains it. Preserve a smaller policy.
-    const bytes = extent.bytes;
-    if (!Number.isSafeInteger(bytes) || bytes! < 1 ||
-        bytes !== record.objects[0].byte_count ||
-        !Number.isSafeInteger(contractLimits?.maxWireBytes) || contractLimits.maxWireBytes < 1) {
-      fail('InvalidCompletedEffectfulCaptureRecord');
-    }
-  }
-  let captured: CaptureRecord | undefined, captureRecordWire: string;
-  try {
-    captureRecordWire = read.releaseBytes();
-  } catch (error) {
-    fail('InvalidCompletedEffectfulCaptureRecord', error);
-  }
-  recoveryResources?.reserveDecoded?.(captureRecordWire);
-  if (extent !== undefined) {
-    // This is the SAME authenticated plaintext returned by the acquired Store
-    // read, not inner metadata or a caller-supplied extent. Core funded its
-    // UTF8 selector scan before returning from reserveDecoded. Keep a smaller
-    // original semantic policy, and retain the encrypted envelope separately.
-    const plaintextBytes = Buffer.byteLength(captureRecordWire, 'utf8');
-    if (plaintextBytes > extent.bytes!) fail('InvalidCompletedEffectfulCaptureRecord');
-    contractLimits = Object.freeze({maxWireBytes: Math.min(contractLimits.maxWireBytes, plaintextBytes),
-      maxNodes: contractLimits.maxNodes, maxDepth: contractLimits.maxDepth});
-  }
+function readCompletedEffectfulCaptureRecord(captureRecordWire: string, storeAuthorityCid: string, admittedRun: Contract) {
+  let captured: CaptureRecord;
   try {captured = JSON.parse(captureRecordWire) as CaptureRecord;}
   catch (error) {fail('InvalidCompletedEffectfulCaptureRecord', error);}
   if (!exactKeys(captured, [
@@ -1407,7 +1400,7 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
     'authoring_context', 'effect_source_artifacts', 'connector_recovery',
     'effect_dependency_payloads',
   ]) || captured.version !== 'actql-completed-effectful-capture/0.1' ||
-      captured.store_authority_cid !== store.storeAuthorityCid ||
+      captured.store_authority_cid !== storeAuthorityCid ||
       captured.run_definition !== admittedRun.wire ||
       !['definitions', 'artifacts', 'derivations', 'orderings',
         'retentions', 'durable_bindings', 'result_schemas',
@@ -1415,6 +1408,11 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
         .every(name => Array.isArray(captured![name as keyof CaptureRecord]))) {
     fail('InvalidCompletedEffectfulCaptureRecord');
   }
+  return captured;
+}
+
+function admitCompletedEffectfulCapture(captured: CaptureRecord, admittedRun: Contract, control: CaptureControl,
+    contractLimits: Limits, original?: Readonly<{manifestCid: unknown; resources?: RecoveryResources}>) {
   const admit = (name: string, wire: string) => control.admit(name, wire, contractLimits);
   const definitions = captured.definitions.map(wire =>
     admit('result_definition', wire));
@@ -1437,8 +1435,8 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
   const manifest = admit('result_manifest', captured.manifest);
   const computationReceipt = admit('run_receipt',
     captured.computation_receipt);
-  const capturedRun = recoveryResources?.admitCapturedRun?.(captured.captured_run) ?? admit('captured_run', captured.captured_run);
-  if (capturedRun.identity !== record.manifest_cid) {
+  const capturedRun = original?.resources?.admitCapturedRun?.(captured.captured_run) ?? admit('captured_run', captured.captured_run);
+  if (original !== undefined && capturedRun.identity !== original.manifestCid) {
     fail('InvalidCompletedEffectfulCaptureRecord');
   }
   const authoringContext = control.admitRunEvidence('authoring_context',
@@ -1453,6 +1451,23 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
   if (!preparedRoute && !control.effectfulComputationEvidenceChainValid(chain, preview, contractLimits)) {
     fail('InvalidCompletedEffectfulCaptureChain');
   }
+  return {admit, definitions, artifacts, derivations, orderings, retentions, durableBindings,
+    count, invocation, manifest, computationReceipt, capturedRun, preview, chain, preparedRoute};
+}
+
+// The scoped Store supplies the already authenticated capture and original
+// Run. Signing and recovery share the existing computation-chain admission.
+export function admitCompletedEffectfulCaptureRecord(
+    captureRecordWire: string, storeAuthorityCid: string, admittedRun: Contract,
+    control: CaptureControl, contractLimits: Limits) {
+  const captured = readCompletedEffectfulCaptureRecord(captureRecordWire, storeAuthorityCid, admittedRun);
+  return admitCompletedEffectfulCapture(captured, admittedRun, control, contractLimits);
+}
+
+function selectCompletedEffectfulRecoveryMembers(
+    captured: CaptureRecord, admitted: ReturnType<typeof admitCompletedEffectfulCapture>,
+    storeAuthorityCid: string, control: CaptureControl, contractLimits: Limits) {
+  const {admit, invocation, capturedRun, preview, chain, preparedRoute} = admitted;
   const sourceInventory = captured.effect_source_artifacts.map(item => {
     if (!exactKeys(item, ['member_index', 'artifact',
       ...(Object.hasOwn(item ?? {}, 'schema') ? ['schema'] : [])]) ||
@@ -1492,21 +1507,79 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
       wire: item.wire});
   });
   const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory(
-    chain, preview, sourceInventory, store.storeAuthorityCid, contractLimits) : undefined;
+    chain, preview, sourceInventory, storeAuthorityCid, contractLimits) : undefined;
   if (preparedRoute && (!Array.isArray(preparedSources) || preparedSources.length !== sourceInventory.length)) {
     fail('InvalidCompletedEffectfulCaptureSource');
   }
   if (preparedSources === undefined && !control.capturedEffectSourceInventoryFromCaptureValid(
     preview, sourceInventory, invocation, capturedRun,
-    store.storeAuthorityCid, contractLimits)) {
+    storeAuthorityCid, contractLimits)) {
     fail('InvalidCompletedEffectfulCaptureSource');
   }
   const sourceHoldings = [];
   for (const [index, {memberIndex, artifact}] of sourceInventory.entries()) {
     const source = preparedSources === undefined ? control.admitCapturedEffectSourceFromCapture(
       preview, memberIndex, invocation, artifact, capturedRun,
-      store.storeAuthorityCid, contractLimits,
+      storeAuthorityCid, contractLimits,
     ) : preparedSources[index];
+    sourceHoldings.push(Object.freeze({source, artifact, memberIndex}));
+  }
+  return {sourceInventory, sourceHoldings, connectorRecovery};
+}
+
+export function admitCompletedEffectfulRecoveryRecord(
+    wire: string, storeAuthorityCid: string, runDefinition: Contract,
+    control: CaptureControl, contractLimits: Limits) {
+  const captured = readCompletedEffectfulCaptureRecord(wire, storeAuthorityCid, runDefinition);
+  const admitted = admitCompletedEffectfulCapture(captured, runDefinition, control, contractLimits);
+  const {sourceHoldings, connectorRecovery} =
+    selectCompletedEffectfulRecoveryMembers(captured, admitted, storeAuthorityCid, control, contractLimits);
+  return Object.freeze({admitted, sources: sourceHoldings, connectorRecovery,
+    resultSchemas: captured.result_schemas, dependencyPayloads: captured.effect_dependency_payloads});
+}
+
+// One trusted consumer of the same temporary decrypted backing. The Store's
+// original reader spans the complete typed/schema construction and its awaits.
+async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: CaptureControl, contractLimits: Limits,
+  admittedRun: Contract, captureHoldingCid: string, recordHoldingCid: string, record: InspectedHolding, read: PrivateRead,
+  recoveryResources: RecoveryResources | undefined, extent: Extent | undefined) {
+  if (extent !== undefined) {
+    // The acquired original must agree with the inspected immutable holding.
+    // This bounded inverse never needs to emit a metadata wire larger than
+    // the original outer record that contains it. Preserve a smaller policy.
+    const bytes = extent.bytes;
+    if (!Number.isSafeInteger(bytes) || bytes! < 1 ||
+        bytes !== record.objects[0].byte_count ||
+        !Number.isSafeInteger(contractLimits?.maxWireBytes) || contractLimits.maxWireBytes < 1) {
+      fail('InvalidCompletedEffectfulCaptureRecord');
+    }
+  }
+  let captureRecordWire: string;
+  try {
+    captureRecordWire = read.releaseBytes();
+  } catch (error) {
+    fail('InvalidCompletedEffectfulCaptureRecord', error);
+  }
+  recoveryResources?.reserveDecoded?.(captureRecordWire);
+  if (extent !== undefined) {
+    // This is the SAME authenticated plaintext returned by the acquired Store
+    // read, not inner metadata or a caller-supplied extent. Core funded its
+    // UTF8 selector scan before returning from reserveDecoded. Keep a smaller
+    // original semantic policy, and retain the encrypted envelope separately.
+    const plaintextBytes = Buffer.byteLength(captureRecordWire, 'utf8');
+    if (plaintextBytes > extent.bytes!) fail('InvalidCompletedEffectfulCaptureRecord');
+    contractLimits = Object.freeze({maxWireBytes: Math.min(contractLimits.maxWireBytes, plaintextBytes),
+      maxNodes: contractLimits.maxNodes, maxDepth: contractLimits.maxDepth});
+  }
+  let captured: CaptureRecord | undefined =
+    readCompletedEffectfulCaptureRecord(captureRecordWire, store.storeAuthorityCid, admittedRun);
+  const admitted = admitCompletedEffectfulCapture(captured, admittedRun, control, contractLimits,
+    {manifestCid: record.manifest_cid, resources: recoveryResources});
+  const {definitions, artifacts, derivations, orderings, retentions, durableBindings,
+    count, invocation, manifest, computationReceipt, capturedRun, preview} = admitted;
+  const {sourceInventory, sourceHoldings, connectorRecovery} =
+    selectCompletedEffectfulRecoveryMembers(captured, admitted, store.storeAuthorityCid, control, contractLimits);
+  for (const {source, artifact} of sourceHoldings) {
     const holdingCid = control.capturedEffectSourceHoldingCid(source);
     const holding = await store.inspectPhysicalHolding(holdingCid);
     if (holding?.namespace !== 'effect-source' ||
@@ -1516,7 +1589,6 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
       fail('CompletedEffectfulCaptureSourceUnavailable');
     }
     await store.commitPhysicalHolding(holding, []);
-    sourceHoldings.push(Object.freeze({source, artifact, memberIndex}));
   }
   const captureHolding = await store.inspectPhysicalHolding(
     captureHoldingCid);

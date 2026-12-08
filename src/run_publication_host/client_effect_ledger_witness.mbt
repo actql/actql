@@ -1,4 +1,25 @@
 ///|
+// Three base CIDs, up to four entry references, one response and one receipt
+// for each of the 200 original rows. All of these fields are ASCII.
+const CLIENT_EFFECT_LEDGER_WITNESS_BYTES : Int64 = 117416L
+
+///|
+fn client_effect_response_witness_fragment(
+  dispatch_cid : String,
+  metadata_digest : String,
+) -> String {
+  "\nresponse\n" + dispatch_cid + "\n" + metadata_digest
+}
+
+///|
+fn client_effect_receipt_witness_fragment(
+  terminal_cid : String,
+  receipt_cid : String,
+) -> String {
+  "\nreceipt\n" + terminal_cid + "\n" + receipt_cid
+}
+
+///|
 /// Original physical framing shared with the journal writer. A dispatched
 /// ledger still needs its independent response and receipt suffixes.
 pub fn client_effect_ledger_base_witness(
@@ -6,7 +27,21 @@ pub fn client_effect_ledger_base_witness(
   definition : @publication.PublicationContract,
   checkpoint : ClientCheckpointJournalRecord,
 ) -> Bytes? {
-  guard checkpoint.effect_ledger.length() <= 128 else { return None }
+  client_effect_ledger_base_text(request, definition, checkpoint).map(text => {
+    @utf8.encode(text)
+  })
+}
+
+///|
+fn client_effect_ledger_base_text(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  checkpoint : ClientCheckpointJournalRecord,
+) -> String? {
+  guard checkpoint.effect_ledger.length() <=
+    CLIENT_EFFECT_LEDGER_COMPANION_RECORDS else {
+    return None
+  }
   let body = checkpoint.artifact.checkpoint_cid +
     "\n" +
     @publication.publication_contract_identity(definition) +
@@ -16,21 +51,123 @@ pub fn client_effect_ledger_base_witness(
     checkpoint.effect_ledger
     .map(entry => @effect.effect_ledger_entry_cid(entry))
     .join("\n")
-  Some(@utf8.encode(body))
+  Some(body)
 }
 
 ///|
-/// Verify the first checkpoint's independent empty Ledger witness within
-/// the same original Store read. The caller admits the checkpoint and funds
-/// this bounded comparison. A nonempty Ledger needs full response custody.
-pub fn[E] confirm_client_empty_effect_ledger_witness(
+/// Rebuild the independent witness from authenticated responses and receipts
+/// borrowed on one Store snapshot. The response reader returns the original
+/// metadata after checking it against the original payload and dispatch.
+/// The second value is the revision of this exact witness.
+pub fn[E] client_effect_ledger_witness(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  checkpoint : ClientCheckpointJournalRecord,
+  read_response : (@effect.EffectLedgerEntry) -> Result[Bytes?, E],
+  read_receipt : (@effect.EffectLedgerEntry) -> Result[
+    @publication.PublicationContract,
+    E,
+  ],
+  custody_lost : E,
+) -> Result[(Bytes, Int64), E] {
+  guard client_effect_ledger_base_text(request, definition, checkpoint)
+    is Some(base) else {
+    return Err(custody_lost)
+  }
+  client_effect_ledger_original_suffix(
+    checkpoint, read_response, read_receipt, custody_lost,
+  ).map(evidence => (@utf8.encode(base + evidence.0), evidence.1))
+}
+
+///|
+fn[E] client_effect_ledger_original_suffix(
+  checkpoint : ClientCheckpointJournalRecord,
+  read_response : (@effect.EffectLedgerEntry) -> Result[Bytes?, E],
+  read_receipt : (@effect.EffectLedgerEntry) -> Result[
+    @publication.PublicationContract,
+    E,
+  ],
+  custody_lost : E,
+  visit~ : ((@effect.EffectLedgerEntry, String?) -> Unit)? = None,
+) -> Result[(String, Int64), E] {
+  if checkpoint.effect_ledger.is_empty() {
+    return Ok(("", 0L))
+  }
+  let body = StringBuilder()
+  fn observe(entry : @effect.EffectLedgerEntry, fragment : String?) {
+    if fragment is Some(fragment) {
+      body.write_string(fragment)
+    }
+    if visit is Some(visit) {
+      visit(entry, fragment)
+    }
+  }
+  let responses : Map[String, @effect.EffectLedgerEntry] = Map([])
+  let mut prepared = 0
+  for entry in checkpoint.effect_ledger {
+    match entry.state {
+      @effect.Dispatching =>
+        match read_response(entry) {
+          Ok(Some(metadata)) => {
+            observe(
+              entry,
+              Some(
+                client_effect_response_witness_fragment(
+                  entry.cid,
+                  @sha.hex(metadata),
+                ),
+              ),
+            )
+            responses[entry.cid] = entry
+          }
+          Ok(None) => observe(entry, None)
+          Err(issue) => return Err(issue)
+        }
+      @effect.Applied | @effect.Accepted | @effect.Failed => {
+        let receipt = match read_receipt(entry) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        guard @publication.effect_row_outcome_receipt_dispatch_identity(receipt)
+          is Some(dispatch_cid) &&
+          responses.get(dispatch_cid) is Some(dispatch) &&
+          dispatch.logical_item_locator_cid == entry.logical_item_locator_cid &&
+          dispatch.attempt_sequence == entry.attempt_sequence else {
+          return Err(custody_lost)
+        }
+        observe(
+          entry,
+          Some(
+            client_effect_receipt_witness_fragment(
+              entry.cid,
+              @publication.publication_contract_identity(receipt),
+            ),
+          ),
+        )
+      }
+      @effect.Prepared => prepared += 1
+      @effect.Unknown => ()
+    }
+  }
+  let revision = checkpoint.effect_ledger.length() -
+    prepared +
+    responses.length()
+  Ok((body.to_string(), revision.to_int64()))
+}
+
+///|
+/// Verify the independent witness before any row enters physical dispatch.
+/// A Prepared row records the approved intent and leaves the witness at zero.
+pub fn[E] confirm_client_unsent_effect_ledger_witness(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
   checkpoint : ClientCheckpointJournalRecord,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
 ) -> Result[Unit, E] {
-  guard checkpoint.effect_ledger.is_empty() else { return Err(custody_lost) }
+  guard checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) else {
+    return Err(custody_lost)
+  }
   let key = client_request_scope_cid(request)
   match read("client_effect_custody", key) {
     Err(issue) => Err(issue)

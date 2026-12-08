@@ -1056,6 +1056,7 @@ fn[E] project_client_run_journal_append(
   ])? = None,
   inventory_original~ : (() -> Result[ClientRunJournalInventoryOriginal, E])? = None,
   indexed_store~ : Bool = false,
+  publication_binding~ : String? = None,
 ) -> Result[ClientRunJournalAppend, ClientRunJournalAppendIssue[E]] {
   let issuance = match
     observe_client_first_run_append_issuance(
@@ -1088,6 +1089,7 @@ fn[E] project_client_run_journal_append(
     effect_material_originals,
     before_row_encoding,
     before_observation_write~,
+    publication_binding~,
   )
 }
 
@@ -1109,6 +1111,7 @@ fn[E] encode_client_run_journal_append(
     Int32,
     ClientRunJournalAppendIssue[E],
   ])? = None,
+  publication_binding~ : String? = None,
 ) -> Result[ClientRunJournalAppend, ClientRunJournalAppendIssue[E]] {
   let policy = match local_policy_original {
     None => None
@@ -1135,6 +1138,7 @@ fn[E] encode_client_run_journal_append(
     effect_material_originals,
     before_row_encoding,
     before_observation_write~,
+    publication_binding~,
   )
 }
 

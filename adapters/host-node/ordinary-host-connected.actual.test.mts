@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
+import fs from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 import {writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
-import {createHash} from 'node:crypto';
+import {createHash, createPublicKey, verify} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
@@ -1246,15 +1249,18 @@ test('ordinary actual Mock Host runs original Quickstart INFER without applying 
   }
 });
 
-test('ordinary actual Mock Host captures the original Quickstart Effect without writing before approval', async t => {
+test('ordinary actual Mock Host approves and publishes the original Quickstart Effect after reopening', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-'));
   const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
   const cwd = process.cwd(); let client, primaryFailure;
   t.diagnostic(JSON.stringify({project: project.directory}));
   process.chdir(project.directory);
   try {
-    client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
-      installation: {directory: '.actql'}, profile: 'mock'});
+    const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+      installation: {directory: '.actql', authorization: {observe(name: string, facts: unknown) {
+        if (name === 'dispatch_failed') t.diagnostic(JSON.stringify({name, facts}));
+      }}}, profile: 'mock'});
+    client = await open();
     const before = await readFile('mock/data.json', 'utf8');
     const source = await readFile('churn-risk.aql', 'utf8');
     const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
@@ -1264,9 +1270,38 @@ test('ordinary actual Mock Host captures the original Quickstart Effect without 
     const checkpoint = state.checkpoint;
     assert.ok(checkpoint && typeof checkpoint.id === 'string');
     assert.equal(await readFile('mock/data.json', 'utf8'), before);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journalPath = join('.actql', stateDirectory, journalDatabaseFile);
+    const effectLedger = (database: DatabaseSync) => database.prepare(
+      'SELECT record_key, revision, body FROM actql_records WHERE namespace = ? ORDER BY record_key',
+    ).all('client_effect_ledger_entries');
+    const waitingStore = new DatabaseSync(journalPath, {readOnly: true});
+    const prepared = (() => {
+      try {
+        const rows = effectLedger(waitingStore);
+        const entries = rows.map(row => ({
+          key: row.record_key as string,
+          revision: row.revision,
+          entry: JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')) as Readonly<{
+            state: string; attempt_sequence: number; self_cid: string; canonical_request_cid: string;
+          }>,
+        }));
+        assert.equal(entries.length, 2);
+        assert.equal(new Set(entries.map(({entry}) => entry.canonical_request_cid)).size, 2);
+        for (const {key, revision, entry} of entries) {
+          assert.equal(key.split('/')[1], checkpoint.checkpoint_cid);
+          assert.equal(key.split('/')[2], entry.self_cid);
+          assert.equal(revision, 0);
+          assert.equal(entry.state, 'prepared');
+          assert.equal(entry.attempt_sequence, 0);
+        }
+        return rows;
+      } finally {waitingStore.close();}
+    })();
     const page = await client.checkpoints({checkpointId: checkpoint.id});
     assert.equal(page.items.length, 1);
     assert.equal(page.items[0].checkpointCid, checkpoint.checkpoint_cid);
+    assert.deepEqual((await client.checkpoints()).items, page.items);
     const review = await client.reviewCheckpoint(page.items[0]);
     const body: {version: unknown; displayed_rows: {target_row_identity: string}[]; encryption_required: unknown} =
       JSON.parse(Buffer.from(review.bytes).toString('utf8'));
@@ -1274,7 +1309,59 @@ test('ordinary actual Mock Host captures the original Quickstart Effect without 
     assert.equal(body.displayed_rows.length, 2);
     assert.equal(body.encryption_required, true);
     assert.deepEqual(body.displayed_rows.map(row => row.target_row_identity).sort(), ['001Acme', '001Globex']);
-    assert.equal(await readFile('mock/data.json', 'utf8'), before);
+    await client.close();
+    client = await open();
+    const reopened = await (await client.attach(execution.ref)).status();
+    assert.equal(reopened.status, 'waiting_checkpoint');
+    assert.equal(reopened.checkpoint?.checkpoint_cid, checkpoint.checkpoint_cid);
+    const retained = await client.checkpoints({checkpointId: checkpoint.id});
+    assert.equal(retained.items.length, 1);
+    assert.equal(retained.items[0].checkpointCid, checkpoint.checkpoint_cid);
+    assert.deepEqual((await client.reviewCheckpoint(retained.items[0])).bytes, review.bytes);
+    const approved = await client.approve(checkpoint.id);
+    assert.equal(approved.results.length, 1);
+    assert.equal(approved.results[0].checkpointCid, checkpoint.checkpoint_cid);
+    assert.equal(approved.results[0].status, 'committed');
+    assert.equal(approved.results[0].decision, 'approved');
+    const resumed = await client.attach(execution.ref);
+    assert.equal((await resumed.wait()).status, 'succeeded');
+    const rows = await resumed.result('updates').all();
+    assert.deepEqual(rows.map(row => row['id']).sort(), ['001Acme', '001Globex']);
+    const db = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      const states = effectLedger(db).map(row => ({row,
+        state: JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')).state}));
+      assert.deepEqual(states.filter(entry => entry.state === 'prepared').map(entry => entry.row), prepared);
+      assert.deepEqual(states.map(entry => entry.state).sort(),
+        ['applied', 'applied', 'dispatching', 'dispatching', 'prepared', 'prepared']);
+      assert.equal(db.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'public_index'").get()?.n, 1);
+      const run = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+      const saved = JSON.parse(Buffer.from(run!.body as Uint8Array).toString('utf8'));
+      const {verified_wire} = JSON.parse(saved.checkpoint);
+      const {host_attestation, verified_reviewer_id} = JSON.parse(verified_wire);
+      const runtime = await loadCheckpointRuntime();
+      const attestation = JSON.parse(runtime.verifiedAttestationPreimage(verified_wire));
+      const hostPublicKey = createPublicKey(await readFile(join('.actql', 'mock-account', 'host.pem')));
+      assert.equal(verified_reviewer_id, 'local-mock');
+      assert.equal(host_attestation.host_key_id, 'local-mock-host');
+      assert.equal(attestation.ok, true);
+      assert.equal(verify(null, Buffer.from(attestation.preimage),
+        hostPublicKey, Buffer.from(host_attestation.signature, 'base64')), true);
+      const readSigningRevision = db.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_local_signing' AND record_key = ?");
+      const signing = readSigningRevision.get(checkpoint.checkpoint_cid);
+      assert.ok(signing);
+      const sent = await readFile('mock/data.json', 'utf8');
+      const accounts = JSON.parse(sent).salesforce.Account.rows as readonly {id: string; Churn_Risk__c: string}[];
+      assert.deepEqual(accounts.map(row => [row.id, row.Churn_Risk__c]).sort(),
+        [['001Acme', 'high'], ['001Globex', 'high']]);
+      assert.equal((await client.resolveCheckpoints(approved.signed)).results[0].status, 'duplicate');
+      assert.deepEqual(readSigningRevision.get(checkpoint.checkpoint_cid), signing);
+      assert.equal(await readFile('mock/data.json', 'utf8'), sent);
+    } finally {db.close();}
+    assert.deepEqual((await client.checkpoints({checkpointId: checkpoint.id})).items, []);
+    await client.close();
+    client = await open();
+    assert.deepEqual(await (await client.attach(execution.ref)).result('updates').all(), rows);
   } catch (error) {
     t.diagnostic(JSON.stringify({originalFailure: describeFailure(error)}));
     primaryFailure = error; throw error;
@@ -1290,4 +1377,97 @@ test('ordinary actual Mock Host captures the original Quickstart Effect without 
       throw cleanupFailure;
     } finally {process.chdir(cwd);}
   }
+});
+
+test('ordinary actual Mock Host preserves an uncertain Effect after reopening', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-uncertain-'));
+  const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+  const cwd = process.cwd();
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory: '.actql'}, profile: 'mock'});
+  const replace = fs.rename;
+  let replacements = 0;
+  let client;
+  process.chdir(project.directory);
+  try {
+    client = await open();
+    const source = await readFile('churn-risk.aql', 'utf8');
+    const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
+    const {checkpoint} = await execution.wait();
+    assert.ok(checkpoint && typeof checkpoint.id === 'string');
+    await client.close();
+    const pathname = join(project.directory, 'mock', 'data.json');
+    fs.rename = async (from, to) => {
+      await replace(from, to);
+      if (to === pathname && ++replacements === 1) throw new Error('Mock Effect write acknowledgment lost');
+    };
+    syncBuiltinESMExports();
+    client = await open();
+    const approved = await client.approve(checkpoint.id);
+    assert.equal(approved.results[0].status, 'committed');
+    const resumed = await client.attach(execution.ref);
+    assert.equal((await resumed.wait({signal: AbortSignal.timeout(15000)})).status, 'needs_reconciliation');
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join('.actql', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const stored = database.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+      const states = stored.all('client_effect_ledger_entries').map(({body}) =>
+        JSON.parse(Buffer.from(body as Uint8Array).toString('utf8')).state).sort();
+      assert.deepEqual(states, ['dispatching', 'prepared', 'prepared', 'unknown']);
+      assert.equal(stored.all('public_index').length, 0);
+    } finally {database.close();}
+    assert.equal(replacements, 1);
+    const delivered = await readFile(pathname);
+    await client.close();
+    client = await open();
+    assert.equal((await (await client.attach(execution.ref)).status()).status, 'needs_reconciliation');
+    assert.equal((await client.resolveCheckpoints(approved.signed)).results[0].status, 'duplicate');
+    assert.deepEqual(await readFile(pathname), delivered);
+    assert.equal(replacements, 1);
+  } catch (cause) {
+    t.diagnostic(JSON.stringify(describeFailure(cause)));
+    throw cause;
+  } finally {
+    fs.rename = replace;
+    syncBuiltinESMExports();
+    try {await client?.close();} finally {process.chdir(cwd);}
+  }
+});
+
+test('ordinary actual Mock Host closes a refused Effect before dispatch', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-refusal-'));
+  const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+  const cwd = process.cwd();
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory: '.actql'}, profile: 'mock'});
+  let client;
+  process.chdir(project.directory);
+  try {
+    client = await open();
+    const source = await readFile('churn-risk.aql', 'utf8');
+    const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
+    const {checkpoint} = await execution.wait();
+    assert.ok(checkpoint && typeof checkpoint.id === 'string');
+    await client.close();
+    const data = JSON.parse(await readFile('mock/data.json', 'utf8')) as MockData;
+    data.salesforce.Account.rows[0].Churn_Risk__c = 'changed-after-review';
+    const changed = canonicalJson(data);
+    await writeFile('mock/data.json', changed);
+    client = await open();
+    assert.equal((await client.approve(checkpoint.id)).results[0].status, 'committed');
+    const resumed = await client.attach(execution.ref);
+    assert.equal((await resumed.wait({signal: AbortSignal.timeout(15000)})).status, 'failed');
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join('.actql', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const stored = database.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+      assert.deepEqual(stored.all('client_effect_ledger_entries').map(({body}) =>
+        JSON.parse(Buffer.from(body as Uint8Array).toString('utf8')).state), ['prepared', 'prepared']);
+      assert.equal(stored.all('public_index').length, 0);
+    } finally {database.close();}
+    assert.equal(await readFile('mock/data.json', 'utf8'), changed);
+  } catch (cause) {
+    t.diagnostic(JSON.stringify(describeFailure(cause)));
+    throw cause;
+  } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });

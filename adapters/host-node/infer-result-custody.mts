@@ -5,7 +5,7 @@ import {setImmediate as yieldEventLoop} from 'node:timers/promises';
 
 type Payload = Parameters<typeof storeCompletedResultPublicationPayload>;
 type StoreExport = (host: undefined, index: number, limits: Payload[4]) => ReturnType<NonNullable<Payload[7]>>;
-type ResultOriginal = Readonly<{selection: unknown; storeExport: StoreExport}>;
+export type ResultOriginal = Readonly<{owner: object; selection: unknown; storeExport: StoreExport}>;
 type ResultRuntime = Readonly<{
   clientProgramInferPublicationBegin(binding: unknown, index: number): unknown;
   clientProgramInferPublicationCancel(owner: unknown): boolean;
@@ -42,8 +42,7 @@ export async function withNodeInferResult<Result>({moon, binding, result, consum
     throw new TypeError('InvalidInstalledInferResult');
   }
   signal?.throwIfAborted();
-  const owner = checked(moon.clientProgramInferPublicationBegin(binding,
-    result));
+  const owner = checked(moon.clientProgramInferPublicationBegin(binding, result)) as object;
   const cancel = () => moon.clientProgramInferPublicationCancel(owner);
   signal?.addEventListener('abort', cancel, {once: true});
   let custodyTransferred = false;
@@ -60,7 +59,7 @@ export async function withNodeInferResult<Result>({moon, binding, result, consum
     const exported = checked(moon.clientProgramInferPublicationFinish(owner));
     // Do not race this against abort: a rejected/aborted consumer must first
     // settle its physical I/O and retain any unresolved cleanup responsibility.
-    return await consume({selection, exported, signal,
+    return await consume({owner, selection, exported, signal,
       storeExport: () => checked(
         moon.clientProgramInferPublicationStoreExport(owner)) as ReturnType<StoreExport>});
   } catch (failure) {

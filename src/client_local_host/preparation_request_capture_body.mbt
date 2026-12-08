@@ -79,6 +79,19 @@ fn[I] complete_request_capture_preparation(
 }
 
 ///|
+pub type ClientCapturedTaskJournalVisit = (
+  @publication_host.ClientRunCompilation,
+  (
+    @publication_host.ClientCompiledRun,
+    @publication.PublicationContract,
+    (String, Int32, Int32, Int32) -> Bool,
+  ) -> Result[
+    @publication_host.ClientCapturedTaskRunMaterials,
+    @publication_host.ClientTaskRunMaterialsIssue,
+  ],
+) -> Bool
+
+///|
 /// Borrow the completed Task compilation before adoption transfers its
 /// original parameter cursor. The returned material must be funded by the
 /// caller's current Request. The constructor cannot be retained or repeated.
@@ -86,17 +99,7 @@ pub fn[I] with_request_captured_task_journal_materials(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
-  visit : (
-    @publication_host.ClientRunCompilation,
-    (
-      @publication_host.ClientCompiledRun,
-      @publication.PublicationContract,
-      (String, Int32, Int32, Int32) -> Bool,
-    ) -> Result[
-      @publication_host.ClientCapturedTaskRunMaterials,
-      @publication_host.ClientTaskRunMaterialsIssue,
-    ],
-  ) -> Bool,
+  visit : ClientCapturedTaskJournalVisit,
 ) -> Result[Unit, @publication_host.ClientTaskRunMaterialsIssue] {
   guard owner.phase == ProgramBodyReady &&
     owner.input is Some(original) &&

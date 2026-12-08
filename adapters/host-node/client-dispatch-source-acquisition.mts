@@ -81,15 +81,15 @@ type AcquisitionPorts<Ref> = Readonly<{
   values: unknown;
   fragment: unknown;
   ordered: unknown;
-  store: object;
-  journal: object;
+  bindOperation(scope: object, prepared: unknown, source: PreparedSource, occurrence: unknown):
+    ReturnType<typeof bindClientSourceOperation>;
   retainedRelationOutput: boolean;
   authorityScopeCid: string;
   control: Readonly<{takeSourceEvidenceOriginal(capture: unknown): unknown}>;
 }>;
 
 export function createClientDispatchSourceAcquisition<Ref>({sourceProfile, now, step, observation,
-  registry, values, fragment, ordered, store, journal, retainedRelationOutput,
+  registry, values, fragment, ordered, bindOperation, retainedRelationOutput,
   authorityScopeCid, control}: AcquisitionPorts<Ref>) {
   async function acquireSource(entry: AcquisitionEntry<Ref>, preparedProgram: unknown,
     preparedSource: PreparedSource, sourceAccess: unknown,
@@ -117,8 +117,8 @@ export function createClientDispatchSourceAcquisition<Ref>({sourceProfile, now, 
         retainedRelationOutput, ledger,
         reportAcquisitionFailure: acquisition.retain,
         ...(entry.sourceOperationScope === undefined ? {} : {
-          originalOperationScope: bindClientSourceOperation(entry.sourceOperationScope,
-            journal, store, preparedProgram, preparedSource, occurrence ?? {stage: 0, input: 0, task: 0}),
+          originalOperationScope: bindOperation(entry.sourceOperationScope,
+            preparedProgram, preparedSource, occurrence ?? {stage: 0, input: 0, task: 0}),
         })});
       returned = true;
     } catch (error) {

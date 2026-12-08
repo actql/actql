@@ -7,6 +7,8 @@ struct ClientLocalSavedRunOriginal {
   original : ClientSavedRunOriginal
   run_policy_wire : String
   run_observation_wire : String
+  checkpoint_status_original : @checkpoint.RunStateView?
+  published_effect_preview : String?
   owner_required : ClientLocalSavedRunSupport?
 }
 
@@ -37,7 +39,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
   custody_lost : E,
   fund_nested~ : ((Int32, Int32, Int32) -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedRunInspection[ClientLocalSavedRunOriginal, E], E] {
-  let (original, run_policy_wire, run_observation_wire) = match
+  let (original, run_policy_wire, run_observation_wire, companion) = match
     inspect_client_saved_run_with_wires(
       reference,
       row,
@@ -46,6 +48,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
       None,
       false,
       None,
+      admit_companion=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -90,6 +93,24 @@ pub fn[E] inspect_client_local_saved_run_reference(
   }
   let checkpoint = match run.checkpoint {
     None => None
+    Some(wire) if companion => {
+      guard fund_nested is Some(fund) else { return Err(custody_lost) }
+      match
+        decode_client_checkpoint_journal_companion_row(
+          wire,
+          run.definition,
+          custody_lost,
+          client_effect_checkpoint_entry_reader(
+            row.key,
+            read,
+            fund,
+            custody_lost,
+          ),
+        ) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(issue)
+      }
+    }
     Some(wire) =>
       match
         decode_client_checkpoint_journal_row(
@@ -112,7 +133,19 @@ pub fn[E] inspect_client_local_saved_run_reference(
         Ok(_) | Err(_) => return Err(custody_lost)
       }
   }
-  let owner_required : ClientLocalSavedRunSupport? = if checkpoint is Some(_) {
+  let published_effect_preview = if companion &&
+    checkpoint is Some(value) &&
+    value.state.status == @publication.Succeeded {
+    Some(value.artifact.checkpoint.required_artifact_cid)
+  } else {
+    None
+  }
+  // A completed companion and its publication were written together. The
+  // normal saved Result reader still has to open and verify the publication.
+  let owner_required : ClientLocalSavedRunSupport? = if published_effect_preview
+    is Some(_) {
+    None
+  } else if checkpoint is Some(_) {
     Some(SavedCheckpointOwnerRequired)
   } else if materials is Some(_) {
     Some(SavedEffectOwnerRequired)
@@ -121,6 +154,13 @@ pub fn[E] inspect_client_local_saved_run_reference(
   } else {
     None
   }
+  let checkpoint_status_original = checkpoint.bind(value => {
+    match value.state.status {
+      WaitingCheckpoint | Resuming | Cancelled | Failed | NeedsReconciliation =>
+        Some(value.state)
+      _ => None
+    }
+  })
   let inspection = client_saved_source_free_run_inspection(original)
   let complete = (snapshot : ClientSavedSubmissionSnapshot) => {
     if fund_captured_task is Some(fund) {
@@ -157,6 +197,8 @@ pub fn[E] inspect_client_local_saved_run_reference(
           original,
           run_policy_wire,
           run_observation_wire,
+          checkpoint_status_original,
+          published_effect_preview,
           owner_required,
         })
       Ok(false) => Err(custody_lost)
@@ -188,6 +230,24 @@ pub fn ClientLocalSavedRunOriginal::support(
 }
 
 ///|
+/// An authenticated captured Task can project its saved state and publication.
+/// Resuming its execution still requires the original Source owner.
+pub fn ClientLocalSavedRunOriginal::check_projection(
+  self : Self,
+) -> Result[Unit, ClientLocalSavedRunSupport] {
+  match self.support() {
+    None => Ok(())
+    Some(SavedSourceOwnerRequired) =>
+      match self.snapshot.state_original {
+        Some(state) if state.requires_model_proof() =>
+          Err(SavedModelOwnerRequired)
+        _ => Ok(())
+      }
+    Some(required) => Err(required)
+  }
+}
+
+///|
 pub fn ClientLocalSavedRunOriginal::originals(
   self : ClientLocalSavedRunOriginal,
 ) -> (
@@ -205,6 +265,13 @@ pub fn ClientLocalSavedRunOriginal::publication_binding(
   self : ClientLocalSavedRunOriginal,
 ) -> String? {
   self.original.run.publication_binding
+}
+
+///|
+pub fn ClientLocalSavedRunOriginal::published_effect_preview(
+  self : Self,
+) -> String? {
+  self.published_effect_preview
 }
 
 ///|
@@ -229,6 +296,26 @@ pub fn ClientLocalSavedRunOriginal::cancellation_run(
   self : ClientLocalSavedRunOriginal,
 ) -> ClientRequestCancellationRun {
   { record: self.original.run, }
+}
+
+///|
+/// The admitted Checkpoint supplies status independently of access to its
+/// private evidence or permission to continue the Run.
+pub fn ClientLocalSavedRunOriginal::checkpoint_status(
+  self : Self,
+) -> Result[String?, ClientCheckpointJournalIssue] {
+  match self.checkpoint_status_original {
+    Some(state) => {
+      let (row, _) = self.run()
+      checkpoint_journal_status_wire(state, row.revision).map(wire => Some(wire))
+    }
+    None => Ok(None)
+  }
+}
+
+///|
+pub fn ClientLocalSavedRunOriginal::can_attach(self : Self) -> Bool {
+  self.check_projection() is Ok(_) || self.checkpoint_status_original is Some(_)
 }
 
 ///|

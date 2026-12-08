@@ -77,6 +77,9 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
     ClientJournalEncodingIssue,
   ],
   current : () -> Bool,
+  policy : ClientLocalNodeValuesInstalledPolicy,
+  fund_nested : (Int32, Int32, Int32) -> Result[Unit, E],
+  fund_tasks : (Int64) -> Result[Unit, E],
 ) -> Result[
   (ClientRunCancellationAction, ClientRequestCancellationRunTransfer?),
   ClientRequestCancellationTransferIssue[E],
@@ -85,63 +88,49 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
     return Err(Unauthorized)
   }
   guard before.key == target.key else { return Err(CustodyLost) }
+  let scope = client_submission_epoch_token_authority_scope_cid(
+    client_submission_reference_record_epoch(target.record.reference),
+  )
   let selected = match
-    inspect_client_source_free_submission_run(
+    read_client_local_node_retained_submission(
       target.namespace_id,
+      scope,
       target.record,
+      target.submission,
       before,
+      policy,
       (table, key, extent) => {
         read(table, key, extent).map_err(issue => {
           ClientRequestCancellationTransferIssue::Observation(issue)
         })
       },
       fund_run,
+      (bytes, nodes, depth) => {
+        fund_nested(bytes, nodes, depth).map_err(issue => {
+          ClientRequestCancellationTransferIssue::Observation(issue)
+        })
+      },
+      bytes => {
+        fund_tasks(bytes).map_err(issue => {
+          ClientRequestCancellationTransferIssue::Observation(issue)
+        })
+      },
       ClientRequestCancellationTransferIssue::CustodyLost,
     ) {
     Ok(selected) => selected
     Err(issue) => return Err(issue)
   }
-  let (original, _, policy, observation) = selected
-  let run = original.run
+  let (original, _) = selected
+  guard original.owner_required is (None | Some(SavedSourceOwnerRequired)) else {
+    return Err(CustodyLost)
+  }
+  let run = original.original.run
   if !current() {
     return Err(Unauthorized)
   }
   let definition_cid = @publication.publication_contract_identity(
     run.definition,
   )
-  if run.cancellation_head is Some(head) {
-    let missing : ClientRequestCancellationTransferIssue[E] = CustodyLost
-    match
-      confirm_client_cancellation_head_original(
-        head,
-        target.namespace_id,
-        run.request,
-        run.definition,
-        before.revision,
-        target.record,
-        (table, key) => {
-          let extent = match table {
-            "client_cancellations" => CLIENT_CANCELLATION_JOURNAL_BODY_BYTES
-            "client_cancel_originals" => 64
-            CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE =>
-              CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES
-            CLIENT_REQUEST_CANCELLATION_NAMESPACE =>
-              CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES
-            _ => return Err(missing)
-          }
-          read(table, key, extent.to_int64()).map_err(issue => {
-            ClientRequestCancellationTransferIssue::Observation(issue)
-          })
-        },
-        missing,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  if !current() {
-    return Err(Unauthorized)
-  }
   let terminal_observed = match observe_terminal({ record: run, }) {
     Ok(observed) => observed
     Err(issue) => return Err(Observation(issue))
@@ -149,19 +138,13 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
   if !current() {
     return Err(Unauthorized)
   }
-  let was_unpublished_terminal = match
-    inspect_client_saved_submission_state_original(
-      target.record,
-      Some(run.definition),
-      ClientRequestCancellationTransferIssue::CustodyLost,
-    ) {
-    Ok(None) => false
-    Ok(Some(state)) =>
+  let was_unpublished_terminal = match original.snapshot.state_original {
+    None => false
+    Some(state) =>
       match state.resolve() {
         Ok(original) => original.is_unpublished_terminal()
         Err(_) => return Err(CustodyLost)
       }
-    Err(issue) => return Err(issue)
   }
   match
     prepare_client_run_cancellation(
@@ -197,8 +180,8 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
       let run_body = match
         client_run_journal_row_body(
           { ..run, cancellation_head: Some(cancellation_head), },
-          local_run_policy_originals=Some(policy),
-          run_observation_originals=Some(observation),
+          local_run_policy_originals=Some(original.run_policy_wire),
+          run_observation_originals=Some(original.run_observation_wire),
           before_construction=Some(fund_encode),
         ) {
         Ok(body) if body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => body

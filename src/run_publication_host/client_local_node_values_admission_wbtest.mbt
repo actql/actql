@@ -1,10 +1,20 @@
 ///|
 test "Node first Values admission retains the original Preparing and clock" {
+  let started = "2026-10-12T00:00:00.000Z"
+  verify_node_values_original_finite_policy(started, scope => {
+    verify_node_values_admission(scope, started)
+  })
+}
+
+///|
+fn verify_node_values_admission(
+  scope : String,
+  started : String,
+) -> ClientLocalNodeValuesAdmission raise {
   let (prepared, fixture, _) = local_values_invocation_fixture(false)
   guard fixture.compilation is Values(compilation) else {
     fail("Values fixture")
   }
-  let started = "2026-10-12T00:00:00.000Z"
   let valid_until = "2026-10-13T00:00:00.000Z"
   let compiled = issue_client_values_compiled_run(
     prepared,
@@ -17,14 +27,17 @@ test "Node first Values admission retains the original Preparing and clock" {
     compiled, "local-values", "original-run", started, valid_until,
   ).unwrap()
   let reference = prepare_client_submission_reference_record(
-    admit_client_submission_epoch_token(original_submission_token).unwrap(),
+    admit_client_submission_epoch_token(
+      original_submission_token.replace(
+        old="sha256:" + "b".repeat(64),
+        new=scope,
+      ),
+    ).unwrap(),
     "original-submit",
   ).unwrap()
   let key = client_submission_reference_record_request_id(reference)
   let request = prepare_source_free_client_request_identity(
-    prepared,
-    "sha256:" + "b".repeat(64),
-    key,
+    prepared, scope, key,
   ).unwrap()
   let intent = prepare_client_submitted_intent(
     "{\"kind\":\"aql\",\"input\":{\"format\":\"json\",\"text\":" +
@@ -69,7 +82,6 @@ test "Node first Values admission retains the original Preparing and clock" {
     )
   }
   let first = admit(preparing, started, 1500.0).unwrap()
-  verify_node_values_original_finite_policy(first)
   let (
     held,
     ref_original,
@@ -165,6 +177,7 @@ test "Node first Values admission retains the original Preparing and clock" {
     )
     is Err(ForeignValues),
   )
+  first
 }
 
 ///|

@@ -2,17 +2,29 @@ import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding}
   from './client-values-first-write.mjs';
 import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim}
   from './client-values-dispatch-reservation.mjs';
-import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
+import type {NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
+import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJournalOriginal,
+  nodeModelJournalOriginal, readNodeModelScopes,
+  type NodeModelEvidenceLoan, type NodeModelJournalOriginal} from './model-entry-journal.mjs';
+import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
+import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
+import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
+import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import type {WireRunState} from '../../packages/client-wire/index.d.ts';
 
 type Journal = ReturnType<typeof openNodeValuesJournal>;
 type Start = ReturnType<typeof installNodeClientDispatchOwner>['start'];
+type Track = ReturnType<typeof installNodeClientDispatchOwner>['track'];
+type TrackOptions = Parameters<Track>[1];
+type DispatchScope = Parameters<TrackOptions['run']>[0];
 type Submission = Parameters<Start>[0];
 type Reference = Parameters<Start>[2]['ref'];
 type DispatchDefinition = NonNullable<Parameters<Start>[2]['runDefinition']>;
@@ -20,15 +32,62 @@ type ValuesPlan = ReturnType<typeof sourceFreeValuesPlan>;
 type FirstWrite = ReturnType<typeof installNodeValuesPlanFirstWrite>;
 type ModelPlan = Parameters<FirstWrite['model']>[0];
 type ContentPlan = Parameters<FirstWrite['content']>[0];
+type CapturedTaskPlan = Parameters<FirstWrite['capturedTask']>[0];
+type PreparedSources = Pick<Parameters<Start>[3], 'preparedSources' | 'preparedSource' | 'preparedSourceAccess'>;
+type SelectModelJournal = NonNullable<Parameters<Start>[3]['selectModelJournal']>;
 type AuthorizeStart = Parameters<Parameters<ReturnType<typeof installNodeValuesDispatchReservation>>[0]['authorizeRunStart']>[0];
 type StopFacts = Parameters<typeof bindNodeValuesDispatch>[3];
 type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
   | Readonly<{plan: ValuesPlan; compilation: object; model?: undefined; terminal?: undefined}>
   | Readonly<{plan: ContentPlan; terminal: true; model?: undefined}>
+  | Readonly<{plan: CapturedTaskPlan; capturedTask: Parameters<FirstWrite['capturedTask']>[2];
+      prepareSources(): Promise<PreparedSources>; terminal?: undefined; model?: undefined}>
   | Readonly<{plan: ModelPlan; model: true; terminal?: undefined;
-      selectModelJournal: NonNullable<Parameters<Start>[3]['selectModelJournal']>}>
+      prepareSources(): Promise<PreparedSources>}>
 );
 type InstalledPolicy = NonNullable<Parameters<typeof sourceFreeValuesPlan>[0]['installedValuesPolicy']>;
+type EffectFirstWrite = Parameters<NodeValuesSubmissionOriginal['effectFirstWrite']>[0];
+type EffectCheckpointGate = Readonly<{
+  body: object | string;
+  binding: Readonly<{authorizationContextCid: string; environmentBindingCid: string}>;
+  authorities: readonly Readonly<{keyId: string; reviewerId: string}>[];
+  decisionSubjectCid: string;
+  requestedClaims: readonly string[];
+  configurationCid?: string;
+}>;
+type EffectCheckpointReceipt = Readonly<{checkpointCid: string; checkpointId: string;
+  runId: string; runState: WireRunState; runStateWire: string}>;
+type EffectCheckpointCapture = Readonly<{body: Uint8Array; claims: readonly EffectDispatchClaim[]; originals: readonly Readonly<{
+  namespace_name: string; row: Readonly<{key: string; revision: bigint; body: Uint8Array}>;
+}>[]}>;
+type PersistEffectCheckpoint = (input: EffectCheckpointGate, continuation: string, review: unknown,
+  capture: EffectCheckpointCapture) => Promise<EffectCheckpointReceipt>;
+type PhysicalEffect = Parameters<NodeValuesPhysicalContinuation<unknown>>;
+type EffectWaitingRuntime = Readonly<{
+  clientCommitNodeEffectWaiting(journal: Journal['scopedFacts'], claim: PhysicalEffect[1],
+    body: string, binding: Readonly<{authorization_context_cid: string; environment_binding_cid: string}>,
+    at: string, fundRun: NodeValuesSubmissionOriginal['fundRun'],
+    fundCheckpoint: NodeValuesSubmissionOriginal['fundEncode'],
+    fundEncoding: (bytes: number, nodes: number, depth: number, held: number) => boolean,
+    assertCurrent: () => void, approval: string, continuation: string, review: unknown,
+    storage: Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund(bytes: bigint): boolean},
+    maxReservations: bigint, capture: EffectCheckpointCapture): SynchronousRuntimeData;
+}>;
+type EffectStart = Readonly<{
+  requested: object;
+  definition: object;
+  modelCompiled?: unknown;
+  firstWrite: Omit<EffectFirstWrite, 'policy' | 'publisher'>;
+  run(scope: Omit<DispatchScope, 'retainExecution'> & Readonly<{
+    ref: Reference;
+    claim: PhysicalEffect[1];
+    persistCheckpoint: PersistEffectCheckpoint;
+    selectModelJournal?: SelectModelJournal;
+    retainExecution(execution: Parameters<PhysicalEffect[0]>[0]): void;
+  }>): Promise<Readonly<{checkpoint?: Readonly<{checkpointCid: string}>}> | undefined>;
+  observeBeforeStart: TrackOptions['observeStopped'];
+  observePublication(ref: Reference): boolean | Promise<boolean>;
+}>;
 type PublisherSelection =
   | Readonly<{publisher: Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
       observePublication?: undefined}>
@@ -37,18 +96,26 @@ type PublisherSelection =
 type Installation = Readonly<{
   journal: Journal;
   moon: unknown;
-  control: Parameters<typeof installNodeValuesPlanFirstWrite>[2];
+  control: Parameters<typeof installNodeValuesPlanFirstWrite>[2] & Parameters<typeof bindNodeModelRunEvidence>[4] &
+    Parameters<typeof nodeEffectModelJournalOriginal>[1] &
+    Readonly<{withEffectCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
+      use: (review: unknown) => Value): Value}>;
   publicationOwner: object;
   namespaceId: string;
   now(): string;
-  prepare(submission: Submission, installedPolicy: InstalledPolicy): BoundPlan;
+  prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSubmissionOriginal): BoundPlan;
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
-  startModel?: Start;
+  track(submission: Submission, ...args: Parameters<Track>): void;
+  withModelEvidenceKey: NodeModelEvidenceLoan;
+  fundModelEvidence(prepared: NodeValuesSubmissionOriginal, bytes: bigint): boolean;
+  bindModelJournal?(prepared: NodeValuesSubmissionOriginal, original: NodeModelJournalOriginal,
+    input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput' | 'runEvidence'>;
   completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
     funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>): Readonly<{
       complete: NonNullable<Parameters<Start>[3]['completePublication']>;
+      completeModelPublication?: Parameters<Start>[3]['completeModelPublication'];
       runTerminalContent?: NonNullable<Parameters<Start>[3]['runTerminalContent']>;
       observe(ref: Reference): boolean | Promise<boolean>;
     }>;
@@ -66,7 +133,7 @@ const unavailable = () => Object.assign(new Error('ClientNodeValuesSubmissionOri
 // Plan for the first write. The existing dispatch owner remains asynchronous.
 export function installOrdinaryValuesRunSubmission(original: Installation) {
   const {journal, moon, control, publisher, publicationOwner, namespaceId,
-    prepare, authorizeStart, stopFacts, start} = original;
+    now, prepare, authorizeStart, stopFacts, start} = original;
   const firstWrite = installNodeValuesPlanFirstWrite(moon, journal, control);
   const reserve = installNodeValuesDispatchReservation(moon, journal.store);
   const claim = original.observePublication === undefined
@@ -74,14 +141,32 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     : installNodeValuesPhysicalClaim(moon, journal.store, publicationOwner, publisher, original.observePublication);
   const selectPublicationBinding = installNodeValuesPublicationBinding(moon, publisher, namespaceId);
 
-  return (submission: Submission, prepared: NodeValuesSubmissionOriginal) => {
-    if (prepared.request !== submission || prepared.journal !== journal || prepared.namespaceId !== namespaceId ||
-        prepared.current() !== true) throw unavailable();
-    const selected = journal.withPublisherInstallation(moon, (_, policy) => {
-      if (policy === undefined || prepared.authorityScopeCid !== policy.authorityScopeCid) throw unavailable();
-      return {bound: prepare(submission, policy), policy};
+  function selectModelJournalFor(prepared: NodeValuesSubmissionOriginal,
+      modelOriginal: NodeModelJournalOriginal, ref: Reference): SelectModelJournal {
+    const modelJournal = original.bindModelJournal;
+    if (modelJournal === undefined) throw unavailable();
+    const {current, fundBody, fundRun} = prepared;
+    const inputRun = {current, fundBody: (bytes: bigint) => fundBody(encodeJournalWord64(bytes, 'i64')), fundRun};
+    const runEvidence = bindNodeModelRunEvidence(moon, journal, modelOriginal, inputRun, control,
+      original.withModelEvidenceKey, bytes => original.fundModelEvidence(prepared, bytes));
+    const ports: ReturnType<SelectModelJournal>[] = [];
+    return Object.assign((input: Parameters<SelectModelJournal>[0]) => {
+      const port = modelJournal(prepared, modelOriginal, input);
+      if (port.modelWaitingCheckpoint !== undefined &&
+          !isBoundNodeModelWaitingCheckpoint(port.modelWaitingCheckpoint, journal.facts)) throw unavailable();
+      const captured = bindNodeModelCapturedInput(moon, journal, modelOriginal, input.preparedCallSet, inputRun,
+        original.withModelEvidenceKey, input.coversCapturedInputWorkspace);
+      const selected = Object.freeze({...port, runEvidence, retainModelInput: captured.retainModelInput});
+      ports.push(selected);
+      return selected;
+    }, {
+      readRunScopes: () => readNodeModelScopes(moon, journal, ref.runDefinitionCid, inputRun.fundBody),
+      unresolved: () => ports.some(port => port.unresolved()),
     });
-    const {bound, policy} = selected;
+  }
+
+  function admitAndStart(submission: Submission, prepared: NodeValuesSubmissionOriginal, bound: BoundPlan,
+      policy: InstalledPolicy, sources?: PreparedSources) {
     const {plan, requested, managedRun} = bound;
     const definition = plan.runDefinition;
     if (!isDispatchDefinition(definition) ||
@@ -95,16 +180,19 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       selectPublicationBinding, fundBody, fundDecode: fundSubmission, fundConstruction: fundEncode,
     };
     const originalProgram = submission.preparedProgram;
-    const startOriginal = bound.model === true ? original.startModel : start;
-    if (startOriginal === undefined) throw unavailable();
+    const modelJournal = bound.model === true ? original.bindModelJournal : undefined;
     let accepted: ReturnType<FirstWrite>;
     if (bound.model === true) {
       if (typeof originalProgram !== 'object' || originalProgram === null ||
-          typeof bound.selectModelJournal !== 'function') throw unavailable();
+          modelJournal === undefined) throw unavailable();
       accepted = firstWrite.model(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun});
     } else if (bound.terminal === true) {
       if (typeof originalProgram !== 'object' || originalProgram === null) throw unavailable();
       accepted = firstWrite.content(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun});
+    } else if ('capturedTask' in bound) {
+      if (typeof originalProgram !== 'object' || originalProgram === null) throw unavailable();
+      accepted = firstWrite.capturedTask(bound.plan,
+        {...admission, prepared: originalProgram, installedPolicy: policy, managedRun}, bound.capturedTask);
     } else {
       if (sourceFreePlanExecutionOwner(bound.plan)?.program !== originalProgram) throw unavailable();
       accepted = firstWrite(bound.plan, {...admission, compilation: bound.compilation});
@@ -119,16 +207,117 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
       }),
     }, failureObserved => stopFacts(ref, failureObserved));
-    const selectModelJournal: Parameters<Start>[3]['selectModelJournal'] = bound.model !== true ? undefined : input => {
-      const port = bound.selectModelJournal(input);
-      if (!isBoundNodeModelWaitingCheckpoint(port?.modelWaitingCheckpoint, journal.facts)) throw unavailable();
-      return port;
-    };
-    void startOriginal(submission, requested, {ref, runDefinition: definition},
-      {plan, managedRun, valuesDispatch, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
+    const selectModelJournal = modelJournal === undefined ? undefined :
+      selectModelJournalFor(prepared, nodeModelJournalOriginal(moon, accepted), ref);
+    void start(submission, requested, {ref, runDefinition: definition},
+      {plan, managedRun, valuesDispatch, ...sources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(publication === undefined ? {} :
           {completePublication: publication.complete,
+            completeModelPublication: bound.model === true ? publication.completeModelPublication : undefined,
             runTerminalContent: bound.terminal === true ? publication.runTerminalContent : undefined})});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
-  };
+  }
+  function withInstalledPolicy<Value extends SynchronousRuntimeData>(submission: Submission, prepared: NodeValuesSubmissionOriginal,
+      use: (policy: InstalledPolicy) => Value): Value {
+    if (prepared.request !== submission || prepared.journal !== journal || prepared.namespaceId !== namespaceId ||
+        prepared.current() !== true) throw unavailable();
+    return journal.withPublisherInstallation(moon, (_, policy) => {
+      if (policy === undefined || prepared.authorityScopeCid !== policy.authorityScopeCid) throw unavailable();
+      return use(policy);
+    });
+  }
+
+  function submit(submission: Submission, prepared: NodeValuesSubmissionOriginal) {
+    const {bound, policy} = withInstalledPolicy(submission, prepared, policy =>
+      ({bound: prepare(submission, policy, prepared), policy}));
+    if (bound.model === true && original.bindModelJournal === undefined) throw unavailable();
+    return 'prepareSources' in bound
+      ? bound.prepareSources().then(sources => admitAndStart(submission, prepared, bound, policy, sources))
+      : admitAndStart(submission, prepared, bound, policy);
+  }
+
+  function bindEffectCheckpoint(prepared: NodeValuesSubmissionOriginal, claim: PhysicalEffect[1],
+      assertSameOwner: PhysicalEffect[2]) {
+    const {current, fundRun, fundEncode} = prepared;
+    const runtime = moon as EffectWaitingRuntime;
+    let confirmed: Readonly<{cid: string; observe(): boolean}> | undefined;
+    const persist: PersistEffectCheckpoint = (gate, continuation, review, capture) => original.withModelEvidenceKey(evidence => {
+      const {body, binding, authorities, decisionSubjectCid, requestedClaims, configurationCid} = gate;
+      const receipt = control.withEffectCheckpointReview(review, admitted => runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, claim,
+        typeof body === 'string' ? body : JSON.stringify(body), {
+          authorization_context_cid: binding.authorizationContextCid,
+          environment_binding_cid: binding.environmentBindingCid,
+        }, now(), fundRun, fundEncode, (bytes, nodes, depth, held) => fundEncode(bytes + held, nodes, depth),
+        () => {
+          if (current() !== true) throw unavailable();
+          assertSameOwner();
+        }, JSON.stringify({
+          authorities: authorities.map(({keyId, reviewerId}) => ({key_id: keyId, reviewer_id: reviewerId})),
+          configuration_cid: configurationCid ?? null,
+          decision_subject_cid: decisionSubjectCid,
+          requested_claims: [...requestedClaims].sort(),
+        }), continuation, admitted, {...evidence, fund: bytes => original.fundModelEvidence(prepared, bytes)},
+        BigInt(localSqliteFormat.ordinaryReservationLimit), capture));
+      const runStateWire = runtimeField(receipt, 3) as string;
+      const checkpointCid = runtimeField(receipt, 0) as string;
+      confirmed = {cid: checkpointCid, observe: runtimeField(receipt, 4) as () => boolean};
+      return Object.freeze({checkpointCid,
+        checkpointId: runtimeField(receipt, 1) as string, runId: runtimeField(receipt, 2) as string,
+        runState: JSON.parse(runStateWire) as WireRunState, runStateWire});
+    });
+    return {persist, observe(checkpointCid: string) {
+      return confirmed?.cid === checkpointCid ? confirmed.observe() : undefined;
+    }};
+  }
+
+  return Object.freeze(Object.assign(submit, {
+    effect(submission: Submission, prepared: NodeValuesSubmissionOriginal,
+        prepare: (policy: InstalledPolicy) => EffectStart) {
+      const {effect, committed} = withInstalledPolicy(submission, prepared, policy => {
+        const effect = prepare(policy);
+        if (effect.modelCompiled !== undefined && original.bindModelJournal === undefined) throw unavailable();
+        const committed = prepared.effectFirstWrite({...effect.firstWrite, policy: policy.original,
+          publisher: selectPublicationBinding(effect.definition)});
+        return {effect, committed};
+      });
+      const {ref} = committed;
+      const {referenceWire, current, fundBody, fundSubmission, fundRun, fundEncode} = prepared;
+      const input = {
+        committed, ref, requested: effect.requested, referenceWire, current,
+        facts: journal.facts, selectPublicationBinding, fundBody, fundSubmission, fundDecode: fundRun, fundEncode,
+        authorizeRunStart: (selected: AuthorizeStart) => authorizeStart(submission, selected),
+        observePublication: effect.observePublication,
+        ...(original.settle === undefined ? {} : {
+          settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
+        }),
+      };
+      original.track(submission, ref, {
+        async run(scope) {
+          const reservation = await reserve(input);
+          const entered = claim(reservation, input, async (bindStop, original, assertSameOwner) => {
+            const modelJournal = effect.modelCompiled === undefined ? undefined : selectModelJournalFor(prepared,
+              nodeEffectModelJournalOriginal(moon, control, original, effect.modelCompiled), ref);
+            const waiting = bindEffectCheckpoint(prepared, original, assertSameOwner);
+            let checkpoint: Readonly<{checkpointCid: string}> | undefined;
+            const result = await effect.run({...scope, ref, claim: original, selectModelJournal: modelJournal,
+              persistCheckpoint: waiting.persist, retainExecution(execution) {
+                const observe = bindStop(execution, waiting.observe);
+                scope.retainExecution(execution, (receipt, outcome) => {
+                  if (checkpoint !== undefined) return observe(receipt, {checkpoint});
+                  const failureObserved = outcome === 'failed';
+                  return observe(receipt, {causes: {...stopFacts(ref, failureObserved), failureObserved}});
+                });
+              },
+            });
+            checkpoint = result?.checkpoint;
+            return result;
+          });
+          if (entered.kind !== 'entered') throw unavailable();
+          return entered.output;
+        },
+        observeStopped: effect.observeBeforeStart,
+      });
+      return Object.freeze({ref, durability: 'durable' as const, revision: 0});
+    },
+  }));
 }

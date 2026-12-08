@@ -5,6 +5,24 @@ pub type ClientNodeValuesSubmissionReply = Result[
 ]
 
 ///|
+/// The installed read policy and the same request's workspace admission.
+struct ClientNodeValuesRetainedRead {
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy
+  fund_nested : (Int32, Int32, Int32) -> Bool
+  fund_tasks : (Int64) -> Bool
+}
+
+///|
+#export_name("clientBindNodeValuesRetainedRead")
+pub fn client_bind_node_values_retained_read(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  fund_nested : (Int32, Int32, Int32) -> Bool,
+  fund_tasks : (Int64) -> Bool,
+) -> ClientNodeValuesRetainedRead {
+  { policy, fund_nested, fund_tasks, }
+}
+
+///|
 pub type ClientNodeValuesSubmissionAuthority[A] = (
   (
     @publication_host.ClientSubmissionEpochCustody,
@@ -101,16 +119,17 @@ fn observe_node_values_submission(
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
+  retained : ClientNodeValuesRetainedRead,
 ) -> ClientNodeValuesSubmissionReply {
+  let custody_lost = "ClientSubmittedIntentCustodyLost"
   @publication_host.read_client_local_node_values_submission(
     namespace_id,
     original.reference,
     original.clock,
     original.authority,
     (namespace_name, key, extent) => {
-      client_node_submission_read_point(read, namespace_name, key, extent).map_err(_ => {
-          "ClientSubmittedIntentCustodyLost"
-        },
+      client_node_submission_read_point(read, namespace_name, key, extent).map_err(_ =>
+          custody_lost,
       )
     },
     stage => {
@@ -121,7 +140,26 @@ fn observe_node_values_submission(
       )
     },
     stage => client_fund_node_run_journal_decode(stage, fund_run),
-    "ClientSubmittedIntentCustodyLost",
+    custody_lost,
+    retained=Some(
+      (
+        retained.policy,
+        (bytes, nodes, depth) => {
+          if (retained.fund_nested)(bytes, nodes, depth) {
+            Ok(())
+          } else {
+            Err(custody_lost)
+          }
+        },
+        bytes => {
+          if (retained.fund_tasks)(bytes) {
+            Ok(())
+          } else {
+            Err(custody_lost)
+          }
+        },
+      ),
+    ),
   )
 }
 
@@ -141,6 +179,7 @@ pub fn client_read_node_values_submission(
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
+  retained : ClientNodeValuesRetainedRead,
 ) -> ClientNodeValuesSubmissionReply {
   with_node_values_submission_original(
     authority_scope_cid,
@@ -151,7 +190,7 @@ pub fn client_read_node_values_submission(
     current,
     original => {
       observe_node_values_submission(
-        original, namespace_id, read, fund_submission, fund_run, current,
+        original, namespace_id, read, fund_submission, fund_run, current, retained,
       )
     },
   )
@@ -189,6 +228,7 @@ pub fn client_preflight_node_values_submission(
   fund_run : ClientNodeJournalDecodeFunding,
   intent : @publication_host.ClientSubmittedIntent,
   current : () -> Bool,
+  retained : ClientNodeValuesRetainedRead,
 ) -> Result[ClientNodeValuesSubmitPreflight, String] {
   with_node_values_submission_original(
     authority_scope_cid,
@@ -203,7 +243,7 @@ pub fn client_preflight_node_values_submission(
       )
       let retained = match
         observe_node_values_submission(
-          original, namespace_id, read, fund_submission, fund_run, current,
+          original, namespace_id, read, fund_submission, fund_run, current, retained,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -267,6 +307,7 @@ pub fn client_read_node_values_lookup(
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
+  retained : ClientNodeValuesRetainedRead,
 ) -> Result[ClientNodeValuesLookup, String] {
   with_node_values_submission_original(
     authority_scope_cid,
@@ -283,7 +324,7 @@ pub fn client_read_node_values_lookup(
         ) {
         Ok(None) =>
           observe_node_values_submission(
-            original, namespace_id, read, fund_submission, fund_run, current,
+            original, namespace_id, read, fund_submission, fund_run, current, retained,
           ).map(value => (value, None))
         Ok(Some(next)) =>
           Ok((None, Some({ authority: original.authority, next, })))

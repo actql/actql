@@ -16,7 +16,7 @@ type ApplyCommit = (validation: object, first: object, originalStore: object, sc
   store: Database['store'], current: () => void, authorizeCommit: () => void, authorizeReturn: () => void) => unknown;
 type Runtime = PublicationWriteErrors & Readonly<{
   clientWithNodeLocalPublicationCommit: ApplyCommit;
-  clientWithNodeSerializedPublicationCommit: ApplyCommit;
+  clientWithNodeRetainedPublicationCommit: ApplyCommit;
   clientConfirmNodeLocalPublication(original: CommittedPublication, namespaceId: string, authorityScopeCid: string,
     runDefinitionCid: string, store: Database['store'], current: () => void, authorizeReturn: () => void): unknown;
 }>;
@@ -48,7 +48,7 @@ export function bindNodeValuesPublicationCommit(moon: unknown, database: Databas
   return Object.freeze({
     commit(validation: NodeCommitValidation, schemas: readonly string[], sealed: readonly SealedNodeValuesPayload[], limits: WireLimits) {
       const commit = validation.kind === 'program' ? runtime.clientWithNodeLocalPublicationCommit
-        : runtime.clientWithNodeSerializedPublicationCommit;
+        : runtime.clientWithNodeRetainedPublicationCommit;
       const {original, key, recovered} = checkedNodePublicationWrite(runtime, checked(commit(
         validation.value, first, originalStore, schemas, sealed, limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
         store, current, () => authorize('commit'), authorizeReturn,

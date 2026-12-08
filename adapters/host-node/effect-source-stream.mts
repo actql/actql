@@ -39,6 +39,7 @@ type Runtime = Readonly<{
   clientProgramEffectInputExportLogicalCid(receipt: unknown): string;
   clientProgramEffectInputExportSchemaCid(receipt: unknown): string;
   clientProgramEffectInputExportRowCount(receipt: unknown): number;
+  clientProgramEffectInputExportExtent(receipt: unknown): object;
   clientProgramEffectInputExportReleaseReceipt(receipt: unknown): void;
   clientProgramEffectInputExportCancel(stream: unknown): void;
   clientProgramEffectTableInputExportCancelPreparation(preparation: unknown): boolean;
@@ -56,12 +57,19 @@ type PhysicalSource = Readonly<{
     commit: () => Value): ReturnType<typeof withManagedOutputRows<Value>>;
 }>;
 type RowLimits = Readonly<{maxNodes: number; maxDepth: number; maxUtf16Units: number}>;
+
+// This loan keeps the same verified export until the Preview names its
+// durable Source. Returning it retires the original import and export once.
+export type EffectSourceExportLoan = Readonly<{
+  stream: unknown; receipt: unknown; limits: unknown; release(): void;
+}>;
 type Options<Artifact> = Readonly<{
   moon: Runtime & Partial<OriginalRowPorts>;
   execution: Readonly<{effectPhysicalSource(task: number): PhysicalSource | undefined}>;
   inputs: unknown; memberIndex?: number; limits: unknown;
   onChunk(chunk: string): Awaitable<unknown>;
   onReceipt?(input: unknown, receipt: unknown, owner: unknown): Awaitable<Artifact>;
+  retainExport?(loan: EffectSourceExportLoan): void;
   onCanonicalRow?(rowIndex: number, row: unknown): Awaitable<unknown>;
   onOriginalRow?(rowIndex: number, original: unknown, exportOwner: unknown): Awaitable<unknown>;
   canonicalRowLimits?: RowLimits; originalRowLimits?: RowLimits;
@@ -93,7 +101,7 @@ export async function exportPinnedEffectLocalResult<Artifact>({resultIndex, ...o
 export async function exportPinnedResult<Artifact>({
   moon, execution, inputs, memberIndex, limits, onChunk,
   onReceipt, onCanonicalRow, canonicalRowLimits, onOriginalRow, originalRowLimits,
-  prepareProposal, commandWorkspace,
+  prepareProposal, commandWorkspace, retainExport,
   signal, advanceQuantum = 256, localResultIndex,
 }: Options<Artifact> & Readonly<{localResultIndex: number | undefined}>) {
   const originalRows = onOriginalRow !== undefined;
@@ -163,6 +171,21 @@ export async function exportPinnedResult<Artifact>({
     throw new TypeError('EffectCommandWorkspaceUnavailable');
   }
   let importing: unknown, preparation: unknown, stream: unknown, receipt: unknown, exportOwner: unknown;
+  let retained = false, released = false;
+  function releaseExport() {
+    if (released) return;
+    if (receipt !== undefined) {
+      moon.clientProgramEffectInputExportReleaseReceipt(receipt);
+    }
+    if (stream !== undefined) {
+      moon.clientProgramEffectInputExportCancel(stream);
+    } else if (preparation !== undefined) {
+      if (table) moon.clientProgramEffectTableInputExportCancelPreparation(preparation);
+      else moon.clientProgramEffectInputExportCancelPreparation(preparation);
+    }
+    if (importing !== undefined) moon.clientProgramEffectManagedInputCancel(importing);
+    released = true;
+  }
   try {
     if (physical === undefined) {
       exportOwner = checked(moon.clientProgramEffectLocalResultExportStart(
@@ -270,25 +293,22 @@ export async function exportPinnedResult<Artifact>({
     const artifact = onReceipt === undefined
       ? undefined : await onReceipt(input, receipt,
         local ? exportOwner : importing);
-    return Object.freeze({
+    const extent = moon.clientProgramEffectInputExportExtent(receipt);
+    const summary = Object.freeze({
+      physicalCid: runtimeField(extent, 0) as string,
+      physicalBytes: runtimeField(extent, 1) as number,
       fields: moon.clientProgramEffectInputExportFields(receipt),
       logicalCid: moon.clientProgramEffectInputExportLogicalCid(receipt),
       schemaCid: moon.clientProgramEffectInputExportSchemaCid(receipt),
       rowCount: moon.clientProgramEffectInputExportRowCount(receipt),
       ...(artifact === undefined ? {} : {artifact}),
     });
+    if (retainExport !== undefined) {
+      retainExport(Object.freeze({stream, receipt, limits, release: releaseExport}));
+      retained = true;
+    }
+    return summary;
   } finally {
-    if (receipt !== undefined) {
-      moon.clientProgramEffectInputExportReleaseReceipt(receipt);
-    }
-    if (stream !== undefined) {
-      moon.clientProgramEffectInputExportCancel(stream);
-    } else if (preparation !== undefined) {
-      if (table) moon.clientProgramEffectTableInputExportCancelPreparation(preparation);
-      else moon.clientProgramEffectInputExportCancelPreparation(preparation);
-    }
-    if (importing !== undefined) {
-      moon.clientProgramEffectManagedInputCancel(importing);
-    }
+    if (!retained) releaseExport();
   }
 }

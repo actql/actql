@@ -16,6 +16,7 @@ pub fn[E] observe_local_node_values_run_availability(
     String,
     @payload.PublicationPayloadGeneration,
   ) -> Bool,
+  captured_retention : String?,
 ) -> Result[
   (String, @publication.PublicationContract),
   LocalSDKReadPayloadCodecIssue[E],
@@ -44,7 +45,7 @@ pub fn[E] observe_local_node_values_run_availability(
   for name in names {
     let (_, materials) = match
       observe_node_values_sdk_read_materials(
-        saved, owner, view, name, max_results,
+        saved, owner, view, name, max_results, captured_retention,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Store(Preparation(issue)))

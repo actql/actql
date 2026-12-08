@@ -149,6 +149,86 @@ pub fn ClientEffectWaitingOriginal::review_opening(
 }
 
 ///|
+fn effect_checkpoint_review_matches(
+  artifact : @checkpoint.SealedCheckpoint,
+  request : ClientRequestIdentity,
+  review : @publication.RunEvidenceValue,
+) -> Bool {
+  let checkpoint = artifact.checkpoint
+  @publication.run_evidence_value_identity(review) ==
+  checkpoint.review_projection_cid &&
+  @publication.effect_review_projection_matches(
+    review,
+    checkpoint.required_artifact_cid,
+    client_request_authority_scope_cid(request),
+    checkpoint.requirements.map(@checkpoint.checkpoint_requirement_token)[:],
+  )
+}
+
+///|
+/// Reuse the gate's admitted Review. Its storage name can locate the
+/// original Checkpoint without enumerating pending runs.
+pub fn ClientLocalNodeValuesStartStep::effect_checkpoint_review_body(
+  self : Self,
+  artifact : @checkpoint.SealedCheckpoint,
+  review : @publication.RunEvidenceValue,
+  maximum : Int32,
+  fund : (Int32) -> Bool,
+) -> Result[Bytes, ClientCheckpointJournalIssue] {
+  let wire = @publication.run_evidence_value_json(review)
+  let prefix = artifact.checkpoint.checkpoint_id + "\n"
+  guard effect_checkpoint_review_matches(artifact, self.pending.request, review) &&
+    @scalar.admit_utf8_length(wire, maximum - prefix.length()) is Ok(bytes) &&
+    fund(bytes + prefix.length()) else {
+    return Err(InvalidMaterial)
+  }
+  Ok(@utf8.encode(prefix + wire))
+}
+
+///|
+fn confirm_effect_checkpoint_review(
+  artifact : @checkpoint.SealedCheckpoint,
+  request : ClientRequestIdentity,
+  wire : String,
+  limits : @checkpoint.WireLimits,
+) -> Result[String, ClientCheckpointJournalIssue] {
+  guard @publication.admit_run_evidence_value(
+      "review_projection",
+      wire,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Ok(review) &&
+    effect_checkpoint_review_matches(artifact, request, review) else {
+    return Err(InvalidMaterial)
+  }
+  Ok(artifact.checkpoint.review_projection_cid)
+}
+
+///|
+/// The same read may disclose a still waiting Review or the original Review
+/// of an answered Checkpoint. An expiry/cancellation has no Review to disclose.
+pub fn ClientEffectCheckpointOriginal::confirm_review_original(
+  self : Self,
+  checkpoint_cid : String,
+  wire : String,
+  limits : @checkpoint.WireLimits,
+) -> Result[String, ClientCheckpointJournalIssue] {
+  let (artifact, request) = match self {
+    PendingEffect(original) =>
+      (original.checkpoint.artifact, original.run.request)
+    ClosedEffect(original) if original.checkpoint.resolution_cid is Some(_) =>
+      (original.checkpoint.artifact, original.request)
+    ClosedEffect(_) => return Err(InvalidMaterial)
+  }
+  guard artifact.checkpoint_cid == checkpoint_cid else {
+    return Err(InvalidMaterial)
+  }
+  confirm_effect_checkpoint_review(artifact, request, wire, limits)
+}
+
+///|
 /// A public reader authenticates only the selected public holding. The
 /// Checkpoint already binds the original Preview/Review identity. Opening
 /// execution continuation, capture and private Preview is a separate use.
@@ -159,22 +239,12 @@ pub fn ClientEffectWaitingOriginal::confirm_public_review(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, ClientCheckpointJournalIssue] {
-  let checkpoint = self.checkpoint.artifact.checkpoint
-  guard @publication.admit_run_evidence_value(
-      "review_projection", wire, max_bytes, max_nodes, max_depth,
-    )
-    is Ok(review) &&
-    @publication.run_evidence_value_identity(review) ==
-    checkpoint.review_projection_cid &&
-    @publication.effect_review_projection_matches(
-      review,
-      checkpoint.required_artifact_cid,
-      client_request_authority_scope_cid(self.run.request),
-      ["effect_scope_approved"],
-    ) else {
-    return Err(InvalidMaterial)
-  }
-  Ok(wire)
+  confirm_effect_checkpoint_review(
+    self.checkpoint.artifact,
+    self.run.request,
+    wire,
+    { max_wire_bytes: max_bytes, max_nodes, max_depth, },
+  ).map(_ => wire)
 }
 
 ///|

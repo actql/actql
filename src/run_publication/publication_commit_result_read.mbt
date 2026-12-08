@@ -18,6 +18,58 @@ pub(all) enum ObservedResultReadIssue {
 }
 
 ///|
+/// Project the exact physical operands in publication binding order. The
+/// publisher still opens them and confirms the planned Write.
+pub fn PublicationCommitPreparation::prepared_result_payloads(
+  self : Self,
+  view : PublicationCommitReadView,
+) -> Result[
+  Array[(CommittedResultRead, PublicationContract)],
+  ObservedResultReadIssue,
+] {
+  self
+  .read_view_inputs(view)
+  .map_err(issue => ObservedResultReadIssue::Commit(issue))
+  .bind(inputs => {
+    let chain = inputs.computation
+    let invalid = ObservedResultReadIssue::Projection(
+      DeliveryIssuanceReferenceMismatch("result.originals"),
+    )
+    guard @json.object_field(chain.manifest.value, "results") is Some(results) &&
+      object_fields(results) is Ok(fields) else {
+      return Err(invalid)
+    }
+    let originals : Map[String, (String, CommittedResultArtifact)] = Map([])
+    for (name, body) in fields {
+      guard committed_result_artifact(body) is Some(artifact) else {
+        return Err(invalid)
+      }
+      originals[artifact.result_definition_cid] = (name, artifact)
+    }
+    let selected = Array(capacity=inputs.bindings.length())
+    for binding in inputs.bindings {
+      guard contract_string(binding, "result_definition_cid")
+        is Some(definition) &&
+        originals.get(definition) is Some((name, artifact)) else {
+        return Err(invalid)
+      }
+      match
+        project_committed_result_binding(
+          chain.run_definition.identity,
+          chain.invocation.identity,
+          name,
+          artifact,
+          binding,
+        ) {
+        Ok(material) => selected.push((material, binding))
+        Err(issue) => return Err(Projection(issue))
+      }
+    }
+    Ok(selected)
+  })
+}
+
+///|
 fn observed_result_read_original(
   originals : Array[PublicationContract],
   cid : String,

@@ -546,6 +546,7 @@ pub fn issue_effect_free_unpublished_run_state_wire(
   cancelled_before_start~ : Bool = false,
   observed_terminal_outcome~ : RunOutcomeStatus? = None,
   execution_unknown~ : Bool = false,
+  failure_message~ : String? = None,
 ) -> Result[String, RunStateIssue] {
   issue_unpublished_computation_run_state_wire(
     run_id,
@@ -559,6 +560,7 @@ pub fn issue_effect_free_unpublished_run_state_wire(
     cancelled_before_start~,
     observed_terminal_outcome~,
     execution_unknown~,
+    failure_message~,
   )
 }
 
@@ -607,6 +609,7 @@ fn issue_unpublished_computation_run_state_wire(
   cancelled_before_start~ : Bool = false,
   observed_terminal_outcome~ : RunOutcomeStatus? = None,
   execution_unknown~ : Bool = false,
+  failure_message~ : String? = None,
 ) -> Result[String, RunStateIssue] {
   match validate_unpublished_run_identity(run_id, updated_at) {
     Err(issue) => return Err(issue)
@@ -659,6 +662,7 @@ fn issue_unpublished_computation_run_state_wire(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    failure_message~,
   )
 }
 
@@ -777,6 +781,7 @@ fn issue_determined_unpublished_run_state_wire(
   max_nodes : Int32,
   max_depth : Int32,
   model_failure~ : BoundModelHttpFailure? = None,
+  failure_message~ : String? = None,
 ) -> Result[String, RunStateIssue] {
   let names = declared_results.copy()
   names.sort_by(@canonical.compare_utf16)
@@ -842,7 +847,11 @@ fn issue_determined_unpublished_run_state_wire(
     if status is RunOutcomeStatus::Failed {
       let (code, message) = match model_failure {
         Some(original) => original.diagnostic
-        None => ("ACTQL_E_UNPUBLISHED_RUN", "Run ended before publication")
+        None =>
+          (
+            "ACTQL_E_UNPUBLISHED_RUN",
+            failure_message.unwrap_or("Run ended before publication"),
+          )
       }
       @encode.key(writer, "terminal_error")
       @encode.begin_object(writer)

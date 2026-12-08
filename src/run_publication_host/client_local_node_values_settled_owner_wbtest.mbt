@@ -3,7 +3,7 @@ fn verify_node_values_settled_control(
   claim : ClientLocalNodeValuesStartStep,
   rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
-  let original = claim.pending.first.original
+  let original = claim.pending
   let selected = rows.copy()
   let execution = prepare_client_local_node_values_execution_owner_receipt(
     claim,

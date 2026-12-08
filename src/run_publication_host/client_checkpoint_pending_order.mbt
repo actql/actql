@@ -1,0 +1,252 @@
+///|
+/// The range of one pending Checkpoint page in the original Journal.
+pub struct ClientCheckpointPendingPage {
+  namespace_name : String
+  after_key : String
+  count : Int32
+}
+
+///|
+/// Same-loan records from the ordered index and its original owner.
+pub(all) struct ClientCheckpointPendingRow {
+  order : ClientJournalPhysicalRow
+  originals : FixedArray[ClientJournalPhysicalExactRow]
+}
+
+///|
+/// The linked originals belong to this one physical Read.
+pub fn ClientCheckpointPendingRow::read(
+  self : Self,
+  namespace_name : String,
+  key : String,
+) -> ClientJournalPhysicalRow? {
+  for exact in self.originals {
+    if exact.namespace_name == namespace_name && exact.row.key == key {
+      return Some(exact.row)
+    }
+  }
+  None
+}
+
+///|
+/// The validated pending Checkpoint and its public subject metadata.
+pub(all) struct ClientCheckpointPendingOriginal {
+  scope : String
+  persisted_at : String
+  checkpoint : @checkpoint.SealedCheckpoint
+  request_id : String?
+  prepared_invocation_cid : String?
+  targets : FixedArray[ClientJournalPhysicalKey]
+}
+
+///|
+fn client_checkpoint_pending_namespace(authority_scope_cid : String) -> String {
+  "client_pending_checkpoints/" + authority_scope_cid
+}
+
+///|
+/// Hex preserves SQLite's UTF-8 ordering. The separator sorts before digits,
+/// so a timestamp prefix sorts before the complete timestamp, as in SQL.
+fn client_checkpoint_pending_key(at : String, cid : String) -> String {
+  @sha.hex_bytes(@utf8.encode(at)) + "!" + cid
+}
+
+///|
+/// Keep only the physical addresses needed to validate the same Read.
+pub fn client_checkpoint_pending_insert(
+  authority_scope_cid : String,
+  persisted_at : String,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  originals : FixedArray[ClientJournalPhysicalKey],
+) -> Result[ClientJournalPhysicalMutation, ClientCheckpointJournalIssue] {
+  try {
+    let writer = @encode.writer(4096, 24, 3)
+    @encode.begin_array(writer)
+    for target in originals {
+      @encode.begin_array(writer)
+      @encode.string_value(writer, target.namespace_name)
+      @encode.string_value(writer, target.key)
+      @encode.end_array(writer)
+    }
+    @encode.end_array(writer)
+    Ok({
+      target: {
+        namespace_name: client_checkpoint_pending_namespace(authority_scope_cid),
+        key: client_checkpoint_pending_key(
+          persisted_at,
+          checkpoint.checkpoint_cid,
+        ),
+      },
+      expected_revision: None,
+      body: @utf8.encode(@encode.finish(writer)),
+    })
+  } catch {
+    _ => Err(InvalidMaterial)
+  }
+}
+
+///|
+/// The existing waiting validators join these same records. An ordered
+/// index entry selects that join and supplies no separate authority.
+fn client_checkpoint_pending_run_targets(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  artifact : @checkpoint.SealedCheckpoint,
+) -> FixedArray[ClientJournalPhysicalKey]? {
+  guard @publication.run_definition_namespace(definition) is Some(namespace_id) else {
+    return None
+  }
+  let scope = client_request_authority_scope_cid(request)
+  let run_key = client_request_scope_cid(request)
+  let targets : Array[ClientJournalPhysicalKey] = [
+    { namespace_name: "client_runs", key: run_key, },
+    {
+      namespace_name: "client_checkpoint_id_index",
+      key: client_checkpoint_locator_key(
+        scope,
+        artifact.checkpoint.checkpoint_id,
+      ),
+    },
+    {
+      namespace_name: "client_run_reference_index",
+      key: client_saved_run_reference_locator_key(
+        namespace_id,
+        scope,
+        @publication.publication_contract_identity(definition),
+      ),
+    },
+    {
+      namespace_name: "client_submitted_intents",
+      key: client_request_caller_id(request),
+    },
+  ]
+  if artifact.checkpoint.kind == @checkpoint.EffectSet {
+    targets.push({ namespace_name: "client_effect_custody", key: run_key, })
+  }
+  Some(FixedArray::from_array(targets))
+}
+
+///|
+fn client_waiting_checkpoint_indexes(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  artifact : @checkpoint.SealedCheckpoint,
+  waiting_revision : Int64,
+  at : String,
+) -> Result[
+  (ClientJournalPhysicalRow, ClientJournalPhysicalMutation),
+  ClientCheckpointJournalIssue,
+] {
+  let scope = client_request_authority_scope_cid(request)
+  guard client_checkpoint_pending_run_targets(request, definition, artifact)
+    is Some(targets) else {
+    return Err(InvalidMaterial)
+  }
+  client_checkpoint_locator_body(request, artifact, waiting_revision).bind(body => {
+    client_checkpoint_pending_insert(scope, at, artifact, targets).map(pending => {
+      let locator : ClientJournalPhysicalRow = {
+        key: client_checkpoint_locator_key(
+          scope,
+          artifact.checkpoint.checkpoint_id,
+        ),
+        revision: 0L,
+        body,
+      }
+      (locator, pending)
+    })
+  })
+}
+
+///|
+/// Keep the original two-part opaque cursor and ask for one lookahead row.
+pub fn client_checkpoint_pending_page(
+  authority_scope_cid : String,
+  after : String,
+  limit : Int32,
+) -> Result[ClientCheckpointPendingPage, ClientCheckpointJournalIssue] {
+  if limit < 1 || limit > 100 {
+    return Err(InvalidMaterial)
+  }
+  let after_key = if after.is_empty() {
+    ""
+  } else {
+    guard after.split("|").to_array() is [at, cid] &&
+      !at.is_empty() &&
+      !cid.is_empty() else {
+      return Err(InvalidMaterial)
+    }
+    client_checkpoint_pending_key(at.to_owned(), cid.to_owned())
+  }
+  Ok({
+    namespace_name: client_checkpoint_pending_namespace(authority_scope_cid),
+    after_key,
+    count: limit + 1,
+  })
+}
+
+///|
+/// A candidate gives no authority to emit metadata. Admit its actual owner
+/// first, then confirm the ordered entry names that still-waiting Checkpoint.
+pub fn[E] ClientCheckpointPendingPage::write(
+  self : Self,
+  writer : @encode.Writer,
+  rows : FixedArray[ClientCheckpointPendingRow],
+  admit_original : (ClientCheckpointPendingRow) -> Result[
+    ClientCheckpointPendingOriginal,
+    E,
+  ],
+  custody_lost : E,
+) -> Result[Unit, E] {
+  if rows.length() > self.count {
+    return Err(custody_lost)
+  }
+  let limit = self.count - 1
+  let mut after_key = self.after_key
+  let mut next = ""
+  try {
+    @encode.begin_object(writer)
+    @encode.key(writer, "items")
+    @encode.begin_array(writer)
+    for ordinal, row in rows {
+      let original = match admit_original(row) {
+        Ok(original) => original
+        Err(issue) => return Err(issue)
+      }
+      guard client_checkpoint_pending_insert(
+          original.scope,
+          original.persisted_at,
+          original.checkpoint,
+          original.targets,
+        )
+        is Ok(expected) &&
+        expected.target.namespace_name == self.namespace_name &&
+        expected.target.key == row.order.key &&
+        expected.body == row.order.body &&
+        row.order.revision == expected.successor_revision() &&
+        row.order.key.lexical_compare(after_key) > 0 else {
+        return Err(custody_lost)
+      }
+      if ordinal < limit {
+        if !write_client_checkpoint_summary(
+            original.checkpoint,
+            writer,
+            original.request_id,
+            original.prepared_invocation_cid,
+          ) {
+          return Err(custody_lost)
+        }
+        after_key = row.order.key
+        next = original.persisted_at + "|" + original.checkpoint.checkpoint_cid
+      }
+    }
+    @encode.end_array(writer)
+    if rows.length() == self.count {
+      @encode.key(writer, "next")
+      @encode.string_value(writer, next)
+    }
+    @encode.end_object(writer)
+    Ok(())
+  } catch {
+    _ => Err(custody_lost)
+  }
+}

@@ -126,7 +126,7 @@ pub fn prepare_client_local_node_values_execution_owner_receipt(
   ClientLocalOriginalCodecIssue,
 ] {
   guard step.physical else { return Err(InvalidOriginal) }
-  let original = step.pending.first.original
+  let original = step.pending
   encode_node_values_execution_owner(
     original.request,
     original.definition,

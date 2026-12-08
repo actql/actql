@@ -38,7 +38,7 @@ type PreflightFailure = Readonly<{code: 'EffectTargetVersionMismatch';
 type FailureCode = Readonly<{code?: unknown}>;
 
 type PreflightSlot = 'proofs' | 'sources' | 'contracts' | 'capabilities' |
-  'authorities' | 'observedRows' | 'guardVersions' | 'routes';
+  'authorities' | 'guardVersions' | 'routes';
 type PreflightBindings = Readonly<{
   risk?: unknown; requirePartialApplication?: boolean;
   reviewProjectionCid: string; authorityScopeCid: string; policyCid: string;
@@ -48,8 +48,9 @@ type PreflightBindings = Readonly<{
 }>;
 type Keys = readonly (readonly unknown[])[];
 type PreflightInput = PreflightBindings &
-  Readonly<Partial<Record<PreflightSlot, readonly unknown[]>>> & Readonly<{keys?: Keys}>;
-type OwnedPreflight = PreflightBindings & Readonly<Record<PreflightSlot, readonly unknown[]>> & Readonly<{keys: Keys}>;
+  Readonly<Partial<Record<PreflightSlot, readonly unknown[]>>> & Readonly<{keys?: Keys; observedRows?: readonly string[]}>;
+type OwnedPreflight = PreflightBindings & Readonly<Record<PreflightSlot, readonly unknown[]>> &
+  Readonly<{keys: Keys; observedRows: readonly string[]}>;
 type PreflightTail = [
   sources: readonly unknown[], contracts: readonly unknown[], capabilities: readonly unknown[],
   authorities: readonly unknown[], observedRows: readonly unknown[], guardVersions: readonly unknown[],
@@ -109,6 +110,7 @@ type RecoveredApply = DispatchOptions & Pick<Confirmation, 'store' | 'computatio
     keyLimits: Readonly<{maxBytes: number; maxNodes: number; maxDepth: number; maxWork: number}>;
     reconcileStoredResponses?(facts: Readonly<{members: readonly Member[]; preview: unknown;
       signal: AbortSignal | undefined}>): unknown;
+    confirmSources?(): unknown;
     refreshPreflight(facts: Readonly<{signal: AbortSignal | undefined}>): Awaitable<PreflightInput | undefined>;
     observationOnly?: boolean;
   }>;
@@ -325,10 +327,10 @@ function enterResumedAdmission(admission: Admission, identity: string) {
 }
 
 const ownPreflight = (supplied: PreflightInput | undefined, requireProofs = true): OwnedPreflight => {
-  if (!supplied) fail('InvalidCapturedEffectApply');
-  const preflight = {...supplied};
+  if (!supplied || !Array.isArray(supplied.observedRows)) fail('InvalidCapturedEffectApply');
+  const preflight = {...supplied, observedRows: Object.freeze([...supplied.observedRows])};
   const names: PreflightSlot[] = ['sources', 'contracts', 'capabilities',
-    'authorities', 'observedRows', 'guardVersions', 'routes'];
+    'authorities', 'guardVersions', 'routes'];
   if (requireProofs) names.unshift('proofs');
   for (const name of names) {
     if (!Array.isArray(preflight[name])) fail('InvalidCapturedEffectApply');
@@ -379,19 +381,15 @@ const driveAdmittedFrontier = async ({control, frontier, members,
 };
 
 // Drive only the rows admitted by the retained MoonBit Effect frontier.
-// Before any ready row sends, refresh the complete current-use preflight, not
-// only target guards. The Site operation owns credential use and physical
-// observation; this Host never infers an outcome from its return value.
-export async function applyCapturedEffectSet({
-  moon, capturedInputs, preflight: suppliedPreflight, ledger, members,
-  dispatchRow, bindDispatch,
+// The same captured-set admission runs before lending a physical sender or
+// saving a Checkpoint. The original ledger supplies the frontier.
+export async function authorizeCapturedEffectSet({
+  moon, capturedInputs, preflight: suppliedPreflight, members,
   maxFrontierWork, signal, refreshPreflight, authorization,
-}: CapturedApply) {
-  if (!moon || !capturedInputs || !suppliedPreflight || !ledger ||
-      typeof ledger.frontierFromCapturedHeads !== 'function' ||
-      typeof ledger.prepareCapturedSetIntents !== 'function' ||
+}: Omit<CapturedApply, 'ledger' | 'dispatchRow' | 'bindDispatch'>,
+    frontier: CapturedApply['ledger']['frontierFromCapturedHeads']) {
+  if (!moon || !capturedInputs || !suppliedPreflight ||
       !Array.isArray(members) || members.length === 0 ||
-      !validDispatch(dispatchRow, bindDispatch) ||
       (refreshPreflight !== undefined &&
         typeof refreshPreflight !== 'function') ||
       !Number.isSafeInteger(maxFrontierWork) || maxFrontierWork < 1) {
@@ -413,8 +411,7 @@ export async function applyCapturedEffectSet({
   // is required only when the Host's delegated-decision policy declares it.
   signal?.throwIfAborted();
   const control: ApplicationControl = runtimeCore(moon).effectApplicationControl;
-  const initialFrontier = ledger.frontierFromCapturedHeads(
-    capturedInputs, ownedMembers, maxFrontierWork);
+  const initialFrontier = frontier(capturedInputs, ownedMembers, maxFrontierWork);
   const noReadyRows = control.setFrontierReadyCount(initialFrontier) === 0;
   // Historical progress needs no new mutation authority when every row is
   // already terminal or uncertain. Evidence viewing remains separately gated.
@@ -429,8 +426,9 @@ export async function applyCapturedEffectSet({
     readDecisions = await authorizeTargetReads(commit!, subjectCid, signal);
     const read = readDecisions.at(-1);
     if (read?.action === 'waiting') {
-      return Object.freeze({status: 'waiting', dispatched: 0, subjectCid,
-        checkpoint: read.checkpoint, authorization: readDecisions});
+      return {kind: 'finished' as const,
+        result: Object.freeze({status: 'waiting', dispatched: 0, subjectCid,
+          checkpoint: read.checkpoint, authorization: readDecisions})};
     }
     if (read?.action !== 'dispatch') {
       throw Object.assign(new ExecutionAuthorizationError(read),
@@ -462,14 +460,16 @@ export async function applyCapturedEffectSet({
     current.maxFootprintWork, current.maxWork,
   ), moon);
   if (noReadyRows) {
-    return Object.freeze({status: 'applied', dispatched: 0,
-      frontier: initialFrontier, subjectCid});
+    return {kind: 'finished' as const,
+      result: Object.freeze({status: 'applied' as const, dispatched: 0,
+        frontier: initialFrontier, subjectCid})};
   }
   const authorized = await authorizeEffectCommit(commit!, subjectCid, signal);
   const last = authorized.decisions.at(-1);
   if (last?.action === 'waiting') {
-    return Object.freeze({status: 'waiting', dispatched: 0, subjectCid,
-      checkpoint: last.checkpoint, authorization: authorized.decisions});
+    return {kind: 'finished' as const,
+      result: Object.freeze({status: 'waiting', dispatched: 0, subjectCid,
+        checkpoint: last.checkpoint, authorization: authorized.decisions})};
   }
   if (last?.action !== 'dispatch') {
     throw Object.assign(new ExecutionAuthorizationError(last), {
@@ -478,6 +478,22 @@ export async function applyCapturedEffectSet({
   }
   const identity = effectSetApplyIdentity(control, current.requestScope,
     subjectCid);
+  return {kind: 'dispatch' as const, control, ownedMembers, refreshed,
+    subjectCid, identity, authorized, readDecisions};
+}
+
+// The Site retains physical responses under the exact admitted row claims.
+export async function applyCapturedEffectSet(options: CapturedApply) {
+  const {ledger, capturedInputs, dispatchRow, bindDispatch, signal, maxFrontierWork} = options;
+  if (!ledger || typeof ledger.frontierFromCapturedHeads !== 'function' ||
+      typeof ledger.prepareCapturedSetIntents !== 'function' ||
+      !validDispatch(dispatchRow, bindDispatch)) {
+    fail('InvalidCapturedEffectApply');
+  }
+  const admission = await authorizeCapturedEffectSet(options,
+    (inputs, members, work) => ledger.frontierFromCapturedHeads(inputs, members, work));
+  if (admission.kind === 'finished') return admission.result;
+  const {control, ownedMembers, refreshed, subjectCid, identity, authorized, readDecisions} = admission;
   let entered: ReturnType<Admission['enter']> | undefined;
   let prepared = false;
   const dispatch = bindOwnedDispatch(dispatchRow, bindDispatch,
@@ -513,7 +529,7 @@ export async function applyRecoveredEffectSet({
   moon, store, publicationControl, computation, preview, ledger,
   requestScope, programId, nodeId, maxRows, maxFrontierWork,
   maxRecoveryWork, keyLimits,
-  reconcileStoredResponses, refreshPreflight, dispatchRow, bindDispatch, signal,
+  reconcileStoredResponses, confirmSources, refreshPreflight, dispatchRow, bindDispatch, signal,
   authorization, observationOnly = false,
 }: RecoveredApply) {
   if (!moon || !store || !publicationControl || !computation || !preview ||
@@ -545,8 +561,9 @@ export async function applyRecoveredEffectSet({
   let recovered = ledger.recoverClaimFacts({preview: admittedPreview,
     scope: requestScope, programId, nodeId, maxRows,
     maxWork: maxRecoveryWork});
-  await confirmCompletedEffectfulApplySources({store,
-    control: publicationControl, computation, preview});
+  if (confirmSources === undefined) {
+    await confirmCompletedEffectfulApplySources({store, control: publicationControl, computation, preview});
+  } else await confirmSources();
   if (reconcileStoredResponses !== undefined) {
     await reconcileStoredResponses(Object.freeze({
       members: recovered.members, preview: admittedPreview, signal,

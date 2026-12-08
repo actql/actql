@@ -79,7 +79,8 @@ type Run = {
 // The Host-owned Run lends the same identity and closure cells. The
 // Connector's local wrapper alone initially owns its independent read array.
 type HostRun = Omit<Run, 'model'> & {model?: unknown};
-type ManagedSourceFacts = Readonly<{preparedProgram: object; requestIdentity: unknown; prepareInvocation?: unknown; effectful?: unknown}>;
+type ManagedSourceFacts = Readonly<{preparedProgram: object; requestIdentity: unknown; prepareInvocation?: unknown;
+  captureJournal?: unknown; effectful?: unknown}>;
 type AcquireCapacity = Readonly<{managedRun: unknown; wholeInput?: boolean; capacity: unknown; transferBytes: bigint; executionBytes: bigint}>;
 type SavedCapture = Readonly<{capture: Readonly<{source(): unknown}>}>;
 type EnvironmentArgs = Parameters<typeof composeInstalledSourceEnvironment>;
@@ -373,13 +374,14 @@ export async function installPreparedProjectMockSources({moon, mockPreparation,
         facts.requestIdentity === undefined || facts.effectful !== undefined) {
       fail('InvalidInstalledManagedRunRequest');
     }
-    const {preparedProgram: prepared, requestIdentity: request, prepareInvocation} = facts;
+    const {preparedProgram: prepared, requestIdentity: request, prepareInvocation, captureJournal} = facts;
     current();
     if (typeof prepareRequestSource !== 'function') fail('NodeManagedRunAdmissionUnavailable');
     // The Host retains partial construction and the adopted original before
     // this callback returns. This weak index adds no Root or retirement owner.
     const record: HostRun = Reflect.apply(prepareRequestSource, undefined,
-      [Object.freeze({preparedProgram: prepared, requestIdentity: request, prepareInvocation})]);
+      [Object.freeze({preparedProgram: prepared, requestIdentity: request, prepareInvocation,
+        ...(captureJournal === undefined ? {} : {captureJournal})})]);
     if (record?.prepared !== prepared || record.request !== request ||
         record.runtime !== moon || record.closed || record.value === undefined) {
       fail('ForeignInstalledSourcePreparation');

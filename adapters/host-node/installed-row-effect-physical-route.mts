@@ -1,6 +1,11 @@
 import {invokeDeclaredRowUpdate} from '../host-common/owned-invocation-context.mjs';
+import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
+import {checked} from '../host-common/runtime-result.mjs';
+import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 
+import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import type {bindNodeJournalReadFunding} from './result-access.mjs';
 import type {ControlWork, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {selectInstalledEffectWriteBranch} from './installed-effect-recipe.mjs';
 import type {InstalledEffectPlanRecipe} from './installed-effect-recipe.mjs';
@@ -63,7 +68,7 @@ type PhysicalOperation<Member extends MemberRef> = (
 type RouteInput<Member extends MemberRef> = Readonly<{
   members: readonly Member[]; entries: readonly (readonly Entry[])[] | undefined;
   previewRows: readonly (readonly PreviewRow[])[] | undefined; runInvocationCid: string; dispatches: readonly string[];
-  subjectCid: string; applyPreview: unknown; ledger: Ledger;
+  subjectCid: string; applyPreview: unknown;
   targetReads?: Parameters<ReadAuthorization<Member>>[0]['targetReads']; assertCurrent?: Current;
   dispatchIndexes: readonly (readonly number[])[]; physicalOperations?: PhysicalOperation<Member>;
   controlConstruction?: GrantControl; operationPhase?: string;
@@ -83,6 +88,90 @@ type DispatchBinding<Member extends MemberRef> = Readonly<{
   subjectCid: string; signal?: AbortSignal; decisions: Parameters<CommitPorts<Member>['commitDecisions']>[0];
 }>;
 type DispatchInput = Readonly<{memberIndex: number; rowIndex: number; claim: EffectDispatchClaim; currentPreflight: object}>;
+type RowDispatchWork = Readonly<{
+  claim: EffectDispatchClaim; requestCid: string; memberIndex: number; rowIndex: number;
+  preview: unknown;
+  send(): Awaitable<Physical>;
+  project(physical: Physical): Readonly<{
+    projected: Projection | undefined; confirmation: Promise<Projection> | undefined;
+  }>;
+}>;
+export type RunJournalRowDispatch = (work: RowDispatchWork) => Promise<Readonly<{claimed: boolean}>>;
+type Journal = NodeValuesJournal['scopedFacts'];
+type ReadFunding = ReturnType<typeof bindNodeJournalReadFunding>;
+type JournalDispatchAccess = Readonly<{
+  current(): boolean;
+  fund_body: ReadFunding['body'];
+  fund_run: ReadFunding['run'];
+  fund_nested: ReadFunding['nested'];
+}>;
+type ObservedEffectResponse = Physical & Readonly<{
+  observation: Readonly<{useCid: string; statusCode: number; body: Uint8Array}>;
+}>;
+type JournalDispatchRuntime = Readonly<{
+  clientDriveNodeEffectDispatchBatch(journal: Journal, resume: object, claims: readonly EffectDispatchClaim[],
+    dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
+    send: RowDispatchWork['send']): Promise<unknown>;
+  clientUseNodeEffectBatchResponse(batch: unknown,
+    recorded: (dispatches: readonly unknown[], physical: ObservedEffectResponse) => Promise<boolean>,
+    retained: () => Promise<boolean>): Promise<boolean>;
+  clientNodeEffectProjectionIsTerminal(kind: string, state: () => string): boolean;
+  clientRecordNodeEffectDispatchBatchOutcomes(journal: Journal, resume: object, preview: unknown,
+    rows: readonly Readonly<{dispatch: unknown; locator: unknown; key: unknown;
+      member_index: number; row_index: number; outcome_wire: string}>[],
+    credential: string, status: number, bytes: Uint8Array,
+    recordAccess: JournalDispatchAccess): unknown;
+}>;
+
+export function bindJournalEffectRowDispatch(moon: unknown, journal: Journal, resume: object,
+    dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
+    recorded?: (entries: readonly unknown[]) => void) {
+  const runtime = moon as JournalDispatchRuntime;
+  return async (work: RowDispatchWork): Promise<Readonly<{claimed: boolean}>> => {
+    const batch = checked(await runtime.clientDriveNodeEffectDispatchBatch(
+      journal, resume, [work.claim], dispatchAccess, recordAccess, clock, work.send));
+    const claimed = await runtime.clientUseNodeEffectBatchResponse(batch, async (dispatches, physical) => {
+      const {projected, confirmation} = work.project(physical);
+      const result = confirmation === undefined ? projected : await confirmation;
+      if (runtime.clientNodeEffectProjectionIsTerminal(result?.kind ?? '', () => result?.outcome?.state ?? '')) {
+        const {useCid, statusCode, body} = physical.observation;
+        const {locator, key} = work.claim;
+        const [dispatch] = dispatches;
+        const terminal = checked(runtime.clientRecordNodeEffectDispatchBatchOutcomes(journal, resume, work.preview,
+          [{dispatch, locator, key, member_index: work.memberIndex, row_index: work.rowIndex,
+            outcome_wire: canonicalValueJson(result?.outcome, {dataKeys: true})}],
+          useCid, statusCode, body, recordAccess)) as readonly unknown[];
+        recorded?.(terminal);
+      } else {
+        recorded?.(dispatches);
+      }
+      return true;
+    }, async () => false);
+    return {claimed};
+  };
+}
+
+export function bindRunJournalEffectRecovery(moon: unknown, journal: Journal, opened: Readonly<{input: object}>,
+    dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
+    confirmSources: RunJournalEffectRecovery['confirmSources']): RunJournalEffectRecovery {
+  type Progress = ReturnType<RunJournalEffectRecovery['prepare']>;
+  const runtime = moon as Readonly<{
+    clientRecoverNodeEffectProgress(opened: object, preview: unknown, program: string, node: string,
+      keys: Parameters<RunJournalEffectRecovery['prepare']>[1], maxRows: number, maxWork: number): unknown;
+  }>;
+  return {
+    prepare({preview, programId, nodeId, maxRows, maxWork}, keys) {
+      const original = checked(runtime.clientRecoverNodeEffectProgress(opened, preview, programId, nodeId,
+        keys, maxRows, maxWork)) as Pick<Progress, 'members' | 'frontier' | 'recorded'> &
+          Readonly<{target_guards(work: number): unknown}>;
+      return {members: original.members, frontier: work => checked(original.frontier(work)),
+        targetGuards: work => checked(original.target_guards(work)), recorded: original.recorded};
+    },
+    dispatch: recorded => bindJournalEffectRowDispatch(moon, journal, opened.input,
+      dispatchAccess, recordAccess, clock, recorded),
+    confirmSources,
+  };
+}
 type RouteControls<Member extends MemberRef> = Readonly<{
   moon: ConfirmationRuntime;
   recipeOf(member: Member): InstalledEffectPlanRecipe | undefined;
@@ -107,7 +196,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
   // Current use and physical dispatch over one set of members. `entries`
   // and `previewRows` are each member's rows in the approved Preview's order.
   const physicalRoute = ({members, entries, previewRows, runInvocationCid,
-    dispatches, subjectCid, applyPreview, ledger, targetReads, assertCurrent,
+    dispatches, subjectCid, applyPreview, targetReads, assertCurrent,
     dispatchIndexes, physicalOperations, controlConstruction, operationPhase = 'apply'}: RouteInput<Member>) => {
     // A saved route cannot borrow the fresh capture's parent merely from its
     // recipe or CID. The recovery owner must supply its actual retainer first.
@@ -262,7 +351,9 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
       return moon.clientStartEffectResponseConfirmation(responseConfirmation, projected, operationPhase,
         start, unavailable);
     };
-    const bindDispatch = ({members: claims, subjectCid: activeSubject, signal,
+    const bindDispatchThrough = <Response extends Readonly<{claimed: boolean}>>(
+        dispatch: (work: RowDispatchWork) => Promise<Response>) =>
+      ({members: claims, subjectCid: activeSubject, signal,
       decisions}: DispatchBinding<Member>) => {
       requireOpen();
       assertCurrent?.();
@@ -315,9 +406,9 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
                 grantConstructor.method === site.issueEffectGrant
               ? controlConstruction(site, grantConstructor.method as Site['issueEffectGrant'], [grantFacts], grantConstructor.capacity)
               : (controlConstruction.grant ?? controlConstruction)(site, site.issueEffectGrant, [grantFacts]);
-          const captured = await captureClaimedEffectResponse<Physical, ReturnType<Ledger['recordResponse']>['response'], never>({ledger,
-            claim: ownedClaim, requestCid: entry.requestCid,
-            execute: () => {
+          return await dispatch({
+            claim: ownedClaim, requestCid: entry.requestCid, memberIndex, rowIndex, preview: applyPreview,
+            send: () => {
               assertClaimedCurrent();
               const useId = `${dispatches[memberIndex]}-write-${subjectCid}-${rowIndex}`;
               if (managedPlanRecipe?.physicalWrite !== undefined) {
@@ -369,27 +460,36 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
               return owned.send({member, request: entry.request, current: now[memberIndex],
                 authorization: {...grant, useId}, credential: site.credential,
                 callResource: site.callResource, signal, ...resourceFields(member)});
-            }});
-          assertClaimedCurrent();
-          if (!captured.claimed) {
-            return Object.freeze({claimed: false,
-              ownership: Object.freeze({action: (captured.ownership as RefusedClaim).action})});
-          }
-          const projectionFacts = {member, memberIndex, rowIndex,
-            preview: applyPreview, request: entry.request, current: now[memberIndex],
-            observation: captured.physical.observation, headers: captured.physical.headers};
-          let projected = projectOwnedResponse(member, projectionFacts, controlConstruction);
-          const confirmation = startResponseConfirmation({memberIndex, rowIndex, projected,
-            current: now[memberIndex], signal});
-          if (confirmation !== undefined) projected = await confirmation;
-          const settled = settle({ledger, claim: ownedClaim, applyPreview,
-            memberIndex, rowIndex, projected});
-          return Object.freeze({claimed: true, physical: projected,
-            ...(settled ?? {})});
+            },
+            project(physical) {
+              assertClaimedCurrent();
+              const projected = projectOwnedResponse(member, {member, memberIndex, rowIndex,
+                preview: applyPreview, request: entry.request, current: now[memberIndex],
+                observation: physical.observation, headers: physical.headers}, controlConstruction);
+              const confirmation = startResponseConfirmation({memberIndex, rowIndex, projected,
+                current: now[memberIndex], signal});
+              return {projected, confirmation};
+            },
+          });
         } finally { active--; }
       };
     };
-    return {current, bindDispatch, startResponseConfirmation, assertClaimedCurrent, retire};
+    const bindDispatch = (ledger: Ledger) => bindDispatchThrough(async work => {
+      const captured = await captureClaimedEffectResponse<Physical, ReturnType<Ledger['recordResponse']>['response'], never>({
+        ledger, claim: work.claim, requestCid: work.requestCid, execute: work.send,
+      });
+      if (!captured.claimed) {
+        assertClaimedCurrent();
+        return Object.freeze({claimed: false,
+          ownership: Object.freeze({action: (captured.ownership as RefusedClaim).action})});
+      }
+      const {projected, confirmation} = work.project(captured.physical);
+      const settledProjection = confirmation === undefined ? projected : await confirmation;
+      const settled = settle({ledger, claim: work.claim, applyPreview: work.preview,
+        memberIndex: work.memberIndex, rowIndex: work.rowIndex, projected: settledProjection});
+      return Object.freeze({claimed: true, physical: settledProjection, ...(settled ?? {})});
+    });
+    return {current, bindDispatch, bindDispatchThrough, startResponseConfirmation, assertClaimedCurrent, retire};
   };
 
   return physicalRoute;

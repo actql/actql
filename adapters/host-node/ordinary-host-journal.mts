@@ -66,7 +66,7 @@ type OrdinaryJournalView = Readonly<{
   assertCurrent(): undefined;
   close(): Promise<CloseState>;
   admitRootFormat(directory: string): Promise<RootAdmission>;
-  prepareCanonicalRoot(): Promise<CanonicalRootAdmission>;
+  prepareCanonicalRoot(profile?: 'mock'): Promise<CanonicalRootAdmission>;
   openRequestJournal(directory: string, options: object): Promise<Journal>;
   openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
     epochOptions?: ValuesEpochOptions,
@@ -88,28 +88,28 @@ function noAccountOriginal(): never {
   throw Object.assign(new Error('LocalAccountJournalOriginalUnavailable'), {code: 'LocalAccountJournalOriginalUnavailable'});
 }
 
-function requireDirectoryEntries(path: string, expected: readonly string[]) {
+function requireDirectoryEntries(path: string, expected: readonly string[], optionalDirectory?: 'mock-account') {
   const entries = opendirSync(path, {bufferSize: 1});
   try {
     const unseen = new Set(expected);
     let entry;
     while ((entry = entries.readSync()) !== null) {
-      if (!unseen.delete(entry.name)) noAccountOriginal();
+      if (!unseen.delete(entry.name) && (entry.name !== optionalDirectory || !entry.isDirectory())) noAccountOriginal();
     }
     if (unseen.size !== 0) noAccountOriginal();
   } finally {entries.closeSync();}
-}
-
-function valuesPolicy(journal: ValuesJournal, moon: unknown) {
-  return journal.withPublisherInstallation(moon, (_, policy) => {
-    return policy ?? noAccountOriginal();
-  });
 }
 
 function emptyDirectory(path: string) {
   const entries = opendirSync(path, {bufferSize: 1});
   try {return entries.readSync() === null;}
   finally {entries.closeSync();}
+}
+
+function valuesPolicy(journal: ValuesJournal, moon: unknown) {
+  return journal.withPublisherInstallation(moon, (_, policy) => {
+    return policy ?? noAccountOriginal();
+  });
 }
 
 export function ordinaryHostJournalInstallation(originals: HostJournalOriginals): OrdinaryJournalView {
@@ -365,7 +365,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     valuesPublisher = publisher;
     return publisher;
   }
-  function prepareCanonicalRoot(): Promise<CanonicalRootAdmission> {
+  function prepareCanonicalRoot(profile?: 'mock'): Promise<CanonicalRootAdmission> {
     current();
     if (canonicalRootFlight !== undefined) return canonicalRootFlight;
     if (rootFormatAttempted || selectedJournal !== undefined) {
@@ -384,7 +384,10 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       const selected = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
       if (selected !== undefined && !selected.isDirectory()) noAccountOriginal();
       if (selected === undefined || emptyDirectory(directory)) {
-        requireDirectoryEntries(root, selected === undefined ? ['publication'] : ['publication', stateDirectory]);
+        // A Mock installer can already hold its Account intent under the
+        // same root even if it stopped before creating State.
+        requireDirectoryEntries(root, selected === undefined ? ['publication'] : ['publication', stateDirectory],
+          profile === 'mock' ? 'mock-account' : undefined);
         requireDirectoryEntries(join(root, 'publication'), ['owner', 'owner-lease']);
         if (selected !== undefined) emptyState = {device: selected.dev, inode: selected.ino};
         return 'fresh';

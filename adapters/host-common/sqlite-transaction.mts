@@ -38,7 +38,7 @@ export type NodeSqliteRecordBindings = Readonly<{
   header: RecordStatement; body: RecordStatement; exact: RecordStatement;
   bind(loan: SqliteLoan): NodeSqliteRecordLoan;
   bindWrite(loan: SqliteLoan, insert: RecordStatement, replace: RecordStatement,
-    insertIfAbsent: RecordStatement): NodeSqliteRecordWriteLoan;
+    insertIfAbsent: RecordStatement, remove: RecordStatement): NodeSqliteRecordWriteLoan;
 }>;
 type NodeSqliteRuntime = Readonly<{
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{

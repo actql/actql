@@ -631,6 +631,12 @@ function publicationControl(moon: RuntimeBindings) {
   const effectSourceTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const localEffectSourceTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const localEffectArtifactTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
+  function withNodeEffectLocalArtifact<Value extends SynchronousRuntimeData>(artifact: unknown,
+      use: (artifact: unknown) => Value): Value {
+    const local = localEffectArtifactTokens.get(artifact as object);
+    if (local === undefined) throw new TypeError('Foreign local Effect source artifact');
+    return use(local);
+  }
   const localEffectIdentityTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const tableInputTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const tablePreviewTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
@@ -929,6 +935,9 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxDepth,
       )), limits);
     },
+    describeNodeAdmittedRunDefinition(original: unknown) {
+      return inspect(original);
+    },
     // SAME private opaque contract and original READ capacity. These are
     // representation observations, not copied DATA admission or authority.
     retainResultReadMetadata(parent: unknown, input: unknown, slot: number, original: unknown, mode: number) {
@@ -976,6 +985,30 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxNodes,
         limits.maxDepth,
       )));
+    },
+    withNodeEffectSourcePayloadOriginals<Value extends SynchronousRuntimeData>(source: unknown, artifact: unknown,
+        use: (source: unknown, artifact: unknown) => Value): Value {
+      return withNodeEffectLocalArtifact(artifact, local => use(effectSourceToken(source), local));
+    },
+    withNodeEffectRecoveryOriginals<Value extends SynchronousRuntimeData>(capture: Readonly<{
+      preview: unknown; invocation: unknown; definitions: readonly unknown[]; artifacts: readonly unknown[];
+      derivations: readonly unknown[]; orderings: readonly unknown[]; retentions: readonly unknown[];
+      durableBindings: readonly unknown[]; manifest: unknown; computationReceipt: unknown; capturedRun: unknown;
+    }>, sources: readonly unknown[], use: (preview: unknown, capture: object, sources: readonly unknown[]) => Value): Value {
+      const preview = computationPreviewTokens.get(capture.preview as object);
+      if (preview === undefined) throw new TypeError('Foreign captured Effect Preview');
+      return use(preview, {
+        invocation: token(capture.invocation), definitions: capture.definitions.map(token),
+        artifacts: capture.artifacts.map(token), derivations: capture.derivations.map(token),
+        orderings: capture.orderings.map(token), retentions: capture.retentions.map(token),
+        durable_bindings: capture.durableBindings.map(token), manifest: token(capture.manifest),
+        computation_receipt: token(capture.computationReceipt), captured_run: token(capture.capturedRun),
+      }, sources.map(effectSourceToken));
+    },
+    withNodeEffectLocalArtifact,
+    withEffectCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
+        use: (original: unknown) => Value): Value {
+      return use(evidenceToken(review));
     },
     effectCheckpointReviewMatches: (review: unknown, previewCid: string | undefined, authorityScopeCid: string,
       claims: readonly string[], redactionPolicyCid?: string) =>
@@ -1280,6 +1313,24 @@ function publicationControl(moon: RuntimeBindings) {
         throw new TypeError('Foreign Client compiled Run Definition');
       }
     },
+    withNodeCapturedTaskJournalOriginals<Value extends SynchronousRuntimeData>(
+      compiled: CompiledRun, definition: unknown, use: (compiled: object, definition: object) => Value,
+    ): Value {
+      const value = compiledRunTokens.get(compiled);
+      const originalDefinition = token(definition);
+      if (compiled.kind !== 'tasks' || typeof value !== 'object' || value === null ||
+          typeof originalDefinition !== 'object' || originalDefinition === null) {
+        throw new TypeError('Foreign Client captured Task original');
+      }
+      return use(value, originalDefinition);
+    },
+    withNodeEffectCompiledRun<Value extends SynchronousRuntimeData>(
+      compiled: unknown, use: (original: object) => Value,
+    ): Value {
+      const original = compiledRunTokens.get(compiled);
+      if (typeof original !== 'object' || original === null) throw new TypeError('Foreign Client compiled Run');
+      return use(original);
+    },
     withNodeValuesFirstWriteOriginals<Value extends SynchronousRuntimeData>(
       compiled: CompiledRun, definition: unknown, retention: unknown,
       write: (compiled: object, definition: object, retention: object, modelCompilation?: object) => Value,
@@ -1327,6 +1378,14 @@ function publicationControl(moon: RuntimeBindings) {
         throw new TypeError('Foreign Node Values publication originals');
       }
       return check(requestOriginal, attemptOriginal, indexOriginal);
+    },
+    withNodeModelSourceEvidence<Value extends SynchronousRuntimeData>(sources: readonly unknown[],
+      use: (originals: readonly unknown[]) => Value): Value {
+      return use(sources.map(evidenceToken));
+    },
+    withNodeModelCompletionEvidence<Value extends SynchronousRuntimeData>(observation: unknown, invocation: unknown,
+      use: (observation: unknown, invocation: unknown) => Value): Value {
+      return use(evidenceToken(observation), token(invocation));
     },
     withNodeResultPayloadOriginals<Value extends SynchronousRuntimeData>(
       definition: unknown, invocation: unknown, retention: unknown,

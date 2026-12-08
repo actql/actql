@@ -1,0 +1,205 @@
+///|
+fn node_model_settlement_state(
+  outcome : @model.ModelCallSettlementOutcome,
+) -> String {
+  match outcome {
+    Succeeded => "SavedSuccess"
+    Failed => "SavedFailure"
+  }
+}
+
+///|
+pub struct ClientNodeSavedModelSettlement {
+  state : String
+  original : @model.SavedModelCallSettlement
+  bundle : @publication.ModelCaptureBundleRead
+  bundle_wire : String
+  bundle_cid : String
+}
+
+///|
+pub struct ClientNodeReadModelCall {
+  entry : @model.SavedModelCallEntry
+  settlement : ClientNodeSavedModelSettlement?
+}
+
+///|
+fn read_node_model_settlement_wire(
+  rows : @node_journal.ReadRows,
+  storage : ClientNodeModelEvidenceStorage,
+  location : @model.ModelCallSettlementEvidenceLocation,
+  held : Int64,
+) -> (String, Int32)? {
+  guard @publication.private_evidence_aad(location.role, location.cid)
+    is Some(aad) &&
+    read_node_model_evidence_bytes(rows, location.holding_cid, aad, storage, needed => {
+      (storage.fund)(held + needed)
+    })
+    is Some(body) else {
+    return None
+  }
+  let wire = @utf8.decode(body) catch { _ => return None }
+  Some((wire, body.length()))
+}
+
+///|
+fn read_node_model_saved_settlement(
+  rows : @node_journal.ReadRows,
+  run : ClientNodeModelJournalRun,
+  scope : @publication.BoundModelInvocationScope,
+  call : @publication.RunEvidenceValue,
+  entry : @model.SavedModelCallEntry,
+  locations : FixedArray[@model.ModelCallSettlementEvidenceLocation],
+  evidence : ClientNodeModelEvidenceStorage,
+  raw : @publication.RunEvidenceValue?,
+) -> Result[ClientNodeSavedModelSettlement, @node_journal.HostError] {
+  let unavailable = node_publication_coded_error("ModelSettlementCustodyLost")
+  let last = locations.length() - 1
+  let leaves = Array(capacity=last)
+  let mut held = 0L
+  for index in 0..<last {
+    let location = locations[index]
+    guard read_node_model_settlement_wire(rows, evidence, location, held)
+      is Some((wire, bytes)) else {
+      return Err(unavailable)
+    }
+    if index == 0 || index == 3 {
+      let original = if index == 0 { entry.attempt } else { entry.authority }
+      guard location.role == @publication.run_evidence_value_name(original) &&
+        location.cid == @publication.run_evidence_value_identity(original) &&
+        wire == @publication.run_evidence_value_json(original) else {
+        return Err(unavailable)
+      }
+      leaves.push(original)
+    } else {
+      let nodes = bytes.min(1024)
+      guard bytes <= 16384 &&
+        @model.quote_model_journal_evidence(bytes, nodes, 20)
+        is Some((retained, working)) &&
+        (evidence.fund)(held + 2L * bytes.to_int64() + working) &&
+        @publication.admit_run_evidence_value(
+          location.role,
+          wire,
+          16384,
+          nodes,
+          20,
+        )
+        is Ok(leaf) &&
+        @publication.run_evidence_value_identity(leaf) == location.cid &&
+        @publication.run_evidence_value_json(leaf) == wire else {
+        return Err(unavailable)
+      }
+      held += retained
+      leaves.push(leaf)
+    }
+  }
+  let location = locations[last]
+  guard location.role == "model_capture_bundle" &&
+    read_node_model_settlement_wire(rows, evidence, location, held)
+    is Some((bundle_wire, bytes)) else {
+    return Err(unavailable)
+  }
+  let nodes = bytes.min(20000)
+  guard bytes <= 100000 &&
+    @model.quote_model_journal_capture_bundle(bytes, nodes, 100)
+    is Some((_, working)) &&
+    (evidence.fund)(held + 2L * bytes.to_int64() + working) &&
+    @publication.read_model_capture_bundle(
+      bundle_wire,
+      location.cid,
+      100000,
+      nodes,
+      100,
+    )
+    is Ok(bundle) else {
+    return Err(unavailable)
+  }
+  match
+    @model.verify_saved_model_call_settlement(
+      run.compiled,
+      run.definition,
+      scope,
+      entry,
+      call,
+      leaves,
+      bundle,
+      raw,
+    ) {
+    Ok(original) =>
+      Ok({
+        state: node_model_settlement_state(original.outcome),
+        original,
+        bundle,
+        bundle_wire,
+        bundle_cid: location.cid,
+      })
+    Err(_) => {
+      ignore(@publication.release_model_capture_bundle_read(bundle))
+      Err(unavailable)
+    }
+  }
+}
+
+///|
+/// Read the original ordinal, Entry and settlement under one Journal snapshot.
+/// A missing settlement leaves the saved pre-send Entry unresolved.
+#export_name("clientReadNodeModelCallSlot")
+pub fn client_read_node_model_call_slot(
+  journal : @node_journal.Journal,
+  run : ClientNodeModelJournalRun,
+  prepared : @model.ModelPreparedCallSet,
+  publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  slot : Int32,
+  evidence : ClientNodeModelEvidenceStorage,
+  raw : @publication.RunEvidenceValue?,
+) -> Result[ClientNodeReadModelCall?, @node_journal.HostError] {
+  let unavailable = node_model_entry_unavailable()
+  guard @model.prepared_model_scope(prepared) is Some(scope) &&
+    @model.prepared_model_call_at(prepared, slot) is Some(call) else {
+    return Err(unavailable)
+  }
+  journal
+  .read((rows, _) => {
+    run.require_current()
+    let reader = rows.record_reader()
+    match
+      read_node_model_call_entry_rows(run, reader, scope, slot, evidence.fund) {
+      Ok(None) => Ok(None)
+      Err(issue) => Err(issue)
+      Ok(Some((row, entry))) => {
+        let key : @publication_host.ClientJournalPhysicalKey = {
+          namespace_name: "client_model_call_settlements",
+          key: row.key,
+        }
+        match
+          run.read_row(
+            reader,
+            key,
+            @model.MODEL_CALL_SETTLEMENT_INDEX_BYTES.to_int64(),
+          ) {
+          Ok(None) => Ok(Some({ entry, settlement: None, }))
+          Err(_) => Err(unavailable)
+          Ok(Some(settlement)) => {
+            guard @model.read_model_call_settlement_locations(
+                run.request,
+                run.definition,
+                publisher,
+                scope,
+                slot,
+                row,
+                settlement,
+                evidence.fund,
+              )
+              is Ok(locations) else {
+              return Err(unavailable)
+            }
+            read_node_model_saved_settlement(
+              rows, run, scope, call, entry, locations, evidence, raw,
+            ).map(value => Some({ entry, settlement: Some(value), }))
+          }
+        }
+      }
+    }
+  })
+  .bind(result => result)
+}

@@ -2,7 +2,7 @@
 /// Confirm the existing file-effect witness and its immutable receipt rows
 /// before exposing a completed saved lifecycle. No filesystem target is opened.
 fn[E] confirm_client_completed_file_effect(
-  row : ClientJournalPhysicalRow,
+  revisions_since_waiting : Int64,
   run : ClientRunJournalEncoding,
   checkpoint : ClientCheckpointJournalRecord,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
@@ -16,7 +16,7 @@ fn[E] confirm_client_completed_file_effect(
   let limits = client_effect_ledger_wire_limits()
   guard !entries.is_empty() &&
     entries.length() % 3 == 0 &&
-    row.revision == 6L + entries.length().to_int64() &&
+    revisions_since_waiting == 3L + entries.length().to_int64() &&
     client_effect_ledger_base_witness(run.request, run.definition, checkpoint)
     is Some(base) else {
     return Err(invalid)

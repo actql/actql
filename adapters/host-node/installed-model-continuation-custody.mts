@@ -14,6 +14,7 @@ import type {CheckpointRuntime} from './checkpoint-runtime.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
 import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 import type {createModelResumeState} from './model-resume-state.mjs';
+import type {ModelCallReceipt} from './infer-entry-persistence.mjs';
 
 type Verifier = NonNullable<Parameters<typeof createModelResumeState>[1]['verifier']>;
 type Originals = Parameters<NonNullable<Verifier['admitCallSet']>>[0];
@@ -26,10 +27,16 @@ type CurrentCut = ReturnType<NonNullable<Verifier['projectOriginalCurrentCut']>>
 type Settlement = NonNullable<Awaited<ReturnType<NonNullable<Verifier['verifySettlement']>>>>;
 type SavedCallFacts = Readonly<{attemptCid: string; slotCid: string; captureCid: string; state: Settlement['state']}>;
 type SettlementInput = Parameters<NonNullable<Verifier['verifySettlement']>>[0];
-type Entry = SettlementInput['entry'];
+type Entry = Omit<ModelCallReceipt, 'state'>;
 type ParkFacts = ReturnType<NonNullable<Verifier['originalResourceCut']>['inspect']>;
 type SavedFacts = ReturnType<NonNullable<Verifier['originalStateSaved']>['inspect']>;
 type Journal = ReturnType<typeof openSqliteCheckpointJournal>;
+export type ModelCallObservationJournal = Readonly<{
+  observeImmediateModelCall(entry: Entry): AwaitableObservation;
+  observeResumedCall(entry: Entry): AwaitableObservation;
+}>;
+type CallObservation = Readonly<{state: 'EnteredUnknown' | 'SavedSuccess' | 'SavedFailure' | 'Unsent'}>;
+type AwaitableObservation = CallObservation | PromiseLike<CallObservation>;
 type InputCustody = ReturnType<typeof createInstalledModelInputCustody>;
 type Token = ReturnType<InputCustody['retain']>;
 type StoredInput = Parameters<InputCustody['retain']>;
@@ -66,9 +73,9 @@ type Runtime = Readonly<{
   clientProgramReleaseInferCaptureBundle(bundle: unknown): unknown;
 }>;
 type Ports<Installation extends CheckpointInstallation> = Readonly<{
-  moon: Runtime; control: Control; store: Store; storeAuthorityCid: string;
+  moon: Runtime; control: Control; store?: Store; storeAuthorityCid: string;
   namespaceId: string; authorityScopeCid: string; runtime: CheckpointRuntime;
-  getCheckpoints(): Installation | undefined;
+  getCheckpoints?(): Installation | undefined;
   observeDiagnostic?: unknown;
 }>;
 type ModelInputOriginal = Pick<Snapshot['originals'],
@@ -143,7 +150,7 @@ export function createInstalledModelContinuationCustody<Installation extends Che
     }
   }
   const checkpoints = () => {
-    const value = getCheckpoints();
+    const value = getCheckpoints?.();
     if (value === undefined) fail('InstalledModelJournalRequired');
     if (checkpointInstallation !== undefined &&
         (checkpointInstallation.checkpoints !== value || checkpointInstallation.journal !== value.journal)) {
@@ -171,14 +178,17 @@ export function createInstalledModelContinuationCustody<Installation extends Che
       : runtime.modelCallSetAdmit)(canonicalJson(originals)));
     if (facts.scopeCid !== admitted.scopeCid ||
         facts.inputArtifactCid !== admitted.inputArtifactCid) fail('ModelFixedInputOriginalMismatch');
-    if (retained !== undefined) inventories.set(originals.fixedInputReceiptWire, admitted);
+    if (retained !== undefined && getCheckpoints !== undefined) {
+      inventories.set(originals.fixedInputReceiptWire, admitted);
+    }
     return JSON.parse(canonicalJson({...facts, fixedInputCustody: {...admitted.receipt, inputArtifactCid: facts.inputArtifactCid},
       retryBinding: {owner: 'single_attempt_model_execution', maxAttempts: 1},
       slots: facts.slots.map(slot => ({...slot, maxAttempts: 1}))})) as Inventory;
   }
   async function readSettled({originals, entry, attemptWire, authorityWire}:
-    Pick<SettlementInput, 'originals' | 'entry' | 'attemptWire' | 'authorityWire'>,
+    Pick<SettlementInput, 'originals' | 'attemptWire' | 'authorityWire'> & Readonly<{entry: Entry}>,
     retainRecord?: (record: SettledRecord) => void, beforeRead?: (bytes: number) => void): Promise<Settlement | null> {
+    if (store === undefined) fail('ModelSavedCustodyUnavailable');
     const definition = control.admit('run_definition',
       (JSON.parse(originals.originalRunWire) as {runDefinitionWire: string}).runDefinitionWire, limits);
     const bodies: StoredBodies = {};
@@ -328,10 +338,10 @@ export function createInstalledModelContinuationCustody<Installation extends Che
       return token;
     } catch (error) { release(token); throw error; }
   }
-  async function observe(entry: Settlement['entry']) {
+  async function observe(entry: Entry, journal: ModelCallObservationJournal = checkpoints().journal) {
     const result = await (entry.provenance === 'immediate'
-      ? checkpoints().journal.observeImmediateModelCall(entry)
-      : checkpoints().journal.observeResumedCall(entry));
+      ? journal.observeImmediateModelCall(entry)
+      : journal.observeResumedCall(entry));
     diagnostic('model_call_observed', {ref: {namespaceId, authorityScopeCid,
       runDefinitionCid: entry.runDefinitionCid}, task: entry.taskIndex,
       attempt: entry.attemptIndex, attemptCid: entry.attemptCid, slot: entry.ordinal,

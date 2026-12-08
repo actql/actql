@@ -32,7 +32,7 @@ export function prepareLocalPayloadReader(native: unknown, path: string, managed
       return reader.observePayloadGeneration(original);
     },
     start(original: File, {maxFileBytes, maxReadBytes, windowBytes, currentWindow}: Limits,
-      accept: (chunk: Buffer) => unknown, signal?: AbortSignal) {
+      accept: ((chunk: Buffer) => unknown) | undefined, signal?: AbortSignal) {
       if (original.name.includes('/') || !Number.isSafeInteger(windowBytes) ||
           windowBytes < 1 || windowBytes > 65536) return fail();
       const reader = child.start({
@@ -42,7 +42,7 @@ export function prepareLocalPayloadReader(native: unknown, path: string, managed
       if (opened?.metadata.dev !== managed.device || opened.metadata.ino !== managed.inode) return fail();
       return reader.observeContent(original.name,
         {device: original.device, inode: original.inode, size: original.bytes, digest: 'sha256:' + original.sha256},
-        {windowBytes, currentWindow, accept});
+        accept === undefined ? undefined : {windowBytes, currentWindow, accept});
     },
     close: child.close,
   });

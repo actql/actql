@@ -28,7 +28,7 @@ type ModelController = Omit<GroupModelController, 'open'> & Readonly<{
   open(options: Omit<Parameters<GroupModelController['open']>[0],
     'preserveEvidenceInputs' | 'originalPreparation'> & Partial<Pick<Parameters<GroupModelController['open']>[0],
       'preserveEvidenceInputs' | 'originalPreparation'>>): ReturnType<GroupModelController['open']>;
-  unresolved(runId: string): boolean;
+  unresolved(runId: string, journal?: GroupInputs['selectModelJournal']): boolean;
 }>;
 type RecordOriginal = NonNullable<GroupInputs['existingModel']>;
 type Token = Awaited<ReturnType<ModelController['prime']>>;
@@ -174,7 +174,7 @@ type Moon = GroupInputs['moon'] & KeyedOptions['moon'] & SourceSelection['moon']
 type Fault = NonNullable<GroupInputs['faultInjection']> &
   ((name: 'infer_capture_committed', facts: Readonly<Record<string, never>>) => unknown);
 type Options = Pick<GroupInputs, 'principalId' | 'signal' | 'inferEvidence' | 'submission' |
-  'modelClaim' | 'parentResume' | 'modelJournalPort'> & Pick<KeyedOptions, 'requestJournal' | 'runRef'> &
+  'modelClaim' | 'parentResume' | 'modelJournalPort' | 'selectModelJournal'> & Pick<KeyedOptions, 'requestJournal' | 'runRef'> &
   Pick<SourceSelection, 'registry' | 'values' | 'fragment' | 'ordered'> &
   Readonly<{
     moon: Moon; owner: unknown; acquired: Acquired; managedRun: unknown;
@@ -198,7 +198,7 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
   sourceProfile, registry, values, fragment, ordered, sourceAccess,
   signal, now, retainComputationOwner, infer, store, principalId, faultInjection,
   observe, sourceContinuation, computeConfigurations = {}, withComputePauseHandler, modelController, inferEvidence,
-  submission, existingModel, modelClaim, parentResume, modelJournalPort, contentRun,
+  submission, existingModel, modelClaim, parentResume, modelJournalPort, selectModelJournal, contentRun,
   assertUpdateSelectionCurrent, assertContinuationCurrent, originalPreparation, originalModelPlan,
   originalModelComponent, originalModelComponents, originalModelSelection, originalContent,
   sourceSelection, sourceSelectionPlan, sourceKeyedPreparation, requestJournal, runRef}: Options) {
@@ -536,7 +536,7 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
       if (modelController === undefined) throw new Error('InstalledModelJournalRequired');
       const runId = acquired.control.runDefinitionRunId(acquired.runDefinition);
       const taskIndex = runtimeField(moon.clientProgramInferPlanBoundary(infer.graph), 0);
-      modelRecord ??= modelController.discover(runId).find(record => record.inventory.taskIndex === taskIndex);
+      modelRecord ??= modelController.discover(runId, selectModelJournal).find(record => record.inventory.taskIndex === taskIndex);
       if (modelRecord !== undefined) {
         current();
         modelToken = await modelController.prime(modelRecord);
@@ -550,7 +550,7 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
       modelGroup = acquiredEffectModelGroup({moon, acquired, infer: infer!, originalModelComponents: originalModelComponents!,
         preparedProgram: owner, inferEvidence,
         originalModelSelection, originalPreparation, plan: modelPlan!, store, principalId, signal, now,
-        modelController, submission, existingModel, modelClaim, parentResume, modelJournalPort,
+        modelController, submission, existingModel, modelClaim, parentResume, modelJournalPort, selectModelJournal,
         sourceContinuation, faultInjection, current, sourcePlan: operationPlan, managedRun, originalHost: () => checkedHost});
       await modelGroup.prime();
       current();
@@ -850,9 +850,9 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
           plan: modelPlan!, selected: infer!, principalId,
           declaredResults: moon.clientProgramEffectCompilationResultNames(acquired.compilation),
           submission, signal, existing: modelRecord, inputToken: modelToken, claim: modelClaim, parentResume,
-          journalPort: modelJournalPort, sourceContinuation: sourceClosure} as ModelOpen);
+          journalPort: modelJournalPort, selectModelJournal, sourceContinuation: sourceClosure} as ModelOpen);
         current();
-        inferCapture.configureModelJournal({observe: modelContinuation.observe, entry: modelContinuation.entry});
+        inferCapture.configureModelJournal(modelContinuation);
         if (modelRecord !== undefined) return {action: 'resume'};
       }
       current();
@@ -1023,7 +1023,7 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
       current();
     }
     if (execution.status !== 'host-tasks-completed' && (component !== undefined || modelGroup !== undefined) &&
-        modelController!.unresolved(acquired.control.runDefinitionRunId(acquired.runDefinition))) {
+        modelController!.unresolved(acquired.control.runDefinitionRunId(acquired.runDefinition), selectModelJournal)) {
       let primaryFailure, primaryRecorded = false;
       try {
         if (modelGroup?.hasFailure()) {

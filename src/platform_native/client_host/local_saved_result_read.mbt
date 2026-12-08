@@ -457,8 +457,10 @@ fn prepare_native_saved_result_clock(
         sample.change(clock_cid, prior.map(row => (row.revision, row.body))) {
         @host.MalformedClock => Err(StateCollision)
         @host.ClockRegression => Err(ClockRegression)
-        @host.RetainClock => Ok({ guards, mutations: [], })
-        @host.WriteClock(change) => Ok({ guards, mutations: [change], })
+        @host.RetainClock =>
+          Ok({ guards, mutations: [], exact_replacement: None, })
+        @host.WriteClock(change) =>
+          Ok({ guards, mutations: [change], exact_replacement: None, })
       }
     },
   )

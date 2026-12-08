@@ -1,17 +1,4 @@
 ///|
-fn client_node_delivery_words(values : Array[Int64]) -> Array[Double] {
-  let words : Array[Double] = []
-  for value in values {
-    let word = @publication_host.client_journal_physical_split_word64(
-      value.reinterpret_as_uint64(),
-    )
-    words.push(word.low.to_double())
-    words.push(word.high.to_double())
-  }
-  words
-}
-
-///|
 extern "js" fn read_node_delivery_evidence_usage(
   rows : @node_journal.WriteRows,
   scope : String,
@@ -62,6 +49,25 @@ extern "js" fn read_node_delivery_capacity(
   #|}
 
 ///|
+fn read_node_journal_capacity(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+) -> NodeDeliveryCapacityUsage? {
+  fn usage(in_namespace, total, records_present, payload_bytes_present) {
+    Some({ in_namespace, total, records_present, payload_bytes_present, })
+  }
+  read_node_delivery_capacity(
+    rows,
+    namespace_name,
+    None,
+    (total, records, payload) => usage(None, total, records, payload),
+    (bytes, objects, count, total, records, payload) => {
+      usage(Some({ bytes, objects, count, }), total, records, payload)
+    },
+  )
+}
+
+///|
 extern "js" fn insert_node_delivery_reservation(
   rows : @node_journal.WriteRows,
   namespace_name : String,
@@ -71,6 +77,20 @@ extern "js" fn insert_node_delivery_reservation(
 ) -> Unit =
   #|(rows, namespace, key, bytes, objects) => {
   #|  rows.insertReservation({namespace, key}, {bytes, objects});
+  #|}
+
+///|
+extern "js" fn replace_node_journal_reservation(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  key : String,
+  before_bytes : Int64,
+  before_objects : Int64,
+  bytes : Int64,
+  objects : Int64,
+) -> Unit =
+  #|(rows, namespace, key, beforeBytes, beforeObjects, bytes, objects) => {
+  #|  rows.replaceReservation({namespace, key}, {bytes: beforeBytes, objects: beforeObjects}, {bytes, objects});
   #|}
 
 ///|
@@ -128,22 +148,8 @@ fn reserve_node_delivery_evidence(
       actual.bytes == amount.reserved_bytes &&
       actual.objects == amount.reserved_objects
   }
-  let usage = (in_namespace, total, records_present, payload_bytes_present) => {
-    Some({ in_namespace, total, records_present, payload_bytes_present, })
-  }
   guard prior is None &&
-    read_node_delivery_capacity(
-      rows,
-      namespace_name,
-      None,
-      (total, records, payload_bytes) => {
-        usage(None, total, records, payload_bytes)
-      },
-      (bytes, objects, count, total, records, payload_bytes) => {
-        usage(Some({ bytes, objects, count, }), total, records, payload_bytes)
-      },
-    )
-    is Some(usage) &&
+    read_node_journal_capacity(rows, namespace_name) is Some(usage) &&
     !usage.records_present &&
     !usage.payload_bytes_present else {
     return false

@@ -22,7 +22,8 @@ pub fn ClientEffectSavedFilePublication::prepare_completed_state(
   let { checkpoint, run, policy, observation, .. } = last
   guard physical_equal(dispatch.row.application, application) &&
     dispatch.index == rows - 1 &&
-    actual.revision == 5L + 3L * rows.to_int64() &&
+    actual.revision ==
+    application.claim.before.revision + 1L + 3L * rows.to_int64() &&
     @publication.effect_set_apply_receipt_disposition(
       @publication.effectful_final_run_evidence_outcomes(
         self.completion.evidence,

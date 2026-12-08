@@ -24,25 +24,135 @@ pub fn install_client_local_node_values_publisher(
   @publication.PublicationPublisherPort,
   @publication.PublicationPublisherIssue,
 ] {
+  install_client_local_node_publisher(
+    first.original.request,
+    first.original.definition,
+    first.publication.body,
+    first.account,
+    store,
+    request,
+    attempt,
+    principal,
+    connection,
+    read_account,
+    current,
+    authorize,
+  )
+}
+
+///|
+/// Begin retaining an Effect Result for review under the original physical
+/// claim. The published index still requires the later Effect outcome.
+pub fn ClientLocalNodeValuesStartStep::install_effect_capture_publisher(
+  self : Self,
+  store : ClientLocalPublicationStoreOriginal,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  principal : String,
+  connection : String,
+  read_account : () -> @authorization.AdmittedAccountConfiguration?,
+  current : () -> Bool,
+  authorize : (@publication.PublicationPublisherAuthorization) -> Bool,
+) -> Result[
+  @publication.PublicationPublisherPort,
+  @publication.PublicationPublisherIssue,
+] {
+  let pending = self.pending
+  guard self.physical && pending.companion is Effect(_) else {
+    return Err(@publication.ForeignRequest)
+  }
+  install_client_local_node_publisher(
+    pending.request,
+    pending.definition,
+    pending.publication.body,
+    pending.account,
+    store,
+    request,
+    attempt,
+    principal,
+    connection,
+    read_account,
+    current,
+    fact => fact.stage == "request" && authorize(fact),
+  )
+}
+
+///|
+/// Use the same publisher and live Account with the resumed Run's accepted
+/// Store binding.
+pub fn ClientEffectDispatchReceiptSet::install_resumed_effect_publisher(
+  self : Self,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  store : ClientLocalPublicationStoreOriginal,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  principal : String,
+  connection : String,
+  read_account : () -> @authorization.AdmittedAccountConfiguration?,
+  current : () -> Bool,
+) -> Result[
+  @publication.PublicationPublisherPort,
+  @publication.PublicationPublisherIssue,
+] {
+  guard self.original.current is Some((_, (run, _, _))) &&
+    installed.authority_scope_cid ==
+    client_request_authority_scope_cid(run.request) &&
+    run.publication_binding is Some(binding) else {
+    return Err(@publication.ForeignRequest)
+  }
+  install_client_local_node_publisher(
+    run.request,
+    run.definition,
+    binding,
+    installed.account,
+    store,
+    request,
+    attempt,
+    principal,
+    connection,
+    read_account,
+    current,
+    _ => true,
+  )
+}
+
+///|
+fn install_client_local_node_publisher(
+  original_request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  binding : String,
+  account : ClientLocalNodePolicyAccount,
+  store : ClientLocalPublicationStoreOriginal,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  principal : String,
+  connection : String,
+  read_account : () -> @authorization.AdmittedAccountConfiguration?,
+  current : () -> Bool,
+  authorize : (@publication.PublicationPublisherAuthorization) -> Bool,
+) -> Result[
+  @publication.PublicationPublisherPort,
+  @publication.PublicationPublisherIssue,
+] {
   let context = match
     @publication.project_publication_request_context(request) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if first.publication.body != store.binding ||
+  if binding != store.binding ||
     context.publication_target_cid != store.authority_cid {
     return Err(@publication.InvalidStore)
   }
   if context.namespace_id != store.namespace_id ||
     context.authority_scope_cid !=
-    client_request_authority_scope_cid(first.original.request) ||
+    client_request_authority_scope_cid(original_request) ||
     context.run_definition_cid !=
-    @publication.publication_contract_identity(first.original.definition) ||
+    @publication.publication_contract_identity(definition) ||
     context.publication_policy_cid !=
     client_local_node_values_publication_policy_cid() {
     return Err(@publication.ForeignRequest)
   }
-  let publication_current = match first.account {
+  let publication_current = match account {
     // Configured Values use the original operation's live realization/write
     // grant. This is the current predicate held by the admitted submission.
     ConfiguredAccount(_) => current

@@ -15,6 +15,10 @@
     {
       "path": "actql/actql/platform_node/sqlite_scope",
       "alias": "node_sqlite"
+    },
+    {
+      "path": "actql/actql/checkpoint_runtime",
+      "alias": "checkpoint"
     }
   ]
 }

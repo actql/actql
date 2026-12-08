@@ -4,11 +4,6 @@ extern "js" fn NodeStatusServices::claim(
 ) -> ClientNodeValuesPhysicalClaim? = "(services) => services.claim()"
 
 ///|
-extern "js" fn node_status_record_loan(
-  rows : @node_journal.ReadRows,
-) -> @node_sqlite.SqliteRecordLoan = "(rows) => rows.recordLoan()"
-
-///|
 extern "js" fn NodeStatusServices::fund_body(self : Self) -> (Int64) -> Bool = "(services) => services.fundBody"
 
 ///|
@@ -37,7 +32,7 @@ fn read_node_saved_status_original(
       .claim()
       .map(claim => {
         let read = client_bind_node_publication_read(
-          node_status_record_loan(rows),
+          rows.record_reader(),
           services.fund_body(),
           None,
         )
@@ -92,6 +87,9 @@ fn read_node_saved_status_original(
 pub fn client_restore_journal_saved_run_state(
   saved : @publication_host.ClientLocalSavedRunOriginal,
 ) -> Result[String?, Int32] {
+  if saved.check_projection() is Err(_) {
+    return saved.checkpoint_status().map_err(_ => 2)
+  }
   let restored : Result[
     @publication_host.ClientSavedRunState?,
     @publication_host.ClientSavedRunStateRestoreIssue[Unit],
@@ -114,13 +112,15 @@ pub fn client_observe_node_unpublished_run_state(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   at : String,
   live : Bool,
-  settled : Bool,
+  claim : ClientNodeValuesPhysicalClaim?,
   failed : Bool,
+  failure_message : String?,
 ) -> Result[String, Int32] {
   let (_, record) = saved.run()
   guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
     return Err(2)
   }
+  let settled = claim is Some(_)
   let cancelled = record.cancellation_requested()
   let outcome = if settled && cancelled {
     Some(@publication.RunOutcomeStatus::Cancelled)
@@ -132,7 +132,9 @@ pub fn client_observe_node_unpublished_run_state(
   @publication.issue_effect_free_unpublished_run_state_wire(
     run_id,
     at,
-    [],
+    claim
+    .map(value => value.step.captured_result_names(record.definition))
+    .unwrap_or([]),
     record.dispatch_reserved,
     false,
     65536,
@@ -141,6 +143,7 @@ pub fn client_observe_node_unpublished_run_state(
     cancelled_before_start=cancelled && !record.physical_start_claimed,
     observed_terminal_outcome=outcome,
     execution_unknown=record.physical_start_claimed && !live && outcome is None,
+    failure_message~,
   ).map_err(_ => 2)
 }
 
@@ -180,6 +183,24 @@ pub fn client_observe_node_values_run_availability(
 ] {
   guard current() else {
     return Err(@client_local_run.Observation(PublisherChanged))
+  }
+  // The reference belongs to the selected head's same physical Read.
+  // The existing head check protects the later status publication.
+  let reference_read = { ..read, selected: None, }
+  let captured_retention = match
+    @publication_host.read_client_captured_result_retention(
+      saved.captured_result_retention_key(),
+      target => {
+        reference_read.point(
+          target.key.namespace_name,
+          target.key.key,
+          target.max_body_bytes,
+        )
+      },
+      PublisherChanged,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(@client_local_run.Observation(issue))
   }
   let observed = @client_local_run.observe_local_node_values_run_availability(
     saved,
@@ -248,6 +269,7 @@ pub fn client_observe_node_values_run_availability(
         size.high.to_double(),
       ])
     },
+    captured_retention,
   )
   if !current() {
     return Err(@client_local_run.Observation(PublisherChanged))

@@ -70,6 +70,7 @@ pub fn prepare_client_run_state_storage_update(
     state_wire,
     row_construction_funded=true,
     control~,
+    sample_published_status=true,
   ).map(update => {
     Some({ update, run, run_revision: run.revision, owner: None, })
   })
@@ -229,7 +230,7 @@ pub fn client_run_state_storage_update_plan(
     (Some(change), None) | (None, Some(change)) => [change]
     (None, None) => []
   }
-  { guards, mutations, }
+  { guards, mutations, exact_replacement: None, }
 }
 
 ///|
