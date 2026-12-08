@@ -385,6 +385,28 @@ fn graphql_timestamp(
 }
 
 ///|
+fn graphql_comment_count(
+  object : @decode.ObjectView,
+  body : Bytes,
+  max_bytes : Int32,
+) -> Result[Int64, IssuePageIssue] {
+  let cursor = match required_field(object, "comments") {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @decode.open_object(cursor) is Ok(connection) else {
+    return Err(InvalidField("comments"))
+  }
+  guard @decode.lookup(connection, "totalCount") is Some(count) else {
+    return Err(MissingRequiredField("comments"))
+  }
+  match original_integer(body, count, max_bytes) {
+    Some(total) if total >= 0L && total <= 2147483647L => Ok(total)
+    _ => Err(InvalidField("comments"))
+  }
+}
+
+///|
 /// One GraphQL Issue node as the same `issues` row the REST read produced.
 /// See docs/reviews/2026-10-04-github-graphql-read.md for the field map.
 fn graphql_issue_row(
@@ -477,22 +499,9 @@ fn graphql_issue_row(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let comments = match @decode.field(object, "comments") {
-    Present(value) =>
-      match @decode.open_object(value) {
-        Ok(connection) =>
-          match @decode.lookup(connection, "totalCount") {
-            Some(count) =>
-              match original_integer(body_bytes, count, max_bytes) {
-                Some(total) if total >= 0L && total <= 2147483647L => total
-                _ => return Err(InvalidField("comments"))
-              }
-            None => return Err(MissingRequiredField("comments"))
-          }
-        Err(_) => return Err(InvalidField("comments"))
-      }
-    Missing => return Err(MissingRequiredField("comments"))
-    ExplicitNull => return Err(NullRequiredField("comments"))
+  let comments = match graphql_comment_count(object, body_bytes, max_bytes) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let created_at = match graphql_timestamp(object, "createdAt", false) {
     Ok(Some(value)) => value
