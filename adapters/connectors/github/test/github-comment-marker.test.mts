@@ -39,8 +39,8 @@ function providerPort(encode: Finalizer['githubFinalizeCommentRequestJson'] = li
 test('Comment logical preparation stays separate and finalizes exact body and original tag DATA', () => {
   const f = providerPort();
   for (const [body, expectedCid] of [
-    ['cafe\u0301\r\n東京', 'sha256:be33ff3419befeaa34d29b10ca98162a1c6242e26a3aaf4d9b0d7f4a11c9c358'],
-    ['', 'sha256:b3a5661ffe8934567c377e0485ff45eb3372d0178fdd291b4429d34d564e4a27'],
+    ['cafe\u0301\r\n東京', 'sha256:828c4610e69598f465d8ad0f5e71521957d113737576d06a49ddf0a86a3bff37'],
+    ['', 'sha256:a2f7ebb7c41b810f08b1578143222510f57f254b662db12b2c8104e7d194f407'],
   ]) {
     const before = f.calls.length;
     const logical = prepareGitHubCommentLogicalRequest({origin, subjectId, body});

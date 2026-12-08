@@ -86,5 +86,5 @@ export function assertOneCommentAfterLostReply({api, state}: Awaited<ReturnType<
   assert.equal(sends.length, 1, 'the mutation was sent once');
   assert.equal(sends[0].variables.subjectId, subjectId);
   assert.equal(logicalCommentBody(sends[0].variables.body), body);
-  assert.deepEqual(state.comments, [{subjectId, databaseId: 1000, body: sends[0].variables.body}]);
+  assert.deepEqual(state.comments, [{subjectId, fullDatabaseId: '1000', body: sends[0].variables.body}]);
 }

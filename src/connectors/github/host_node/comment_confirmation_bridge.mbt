@@ -55,7 +55,7 @@ pub fn github_comment_confirmation_json(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  comment_id : Double,
+  comment_id : String,
   comment_node_id : String,
   subject_id : String,
   repository_node_id : String,
@@ -64,21 +64,18 @@ pub fn github_comment_confirmation_json(
   logical_body : String,
   request_tag : String,
 ) -> String {
-  // These originals use GitHub GraphQL Int, never a BigInt/String fallback.
-  // Check the actual JS representation before narrowing either native value.
-  if !(comment_id >= 1.0 &&
-    comment_id <= 2147483647.0 &&
-    comment_id.to_int().to_double() == comment_id &&
+  // The repository's own GraphQL Int keeps its existing boundary.
+  guard @catalog.parse_comment_database_id(comment_id) is Some(original_id) &&
     repository_database_id >= 1.0 &&
     repository_database_id <= 2147483647.0 &&
-    repository_database_id.to_int().to_double() == repository_database_id) {
+    repository_database_id.to_int().to_double() == repository_database_id else {
     return ({ "refused": graphql_issue_name(InvalidResponse) } : Json).stringify()
   }
   let json : Json = match
     @catalog.project_comment_confirmation_response(
       body,
       { max_bytes, max_nodes, max_depth, max_rows: 1, },
-      comment_id.to_int64(),
+      original_id,
       comment_node_id,
       subject_id,
       {

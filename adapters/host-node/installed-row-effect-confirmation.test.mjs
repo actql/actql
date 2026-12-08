@@ -44,7 +44,7 @@ const limits = captureInstalledStandardCreateLimits(providerMoon);
 const repository = {nodeId: 'R_original', databaseId: 13, nameWithOwner: 'o/r'};
 const value = {subject_id: 'I_original', body: ' e\u0301\r\n東京 '};
 const member = {memberIndex: 0, kind: 'create', resource: 'issue_comments', mapping: Object.freeze({})};
-const evidence = Object.freeze({kind: 'CreatedComment', comment_id: 7, node_id: 'IC_original'});
+const evidence = Object.freeze({kind: 'CreatedComment', comment_id: '7', node_id: 'IC_original'});
 const pending = Object.freeze({kind: 'provider-response', providerEvidence: evidence});
 function originalWrite() {
   return commentWrite(providerMoon, 'https://api.github.test', repository, limits, tag);
@@ -94,6 +94,7 @@ function fixture(options = {}) {
     assert.equal(request.method, 'POST'); assert.equal(request.path, '/graphql');
     const body = JSON.parse(request.body);
     assert.match(body.query, /^query ActqlConfirmComment/u); assert.deepEqual(body.variables, {id: 'IC_original'});
+    assert.match(body.query, /\bfullDatabaseId\b/u);
     readCalls.push(facts); events.push('read');
     if (options.read) return options.read(facts, originalRequest);
     return {accepted: true, useCid: tag, statusCode: 200, body: readReply(originalRequest), headers: []};
@@ -156,7 +157,7 @@ function fixture(options = {}) {
     }};
 }
 function readReply(request) {
-  return Buffer.from(JSON.stringify({data: {node: {__typename: 'IssueComment', id: 'IC_original', databaseId: 7,
+  return Buffer.from(JSON.stringify({data: {node: {__typename: 'IssueComment', id: 'IC_original', fullDatabaseId: '7',
     body: JSON.parse(request.body).variables.body, issue: {__typename: 'Issue', id: value.subject_id},
     repository: {__typename: 'Repository', id: repository.nodeId, databaseId: repository.databaseId, nameWithOwner: repository.nameWithOwner}}}}));
 }
@@ -262,7 +263,7 @@ test('actual invalid asynchronous pure projector remains joined and cannot produ
 function cold(h, {outcome, commitError, callSignal} = {}) {
   const claim = {}, preview = {}, events = [], ownedClaim = Object.freeze({});
   const response = Buffer.from(JSON.stringify({data: {addComment: {
-    commentEdge: {node: {id: 'IC_original', databaseId: 7}}, subject: {__typename: 'Issue', id: value.subject_id}}}}));
+    commentEdge: {node: {id: 'IC_original', fullDatabaseId: '7'}}, subject: {__typename: 'Issue', id: value.subject_id}}}}));
   const stored = {credentialUseCid: tag, statusCode: 200, responseBytes: response};
   const entry = {request: h.originalRequest, requestCid: h.originalRequest.requestCid};
   const moon = {clientStartEffectResponseConfirmation, clientRecoverEffectResponseProjection,
@@ -343,7 +344,7 @@ test('actual cold confirmation uses the current apply caller AbortSignal instead
 
 test('actual fresh dispatch stores the original mutation response before independently confirming and settling the same claim', async () => {
   const originalResponse = Buffer.from(JSON.stringify({data: {addComment: {
-    commentEdge: {node: {id: 'IC_original', databaseId: 7}}, subject: {__typename: 'Issue', id: value.subject_id}}}}));
+    commentEdge: {node: {id: 'IC_original', fullDatabaseId: '7'}}, subject: {__typename: 'Issue', id: value.subject_id}}}}));
   const h = fixture({mutation: () => ({accepted: true, useCid: tag, statusCode: 200, body: originalResponse, headers: []})});
   const claim = Object.freeze({scope: {}, locator: {}, key: {}, basis: {},
     intentFingerprintCid: tag, canonicalRequestCid: h.originalRequest.requestCid});

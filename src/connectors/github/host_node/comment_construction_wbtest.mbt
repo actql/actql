@@ -214,7 +214,7 @@ test "standard CREATE native JSON profile funds indexed input and literal return
 test "standard CREATE response geometry admits original success and nested refusal exports unchanged" {
   let profile = installed_standard_create_construction_profile().unwrap()
   let limits = profile[2].2.unwrap()
-  let body = b"{\"data\":{\"addComment\":{\"commentEdge\":{\"node\":{\"id\":\"comment\",\"databaseId\":3}},\"subject\":{\"__typename\":\"Issue\",\"id\":\"issue\"}}}}"
+  let body = b"{\"data\":{\"addComment\":{\"commentEdge\":{\"node\":{\"id\":\"comment\",\"fullDatabaseId\":\"9007199254740993\"}},\"subject\":{\"__typename\":\"Issue\",\"id\":\"issue\"}}}}"
   let success = github_comment_effect_outcome_json(
     200,
     [],
@@ -233,7 +233,7 @@ test "standard CREATE response geometry admits original success and nested refus
         "kind": "provider-response",
         "providerEvidence": {
           "kind": "CreatedComment",
-          "comment_id": 3,
+          "comment_id": "9007199254740993",
           "node_id": "comment",
         },
       } : Json),

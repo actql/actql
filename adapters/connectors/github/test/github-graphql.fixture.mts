@@ -26,7 +26,7 @@ type Pull = Issue & Readonly<{
 type Repository = Readonly<{databaseId: number; nameWithOwner: string; answerId?: string;
   issues: readonly Issue[]; pullRequests?: readonly Pull[]}>;
 type Subject = Readonly<{type: string; repository: string; number: number}>;
-type Created = Readonly<{subjectId: string; databaseId: number; body: string}>;
+type Created = Readonly<{subjectId: string; fullDatabaseId: string; body: string}>;
 type Field = 'assignees' | 'labels';
 type Variables = Readonly<{
   id: string; number?: number; owner?: string; name?: string; first: number; after: string | null;
@@ -39,7 +39,7 @@ type World = {
   repositories: ReadonlyMap<string, Repository>;
   names: ReadonlyMap<string, string>;
   pageSize?: number; fieldPageSize?: number; commentPageSize?: number;
-  subjects?: ReadonlyMap<string, Subject>; comments?: Created[];
+  subjects?: ReadonlyMap<string, Subject>; comments?: Created[]; firstCommentDatabaseId?: string;
   answer?: Answer; pullAnswer?: Answer; commentReply?: Answer; childAnswer?: Child; pullChildAnswer?: Child;
   commentSubjectsAnswer?: SubjectAnswer; commentReadAnswer?: SubjectAnswer; commentConfirmationAnswer?: SubjectAnswer;
 };
@@ -93,7 +93,7 @@ export const graphqlPullRequest = (pull: Pull, fieldPageSize = 100) => {
 // {repositories: Map(nodeId -> {databaseId, nameWithOwner, issues}),
 //  names: Map(nameWithOwner -> nodeId), pageSize, answer?(variables),
 //  subjects?: Map(nodeId -> {type, repository, number}),
-//  commentReply?(variables), comments?: [{subjectId, body, databaseId}]}.
+//  commentReply?(variables), comments?: [{subjectId, body, fullDatabaseId}]}.
 // `answer`, when present, overrides the node response for misbehaviour.
 export function graphqlRoute(world: () => World) {
   return {method: 'POST', pathname: '/graphql', handle(exchange: Pick<Exchange, 'body'>) {
@@ -171,14 +171,14 @@ export function graphqlRoute(world: () => World) {
     }
     if (query.startsWith('query ActqlConfirmComment(')) {
       if (state.commentConfirmationAnswer !== undefined) return state.commentConfirmationAnswer(query, variables);
-      const comment = state.comments?.find(item => `IC_${item.databaseId}` === variables.id);
+      const comment = state.comments?.find(item => `IC_${item.fullDatabaseId}` === variables.id);
       const subject = comment === undefined ? undefined : state.subjects?.get(comment.subjectId);
       const repository = subject === undefined ? undefined : state.repositories.get(subject.repository);
       if (comment === undefined || subject === undefined || repository === undefined) {
         return {body: {data: {node: null}}};
       }
       return {body: {data: {node: {__typename: 'IssueComment', id: variables.id,
-        databaseId: comment.databaseId, body: comment.body,
+        fullDatabaseId: comment.fullDatabaseId, body: comment.body,
         issue: {__typename: subject.type, id: comment.subjectId},
         repository: {__typename: 'Repository', id: subject.repository,
           databaseId: repository.databaseId, nameWithOwner: repository.nameWithOwner}}}}};
@@ -194,11 +194,11 @@ export function graphqlRoute(world: () => World) {
       }
       // GitHub accepts a comment on an Issue or a pull request alike.
       state.comments ??= [];
-      const databaseId = 1000 + state.comments.length;
+      const fullDatabaseId = (BigInt(state.firstCommentDatabaseId ?? '1000') + BigInt(state.comments.length)).toString();
       state.comments.push({subjectId: variables.subjectId,
-        body: variables.body, databaseId});
+        body: variables.body, fullDatabaseId});
       return {body: {data: {addComment: {
-        commentEdge: {node: {id: `IC_${databaseId}`, databaseId}},
+        commentEdge: {node: {id: `IC_${fullDatabaseId}`, fullDatabaseId}},
         subject: {__typename: subject.type, id: variables.subjectId}}}}};
     }
     const pullField = query.startsWith('query ActqlPullRequestAssignees(') ? 'assignees'
