@@ -37,7 +37,7 @@ import type {HostJournalOriginals} from './ordinary-host-journal.mjs';
 import type {createClientDispatchSourceAcquisition} from './client-dispatch-source-acquisition.mjs';
 import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
 import type {WireClientBodyByOperation, WireConnection, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
-import {hostResultReadPolicy, hostResultStorePolicy} from './host-result-service-recipe.cjs';
+import {hostResultReadPolicy, hostResultStorePolicy, validOriginalResultPublicationExtent} from './host-result-service-recipe.cjs';
 import {mkdir, readFile} from 'node:fs/promises';
 import {homedir, userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -405,7 +405,8 @@ type InstalledModelRestoreArgs = OrdinarySourceArgs<'restoreModelOriginal'>;
 type RetainEffectInputArgs = OrdinarySourceArgs<'retainRequestInput'>;
 type OriginalReadGroup = Parameters<typeof finishNodeInferOriginalReadScopes>[0];
 type InferRunInstall = Parameters<typeof installNodeInferRun>[0];
-type InstalledInferPlan = Parameters<NonNullable<InferRunInstall['prepareModelRecoveryPlan']>>[1];
+type InstalledInferPlan = Parameters<NonNullable<InferRunInstall['prepareModelRecoveryPlan']>>[1] &
+  Readonly<{originalInferRun?: unknown}>;
 type InstalledInferSelection = NonNullable<ReturnType<InferRunInstall['selections']['get']>>;
 type InstalledModelRecoveryArgs = OrdinarySourceArgs<'prepareModelRecoveryPlan'>;
 type InstalledModelRecoveryView = ReturnType<OrdinarySourceInstallation['prepareModelRecoveryPlan']>;
@@ -3600,6 +3601,529 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       facts.allowed, facts.definition, facts.identity, facts.compilation),
     admitMaterials: facts => preparation.admitManagedEffectMaterials(moon, facts.prepared as object,
       facts.wire, facts.runDefinitionCid, facts.compilation, facts.identity, facts.features)});
+  function installedRunAdmissionOriginals(preparedProgram: object, requestIdentity?: unknown) {
+    return {
+      moon, control, preparedProgram, requestIdentity, authorityScopeCid, namespaceId, now,
+      publicationOriginal: preparation?.managedComputePublicationOriginal?.(moon, preparedProgram),
+      compilationOriginal: preparation?.managedComputeCompilationOriginal?.(moon, preparedProgram),
+      publicationPreparation: preparation?.managedComputePublicationPreparation?.(moon, preparedProgram),
+      invocationOriginal: preparation?.managedComputeInvocationOriginal?.(moon, preparedProgram),
+      originalExplanationPreparation: preparation?.managedComputeExplanationPreparation?.(moon, preparedProgram),
+    };
+  }
+  function compileSelectedInfer(
+    common: Parameters<typeof inferTaskRunAdmission>[0] & Readonly<{preparedProgram: object}>,
+    infer: EmbeddedInferSelection,
+    retainInferMaterials: boolean,
+  ) {
+    const {preparedProgram, requestIdentity} = common;
+    // The retained occurrence uses the composed compiler even for one Task.
+    // Keep its same component as the Run/Scope original; the bounded array
+    // selects the existing compiler, not a replacement graph or admission.
+    const compilationGraphs = infer.occurrence === undefined || Array.isArray(infer.graph)
+      ? infer.graph : [infer.graph];
+    const compilationOriginal = preparation?.prepareManagedModelCompilation?.(
+      moon, preparedProgram, infer.graph);
+    try {
+      const admitted = inferTaskRunAdmission({...common,
+        compilationOriginal, inferGraph: compilationGraphs});
+      // The SAME Request still owns its compiler and working capacity here.
+      // Scope/Complete/Adopt below consumes those transient aliases. A later
+      // journal callback may only borrow this pre-funded original ticket.
+      const originalInferRun = retainInferMaterials && infer.serializationGraph === undefined
+        ? preparation.captureManagedModelOriginal(moon, preparedProgram,
+          (parent: unknown, input: object) => control.captureOriginalClientInferRun(admitted.compiled,
+            preparedProgram, admitted.runDefinition, requestIdentity,
+            undefined, undefined, {parent, input}))
+        : undefined;
+      return Object.freeze({...admitted, inferGraph: infer.graph,
+        ...(originalInferRun === undefined ? {} : {originalInferRun}),
+        ...(infer.serializationGraph === undefined ? {} : {serializationGraph: infer.serializationGraph})});
+    }
+    catch (cause) {
+      diagnostic('infer_preparation_rejected', {boundary: 'task_compilation',
+        code: (cause as SourceRefusal).code, cause: (cause as SourceRefusal).cause ?? cause});
+      throw cause;
+    }
+  }
+  function prepareInferSelection(preparedProgram: object, occurrence?: unknown, retain = true,
+      sourceCoordinates?: ModelSourceCoordinates): EmbeddedInferMember | undefined {
+    // The Effect compiler retains this exact graph for the saved admission.
+    // Current account/egress callbacks are checked again by physical dispatch.
+    if (retain && occurrence !== undefined && inferSelections.has(preparedProgram)) {
+      if (sourceCoordinates !== undefined && inferSelections.get(preparedProgram)!.sourceCoordinates !== sourceCoordinates) {
+        throw clientOperationError('ForeignInstalledModelSourceCoordinates');
+      }
+      return;
+    }
+    const restoredRun = prepareSubmit.originalInferRun(preparedProgram) as RestoredInferOriginal | undefined;
+    const restoredInfer = restoredRun === undefined ? undefined
+      : selectRestoredInferOccurrence({moon, control, preparedProgram, restored: restoredRun, occurrence});
+    const originalCompilation = updateTargetOriginals?.compilationFor(preparedProgram);
+    let originalInfer: unknown;
+    if (originalCompilation !== undefined) {
+      try {
+        if (typeof moon.clientProgramEffectCompilationInferOriginals === 'function') {
+          const originals = moon.clientProgramEffectCompilationInferOriginals(originalCompilation);
+          const coordinates = moon.clientProgramInferOccurrenceCoordinates(occurrence);
+          originalInfer = Array.isArray(originals) ? originals.find(original => {
+            const actual = moon.clientProgramInferOccurrenceCoordinates(runtimeField(original, 1));
+            return [0, 1, 2].every(index => runtimeField(actual, index) === runtimeField(coordinates, index));
+          }) : undefined;
+        } else originalInfer = typeof moon.clientProgramEffectCompilationInferOriginal === 'function'
+          ? moon.clientProgramEffectCompilationInferOriginal(originalCompilation) : undefined;
+        if (typeof (originalInfer as {then?: unknown} | undefined)?.then === 'function') {
+          void Promise.resolve(originalInfer).catch(() => {});
+          throw new Error('InstalledInferOriginalCompilationUnavailable');
+        }
+        if (originalInfer === null || typeof originalInfer !== 'object' ||
+            [runtimeField(originalInfer, 0), runtimeField(originalInfer, 1), runtimeField(originalInfer, 2)]
+              .some(value => value === undefined || value === null)) {
+          throw new Error('InstalledInferOriginalCompilationUnavailable');
+        }
+        // The reconstructed compilation owns this exact graph, occurrence and
+        // execution. Current installation checks below cannot replace them.
+        occurrence = runtimeField(originalInfer, 1);
+      } catch (cause) {
+        diagnostic('infer_preparation_rejected', {boundary: 'original_model_compilation',
+          code: (cause as ModelFault).code, cause});
+        throw clientOperationError('ClientProgramUnsupported', cause);
+      }
+    }
+    const selectedStep = occurrence === undefined
+      ? moon.clientProgramSelectedInferStep(preparedProgram)
+      : runtimeField(moon.clientProgramInferOccurrenceCoordinates(occurrence), 2);
+    if (selectedStep !== undefined) {
+      if (preparation === undefined) throw clientOperationError('NodeManagedRunCompilationUnavailable');
+      const requestModelMaterials: Parameters<typeof readInstalledModelExecution>[4] = (count, wireAt, containers) =>
+        preparation.prepareManagedModelMaterials(moon, preparedProgram, count, wireAt, containers);
+      let execution;
+      try {
+        if (restoredInfer !== undefined) execution = restoredInfer.execution;
+        else if (originalInfer === undefined) {
+          ({execution} = readInstalledModelExecution(moon, preparedProgram,
+            modelInstallation!, occurrence, requestModelMaterials)!);
+        } else execution = runtimeField(originalInfer, 2);
+      } catch (cause) {
+        const absent = consumeInstalledModelPreparationRefusal(cause,
+          preparedProgram, modelInstallation, occurrence, requestModelMaterials);
+        diagnostic('infer_preparation_rejected', {boundary: 'model_execution',
+          code: (cause as ModelFault).code, cause: (cause as ModelFault).cause ?? cause,
+          typedCause: (cause as ModelFault).code === 'MoonBitHostFailure' ?
+            moon.clientProgramInferModelExecutionIssueKind((cause as ModelFault).cause) :
+            undefined});
+        const error = clientOperationError('ClientProgramUnsupported', cause);
+        if (absent) missingModelExecutionRefusals.add(error);
+        throw error;
+      }
+      let dependencies, originalMockInstallation;
+      try {
+        if (mockModels !== undefined) {
+          const taskCid = occurrence === undefined
+            ? moon.clientProgramInferModelTaskCid(preparedProgram, selectedStep)
+            : moon.clientProgramInferOccurrenceModelTaskCid(occurrence);
+          const original = mockModels.forTaskCid(moon, taskCid);
+          if (original === undefined ||
+              typeof moon.clientProgramReadOriginalMockModelDependencies !== 'function' ||
+              typeof moon.clientProgramAdmitOriginalMockProvider !== 'function') {
+            throw clientOperationError('InstalledMockModelOriginalUnavailable');
+          }
+          originalMockInstallation = original.installation;
+        }
+        dependencies = readInstalledModelDependencies(moon, execution,
+          modelInstallation!, requestModelMaterials, preparedProgram, occurrence, originalMockInstallation);
+      } catch (cause) {
+        const original = consumeInstalledModelPreparationRefusal(cause,
+          preparedProgram, modelInstallation, occurrence, requestModelMaterials, execution);
+        diagnostic('infer_preparation_rejected', {boundary: 'model_dependencies',
+          code: (cause as ModelFault).code, cause: (cause as ModelFault).cause ?? cause,
+          typedCause: (cause as ModelFault).code === 'MoonBitHostFailure' ?
+            moon.clientProgramInferModelDependencyIssueKind((cause as ModelFault).cause) :
+            undefined});
+        const error = clientOperationError('ClientProgramUnsupported', cause);
+        if (original) missingModelExecutionRefusals.add(error);
+        throw error;
+      }
+      let admittedProvider;
+      try {
+        if (mockModels === undefined) {
+          admittedProvider = admitInstalledModelProvider(moon, execution, dependencies,
+            modelProviders);
+        } else {
+          // The existing Model owner validates its own original Task, prompt,
+          // execution and dependencies. No JS validator, always-true callback
+          // or configured physical Provider can stand in for that admission.
+          admittedProvider = checked(moon.clientProgramAdmitOriginalMockProvider(
+            originalMockInstallation, execution, dependencies));
+          mockModels.originalsForRuntime(moon);
+        }
+      } catch (cause) {
+        diagnostic('infer_preparation_rejected', {boundary: 'model_provider',
+          code: (cause as ModelFault).code, cause: (cause as ModelFault).cause ?? cause,
+          typedCause: (cause as ModelFault).code === 'MoonBitHostFailure' ?
+            moon.clientProgramModelProviderAdmissionIssueKind((cause as ModelFault).cause) :
+            undefined});
+        throw clientOperationError('ClientProgramUnsupported', cause);
+      }
+      if (mockModels !== undefined) {
+        // Original Mock is a separate no-I/O purpose. Select only its checked
+        // component here; the same Host admits the early Run/Scope below,
+        // before preparing either Source. There is no fake SDK preflight,
+        // egress observation, quantity grant or replacement Model Ledger.
+        const effectful = prepareSubmit.kindOf(preparedProgram) === 'effectful';
+        if (occurrence === undefined || restoredInfer !== undefined || originalInfer !== undefined) {
+          throw clientOperationError('InstalledMockModelOriginalCompositionUnavailable');
+        }
+        const hasSerialization = (effectful ? moon.clientProgramEffectSerializationOccurrences
+          : moon.clientProgramSerializationOccurrences)(preparedProgram).length !== 0;
+        if (hasSerialization && preparation === undefined) {
+          throw clientOperationError('InstalledMockModelOriginalCompositionUnavailable');
+        }
+        const serializationGraph = !hasSerialization ? undefined
+          : selectInstalledSerializationGraph({moon, control, preparedProgram, effectful,
+            resultDataPolicy: installedResultDataPolicy,
+            prepareSerializationGraph: preparation === undefined ? undefined :
+              (options, intermediate) => preparation.prepareManagedContentGraph(
+                moon, preparedProgram, options, intermediate, effectful ? occurrence : undefined)}, true);
+        const deferredGroup = !effectful && preparation !== undefined && !retain;
+        const segments = serializationGraph !== undefined || deferredGroup ? undefined : checked(
+          (effectful ? moon.clientProgramPrepareEffectInferSegments
+            : moon.clientProgramPrepareComposedInferSegments)(preparedProgram,
+          occurrence, registry, values, fragment, ordered));
+        const graph = preparation !== undefined
+          ? preparation.prepareManagedModelGraph(moon, preparedProgram, occurrence, execution, serializationGraph)
+          : checked(moon.clientProgramInstalledComposedInferPlanGraph(occurrence, execution));
+        const observeAccount = () => observeInstalledAccount(moon, authorization, accountConstruction);
+        const account = observeAccount();
+        const providerBinding = admitInstalledModelProviderBinding(moon, 'mock', {
+          bindingOriginals: mockModels.providerBindingOriginalsForRuntime(moon)},
+        preparation !== undefined
+          ? (providerId, installation, contract, configuration) => preparation.prepareManagedModelBinding(
+            moon, preparedProgram, providerId, installation, contract, configuration) : undefined);
+        const selection: EmbeddedInferMember = Object.freeze({localMock: true, originalMockInstallation, step: selectedStep as number, sourceCoordinates,
+          occurrence, graph, computePrefix: segments === undefined ? undefined
+            : effectful ? runtimeField(segments, 0) : runtimeOptionalField(segments, 0),
+          computeSuffix: segments === undefined ? undefined
+            : effectful ? runtimeOptionalField(segments, 1) : runtimeField(segments, 1),
+          provider: moon.clientProgramAdmittedModelProvider(admittedProvider, execution),
+          account, observeAccount, providerBinding,
+          currentProvider() {mockModels!.originalsForRuntime(moon); return true;}});
+        if (retain) inferSelections.set(preparedProgram, selection);
+        return selection;
+      }
+      const physicalBase = modelProviders.get(moon.clientProgramInferProviderId(execution));
+      const physicalTaskCid = occurrence === undefined
+        ? moon.clientProgramInferModelTaskCid(preparedProgram, selectedStep)
+        : moon.clientProgramInferOccurrenceModelTaskCid(occurrence);
+      const physical = physicalBase?.selectTaskOriginals === undefined ? physicalBase
+        : physicalBase.selectTaskOriginals(physicalTaskCid);
+      // Legacy registrations only validate payloads. They cannot implicitly
+      // opt into physical preparation or invent an egress observation.
+      if ((typeof physical?.physicalPreflight !== 'function' &&
+          typeof physical?.selectStructuredPreflight !== 'function') ||
+          typeof physical?.observeEgress !== 'function' ||
+          physical?.quantityCapacity === undefined) {
+        diagnostic('infer_preparation_rejected', {boundary: 'model_dispatch',
+          code: 'InstalledInferDispatchNotConnected'});
+        throw clientOperationError('ClientProgramUnsupported',
+          new Error('InstalledInferDispatchNotConnected'));
+      }
+      let admissionBoundary = 'compute_suffix';
+      try {
+        // Actual Host/Provider currentness precedes new preparation. The
+        // optional explicit startup recipe keeps its own history check; the
+        // ordinary trusted Host is not required to supply that recipe.
+        if (physical.originalReadInstallation !== undefined || physical.originalReadRecipe !== undefined) {
+          admissionBoundary = 'original_startup';
+          if (typeof physical.assertNewTrustedRuntime !== 'function') {
+            throw clientOperationError('InferTrustedRuntimeViewUnavailable');
+          }
+          physical.assertNewTrustedRuntime();
+          if (modelRuntimeStartupView !== undefined) {
+            requireInferTrustedStartupView(modelRuntimeStartupView, runtimeOriginals());
+          }
+        }
+        admissionBoundary = 'structured_capability';
+        const structuredPreflight = physical.selectStructuredPreflight?.(admittedProvider);
+        const physicalPreflight = structuredPreflight === undefined ? physical.physicalPreflight
+          : structuredPreflight.kind === 'ready' ? structuredPreflight.prepare : undefined;
+        admissionBoundary = 'compute_suffix';
+        const durableModel = modelController !== undefined && checkpoints?.configured === true;
+        const step = selectedStep as number;
+        // Intermediate Content owns its physical prefix separately from the
+        // ordinary pure-Compute prefix. Select the common checked component
+        // before admission, without inventing public Result roots.
+        const effectful = prepareSubmit.kindOf(preparedProgram) === 'effectful';
+        const effectGraph = preparation === undefined && effectful &&
+          moon.clientProgramEffectSerializationOccurrences(preparedProgram).length !== 0
+          ? runtimeOptionalField(originalInfer, 0) ?? checked(
+            moon.clientProgramInstalledComposedInferPlanGraph(occurrence, execution))
+          : undefined;
+        const serializationGraph = originalInfer !== undefined
+          ? control.inferSerializationGraph(runtimeField(originalInfer, 0)) : effectGraph !== undefined
+          ? control.inferSerializationGraph(effectGraph)
+          : (effectful ? moon.clientProgramEffectSerializationOccurrences
+            : moon.clientProgramSerializationOccurrences)(preparedProgram).length !== 0
+          ? selectInstalledSerializationGraph({moon, control, preparedProgram, effectful,
+            resultDataPolicy: installedResultDataPolicy,
+            prepareSerializationGraph: preparation === undefined ? undefined :
+              (options, intermediate) => preparation.prepareManagedContentGraph(
+                moon, preparedProgram, options, intermediate, effectful ? occurrence : undefined)}, true) : undefined;
+        // This original installed Model's module now owns its actual input
+        // lowering after the same Request debit. Do not allocate an early
+        // standalone prefix/suffix before that backed constructor.
+        const acquisitionCount = (effectful ? moon.clientProgramEffectAcquisitionCount
+          : moon.clientProgramAcquisitionCount)(preparedProgram);
+        const deferredModelInput = restoredInfer === undefined && preparation !== undefined &&
+          occurrence !== undefined && serializationGraph === undefined &&
+          prepareSubmit.kindOf(preparedProgram) === 'effect_free' &&
+          (!retain || acquisitionCount === 1 ||
+            acquisitionCount === 0 && physical.originalReadInstallation === undefined &&
+              physical.originalReadRecipe === undefined);
+        // The one-Unit recovery consumer lowers its checked segments only
+        // after retaining its same funded Read. Saved rows do not contain a
+        // GeneratedSequence, so they cannot substitute for that prefix.
+        const deferredRestoredSegments = restoredInfer !== undefined && !effectful &&
+          serializationGraph === undefined && moon.clientProgramTaskCount(preparedProgram) === 1;
+        const segments = deferredModelInput || restoredInfer !== undefined ||
+          occurrence === undefined || serializationGraph !== undefined ? undefined : checked(
+          (prepareSubmit.kindOf(preparedProgram) === 'effectful'
+            ? moon.clientProgramPrepareEffectInferSegments : moon.clientProgramPrepareComposedInferSegments)(preparedProgram, occurrence,
+            registry, values, fragment, ordered));
+        const computeSuffix = deferredModelInput || deferredRestoredSegments || effectGraph !== undefined ||
+          effectful && serializationGraph !== undefined ? undefined : serializationGraph !== undefined
+          ? checked(moon.clientProgramPrepareComposedInferComputeSuffix(preparedProgram,
+            occurrence, registry, values, fragment, ordered))
+          : occurrence === undefined
+          ? checked(moon.clientProgramPrepareInferComputeSuffix(preparedProgram,
+            step, registry, values, fragment, ordered))
+          : restoredInfer !== undefined
+          ? checked(moon.clientProgramPrepareComposedInferComputeSuffix(preparedProgram,
+            occurrence, registry, values, fragment, ordered)) : runtimeField(segments, 1);
+        admissionBoundary = 'egress';
+        let egressAdmission;
+        let egressFailure;
+        try {
+          egressAdmission = checked(occurrence === undefined
+            ? moon.clientProgramAdmitInferEgress(preparedProgram, step, execution,
+              physical.observeEgress)
+            : moon.clientProgramAdmitComposedInferEgress(occurrence, execution,
+              physical.observeEgress));
+        } catch (error) {
+          if (!durableModel) throw error;
+          // Historical fixed inputs and saved responses remain readable.
+          // Every fresh send must separately require a current egress owner.
+          egressFailure = error;
+        }
+        admissionBoundary = 'account';
+        const observeAccount = () => observeInstalledAccount(moon, authorization, accountConstruction);
+        const account = observeAccount();
+        if (!durableModel) {
+          const decision = moon.executionAuthorizationEvaluate(account, principalId,
+            moon.clientProgramInferProviderId(execution),
+            occurrence === undefined
+              ? moon.clientProgramInferModelTaskCid(preparedProgram, step)
+              : moon.clientProgramInferOccurrenceModelTaskCid(occurrence), 'infer');
+          const outcome = JSON.parse(moon.executionAuthorizationEvaluationJson(decision));
+          if (outcome.outcome !== 'allow') {
+            throw Object.assign(new Error('InstalledInferAuthorityUnavailable'),
+              {code: 'InstalledInferAuthorityUnavailable', cause: outcome});
+          }
+        }
+        admissionBoundary = 'plan_graph';
+        const graph = restoredInfer !== undefined ? restoredInfer.graph
+          : originalInfer !== undefined ? runtimeField(originalInfer, 0)
+          : effectGraph !== undefined ? effectGraph : preparation !== undefined && occurrence !== undefined
+          ? preparation.prepareManagedModelGraph(moon, preparedProgram, occurrence, execution, serializationGraph,
+            admittedProvider)
+          : serializationGraph !== undefined
+          ? control.prepareCheckedClientSerializedInferGraph(occurrence, serializationGraph, execution)
+          : checked(occurrence === undefined
+          ? moon.clientProgramInstalledInferPlanGraph(preparedProgram, step, execution)
+          : moon.clientProgramInstalledComposedInferPlanGraph(occurrence, execution));
+        // This installed immutable recipe binds only DATA from the actual
+        // already-backed Graph. It cannot prepare another Program/Request or
+        // replace the native Plan's original/profile/whole-read checks.
+        const selectedBounds = physical.originalReadRecipe === undefined ? undefined
+          : checked(moon.clientProgramPreparedComposedInferBounds(occurrence, graph));
+        let originalReadInstallation = physical.originalReadInstallation;
+        if (physical.originalReadRecipe !== undefined) {
+          const projectModelLedger = moon.clientProgramComposedInferModelLedgerBytes;
+          if (typeof projectModelLedger !== 'function') {
+            throw clientOperationError('NodeManagedRunRuntimeUnavailable');
+          }
+          const modelLedgerBytes = Reflect.apply(projectModelLedger, moon, [selectedBounds]);
+          originalReadInstallation = bindInferOriginalReadRecipe(moon, physical.originalReadRecipe, graph,
+            moon.clientProgramComposedInferRetainedLimits(selectedBounds) as readonly bigint[], modelLedgerBytes as readonly bigint[]);
+        }
+        admissionBoundary = 'provider_binding';
+        const providerId = moon.clientProgramInferProviderId(execution);
+        const providerBinding = durableModel
+          ? admitInstalledModelProviderBinding(moon, providerId, physical,
+            preparation !== undefined
+              ? (id, installation, contract, configuration) => preparation.prepareManagedModelBinding(
+                moon, preparedProgram, id, installation, contract, configuration) : undefined) : undefined;
+        const selection: EmbeddedInferMember = Object.freeze({step, graph, computeSuffix, serializationGraph, selectedBounds, sourceCoordinates,
+          physicalOriginal: physical,
+          deferredRestoredSegments,
+          ...(restoredRun === undefined ? {} : {restoredRun}),
+          occurrence, computePrefix: runtimeOptionalField(segments, 0),
+          ...(structuredPreflight?.kind === 'refused' ? {structuredPreflightRefusal: structuredPreflight.cause} : {}),
+          provider: moon.clientProgramAdmittedModelProvider(admittedProvider, execution),
+          egressAdmission, egressFailure, account, observeAccount, providerBinding,
+          currentProvider: () => modelProviders.get(providerId) === physicalBase &&
+            (physicalBase!.selectTaskOriginals === undefined ? physicalBase === physical
+              : physicalBase!.selectTaskOriginals(physicalTaskCid) === physical),
+          assertTrustedRuntime: physical.assertTrustedRuntime,
+          assertNewTrustedRuntime() {
+            physical.assertNewTrustedRuntime?.();
+            if (modelRuntimeStartupView !== undefined) {
+              requireInferTrustedStartupView(modelRuntimeView, runtimeOriginals());
+            }
+          },
+          bindTrustedRuntimeScope(scope: unknown, compiled: unknown, definition: unknown, graph: unknown) {
+            physical.assertTrustedRuntime?.();
+            if (modelRuntimeView === undefined || modelRuntimeScopes.has(scope as object) ||
+                typeof control.checkedClientInferOriginalReadScopeLive !== 'function' ||
+                !control.checkedClientInferOriginalReadScopeLive(compiled, definition, graph, scope)) {
+              throw clientOperationError('InferTrustedRuntimeScopeUnavailable');
+            }
+            // The caller records the actual issuer's Scope in its existing
+            // cleanup custody BEFORE this fallible private association.
+            const originals = {...runtimeOriginals(), installation: scope as object,
+              transport: physical.provider};
+            const view = issueInferTrustedRuntimeView(originals);
+            if (modelRuntimeStartupView !== undefined) {
+              borrowInferTrustedStartupView(modelRuntimeView, view, runtimeOriginals() as Parameters<typeof borrowInferTrustedStartupView>[2], originals as Parameters<typeof borrowInferTrustedStartupView>[3]);
+            }
+            modelRuntimeScopes.set(scope as object, {view, compiled, definition, graph, physical});
+            return view;
+          },
+          assertTrustedRuntimeScope(scope: unknown, view: unknown, compiled: unknown, definition: unknown, graph: unknown) {
+            const borrowed = modelRuntimeScopes.get(scope as object);
+            if (borrowed === undefined || borrowed.view !== view || borrowed.compiled !== compiled ||
+                borrowed.definition !== definition || borrowed.graph !== graph ||
+                borrowed.physical !== physical) {
+              throw clientOperationError('InferTrustedRuntimeScopeUnavailable');
+            }
+            // Graceful Host closing forbids NEW Scopes, not this original
+            // live/parked Run's existing borrow. Authority stays in Core.
+            physical.assertTrustedRuntime!();
+            checkInferTrustedRuntimeView(view, {...runtimeOriginals(),
+              installation: scope, transport: physical.provider});
+            if (modelRuntimeStartupView !== undefined) {
+              requireInferTrustedStartupView(view, {...runtimeOriginals(),
+                installation: scope, transport: physical.provider});
+            }
+            if (!control.checkedClientInferOriginalReadScopeLive(compiled, definition, graph, scope)) {
+              throw clientOperationError('InferTrustedRuntimeScopeUnavailable');
+            }
+          },
+          finishTrustedRuntimeScope(scope: unknown, view: unknown, compiled: unknown, definition: unknown, graph: unknown) {
+            const borrowed = modelRuntimeScopes.get(scope as object);
+            if (borrowed === undefined || borrowed.view !== view || borrowed.compiled !== compiled ||
+                borrowed.definition !== definition || borrowed.graph !== graph ||
+                borrowed.physical !== physical) {
+              throw clientOperationError('InferTrustedRuntimeScopeUnavailable');
+            }
+            // Ask the SAME Common cleanup Owner directly. Non-live/current
+            // refusal is not final cleanup, and a caller Bool supplies no fact.
+            // This installed caller reaches here only after its actual children
+            // retire; Common's live-child census also prevents early release.
+            const finished = control.finishCheckedClientInferOriginalReadScope(
+              compiled, definition, graph, scope, true);
+            if (finished !== true) return false;
+            if (modelRuntimeStartupView !== undefined) forgetInferTrustedStartupView(view, host, host);
+            forgetInferTrustedRuntimeView(view as ModelRuntimeBorrow, host, host);
+            modelRuntimeScopes.delete(scope as object);
+            return true;
+          },
+          physicalPreflight: physicalPreflight === undefined ? undefined
+            : (request: unknown, ioNotification?: unknown, rawCaptureBinder?: Parameters<ModelPreflight>[2]) => {
+              physical.assertTrustedRuntime?.();
+              // Never throw a post-factory current refusal before Common has
+              // registered this returned cursor's cleanup responsibility.
+              return physicalPreflight(request, ioNotification, rawCaptureBinder, admittedProvider);
+            },
+          originalReadInstallation,
+          // Private actual installation predicate for the closed role supplier.
+          // Neither registration DATA nor an eager flag can provide it.
+          requireEagerSdkStartup: physical.requireEagerSdkStartup,
+          // DATA from the actual opened Store already bound by this Host,
+          // never a dimension packet from the Provider or public request.
+          // The normal supplier/current resource admission is still separate.
+          originalStorageDimensions: originalReadInstallation === undefined
+            ? undefined : selectedInferTrustedStoreDimensions(modelRuntimeView,
+              runtimeOriginals(), projectCanonicalHost?.publisher.view ?? store!, publicationStoreModule),
+          rawCaptureSelection: physical.rawCaptureSelection,
+          entryPersistence: physical.entryPersistence,
+          reconcileResponse: physical.reconcileResponse,
+          quantityCapacity: physical.quantityCapacity});
+        if (retain) inferSelections.set(preparedProgram, selection);
+        return selection;
+      } catch (cause) {
+        diagnostic('infer_preparation_rejected', {boundary: `model_admission.${admissionBoundary}`,
+          code: (cause as ModelFault).code, cause: (cause as ModelFault).cause ?? cause});
+        throw clientOperationError('ClientProgramUnsupported', cause);
+      }
+    }
+  }
+  // LIVE Model preparation only, after its original managed Run is retained.
+  // Stored outcome/review/approval paths never call this physical input hook.
+  async function prepareMockModelInputs(selection: EmbeddedInferSelection | undefined) {
+    for(const member of selection?.components??(selection===undefined?[]:[selection])){
+      if(member.localMock!==true)continue;
+      await mockModels!.prepareAnswersForRuntime(moon,member.originalMockInstallation);
+      member.currentProvider!();
+    }
+  }
+  // Both entry families retain the same complete ordered Model inventory.
+  // The existing selection map owns it; quantities alone grant no execution.
+  function prepareComposedInferSelection(preparedProgram: object, occurrences: readonly unknown[],
+      modelCoordinates?: ModelSourceCoordinates) {
+    if (inferSelections.has(preparedProgram)) return;
+    const components = Object.freeze(occurrences.map(occurrence =>
+      prepareInferSelection(preparedProgram, occurrence, false)!)) as readonly EmbeddedInferGroupMember[];
+    // Retain only one SAME installed declaration. Equal amounts from
+    // different registrations do not establish one original quantity scope.
+    let quantityCapacity = components[0].quantityCapacity;
+    for (const component of components) {
+      if (component.quantityCapacity !== quantityCapacity) {
+        quantityCapacity = undefined;
+        break;
+      }
+    }
+    const restoredRun = prepareSubmit.originalInferRun(preparedProgram) as RestoredInferOriginal | undefined;
+    const graph = restoredRun?.graph ?? Object.freeze(components.map(component => component.graph));
+    if (!Array.isArray(graph) || graph.length !== components.length ||
+        components.some((component, index) => component.graph !== graph[index] ||
+          component.restoredRun !== restoredRun)) {
+      throw new TypeError('ForeignInstalledInferOriginalGraph');
+    }
+    inferSelections.set(preparedProgram, Object.freeze({components, quantityCapacity, sourceCoordinates: modelCoordinates,
+      ...(restoredRun === undefined ? {} : {restoredRun}), graph,
+      egressFailure: components.find(component => component.egressFailure !== undefined)?.egressFailure}));
+  }
+  function prepareInstalledMockInferRun(submission: Readonly<{preparedProgram: object; requestId: string}>,
+      requested: unknown, selection: EmbeddedInferMember) {
+    const prepared = submission.preparedProgram;
+    const acquisitions = moon.clientProgramAcquisitionCount(prepared);
+    if ((acquisitions !== 0 && acquisitions !== 2) || typeof sourceProfile?.prepareManagedMockModelRun !== 'function') {
+      throw clientOperationError('InstalledMockModelOperationalAdmissionUnavailable');
+    }
+    let early = earlyMockInferPlans.get(prepared);
+    if (early === undefined) {
+      const plan = compileSelectedInfer(installedRunAdmissionOriginals(prepared, requested), selection, true) as InstalledInferPlan;
+      early = {requestId: submission.requestId, requested, plan};
+      earlyMockInferPlans.set(prepared, early);
+    }
+    if (early.requestId !== submission.requestId || early.requested !== requested || early.plan === undefined) {
+      throw clientOperationError('ForeignInstalledModelPreparation');
+    }
+    return sourceProfile.prepareManagedMockModelRun(prepared, requested, control, early.plan,
+      selection as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedMockModelRun']>>[4],
+      () => preparation.modelPublicationCapacity(prepared));
+  }
   if (useCanonicalResult) {
     const local = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
@@ -3680,7 +4204,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       hostConnection(request) && readAuthorization.staticPlanImmediate(request) === true;
     const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
       authorizeStaticPlan, {kind: 'values'});
-    const localPreparationCustody = installPreparationOwner(prepareSubmit, 'values', prepared =>
+    const localPreparationCustody = installPreparationOwner(prepareSubmit,
+      modelInstallation === undefined ? 'values' : 'configured', prepared =>
       moon.clientProgramAcquisitionCount(prepared) === 0 || preparation.managesInstalledSources());
     const sequenceContracts = preparation.readSequenceContracts();
     let contentRunner: ReturnType<typeof installNodeContentRun> | undefined;
@@ -3727,6 +4252,59 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const requested = moon.clientProgramRequestIdentity(prepared, scope.authorityScopeCid, submission.requestId,
           acquisitionCount === 0 ? moon.clientProgramSourceFreeInputIntentCid() : moon.clientSubmittedIntentCid(original.intent));
         if (requested === undefined) throw clientOperationError('ClientProgramNeedsInputs');
+        async function prepareInputSources() {
+          if (acquisitionCount === 0) return {};
+          const coordinates = inferSelections.get(prepared)?.sourceCoordinates;
+          const prepareSource = (index: number) => {
+            const position = coordinates?.[index];
+            return prepareInstalledAcquisition({
+              preparedProgram: prepared, requestIdentity: requested,
+              occurrence: position === undefined ? directSourceOccurrence(prepared, index)
+                : {stage: position[0], input: position[1], task: position[2]},
+              ...sequences, requireImmediateReadAuthorization: true,
+            }, diagnostic);
+          };
+          const first = await prepareSource(0);
+          if (acquisitionCount === 1) {
+            return {preparedSource: first.prepared, preparedSourceAccess: first.sourceAccess};
+          }
+          const second = await prepareSource(1);
+          for (const member of [first, second]) {
+            if (member.prepared.selection !== undefined) capturedDuckDBConfiguration(member.prepared);
+          }
+          return {preparedSources: Object.freeze([first, second])};
+        }
+        if (mockModels !== undefined) {
+          const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
+          if (occurrences.length !== 0) {
+            const coordinates = preparation.managedModelSourceCoordinates(moon, prepared);
+            if (coordinates !== undefined && coordinates.length !== acquisitionCount) {
+              throw clientOperationError('InstalledSourcePreparationMismatch');
+            }
+            if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0], true, coordinates);
+            else prepareComposedInferSelection(prepared, occurrences, coordinates);
+            const selection = inferSelections.get(prepared);
+            if (selection?.localMock !== true || selection.serializationGraph !== undefined) {
+              throw clientOperationError('InstalledModelOperationalAdmissionUnavailable');
+            }
+            if (selection.egressFailure !== undefined) {
+              throw clientOperationError('ClientProgramUnsupported', selection.egressFailure);
+            }
+            assertInstalledModelPreflight(selection);
+            const input = {preparedProgram: prepared, requestId: submission.requestId};
+            const managedRun = prepareInstalledMockInferRun(input, requested, selection as EmbeddedInferMember);
+            const plan = earlyMockInferPlans.get(prepared)?.plan;
+            if (plan === undefined || typeof plan.originalInferRun !== 'object' || plan.originalInferRun === null ||
+                typeof managedRun !== 'object' || managedRun === null) {
+              throw clientOperationError('InstalledModelOperationalAdmissionUnavailable');
+            }
+            return {plan: plan as typeof plan & {originalInferRun: object}, requested, managedRun, model: true,
+              async prepareSources() {
+                await prepareMockModelInputs(selection);
+                return prepareInputSources();
+              }};
+          }
+        }
         if (moon.clientProgramSerializationOccurrences(prepared).length !== 0) {
           const admitted = serializationTaskRunAdmission({moon, control, preparedProgram: prepared, requestIdentity: requested,
             ...scope, now, resultDataPolicy: installedResultDataPolicy,
@@ -3773,22 +4351,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             publicationPreparation: preparation.managedComputePublicationPreparation(moon, prepared),
             authoringContextOriginal: preparation.managedComputePublicationOriginal(moon, prepared)?.authoringContext,
           });
-          const prepareSource = (index: number) => prepareInstalledAcquisition({
-            preparedProgram: prepared, requestIdentity: requested,
-            occurrence: directSourceOccurrence(prepared, index), ...sequences,
-            requireImmediateReadAuthorization: true,
-          }, diagnostic);
-          return {...captured, plan, requested, managedRun, async prepareSources() {
-            const first = await prepareSource(0);
-            if (acquisitionCount === 1) {
-              return {preparedSource: first.prepared, preparedSourceAccess: first.sourceAccess};
-            }
-            const second = await prepareSource(1);
-            for (const member of [first, second]) {
-              if (member.prepared.selection !== undefined) capturedDuckDBConfiguration(member.prepared);
-            }
-            return {preparedSources: Object.freeze([first, second])};
-          }};
+          return {...captured, plan, requested, managedRun, prepareSources: prepareInputSources};
         }
         const managedRun = preparation.prepareManagedComputeRun(moon, prepared, requested, undefined, undefined);
         const compilation = preparation.managedComputeCompilationOriginal(moon, prepared);
@@ -4878,437 +5441,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
     }
   };
-  function prepareInferSelection(preparedProgram: object, occurrence?: unknown, retain = true,
-      sourceCoordinates?: ModelSourceCoordinates): EmbeddedInferMember | undefined {
-    // The Effect compiler retains this exact graph for the saved admission.
-    // Current account/egress callbacks are checked again by physical dispatch.
-    if (retain && occurrence !== undefined && inferSelections.has(preparedProgram)) {
-      if (sourceCoordinates !== undefined && inferSelections.get(preparedProgram)!.sourceCoordinates !== sourceCoordinates) {
-        throw clientOperationError('ForeignInstalledModelSourceCoordinates');
-      }
-      return;
-    }
-    const restoredRun = prepareSubmit.originalInferRun(preparedProgram) as RestoredInferOriginal | undefined;
-    const restoredInfer = restoredRun === undefined ? undefined
-      : selectRestoredInferOccurrence({moon, control, preparedProgram, restored: restoredRun, occurrence});
-    const originalCompilation = updateTargetOriginals?.compilationFor(preparedProgram);
-    let originalInfer: unknown;
-    if (originalCompilation !== undefined) {
-      try {
-        if (typeof moon.clientProgramEffectCompilationInferOriginals === 'function') {
-          const originals = moon.clientProgramEffectCompilationInferOriginals(originalCompilation);
-          const coordinates = moon.clientProgramInferOccurrenceCoordinates(occurrence);
-          originalInfer = Array.isArray(originals) ? originals.find(original => {
-            const actual = moon.clientProgramInferOccurrenceCoordinates(runtimeField(original, 1));
-            return [0, 1, 2].every(index => runtimeField(actual, index) === runtimeField(coordinates, index));
-          }) : undefined;
-        } else originalInfer = typeof moon.clientProgramEffectCompilationInferOriginal === 'function'
-          ? moon.clientProgramEffectCompilationInferOriginal(originalCompilation) : undefined;
-        if (typeof (originalInfer as {then?: unknown} | undefined)?.then === 'function') {
-          void Promise.resolve(originalInfer).catch(() => {});
-          throw new Error('InstalledInferOriginalCompilationUnavailable');
-        }
-        if (originalInfer === null || typeof originalInfer !== 'object' ||
-            [runtimeField(originalInfer, 0), runtimeField(originalInfer, 1), runtimeField(originalInfer, 2)]
-              .some(value => value === undefined || value === null)) {
-          throw new Error('InstalledInferOriginalCompilationUnavailable');
-        }
-        // The reconstructed compilation owns this exact graph, occurrence and
-        // execution. Current installation checks below cannot replace them.
-        occurrence = runtimeField(originalInfer, 1);
-      } catch (cause) {
-        diagnostic('infer_preparation_rejected', {boundary: 'original_model_compilation',
-          code: (cause as ModelFault).code, cause});
-        throw clientOperationError('ClientProgramUnsupported', cause);
-      }
-    }
-    const selectedStep = occurrence === undefined
-      ? moon.clientProgramSelectedInferStep(preparedProgram)
-      : runtimeField(moon.clientProgramInferOccurrenceCoordinates(occurrence), 2);
-    if (selectedStep !== undefined) {
-      if (preparation === undefined) throw clientOperationError('NodeManagedRunCompilationUnavailable');
-      const requestModelMaterials: Parameters<typeof readInstalledModelExecution>[4] = (count, wireAt, containers) =>
-        preparation.prepareManagedModelMaterials(moon, preparedProgram, count, wireAt, containers);
-      let execution;
-      try {
-        if (restoredInfer !== undefined) execution = restoredInfer.execution;
-        else if (originalInfer === undefined) {
-          ({execution} = readInstalledModelExecution(moon, preparedProgram,
-            modelInstallation!, occurrence, requestModelMaterials)!);
-        } else execution = runtimeField(originalInfer, 2);
-      } catch (cause) {
-        const absent = consumeInstalledModelPreparationRefusal(cause,
-          preparedProgram, modelInstallation, occurrence, requestModelMaterials);
-        diagnostic('infer_preparation_rejected', {boundary: 'model_execution',
-          code: (cause as ModelFault).code, cause: (cause as ModelFault).cause ?? cause,
-          typedCause: (cause as ModelFault).code === 'MoonBitHostFailure' ?
-            moon.clientProgramInferModelExecutionIssueKind((cause as ModelFault).cause) :
-            undefined});
-        const error = clientOperationError('ClientProgramUnsupported', cause);
-        if (absent) missingModelExecutionRefusals.add(error);
-        throw error;
-      }
-      let dependencies, originalMockInstallation;
-      try {
-        if (mockModels !== undefined) {
-          const taskCid = occurrence === undefined
-            ? moon.clientProgramInferModelTaskCid(preparedProgram, selectedStep)
-            : moon.clientProgramInferOccurrenceModelTaskCid(occurrence);
-          const original = mockModels.forTaskCid(moon, taskCid);
-          if (original === undefined ||
-              typeof moon.clientProgramReadOriginalMockModelDependencies !== 'function' ||
-              typeof moon.clientProgramAdmitOriginalMockProvider !== 'function') {
-            throw clientOperationError('InstalledMockModelOriginalUnavailable');
-          }
-          originalMockInstallation = original.installation;
-        }
-        dependencies = readInstalledModelDependencies(moon, execution,
-          modelInstallation!, requestModelMaterials, preparedProgram, occurrence, originalMockInstallation);
-      } catch (cause) {
-        const original = consumeInstalledModelPreparationRefusal(cause,
-          preparedProgram, modelInstallation, occurrence, requestModelMaterials, execution);
-        diagnostic('infer_preparation_rejected', {boundary: 'model_dependencies',
-          code: (cause as ModelFault).code, cause: (cause as ModelFault).cause ?? cause,
-          typedCause: (cause as ModelFault).code === 'MoonBitHostFailure' ?
-            moon.clientProgramInferModelDependencyIssueKind((cause as ModelFault).cause) :
-            undefined});
-        const error = clientOperationError('ClientProgramUnsupported', cause);
-        if (original) missingModelExecutionRefusals.add(error);
-        throw error;
-      }
-      let admittedProvider;
-      try {
-        if (mockModels === undefined) {
-          admittedProvider = admitInstalledModelProvider(moon, execution, dependencies,
-            modelProviders);
-        } else {
-          // The existing Model owner validates its own original Task, prompt,
-          // execution and dependencies. No JS validator, always-true callback
-          // or configured physical Provider can stand in for that admission.
-          admittedProvider = checked(moon.clientProgramAdmitOriginalMockProvider(
-            originalMockInstallation, execution, dependencies));
-          mockModels.originalsForRuntime(moon);
-        }
-      } catch (cause) {
-        diagnostic('infer_preparation_rejected', {boundary: 'model_provider',
-          code: (cause as ModelFault).code, cause: (cause as ModelFault).cause ?? cause,
-          typedCause: (cause as ModelFault).code === 'MoonBitHostFailure' ?
-            moon.clientProgramModelProviderAdmissionIssueKind((cause as ModelFault).cause) :
-            undefined});
-        throw clientOperationError('ClientProgramUnsupported', cause);
-      }
-      if (mockModels !== undefined) {
-        // Original Mock is a separate no-I/O purpose. Select only its checked
-        // component here; the same Host admits the early Run/Scope below,
-        // before preparing either Source. There is no fake SDK preflight,
-        // egress observation, quantity grant or replacement Model Ledger.
-        const effectful = prepareSubmit.kindOf(preparedProgram) === 'effectful';
-        if (occurrence === undefined || restoredInfer !== undefined || originalInfer !== undefined) {
-          throw clientOperationError('InstalledMockModelOriginalCompositionUnavailable');
-        }
-        const hasSerialization = (effectful ? moon.clientProgramEffectSerializationOccurrences
-          : moon.clientProgramSerializationOccurrences)(preparedProgram).length !== 0;
-        if (hasSerialization && preparation === undefined) {
-          throw clientOperationError('InstalledMockModelOriginalCompositionUnavailable');
-        }
-        const serializationGraph = !hasSerialization ? undefined
-          : selectInstalledSerializationGraph({moon, control, preparedProgram, effectful,
-            resultDataPolicy: installedResultDataPolicy,
-            prepareSerializationGraph: preparation === undefined ? undefined :
-              (options, intermediate) => preparation.prepareManagedContentGraph(
-                moon, preparedProgram, options, intermediate, effectful ? occurrence : undefined)}, true);
-        const deferredGroup = !effectful && preparation !== undefined && !retain;
-        const segments = serializationGraph !== undefined || deferredGroup ? undefined : checked(
-          (effectful ? moon.clientProgramPrepareEffectInferSegments
-            : moon.clientProgramPrepareComposedInferSegments)(preparedProgram,
-          occurrence, registry, values, fragment, ordered));
-        const graph = preparation !== undefined
-          ? preparation.prepareManagedModelGraph(moon, preparedProgram, occurrence, execution, serializationGraph)
-          : checked(moon.clientProgramInstalledComposedInferPlanGraph(occurrence, execution));
-        const observeAccount = () => observeInstalledAccount(moon, authorization, accountConstruction);
-        const account = observeAccount();
-        const providerBinding = admitInstalledModelProviderBinding(moon, 'mock', {
-          bindingOriginals: mockModels.providerBindingOriginalsForRuntime(moon)},
-        preparation !== undefined
-          ? (providerId, installation, contract, configuration) => preparation.prepareManagedModelBinding(
-            moon, preparedProgram, providerId, installation, contract, configuration) : undefined);
-        const selection: EmbeddedInferMember = Object.freeze({localMock: true, originalMockInstallation, step: selectedStep as number, sourceCoordinates,
-          occurrence, graph, computePrefix: segments === undefined ? undefined
-            : effectful ? runtimeField(segments, 0) : runtimeOptionalField(segments, 0),
-          computeSuffix: segments === undefined ? undefined
-            : effectful ? runtimeOptionalField(segments, 1) : runtimeField(segments, 1),
-          provider: moon.clientProgramAdmittedModelProvider(admittedProvider, execution),
-          account, observeAccount, providerBinding,
-          currentProvider() {mockModels!.originalsForRuntime(moon); return true;}});
-        if (retain) inferSelections.set(preparedProgram, selection);
-        return selection;
-      }
-      const physicalBase = modelProviders.get(moon.clientProgramInferProviderId(execution));
-      const physicalTaskCid = occurrence === undefined
-        ? moon.clientProgramInferModelTaskCid(preparedProgram, selectedStep)
-        : moon.clientProgramInferOccurrenceModelTaskCid(occurrence);
-      const physical = physicalBase?.selectTaskOriginals === undefined ? physicalBase
-        : physicalBase.selectTaskOriginals(physicalTaskCid);
-      // Legacy registrations only validate payloads. They cannot implicitly
-      // opt into physical preparation or invent an egress observation.
-      if ((typeof physical?.physicalPreflight !== 'function' &&
-          typeof physical?.selectStructuredPreflight !== 'function') ||
-          typeof physical?.observeEgress !== 'function' ||
-          physical?.quantityCapacity === undefined) {
-        diagnostic('infer_preparation_rejected', {boundary: 'model_dispatch',
-          code: 'InstalledInferDispatchNotConnected'});
-        throw clientOperationError('ClientProgramUnsupported',
-          new Error('InstalledInferDispatchNotConnected'));
-      }
-      let admissionBoundary = 'compute_suffix';
-      try {
-        // Actual Host/Provider currentness precedes new preparation. The
-        // optional explicit startup recipe keeps its own history check; the
-        // ordinary trusted Host is not required to supply that recipe.
-        if (physical.originalReadInstallation !== undefined || physical.originalReadRecipe !== undefined) {
-          admissionBoundary = 'original_startup';
-          if (typeof physical.assertNewTrustedRuntime !== 'function') {
-            throw clientOperationError('InferTrustedRuntimeViewUnavailable');
-          }
-          physical.assertNewTrustedRuntime();
-          if (modelRuntimeStartupView !== undefined) {
-            requireInferTrustedStartupView(modelRuntimeStartupView, runtimeOriginals());
-          }
-        }
-        admissionBoundary = 'structured_capability';
-        const structuredPreflight = physical.selectStructuredPreflight?.(admittedProvider);
-        const physicalPreflight = structuredPreflight === undefined ? physical.physicalPreflight
-          : structuredPreflight.kind === 'ready' ? structuredPreflight.prepare : undefined;
-        admissionBoundary = 'compute_suffix';
-        const durableModel = modelController !== undefined && checkpoints?.configured === true;
-        const step = selectedStep as number;
-        // Intermediate Content owns its physical prefix separately from the
-        // ordinary pure-Compute prefix. Select the common checked component
-        // before admission, without inventing public Result roots.
-        const effectful = prepareSubmit.kindOf(preparedProgram) === 'effectful';
-        const effectGraph = preparation === undefined && effectful &&
-          moon.clientProgramEffectSerializationOccurrences(preparedProgram).length !== 0
-          ? runtimeOptionalField(originalInfer, 0) ?? checked(
-            moon.clientProgramInstalledComposedInferPlanGraph(occurrence, execution))
-          : undefined;
-        const serializationGraph = originalInfer !== undefined
-          ? control.inferSerializationGraph(runtimeField(originalInfer, 0)) : effectGraph !== undefined
-          ? control.inferSerializationGraph(effectGraph)
-          : (effectful ? moon.clientProgramEffectSerializationOccurrences
-            : moon.clientProgramSerializationOccurrences)(preparedProgram).length !== 0
-          ? selectInstalledSerializationGraph({moon, control, preparedProgram, effectful,
-            resultDataPolicy: installedResultDataPolicy,
-            prepareSerializationGraph: preparation === undefined ? undefined :
-              (options, intermediate) => preparation.prepareManagedContentGraph(
-                moon, preparedProgram, options, intermediate, effectful ? occurrence : undefined)}, true) : undefined;
-        // This original installed Model's module now owns its actual input
-        // lowering after the same Request debit. Do not allocate an early
-        // standalone prefix/suffix before that backed constructor.
-        const acquisitionCount = (effectful ? moon.clientProgramEffectAcquisitionCount
-          : moon.clientProgramAcquisitionCount)(preparedProgram);
-        const deferredModelInput = restoredInfer === undefined && preparation !== undefined &&
-          occurrence !== undefined && serializationGraph === undefined &&
-          prepareSubmit.kindOf(preparedProgram) === 'effect_free' &&
-          (!retain || acquisitionCount === 1 ||
-            acquisitionCount === 0 && physical.originalReadInstallation === undefined &&
-              physical.originalReadRecipe === undefined);
-        // The one-Unit recovery consumer lowers its checked segments only
-        // after retaining its same funded Read. Saved rows do not contain a
-        // GeneratedSequence, so they cannot substitute for that prefix.
-        const deferredRestoredSegments = restoredInfer !== undefined && !effectful &&
-          serializationGraph === undefined && moon.clientProgramTaskCount(preparedProgram) === 1;
-        const segments = deferredModelInput || restoredInfer !== undefined ||
-          occurrence === undefined || serializationGraph !== undefined ? undefined : checked(
-          (prepareSubmit.kindOf(preparedProgram) === 'effectful'
-            ? moon.clientProgramPrepareEffectInferSegments : moon.clientProgramPrepareComposedInferSegments)(preparedProgram, occurrence,
-            registry, values, fragment, ordered));
-        const computeSuffix = deferredModelInput || deferredRestoredSegments || effectGraph !== undefined ||
-          effectful && serializationGraph !== undefined ? undefined : serializationGraph !== undefined
-          ? checked(moon.clientProgramPrepareComposedInferComputeSuffix(preparedProgram,
-            occurrence, registry, values, fragment, ordered))
-          : occurrence === undefined
-          ? checked(moon.clientProgramPrepareInferComputeSuffix(preparedProgram,
-            step, registry, values, fragment, ordered))
-          : restoredInfer !== undefined
-          ? checked(moon.clientProgramPrepareComposedInferComputeSuffix(preparedProgram,
-            occurrence, registry, values, fragment, ordered)) : runtimeField(segments, 1);
-        admissionBoundary = 'egress';
-        let egressAdmission;
-        let egressFailure;
-        try {
-          egressAdmission = checked(occurrence === undefined
-            ? moon.clientProgramAdmitInferEgress(preparedProgram, step, execution,
-              physical.observeEgress)
-            : moon.clientProgramAdmitComposedInferEgress(occurrence, execution,
-              physical.observeEgress));
-        } catch (error) {
-          if (!durableModel) throw error;
-          // Historical fixed inputs and saved responses remain readable.
-          // Every fresh send must separately require a current egress owner.
-          egressFailure = error;
-        }
-        admissionBoundary = 'account';
-        const observeAccount = () => observeInstalledAccount(moon, authorization, accountConstruction);
-        const account = observeAccount();
-        if (!durableModel) {
-          const decision = moon.executionAuthorizationEvaluate(account, principalId,
-            moon.clientProgramInferProviderId(execution),
-            occurrence === undefined
-              ? moon.clientProgramInferModelTaskCid(preparedProgram, step)
-              : moon.clientProgramInferOccurrenceModelTaskCid(occurrence), 'infer');
-          const outcome = JSON.parse(moon.executionAuthorizationEvaluationJson(decision));
-          if (outcome.outcome !== 'allow') {
-            throw Object.assign(new Error('InstalledInferAuthorityUnavailable'),
-              {code: 'InstalledInferAuthorityUnavailable', cause: outcome});
-          }
-        }
-        admissionBoundary = 'plan_graph';
-        const graph = restoredInfer !== undefined ? restoredInfer.graph
-          : originalInfer !== undefined ? runtimeField(originalInfer, 0)
-          : effectGraph !== undefined ? effectGraph : preparation !== undefined && occurrence !== undefined
-          ? preparation.prepareManagedModelGraph(moon, preparedProgram, occurrence, execution, serializationGraph,
-            admittedProvider)
-          : serializationGraph !== undefined
-          ? control.prepareCheckedClientSerializedInferGraph(occurrence, serializationGraph, execution)
-          : checked(occurrence === undefined
-          ? moon.clientProgramInstalledInferPlanGraph(preparedProgram, step, execution)
-          : moon.clientProgramInstalledComposedInferPlanGraph(occurrence, execution));
-        // This installed immutable recipe binds only DATA from the actual
-        // already-backed Graph. It cannot prepare another Program/Request or
-        // replace the native Plan's original/profile/whole-read checks.
-        const selectedBounds = physical.originalReadRecipe === undefined ? undefined
-          : checked(moon.clientProgramPreparedComposedInferBounds(occurrence, graph));
-        let originalReadInstallation = physical.originalReadInstallation;
-        if (physical.originalReadRecipe !== undefined) {
-          const projectModelLedger = moon.clientProgramComposedInferModelLedgerBytes;
-          if (typeof projectModelLedger !== 'function') {
-            throw clientOperationError('NodeManagedRunRuntimeUnavailable');
-          }
-          const modelLedgerBytes = Reflect.apply(projectModelLedger, moon, [selectedBounds]);
-          originalReadInstallation = bindInferOriginalReadRecipe(moon, physical.originalReadRecipe, graph,
-            moon.clientProgramComposedInferRetainedLimits(selectedBounds) as readonly bigint[], modelLedgerBytes as readonly bigint[]);
-        }
-        admissionBoundary = 'provider_binding';
-        const providerId = moon.clientProgramInferProviderId(execution);
-        const providerBinding = durableModel
-          ? admitInstalledModelProviderBinding(moon, providerId, physical,
-            preparation !== undefined
-              ? (id, installation, contract, configuration) => preparation.prepareManagedModelBinding(
-                moon, preparedProgram, id, installation, contract, configuration) : undefined) : undefined;
-        const selection: EmbeddedInferMember = Object.freeze({step, graph, computeSuffix, serializationGraph, selectedBounds, sourceCoordinates,
-          physicalOriginal: physical,
-          deferredRestoredSegments,
-          ...(restoredRun === undefined ? {} : {restoredRun}),
-          occurrence, computePrefix: runtimeOptionalField(segments, 0),
-          ...(structuredPreflight?.kind === 'refused' ? {structuredPreflightRefusal: structuredPreflight.cause} : {}),
-          provider: moon.clientProgramAdmittedModelProvider(admittedProvider, execution),
-          egressAdmission, egressFailure, account, observeAccount, providerBinding,
-          currentProvider: () => modelProviders.get(providerId) === physicalBase &&
-            (physicalBase!.selectTaskOriginals === undefined ? physicalBase === physical
-              : physicalBase!.selectTaskOriginals(physicalTaskCid) === physical),
-          assertTrustedRuntime: physical.assertTrustedRuntime,
-          assertNewTrustedRuntime() {
-            physical.assertNewTrustedRuntime?.();
-            if (modelRuntimeStartupView !== undefined) {
-              requireInferTrustedStartupView(modelRuntimeView, runtimeOriginals());
-            }
-          },
-          bindTrustedRuntimeScope(scope: unknown, compiled: unknown, definition: unknown, graph: unknown) {
-            physical.assertTrustedRuntime?.();
-            if (modelRuntimeView === undefined || modelRuntimeScopes.has(scope as object) ||
-                typeof control.checkedClientInferOriginalReadScopeLive !== 'function' ||
-                !control.checkedClientInferOriginalReadScopeLive(compiled, definition, graph, scope)) {
-              throw clientOperationError('InferTrustedRuntimeScopeUnavailable');
-            }
-            // The caller records the actual issuer's Scope in its existing
-            // cleanup custody BEFORE this fallible private association.
-            const originals = {...runtimeOriginals(), installation: scope as object,
-              transport: physical.provider};
-            const view = issueInferTrustedRuntimeView(originals);
-            if (modelRuntimeStartupView !== undefined) {
-              borrowInferTrustedStartupView(modelRuntimeView, view, runtimeOriginals() as Parameters<typeof borrowInferTrustedStartupView>[2], originals as Parameters<typeof borrowInferTrustedStartupView>[3]);
-            }
-            modelRuntimeScopes.set(scope as object, {view, compiled, definition, graph, physical});
-            return view;
-          },
-          assertTrustedRuntimeScope(scope: unknown, view: unknown, compiled: unknown, definition: unknown, graph: unknown) {
-            const borrowed = modelRuntimeScopes.get(scope as object);
-            if (borrowed === undefined || borrowed.view !== view || borrowed.compiled !== compiled ||
-                borrowed.definition !== definition || borrowed.graph !== graph ||
-                borrowed.physical !== physical) {
-              throw clientOperationError('InferTrustedRuntimeScopeUnavailable');
-            }
-            // Graceful Host closing forbids NEW Scopes, not this original
-            // live/parked Run's existing borrow. Authority stays in Core.
-            physical.assertTrustedRuntime!();
-            checkInferTrustedRuntimeView(view, {...runtimeOriginals(),
-              installation: scope, transport: physical.provider});
-            if (modelRuntimeStartupView !== undefined) {
-              requireInferTrustedStartupView(view, {...runtimeOriginals(),
-                installation: scope, transport: physical.provider});
-            }
-            if (!control.checkedClientInferOriginalReadScopeLive(compiled, definition, graph, scope)) {
-              throw clientOperationError('InferTrustedRuntimeScopeUnavailable');
-            }
-          },
-          finishTrustedRuntimeScope(scope: unknown, view: unknown, compiled: unknown, definition: unknown, graph: unknown) {
-            const borrowed = modelRuntimeScopes.get(scope as object);
-            if (borrowed === undefined || borrowed.view !== view || borrowed.compiled !== compiled ||
-                borrowed.definition !== definition || borrowed.graph !== graph ||
-                borrowed.physical !== physical) {
-              throw clientOperationError('InferTrustedRuntimeScopeUnavailable');
-            }
-            // Ask the SAME Common cleanup Owner directly. Non-live/current
-            // refusal is not final cleanup, and a caller Bool supplies no fact.
-            // This installed caller reaches here only after its actual children
-            // retire; Common's live-child census also prevents early release.
-            const finished = control.finishCheckedClientInferOriginalReadScope(
-              compiled, definition, graph, scope, true);
-            if (finished !== true) return false;
-            if (modelRuntimeStartupView !== undefined) forgetInferTrustedStartupView(view, host, host);
-            forgetInferTrustedRuntimeView(view as ModelRuntimeBorrow, host, host);
-            modelRuntimeScopes.delete(scope as object);
-            return true;
-          },
-          physicalPreflight: physicalPreflight === undefined ? undefined
-            : (request: unknown, ioNotification?: unknown, rawCaptureBinder?: Parameters<ModelPreflight>[2]) => {
-              physical.assertTrustedRuntime?.();
-              // Never throw a post-factory current refusal before Common has
-              // registered this returned cursor's cleanup responsibility.
-              return physicalPreflight(request, ioNotification, rawCaptureBinder, admittedProvider);
-            },
-          originalReadInstallation,
-          // Private actual installation predicate for the closed role supplier.
-          // Neither registration DATA nor an eager flag can provide it.
-          requireEagerSdkStartup: physical.requireEagerSdkStartup,
-          // DATA from the actual opened Store already bound by this Host,
-          // never a dimension packet from the Provider or public request.
-          // The normal supplier/current resource admission is still separate.
-          originalStorageDimensions: originalReadInstallation === undefined
-            ? undefined : selectedInferTrustedStoreDimensions(modelRuntimeView,
-              runtimeOriginals(), projectCanonicalHost?.publisher.view ?? store!, publicationStoreModule),
-          rawCaptureSelection: physical.rawCaptureSelection,
-          entryPersistence: physical.entryPersistence,
-          reconcileResponse: physical.reconcileResponse,
-          quantityCapacity: physical.quantityCapacity});
-        if (retain) inferSelections.set(preparedProgram, selection);
-        return selection;
-      } catch (cause) {
-        diagnostic('infer_preparation_rejected', {boundary: `model_admission.${admissionBoundary}`,
-          code: (cause as ModelFault).code, cause: (cause as ModelFault).cause ?? cause});
-        throw clientOperationError('ClientProgramUnsupported', cause);
-      }
-    }
-  }
-  // LIVE Model preparation only, after its original managed Run is retained.
-  // Stored outcome/review/approval paths never call this physical input hook.
-  async function prepareMockModelInputs(selection: EmbeddedInferSelection | undefined) {
-    for(const member of selection?.components??(selection===undefined?[]:[selection])){
-      if(member.localMock!==true)continue;
-      await mockModels!.prepareAnswersForRuntime(moon,member.originalMockInstallation);
-      member.currentProvider!();
-    }
-  }
   // Preadmission and submission revisit the same Prepared through different
   // packet wrappers. Retain its original Request identity, not an equivalent
   // reconstruction that the live Run's exact-original fence must refuse.
@@ -5337,33 +5469,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     return original.requested;
   };
-  // Both entry families retain the same complete ordered Model inventory.
-  // The existing selection map owns it; quantities alone grant no execution.
-  function prepareComposedInferSelection(preparedProgram: object, occurrences: readonly unknown[],
-      modelCoordinates?: ModelSourceCoordinates) {
-    if (inferSelections.has(preparedProgram)) return;
-    const components = Object.freeze(occurrences.map(occurrence =>
-      prepareInferSelection(preparedProgram, occurrence, false)!)) as readonly EmbeddedInferGroupMember[];
-    // Retain only one SAME installed declaration. Equal amounts from
-    // different registrations do not establish one original quantity scope.
-    let quantityCapacity = components[0].quantityCapacity;
-    for (const component of components) {
-      if (component.quantityCapacity !== quantityCapacity) {
-        quantityCapacity = undefined;
-        break;
-      }
-    }
-    const restoredRun = prepareSubmit.originalInferRun(preparedProgram) as RestoredInferOriginal | undefined;
-    const graph = restoredRun?.graph ?? Object.freeze(components.map(component => component.graph));
-    if (!Array.isArray(graph) || graph.length !== components.length ||
-        components.some((component, index) => component.graph !== graph[index] ||
-          component.restoredRun !== restoredRun)) {
-      throw new TypeError('ForeignInstalledInferOriginalGraph');
-    }
-    inferSelections.set(preparedProgram, Object.freeze({components, quantityCapacity, sourceCoordinates: modelCoordinates,
-      ...(restoredRun === undefined ? {} : {restoredRun}), graph,
-      egressFailure: components.find(component => component.egressFailure !== undefined)?.egressFailure}));
-  }
   function prepareEffectInferSelection(prepared: object) {
     const occurrences = typeof moon.clientProgramEffectInferOccurrences === 'function'
       ? checked(moon.clientProgramEffectInferOccurrences(prepared)) as readonly unknown[]
@@ -5660,50 +5765,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (restored !== undefined) {
       return restoreInferTaskRunAdmission({control, preparedProgram, restored, requestIdentity});
     }
-    const common: Parameters<typeof inferTaskRunAdmission>[0] & Parameters<typeof sourceFreeValuesPlan>[0] &
-        Parameters<typeof selectInstalledSerializationGraph>[0] & Readonly<{requestId: string}> = {
-      moon, control, preparedProgram,
-      publicationOriginal: preparation?.managedComputePublicationOriginal?.(moon, preparedProgram),
-      compilationOriginal: preparation?.managedComputeCompilationOriginal?.(moon, preparedProgram),
-      publicationPreparation: preparation?.managedComputePublicationPreparation?.(moon, preparedProgram),
-      invocationOriginal: preparation?.managedComputeInvocationOriginal?.(moon, preparedProgram),
-      authorityScopeCid, namespaceId, requestId, storeAuthorityCid, now,
-      ...(requestIdentity === undefined ? {} : {requestIdentity}),
-      ...(retainedDefinitionWire === undefined ? {} :
-        {retainedDefinitionWire})};
-    const originalExplanationPreparation = preparation?.managedComputeExplanationPreparation?.(moon, preparedProgram);
-    if (originalExplanationPreparation !== undefined) common.originalExplanationPreparation = originalExplanationPreparation;
+    const common = {...installedRunAdmissionOriginals(preparedProgram, requestIdentity),
+      requestId, storeAuthorityCid, retainedDefinitionWire};
     const infer = inferSelections.get(preparedProgram);
-    if (infer !== undefined) {
-      // The retained occurrence uses the composed compiler even for one Task.
-      // Keep its same component as the Run/Scope original; the bounded array
-      // selects the existing compiler, not a replacement graph or admission.
-      const compilationGraphs = infer.occurrence === undefined || Array.isArray(infer.graph)
-        ? infer.graph : [infer.graph];
-      const compilationOriginal = preparation?.prepareManagedModelCompilation?.(
-        moon, preparedProgram, infer.graph);
-      try {
-        const admitted = inferTaskRunAdmission({...common,
-          compilationOriginal, inferGraph: compilationGraphs});
-        // The SAME Request still owns its compiler and working capacity here.
-        // Scope/Complete/Adopt below consumes those transient aliases. A later
-        // journal callback may only borrow this pre-funded original ticket.
-        const originalInferRun = retainInferMaterials && infer.serializationGraph === undefined
-          ? preparation.captureManagedModelOriginal(moon, preparedProgram,
-            (parent: unknown, input: object) => control.captureOriginalClientInferRun(admitted.compiled,
-              preparedProgram, admitted.runDefinition, requestIdentity,
-              undefined, undefined, {parent, input}))
-          : undefined;
-        return Object.freeze({...admitted, inferGraph: infer.graph,
-          ...(originalInferRun === undefined ? {} : {originalInferRun}),
-          ...(infer.serializationGraph === undefined ? {} : {serializationGraph: infer.serializationGraph})});
-      }
-      catch (cause) {
-        diagnostic('infer_preparation_rejected', {boundary: 'task_compilation',
-          code: (cause as SourceRefusal).code, cause: (cause as SourceRefusal).cause ?? cause});
-        throw cause;
-      }
-    }
+    if (infer !== undefined) return compileSelectedInfer(common, infer, retainInferMaterials);
     if (moon.clientProgramSerializationOccurrences(preparedProgram).length !== 0) {
       try {
         return serializationTaskRunAdmission({...common,
@@ -6741,11 +6806,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     preparation?.admitResultPublicationRun(submission.preparedProgram);
     let managedSourceRun;
     if (selectedModel?.localMock) {
-      const early = earlyMockInferPlans.get(submission.preparedProgram);
-      if (early === undefined) throw clientOperationError('InstalledMockModelOperationalAdmissionUnavailable');
-      managedSourceRun = sourceProfile!.prepareManagedMockModelRun!(submission.preparedProgram, requested,
-        control, early.plan!, selectedModel as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedMockModelRun']>>[4],
-        () => preparation.modelPublicationCapacity(submission.preparedProgram));
+      if (earlyMockInferPlans.get(submission.preparedProgram)?.plan === undefined) {
+        throw clientOperationError('InstalledMockModelOperationalAdmissionUnavailable');
+      }
+      managedSourceRun = prepareInstalledMockInferRun(submission, requested, selectedModel as EmbeddedInferMember);
     } else if (selectedModel !== undefined) {
       const model = prepareInstalledRequestModelRun(submission, requested, selectedModel);
       const managed = earlyMockInferPlans.get(submission.preparedProgram)!.managed!;
@@ -7279,19 +7343,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
         preparation.admitResultPublicationRun(submission.preparedProgram);
         if (selection?.localMock) {
-          if (acquisitionCount !== 0 && acquisitionCount !== 2 ||
-              typeof sourceProfile?.prepareManagedMockModelRun !== 'function') {
-            throw clientOperationError('InstalledMockModelOperationalAdmissionUnavailable');
-          }
-          let early = earlyMockInferPlans.get(submission.preparedProgram);
-          if (early === undefined) {
-            early = {requestId: submission.requestId,
-              plan: planFor(submission, undefined, requested, undefined, undefined, true)};
-            earlyMockInferPlans.set(submission.preparedProgram, early);
-          }
-          sourceProfile.prepareManagedMockModelRun(submission.preparedProgram, requested,
-            control, early.plan!, selection as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedMockModelRun']>>[4],
-            () => preparation.modelPublicationCapacity(submission.preparedProgram));
+          prepareInstalledMockInferRun(submission, requested, selection as EmbeddedInferMember);
         } else {
           const managedRun = prepareOrdinaryManagedRun({preparedProgram: submission.preparedProgram,
             requestIdentity: requested as object, acquisitionCount, model: selection, serializationCount});
@@ -9338,6 +9390,15 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       resultPublication.assertContentCurrent!();
     },
     modelPublicationCapacity(prepared: object) {
+      if (valuesPublication !== undefined) {
+        valuesPublication.authorityInScope();
+        const {resultCount, maxRows, maxContractBytes} = readHostResultPublicationRunRequirements(originals, prepared);
+        if (!validOriginalResultPublicationExtent(resultCount, maxRows, maxContractBytes, 1)) {
+          throw clientOperationError('HostResultPublicationUnsupported');
+        }
+        const bytes = BigInt(maxContractBytes);
+        return {retainedBytes: bytes, workspaceBytes: bytes};
+      }
       if (resultPublication === undefined || typeof resultPublication.modelPublicationCapacity !== 'function') {
         throw clientOperationError('HostResultPublicationUnavailable');
       }

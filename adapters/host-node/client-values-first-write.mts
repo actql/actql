@@ -40,6 +40,8 @@ export type NodeValuesPublicationBinding = Readonly<{[valuesPublicationBinding]:
 
 type Runtime = Readonly<{
   clientProgramDefinitionCid(prepared: object): string;
+  clientProgramAcquisitionCount(prepared: object): number;
+  clientProgramPublicationDataPolicyCid(prepared: object): string | undefined;
   clientSelectNodeValuesPublicationBinding(definition: object, namespaceId: string, authorityCid: string,
     deviceLow: number, deviceHigh: number, inodeLow: number, inodeHigh: number): unknown;
   clientAdmitNodeValuesOriginal(prepared: object, compiled: object, compilation: object | undefined,
@@ -324,7 +326,9 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
             return previous.policy.retention;
           }
           const checkedPolicy = control.compiledInferEvaluationPolicy(plan.compiled);
-          if (checkedPolicy?.cid !== selectedPolicy.dataPolicyCid) {
+          const effectivePolicyCid = runtime.clientProgramAcquisitionCount(prepared) === 0
+            ? selectedPolicy.dataPolicyCid : runtime.clientProgramPublicationDataPolicyCid(prepared);
+          if (effectivePolicyCid === undefined || checkedPolicy?.cid !== effectivePolicyCid) {
             throw new TypeError('ClientNodeModelFirstWritePolicyMismatch');
           }
           const retention = control.issueNodeValuesInstalledRetention(
