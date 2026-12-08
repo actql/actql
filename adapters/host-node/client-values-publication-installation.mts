@@ -91,6 +91,19 @@ type PublisherContext = Readonly<{
   authorize(facts: PublisherFacts): boolean;
 }>;
 type PublisherOperation = PublisherContext & Readonly<{first: AcceptedNodeValuesFirstWrite}>;
+type ResumedEffectPublicationAccess = Readonly<{
+  journal: Readonly<{current(): boolean; fund_body: SavedFunding['body']; fund_run: SavedFunding['run']; fund_nested: SavedFunding['nested']}>;
+  fund_construction: SavedFunding['construction'];
+  principal: string; connection: string; account(): unknown;
+}>;
+type ResumedEffectPayload = Pick<SealedNodeValuesPayload, 'binding' | 'point' | 'row'> &
+  Readonly<{physical: Pick<SealedNodeValuesPayload['physical'], 'size' | 'assertCurrent'>}>;
+type ResumedEffectPayloadOriginal = Pick<ResumedEffectPayload, 'binding'> & Readonly<{
+  row: ResumedEffectPayload['row'] & Readonly<{key: string}>;
+  physical: Readonly<{directory_name: string; directory: Readonly<{device: bigint; inode: bigint}>;
+    file_name: string; file: Readonly<{device: bigint; inode: bigint; size: bigint}>}>;
+}>;
+type BindResumedEffectPayload = (original: ResumedEffectPayloadOriginal) => ResumedEffectPayload;
 type EffectPhysicalClaim = Parameters<NodeValuesPhysicalContinuation<unknown>>[1];
 type PublisherAdmission<Original> = (original: Original, store: object, request: object, attempt: object,
   principal: string, connection: string, account: () => unknown, current: () => boolean,
@@ -161,6 +174,10 @@ function capturedContract(value: unknown): ReturnType<FullPublicationControl['in
   return contract;
 }
 type Runtime = Readonly<{
+  clientCommitNodeResumedEffectPublication(draft: object, opened: object, receipts: object, store: object,
+    schemas: readonly string[], scoped: ScopedFacts, bindPayload: BindResumedEffectPayload, clock: () => bigint,
+    limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
+    physical: Database['store'], access: ResumedEffectPublicationAccess & Readonly<{policy: object}>): unknown;
   clientNodePublicationWriteError(issue: unknown): unknown;
   clientSelectNodeStoredPublicationObservation(unscoped: boolean, current: () => boolean,
     denied: () => RunObservationRefusal, changed: () => RunObservationRefusal): unknown;
@@ -558,6 +575,17 @@ export function bindNodeValuesPublicationInstallation(
           return sealed;
         },
       }));
+    },
+    commitResumedEffect(draft: object, opened: object, receipts: object, schemas: readonly string[],
+        bindPayload: BindResumedEffectPayload, clock: () => bigint, limits: WireLimits, access: ResumedEffectPublicationAccess) {
+      const policy = journalInstallation.policy?.original;
+      if (policy === undefined) throw new TypeError('ClientNodeValuesPublisherUnavailable');
+      const result = runtime.clientCommitNodeResumedEffectPublication(draft, opened, receipts, original,
+        schemas, journal.scopedFacts, bindPayload, clock,
+        {wire_bytes: limits.maxWireBytes, nodes: limits.maxNodes, depth: limits.maxDepth},
+        database.store, {...access, policy});
+      if (runtimeIsError(result)) throw runtime.clientNodePublicationWriteError(runtimeField(result, 0));
+      return checked(result);
     },
     publisher(operation: PublisherOperation) {
       if (typeof runtime.clientCheckNodeValuesPublication !== 'function') {

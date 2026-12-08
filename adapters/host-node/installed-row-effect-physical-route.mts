@@ -1,6 +1,7 @@
 import {invokeDeclaredRowUpdate} from '../host-common/owned-invocation-context.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
 
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
@@ -95,6 +96,7 @@ type RowDispatchWork = Readonly<{
     projected: Projection | undefined; confirmation: Promise<Projection> | undefined;
   }>;
 }>;
+export type RunJournalRowDispatch = (work: RowDispatchWork) => Promise<Readonly<{claimed: boolean}>>;
 type Journal = NodeValuesJournal['scopedFacts'];
 type ReadFunding = ReturnType<typeof bindNodeJournalReadFunding>;
 type JournalDispatchAccess = Readonly<{
@@ -149,6 +151,27 @@ export function bindJournalEffectRowDispatch(moon: unknown, journal: Journal, re
   };
 }
 
+export function bindRunJournalEffectRecovery(moon: unknown, journal: Journal, opened: Readonly<{input: object}>,
+    dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
+    confirmSources: RunJournalEffectRecovery['confirmSources']): RunJournalEffectRecovery {
+  type Progress = ReturnType<RunJournalEffectRecovery['prepare']>;
+  const runtime = moon as Readonly<{
+    clientRecoverNodeEffectProgress(opened: object, preview: unknown, program: string, node: string,
+      keys: Parameters<RunJournalEffectRecovery['prepare']>[1], maxRows: number, maxWork: number): unknown;
+  }>;
+  return {
+    prepare({preview, programId, nodeId, maxRows, maxWork}, keys) {
+      const original = checked(runtime.clientRecoverNodeEffectProgress(opened, preview, programId, nodeId,
+        keys, maxRows, maxWork)) as Pick<Progress, 'members' | 'frontier' | 'recorded'> &
+          Readonly<{target_guards(work: number): unknown}>;
+      return {members: original.members, frontier: work => checked(original.frontier(work)),
+        targetGuards: work => checked(original.target_guards(work)), recorded: original.recorded};
+    },
+    dispatch: recorded => bindJournalEffectRowDispatch(moon, journal, opened.input,
+      dispatchAccess, recordAccess, clock, recorded),
+    confirmSources,
+  };
+}
 type RouteControls<Member extends MemberRef> = Readonly<{
   moon: ConfirmationRuntime;
   recipeOf(member: Member): InstalledEffectPlanRecipe | undefined;

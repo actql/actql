@@ -1281,7 +1281,7 @@ test('ordinary actual Mock Host runs original Quickstart INFER after a lost sett
   }
 });
 
-test('ordinary actual Mock Host signs the original Quickstart Checkpoint after reopening', async t => {
+test('ordinary actual Mock Host approves and publishes the original Quickstart Effect after reopening', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-'));
   const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
   const cwd = process.cwd(); let client, primaryFailure;
@@ -1355,9 +1355,18 @@ test('ordinary actual Mock Host signs the original Quickstart Checkpoint after r
     assert.equal(approved.results[0].checkpointCid, checkpoint.checkpoint_cid);
     assert.equal(approved.results[0].status, 'committed');
     assert.equal(approved.results[0].decision, 'approved');
+    const resumed = await client.attach(execution.ref);
+    assert.equal((await resumed.wait()).status, 'succeeded');
+    const rows = await resumed.result('updates').all();
+    assert.deepEqual(rows.map(row => row['id']).sort(), ['001Acme', '001Globex']);
     const db = new DatabaseSync(journalPath, {readOnly: true});
     try {
-      assert.deepEqual(effectLedger(db), prepared);
+      const states = effectLedger(db).map(row => ({row,
+        state: JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')).state}));
+      assert.deepEqual(states.filter(entry => entry.state === 'prepared').map(entry => entry.row), prepared);
+      assert.deepEqual(states.map(entry => entry.state).sort(),
+        ['applied', 'applied', 'dispatching', 'dispatching', 'prepared', 'prepared']);
+      assert.equal(db.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'public_index'").get()?.n, 1);
       const run = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
       const saved = JSON.parse(Buffer.from(run!.body as Uint8Array).toString('utf8'));
       const {verified_wire} = JSON.parse(saved.checkpoint);
@@ -1373,11 +1382,18 @@ test('ordinary actual Mock Host signs the original Quickstart Checkpoint after r
       const readSigningRevision = db.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_local_signing' AND record_key = ?");
       const signing = readSigningRevision.get(checkpoint.checkpoint_cid);
       assert.ok(signing);
+      const sent = await readFile('mock/data.json', 'utf8');
+      const accounts = JSON.parse(sent).salesforce.Account.rows as readonly {id: string; Churn_Risk__c: string}[];
+      assert.deepEqual(accounts.map(row => [row.id, row.Churn_Risk__c]).sort(),
+        [['001Acme', 'high'], ['001Globex', 'high']]);
       assert.equal((await client.resolveCheckpoints(approved.signed)).results[0].status, 'duplicate');
       assert.deepEqual(readSigningRevision.get(checkpoint.checkpoint_cid), signing);
+      assert.equal(await readFile('mock/data.json', 'utf8'), sent);
     } finally {db.close();}
     assert.deepEqual((await client.checkpoints({checkpointId: checkpoint.id})).items, []);
-    assert.equal(await readFile('mock/data.json', 'utf8'), before);
+    await client.close();
+    client = await open();
+    assert.deepEqual(await (await client.attach(execution.ref)).result('updates').all(), rows);
   } catch (error) {
     t.diagnostic(JSON.stringify({originalFailure: describeFailure(error)}));
     primaryFailure = error; throw error;

@@ -27,7 +27,7 @@ pub fn install_client_local_node_values_publisher(
   install_client_local_node_publisher(
     first.original.request,
     first.original.definition,
-    first.publication,
+    first.publication.body,
     first.account,
     store,
     request,
@@ -64,7 +64,7 @@ pub fn ClientLocalNodeValuesStartStep::install_effect_capture_publisher(
   install_client_local_node_publisher(
     pending.request,
     pending.definition,
-    pending.publication,
+    pending.publication.body,
     pending.account,
     store,
     request,
@@ -78,10 +78,49 @@ pub fn ClientLocalNodeValuesStartStep::install_effect_capture_publisher(
 }
 
 ///|
+/// Use the same publisher and live Account with the resumed Run's accepted
+/// Store binding.
+pub fn ClientEffectDispatchReceiptSet::install_resumed_effect_publisher(
+  self : Self,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  store : ClientLocalPublicationStoreOriginal,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  principal : String,
+  connection : String,
+  read_account : () -> @authorization.AdmittedAccountConfiguration?,
+  current : () -> Bool,
+) -> Result[
+  @publication.PublicationPublisherPort,
+  @publication.PublicationPublisherIssue,
+] {
+  guard self.original.current is Some((_, (run, _, _))) &&
+    installed.authority_scope_cid ==
+    client_request_authority_scope_cid(run.request) &&
+    run.publication_binding is Some(binding) else {
+    return Err(@publication.ForeignRequest)
+  }
+  install_client_local_node_publisher(
+    run.request,
+    run.definition,
+    binding,
+    installed.account,
+    store,
+    request,
+    attempt,
+    principal,
+    connection,
+    read_account,
+    current,
+    _ => true,
+  )
+}
+
+///|
 fn install_client_local_node_publisher(
   original_request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  binding : ClientLocalNodeValuesPublicationBinding,
+  binding : String,
   account : ClientLocalNodePolicyAccount,
   store : ClientLocalPublicationStoreOriginal,
   request : @publication.PublicationContract,
@@ -100,7 +139,7 @@ fn install_client_local_node_publisher(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if binding.body != store.binding ||
+  if binding != store.binding ||
     context.publication_target_cid != store.authority_cid {
     return Err(@publication.InvalidStore)
   }

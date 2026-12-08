@@ -147,61 +147,76 @@ fn WriteRows::stage(
   plan : @publication_host.ClientJournalPhysicalWritePlan,
   retire : @publication_host.ClientJournalPhysicalExactRow?,
 ) -> Result[Unit, WriteStageIssue] {
-  attempt(() => {
-    let records = self.record_writer()
-    for exact in plan.guards {
-      if !records.matches(exact.namespace_name, exact.row.key, {
-          revision: exact.row.revision,
-          body: exact.row.body,
-        }) {
-        return Err(WriteConflict)
-      }
-    }
-    match plan.exact_replacement {
-      Some({ original: { namespace_name, row, }, revision, body, }) =>
-        if !records.replace_exact_at(
-            namespace_name,
-            row.key,
-            { revision: row.revision, body: row.body, },
-            revision,
-            body,
-          ) {
-          return Err(WriteConflict)
-        }
-      None => if plan.mutations.is_empty() { return Err(EmptyPlan) }
-    }
-    for mutation in plan.mutations {
-      let { namespace_name, key, } = mutation.target
-      let written = match mutation.expected_revision {
-        None => records.insert_if_absent(namespace_name, key, mutation.body)
-        Some(_) =>
-          records.stage(
-            namespace_name,
-            key,
-            mutation.expected_revision,
-            mutation.body,
-          )
-      }
-      if !written &&
-        !(mutation.retains_exact_original() &&
-        records.matches(namespace_name, key, {
-          revision: 0L,
-          body: mutation.body,
-        })) {
-        return Err(WriteConflict)
-      }
-    }
-    if retire is Some({ namespace_name, row, }) &&
-      !records.remove_exact(namespace_name, row.key, {
-        revision: row.revision,
-        body: row.body,
+  attempt(() => stage_write_records(self.record_writer(), plan, retire))
+  .map_err(cause => PhysicalWriteFailed(cause))
+  .bind(result => result)
+}
+
+///|
+fn stage_write_records(
+  records : @sqlite_scope.SqliteRecordWriteLoan,
+  plan : @publication_host.ClientJournalPhysicalWritePlan,
+  retire : @publication_host.ClientJournalPhysicalExactRow?,
+) -> Result[Unit, WriteStageIssue] {
+  for exact in plan.guards {
+    if !records.matches(exact.namespace_name, exact.row.key, {
+        revision: exact.row.revision,
+        body: exact.row.body,
       }) {
       return Err(WriteConflict)
     }
-    Ok(())
-  })
-  .map_err(cause => PhysicalWriteFailed(cause))
-  .bind(result => result)
+  }
+  match plan.exact_replacement {
+    Some({ original: { namespace_name, row, }, revision, body, }) =>
+      if !records.replace_exact_at(
+          namespace_name,
+          row.key,
+          { revision: row.revision, body: row.body, },
+          revision,
+          body,
+        ) {
+        return Err(WriteConflict)
+      }
+    None => if plan.mutations.is_empty() { return Err(EmptyPlan) }
+  }
+  for mutation in plan.mutations {
+    let { namespace_name, key, } = mutation.target
+    let written = match mutation.expected_revision {
+      None => records.insert_if_absent(namespace_name, key, mutation.body)
+      Some(_) =>
+        records.stage(
+          namespace_name,
+          key,
+          mutation.expected_revision,
+          mutation.body,
+        )
+    }
+    if !written &&
+      !(mutation.retains_exact_original() &&
+      records.matches(namespace_name, key, {
+        revision: 0L,
+        body: mutation.body,
+      })) {
+      return Err(WriteConflict)
+    }
+  }
+  if retire is Some({ namespace_name, row, }) &&
+    !records.remove_exact(namespace_name, row.key, {
+      revision: row.revision,
+      body: row.body,
+    }) {
+    return Err(WriteConflict)
+  }
+  Ok(())
+}
+
+///|
+/// Stage the original Run inside an already adopted publication Write.
+pub fn stage_publication_run_write(
+  records : @sqlite_scope.SqliteRecordWriteLoan,
+  plan : @publication_host.ClientJournalPhysicalWritePlan,
+) -> Bool {
+  stage_write_records(records, plan, None) is Ok(_)
 }
 
 ///|

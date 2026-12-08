@@ -59,19 +59,89 @@ pub fn[E] observe_local_sdk_committed_payload(
   original : @host.ClientCommittedResultRead,
   read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
 ) -> Result[LocalSDKObservedPayload[Unit], LocalSDKPayloadOriginalIssue[E]] {
-  let material = original.selected.selected().material()
+  observe_local_sdk_exact_result_payload(
+    original.publication_attempt_cid,
+    original.selected.selected().material(),
+    read,
+  )
+}
+
+///|
+/// Admit the selected Result's sealed bytes and allocation. The caller owns
+/// the admitted publication view and keeps the physical reader.
+pub fn[E] observe_local_sdk_exact_result_payload(
+  attempt : String,
+  material : @publication.CommittedResultRead,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
+) -> Result[LocalSDKObservedPayload[Unit], LocalSDKPayloadOriginalIssue[E]] {
   observe_local_sdk_payload_original(
     material.material_generation_cid,
     @payload.publication_payload_record_transport_bytes,
     read,
-    record => {
-      check_local_sdk_payload_record_material(
-        original.publication_attempt_cid,
-        material,
-        record,
-      )
-    },
+    record => check_local_sdk_payload_record_material(attempt, material, record),
   )
+}
+
+///|
+/// Open the sealed payload of an admitted Effect Source. Its custody row
+/// binds the exact payload request and bytes to the original Run and Source.
+pub fn[E] observe_local_sdk_effect_source_payload(
+  run : @publication.PublicationContract,
+  source : @publication.CapturedEffectSourceArtifact,
+  authority : String,
+  max_record_bytes : Int32,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
+) -> Result[LocalSDKObservedPayload[String], LocalSDKPayloadOriginalIssue[E]] {
+  let key = @publication.captured_effect_source_holding_cid(source)
+  let payload = match
+    observe_local_sdk_payload_original(
+      key,
+      @payload.publication_payload_record_transport_bytes,
+      read,
+      record => {
+        let request = @payload.publication_payload_record_request(record)
+        guard @publication.captured_effect_source_payload_facts(source, run)
+          is Some((logical, schema, rows, _)) &&
+          @publication.captured_effect_source_store_authority_cid(source) ==
+          authority &&
+          @payload.publication_payload_request_store_authority(request) ==
+          authority &&
+          @payload.publication_payload_request_logical_relation(request) ==
+          logical &&
+          @payload.publication_payload_request_schema(request) == schema &&
+          @payload.publication_payload_request_row_count(request) == rows &&
+          @payload.publication_payload_record_state(record) is Sealed &&
+          @payload.publication_payload_record_generation(record)
+          is Some(generation) &&
+          @payload.publication_payload_record_actual_bytes(record) ==
+          generation.size &&
+          @payload.publication_payload_request_json(request) is Ok(request_wire) else {
+          return Err(InvalidOriginal)
+        }
+        @publication.native_effect_source_custody_record_json(
+          run,
+          source,
+          request_wire,
+          authority,
+          @payload.publication_payload_record_digest(record),
+          generation.size,
+          false,
+          max_record_bytes,
+        ).map_err(_ => InvalidOriginal)
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match read("effect_source_custody", key, max_record_bytes) {
+    Err(issue) => Err(PayloadObservation(issue))
+    Ok(Some(row)) if row.key == key && row.body == @utf8.encode(payload.binding) =>
+      Ok({
+        ..payload,
+        binding: @payload.publication_payload_record_digest(payload.record),
+      })
+    _ => Err(ChangedPayloadRow)
+  }
 }
 
 ///|

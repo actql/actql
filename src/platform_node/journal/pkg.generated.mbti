@@ -20,6 +20,8 @@ pub fn host_clock() -> @run_publication_host.ClientStatusClock[HostError]
 
 pub fn same_stamp(@run_publication_host.ClientJournalOriginalDataStamp, @run_publication_host.ClientJournalOriginalDataStamp) -> Bool
 
+pub fn stage_publication_run_write(@sqlite_scope.SqliteRecordWriteLoan, @run_publication_host.ClientJournalPhysicalWritePlan) -> Bool
+
 pub fn[Cause] status_journal_failure(@run_publication_host.ClientStatusIssue[Cause]) -> JournalFailure[@run_publication_host.ClientStatusIssue[Cause]]
 
 // Errors

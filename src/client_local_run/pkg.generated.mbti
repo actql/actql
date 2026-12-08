@@ -251,6 +251,10 @@ pub fn[E] observe_local_node_values_run_availability(@run_publication_host.Clien
 
 pub fn[E] observe_local_sdk_committed_payload(@run_publication_host.ClientCommittedResultRead, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[LocalSDKObservedPayload[Unit], LocalSDKPayloadOriginalIssue[E]]
 
+pub fn[E] observe_local_sdk_effect_source_payload(@run_publication.PublicationContract, @run_publication.CapturedEffectSourceArtifact, String, Int32, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[LocalSDKObservedPayload[String], LocalSDKPayloadOriginalIssue[E]]
+
+pub fn[E] observe_local_sdk_exact_result_payload(String, @run_publication.CommittedResultRead, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[LocalSDKObservedPayload[Unit], LocalSDKPayloadOriginalIssue[E]]
+
 pub fn[E] observe_local_sdk_read_delivery_for_source(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKReadDeliveryObservation, LocalSDKReadDeliveryObservationIssue[E]]
 
 pub fn[E] observe_local_sdk_read_delivery_from_store(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKReadDeliveryObservation, LocalSDKReadDeliveryObservationIssue[E]]

@@ -9,6 +9,7 @@ struct ClientLocalSavedRunOriginal {
   run_observation_wire : String
   checkpoint_companion : Bool
   checkpoint_status_original : @checkpoint.RunStateView?
+  published_effect_preview : String?
   owner_required : ClientLocalSavedRunSupport?
 }
 
@@ -133,7 +134,19 @@ pub fn[E] inspect_client_local_saved_run_reference(
         Ok(_) | Err(_) => return Err(custody_lost)
       }
   }
-  let owner_required : ClientLocalSavedRunSupport? = if checkpoint is Some(_) {
+  let published_effect_preview = if companion &&
+    checkpoint is Some(value) &&
+    value.state.status == @publication.Succeeded {
+    Some(value.artifact.checkpoint.required_artifact_cid)
+  } else {
+    None
+  }
+  // A completed companion and its publication were written together. The
+  // normal saved Result reader still has to open and verify the publication.
+  let owner_required : ClientLocalSavedRunSupport? = if published_effect_preview
+    is Some(_) {
+    None
+  } else if checkpoint is Some(_) {
     Some(SavedCheckpointOwnerRequired)
   } else if materials is Some(_) {
     Some(SavedEffectOwnerRequired)
@@ -187,6 +200,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
           run_observation_wire,
           checkpoint_companion: companion,
           checkpoint_status_original,
+          published_effect_preview,
           owner_required,
         })
       Ok(false) => Err(custody_lost)
@@ -253,6 +267,13 @@ pub fn ClientLocalSavedRunOriginal::publication_binding(
   self : ClientLocalSavedRunOriginal,
 ) -> String? {
   self.original.run.publication_binding
+}
+
+///|
+pub fn ClientLocalSavedRunOriginal::published_effect_preview(
+  self : Self,
+) -> String? {
+  self.published_effect_preview
 }
 
 ///|

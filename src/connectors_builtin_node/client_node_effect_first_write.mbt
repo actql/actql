@@ -1571,6 +1571,61 @@ pub(all) struct ClientNodeEffectOpenedResume {
 }
 
 ///|
+pub(all) struct ClientNodeEffectResumeDescription {
+  checkpoint_wire : String
+  continuation : String
+  capture : String
+  intent_id : String
+  claimant : String
+  generation : Int64
+  resolution_cid : String
+  verified_resolution_cid : String
+  reviewer_id : String
+  decision_subject_cid : String
+  configuration_cid : String?
+  requested_claims : FixedArray[String]
+  observed_claims : FixedArray[String]
+  approval_expires_at : String?
+  lease_expires_ms : Int64
+  admitted_at : String
+}
+
+///|
+/// Project the original authority for the installed provider gate. No
+/// physical send is entered until the Journal confirms its dispatch claim.
+#export_name("clientDescribeNodeEffectResume")
+pub fn client_describe_node_effect_resume(
+  opened : ClientNodeEffectOpenedResume,
+) -> Result[ClientNodeEffectResumeDescription, ClientNodeEffectResolutionIssue] {
+  let { admission, continuation, capture, .. } = opened.material
+  let approval = admission.approval
+  Ok({
+    checkpoint_wire: admission.checkpoint.wire,
+    continuation: @utf8.decode(continuation),
+    capture: @utf8.decode(capture),
+    intent_id: admission.intent_id,
+    claimant: admission.claim.claimant,
+    generation: admission.claim.generation,
+    resolution_cid: approval.resolution_cid,
+    verified_resolution_cid: approval.verified_resolution_cid,
+    reviewer_id: approval.reviewer_id,
+    decision_subject_cid: admission.authorization.decision_subject_cid,
+    configuration_cid: admission.authorization.configuration_cid,
+    requested_claims: FixedArray::from_array(
+      admission.authorization.requested_claims.map(
+        @checkpoint.checkpoint_requirement_token,
+      ),
+    ),
+    observed_claims: FixedArray::from_array(approval.claims),
+    approval_expires_at: approval.expires_at,
+    lease_expires_ms: admission.lease_expires_ms,
+    admitted_at: admission.admitted_at,
+  }) catch {
+    _ => Err(Changed)
+  }
+}
+
+///|
 /// Claim the exact approved target and reopen its authenticated material on
 /// the same Journal. Neither action is a physical Effect dispatch.
 #export_name("clientOpenNodeEffectResume")

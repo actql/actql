@@ -179,6 +179,8 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
 pub struct ClientEffectDispatchReceiptSet {
   members : Array[@publication.PublicationContract]
   outcomes : @publication.EffectSetApplyReceiptEvidence
+  priv original : ClientEffectClosedOriginal
+  priv witness : ClientJournalPhysicalRow
 }
 
 ///|
@@ -207,7 +209,7 @@ pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(
   for entry in checkpoint.effect_ledger {
     heads[entry.logical_item_locator_cid] = entry
   }
-  match
+  let witness = match
     read_effect_dispatch_witness(
       run,
       checkpoint,
@@ -218,7 +220,7 @@ pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(
       }),
     ) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
+    Ok((row, _, _)) => row
   }
   let scope = client_request_logical_scope(run.request)
   let evidence = Array(capacity=members.length())
@@ -258,5 +260,98 @@ pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(
     is Ok(outcomes) else {
     return Err(changed)
   }
-  Ok({ members: evidence, outcomes, })
+  Ok({ members: evidence, outcomes, original: self, witness, })
+}
+
+///|
+pub fn ClientEffectDispatchReceiptSet::committed_publication_context(
+  self : Self,
+  store : ClientLocalPublicationStoreOriginal,
+  request : @publication.PublicationContract,
+  limits : @publication.CommittedPublicationLimits,
+) -> Result[CommittedReadContext, @publication.CommittedPublicationIssue] {
+  guard self.original.current is Some((_, (run, Some(policy), _))) else {
+    return Err(CommittedPublicationOriginal)
+  }
+  bind_client_committed_run_write_context(
+    store,
+    run.request,
+    run.definition,
+    policy,
+    run.publication_binding,
+    request,
+    limits,
+  )
+}
+
+///|
+/// The publisher applies this Run successor in the same Write as its index.
+/// Both rows used for the successful Effect Set remain guards of that Write.
+pub fn ClientEffectDispatchReceiptSet::prepare_published_run(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  binding : @checkpoint.ResumeBinding,
+  evidence : @publication.EffectfulFinalRunEvidence,
+  publication : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  now : Int64,
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  let checkpoint = self.original.checkpoint
+  let limits = client_checkpoint_journal_limits()
+  guard self.original.current is Some((row, (run, policy, observation))) &&
+    checkpoint.binding == binding &&
+    checkpoint.resume_intent_id == Some(intent_id) &&
+    checkpoint.state.status == @publication.Resuming &&
+    !checkpoint.settlement_only &&
+    !run.cancellation_requested() &&
+    checkpoint.resume_intent is Some(intent) &&
+    @checkpoint.decide_resume_fence(intent, claim, now) ==
+    @checkpoint.FenceCurrent &&
+    @publication.effect_set_apply_receipt_disposition(self.outcomes) == 0 &&
+    physical_equal(
+      @publication.effectful_final_run_evidence_outcomes(evidence),
+      self.outcomes,
+    ) &&
+    publication.view_contract(view, 3) is Ok(receipt) &&
+    physical_equal(
+      receipt,
+      @publication.effectful_final_run_evidence_receipt(evidence),
+    ) &&
+    @values.epoch_milliseconds_timestamp(now) is Some(at) &&
+    publication.prepare_committed_run_state_wire(
+      view,
+      at,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Ok(state_wire) &&
+    @checkpoint.admit_run_state_wire(state_wire, limits) is Ok(state) &&
+    state.run_id == checkpoint.state.run_id else {
+    return Err(InvalidOriginal)
+  }
+  let next = {
+    ..checkpoint,
+    state,
+    updated_at: at,
+    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+  }
+  encode_effect_checkpoint_on_run(
+    run,
+    policy,
+    observation,
+    next,
+    Some(before_encode),
+    companion=self.original.companion,
+  ).map(body => {
+    effect_run_checkpoint_plan(row, body, [
+      { namespace_name: "client_runs", row, },
+      { namespace_name: "client_effect_custody", row: self.witness, },
+    ])
+  })
 }

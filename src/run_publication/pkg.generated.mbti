@@ -898,6 +898,8 @@ pub fn issue_result_retention_for_data_policy(PublicationContract, String, Int32
 
 pub fn issue_retained_effectful_final_run_evidence(RetainedEffectfulComputation, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], String, Array[String], Int32, Int32, Int32) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue]
 
+pub fn issue_retained_effectful_final_run_from_outcomes(RetainedEffectfulComputation, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], EffectSetApplyReceiptEvidence, Int32, Int32, Int32) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue]
+
 pub fn issue_run_control_observation_wire(Int32, Bool, Bool, Bool, Bool) -> Result[String, RunStateIssue]
 
 pub fn issue_run_definition(RunPublicationAdmission, String, String, String, String, String, Int32, Int32, Int32, body_work? : ((Int32) -> Bool)?) -> Result[PublicationContract, RunPublicationAdmissionIssue]
@@ -2813,8 +2815,10 @@ pub fn PublicationCommitPreparation::is_stored_effectful_read(Self, PublicationC
 pub fn PublicationCommitPreparation::observed_result_limit(Self, PublicationCommitReadView, Int32) -> Int32
 pub fn PublicationCommitPreparation::observed_result_read_materials(Self, PublicationCommitReadView, String, Int32) -> Result[ObservedResultReadMaterials, ObservedResultReadIssue]
 pub fn PublicationCommitPreparation::observed_run_state_wire(Self, PublicationCommitReadView, String, Int32, Int32, Int32) -> Result[String, ObservedPublicationRunStateIssue]
+pub fn PublicationCommitPreparation::prepare_committed_run_state_wire(Self, PublicationCommitReadView, String, Int32, Int32, Int32) -> Result[String, ObservedPublicationRunStateIssue]
 pub fn PublicationCommitPreparation::prepare_store_commit_rows(Self, PublicationCommitReadView, Array[String], Int32, Int32, Int32) -> Result[PublicationCommitStoreRows, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::prepare_store_commit_rows_from_fixed_schemas(Self, PublicationCommitReadView, FixedArray[String], Int32, Int32, Int32) -> Result[PublicationCommitStoreRows, PublicationCommitIssue]
+pub fn PublicationCommitPreparation::prepared_result_payloads(Self, PublicationCommitReadView) -> Result[Array[(CommittedResultRead, PublicationContract)], ObservedResultReadIssue]
 pub fn PublicationCommitPreparation::release_observed_commit(Self, PublicationCommitReadView) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::release_view(Self, PublicationCommitReadView) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_binding(Self, PublicationCommitReadView, Int32) -> Result[PublicationContract, PublicationCommitIssue]

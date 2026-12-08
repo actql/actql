@@ -4752,7 +4752,12 @@ pub(all) struct ClientEffectDispatchOutcome {
 pub struct ClientEffectDispatchReceiptSet {
   members : Array[@run_publication.PublicationContract]
   outcomes : @run_publication.EffectSetApplyReceiptEvidence
+  // private fields
 }
+pub fn ClientEffectDispatchReceiptSet::captured_result_retention(Self, @run_publication.PublicationCommitStoreRows, (ClientTaskPolicyConstructionStage) -> Bool) -> Result[ClientJournalPhysicalMutation?, @run_publication.CommittedPublicationIssue]
+pub fn ClientEffectDispatchReceiptSet::committed_publication_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
+pub fn ClientEffectDispatchReceiptSet::install_resumed_effect_publisher(Self, ClientLocalNodeValuesInstalledPolicy, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
+pub fn ClientEffectDispatchReceiptSet::prepare_published_run(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, @run_publication.EffectfulFinalRunEvidence, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
 
 pub(all) enum ClientEffectDispatchWriteIssue[E] {
   DispatchRead(E)
@@ -6654,6 +6659,7 @@ pub(all) enum ClientLocalPublicationStoreIssue {
 }
 
 type ClientLocalPublicationStoreOriginal
+pub fn ClientLocalPublicationStoreOriginal::authority(Self) -> String
 
 #derive(Eq)
 pub(all) struct ClientLocalPublicationStorePhysical {
@@ -6763,6 +6769,7 @@ pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPubl
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
 pub fn ClientLocalSavedRunOriginal::publication_binding(Self) -> String?
 pub fn ClientLocalSavedRunOriginal::publication_policy_original(Self) -> String?
+pub fn ClientLocalSavedRunOriginal::published_effect_preview(Self) -> String?
 pub fn[E] ClientLocalSavedRunOriginal::restore_state(Self, model? : ((String, String) -> Result[@run_publication.BoundModelHttpFailure, E], (String, String) -> Result[Unit, E])?) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]]
 pub fn ClientLocalSavedRunOriginal::run(Self) -> (ClientJournalPhysicalRow, ClientRunJournalEncoding)
 pub fn ClientLocalSavedRunOriginal::support(Self) -> ClientLocalSavedRunSupport?

@@ -110,6 +110,7 @@ type RecoveredApply = DispatchOptions & Pick<Confirmation, 'store' | 'computatio
     keyLimits: Readonly<{maxBytes: number; maxNodes: number; maxDepth: number; maxWork: number}>;
     reconcileStoredResponses?(facts: Readonly<{members: readonly Member[]; preview: unknown;
       signal: AbortSignal | undefined}>): unknown;
+    confirmSources?(): unknown;
     refreshPreflight(facts: Readonly<{signal: AbortSignal | undefined}>): Awaitable<PreflightInput | undefined>;
     observationOnly?: boolean;
   }>;
@@ -528,7 +529,7 @@ export async function applyRecoveredEffectSet({
   moon, store, publicationControl, computation, preview, ledger,
   requestScope, programId, nodeId, maxRows, maxFrontierWork,
   maxRecoveryWork, keyLimits,
-  reconcileStoredResponses, refreshPreflight, dispatchRow, bindDispatch, signal,
+  reconcileStoredResponses, confirmSources, refreshPreflight, dispatchRow, bindDispatch, signal,
   authorization, observationOnly = false,
 }: RecoveredApply) {
   if (!moon || !store || !publicationControl || !computation || !preview ||
@@ -560,8 +561,9 @@ export async function applyRecoveredEffectSet({
   let recovered = ledger.recoverClaimFacts({preview: admittedPreview,
     scope: requestScope, programId, nodeId, maxRows,
     maxWork: maxRecoveryWork});
-  await confirmCompletedEffectfulApplySources({store,
-    control: publicationControl, computation, preview});
+  if (confirmSources === undefined) {
+    await confirmCompletedEffectfulApplySources({store, control: publicationControl, computation, preview});
+  } else await confirmSources();
   if (reconcileStoredResponses !== undefined) {
     await reconcileStoredResponses(Object.freeze({
       members: recovered.members, preview: admittedPreview, signal,

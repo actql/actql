@@ -990,6 +990,21 @@ function publicationControl(moon: RuntimeBindings) {
         use: (source: unknown, artifact: unknown) => Value): Value {
       return withNodeEffectLocalArtifact(artifact, local => use(effectSourceToken(source), local));
     },
+    withNodeEffectRecoveryOriginals<Value extends SynchronousRuntimeData>(capture: Readonly<{
+      preview: unknown; invocation: unknown; definitions: readonly unknown[]; artifacts: readonly unknown[];
+      derivations: readonly unknown[]; orderings: readonly unknown[]; retentions: readonly unknown[];
+      durableBindings: readonly unknown[]; manifest: unknown; computationReceipt: unknown; capturedRun: unknown;
+    }>, sources: readonly unknown[], use: (preview: unknown, capture: object, sources: readonly unknown[]) => Value): Value {
+      const preview = computationPreviewTokens.get(capture.preview as object);
+      if (preview === undefined) throw new TypeError('Foreign captured Effect Preview');
+      return use(preview, {
+        invocation: token(capture.invocation), definitions: capture.definitions.map(token),
+        artifacts: capture.artifacts.map(token), derivations: capture.derivations.map(token),
+        orderings: capture.orderings.map(token), retentions: capture.retentions.map(token),
+        durable_bindings: capture.durableBindings.map(token), manifest: token(capture.manifest),
+        computation_receipt: token(capture.computationReceipt), captured_run: token(capture.capturedRun),
+      }, sources.map(effectSourceToken));
+    },
     withNodeEffectLocalArtifact,
     withEffectCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
         use: (original: unknown) => Value): Value {

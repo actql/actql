@@ -362,6 +362,85 @@ pub fn client_recover_node_effect_progress(
 }
 
 ///|
+pub(all) struct ClientNodeEffectPayloadGeneration {
+  directory_name : String
+  directory : @payload.PublicationPayloadOwnership
+  file_name : String
+  file : @payload.PublicationPayloadGeneration
+  digest : String
+}
+
+///|
+fn[Binding] node_effect_payload_generation(
+  payload : @client_local_run.LocalSDKObservedPayload[Binding],
+  digest : String,
+) -> ClientNodeEffectPayloadGeneration {
+  let (file_name, file) = payload.physical_original()
+  {
+    directory_name: @payload.publication_payload_allocation_name(
+      payload.allocation,
+    ),
+    directory: payload.directory,
+    file_name,
+    file,
+    digest,
+  }
+}
+
+///|
+/// Use the adopted Journal's Read for sealed payloads and their custody.
+/// The physical reader still owns opening and verifying these files.
+#export_name("clientReadNodeEffectSourceGenerations")
+pub fn client_read_node_effect_source_generations(
+  journal : @node_journal.Journal,
+  opened : ClientNodeEffectOpenedResume,
+  sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+  authority : String,
+  max_record_bytes : Int32,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  FixedArray[ClientNodeEffectPayloadGeneration],
+  ClientNodeEffectResolutionIssue,
+] {
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    let records = client_bind_node_publication_read(
+      rows.record_reader(),
+      access.fund_body,
+      None,
+    )
+    fn read(namespace_name : String, key : String, bound : Int32) {
+      records.point(namespace_name, key, bound.to_int64())
+    }
+    let generations : Array[ClientNodeEffectPayloadGeneration] = Array(
+      capacity=sources.length(),
+    )
+    for source in sources {
+      match
+        @client_local_run.observe_local_sdk_effect_source_payload(
+          opened.material.original.definition,
+          source,
+          authority,
+          max_record_bytes,
+          read,
+        ) {
+        Ok(payload) =>
+          generations.push(
+            node_effect_payload_generation(payload, payload.binding),
+          )
+        Err(@client_local_run.PayloadObservation(issue)) =>
+          return Err(Read(issue))
+        Err(_) => return Err(Changed)
+      }
+    }
+    Ok(FixedArray::from_array(generations))
+  })
+  .map_err(cause => Loan(cause))
+  .bind(value => value)
+}
+
+///|
 pub(all) enum ClientNodeEffectBatchResponse {
   RecordedEffectBatch(FixedArray[@effect.EffectLedgerEntry], JsEffectSendValue)
   RetainedEffectBatch(FixedArray[@effect.EffectRowAction])

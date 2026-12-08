@@ -13,7 +13,7 @@ import {ExecutionAuthorizationError} from
   '../host-common/authorization-gate.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {projectEffectApplication, projectEffectPreflightFailure} from '../host-common/observation.mjs';
-import {authorizeCapturedEffectSet, isEffectApplyPreflightRejection, effectApplyPreflightFailureObservation}
+import {applyRecoveredEffectSet, authorizeCapturedEffectSet, isEffectApplyPreflightRejection, effectApplyPreflightFailureObservation}
   from './effect-run-apply.mjs';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 import {isEffectCaptureRecoveryRefusal} from './effect-run-recovery.mjs';
@@ -27,7 +27,7 @@ import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from
 
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {createEffectPreviewControls} from '../host-common/runtime-effect-preview-control.mjs';
-import type {applyCapturedEffectSet, applyRecoveredEffectSet} from './effect-run-apply.mjs';
+import type {applyCapturedEffectSet} from './effect-run-apply.mjs';
 import type {recoverAdmittedEffectRun} from './effect-run-recovery.mjs';
 import type {effectTargetReadContinuation} from './effect-target-read-continuation.mjs';
 import type {EffectTarget} from './client-checkpoint-admission-inputs.mjs';
@@ -312,7 +312,7 @@ function continuation(facts: Facts, stage: AuthorizingStage, settlementOnly = fa
     provider}, {dataKeys: true});
 }
 
-function checkContinuation(facts: Facts, stage: OwnedStage, settlementOnly = false) {
+function checkContinuation(facts: Facts, stage: AuthorizingStage, settlementOnly = false) {
   const original = facts.continuation?.requested_stop === undefined ? undefined
     : requestedStopOriginal(facts, stage);
   if (facts.continuation?.requested_stop !== undefined && original === undefined) {
@@ -561,6 +561,45 @@ function cleanupCustody(physical: Physical | undefined, requirePhysical = false)
         !disposed && stage?.dispose !== undefined || recoveryResources !== undefined || constructionOwner !== undefined;
     },
   });
+}
+
+type JournalRecoveredStage = AuthorizingStage & Pick<Stage, 'dispose' | 'releaseInputs'> & Readonly<{
+  apply: Parameters<typeof applyRecoveredEffectSet>[0];
+  scopes: Authorization['scopes'];
+  requestedStop?: unknown;
+  assertRequestedStopCurrent?: Current;
+}>;
+
+export async function runRecoveredJournalEffect<Value>({
+  facts, prepare, authorize, complete, retainExecution, beginPhysicalWork, release,
+}: Readonly<{
+  facts: Facts;
+  prepare(ports: Readonly<{retainRecoveryOwner(owner: Physical): void;
+    retainConstructionOwner(owner: Construction): void;
+    retainAuthorization(owner: Cleanup): void}>): Awaitable<JournalRecoveredStage>;
+  authorize(stage: JournalRecoveredStage): Awaitable<Authorization['gate'] & Cleanup>;
+  complete(stage: JournalRecoveredStage, progress: Awaited<ReturnType<typeof applyRecoveredEffectSet>>): Awaitable<Value>;
+  retainExecution: NonNullable<Facts['retainExecution']>;
+  beginPhysicalWork: NonNullable<Facts['beginPhysicalWork']>;
+  release(): unknown;
+}>) {
+  const custody = cleanupCustody(undefined);
+  retainExecution(custody);
+  custody.requireRelease(release);
+  const stage = await prepare({
+    retainRecoveryOwner: custody.attachPhysical,
+    retainConstructionOwner: custody.retainConstruction,
+    retainAuthorization: custody.retainAuthorization,
+  });
+  custody.attach(stage);
+  checkContinuation(facts, stage);
+  const gate = await authorize(stage);
+  custody.retainAuthorization(gate);
+  beginPhysicalWork();
+  const progress = await applyRecoveredEffectSet({...stage.apply, authorization: {
+    ...stage.apply.authorization, scopes: stage.scopes, gate,
+  }});
+  return complete(stage, progress);
 }
 
 function recordUnknown(facts: Facts, result: Result, stage: OwnedStage) {

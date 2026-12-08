@@ -47,11 +47,48 @@ pub fn ClientLocalNodeValuesFirstWrite::captured_result_retention(
   guard prepared_client_publication_data_policy_cid(prepared) is Some(policy) else {
     return Err(CommittedPublicationRetention)
   }
+  captured_result_retention_write(self.original.request, rows, policy)
+}
+
+///|
+/// The resumed Run keeps the Policy packet written at original acceptance.
+pub fn ClientEffectDispatchReceiptSet::captured_result_retention(
+  self : Self,
+  rows : @publication.PublicationCommitStoreRows,
+  fund : (ClientTaskPolicyConstructionStage) -> Bool,
+) -> Result[
+  ClientJournalPhysicalMutation?,
+  @publication.CommittedPublicationIssue,
+] {
+  guard self.original.current is Some((_, (run, _, _))) else {
+    return Err(CommittedPublicationOriginal)
+  }
+  guard run.publication_policy_originals is Some(wire) else { return Ok(None) }
+  guard read_client_run_policy_originals(wire, fund=Some(fund)) is Ok(bodies) &&
+    bodies.get(0) is Some(root) else {
+    return Err(CommittedPublicationRetention)
+  }
+  captured_result_retention_write(
+    run.request,
+    rows,
+    @publication.captured_effect_dependency_body_cid(root),
+  )
+}
+
+///|
+fn captured_result_retention_write(
+  request : ClientRequestIdentity,
+  rows : @publication.PublicationCommitStoreRows,
+  policy : String,
+) -> Result[
+  ClientJournalPhysicalMutation?,
+  @publication.CommittedPublicationIssue,
+] {
   rows
   .captured_result_retention(policy)
   .map(retention => {
     Some({
-      target: captured_result_retention_key(self.original.request),
+      target: captured_result_retention_key(request),
       expected_revision: None,
       body: @publication.publication_store_contract_pointer(retention),
     })
@@ -64,7 +101,11 @@ pub fn ClientLocalNodeValuesFirstWrite::captured_result_retention(
 pub fn ClientLocalSavedRunOriginal::captured_result_retention_key(
   self : Self,
 ) -> ClientJournalPhysicalKey? {
-  if self.owner_required is Some(SavedSourceOwnerRequired) {
+  if self.owner_required is Some(SavedSourceOwnerRequired) ||
+    (
+      self.published_effect_preview is Some(_) &&
+      self.original.run.publication_policy_originals is Some(_)
+    ) {
     Some(captured_result_retention_key(self.original.run.request))
   } else {
     None

@@ -19,6 +19,7 @@ pub enum ClientNodePublicationWriteIssue {
   ClockReadRefused(@node_sqlite.SqlitePointIssue)
   RecordWriteRefused
   CommitPlanFailure(@publication.PublicationCommitIssue)
+  PublisherRefused(@publication.PublicationPublisherIssue)
   HostFailure(@node_journal.HostError)
   SqliteFailure(@node_sqlite.SqliteError)
 }
@@ -175,6 +176,7 @@ fn NodeCommittedPublication::apply(
   plan : @publication.CommittedPublicationPlan,
   store : NodePublicationStore,
   current : () -> Unit,
+  run_write? : @publication_host.ClientJournalPhysicalWritePlan,
 ) -> Result[Bool, ClientNodePublicationWriteIssue] {
   let written = store.write((original, read, write) => {
     let staged = self
@@ -206,6 +208,13 @@ fn NodeCommittedPublication::apply(
       @node_journal.abort_write(client_node_publication_write_error(issue))
       return
     }
+    if run_write is Some(completion) &&
+      !@node_journal.stage_publication_run_write(write, completion) {
+      @node_journal.abort_write(
+        client_node_publication_write_error(OriginalChanged),
+      )
+      return
+    }
     for payload in self.payloads {
       payload.require_current()
     }
@@ -216,11 +225,24 @@ fn NodeCommittedPublication::apply(
     confirm_attempt=Some(() => {
       self
       .inspect(store, current, loan => {
-        plan.visit_store_rows(node_committed_publication_issue, (
+        plan
+        .visit_store_rows(node_committed_publication_issue, (
           namespace_name,
           key,
           body,
         ) => exact_publication_row(loan, namespace_name, key, body))
+        .bind(_ => {
+          match run_write {
+            Some(completion) if !completion.matches_successor((
+                namespace_name,
+                key,
+                revision,
+                body,
+              ) => loan.matches(namespace_name, key, Some({ revision, body, }))) =>
+              Err(OriginalChanged)
+            _ => Ok(())
+          }
+        })
       })
       .map(_ => true)
     }),
@@ -368,6 +390,319 @@ fn apply_node_local_publication_commit(
 }
 
 ///|
+pub(all) struct ClientNodeEffectPublicationCapture {
+  invocation : @publication.PublicationContract
+  definitions : FixedArray[@publication.PublicationContract]
+  artifacts : FixedArray[@publication.PublicationContract]
+  derivations : FixedArray[@publication.PublicationContract]
+  orderings : FixedArray[@publication.PublicationContract]
+  retentions : FixedArray[@publication.PublicationContract]
+  durable_bindings : FixedArray[@publication.PublicationContract]
+  manifest : @publication.PublicationContract
+  computation_receipt : @publication.PublicationContract
+  captured_run : @publication.PublicationContract
+}
+
+///|
+pub struct ClientNodeResumedEffectPublication {
+  preparation : @publication.PublicationCommitPreparation
+  evidence : @publication.EffectfulFinalRunEvidence
+}
+
+///|
+#export_name("clientPrepareNodeResumedEffectPublication")
+pub fn client_prepare_node_resumed_effect_publication(
+  opened : ClientNodeEffectOpenedResume,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  capture : ClientNodeEffectPublicationCapture,
+  preview : @publication.EffectPreviewIdentity,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  now : Int64,
+  limits : @publication.CommittedPublicationLimits,
+  max_workspace : Int32,
+) -> Result[ClientNodeResumedEffectPublication, ClientNodePublicationWriteIssue] {
+  let { wire_bytes, nodes, depth, } = limits
+  let definition = opened.material.original.definition
+  let definitions = capture.definitions.iter().collect()
+  let artifacts = capture.artifacts.iter().collect()
+  let bindings = capture.durable_bindings.iter().collect()
+  guard @admitted.epoch_milliseconds_timestamp(now) is Some(at) &&
+    @publication.admit_retained_effectful_computation(
+      definition,
+      capture.invocation,
+      definitions,
+      artifacts,
+      capture.manifest,
+      capture.computation_receipt,
+      capture.captured_run,
+      preview,
+      wire_bytes,
+      nodes,
+      depth,
+    )
+    is Ok(computation) &&
+    @publication.issue_retained_effectful_final_run_from_outcomes(
+      computation,
+      capture.derivations.iter().collect(),
+      capture.orderings.iter().collect(),
+      capture.retentions.iter().collect(),
+      receipts.outcomes,
+      wire_bytes,
+      nodes,
+      depth,
+    )
+    is Ok(evidence) &&
+    @publication.issue_public_index_entry(
+      definition,
+      capture.invocation,
+      capture.manifest,
+      @publication.effectful_final_run_evidence_receipt(evidence),
+      capture.captured_run,
+      bindings,
+      request,
+      attempt,
+      at,
+      wire_bytes,
+      nodes,
+      depth,
+    )
+    is Ok(index) &&
+    @publication.prepare_retained_effectful_publication_commit_check(
+      evidence, bindings, request, attempt, index, wire_bytes, nodes, depth, max_workspace,
+    )
+    is Ok(preparation) else {
+    return Err(OriginalChanged)
+  }
+  Ok({ preparation, evidence, })
+}
+
+///|
+pub(all) struct ClientNodeEffectResultGeneration {
+  binding : @publication.PublicationContract
+  row : @publication_host.ClientJournalPhysicalRow
+  physical : ClientNodeEffectPayloadGeneration
+}
+
+///|
+fn read_node_effect_result_generations(
+  preparation : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  journal : @node_journal.Journal,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  FixedArray[ClientNodeEffectResultGeneration],
+  ClientNodePublicationWriteIssue,
+] {
+  let selection = match
+    (
+      preparation.prepared_result_payloads(view),
+      preparation.view_contract(view, 6),
+    ) {
+    (Ok(results), Ok(attempt)) =>
+      Ok((results, @publication.publication_contract_identity(attempt)))
+    _ => Err(ClientNodePublicationWriteIssue::OriginalChanged)
+  }
+  guard selection is Ok((results, attempt)) else { return Err(OriginalChanged) }
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    let records = client_bind_node_publication_read(
+      rows.record_reader(),
+      access.fund_body,
+      None,
+    )
+    fn read(namespace_name : String, key : String, bound : Int32) {
+      records.point(namespace_name, key, bound.to_int64())
+    }
+    let generations = Array(capacity=results.length())
+    for (material, binding) in results {
+      guard @client_local_run.observe_local_sdk_exact_result_payload(
+          attempt, material, read,
+        )
+        is Ok(payload) else {
+        return Err(ClientNodePublicationWriteIssue::OriginalChanged)
+      }
+      generations.push({
+        binding,
+        row: payload.sealed_row,
+        physical: node_effect_payload_generation(
+          payload,
+          "sha256:" + material.physical_sha256,
+        ),
+      })
+    }
+    Ok(FixedArray::from_array(generations))
+  })
+  .map_err(cause => HostFailure(cause))
+  .bind(value => value)
+}
+
+///|
+pub(all) struct ClientNodeEffectPublisherAccess {
+  journal : ClientNodeEffectJournalAccess
+  fund_construction : (Int64) -> Bool
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy
+  principal : String
+  connection : String
+  account : () -> AuthorizationAccount
+}
+
+///|
+#export_name("clientCommitNodeResumedEffectPublication")
+pub fn client_commit_node_resumed_effect_publication(
+  draft : ClientNodeResumedEffectPublication,
+  opened : ClientNodeEffectOpenedResume,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  original_store : @publication_host.ClientLocalPublicationStoreOriginal,
+  schemas : FixedArray[String],
+  journal : @node_journal.Journal,
+  bind_payload : (ClientNodeEffectResultGeneration) -> NodePublicationSeal,
+  clock : () -> Int64,
+  limits : @publication.CommittedPublicationLimits,
+  store : NodePublicationStore,
+  access : ClientNodeEffectPublisherAccess,
+) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue] {
+  access.journal.assert_current()
+  let { preparation, evidence, } = draft
+  match finish_node_values_stored_work(steps => preparation.advance(steps)) {
+    Ok(_) => ()
+    Err(Commit(issue)) => return Err(CommitPlanFailure(issue))
+    Err(_) => {
+      preparation.cancel()
+      return Err(OriginalChanged)
+    }
+  }
+  let view = match preparation.finish_view() {
+    Ok(value) => value
+    Err(issue) => return Err(CommitPlanFailure(issue))
+  }
+  let payloads = match
+    read_node_effect_result_generations(
+      preparation,
+      view,
+      journal,
+      access.journal,
+    ).bind(originals => {
+      @node_journal.attempt(() => originals.map(bind_payload)).map_err(cause => {
+        HostFailure(cause)
+      })
+    }) {
+    Ok(value) => value
+    Err(issue) => {
+      let _ = preparation.release_view(view)
+      return Err(issue)
+    }
+  }
+  let result = if node_local_commit_originals_match(preparation, view, payloads) &&
+    preparation.view_contract(view, 5) is Ok(request) &&
+    preparation.view_contract(view, 6) is Ok(attempt) &&
+    preparation.view_contract(view, 7) is Ok(index) &&
+    @publication.project_public_index_read(index) is Ok(scope) {
+    receipts
+    .install_resumed_effect_publisher(
+      access.policy,
+      original_store,
+      request,
+      attempt,
+      access.principal,
+      access.connection,
+      () => {
+        match (access.account)().state {
+          @authorization.Admitted(account) => Some(account)
+          _ => None
+        }
+      },
+      access.journal.current,
+    )
+    .map_err(issue => PublisherRefused(issue))
+    .bind(port => {
+      let authority = original_store.authority()
+      port
+      .check(request, attempt, authority, Commit, Some(index))
+      .map_err(issue => PublisherRefused(issue))
+      .bind(_ => {
+        preparation
+        .prepare_store_commit_rows_from_fixed_schemas(
+          view,
+          schemas,
+          limits.wire_bytes,
+          limits.nodes,
+          limits.depth,
+        )
+        .map_err(issue => CommitPlanFailure(issue))
+      })
+      .bind(rows => {
+        receipts
+        .captured_result_retention(rows, stage => {
+          match
+            @publication_host.client_task_policy_construction_capacity(stage) {
+            Some((_, peak)) => (access.fund_construction)(peak)
+            None => false
+          }
+        })
+        .bind(retention => {
+          receipts
+          .committed_publication_context(original_store, request, limits)
+          .bind(context => context.prepare_publication(rows, limits))
+          .map(plan => (plan, retention))
+        })
+        .map_err(node_committed_publication_issue)
+      })
+      .bind(prepared => {
+        let (plan, captured_retention) = prepared
+        let { intent_id, claim, resume_binding, .. } = opened.input
+        let terminal = match
+          receipts.prepare_published_run(
+            intent_id,
+            claim,
+            resume_binding,
+            evidence,
+            preparation,
+            view,
+            clock(),
+            (bytes, nodes, depth) => {
+              access.journal.fund_output(bytes, nodes, depth)
+            },
+          ) {
+          Ok(value) => value
+          Err(_) => return Err(OriginalChanged)
+        }
+        let (key, head) = plan.head_row()
+        let publication : NodeCommittedPublication = {
+          scope,
+          key,
+          head,
+          payloads,
+          captured_retention,
+          identity: @publication.publication_contract_identity(index),
+          contract: @utf8.encode(@publication.publication_contract_json(index)),
+        }
+        publication
+        .apply(
+          plan,
+          store,
+          () => access.journal.assert_current(),
+          run_write=terminal,
+        )
+        .bind(recovered => {
+          port
+          .check(request, attempt, authority, ReturnCommitted, Some(index))
+          .map_err(issue => PublisherRefused(issue))
+          .map(_ => node_publication_commit_reply(publication, key, recovered))
+        })
+      })
+    })
+  } else {
+    Err(OriginalChanged)
+  }
+  let released = preparation.release_view(view)
+  result.bind(reply => {
+    released.map(_ => reply).map_err(issue => CommitPlanFailure(issue))
+  })
+}
+
+///|
 #export_name("clientConfirmNodeLocalPublication")
 pub fn client_confirm_node_local_publication(
   original : NodeCommittedPublication,
@@ -473,6 +808,8 @@ pub fn client_node_publication_write_error(
     RecordWriteRefused =>
       node_publication_plain_error("LocalSqliteRecordWriteNotApplied")
     CommitPlanFailure(cause) => node_publication_plan_error(cause)
+    PublisherRefused(_) =>
+      node_publication_coded_error("PublicationAccessDenied")
     HostFailure(cause) => cause
     SqliteFailure(cause) => node_publication_sqlite_cause(cause)
   }

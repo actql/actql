@@ -393,6 +393,7 @@ pub fn client_with_node_values_stored_publication(
     current,
     Some((max_results, max_capture_bytes, reserve, reserve_capture)),
     consume,
+    effect_preview=saved.published_effect_preview(),
   )
 }
 
@@ -460,6 +461,7 @@ fn with_node_values_stored_publication_original(
     @publication.PublicationCommitReadView,
     @publication.PublicationContract,
   ) -> Bool,
+  effect_preview~ : String? = None,
 ) -> Result[Int32, ClientNodeValuesStoredPublicationIssue] {
   let scope = @publication_host.client_request_authority_scope_cid(request)
   let definition_cid = @publication.publication_contract_identity(definition)
@@ -538,6 +540,7 @@ fn with_node_values_stored_publication_original(
       current,
       funding,
       limits,
+      effect_preview,
     ) {
     Ok(owner) => owner
     Err(issue) => return Err(issue)
@@ -560,6 +563,7 @@ fn open_node_values_publication_audit(
   current : () -> Bool,
   funding : (Int32, Int32, (Int32) -> Bool, (Int32) -> Bool)?,
   limits : @publication.CommittedPublicationLimits,
+  effect_preview : String?,
 ) -> Result[
   @publication.PublicationCommitPreparation,
   ClientNodeValuesStoredPublicationIssue,
@@ -643,6 +647,7 @@ fn open_node_values_publication_audit(
     8388608,
     limits,
     131072,
+    effect_preview~,
     read_captured_run=Some((key, remaining) => {
       node_values_stored_publication_row(
         capture_read,
