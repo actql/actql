@@ -4843,7 +4843,7 @@ pub fn client_project_submission_lookup_miss(
 }
 
 ///|
-extern "js" fn fail_values_submit_observation(code : String) -> Unit = "code => {throw Object.assign(new Error(code), {code});}"
+extern "js" fn fail_submit_observation(code : String) -> Unit = "code => {throw Object.assign(new Error(code), {code});}"
 
 ///|
 extern "js" fn node_values_submit_kind(
@@ -4877,7 +4877,7 @@ pub fn client_values_submit_after_unused_flight(
       requested_intent,
     ) {
     HistoryUnresolvable => {
-      fail_values_submit_observation("ClientSubmissionUnresolvable")
+      fail_submit_observation("ClientSubmissionUnresolvable")
       false
     }
     CapacityRefused => true
@@ -4902,12 +4902,12 @@ fn values_submit_point(
 #export_name("clientValuesSubmitObserved")
 pub fn client_values_submit_observed(point : String, kind : String) -> String? {
   guard values_submit_point(point) is Some(point) else {
-    fail_values_submit_observation("InvalidClientHostSubmissionOutcome")
+    fail_submit_observation("InvalidClientHostSubmissionOutcome")
     return None
   }
   match @publication_host.client_values_submit_observed(point, kind) {
     Unresolvable => {
-      fail_values_submit_observation("ClientSubmissionUnresolvable")
+      fail_submit_observation("ClientSubmissionUnresolvable")
       None
     }
     Proceed => None
@@ -4955,7 +4955,7 @@ pub fn client_values_submit_dispatch_original(
       intent,
     ) {
     CustodyLost => {
-      fail_values_submit_observation("ClientSubmittedIntentCustodyLost")
+      fail_submit_observation("ClientSubmittedIntentCustodyLost")
       retained
     }
     Dispatch => node_values_submit_original(retained, false)
@@ -4994,7 +4994,75 @@ pub fn client_values_submit_admission(
       node_values_submit_scope(reply),
       node_values_submit_exact_revision(reply),
     ) {
-    fail_values_submit_observation("InvalidClientHostSubmissionOutcome")
+    fail_submit_observation("InvalidClientHostSubmissionOutcome")
   }
   reply
+}
+
+///|
+#export_name("clientJournalSubmitObservation")
+pub fn client_journal_submit_observation(
+  kind : String,
+  before_dispatch : Bool,
+) -> String {
+  match
+    @publication_host.client_journal_submit_observation(kind, before_dispatch) {
+    ContinueOriginal => "continue"
+    ReplayReady => "replay_ready"
+    Disclose => "disclose"
+    HistoryUnresolvable => {
+      fail_submit_observation("ClientSubmissionUnresolvable")
+      "disclose"
+    }
+  }
+}
+
+///|
+#export_name("clientJournalSubmitCheckRetained")
+pub fn client_journal_submit_check_retained(observation : String?) -> Unit {
+  if @publication_host.client_journal_submit_retained_problem(observation)
+    is Some(code) {
+    fail_submit_observation(code)
+  }
+}
+
+///|
+#export_name("clientJournalSubmitCheckEpoch")
+pub fn client_journal_submit_check_epoch(validity : String) -> Unit {
+  if @publication_host.client_journal_submit_epoch_problem(validity)
+    is Some(code) {
+    fail_submit_observation(code)
+  }
+}
+
+///|
+extern "js" fn node_submit_observation_label(
+  value : NodeValuesSubmitData,
+) -> String? = "value => typeof value === 'string' ? value : undefined"
+
+///|
+#export_name("clientSubmitRetainedAttemptKind")
+pub fn client_submit_retained_attempt_kind(
+  observed : NodeValuesSubmitData,
+  previous : String,
+  recorded : Bool,
+) -> String {
+  match
+    @publication_host.client_submit_retained_attempt_kind(
+      node_submit_observation_label(observed),
+      previous,
+      recorded,
+    ) {
+    Some(kind) => kind
+    None => {
+      fail_submit_observation("ClientSubmittedIntentCorrupt")
+      previous
+    }
+  }
+}
+
+///|
+#export_name("clientSubmitAttemptRejected")
+pub fn client_submit_attempt_rejected(kind : String) -> Bool {
+  @publication_host.client_submit_attempt_rejected(kind)
 }

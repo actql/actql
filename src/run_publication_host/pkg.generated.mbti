@@ -1262,6 +1262,12 @@ pub fn[Record] client_journal_run_row_observation(String, Bytes, Int64, ClientJo
 
 pub fn client_journal_snapshot_invalidation(String?) -> ClientJournalSnapshotInvalidation
 
+pub fn client_journal_submit_epoch_problem(String) -> String?
+
+pub fn client_journal_submit_observation(String, Bool) -> ClientJournalSubmitDisposition
+
+pub fn client_journal_submit_retained_problem(String?) -> String?
+
 pub fn client_journal_transaction_disposition(ClientJournalPhysicalTransactionStep, ClientJournalTransactionScopeResult, ClientJournalPhysicalTransactionState?) -> ClientJournalTransactionDisposition
 
 pub fn client_keyed_acquisition_binding(ClientKeyedAcquisition) -> @program_check.KeyedExecution
@@ -2123,6 +2129,10 @@ pub fn client_submission_reference_record_epoch(ClientSubmissionReferenceRecord)
 pub fn client_submission_reference_record_request_id(ClientSubmissionReferenceRecord) -> String
 
 pub fn client_submission_reference_record_wire(ClientSubmissionReferenceRecord) -> String
+
+pub fn client_submit_attempt_rejected(String) -> Bool
+
+pub fn client_submit_retained_attempt_kind(String?, String, Bool) -> String?
 
 pub fn client_submitted_intent_attempt_kind(ClientSubmittedIntentObservation, Bool) -> String?
 
@@ -5849,6 +5859,13 @@ pub(all) enum ClientJournalSnapshotInvalidation {
 
 type ClientJournalStampedWrite
 pub fn ClientJournalStampedWrite::follows(Self, ClientJournalOriginalDataStamp) -> Bool
+
+pub(all) enum ClientJournalSubmitDisposition {
+  ContinueOriginal
+  ReplayReady
+  Disclose
+  HistoryUnresolvable
+}
 
 pub(all) enum ClientJournalTransactionDisposition {
   TransactionAcknowledged

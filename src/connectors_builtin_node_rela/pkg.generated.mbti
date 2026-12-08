@@ -206,6 +206,12 @@ pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses
 
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
+pub fn client_journal_submit_check_epoch(String) -> Unit
+
+pub fn client_journal_submit_check_retained(String?) -> Unit
+
+pub fn client_journal_submit_observation(String, Bool) -> String
+
 pub fn client_local_checkpoint_proof_actor(@run_publication_host.ClientLocalCheckpointProof) -> String
 
 pub fn client_local_checkpoint_proof_effect_subject(@run_publication_host.ClientEffectRunMaterials, String, String) -> Result[(String, String), @run_publication_host.ClientLocalCheckpointProofIssue]
@@ -3465,6 +3471,10 @@ pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_h
 pub fn client_settle_effect_response(String, JsEffectSettlementPorts) -> JsEffectSettlementValue
 
 pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
+
+pub fn client_submit_attempt_rejected(String) -> Bool
+
+pub fn client_submit_retained_attempt_kind(NodeValuesSubmitData, String, Bool) -> String
 
 pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
 

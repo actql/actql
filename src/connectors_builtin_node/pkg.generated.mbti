@@ -306,6 +306,12 @@ pub fn client_journal_saved_run_metadata(@run_publication_host.ClientLocalSavedR
 
 pub fn client_journal_saved_run_supported(@run_publication_host.ClientLocalSavedRunOriginal) -> Bool
 
+pub fn client_journal_submit_check_epoch(String) -> Unit
+
+pub fn client_journal_submit_check_retained(String?) -> Unit
+
+pub fn client_journal_submit_observation(String, Bool) -> String
+
 pub fn client_local_checkpoint_proof_actor(@run_publication_host.ClientLocalCheckpointProof) -> String
 
 pub fn client_local_checkpoint_proof_effect_subject(@run_publication_host.ClientEffectRunMaterials, String, String) -> Result[(String, String), @run_publication_host.ClientLocalCheckpointProofIssue]
@@ -6153,6 +6159,10 @@ pub fn client_submission_epoch_validity(@logical_request_scope.SubmissionEpoch, 
 pub fn client_submission_epoch_wire(@logical_request_scope.SubmissionEpoch) -> String
 
 pub fn client_submission_request_id(@logical_request_scope.SubmissionEpoch, String) -> String?
+
+pub fn client_submit_attempt_rejected(String) -> Bool
+
+pub fn client_submit_retained_attempt_kind(NodeValuesSubmitData, String, Bool) -> String
 
 pub fn client_submitted_intent(String, Int32, Int32, Int32) -> @run_publication_host.ClientSubmittedIntent?
 

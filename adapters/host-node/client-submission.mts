@@ -23,6 +23,15 @@ type Journal = Pick<RequestJournal, 'issueSubmissionEpoch' | 'retainSubmissionOp
   'resolveNamedSubmissionAttempt'>;
 type Core = Parameters<Journal['recordSubmittedIntent']>[3] & Parameters<Journal['lookup']>[1] &
   Parameters<Journal['prepareSubmittedIntent']>[2] & Parameters<Journal['retainSubmissionOperation']>[1];
+type JournalSubmitPort = Readonly<{
+  clientJournalSubmitObservation(kind: WireSubmissionLookup['kind'], beforeDispatch: boolean):
+    'continue' | 'replay_ready' | 'disclose';
+  clientJournalSubmitCheckRetained(observation: Retained['observation']): void;
+  clientJournalSubmitCheckEpoch(validity: ReturnType<Journal['verifySubmissionEpoch']>['validity']): void;
+  clientSubmitRetainedAttemptKind(observed: unknown, previous: ObservedAttempt['kind'],
+    recorded: boolean): ObservedAttempt['kind'];
+  clientSubmitAttemptRejected(kind: AttemptResult['kind']): boolean;
+}>;
 type Retained = NonNullable<ReturnType<Journal['lookupSubmittedIntent']>>;
 type Scope = Readonly<{authorityScopeCid: string; namespaceId: string; currentAuthorization: true}>;
 type ScopeCandidate = Readonly<{authorityScopeCid?: unknown; namespaceId?: unknown}> | undefined;
@@ -569,6 +578,7 @@ function installJournalSubmission({journal, moon, authorizedScope,
   }
   const {copyRequest, preparedValue, preparedSubmission, ownedSnapshots, own, captureSnapshot, ownedSnapshot, prepareOwned} =
     installOwnedSubmissionRequests({bindOwnedRequest, preparationCustody, prepareSubmit});
+  const decisions = moon as Core & JournalSubmitPort;
   const flights = new Map<string, Promise<WireSubmissionLookup>>();
   // The installed callback and its own original projection are one port.
   // A public-looking code, inherited method or later property replacement is
@@ -833,20 +843,17 @@ function installJournalSubmission({journal, moon, authorizedScope,
     let retained = journal.lookupSubmittedIntent(value.submissionRef, fields, moon, input);
     attempt?.observe(retained);
     if (retained !== undefined) {
-      if (!['conflict', 'recorded', 'already_satisfied'].includes(retained.observation!)) {
-        fail('ClientSubmittedIntentCorrupt');
-      }
-      if (retained.observation === 'conflict') fail('ClientSubmittedIntentConflict');
+      decisions.clientJournalSubmitCheckRetained(retained.observation);
       const result = await refresh(value, retained, fields);
-      if (result.kind === 'unresolvable') fail('ClientSubmissionUnresolvable');
-      if (result.kind === 'ready') return await replayReady(value, retained, fields, result, input, heldIntent, attempt);
-      if (result.kind !== 'preparing') return await discloseOutcome(value, result, fields, retained);
+      switch (decisions.clientJournalSubmitObservation(result.kind, true)) {
+        case 'replay_ready': return await replayReady(value, retained, fields, result as Ready, input, heldIntent, attempt);
+        case 'disclose': return await discloseOutcome(value, result, fields, retained);
+      }
     }
     if (retained === undefined) {
       const verified = journal.verifySubmissionEpoch(value.submissionRef.epoch,
         {...fields, purpose: 'admit'}, moon);
-      if (verified.validity !== 'admissible') fail(verified.validity === 'expired'
-        ? 'ClientSubmissionEpochExpired' : 'ClientSubmissionEpochNotYetValid');
+      decisions.clientJournalSubmitCheckEpoch(verified.validity);
     }
     const requestId = journal.submissionIdentity(value.submissionRef.epoch, value.submissionRef.nonce,
       {...fields, purpose: 'lookup'}, moon).requestId;
@@ -956,7 +963,7 @@ function installJournalSubmission({journal, moon, authorizedScope,
         // A throw may follow a successful Run COMMIT. Look up that original
         // record before considering a typed preparation refusal.
         const found = await refresh(value, retained!, current);
-        if (found.kind !== 'preparing') return found;
+        if (decisions.clientJournalSubmitObservation(found.kind, false) === 'disclose') return found;
         const originalCode = requestProgramPreparationProblemCode(error);
         const refusalCode = requestProgramPreparationRefusalCode(error) ?? (error as Failure)?.code;
         if (!isClientSubmitRejection(refusalCode)) throw error;
@@ -968,7 +975,7 @@ function installJournalSubmission({journal, moon, authorizedScope,
     })().finally(() => {if (flights.get(requestId) === flight) flights.delete(requestId);});
     flights.set(requestId, flight);
     const result = await flight;
-    if (result.kind === 'unresolvable') fail('ClientSubmissionUnresolvable');
+    decisions.clientJournalSubmitObservation(result.kind, true);
     if (!validSubmissionOutcome(result, value.connection, value.submissionRef, value.intentCid)) {
       fail('InvalidClientHostSubmissionOutcome');
     }
@@ -985,7 +992,7 @@ function installJournalSubmission({journal, moon, authorizedScope,
     const rejections = new WeakMap<Error, AttemptResult | RejectedAttempt>();
     let attemptKind: ObservedAttempt['kind'] = 'recorded';
     const project = (result: AttemptResult): AttemptResult => {
-      if (['refused', 'conflict'].includes(result.kind)) {
+      if (decisions.clientSubmitAttemptRejected(result.kind)) {
         const interruption = new Error('SubmissionAttemptRejected');
         rejections.set(interruption, result);
         throw interruption;
@@ -995,7 +1002,7 @@ function installJournalSubmission({journal, moon, authorizedScope,
     try {
       const outcome = await submitIntent(value, {fields,
         observe(retained) {
-          if (retained?.observation === 'already_satisfied') attemptKind = retained.observation;
+          attemptKind = decisions.clientSubmitRetainedAttemptKind(retained?.observation, attemptKind, false);
         },
         rejectModelReplay(issue) {
           const attemptRef = {operation: 'submit' as const, attemptId: value.attemptRef.attemptId};
@@ -1013,10 +1020,7 @@ function installJournalSubmission({journal, moon, authorizedScope,
         record(ref, input, options) {
           const result = project(journal.recordSubmissionAttempt(ref, input,
             {...options, attemptRef: value.attemptRef}, moon)) as RecordedAttempt;
-          if (!['recorded', 'already_satisfied'].includes(result.attemptKind as string)) {
-            fail('ClientSubmittedIntentCorrupt');
-          }
-          if (result.attemptKind === 'already_satisfied') attemptKind = result.attemptKind;
+          attemptKind = decisions.clientSubmitRetainedAttemptKind(result.attemptKind, attemptKind, true);
           return result.submission;
         },
       });
