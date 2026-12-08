@@ -1868,6 +1868,8 @@ pub fn client_request_intent_cid(ClientRequestIdentity) -> String
 
 pub fn client_request_logical_scope(ClientRequestIdentity) -> @logical_request_scope.LogicalRequestScope
 
+pub fn client_request_lookup_label_valid(String) -> Bool
+
 pub fn client_request_parameters_cid(ClientRequestIdentity) -> String
 
 pub fn client_request_program_cid(ClientRequestIdentity) -> String
@@ -2947,6 +2949,8 @@ pub fn[E] observe_client_local_node_values_start_step(ClientLocalNodeValuesStart
 pub fn[E] observe_client_local_sdk_live_return(ClientLocalSDKLiveReturn, (ClientJournalPhysicalClock) -> Result[Int64, E], (ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalHeader?, E]) -> Result[Unit, ClientLocalSDKLiveReturnIssue[E]]
 
 pub fn[E] observe_client_publication_delivery_record(@run_publication.PublicationContract, ClientJournalPhysicalRow, Int32, Int32, Int32, (String, String, Int32) -> Result[ClientJournalPhysicalRow?, E], require_streaming_original? : Bool) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationContract?), ClientPublicationDeliveryRecordIssue[E]]
+
+pub fn[Record] observe_client_request_lookup(Bool, Record?) -> ClientRequestLookupObservation[Record]
 
 pub fn observe_client_source_input_query(ClientSourceInput, source_path? : String, calls_out? : @ref.Ref[Int64]?, limits? : @query_syntax.QueryLimits?) -> Result[(Result[@query_syntax.Query, @source_frontend.Issue], Int64, Bool), ClientSourcePreparationIssue]
 
@@ -7290,6 +7294,12 @@ pub(all) enum ClientRequestIdentityRelation {
   DifferentRequest
   SameRequest
   ChangedIntent
+}
+
+pub(all) enum ClientRequestLookupObservation[Record] {
+  StoreUnavailable
+  NotFound
+  Found(Record)
 }
 
 type ClientRequestedEffectStop

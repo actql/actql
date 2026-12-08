@@ -280,7 +280,7 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
       return await observeOutcome(value, scope, retained);
     } finally {preparationCustody?.finishHandler(value);}
   }
-  const lookupRequest = installAuthorizedClientRequestLookup<WireConnection>({authorizedScope, bindOwnedRequest, lookup(key, actor) {
+  const lookupRequest = installAuthorizedClientRequestLookup<WireConnection>({moon, authorizedScope, bindOwnedRequest, lookup(key, actor) {
     const scope = scopeFields(key);
     return submission.lookupRequest({...operation(actor, scope), requestId: key.requestId});
   }});

@@ -4727,3 +4727,84 @@ pub fn client_program_effect_run_explanation_wires__js(
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }
+
+///|
+#export_name("clientRequestLookupLabelValid")
+pub fn client_request_lookup_label_valid(value : String) -> Bool {
+  @publication_host.client_request_lookup_label_valid(value)
+}
+
+///|
+#external
+pub type NodeRequestLookupRow
+
+///|
+#external
+pub type NodeRequestLookupReply
+
+///|
+priv struct NodeRequestLookupRead {
+  succeeded : Bool
+  record : NodeRequestLookupRow
+}
+
+///|
+extern "js" fn observe_node_request_lookup(
+  read : () -> NodeRequestLookupRow,
+) -> NodeRequestLookupRead =
+  #|(read) => {
+  #|  try {return {succeeded: true, record: read()};}
+  #|  catch {return {succeeded: false, record: undefined};}
+  #|}
+
+///|
+extern "js" fn node_request_lookup_row_present(
+  row : NodeRequestLookupRow,
+) -> Bool = "row => row !== undefined"
+
+///|
+extern "js" fn node_request_lookup_denied() -> NodeRequestLookupReply = "() => undefined"
+
+///|
+extern "js" fn node_request_lookup_found(
+  request_id : String,
+  row : NodeRequestLookupRow,
+) -> NodeRequestLookupReply =
+  #|(requestId, row) => Object.freeze({
+  #|  kind: 'found', requestId, ref: row.ref,
+  #|  durability: row.durability, lookupExpiresAt: row.lookupExpiresAt,
+  #|})
+
+///|
+extern "js" fn node_request_lookup_missing() -> NodeRequestLookupReply = "() => Object.freeze({kind: 'not_found'})"
+
+///|
+extern "js" fn node_request_lookup_unavailable() -> NodeRequestLookupReply = "() => Object.freeze({kind: 'unknown', reason: 'request_store_unavailable'})"
+
+///|
+#export_name("clientProjectRequestLookup")
+pub fn client_project_request_lookup(
+  namespace_id : String,
+  authority_scope_cid : String,
+  request_id : String,
+  read : () -> NodeRequestLookupRow,
+) -> NodeRequestLookupReply {
+  guard @publication_host.client_request_lookup_label_valid(namespace_id) &&
+    @publication.valid_contract_cid(authority_scope_cid) else {
+    return node_request_lookup_denied()
+  }
+  let read = observe_node_request_lookup(read)
+  // The JS callback returns a raw row or undefined. Keep that representation
+  // at the boundary and construct the Common Option only after checking it.
+  let record = if node_request_lookup_row_present(read.record) {
+    Some(read.record)
+  } else {
+    None
+  }
+  match
+    @publication_host.observe_client_request_lookup(read.succeeded, record) {
+    StoreUnavailable => node_request_lookup_unavailable()
+    NotFound => node_request_lookup_missing()
+    Found(original) => node_request_lookup_found(request_id, original)
+  }
+}
