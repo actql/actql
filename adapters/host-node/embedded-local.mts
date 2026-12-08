@@ -3452,15 +3452,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         preparation.fundedPreparation(request, selected, verifier, signal, explanationJournal) as ReturnType<FundedSubmitPreparation>,
       verifyRequestValuePolicy: verifyRequestValuePolicy as OrdinaryFundedArgs[2], ...configured?.restore});
   }
-  function installStaticOperations(prepare: InstalledSubmitPreparation,
-      connection: (request: HostConnectionInput) => boolean,
+  function installStaticOperations(connection: (request: HostConnectionInput) => boolean,
       accountMetadata: (request: HostRequest<'plan' | 'static-explanation'>) => boolean | undefined,
       profile: Readonly<{kind: 'values'} | {kind: 'configured'; model: typeof modelInstallation;
         authorizeDebugEntry?: (request: HostRequest<'plan' | 'static-explanation'>) => boolean}>) {
     const configured = profile.kind === 'configured';
     const {model, authorizeDebugEntry} = configured ? profile : {};
-    const plan = installClientStaticPlan<HostRequest<'plan'>, ReturnType<InstalledSubmitPreparation>>({
-      moon, control, prepare, authorize: connection, authorizeDebugEntry,
+    const plan = installClientStaticPlan<HostRequest<'plan'>>({
+      authorize: connection, authorizeDebugEntry,
       readOriginal: (request, retainEgress) => preparation.readStaticPlan({original: request, authorization: {
         connection: () => connection(request), accountMetadata: () => accountMetadata(request), retainEgress,
       }}, environment, verifyRequestValuePolicy as OrdinaryFundedArgs[2], request.signal, model,
@@ -3600,7 +3599,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const prepareSubmit = installSubmissionPreparation(undefined, configuredAccount === undefined ? undefined : local.journal);
     const authorizeStaticPlan = (request: HostConnectionInput) =>
       hostConnection(request) && readAuthorization.staticPlanImmediate(request) === true;
-    const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
+    const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
       authorizeStaticPlan, {kind: 'values'});
     const localPreparationCustody = installPreparationOwner(prepareSubmit, 'values', prepared =>
       moon.clientProgramAcquisitionCount(prepared) === 0);
@@ -4398,7 +4397,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const authorizeStaticDebugEntry = (request: HostRequest<'plan' | 'static-explanation'>) =>
     prepareDebugEntryResume !== undefined && hostConnection(request) && authorizeStaticPlan(request) === true &&
     debugEntryImmediate(request, sourceProfile?.realizationKey ?? REALIZATION_KEY) && hostConnection(request);
-  const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
+  const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
     authorizeStaticPlan, {kind: 'configured', model: modelInstallation, authorizeDebugEntry: authorizeStaticDebugEntry});
     if (modelInstallation !== undefined && authorization !== undefined) {
       modelController = await installNodeModelContinuation({moon, control,

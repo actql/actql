@@ -48,9 +48,11 @@ for (const name of ['json', 'empty-json', 'parameters-json']) {
     // A TimeSeries root must not masquerade as a Values fragment.
     assert.throws(() => checked(moon.clientProgramCompileLocalValues(prepared)));
     const compiled = checked(moon.clientProgramCompileLocalTasks(prepared));
-    const service = installClientStaticPlan({moon, control,
-      prepare: Object.assign(() => prepared, {assertOwned: prepare.assertOwned,
-        kindOf: prepare.kindOf}), authorize: () => true});
+    const service = installClientStaticPlan({authorize: () => true,
+      readOriginal(actual) {
+        return checked(moon.clientProgramTaskStaticPlanView(prepared, compiled,
+          actual.maxWireBytes, actual.maxNodes, actual.maxDepth));
+      }});
     const view = await service(request);
     assert.equal(view.observation, 'static');
     assert.equal(view.provider_io, 0);
