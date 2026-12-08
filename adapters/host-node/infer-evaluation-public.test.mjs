@@ -6,7 +6,7 @@ import {createServer as httpServer} from 'node:http';
 import {createServer as httpsServer} from 'node:https';
 import {execFileSync} from 'node:child_process';
 import {once} from 'node:events';
-import {generateKeyPairSync} from 'node:crypto';
+import {generateKeyPairSync, sign} from 'node:crypto';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -22,7 +22,7 @@ const {connect} = runtime === undefined
   : await import(runtime.client);
 const {openInstalledRemoteHttpHost} = await import(runtime?.httpHost ?? '../../packages/local-node/http-host.mjs');
 const {createNodeHostObservability} = await import(runtime?.observation ?? '../../packages/otel-node/index.mjs');
-const {program, configuration, canonical, cid} = await import(runtime?.inferFixture ?? '../../scripts/fixtures/installed-infer-fixture.mjs');
+const {program, expected, configuration, canonical, cid} = await import(runtime?.inferFixture ?? '../../scripts/fixtures/installed-infer-fixture.mjs');
 const {providerBindingOriginals} = await import(runtime?.providerFixture ?? '../../scripts/fixtures/model-provider-binding-fixture.mjs');
 const base = JSON.parse(await readFile(runtime?.environment ?? new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8'));
 const target = 'captured';
@@ -40,9 +40,12 @@ const initialized = async action => {
 };
 const checked = result => {assert.equal(result.$tag, 1); return result._0;};
 
-for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'disabled'],
-  ['local', 'sampling-zero'], ['https', 'sampling-zero']]) {
-  test(`public ${transport} named INFER hands complete Evidence to an independent evaluator with OTel ${observationMode}`, {timeout: 120000}, async t => {
+for (const [transport, observationMode, deferred] of [['local', 'disabled'], ['https', 'disabled'],
+  ['local', 'sampling-zero'], ['https', 'sampling-zero'], ['local', 'disabled', true]]) {
+  const connectLocal = installation => connect({mode: 'local', owner: 'local', durability: 'durable', installation});
+  const title = deferred ? 'public Local restores a Model Checkpoint after restart and publishes the same Run once'
+    : `public ${transport} named INFER hands complete Evidence to an independent evaluator with OTel ${observationMode}`;
+  test(title, {timeout: 120000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-o3-public-'));
     let complete = false;
     const resources = [];
@@ -84,7 +87,14 @@ for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'di
       }).listen(0, '127.0.0.1');
       await once(collector, 'listening');
     }
-    for (const candidate of [...candidates, {id: 'limited', target, instructions: candidates[0].instructions}]) {
+    const ordinaryGrants = {entry_id: 'allow', outcome: 'allow', principal: {all: true},
+      connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []};
+    const model = {principal: {all: true}, connection: {any_of: ['models/packed']},
+      resource: {all: true}, operation: {any_of: ['infer']}};
+    const grants = deferred ? [{entry_id: 'a-review-model', outcome: 'delegate', ...model, exclusions: []},
+      {...ordinaryGrants, exclusions: [model]}] : [ordinaryGrants];
+    for (const candidate of deferred ? [candidates[0]]
+      : [...candidates, {id: 'limited', target, instructions: candidates[0].instructions}]) {
       const installed = configuration(base, {instructions: candidate.instructions});
       let readAllowed = true, sendAllowed = true, at = Date.now();
       const sink = await createCaptureSink({directory: join(root, candidate.id, 'evidence'),
@@ -103,13 +113,12 @@ for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'di
         // Publish and run under this same finite authored policy. The Local
         // default row profile is a different Check Environment identity.
         hostCapacityPolicy: base.host_policy_profile.capacity,
-        authorization: {leaseMs: 1000, reviewReaders: [owner],
+        authorization: {leaseMs: deferred ? 15000 : 1000, reviewReaders: [owner],
           hostKey: {keyId: 'evidence-fixture-host', privateKey},
           reviewers: [{keyId: 'evidence-fixture-reviewer', reviewerId: 'evidence-fixture-reviewer',
             principalId: owner, publicKey}], accountConfiguration: canonical({
           version: 'actql-execution-account-config/0.1', account_id: 'evidence-fixture-owner',
-          entries: [{entry_id: 'allow', outcome: 'allow', principal: {all: true},
-            connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []}],
+          entries: grants,
         })}, modelInstallation: installed.installation,
         inferEvidence: {target, destination: 'local:independent-evaluator', maxBytes: candidate.id === 'limited' ? 1 : 65536,
           authorize: binding => readAllowed && binding.policy.kind === 'data_policy' &&
@@ -151,12 +160,60 @@ for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'di
         await once(server, 'listening');
         client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`,
           token: 'synthetic-evaluator-fixture', durability: 'durable'});
-      } else client = await initialized(() => connect({mode: 'local', owner: 'local', durability: 'durable', installation}));
-      resources.push({client, server, host, telemetry});
+      } else client = await initialized(() => connectLocal(installation));
+      resources.push({client, server, host, telemetry, installation});
       console.log(JSON.stringify({transport, candidate: candidate.id, boundary: 'connected'}));
       contexts.set(candidate.id, {client, sink, installed, submitted, telemetry, hostDirectory: installation.directory,
         denyRead() {readAllowed = false;}, allowRead() {readAllowed = true;},
         denySend() {sendAllowed = false;}, allowSend() {sendAllowed = true;}, expire() {at += 300000;}});
+    }
+    if (deferred) {
+      const resource = resources[0];
+      const {client, installation} = resource;
+      const run = await client.start(program, {submissionRef: client.newSubmission({nonce: 'deferred-model'})});
+      assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'waiting_checkpoint');
+      const {items} = await client.checkpoints();
+      assert.equal(items.length, 1);
+      const [checkpoint] = items;
+      assert.equal(checkpoint.kind, 'model_invocation');
+      const review = await client.reviewCheckpoint(checkpoint, {maxBytes: 65536});
+      assert.equal(review.checkpointCid, checkpoint.checkpointCid);
+      assert.ok(review.bytes.byteLength > 0);
+      await client.close();
+
+      const reopened = resource.client = await connectLocal(installation);
+      const attached = await reopened.attach(run.ref);
+      const waiting = await attached.status();
+      assert.equal(waiting.status, 'waiting_checkpoint');
+      assert.deepEqual((await reopened.checkpoints()).items, items);
+      assert.deepEqual(await reopened.reviewCheckpoint(checkpoint, {maxBytes: 65536}), review);
+      assert.equal(physicalCalls, 0);
+
+      const signer = {keyId: 'evidence-fixture-reviewer', reviewerId: 'evidence-fixture-reviewer',
+        sign: bytes => sign(null, bytes, keys.privateKey)};
+      const receipt = await reopened.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
+      assert.equal(receipt.results[0].status, 'committed');
+      const deadline = Date.now() + 10000;
+      let terminal = await attached.status();
+      while (['resuming', 'running'].includes(terminal.status) && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+        terminal = await attached.status();
+      }
+      assert.equal(terminal.status, 'succeeded');
+      assert.ok(terminal.revision > waiting.revision);
+      assert.deepEqual(await attached.result('answer').all(), expected);
+      assert.equal(physicalCalls, 1);
+
+      const duplicate = await reopened.resolveCheckpoints(receipt.signed);
+      assert.equal(duplicate.results[0].status, 'duplicate');
+      await reopened.close();
+      const retained = resource.client = await connectLocal(installation);
+      const restored = await retained.attach(run.ref);
+      assert.equal((await restored.status()).revision, terminal.revision);
+      assert.deepEqual(await restored.result('answer').all(), expected);
+      assert.equal(physicalCalls, 1);
+      complete = true;
+      return;
     }
     const experiment = {target, candidates, selectionCases, finalCases, limits,
       async executeTrial(trial) {

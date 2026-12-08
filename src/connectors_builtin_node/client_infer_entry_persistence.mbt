@@ -62,6 +62,15 @@ pub fn client_node_model_journal_original(
 }
 
 ///|
+#export_name("clientNodeResumedModelJournalOriginal")
+pub fn client_node_resumed_model_journal_original(
+  original : ClientNodeValuesPublication,
+  publication : @publication_host.ClientLocalNodeValuesPublicationBinding,
+) -> @publication_host.ClientLocalNodeModelJournalOriginal? {
+  original.accepted.model_journal_original(publication)
+}
+
+///|
 #export_name("clientNodeEffectModelJournalOriginal")
 pub fn client_node_effect_model_journal_original(
   claim : ClientNodeValuesPhysicalClaim,
@@ -223,6 +232,7 @@ fn[Plan] bind_node_model_journal_write(
     Plan,
     FixedArray[@publication_host.ClientJournalPhysicalMutation],
   ) -> Bool,
+  after_save~ : (@node_journal.ReadRows) -> Bool = _ => true,
 ) -> (
   () -> Result[Plan, @node_journal.HostError],
   () -> Result[Plan?, @node_journal.HostError],
@@ -261,7 +271,8 @@ fn[Plan] bind_node_model_journal_write(
         guard staged is Some(original) else {
           return Err(node_model_entry_unavailable())
         }
-        match journal.read((rows, _) => observe(rows, original)) {
+        match
+          journal.read((rows, _) => observe(rows, original) && after_save(rows)) {
           Ok(true) => Ok(original.0)
           Ok(false) => Err(node_model_entry_unavailable())
           Err(cause) => Err(cause)
@@ -295,6 +306,16 @@ fn[Plan] bind_node_model_journal_write(
 }
 
 ///|
+pub(all) struct ClientNodeModelEntryResume {
+  lease : @publication_host.ClientModelResumeLease
+  claim : @checkpoint.ResumeClaim
+  intent_id : String
+  checkpoint_cid : String
+  resolution_cid : String
+  clock : () -> Int64
+}
+
+///|
 #export_name("clientBindNodeModelEntryWrite")
 pub fn client_bind_node_model_entry_write(
   journal : @node_journal.Journal,
@@ -302,10 +323,20 @@ pub fn client_bind_node_model_entry_write(
   entry : @model.ModelCallEntry,
   prepared : @model.ModelPreparedCallSet,
   fund_entry : (Int32) -> Bool,
+  resumption : ClientNodeModelEntryResume?,
 ) -> NodeModelJournalWrite[@model.ModelCallEntryJournalWrite] {
   let run_key : NodeModelQuota = {
     namespace_name: "client_runs",
     key: @publication_host.client_request_scope_cid(run.request),
+  }
+  if resumption is Some(selected) &&
+    !selected.lease.identifies(
+      selected.claim,
+      selected.intent_id,
+      selected.checkpoint_cid,
+      selected.resolution_cid,
+    ) {
+    @node_journal.abort_write(node_model_entry_unavailable())
   }
   let (save, recover) = bind_node_model_journal_write(
     journal,
@@ -327,6 +358,9 @@ pub fn client_bind_node_model_entry_write(
           value => client_fund_node_run_journal_decode(value, run.fund_run),
           point => reader.matches(point.namespace_name, point.key, None),
           fund_entry,
+          resume_claim=resumption.map(selected => {
+            (selected.lease, (selected.clock)())
+          }),
         )
         is Ok(Some(selected)) else {
         return Err(@model.ForeignOriginal)
@@ -371,6 +405,37 @@ pub fn client_bind_node_model_entry_write(
       @model.model_call_entry_journal_write_matches_saved(
         selected, prepared, actual,
       )
+    },
+    after_save=rows => {
+      if resumption is Some(claimed) {
+        // A second claimant may have taken over when the Write returned.
+        // Use the existing receipt Read, and keep the fixed Entry for observation.
+        guard @model.prepared_model_scope(prepared) is Some(scope) &&
+          run.read_row(
+            rows.record_reader(),
+            run_key,
+            @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+          )
+          is Ok(Some(actual)) &&
+          @publication_host.decode_client_run_journal_row_with_retained_identity(
+            actual.body,
+            run.request,
+            run.definition,
+            require_retained_identity=true,
+            before_construction=Some(value => {
+              client_fund_node_run_journal_decode(value, run.fund_run)
+            }),
+          )
+          is Ok((run_row, _, _)) &&
+          claimed.lease.permits_entry(
+            run_row,
+            @publication.model_invocation_scope_cid(scope),
+            (claimed.clock)(),
+          ) else {
+          return false
+        }
+      }
+      true
     },
   )
   // Only the acknowledged Entry supplies authority to send.

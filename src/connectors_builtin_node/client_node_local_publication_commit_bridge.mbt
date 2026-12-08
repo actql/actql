@@ -25,6 +25,18 @@ pub enum ClientNodePublicationWriteIssue {
 }
 
 ///|
+pub struct ClientNodeValuesPublication {
+  accepted : @publication_host.ClientLocalNodeValuesPublicationOriginal
+  prepare_terminal : (
+    @publication.PublicationCommitPreparation,
+    @publication.PublicationCommitReadView,
+  ) -> Result[
+    @publication_host.ClientJournalPhysicalWritePlan?,
+    ClientNodePublicationWriteIssue,
+  ]
+}
+
+///|
 struct NodeCommittedPublication {
   scope : @publication.PublicIndexRead
   key : String
@@ -255,7 +267,7 @@ fn NodeCommittedPublication::apply(
 #export_name("clientWithNodeLocalPublicationCommit")
 pub fn client_with_node_local_publication_commit(
   validation : @client_local_host.ClientProgramValidation,
-  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  publication : ClientNodeValuesPublication,
   original_store : @publication_host.ClientLocalPublicationStoreOriginal,
   schemas : FixedArray[String],
   payloads : FixedArray[NodePublicationSeal],
@@ -274,8 +286,8 @@ pub fn client_with_node_local_publication_commit(
   authorize_commit()
   @client_local_host.with_program_commit_checker(validation, preparation => {
     apply_node_local_publication_commit(
-      preparation, first, original_store, schemas, payloads, max_wire_bytes, max_nodes,
-      max_depth, store, current, authorize_return,
+      preparation, publication, original_store, schemas, payloads, max_wire_bytes,
+      max_nodes, max_depth, store, current, authorize_return,
     )
   })
 }
@@ -284,7 +296,7 @@ pub fn client_with_node_local_publication_commit(
 #export_name("clientWithNodeRetainedPublicationCommit")
 pub fn client_with_node_retained_publication_commit(
   validation : ClientStorePublicationValidation,
-  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  publication : ClientNodeValuesPublication,
   original_store : @publication_host.ClientLocalPublicationStoreOriginal,
   schemas : FixedArray[String],
   payloads : FixedArray[NodePublicationSeal],
@@ -305,15 +317,15 @@ pub fn client_with_node_retained_publication_commit(
   current()
   authorize_commit()
   apply_node_local_publication_commit(
-    preparation, first, original_store, schemas, payloads, max_wire_bytes, max_nodes,
-    max_depth, store, current, authorize_return,
+    preparation, publication, original_store, schemas, payloads, max_wire_bytes,
+    max_nodes, max_depth, store, current, authorize_return,
   ).map_err(issue => Commit(issue))
 }
 
 ///|
 fn apply_node_local_publication_commit(
   preparation : @publication.PublicationCommitPreparation,
-  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  publication : ClientNodeValuesPublication,
   original_store : @publication_host.ClientLocalPublicationStoreOriginal,
   schemas : FixedArray[String],
   payloads : FixedArray[NodePublicationSeal],
@@ -331,6 +343,7 @@ fn apply_node_local_publication_commit(
     Ok(view) => view
     Err(issue) => return Err(issue)
   }
+  let accepted = publication.accepted
   let outcome = if node_local_commit_originals_match(
       preparation, view, payloads,
     ) &&
@@ -348,12 +361,13 @@ fn apply_node_local_publication_commit(
         depth: max_depth,
       }
       @publication_host.bind_client_committed_node_write_context(
-        original_store, first, request, limits,
+        original_store, accepted, request, limits,
       )
       .bind(context => context.prepare_publication(rows, limits))
       .map_err(node_committed_publication_issue)
       .bind(plan => {
-        let captured_retention = match first.captured_result_retention(rows) {
+        let captured_retention = match
+          accepted.captured_result_retention(rows) {
           Ok(value) => value
           Err(issue) => return Err(node_committed_publication_issue(issue))
         }
@@ -367,8 +381,8 @@ fn apply_node_local_publication_commit(
           identity: @publication.publication_contract_identity(index),
           contract: @utf8.encode(@publication.publication_contract_json(index)),
         }
-        original
-        .apply(plan, store, current)
+        (publication.prepare_terminal)(preparation, view)
+        .bind(run_write => original.apply(plan, store, current, run_write?))
         .bind(recovered => {
           @node_journal.attempt(() => {
             current()

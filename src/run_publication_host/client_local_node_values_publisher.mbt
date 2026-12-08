@@ -7,11 +7,55 @@ fn client_local_node_values_publication_policy_cid() -> String {
 }
 
 ///|
+/// The accepted Run and Store originals needed by the existing publisher.
+/// Preparing a publisher never requires the first Write's issuance rows.
+pub struct ClientLocalNodeValuesPublicationOriginal {
+  priv request : ClientRequestIdentity
+  priv definition : @publication.PublicationContract
+  priv binding : String
+  priv account : ClientLocalNodePolicyAccount
+  priv policy_digest : String
+  priv retained_source : PreparedClientProgram?
+  priv model_compiled : ClientCompiledRun?
+}
+
+///|
+pub fn ClientLocalNodeValuesFirstWrite::publication_original(
+  self : Self,
+) -> ClientLocalNodeValuesPublicationOriginal {
+  let first = self.original
+  let prepared = match (first.captured_task_materials, first.infer_materials) {
+    (Some(task), _) => Some(task.compiled.owner)
+    (_, Some(model)) if prepared_client_has_checked_sources(
+        model.compiled.owner,
+      ) => Some(model.compiled.owner)
+    _ => None
+  }
+  {
+    request: first.request,
+    definition: first.definition,
+    binding: self.publication.body,
+    account: self.account,
+    policy_digest: @sha.hex_bytes(self.policy_digest),
+    retained_source: prepared,
+    model_compiled: first.infer_materials.map(model => model.compiled),
+  }
+}
+
+///|
+pub fn ClientLocalNodeValuesPublicationOriginal::matches_model_definition(
+  self : Self,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  self.model_compiled is Some(_) && physical_equal(self.definition, definition)
+}
+
+///|
 /// Bind the actual Node Values Run and its selected Store to the shared
 /// publication port. The trusted Host supplies current Run/Store custody and
 /// the live Account. An unchanged policy CID does not imply current consent.
 pub fn install_client_local_node_values_publisher(
-  first : ClientLocalNodeValuesFirstWrite,
+  original : ClientLocalNodeValuesPublicationOriginal,
   store : ClientLocalPublicationStoreOriginal,
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
@@ -25,10 +69,10 @@ pub fn install_client_local_node_values_publisher(
   @publication.PublicationPublisherIssue,
 ] {
   install_client_local_node_publisher(
-    first.original.request,
-    first.original.definition,
-    first.publication.body,
-    first.account,
+    original.request,
+    original.definition,
+    original.binding,
+    original.account,
     store,
     request,
     attempt,

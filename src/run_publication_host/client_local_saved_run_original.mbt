@@ -141,10 +141,16 @@ pub fn[E] inspect_client_local_saved_run_reference(
   } else {
     None
   }
-  // A completed companion and its publication were written together. The
-  // normal saved Result reader still has to open and verify the publication.
+  let published_model = checkpoint is Some(value) &&
+    value.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    value.state.status == @publication.Succeeded &&
+    value.resume_intent.map(intent => intent.state) ==
+    Some(@checkpoint.ResumeCompleted)
+  // The Model or Effect terminal record and publication share one Write.
+  // The saved reader opens and verifies the selected publication as usual.
   let owner_required : ClientLocalSavedRunSupport? = if published_effect_preview
-    is Some(_) {
+    is Some(_) ||
+    published_model {
     None
   } else if checkpoint is Some(_) {
     Some(SavedCheckpointOwnerRequired)

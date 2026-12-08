@@ -1,0 +1,426 @@
+///|
+/// A resolved Model Checkpoint and the exact retained Run row when it is
+/// still active. An archived answer can be replayed but cannot claim work.
+pub struct ClientClosedModelCheckpointOriginal {
+  request : ClientRequestIdentity
+  checkpoint : ClientCheckpointJournalRecord
+  priv approval : @checkpoint.ResumedApproval?
+  priv current : (
+    ClientJournalPhysicalRow,
+    (ClientRunJournalEncoding, String?, String?),
+  )?
+}
+
+///|
+/// Preparation material selected from this Run, independent of its
+/// installed compiler and permission to enter a Model call.
+pub struct ClientModelResumePreparationOriginal {
+  definition : @publication.PublicationContract
+  materials_wire : String
+  result_policy : @publication.CapturedEffectDependencyBody
+}
+
+///|
+pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
+  self : Self,
+  namespace_id : String,
+  authority_scope_cid : String,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+  fund : (Int64) -> Result[Unit, E],
+) -> Result[ClientModelResumePreparationOriginal, E] {
+  guard self.current is Some((row, (run, _, _))) &&
+    run.publication_policy_originals is Some(policy_wire) else {
+    return Err(custody_lost)
+  }
+  read_model_checkpoint_submission(
+    namespace_id,
+    authority_scope_cid,
+    row,
+    run,
+    self.checkpoint,
+    read,
+    () => true,
+    custody_lost,
+    Some(fund),
+  ).bind(original => {
+    guard original.task_materials is Some(materials_wire) else {
+      return Err(custody_lost)
+    }
+    let mut capacity_refusal = None
+    let policies = read_client_run_policy_originals(
+      policy_wire,
+      fund=Some(stage => {
+        guard client_task_policy_construction_capacity(stage)
+          is Some((retained, working)) else {
+          return false
+        }
+        match fund(retained + working) {
+          Ok(_) => true
+          Err(issue) => {
+            capacity_refusal = Some(issue)
+            false
+          }
+        }
+      }),
+    )
+    guard policies is Ok(policies) && policies.get(0) is Some(result_policy) else {
+      return Err(capacity_refusal.unwrap_or(custody_lost))
+    }
+    Ok({ definition: run.definition, materials_wire, result_policy, })
+  })
+}
+
+///|
+pub struct ClientModelResumeLease {
+  claim : @checkpoint.ResumeClaim
+  intent_id : String
+  lease_expires_ms : Int64
+  priv checkpoint_cid : String
+  priv scope_cid : String
+  priv resolution_cid : String
+  priv verified_resolution_cid : String
+  priv grant_expires_ms : Int64
+}
+
+///|
+pub fn ClientModelResumeLease::identifies(
+  self : Self,
+  claim : @checkpoint.ResumeClaim,
+  intent_id : String,
+  checkpoint_cid : String,
+  resolution_cid : String,
+) -> Bool {
+  self.claim == claim &&
+  self.intent_id == intent_id &&
+  self.checkpoint_cid == checkpoint_cid &&
+  self.resolution_cid == resolution_cid
+}
+
+///|
+/// Check the claim against the Run already selected inside the Entry Write.
+/// The original approval and its scope must still name this exact resume.
+pub fn ClientModelResumeLease::permits_entry(
+  self : Self,
+  run : ClientRunJournalEncoding,
+  scope_cid : String,
+  at_ms : Int64,
+) -> Bool {
+  guard !run.cancellation_requested() &&
+    run.checkpoint is Some(wire) &&
+    decode_client_checkpoint_journal_row_and_approval(
+      wire,
+      run.definition,
+      client_checkpoint_journal_limits(),
+    )
+    is Ok((checkpoint, Some(approval))) else {
+    return false
+  }
+  self.matches_current_claim(checkpoint, approval, scope_cid, at_ms)
+}
+
+///|
+fn ClientModelResumeLease::matches_current_claim(
+  self : Self,
+  checkpoint : ClientCheckpointJournalRecord,
+  approval : @checkpoint.ResumedApproval,
+  scope_cid : String,
+  at_ms : Int64,
+) -> Bool {
+  guard scope_cid == self.scope_cid &&
+    at_ms >= 0L &&
+    at_ms < self.grant_expires_ms &&
+    checkpoint.state.status == @publication.Resuming &&
+    checkpoint.artifact.checkpoint_cid == self.checkpoint_cid &&
+    approval.verified_resolution_cid == self.verified_resolution_cid &&
+    checkpoint.resume_intent_id == Some(self.intent_id) &&
+    checkpoint.resume_intent is Some(intent) else {
+    return false
+  }
+  @checkpoint.decide_resume_fence(intent, self.claim, at_ms) ==
+  @checkpoint.FenceCurrent
+}
+
+///|
+/// The authorization inputs preserved with this Checkpoint and its verified
+/// answer. The returned observation does not enter any Model call.
+pub fn ClientClosedModelCheckpointOriginal::observe_resume_authorization(
+  self : Self,
+  lease : ClientModelResumeLease,
+  scope_cid : String,
+  at_ms : Int64,
+) -> (ClientEffectCheckpointAuthorization, @checkpoint.ResumedApproval)? {
+  guard self.current is Some((_, (run, _, _))) &&
+    self.approval is Some(approval) &&
+    self.checkpoint.effect_authorization is Some(authorization) &&
+    !run.cancellation_requested() &&
+    lease.matches_current_claim(self.checkpoint, approval, scope_cid, at_ms) else {
+    return None
+  }
+  Some((authorization, approval))
+}
+
+///|
+/// Recover the publisher's accepted identity from the still-current Run.
+/// The old first Write is not recreated or issued again.
+pub fn ClientClosedModelCheckpointOriginal::publication_original(
+  self : Self,
+  lease : ClientModelResumeLease,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  now : Int64,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> (
+  ClientLocalNodeValuesPublicationOriginal,
+  @publication.PublicationContract,
+  String,
+)? {
+  guard self.current is Some((_, (run, Some(policy), _))) &&
+    self.approval is Some(approval) &&
+    !run.cancellation_requested() &&
+    lease.matches_current_claim(self.checkpoint, approval, lease.scope_cid, now) &&
+    installed.authority_scope_cid ==
+    client_request_authority_scope_cid(run.request) &&
+    run.publication_binding is Some(binding) &&
+    @publication.publication_contract_identity(run.definition) ==
+    @publication.publication_contract_identity(definition) &&
+    client_compiled_run_has_infers(compiled) &&
+    validate_client_run_binding(
+      run.request,
+      compiled.owner,
+      compiled,
+      definition,
+    )
+    is Ok(_) &&
+    @sha.text_hex(policy) is Ok(policy_digest) &&
+    client_saved_run_retention(@utf8.encode(policy), run.request, definition)
+    is Ok(retention) &&
+    client_compiled_run_infer_observation_policy(compiled) is Some(policy_cid) &&
+    @publication.result_retention_policy_construction_geometry(
+      retention, policy_cid, 8192, 512, 8,
+    )
+    is Ok(geometry) &&
+    geometry
+    .map(value => fund(value.bytes, value.nodes, value.depth))
+    .unwrap_or(true) &&
+    @publication.issue_result_retention_for_data_policy(
+      retention, policy_cid, 8192, 512, 8,
+    )
+    is Ok(retention) else {
+    return None
+  }
+  let retained_source = if prepared_client_has_checked_sources(compiled.owner) {
+    Some(compiled.owner)
+  } else {
+    None
+  }
+  Some(
+    (
+      {
+        request: run.request,
+        definition,
+        binding,
+        account: installed.account,
+        policy_digest,
+        retained_source,
+        model_compiled: Some(compiled),
+      },
+      retention,
+      policy_cid,
+    ),
+  )
+}
+
+///|
+/// Close the exact claimed Model Run in the same Write that publishes its
+/// result. The predecessor row prevents cancellation or a newer claim from
+/// racing publication even if the payload was staged earlier.
+pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(
+  self : Self,
+  lease : ClientModelResumeLease,
+  publication : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  now : Int64,
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  let checkpoint = self.checkpoint
+  let limits = client_checkpoint_journal_limits()
+  guard self.current is Some((row, (run, policy, observation))) &&
+    self.approval is Some(approval) &&
+    !run.cancellation_requested() &&
+    lease.matches_current_claim(checkpoint, approval, lease.scope_cid, now) &&
+    checkpoint.resume_intent is Some(intent) &&
+    publication.view_contract(view, 0) is Ok(definition) &&
+    @publication.publication_contract_identity(definition) ==
+    @publication.publication_contract_identity(run.definition) &&
+    @values.epoch_milliseconds_timestamp(now) is Some(at) &&
+    publication.prepare_committed_run_state_wire(
+      view,
+      at,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Ok(state_wire) &&
+    @checkpoint.admit_run_state_wire(state_wire, limits) is Ok(state) &&
+    state.run_id == checkpoint.state.run_id else {
+    return Err(InvalidOriginal)
+  }
+  let next = {
+    ..checkpoint,
+    state,
+    updated_at: at,
+    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+  }
+  encode_effect_checkpoint_on_run(
+    run,
+    policy,
+    observation,
+    next,
+    Some(before_encode),
+  ).map(body => {
+    effect_run_checkpoint_plan(row, body, [
+      { namespace_name: "client_runs", row, },
+    ])
+  })
+}
+
+///|
+pub(all) enum ClientModelResumeClaim {
+  ModelClaimed(ClientModelResumeLease)
+  ModelClaimBusy
+  ModelClaimCompleted
+  ModelClaimInvalidated
+  ModelClaimNeedsObservation
+}
+
+///|
+pub struct ClientModelResumeTransition {
+  claim : ClientModelResumeClaim
+  write : ClientJournalPhysicalWritePlan?
+}
+
+///|
+/// Stage a claim on the approved Run. A refused binding may terminate work
+/// only before the first durable Model Entry. Claiming is not a send permit.
+pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
+  self : Self,
+  grant : @checkpoint.ModelInvocationGrant,
+  installed : @checkpoint.ResumeBinding,
+  claimant : String,
+  lease_ms : Int64,
+  at : String,
+  has_entered : () -> Bool,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[ClientModelResumeTransition, ClientEffectResolutionOriginalIssue] {
+  let checkpoint = self.checkpoint
+  guard self.current is Some((row, (run, policy, observation))) else {
+    return Ok({ claim: ModelClaimCompleted, write: None, })
+  }
+  guard checkpoint.resume_intent_id is Some(intent_id) &&
+    checkpoint.resume_intent is Some(intent) &&
+    self.approval is Some(approval) &&
+    approval.checkpoint_cid ==
+    @checkpoint.model_invocation_grant_checkpoint_cid(grant) &&
+    approval.verified_resolution_cid ==
+    @checkpoint.model_invocation_grant_verified_resolution_cid(grant) &&
+    @checkpoint.model_invocation_grant_current(grant, at) &&
+    @values.timestamp_epoch_milliseconds(
+      @checkpoint.model_invocation_grant_expires_at(grant),
+    )
+    is Some(grant_expires_ms) &&
+    @values.timestamp_epoch_milliseconds(at) is Some(now_ms) else {
+    return Err(InvalidOriginal)
+  }
+  if run.cancellation_requested() {
+    return Ok({ claim: ModelClaimNeedsObservation, write: None, })
+  }
+  let current = model_checkpoint_resume_binding(
+    @publication.model_invocation_scope_execution_context(
+      @checkpoint.model_invocation_grant_scope(grant),
+    ),
+    installed,
+  )
+  let stage = next => {
+    encode_effect_checkpoint_on_run(run, policy, observation, next, Some(fund)).map(body => {
+        effect_run_checkpoint_plan(row, body, [
+          { namespace_name: "client_runs", row, },
+        ])
+      },
+    )
+  }
+  match
+    @checkpoint.decide_resume_claim(
+      intent,
+      claimant,
+      now_ms,
+      lease_ms,
+      checkpoint.binding,
+      current,
+    ) {
+    Ok(@checkpoint.ClaimBusy) => Ok({ claim: ModelClaimBusy, write: None, })
+    Ok(@checkpoint.ClaimCompleted) =>
+      Ok({ claim: ModelClaimCompleted, write: None, })
+    Ok(@checkpoint.ClaimIntent(generation, lease_expires_ms)) => {
+      guard checkpoint.state.status == @publication.Resuming else {
+        return Err(InvalidOriginal)
+      }
+      let claim : @checkpoint.ResumeClaim = { claimant, generation, }
+      stage(
+        effect_resume_claimed_checkpoint(
+          checkpoint, claim, lease_expires_ms, false,
+        ),
+      ).map(write => {
+        claim: ModelClaimed({
+          claim,
+          intent_id,
+          lease_expires_ms,
+          checkpoint_cid: checkpoint.artifact.checkpoint_cid,
+          scope_cid: checkpoint.artifact.checkpoint.required_artifact_cid,
+          resolution_cid: approval.resolution_cid,
+          verified_resolution_cid: approval.verified_resolution_cid,
+          grant_expires_ms,
+        }),
+        write: Some(write),
+      })
+    }
+    Ok(@checkpoint.ClaimInvalidated(generation)) => {
+      if has_entered() {
+        return Ok({ claim: ModelClaimNeedsObservation, write: None, })
+      }
+      guard checkpoint.state.status == @publication.Resuming else {
+        return Err(InvalidOriginal)
+      }
+      let limits = client_checkpoint_journal_limits()
+      @checkpoint.issue_revalidation_failed_run_state(
+        checkpoint.state.run_id,
+        at,
+        checkpoint.declared_results,
+        [],
+        limits,
+      )
+      .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+      .map_err(issue => ClientEffectResolutionOriginalIssue::State(issue))
+      .bind(state => {
+        stage({
+          ..checkpoint,
+          state,
+          updated_at: at,
+          resume_intent: Some({
+            state: @checkpoint.ResumeCompleted,
+            generation,
+            claimant,
+            lease_expires_ms: now_ms + lease_ms,
+          }),
+        })
+      })
+      .map(write => { claim: ModelClaimInvalidated, write: Some(write), })
+    }
+    Ok(@checkpoint.ClaimSettlement(_, _)) => Err(InvalidOriginal)
+    Err(issue) => Err(Resume(issue))
+  }
+}

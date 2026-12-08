@@ -194,7 +194,7 @@ type InstallOptions = Pick<Composed, 'registry' | 'values' | 'fragment' | 'order
   computeConfigurations?: Composed['computeConfigurations'];
 }>;
 type RunInput = Pick<Composed, 'principalId' | 'signal' |
-  'replay' | 'submission' | 'existingModel' | 'modelClaim' | 'selectModelJournal'> & Readonly<{
+  'replay' | 'submission' | 'existingModel' | 'modelClaim' | 'selectModelJournal' | 'acceptedRetention'> & Readonly<{
   preparedProgram: Generate['preparedProgram']; store: Store | ModelEvidenceLimit;
   retainExecution(owner: Releasable): void;
   plan: Plan; acquiredInfer?: Acquired; acquiredContent?: Content; beginPhysicalWork?(): void;
@@ -225,7 +225,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
   const control = core.publicationControl;
   const run = async ({preparedProgram, plan, store, principalId, signal,
     retainExecution, acquiredInfer, acquiredContent, replay = false, beginPhysicalWork = () => {},
-    submission, existingModel, modelClaim, selectModelJournal, completeModelPublication, assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
+    submission, existingModel, modelClaim, selectModelJournal, completeModelPublication, acceptedRetention: restoredRetention,
+    assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
     const selected = selections.get(preparedProgram);
     if (selected === undefined || selected.graph !== plan.inferGraph) {
       throw new Error('InstalledInferSelectionMissing');
@@ -331,7 +332,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
           completeModelPublication, ...journalSelection,
           prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid, storeAuthorityCid,
           now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
-          originalPreparation: restoredRequestModel});
+          originalPreparation: restoredRequestModel, acceptedRetention: restoredRetention});
       }
     }
     const originalInstallation = restoredRequestModel === undefined ? selected.originalReadInstallation : undefined;
@@ -469,7 +470,9 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       restoredInput = token === undefined ? undefined : {token, snapshot: token.snapshot,
         capturedContent: modelController.capturedContent(token, plan.runDefinition.identity),
         capturedContentBinding: modelController.capturedContentBinding(token, plan.runDefinition.identity),
-        sendSlots: () => modelController.state(existingModel!.inventory).slots,
+        ...(existingModel!.approved === undefined
+          ? {sendSlots: () => modelController.state(existingModel!.inventory).slots}
+          : {sendMask: existingModel!.approved.sendMask}),
         savedScope: modelController.savedScope(plan, preparedProgram, selected as ModelSelection, token)};
       sources = restoredInput === undefined
         ? keyed ? [acquiredContent?.sourceEvidence!, acquiredContent?.keyedSourceEvidence!]
@@ -999,7 +1002,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       ioNotification: (composedInput === undefined || directRequestModel !== undefined || restoredRequestModel !== undefined) &&
         selected.entryPersistence === 'async' ? createInferIoNotification() : undefined,
       retainOperation(value) { operation = value; }});
-    const acceptedRetention = borrowRetention(managedPublication);
+    const acceptedRetention = restoredRetention ?? borrowRetention(managedPublication);
     captureOwner = openNodeInferCaptureCustody({moon, control, operation: operation!,
       plan, store, storeAuthorityCid, replay: false, durableCalls: true, faultInjection,
       sourceEvidence: sources,
@@ -1041,7 +1044,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
               originalPreparation: originalPreparation as (OfferedOriginal & OpenModel['originalPreparation']) | undefined,
               ...(sourceContinuation === undefined || restoredInput !== undefined ? {}
                 : {sourceContinuation: await sourceContinuation.retainAll()})});
-            captureOwner.configureModelJournal({observe: continuation.observe, entry: continuation.entry});
+            captureOwner.configureModelJournal({observe: continuation.observe, entry: continuation.entry,
+              runEvidence: continuation.runEvidence, persistOriginalSettlement: continuation.persistOriginalSettlement, restored: continuation.restored});
             // Saved/unknown records first re-enter the same normal owner without
             // any fresh permission. A still-unsent slot yields Waiting again.
             if (existingModel !== undefined) continue;

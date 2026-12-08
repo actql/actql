@@ -98,15 +98,6 @@ pub fn client_model_run_evidence_address(
 }
 
 ///|
-pub fn client_model_definition_is_original(
-  first : ClientLocalNodeValuesFirstWrite,
-  definition : @publication.PublicationContract,
-) -> Bool {
-  first.original.infer_materials is Some(_) &&
-  physical_equal(first.original.definition, definition)
-}
-
-///|
 pub struct ClientLocalNodeModelJournalOriginal {
   compiled : ClientCompiledRun
   request : ClientRequestIdentity
@@ -125,6 +116,26 @@ pub fn client_model_journal_original(
     request: original.request,
     definition: original.definition,
     publication: first.publication,
+  })
+}
+
+///|
+/// Use the restored Run's accepted publisher with the same Model journal
+/// original used by initial execution.
+pub fn ClientLocalNodeValuesPublicationOriginal::model_journal_original(
+  self : Self,
+  publication : ClientLocalNodeValuesPublicationBinding,
+) -> ClientLocalNodeModelJournalOriginal? {
+  guard self.model_compiled is Some(compiled) &&
+    physical_equal(self.definition, publication.definition) &&
+    self.binding == publication.body else {
+    return None
+  }
+  Some({
+    compiled,
+    request: self.request,
+    definition: self.definition,
+    publication,
   })
 }
 

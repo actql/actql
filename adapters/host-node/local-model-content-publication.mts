@@ -270,12 +270,14 @@ export function inferTaskPublicationPlan<Retention, Issued extends IssuedPublica
   try {
     const observation = JSON.parse(issued.observation.wire) as {data_policy_cid: string; captured_input_artifact_cids: string[]};
     if (acceptedRetention !== undefined) {
-      if (managedPublication === undefined || observation.data_policy_cid !== acceptedRetention.dataPolicyCid) {
+      if (observation.data_policy_cid !== acceptedRetention.dataPolicyCid) {
         throw new TypeError('ClientNodeModelFirstWritePolicyMismatch');
       }
       assertCurrent!();
-      managedProgramPublicationCurrent(moon, preparedProgram, admitted, managedPublication,
-        managedPublication.value, managedPublication.request);
+      if (managedPublication !== undefined) {
+        managedProgramPublicationCurrent(moon, preparedProgram, admitted, managedPublication,
+          managedPublication.value, managedPublication.request);
+      }
     }
     const originalRetention = acceptedRetention !== undefined ? acceptedRetention.forPublication()
       : managedPublication === undefined ? undefined

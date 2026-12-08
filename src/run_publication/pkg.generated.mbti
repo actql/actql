@@ -1008,6 +1008,8 @@ pub fn model_invocation_scope_boundary(BoundModelInvocationScope) -> ModelInvoca
 
 pub fn model_invocation_scope_cid(BoundModelInvocationScope) -> String
 
+pub fn model_invocation_scope_execution_context(BoundModelInvocationScope) -> String
+
 pub fn model_invocation_scope_input_cid(BoundModelInvocationScope) -> String
 
 pub fn model_invocation_scope_prepared_cid(BoundModelInvocationScope) -> String
@@ -1748,6 +1750,7 @@ pub struct BoundModelHttpFailure {
 pub struct BoundModelInvocationScope {
   // private fields
 }
+pub fn BoundModelInvocationScope::run_evidence(Self) -> (RunEvidenceValue, RunEvidenceValue)
 
 pub struct BoundModelRawCapturePolicy {
   // private fields

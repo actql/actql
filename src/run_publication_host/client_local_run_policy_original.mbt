@@ -396,6 +396,15 @@ pub fn validate_client_local_run_policy_original_run(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
 ) -> Result[Unit, ClientLocalRunPolicyProfileIssue] {
+  client_saved_run_retention(body, request, definition).map(_ => ())
+}
+
+///|
+fn client_saved_run_retention(
+  body : Bytes,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> Result[@publication.PublicationContract, ClientLocalRunPolicyProfileIssue] {
   let fields = match
     client_local_original_record_fields(body, local_run_policy_original_keys()) {
     Ok(value) => value
@@ -442,7 +451,7 @@ pub fn validate_client_local_run_policy_original_run(
       definition,
       fields[1],
     ) {
-    Ok(())
+    Ok(retention)
   } else {
     Err(InvalidOriginal)
   }

@@ -145,6 +145,15 @@ fn prepare_client_run_state_update_body(
     Ok(value) => value
     Err(issue) => return Err(Observation(issue))
   }
+  // Waiting and resuming expose the authenticated Checkpoint's Run revision.
+  // The first published observation must follow that same public sequence.
+  let next = if manifest is Some(_) &&
+    original.checkpoint is Some(_) &&
+    snapshot.run is Some(run) {
+    Int64::max(next, run.revision)
+  } else {
+    next
+  }
   let unchanged = next == revision && prior is Some(_)
   if !unchanged && snapshot.submission.revision == 9223372036854775807L {
     return Err(RevisionExhausted)

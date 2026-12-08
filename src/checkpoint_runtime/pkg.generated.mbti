@@ -4,6 +4,7 @@ package "actql/actql/checkpoint_runtime"
 import {
   "actql/actql/run_publication",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -16,6 +17,8 @@ pub fn admit_checkpoint_resolution(SealedCheckpoint, String, String?, HostAuthen
 pub fn admit_checkpoint_wire(String, WireLimits) -> Result[SealedCheckpoint, CheckpointIssue]
 
 pub fn admit_immediate_resolution(CheckpointRequest, String, String?, HostAuthentication, Array[ReviewerAuthority], String, WireLimits, model_binding? : ModelCheckpointBinding) -> Result[ImmediateAdmittedResolution, ResolutionIssue]
+
+pub fn admit_model_original_evidence(String, String) -> @run_publication.RunEvidenceValue raise ModelOriginalFailure
 
 pub fn admit_run_state_wire(String, WireLimits) -> Result[RunStateView, RunStateWireIssue]
 
@@ -77,9 +80,19 @@ pub fn model_invocation_grant_scope(ModelInvocationGrant) -> @run_publication.Bo
 
 pub fn model_invocation_grant_verified_resolution_cid(ModelInvocationGrant) -> String
 
+pub fn model_original_field(@json.Json, String) -> @json.Json raise ModelOriginalFailure
+
+pub fn model_original_integer(@json.Json, String) -> Int64 raise ModelOriginalFailure
+
+pub fn model_original_text(@json.Json, String) -> String raise ModelOriginalFailure
+
+pub fn model_scope_fields(@run_publication.BoundModelInvocationScope) -> Map[String, @json.Json]
+
 pub fn parse_checkpoint_kind(String) -> CheckpointKind?
 
 pub fn parse_checkpoint_requirement(String) -> CheckpointRequirement?
+
+pub fn parse_model_original(String) -> @json.Json raise ModelOriginalFailure
 
 pub fn parse_run_status(String) -> @run_publication.RunOutcomeStatus?
 
@@ -89,7 +102,13 @@ pub fn prepare_resolution_proof(SealedCheckpoint, String, WireLimits) -> Result[
 
 pub fn prepare_waiting_run_state_body(SealedCheckpoint, String, Array[String], WireLimits) -> Result[String, RunStateWireIssue]
 
+pub fn read_captured_model_scope(@json.Json, String) -> @run_publication.BoundModelInvocationScope raise ModelOriginalFailure
+
 pub fn read_checkpoint_resolution_proof_input(String, WireLimits) -> Result[CheckpointResolutionProofInput, ResolutionIssue]
+
+pub fn read_model_original_run(String) -> (@run_publication.RunPublicationAdmission, @run_publication.PublicationContract) raise ModelOriginalFailure
+
+pub fn read_model_scope_originals(@json.Json) -> @run_publication.BoundModelInvocationScope raise ModelOriginalFailure
 
 pub fn resolution_effect(SealedCheckpoint, ResolutionDecision, unknown_effects? : Array[String]) -> ResolutionEffect
 
@@ -132,6 +151,9 @@ pub fn verified_resolution_attestation_preimage(String, WireLimits) -> Result[St
 pub fn waiting_exit_status(Array[String]) -> @run_publication.RunOutcomeStatus
 
 // Errors
+pub(all) suberror ModelOriginalFailure {
+  ModelOriginalFailed(String)
+}
 
 // Types and methods
 pub struct AdmittedResolution {
@@ -232,13 +254,20 @@ pub struct CheckpointResolutionProofInput {
   signature : String
   // private fields
 }
-pub fn CheckpointResolutionProofInput::admit(Self, SealedCheckpoint, String?, HostAuthentication, Array[ReviewerAuthority], String) -> Result[AdmittedResolution, ResolutionIssue]
+pub fn CheckpointResolutionProofInput::admit(Self, SealedCheckpoint, String?, HostAuthentication, Array[ReviewerAuthority], String, model_binding? : ModelCheckpointBinding) -> Result[AdmittedResolution, ResolutionIssue]
 pub fn CheckpointResolutionProofInput::checkpoint_reference(Self) -> (String, String)?
+pub fn CheckpointResolutionProofInput::closed_model_proof(Self, SealedCheckpoint, String?, HostAuthentication, Array[ReviewerAuthority], String, String?) -> Result[ClosedModelAnswerProof, ResolutionIssue]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CheckpointSubject {
   PrepareAttempt(prepare_attempt_id~ : String)
   RunUnit(run_id~ : String, unit_id~ : String, run_definition_cid~ : String)
+}
+
+pub struct ClosedModelAnswerProof {
+  decision : ResolutionDecision
+  resolution_cid : String
+  approval_proof : (String, String, String)?
 }
 
 #derive(Eq, @debug.Debug)

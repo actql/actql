@@ -7,7 +7,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {fundInferCaptureInventory, fundedInferCaptureInventoryCount, fundedInferStoppedAttemptCount} from './infer-operation.mjs';
 import type {openNodeComposedInferProvider} from './infer-operation.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {NodeModelRunEvidence} from './model-entry-journal.mjs';
+import type {NodeModelRunEvidence, RestoredModelCall} from './model-entry-journal.mjs';
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 
@@ -27,7 +27,7 @@ export type PersistOriginalModelSettlement = (operation: Operation, entry: Model
   settlement: unknown; exporter: unknown; wire: string;
 }>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure'}>>;
 type EntryJournal = Readonly<{observe: ObserveEntry; entry: ReadEntry; runEvidence?: NodeModelRunEvidence;
-  persistOriginalSettlement?: PersistOriginalModelSettlement}>;
+  persistOriginalSettlement?: PersistOriginalModelSettlement; restored?: readonly RestoredModelCall[]}>;
 type HoldingPhase = 'entered' | 'settled';
 type Settlement = {settlement: unknown; entry: ModelEntry; wire: string; complete: boolean; exporter?: unknown};
 type FaultDetails = Readonly<{role: HoldingName; slot: number} | {complete: boolean} |
@@ -360,10 +360,8 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       // attempt. A completed Model refuses the stopped-only usage reader;
       // do not reopen it merely because publication was never acquired.
       // Other/unknown attempts still retire their original reader below.
-      if (entry !== undefined) {
-        const acknowledgedAttempt = durableSettlements!.get(slot);
-        if (acknowledgedAttempt !== undefined && acknowledgedAttempt === entry.attemptCid) continue;
-      }
+      const acknowledgedAttempt = durableSettlements!.get(slot);
+      if (acknowledgedAttempt !== undefined && (entry === undefined || acknowledgedAttempt === entry.attemptCid)) continue;
       if (typeof operation!.advanceStoppedAttemptUsage !== 'function') {
         throw new Error('InstalledInferRawUsageUnavailable');
       }
@@ -489,7 +487,8 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       for (let slot = 0; slot < count!; slot++) {
         if (captureOnly || !replay && originalSlotsStored) {
           const entry = modelEntryFor?.(slot);
-          if (entry === undefined || durableSettlements!.get(slot) !== entry.attemptCid) {
+          const acknowledgedAttempt = durableSettlements!.get(slot);
+          if (acknowledgedAttempt === undefined || entry !== undefined && acknowledgedAttempt !== entry.attemptCid) {
             throw new Error('InferSettlementNotDurable');
           }
         }
@@ -635,7 +634,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
         ...(usage === undefined ? {} : {usage}),
         calls: Object.freeze(calls)});
     },
-    configureModelJournal({observe, entry, runEvidence: selectedEvidence, persistOriginalSettlement: selectedSettlement}) {
+    configureModelJournal({observe, entry, runEvidence: selectedEvidence, persistOriginalSettlement: selectedSettlement, restored}) {
       if (publicationCleaned || reclaimed || !durableCalls || typeof observe !== 'function' || observeModelEntry !== undefined) {
         throw new TypeError('InvalidInferModelJournal');
       }
@@ -644,6 +643,9 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       modelEntryFor = entry;
       runEvidence = selectedEvidence;
       persistOriginalSettlement = selectedSettlement;
+      for (const call of restored ?? []) {
+        if (call.state !== 'EnteredUnknown') durableSettlements!.set(call.slot, call.attemptCid);
+      }
       operation!.installSettlementCleanup(async settlement => {
         if (publicationCleaned || reclaimed) throw new Error('ForeignInferSettlement');
         const receipt = entry(operation!.settlementSlot(settlement)!);
