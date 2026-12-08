@@ -90,9 +90,33 @@ static bool native_read_begin_close(actql_native_read_lifetime *read) {
 }
 
 #if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+typedef union {
+    max_align_t alignment;
+    struct {
+        actql_native_read_lifetime *read;
+        size_t bytes;
+        pid_t process;
+    } original;
+} native_read_buffer;
+
+int actql_native_owned_checked_read_working_status(actql_owned_capacity *owner, size_t bytes) {
+    size_t metadata = sizeof(native_read_buffer);
+    if (!bytes || bytes > PTRDIFF_MAX - metadata || !lock_command_memory())
+        return ACTQL_OWNED_INVALID;
+    int status = ACTQL_OWNED_INVALID;
+    if (known_command_owner(owner) && current_command_owner(owner) &&
+        command_memory_read && current_command_read(command_memory_read) &&
+        !command_memory_read->closing) {
+        status = command_memory_can_charge(owner, metadata + bytes)
+            ? ACTQL_OWNED_OK : ACTQL_OWNED_EXHAUSTED;
+    }
+    unlock_command_memory();
+    return status;
+}
+
 static bool native_read_reserve_storage(actql_native_read_lifetime *read, size_t bytes,
                                         bool buffer) {
-    size_t metadata = sizeof(command_memory_allocation);
+    size_t metadata = sizeof(native_read_buffer);
     if (!bytes || bytes > PTRDIFF_MAX - metadata ||
         !actql_native_read_is_current(read) || !lock_command_memory())
         return false;
@@ -125,7 +149,7 @@ bool actql_native_read_reserve_library_heap(actql_native_read_lifetime *read, si
 
 static bool native_read_return_storage(actql_native_read_lifetime *read, size_t bytes,
                                        bool buffer) {
-    size_t metadata = sizeof(command_memory_allocation);
+    size_t metadata = sizeof(native_read_buffer);
     if (!bytes || bytes > PTRDIFF_MAX - metadata ||
         !read || read->process != getpid() || !lock_command_memory())
         return false;
@@ -158,15 +182,6 @@ static bool native_read_observe_buffers(const actql_native_read_lifetime *read, 
     unlock_command_memory();
     return true;
 }
-
-typedef union {
-    max_align_t alignment;
-    struct {
-        actql_native_read_lifetime *read;
-        size_t bytes;
-        pid_t process;
-    } original;
-} native_read_buffer;
 
 #if defined(ACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS)
 static size_t detached_buffer_count;

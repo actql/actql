@@ -303,11 +303,16 @@ static void *allocate_extent(actql_bootstrap_backing *record,
     extent->working_selected = false;
 #endif
     if (bytes > 0 && (uint64_t)bytes <= SIZE_MAX) {
-        extent->status = domain_storage
-            ? actql_native_owned_allocate_in_process_domain(record->lease,
-                                    (size_t)bytes, &extent->address)
-            : actql_native_owned_allocate(record->lease,
-                                    (size_t)bytes, 1, &extent->address);
+        if (domain_storage) {
+            extent->status = actql_native_owned_allocate_in_process_domain(record->lease,
+                                               (size_t)bytes, &extent->address);
+        }
+#if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+        else {
+            extent->status = actql_native_owned_allocate(record->lease,
+                                             (size_t)bytes, 1, &extent->address);
+        }
+#endif
     }
     return extent;
 }

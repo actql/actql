@@ -88,7 +88,7 @@ static void original_read_identity(const char *image) {
   moonbit_decref(root_acquisition);
   const char *crypto_image = getenv("ACTQL_TEST_NATIVE_CRYPTO_COMMAND_COMPONENT");
   const int64_t crypto_heap = 2 * 1024 * 1024;
-  const int64_t allocation_overhead = (int64_t)sizeof(command_memory_allocation);
+  const int64_t allocation_overhead = (int64_t)sizeof(native_read_buffer);
   void *crypto;
   if (crypto_image) {
     moonbit_bytes_t crypto_path = bytes(crypto_image);

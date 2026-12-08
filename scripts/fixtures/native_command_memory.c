@@ -44,14 +44,14 @@ static void requires_original_read(actql_owned_capacity *domain, actql_read_cont
     assert(native_read_can_enter(&original));
     native_read_enter(&original);
     assert(native_read_holders(&original) == 0);
-    size_t before = domain->ceiling - domain->used - sizeof(command_memory_allocation);
+    size_t before = domain->ceiling - domain->used - sizeof(native_read_buffer);
     assert(actql_native_owned_checked_read_working_status(domain, before) == ACTQL_OWNED_OK);
     void *memory = actql_native_read_buffer_allocate(37);
     assert(memory != NULL);
     uint64_t inventory[16] = {0};
     assert(native_read_observe_buffers(&original, inventory));
     assert(inventory[2] == 1 && inventory[3] == 1);
-    size_t after = before - 37 - sizeof(command_memory_allocation);
+    size_t after = before - 37 - sizeof(native_read_buffer);
     assert(actql_native_owned_checked_read_working_status(domain, before) == ACTQL_OWNED_EXHAUSTED);
     assert(actql_native_owned_checked_read_working_status(domain, after + 1) == ACTQL_OWNED_EXHAUSTED);
     assert(actql_native_read_buffer_allocate(after + 1) == NULL);
@@ -130,9 +130,6 @@ int main(void) {
     assert(actql_native_owned_enter(root) == ACTQL_OWNED_INVALID);
     assert(actql_native_owned_bound_allocations(domain, 3 * page) == ACTQL_OWNED_OK);
     assert(actql_native_owned_bound_allocations(domain, 8 * page) == ACTQL_OWNED_INVALID);
-    void *overflow = NULL;
-    assert(actql_native_owned_allocate(domain, 3 * page, 1, &overflow) == ACTQL_OWNED_EXHAUSTED);
-    assert(overflow == NULL);
     actql_read_context *first = NULL, *second = NULL;
     assert(actql_read_context_create(domain, &first) == ACTQL_OWNED_OK);
     assert(actql_read_context_create(domain, &second) == ACTQL_OWNED_OK);
