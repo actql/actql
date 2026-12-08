@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, realpathSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, realpathSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -28,6 +28,14 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
     ...(process.platform === 'linux' ? ['-ldl', '-lm'] : [])];
   compile([...loaderInputs, '-o', executable]);
   const sqliteHeaders = process.env.ACTQL_TEST_SQLITE_HEADER_DIR;
+  const sqliteComponent = process.env.ACTQL_TEST_NATIVE_SQLITE_COMMAND_COMPONENT;
+  const cryptoComponent = process.env.ACTQL_TEST_NATIVE_CRYPTO_COMMAND_COMPONENT;
+  if (sqliteComponent !== undefined) {
+    assert(sqliteHeaders !== undefined && existsSync(join(sqliteHeaders, 'sqlite3.h')),
+      'The prepared SQLite component requires its original header');
+    assert(existsSync(sqliteComponent), 'The prepared SQLite component is required');
+  }
+  if (cryptoComponent !== undefined) assert(existsSync(cryptoComponent), 'The prepared Crypto component is required');
   const sqliteInputs: string[] = [];
   if (sqliteHeaders !== undefined) {
     const sqliteObject = join(scratch, 'sqlite.o');
@@ -43,7 +51,9 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
     '-I', scratch, join(root, 'src/platform_native/signature/signature_stub.c'), ...sqliteInputs,
     '-o', scopedExecutable]);
   const titles = new Map([
-    ['scoped-original-read', 'HTTP Library and Client reject a foreign Read and keep the original until TLS ACK'],
+    ['scoped-original-read', sqliteComponent !== undefined && cryptoComponent !== undefined
+      ? 'Prepared SQLite and Crypto reject a foreign Read and return their original heap charges after close'
+      : 'HTTP Library and Client reject a foreign Read and keep the original until TLS ACK'],
     ['tls-ack-retry', 'checked HTTP Library close holds its original TLS image until its ACK'],
     ['inflight', 'HTTP client refuses a second request while the original request is active'],
   ]);

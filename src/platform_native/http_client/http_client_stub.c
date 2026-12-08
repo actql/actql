@@ -1029,6 +1029,11 @@ static bool actql_bearer_b64token(const unsigned char *token, size_t length) {
   return index == length;
 }
 
+static void actql_clear_secret(void *buffer, size_t length) {
+  volatile unsigned char *bytes = buffer;
+  for (size_t index = 0; index < length; index++) bytes[index] = 0;
+}
+
 // Reads "Authorization: Bearer <token>" from an exact local file for one
 // request. The checks apply to the opened descriptor: a regular file owned by
 // this process's user, not readable or writable by group or others, the same
@@ -1119,7 +1124,7 @@ static bool actql_read_bearer_authorization(actql_native_http_client *client,
        memcmp(secret, verified_secret, secret_length) != 0)) {
     secret_valid = false;
   }
-  memset(verified_secret, 0, sizeof(verified_secret));
+  actql_clear_secret(verified_secret, sizeof(verified_secret));
   struct stat completed_secret;
   if (!secret_valid || fstat(descriptor, &completed_secret) != 0 ||
       !actql_same_file_generation(&opened_secret, &completed_secret) ||
@@ -1161,7 +1166,7 @@ static bool actql_read_bearer_authorization(actql_native_http_client *client,
     memcpy(authorization + sizeof(prefix) - 1, secret, secret_length);
     authorization[authorization_length] = '\0';
   }
-  memset(secret, 0, sizeof(secret));
+  actql_clear_secret(secret, sizeof(secret));
   if (authorization == NULL) return false;
   *authorization_out = authorization;
   *authorization_length_out = authorization_length;
@@ -1170,7 +1175,7 @@ static bool actql_read_bearer_authorization(actql_native_http_client *client,
 
 static void actql_forget_authorization(char *authorization, size_t length) {
   if (authorization == NULL) return;
-  memset(authorization, 0, length);
+  actql_clear_secret(authorization, length);
   free(authorization);
 }
 
