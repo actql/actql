@@ -52,6 +52,8 @@ import {
 }
 
 // Values
+pub const CLIENT_CANCELLATION_ATTEMPT_UNCONSUMED : String = "attempt_uncommitted_unconsumed"
+
 pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int32 = 262144
 
 pub const CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION : String = "actql-native-captured-content-custody/0.1"
@@ -509,6 +511,10 @@ pub fn[R] client_cancellation_append_record(ClientCancellationJournalAppend[R]) 
 pub fn[R] client_cancellation_append_rows(ClientCancellationJournalAppend[R]) -> (String, Bytes, Bytes, Int64, Bytes)?
 
 pub fn client_cancellation_append_saved_physical_mutations(ClientCancellationJournalAppend[ClientLocalSavedRunOriginal], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue]
+
+pub fn client_cancellation_attempt_kind(ClientRunCancellationAction) -> String
+
+pub fn client_cancellation_attempt_rejection_kind(String) -> String?
 
 pub fn client_cancellation_attempt_wire(ClientCancellationJournalEncoding, String) -> String?
 
@@ -1906,6 +1912,8 @@ pub fn client_result_transformation_plan(ClientResultTransformation) -> ClientRe
 
 pub fn client_result_transformation_task(ClientResultTransformation) -> Int32
 
+pub fn client_retained_cancellation_write_advances(ClientRetainedCancellationWrite) -> Bool
+
 pub fn client_retained_input_capture_owner_matches(ClientRetainedInputEdge, @execution_query.QuerySequence, @pipeline_check_context.ProgramSourceIdentity) -> Bool
 
 pub fn client_retained_input_cleanup_reader_id(ClientRetainedInputCleanup) -> String
@@ -2431,6 +2439,8 @@ pub fn encode_client_local_read_evidence_body(String, String, String, String) ->
 pub fn encode_client_local_read_preimage(Array[(String, ClientLocalReadEvidenceValue)]) -> Result[String, ClientLocalReadPreimageIssue]
 
 pub fn encode_client_local_sdk_read_preimages(@run_publication.LocalSDKResultReadSelection, ClientLocalSDKReadPreimageFacts) -> Result[ClientLocalSDKReadPreimages, ClientLocalReadPreimageIssue]
+
+pub fn encode_client_retained_cancellation_write(ClientRetainedCancellationWrite) -> (String, String)?
 
 pub fn encode_client_source_free_policy_originals(@run_publication.CapturedEffectDependencyBody, before_wire? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunPolicyOriginalsIssue]
 
@@ -2988,6 +2998,8 @@ pub fn park_client_model_read_consumer(ClientModelReadScope, ClientModelReadCons
 
 pub fn park_client_model_read_consumer_for_state_write(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadPreparationIssue]
 
+pub fn parse_client_cancellation_receipt_kind(String) -> ClientRunCancellationAction?
+
 pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, publication_contract? : Bytes) -> ClientContentKeyStep[E]
 
 pub fn plan_client_content_key_directory(String, String, Bool, Bool, String) -> ClientContentKeyDirectoryPlan
@@ -3231,6 +3243,8 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(ClientRequestCancella
 pub fn prepare_client_request_identity(PreparedClientProgram, String, String, String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
 pub fn prepare_client_result_transformation(PreparedClientProgram, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
+
+pub fn prepare_client_retained_cancellation_write(ClientCancellationIdentity, @run_publication.PublicationContract, Int32, Bool, Bool, Bool) -> Result[ClientRetainedCancellationWrite, ClientCancellationOperationIssue]
 
 pub fn prepare_client_retained_input_cleanup(@remote_site_protocol.RemoteInputBinding, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, Int32, Int32, Int32, Int64) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue]
 
@@ -7403,6 +7417,8 @@ pub fn ClientResultTransformationPreparation::advance_progress(Self, Int32) -> (
 pub fn ClientResultTransformationPreparation::cancel(Self) -> Bool
 pub fn ClientResultTransformationPreparation::finish(Self) -> Result[PublicationOutputExport, ClientResultTransformationIssue]
 pub fn ClientResultTransformationPreparation::matches_serialization_export(Self, PublicationOutputExport, ClientSerializationGeneration, @run_publication.PublicationContract) -> Bool
+
+type ClientRetainedCancellationWrite
 
 pub struct ClientRetainedExplanationContext {
   plan : @canonical_json.CanonicalValue
