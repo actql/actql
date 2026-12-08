@@ -131,6 +131,11 @@ pub fn issue_comments_read_next_request(
 
 ///|
 fn issue_comments_advance_subjects(read : IssueCommentsRead) -> Unit {
+  // Empty subjects still belong to the enumeration's limit and identity checks.
+  while read.subject_index < read.subjects.length() &&
+        !read.subjects[read.subject_index].has_comments {
+    read.subject_index += 1
+  }
   if read.subject_index < read.subjects.length() || read.enumeration_more {
     return
   }
@@ -145,9 +150,9 @@ fn issue_comments_advance_subjects(read : IssueCommentsRead) -> Unit {
 }
 
 ///|
-/// Admit the exact pending response. All pages, including enumeration and
-/// empty subjects, share one finite request ceiling. The Site must charge
-/// the real received body before invoking this decoder.
+/// Admit the exact pending response. Enumeration and comment pages share one
+/// finite request ceiling. The Site must charge the real received body before
+/// invoking this decoder.
 pub fn issue_comments_read_accept(
   read : IssueCommentsRead,
   body : Bytes,

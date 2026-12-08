@@ -174,7 +174,8 @@ fn github_read_prefix_construction_capacity(
   // backing survives the parser through the row/subject/continuation owner.
   // Co-count the Issue+PullRequest row alternatives:16H39R21W per row includes
   // their nine Some carriers and two original continuation+progress records.
-  // Comment rows are smaller; original subjects add1H4R1W each.
+  // Comment rows are smaller. Each enumerated subject adds 1H4R2W, including
+  // the flag that records whether to fetch its comments.
   guard @shape.collection_construction_extent({
       // The Catalog's outer cursor-history wrapper adds 1H1R to the
       // growing map that replaces the Site's previous outer cursor Set.
@@ -185,7 +186,7 @@ fn github_read_prefix_construction_capacity(
       39L * rows +
       4L * subjects +
       32L * pages.to_int64(),
-      record_words: 21L * rows + subjects + 24L * pages.to_int64(),
+      record_words: 21L * rows + 2L * subjects + 24L * pages.to_int64(),
       // Native labels/assignees, page rows, progress and subjects. Each row
       // can own two field histories, each bounded by received responses.
       reference_arrays: 4L * rows + 5L * pages.to_int64() + 8L,

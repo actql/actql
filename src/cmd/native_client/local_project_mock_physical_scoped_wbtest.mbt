@@ -157,13 +157,6 @@ fn native_project_mock_model_backed_read(
     "0000000000000000000000000000000000000001", "0000000000000000000000000000000000000000000000000000000000000001",
   )
   let budget = local_command_initial_read_budget(profile).unwrap()
-  let pool = native_storage_sum([
-    budget.bootstrap_retained,
-    budget.bootstrap_execution,
-    budget.workspace_execution,
-    budget.read_retained,
-    budget.read_execution,
-  ]).unwrap()
   let host = @initial_arena.prepare_installed_arena_host(
     profile.source,
     profile.recipe,
@@ -181,7 +174,6 @@ fn native_project_mock_model_backed_read(
       backing,
       profile.read_domain_bytes,
       profile.read_domain_limits,
-      initial_window=Some(pool),
     )
     .unwrap() {
     @initial_arena.PreparedDomain(value) => value
@@ -457,13 +449,6 @@ test "Native Project input keeps the original consuming Read current" {
     "0000000000000000000000000000000000000001", "0000000000000000000000000000000000000000000000000000000000000001",
   )
   let budget = local_command_initial_read_budget(profile).unwrap()
-  let pool = native_storage_sum([
-    budget.bootstrap_retained,
-    budget.bootstrap_execution,
-    budget.workspace_execution,
-    budget.read_retained,
-    budget.read_execution,
-  ]).unwrap()
   let host = @initial_arena.prepare_installed_arena_host(
     profile.source,
     profile.recipe,
@@ -481,7 +466,6 @@ test "Native Project input keeps the original consuming Read current" {
       backing,
       profile.read_domain_bytes,
       profile.read_domain_limits,
-      initial_window=Some(pool),
     )
     .unwrap() {
     PreparedDomain(value) => value

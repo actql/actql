@@ -262,25 +262,8 @@ fn LocalCommandPreparationOriginal::prepare_business_domain(
   if business.domain is Some(_) || self.closing || self.closed {
     return Err(CommandUnavailable)
   }
-  let standard_memory = command_uses_standard_memory() == 1
-  if !standard_memory {
-    // The region provider backs the first block on the original Root.
-    match host.grow_backing_for_allocation(scope, initial_domain) {
-      Err(issue) => return Err(CommandHost(issue))
-      Ok(_) => ()
-    }
-  }
   let acquired = host
-    .prepare_domain_in_process(
-      scope,
-      if standard_memory {
-        selected.domain_bytes
-      } else {
-        initial_domain
-      },
-      selected.limits,
-      initial_window=if standard_memory { None } else { Some(initial_window) },
-    )
+    .prepare_domain_in_process(scope, selected.domain_bytes, selected.limits)
     .map_err(issue => CommandDomain(issue))
   match acquired {
     Err(issue) => Err(issue)

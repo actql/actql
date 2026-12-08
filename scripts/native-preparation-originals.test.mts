@@ -218,6 +218,7 @@ function compiledCommandFixture(t: TestContext,entry='native_runtime_bundle',pre
   const context: CompileContext={source:'a'.repeat(40),target:'darwin-arm64',repository:join(origin,'repository'),
     moon_home:join(origin,'moon'),clang:join(origin,'tools/clang'),sdk:join(origin,'SDK')};
   const header=put(join(context.repository,'src/original.h'),'exact original Source header');
+  const stockRuntime = put(join(context.repository, 'scripts/native-command-runtime.json'), '{"toolchain":"fixed"}');
   put(join(context.repository,'toolchain.json'),'exact pinned toolchain');
   put(join(context.moon_home,'bin/moon'),'exact original Moon tool');
   put(context.clang,'exact original Clang tool');
@@ -234,7 +235,7 @@ function compiledCommandFixture(t: TestContext,entry='native_runtime_bundle',pre
   put(step,JSON.stringify({original:['original',generatedC],selected,exit:0,output:descriptor(executable)}));
   put(join(directory,'cc-plan.json'),JSON.stringify({steps:[{original:['original',generatedC],selected,receipt:step}],
     allocator_inputs:[descriptor(generated)]}));
-  const inputs=[header,join(context.repository,'toolchain.json'),join(context.moon_home,'bin/moon'),
+  const inputs=[header,stockRuntime,join(context.repository,'toolchain.json'),join(context.moon_home,'bin/moon'),
     context.clang,join(context.sdk,'SDKSettings.json'),generated,join(directory,'cc-plan.json')].map(descriptor);
   put(join(directory,'inputs.json'),JSON.stringify(inputs));
   const body={source:context.source,target:context.target,entry:'src/cmd/'+entry,plan_only:false,moon_build_exit:0,
@@ -290,6 +291,7 @@ test('compiled command adoption keeps origin bytes and creates a fresh receiver 
 test('compiled command adoption refuses changed source target current tools ABI and explicit mode ambiguity',t=>{
   for(const change of [(f: ReturnType<typeof compiledCommandFixture>)=>{f.current.source='b'.repeat(40);},(f: ReturnType<typeof compiledCommandFixture>)=>{f.put(f.current.clang,'changed compiler');},
     (f: ReturnType<typeof compiledCommandFixture>)=>{f.put(join(f.current.repository,'src/original.h'),'changed Source');},
+    (f: ReturnType<typeof compiledCommandFixture>)=>{f.put(join(f.current.repository,'scripts/native-command-runtime.json'),'changed runtime manifest');},
     (f: ReturnType<typeof compiledCommandFixture>)=>{f.put(join(f.current.moon_home,'bin/moon'),'changed Moon');},
     (f: ReturnType<typeof compiledCommandFixture>)=>{f.put(join(f.current.sdk,'SDKSettings.json'),'changed ABI');}]) {
     const f=compiledCommandFixture(t),input=f.publish();change(f);
@@ -329,9 +331,9 @@ test('compiled command export and adoption refuse incomplete execution foreign e
 });
 
 test('compiled command input scope refuses unknown files before payload reads',t=>{
-  for(const path of ['/unavailable/private/state.sqlite','/unavailable/keys.json','/unavailable/arbitrary-tool']) {
+  for(const path of ['/unavailable/private/state.sqlite','/unavailable/keys.json','/unavailable/arbitrary-tool','scripts/other-runtime.json']) {
     const f=compiledCommandFixture(t),file=join(f.directory,'inputs.json');
-    const inputs=JSON.parse(readFileSync(file) as unknown as string) as Descriptor[];inputs.push({path,bytes:1,sha256:'0'.repeat(64)});
+    const inputs=JSON.parse(readFileSync(file) as unknown as string) as Descriptor[];inputs.push({path:path.startsWith('/')?path:join(f.context.repository,path),bytes:1,sha256:'0'.repeat(64)});
     f.put(file,JSON.stringify(inputs));
     assert.throws(()=>f.publish(),/Unknown stable compiler input/u);
     assert(!existsSync(f.artifact));

@@ -1,13 +1,13 @@
 ///|
 // Actual selected Native runtime only. No stock fallback, copied Ledger,
 // synthetic capacity ACK or separate Read can satisfy this same-owner route.
-test "same original Native Read acquires its window before resize and constructor then retires" {
+test "same original Native Read checks its fixed room before resize and constructor then retires" {
   let mib = 1048576L
   let host = prepare_installed_arena_host(
     "0123456789012345678901234567890123456789",
     Bytes::make(32, 17),
     1L,
-    16L * mib,
+    64L * mib,
     {
       planning_work: 64,
       attempts: 16,
@@ -27,19 +27,14 @@ test "same original Native Read acquires its window before resize and constructo
   .unwrap_or_else(() => abort("Native Read stage: enter-root"))
   let domain = match
     host
-    .prepare_domain_in_process(
-      scope,
-      8L * mib,
-      {
-        planning_work: 32,
-        attempts: 8,
-        holdings: 8,
-        transfer_bytes: mib,
-        retained_bytes: 8L * mib,
-        execution_bytes: 32L * mib,
-      },
-      initial_window=Some(4L * mib),
-    )
+    .prepare_domain_in_process(scope, 48L * mib, {
+      planning_work: 32,
+      attempts: 8,
+      holdings: 8,
+      transfer_bytes: mib,
+      retained_bytes: 8L * mib,
+      execution_bytes: 32L * mib,
+    })
     .unwrap_or_else(() => abort("Native Read stage: prepare-domain")) {
     PreparedDomain(value) => value
     PendingDomain(_, _) => fail("original domain pending")
@@ -93,7 +88,7 @@ test "same original Native Read acquires its window before resize and constructo
   let after = host
     .observe_domain_inventory(domain)
     .unwrap_or_else(() => abort("Native Read stage: observe-after"))
-  assert_true(after.capacity_bytes > before.capacity_bytes)
+  assert_eq(after.capacity_bytes, before.capacity_bytes)
   assert_true(physical_equal(consumer.read, read))
   assert_true(
     domain.original_read is Some(original) && physical_equal(original, read),
@@ -267,20 +262,22 @@ fn native_large_result_read_case(short : Bool) -> Unit raise {
   assert_true(
     retained < selected.retained_bytes && execution < selected.execution_bytes,
   )
-  // Same finite selected declaration. The small acquired basis and original
-  // physical domain are independent; the new constructor must actually grow.
+  // Select the complete bounded domain up front. The small consuming Read's
+  // initial quota is still independent from that domain.
+  let domain_bytes = selected.retained_bytes + selected.execution_bytes
+  let host_bytes = domain_bytes + 32L * mib
   let host = prepare_installed_arena_host(
     "0123456789012345678901234567890123456789",
     Bytes::make(32, 17),
     1L,
-    16L * mib,
+    host_bytes,
     {
       planning_work: 64,
       attempts: 16,
       holdings: 16,
       transfer_bytes: mib,
       retained_bytes: 0L,
-      execution_bytes: selected.retained_bytes + selected.execution_bytes,
+      execution_bytes: host_bytes,
     },
     mib,
   ).unwrap()
@@ -289,23 +286,18 @@ fn native_large_result_read_case(short : Bool) -> Unit raise {
   host.enter_backing_borrow_scope(scope).unwrap()
   let domain = match
     host
-    .prepare_domain_in_process(
-      scope,
-      8L * mib,
-      {
-        planning_work: 32,
-        attempts: 8,
-        holdings: 8,
-        transfer_bytes: mib,
-        retained_bytes: if short {
-          retained + 131072L - 1L
-        } else {
-          selected.retained_bytes
-        },
-        execution_bytes: selected.execution_bytes,
+    .prepare_domain_in_process(scope, domain_bytes, {
+      planning_work: 32,
+      attempts: 8,
+      holdings: 8,
+      transfer_bytes: mib,
+      retained_bytes: if short {
+        retained + 131072L - 1L
+      } else {
+        selected.retained_bytes
       },
-      initial_window=Some(4L * mib),
-    )
+      execution_bytes: selected.execution_bytes,
+    })
     .unwrap() {
     PreparedDomain(value) => value
     PendingDomain(_, _) => fail("original result Read domain pending")
@@ -350,8 +342,8 @@ fn native_large_result_read_case(short : Bool) -> Unit raise {
     assert_true(
       domain.original_read is Some(original) && physical_equal(original, read),
     )
-    assert_true(
-      host.observe_domain_inventory(domain).unwrap().capacity_bytes >
+    assert_eq(
+      host.observe_domain_inventory(domain).unwrap().capacity_bytes,
       before.capacity_bytes,
     )
     assert_eq(
@@ -373,7 +365,7 @@ fn native_large_result_read_case(short : Bool) -> Unit raise {
 }
 
 ///|
-test "Native Result READ grows the same finite owner before a row above sixteen MiB" {
+test "Native Result READ admits a row above sixteen MiB in the same fixed domain" {
   native_large_result_read_case(false)
 }
 

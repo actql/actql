@@ -1015,10 +1015,10 @@ jobs:
       - name: Test original Local Source inventory and lookup policy
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/host-node/ordinary-source-inventory.test.mjs adapters/host-node/local-files-lookup-policy.test.mjs
-      - name: Test Local filesystem scan bytes before listing admission
+      - name: Test Local filesystem scan budgets before listing admission
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: >-
-          node --test --test-name-pattern 'Local enumeration charges examined names'
+          node --test --test-name-pattern 'Local (enumeration charges examined names|listing enforces its duration)'
           adapters/connectors/local/site/root-filesystem-native.test.mjs
       - name: Test original Model registration and material inventories
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}

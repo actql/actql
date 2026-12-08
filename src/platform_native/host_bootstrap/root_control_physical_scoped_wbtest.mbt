@@ -2,7 +2,7 @@
 // Only this closed fixture issues construction facts: pinned Bytes(32) makes
 // one header + 32 payload bytes + one terminator. No Request-layout conclusion
 // follows from it. Every later cohort remains charged until original close.
-test "actual root controls grow with retained aliases on the same physical owner" {
+test "actual root controls extend within fixed backing with retained aliases on the same owner" {
   let original : BootstrapTestOriginal = { identity: 902, }
   let page = test_page_bytes_ffi()
   let supplier = prepare_installed_arena_supplier(
@@ -50,9 +50,14 @@ test "actual root controls grow with retained aliases on the same physical owner
   assert_true(host.extend_root_control(original, scope, construction) is Err(_))
   assert_eq(host.usage(), before)
   assert_eq(control.bytes, 2L * page)
-  // Actual root acquisition precedes the next claim. The earlier bytes remain
-  // live; extending controls neither replaces their owner nor recycles credit.
-  host.grow_backing(original, scope, 16L * page).unwrap()
+  // Return the original blocker before admitting another control cohort.
+  // Both cohorts still use the same fixed backing and the same control claim.
+  host.leave_borrow_scope(original, scope).unwrap()
+  host.return_borrow(original, scope).unwrap()
+  host.retire(original, blocker).unwrap()
+  assert_true(blocker.released)
+  let scope = host.borrow_backing(original).unwrap()
+  host.enter_borrow_scope(original, scope).unwrap()
   host.extend_root_control(original, scope, construction).unwrap()
   assert_true(physical_equal(control.claim, original_claim))
   assert_eq(control.bytes, 3L * page)

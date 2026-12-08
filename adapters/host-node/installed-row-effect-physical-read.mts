@@ -47,7 +47,7 @@ type PhysicalFacts<Member> = Readonly<{
   constructChild?: OwnedRequestOptions['constructChild'];
   credentialSlot?: string;
   responsePreparation?: CredentialOptions['responsePreparation'];
-  targetReadUse?: string;
+  boundedReadUse?: string;
 }>;
 type OperationInput<Member> = PhysicalFacts<Member> & Readonly<{
   managedEffect?: Run;
@@ -149,7 +149,7 @@ export function createInstalledRowEffectPhysicalOperation<Member extends Physica
     site, originalAuthorization, useId, resource, purpose, invoke,
     managedEffect, requestChildren, retireRequestAliases, runInvocationCid,
     dispatchRequestCid, assertCurrent, signal, maxResponseBytes, constructChild, credentialSlot, responsePreparation,
-    targetReadUse}: OperationInput<Member>) => {
+    boundedReadUse}: OperationInput<Member>) => {
     const recipe = recipeOf(member);
     const ownedRead = recipe?.ownedReadOperations?.find(entry => entry.phase === phase);
     if (ownedRead !== undefined) {
@@ -199,7 +199,7 @@ export function createInstalledRowEffectPhysicalOperation<Member extends Physica
       create: () => prepareInstalledEffectCredentialChild({run: managedEffect,
         memberIndex: member.memberIndex, rowIndex,
         operationIndex: selected.operationIndex, operation, perRow, originalSite,
-        originalAuthorization, useId, resource, purpose, runInvocationCid, dispatchRequestCid, targetReadUse,
+        originalAuthorization, useId, resource, purpose, runInvocationCid, dispatchRequestCid, boundedReadUse,
         maxRequestBytes: selected.maxRequestBytes, maxResponseBytes: responseBytes,
         responseExtent: selected.responseExtent, responsePreparation,
         discardResponseProjection: selected.discardResponseProjection === true,
@@ -263,11 +263,14 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
       // The physical child still requires the exact original Site purpose.
       const ordinaryRead = selected.perRow === false || selected.resource !== undefined ||
         (accountTargetRead === true && prepareOperations !== undefined);
+      // Per-row metadata slots keep their own declared resource and issuer.
+      // Their use joins the same bounded read path as the target occurrence.
+      const boundedRead = targetUse || (selected.perRow !== false && selected.resource !== undefined);
       return physicalOperations({member, rowIndex, phase, operation, site, originalAuthorization,
         responsePreparation,
         useId: input.useId, resource: selected.resource ?? member.resource,
         purpose: ordinaryRead ? 'read' : 'target-read',
-        ...(targetUse ? {targetReadUse: input.useId} : {}),
+        ...(boundedRead ? {boundedReadUse: input.useId} : {}),
         credentialSlot: slot,
         runInvocationCid, dispatchRequestCid, assertCurrent, signal,
         maxResponseBytes: input.maxResponseBytes,
