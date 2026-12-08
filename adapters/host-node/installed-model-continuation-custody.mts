@@ -69,7 +69,7 @@ type Runtime = Readonly<{
 type Ports<Installation extends CheckpointInstallation> = Readonly<{
   moon: Runtime; control: Control; store: Store; storeAuthorityCid: string;
   namespaceId: string; authorityScopeCid: string; runtime: CheckpointRuntime;
-  getCheckpoints(): Installation | undefined;
+  getCheckpoints?(): Installation | undefined;
   observeDiagnostic?: unknown;
 }>;
 type ModelInputOriginal = Pick<Snapshot['originals'],
@@ -144,7 +144,7 @@ export function createInstalledModelContinuationCustody<Installation extends Che
     }
   }
   const checkpoints = () => {
-    const value = getCheckpoints();
+    const value = getCheckpoints?.();
     if (value === undefined) fail('InstalledModelJournalRequired');
     if (checkpointInstallation !== undefined &&
         (checkpointInstallation.checkpoints !== value || checkpointInstallation.journal !== value.journal)) {
@@ -172,7 +172,9 @@ export function createInstalledModelContinuationCustody<Installation extends Che
       : runtime.modelCallSetAdmit)(canonicalJson(originals)));
     if (facts.scopeCid !== admitted.scopeCid ||
         facts.inputArtifactCid !== admitted.inputArtifactCid) fail('ModelFixedInputOriginalMismatch');
-    if (retained !== undefined) inventories.set(originals.fixedInputReceiptWire, admitted);
+    if (retained !== undefined && getCheckpoints !== undefined) {
+      inventories.set(originals.fixedInputReceiptWire, admitted);
+    }
     return JSON.parse(canonicalJson({...facts, fixedInputCustody: {...admitted.receipt, inputArtifactCid: facts.inputArtifactCid},
       retryBinding: {owner: 'single_attempt_model_execution', maxAttempts: 1},
       slots: facts.slots.map(slot => ({...slot, maxAttempts: 1}))})) as Inventory;
