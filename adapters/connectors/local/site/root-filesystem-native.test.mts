@@ -474,6 +474,33 @@ test('actual Local listing enforces its duration with a live Run signal and curr
   }
 });
 
+test('actual Local listing enforces its duration during content hashing after the first chunk', async t => {
+  const path = directory('content-version-duration-limit');
+  writeFileSync(join(path, 'input'), Buffer.alloc(65537, 42));
+  let elapsed = 0;
+  let reads = 0;
+  t.mock.method(performance, 'now', () => elapsed);
+  const measured = {...native,
+    fileRootRead(...args: Parameters<NativeFilesystem['fileRootRead']>) {
+      const chunk = native.fileRootRead(...args);
+      reads++;
+      elapsed = 101;
+      return chunk;
+    },
+  };
+  const filesystem = openLocalFileRoot({native: measured, path, assertCurrent() {}});
+  const reader = filesystem.openReader({limits, assertCurrent() {}});
+  try {
+    await assert.rejects(reader.list({...listingLimits, contentVersion: true, maxDurationMs: 100,
+      onFile() { assert.fail('Expired listing emitted a file'); },
+    }), {code: 'LocalFileListingDurationLimit'});
+    assert.equal(reads, 1);
+  } finally {
+    assert.equal(reader.close().pending, false);
+    assert.equal(filesystem.close().pending, false);
+  }
+});
+
 test('actual Local consumer keeps in-flight child pending and closes it after original callback settles',async()=>{
   const path=directory('consumer-pending');writeFileSync(join(path,'one'),'one');
   const filesystem=openLocalFileRoot({native,path,assertCurrent(){}});
