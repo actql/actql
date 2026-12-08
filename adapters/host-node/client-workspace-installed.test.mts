@@ -31,3 +31,14 @@ for (const address of ['127.0.0.1', '::1'] as const) {
       scratch.passed();
     });
 }
+
+for (const loopbackHttp of [false, true]) {
+  test(`configured Values uses one Store across ${loopbackHttp ? 'loopback HTTP' : 'HTTPS'} reopen`,
+    {timeout: 30000}, async () => {
+      const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-workspace-values-',
+        label: 'Configured Values Workspace restart'});
+      await exerciseWorkspaceConnection({directory: scratch.path,
+        sdk, node: sdk, openHost: openInstalledRemoteHttpHost, loopbackHttp, installation: 'values'});
+      scratch.passed();
+    });
+}

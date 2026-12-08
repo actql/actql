@@ -51,13 +51,13 @@ type ConnectionAuthorization = Readonly<{
   authorizeLocalRun(facts: ReadFacts): boolean | Promise<boolean>;
   namespaceId: string;
   authorityScopeCid: string;
-}> & (Readonly<{profile: 'values'}> | Readonly<{
+}> & (Readonly<{profile: 'values' | 'remote-values'}> | Readonly<{
   profile: 'retained';
   checkpointOperation: ReadonlySet<string>;
   checkpointConnection(value: ConnectionInput): boolean;
 }>);
 const lookupOperations = new Set(['lookup-request', 'lookup-submission']);
-const retainedRunReadOperations = new Set(['status', 'wait', 'attach', 'run-plan', 'owner-observations']);
+const runReadOperations = new Set(['status', 'wait', 'attach', 'run-plan', 'owner-observations']);
 
 export function createLocalReadConnectionAuthorization(options: ConnectionAuthorization) {
   const {hostConnection, authorizeLocalRun, namespaceId, authorityScopeCid} = options;
@@ -66,7 +66,7 @@ export function createLocalReadConnectionAuthorization(options: ConnectionAuthor
     if (retained?.checkpointOperation.has(value.operation)) return retained.checkpointConnection(value);
     const connected = hostConnection(value) || value.operation === 'connect' && retained?.checkpointConnection(value) === true;
     const checksRunRead = lookupOperations.has(value.operation) ||
-      retained !== undefined && retainedRunReadOperations.has(value.operation);
+      options.profile !== 'values' && runReadOperations.has(value.operation);
     if (!connected || !checksRunRead) return connected;
     // The public entry checks the original Account before any Journal read.
     // Internal observation loops consume that decision. Named Result access

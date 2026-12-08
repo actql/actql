@@ -2584,7 +2584,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const originalSourcePreparation = preparation.sourcePreparation();
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
-  const useCanonicalResult = mode === 'local' &&
+  const useCanonicalResult = (mode === 'local' || configuredAccount !== undefined) &&
       originalSourcePreparation === undefined &&
       selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && modelInstallation === undefined &&
@@ -3516,6 +3516,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const frameLimits = {maxRowBytes: resultReadLimits.maxRowWireBytes, maxDepth: 64, maxFrameBytes: 1024 * 1024};
     return {resultReadLimits, limits, frameLimits};
   }
+  const configuredHostScope = cid({version: 'actql-local-owner-scope/0.1',
+    root, principalId, ...(hostCapacityPolicy === undefined ? {} :
+      {hostCapacityPolicyCid: effectiveHostCapacityPolicyCid}),
+    ...(hostLookupExecutionPolicy === undefined ? {} :
+      {hostLookupExecutionPolicyCid: contentCid(hostLookupExecutionPolicy)})});
   if (useCanonicalResult) {
     const publicationOptions = {directory: join(root, 'publication'), ...hostResultStorePolicy};
     const accountSource = {moon, principal: principalId, observedAt: now()};
@@ -3524,7 +3529,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         preparation.openCanonicalValuesInstallation(publicationOptions,
           {...accountSource, profile: 'standard', subjects}, undefined, accountConstruction))
       : await preparation.openCanonicalValuesInstallation(publicationOptions,
-        {...accountSource, profile: 'configured', authorization: {...configuredAccount,
+        {...accountSource, profile: 'configured', httpsScope: mode === 'remote' ? configuredHostScope : undefined,
+          authorization: {...configuredAccount,
           siteKey: configuredAccount.siteKey ?? 'actql-remote-host'}}, undefined, accountConstruction);
     const scope = Object.freeze({namespaceId: 'local', authorityScopeCid: local.authorityScopeCid});
     const current = () => {
@@ -3752,10 +3758,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     async function observeSelectedRun(ref: WireRunRef,
         request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
       const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
+      // The shared status driver checks this dispatch receipt against the original Run.
+      const recordRemoteStop = mode === 'remote' && settled !== undefined;
       let settling = false;
       const checkCurrent = () => {
         if (!settling) request.signal?.throwIfAborted();
-        return hostConnection({...request, ref}) && readAuthorization.runCurrent(facts, facts) === true;
+        return hostConnection({...request, ref}) && (recordRemoteStop || readAuthorization.runCurrent(facts, facts) === true);
       };
       let admitted = false;
       // Status refreshes the live grant at its async and
@@ -3765,7 +3773,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return admitted;
       };
       const authorize = async () => {
-        const allowed = await readAuthorization.run(facts, facts);
+        const allowed = recordRemoteStop || await readAuthorization.run(facts, facts);
         return admitted = allowed === true && checkCurrent();
       };
       const construction = (peak: bigint): boolean => {
@@ -3972,6 +3980,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>, observe: boolean) => () => {
       request.signal?.throwIfAborted();
       if (!hostConnection(request)) return false;
+      if (mode === 'remote') return true;
       const decision = moon.executionAuthorizationEvaluate(currentAccount(), local.principal, local.connection,
         'run', observe ? 'read' : 'cancel');
       return JSON.parse(moon.executionAuthorizationEvaluationJson(decision)).outcome === 'allow';
@@ -3994,7 +4003,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const hostOperations = {
       workspaceForPrincipal: () => workspaceId,
-      authorizeConnection: createLocalReadConnectionAuthorization({profile: 'values', hostConnection,
+      authorizeConnection: createLocalReadConnectionAuthorization({profile: mode === 'remote' ? 'remote-values' : 'values', hostConnection,
         authorizeLocalRun: readAuthorization.run, ...scope}),
       negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
         request => issueNodeClientSubmissionEpoch({journal: local.journal, moon, authorizedScope}, request)),
@@ -4120,6 +4129,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closeRequestJournal: local.journal.close,
       closePublicationStore: local.publisher.view.close,
     };
+    if (mode === 'remote') {
+      return Object.assign(host, lifespan, {
+        hostOperations,
+        async inspectAcquisition() { throw new Error('AcquisitionInspectionDenied'); },
+      });
+    }
     const port = bindInstalledLocalPort(requestPreparation, [{
       ...hostOperations,
       authenticate: () => { current(); return local.principal; },
@@ -4136,11 +4151,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let fragment: string;
   let ordered: string;
   const namespaceId = 'local';
-  const authorityScopeCid = cid({version: 'actql-local-owner-scope/0.1',
-    root, principalId, ...(hostCapacityPolicy === undefined ? {} :
-      {hostCapacityPolicyCid: effectiveHostCapacityPolicyCid}),
-    ...(hostLookupExecutionPolicy === undefined ? {} :
-      {hostLookupExecutionPolicyCid: contentCid(hostLookupExecutionPolicy)})});
+  const authorityScopeCid = configuredHostScope;
   let journal: ClientJournal | undefined;
   let originalJournalClose: ClientJournal['close'] | undefined;
   function closeHostRequestJournal() {
