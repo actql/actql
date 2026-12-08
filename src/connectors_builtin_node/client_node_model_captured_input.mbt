@@ -29,6 +29,14 @@ extern "js" fn NodeModelInputDecipher::finish(self : Self) -> Bytes = "cipher =>
 type NodeModelInputReceipt = @publication_host.ClientModelCapturedInputReceipt
 
 ///|
+pub(all) struct ClientNodeModelInputRun {
+  current : () -> Bool
+  fund_body : (Int64) -> Bool
+  fund_run : ClientNodeJournalDecodeFunding
+  max_reservations : Int64
+}
+
+///|
 let model_captured_input_wire_limit : Int32 = @publication.private_evidence_record_bytes(
   @publication.PrivateEvidenceExtent::limit(@publication.ModelInput),
   extent=@publication.ModelInput,
@@ -45,12 +53,13 @@ fn read_node_model_captured_input_original(
   receipt : NodeModelInputReceipt,
   aad : Bytes,
   storage : ClientNodeModelEvidenceStorage,
+  cover : (Int64) -> Bool,
 ) -> Bytes? {
   let key = model_captured_input_key(receipt)
   let maximum = model_captured_input_wire_limit.min(storage.max_record_bytes)
   let read = client_bind_node_publication_read(
     rows.record_reader(),
-    storage.fund,
+    extent => cover(7L * extent + 512L),
     None,
   )
   guard read.point(model_evidence_namespace, key, maximum.to_int64())
@@ -63,7 +72,6 @@ fn read_node_model_captured_input_original(
     is Some(reservation) &&
     reservation.bytes == row.body.length().to_int64() &&
     reservation.objects == 1L &&
-    (storage.fund)(6L * reservation.bytes + 512L) &&
     @publication.decode_private_evidence_envelope(
       row.body,
       extent=@publication.ModelInput,
@@ -98,7 +106,7 @@ fn read_node_model_captured_input_original(
 pub fn client_retain_node_model_captured_input(
   journal : @node_journal.Journal,
   first : @publication_host.ClientLocalNodeValuesFirstWrite,
-  run : ClientNodeModelJournalRun,
+  run : ClientNodeModelInputRun,
   storage : ClientNodeModelEvidenceStorage,
   run_id : String,
   run_definition_cid : String,
@@ -112,10 +120,13 @@ pub fn client_retain_node_model_captured_input(
       extent=@publication.ModelInput,
     )
     is Some(quoted) &&
-    quoted <= storage.max_record_bytes &&
-    (storage.fund)(bytes.to_int64()) else {
+    quoted <= storage.max_record_bytes else {
     return Err(invalid)
   }
+  let extent = quoted.to_int64()
+  let plain = bytes.to_int64()
+  let peak = 4L * plain + 3L * extent + 512L
+  guard (storage.fund)(peak) else { return Err(invalid) }
   let body = @utf8.encode(wire)
   let receipt = @publication_host.client_model_captured_input_receipt(
     run_id, run_definition_cid, body,
@@ -130,9 +141,9 @@ pub fn client_retain_node_model_captured_input(
     rows => {
       let reader = rows.record_reader()
       let run_key = @publication_host.client_model_captured_input_run_key(first)
-      guard run.read_row(
-          reader,
-          run_key,
+      guard client_bind_node_publication_read(reader, run.fund_body, None).point(
+          run_key.namespace_name,
+          run_key.key,
           @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
         )
         is Ok(Some(original)) &&
@@ -152,18 +163,17 @@ pub fn client_retain_node_model_captured_input(
             receipt,
             aad,
             storage,
+            needed => plain + needed <= peak || (storage.fund)(plain + needed),
           )
           is None {
           @node_journal.abort_write(invalid)
         }
         return None
       }
-      let extent = quoted.to_int64()
       guard reserve_node_model_evidence(
           rows,
           storage,
           (extent, 1L),
-          3L * bytes.to_int64() + 2L * extent + 512L,
           run.max_reservations,
         )
         is Ok(_) &&
@@ -190,7 +200,7 @@ pub fn client_retain_node_model_captured_input(
         exact_replacement: None,
       })
     },
-    () => run.require_current(),
+    () => if !(run.current)() { @node_journal.abort_write(invalid) },
   )
   match outcome {
     Committed(_) => Ok(receipt)
@@ -213,7 +223,13 @@ pub fn client_read_node_model_captured_input(
   guard receipt.aad() is Some(aad) else { return Err(invalid) }
   journal
   .read((rows, _) => {
-    read_node_model_captured_input_original(rows, receipt, aad, storage)
+    read_node_model_captured_input_original(
+      rows,
+      receipt,
+      aad,
+      storage,
+      storage.fund,
+    )
   })
   .bind(value => {
     match value {

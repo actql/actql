@@ -113,8 +113,8 @@ fn stage_node_model_settlement_evidence(
       rows,
       storage,
       (retained, count),
-      working,
       max_reservations,
+      fund=() => (storage.fund)(retained + working),
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -151,8 +151,8 @@ fn reserve_node_model_evidence(
   rows : @node_journal.WriteRows,
   storage : ClientNodeModelEvidenceStorage,
   amount : (Int64, Int64),
-  working : Int64,
   max_reservations : Int64,
+  fund~ : () -> Bool = () => true,
 ) -> Result[Unit, @model.ModelCallEntryJournalIssue] {
   let (bytes, count) = amount
   let quota = model_evidence_quota
@@ -172,7 +172,7 @@ fn reserve_node_model_evidence(
       (count, 0L),
       (max_reservations, 0L),
     ) &&
-    (storage.fund)(bytes + working) else {
+    fund() else {
     return Err(@model.Limit)
   }
   if usage.in_namespace is Some(_) {

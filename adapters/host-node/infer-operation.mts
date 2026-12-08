@@ -1406,6 +1406,11 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
       control.bindCheckedClientInferDispatch(compiled, active, runDefinition,
         observation),
     preparedCallSet: () => reclaimed ? undefined : moon.clientProgramInferPreparedCallSet(active),
+    coversOriginalCapturedInputWorkspace(preparedCallSet: object, bytes: bigint): boolean {
+      return !reclaimed && !closing && !signal?.aborted && originalScope !== undefined &&
+        originalPreparedCallSet === preparedCallSet &&
+        moon.clientProgramInferOriginalUnparkedReadCapacityAvailable(active, originalScope, 0n, bytes);
+    },
     pendingSettlement: () => moon.clientProgramInferCallSettlement(active),
     exportPreparedInput: (preparedCallSet: unknown, binding: string) => {
       const exported = checked(moon.clientProgramExportInferPreparedInput(active, preparedCallSet, binding));

@@ -6093,7 +6093,7 @@ pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendVa
 
 pub fn client_restore_journal_saved_run_state(@run_publication_host.ClientLocalSavedRunOriginal) -> Result[String?, Int32]
 
-pub fn client_retain_node_model_captured_input(@journal.Journal, @run_publication_host.ClientLocalNodeValuesFirstWrite, ClientNodeModelJournalRun, ClientNodeModelEvidenceStorage, String, String, String) -> Result[@run_publication_host.ClientModelCapturedInputReceipt, @journal.HostError]
+pub fn client_retain_node_model_captured_input(@journal.Journal, @run_publication_host.ClientLocalNodeValuesFirstWrite, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, String, String, String) -> Result[@run_publication_host.ClientModelCapturedInputReceipt, @journal.HostError]
 
 pub fn client_run_cancellation_action(@run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 
@@ -8324,6 +8324,13 @@ pub(all) struct ClientNodeModelEvidenceStorage {
   capacity_bytes : Int64
   capacity_objects : Int64
   fund : (Int64) -> Bool
+}
+
+pub(all) struct ClientNodeModelInputRun {
+  current : () -> Bool
+  fund_body : (Int64) -> Bool
+  fund_run : (String, Int32, Double, Double, Int32, Int32) -> Bool
+  max_reservations : Int64
 }
 
 pub(all) struct ClientNodeModelJournalRun {

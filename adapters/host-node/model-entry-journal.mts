@@ -27,6 +27,8 @@ type EvidenceStorage = Readonly<{
 }>;
 type InputReceipt = Readonly<{ownerId: string; cid: string; runId: string; runDefinitionCid: string}>;
 type InputOriginal = Readonly<{owner_id: string; cid: string; run_id: string; run_definition_cid: string}>;
+type CapturedInputRun = Pick<Run, 'current' | 'fundBody' | 'fundRun'>;
+type CapturedInputOriginal = Pick<OriginalRun, 'current' | 'fund_body' | 'fund_run' | 'max_reservations'>;
 export type NodeModelEvidenceLoan = <Value extends SynchronousRuntimeData>(
   use: (evidence: Omit<EvidenceStorage, 'fund'>) => Value,
 ) => Promise<Value>;
@@ -35,7 +37,7 @@ type Runtime = Readonly<{
     entry: object, prepared: object, fund: Run['fundEntry']): object;
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
     active: object, prepared: object, entry: object, publisher: object, fund: Run['fundEntry'], evidence: EvidenceStorage): object;
-  clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: object, run: OriginalRun,
+  clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: object, run: CapturedInputOriginal,
     evidence: EvidenceStorage, runId: string, definition: string, wire: string): object;
   clientReadNodeModelCapturedInput(journal: Journal['scopedFacts'],
     receipt: InputOriginal, evidence: EvidenceStorage): object;
@@ -58,10 +60,11 @@ function modelRunOriginal(run: Run): OriginalRun {
     max_scope_bytes: run.maxScopeBytes, max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
 }
 
-export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal, first: object, run: Run,
+export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal, first: object, run: CapturedInputRun,
   withEvidence: NodeModelEvidenceLoan, fundEvidence: EvidenceStorage['fund']) {
   const runtime = moon as Runtime;
-  const original = modelRunOriginal(run);
+  const original = {current: run.current, fund_body: run.fundBody, fund_run: run.fundRun,
+    max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
   return Object.freeze({
     retainModelInput({runId, runDefinitionCid, bodyWire}: Readonly<{
       runId: string; runDefinitionCid: string; bodyWire: string;

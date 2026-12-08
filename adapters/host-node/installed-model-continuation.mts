@@ -114,6 +114,7 @@ export type SelectNodeModelJournal = (original: Readonly<{
   boundScope: object;
   scope: ReturnType<Control['admitRunEvidence']>;
   review: ReturnType<Control['admitRunEvidence']>;
+  coversCapturedInputWorkspace(bytes: bigint): boolean;
 }>) => SelectedModelContinuationJournalPort;
 type OpenOptions = Readonly<{
   operation: Operation; preparedCallSet: object; plan: Plan; selected: Selected; principalId: string;
@@ -286,7 +287,9 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       }
       const review = admitReview(slotCids);
       const selected = selectModelJournal!(Object.freeze({installation: cp, plan, preparedCallSet,
-        boundScope: bound, scope, review}));
+        boundScope: bound, scope, review,
+        coversCapturedInputWorkspace: (bytes: bigint) =>
+          operation.coversOriginalCapturedInputWorkspace(preparedCallSet, bytes)}));
       if (typeof selected?.retainModelInput !== 'function' ||
           typeof selected.persistCheckpoint !== 'function' ||
           typeof selected.submitResolution !== 'function' ||

@@ -5,7 +5,9 @@ import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNod
 import type {NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
+import {bindNodeModelCapturedInput, type NodeModelEvidenceLoan} from './model-entry-journal.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
+import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
@@ -82,8 +84,9 @@ type Installation = Readonly<{
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
+  withModelEvidenceKey: NodeModelEvidenceLoan;
   bindModelJournal?(prepared: NodeValuesSubmissionOriginal, accepted: AcceptedNodeValuesFirstWrite,
-    input: Parameters<SelectModelJournal>[0]): ReturnType<SelectModelJournal>;
+    input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput'>;
   completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
     funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>): Readonly<{
       complete: NonNullable<Parameters<Start>[3]['completePublication']>;
@@ -158,7 +161,10 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const selectModelJournal: Parameters<Start>[3]['selectModelJournal'] = modelJournal === undefined ? undefined : input => {
       const port = modelJournal(prepared, accepted, input);
       if (!isBoundNodeModelWaitingCheckpoint(port?.modelWaitingCheckpoint, journal.facts)) throw unavailable();
-      return port;
+      const captured = bindNodeModelCapturedInput(moon, journal, accepted, {
+        current, fundBody: bytes => fundBody(encodeJournalWord64(bytes, 'i64')), fundRun,
+      }, original.withModelEvidenceKey, input.coversCapturedInputWorkspace);
+      return Object.freeze({...port, retainModelInput: captured.retainModelInput});
     };
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...sources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),

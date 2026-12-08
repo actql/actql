@@ -4242,6 +4242,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
     const submit = installOrdinaryValuesRunSubmission({journal: local.journal, moon, control,
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,
+      withModelEvidenceKey: local.publisher.withModelEvidenceKey,
       now, observePublication() {
         throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
       },
