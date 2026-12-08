@@ -2661,6 +2661,84 @@ test "native publication recovery reclaims an allocation stopped before or after
 }
 
 ///|
+test "native publication close rejects a missing or replaced unselected sealed payload" {
+  for replace in [false, true] {
+    guard native_payload_fixture("close-unselected-\{replace}", 64L)
+      is Some((store, authority, _, _)) else {
+      return
+    }
+    let chosen = store
+      .begin_payload(native_payload_request(authority, "chosen", 16L))
+      .unwrap()
+    chosen.append(b"chosen").unwrap()
+    let selected = chosen.seal().unwrap()
+    let other = store
+      .begin_payload(native_payload_request(authority, "unselected", 16L))
+      .unwrap()
+    other.append(b"other").unwrap()
+    let unselected = other.seal().unwrap()
+    let replacement = if replace {
+      let writer = store.root.create_writer("replacement-stage", 16L).unwrap()
+      writer.append(b"other").unwrap()
+      Some(writer)
+    } else {
+      None
+    }
+    store.root
+    .reclaim_generation(unselected.object_name, unselected.generation)
+    .unwrap()
+    if replacement is Some(writer) {
+      let generation = writer.seal(unselected.object_name).unwrap()
+      assert_eq(generation.size, unselected.generation.size)
+      assert_not_eq(generation.inode, unselected.generation.inode)
+    }
+    let reader = store
+      .open_payload_reader(selected.material_generation_cid)
+      .unwrap()
+    assert_eq(reader.next(16).unwrap().bytes, b"chosen")
+    reader.finish().unwrap()
+    assert_true(
+      store.close() is Err(Filesystem(@filesystem.GenerationMismatch)),
+    )
+    assert_false(store.closed)
+    assert_eq(store.capacity_usage().unwrap().reserved_objects, 2L)
+    // This fixture deliberately leaves inconsistent durable state. Release
+    // its physical owners after checking that ordinary close refused it.
+    ignore(store.database.close_checked().unwrap())
+    store.lock.close_checked().unwrap()
+    store.root.close().unwrap()
+  }
+}
+
+///|
+test "native publication close reclaims a stopped allocation and releases its capacity" {
+  guard native_payload_fixture("close-reclaim", 64L)
+    is Some((store, authority, library, root)) else {
+    return
+  }
+  let writer = store
+    .begin_payload(native_payload_request(authority, "retained", 16L))
+    .unwrap()
+  writer.append(b"retained").unwrap()
+  let retained = writer.seal().unwrap()
+  let stopped = native_payload_request(authority, "stopped-before-seal", 32L)
+  let (name, stopped_file) = native_stopped_allocation(store, stopped, "owned")
+  stopped_file.unwrap().close_retaining_files().unwrap()
+  let reserved = store.capacity_usage().unwrap()
+  assert_eq((reserved.reserved_bytes, reserved.reserved_objects), (48L, 2L))
+  assert_true(store.root.inspect_directory(name).unwrap() is Some(_))
+  assert_true(store.close().unwrap())
+
+  let reopened = open_store(library, root, authority, 64L, 8L, 65536L).unwrap()
+  let released = reopened.capacity_usage().unwrap()
+  assert_eq((released.reserved_bytes, released.reserved_objects), (16L, 1L))
+  assert_eq(reopened.root.inspect_directory(name).unwrap(), None)
+  reopened.inspect_payload(retained.material_generation_cid).unwrap() |> ignore
+  assert_eq(reopened.recover().unwrap().reclaimed, 0)
+  assert_true(reopened.close().unwrap())
+}
+
+///|
 test "native publication allocation preparation failures reclaim the acquired area" {
   guard native_payload_fixture("allocation-failure", 4096L)
     is Some((store, authority, _, _)) else {
@@ -3344,4 +3422,99 @@ test "native publication confirms only the exact SQLite collision successor" {
   assert_eq(store.recover().unwrap().reclaimed, 1)
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
   assert_true(store.close().unwrap())
+}
+
+///|
+test "Native cancelled save proof survives reopen and loses preallocation status with the first reservation" {
+  guard native_payload_fixture("save-entry", 4096L)
+    is Some((fixture_store, authority, library, root)) else {
+    fail("original SQLite fixture is required")
+  }
+  let fixture = native_commit_fixture(fixture_store, authority, "save-entry")
+  assert_true(fixture_store.close().unwrap())
+  let parent = @filesystem.open_root(root).unwrap()
+  parent.create_directory("state").unwrap() |> ignore
+  let expected_root = parent.create_directory("results").unwrap()
+  parent.close().unwrap()
+  let state = @filesystem.open_root(root + "/state").unwrap()
+  let name = @run_host.client_local_journal_database_filename()
+  let path = root + "/state/" + name
+  let open_combined = (database : @sqlite.Database) => {
+    let original = state.inspect_generation(name).unwrap().unwrap()
+    open_store_owned_with_custody(
+      library,
+      root + "/results",
+      authority,
+      4096L,
+      8L,
+      65536L,
+      false,
+      root_ownership=Some(expected_root),
+      combined_journal=Some(
+        (database, state, { device: original.device, inode: original.inode, }),
+      ),
+    ).unwrap()
+  }
+  let database = library.open_database(path, 65536L).unwrap()
+  let store = open_combined(database)
+  let run = fixture.run_definition
+  let attempt = fixture.attempt
+  let run_cid = @publication.publication_contract_identity(run)
+  let binding = @run_host.client_publication_store_binding_body(
+    "namespace_id",
+    authority,
+    expected_root.device,
+    expected_root.inode,
+  ).unwrap()
+  assert_true(
+    store.confirm_cancelled_save_before_allocation(run_cid, binding)
+    is Ok(false),
+  )
+  store.retain_cancellable_save_entry(run, attempt, binding).unwrap()
+  store.close().unwrap() |> ignore
+  database.close_checked().unwrap()
+
+  let database = library.open_existing_database(path, 65536L).unwrap()
+  let store = open_combined(database)
+  assert_true(
+    store.confirm_cancelled_save_before_allocation(run_cid, binding) is Ok(true),
+  )
+  assert_true(
+    store.confirm_cancelled_save_before_allocation(
+      native_payload_cid("foreign"),
+      binding,
+    )
+    is Ok(false),
+  )
+  assert_true(
+    store.confirm_cancelled_save_before_allocation(run_cid, "foreign")
+    is Err(StateCollision),
+  )
+  let request = (capacity : Int64) => {
+    @payload.prepare_publication_payload_request(
+      authority,
+      @publication.publication_contract_identity(attempt),
+      native_payload_cid("save-entry-result"),
+      @publication.publication_contract_identity(fixture.definitions[0]),
+      native_payload_cid("save-entry-relation"),
+      native_payload_cid("save-entry-schema"),
+      @publication.publication_contract_identity(fixture.orderings[0]),
+      native_payload_cid("save-entry-codec"),
+      capacity,
+      1L,
+    ).unwrap()
+  }
+  assert_true(store.begin_run_payload(request(4097L), attempt, run) is Err(_))
+  assert_true(
+    store.confirm_cancelled_save_before_allocation(run_cid, binding) is Ok(true),
+  )
+  let writer = store.begin_run_payload(request(64L), attempt, run).unwrap()
+  assert_true(
+    store.confirm_cancelled_save_before_allocation(run_cid, binding)
+    is Ok(false),
+  )
+  writer.cancel().unwrap() |> ignore
+  store.close().unwrap() |> ignore
+  database.close_checked().unwrap()
+  state.close().unwrap()
 }

@@ -32,6 +32,38 @@ struct CapturedEffectPreviewInputs {
 }
 
 ///|
+/// The synchronous Effect driver binds its original Host check once. Row
+/// storage uses its own lifetime. Stopping the DAG releases this callback.
+pub fn bind_captured_effect_input_current(
+  run : CapturedDAG,
+  current : () -> Bool,
+) -> Bool {
+  if run.stopped ||
+    !graph_program_has_effects(run.graph) ||
+    run.effect_input_current is Some(_) {
+    return false
+  }
+  run.effect_input_current = Some(current)
+  true
+}
+
+///|
+fn captured_effect_run_current(run : CapturedDAG) -> Bool {
+  if run.stopped {
+    return false
+  }
+  if run.effect_input_current is Some(current) && !current() {
+    return false
+  }
+  !run.stopped
+}
+
+///|
+fn captured_effect_inputs_current(value : CapturedEffectInputs) -> Bool {
+  value.live && captured_effect_run_current(value.run.captured) && value.live
+}
+
+///|
 /// Pin all Result-consuming members as one custody step. A later missing,
 /// foreign, or over-limit source cannot strand earlier consumer holdings.
 pub fn pin_captured_effect_sources(
@@ -40,6 +72,9 @@ pub fn pin_captured_effect_sources(
   max_dependency_work~ : Int32 = 65536,
   max_dependency_depth~ : Int32 = 64,
 ) -> Result[CapturedEffectInputs, RunIssue] {
+  if !captured_effect_run_current(run.captured) {
+    return Err(NotReady)
+  }
   let local_ports = match
     effect_dependency_ports(
       run.checked.computation,
@@ -266,7 +301,7 @@ pub fn bind_captured_effect_preview_inputs(
   if !physical_equal(inputs.run, run) {
     return Err(ForeignCandidate)
   }
-  if !inputs.live {
+  if !captured_effect_inputs_current(inputs) {
     return Err(NotReady)
   }
   let member_indexes = match
@@ -291,8 +326,8 @@ fn captured_effect_source_available(
 ) -> Bool {
   match
     (
-      captured_effect_input_at(inputs, index),
-      captured_effect_table_input_at(inputs, index),
+      captured_effect_input_available_at(inputs, index),
+      captured_effect_table_input_available_at(inputs, index),
     ) {
     (Some(_), None) | (None, Some(_)) => true
     _ => false
@@ -321,19 +356,19 @@ pub fn captured_effect_preview_input_at(
   value : CapturedEffectPreviewInputs,
   preview_index : Int32,
 ) -> CapturedEffectInput? {
-  if !value.inputs.live {
-    return None
-  }
-  let input = value.member_indexes
-    .get(preview_index)
-    .bind(index => value.inputs.entries.get(index).bind(entry => entry))
-  input.bind(input => {
-    if captured_any_result_borrow_available(input.borrow) {
-      Some(input)
-    } else {
-      None
-    }
-  })
+  value.member_indexes
+  .get(preview_index)
+  .bind(index => captured_effect_input_at(value.inputs, index))
+}
+
+///|
+fn captured_effect_preview_input_available_at(
+  value : CapturedEffectPreviewInputs,
+  preview_index : Int32,
+) -> CapturedEffectInput? {
+  value.member_indexes
+  .get(preview_index)
+  .bind(index => captured_effect_input_available_at(value.inputs, index))
 }
 
 ///|
@@ -476,7 +511,7 @@ pub fn check_captured_effect_preview_target_guards(
   if max_rows < 0 || max_work < 0 {
     return Err(InvalidLimits)
   }
-  if !value.inputs.live {
+  if !captured_effect_inputs_current(value.inputs) {
     return Err(NotReady)
   }
   for index in 0..<value.member_indexes.length() {
@@ -513,7 +548,7 @@ pub(all) enum CapturedEffectCurrentBindingIssue {
 pub fn captured_effect_preview_inputs_available(
   value : CapturedEffectPreviewInputs,
 ) -> Bool {
-  if !value.inputs.live {
+  if !captured_effect_inputs_current(value.inputs) {
     return false
   }
   for index in 0..<value.member_indexes.length() {
@@ -646,12 +681,12 @@ pub fn check_captured_effect_preview_capabilities(
   max_members : Int32,
   max_work : Int32,
 ) -> Result[Unit, CapturedEffectCapabilityIssue] {
-  if !value.inputs.live {
+  if !captured_effect_inputs_current(value.inputs) {
     return Err(NotReady)
   }
   for index in 0..<value.member_indexes.length() {
     if captured_effect_preview_expects_source(value, index) &&
-      captured_effect_preview_input_at(value, index) is None {
+      captured_effect_preview_input_available_at(value, index) is None {
       return Err(NotReady)
     }
   }
@@ -689,12 +724,12 @@ pub fn check_captured_effect_risk_acceptance_body(
   decision : String,
   require_partial_application : Bool,
 ) -> Result[Unit, CapturedEffectRiskIssue] {
-  if !value.inputs.live {
+  if !captured_effect_inputs_current(value.inputs) {
     return Err(NotReady)
   }
   for index in 0..<value.member_indexes.length() {
     if captured_effect_preview_expects_source(value, index) &&
-      captured_effect_preview_input_at(value, index) is None {
+      captured_effect_preview_input_available_at(value, index) is None {
       return Err(NotReady)
     }
   }
@@ -896,15 +931,15 @@ pub fn close_captured_effect_source_port(
   value : CapturedEffectInputs,
   member_index : Int32,
 ) -> Bool {
-  if !value.live {
+  if !captured_effect_inputs_current(value) {
     return false
   }
-  if captured_effect_table_input_at(value, member_index) is Some(input) {
+  if captured_effect_table_input_available_at(value, member_index)
+    is Some(input) {
     close_captured_task_output(value.run.captured, input.source.task)
     return true
   }
-  guard value.entries.get(member_index).bind(entry => entry) is Some(input) &&
-    captured_any_result_borrow_available(input.borrow) else {
+  guard captured_effect_input_available_at(value, member_index) is Some(input) else {
     return false
   }
   close_captured_task_output(value.run.captured, input.source.task)
@@ -913,6 +948,17 @@ pub fn close_captured_effect_source_port(
 
 ///|
 pub fn captured_effect_input_at(
+  value : CapturedEffectInputs,
+  member_index : Int32,
+) -> CapturedEffectInput? {
+  if !captured_effect_inputs_current(value) {
+    return None
+  }
+  captured_effect_input_available_at(value, member_index)
+}
+
+///|
+fn captured_effect_input_available_at(
   value : CapturedEffectInputs,
   member_index : Int32,
 ) -> CapturedEffectInput? {
@@ -942,15 +988,19 @@ pub fn captured_effect_inputs_share_view(
   first_index : Int32,
   second_index : Int32,
 ) -> Bool {
-  if captured_effect_table_input_at(value, first_index) is Some(first) {
-    guard captured_effect_table_input_at(value, second_index) is Some(second) else {
+  if !captured_effect_inputs_current(value) {
+    return false
+  }
+  if captured_effect_table_input_available_at(value, first_index) is Some(first) {
+    guard captured_effect_table_input_available_at(value, second_index)
+      is Some(second) else {
       return false
     }
     return first.source.task == second.source.task &&
       captured_table_input_borrows_share_view(first.borrow, second.borrow)
   }
-  guard captured_effect_input_at(value, first_index) is Some(first) &&
-    captured_effect_input_at(value, second_index) is Some(second) else {
+  guard captured_effect_input_available_at(value, first_index) is Some(first) &&
+    captured_effect_input_available_at(value, second_index) is Some(second) else {
     return false
   }
   let first_occurrence = first.source.occurrence

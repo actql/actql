@@ -5,7 +5,7 @@ import {execFile, execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
@@ -57,6 +57,16 @@ try {
     join(root, 'runtime-bundle-producer'));
   const bundleLibraries = prepareNativeRuntimeBundleLibraries(repositoryRoot,
     join(root, 'runtime-bundle-components'));
+  // Use the same verified source-built libraries as the installed Bundle.
+  // The fixture also builds its SQLite adapter against that original header.
+  const sqliteHeaders = join(dirname(bundleLibraries.sqliteLibrary), 'source');
+  assert(existsSync(join(sqliteHeaders, 'sqlite3.h')), 'Prepared SQLite header is required');
+  execFileSync(process.execPath, ['--test', 'scripts/native-http-library-lifetime.test.mjs'], {
+    cwd: repositoryRoot, stdio: 'inherit', timeout: 60_000,
+    env: {...process.env, ACTQL_TEST_SQLITE_HEADER_DIR: sqliteHeaders,
+      ACTQL_TEST_NATIVE_SQLITE_COMMAND_COMPONENT: bundleLibraries.sqliteLibrary,
+      ACTQL_TEST_NATIVE_CRYPTO_COMMAND_COMPONENT: bundleLibraries.cryptoLibrary},
+  });
   const moonModule = await import(pathToFileURL(portableCorePath).href);
   const control = runtimeCore(moonModule).remoteBundleControl;
   const keysA = generateKeyPairSync('ed25519');
@@ -227,8 +237,12 @@ try {
     arguments_[arguments_.indexOf('--sqlite-library') + 1] =
       join(root, 'must-not-load.sqlite');
     const refuse = async (selected: string[], expected: string) => {
-      await assert.rejects(invoke(selected), error =>
-        `${(error as CommandFailure).stdout}\n${(error as CommandFailure).stderr}`.includes(expected));
+      await assert.rejects(invoke(selected), error => {
+        const {stdout, stderr} = error as CommandFailure;
+        assert.doesNotMatch(stderr ?? '', /initial control refused at stage [23]/u,
+          'A parser refusal must still retire its original command resources');
+        return `${stdout}\n${stderr}`.includes(expected);
+      });
       assert.deepEqual(await snapshotStore(directory), before);
     };
     for (const retired of ['--issuer-authority', '--key-id', '--public-key-name']) {

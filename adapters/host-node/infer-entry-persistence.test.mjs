@@ -38,20 +38,22 @@ function fixture(t, {deferred = false, settled} = {}) {
   let acks = 0, writes = 0, wakes = 0, owned = true;
   const acknowledgement = {entry};
   const moon = {
-    clientProgramCreateInferCallEntryPersistence(actual, prepared, poll) {
+    clientProgramBeginInferCallEntryPersistence(actual, prepared, startSave) {
       assert.equal(actual, entry); assert.equal(prepared, tokens.preparedCallSet);
       if (!owned) return undefined;
-      if (!views.has(entry)) views.set(entry, {poll});
-      return views.get(entry);
+      const existing = views.get(entry);
+      if (existing !== undefined) return existing;
+      let observation = {kind: 'pending'};
+      const view = {poll: () => observation};
+      views.set(entry, view);
+      const uncertain = () => { observation = {kind: 'unknown'}; };
+      startSave(() => {
+        acks++;
+        if (owned) observation = {kind: 'saved', ack: acknowledgement};
+        else uncertain();
+      }, uncertain);
+      return view;
     },
-    clientProgramAcknowledgeSavedInferCallEntry(actual, prepared) {
-      assert.equal(actual, entry); assert.equal(prepared, tokens.preparedCallSet);
-      acks++;
-      return owned ? acknowledgement : undefined;
-    },
-    clientProgramInferCallEntryPersistencePending: () => ({kind: 'pending'}),
-    clientProgramInferCallEntryPersistenceUnknown: () => ({kind: 'unknown'}),
-    clientProgramInferCallEntryPersistenceSaved: ack => ({kind: 'saved', ack}),
   };
   const enter = (method, args) => {
     writes++;

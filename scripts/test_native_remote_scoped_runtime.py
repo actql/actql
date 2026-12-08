@@ -41,7 +41,7 @@ class RemoteScopedComposition(unittest.TestCase):
     def setUp(self):
         self.home = Path('/selected/moon')
         self.emission = Path('/owned/emission')
-        self.stage = Path('/owned/derived-read-source')
+        self.stage = Path('/owned/component-include')
         self.clang = Path('/selected/clang')
         self.sdk = Path('/selected/sdk')
         self.source = 'a' * 40
@@ -82,7 +82,10 @@ class RemoteScopedComposition(unittest.TestCase):
         commands = [step.copy() for step in self.commands]
         bootstrap = next(step for step in commands
                          if './src/platform_native/host_bootstrap/bootstrap_stub.c' in step)
-        for selection in ('-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY=1', '-UACTQL_NATIVE_COMMAND_STANDARD_MEMORY'):
+        for selection in ('-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY=1', '-UACTQL_NATIVE_COMMAND_STANDARD_MEMORY',
+                          '-DACTQL_FILE_NATIVE_READ_CUSTODY', '-UACTQL_FILE_NATIVE_READ_CUSTODY',
+                          '-DACTQL_SQLITE_NATIVE_READ_CUSTODY', '-UACTQL_SQLITE_NATIVE_READ_CUSTODY',
+                          '-DACTQL_CRYPTO_NATIVE_READ_CUSTODY', '-UACTQL_CRYPTO_NATIVE_READ_CUSTODY'):
             with self.subTest(selection=selection), self.assertRaisesRegex(ValueError, 'selected by the producer'):
                 bootstrap.append(selection)
                 try:
@@ -112,20 +115,37 @@ class RemoteScopedComposition(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 MODULE.resident_initial_control_header(self.source, path)
 
-    def test_same_header_runtime_and_single_provider(self):
-        planned = self.plan()
+    def test_resident_uses_stock_runtime_and_one_original_provider(self):
+        custody_sources = {
+            'ACTQL_FILE_NATIVE_READ_CUSTODY': (
+                './src/platform_native/filesystem/filesystem_stub.c',
+                './src/platform_native/remote_journal/inspection_stub.c',
+            ),
+            'ACTQL_SQLITE_NATIVE_READ_CUSTODY': ('./src/platform_native/sqlite/sqlite_stub.c',),
+            'ACTQL_CRYPTO_NATIVE_READ_CUSTODY': ('./src/platform_native/signature/signature_stub.c',),
+        }
+        compile_custody = [
+            ['/usr/bin/cc', '-o', str(self.emission / (Path(source).stem + '.o')),
+             '-I$MOON_HOME/include', '-c', source]
+            for sources in custody_sources.values() for source in sources
+        ]
+        planned = self.plan([*self.commands[:-1], *compile_custody, self.commands[-1]])
         c = [p for p in planned if p[0] == str(self.clang)]
-        for command in c:
-            self.assertLess(command.index('-I' + str(self.stage)), command.index('-I' + str(self.home / 'include')))
-            self.assertIn('-DACTQL_SCOPED_READ_ALLOCATOR', command)
-        provider = [p for p in c if any(x.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for x in p)]
+        for define, sources in custody_sources.items():
+            selected = [step for step in c if '-D' + define in step]
+            self.assertEqual(len(selected), len(sources))
+            self.assertEqual({part for step in selected for part in step if part.endswith('.c')},
+                             set(sources))
+        provider = [step for step in c if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
         self.assertEqual(len(provider), 1)
         self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
-        runtime = {Path(x).name for p in c for x in p if x.startswith(str(self.stage)) and x.endswith('.c')}
-        self.assertEqual(runtime, {name + '.c' for name in MODULE.RUNTIME_NAMES})
-        self.assertFalse(any(str(self.home / 'lib/runtime') in x for p in planned for x in p))
-        exports = ['-Wl,-exported_symbol,_' + symbol
-                   for symbol in MODULE.LOCAL_COMPONENT_PROVIDER_EXPORTS]
+        self.assertIn('-I' + str(self.stage), provider[0])
+        expected_runtime = {str(self.home / 'lib/runtime' / name) for name in MODULE.RUNTIME_ORIGINALS}
+        runtime = [step for step in c if set(step) & expected_runtime]
+        self.assertEqual({step[-1] for step in runtime}, expected_runtime)
+        self.assertTrue(all('-DACTQL_SCOPED_READ_ALLOCATOR' not in step for step in runtime))
+        self.assertFalse(any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for step in c for arg in step))
+        exports = ['-Wl,-exported_symbol,_actql_native_read_is_current']
         self.assertEqual(planned[-1][-len(exports):], exports)
         self.assertEqual(planned[-1][:-len(exports)][-2:],
                          [str(self.home / 'lib/libmoonbitrun.o'), '-lm'])
@@ -152,7 +172,6 @@ class RemoteScopedComposition(unittest.TestCase):
                 self.assertEqual(runtime, {str(self.home / 'lib/runtime' / name)
                                           for name in MODULE.RUNTIME_ORIGINALS})
                 for step in selected:
-                    self.assertNotIn('-I' + str(self.stage), step)
                     self.assertFalse(any(arg.startswith(str(self.stage) + '/') and arg.endswith('.c')
                                          for arg in step))
                 for step in selected:
@@ -160,11 +179,12 @@ class RemoteScopedComposition(unittest.TestCase):
                 provider = [step for step in selected if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
                 self.assertEqual(len(provider), 1)
                 self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
-                self.assertIn('-I' + str(self.stage / 'provider-include'), provider[0])
+                self.assertIn('-I' + str(self.stage), provider[0])
                 self.assertIn('-DACTQL_SCOPED_READ_ALLOCATOR', provider[0])
                 self.assertIn('-DACTQL_RUNTIME_MANAGED_VALUES=1', provider[0])
                 for step in selected:
                     if str(core) in step or runtime.intersection(step):
+                        self.assertNotIn('-I' + str(self.stage), step)
                         self.assertNotIn('-DACTQL_SCOPED_READ_ALLOCATOR', step)
 
     def test_original_debug_registry_and_compiler_arguments_are_preserved(self):
@@ -279,7 +299,7 @@ class RemoteScopedComposition(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), 'Unplanned or ambiguous C compiler invocation')
 
-    def test_private_c_port_rechecks_allocator_before_compiler(self):
+    def test_private_c_port_rechecks_component_header_before_compiler(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             header = root / 'header.h'
@@ -389,15 +409,23 @@ class BundleInstallerComposition(unittest.TestCase):
                                    entry=MODULE.BUNDLE_ENTRY, source_sha=f.source,
                                    **{'bundle_control_header': self.header, **changes})
 
-    def test_installer_has_one_own_header_entrance_without_changing_other_c_steps(self):
+    def test_installer_uses_its_own_header_and_stock_runtime(self):
         planned = self.plan()
         selected = [c for c in planned if any(x.startswith('-DACTQL_BUNDLE_') for x in c)]
         self.assertEqual(len(selected), 1)
         self.assertIn('./src/cmd/native_runtime_bundle/initial_control_stub.c', selected[0])
         self.assertIn('-DACTQL_BUNDLE_INITIAL_CONTROL_HEADER="' + str(self.header) + '"', selected[0])
         self.assertFalse(any(x.startswith('-DACTQL_RESIDENT_') for c in planned for x in c))
-        self.assertEqual(sum(any(x.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for x in c)
-                             for c in planned), 1)
+        self.assertFalse(any(x.startswith('-DACTQL_SCOPED_READ_PROVIDER=')
+                             for step in planned for x in step))
+        provider = [step for step in planned if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
+        self.assertEqual(len(provider), 1)
+        self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
+        expected_runtime = {str(self.fixture.home / 'lib/runtime' / name)
+                            for name in MODULE.RUNTIME_ORIGINALS}
+        selected_runtime = [step for step in planned if set(step) & expected_runtime]
+        self.assertEqual({step[-1] for step in selected_runtime}, expected_runtime)
+        self.assertTrue(all('-DACTQL_SCOPED_READ_ALLOCATOR' not in step for step in selected_runtime))
         step = next(c for c in self.commands if './src/cmd/native_runtime_bundle/initial_control_stub.c' in c)
         for commands in ([c for c in self.commands if c is not step], self.commands + [step]):
             with self.subTest(steps=len(commands)), self.assertRaisesRegex(ValueError, 'installer initial-control entrance'):
@@ -429,14 +457,14 @@ class BundleInstallerComposition(unittest.TestCase):
             self.assertFalse(record['permission'])
             self.assertFalse(record['physicalAcquired'])
 
-    def test_installer_exports_only_the_existing_component_provider_ports_at_final_link(self):
+    def test_installer_exports_only_the_component_read_check_at_final_link(self):
         for target, options, prefix in (
             ('darwin-arm64', {}, '-Wl,-exported_symbol,_'),
             ('linux-x64', {'stock_file_control_bytes': 4096}, '-Wl,--export-dynamic-symbol='),
         ):
             with self.subTest(target=target):
                 planned = self.plan(target=target, **options)
-                expected = {prefix + symbol for symbol in MODULE.LOCAL_COMPONENT_PROVIDER_EXPORTS}
+                expected = {prefix + 'actql_native_read_is_current'}
                 self.assertEqual({part for step in planned for part in step
                                   if part.startswith(prefix)}, expected)
                 selected = [step for step in planned if any(part in expected for part in step)]
@@ -504,7 +532,7 @@ class HttpComponentRecipeControls(unittest.TestCase):
         library.write_bytes(header)
         dynamic = '(NEEDED) Shared library: [libc.so.6]\n(SONAME) Library soname: [libcurl.so.4]\n'
         exports = '\n'.join('0000 T ' + name for name in
-                            self.http.CURL_EXPORTS | {'curl_actql_native_tls_api_v3'})
+                            self.http.CURL_EXPORTS | {'curl_actql_native_tls_api_v4'})
         return library, dynamic, exports
 
     def test_macos11_profile_is_explicit_and_cannot_retag_original_26_tls(self):
@@ -535,13 +563,13 @@ class HttpComponentRecipeControls(unittest.TestCase):
             with self.subTest(loads=loads), self.assertRaisesRegex(ValueError, 'deployment requirement'):
                 check(loads, '11.0')
 
-    def test_linux_http_requires_the_existing_same_image_read_allocator_export(self):
+    def test_linux_http_requires_the_same_image_tls_retirement_export(self):
         with tempfile.TemporaryDirectory() as temporary:
             library, dynamic, exports = self.image(Path(temporary))
             self.assertEqual(self.http.inspect_linux_component(library, dynamic, exports), ['libc.so.6'])
             with self.assertRaisesRegex(ValueError, 'cleanup or loader export'):
                 self.http.inspect_linux_component(library, dynamic,
-                    '\n'.join(line for line in exports.splitlines() if 'curl_actql_native_tls_api_v3' not in line))
+                    '\n'.join(line for line in exports.splitlines() if 'curl_actql_native_tls_api_v4' not in line))
 
     def test_linux_http_refuses_foreign_abi_dynamic_tls_and_ambient_loader_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -671,7 +699,7 @@ class ResidentFfiComponent(unittest.TestCase):
 
 
 class LinuxResidentComposition(unittest.TestCase):
-    def test_selected_resident_uses_one_pinned_provider_and_own_capture_header(self):
+    def test_selected_resident_uses_stock_memory_and_own_capture_header(self):
         fixture = RemoteScopedComposition()
         fixture.setUp()
         planned = MODULE.commands_for('\n'.join(shlex.join(c) for c in fixture.commands),
@@ -683,13 +711,14 @@ class LinuxResidentComposition(unittest.TestCase):
             self.assertIn('-DACTQL_NATIVE_LINUX_X64_RESIDENT_ENTRY', step)
             self.assertIn('-DACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY', step)
             self.assertIn('-DACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS=170', step)
-        self.assertEqual(sum(any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for arg in step)
-                             for step in c), 1)
+        provider = [step for step in c if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
+        self.assertEqual(len(provider), 1)
+        self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
+        self.assertFalse(any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for step in c for arg in step))
         self.assertEqual(sum(any(arg.startswith('-DACTQL_RESIDENT_INITIAL_CONTROL_HEADER=') for arg in step)
                              for step in c), 1)
-        exports = {'-Wl,--export-dynamic-symbol=' + symbol
-                   for symbol in MODULE.LOCAL_COMPONENT_PROVIDER_EXPORTS}
-        self.assertEqual({arg for arg in planned[-1] if arg in exports}, exports)
+        exports = {'-Wl,--export-dynamic-symbol=actql_native_read_is_current'}
+        self.assertEqual({arg for arg in planned[-1] if arg.startswith('-Wl,--export-dynamic-symbol=')}, exports)
         self.assertFalse(any(arg in exports for step in planned[:-1] for arg in step))
 
     def test_linux_resident_recipe_keeps_original_extents_and_exact_file_control_page(self):
@@ -713,7 +742,7 @@ class LinuxBundleComposition(unittest.TestCase):
         self.fixture = BundleInstallerComposition()
         self.fixture.setUp()
 
-    def test_linux_bundle_keeps_one_original_provider_header_and_runtime(self):
+    def test_linux_bundle_keeps_its_own_header_and_stock_file_ceiling(self):
         planned = self.fixture.plan(target='linux-x64', stock_file_control_bytes=4096)
         c = [step for step in planned if step[0] == str(self.fixture.fixture.clang)]
         self.assertTrue(c)
@@ -723,12 +752,17 @@ class LinuxBundleComposition(unittest.TestCase):
             self.assertIn('-DACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS=170', step)
             self.assertNotIn('-isysroot', step)
             self.assertFalse(any(arg.startswith('-mmacosx-') for arg in step))
-        self.assertEqual(sum(any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for arg in step)
-                             for step in c), 1)
+        provider = [step for step in c if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
+        self.assertEqual(len(provider), 1)
+        self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
+        self.assertFalse(any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=')
+                             for step in c for arg in step))
         self.assertEqual(sum(any(arg.startswith('-DACTQL_BUNDLE_INITIAL_CONTROL_HEADER=') for arg in step)
                              for step in c), 1)
-        self.assertFalse(any(arg.startswith('-DACTQL_NATIVE_OWNED_LINUX_X64_PROCESS_DOMAIN')
-                             for step in c for arg in step))
+        for define in ('ACTQL_NATIVE_OWNED_LINUX_X64_PROCESS_DOMAIN',
+                       'ACTQL_NATIVE_OWNED_LINUX_PROCESS_DOMAIN'):
+            self.assertFalse(any(arg.split('=', 1)[0] == '-D' + define
+                                 for step in c for arg in step))
 
     def test_linux_bundle_requires_the_exact_control_page_and_target(self):
         for size in (None, 0, 1, 4095, 4097, 8192):
@@ -736,7 +770,7 @@ class LinuxBundleComposition(unittest.TestCase):
                 self.fixture.plan(target='linux-x64', stock_file_control_bytes=size)
         for entry in (MODULE.LOCAL_ENTRY,):
             with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, 'source pin'):
-                MODULE.commands_for('', Path('/moon'), Path('/owned/emission'), Path('/owned/allocator'),
+                MODULE.commands_for('', Path('/moon'), Path('/owned/emission'), Path('/owned/component-include'),
                                     Path('/cc'), None, target='linux-x64', entry=entry,
                                     stock_file_control_bytes=4096)
 

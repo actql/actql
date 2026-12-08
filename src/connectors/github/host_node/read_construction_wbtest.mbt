@@ -105,13 +105,18 @@ test "GitHub Source quotes outer cursor history and bounded failure aliases" {
   ).unwrap()
   // The exact 10-response quote still funds the cursor-history wrapper and
   // two escape entries: 24 + 2 * (4H11R13W), or 536 bytes on both axes.
-  assert_eq(@execution.execution_capacity_retained_bytes(quote), 13087904L)
+  // Up to two 100-subject pages coexist, each with one word per comment flag.
+  let subject_comment_flags_bytes = 2L * 100L * 8L
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(quote),
+    13087904L + subject_comment_flags_bytes,
+  )
   // Only the current response's indexed nodes own a path-depth word. The
   // response byte count bounds those nodes and the shared tariff is 8B/word.
   let indexed_depth_bytes = 8L * response_bytes.to_int64()
   assert_eq(
     @execution.execution_capacity_execution_bytes(quote),
-    53123156L + indexed_depth_bytes,
+    53123156L + subject_comment_flags_bytes + indexed_depth_bytes,
   )
 }
 
@@ -308,6 +313,7 @@ test "GitHub Source request quantity covers original escaped node cursor and all
       node_id: node,
       number: 1L,
       native_type: "PullRequest",
+      has_comments: true,
       updated_at: "",
       repository: { node_id: node, database_id: 1L, name_with_owner: "o/r", },
     },

@@ -41,8 +41,6 @@ priv struct LocalCommandBusinessInput {
 priv struct LocalCommandBusinessOriginal {
   profile : LocalCommandBusinessProfile
   mut selected_profile : LocalCommandBusinessProfile?
-  mut initial_window_bytes : Int64?
-  mut initial_domain_bytes : Int64?
   mut domain : @initial_arena.InstalledArenaDomain?
   mut execution : @initial_arena.InstalledArenaRetainedExecution?
   // The SAME original input and preparation survive Journal scope switches.
@@ -250,37 +248,14 @@ fn LocalCommandPreparationOriginal::prepare_business_domain(
       Err(CommandUnavailable)
     }
   }
-  guard business.selected_profile is Some(selected) &&
-    business.initial_window_bytes is Some(initial_window) &&
-    business.initial_domain_bytes is Some(initial_domain) &&
-    initial_window > 0L &&
-    initial_window <= selected.payload_facility_bytes &&
-    initial_domain > 0L &&
-    initial_domain <= selected.domain_bytes else {
+  guard business.selected_profile is Some(selected) else {
     return Err(CommandUnavailable)
   }
   if business.domain is Some(_) || self.closing || self.closed {
     return Err(CommandUnavailable)
   }
-  let standard_memory = command_uses_standard_memory() == 1
-  if !standard_memory {
-    // The region provider backs the first block on the original Root.
-    match host.grow_backing_for_allocation(scope, initial_domain) {
-      Err(issue) => return Err(CommandHost(issue))
-      Ok(_) => ()
-    }
-  }
   let acquired = host
-    .prepare_domain_in_process(
-      scope,
-      if standard_memory {
-        selected.domain_bytes
-      } else {
-        initial_domain
-      },
-      selected.limits,
-      initial_window=if standard_memory { None } else { Some(initial_window) },
-    )
+    .prepare_domain_in_process(scope, selected.domain_bytes, selected.limits)
     .map_err(issue => CommandDomain(issue))
   match acquired {
     Err(issue) => Err(issue)
@@ -428,8 +403,6 @@ fn LocalCommandPreparationOriginal::close_business_execution(
       Ok(_) => business.domain = None
     }
   }
-  business.initial_window_bytes = None
-  business.initial_domain_bytes = None
   business.selected_profile = None
   Ok(())
 }

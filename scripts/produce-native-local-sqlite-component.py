@@ -6,7 +6,6 @@ loads a component, initializes SQLite or supplies Host/resource authority.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -30,15 +29,7 @@ def load(name: str, path: Path):
 
 SQLITE = load('local_sqlite_original', ROOT / 'scripts/produce-python-sqlite-component.py')
 NATIVE = load('local_cli_original', ROOT / 'scripts/produce-native-remote-scoped-runtime.py')
-PROVIDER_IMPORTS = frozenset((
-    'actql_bootstrap_current_read_context',
-    'actql_read_context_retain',
-    'actql_read_context_release_after_owner_ack',
-    'actql_native_owned_current',
-    'actql_native_owned_retire',
-    'actql_native_file_scoped_allocate',
-    'actql_native_file_scoped_free',
-))
+PROVIDER_IMPORTS = SQLITE.COMMAND_IMPORTS
 
 
 def require(condition: bool, message: str) -> None:
@@ -56,25 +47,8 @@ def provider_original(record: object, source: str) -> tuple[Path, dict]:
             and type(record.get('providers')) is int and record['providers'] == 1
             and type(record.get('commands_completed')) is int and record['commands_completed'] > 0,
             'A completed same-source original Local CLI provider is required')
-    allocator = record.get('allocator')
-    allocator_source = ROOT / 'packages/python-local-runtime/native/pre-root'
-    recipe_raw = (allocator_source / 'scoped-read-source.json').read_bytes()
-    recipe = json.loads(recipe_raw)
-    # The patch is a repository file of the same source: compare the receipt
-    # with its actual bytes. Unpatched toolchain binaries keep their pins.
-    patch = (allocator_source / Path(recipe['patch']['path']).name).read_bytes()
-    binaries = {item['output']: {'bytes': item['bytes'], 'sha256': item['sha256']}
-                for item in recipe['inputs'] if item['root'] == 'moonbit'
-                and item['path'] in ('lib/libmoonbitrun.o', 'lib/libbacktrace.a')}
-    require(type(allocator) is dict and allocator.get('target') == recipe['target']
-            and allocator.get('recipe_sha256') == hashlib.sha256(recipe_raw).hexdigest()
-            and allocator.get('patch_sha256') == hashlib.sha256(patch).hexdigest()
-            and allocator.get('required_defines') == recipe['required_defines']
-            and type(allocator.get('outputs')) is dict
-            and sorted(allocator['outputs']) == sorted(recipe['outputs'])
-            and len(binaries) == 2
-            and all(allocator['outputs'][name] == pin for name, pin in binaries.items()),
-            'Original CLI scoped allocation source differs from this component')
+    require(record.get('stock_runtime') == NATIVE.stock_runtime_record('darwin-arm64'),
+            'Original CLI stock runtime source differs from this component')
     item = record.get('executable')
     require(type(item) is dict and set(item) == {'path', 'bytes', 'sha256'}
             and type(item['path']) is str and Path(item['path']).is_absolute()
@@ -103,7 +77,7 @@ def symbol_inventory(output: str, *, undefined: bool) -> set[str]:
         require(not any(name.startswith('_sqlite3_') for name in values),
                 'SQLite API must not resolve to another SQLite instance')
     else:
-        require(values == SQLITE.EXPORTS, 'Unexpected SQLite component exports')
+        require(values == SQLITE.COMMAND_EXPORTS, 'Unexpected SQLite component exports')
     return values
 
 
@@ -138,8 +112,9 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path,
         (ROOT / 'scripts/native-cli-local-runtime.mjs', 65536),
         (ROOT / 'packages/native-cli/lib/local-runtime.mjs', 65536),
         (SQLITE.SOURCE / 'prepare.py', 65536), (SQLITE.SOURCE / 'source.json', 65536),
-        (ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h', 65536),
-        (ROOT / 'packages/python-local-runtime/native/pre-root/scoped-read-source.json', 65536),
+        (SQLITE.COMMAND_READ_HEADER, 65536),
+        (NATIVE.STOCK_RUNTIME_RECIPE, 65536),
+        *((path, 65536) for path in NATIVE.COMMAND_HEADERS.values()),
     )}
     destination.mkdir(parents=True, exist_ok=False)
     (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
@@ -170,7 +145,7 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path,
     obj, library = destination / 'component.o', bundle / SQLITE.LIBRARY
     common = [str(clang), '-std=c11', staged['optimization'], '-fPIC', '-fvisibility=hidden',
               '-mmacosx-version-min=26.0', '-isysroot', str(sdk), '-I' + str(stage),
-              '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root')]
+              '-DACTQL_SQLITE_COMMAND_HEAP', '-I' + str(SQLITE.COMMAND_READ_HEADER.parent)]
     run('compile', [*common, '-MD', '-MF', str(destination / 'component.d'),
                     '-c', str(stage / 'component.c'), '-o', str(obj)])
     run('link', link_arguments(common, obj, library))

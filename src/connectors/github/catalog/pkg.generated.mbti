@@ -326,6 +326,7 @@ pub(all) struct IssueCommentSubject {
   native_type : String
   updated_at : String
   repository : GraphqlRepository
+  has_comments : Bool
 }
 
 pub struct IssueCommentsRead {

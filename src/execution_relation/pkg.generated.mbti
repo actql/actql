@@ -962,7 +962,7 @@ pub fn issue_managed_execution_attempt() -> ManagedExecutionAttempt
 
 pub fn json_leaf_representation_contract(@value_contract.Contract) -> Bool
 
-pub fn json_source_preflight_capacity(Int32) -> ExecutionCapacity?
+pub fn json_source_preflight_capacity(Int32, object_width_depth? : Int32) -> ExecutionCapacity?
 
 pub fn local_compute_result(LocalComputeAttempt) -> Result[CompletedSequence, LocalComputeIssue]
 

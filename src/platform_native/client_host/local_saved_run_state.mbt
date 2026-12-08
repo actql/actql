@@ -313,6 +313,11 @@ fn NativeClientRunJournal::retain_run_state_locked(
       }
     }
   }
+  if state.is_unpublished_terminal() &&
+    self.retire_cancellable_save_entry_locked(run.definition, operations)
+    is Err(issue) {
+    return Err(issue)
+  }
   Ok({
     original: Some(state),
     state_wire: state.state_wire(),

@@ -365,8 +365,6 @@ pub fn client_acquired_serialization_prefix_capacity(@run_publication_host.Prepa
 
 pub fn client_broad_residual_execution(ClientBroadResidual) -> @local.ManagedProviderExecution
 
-pub fn client_captured_task_material_body_capacity(String, Int32, Int32, Int32) -> (Int64, Int64)?
-
 pub fn client_command_key_workspace_capacity(@execution_relation.GeneratedSequence, @run_publication_host.PublicationOutputExportLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_composed_source_root_control_bytes(@execution_relation.GeneratedSequence) -> Int64?
@@ -591,15 +589,15 @@ pub fn[I] continue_request_program_preparation(ClientRequestPreparation[I], I) -
 
 pub fn[I] discard_original_effect_run_explanation(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract, reclaim? : Bool) -> Result[Unit, ClientRequestStaticContextIssue]
 
-pub fn execute_captured_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_row_source_host.RowSourceCapture, ClientLocalRequirements, Int32, Int32, () -> Bool, require_live? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
+pub fn execute_captured_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_row_source_host.RowSourceCapture, ClientLocalRequirements, Int32, Int32, () -> Bool, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 
-pub fn execute_installed_captured_local_tasks_guarded(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Array[@client_row_source_host.RowSourceCapture], Int32, Int32, () -> Bool, require_live? : (() -> Bool)?, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
+pub fn execute_installed_captured_local_tasks_guarded(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Array[@client_row_source_host.RowSourceCapture], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 
-pub fn execute_installed_whole_source_values_guarded(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, prepare_task? : ((Int32, LocalWholeTaskPreparation) -> Result[Unit, LocalValuesExecutionIssue])?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
+pub fn execute_installed_whole_source_values_guarded(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, prepare_task? : ((Int32, LocalWholeTaskPreparation) -> Result[Unit, LocalValuesExecutionIssue])?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 
-pub fn execute_retained_effect_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32, () -> Bool, require_live? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
+pub fn execute_retained_effect_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32, () -> Bool) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 
-pub fn execute_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, require_live? : (() -> Bool)?, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
+pub fn execute_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 
 pub fn execute_source_free_values(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 
@@ -648,8 +646,6 @@ pub fn[I] finish_request_native_intake_wire(ClientRequestPreparation[I], I, @run
 pub fn[I] finish_request_result_metadata(ClientRequestPreparation[I], I, retain? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] finish_request_submitted_intent(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
-
-pub fn[P, C, I] fund_platform_vm_request_effect_plan(ClientRequestPreparation[I], I, @physical_resources.BackedExecutionLiveAccess[P, C, I]) -> Result[Unit, @physical_resources.BackedExecutionIssue]
 
 pub fn[P, C, I] fund_platform_vm_request_whole_file_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @physical_resources.BackedExecutionLiveAccess[P, C, I]) -> Result[Unit, @physical_resources.BackedExecutionIssue]
 
@@ -743,8 +739,6 @@ pub fn installed_effect_keyed_lookup_original(ClientInstalledManagedRun, @run_pu
 
 pub fn installed_effect_keyed_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@run_publication_host.ClientEffectKeyedOriginal, ClientInstalledManagedRunIssue]
 
-pub fn installed_effect_local_manifest_inventory(Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn installed_effect_managed_duckdb_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
 
 pub fn installed_effect_managed_operation_plan(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue]
@@ -777,8 +771,6 @@ pub fn installed_effect_normalized_dependency_capacity(Int32, Int32, Int32) -> @
 
 pub fn installed_effect_opaque_boundary_footprint_capacity(String, String, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_effect_operation_demand_original_index(ClientInstalledEffectOperationDemand, @run_publication_host.PreparedClientEffectComputation, Int32, String) -> Int32?
-
 pub fn installed_effect_operation_extent_capacity(ClientInstalledEffectOperationExtent) -> @execution_relation.ExecutionCapacity
 
 pub fn installed_effect_operation_extent_physical(ClientInstalledEffectOperationExtent) -> Bool
@@ -790,16 +782,6 @@ pub fn installed_effect_operation_response_backing_fits(ClientInstalledEffectOpe
 pub fn installed_effect_plan_matches_model_demand(ClientInstalledEffectManagedPlan, ClientInstalledEffectModelDemand) -> Bool
 
 pub fn installed_effect_preview_completion_capacity((Int32, Int32, Int32), InstalledEffectPreviewDispatchKeys) -> @execution_relation.ExecutionCapacity?
-
-pub fn installed_effect_public_manifest_capacity(Array[@run_publication.PublicationContract], Int32, Int32, Int32, Int32, Int32, Int64) -> @execution_relation.ExecutionCapacity?
-
-pub fn installed_effect_public_manifest_inventory(Int32, Int32) -> Int64?
-
-pub fn installed_effect_public_receipt_capacity(Int32, Int32, Int32, Int32, Int32, Int64) -> @execution_relation.ExecutionCapacity?
-
-pub fn installed_effect_public_receipt_entry(@run_publication_host.ClientEffectRunMaterials) -> Int64?
-
-pub fn installed_effect_public_receipt_inventory(Int64, Int32) -> Int64?
 
 pub fn installed_effect_public_result_capacity(Array[(String, @encode_core.EncodingConstructionGeometry)], String) -> @execution_relation.ExecutionCapacity?
 
@@ -1261,8 +1243,6 @@ pub fn prepare_installed_effect_row_source_input(@client_row_source_host.RowDecl
 
 pub fn prepare_installed_effect_staged_extent(ClientInstalledEffectOperationExtent, ClientInstalledEffectOperationExtent) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_file_update_wire_extent(@client_row_source_host.RelationTargetWriteWireConstruction) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
-
 pub fn prepare_installed_logical_observation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientLogicalObservation, ClientLogicalObservationIssue]
 
 pub fn prepare_installed_managed_capture_plan(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, runtime_admission? : Bool) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
@@ -1467,15 +1447,11 @@ pub fn[I] prepare_request_original_computation_check(ClientRequestPreparation[I]
 
 pub fn[I] prepare_request_original_explanation(ClientRequestPreparation[I], I, Int32, Int32, Int32, debug_entry_installed? : Bool) -> Result[ClientRequestOriginalExplanation[I]?, ClientOriginalExplanationCaptureIssue]
 
-pub fn[I] prepare_request_portable_model_artifact(ClientRequestPreparation[I], I, Array[@run_publication_host.ClientInferPlanGraph], ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> Unit raise ClientRequestProgramPlanIssue
-
 pub fn[P, C, I] prepare_request_portable_model_read_scope(ClientRequestPreparation[I], I, ClientInstalledManagedModelPlan, @physical_resources.BackedExecutionLiveAccess[P, C, I], @physical_resources.QuantityAmounts) -> Result[@run_publication_host.ClientModelReadScope, ClientInstalledManagedRunIssue]
 
 pub fn[I] prepare_request_portable_model_run_materials(ClientRequestPreparation[I], I, (String, String)) -> Unit raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_portable_model_whole_source_capacity(ClientRequestPreparation[I], I, ClientRequestWholeFileInput[I], @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
-
-pub fn[P, C, I] prepare_request_portable_models_read_scopes(ClientRequestPreparation[I], I, ClientInstalledManagedModelPlan, @physical_resources.BackedExecutionLiveAccess[P, C, I], @physical_resources.QuantityAmounts) -> Result[Array[@run_publication_host.ClientModelReadScope], ClientInstalledManagedRunIssue]
 
 pub fn[I] prepare_request_program_authoring_context(ClientRequestPreparation[I], I) -> @run_publication_host.ClientAuthoringContextPreparation raise ClientRequestAuthoringIssue
 
@@ -2021,10 +1997,6 @@ pub fn stepped_effect_local_tasks_control_capacity(@physical_strategy.CheckedDAG
 
 pub fn stepped_whole_source_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
 
-pub fn stop_installed_effect_managed_host_after_unwind(ClientInstalledManagedRun, () -> Bool) -> Bool
-
-pub fn stop_installed_pure_capture_host_after_unwind(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Bool
-
 pub fn[I] supplement_request_computation_policies(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, Array[@program_check.HostRequestValuePolicyEvidence]) -> @program_check.CheckEnvironment raise ClientRequestTerminalIssue
 
 pub fn[I] take_host_initialization_preparation_capacity(ClientHostInitializationPreparation[I]) -> Result[(I, @physical_resources.PreparationCapacity[I, Unit]), ClientHostInitializationIssue]
@@ -2056,6 +2028,8 @@ pub fn visit_installed_relation_sample_breakpoint_targets(ClientCheckedRelationS
 pub fn visit_installed_relation_sample_debug_next_inputs(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32, Int32, Int32, String, Int32, (Int32, String, String, String, Int32, Int32) -> Bool) -> Result[Unit, InstalledRelationSampleNextInputIssue]
 
 pub fn[T] visit_installed_task_continuation_cut(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32, Int32, Int32, String, String, Int32, @physical_strategy_host.CapturedContinuationRelationLimits, () -> Bool, (Int32) -> @driver.LocalManagedDispatchOperations[T]?, (Int32, Int32, Int32, InstalledTaskContinuationOutput?, () -> Bool) -> Bool, reuse? : ((Int32, Int32, Int32, () -> Bool) -> Bool)?) -> Result[Unit, InstalledTaskContinuationOutputIssue]
+
+pub fn whole_file_current_work() -> Int32
 
 pub fn[T] with_installed_committed_relation_sample(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput?, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, () -> Bool, (InstalledRelationSamplePrefix) -> Bool, (InstalledRelationSamplePrefix) -> Unit) -> Result[Bool, InstalledRelationSamplePrefixIssue]
 
@@ -3035,6 +3009,7 @@ pub struct LocalValuesExecution {
   completed : @execution_relation.ManagedCompletedOutput[Int32]
   available : @ref.Ref[Bool]
   tasks : ((Int32) -> (@driver.LocalManagedDispatchOperations[Int32], @execution_relation.ManagedCompletedOutput[Int32])?, () -> Bool)?
+  // private fields
 }
 pub fn LocalValuesExecution::close(Self) -> Bool
 pub fn LocalValuesExecution::completed_output(Self) -> @execution_relation.ManagedCompletedOutput[Int32]

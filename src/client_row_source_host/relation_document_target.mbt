@@ -187,56 +187,106 @@ fn relation_document_value(
   limits : @admitted.Limits,
   work : Ref[Int32],
 ) -> @admitted.CheckedValue raise RelationDocumentStop {
-  relation_document_work(work, limits.max_nodes)
-  let checked = if @decode.is_null(cursor) {
-    @admitted.admit(contract, cursor, limits).to_option()
-  } else {
-    match contract.shape {
-      @contract.Signed64 if @decode.view(cursor) is @decode.NumberValue(_) =>
-        @admitted.admit(
-          contract,
-          relation_document_integer(cursor, bytes, limits),
-          limits,
-        ).to_option()
-      @contract.Array(item, ..) => {
-        let cursors = @decode.elements(cursor).unwrap_or_else(() => {
-          raise RelationDocumentStop(InvalidPage)
-        })
-        let items = cursors.map(child => {
+  if @decode.is_null(cursor) {
+    return relation_document_admit(contract, cursor, limits, work)
+  }
+  let value = match contract.shape {
+    @contract.Signed64 if @decode.view(cursor) is @decode.NumberValue(_) => {
+      let span = @decode.cursor_span(cursor)
+      relation_document_work(work, span.end_byte - span.start_byte)
+      return relation_document_admit(
+        contract,
+        relation_document_integer(cursor, bytes, limits),
+        limits,
+        work,
+      )
+    }
+    @contract.Array(item, ..) => {
+      let cursors = @decode.elements(cursor).unwrap_or_else(() => {
+        raise RelationDocumentStop(InvalidPage)
+      })
+      relation_document_work(work, cursors.length())
+      @admitted.array_value(
+        cursors.map(child => {
           relation_document_value(item, child, bytes, limits, work).value
-        })
-        @admitted.recheck_runtime_value(
-          @admitted.array_value(items),
-          contract,
-          limits,
+        }),
+      )
+    }
+    @contract.Object(fields) => {
+      relation_document_work(work, @contract.field_count(fields))
+      let declared = @contract.fields(fields)
+      let object = @decode.closed_object(
+        cursor,
+        declared.map(field => field.name),
+      ).unwrap_or_else(() => raise RelationDocumentStop(InvalidPage))
+      let values = declared.map(field => {
+        (
+          field.name,
+          relation_document_value(
+            field.contract,
+            relation_document_field(object, field.name),
+            bytes,
+            limits,
+            work,
+          ).value,
         )
-      }
-      @contract.Object(fields) => {
-        let declared = @contract.fields(fields)
-        let object = @decode.closed_object(
-          cursor,
-          declared.map(field => field.name),
-        ).unwrap_or_else(() => raise RelationDocumentStop(InvalidPage))
-        let values = declared.map(field => {
-          (
-            field.name,
-            relation_document_value(
-              field.contract,
-              relation_document_field(object, field.name),
-              bytes,
-              limits,
-              work,
-            ).value,
-          )
-        })
-        @admitted.object_value(values).bind(value => {
-          @admitted.recheck_runtime_value(value, contract, limits)
-        })
-      }
-      _ => @admitted.admit(contract, cursor, limits).to_option()
+      })
+      @admitted.object_value(values).unwrap_or_else(() => {
+        raise RelationDocumentStop(InvalidPage)
+      })
+    }
+    _ => return relation_document_admit(contract, cursor, limits, work)
+  }
+  relation_document_recheck(value, contract, limits, work).unwrap_or_else(() => {
+    raise RelationDocumentStop(InvalidPage)
+  })
+}
+
+///|
+fn relation_document_admit(
+  contract : @contract.Contract,
+  cursor : @decode.Cursor,
+  limits : @admitted.Limits,
+  work : Ref[Int32],
+) -> @admitted.CheckedValue raise RelationDocumentStop {
+  guard @admitted.start_typed_admission(contract, cursor, limits)
+    is Ok(admission) else {
+    raise RelationDocumentStop(InvalidPage)
+  }
+  defer @admitted.cancel_typed_admission(admission)
+  while true {
+    relation_document_work(work, 1)
+    match @admitted.advance_typed_admission(admission) {
+      TypedAdmissionContinue => ()
+      TypedAdmissionComplete(value, _, _) => return value
+      TypedAdmissionFailed(_) | TypedAdmissionTerminal =>
+        raise RelationDocumentStop(InvalidPage)
     }
   }
-  checked.unwrap_or_else(() => raise RelationDocumentStop(InvalidPage))
+  raise RelationDocumentStop(InvalidPage)
+}
+
+///|
+fn relation_document_recheck(
+  value : @admitted.Value,
+  contract : @contract.Contract,
+  limits : @admitted.Limits,
+  work : Ref[Int32],
+) -> @admitted.CheckedValue? raise RelationDocumentStop {
+  guard @admitted.start_recheck_runtime_value(value, contract, limits)
+    is Some(recheck) else {
+    return None
+  }
+  defer @admitted.cancel_recheck_runtime_value(recheck)
+  while true {
+    relation_document_work(work, 1)
+    match @admitted.advance_recheck_runtime_value(recheck) {
+      RecheckContinue => ()
+      RecheckComplete(checked, _, _) => return Some(checked)
+      RecheckFailed => return None
+    }
+  }
+  None
 }
 
 ///|
@@ -1476,21 +1526,6 @@ fn plan_relation_target_update(
 }
 
 ///|
-/// Check the exact observed version and prospective replacement extent.
-/// Preview owns only validation DATA and no returned replacement buffer.
-pub fn check_relation_target_update(
-  document : RelationTargetDocument,
-  row : RelationTargetRow,
-  expected_version : String,
-  value_wire : String,
-  max_work : Int32,
-) -> Result[Unit, RowSourceIssue] {
-  plan_relation_target_update(
-    document, row, expected_version, value_wire, max_work,
-  ).map(_ => ())
-}
-
-///|
 /// Prepare byte-preserving changes for an already checked UPDATE. Exact row
 /// version and original correspondence are required, but remain DATA checks:
 /// only the installed file Owner may bind approval/currentness and replace it.
@@ -1703,6 +1738,7 @@ fn accept_charged_relation_document_original(
       read.keyed is None else {
       raise RelationDocumentStop(ForeignSource)
     }
+    // Charge actual bounded type and Value transitions before advancing.
     let work = Ref(max_work)
     let indices = []
     let contracts = []
@@ -1711,13 +1747,24 @@ fn accept_charged_relation_document_original(
         .search(name)
         .unwrap_or_else(() => raise RelationDocumentStop(InvalidInputSchema))
       let contract = @schema.lookup_reference(read.schema, name).unwrap().contract
-      relation_document_work(work, read.values.max_nodes)
-      let same = @contract.type_equal(
+      let comparison = @contract.start_type_equality(
         @schema.lookup_reference(document.schema, name).unwrap().contract,
         contract,
         read.values.max_nodes,
       ) catch {
-        _ => false
+        _ => raise RelationDocumentStop(InvalidInputSchema)
+      }
+      defer @contract.cancel_type_equality(comparison)
+      let same = while true {
+        relation_document_work(work, 1)
+        let step = @contract.advance_type_equality(comparison) catch {
+          _ => raise RelationDocumentStop(InvalidInputSchema)
+        }
+        if step is Some(equal) {
+          break equal
+        }
+      } nobreak {
+        false
       }
       if !same {
         raise RelationDocumentStop(InvalidInputSchema)
@@ -1727,11 +1774,11 @@ fn accept_charged_relation_document_original(
     }
     let rows = document.rows.map(row => {
       indices.mapi((column, index) => {
-        relation_document_work(work, read.values.max_nodes)
-        @admitted.recheck_runtime_value(
+        relation_document_recheck(
           row[index].value,
           contracts[column],
           read.values,
+          work,
         ).unwrap_or_else(() => {
           raise RelationDocumentStop(Value(read.columns[column]))
         })

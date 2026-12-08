@@ -8,7 +8,7 @@ fn native_pull_request_bridge_body() -> Bytes {
 ///|
 fn comment_bridge_subject_body() -> Bytes {
   @utf8.encode(
-    "{\"data\":{\"node\":{\"__typename\":\"Repository\",\"id\":\"R_original\",\"databaseId\":13,\"nameWithOwner\":\"o/r\",\"issues\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":[{\"__typename\":\"Issue\",\"id\":\"S_original\",\"number\":7,\"updatedAt\":\"2026-10-01T00:00:00Z\"}]}}}}",
+    "{\"data\":{\"node\":{\"__typename\":\"Repository\",\"id\":\"R_original\",\"databaseId\":13,\"nameWithOwner\":\"o/r\",\"issues\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":[{\"__typename\":\"Issue\",\"id\":\"S_original\",\"number\":7,\"updatedAt\":\"2026-10-01T00:00:00Z\",\"comments\":{\"totalCount\":1}}]}}}}",
   )
 }
 

@@ -4,6 +4,7 @@ fn comment_read_subject(kind~ : String = "Issue") -> IssueCommentSubject {
     node_id: "S_original",
     number: 7L,
     native_type: kind,
+    has_comments: true,
     updated_at: "2026-10-01T00:00:00.000Z",
     repository: {
       node_id: "R_original",
@@ -219,13 +220,15 @@ test "comment Source request chooses closed native subject and fixed read query 
 }
 
 ///|
-fn comment_subjects_body(kind : String) -> String {
+fn comment_subjects_body(kind : String, count~ : String = "1") -> String {
   let connection = if kind == "Issue" { "issues" } else { "pullRequests" }
   "{\"data\":{\"node\":{\"__typename\":\"Repository\",\"id\":\"R_original\",\"databaseId\":13,\"nameWithOwner\":\"o/r\",\"" +
   connection +
   "\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"subjects-next\"},\"nodes\":[{\"__typename\":\"" +
   kind +
-  "\",\"id\":\"S_original\",\"number\":7,\"updatedAt\":\"2026-10-01T00:00:00Z\"}]}}}}"
+  "\",\"id\":\"S_original\",\"number\":7,\"updatedAt\":\"2026-10-01T00:00:00Z\",\"comments\":{\"totalCount\":" +
+  count +
+  "}}]}}}}"
 }
 
 ///|
@@ -234,6 +237,7 @@ test "comment subject Source enumerates real Issue and PullRequest originals wit
     let subject = comment_read_subject(kind~)
     let request = issue_comment_subjects_request("R_original", kind, 50, None).unwrap()
     assert_true(request.contains("ActqlCommentSubjects"))
+    assert_true(request.contains("comments { totalCount }"))
     assert_false(request.contains("issueComments"))
     assert_false(request.contains("mutation"))
     let page = project_issue_comment_subjects_response(
@@ -248,6 +252,35 @@ test "comment subject Source enumerates real Issue and PullRequest originals wit
     // Only the matched original subject supplies the dependent query.
     assert_true(issue_comments_request(page.subjects[0], 100, None) is Ok(_))
   }
+}
+
+///|
+test "comment subject enumeration only skips an explicit zero count" {
+  let repository = comment_read_subject().repository
+  let decode = body => {
+    project_issue_comment_subjects_response(
+      @utf8.encode(body),
+      limits(),
+      repository,
+      "Issue",
+    )
+  }
+  assert_false(
+    decode(comment_subjects_body("Issue", count="0")).unwrap().subjects[0].has_comments,
+  )
+  for invalid in ["null", "\"0\"", "-1", "0.5", "2147483648"] {
+    assert_true(
+      decode(comment_subjects_body("Issue", count=invalid))
+      is Err(Row(InvalidField("comments"))),
+    )
+  }
+  let without_count = comment_subjects_body("Issue").replace(
+    old="{\"totalCount\":1}",
+    new="{}",
+  )
+  assert_true(
+    decode(without_count) is Err(Row(MissingRequiredField("comments"))),
+  )
 }
 
 ///|

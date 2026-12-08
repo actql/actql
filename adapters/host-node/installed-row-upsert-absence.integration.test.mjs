@@ -25,8 +25,10 @@ const program = (mapping, {kind = 'upsert', rows = originalRows} = {}) => ({
       id: {type: 'string', nullable: false}, value: {type: 'string', nullable: false}}, rows}, as: 'selected'}],
     results: {rows: {from: 'selected', fields: ['id', 'value']}},
     effects: {save: {[kind]: {target: mapping.target_ref, mapping: mapping.mapping_ref,
-      from: {result: 'rows'}, [kind === 'upsert' ? 'key' : 'id']: 'id',
-      ...(kind === 'delete' ? {} : {set: {id: {field: 'id'}, value: {field: 'value'}}})}}},
+      from: {result: 'rows'}, ...(kind === 'create' ? {} : {
+        [kind === 'upsert' ? 'key' : 'id']: 'id',
+        ...(kind === 'delete' ? {} : {set: {id: {field: 'id'}, value: {field: 'value'}}}),
+      })}}},
   }], results: {answer: {from: {stage: 'source', result: 'rows'}}}});
 
 async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubstitution = false} = {}) {
@@ -35,6 +37,8 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
   const root = await mkdtemp(join(parent.pathname, 'capture-'));
   const closes = [], state = {observation, grants: [], readDecisions: [], observations: 0,
     sends: 0, version: cid('original version')};
+  const creating = kind === 'create';
+  const checkedRows = [];
   let site;
   t.after(async () => {
     const errors = [];
@@ -60,7 +64,7 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
     required_permissions: [], minimum_approval: 'required', conversions: [],
     row_mapping: {id: {field: 'id', null_behavior: 'reject'}, value: {field: 'value', null_behavior: 'reject'}},
     permission_rules: [{effect_kind: kind, permissions: ['fixture:upsert'],
-      selector_class: kind === 'upsert' ? 'key' : 'id', write_fields: kind === 'delete' ? [] : ['id', 'value']}]};
+      selector_class: creating ? 'none' : kind === 'upsert' ? 'key' : 'id', write_fields: kind === 'delete' ? [] : ['id', 'value']}]};
   const mapping = {...preimage, mapping_contract_cid: cid(preimage)};
   const {evidence_bundle_cid: _, ...base} = JSON.parse(await readFile(new URL('spec/local-check-environment.json', repo)));
   const environment = {...base, connector_manifest: manifest,
@@ -101,13 +105,24 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
     connection: 'fixture:archive', site: countedSite, authorization: countedAuthorization, runtimeBundleCid,
     bindingCid: cid('original fixture installation'), ledgerRoot: join(root, 'effect-ledger'),
     driver: {
-      kinds: Object.freeze([kind]), targetRead: Object.freeze({operation: 'fixture:records:observe'}),
-      writeOperation: () => 'fixture:records:upsert',
+      kinds: Object.freeze([kind]),
+      ...(creating ? {
+        check: Object.freeze({resource: 'records', operation: 'fixture:records:check'}),
+        checkRequest({request, authorization: original, callResource}) {
+          assert.equal(original.scope.operation, 'fixture:records:check');
+          assert.throws(() => callResource({...original, useId: original.useId + '-other-row'}),
+            {code: 'ForeignInstalledEffectReadChild'});
+          checkedRows.push({request, grant: original.grant, useId: original.useId});
+        },
+      } : {targetRead: Object.freeze({operation: 'fixture:records:observe'})}),
+      writeOperation: () => creating ? 'fixture:records:create' : 'fixture:records:upsert',
       prepareRequest({value, selector}) {
-        const request = Object.freeze({target: selector, ...(kind === 'delete' ? {} : {value: structuredClone(value)})});
+        const request = Object.freeze({...(creating ? {} : {target: selector}),
+          ...(kind === 'delete' ? {} : {value: structuredClone(value)})});
         return {request, requestCid: requestCid(request)};
       },
-      requestFacts: request => ({target: request.target, ...(kind === 'delete' ? {} : {value: request.value})}),
+      requestFacts: request => ({...(creating ? {} : {target: request.target}),
+        ...(kind === 'delete' ? {} : {value: request.value})}),
       recheckRequests() {},
       async observeTargets({entries, authorizationForRow}) {
         const observations = [];
@@ -143,10 +158,23 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
     }});
   const host = await effectHost(t, {onClose: close => closes.push(close)}, join(root, 'host'),
     {effect, stopBeforeApply: true});
-  return {root, effect, host, state, mapping,
+  return {root, effect, host, state, mapping, checkedRows,
     reopen: () => effectHost(t, {onClose: close => closes.push(close)}, join(root, 'host'),
       {effect, stopBeforeApply: true})};
 }
+
+test('installed Node Host captures two CREATE rows under one grant for the declared preflight read', async t => {
+  const f = await fixture(t, {kind: 'create'});
+  const rows = [{id: 'first', value: 'one'}, {id: 'second', value: 'two'}];
+  const result = await f.host.run(program(f.mapping, {kind: 'create', rows}), 'create-check-two-rows');
+  assert.equal(result.started.kind, 'started');
+  assert.equal(result.started.value.status, 'captured');
+  assert.deepEqual(f.state.grants.map(grant => grant.maxUses), [2]);
+  assert.equal(f.checkedRows.length, 2);
+  assert.strictEqual(f.checkedRows[0].grant, f.checkedRows[1].grant);
+  assert.notEqual(f.checkedRows[0].useId, f.checkedRows[1].useId);
+  assert.equal(f.state.sends, 0);
+});
 
 test('Node target observation makes one decision per member with one-use grants for capture and refresh', async t => {
   for (const count of [2, 7]) {

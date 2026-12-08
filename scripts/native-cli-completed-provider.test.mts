@@ -10,10 +10,7 @@ import type {BinaryLike} from 'node:crypto';
 import type {TestContext} from 'node:test';
 
 type ProviderReceipt = Awaited<ReturnType<typeof admitCompletedNativeLocalProvider>>['receipt'];
-type FixtureReceipt = Omit<ProviderReceipt, 'allocator' | 'local_stock_file_control'> & {
-  allocator: Omit<ProviderReceipt['allocator'], 'outputs' | 'required_source_parameters'> & {
-    required_source_parameters?: string[];
-    outputs: Record<string, string | {bytes: number; sha256: string}>};
+type FixtureReceipt = Omit<ProviderReceipt, 'local_stock_file_control'> & {
   local_stock_file_control?: Omit<ProviderReceipt['local_stock_file_control'], 'selected'> &
     {selected: {kind: string; target: string; stockFileControlBytes: number}};
 };
@@ -39,56 +36,47 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   };
   // Synthetic build metadata only. No compiler, binary, Host or component is
   // executed, and this fixture cannot establish ordinary package qualification.
-  const darwinBinaries = {'libmoonbitrun.o': {bytes: 3, sha256: 'a'.repeat(64)},
-    'libbacktrace.a': {bytes: 4, sha256: 'f'.repeat(64)}};
-  const recipe = {target: 'aarch64-apple-darwin', patch: {path: 'scoped-read-review.patch'},
-    required_defines: ['SELECTED'], outputs: ['allocator', 'utf.c', 'libmoonbitrun.o', 'libbacktrace.a'],
-    inputs: [
-      {root: 'provider', path: 'allocator', output: 'allocator'},
-      {root: 'moonbit', path: 'lib/runtime/utf.c', output: 'utf.c'},
-      {root: 'moonbit', path: 'lib/libmoonbitrun.o', output: 'libmoonbitrun.o', ...darwinBinaries['libmoonbitrun.o']},
-      {root: 'moonbit', path: 'lib/libbacktrace.a', output: 'libbacktrace.a', ...darwinBinaries['libbacktrace.a']},
-    ],
-    source_targets: {'x86_64-unknown-linux-gnu': {
-      required_defines: ['SELECTED', '_GNU_SOURCE', 'ACTQL_NATIVE_OWNED_LINUX_PROCESS_DOMAIN', 'ACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY'],
-      required_source_parameters: ['ACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS'],
-      binary_inputs: {'lib/libmoonbitrun.o': {bytes: 5, sha256: 'd'.repeat(64)},
-        'lib/libbacktrace.a': {bytes: 7, sha256: 'e'.repeat(64)}},
-    }}};
-  const recipePath = join(repository, 'packages/python-local-runtime/native/pre-root/scoped-read-source.json');
+  const target = platform === 'darwin-arm64' ? platform : 'linux-x64';
+  const receiptIdentity = ({bytes, sha256}: {bytes: number; sha256: string}) => ({bytes, sha256});
+  const runtimeSource = await original(join(moon, 'lib/runtime/utf.c'), 'synthetic-runtime-C');
+  const runtimeHeader = await original(join(moon, 'include/moonbit_runtime.h'), 'synthetic-runtime-header');
+  const runtimeLibrary = await original(join(moon, 'lib/libmoonbitrun.o'), 'synthetic-runtime-library');
+  const backtrace = await original(join(moon, 'lib/libbacktrace.a'), 'synthetic-backtrace-library');
+  const binaries = {'lib/libmoonbitrun.o': receiptIdentity(runtimeLibrary),
+    'lib/libbacktrace.a': receiptIdentity(backtrace)};
+  const recipe = {
+    inputs: {'lib/runtime/utf.c': receiptIdentity(runtimeSource),
+      'include/moonbit_runtime.h': receiptIdentity(runtimeHeader)},
+    targets: {[target]: binaries},
+  };
+  const recipePath = join(repository, 'scripts/native-command-runtime.json');
   const inputs = [];
   for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'),
     join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
-    join(moon, 'bin/moon'), join(moon, 'bin/moonc'), join(moon, 'installed.json'),
-    join(moon, 'include/moonbit_runtime.h')]) {
+    join(repository, 'src/platform_native/host_bootstrap/read_lifetime.h'),
+    join(moon, 'bin/moon'), join(moon, 'bin/moonc'), join(moon, 'installed.json')]) {
     inputs.push(await original(path, 'synthetic-not-executable\n'));
   }
   inputs.push(await original(recipePath, JSON.stringify(recipe)));
-  const patch = await original(join(dirname(recipePath), recipe.patch.path), 'synthetic-patch\n');
+  const contents = 'synthetic-component-header:owned_capacity.h';
+  inputs.push(await original(join(repository, 'packages/python-local-runtime/native/pre-root/owned_capacity.h'), contents),
+    await original(join(provider, 'component-include', 'owned_capacity.h'), contents));
+  inputs.push(runtimeSource, runtimeHeader, runtimeLibrary, backtrace);
   const build = join(provider, 'emission/native/release/build/cmd/native_client');
   const binary = await original(join(build, 'native_client.exe'), 'synthetic-not-a-binary');
   const generated = await original(join(build, 'native_client.c'), 'synthetic-generated-C');
-  const runtimeSource = await original(join(moon, 'lib/runtime/utf.c'), 'synthetic-runtime-C');
   const runtimeObject = await original(join(build, 'runtime-utf.o'), 'synthetic-runtime-object');
-  const outputs = {allocator: {bytes: 9, sha256: 'c'.repeat(64)},
-    'utf.c': {bytes: runtimeSource.bytes, sha256: runtimeSource.sha256}, ...darwinBinaries};
-  inputs.push(runtimeSource);
   const command = ['selected-clang', '-o', binary.path, generated.path];
   const step = {original: command.slice(1), selected: command, receipt: join(provider, 'cc-0.json')};
   const runtimeArguments = ['-I' + join(moon, 'include'), '-o', runtimeObject.path, '-c', runtimeSource.path];
   const runtimeStep = {original: runtimeArguments, selected: ['selected-clang', ...runtimeArguments],
     receipt: join(provider, 'cc-runtime.json')};
-  const receipt: FixtureReceipt = {source, entry: 'src/cmd/native_client', target: platform === 'darwin-arm64' ? platform : 'linux-x64',
+  const receipt: FixtureReceipt = {source, entry: 'src/cmd/native_client', target,
     plan_only: false, moon_build_exit: 0, providers: 1, core_modules: 1,
     commands_completed: 2, completed_c_steps: 2, executable: binary, generated_c: generated,
-    allocator: {target: recipe.target, recipe_sha256: sha(Buffer.from(JSON.stringify(recipe))),
-      patch_sha256: patch.sha256, required_defines: recipe.required_defines, outputs}};
+    stock_runtime: {target, recipe_sha256: sha(Buffer.from(JSON.stringify(recipe))),
+      inputs: {...recipe.inputs, ...binaries}}};
   if (platform === 'linux-x64-gnu') {
-    const selected = recipe.source_targets['x86_64-unknown-linux-gnu'];
-    Object.assign(receipt.allocator, {target: 'x86_64-unknown-linux-gnu',
-      required_defines: selected.required_defines, required_source_parameters: selected.required_source_parameters,
-      outputs: {...outputs, 'libmoonbitrun.o': selected.binary_inputs['lib/libmoonbitrun.o'],
-        'libbacktrace.a': selected.binary_inputs['lib/libbacktrace.a']}});
     const control = {kind: 'private-native-client-stock-file-control', target: 'linux-x64', stockFileControlBytes: 4096};
     const controlRecipe = await original(join(repository, 'src/cmd/native_client/stock_file_control.linux-x64.json'), JSON.stringify(control));
     const controlHeader = await original(join(provider, 'local-stock-file-control.h'),
@@ -110,15 +98,15 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
     admit: () => admitCompletedNativeLocalProvider(artifact, source, repository, moon, {platform})};
 }
 
-test('completed Linux Local provider retains its exact selected allocator and finite File record inputs', async t => {
+test('completed Linux Local provider retains its exact stock runtime and finite File record inputs', async t => {
   const f = await fixture(t, false, 'linux-x64-gnu');
   assert.equal((await f.admit()).receipt.target, 'linux-x64');
   await assert.rejects(admitCompletedNativeLocalProvider(f.artifact, source, f.repository, f.moon), /target differs/u);
   for (const change of [
     (value: FixtureReceipt) => {value.target = 'darwin-arm64';},
-    (value: FixtureReceipt) => {value.allocator.target = 'aarch64-apple-darwin';},
-    (value: FixtureReceipt) => {(value.allocator.outputs['libmoonbitrun.o'] as {sha256: string}).sha256 = '0'.repeat(64);},
-    (value: FixtureReceipt) => {value.allocator.required_source_parameters = [];},
+    (value: FixtureReceipt) => {value.stock_runtime.target = 'darwin-arm64';},
+    (value: FixtureReceipt) => {value.stock_runtime.inputs['lib/libmoonbitrun.o'].sha256 = '0'.repeat(64);},
+    (value: FixtureReceipt) => {delete value.stock_runtime.inputs['include/moonbit_runtime.h'];},
     (value: FixtureReceipt) => {value.local_stock_file_control!.selected.stockFileControlBytes = 8192;},
     (value: FixtureReceipt) => {value.local_stock_file_control!.source = 'b'.repeat(40);},
   ]) {
@@ -213,14 +201,14 @@ test('missing or replaced compiler results never trigger a replacement compilati
   await assert.rejects(f.admit(), {code: 'ENOENT'});
 });
 
-test('a replaced input symlink and a different allocator recipe refuse', async t => {
+test('a replaced input symlink and a different stock runtime recipe refuse', async t => {
   const f = await fixture(t), item = f.inputs[0];
   await writeFile(item.path + '.copy', await readFile(item.path));
   await rm(item.path); await symlink(item.path + '.copy', item.path);
   await assert.rejects(f.admit());
   await rm(item.path); await writeFile(item.path, await readFile(item.path + '.copy'));
   await f.json(join(f.provider, 'build.json'), {...f.receipt,
-    allocator: {...f.receipt.allocator, recipe_sha256: '0'.repeat(64)}});
+    stock_runtime: {...f.receipt.stock_runtime, recipe_sha256: '0'.repeat(64)}});
   await assert.rejects(f.admit());
 });
 
