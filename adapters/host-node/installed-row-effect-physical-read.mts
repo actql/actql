@@ -1,5 +1,6 @@
 import {types as nodeTypes} from 'node:util';
 import {withDeclaredUpdateTargetReads} from '../host-common/owned-invocation-context.mjs';
+import type {HttpRequestValidation} from '../host-common/http-exchange.mjs';
 import {prepareInstalledEffectOwnedPhysicalChild} from './installed-effect-owned-operation.mjs';
 import {prepareInstalledEffectOwnedRequestChild, selectInstalledEffectCredentialOperation} from './installed-effect-plan.mjs';
 import type {ControlWork, prepareInstalledEffectControlConstruction, prepareInstalledEffectCredentialChild} from './installed-effect-plan.mjs';
@@ -127,6 +128,7 @@ type ReadOwner = Readonly<{
 }>;
 type ReadOperationsControls<Member extends StageMember> = Readonly<{
   ownerOf(member: Member): ReadOwner;
+  requestValidation?: HttpRequestValidation;
   recipeOf: RecipeOf<Member>;
   managedReadChild: ReturnType<typeof createInstalledRowEffectReadChild<Member>>;
   resourceFields(member: Member): Readonly<{runOriginal?: object}>;
@@ -286,7 +288,7 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
 }
 
 export function createInstalledRowEffectReadOperations<Member extends StageMember>({
-  ownerOf, recipeOf, managedReadChild, resourceFields, readDecision, sameValue, cidPattern, fail,
+  ownerOf, requestValidation, recipeOf, managedReadChild, resourceFields, readDecision, sameValue, cidPattern, fail,
 }: ReadOperationsControls<Member>) {
   const reject: ReadOperationsControls<Member>['fail'] = fail;
   const describeMember = async ({member, maxRows, physicalOperations, operationPhase, runInvocationCid,
@@ -368,7 +370,7 @@ export function createInstalledRowEffectReadOperations<Member extends StageMembe
       }
       observed = await withDeclaredUpdateTargetReads({readChild,
         authorizationForRow: read.authorizationForRow, slot, operation, rowCount: entries.length,
-        assertCurrent, signal} as DeclaredTargetOptions, readTarget => observe({readTarget}));
+        assertCurrent, signal, validation: requestValidation} as DeclaredTargetOptions, readTarget => observe({readTarget}));
     }
     assertCurrent?.();
     if (!Array.isArray(observed) || observed.length !== entries.length) {

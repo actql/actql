@@ -134,6 +134,10 @@ priv struct LocalCommandPreparationOriginal {
   mut initial_product_selected : Bool
   mut adoption : @local_host.NativeLocalAdoptionCapture?
   mut retained_product : @local_host.NativeLocalRetainedProductOpening?
+  mut publication_entrance_parent : @local_filesystem.Root?
+  mut publication_entrance_parent_failure : @local_filesystem.NativeRootOpenFailure?
+  mut publication_entrance : @local_store.NativePublicationStoreEntrance?
+  mut publication_entrance_failure : @local_store.NativePublicationStoreOpenFailure?
   mut product_parent : @local_filesystem.Root?
   mut product_parent_failure : @local_filesystem.NativeRootOpenFailure?
   mut selected_root : @local_filesystem.Root?
@@ -308,6 +312,10 @@ fn prepare_local_command_preparation_original(
     initial_product_selected: false,
     adoption: None,
     retained_product: None,
+    publication_entrance_parent: None,
+    publication_entrance_parent_failure: None,
+    publication_entrance: None,
+    publication_entrance_failure: None,
     product_parent: None,
     product_parent_failure: None,
     selected_root: None,
@@ -365,6 +373,9 @@ fn LocalCommandPreparationOriginal::acquire(
 }
 
 ///|
+extern "C" fn command_uses_standard_memory() -> Int32 = "actql_bootstrap_command_uses_standard_memory"
+
+///|
 // Called only after the bounded original Command parse returns successfully.
 // Help, version and parse failure must never construct this physical original.
 fn LocalCommandPreparationOriginal::acquire_physical_read(
@@ -396,9 +407,12 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         read_budget.read_execution,
       ]).map_err(issue => CommandNativeStorage(issue)),
     )
-    let read_domain_bytes = command_preparation_option(
-      local_command_domain_bytes(initial_pool),
-    )
+    let standard_memory = command_uses_standard_memory() == 1
+    let read_domain_bytes = if standard_memory {
+      profile.read_domain_bytes
+    } else {
+      command_preparation_option(local_command_domain_bytes(initial_pool))
+    }
     let initial_domains = if remote_budget is Some(_) {
       read_domain_bytes
     } else {
@@ -409,9 +423,14 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         ),
       )
     }
-    let (arena_bytes, selected_control_bytes) = command_preparation_option(
-      local_command_backing_layout(initial_domains),
-    )
+    // The standard provider uses the complete declared limit for accounting.
+    // No amount sized by that limit is allocated at startup.
+    let (arena_bytes, selected_control_bytes) = if standard_memory &&
+      remote_budget is None {
+      (profile.arena_bytes, profile.control_bytes)
+    } else {
+      command_preparation_option(local_command_backing_layout(initial_domains))
+    }
     if read_domain_bytes > profile.read_domain_bytes ||
       arena_bytes > profile.arena_bytes {
       return Err(CommandInvalidProfile)
@@ -458,7 +477,7 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         scope,
         read_domain_bytes,
         profile.read_domain_limits,
-        initial_window=Some(initial_pool),
+        initial_window=if standard_memory { None } else { Some(initial_pool) },
       )
       .map_err(issue => CommandDomain(issue)),
     )
@@ -966,6 +985,8 @@ fn LocalCommandPreparationOriginal::close_checked(
           )
           self.standalone_cleanup_open = true
         }
+        self.cleanup_stage = "publication-entrance"
+        command_preparation_value(self.close_publication_entrance())
         if self.read_failure is Some(failure) {
           command_preparation_value(
             failure

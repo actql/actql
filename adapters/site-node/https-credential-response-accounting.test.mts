@@ -281,14 +281,32 @@ test('original HTTP overflow in either header block stays Unknown without anothe
 test('original repeated headers preserve the selected normalized value without another response copy', async t => {
   const f = await fixture(t, (request, response) => {
     response.writeHead(200, ['x-repeated', 'one', 'x-repeated', 'two', 'x-repeated', 'three',
-      'ETag', 'first', 'ETag', 'second']);
+      'ETag', 'first', 'ETag', 'second', 'x-undeclared', 'hidden', 'set-cookie', 'fixture=1']);
     response.end('{}');
   });
   const result = await f.call({operations: new Map([['create', {method: 'POST', path: '/create',
-    body: '{}', responseHeaders: ['x-repeated', 'etag']}]])});
-  assert.deepEqual(result.headers, [['x-repeated', 'one, two, three'], ['etag', 'first']]);
+    body: '{}', responseHeaders: ['etag', 'link', 'x-repeated']}]])});
+  assert.deepEqual(result.headers, [['etag', 'first'], ['x-repeated', 'one, two, three']]);
   assert.equal(result.body.toString(), '{}'); assert.equal(f.claims(), 1);
   assert.equal(resource.closeHttpsCredentialBinding(f.binding), 'closed');
+});
+
+test('original declared response headers refuse a value or total beyond the observation limits', async t => {
+  const cases = [{link: 'x'.repeat(1025)},
+    Object.fromEntries(Array.from({length: 9}, (_, index) => [`h${index}`, 'x'.repeat(1000)]))];
+  for (const headers of cases) {
+    let requests = 0;
+    const f = await fixture(t, (request, response) => {
+      requests++;
+      response.writeHead(200, headers).end('{}');
+    });
+    await assert.rejects(f.call({operations: new Map([['create', {method: 'POST', path: '/create',
+      body: '{}', responseHeaders: Object.keys(headers)}]])}), {code: 'HttpHeaderObservationExceeded'});
+    assert.equal(requests, 1);
+    assert.equal(f.claims(), 1);
+    assert.deepEqual(f.outcomes, ['unknown']);
+    assert.equal(resource.closeHttpsCredentialBinding(f.binding), 'closed');
+  }
 });
 
 // Run the actual emitted receiver with an explicit HTTP request port. Restore

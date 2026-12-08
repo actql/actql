@@ -5,7 +5,8 @@ import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {admitCheckpointPhysicalRead} from '../../../host-common/checkpoint-approval.mjs';
 import {isEffectPreparationRefusal, refusedEffectPreparation} from '../../../host-common/effect-preparation-result.mjs';
-import {ownHttpRequest} from '../../../host-common/http-exchange.mjs';
+import {ownHttpRequest, type HttpRequestValidation} from '../../../host-common/http-exchange.mjs';
+import {ownRuntimeRequestValidation} from '../../../host-common/node-http-request-validation.mjs';
 import {invocationScopeFields, invokeScopedCredentialOperation, ownInvocationContext,
   rowUpdateTransportObservation} from '../../../host-common/owned-invocation-context.mjs';
 import {assertInstalledRowUpdateClaim, installedRowUpdateRequestWires, packInstalledRowUpdateRecovery,
@@ -105,8 +106,9 @@ const capture = <Args extends readonly unknown[], Value>(receiver: unknown, name
   return (...args: Args): Value => Reflect.apply(method, receiver, args);
 };
 
-function credentialReadOperations(request: Parameters<typeof ownHttpRequest>[0], operation: string, limits?: Parameters<typeof ownHttpRequest>[1]) {
-  const http = ownHttpRequest(request, limits);
+function credentialReadOperations(request: Parameters<typeof ownHttpRequest>[0], operation: string,
+  validation: HttpRequestValidation | undefined, limits?: Parameters<typeof ownHttpRequest>[1]) {
+  const http = ownHttpRequest(request, limits, validation);
   return new Map([[operation, Object.freeze({method: http.method, path: http.target,
     headers: http.headers, body: http.body})]]);
 }
@@ -153,6 +155,7 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
       fields.some((name, index) => typeof name !== 'string' || !name || name === '$id' || name === '$revision' ||
         index > 0 && name <= fields[index - 1])) fail(invalidDriver);
   const beforeFields = Object.freeze(fields.slice());
+  const requestValidation = ownRuntimeRequestValidation(moon);
   const createRequests = upsert ? createKintoneKeyUpsertRequestAdapter
     : deleting ? createKintoneDeleteRequestAdapter : createKintoneUpdateRequestAdapter;
   const requests = createRequests({moon, mapping, declaration, origin, appId, connectorId,
@@ -247,9 +250,9 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
         fail('Invalid' + subject + 'Read');
       }
       const prepareOperations = deleting && slot === 'target' ? () =>
-        credentialReadOperations(request, operation, {maxTargetBytes: requests.binding.path.length}) : undefined;
+        credentialReadOperations(request, operation, requestValidation, {maxTargetBytes: requests.binding.path.length}) : undefined;
       const input = {grant: authorization.grant, useId,
-        ...(prepareOperations === undefined ? {operations: credentialReadOperations(request, operation)} : {}),
+        ...(prepareOperations === undefined ? {operations: credentialReadOperations(request, operation, requestValidation)} : {}),
         maxRequestBytes, maxResponseBytes,
         returnRejectedResponse: true, signal, currentBeforeSend: () => verify(slot)};
       // Pass the SAME Site issuer object; useId is only the invocation input.

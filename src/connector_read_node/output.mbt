@@ -3,25 +3,57 @@
 pub type NodeReadOutput
 
 ///|
-extern "js" fn complete_read(wire : String) -> NodeReadOutput = "(wire) => ({kind: 'complete', wire})"
+#external
+priv type NodeAcceptedPage
 
 ///|
-extern "js" fn stopped_read(code : String, wire : String) -> NodeReadOutput = "(code, wire) => ({kind: 'stopped', code, wire, hasCause: false})"
+extern "js" fn accepted_page(
+  page : Int32,
+  use_cid : String,
+  rows : Int32,
+) -> NodeAcceptedPage = "(page, useCid, rows) => ({page, useCid, rows})"
+
+///|
+#external
+priv type NodeUnfetched
+
+///|
+extern "js" fn unfetched(
+  page : Int32,
+  has_after : Bool,
+  after : String,
+) -> NodeUnfetched = "(page, hasAfter, after) => ({after: hasAfter ? after : undefined, page})"
+
+///|
+extern "js" fn complete_read(
+  pages : FixedArray[NodeAcceptedPage],
+) -> NodeReadOutput = "(pages) => ({kind: 'complete', pages})"
+
+///|
+extern "js" fn stopped_read(
+  code : String,
+  details_wire : String,
+  accepted_pages : FixedArray[NodeAcceptedPage],
+  next : NodeUnfetched,
+) -> NodeReadOutput = "(code, detailsWire, acceptedPages, unfetched) => ({kind: 'stopped', code, detailsWire, acceptedPages, unfetched, hasCause: false})"
 
 ///|
 extern "js" fn stopped_read_with_cause(
   code : String,
-  wire : String,
+  details_wire : String,
+  accepted_pages : FixedArray[NodeAcceptedPage],
+  next : NodeUnfetched,
   cause : @journal.HostError,
-) -> NodeReadOutput = "(code, wire, cause) => ({kind: 'stopped', code, wire, hasCause: true, cause})"
+) -> NodeReadOutput = "(code, detailsWire, acceptedPages, unfetched, cause) => ({kind: 'stopped', code, detailsWire, acceptedPages, unfetched, hasCause: true, cause})"
 
 ///|
-fn page_json(page : @progress.AcceptedPage) -> Json {
-  {
-    "page": Json(page.page),
-    "useCid": Json(page.use_cid),
-    "rows": Json(page.rows),
-  }
+fn accepted_pages(
+  pages : Array[@progress.AcceptedPage],
+) -> FixedArray[NodeAcceptedPage] {
+  FixedArray::makei(pages.length(), index => {
+    let page = pages[index]
+    accepted_page(page.page, page.use_cid, page.rows)
+  })
 }
 
 ///|
@@ -36,23 +68,21 @@ pub fn[Issue, Quota] output(
   ) -> String,
 ) -> NodeReadOutput {
   match outcome {
-    Ok(pages) => complete_read(Json(pages.map(page_json)).stringify())
+    Ok(pages) => complete_read(accepted_pages(pages))
     Err(stopped) => {
       let facts : Map[String, Json] = Map([])
-      let code = classify(stopped.issue, facts)
-      facts["acceptedPages"] = Json(stopped.accepted.map(page_json))
-      facts["unfetched"] = {
-        "after": stopped.unfetched.after
-        .map(value => Json(value))
-        .unwrap_or(Json::null()),
-        "page": Json(stopped.unfetched.page),
+      let report = stopped.report(issue => classify(issue, facts))
+      let pages = accepted_pages(report.accepted)
+      let next = match report.unfetched.after {
+        Some(after) => unfetched(report.unfetched.page, true, after)
+        None => unfetched(report.unfetched.page, false, "")
       }
       let wire = Json::object(facts).stringify()
-      match stopped.issue {
-        Exchange(Original(cause))
-        | Observation(Original(cause))
-        | Page(Original(cause)) => stopped_read_with_cause(code, wire, cause)
-        _ => stopped_read(code, wire)
+      match report.cause {
+        Some(Original(cause)) =>
+          stopped_read_with_cause(report.diagnostic, wire, pages, next, cause)
+        Some(MissingOutcome) | None =>
+          stopped_read(report.diagnostic, wire, pages, next)
       }
     }
   }

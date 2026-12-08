@@ -167,6 +167,7 @@ fn local_publication_commit_failure_tags(
     AccessDenied => (2L, 0L)
     CommitConflict => (3L, 0L)
     CommitFenceUnavailable => (4L, 0L)
+    SaveCancelled => (10L, 0L)
     Store(original) =>
       (5L, local_publication_commit_store_cause(original, emit))
     Issuance(original) =>

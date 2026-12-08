@@ -262,18 +262,24 @@ fn LocalCommandPreparationOriginal::prepare_business_domain(
   if business.domain is Some(_) || self.closing || self.closed {
     return Err(CommandUnavailable)
   }
-  // Back only this first block, not the complete unused business ceiling.
-  // Later original-window acquisition remains on this same Root and domain.
-  match host.grow_backing_for_allocation(scope, initial_domain) {
-    Err(issue) => return Err(CommandHost(issue))
-    Ok(_) => ()
+  let standard_memory = command_uses_standard_memory() == 1
+  if !standard_memory {
+    // The region provider backs the first block on the original Root.
+    match host.grow_backing_for_allocation(scope, initial_domain) {
+      Err(issue) => return Err(CommandHost(issue))
+      Ok(_) => ()
+    }
   }
   let acquired = host
     .prepare_domain_in_process(
       scope,
-      initial_domain,
+      if standard_memory {
+        selected.domain_bytes
+      } else {
+        initial_domain
+      },
       selected.limits,
-      initial_window=Some(initial_window),
+      initial_window=if standard_memory { None } else { Some(initial_window) },
     )
     .map_err(issue => CommandDomain(issue))
   match acquired {

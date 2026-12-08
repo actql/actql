@@ -23,6 +23,9 @@ test('builtin Source enters its original checked Environment before native const
   t.after(() => rm(root, {recursive: true, force: true}));
   const f = await publishedFixture(() => {}, () => {}, root);
   const {moon, services, events, baseWire, sourceWire} = f;
+  const {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile} =
+    await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+  Object.assign(moon, {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile});
   const profile = {version: 'actql-installed-duckdb-source/0.1',
     database: '/UNOPENED/builtin-source.duckdb', schema: 'main', table: 'records',
     sourceRef: 'connector://crm/main/r#v', checkEnvironmentWire: sourceWire,

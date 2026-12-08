@@ -488,13 +488,14 @@ for (const field of ['database', 'schema', 'table']) {
     const directory = await mkdtemp(join(tmpdir(), 'actql-exact-connector-'));
     t.after(() => rm(directory, {recursive: true, force: true}));
     const path = join(directory, 'source.json');
+    const moon = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
     const ids = [];
     for (const name of targetNames) {
       const profile = identityProfile(field, name);
       await writeFile(path, JSON.stringify(profile));
       // Installation binds the connector without opening the nonexistent database.
       const adapter = await loadInstalledSource(path, {root: directory,
-        principalId: 'target-identity', moon: {}});
+        principalId: 'target-identity', moon});
       try {
         const binding = adapter.connectorBindings[0];
         assert.deepEqual(binding, {connectorId: 'crm', bindingCid: identityDigest({

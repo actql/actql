@@ -111,3 +111,70 @@ pub fn[E] read_client_publication_store_wire(
     }
   })
 }
+
+///|
+/// The cancellation writer observes the same committed index in its Journal
+/// transaction. The point port is already bound to that Journal, so the
+/// observation does not acquire the payload Store or accept candidate rows.
+pub fn[E] observe_client_combined_publication_commit(
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+  limits : @publication.CommittedPublicationLimits,
+  max_record_bytes : Int32,
+  read : (ClientJournalPhysicalBodyTarget) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
+  changed : E,
+) -> Result[Bool, E] {
+  guard @publication.publication_index_scope_storage_key(
+      namespace_id,
+      authority_scope_cid,
+      run_definition_cid,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    is Ok(key) else {
+    return Err(changed)
+  }
+  read_client_publication_store_body(
+    read,
+    ReadPublicationHead(
+      key,
+      Int32::min(limits.wire_bytes, max_record_bytes).to_int64(),
+    ),
+    changed,
+  ).bind(body => {
+    guard body is Some(bytes) else { return Ok(false) }
+    guard @publication.decode_committed_publication_head(bytes, limits)
+      is Ok(head) else {
+      return Err(changed)
+    }
+    let identity = head.index_cid()
+    read_client_publication_store_wire(
+      read,
+      ReadPublicationContract(identity, max_record_bytes.to_int64(), None),
+      changed,
+    ).bind(wire => {
+      guard wire is Some(wire) &&
+        @publication.admit_stored_publication_contract(
+          "public_index_entry", identity, wire, max_record_bytes, max_record_bytes,
+          64,
+        )
+        is Ok(Some(index)) &&
+        @publication.publication_index_storage_key(
+          index,
+          limits.wire_bytes,
+          limits.nodes,
+          limits.depth,
+        )
+        is Ok(actual) &&
+        actual == key else {
+        return Err(changed)
+      }
+      Ok(true)
+    })
+  })
+}

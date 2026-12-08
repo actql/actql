@@ -7351,6 +7351,23 @@ pub fn strategy_remote_durable_record_identity(
 }
 
 ///|
+#export_name("clientCredentialHttpDraftBody")
+pub fn client_credential_http_draft_body(
+  http_method : String,
+  present : Bool,
+  require_body : Bool,
+) -> String {
+  guard @credential_io.credential_method(http_method) is Some(verb) else {
+    return "InvalidHttpRequestMethod"
+  }
+  if @credential_io.credential_request_body_shape(verb, present, require_body~) {
+    ""
+  } else {
+    "InvalidHttpRequestBody"
+  }
+}
+
+///|
 #export_name("clientCredentialHttpHeaderCounts")
 pub fn client_credential_http_header_counts(
   request_count : Int32,
@@ -7361,6 +7378,28 @@ pub fn client_credential_http_header_counts(
     Ok(_) => ""
     Err(issue) => issue.code()
   }
+}
+
+///|
+#export_name("clientCredentialHttpRequestHeaders")
+pub fn client_credential_http_request_headers(
+  count : Int32,
+  name_at : (Int32) -> String,
+  value_at : (Int32) -> String,
+) -> String {
+  match
+    @credential_io.admit_credential_request_header_fields(
+      count, name_at, value_at,
+    ) {
+    Ok(_) => ""
+    Err(issue) => issue.code()
+  }
+}
+
+///|
+#export_name("clientCredentialHttpMediaType")
+pub fn client_credential_http_media_type(value : String) -> Bool {
+  @credential_io.valid_request_header_value(value)
 }
 
 ///|
@@ -7432,6 +7471,77 @@ pub fn client_credential_http_observe_response_headers(
       }),
     ),
   )
+}
+
+///|
+#export_name("clientCredentialHttpTextOriginalMatches")
+pub fn client_credential_http_text_original_matches(
+  projection : FixedArray[String],
+  use_cid : String,
+  grant_cid : String,
+  use_id : String,
+  observed_verb : String,
+  expected_verb : String,
+  observed_target : String,
+  expected_target : String,
+  observed_bytes : Double,
+  expected_bytes : Double,
+  observed_body : String,
+  expected_body : String,
+) -> Bool {
+  @credential_io.credential_http_text_original_matches(
+    projection, use_cid, grant_cid, use_id, observed_verb, expected_verb, observed_target,
+    expected_target, observed_bytes, expected_bytes, observed_body, expected_body,
+  )
+}
+
+///|
+#external
+type JsInstalledSourceResponse
+
+///|
+struct JsInstalledSourceResponses {
+  values : Array[JsInstalledSourceResponse]
+}
+
+///|
+extern "js" fn absent_installed_source_response() -> JsInstalledSourceResponse = "() => undefined"
+
+///|
+#export_name("clientInstalledSourceResponsesNew")
+pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses {
+  { values: [], }
+}
+
+///|
+/// Keep the refused original available to the same Reader's cleanup.
+#export_name("clientInstalledSourceResponsesRetain")
+pub fn client_installed_source_responses_retain(
+  responses : JsInstalledSourceResponses,
+  response : JsInstalledSourceResponse,
+  max_responses : Double,
+) -> Bool {
+  responses.values.push(response)
+  responses.values.length().to_double() <= max_responses
+}
+
+///|
+#export_name("clientInstalledSourceResponsesLast")
+pub fn client_installed_source_responses_last(
+  responses : JsInstalledSourceResponses,
+) -> JsInstalledSourceResponse {
+  match responses.values.last() {
+    Some(response) => response
+    None => absent_installed_source_response()
+  }
+}
+
+///|
+#export_name("clientInstalledSourceResponsesClear")
+pub fn client_installed_source_responses_clear(
+  responses : JsInstalledSourceResponses,
+) -> Unit {
+  responses.values.clear()
 }
 
 ///|

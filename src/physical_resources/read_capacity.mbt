@@ -419,6 +419,7 @@ fn back_reservation_bytes_current(
   retained : Int64,
   execution : Int64,
 ) -> Result[Unit, LedgerIssue] {
+  capacity_observation(ledger, 17, -1, 0L, 0L, 0L, 0L)
   let usage = ledger.usage
   let retained_delta = retained - token.retention
   let execution_delta = execution - token.execution

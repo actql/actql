@@ -1139,7 +1139,8 @@ int32_t actql_native_filesystem_private_root_identity(
 MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_lock_original_directory(
   actql_native_filesystem_root *root,
   uint64_t device,
-  uint64_t inode
+  uint64_t inode,
+  int32_t shared
 ) {
   if (!actql_native_filesystem_private_root_identity(root)) return 0;
   if (root->result_device != device || root->result_inode != inode) {
@@ -1153,7 +1154,7 @@ MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_lock_original_directory(
     return 0;
   }
   root->directory_lock_attempted = true;
-  if (flock(root->fd, LOCK_EX | LOCK_NB) != 0) {
+  if (flock(root->fd, (shared ? LOCK_SH : LOCK_EX) | LOCK_NB) != 0) {
     actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
       "acquire original Host directory lock", errno);
     return 0;

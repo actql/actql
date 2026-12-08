@@ -1964,6 +1964,8 @@ pub fn client_run_state_storage_update_plan(ClientRunStateStorageUpdate) -> Clie
 
 pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
 
+pub fn client_save_cancellation_cadence() -> ClientSaveCancellationCadence
+
 pub fn client_saved_run_id_locator_matches_candidate(ClientSavedRunIdLocatorPlan, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Bool
 
 pub fn client_saved_run_id_locator_matches_preimage(ClientSavedRunIdLocatorPlan, ClientJournalPhysicalRow?) -> Bool
@@ -2924,6 +2926,8 @@ pub fn[E] observe_client_accepted_cancellation_head(ClientAcceptedCancellationHe
 
 pub fn observe_client_authoring_collection_geometry(PreparedClientProgram, Int64) -> (Result[ClientAuthoringCollectionGeometry, ClientAuthoringContextIssue], Int64)
 
+pub fn[E] observe_client_combined_publication_commit(String, String, String, @run_publication.CommittedPublicationLimits, Int32, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
+
 pub fn[E] observe_client_decided_effect_checkpoint(String, String, String, ClientJournalPhysicalRow, ClientRunJournalEncoding, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, E], completed? : Bool) -> Result[(ClientRunJournalInspection, String), E]
 
 pub fn observe_client_keyed_request_attempt(ClientKeyedRequest, Int64, Int64) -> Result[Unit, ClientKeyedRequestIssue]
@@ -3009,6 +3013,8 @@ pub fn prepare_client_cancellation_identity(String, String, String, @run_publica
 pub fn[R, E] prepare_client_cancellation_journal_append(ClientRequestIdentity, String, String, Int32, Int32, String?, () -> Result[(Int32, Int64), E], () -> Result[R?, E], (R) -> ClientCancellationRunOperationFacts, (String) -> Result[ClientCancellationJournalEncoding?, E], (R) -> Result[Bool, E], () -> Bool) -> Result[ClientCancellationJournalAppendPlan[R], ClientCancellationJournalOperationIssue[E]]
 
 pub fn prepare_client_cancellation_operation(ClientCancellationIdentity, ClientCancellationIdentity?, @run_publication.PublicationContract, Int32, Bool, Bool, Bool) -> Result[ClientCancellationOperationAction, ClientCancellationOperationIssue]
+
+pub fn prepare_client_cancelled_save_state(ClientRunCancellationFacts, @run_publication.PublicationContract, String, Array[String]) -> Result[String?, @run_publication.RunStateIssue]
 
 pub fn prepare_client_captured_content(ClientKeyedAcquisition, ClientKeyedRequest, String, String, String, Int32, @value_admission.ReferenceLimits) -> Result[ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
 
@@ -3257,6 +3263,8 @@ pub fn prepare_client_run_state_original(@run_publication.PublicationContract, @
 pub fn prepare_client_run_state_storage_stop(ClientSavedSubmissionSnapshot, ClientLocalNodeValuesSettledOwner, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue]
 
 pub fn prepare_client_run_state_storage_update(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool, settle? : ((ClientSavedSubmissionSnapshot) -> Result[ClientLocalNodeValuesSettledOwner, ClientSavedRunStateUpdateIssue])?, project_control? : Bool) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue]
+
+pub fn prepare_client_save_cancellation_observation(ClientRunCancellationFacts, @run_publication.PublicationContract, String, Array[String]) -> Result[String?, @run_publication.RunStateIssue]
 
 pub fn prepare_client_saved_attachment_facts(ClientJournalOriginalDataStamp, Int64, ClientSavedSubmissionSnapshot) -> ClientSavedAttachmentFacts?
 
@@ -7680,6 +7688,11 @@ pub fn ClientRunStateOriginal::wire(Self) -> String
 
 type ClientRunStateStorageUpdate
 
+type ClientSaveCancellationCadence
+pub fn ClientSaveCancellationCadence::observed(Self) -> Unit
+pub fn ClientSaveCancellationCadence::record(Self, Int32, Int32) -> Bool
+pub fn ClientSaveCancellationCadence::remaining_write_bytes(Self) -> Int32
+
 type ClientSavedAttachmentFacts
 pub fn ClientSavedAttachmentFacts::select(Self, ClientJournalOriginalDataStamp, Int64, Int64, String, String, String) -> ClientSavedSubmissionSnapshot?
 
@@ -7868,6 +7881,7 @@ pub struct ClientSavedSubmissionSnapshot {
   state_original : ClientRetainedRunStateOriginal?
   task_materials : String?
 }
+pub fn ClientSavedSubmissionSnapshot::cancellation_requested(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientSavedSubmissionViewIssue {

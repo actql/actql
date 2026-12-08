@@ -267,6 +267,7 @@ fn prepare_exported_effect_free_original_graph(
         service.max_depth,
         publication~,
         work_remaining~,
+        save_cancellation=service.save_cancellation,
       ) {
       Ok(value) => published.push(value)
       Err(issue) => {
@@ -333,7 +334,10 @@ pub fn NativePreparedCapturedRunPublication::commit(
   }
   match self.committed {
     Some(value) => Ok(value)
-    None =>
+    None => {
+      if self.service.check_publication_save_cancellation() is Err(issue) {
+        return Err(issue)
+      }
       match
         commit_prepared_effect_free_run_publication_native(
           self.service,
@@ -349,6 +353,7 @@ pub fn NativePreparedCapturedRunPublication::commit(
         }
         Err(issue) => Err(issue)
       }
+    }
   }
 }
 

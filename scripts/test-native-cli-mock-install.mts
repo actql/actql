@@ -2,11 +2,12 @@
 // this independently of source-free acceptance on the same prepared Native
 // release. Missing suppliers or approval continuation are failures.
 import assert from 'node:assert/strict';
-import {execFile} from 'node:child_process';
+import {execFile, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {lstat, mkdir, readFile, readdir, realpath, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
+import {DatabaseSync} from 'node:sqlite';
 import {basename, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
@@ -29,6 +30,7 @@ import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/proje
 import {inventory, verifyPackageRelease} from './package-release.mjs';
 import {assertReleaseProjectCohort, prepareReleaseProjectNode, retainReleaseProjectArchives, runReleaseProjectCli} from './release-project-sequence-install.mjs';
 import {runReleaseProjectSequences, projectTargetSnapshot, requiredProjectReplacements, projectCliExpectedExit} from './release-project-sequences.mjs';
+import {runNativeSaveCancellationScenario} from './native-save-cancellation-scenario.mjs';
 import {runOriginalMockRegressions} from './native-cli-mock-regressions.mjs';
 import type {NativeMockHarnessRecord} from './native-approval-performance.mjs';
 
@@ -118,6 +120,79 @@ async function observeInstalledStatusEntry({binary, launcher, cwd, runId, enviro
   }
   await observeBrokenOutput([process.execPath, launcher, ...status], false);
   await observeBrokenOutput([binary, ...status], true);
+}
+
+// Hold the actual flock in a second process. A successful cancel and read
+// while that process still owns it prove the ordinary entry uses the Journal.
+async function observeInstalledCancellationWhileStoreLocked(
+  root: string,
+  run: (args: readonly string[], cwd: string) => Promise<CommandRecord>,
+) {
+  const project = join(root, 'native-cancel-while-store-locked');
+  const command = async (args: readonly string[], cwd = project) => {
+    const outcome = await run(args, cwd);
+    assert.equal(outcome.code, 0, outcome.stderr);
+    assert.equal(outcome.signal, null);
+    return outcome.stdout;
+  };
+  await command(['init', '--template', 'deal-review-mock', project], root);
+  const started = JSON.parse(await command(
+    ['run', 'deal-review.aql', '--stop-before', 'commit', '--json']));
+  assert.equal(started.status, 'waiting_checkpoint');
+  const state = join(project, '.actql');
+  const journal = new DatabaseSync(join(state, 'state/client.sqlite3'), {readOnly: true});
+  const submissionFile = 'original-submission.json', referenceFile = 'original-run.json';
+  try {
+    const rows = journal.prepare(
+      "SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
+    assert.equal(rows.length, 1);
+    const original = rows[0]!.body;
+    assert(original instanceof Uint8Array);
+    await writeFile(join(project, submissionFile), original, {mode: 0o600, flag: 'wx'});
+  } finally {
+    journal.close();
+  }
+  const original = JSON.parse(await command(['--mode', 'local', 'lookup-submission',
+    '--submission-ref-file', submissionFile]));
+  assert.equal(original.requestId, started.run_id);
+  await writeFile(join(project, referenceFile), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
+  const selector = ['--submission-ref-file', submissionFile, '--ref-file', referenceFile];
+  const status = () => command(['--mode', 'local', 'status', ...selector, '--json']).then(value => JSON.parse(value));
+  const before = await status();
+  assert.equal(before.state.run_id, started.run_id);
+  assert.equal(before.cancellation_requested, undefined);
+  assert.match(before.controlRevision, /^[0-9]+$/u);
+  const locks = (await readdir(state, {withFileTypes: true, recursive: true}))
+    .filter(entry => entry.isFile() && entry.name === '.actql-publication.lock');
+  assert.equal(locks.length, 1, 'the installed original owns one Publication Store lock');
+  const lockPath = join(locks[0]!.parentPath, locks[0]!.name);
+  const holder = spawn('python3', ['-c',
+    'import fcntl, sys; lock = open(sys.argv[1]); fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB); print("held", flush=True); sys.stdin.buffer.read(1)',
+    lockPath], {stdio: ['pipe', 'pipe', 'inherit']});
+  const closed = once(holder, 'close');
+  const args = [...selector, '--expected-revision', before.controlRevision,
+    '--cancel-id', 'cancel-while-locked'];
+  try {
+    const [held] = await Promise.race([once(holder.stdout, 'data'), closed]);
+    assert.equal(String(held).trim(), 'held');
+    const reply = JSON.parse(await command(['--mode', 'local', 'cancel', ...args,
+      '--operation-attempt-id', 'cancel-while-locked-attempt']));
+    assert.equal(reply.action, 'accepted');
+    assert.deepEqual(reply.ref, original.ref);
+    const pending = await status();
+    assert.equal(pending.state.status, 'waiting_checkpoint');
+    assert.equal(pending.cancellation_requested, true);
+    const lookup = JSON.parse(await command(['--mode', 'local', 'lookup-cancellation', ...args]));
+    assert.deepEqual(lookup.cancelRef, reply.cancelRef);
+    assert.equal(lookup.action, 'accepted');
+    assert.equal(holder.exitCode, null);
+  } finally {
+    holder.stdin.end();
+    const [code, signal] = await closed;
+    assert.equal(signal, null);
+    assert.equal(code, 0);
+  }
+  return {held: true, accepted: true, status: 'waiting_checkpoint', original: started.run_id};
 }
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -308,20 +383,30 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
     env.ACTQL_NATIVE_TIMINGS = '1';
     env.ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS = '1';
     const runScenarioCommand = (args: readonly string[], cwd: string) => run(process.execPath, [launcher, ...args], cwd);
+    const installedNative = join(platformRoot, 'bin/actql-native-client');
+    const launchEnvironment = {PATH: env.PATH, HOME: env.HOME, TMPDIR: env.TMPDIR, LANG: env.LANG};
+    const metadata = artifact.localRuntime!;
+    const nativeEnvironment = installedLocalRuntimeEnvironment({root: platformRoot,
+      expected: {sourceSha: artifact.sourceSha, platform, localRuntimeSha256: metadata.sha256},
+      metadata, environment: launchEnvironment,
+      platformFacts: {glibc, macOS: process.platform === 'darwin' ? macOSProductVersion() : undefined}});
+    const saveCancellation = sharedFileMock ? undefined : await observe('save-time-cancellation', async () => {
+      const locked = await observeInstalledCancellationWhileStoreLocked(root, runScenarioCommand);
+      const live = await runNativeSaveCancellationScenario({root, binary: installedNative,
+        environment: nativeEnvironment, run: runScenarioCommand, crash: false});
+      const reopened = await runNativeSaveCancellationScenario({root, binary: installedNative,
+        environment: nativeEnvironment, run: runScenarioCommand, crash: true});
+      console.log('Native released CLI cancelled during a live save and recovered after process loss:', live, reopened);
+      return {locked, live, reopened};
+    });
     async function observeWaiting(cwd: string, runId: string) {
       const malformed = await runScenarioCommand(['status', '--unknown-status-option', '--json'], cwd);
       assert.equal(malformed.code, 2, malformed.stderr);
       assert.equal(malformed.signal, null);
       assert.equal(malformed.stdout, '');
       assert.match(malformed.stderr, /ACTQL_E_ARGUMENT_INVALID/u);
-      const launchEnvironment = {PATH: env.PATH, HOME: env.HOME, TMPDIR: env.TMPDIR, LANG: env.LANG};
-      const metadata = artifact.localRuntime!;
-      const environment = installedLocalRuntimeEnvironment({root: platformRoot,
-        expected: {sourceSha: artifact.sourceSha, platform, localRuntimeSha256: metadata.sha256},
-        metadata, environment: launchEnvironment,
-        platformFacts: {glibc, macOS: process.platform === 'darwin' ? macOSProductVersion() : undefined}});
-      await observeInstalledStatusEntry({binary: join(platformRoot, 'bin/actql-native-client'), launcher,
-        cwd, runId, environment, launchEnvironment});
+      await observeInstalledStatusEntry({binary: installedNative, launcher,
+        cwd, runId, environment: nativeEnvironment, launchEnvironment});
     }
     let nullableUpdate: {
       caseSha256: string; decisions: Awaited<ReturnType<typeof runNativeNullableMockScenarios<CommandRecord>>>;
@@ -455,7 +540,7 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       scenarioSha256: createHash('sha256').update(await readFile(new URL('./native-cli-mock-scenario.mjs', import.meta.url))).digest('hex'),
       cliPackages: manifest.packages.map(({name, version, sha256}) => ({name, version, sha256})),
       registry: 'private-loopback-fixed-RC', registryRequests: registry.requested,
-      publicRegistryPublication: 'not-tested', harnessPhases, scenarios, records,
+      publicRegistryPublication: 'not-tested', harnessPhases, scenarios, records, saveCancellation,
       ...(nullableUpdate === undefined ? {} : {nullableUpdate}),
       ...(mixedFileMutations === undefined ? {} : {mixedFileMutations}),
       ...(fileCreate === undefined ? {} : {fileCreate}),

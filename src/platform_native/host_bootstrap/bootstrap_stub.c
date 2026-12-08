@@ -19,7 +19,11 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include "component_domain_minimum.h"
-#if defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER)
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+#include "scoped_read.h"
+#include "command_memory.inc"
+#include "command_memory_unsupported.inc"
+#elif defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER)
 #if !defined(ACTQL_SCOPED_READ_ALLOCATOR) || defined(ACTQL_SCOPED_READ_PROVIDER)
 #error "Imported bootstrap requires one selected scoped provider, never its source copy"
 #endif
@@ -41,7 +45,7 @@ typedef struct actql_read_context actql_read_context;
 #endif
 #endif
 
-#if defined(ACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY)
+#if defined(ACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY) && !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
 /* Same provider's actual static records, co-counted inside the existing
  * command control envelope. This observes layout, never issues byte capacity. */
 _Static_assert(sizeof(struct stock_file_record) == 24 && sizeof(stock_file_entry) == 8,
@@ -77,18 +81,24 @@ MOONBIT_FFI_EXPORT int64_t actql_bootstrap_page_bytes(void) {
     return (int64_t)sysconf(_SC_PAGESIZE);
 }
 
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR) && defined(ACTQL_SCOPED_READ_PROVIDER) && \
-    !defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER)
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY) || \
+    (defined(ACTQL_SCOPED_READ_ALLOCATOR) && defined(ACTQL_SCOPED_READ_PROVIDER) && \
+     !defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER))
 static bool component_minimum_add(size_t a, size_t b, size_t *out) {
     if (a > SIZE_MAX-b) return false;
     *out = a+b;
     return true;
 }
 static bool component_minimum_round(size_t bytes, size_t page, size_t *out) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    *out = command_round(bytes, page);
+    return *out != 0;
+#else
     size_t count;
     if (!round_pages(bytes, page, &count) || count > SIZE_MAX/page) return false;
     *out = count*page;
     return true;
+#endif
 }
 static bool component_receiver_raw(size_t payload, size_t *out) {
     /* Exact pinned moonbit_make_external_object -> moonbit_malloc path. */
@@ -99,17 +109,22 @@ static bool component_receiver_raw(size_t payload, size_t *out) {
 }
 static bool component_domain_control(size_t capacity, size_t page, size_t *out) {
     if (!capacity || capacity > PTRDIFF_MAX || capacity % page) return false;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    return component_minimum_round(sizeof(actql_owned_capacity), page, out) && *out < capacity;
+#else
     size_t count = capacity/page;
     if (count > (SIZE_MAX-sizeof(actql_owned_capacity))/sizeof(struct extent)) return false;
     return component_minimum_round(sizeof(actql_owned_capacity)+count*sizeof(struct extent), page, out)
         && *out < capacity;
+#endif
 }
 #endif
 
 MOONBIT_FFI_EXPORT int64_t actql_bootstrap_command_backing_control_necessary_bytes(
     int64_t bytes) {
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR) && defined(ACTQL_SCOPED_READ_PROVIDER) && \
-    !defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER)
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY) || \
+    (defined(ACTQL_SCOPED_READ_ALLOCATOR) && defined(ACTQL_SCOPED_READ_PROVIDER) && \
+     !defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER))
     long page = sysconf(_SC_PAGESIZE);
     size_t control;
     if (bytes <= 0 || (uint64_t)bytes > PTRDIFF_MAX || page <= 0 ||
@@ -125,8 +140,9 @@ MOONBIT_FFI_EXPORT int64_t actql_bootstrap_command_backing_control_necessary_byt
 int64_t actql_bootstrap_component_domain_necessary_bytes(
     int64_t domain_bytes, int64_t heap_bytes, size_t library_payload,
     size_t database_payload, size_t maximum_path_bytes) {
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR) && defined(ACTQL_SCOPED_READ_PROVIDER) && \
-    !defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER)
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY) || \
+    (defined(ACTQL_SCOPED_READ_ALLOCATOR) && defined(ACTQL_SCOPED_READ_PROVIDER) && \
+     !defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER))
     long selected_page = sysconf(_SC_PAGESIZE);
     if (selected_page <= 0 || domain_bytes <= 0 || heap_bytes < 4096 ||
         heap_bytes > INT32_MAX || (uint64_t)domain_bytes > PTRDIFF_MAX ||
@@ -141,10 +157,16 @@ int64_t actql_bootstrap_component_domain_necessary_bytes(
     size_t library, database;
     if (!component_receiver_raw(library_payload, &library) ||
         !component_receiver_raw(database_payload, &database)) return -1;
-    bool library_small = library <= page/2, database_small = database <= page/2;
     size_t library_pages, database_pages, receivers;
     if (!component_minimum_round(library, page, &library_pages) ||
         !component_minimum_round(database, page, &database_pages)) return -1;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    if (!component_minimum_add(library_pages, database_pages, &receivers) ||
+        !component_minimum_add(receivers, 2 * sizeof(command_memory_allocation), &receivers) ||
+        !component_minimum_add(heap, sizeof(command_memory_allocation), &heap) ||
+        !component_minimum_add(text, sizeof(command_memory_allocation), &text)) return -1;
+#else
+    bool library_small = library <= page/2, database_small = database <= page/2;
     if (library_small && database_small) {
         size_t a = read_heap_round(library), b = read_heap_round(database);
         size_t bytes = read_heap_round(sizeof(struct read_heap_page));
@@ -155,6 +177,7 @@ int64_t actql_bootstrap_component_domain_necessary_bytes(
             !component_minimum_add(bytes, b, &bytes)) return -1;
         if (!component_minimum_round(bytes, page, &receivers)) return -1;
     } else if (!component_minimum_add(library_pages, database_pages, &receivers)) return -1;
+#endif
     size_t prebind, opened, total;
     /* sqlite_selected_component frees its File path immediately after dlopen,
      * BEFORE binding the heap. Do not add these mutually exclusive phases. */
@@ -173,8 +196,9 @@ int64_t actql_bootstrap_component_domain_necessary_bytes(
 
 MOONBIT_FFI_EXPORT int64_t actql_bootstrap_execution_domain_necessary_bytes(
     int64_t domain_bytes, int64_t payload_bytes) {
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR) && defined(ACTQL_SCOPED_READ_PROVIDER) && \
-    !defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER)
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY) || \
+    (defined(ACTQL_SCOPED_READ_ALLOCATOR) && defined(ACTQL_SCOPED_READ_PROVIDER) && \
+     !defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER))
     long selected_page = sysconf(_SC_PAGESIZE);
     if (selected_page <= 0 || domain_bytes <= 0 || payload_bytes <= 0 ||
         (uint64_t)domain_bytes > PTRDIFF_MAX ||
@@ -257,8 +281,24 @@ MOONBIT_FFI_EXPORT int64_t actql_bootstrap_growth_for_payload_bytes(
         &total) == ACTQL_OWNED_OK && total <= INT64_MAX ? (int64_t)total : -1;
 }
 
+/* Optional native observer in physical_resources. This counts invocations
+ * of the two physical growth ports before any result can affect a Ledger. */
+#if defined(__APPLE__)
+__attribute__((weak_import))
+#else
+__attribute__((weak))
+#endif
+extern void actql_resource_capacity_observation(const void *, int32_t, int32_t,
+    int64_t, int64_t, int64_t, int64_t);
+
+static void observe_physical_growth(void) {
+    if (actql_resource_capacity_observation)
+        actql_resource_capacity_observation(NULL, 18, -1, 0, 0, 0, 0);
+}
+
 MOONBIT_FFI_EXPORT int64_t actql_bootstrap_grow(actql_bootstrap_backing *record,
     int64_t expected, int64_t additional) {
+    observe_physical_growth();
     if (record == NULL || expected <= 0 || additional <= 0 ||
         (uint64_t)expected > SIZE_MAX || (uint64_t)additional > SIZE_MAX)
         return ACTQL_OWNED_INVALID;
@@ -961,3 +1001,13 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_control_scope_clear(void) {
 #include "backed_domain_growth.inc"
 
 #include "command_platform_unavailable.h"
+
+/* Compiler-selected implementation; environment and public command data
+ * cannot select a different memory owner after a scope refusal. */
+MOONBIT_FFI_EXPORT int32_t actql_bootstrap_command_uses_standard_memory(void) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    return 1;
+#else
+    return 0;
+#endif
+}
