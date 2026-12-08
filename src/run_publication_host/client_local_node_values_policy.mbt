@@ -178,18 +178,10 @@ pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
   self : ClientLocalNodeValuesInstalledPolicy,
   scope : String,
 ) -> Bool {
-  guard self.account is ConfiguredAccount(adopted) else { return true }
-  let (principal, connection, _) = client_local_node_values_installed_control(
-    self,
-  )
-  client_local_authority_scope_body(
-    adopted,
-    self.adoption_cid,
-    principal,
-    connection,
-  )
-  is Ok(body) &&
-  "sha256:" + @sha.hex(body) == scope
+  match self.account {
+    ConfiguredAccount(_) => scope == self.authority_scope_cid
+    OriginalConfiguration => true
+  }
 }
 
 ///|
