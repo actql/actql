@@ -13,7 +13,7 @@ import {createInstalledModelContinuationCustody, entryIdentity, fail, limits, sa
   './installed-model-continuation-custody.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {withPreparedInferEvidence} from './infer-evaluation-evidence.mjs';
-import {createNodeInferEntryPersistence} from './infer-entry-persistence.mjs';
+import {createNodeInferEntryPersistence, type ModelCallEntryJournal} from './infer-entry-persistence.mjs';
 import {bindNodeModelWaitingDecision, bindNodeModelWaitingCheckpointScope,
   type bindNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {createInferPhysicalObservation} from './infer-physical-observation.mjs';
@@ -103,8 +103,10 @@ type ModelJournalPort = NonNullable<Parameters<InstalledModelCheckpoint['modelAu
 type ModelContinuationJournalPort = ModelJournalPort & Pick<Journal, 'admitResume'> & Readonly<{
   modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
 }>;
+type ModelCallJournal = ModelCallEntryJournal & Pick<Journal,
+  'registerImmediateModelCallSet' | 'readModelCalls' | 'observeImmediateModelCall' | 'observeResumedCall'>;
 type SelectedModelContinuationJournalPort = ModelContinuationJournalPort &
-  Pick<CheckpointInstallation, 'retainModelInput'>;
+  Pick<CheckpointInstallation, 'retainModelInput'> & Readonly<{calls: ModelCallJournal}>;
 export type SelectNodeModelJournal = (original: Readonly<{
   installation: CheckpointInstallation;
   plan: Plan;
@@ -403,6 +405,12 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       selectedOriginal = selectOriginalJournal(originalSlots);
     }
     const selectedJournal = selectedOriginal ?? journalPort;
+    const callJournal: ModelCallJournal =
+      selectedOriginal === undefined ? cp.journal : selectedOriginal.calls;
+    const observeCall = (entry: Entry) => {
+      checkpoints();
+      return observe(entry, callJournal);
+    };
 
     const owner: Owner = {operation, preparedCallSet, available: true, pending: undefined, decision: undefined,
       currentProvider: () => selected.currentProvider?.() !== false && binding.identity === inventory.providerBindingCid,
@@ -483,7 +491,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     live.set(preparedCallSet, owner);
     ownership.owner = owner;
     const persistence = selected.entryPersistence !== 'async' ? undefined :
-      createNodeInferEntryPersistence({moon, preparedCallSet, journal: cp.journal,
+      createNodeInferEntryPersistence({moon, preparedCallSet, journal: callJournal,
         ioNotification: operation.ioNotification!,
         settled(entry, receipt) {
           if (owner.pending?.entry !== entry) return;
@@ -503,19 +511,19 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       if (!installed) observation.noteLoss();
     }
     const unreconciled = new Map<number, UnreconciledEntry>();
-    let view = existing === undefined ? undefined : cp.journal.readModelCalls(existing!.inventory);
+    let view = existing === undefined ? undefined : callJournal.readModelCalls(existing.inventory);
     if (view !== undefined) {
       for (const slot of view.slots) {
         const entry = slot.attempts.at(-1);
         if (entry === undefined) continue;
-        await observe(entry);
+        await observeCall(entry);
       }
-      view = cp.journal.readModelCalls(existing!.inventory);
+      view = callJournal.readModelCalls(existing!.inventory);
       for (const slot of view.slots) {
         const entry = slot.attempts.at(-1);
         if (entry === undefined) continue;
         owner.entries.set(slot.ordinal, entry);
-        const historical = cp.journal.readModelAttemptOriginals(entry);
+        const historical = callJournal.readModelAttemptOriginals(entry);
         if (slot.state === 'EnteredUnknown') {
           if (selected.reconcileResponse !== undefined) unreconciled.set(slot.ordinal, {entry, historical});
           operation.restoreUnknown(preparedCallSet, slot.ordinal,
@@ -971,7 +979,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       hasResponseReconciliation: unreconciled.size > 0,
       evaluationInventory() {
         if (!owner.available || !token.available) fail('ModelContinuationClosed');
-        const current = cp.journal.readModelCalls(inventory);
+        const current = callJournal.readModelCalls(inventory);
         const calls = current.slots.map(slot => {
           const entry = slot.attempts.at(-1);
           const bundle = entry?.settlement?.evidence?.model_capture_bundle;
@@ -984,7 +992,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
             if (!owner.available || !token.available) fail('ModelContinuationClosed');
             const call = calls[slot];
             if (call?.state !== 'SavedSuccess' || call.captureBundleCid === undefined) return undefined;
-            const historical = cp.journal.readModelAttemptOriginals(call.entry);
+            const historical = callJournal.readModelAttemptOriginals(call.entry);
             let stored: StoredSettlement | undefined;
             await readSettled({originals: originals as Originals, entry: call.entry,
               ...historical as Omit<typeof historical, 'entry'>},
@@ -995,7 +1003,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
               cid: call.captureBundleCid, count: 1});
           }});
       },
-      entry: (slot: number) => owner.entries.get(slot), observe,
+      entry: (slot: number) => owner.entries.get(slot), observe: observeCall,
       async authorize() {
         if (!owner.available) fail('ModelContinuationClosed');
         checkpoints();
@@ -1058,7 +1066,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
             signal?.throwIfAborted();
           });
         }
-        if (view === undefined) view = cp.journal.registerImmediateModelCallSet({modelCallSet: originals as Originals, declaredResults, parentResume});
+        if (view === undefined) view = callJournal.registerImmediateModelCallSet({modelCallSet: originals as Originals, declaredResults, parentResume});
         owner.decision = decision;
         if (rawBinding?.complete !== true) {
           const dispatch = {account: selected.observeAccount(), principalId, at: now(), delegated: decision.runtimeDecision,
@@ -1077,9 +1085,9 @@ export async function installNodeModelContinuation({moon, control, store, storeA
                 try {
                   checkpoints();
                   const receipt = claim === undefined
-                    ? cp.journal.enterImmediateModelCall(reference, {decision, preparedCallSet, parentResume})
-                    : cp.journal.enterResumedCall(claim, {...reference, checkpointCid: existing!.checkpointCid!,
-                        resolutionCid: decision.admission!.resolutionCid});
+                    ? callJournal.enterImmediateModelCall(reference, {decision, preparedCallSet, parentResume}, original.entry)
+                    : callJournal.enterResumedCall(claim, {...reference, checkpointCid: existing!.checkpointCid!,
+                        resolutionCid: decision.admission!.resolutionCid}, original.entry);
                   owner.entries.set(original.slot, receipt);
                   diagnostic('model_call_entered', {ref: {namespaceId, authorityScopeCid,
                     runDefinitionCid: receipt.runDefinitionCid}, task: receipt.taskIndex,

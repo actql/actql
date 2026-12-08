@@ -30,6 +30,7 @@ type Entry = SettlementInput['entry'];
 type ParkFacts = ReturnType<NonNullable<Verifier['originalResourceCut']>['inspect']>;
 type SavedFacts = ReturnType<NonNullable<Verifier['originalStateSaved']>['inspect']>;
 type Journal = ReturnType<typeof openSqliteCheckpointJournal>;
+type ModelCallObservationJournal = Pick<Journal, 'observeImmediateModelCall' | 'observeResumedCall'>;
 type InputCustody = ReturnType<typeof createInstalledModelInputCustody>;
 type Token = ReturnType<InputCustody['retain']>;
 type StoredInput = Parameters<InputCustody['retain']>;
@@ -328,10 +329,10 @@ export function createInstalledModelContinuationCustody<Installation extends Che
       return token;
     } catch (error) { release(token); throw error; }
   }
-  async function observe(entry: Settlement['entry']) {
+  async function observe(entry: Settlement['entry'], journal: ModelCallObservationJournal = checkpoints().journal) {
     const result = await (entry.provenance === 'immediate'
-      ? checkpoints().journal.observeImmediateModelCall(entry)
-      : checkpoints().journal.observeResumedCall(entry));
+      ? journal.observeImmediateModelCall(entry)
+      : journal.observeResumedCall(entry));
     diagnostic('model_call_observed', {ref: {namespaceId, authorityScopeCid,
       runDefinitionCid: entry.runDefinitionCid}, task: entry.taskIndex,
       attempt: entry.attemptIndex, attemptCid: entry.attemptCid, slot: entry.ordinal,

@@ -23,6 +23,7 @@ import {openSqliteCheckpointJournal} from
   './sqlite-checkpoint-journal.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {createCheckpointModelCustody} from './client-checkpoint-model-custody.mjs';
+import {bindInstalledModelAuthorization} from './client-checkpoint-model-authorization.mjs';
 import {createHeldCheckpointDeferrals} from './client-checkpoint-held-deferral.mjs';
 import {createCheckpointHeldIndex, createCheckpointHeldRecovery} from './client-checkpoint-held-recovery.mjs';
 import {retainInstalledHostInitializationFailure} from
@@ -34,7 +35,7 @@ import {EFFECT_TARGET_CONTINUATION, effectTargetReadScope} from
 import {acquisitionsOf, captureEffectTargets, capturedValueCid, capturedValueWire, coded,
   computationSourceCheckpointId, fail, hex, IDENTIFIER, occurrenceIdentity, occurrenceKey,
   pluralCapture, principals, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
-import {createCheckpointReview, MODEL_CHECKPOINT_STORAGE} from './client-checkpoint-review.mjs';
+import {createCheckpointReview} from './client-checkpoint-review.mjs';
 import {createCheckpointComputationSource, createCheckpointSourceSelection, createCheckpointAcquisitionAccess}
   from './client-checkpoint-computation-source.mjs';
 
@@ -111,17 +112,6 @@ type ReadApproval = ReturnType<ReturnType<typeof createCheckpointHeldRecovery>['
 type CheckpointView = NonNullable<ReturnType<Journal['inspect']>>;
 type RunUnit = Readonly<{runId: string; runDefinitionCid: string; unitId: string}>;
 type JournalPort = Pick<Journal, 'persistCheckpoint' | 'submitResolution'>;
-type ModelCheckpointPort = JournalPort & Readonly<{
-  modelParentResume?: Readonly<{claim: Readonly<{runId: string}>; checkpointCid: string}>;
-  attachModelCallSetCheckpoint?: Journal['attachModelCallSetCheckpoint'];
-}>;
-type ModelAuthorization = RunUnit & Readonly<{
-  scopeCid: string; tuple: Parameters<Gate['authorize']>[1];
-  declaredResults: readonly string[];
-  modelCallSet: NonNullable<Parameters<Journal['persistCheckpoint']>[0]['modelCallSet']>;
-  reviewWire: string; continuationWire: string; beforeDefer(): unknown;
-  journalPort?: ModelCheckpointPort; attachImmediate?: boolean;
-}>;
 type EffectJournalPort = JournalPort & Pick<Journal, 'admitResume' | 'inspect' |
   'enterResumedDispatch' | 'enterResumedReconciliation'>;
 type ResumeArguments = Parameters<Gate['resume']>;
@@ -985,96 +975,10 @@ export async function installRemoteCheckpoints({root, namespaceId,
 
     // A fixed Model inventory has its own activation decision. Neither a
     // Source answer nor the later Effect Set answer is a Model send permit.
-    async modelAuthorization({runId, runDefinitionCid, unitId, scopeCid, tuple,
-      declaredResults, modelCallSet, reviewWire, continuationWire, beforeDefer,
-      journalPort = journal!, attachImmediate = false}: ModelAuthorization) {
-      if (!IDENTIFIER.test(runId ?? '') || typeof unitId !== 'string' || unitId.length === 0 ||
-          typeof runDefinitionCid !== 'string' || typeof scopeCid !== 'string' ||
-          tuple?.operation !== 'infer' || typeof tuple.connection !== 'string' ||
-          typeof tuple.resource !== 'string' || !Array.isArray(declaredResults) ||
-          typeof reviewWire !== 'string' || typeof continuationWire !== 'string' ||
-          typeof beforeDefer !== 'function' || typeof attachImmediate !== 'boolean' ||
-          modelCallSet === null || typeof modelCallSet !== 'object') {
-        fail('InvalidInstalledModelContinuation');
-      }
-      tuple = Object.freeze({connection: tuple.connection,
-        resource: tuple.resource, operation: 'infer'});
-      declaredResults = Object.freeze([...declaredResults]);
-      const review = contractControl.admitRunEvidence('run_review_projection',
-        reviewWire, {maxWireBytes: maxReviewBytes, maxNodes: 10000, maxDepth: 64});
-      if (review.wire !== reviewWire || modelCallSet.reviewWire !== undefined &&
-          modelCallSet.reviewWire !== reviewWire) fail('ModelReviewProjectionMismatch');
-      if (attachImmediate && journalPort !== journal &&
-          (!Object.hasOwn(journalPort, 'modelParentResume') ||
-           journalPort.modelParentResume?.claim?.runId !== runId ||
-           typeof journalPort.modelParentResume?.checkpointCid !== 'string' ||
-           !Object.hasOwn(journalPort, 'attachModelCallSetCheckpoint') ||
-           typeof journalPort.attachModelCallSetCheckpoint !== 'function' ||
-           journalPort.attachModelCallSetCheckpoint === journal!.attachModelCallSetCheckpoint)) {
-        fail('ModelImmediateCheckpointChainingUnsupported');
-      }
-      const port = !attachImmediate ? journalPort : {...journalPort,
-        persistCheckpoint: (checkpoint: Parameters<Journal['attachModelCallSetCheckpoint']>[0]) => journalPort.attachModelCallSetCheckpoint!(checkpoint)};
-      const model = await createLocalAuthorizationGate({accountConfig, accountConstruction,
-        accountConfiguration, principal: ownerPrincipal, ...decisionOptions,
-        decide, requiredClaims: ['invocation_scope_approved'],
-        answeringAuthorities: answeringAuthorities ?? authorities.map(item => item.reviewerId),
-        deferral: {journal: port as JournalPort & Deferral['journal'], authorities, binding,
-          async describe(view) {
-            if (view.boundary !== 'activation' || view.tuple.operation !== 'infer' ||
-                view.subject.subject_cid !== scopeCid) {
-              fail('InvalidModelCheckpointBoundary');
-            }
-            await beforeDefer();
-            if (Buffer.byteLength(reviewWire) > maxReviewBytes) fail('CheckpointReviewTooLarge');
-            // The review's common semantic CID excludes its self field. The
-            // existing encrypted continuation store uses a full-byte digest;
-            // retain their exact association instead of confusing identities.
-            const storedReview = evidence!.reference(`model-${runId}`,
-              'review_projection', reviewWire).semantic_cid;
-            const storedContinuation = canonicalValueJson({version: MODEL_CHECKPOINT_STORAGE,
-              run_definition_cid: runDefinitionCid,
-              model_invocation_scope_cid: scopeCid,
-              review_projection_cid: review.identity, review_storage_cid: storedReview,
-              continuation_wire: continuationWire});
-            const refs = await evidence!.hold(`model-${runId}`, runDefinitionCid, [
-              {name: 'review_projection', wire: reviewWire},
-              {name: 'continuation_record', wire: storedContinuation},
-            ]);
-            const created = now();
-            return {priorStatus: 'running', declaredResults: [...declaredResults],
-              modelCallSet: {...modelCallSet, reviewWire}, body: {
-                checkpoint_id: `model-${hex(scopeCid)}`,
-                run_id: runId, run_definition_cid: runDefinitionCid,
-                continuation_state_cid: refs[1],
-                subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
-                  continuation: 'resume_unit'},
-                kind: 'model_invocation',
-                required_artifact: {artifact_type: 'model_invocation_scope',
-                  artifact_cid: scopeCid},
-                review_projection_cid: review.identity,
-                human_summary: `Approve fixed Model calls for Run ${runId}`,
-                created_at: new Date(created).toISOString(),
-                expires_at: new Date(created + checkpointTtlMs).toISOString(),
-              }};
-          },
-        }});
-      if (model.configurationCid !== gate.configurationCid ||
-          model.contextCid !== gate.contextCid) {
-        model.close();
-        fail('ModelCheckpointConfigurationChanged');
-      }
-      return Object.freeze({scopeCid, configurationCid: model.configurationCid,
-        contextCid: model.contextCid,
-        authorize: (options?: Parameters<Gate['authorize']>[2]) => model.authorize('activation', tuple,
-          {...options, subjectCid: scopeCid}),
-        resume: (options?: Parameters<Gate['resume']>[2]) => model.resume('activation', tuple,
-          {...options, subjectCid: scopeCid}),
-        close: () => model.close(),
-        cleanup: () => model.cleanup(),
-        cleanupPending: () => model.cleanupPending(),
-      });
-    },
+    modelAuthorization: bindInstalledModelAuthorization({gate, principal: ownerPrincipal, contractControl, evidence,
+      journal, authorities, binding, maxReviewBytes, checkpointTtlMs, now,
+      account: {accountConfig, accountConstruction, accountConfiguration, ...decisionOptions,
+        decide, answeringAuthorities}}),
     async modelContinuation(view: CheckpointView) {
       const {record} = await modelStoredContinuation(view);
       return JSON.parse(record.continuation_wire);

@@ -54,6 +54,7 @@ function fixture(t, {deferred = false, settled} = {}) {
     clientProgramInferCallEntryPersistenceSaved: ack => ({kind: 'saved', ack}),
   };
   const enter = (method, args) => {
+    assert.equal(args[2], entry, 'the selected Journal receives the pending Core Entry itself');
     writes++;
     return physical.journal[method](...args);
   };
