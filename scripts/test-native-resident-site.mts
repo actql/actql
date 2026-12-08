@@ -24,7 +24,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 import {residentSourceEnvironment, sourceProgram, sourceRows,
   sourceRef, sourceContractCid, retainedSourceProgram, retainedSourceRows,
-  retainedSourceSchemaCid, retainedChainProgram, retainedChainRows,
+  retainedSourceSchemaCid, retainedChainProgram, retainedChainInput, retainedChainRows,
   retainedChainSchemaCid} from './fixtures/resident-source.mjs';
 import {prepareResidentEffectComputation, runResidentEffectComputation,
   residentEffectSourceEnvironment,
@@ -105,6 +105,7 @@ if (process.env.ACTQL_TEST_RESIDENT_PHASE_CHILD !== '1' && !process.env.NODE_TES
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const retainedChainMode = process.argv.includes('--retained-chain-only') ||
   process.env.ACTQL_TEST_RESIDENT_RETAINED_CHAIN_ONLY === '1';
+const maximumTransferChunks = retainedChainMode ? retainedChainInput.length : 8;
 const retainedMiddleRecreation =
   process.env.ACTQL_TEST_RESIDENT_RETAINED_MIDDLE_RECREATION === '1';
 const effectComputationMode = process.argv.includes('--effect-computation-only') ||
@@ -378,7 +379,7 @@ try {
     maxReadersPerBody: 2});
   receiverJournal = openSqliteTransferJournal(join(root, 'receiver-journal'), {
     destinationSiteKey: 'cloud-results', destinationSiteGeneration: 1,
-    maxChunks: 8, maxManifestBytes: 65536, maxReferencedBytes: 1048576n});
+    maxChunks: maximumTransferChunks, maxManifestBytes: 65536, maxReferencedBytes: 1048576n});
   receiver = await startHttpsDirectTransferReceiver({
     key: await readFile(join(root, 'server.key')),
     cert: await readFile(join(root, 'server.crt')),
@@ -395,7 +396,7 @@ try {
     store: receiverStore,
     authorize: () => true,
     maxManifestBytes: 65536,
-    maxChunks: 8,
+    maxChunks: maximumTransferChunks,
     maxReferencedBytes: 1048576n,
     maxFrameBytes: 65536,
   });
@@ -645,7 +646,7 @@ try {
       transferOrigin: origin,
     });
     const planned = await within(gateway.plan({dispatch, intent,
-      subject: terminal.subject, maxChunks: 8, maxManifestBytes: 65536,
+      subject: terminal.subject, maxChunks: maximumTransferChunks, maxManifestBytes: 65536,
       maxReferencedBytes: 1048576n}), `${tag} plan`);
     return {intent, planned};
   };
@@ -1164,7 +1165,8 @@ try {
         ? 'CREATE TABLE records(id DOUBLE, amount DOUBLE)' : 'CREATE TABLE records(id DOUBLE)');
       await connection.run(effectComputationMode
         ? 'INSERT INTO records VALUES (3, NULL), (1, 11), (2, 22)'
-        : 'INSERT INTO records VALUES (3), (1), (2)');
+        : 'INSERT INTO records VALUES ' + (retainedChainMode ? retainedChainInput : [3, 1, 2])
+          .map(value => `(${value})`).join(', '));
     } finally { connection.closeSync(); instance.closeSync(); }
     for (const [name, contract] of [
       ['query-contract.json', 'actql-query-acquisition.json'],
@@ -1316,8 +1318,8 @@ try {
           JSON.parse(wire).destination_grant_cid === destinationGrantCid &&
           JSON.parse(wire).route_capability_cid === routeCapabilityCid,
       };
-      const limits = {maxChunks: 8, maxManifestBytes: 65536,
-        maxReferencedBytes: 1048576n, maxBindingBytes: 1048576};
+      const limits = {maxChunks: maximumTransferChunks,
+        maxManifestBytes: 65536, maxReferencedBytes: 1048576n, maxBindingBytes: 1048576};
       let intent = runHost.prepareRetainedInputIntent(producer, {
         sourceGrantCid, destinationGrantCid, routeCapabilityCid,
         transferAttempt: 'retained-input-1', transferMaxBytes: 1048576n,
