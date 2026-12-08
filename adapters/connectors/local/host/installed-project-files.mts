@@ -144,10 +144,19 @@ const text = (value: unknown, maximum: number): value is string => typeof value 
 // Selected service ceilings only. The Host must still admit the same actual
 // Source/Compute parent and retain physical children before covered work.
 // These do not select a numerical release profile or authorize file access.
-export const LOCAL_FILES_DEFAULT_LIMITS=Object.freeze({maxEntries:10000,maxDepth:32,
-  maxPathBytes:4096,maxFiles:1000,maxFileBytes:16777216,maxReadBytes:67108864,
+const maxListingBytes = 16_777_216;
+const minimumListingPageBytes = Buffer.byteLength('{"items":[],"request_token":"","next_token":""}');
+export const LOCAL_FILES_DEFAULT_LIMITS=Object.freeze({
+  // Nonempty directory names consume the scan byte budget. Emitted items
+  // consume at least object braces and a delimiter in the listing wire.
+  maxEntries:maxListingBytes,maxDepth:32,maxPathBytes:4096,
+  maxFiles:Math.floor(maxListingBytes / 3),maxFileBytes:16777216,maxReadBytes:67108864,
   maxPages:64,maxPageBytes:1048576,maxPageRows:256,maxAttempts:64,
-  maxDurationMs:30000,maxListingBytes:16777216});
+  maxDurationMs:30000,maxListingBytes,
+  maxListingPages:Math.floor(maxListingBytes / minimumListingPageBytes),
+  // Preserve the previous cumulative lookup byte budget independently of listing cardinality.
+  maxLookupBytes:67_108_864_000,
+});
 export const prepareInstalledProjectLocalFiles=bindLocalProjectFilePreparation({fail,canonical,cid,positive,text});
 
 const acknowledged = (value: unknown) => value !== null && typeof value === 'object' &&
@@ -492,7 +501,8 @@ export async function installPreparedProjectLocalFiles({moon,preparation,sourceM
             ...(table===undefined?{}:{relative_path:table.path})};
         },
         limits:{maxPages:entry.limits.maxPages,maxPageBytes:entry.limits.maxPageBytes,
-          maxPageRows:entry.limits.maxPageRows,maxCaptureRows:entry.limits.maxFiles},
+          maxPageRows:Math.max(entry.limits.maxPageRows, ...entry.tables.map(table=>table.maxRows)),
+          maxCaptureRows:Math.max(entry.limits.maxFiles, ...entry.tables.map(table=>table.maxRows))},
         // The funded declaration projection preserves this exact Source order.
         ...(entry.tables.length===0?{}:{originalReadTransports:entry.csvTransports}),
         originalKeyedTransport:keyedTransport(entry),
@@ -661,7 +671,9 @@ export async function installPreparedProjectLocalFiles({moon,preparation,sourceM
               if(!final)await options.listing!.beginRequest(token);
             };
             await options.listing!.beginRequest(undefined);
-            await read.reader.list({contentVersion:entry.versionMode==='content',async onFile(file){
+            await read.reader.list({contentVersion:entry.versionMode==='content',
+              maxExaminedBytes:entry.limits.maxListingBytes, maxDurationMs:entry.limits.maxDurationMs,
+              async onFile(file){
               const timestamp=moon.clientProgramLocalFileTimestamp(file.metadata.modifiedSeconds,Number(file.metadata.modifiedNanos));
               if(typeof timestamp!=='string')fail('LocalFileTimestampUnavailable');
               const item={resource:resourceFor(file.path),version:file.version,name:file.path,path:file.path,

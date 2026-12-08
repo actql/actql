@@ -430,6 +430,26 @@ test('actual Local consumer lists original files and pins exact content version 
   } finally {assert.equal(listing.close().pending,false);assert.equal(filesystem.close().pending,false);}
 });
 
+test('actual Local enumeration charges examined names with no emitted file', async () => {
+  const path = directory('scan-byte-limit');
+  mkdirSync(join(path, 'aa'));
+  mkdirSync(join(path, 'bb'));
+  const filesystem = openLocalFileRoot({native, path, assertCurrent() {}});
+  const refused = filesystem.openReader({limits, assertCurrent() {}});
+  try {
+    await assert.rejects(refused.list({maxExaminedBytes: 3, onFile() { assert.fail('Unexpected file'); }}),
+      {code: 'LocalFileListingScanBytesLimit'});
+    assert.equal(refused.close().pending, false);
+    const exact = filesystem.openReader({limits, assertCurrent() {}});
+    try {
+      await exact.list({maxExaminedBytes: 4, onFile() { assert.fail('Unexpected file'); }});
+    } finally { assert.equal(exact.close().pending, false); }
+  } finally {
+    assert.equal(refused.close().pending, false);
+    assert.equal(filesystem.close().pending, false);
+  }
+});
+
 test('actual Local consumer keeps in-flight child pending and closes it after original callback settles',async()=>{
   const path=directory('consumer-pending');writeFileSync(join(path,'one'),'one');
   const filesystem=openLocalFileRoot({native,path,assertCurrent(){}});

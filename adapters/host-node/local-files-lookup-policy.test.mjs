@@ -6,6 +6,8 @@ import {join} from 'node:path';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {localFilesLookupExecutionPolicy, snapshotHostLookupExecutionPolicy, selectInstalledHostEnvironment} from './installed-host-policy.mjs';
 
+import {LOCAL_FILES_DEFAULT_LIMITS} from '../connectors/local/host/installed-project-files.mjs';
+
 const limits={maxFiles:1000,maxPages:64,maxPageBytes:1048576,maxDurationMs:30000};
 
 test('ordinary Local finite lookup policy covers declared keys and pages without claiming capacity or retries',()=>{
@@ -14,6 +16,7 @@ test('ordinary Local finite lookup policy covers declared keys and pages without
     max_network_attempts_per_request:1,max_request_bytes_per_attempt:1048576,
     max_total_request_bytes:67108864000,max_total_response_bytes:67108864000,
     max_total_decoded_response_bytes:67108864000,max_total_duration_ms:30000});
+  assert.deepEqual(localFilesLookupExecutionPolicy([LOCAL_FILES_DEFAULT_LIMITS]), value);
   assert(Object.isFrozen(value));
   assert.strictEqual(snapshotHostLookupExecutionPolicy(value),value);
   assert.equal(value.Account,undefined);assert.equal(value.cleanup,undefined);

@@ -5,7 +5,7 @@ function fail(code: string, cause?: unknown): never {
 }
 
 type CsvLimits = Readonly<{maxPathBytes: number; maxDepth: number; maxFileBytes: number;
-  maxPageBytes: number; maxFiles: number; maxPageRows: number}>;
+  maxPageBytes: number}>;
 export type LocalCsvRelationView = Readonly<{resource: string; resource_kind: 'record';
   schema_wire: string; schema_cid: string; facts_wire: string}>;
 type CsvTableProjection = Readonly<{path: string; column_names: string[];
@@ -18,7 +18,12 @@ function prepareLocalCsvTransport(table: CsvTableProjection, limits: CsvLimits) 
   // native read block, decoded cells, key index, JSON text and RowRun wire at
   // the same time. Bound key index growth by the same row and input limits.
   const maxBytes = Math.min(limits.maxFileBytes, limits.maxPageBytes);
-  const maxRows = Math.min(limits.maxFiles, limits.maxPageRows);
+  // A record needs its separators and a newline, except the last newline.
+  // Its JSON object needs braces and a delimiter, even with no value bytes.
+  const maxRows = Math.max(1, Math.min(
+    Math.floor((maxBytes + 1) / table.column_names.length),
+    Math.floor((limits.maxPageBytes - 1) / 3),
+  ));
   const transport = Object.freeze({transferBytes: BigInt(maxBytes),
     executionBytes: 65536n + 32n * BigInt(maxBytes) + 8n * BigInt(limits.maxPageBytes) +
       256n * BigInt(maxRows) + 256n * BigInt(table.column_names.length)});
@@ -63,8 +68,9 @@ export function encodeLocalCsvPage(moon: LocalCsvRuntime, bytes: Buffer, table: 
   if (typeof moon.clientProgramLocalCsvPage !== 'function') fail('LocalCsvRuntimeUnavailable');
   let page;
   try {
+    const observedRows = Math.max(1, Math.floor((bytes.byteLength + 1) / table.columnNames.length));
     page = checked(moon.clientProgramLocalCsvPage(bytes, table.columnNames, table.integerColumns,
-      table.key, table.maxBytes, table.maxFieldBytes, table.maxRows, maxPageBytes));
+      table.key, table.maxBytes, table.maxFieldBytes, Math.min(table.maxRows, observedRows), maxPageBytes));
   } catch (cause) {
     if (cause instanceof Error && (cause as Error & {code?: string}).code === 'MoonBitHostFailure' &&
         typeof cause.cause === 'string') fail(cause.cause, cause);
