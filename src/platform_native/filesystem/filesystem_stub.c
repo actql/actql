@@ -27,16 +27,17 @@
 #endif
 
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
-#include "scoped_read.h"
 #include "../host_bootstrap/command_platform.h"
 #include "../host_bootstrap/read_lifetime.h"
 // The original Core backed-read use and current backing scope must already
 // be validated by the installed Native Domain before this physical entrance.
 #if defined(ACTQL_FILE_NATIVE_READ_CUSTODY)
+#include "owned_capacity.h"
 #define malloc actql_native_read_buffer_allocate
 #define calloc actql_native_read_buffer_callocate
 #define free actql_native_read_buffer_free
 #else
+#include "scoped_read.h"
 #define malloc actql_native_file_scoped_allocate
 #define calloc actql_native_file_scoped_callocate
 #define free actql_native_file_scoped_free

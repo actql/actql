@@ -20,7 +20,6 @@
 #include <sys/stat.h>
 #include "component_domain_minimum.h"
 #if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
-#include "scoped_read.h"
 #include "command_memory.inc"
 #elif defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER)
 #if !defined(ACTQL_SCOPED_READ_ALLOCATOR) || defined(ACTQL_SCOPED_READ_PROVIDER)
@@ -157,7 +156,11 @@ int64_t actql_bootstrap_component_domain_necessary_bytes(
     if (capacity % page != 0) return -1;
     size_t control, context, heap, text;
     if (!component_domain_control(capacity, page, &control) ||
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+        !component_minimum_round(sizeof(actql_native_read_lifetime), page, &context) ||
+#else
         !component_minimum_round(sizeof(actql_read_context), page, &context) ||
+#endif
         !component_minimum_round((size_t)heap_bytes, page, &heap) ||
         !component_minimum_round(maximum_path_bytes, page, &text)) return -1;
     size_t library, database;
@@ -201,7 +204,9 @@ int64_t actql_bootstrap_component_domain_necessary_bytes(
 }
 
 MOONBIT_FFI_EXPORT int64_t actql_bootstrap_read_context_layout_bytes(void) {
-#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY) || \
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    return sizeof(actql_native_read_lifetime);
+#elif \
     (defined(ACTQL_SCOPED_READ_ALLOCATOR) && defined(ACTQL_SCOPED_READ_PROVIDER) && \
      !defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER))
     return sizeof(actql_read_context);
@@ -573,7 +578,9 @@ typedef struct {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     /* Same domain carrier, not another external allocation or cleanup owner.
      * This derived layout needs its own real control/holding inventory. */
+#if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
     actql_read_context *read_context;
+#endif
     actql_native_read_lifetime read_lifetime;
     size_t read_active;
     bool read_attempted;
@@ -591,7 +598,9 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_acquire_domain(actql_bootstrap_view *vi
     record->view = view;
     record->lease = NULL;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+#if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
     record->read_context = NULL;
+#endif
     native_read_initialize(&record->read_lifetime);
     record->read_active = 0;
     record->read_attempted = false;
@@ -658,11 +667,37 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_supported(void) {
 #endif
 }
 
+#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+static bool bootstrap_read_installed(const actql_bootstrap_domain *record) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    return record->read_lifetime.storage_owner != NULL;
+#else
+    return record->read_context != NULL;
+#endif
+}
+
+static bool bootstrap_read_current(const actql_bootstrap_domain *record) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    return actql_native_read_is_current(&record->read_lifetime);
+#else
+    return record->read_context != NULL && actql_read_context_current() == record->read_context;
+#endif
+}
+
+static bool bootstrap_some_read_current(void) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    return actql_native_read_current() != NULL;
+#else
+    return actql_read_context_current() != NULL;
+#endif
+}
+#endif
+
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_context_status(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     if (record->read_prepare_scope) return ACTQL_OWNED_BUSY;
-    return record->read_context != NULL && record->read_user
+    return bootstrap_read_installed(record) && record->read_user
         ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 #else
     (void)record;
@@ -679,9 +714,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_context_entered(
     /* Reject an unbound thread before reading the original mutable scope.
      * The same Owner still excludes concurrent final retirement of its record. */
     actql_owned_capacity *lease = actql_native_owned_current();
-    actql_read_context *context = actql_read_context_current();
-    if (lease == NULL || context == NULL) return ACTQL_OWNED_INVALID;
-    if (lease != record->lease || context != record->read_context ||
+    if (lease == NULL || lease != record->lease || !bootstrap_read_current(record) ||
         record->read_prepare_scope || !record->read_user || record->read_active == 0)
         return ACTQL_OWNED_INVALID;
     return ACTQL_OWNED_OK;
@@ -697,13 +730,13 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_context_entered(
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_context_scope(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-    if (record == NULL || record->read_context == NULL || !record->read_user ||
+    if (record == NULL || !bootstrap_read_installed(record) || !record->read_user ||
         record->read_prepare_scope) return ACTQL_OWNED_INVALID;
-    actql_read_context *context = actql_read_context_current();
     actql_owned_capacity *lease = actql_native_owned_current();
-    if (record->read_active == 0 && context != record->read_context &&
+    bool read_current = bootstrap_read_current(record);
+    if (record->read_active == 0 && !read_current &&
         lease != record->lease) return 0;
-    if (record->read_active != 0 && context == record->read_context &&
+    if (record->read_active != 0 && read_current &&
         lease == record->lease) return 1;
     return ACTQL_OWNED_BUSY;
 #else
@@ -719,13 +752,13 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_context_cleanup_scope(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     if (record == NULL || !record->read_attempted ||
-        record->read_context == NULL || record->read_prepare_scope)
+        !bootstrap_read_installed(record) || record->read_prepare_scope)
         return ACTQL_OWNED_INVALID;
-    actql_read_context *context = actql_read_context_current();
     actql_owned_capacity *lease = actql_native_owned_current();
-    if (record->read_active == 0 && context != record->read_context &&
+    bool read_current = bootstrap_read_current(record);
+    if (record->read_active == 0 && !read_current &&
         lease != record->lease) return 0;
-    if (record->read_active != 0 && context == record->read_context &&
+    if (record->read_active != 0 && read_current &&
         lease == record->lease) return 1;
     return ACTQL_OWNED_BUSY;
 #else
@@ -739,9 +772,15 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_context_cleanup_scope(
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_cleanup_thread_current(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-    if (record == NULL || !record->read_attempted || record->read_context == NULL ||
+    if (record == NULL || !record->read_attempted || !bootstrap_read_installed(record) ||
         record->read_prepare_scope) return ACTQL_OWNED_INVALID;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    return record->read_lifetime.process == getpid() &&
+        pthread_equal(record->read_lifetime.constructor, pthread_self())
+        ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
+#else
     return actql_read_context_cleanup_thread_current(record->read_context);
+#endif
 #else
     (void)record;
     return ACTQL_OWNED_INVALID;
@@ -752,20 +791,28 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_cleanup_snapshot(
     actql_bootstrap_domain *record, int64_t *output, int32_t count) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     if (record == NULL || output == NULL || count != 16 ||
-        !record->read_attempted || record->read_context == NULL ||
+        !record->read_attempted || !bootstrap_read_installed(record) ||
         record->read_prepare_scope) return ACTQL_OWNED_INVALID;
     for (int32_t index = 0; index < count; index++)
         if (output[index] != 0) return ACTQL_OWNED_INVALID;
     uint64_t values[16] = {0};
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    if (actql_bootstrap_read_cleanup_thread_current(record) != ACTQL_OWNED_OK ||
+        !native_read_observe_buffers(&record->read_lifetime, values)) return ACTQL_OWNED_INVALID;
+    values[0] = record->read_user;
+    values[1] = record->read_active;
+    values[12] = (atomic_load(&record->read_lifetime.state) & ACTQL_NATIVE_READ_CLOSING) != 0;
+    values[13] = bootstrap_read_current(record);
+    values[14] = actql_native_owned_current() == record->lease;
+    values[15] = sizeof(actql_native_read_lifetime);
+#else
     int status = actql_read_context_cleanup_snapshot(record->read_context, values, 16);
     if (status != ACTQL_OWNED_OK) return status;
+#endif
     size_t holders = native_read_holders(&record->read_lifetime);
     if (values[0] > INT64_MAX || holders > (uint64_t)INT64_MAX - values[0])
         return ACTQL_OWNED_INVALID;
     values[0] += holders;
-#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
-    if (!native_read_observe_buffers(&record->read_lifetime, values)) return ACTQL_OWNED_INVALID;
-#endif
     for (int32_t index = 0; index < count; index++) output[index] = (int64_t)values[index];
     return ACTQL_OWNED_OK;
 #else
@@ -793,9 +840,9 @@ MOONBIT_FFI_EXPORT int64_t actql_bootstrap_managed_value_layout(int32_t field) {
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_context_unentered(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-    if (record == NULL || actql_read_context_current() != NULL ||
+    if (record == NULL || bootstrap_some_read_current() ||
         actql_native_owned_current() != NULL) return ACTQL_OWNED_INVALID;
-    if (record->read_context == NULL || !record->read_user ||
+    if (!bootstrap_read_installed(record) || !record->read_user ||
         record->read_prepare_scope || record->read_active != 0)
         return ACTQL_OWNED_INVALID;
     return ACTQL_OWNED_OK;
@@ -823,14 +870,22 @@ static int32_t prepare_read_context_original(actql_bootstrap_domain *record,
             ? (size_t)ceiling : 0;
         status = actql_native_owned_bound_allocations(record->lease, bytes);
     }
-    if (status == ACTQL_OWNED_OK)
-        status = actql_read_context_create(record->lease, &record->read_context);
     if (status == ACTQL_OWNED_OK) {
-        /* C component holders borrow the embedded Read identity. Pin the
-         * receiver on this managed call until explicit Read retirement. */
-        moonbit_incref(record);
-        status = actql_read_context_retain(record->read_context);
-        if (status == ACTQL_OWNED_OK) record->read_user = true;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+        status = native_read_attach_storage(&record->read_lifetime, record->lease);
+        if (status == ACTQL_OWNED_OK) {
+            moonbit_incref(record);
+            record->read_user = true;
+        }
+#else
+        status = actql_read_context_create(record->lease, &record->read_context);
+        if (status == ACTQL_OWNED_OK) {
+            /* Keep the original managed receiver through its C cleanup. */
+            moonbit_incref(record);
+            status = actql_read_context_retain(record->read_context);
+            if (status == ACTQL_OWNED_OK) record->read_user = true;
+        }
+#endif
     }
     int left = actql_native_owned_leave(record->lease);
     if (left == ACTQL_OWNED_OK) record->read_prepare_scope = false;
@@ -854,11 +909,12 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_prepare_bounded_read_context(
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_enter_read_context(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-    if (record->read_context == NULL || record->read_prepare_scope ||
+    if (!bootstrap_read_installed(record) || record->read_prepare_scope ||
         record->read_active == SIZE_MAX ||
         !native_read_can_enter(&record->read_lifetime)) return ACTQL_OWNED_INVALID;
     int status = actql_native_owned_enter(record->lease);
     if (status != ACTQL_OWNED_OK) return status;
+#if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
     /* Normal Common entry already requires read_user/current. Once that
      * original user has returned, only its existing stopped cleanup caller can
      * reach this same carrier. Do not manufacture a replacement retained user. */
@@ -869,6 +925,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_enter_read_context(
         if (left != ACTQL_OWNED_OK) record->read_prepare_scope = true;
         return status;
     }
+#endif
     native_read_enter(&record->read_lifetime);
     record->read_active++;
     return ACTQL_OWNED_OK;
@@ -883,11 +940,13 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_leave_read_context(
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     if (record->read_active == 0 || !actql_native_read_is_current(&record->read_lifetime))
         return ACTQL_OWNED_INVALID;
-    int status = actql_read_context_leave(record->read_context);
-    if (status != ACTQL_OWNED_OK) return status;
+#if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    int read_status = actql_read_context_leave(record->read_context);
+    if (read_status != ACTQL_OWNED_OK) return read_status;
+#endif
     native_read_leave();
     record->read_active--;
-    status = actql_native_owned_leave(record->lease);
+    int status = actql_native_owned_leave(record->lease);
     if (status != ACTQL_OWNED_OK) record->read_prepare_scope = true;
     return status;
 #else
@@ -903,9 +962,9 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_finish_failed_read_entry_cleanup(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     if (record == NULL || !record->read_attempted || record->lease == NULL ||
-        record->read_context == NULL || record->read_active != 0)
+        !bootstrap_read_installed(record) || record->read_active != 0)
         return ACTQL_OWNED_INVALID;
-    if (actql_read_context_current() != NULL) return ACTQL_OWNED_BUSY;
+    if (bootstrap_some_read_current()) return ACTQL_OWNED_BUSY;
     if (record->read_prepare_scope) {
         if (actql_native_owned_current() != record->lease)
             return ACTQL_OWNED_BUSY;
@@ -914,7 +973,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_finish_failed_read_entry_cleanup(
         record->read_prepare_scope = false;
     }
     return actql_native_owned_current() == NULL &&
-        actql_read_context_current() == NULL ? ACTQL_OWNED_OK : ACTQL_OWNED_BUSY;
+        !bootstrap_some_read_current() ? ACTQL_OWNED_OK : ACTQL_OWNED_BUSY;
 #else
     (void)record;
     return ACTQL_OWNED_INVALID;
@@ -925,7 +984,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_finish_failed_read_entry_cleanup(
  * filesystem constructor retains it before allocating/FD access. No new TLS,
  * pointer transport, permission lookup or context adoption is introduced. */
 MOONBIT_FFI_EXPORT actql_read_context *actql_bootstrap_current_read_context(void) {
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+#if defined(ACTQL_SCOPED_READ_ALLOCATOR) && !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
     return actql_read_context_current();
 #else
     return NULL;
@@ -941,16 +1000,21 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_read_context(
         if (left != ACTQL_OWNED_OK) return left;
         record->read_prepare_scope = false;
     }
-    if (record->read_context == NULL) return ACTQL_OWNED_OK;
+    if (!bootstrap_read_installed(record)) return ACTQL_OWNED_OK;
     /* The owner keeps its cleanup scope available until the last component
      * returns its nominal Read holder after physical retirement. */
     if (!native_read_begin_close(&record->read_lifetime)) return ACTQL_OWNED_BUSY;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    int status = native_read_detach_storage(&record->read_lifetime);
+    if (status == ACTQL_OWNED_OK) record->read_user = false;
+#else
     if (record->read_user) {
         int status = actql_read_context_release_after_owner_ack(record->read_context);
         if (status != ACTQL_OWNED_OK) return status;
         record->read_user = false;
     }
     int status = actql_read_context_try_close(&record->read_context);
+#endif
     if (status == ACTQL_OWNED_OK) moonbit_decref(record);
     return status;
 #else
@@ -962,7 +1026,10 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_read_context(
 /* Whole current physical frame only. Leaving one nesting level is not this
  * observation; valid-pointer NULL cannot substitute raw TLS/depth checks. */
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_control_scope_clear(void) {
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    return active_native_read == NULL && native_read_depth == 0 &&
+        actql_native_owned_control_scope_clear();
+#elif defined(ACTQL_SCOPED_READ_ALLOCATOR)
     return active_native_read == NULL && native_read_depth == 0 &&
         actql_read_context_control_scope_clear();
 #else
@@ -983,8 +1050,8 @@ static bool bootstrap_checked_read_current(actql_bootstrap_backing *root,
         domain->view->loan->extent->owner == root &&
         actql_native_owned_domain_matches_view(domain->lease,
             &domain->view->view, (int64_t)getpid()) == ACTQL_OWNED_OK &&
-        domain->read_context != NULL && domain->read_user && domain->read_active != 0 &&
-        actql_read_context_current() == domain->read_context &&
+        bootstrap_read_installed(domain) && domain->read_user && domain->read_active != 0 &&
+        bootstrap_read_current(domain) &&
         actql_native_owned_current() == domain->lease;
 #else
     (void)root; (void)domain;

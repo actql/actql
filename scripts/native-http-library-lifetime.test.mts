@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, mkdtempSync, realpathSync, rmSync} from 'node:fs';
+import {mkdtempSync, realpathSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -14,9 +14,7 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
   t.after(() => rmSync(scratch, {recursive: true}));
   const executable = join(scratch, 'diagnostic');
   const scopedExecutable = join(scratch, 'scoped-diagnostic');
-  const bootstrap = join(root, 'src/platform_native/host_bootstrap');
   const provider = join(root, 'packages/python-local-runtime/native/pre-root');
-  copyFileSync(join(bootstrap, 'command_read_abi.h'), join(scratch, 'scoped_read.h'));
   function compile(args: readonly string[]) {
     const result = spawnSync('cc', ['-std=c11', '-O0', '-Wall', '-Wextra', '-Werror', ...args],
       {cwd: root, encoding: 'utf8', timeout: 30_000});

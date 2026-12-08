@@ -7,6 +7,7 @@ struct actql_native_read_lifetime {
     atomic_size_t state;
 #if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
     actql_owned_capacity *storage_owner;
+    pthread_t constructor;
     size_t storage_charge;
     size_t buffer_count, buffer_pages;
 #endif
@@ -99,14 +100,52 @@ typedef union {
     } original;
 } native_read_buffer;
 
+static bool command_read_scope_active(void) {
+    return active_native_read != NULL;
+}
+
+static int native_read_attach_storage(actql_native_read_lifetime *read, actql_owned_capacity *owner) {
+    if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
+    int status = ACTQL_OWNED_INVALID;
+    if (current_command_owner(owner) && !read->storage_owner && owner->readers < SIZE_MAX) {
+        if (command_memory_can_charge(owner, sizeof(*read))) {
+            read->storage_owner = owner;
+            read->constructor = pthread_self();
+            owner->readers++;
+            owner->used += sizeof(*read);
+            if (owner->used > owner->peak) owner->peak = owner->used;
+            status = ACTQL_OWNED_OK;
+        } else {
+            status = ACTQL_OWNED_EXHAUSTED;
+        }
+    }
+    unlock_command_memory();
+    return status;
+}
+
+static int native_read_detach_storage(actql_native_read_lifetime *read) {
+    if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
+    actql_owned_capacity *owner = read->storage_owner;
+    if (!owner || !owner->readers || owner->used < sizeof(*read) || read->storage_charge) {
+        unlock_command_memory();
+        return ACTQL_OWNED_INVALID;
+    }
+    read->storage_owner = NULL;
+    owner->readers--;
+    owner->used -= sizeof(*read);
+    unlock_command_memory();
+    return ACTQL_OWNED_OK;
+}
+
 int actql_native_owned_checked_read_working_status(actql_owned_capacity *owner, size_t bytes) {
     size_t metadata = sizeof(native_read_buffer);
     if (!bytes || bytes > PTRDIFF_MAX - metadata || !lock_command_memory())
         return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
+    actql_native_read_lifetime *read = actql_native_read_current();
     if (known_command_owner(owner) && current_command_owner(owner) &&
-        command_memory_read && current_command_read(command_memory_read) &&
-        !command_memory_read->closing) {
+        read && read->storage_owner == owner &&
+        atomic_load(&read->state) != ACTQL_NATIVE_READ_CLOSING) {
         status = command_memory_can_charge(owner, metadata + bytes)
             ? ACTQL_OWNED_OK : ACTQL_OWNED_EXHAUSTED;
     }
@@ -120,16 +159,12 @@ static bool native_read_reserve_storage(actql_native_read_lifetime *read, size_t
     if (!bytes || bytes > PTRDIFF_MAX - metadata ||
         !actql_native_read_is_current(read) || !lock_command_memory())
         return false;
-    actql_read_context *context = command_memory_read;
     size_t charge = metadata + bytes;
     size_t state = atomic_load(&read->state);
-    bool reserved = context && current_command_read(context) && !context->closing &&
-        state != ACTQL_NATIVE_READ_CLOSING &&
-        (!read->storage_owner || read->storage_owner == context->owner) &&
-        command_memory_can_charge(context->owner, charge);
+    actql_owned_capacity *owner = read->storage_owner;
+    bool reserved = owner && current_command_owner(owner) && state != ACTQL_NATIVE_READ_CLOSING &&
+        command_memory_can_charge(owner, charge);
     if (reserved) {
-        actql_owned_capacity *owner = context->owner;
-        read->storage_owner = owner;
         read->storage_charge += charge;
         owner->used += charge;
         if (buffer) {
@@ -220,7 +255,7 @@ static void native_read_buffer_return_charge(actql_native_read_lifetime *read, s
 void *actql_native_read_buffer_allocate(size_t bytes) {
     if (!bytes || bytes > PTRDIFF_MAX - sizeof(native_read_buffer)) return NULL;
     actql_native_read_lifetime *read = NULL;
-    if (active_native_read || command_memory_read) {
+    if (active_native_read) {
         read = actql_native_read_current();
         if (!native_read_reserve_storage(read, bytes, true)) return NULL;
     } else if (!native_read_detached_buffer_acquire()) {

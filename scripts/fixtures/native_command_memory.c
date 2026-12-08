@@ -34,22 +34,36 @@ static void requires_original_domain(actql_owned_capacity *root,
     assert(actql_native_owned_leave(root) == ACTQL_OWNED_OK);
 }
 
-static void requires_original_read(actql_owned_capacity *domain, actql_read_context *read,
-    actql_read_context *foreign) {
-    actql_native_read_lifetime original;
-    native_read_initialize(&original);
-    assert(actql_read_context_enter(read) == ACTQL_OWNED_OK);
-    assert(actql_read_context_enter(foreign) == ACTQL_OWNED_INVALID);
-    assert(actql_read_context_current() == read);
-    assert(native_read_can_enter(&original));
-    native_read_enter(&original);
-    assert(native_read_holders(&original) == 0);
+static void rejects_fork(actql_owned_capacity *domain, actql_native_read_lifetime *read) {
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        assert(actql_native_owned_current() == NULL);
+        assert(actql_native_read_current() == NULL);
+        assert(actql_native_owned_enter(domain) == ACTQL_OWNED_INVALID);
+        assert(!native_read_can_enter(read));
+        _exit(0);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child);
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+static void requires_original_read(actql_owned_capacity *domain, actql_native_read_lifetime *original,
+    actql_native_read_lifetime *foreign) {
+    assert(native_read_can_enter(original));
+    native_read_enter(original);
+    assert(!native_read_can_enter(foreign));
+    assert(actql_native_read_current() == original);
+    assert(native_read_holders(original) == 0);
+    assert(actql_native_owned_leave(domain) == ACTQL_OWNED_INVALID);
+    rejects_fork(domain, original);
     size_t before = domain->ceiling - domain->used - sizeof(native_read_buffer);
     assert(actql_native_owned_checked_read_working_status(domain, before) == ACTQL_OWNED_OK);
     void *memory = actql_native_read_buffer_allocate(37);
     assert(memory != NULL);
     uint64_t inventory[16] = {0};
-    assert(native_read_observe_buffers(&original, inventory));
+    assert(native_read_observe_buffers(original, inventory));
     assert(inventory[2] == 1 && inventory[3] == 1);
     size_t after = before - 37 - sizeof(native_read_buffer);
     assert(actql_native_owned_checked_read_working_status(domain, before) == ACTQL_OWNED_EXHAUSTED);
@@ -60,35 +74,15 @@ static void requires_original_read(actql_owned_capacity *domain, actql_read_cont
     assert(remaining != NULL);
     actql_native_read_buffer_free(remaining);
     assert(actql_native_owned_checked_read_working_status(domain, after) == ACTQL_OWNED_OK);
-    assert(actql_read_context_try_close(&read) == ACTQL_OWNED_BUSY);
     native_read_leave();
-    assert(actql_read_context_leave(read) == ACTQL_OWNED_OK);
-    assert(!native_read_begin_close(&original));
-    assert(actql_read_context_enter(read) == ACTQL_OWNED_OK);
-    assert(native_read_can_enter(&original));
-    native_read_enter(&original);
+    assert(!native_read_begin_close(original));
+    assert(native_read_can_enter(original));
+    native_read_enter(original);
     assert(actql_native_read_buffer_allocate(37) == NULL);
     native_read_leave();
-    assert(actql_read_context_leave(read) == ACTQL_OWNED_OK);
     actql_native_read_buffer_free(memory);
-    assert(native_read_begin_close(&original));
-    assert(actql_read_context_release_after_owner_ack(read) == ACTQL_OWNED_OK);
-    assert(actql_read_context_try_close(&read) == ACTQL_OWNED_OK);
-}
-
-static void rejects_fork(actql_owned_capacity *domain, actql_read_context *read) {
-    pid_t child = fork();
-    assert(child >= 0);
-    if (!child) {
-        assert(actql_native_owned_current() == NULL);
-        assert(actql_read_context_current() == NULL);
-        assert(actql_native_owned_enter(domain) == ACTQL_OWNED_INVALID);
-        assert(actql_read_context_enter(read) == ACTQL_OWNED_INVALID);
-        _exit(0);
-    }
-    int status;
-    assert(waitpid(child, &status, 0) == child);
-    assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    assert(native_read_begin_close(original));
+    assert(native_read_detach_storage(original) == ACTQL_OWNED_OK);
 }
 
 static void bounds_files_outside_read(void) {
@@ -130,15 +124,14 @@ int main(void) {
     assert(actql_native_owned_enter(root) == ACTQL_OWNED_INVALID);
     assert(actql_native_owned_bound_allocations(domain, 3 * page) == ACTQL_OWNED_OK);
     assert(actql_native_owned_bound_allocations(domain, 8 * page) == ACTQL_OWNED_INVALID);
-    actql_read_context *first = NULL, *second = NULL;
-    assert(actql_read_context_create(domain, &first) == ACTQL_OWNED_OK);
-    assert(actql_read_context_create(domain, &second) == ACTQL_OWNED_OK);
-    assert(actql_read_context_retain(first) == ACTQL_OWNED_OK);
-    assert(actql_read_context_retain(second) == ACTQL_OWNED_OK);
-    rejects_fork(domain, first);
-    requires_original_read(domain, first, second);
-    assert(actql_read_context_release_after_owner_ack(second) == ACTQL_OWNED_OK);
-    assert(actql_read_context_try_close(&second) == ACTQL_OWNED_OK);
+    actql_native_read_lifetime first, second;
+    native_read_initialize(&first);
+    native_read_initialize(&second);
+    assert(native_read_attach_storage(&first, domain) == ACTQL_OWNED_OK);
+    assert(native_read_attach_storage(&second, domain) == ACTQL_OWNED_OK);
+    requires_original_read(domain, &first, &second);
+    assert(native_read_begin_close(&second));
+    assert(native_read_detach_storage(&second) == ACTQL_OWNED_OK);
     assert(actql_native_owned_close_extent_domain(&view, &domain) == ACTQL_OWNED_BUSY);
     assert(actql_native_owned_close_extent_view(&view) == ACTQL_OWNED_BUSY);
     assert(actql_native_owned_leave(domain) == ACTQL_OWNED_OK);

@@ -25,21 +25,12 @@ struct actql_owned_capacity {
     bool work_overflow, transferred, closing, bound;
 };
 
-struct actql_read_context {
-    actql_read_context *next;
-    actql_owned_capacity *owner;
-    pthread_t constructor;
-    size_t users, active;
-    bool closing;
-};
-
 static _Atomic pid_t command_memory_process;
 static pthread_mutex_t command_memory_mutex = PTHREAD_MUTEX_INITIALIZER;
 static actql_owned_capacity *command_memory_owners;
-static actql_read_context *command_memory_reads;
 static _Thread_local actql_owned_capacity *command_memory_owner;
-static _Thread_local actql_read_context *command_memory_read;
-static _Thread_local size_t command_memory_owner_depth, command_memory_read_depth;
+static _Thread_local size_t command_memory_owner_depth;
+static bool command_read_scope_active(void);
 
 static bool lock_command_memory(void) {
     pid_t process = getpid();
@@ -60,23 +51,12 @@ static bool known_command_owner(const actql_owned_capacity *owner) {
     return false;
 }
 
-static bool known_command_read(const actql_read_context *read) {
-    for (actql_read_context *item = command_memory_reads; item; item = item->next)
-        if (item == read) return true;
-    return false;
-}
-
 static bool command_owner_entered(const actql_owned_capacity *owner) {
     return command_memory_owner_depth != 0 && command_memory_owner == owner;
 }
 
 static bool current_command_owner(const actql_owned_capacity *owner) {
     return command_owner_entered(owner) && owner->transferred && !owner->closing;
-}
-
-static bool current_command_read(const actql_read_context *read) {
-    return command_memory_read_depth != 0 && command_memory_read == read &&
-        current_command_owner(read->owner);
 }
 
 static size_t command_round(size_t bytes, size_t unit) {
@@ -166,7 +146,7 @@ int actql_native_owned_enter(actql_owned_capacity *owner) {
 int actql_native_owned_leave(actql_owned_capacity *owner) {
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     bool valid = known_command_owner(owner) && command_owner_entered(owner) &&
-        owner->active && (!command_memory_read || command_memory_owner_depth > 1);
+        owner->active && (!command_read_scope_active() || command_memory_owner_depth > 1);
     if (valid) {
         if (!--command_memory_owner_depth) command_memory_owner = NULL;
         owner->active--;
@@ -469,142 +449,4 @@ int actql_native_owned_return_extent(actql_owned_extent_loan *loan) {
     }
     unlock_command_memory();
     return status;
-}
-
-int actql_read_context_create(actql_owned_capacity *owner, actql_read_context **slot) {
-    if (!slot || *slot || !lock_command_memory()) return ACTQL_OWNED_INVALID;
-    int status = ACTQL_OWNED_INVALID;
-    if (!command_memory_read && known_command_owner(owner) && current_command_owner(owner)) {
-        if (sizeof(actql_read_context) > owner->ceiling - owner->used || owner->readers == SIZE_MAX)
-            status = ACTQL_OWNED_EXHAUSTED;
-        else {
-            actql_read_context *read = calloc(1, sizeof(*read));
-            if (read) {
-                read->owner = owner;
-                read->constructor = pthread_self();
-                read->next = command_memory_reads;
-                command_memory_reads = read;
-                owner->readers++;
-                owner->used += sizeof(*read);
-                if (owner->used > owner->peak) owner->peak = owner->used;
-                *slot = read;
-                status = ACTQL_OWNED_OK;
-            } else status = ACTQL_OWNED_PHYSICAL_FAILURE;
-        }
-    }
-    unlock_command_memory();
-    return status;
-}
-
-int actql_read_context_retain(actql_read_context *read) {
-    if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
-    bool valid = known_command_read(read) && !read->closing && !read->owner->closing &&
-        read->users < SIZE_MAX;
-    if (valid) read->users++;
-    unlock_command_memory();
-    return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
-}
-
-int actql_read_context_release_after_owner_ack(actql_read_context *read) {
-    if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
-    bool valid = known_command_read(read) && read->users > 0;
-    if (valid) read->users--;
-    unlock_command_memory();
-    return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
-}
-
-static int enter_command_read(actql_read_context *read, bool cleanup) {
-    if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
-    bool valid = known_command_read(read) && current_command_owner(read->owner) &&
-        (!command_memory_read || command_memory_read == read) &&
-        ((!read->closing && read->users) ||
-            (cleanup && read->closing && !read->users) ||
-            (cleanup && !read->closing && command_memory_read == read)) &&
-        command_memory_read_depth < SIZE_MAX && read->active < SIZE_MAX;
-    if (valid) {
-        command_memory_read = read;
-        command_memory_read_depth++;
-        read->active++;
-    }
-    unlock_command_memory();
-    return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
-}
-
-int actql_read_context_enter(actql_read_context *read) {
-    return enter_command_read(read, false);
-}
-
-int actql_read_context_enter_cleanup(actql_read_context *read) {
-    return enter_command_read(read, true);
-}
-
-int actql_read_context_leave(actql_read_context *read) {
-    if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
-    bool valid = known_command_read(read) && command_memory_read == read &&
-        command_memory_read_depth && read->active;
-    if (valid) {
-        if (!--command_memory_read_depth) command_memory_read = NULL;
-        read->active--;
-    }
-    unlock_command_memory();
-    return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
-}
-
-actql_read_context *actql_read_context_current(void) {
-    if (atomic_load(&command_memory_process) != getpid()) return NULL;
-    actql_read_context *read = command_memory_read;
-    return read && command_owner_entered(read->owner) ? read : NULL;
-}
-
-int actql_read_context_control_scope_clear(void) {
-    return !command_memory_read && !command_memory_read_depth &&
-        actql_native_owned_control_scope_clear();
-}
-
-int actql_read_context_try_close(actql_read_context **slot) {
-    if (!slot) return ACTQL_OWNED_INVALID;
-    if (!*slot) return ACTQL_OWNED_OK;
-    if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
-    int status = ACTQL_OWNED_OK;
-    actql_read_context *read = *slot;
-    if (read) {
-        actql_read_context **link = &command_memory_reads;
-        while (*link && *link != read) link = &(*link)->next;
-        if (!*link) status = ACTQL_OWNED_INVALID;
-        else if (read->users || read->active) status = ACTQL_OWNED_BUSY;
-        else {
-            read->closing = true;
-            actql_owned_capacity *owner = read->owner;
-            *link = read->next;
-            owner->readers--;
-            owner->used -= sizeof(*read);
-            *slot = NULL;
-            free(read);
-        }
-    }
-    unlock_command_memory();
-    return status;
-}
-
-int actql_read_context_cleanup_thread_current(actql_read_context *read) {
-    if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
-    bool valid = known_command_read(read) && pthread_equal(read->constructor, pthread_self());
-    unlock_command_memory();
-    return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
-}
-
-int actql_read_context_cleanup_snapshot(actql_read_context *read, uint64_t *out, size_t count) {
-    if (!out || count != 16 || !lock_command_memory()) return ACTQL_OWNED_INVALID;
-    bool valid = known_command_read(read) && pthread_equal(read->constructor, pthread_self());
-    for (size_t i = 0; valid && i < count; i++) valid = out[i] == 0;
-    if (valid) {
-        out[0] = read->users;
-        out[1] = read->active;
-        out[12] = read->closing;
-        out[13] = command_memory_read == read;
-        out[14] = command_memory_owner == read->owner;
-        out[15] = sizeof(*read);
-    }
-    unlock_command_memory();
-    return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }

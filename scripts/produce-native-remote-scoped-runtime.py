@@ -33,7 +33,6 @@ STOCK_RUNTIME_BYTES = STOCK_RUNTIME_RECIPE.read_bytes()
 STOCK_RUNTIME = json.loads(STOCK_RUNTIME_BYTES)
 COMMAND_HEADERS = {
     'owned_capacity.h': ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h',
-    'scoped_read.h': ROOT / 'src/platform_native/host_bootstrap/command_read_abi.h',
 }
 LOCAL_MEMORY_DEFINE = 'ACTQL_NATIVE_COMMAND_STANDARD_MEMORY'
 FILE_CUSTODY_DEFINE = 'ACTQL_FILE_NATIVE_READ_CUSTODY'
@@ -513,7 +512,10 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                 if resolved.resolve() == (ROOT / 'src/platform_native/host_bootstrap/bootstrap_stub.c').resolve():
                     providers += 1
                     parts.append('-D' + LOCAL_MEMORY_DEFINE)
-                if resolved.resolve() == (ROOT / 'src/platform_native/filesystem/filesystem_stub.c').resolve():
+                if resolved.resolve() in (
+                    ROOT / 'src/platform_native/filesystem/filesystem_stub.c',
+                    ROOT / 'src/platform_native/remote_journal/inspection_stub.c',
+                ):
                     parts.append('-D' + FILE_CUSTODY_DEFINE)
                 if resolved.resolve() == (ROOT / 'src/platform_native/sqlite/sqlite_stub.c').resolve():
                     parts.append('-D' + SQLITE_CUSTODY_DEFINE)

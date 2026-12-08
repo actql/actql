@@ -117,21 +117,25 @@ class RemoteScopedComposition(unittest.TestCase):
 
     def test_resident_uses_stock_runtime_and_one_original_provider(self):
         custody_sources = {
-            'ACTQL_FILE_NATIVE_READ_CUSTODY': './src/platform_native/filesystem/filesystem_stub.c',
-            'ACTQL_SQLITE_NATIVE_READ_CUSTODY': './src/platform_native/sqlite/sqlite_stub.c',
-            'ACTQL_CRYPTO_NATIVE_READ_CUSTODY': './src/platform_native/signature/signature_stub.c',
+            'ACTQL_FILE_NATIVE_READ_CUSTODY': (
+                './src/platform_native/filesystem/filesystem_stub.c',
+                './src/platform_native/remote_journal/inspection_stub.c',
+            ),
+            'ACTQL_SQLITE_NATIVE_READ_CUSTODY': ('./src/platform_native/sqlite/sqlite_stub.c',),
+            'ACTQL_CRYPTO_NATIVE_READ_CUSTODY': ('./src/platform_native/signature/signature_stub.c',),
         }
         compile_custody = [
             ['/usr/bin/cc', '-o', str(self.emission / (Path(source).stem + '.o')),
              '-I$MOON_HOME/include', '-c', source]
-            for source in custody_sources.values()
+            for sources in custody_sources.values() for source in sources
         ]
         planned = self.plan([*self.commands[:-1], *compile_custody, self.commands[-1]])
         c = [p for p in planned if p[0] == str(self.clang)]
-        for define, source in custody_sources.items():
+        for define, sources in custody_sources.items():
             selected = [step for step in c if '-D' + define in step]
-            self.assertEqual(len(selected), 1)
-            self.assertIn(source, selected[0])
+            self.assertEqual(len(selected), len(sources))
+            self.assertEqual({part for step in selected for part in step if part.endswith('.c')},
+                             set(sources))
         provider = [step for step in c if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
         self.assertEqual(len(provider), 1)
         self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
