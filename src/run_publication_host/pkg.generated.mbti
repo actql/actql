@@ -2316,6 +2316,8 @@ pub fn client_values_run_binding_task_key(ClientValuesRunBinding) -> String
 
 pub fn client_values_static_plan_view(PreparedClientProgram, ClientValuesCompilation, Int32, Int32, Int32, inspect_installed? : Bool) -> Result[String, ClientInteractivePlanIssue]
 
+pub async fn[State, Cause] client_wait_run(Result[String?, Unit], () -> Result[Int64?, Unit], ClientWaitPorts[State, Cause]) -> Result[State, ClientWaitIssue[Cause]]
+
 pub fn client_whole_local_result_artifact_cid(ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff]) -> String
 
 pub fn client_whole_local_result_manifest_cid(ClientWholeLocalResultManifest) -> String
@@ -8725,6 +8727,25 @@ pub(all) enum ClientValuesUnitSourceIssue {
   Pipeline(ClientValuesAoAIdentityIssue)
   UnsupportedSource
   Encoding
+}
+
+pub(all) enum ClientWaitIssue[Cause] {
+  InvalidWaitCondition
+  InvalidWaitRevision
+  InvalidRunWaitState
+  WaitAborted
+  WaitTimeout
+  RunStateAccessDenied
+  RunStateObservationUnavailable
+  WaitHostFailure(Cause)
+}
+
+pub(all) struct ClientWaitPorts[State, Cause] {
+  interrupted : () -> ClientWaitIssue[Cause]?
+  authorize : async () -> Result[Bool, Cause]
+  await_publication : async () -> Result[Unit, ClientWaitIssue[Cause]]
+  observe_status : async () -> Result[State, Cause]
+  state_wire : (State) -> Result[String, Cause]
 }
 
 pub(all) enum ClientWaitingCheckpointRecordIssue {

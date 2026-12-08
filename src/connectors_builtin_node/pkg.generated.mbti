@@ -390,6 +390,8 @@ pub fn client_node_values_ready_successor(@run_publication_host.ClientLocalNodeV
 
 pub fn client_node_values_submission_originals(@run_publication_host.ClientLocalNodeValuesSubmission) -> (@run_publication_host.ClientSavedSubmissionSnapshot, Double, Double, (String, Double, Double)?, String, String, (String, String)?)
 
+pub fn client_node_wait_run(NodeWaitRequest, () -> @js_async.Promise[Bool], () -> NodeWaitPublication, () -> @js_async.Promise[NodeWaitState]) -> @js_async.Promise[NodeWaitOutcome]
+
 pub fn client_observe_journal_physical_read_stamp(@run_publication_host.ClientJournalPhysicalConnection, Double, Double, Double, Double, Double) -> Result[@run_publication_host.ClientJournalPhysicalReadStamp, Unit]
 
 pub fn client_observe_node_published_run_state(@run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String) -> Result[(String, @run_publication.PublicationContract), @run_publication.ObservedPublicationRunStateIssue]
@@ -8437,6 +8439,14 @@ pub type NodeSavedResultIO
 type NodeStatusOutcome
 
 type NodeStatusServices
+
+type NodeWaitOutcome
+
+type NodeWaitPublication
+
+type NodeWaitRequest
+
+type NodeWaitState
 
 type OriginalCredentialAuthenticationMaterial
 
