@@ -1115,16 +1115,29 @@ test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 
-test('ordinary actual Mock Host runs original Quickstart INFER without applying its Effect', async t => {
+test('ordinary actual Mock Host runs original Quickstart INFER after a lost settlement reply', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-infer-'));
   const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
   const cwd = process.cwd(); let client, primaryFailure;
   process.chdir(project.directory);
   try {
+    const exec = DatabaseSync.prototype.exec;
+    let running = false, lostSettlement = false;
+    const settlementReply = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      if (running && !lostSettlement && sql === 'COMMIT' && this.prepare(
+        "SELECT 1 FROM actql_records WHERE namespace = 'client_model_call_settlements' LIMIT 1",
+      ).get() !== undefined) {
+        exec.call(this, sql);
+        lostSettlement = true;
+        throw new Error('Lost Model settlement COMMIT acknowledgement');
+      }
+      return exec.call(this, sql);
+    });
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
       installation: {directory: '.actql'}, profile: 'mock'});
     const source = await readFile('churn-risk.aql', 'utf8');
     const query = source.slice(0, source.indexOf('|> EFFECT')).trimEnd() + ';';
+    running = true;
     assert.deepEqual(await client.sql(query).all(), [
       {id: '001Acme', notes: 'Evaluating a competitor; usage down since June.', active_users: '4', trend: 'down',
         risk: {input_key: {id: '001Acme'}, outcome: 'ok',
@@ -1133,6 +1146,8 @@ test('ordinary actual Mock Host runs original Quickstart INFER without applying 
         risk: {input_key: {id: '001Globex'}, outcome: 'ok',
           value: {level: 'high', reason: 'support tickets about pricing'}}},
     ]);
+    settlementReply.mock.restore();
+    assert.equal(lostSettlement, true);
     const original: MockData = JSON.parse(await readFile('mock/data.json', 'utf8'));
     assert.deepEqual(original.salesforce.Account.rows.map(row => row.Churn_Risk__c), ['low', 'medium']);
     const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;

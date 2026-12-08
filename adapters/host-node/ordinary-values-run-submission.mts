@@ -217,10 +217,11 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
   }
 
   function bindEffectCheckpoint(prepared: NodeValuesSubmissionOriginal, original: PhysicalEffect[1],
-      assertSameOwner: PhysicalEffect[2]): PersistEffectCheckpoint {
+      assertSameOwner: PhysicalEffect[2]) {
     const {current, fundRun, fundEncode} = prepared;
     const runtime = moon as EffectWaitingRuntime;
-    return gate => {
+    let confirmed: Readonly<{cid: string; observe(): boolean}> | undefined;
+    const persist: PersistEffectCheckpoint = gate => {
       const {body, binding, authorities, decisionSubjectCid, requestedClaims, configurationCid} = gate;
       const receipt = runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, original,
         typeof body === 'string' ? body : JSON.stringify(body), {
@@ -237,10 +238,15 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
           requested_claims: [...requestedClaims].sort(),
         }));
       const runStateWire = runtimeField(receipt, 3) as string;
-      return Object.freeze({checkpointCid: runtimeField(receipt, 0) as string,
+      const checkpointCid = runtimeField(receipt, 0) as string;
+      confirmed = {cid: checkpointCid, observe: runtimeField(receipt, 4) as () => boolean};
+      return Object.freeze({checkpointCid,
         checkpointId: runtimeField(receipt, 1) as string, runId: runtimeField(receipt, 2) as string,
         runState: JSON.parse(runStateWire) as WireRunState, runStateWire});
     };
+    return {persist, observe(checkpointCid: string) {
+      return confirmed?.cid === checkpointCid ? confirmed.observe() : undefined;
+    }};
   }
 
   return Object.freeze(Object.assign(submit, {
@@ -269,7 +275,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         const entered = claim(reservation, input, (bindStop, original, assertSameOwner) => {
           const modelJournal = effect.modelCompiled === undefined ? undefined : selectModelJournalFor(prepared,
             nodeEffectModelJournalOriginal(moon, control, original, effect.modelCompiled), ref);
-          return run(bindStop, bindEffectCheckpoint(prepared, original, assertSameOwner), modelJournal);
+          const waiting = bindEffectCheckpoint(prepared, original, assertSameOwner);
+          return run(execution => bindStop(execution, waiting.observe), waiting.persist, modelJournal);
         });
         if (entered.kind !== 'entered') throw unavailable();
         return entered.output;

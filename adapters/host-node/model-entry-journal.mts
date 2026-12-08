@@ -65,7 +65,7 @@ type Runtime = Readonly<{
     publisher: object, slot: number, evidence: EvidenceStorage, raw: object | undefined): object;
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
     active: object, prepared: object, entry: object, publisher: object,
-    exporter: object, wire: string, fund: Run['fundEntry'], evidence: EvidenceStorage): object;
+    exporter: object, wire: string, fund: Run['fundEntry'], evidence: EvidenceStorage): () => unknown;
   clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: NodeModelJournalOriginal, prepared: object,
     run: CapturedInputOriginal, evidence: EvidenceStorage, runId: string, definition: string, wire: string): object;
   clientReadNodeModelCapturedInput(journal: Journal['scopedFacts'],
@@ -190,9 +190,10 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
           throw new Error('ModelCallEntryJournalOriginalUnavailable');
         }
         settlementSelected = true;
-        return Object.freeze(bindWrite<SavedModelSettlement>(runtime.clientBindNodeModelSettlementWrite(
+        const save = runtime.clientBindNodeModelSettlementWrite(
           scopedFacts, original, active, prepared, confirmedEntry, publisher, capture.exporter, capture.wire,
-          fundIndex, evidence)));
+          fundIndex, evidence);
+        return receive<SavedModelSettlement>(save());
       },
     });
   }
@@ -274,7 +275,7 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
       if (bundleCid === undefined) throw unavailable();
       const state = await withEvidence(storage =>
         operation.withCurrentModelSettlement(capture.settlement, active => selected.write.settlement(
-          active, publisher, {exporter, wire: capture.wire}, fundIndex, {...storage, fund: fundEvidence}).save()));
+          active, publisher, {exporter, wire: capture.wire}, fundIndex, {...storage, fund: fundEvidence})));
       return selected.settlement = {state, bundleCid};
     },
     readBundle(receipt, beforeRead) {

@@ -103,7 +103,7 @@ pub fn client_commit_node_effect_waiting(
   fund_encoding : (Int32, Int32, Int32, Int32) -> Bool,
   assert_current : () -> Unit,
   effect_authorization : String,
-) -> (String, String, String, String) {
+) -> (String, String, String, String, () -> Bool) {
   let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
     claim.receipt,
   )
@@ -162,15 +162,29 @@ pub fn client_commit_node_effect_waiting(
         row: { key: key.key, revision: 0L, body, },
       }
       let (checkpoint_cid, checkpoint_id, state) = step.receipt()
-      receipt = Some((checkpoint_cid, checkpoint_id, state.run_id, state.wire))
-      Some({ ..plan, guards: [plan.guards[0], execution], })
+      let write = { ..plan, guards: [plan.guards[0], execution], }
+      receipt = Some(
+        (checkpoint_cid, checkpoint_id, state.run_id, state.wire, write),
+      )
+      Some(write)
     },
     assert_current,
   )
   require_node_effect_journal_commit(
     outcome, "ClientEffectCheckpointCommitUnknown",
   )
-  receipt.unwrap()
+  let (checkpoint_cid, checkpoint_id, run_id, wire, write) = receipt.unwrap()
+  let observe = () => {
+    journal.read((rows, _) => {
+      assert_current()
+      let reader = rows.record_reader()
+      write.matches_successor((namespace_name, key, revision, body) => {
+        reader.matches(namespace_name, key, Some({ revision, body, }))
+      })
+    })
+    is Ok(true)
+  }
+  (checkpoint_cid, checkpoint_id, run_id, wire, observe)
 }
 
 ///|

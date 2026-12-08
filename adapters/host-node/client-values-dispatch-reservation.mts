@@ -56,8 +56,9 @@ type StopCauses = Omit<RunCancellationFacts, 'publicationCommitted' |
   Readonly<{failureObserved: boolean}>;
 type PhysicalExecution = Parameters<typeof settleOriginalDispatchExecution>[1];
 type WaitingCheckpoint = Parameters<typeof observeNodeModelWaitingDecision>[0];
+type ObserveWaitingCheckpoint = (checkpointCid: string) => boolean | undefined;
 type StopStatus = 'observed';
-type StopExecutionBinding = (execution: PhysicalExecution) =>
+type StopExecutionBinding = (execution: PhysicalExecution, observeWaiting?: ObserveWaitingCheckpoint) =>
   (settled: object, outcome: Readonly<{causes: StopCauses}> |
     Readonly<{checkpoint: WaitingCheckpoint}>) => Promise<StopStatus>;
 type Publisher = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
@@ -272,7 +273,7 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     if (current() !== true) throw denied();
     assertSameOwner();
     let bound = false;
-    const bindStop: StopExecutionBinding = execution => {
+    const bindStop: StopExecutionBinding = (execution, observeWaiting) => {
       if (bound) throw new Error('ClientRunStopOriginalAlreadyBound');
       bound = true;
       let observing = false;
@@ -288,10 +289,11 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
           if ('checkpoint' in outcome) {
             // Confirm the original waiting state after physical cleanup.
             if (current() !== true) throw denied();
-            const waiting = observeNodeModelWaitingDecision(outcome.checkpoint, {
-              facts: input.facts, request: requested, definition: reservation.definition,
-            });
-            if (waiting === undefined || current() !== true) {
+            const waiting = observeWaiting?.(outcome.checkpoint.checkpointCid) ??
+              (observeNodeModelWaitingDecision(outcome.checkpoint, {
+                facts: input.facts, request: requested, definition: reservation.definition,
+              }) !== undefined);
+            if (!waiting || current() !== true) {
               throw new Error('InstalledInferWaitingNotCommitted');
             }
             assertSameOwner();

@@ -210,8 +210,7 @@ fn stage_node_model_capacity(
 }
 
 ///|
-/// Only a known COMMIT and its original Read return an Entry to the send gate.
-/// A lost reply keeps the same attempt for data recovery and grants no send.
+/// A lost reply keeps the same attempt and its exact staged Plan for recovery.
 fn[Plan] bind_node_model_journal_write(
   journal : @node_journal.Journal,
   run : ClientNodeModelJournalRun,
@@ -224,7 +223,10 @@ fn[Plan] bind_node_model_journal_write(
     Plan,
     FixedArray[@publication_host.ClientJournalPhysicalMutation],
   ) -> Bool,
-) -> NodeModelJournalWrite[Plan] {
+) -> (
+  () -> Result[Plan, @node_journal.HostError],
+  () -> Result[Plan?, @node_journal.HostError],
+) {
   let mut entered = false
   let mut staged : NodeModelStaged[Plan]? = None
   let mut unknown : @node_journal.HostError? = None
@@ -278,13 +280,13 @@ fn[Plan] bind_node_model_journal_write(
   }
   let recover = () => {
     guard unknown is Some(attempt) && staged is Some(original) else {
-      return Ok(false)
+      return Ok(None)
     }
     // Keep the original physical uncertainty if the exact Read is refused.
     match journal.recover(attempt, rows => observe(rows, original)) {
       Ok(true) => {
         unknown = None
-        Ok(true)
+        Ok(Some(original.0))
       }
       Ok(false) | Err(_) => Err(attempt)
     }
@@ -305,7 +307,7 @@ pub fn client_bind_node_model_entry_write(
     namespace_name: "client_runs",
     key: @publication_host.client_request_scope_cid(run.request),
   }
-  bind_node_model_journal_write(
+  let (save, recover) = bind_node_model_journal_write(
     journal,
     run,
     (_, reader) => {
@@ -371,6 +373,8 @@ pub fn client_bind_node_model_entry_write(
       )
     },
   )
+  // Only the acknowledged Entry supplies authority to send.
+  (save, () => recover().map(value => value is Some(_)))
 }
 
 ///|
@@ -456,7 +460,7 @@ pub fn client_bind_node_model_settlement_write(
   wire : String,
   fund_index : (Int32) -> Bool,
   evidence : ClientNodeModelEvidenceStorage,
-) -> NodeModelJournalWrite[String] {
+) -> () -> Result[String, @node_journal.HostError] {
   let (run_target, entry_target, _) = @model.model_call_entry_journal_write_rows(
     entry,
   )
@@ -566,8 +570,15 @@ pub fn client_bind_node_model_settlement_write(
       true
     },
   )
-  (
-    () => save().map(saved => node_model_settlement_state(saved.outcome())),
-    recover,
-  )
+  () => {
+    let settled = match save() {
+      Ok(saved) => saved
+      Err(cause) =>
+        match recover() {
+          Ok(Some(saved)) => saved
+          _ => return Err(cause)
+        }
+    }
+    Ok(node_model_settlement_state(settled.outcome()))
+  }
 }
