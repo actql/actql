@@ -1,5 +1,6 @@
 import {publicationOriginalFixture} from './fixtures/local-publication-original.mjs';
-import {createClientDispatchCleanup, retainDispatchPreparationHost, releaseDispatchPreparationHost}
+import {createClientDispatchCleanup, matchesSettledDispatchExecution,
+  retainDispatchPreparationHost, releaseDispatchPreparationHost}
   from './client-dispatch-cleanup.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -526,6 +527,41 @@ test('tracked observation settlement cannot retire unresolved physical cleanup',
   } finally {ready = true; await owner.drain();}
   assert.equal(owner.operation(ref), undefined);
   assert.equal(runs, 1);
+});
+
+test('tracked dispatch retries the durable observation with the original stopped execution receipt', async () => {
+  const ref = {runDefinitionCid: 'tracked-original-stop'};
+  const owner = installNodeClientDispatchOwner({});
+  const refusal = new Error('Stop journal temporarily unavailable');
+  let closes = 0, running = true, mayRecord = false, recorded = 0;
+  let originalReceipt;
+  const physical = {close() {closes++; running = false;},
+    cleanup: () => !running, cleanupPending: () => running};
+  const operation = owner.track(ref, {
+    run({beginPhysicalWork, retainExecution}) {
+      beginPhysicalWork();
+      retainExecution(physical, async (receipt, outcome) => {
+        assert.equal(running, false);
+        assert.equal(outcome, null);
+        assert.ok(matchesSettledDispatchExecution(receipt, physical));
+        if (originalReceipt === undefined) originalReceipt = receipt;
+        assert.equal(receipt, originalReceipt);
+        if (!mayRecord) throw refusal;
+        recorded++;
+      });
+    },
+    observeStopped() {assert.fail('Observation lost its original execution receipt');},
+  });
+  try {
+    await assert.rejects(operation, error => error === refusal);
+    assert.equal(owner.operation(ref), operation);
+  } finally {
+    mayRecord = true;
+    await owner.drain();
+  }
+  assert.equal(closes, 1);
+  assert.equal(recorded, 1);
+  assert.equal(owner.operation(ref), undefined);
 });
 
 test('optional dispatch observation cannot change execution or create another invocation', async () => {

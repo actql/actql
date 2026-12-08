@@ -4542,6 +4542,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         original.operation = dispatch.operation(admission!.ref);
         return started;
       },
+      track(submission, ref, options) {
+        const original = requireSubmissionWork(submission);
+        original.operation = dispatch.track(ref, options);
+      },
       completePublication(submission, accepted, funds) {
         let publisher: Readonly<{confirmCommittedOriginal(ref: WireRunRef): string | undefined}> | undefined;
         const requireCurrent = () => {

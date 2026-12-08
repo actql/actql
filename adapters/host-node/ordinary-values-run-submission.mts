@@ -21,6 +21,9 @@ import type {WireRunState} from '../../packages/client-wire/index.d.ts';
 
 type Journal = ReturnType<typeof openNodeValuesJournal>;
 type Start = ReturnType<typeof installNodeClientDispatchOwner>['start'];
+type Track = ReturnType<typeof installNodeClientDispatchOwner>['track'];
+type TrackOptions = Parameters<Track>[1];
+type DispatchScope = Parameters<TrackOptions['run']>[0];
 type Submission = Parameters<Start>[0];
 type Reference = Parameters<Start>[2]['ref'];
 type DispatchDefinition = NonNullable<Parameters<Start>[2]['runDefinition']>;
@@ -70,9 +73,14 @@ type EffectStart = Readonly<{
   definition: object;
   modelCompiled?: unknown;
   firstWrite: Omit<EffectFirstWrite, 'policy' | 'publisher'>;
-  track(ref: Reference, enter: (run: (bindStop: PhysicalEffect[0],
-    persistCheckpoint: PersistEffectCheckpoint, claim: PhysicalEffect[1],
-    selectModelJournal?: SelectModelJournal) => unknown) => Promise<unknown>): void;
+  run(scope: Omit<DispatchScope, 'retainExecution'> & Readonly<{
+    ref: Reference;
+    claim: PhysicalEffect[1];
+    persistCheckpoint: PersistEffectCheckpoint;
+    selectModelJournal?: SelectModelJournal;
+    retainExecution(execution: Parameters<PhysicalEffect[0]>[0]): void;
+  }>): Promise<Readonly<{checkpoint?: Readonly<{checkpointCid: string}>}> | undefined>;
+  observeBeforeStart: TrackOptions['observeStopped'];
   observePublication(ref: Reference): boolean | Promise<boolean>;
 }>;
 type PublisherSelection =
@@ -94,6 +102,7 @@ type Installation = Readonly<{
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
+  track(submission: Submission, ...args: Parameters<Track>): void;
   withModelEvidenceKey: NodeModelEvidenceLoan;
   fundModelEvidence(prepared: NodeValuesSubmissionOriginal, bytes: bigint): boolean;
   bindModelJournal?(prepared: NodeValuesSubmissionOriginal, original: NodeModelJournalOriginal,
@@ -277,16 +286,31 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
           settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
         }),
       };
-      effect.track(ref, async run => {
-        const reservation = await reserve(input);
-        const entered = claim(reservation, input, (bindStop, original, assertSameOwner) => {
-          const modelJournal = effect.modelCompiled === undefined ? undefined : selectModelJournalFor(prepared,
-            nodeEffectModelJournalOriginal(moon, control, original, effect.modelCompiled), ref);
-          const waiting = bindEffectCheckpoint(prepared, original, assertSameOwner);
-          return run(execution => bindStop(execution, waiting.observe), waiting.persist, original, modelJournal);
-        });
-        if (entered.kind !== 'entered') throw unavailable();
-        return entered.output;
+      original.track(submission, ref, {
+        async run(scope) {
+          const reservation = await reserve(input);
+          const entered = claim(reservation, input, async (bindStop, original, assertSameOwner) => {
+            const modelJournal = effect.modelCompiled === undefined ? undefined : selectModelJournalFor(prepared,
+              nodeEffectModelJournalOriginal(moon, control, original, effect.modelCompiled), ref);
+            const waiting = bindEffectCheckpoint(prepared, original, assertSameOwner);
+            let checkpoint: Readonly<{checkpointCid: string}> | undefined;
+            const result = await effect.run({...scope, ref, claim: original, selectModelJournal: modelJournal,
+              persistCheckpoint: waiting.persist, retainExecution(execution) {
+                const observe = bindStop(execution, waiting.observe);
+                scope.retainExecution(execution, (receipt, outcome) => {
+                  if (checkpoint !== undefined) return observe(receipt, {checkpoint});
+                  const failureObserved = outcome === 'failed';
+                  return observe(receipt, {causes: {...stopFacts(ref, failureObserved), failureObserved}});
+                });
+              },
+            });
+            checkpoint = result?.checkpoint;
+            return result;
+          });
+          if (entered.kind !== 'entered') throw unavailable();
+          return entered.output;
+        },
+        observeStopped: effect.observeBeforeStart,
       });
       return Object.freeze({ref, durability: 'durable' as const, revision: 0});
     },

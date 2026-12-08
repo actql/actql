@@ -10,11 +10,13 @@ type CleanupOwner = Readonly<{
 type CleanupHandle = Readonly<{
   status(): Readonly<{pending: boolean}> | undefined; retry(): unknown;
 }>;
+type ObserveSettledExecution = (receipt: object, outcome: Outcome) => Promise<unknown>;
 type TrackedEntry<Ref extends DispatchRef> = {
   ref: Ref;
   settled: boolean;
   abort: AbortController;
   observeStopped?: (outcome: Outcome) => unknown;
+  observeSettledExecution?: (receipt: object) => Promise<unknown>;
   physicalStarted?: boolean;
   physicalWorkMayHaveStarted?: boolean;
   stopObserved?: boolean;
@@ -43,7 +45,7 @@ type DispatchRun = Readonly<{
   acquireSource(input: SourceInput): unknown;
   beginPhysicalWork(): void;
   observePreEffectFailure(): void;
-  retainExecution(execution: CleanupOwner): void;
+  retainExecution(execution: CleanupOwner, observeSettled?: ObserveSettledExecution): void;
 }>;
 type TrackingOptions = Readonly<{
   run(scope: DispatchRun): unknown;
@@ -116,7 +118,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
         entry.terminalOutcome = entry.abort.signal.aborted
           ? 'cancelled' : 'failed';
       },
-      retainExecution(execution: CleanupOwner) {
+      retainExecution(execution: CleanupOwner, observeSettled?: ObserveSettledExecution) {
         if (entry.cleanupOwner !== undefined &&
             entry.cleanupOwner !== execution) {
           throw new TypeError('ClientDispatchCleanupOwnerAlreadyRetained');
@@ -127,6 +129,9 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
           throw new TypeError('ClientDispatchCleanupOwnerInvalid');
         }
         entry.cleanupOwner = execution;
+        if (observeSettled !== undefined) {
+          entry.observeSettledExecution = receipt => observeSettled(receipt, entry.terminalOutcome ?? null);
+        }
       },
       }));
     }).then(async result => {
