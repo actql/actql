@@ -397,6 +397,8 @@ pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidence
 
 pub fn client_node_effect_model_journal_original(ClientNodeValuesPhysicalClaim, @run_publication_host.ClientCompiledRun) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
 
+pub fn client_node_effect_projection_is_terminal(String, () -> String) -> Bool
+
 pub fn client_node_installed_host_profile(Bool, String, String, Bool) -> String
 
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool
@@ -6083,6 +6085,8 @@ pub fn client_read_node_effect_checkpoint_page(@journal.Journal, String, String,
 
 pub fn client_read_node_effect_checkpoint_review(@journal.Journal, String, String, String, UInt64, UInt64, String, @checkpoint_runtime.WireLimits, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> (String, String, Int32)
 
+pub fn client_read_node_effect_dispatch_receipt_set(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], ClientNodeEffectJournalAccess) -> Result[@run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectResolutionIssue]
+
 pub fn client_read_node_effect_signing_original(@journal.Journal, String, String, String, UInt64, UInt64, String, String, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, () -> String) -> Result[ClientNodeEffectSigningOriginal, ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_model_call_entry(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, Int32) -> Result[@model_execution.SavedModelCallEntry?, @journal.HostError]
@@ -6238,6 +6242,8 @@ pub fn client_submitted_intent_requests_read_only(@run_publication_host.ClientSu
 pub fn client_submitted_intent_transition(String, String) -> Bool
 
 pub fn client_submitted_intent_wire(@run_publication_host.ClientSubmittedIntent) -> String
+
+pub fn client_use_node_effect_batch_response(ClientNodeEffectBatchResponse, (FixedArray[@effect_application.EffectLedgerEntry], JsEffectSendValue) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool]) -> @js_async.Promise[Bool]
 
 pub fn client_visit_node_local_journal_first_write(@run_publication_host.ClientLocalJournalFirstAdoption, Bytes, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 

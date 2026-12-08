@@ -4,12 +4,13 @@ import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, s
 import {writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash, createPublicKey, generateKeyPairSync, verify} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
@@ -1357,6 +1358,18 @@ test('ordinary actual Mock Host signs the original Quickstart Checkpoint after r
     const db = new DatabaseSync(journalPath, {readOnly: true});
     try {
       assert.deepEqual(effectLedger(db), prepared);
+      const run = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+      const saved = JSON.parse(Buffer.from(run!.body as Uint8Array).toString('utf8'));
+      const {verified_wire} = JSON.parse(saved.checkpoint);
+      const {host_attestation, verified_reviewer_id} = JSON.parse(verified_wire);
+      const runtime = await loadCheckpointRuntime();
+      const attestation = JSON.parse(runtime.verifiedAttestationPreimage(verified_wire));
+      const hostPublicKey = createPublicKey(await readFile(join('.actql', 'mock-account', 'host.pem')));
+      assert.equal(verified_reviewer_id, 'local-mock');
+      assert.equal(host_attestation.host_key_id, 'local-mock-host');
+      assert.equal(attestation.ok, true);
+      assert.equal(verify(null, Buffer.from(attestation.preimage),
+        hostPublicKey, Buffer.from(host_attestation.signature, 'base64')), true);
       const readSigningRevision = db.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_local_signing' AND record_key = ?");
       const signing = readSigningRevision.get(checkpoint.checkpoint_cid);
       assert.ok(signing);

@@ -65,10 +65,10 @@ pub fn[Receipt, Terminal, Cause] settle_effect_response(
   record : () -> Result[Receipt, Cause],
   commit : () -> Result[Terminal, Cause],
 ) -> Result[(Receipt, Terminal)?, EffectResponseSettlementIssue[Cause]] {
-  guard projection is TerminalResponse else { return Ok(None) }
-  match outcome_state() {
-    Some(Applied) | Some(Failed) => ()
-    _ => return Err(InvalidOutcome)
+  match effect_response_has_terminal_outcome(projection, outcome_state) {
+    Ok(true) => ()
+    Ok(false) => return Ok(None)
+    Err(_) => return Err(InvalidOutcome)
   }
   let receipt = match record() {
     Ok(receipt) => receipt
@@ -77,4 +77,16 @@ pub fn[Receipt, Terminal, Cause] settle_effect_response(
   commit()
   .map(terminal => Some((receipt, terminal)))
   .map_err(cause => Store(cause))
+}
+
+///|
+pub fn effect_response_has_terminal_outcome(
+  projection : EffectResponseProjection,
+  outcome_state : () -> EffectRowState?,
+) -> Result[Bool, Unit] {
+  guard projection is TerminalResponse else { return Ok(false) }
+  match outcome_state() {
+    Some(Applied) | Some(Failed) => Ok(true)
+    _ => Err(())
+  }
 }

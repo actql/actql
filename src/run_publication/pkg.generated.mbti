@@ -814,6 +814,8 @@ pub fn issue_effect_row_outcome_receipt_from_local(EffectPreviewIdentity, Int32,
 
 pub fn issue_effect_row_outcome_receipt_from_response(EffectPreviewIdentity, Int32, Int32, String, EffectSavedResponseEvidence, String, Int32, Int32, Int32) -> Result[PublicationContract, EffectRowOutcomeIssue]
 
+pub fn issue_effect_set_apply_receipt_evidence(EffectPreviewIdentity, Array[PublicationContract], ArrayView[Bool], Int32, Int32, Int32) -> Result[EffectSetApplyReceiptEvidence, EffectSetApplyReceiptIssuanceIssue]
+
 pub fn issue_effect_set_apply_receipt_from_members(EffectPreviewIdentity, Array[PublicationContract], Array[Bool], Int32, Int32, Int32) -> Result[PublicationContract, EffectSetApplyReceiptIssuanceIssue]
 
 pub fn issue_effect_set_apply_receipt_from_members_view(EffectPreviewIdentity, Array[PublicationContract], ArrayView[Bool], Int32, Int32, Int32) -> Result[PublicationContract, EffectSetApplyReceiptIssuanceIssue]

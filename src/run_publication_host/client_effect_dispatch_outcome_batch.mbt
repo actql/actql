@@ -174,3 +174,89 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
     (retained, Some({ ..plan, mutations: FixedArray::from_array(mutations), }))
   })
 }
+
+///|
+pub struct ClientEffectDispatchReceiptSet {
+  members : Array[@publication.PublicationContract]
+  outcomes : @publication.EffectSetApplyReceiptEvidence
+}
+
+///|
+/// Aggregate the exact ordered claims against the same Read that verifies
+/// the saved responses, receipt rows and ledger witness.
+pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[ClientEffectDispatchReceiptSet, ClientEffectDispatchWriteIssue[E]] {
+  let changed = DispatchOriginalChanged
+  let capacity = DispatchPlanRefused(EffectDispatchCapacity)
+  let checkpoint = self.checkpoint
+  guard self.current is Some((row, (run, _, _))) &&
+    self.companion &&
+    @publication.effect_preview_semantic_identity(preview) ==
+    checkpoint.artifact.checkpoint.required_artifact_cid &&
+    @publication.effect_preview_member_count(preview) == members.length() else {
+    return Err(changed)
+  }
+  let bounds = client_effect_receipt_wire_limits()
+  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
+  let receipts : Map[String, @publication.PublicationContract] = Map([])
+  for entry in checkpoint.effect_ledger {
+    heads[entry.logical_item_locator_cid] = entry
+  }
+  match
+    read_effect_dispatch_witness(
+      run,
+      checkpoint,
+      row.key,
+      read,
+      receipt_found=Some((entry, receipt) => {
+        receipts[entry.logical_item_locator_cid] = receipt
+      }),
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let scope = client_request_logical_scope(run.request)
+  let evidence = Array(capacity=members.length())
+  for index, claims in members {
+    if fund(bounds.max_wire_bytes, bounds.max_nodes, bounds.max_depth) is Err(_) {
+      return Err(capacity)
+    }
+    let count = claims.length()
+    guard @effect.issue_effect_member_receipt_from_row_partition(
+        preview,
+        index,
+        Array::make(count, scope),
+        claims.iter().map(claim => claim.locator).collect(),
+        claims.iter().map(claim => claim.key).collect(),
+        claims.iter().map(claim => claim.basis).collect(),
+        claims.iter().map(claim => heads.get(claim.locator.cid)).collect(),
+        Array::make(count, false),
+        claims.iter().map(claim => receipts.get(claim.locator.cid)).collect(),
+        count,
+        bounds.max_wire_bytes,
+        bounds.max_nodes,
+        bounds.max_depth,
+      )
+      is Ok(member_receipt) else {
+      return Err(changed)
+    }
+    evidence.push(member_receipt)
+  }
+  guard @publication.issue_effect_set_apply_receipt_evidence(
+      preview,
+      evidence,
+      Array::make(evidence.length(), false)[:],
+      bounds.max_wire_bytes,
+      bounds.max_nodes,
+      bounds.max_depth,
+    )
+    is Ok(outcomes) else {
+    return Err(changed)
+  }
+  Ok({ members: evidence, outcomes, })
+}

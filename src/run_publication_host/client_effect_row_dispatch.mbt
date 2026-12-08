@@ -475,6 +475,10 @@ fn[E] read_effect_dispatch_witness(
   key : String,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   visit~ : ((@effect.EffectLedgerEntry, String?) -> Unit)? = None,
+  receipt_found~ : ((
+    @effect.EffectLedgerEntry,
+    @publication.PublicationContract,
+  ) -> Unit)? = None,
 ) -> Result[
   (ClientJournalPhysicalRow, String, String),
   ClientEffectDispatchWriteIssue[E],
@@ -519,6 +523,9 @@ fn[E] read_effect_dispatch_witness(
             admit_client_effect_outcome_receipt(entry, row.body, receipt_limits)
             is Some(receipt) else {
             return Err(DispatchOriginalChanged)
+          }
+          if receipt_found is Some(accept) {
+            accept(entry, receipt)
           }
           Ok(receipt)
         })

@@ -623,7 +623,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             effect_authorization is Some(_) &&
             !settlement_only &&
             unknown_effects.is_empty() &&
-            ledger_wires.is_empty() {
+            (companion || ledger_wires.is_empty()) {
             @checkpoint.issue_lifecycle_run_state(
               run_id,
               Failed,
@@ -702,6 +702,11 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     }
     effect_ledger.push(entry)
     heads[entry.logical_item_locator_cid] = entry
+  }
+  if state.status == Failed &&
+    resume_intent.map(value => value.state) == Some(@checkpoint.ResumeCompleted) &&
+    !effect_ledger.all(entry => entry.state is @effect.Prepared) {
+    return Err(invalid)
   }
   if !effect_ledger.is_empty() {
     match resume_intent.map(value => value.state) {

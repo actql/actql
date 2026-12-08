@@ -179,9 +179,85 @@ pub fn client_record_node_effect_dispatch_batch_outcomes(
 }
 
 ///|
+#export_name("clientReadNodeEffectDispatchReceiptSet")
+pub fn client_read_node_effect_dispatch_receipt_set(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  preview : @publication.EffectPreviewIdentity,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  @publication_host.ClientEffectDispatchReceiptSet,
+  ClientNodeEffectResolutionIssue,
+] {
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    let loan = rows.record_reader()
+    read_node_effect_resume_original(loan, input, access).bind(original => {
+      let records = client_bind_node_publication_read(
+        loan,
+        access.fund_body,
+        None,
+      )
+      original
+      .read_dispatch_receipt_set(
+        preview,
+        members,
+        (namespace_name, key, bound) => {
+          records.point(namespace_name, key, bound)
+        },
+        (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+      )
+      .map_err(issue => Dispatch(issue))
+    })
+  })
+  .map_err(cause => Loan(cause))
+  .bind(value => value)
+}
+
+///|
 pub(all) enum ClientNodeEffectBatchResponse {
   RecordedEffectBatch(FixedArray[@effect.EffectLedgerEntry], JsEffectSendValue)
   RetainedEffectBatch(FixedArray[@effect.EffectRowAction])
+}
+
+///|
+#export_name("clientUseNodeEffectBatchResponse")
+pub fn client_use_node_effect_batch_response(
+  response : ClientNodeEffectBatchResponse,
+  recorded : (FixedArray[@effect.EffectLedgerEntry], JsEffectSendValue) -> @js_async.Promise[
+    Bool,
+  ],
+  retained : () -> @js_async.Promise[Bool],
+) -> @js_async.Promise[Bool] {
+  match response {
+    RecordedEffectBatch(entries, response) => recorded(entries, response)
+    RetainedEffectBatch(_) => retained()
+  }
+}
+
+///|
+/// Admit the same provider projection used by the existing route before
+/// handing its outcome to the combined Journal's atomic write.
+#export_name("clientNodeEffectProjectionIsTerminal")
+pub fn client_node_effect_projection_is_terminal(
+  kind : String,
+  state : () -> String,
+) -> Bool {
+  match
+    @effect.effect_response_has_terminal_outcome(
+      effect_response_projection(kind),
+      () => effect_outcome_state(state()),
+    ) {
+    Ok(terminal) => terminal
+    Err(_) => {
+      @node_journal.abort_write(
+        node_effect_journal_error("InvalidInstalledRowEffectOutcome"),
+      )
+      panic()
+    }
+  }
 }
 
 ///|

@@ -372,9 +372,31 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     prepare(reopened, use_cid, bytes, outcome) is Ok(([same], None)) &&
     same.cid == terminal.cid,
   )
+  let claims : FixedArray[FixedArray[ClientEffectDispatchClaim]] = [
+    [{ locator, key, basis, }],
+  ]
+  raw_reads = 0
+  guard reopened.read_dispatch_receipt_set(preview, claims, read, (_, _, _) => {
+      Ok(())
+    })
+    is Ok(evidence) else {
+    fail("the original terminal write must substantiate the Effect Set")
+  }
+  assert_eq(evidence.members.length(), 1)
+  assert_eq(
+    @publication.effect_set_apply_receipt_disposition(evidence.outcomes),
+    0,
+  )
+  assert_eq(raw_reads, 1)
   records.remove(receipt_key)
   assert_true(
     prepare(reopened, use_cid, bytes, outcome) is Err(DispatchOriginalChanged),
+  )
+  assert_true(
+    reopened.read_dispatch_receipt_set(preview, claims, read, (_, _, _) => {
+      Ok(())
+    })
+    is Err(DispatchOriginalChanged),
   )
 }
 

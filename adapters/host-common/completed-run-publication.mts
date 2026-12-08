@@ -1464,45 +1464,10 @@ export function admitCompletedEffectfulCaptureRecord(
   return admitCompletedEffectfulCapture(captured, admittedRun, control, contractLimits);
 }
 
-// One trusted consumer of the same temporary decrypted backing. The Store's
-// original reader spans the complete typed/schema construction and its awaits.
-async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: CaptureControl, contractLimits: Limits,
-  admittedRun: Contract, captureHoldingCid: string, recordHoldingCid: string, record: InspectedHolding, read: PrivateRead,
-  recoveryResources: RecoveryResources | undefined, extent: Extent | undefined) {
-  if (extent !== undefined) {
-    // The acquired original must agree with the inspected immutable holding.
-    // This bounded inverse never needs to emit a metadata wire larger than
-    // the original outer record that contains it. Preserve a smaller policy.
-    const bytes = extent.bytes;
-    if (!Number.isSafeInteger(bytes) || bytes! < 1 ||
-        bytes !== record.objects[0].byte_count ||
-        !Number.isSafeInteger(contractLimits?.maxWireBytes) || contractLimits.maxWireBytes < 1) {
-      fail('InvalidCompletedEffectfulCaptureRecord');
-    }
-  }
-  let captureRecordWire: string;
-  try {
-    captureRecordWire = read.releaseBytes();
-  } catch (error) {
-    fail('InvalidCompletedEffectfulCaptureRecord', error);
-  }
-  recoveryResources?.reserveDecoded?.(captureRecordWire);
-  if (extent !== undefined) {
-    // This is the SAME authenticated plaintext returned by the acquired Store
-    // read, not inner metadata or a caller-supplied extent. Core funded its
-    // UTF8 selector scan before returning from reserveDecoded. Keep a smaller
-    // original semantic policy, and retain the encrypted envelope separately.
-    const plaintextBytes = Buffer.byteLength(captureRecordWire, 'utf8');
-    if (plaintextBytes > extent.bytes!) fail('InvalidCompletedEffectfulCaptureRecord');
-    contractLimits = Object.freeze({maxWireBytes: Math.min(contractLimits.maxWireBytes, plaintextBytes),
-      maxNodes: contractLimits.maxNodes, maxDepth: contractLimits.maxDepth});
-  }
-  let captured: CaptureRecord | undefined =
-    readCompletedEffectfulCaptureRecord(captureRecordWire, store.storeAuthorityCid, admittedRun);
-  const {admit, definitions, artifacts, derivations, orderings, retentions, durableBindings,
-    count, invocation, manifest, computationReceipt, capturedRun, preview, chain, preparedRoute} =
-    admitCompletedEffectfulCapture(captured, admittedRun, control, contractLimits,
-      {manifestCid: record.manifest_cid, resources: recoveryResources});
+function selectCompletedEffectfulRecoveryMembers(
+    captured: CaptureRecord, admitted: ReturnType<typeof admitCompletedEffectfulCapture>,
+    storeAuthorityCid: string, control: CaptureControl, contractLimits: Limits) {
+  const {admit, invocation, capturedRun, preview, chain, preparedRoute} = admitted;
   const sourceInventory = captured.effect_source_artifacts.map(item => {
     if (!exactKeys(item, ['member_index', 'artifact',
       ...(Object.hasOwn(item ?? {}, 'schema') ? ['schema'] : [])]) ||
@@ -1542,21 +1507,79 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
       wire: item.wire});
   });
   const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory(
-    chain, preview, sourceInventory, store.storeAuthorityCid, contractLimits) : undefined;
+    chain, preview, sourceInventory, storeAuthorityCid, contractLimits) : undefined;
   if (preparedRoute && (!Array.isArray(preparedSources) || preparedSources.length !== sourceInventory.length)) {
     fail('InvalidCompletedEffectfulCaptureSource');
   }
   if (preparedSources === undefined && !control.capturedEffectSourceInventoryFromCaptureValid(
     preview, sourceInventory, invocation, capturedRun,
-    store.storeAuthorityCid, contractLimits)) {
+    storeAuthorityCid, contractLimits)) {
     fail('InvalidCompletedEffectfulCaptureSource');
   }
   const sourceHoldings = [];
   for (const [index, {memberIndex, artifact}] of sourceInventory.entries()) {
     const source = preparedSources === undefined ? control.admitCapturedEffectSourceFromCapture(
       preview, memberIndex, invocation, artifact, capturedRun,
-      store.storeAuthorityCid, contractLimits,
+      storeAuthorityCid, contractLimits,
     ) : preparedSources[index];
+    sourceHoldings.push(Object.freeze({source, artifact, memberIndex}));
+  }
+  return {sourceInventory, sourceHoldings, connectorRecovery};
+}
+
+export function admitCompletedEffectfulRecoveryRecord(
+    wire: string, storeAuthorityCid: string, runDefinition: Contract,
+    control: CaptureControl, contractLimits: Limits) {
+  const captured = readCompletedEffectfulCaptureRecord(wire, storeAuthorityCid, runDefinition);
+  const admitted = admitCompletedEffectfulCapture(captured, runDefinition, control, contractLimits);
+  const {sourceHoldings, connectorRecovery} =
+    selectCompletedEffectfulRecoveryMembers(captured, admitted, storeAuthorityCid, control, contractLimits);
+  return Object.freeze({admitted, sources: sourceHoldings, connectorRecovery,
+    resultSchemas: captured.result_schemas, dependencyPayloads: captured.effect_dependency_payloads});
+}
+
+// One trusted consumer of the same temporary decrypted backing. The Store's
+// original reader spans the complete typed/schema construction and its awaits.
+async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: CaptureControl, contractLimits: Limits,
+  admittedRun: Contract, captureHoldingCid: string, recordHoldingCid: string, record: InspectedHolding, read: PrivateRead,
+  recoveryResources: RecoveryResources | undefined, extent: Extent | undefined) {
+  if (extent !== undefined) {
+    // The acquired original must agree with the inspected immutable holding.
+    // This bounded inverse never needs to emit a metadata wire larger than
+    // the original outer record that contains it. Preserve a smaller policy.
+    const bytes = extent.bytes;
+    if (!Number.isSafeInteger(bytes) || bytes! < 1 ||
+        bytes !== record.objects[0].byte_count ||
+        !Number.isSafeInteger(contractLimits?.maxWireBytes) || contractLimits.maxWireBytes < 1) {
+      fail('InvalidCompletedEffectfulCaptureRecord');
+    }
+  }
+  let captureRecordWire: string;
+  try {
+    captureRecordWire = read.releaseBytes();
+  } catch (error) {
+    fail('InvalidCompletedEffectfulCaptureRecord', error);
+  }
+  recoveryResources?.reserveDecoded?.(captureRecordWire);
+  if (extent !== undefined) {
+    // This is the SAME authenticated plaintext returned by the acquired Store
+    // read, not inner metadata or a caller-supplied extent. Core funded its
+    // UTF8 selector scan before returning from reserveDecoded. Keep a smaller
+    // original semantic policy, and retain the encrypted envelope separately.
+    const plaintextBytes = Buffer.byteLength(captureRecordWire, 'utf8');
+    if (plaintextBytes > extent.bytes!) fail('InvalidCompletedEffectfulCaptureRecord');
+    contractLimits = Object.freeze({maxWireBytes: Math.min(contractLimits.maxWireBytes, plaintextBytes),
+      maxNodes: contractLimits.maxNodes, maxDepth: contractLimits.maxDepth});
+  }
+  let captured: CaptureRecord | undefined =
+    readCompletedEffectfulCaptureRecord(captureRecordWire, store.storeAuthorityCid, admittedRun);
+  const admitted = admitCompletedEffectfulCapture(captured, admittedRun, control, contractLimits,
+    {manifestCid: record.manifest_cid, resources: recoveryResources});
+  const {definitions, artifacts, derivations, orderings, retentions, durableBindings,
+    count, invocation, manifest, computationReceipt, capturedRun, preview} = admitted;
+  const {sourceInventory, sourceHoldings, connectorRecovery} =
+    selectCompletedEffectfulRecoveryMembers(captured, admitted, store.storeAuthorityCid, control, contractLimits);
+  for (const {source, artifact} of sourceHoldings) {
     const holdingCid = control.capturedEffectSourceHoldingCid(source);
     const holding = await store.inspectPhysicalHolding(holdingCid);
     if (holding?.namespace !== 'effect-source' ||
@@ -1566,7 +1589,6 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
       fail('CompletedEffectfulCaptureSourceUnavailable');
     }
     await store.commitPhysicalHolding(holding, []);
-    sourceHoldings.push(Object.freeze({source, artifact, memberIndex}));
   }
   const captureHolding = await store.inspectPhysicalHolding(
     captureHoldingCid);

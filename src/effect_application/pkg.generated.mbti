@@ -113,6 +113,8 @@ pub fn effect_recovery_binding_locator_cid(EffectRecoveryBinding) -> String
 
 pub fn effect_response_coordinates_valid(String, Int32) -> Bool
 
+pub fn effect_response_has_terminal_outcome(EffectResponseProjection, () -> EffectRowState?) -> Result[Bool, Unit]
+
 pub fn effect_response_needs_confirmation(EffectResponseProjection, () -> Bool) -> Bool
 
 pub fn effect_response_record_fields(Bytes, Bytes, Int64) -> (String, Int32)?
