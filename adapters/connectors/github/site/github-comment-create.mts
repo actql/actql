@@ -28,7 +28,7 @@ type MarkedRequest = Readonly<ReturnType<typeof prepareGitHubCommentRequest> & {
 const logicalRequestFields = ['version', 'origin', 'method', 'path', 'subjectId', 'logicalBody'] as const;
 const markedRequestFields = [...logicalRequestFields, 'body', 'requestCid', 'requestTag'] as const;
 export type LogicalRequestFields = Readonly<Record<typeof logicalRequestFields[number], string>>;
-type ProviderEvidence = Readonly<{kind: string; comment_id: number; node_id: string}>;
+type ProviderEvidence = Readonly<{kind: string; comment_id: string; node_id: string}>;
 type WireRequest = Readonly<{body: string; refused?: undefined}> | Readonly<{refused: string; body?: undefined}>;
 type WireRefusal = Readonly<{kind: string; type?: string}>;
 type SubjectReply = Readonly<{subject: Readonly<{number: number; node_id: string}>; code?: undefined}> |
@@ -53,7 +53,7 @@ type SubjectCodec = Readonly<{
 }>;
 type ConfirmationCodec = Readonly<{
   githubCommentConfirmationRequestJson(nodeId: string): string;
-  githubCommentConfirmationJson(body: Uint8Array, ...args: [...CodecLimits, id: number, commentNode: string,
+  githubCommentConfirmationJson(body: Uint8Array, ...args: [...CodecLimits, id: string, commentNode: string,
     subject: string, nodeId: string, databaseId: number, nameWithOwner: string, logicalBody: string, requestTag: string]): string;
 }>;
 type EffectOutcomeCodec = Readonly<{githubCommentEffectOutcomeJson(status: number, names: string[], values: string[],
@@ -172,7 +172,7 @@ export function restoreGitHubCommentRequest({moon, request, logical, requestTag,
 export function prepareGitHubCommentConfirmationRequest({moon, providerEvidence}:
   Readonly<{moon: ConfirmationCodec; providerEvidence?: ProviderEvidence}>) {
   if (providerEvidence?.kind !== 'CreatedComment' ||
-      !Number.isSafeInteger(providerEvidence.comment_id) ||
+      typeof providerEvidence.comment_id !== 'string' ||
       typeof providerEvidence.node_id !== 'string' ||
       typeof moon?.githubCommentConfirmationRequestJson !== 'function') {
     fail('InvalidGitHubCommentConfirmation');

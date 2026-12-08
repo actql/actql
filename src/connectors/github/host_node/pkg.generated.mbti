@@ -27,7 +27,7 @@ pub fn github_classify_failure_json__js(Int32, FixedArray[String], FixedArray[St
 
 pub fn github_comment_binding_cids(String, String, String, Double, String, String, String, Double, String, String, String, String) -> FixedArray[String]
 
-pub fn github_comment_confirmation_json(Bytes, Int32, Int32, Int32, Double, String, String, String, Double, String, String, String) -> String
+pub fn github_comment_confirmation_json(Bytes, Int32, Int32, Int32, String, String, String, String, Double, String, String, String) -> String
 
 pub fn github_comment_confirmation_request_json(String) -> String
 

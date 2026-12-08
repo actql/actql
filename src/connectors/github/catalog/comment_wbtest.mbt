@@ -16,7 +16,7 @@ fn classify(status : Int32, body : String) -> CommentOutcome {
 
 ///|
 fn created_reply(subject_type : String, subject_id : String) -> String {
-  "{\"data\":{\"addComment\":{\"commentEdge\":{\"node\":{\"id\":\"IC_7\",\"databaseId\":7}},\"subject\":{\"__typename\":\"" +
+  "{\"data\":{\"addComment\":{\"commentEdge\":{\"node\":{\"id\":\"IC_7\",\"fullDatabaseId\":\"7\"}},\"subject\":{\"__typename\":\"" +
   subject_type +
   "\",\"id\":\"" +
   subject_id +
@@ -150,6 +150,28 @@ test "a comment settles only on documented outcomes" {
     Created(id=7L, node_id="IC_7"),
   )
   // A reply naming another subject or a pull request is not a success.
+  let created = created_reply("Issue", "I_1")
+  assert_eq(
+    classify(200, created.replace(old="\"7\"", new="\"7362838366\"")),
+    Created(id=7362838366L, node_id="IC_7"),
+  )
+  assert_eq(
+    classify(
+      200,
+      created.replace(old="\"fullDatabaseId\":\"7\"", new="\"databaseId\":7"),
+    ),
+    Unknown,
+  )
+  assert_eq(
+    classify(
+      200,
+      created.replace(
+        old="\"fullDatabaseId\":\"7\"",
+        new="\"fullDatabaseId\":7",
+      ),
+    ),
+    Unknown,
+  )
   assert_eq(classify(200, created_reply("Issue", "I_2")), Unknown)
   assert_eq(classify(200, created_reply("PullRequest", "I_1")), Unknown)
   // Errors before execution (no `data` member) applied nothing.
