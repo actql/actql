@@ -790,6 +790,7 @@ test('actual Effect execution retains its original cancellation read and avoids 
 });
 
 test('actual target authorization retains one bounded original grant in its selected control frame', async t => {
+  const recipeOf = () => ({credentialOperations: [{phase: 'capture-target'}]});
   for (const rowCount of [2, 7]) {
     const f = sameControlFrame(), member = {resource: 'rows'}, decision = {action: 'dispatch'};
     const grant = {grant: {}, scope: {}}, limits = [];
@@ -803,7 +804,7 @@ test('actual target authorization retains one bounded original grant in its sele
     }}, owned: {targetRead: {operation: 'read'}}, site});
     const decide = createInstalledRowEffectTargetAuthorization({
       ownerOf, targetPlanOf: (_member, owner) => {assert.equal(owner.managedTargetPlanRecipes, undefined);},
-      recipeOf: recipePort(ownerOf), fail,
+      recipeOf, fail,
     });
     const read = await decide({member, runInvocationCid: 'run', dispatchRequestCid: 'dispatch',
       subjectCid: 'subject', rowCount, controlConstruction: f.work, assertCurrent() {
@@ -853,7 +854,8 @@ test('reusing the target grant still checks the original Checkpoint before the n
       return approval;
     }}});
   const decide = createInstalledRowEffectTargetAuthorization({
-    ownerOf, targetPlanOf: () => undefined, recipeOf: recipePort(ownerOf), fail,
+    ownerOf, targetPlanOf: () => undefined,
+    recipeOf: () => ({credentialOperations: [{phase: 'capture-target'}]}), fail,
   });
   const read = await decide({member, rowCount: 3, runInvocationCid: 'run',
     dispatchRequestCid: 'dispatch', subjectCid: 'subject', controlConstruction: f.work,

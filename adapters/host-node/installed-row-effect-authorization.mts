@@ -201,6 +201,29 @@ export function createInstalledRowEffectTargetAuthorization<Member extends Membe
     const issuedRows = new Set<number>();
     const originals = recipeOf(member)?.credentialOperations?.some(entry =>
       ['capture-target', 'apply-target', 'resume-target'].includes(entry.phase)) ? new Map<unknown, {grant: ReadGrant; rowIndex: number}>() : undefined;
+    const issueGrant = (maxUses: number) => {
+      const grantFacts = {operation, decision: approval ?? decision,
+        resource: member.resource, runInvocationCid, dispatchRequestCid, maxUses};
+      return grantWork === undefined ? site.issueReadGrant(grantFacts)
+        : grantWork(site, site.issueReadGrant, [grantFacts]);
+    };
+    const grantForRow = () => {
+      // Only the credential child binds distinct uses of one original grant.
+      // Owned physical readers such as Mock File consume a fresh one-use proof.
+      if (originals === undefined) return issueGrant(1);
+      if (grant === undefined) {
+        // A reentrant row cannot issue another grant while entry is unsettled.
+        grant = null;
+        grant = issueGrant(rowCount);
+      } else if (grant !== null && checkpoint !== undefined) {
+        // Check currency in its original workspace without re-entering it.
+        const {approval, assertCurrent: assertApprovalCurrent} = checkpoint;
+        if (grantWork === undefined) Reflect.apply(assertApprovalCurrent, site, [approval]);
+        else grantWork(site, assertApprovalCurrent, [approval]);
+      }
+      if (grant === null) reject('ForeignInstalledEffectReadChild');
+      return grant;
+    };
     return Object.freeze({approval,
       ...(originals === undefined ? {} : {consumeOriginal(authorization: unknown, rowIndex: number) {
         const original = originals.get(authorization);
@@ -214,25 +237,10 @@ export function createInstalledRowEffectTargetAuthorization<Member extends Membe
           reject('ForeignInstalledEffectReadChild');
         }
         issuedRows.add(rowIndex);
-        if (grant === undefined) {
-          // The issuer may enter the retained approval. A reentrant or later
-          // row cannot issue another grant while that entry is unsettled.
-          grant = null;
-          const grantFacts = {operation, decision: approval ?? decision,
-            resource: member.resource, runInvocationCid, dispatchRequestCid, maxUses: rowCount};
-          grant = grantWork === undefined ? site.issueReadGrant(grantFacts)
-            : grantWork(site, site.issueReadGrant, [grantFacts]);
-        } else if (grant !== null && checkpoint !== undefined) {
-          // Checkpoint currency still uses its existing control workspace.
-          // Reusing the signed grant does not re-enter its Checkpoint.
-          const {approval, assertCurrent: assertApprovalCurrent} = checkpoint;
-          if (grantWork === undefined) Reflect.apply(assertApprovalCurrent, site, [approval]);
-          else grantWork(site, assertApprovalCurrent, [approval]);
-        }
-        if (grant === null) reject('ForeignInstalledEffectReadChild');
-        const authorization = {...grant,
+        const selectedGrant = grantForRow();
+        const authorization = {...selectedGrant,
           useId: `${dispatchRequestCid}-check-${subjectCid}-${rowIndex}-${issuedRows.size - 1}`};
-        originals?.set(authorization, {grant, rowIndex});
+        originals?.set(authorization, {grant: selectedGrant, rowIndex});
         return authorization;
       }});
   };
