@@ -278,6 +278,8 @@ for (const mode of ['local', 'remote'] as const) {
       const execution = await unpublishedClient.start(documents[0].input);
       await assert.rejects(execution.result('answer').describe(),
         code('ResultAccessDenied'));
+      await assert.rejects(execution.result('answer').all(),
+        error => code('ResultAccessDenied')(error) && (error as {rowsYielded?: number}).rowsYielded === 0);
       const unauthorized = await fetch(new URL(
         'actql/client/0.1/result-describe', options.endpoint), {method: 'POST',
         headers: {'content-type': 'application/json', authorization: 'Bearer wrong'},
