@@ -2586,17 +2586,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   // Initial control and Source/Compute admissions cannot cover this write.
   const selectedJournalOwner = await preparation.prepareHostJournal();
   const originalSourcePreparation = preparation.sourcePreparation();
+  const mockSourceInstallation = originalSourcePreparation !== undefined &&
+    projectProfile?.originalsForRuntime(projectRuntime).selected === 'mock';
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
-  const useCanonicalResult = (mode === 'local' || configuredAccount !== undefined) &&
-      originalSourcePreparation === undefined &&
+  const useCanonicalResult = mockSourceInstallation ||
+    (mode === 'local' || configuredAccount !== undefined) &&
       selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && modelInstallation === undefined &&
       registerModelProviders === undefined && (authorization === undefined || configuredAccount !== undefined) &&
       observationConnection === undefined;
   const rootCreation = useCanonicalResult ? undefined : await preparation.admitRootFormat(root);
-  const mockSourceInstallation = originalSourcePreparation !== undefined &&
-    projectProfile?.originalsForRuntime(projectRuntime).selected === 'mock';
   if (rootCreation !== undefined && !mockSourceInstallation && mode === 'local') {
     // Save the actual first initialization before later Source/Model/Store
     // setup can fail. A current marker with no reference is not permission
@@ -3095,12 +3095,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       // Consume the SAME selected physical Source preparation. An explicit
       // Mock installation must not load configured live Source profiles, and
       // its actual Account gate still defaults to Missing, never to Allow.
-      if (useCanonicalResult) {
-        if (!('prepareCanonicalRoot' in selectedJournalOwner)) {
-          throw clientOperationError('HostJournalPreparationUnavailable');
-        }
-        await selectedJournalOwner.prepareCanonicalRoot();
+      if (!('prepareCanonicalRoot' in selectedJournalOwner)) {
+        throw clientOperationError('HostJournalPreparationUnavailable');
       }
+      await selectedJournalOwner.prepareCanonicalRoot('mock');
       mockModels = await preparation.installMockModels(moon);
       mockAccount = await preparation.initializeMockAccount(moon, principalId, authorization, mockModels);
       if (mockAccount !== undefined) authorization = mockAccount.authorization;
@@ -3604,6 +3602,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       facts.wire, facts.runDefinitionCid, facts.compilation, facts.identity, facts.features)});
   if (useCanonicalResult) {
     const local = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
+    if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
     authorityScopeCid = local.authorityScopeCid;
     const scope = Object.freeze({namespaceId, authorityScopeCid});
     const current = () => {
@@ -4381,7 +4380,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
     }
     await persistModelOriginals?.(store!);
-    if (mockAccount !== undefined) await mockAccount.adoptStore(store!);
     if (standardAccountPreparation !== undefined && !projectStandardAccountAdopted) {
       await adoptStandardAccount(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     }

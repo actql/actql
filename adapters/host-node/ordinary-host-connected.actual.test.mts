@@ -17,9 +17,7 @@ import {createAccountConstruction} from './account-construction.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../local-node/request-preparation-adapter.mjs';
 import {canonicalJson, observeInstalledAccountBinding} from './local-account-config.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
 import {checkStoredResultRetentionVariants} from '../../scripts/fixtures/saved-result-retention-variants.mjs';
 
@@ -555,14 +553,13 @@ test('ordinary configured Local refuses a submission without the installed write
   } finally {await client.close();}
 });
 
-async function accountFixture() {
-  const root = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-account-'));
+async function accountFixture(retainedRoot?: string) {
+  const root = retainedRoot ?? await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-account-'));
   const originals = {host: {}, installation: {root}, generation: {}, supplier() {}, moduleLifetime: import.meta};
   const journal = prepareOrdinaryHostJournal(originals);
-  await journal.admitRootFormat(root);
+  await journal.prepareCanonicalRoot('mock');
   const state = {};
   const current = () => journal.assertInitializationCurrent();
-  let store: Awaited<ReturnType<typeof openLocalPublicationStore>> | undefined;
   let accountConstruction: ReturnType<typeof createAccountConstruction> | undefined;
   const parent = openHostInitializationPreparation(state, moon, originals.installation,
     current, () => accountConstruction?.pending() ?? false);
@@ -571,24 +568,24 @@ async function accountFixture() {
   // The installed adapter supplies the compiler's field-indexed tuple values.
   // The declaration of the generated module models those values as arrays.
   const accountMoon = moon as unknown as MockAccountOptions['moon'];
+  const journalMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
   const options = {moon: accountMoon, root, principal: 'local-test', accountConstruction: construction,
     subject: {projectDirectory: root, backend: 'original-mock-test'},
     sources: [['salesforce', 'Account'], ['snowflake', 'usage_30d']], modelTasks: [],
     requestTarget: ['local-mock', 'installed-multi-acquired'], updateTarget: ['salesforce', 'Account'],
     explicitSelection: true, assertExclusiveCurrent: current} satisfies MockAccountOptions;
-  return {root, journal, options, async adopt(binding: MockAccount) {
-    await journal.openRequestJournal(join(root, 'requests'), {});
-    store = await openLocalPublicationStore({directory: join(root, 'publication'),
-      storeAuthorityCid: 'sha256:' + 'a'.repeat(64), capacityBytes: 536870912,
+  return {root, options, async adopt(binding: MockAccount) {
+    const local = await journal.openCanonicalValuesInstallation({directory: join(root, 'publication'),
+      capacityBytes: 536870912,
       maxObjectBytes: 10000000, maxObjects: 10000, maxContractNodes: 10000, maxContractDepth: 64,
-      privateEvidenceKey: binding.evidenceKey.key}, runtimeCore(moon).publicationControl,
-    undefined, undefined, journal.publicationOwnership());
+    }, {moon: journalMoon, principal: options.principal, observedAt: new Date().toISOString(),
+      profile: 'configured', authorization: binding.authorization}, undefined, construction);
+    const store = local.publisher.view;
     await binding.adoptStore(store);
     return store;
   }, async close() {
     assert.equal(await construction.close(), true);
     closeHostInitializationPreparation(state);
-    await journal.close(); await store?.close();
     assert.equal((await journal.close()).pending, false);
   }};
 }
@@ -926,6 +923,28 @@ test('actual Mock setup requires consent and refuses a missing adopted evidence 
   } finally {await f.close();}
 });
 
+test('actual Mock setup reopens its Account before the combined Store is first adopted', async t => {
+  const first = await accountFixture();
+  t.after(() => rm(first.root, {recursive: true, force: true}));
+  let keyId: string;
+  try {
+    const prepared = await initializeOrdinaryMockAccount(first.options);
+    assert.ok(prepared);
+    keyId = prepared.evidenceKey.keyId;
+    prepared.evidenceKey.key.fill(0);
+    await assert.rejects(stat(join(first.root, 'state')), {code: 'ENOENT'});
+  } finally {await first.close();}
+  const reopened = await accountFixture(first.root);
+  try {
+    const prepared = await initializeOrdinaryMockAccount({...reopened.options, explicitSelection: false});
+    assert.ok(prepared);
+    assert.equal(prepared.evidenceKey.keyId, keyId);
+    await reopened.adopt(prepared);
+    prepared.evidenceKey.key.fill(0);
+    assert.ok((await stat(join(first.root, 'state', 'client.sqlite3'))).isFile());
+  } finally {await reopened.close();}
+});
+
 test('actual Mock Reviewer absence preserves Account originals but cannot issue a signed approval', async () => {
   const f = await accountFixture();
   try {
@@ -960,7 +979,7 @@ test('actual Mock adopted Store cannot be recreated from surviving config or key
     const binding = await initializeOrdinaryMockAccount(f.options);
     assert.ok(binding);
     await f.adopt(binding);
-    const path = join(f.root, 'publication', 'store.json');
+    const path = join(f.root, 'source', 'store.json');
     await rename(path, path + '.test-held');
     await assert.rejects(initializeOrdinaryMockAccount(f.options), {code: 'LocalMockAdoptedStateMissing'});
     await assert.rejects(stat(path), {code: 'ENOENT'});
@@ -1039,6 +1058,8 @@ test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN
     // is canonical decimal String, not Number (language signed64-values).
     const result = await client.sql(query);
     assert.equal(lostReplies, 1);
+    await assert.rejects(stat(join('.actql', 'state', 'effects')), {code: 'ENOENT'});
+    const accountAdoption = await readFile(join('.actql', 'mock-account', 'adopted.json'));
     const availableUntil = publicationTime + 3600000;
     t.mock.timers.setTime(availableUntil - 1);
     assert.deepEqual(await checkSingleReference(() => result.all()), [
@@ -1081,10 +1102,14 @@ test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN
     await client.close();
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
       installation: {directory: '.actql'}, profile: 'mock'});
+    assert.deepEqual(await readFile(join('.actql', 'mock-account', 'adopted.json')), accountAdoption);
     const reopened = (await client.attach(result.ref.run)).result(result.ref.resultName);
     await checkSingleReference(() => reopened.describe());
     t.mock.timers.setTime(availableUntil + 1);
     await assert.rejects(reopened.all(), {code: 'ResultUnavailable'});
+  } catch (cause) {
+    t.diagnostic(JSON.stringify(describeFailure(cause)));
+    throw cause;
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 

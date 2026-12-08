@@ -429,7 +429,7 @@ async function initialize({moon, root, principal, subject, sources, modelTasks, 
   const receiptFields = {attempt: intent.attempt, subjectCid,
     profile: identity, configurationCid: intent.configurationCid,
     reviewerResource: intent.reviewerResource, intentCid: bytesCid(Buffer.from(intentWire))};
-  const storeContractPath = join(root, 'publication', 'store.json');
+  const storeContractPath = join(root, 'source', 'store.json');
   if (adoptedWire !== undefined) {
     const storeWire = await readOptional(storeContractPath);
     if (storeWire === undefined) fail('LocalMockAdoptedStateMissing');

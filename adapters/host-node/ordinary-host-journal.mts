@@ -66,7 +66,7 @@ type OrdinaryJournalView = Readonly<{
   assertCurrent(): undefined;
   close(): Promise<CloseState>;
   admitRootFormat(directory: string): Promise<RootAdmission>;
-  prepareCanonicalRoot(): Promise<CanonicalRootAdmission>;
+  prepareCanonicalRoot(profile?: 'mock'): Promise<CanonicalRootAdmission>;
   openRequestJournal(directory: string, options: object): Promise<Journal>;
   openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
     epochOptions?: ValuesEpochOptions,
@@ -88,13 +88,13 @@ function noAccountOriginal(): never {
   throw Object.assign(new Error('LocalAccountJournalOriginalUnavailable'), {code: 'LocalAccountJournalOriginalUnavailable'});
 }
 
-function requireDirectoryEntries(path: string, expected: readonly string[]) {
+function requireDirectoryEntries(path: string, expected: readonly string[], optionalDirectory?: 'mock-account') {
   const entries = opendirSync(path, {bufferSize: 1});
   try {
     const unseen = new Set(expected);
     let entry;
     while ((entry = entries.readSync()) !== null) {
-      if (!unseen.delete(entry.name)) noAccountOriginal();
+      if (!unseen.delete(entry.name) && (entry.name !== optionalDirectory || !entry.isDirectory())) noAccountOriginal();
     }
     if (unseen.size !== 0) noAccountOriginal();
   } finally {entries.closeSync();}
@@ -358,7 +358,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     valuesPublisher = publisher;
     return publisher;
   }
-  function prepareCanonicalRoot(): Promise<CanonicalRootAdmission> {
+  function prepareCanonicalRoot(profile?: 'mock'): Promise<CanonicalRootAdmission> {
     current();
     if (canonicalRootFlight !== undefined) return canonicalRootFlight;
     if (rootFormatAttempted || selectedJournal !== undefined) {
@@ -375,8 +375,9 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       current();
       const selected = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
       if (selected === undefined) {
-        // The active product lock already contributes the one allowed entry.
-        requireDirectoryEntries(root, ['publication']);
+        // A Mock installer can already hold its Account intent under the
+        // same root even if it stopped before creating State.
+        requireDirectoryEntries(root, ['publication'], profile === 'mock' ? 'mock-account' : undefined);
         requireDirectoryEntries(join(root, 'publication'), ['owner', 'owner-lease']);
         return 'fresh';
       }
