@@ -52,10 +52,10 @@ test('the independently expected command sequence always produces Linux Local wi
   const plan = planNativeLinuxLocalProduction(options, context);
   assert.deepEqual(plan.commands, [
     {phase: 'sqlite', command: 'python3', args: ['/source/scripts/produce-python-sqlite-component.py',
-      '--source', sourceSha, '--archive', '/inputs/sqlite.zip', '--process-provider', '--process-target', 'linux-x64-gnu',
+      '--source', sourceSha, '--archive', '/inputs/sqlite.zip', '--process-provider', '--process-target', 'linux-x64-gnu', '--command-heap',
       '--clang', '/tools/clang-19', '--destination', '/output/new/sqlite', '--seconds', '600'], timeoutMs: 600000},
     {phase: 'crypto', command: 'python3', args: ['/source/scripts/produce-native-crypto-component.py',
-      '--output', '/output/new/crypto', '--target', 'linux-x64', '--clang', '/tools/clang-19',
+      '--output', '/output/new/crypto', '--target', 'linux-x64', '--clang', '/tools/clang-19', '--command-heap',
       '--openssl-package-archive', '/inputs/libssl-dev.deb', '--openssl-package-archive', '/inputs/libssl3t64.deb',
       '--seconds', '600'], timeoutMs: 600000},
     {phase: 'recipe', command: '/tools/node', args: ['/source/scripts/native-cli-linux-local-recipe.mjs',
