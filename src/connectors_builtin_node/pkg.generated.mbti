@@ -134,6 +134,8 @@ pub fn client_cancellation_intent_cid(@run_publication_host.ClientCancellationId
 
 pub fn client_cancellation_operation_action(@run_publication_host.ClientCancellationIdentity, @run_publication_host.ClientCancellationIdentity, Bool, @run_publication.PublicationContract, Int32, Bool, Bool, Bool) -> Int32
 
+pub fn client_cancellation_read_retained_lookup(@run_publication_host.ClientCancellationIdentity, String, String?, String?, Int32, Bool) -> String?
+
 pub fn client_captured_content_generation_count(@run_publication.PublicationContract) -> Result[Int32, String]
 
 pub fn client_captured_content_generation_storage(@run_publication.PublicationContract, @run_publication.PublicationContract, String, Int32) -> Result[(String, String, String, Int64, FixedArray[(String, String, String, String)]), String]
