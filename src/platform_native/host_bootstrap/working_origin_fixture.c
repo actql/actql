@@ -3,7 +3,9 @@
 #include <assert.h>
 #include <stdio.h>
 #include "moonbit_runtime.h"
+#define ACTQL_WORKING_ORIGIN_FIXTURE
 #include "bootstrap_stub.c"
+#include "working_origin.inc"
 
 static unsigned finalized;
 static void marker_finalizer(void *value) { (void)value; finalized++; }

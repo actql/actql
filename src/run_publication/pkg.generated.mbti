@@ -630,6 +630,8 @@ pub fn effect_review_projection_binding_facts(RunEvidenceValue) -> (String, Stri
 
 pub fn effect_review_projection_construction_inventory(String, Int32, Int32, Int32, Int32, Int32, Int32) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
 
+pub fn effect_review_projection_matches(RunEvidenceValue, String, String, ArrayView[String], redaction_policy? : String?) -> Bool
+
 pub fn effect_review_projection_sealing_inventory(@encode_core.EncodingConstructionGeometry) -> EffectPreviewIdentityConstructionInventory?
 
 pub fn effect_row_outcome_receipt_dispatch_identity(PublicationContract) -> String?
