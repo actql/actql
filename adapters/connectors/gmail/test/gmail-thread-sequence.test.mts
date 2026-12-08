@@ -6,7 +6,7 @@ const originalProvider = await import(process.env.ACTQL_TEST_GMAIL_PROVIDER_MODU
   new URL('../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js', import.meta.url).href) as Provider;
 import {prepareGmailThreadReadSequence} from '../site/gmail-thread-read.mjs';
 import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {openHttpsCredentialBinding,closeHttpsCredentialBinding,callHttpsCredentialResource}
   from '../../../site-node/https-credential-resource.mjs';

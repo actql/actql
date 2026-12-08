@@ -14,6 +14,14 @@ pub(all) enum RequestHeaderIssue {
 }
 
 ///|
+pub fn RequestHeaderIssue::code(self : Self) -> String {
+  match self {
+    InvalidRequestHeaders => "InvalidHttpRequestHeaders"
+    ReservedRequestHeader => "ReservedHttpRequestHeader"
+  }
+}
+
+///|
 pub(all) enum CredentialHttpAdmissionIssue {
   UnsupportedOperation
   InvalidOperation
@@ -26,8 +34,7 @@ pub fn CredentialHttpAdmissionIssue::code(self : Self) -> String {
   match self {
     UnsupportedOperation => "UnsupportedRemoteCredentialOperation"
     InvalidOperation => "InvalidRemoteCredentialOperation"
-    RequestHeaders(InvalidRequestHeaders) => "InvalidHttpRequestHeaders"
-    RequestHeaders(ReservedRequestHeader) => "ReservedHttpRequestHeader"
+    RequestHeaders(issue) => issue.code()
     ResponseHeaderNames => "InvalidHttpResponseHeaderNames"
   }
 }
@@ -125,15 +132,26 @@ pub fn credential_method(http_method : String) -> Method? {
 }
 
 ///|
+pub fn credential_request_body_shape(
+  verb : Method,
+  present : Bool,
+  require_body~ : Bool = false,
+) -> Bool {
+  match verb {
+    Get | Delete => !present
+    Put => present
+    Post | Patch => present || !require_body
+  }
+}
+
+///|
 fn credential_has_required_body(
   verb : Method,
   present : Bool,
   bytes : Double,
 ) -> Bool {
-  match verb {
-    Get | Delete => !present && bytes == 0.0
-    Post | Put | Patch => present && bytes > 0.0
-  }
+  credential_request_body_shape(verb, present, require_body=true) &&
+  (if present { bytes > 0.0 } else { bytes == 0.0 })
 }
 
 ///|
@@ -236,7 +254,7 @@ fn valid_header_name(name : String) -> Bool {
 }
 
 ///|
-fn valid_request_header_value(value : String) -> Bool {
+pub fn valid_request_header_value(value : String) -> Bool {
   if value.is_empty() ||
     value.length() > CREDENTIAL_MAX_HEADER_VALUE_BYTES ||
     value.has_prefix(" ") ||
@@ -255,19 +273,33 @@ fn valid_request_header_value(value : String) -> Bool {
 pub fn admit_credential_request_headers(
   headers : Array[(String, String)],
 ) -> Result[Unit, RequestHeaderIssue] {
-  if credential_http_header_counts(headers.length(), 0) is Err(_) {
+  admit_credential_request_header_fields(
+    headers.length(),
+    index => headers[index].0,
+    index => headers[index].1,
+  )
+}
+
+///|
+/// Borrow each name first so a refused name does not acquire its value.
+pub fn admit_credential_request_header_fields(
+  count : Int32,
+  name_at : (Int32) -> String,
+  value_at : (Int32) -> String,
+) -> Result[Unit, RequestHeaderIssue] {
+  if credential_http_header_counts(count, 0) is Err(_) {
     return Err(InvalidRequestHeaders)
   }
   let seen : Array[String] = []
-  for entry in headers {
-    let (name, value) = entry
+  for index in 0..<count {
+    let name = name_at(index)
     if !valid_header_name(name) {
       return Err(InvalidRequestHeaders)
     }
     if reserved_credential_header(name) {
       return Err(ReservedRequestHeader)
     }
-    if seen.contains(name) || !valid_request_header_value(value) {
+    if seen.contains(name) || !valid_request_header_value(value_at(index)) {
       return Err(InvalidRequestHeaders)
     }
     seen.push(name)

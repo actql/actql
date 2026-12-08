@@ -134,6 +134,10 @@ priv struct LocalCommandPreparationOriginal {
   mut initial_product_selected : Bool
   mut adoption : @local_host.NativeLocalAdoptionCapture?
   mut retained_product : @local_host.NativeLocalRetainedProductOpening?
+  mut publication_entrance_parent : @local_filesystem.Root?
+  mut publication_entrance_parent_failure : @local_filesystem.NativeRootOpenFailure?
+  mut publication_entrance : @local_store.NativePublicationStoreEntrance?
+  mut publication_entrance_failure : @local_store.NativePublicationStoreOpenFailure?
   mut product_parent : @local_filesystem.Root?
   mut product_parent_failure : @local_filesystem.NativeRootOpenFailure?
   mut selected_root : @local_filesystem.Root?
@@ -308,6 +312,10 @@ fn prepare_local_command_preparation_original(
     initial_product_selected: false,
     adoption: None,
     retained_product: None,
+    publication_entrance_parent: None,
+    publication_entrance_parent_failure: None,
+    publication_entrance: None,
+    publication_entrance_failure: None,
     product_parent: None,
     product_parent_failure: None,
     selected_root: None,
@@ -381,13 +389,12 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
   }
   try {
     let profile = self.profile
-    // Preserve the immutable maximum profile. The initial Read funds only
-    // the existing first processing block and its actually coheld originals.
+    // Verify the initial Read's processing budget before opening the original.
     let read_budget = match remote_budget {
       Some(budget) => budget
       None => command_preparation_option(self.initial_read_budget())
     }
-    let initial_pool = command_preparation_value(
+    let _ = command_preparation_value(
       native_storage_sum([
         read_budget.bootstrap_retained,
         read_budget.bootstrap_execution,
@@ -396,25 +403,19 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         read_budget.read_execution,
       ]).map_err(issue => CommandNativeStorage(issue)),
     )
-    let read_domain_bytes = command_preparation_option(
-      local_command_domain_bytes(initial_pool),
-    )
-    let initial_domains = if remote_budget is Some(_) {
-      read_domain_bytes
-    } else {
-      command_preparation_value(
-        native_storage_sum([read_domain_bytes, profile.sqlite_domain_bytes]).map_err(issue => {
-            CommandNativeStorage(issue)
-          },
-        ),
+    let read_domain_bytes = profile.read_domain_bytes
+    // The standard provider uses the complete declared limit for accounting.
+    // No amount sized by that limit is allocated at startup.
+    let (arena_bytes, selected_control_bytes) = if remote_budget is Some(_) {
+      let (bytes, control) = command_preparation_option(
+        local_command_backing_layout(read_domain_bytes),
       )
-    }
-    let (arena_bytes, selected_control_bytes) = command_preparation_option(
-      local_command_backing_layout(initial_domains),
-    )
-    if read_domain_bytes > profile.read_domain_bytes ||
-      arena_bytes > profile.arena_bytes {
-      return Err(CommandInvalidProfile)
+      if bytes > profile.arena_bytes {
+        return Err(CommandInvalidProfile)
+      }
+      (bytes, control)
+    } else {
+      (profile.arena_bytes, profile.control_bytes)
     }
     let host = command_preparation_value(
       @initial_arena.prepare_installed_arena_host(
@@ -458,7 +459,6 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         scope,
         read_domain_bytes,
         profile.read_domain_limits,
-        initial_window=Some(initial_pool),
       )
       .map_err(issue => CommandDomain(issue)),
     )
@@ -966,6 +966,8 @@ fn LocalCommandPreparationOriginal::close_checked(
           )
           self.standalone_cleanup_open = true
         }
+        self.cleanup_stage = "publication-entrance"
+        command_preparation_value(self.close_publication_entrance())
         if self.read_failure is Some(failure) {
           command_preparation_value(
             failure

@@ -126,7 +126,13 @@ test "Native preparation grant custody retains the full original fence in the sa
     .unwrap()
   let before = host.journal.retained(original.request).unwrap().unwrap().revision
   for _ in 0..<3 {
-    let saved = binding.lookup_grant_original(original).unwrap().unwrap()
+    let saved = binding
+      .lookup_grant_original(
+        original,
+        operations=standalone_journal_access(binding.host.database),
+      )
+      .unwrap()
+      .unwrap()
     assert_eq(local_grant_original_packet(saved).unwrap(), packet)
   }
   assert_eq(
@@ -179,7 +185,13 @@ test "Native preparation original append replay preserves its exact allowance an
       host.database.capacity_usage("client_local_grant_originals").unwrap().reserved_bytes,
       65536L,
     )
-    let saved = binding.lookup_grant_original(original).unwrap().unwrap()
+    let saved = binding
+      .lookup_grant_original(
+        original,
+        operations=standalone_journal_access(binding.host.database),
+      )
+      .unwrap()
+      .unwrap()
     assert_eq(
       local_grant_original_packet(saved).unwrap(),
       local_grant_original_packet(original).unwrap(),
@@ -243,7 +255,13 @@ test "Native preparation append refuses loss of current authority without retain
     host.database.capacity_usage("client_local_grant_originals").unwrap().reserved_bytes,
     0L,
   )
-  assert_true(binding.lookup_grant_original(original) is Ok(None))
+  assert_true(
+    binding.lookup_grant_original(
+      original,
+      operations=standalone_journal_access(binding.host.database),
+    )
+    is Ok(None),
+  )
   host.journal
   .transaction(() => {
     append_preparation_test_original(binding, original, () => Ok(()))
@@ -269,7 +287,13 @@ test "Native preparation append refuses loss of current authority without retain
   )
   assert_eq(
     local_grant_original_packet(
-      binding.lookup_grant_original(original).unwrap().unwrap(),
+      binding
+      .lookup_grant_original(
+        original,
+        operations=standalone_journal_access(binding.host.database),
+      )
+      .unwrap()
+      .unwrap(),
     ).unwrap(),
     local_grant_original_packet(original).unwrap(),
   )
@@ -326,7 +350,13 @@ test "Native preparation append refuses missing exact reservation without repair
     host.database.capacity_usage("client_local_grant_originals").unwrap().reserved_bytes,
     0L,
   )
-  assert_true(binding.lookup_grant_original(original) is Err(CustodyLost))
+  assert_true(
+    binding.lookup_grant_original(
+      original,
+      operations=standalone_journal_access(binding.host.database),
+    )
+    is Err(CustodyLost),
+  )
   host.close().unwrap()
 }
 

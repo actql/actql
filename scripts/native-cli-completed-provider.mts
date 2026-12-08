@@ -13,19 +13,18 @@ import type {BinaryLike} from 'node:crypto';
 // Unchecked producer DATA. The same-source, file and command checks below
 // establish the usable original rather than these structural views.
 type Member = {path: string; bytes: number; sha256: string};
-type AllocatorSelection = {required_defines: unknown; required_source_parameters: unknown};
+type Identity = Omit<Member, 'path'>;
+type StockRuntime = {target: string; recipe_sha256: string; inputs: Record<string, Identity>};
+type StockRuntimeRecipe = {inputs: Record<string, Identity>; targets: Record<string, Record<string, Identity>>};
 type LocalStockFileControl = {source: unknown; recipe: Member; header: Member; selected: unknown;
   recipeSha256: unknown; permission: unknown; physicalAcquired: unknown};
 type Receipt = {source: string; entry: string; target: string; plan_only: boolean; moon_build_exit: number;
   providers: number; core_modules: number; commands_completed: number; completed_c_steps: number;
   package_version?: string; executable: Member; generated_c: Member;
-  allocator: AllocatorSelection & {recipe_sha256: unknown; patch_sha256: unknown; target: unknown; outputs: unknown};
+  stock_runtime: StockRuntime;
   local_stock_file_control: LocalStockFileControl};
 type CPlan = {steps: {original: string[]; selected: string[]; receipt: string}[]};
 type CResult = {exit: unknown; original: string[]; selected: unknown; output: Member};
-type SourceRecipe = {patch: {path: string}; target: unknown; required_defines: unknown;
-  outputs: string[]; inputs: {root: string; path: string; output: string; bytes?: unknown; sha256?: unknown}[];
-  source_targets: Record<string, AllocatorSelection & {binary_inputs: Record<string, unknown>}>};
 type ProviderOptions = {packageVersion?: string; platform?: string};
 
 const digest = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
@@ -144,14 +143,14 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   }
   const inputs = await jsonMember<Member[]>(join(provider, 'inputs.json'), 16 * 1024 * 1024);
   assert(Array.isArray(inputs) && inputs.length > 0 && inputs.length <= 20000);
-  const paths = new Set();
+  const paths = new Map<string, Member>();
   for (const input of inputs) {
-    assert(isAbsolute(input.path) && !paths.has(input.path)); paths.add(input.path);
+    assert(isAbsolute(input.path) && !paths.has(input.path)); paths.set(input.path, input);
     await observedFile(input.path, input);
   }
   for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'),
     join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
-    join(repository, 'packages/python-local-runtime/native/pre-root/scoped-read-source.json'),
+    join(repository, 'scripts/native-command-runtime.json'),
     join(moonHome, 'bin/moon'), join(moonHome, 'bin/moonc'), join(moonHome, 'installed.json'),
     join(moonHome, 'include/moonbit_runtime.h')]) {
     assert(paths.has(path), 'Completed provider is missing a required original input');
@@ -159,44 +158,30 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   if (selectedVersion !== undefined) for (const path of ['scripts/release-version.mjs', 'scripts/python_release_cohort.py',
     'src/cmd/native_client/version_stub.c'])
     assert(paths.has(join(repository, path)), 'Completed versioned provider lacks its original version projection');
-  const allocatorSource = join(repository, 'packages/python-local-runtime/native/pre-root');
-  const recipe = await readFile(join(allocatorSource, 'scoped-read-source.json'));
-  assert.equal(receipt.allocator.recipe_sha256, digest(recipe));
-  const parsed = JSON.parse(recipe.toString('utf8')) as SourceRecipe;
-  const originalRuntime = parsed.inputs
-    .filter(input => input.root === 'moonbit' && /^lib\/runtime\/[^/]+\.c$/u.test(input.path))
-    .map(input => join(moonHome, input.path));
-  assert(originalRuntime.length > 0 && originalRuntime.every(path => paths.has(path)),
-    'Completed Local CLI is missing original runtime inputs');
+  const recipe = await readFile(join(repository, 'scripts/native-command-runtime.json'));
+  const parsed = JSON.parse(recipe.toString('utf8')) as StockRuntimeRecipe;
+  const pins = {...parsed.inputs, ...parsed.targets[target]};
+  assert.deepEqual(receipt.stock_runtime, {target, recipe_sha256: digest(recipe), inputs: pins});
+  assert(Object.hasOwn(pins, 'lib/libmoonbitrun.o') && Object.hasOwn(pins, 'lib/libbacktrace.a'));
+  for (const [relative, identity] of Object.entries(pins)) {
+    const path = join(moonHome, relative);
+    assert.deepEqual(paths.get(path), {path, ...identity}, 'Completed Local CLI is missing its pinned stock runtime input');
+  }
+  const originalRuntime = Object.keys(parsed.inputs).filter(path => /^lib\/runtime\/[^/]+\.c$/u.test(path))
+    .map(path => join(moonHome, path));
+  assert(originalRuntime.length > 0, 'Completed Local CLI is missing original runtime sources');
   assert.deepEqual(compiledRuntime.sort(), originalRuntime.sort(),
     'Completed Local CLI must compile every pinned MoonBit runtime source exactly once');
-  // The patch and provider sources are repository files of the same source;
-  // compare the receipt with the actual patch, not with a committed digest.
-  assert(typeof parsed.patch.path === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(parsed.patch.path));
-  assert.equal(receipt.allocator.patch_sha256, digest(await readFile(join(allocatorSource, parsed.patch.path))));
-  const staged = receipt.allocator.outputs as Record<string, unknown>;
-  assert(staged && typeof staged === 'object' && Array.isArray(parsed.outputs));
-  assert.deepEqual(Object.keys(staged).sort(), [...parsed.outputs].sort());
-  // Toolchain binaries are staged unpatched and keep their pinned identity.
-  const toolchainBinaries = (pins: Record<string, unknown>) => {
-    const replaced = new Set();
-    for (const input of parsed.inputs) if (input.root === 'moonbit' && Object.hasOwn(pins, input.path)) {
-      assert.deepEqual(staged[input.output], pins[input.path]); replaced.add(input.path);
-    }
-    assert.deepEqual([...replaced].sort(), Object.keys(pins).sort());
-  };
-  if (target === 'darwin-arm64') {
-    assert.equal(receipt.allocator.target, parsed.target);
-    assert.deepEqual(receipt.allocator.required_defines, parsed.required_defines);
-    toolchainBinaries(Object.fromEntries(parsed.inputs
-      .filter(input => input.root === 'moonbit' && input.path.startsWith('lib/') && !input.path.startsWith('lib/runtime/'))
-      .map(input => [input.path, {bytes: input.bytes, sha256: input.sha256}])));
-  } else {
-    const triple = 'x86_64-unknown-linux-gnu', selected = parsed.source_targets[triple];
-    assert.equal(receipt.allocator.target, triple);
-    assert.deepEqual(receipt.allocator.required_defines, selected.required_defines);
-    assert.deepEqual(receipt.allocator.required_source_parameters, selected.required_source_parameters);
-    toolchainBinaries(selected.binary_inputs);
+  for (const [name, relative] of [
+    ['owned_capacity.h', 'packages/python-local-runtime/native/pre-root/owned_capacity.h'],
+    ['scoped_read.h', 'src/platform_native/host_bootstrap/command_read_abi.h'],
+  ]) {
+    const input = paths.get(join(repository, relative));
+    const path = join(provider, 'component-include', name);
+    assert(input, 'Completed Local CLI is missing its original component header');
+    assert.deepEqual(paths.get(path), {...input, path}, 'Completed Local CLI component header differs from its original');
+  }
+  if (target === 'linux-x64') {
     const control = receipt.local_stock_file_control;
     assert.equal(control.source, source);
     assert.equal(control.recipe.path, join(repository, 'src/cmd/native_client/stock_file_control.linux-x64.json'));

@@ -198,7 +198,7 @@ export function createInstalledRowEffectCaptureStage({
     for (const [index, member] of members.entries()) {
       reads.push(!guarded(member.kind) ? undefined :
         await decideTargetRead({member, runInvocationCid,
-          dispatchRequestCid: dispatches[index],
+          dispatchRequestCid: dispatches[index], rowCount: proposals[index].length,
           subjectCid: checkSubject(runInvocationCid, member), signal,
           targetReads, assertCurrent, controlConstruction}));
       assertCurrent?.();

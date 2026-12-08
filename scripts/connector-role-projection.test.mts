@@ -73,6 +73,28 @@ test('Read-only and Effect-only selection generates no dummy Compute or opposite
     {version: 'actql-installed-writer-effect/0.1'}), {code: 'InvalidInstalledSourceProfile'});
 });
 
+test('a portable Source projects the same installation identity as the Node role', t => {
+  const root = fixture(t);
+  const installation = host(root, 'reader', ['source']);
+  const manifestPath = 'src/connectors/reader/connector-bundle.json';
+  const manifest = hostBundleInput(installation);
+  const withPortable = {...manifest, acquisition: {...manifest.acquisition, moonbitPackage: 'read'}};
+  put(root, manifestPath, JSON.stringify(withPortable));
+  put(root, 'src/connectors/reader/read/moon.pkg', 'supported_targets = "+js+wasm+native"\n');
+  assert.equal(checkNodeAssembly(root, true, options(['reader'])), 0);
+  const path = join(root, 'src/connectors/reader/read/acquisition.generated.mbt');
+  const generated = readFileSync(path, 'utf8');
+  assert.match(generated, /ACQUISITION_PROFILE : String = "actql-installed-reader-source\/0\.1"/);
+  assert.match(generated, /ACQUISITION_REVISION : String = "reader\/0\.1"/);
+  assert.match(generated, /name: "reader"/);
+  assert.equal(checkNodeAssembly(root, false, options(['reader'])), 0);
+  put(root, manifestPath, JSON.stringify({...withPortable, acquisition: {
+    ...withPortable.acquisition, moonbitPackage: '../writer',
+  }}));
+  assert.throws(() => checkNodeAssembly(root, true, options(['reader'])), /Invalid portable Source package/);
+  assert.equal(readFileSync(path, 'utf8'), generated);
+});
+
 test('the generated built-in Source selects the supplied implementation under its declared profile', async t => {
   const root = fixture(t);
   const {acquisition} = JSON.parse(readFileSync(

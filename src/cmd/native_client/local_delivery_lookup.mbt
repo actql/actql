@@ -28,17 +28,13 @@ fn local_named_result_read_allowed(
 }
 
 ///|
-// The original command owns the same adopted Store throughout the operation
-// and closes it before releasing the Journal or returning public metadata.
-fn LocalCommandPreparationOriginal::open_captured_reference_store(
+fn LocalCommandPreparationOriginal::select_captured_reference_store(
   owner : LocalCommandPreparationOriginal,
   host : @local_host.NativeLocalHostConnection,
   original : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
-  sqlite : @local_sqlite.Library,
   namespace_id : String,
-  stream_delivery~ : Bool = false,
-) -> @local_store.Store raise ClientStop {
+) -> (LocalRunInstallation, String) raise ClientStop {
   let settings = configuration.settings
   guard owner.journal is Some(actual) &&
     physical_equal(actual, original) &&
@@ -74,6 +70,24 @@ fn LocalCommandPreparationOriginal::open_captured_reference_store(
       stop("LocalManagedRootRequired")
     },
   )
+  (run, managed)
+}
+
+///|
+// The original command owns the same adopted Store throughout the operation
+// and closes it before releasing the Journal or returning public metadata.
+fn LocalCommandPreparationOriginal::open_captured_reference_store(
+  owner : LocalCommandPreparationOriginal,
+  host : @local_host.NativeLocalHostConnection,
+  original : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  sqlite : @local_sqlite.Library,
+  namespace_id : String,
+  stream_delivery~ : Bool = false,
+) -> @local_store.Store raise ClientStop {
+  let (run, managed) = owner.select_captured_reference_store(
+    host, original, configuration, namespace_id,
+  )
   if stream_delivery {
     guard owner.business is Some(business) &&
       business.profile.kind == SavedResultRead &&
@@ -83,7 +97,12 @@ fn LocalCommandPreparationOriginal::open_captured_reference_store(
     command_preparation_result(
       operation.activate().map_err(issue => CommandStoreOperation(issue)),
     )
-    owner.open_business_store(sqlite, managed, run)
+    owner.open_business_store(
+      sqlite,
+      managed,
+      run,
+      owner.expected_publication_root(),
+    )
   } else {
     owner.open_run_observation_store(sqlite, managed, run)
   }

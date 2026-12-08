@@ -55,25 +55,10 @@ extern "C" fn bundle_control_exit_failure_ffi() -> Unit = "actql_bundle_initial_
 /// This private installation slice grants no Run, VM, Site or read authority.
 struct BundleInitialControl {
   original : BundleEntryOriginal
-  mut host : @bootstrap.NativeHostBootstrap[BundleEntryOriginal]?
-  mut scope : @bootstrap.NativeBootstrapBorrow[BundleEntryOriginal]?
+  mut host : @initial_arena.InstalledArenaHost?
+  mut scope : @initial_arena.InstalledArenaBackingBorrow?
   mut scope_entered : Bool
-  mut region : @bootstrap.NativeBackedExecutionRegion[
-    BundleEntryOriginal,
-    BundleEntryOriginal,
-  ]?
-  mut loan : @bootstrap.NativeBackedExecutionLoan[
-    BundleEntryOriginal,
-    BundleEntryOriginal,
-  ]?
-  mut view : @bootstrap.NativeBackedExecutionView[
-    BundleEntryOriginal,
-    BundleEntryOriginal,
-  ]?
-  mut domain : @bootstrap.NativeBackedExecutionDomain[
-    BundleEntryOriginal,
-    BundleEntryOriginal,
-  ]?
+  mut domain : @initial_arena.InstalledArenaDomain?
   mut read_entered : Bool
   mut managed_payload_bytes : Int64
   mut sqlite_heap_bytes : Int64
@@ -95,9 +80,6 @@ fn capture_bundle_initial_control() -> BundleInitialControl {
     host: None,
     scope: None,
     scope_entered: false,
-    region: None,
-    loan: None,
-    view: None,
     domain: None,
     read_entered: false,
     managed_payload_bytes: 0L,
@@ -150,41 +132,21 @@ fn BundleInitialControl::acquire(
     retained_bytes: 0L,
     execution_bytes: capacity,
   }
-  let supplier = @bootstrap.prepare_installed_arena_supplier(
-    self.original,
-    source,
-    recipe,
-    generation,
-    capacity,
-    limits,
-    control_envelope,
+  let host = @initial_arena.prepare_installed_arena_host(
+    source, recipe, generation, capacity, limits, control_envelope,
   ).bundle_initial_require("installed command supplier refused")
-  let acquisition = supplier
-    .acquire(self.original)
-    .bundle_initial_require("installed command acquisition refused")
-  match acquisition {
-    Acquired(host) => self.host = Some(host)
-    Pending(host, _) => {
-      self.host = Some(host)
-      stop("installed command acquisition pending")
-    }
-  }
-  guard self.host is Some(host) else { stop("original bootstrap missing") }
-  host
-  .claim(self.original, source, recipe, generation)
-  .bundle_initial_require("installed command claim refused")
+  self.host = Some(host)
+  host.acquire().bundle_initial_require("installed command acquisition refused")
   let scope = host
-    .borrow_backing(self.original)
+    .borrow_backing()
     .bundle_initial_require("installed command borrow refused")
   self.scope = Some(scope)
   host
-  .enter_borrow_scope(self.original, scope)
+  .enter_backing_borrow_scope(scope)
   .bundle_initial_require("installed command scope refused")
   self.scope_entered = true
-  // This is the SAME already-reserved arena's actual remaining capacity,
-  // including its charged control layout, not a second numerical grant.
   let available = host
-    .initial_payload_capacity(self.original)
+    .initial_domain_capacity(scope)
     .bundle_initial_require("installed command original capacity unavailable")
   self.managed_payload_bytes = quantity(6)
   self.sqlite_heap_bytes = quantity(7)
@@ -214,13 +176,6 @@ fn BundleInitialControl::acquire(
   if domain_bytes > available {
     stop("installed component layout exceeds original backing")
   }
-  let allocation = host
-    .allocate_in_process_domain(self.original, domain_bytes)
-    .bundle_initial_require("installed command domain allocation refused")
-  let region = host
-    .issue_backed_region(self.original, allocation)
-    .bundle_initial_require("installed command region refused")
-  self.region = Some(region)
   let child_limits : @resources.LedgerLimits = {
     planning_work: 16,
     attempts: 1,
@@ -229,74 +184,34 @@ fn BundleInitialControl::acquire(
     retained_bytes: 0L,
     execution_bytes: domain_bytes,
   }
-  let acquired_loan = host
-    .lend_backed_region_in_process(
-      self.original,
-      region,
-      scope,
-      self.original,
-      {
-        offset: 0L,
-        length: domain_bytes,
-        payload_offset: 0L,
-        payload_length: domain_bytes,
-      },
-      @resources.ExclusiveWrite,
-      child_limits,
-      0L,
-      0L,
-    )
-    .bundle_initial_require("installed command loan refused")
-  match acquired_loan {
-    Lent(loan) => self.loan = Some(loan)
-    Pending(loan, _) => {
-      self.loan = Some(loan)
-      stop("installed command loan pending")
-    }
-  }
-  guard self.loan is Some(loan) else { stop("original command loan missing") }
-  match
+  let domain = match
     host
-    .view_backed_region_in_process(self.original, loan, self.original)
-    .bundle_initial_require("installed command view refused") {
-    Mapped(view) => self.view = Some(view)
-    PendingView(view, _) => {
-      self.view = Some(view)
-      stop("installed command view pending")
-    }
-  }
-  guard self.view is Some(view) else { stop("original command view missing") }
-  match
-    host
-    .acquire_backed_domain(self.original, view, self.original)
+    .prepare_domain_in_process(scope, domain_bytes, child_limits)
     .bundle_initial_require("installed command domain refused") {
-    DomainReady(domain) => self.domain = Some(domain)
-    DomainPending(domain, _) => {
+    PreparedDomain(domain) => {
+      self.domain = Some(domain)
+      domain
+    }
+    PendingDomain(domain, _) => {
       self.domain = Some(domain)
       stop("installed command domain pending")
     }
   }
-  guard self.domain is Some(domain) else {
-    stop("original command domain missing")
-  }
   host
-  .transfer_backed_domain(self.original, domain, self.original)
+  .transfer_domain(domain)
   .bundle_initial_require("installed command transfer refused")
-  // The existing provider refuses entry into a different domain while the
-  // parent arena is entered. Return only that scope, retaining its same loan.
+  // Transfer leaves the child with its own custody. End the parent
+  // borrow before the child's storage becomes eligible for retirement.
   host
-  .leave_borrow_scope(self.original, scope)
+  .leave_backing_borrow_scope(scope)
   .bundle_initial_require("installed command parent scope leave pending")
   self.scope_entered = false
-  // Read construction is attempted once on the same retained domain. A failed
-  // physical or accounting step keeps that carrier for child-first cleanup.
   host
-  .prepare_backed_read_context(
-    self.original,
-    domain,
-    self.original,
-    execution_ceiling=read_payload_bytes,
-  )
+  .return_backing_borrow(scope)
+  .bundle_initial_require("installed command parent borrow return pending")
+  self.scope = None
+  host
+  .prepare_domain_read(domain, execution_ceiling=read_payload_bytes)
   .bundle_initial_require("installed command read context refused")
 }
 
@@ -309,7 +224,7 @@ fn BundleInitialControl::enter(
     stop("original command backing missing")
   }
   host
-  .enter_backed_read_context(self.original, domain, self.original)
+  .enter_domain_read(domain)
   .bundle_initial_require("installed command read entry refused")
   self.read_entered = true
 }
@@ -332,62 +247,31 @@ fn BundleInitialControl::close(self : BundleInitialControl) -> Bool {
     return false
   }
   if self.host is Some(host) {
-    if self.domain is Some(domain) {
-      if self.read_entered {
-        if host.leave_backed_read_context(self.original, domain, self.original)
-          is Err(_) {
-          return false
-        }
-        self.read_entered = false
-      }
-      // The same domain Owner knows whether read_use was published, including
-      // a failed preparation. It closes that original Read when present; an
-      // attempted Bool cannot invent a missing reader or replace its cleanup.
-      if host.close_backed_domain(self.original, domain, self.original)
-        is Err(_) {
+    if self.domain is Some(domain) && self.read_entered {
+      if host.leave_domain_read(domain) is Err(_) {
         return false
       }
-      self.domain = None
+      self.read_entered = false
     }
     if self.scope is Some(scope) {
       if self.scope_entered {
-        if host.leave_borrow_scope(self.original, scope) is Err(_) {
+        if host.leave_backing_borrow_scope(scope) is Err(_) {
           return false
         }
         self.scope_entered = false
       }
-    }
-    if self.view is Some(view) {
-      if host.close_backed_view(self.original, view, self.original) is Err(_) {
-        return false
-      }
-      self.view = None
-    }
-    if self.loan is Some(loan) {
-      if host.settle_backed_region_after_owner_ack(
-          self.original,
-          loan,
-          self.original,
-          None,
-        )
-        is Err(_) {
-        return false
-      }
-      self.loan = None
-    }
-    if self.region is Some(region) {
-      if !(host.close_backed_region(self.original, region) is Ok(true)) {
-        return false
-      }
-      self.region = None
-    }
-    if self.scope is Some(scope) {
-      if host.return_borrow(self.original, scope) is Err(_) {
+      if host.return_backing_borrow(scope) is Err(_) {
         return false
       }
       self.scope = None
     }
-    if host.try_close(self.original) is Err(_) {
+    if self.domain is Some(domain) {
+      if host.close_domain_after_owner_ack(domain) is Err(_) {
+        return false
+      }
+      self.domain = None
+    }
+    if host.try_close() is Err(_) {
       return false
     }
     self.host = None

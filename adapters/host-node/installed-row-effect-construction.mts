@@ -1,6 +1,7 @@
 import {types as nodeTypes} from 'node:util';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {isInstalledConnectorTableEntry} from './installed-connectors.mjs';
 import {assertInstalledSourceConstruction, retainInstalledSourceConstruction} from './installed-host-services.mjs';
@@ -180,8 +181,9 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
     // managed plan. In the shared stage only the Host invokes the write.
     const declaredUpdate = write !== null && typeof write === 'object' && !nodeTypes.isProxy(write) &&
       Object.getOwnPropertyDescriptor(write, 'kind')?.value === 'update';
-    const standard = write === undefined || declaredUpdate ? undefined
-      : deriveInstalledRowWrite(write, connectorRegistration);
+    const standard = write !== undefined && !declaredUpdate
+      ? deriveInstalledRowWrite(write, connectorRegistration, ownRuntimeRequestValidation(moon))
+      : undefined;
     const standardText = declaredUpdate ? deriveInstalledRowTextUpdate(moon, write) : undefined;
     const candidate = write === undefined ? driver : standard?.driver ?? standardText?.owned ?? write;
     const owned = checkDriver(candidate as DriverInput, declaredUpdate);

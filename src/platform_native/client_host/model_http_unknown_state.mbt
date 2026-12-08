@@ -164,7 +164,7 @@ pub fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           authority.scope,
           current_read(),
           now,
-          operations=Some(operations),
+          operations~,
         ) {
         Ok(Submitted(_)) => ()
         Ok(_) => return Err(Journal(CustodyLost))
@@ -209,7 +209,7 @@ pub fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           if publication.binding != run.publication_binding {
             return Err(CustodyLost)
           }
-          match (publication.observe)(run, Some(operations)) {
+          match (publication.observe)(run, operations) {
             Ok(false) => ()
             Ok(true) => return Err(CustodyLost)
             Err(issue) => return Err(issue)
@@ -280,7 +280,7 @@ pub fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               wire,
               None,
               current,
-              operations=Some(operations),
+              operations~,
               model_failure=proof,
               model_unknown~,
             ) {

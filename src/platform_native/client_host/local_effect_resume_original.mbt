@@ -416,7 +416,7 @@ fn NativeLocalEffectResumeOriginal::authority_current(
             self.reference,
             self.request,
             @env.now().to_double(),
-            operations=Some(operations),
+            operations~,
             capture=Some(read.owner.capture),
           ),
         )
@@ -527,7 +527,7 @@ fn NativeLocalEffectResumeOriginal::claim_original_resume(
             key,
             checkpoint.binding,
             lease_ms,
-            Some(operations),
+            operations,
             expected_revision~,
           )
           .map_err(issue => Journal(issue))
@@ -542,7 +542,7 @@ fn NativeLocalEffectResumeOriginal::claim_original_resume(
         key,
         checkpoint.binding,
         lease_ms,
-        None,
+        standalone_journal_access(self.host.database),
         expected_revision~,
       )
       .map_err(issue => HostAttestationJournal(issue))
@@ -580,7 +580,7 @@ pub fn NativeLocalEffectResumeOriginal::fence(
             return Err(CustodyLost)
           }
           self
-          .fence_in_original_journal(claim, Some(operations))
+          .fence_in_original_journal(claim, operations)
           .map_err(issue => Journal(issue))
         }) {
         Ok(value) => Ok(value)
@@ -589,7 +589,10 @@ pub fn NativeLocalEffectResumeOriginal::fence(
       }
     None =>
       self
-      .fence_in_original_journal(claim, None)
+      .fence_in_original_journal(
+        claim,
+        standalone_journal_access(self.host.database),
+      )
       .map_err(issue => HostAttestationJournal(issue))
   }
 }
@@ -664,13 +667,7 @@ pub fn NativeLocalEffectResumeOriginal::dispatch_row(
             return Err(CustodyLost)
           }
           self
-          .dispatch_in_original_journal(
-            claim,
-            locator,
-            key,
-            basis,
-            Some(operations),
-          )
+          .dispatch_in_original_journal(claim, locator, key, basis, operations)
           .map_err(issue => Journal(issue))
         }) {
         Ok(value) => Ok(value)
@@ -679,7 +676,13 @@ pub fn NativeLocalEffectResumeOriginal::dispatch_row(
       }
     None =>
       self
-      .dispatch_in_original_journal(claim, locator, key, basis, None)
+      .dispatch_in_original_journal(
+        claim,
+        locator,
+        key,
+        basis,
+        standalone_journal_access(self.host.database),
+      )
       .map_err(issue => HostAttestationJournal(issue))
   }
 }
@@ -701,7 +704,7 @@ fn NativeLocalEffectResumeOriginal::claim_in_original_journal(
   key : NativeLocalInitialHostSigningOriginal,
   binding : @checkpoint.ResumeBinding,
   lease_ms : Int64,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
   expected_revision~ : Int64? = None,
 ) -> Result[NativeClientEffectResumeAction, NativeClientRunJournalIssue] {
   let result = self.host.journal.claim_effect_resume_with_operations(
@@ -742,7 +745,7 @@ fn NativeLocalEffectResumeOriginal::claim_in_original_journal(
 fn NativeLocalEffectResumeOriginal::fence_in_original_journal(
   self : Self,
   claim : NativeClientEffectResumeClaim,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientEffectResumeFence, NativeClientRunJournalIssue] {
   self.host.journal.effect_resume_fence_with_operations(
     claim,
@@ -759,7 +762,7 @@ fn NativeLocalEffectResumeOriginal::dispatch_in_original_journal(
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
   basis : @effect.EffectLedgerBasis,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientEffectRowDispatchAction, NativeClientRunJournalIssue] {
   self.host.journal.record_effect_row_dispatch_with_operations(
     claim,

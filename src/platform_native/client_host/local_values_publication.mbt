@@ -156,23 +156,16 @@ pub fn NativeClientValuesWork::install_publication_service(
     None => None
     Some(access) => Some(binding => access.bind_publication(binding))
   }
-  let fence_original : ((
-    String,
-    (@publication_store.NativePublicationStoreRoute) -> Result[
-      @native_publication.NativeRunPublicationResult,
-      @native_publication.NativeRunPublicationIssue,
-    ],
-  ) -> Result[
-    @native_publication.NativeRunPublicationResult,
-    @native_publication.NativeRunPublicationIssue,
-  ])? = match self.original_access {
+  let fence_original : NativeClientPublicationFence? = match
+    self.original_access {
     None => None
     Some(access) =>
-      Some((binding, commit) => {
+      Some((binding, independent, borrowed) => {
         access.fence_publication(
           self.definition,
           binding,
-          commit,
+          independent,
+          borrowed,
           atomic_publication=store.uses_combined_publication(),
         )
       })
@@ -190,6 +183,7 @@ pub fn NativeClientValuesWork::install_publication_service(
     max_nodes,
     max_depth,
     original_host=self.original_access.map(access => access.host),
+    original_operation=self.original_access.map(access => access.operation),
     request_authorize~,
     bind_original~,
     fence_original~,

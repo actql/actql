@@ -175,6 +175,7 @@ fn original_selection_fixture(
         definition,
         scope,
         true,
+        operations=standalone_journal_access(journal.database),
       )
     },
     "accept_submitted_run",
@@ -198,8 +199,12 @@ test "original Run ID reads exact retained identity without manufacturing absent
     .retained_submission(reference)
     .unwrap()
     .unwrap()
-  let selected = host.lookup_submitted_run_original_by_id(
-    crypto, "operator", "cli", "retained-run",
+  let selected = host.lookup_submitted_run_original_by_id_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    "retained-run",
+    operations=standalone_journal_access(host.database),
   )
   let state = host.lookup_submitted_run_state_by_id(
     crypto, "operator", "cli", "retained-run", 1002.0,
@@ -237,8 +242,12 @@ test "original Run ID reads exact retained identity without manufacturing absent
   assert_false(after.dispatch_reserved)
   assert_false(after.physical_start_claimed)
   let reopened = policy_host_fixture(name, existing=true)
-  let restored = reopened.lookup_submitted_run_original_by_id(
-    crypto, "operator", "cli", "retained-run",
+  let restored = reopened.lookup_submitted_run_original_by_id_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    "retained-run",
+    operations=standalone_journal_access(reopened.database),
   )
   reopened.close().unwrap()
   assert_eq(
@@ -256,11 +265,19 @@ test "original Run ID never interprets unknown ID or nonce as permission for new
   )
   let journal = host.run_journal().unwrap()
   let before = journal.retained_submission(reference).unwrap().unwrap()
-  let missing = host.lookup_submitted_run_original_by_id(
-    crypto, "operator", "cli", "never-admitted",
+  let missing = host.lookup_submitted_run_original_by_id_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    "never-admitted",
+    operations=standalone_journal_access(host.database),
   )
-  let nonce = host.lookup_submitted_run_original_by_id(
-    crypto, "operator", "cli", "not-a-run-id",
+  let nonce = host.lookup_submitted_run_original_by_id_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    "not-a-run-id",
+    operations=standalone_journal_access(host.database),
   )
   let run = journal.retained(request).unwrap().unwrap()
   let after = journal.retained_submission(reference).unwrap().unwrap()
@@ -285,23 +302,39 @@ test "original Run ID requires actual current RunRead independently of submit an
   let crypto = epoch_test_crypto()
   original_selection_fixture(host, "denied-nonce", "denied-original-run")
   |> ignore
-  let denied = host.lookup_submitted_run_original_by_id(
-    crypto, "operator", "cli", "denied-original-run",
+  let denied = host.lookup_submitted_run_original_by_id_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    "denied-original-run",
+    operations=standalone_journal_access(host.database),
   )
   host.close().unwrap()
   assert_true(denied is Err(Journal(AuthorizationDenied)))
   let other = policy_host_fixture("original-id-foreign")
   original_selection_fixture(other, "foreign-nonce", "foreign-original-run")
   |> ignore
-  let principal = other.lookup_submitted_run_original_by_id(
-    crypto, "foreign", "cli", "foreign-original-run",
+  let principal = other.lookup_submitted_run_original_by_id_with_operations(
+    crypto,
+    "foreign",
+    "cli",
+    "foreign-original-run",
+    operations=standalone_journal_access(other.database),
   )
-  let connection = other.lookup_submitted_run_original_by_id(
-    crypto, "operator", "foreign", "foreign-original-run",
+  let connection = other.lookup_submitted_run_original_by_id_with_operations(
+    crypto,
+    "operator",
+    "foreign",
+    "foreign-original-run",
+    operations=standalone_journal_access(other.database),
   )
   other.close().unwrap()
-  let retired = other.lookup_submitted_run_original_by_id(
-    crypto, "operator", "cli", "foreign-original-run",
+  let retired = other.lookup_submitted_run_original_by_id_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    "foreign-original-run",
+    operations=standalone_journal_access(other.database),
   )
   assert_true(principal is Err(Journal(AuthorizationDenied)))
   assert_true(connection is Err(Journal(AuthorizationDenied)))
@@ -320,8 +353,12 @@ test "original Run ID locator refuses ambiguous same-ID admissions" {
     created_at=Some("2026-10-10T00:00:00.001Z"),
   )
   |> ignore
-  let ambiguous = host.lookup_submitted_run_original_by_id(
-    crypto, "operator", "cli", "same-run-id",
+  let ambiguous = host.lookup_submitted_run_original_by_id_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    "same-run-id",
+    operations=standalone_journal_access(host.database),
   )
   host.close().unwrap()
   assert_true(ambiguous is Err(Journal(ForeignRun)))
@@ -355,8 +392,12 @@ test "original Run ID selects its target without auditing malformed unrelated hi
   .unwrap()
   |> ignore
   let selected = host
-    .lookup_submitted_run_original_by_id(
-      crypto, "operator", "cli", "valid-selected-run",
+    .lookup_submitted_run_original_by_id_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      "valid-selected-run",
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   assert_eq(
@@ -401,8 +442,12 @@ test "adopted Host explicitly indexes pre-index arbitrary Run IDs without changi
     ),
   )
   assert_true(
-    host.lookup_submitted_run_original_by_id(
-      crypto, "operator", "cli", "legacy-arbitrary-id",
+    host.lookup_submitted_run_original_by_id_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      "legacy-arbitrary-id",
+      operations=standalone_journal_access(host.database),
     )
     is Err(Unavailable),
   )
@@ -412,8 +457,12 @@ test "adopted Host explicitly indexes pre-index arbitrary Run IDs without changi
   )
   host.migrate_journal_append_metadata("operator", "cli", 8388608L).unwrap()
   let selected = host
-    .lookup_submitted_run_original_by_id(
-      crypto, "operator", "cli", "legacy-arbitrary-id",
+    .lookup_submitted_run_original_by_id_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      "legacy-arbitrary-id",
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   assert_eq(selected.reference().wire, reference.wire)

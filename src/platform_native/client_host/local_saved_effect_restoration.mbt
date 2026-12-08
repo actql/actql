@@ -386,7 +386,7 @@ fn NativeLocalSavedEffectReview::require_saved_capture_current(
       self.selected.reference,
       request,
       now,
-      operations=Some(operations),
+      operations~,
       capture=Some(capture),
     ) {
     Ok(Some(actual)) if actual.checkpoint_cid == original.checkpoint_cid &&

@@ -113,6 +113,9 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     roles,
     first && !observe_only,
   )
+  if !observe_only {
+    self.prepare_publication_entrance(parent)
+  }
   if status ||
     (!observe_only && !quick_query && !child.flags.get("json").unwrap_or(false)) {
     command_preparation_result(self.prepare_run_observation_operation())

@@ -178,6 +178,16 @@ pub fn Store::begin_payload(
 }
 
 ///|
+pub fn Store::begin_run_payload(
+  _self : Store,
+  _request : @payload.PublicationPayloadRequest,
+  _attempt : @publication.PublicationContract,
+  _run : @publication.PublicationContract,
+) -> Result[PayloadWriter, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::acquire_payload_cleanup(
   _self : Store,
   _request : @payload.PublicationPayloadRequest,
@@ -441,8 +451,8 @@ pub fn Store::inspect_committed_run_receipt(
 }
 
 ///|
-pub fn Store::inspect_committed_result_manifest(
-  _self : Store,
+pub fn NativePublicationRead::inspect_committed_result_manifest(
+  _self : NativePublicationRead,
   _namespace_id : String,
   _authority_scope_cid : String,
   _run_definition_cid : String,
@@ -734,11 +744,13 @@ pub fn open_original_local_store_with_custody(
     @filesystem.Root,
     @filesystem.NativeFileOwnership,
   )? = None,
+  entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   ignore(existing)
   ignore(diagnostic_ceiling)
   ignore(root_ownership)
   ignore(combined_journal)
+  ignore(entrance)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 
@@ -804,20 +816,27 @@ pub fn Store::issue_public_index_entry_in_original_read(
 }
 
 ///|
-/// The operation owner either enters its independent Store or supplies the
-/// actual Write already held by the same combined Journal.
-pub(all) enum NativePublicationStoreRoute {
-  EnterPublicationStore
-  BorrowPublicationJournal(@sqlite.NativeStoreWrite)
-}
+type NativePublicationRead
 
 ///|
-type NativePublicationRead
+pub fn NativePublicationRead::retained_data_current(
+  _self : Self,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
 
 ///|
 pub fn[T] Store::with_publication_read(
   _self : Store,
-  _route : NativePublicationStoreRoute,
+  _run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn[T] Store::with_journal_publication_read(
+  _self : Store,
+  _rows : @sqlite.NativeStoreRead,
   _run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
@@ -829,10 +848,59 @@ type NativePublicationWrite
 ///|
 pub fn[T] Store::with_publication_write(
   _self : Store,
-  _route : NativePublicationStoreRoute,
+  _run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn[T] Store::with_journal_publication_write(
+  _self : Self,
+  _journal : @sqlite.NativeStoreWrite,
   _run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
   committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
   ignore(committed_context)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn require_combined_publication_layout(
+  _root : @filesystem.Root,
+  _root_path : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::reclaim_cancelled_save(
+  _self : Store,
+  _namespace_id : String,
+  _scope_cid : String,
+  _original_run_id : String,
+  _definition_cid : String,
+  _limits : @publication.CommittedPublicationLimits,
+) -> Result[Int32, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+type NativePublicationStoreEntrance
+
+///|
+pub fn reserve_native_publication_store_entrance(
+  _parent : @filesystem.Root,
+  _expected_parent : @filesystem.NativeFileOwnership,
+  _name : String,
+  _path : String,
+  _expected_root : @filesystem.NativeFileOwnership,
+) -> Result[NativePublicationStoreEntrance, NativePublicationStoreOpenError] {
+  Err(RefusedBeforeAcquisition(UnsupportedTarget))
+}
+
+///|
+pub fn NativePublicationStoreEntrance::close(
+  _self : Self,
+) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }

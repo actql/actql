@@ -220,35 +220,46 @@ fn measure_client_submission_capacity(
       Err(issue) => return Err(issue)
     }
   }
-  // Unknown retains all result names in the refresh action. For Node a
-  // policy-unavailable result can add four bytes to its availability value,
-  // but drops at least four bytes from the action's escaped list (or drops the
-  // entire list). Native verification_pending covers its other observations.
-  let observations : Array[@publication.ResultAvailability] = names.map(name => {
-    name,
-    state: @publication.Unknown,
-    reason: if node_status {
-      @publication.StoreQueryFailed
-    } else {
-      @publication.VerificationPending
-    },
-  })
-  guard @publication.issue_succeeded_run_state(
-      run_id,
-      at,
-      names,
-      observations,
-      names.map(_ => at),
-      65536,
-      8192,
-      64,
-    )
-    is Ok(state) &&
-    @publication.measure_complete_result_manifest_wire(names, rows)
+  guard @publication.measure_complete_result_manifest_wire(names, rows)
     is Some(manifest) else {
     return Err(CapacityExceeded)
   }
-  measure_terminal(state, Some(manifest), None)
+  let observed_at = names.map(_ => at)
+  let unknown_reason = if node_status {
+    @publication.StoreQueryFailed
+  } else {
+    @publication.VerificationPending
+  }
+  // A mixed success lists only the unknown Results if any are unknown, or
+  // only the available Results otherwise. Each omitted escaped name saves
+  // at least as many bytes as a longer observation for that Result adds.
+  // Measure both full lists: the all-available Node state has a shorter
+  // action but can exceed the all-unknown state with many Results.
+  for
+    (availability, reason) in [
+      (@publication.ResultAvailabilityState::Unknown, unknown_reason),
+      (
+        @publication.ResultAvailabilityState::Available,
+        @publication.ConfirmedPresent,
+      ),
+    ] {
+    let observations : Array[@publication.ResultAvailability] = names.map(name => {
+      name,
+      state: availability,
+      reason,
+    })
+    guard @publication.issue_succeeded_run_state(
+        run_id, at, names, observations, observed_at, 65536, 8192, 64,
+      )
+      is Ok(state) else {
+      return Err(CapacityExceeded)
+    }
+    match measure_terminal(state, Some(manifest), None) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
 }
 
 ///|

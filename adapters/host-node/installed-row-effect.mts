@@ -1,4 +1,5 @@
 import {createInstalledRowEffectPlanCapture} from './installed-row-effect-plan-capture.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 // The standard Host's provider-neutral installed Effect for connectors whose
 // writes change one provider object per row through a checked execution
 // Mapping or a checked Command contract (see installed-row-source.mjs for the
@@ -509,7 +510,8 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   });
   const managedReadChild = createInstalledRowEffectReadChild<RowMember>({ownerOf, recipeOf, requireSynchronousEffectResource, fail});
   const {describeMember, checkRows, observeRows} = createInstalledRowEffectReadOperations<RowMember>({
-    ownerOf, recipeOf, managedReadChild, resourceFields, readDecision, sameValue, cidPattern, fail,
+    ownerOf, requestValidation: ownRuntimeRequestValidation(moon), recipeOf, managedReadChild,
+    resourceFields, readDecision, sameValue, cidPattern, fail,
   }) as ReturnType<typeof createInstalledRowEffectReadOperations<RowMember>> &
     Pick<CaptureControls, 'describeMember' | 'checkRows' | 'observeRows'>;
 

@@ -451,30 +451,6 @@ fn require_local_historical_runtime_implementation() -> Result[
 }
 
 ///|
-/// Original files come only from this authenticated adoption. The predecessor
-/// expectation is the retained installed-109 receipt, not the candidate's SHA.
-/// Binding observes compatibility inputs; only explicit upgrade can append.
-pub fn NativeLocalHostConnection::bind_packaged_runtime(
-  self : NativeLocalHostConnection,
-  current : NativeLocalPackagedRuntime,
-  principal : String,
-  connection : String,
-  environment_file : String,
-  run_file : String,
-  runtime_file : String,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  self.bind_packaged_runtime_with_access(
-    current,
-    principal,
-    connection,
-    environment_file,
-    run_file,
-    runtime_file,
-    native_local_runtime_binding_access(self),
-  )
-}
-
-///|
 fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
   self : NativeLocalHostConnection,
   current : NativeLocalPackagedRuntime,
@@ -484,7 +460,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
   run_file : String,
   runtime_file : String,
   access : NativeLocalRuntimeBindingAccess,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   native_timing_begin(16)
   defer native_timing_end(16)
@@ -540,10 +516,9 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         None =>
           local_runtime_capacity_environment_compatible(authored, installed)
         Some(providers) => {
-          guard operations is Some(original) &&
-            fund_local_runtime_configured_environment(
-              authored, installed, original,
-            ) else {
+          guard fund_local_runtime_configured_environment(
+            authored, installed, operations,
+          ) else {
             return Err(CapacityExceeded)
           }
           local_runtime_configured_model_environment_compatible(

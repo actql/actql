@@ -154,10 +154,11 @@ test "checkpoint locator collision refuses without replacing the original bindin
   let before = database.read("client_checkpoint_id_index", key).unwrap()
   assert_true(
     journal.transaction(() => {
-      journal.save_checkpoint_id_index({ ..waiting, checkpoint: None, }, {
-        ..waiting,
-        request: other,
-      })
+      journal.save_checkpoint_id_index(
+        { ..waiting, checkpoint: None, },
+        { ..waiting, request: other, },
+        standalone_journal_access(database),
+      )
     })
     is Err(CustodyLost),
   )
@@ -263,7 +264,7 @@ test "Journal rolls back the Run CAS and prior locator after checkpoint index co
         Err(issue) => return Err(Physical(issue))
         Ok(_) => ()
       }
-      let result = journal.save_with_operations(next, operations=Some(access))
+      let result = journal.save_with_operations(next, operations=access)
       observed_collision = result is Err(CustodyLost)
       let changed = database.read("client_runs", run_key).unwrap()
       observed_cas = changed.revision == original_run.revision + 1L &&
@@ -365,7 +366,7 @@ test "checkpoint locator removal refuses foreign routing before invoking a callb
       journal.save_checkpoint_id_index(
         waiting,
         { ..waiting, checkpoint: None, },
-        operations=Some(access),
+        access,
       )
     })
     is Err(Physical(@sqlite.Collision)),

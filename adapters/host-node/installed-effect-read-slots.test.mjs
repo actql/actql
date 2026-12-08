@@ -75,7 +75,7 @@ test('named credential read slots reject duplicate slots/indexes mixed legacy se
 
 function readFixture() {
   const recipe = capture(recipeInput()), site = {}, calls = [], consumed = [];
-  const member = {resource: 'companies'}, originalTarget = {grant: {}}, targetView = {grant: originalTarget.grant};
+  const member = {resource: 'companies'}, originalTarget = {grant: {}}, targetView = {grant: originalTarget.grant, useId: 'target'};
   const managedReadChild = createInstalledRowEffectReadChild({recipeOf: () => recipe,
     ownerOf: () => ({site}), fail, requireSynchronousEffectResource});
   const read = managedReadChild({member, phase: 'capture-target',
@@ -95,6 +95,9 @@ test('named credential read caller keeps metadata authorization separate from sa
   const after = f.read(metadata, {grant: metadata.grant, useId: 'schema-after', maxResponseBytes: 64}, 3, 'schema-after');
   assert.strictEqual(before.originalAuthorization, metadata); assert.strictEqual(after.originalAuthorization, metadata);
   assert.strictEqual(target.originalAuthorization, f.originalTarget);
+  assert.equal(target.boundedReadUse, f.targetView.useId);
+  assert.equal(before.boundedReadUse, 'schema-before');
+  assert.equal(after.boundedReadUse, 'schema-after');
   assert.deepEqual(f.consumed, [f.targetView]);
   assert.deepEqual(f.calls.map(value => [value.credentialSlot, value.resource, value.purpose]), [
     ['schema-before', 'properties', 'read'], ['target', 'companies', 'target-read'], ['schema-after', 'properties', 'read'],
@@ -111,6 +114,14 @@ test('named credential read caller refuses missing slot foreign grant and oversi
     {code: 'ForeignInstalledEffectReadChild'});
     assert.deepEqual(f.calls, []); assert.deepEqual(f.consumed, []);
   }
+});
+
+test('a retained target grant cannot substitute another row use before physical acquisition', () => {
+  const f = readFixture();
+  assert.throws(() => f.read(f.targetView, {grant: f.targetView.grant,
+    useId: 'another-row', maxResponseBytes: 64}, 3, 'target'), {code: 'ForeignInstalledEffectReadChild'});
+  assert.deepEqual(f.consumed, []);
+  assert.deepEqual(f.calls, []);
 });
 
 test('named credential read caller preserves child binding and immutable request bound over caller input', async () => {

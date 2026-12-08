@@ -44,8 +44,8 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
   Cause,
   Issue,
 ] {
-  let attempt : Ref[NativeSavedResultWriteAttempt?] = Ref(None)
-  let unissued : Ref[NativeClientRunJournalIssue?] = Ref(None)
+  let original_database : Ref[@sqlite.Database?] = Ref(None)
+  let commit_failure : Ref[NativeClientRunJournalIssue?] = Ref(None)
   let write_plan = match delivery_clock {
     Some(clock) if plan.mutations
       .iter()
@@ -67,26 +67,20 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
   let outcome = compare_exchange_native_journal_plan(
     write => {
       with_read(capture => {
-        let result = write(capture)
-        if result is Ok(JournalCommitUncertain(issue)) &&
-          native_saved_result_commit_observation(issue) is Some(observation) &&
-          capture.opening is JournalAcquired(host) {
-          if observation.result is Err({ reply: @sqlite.SqlNotIssued, .. }) {
-            unissued.val = Some(issue)
-          } else {
-            attempt.val = Some({
-              database: host.database,
-              changes: plan.mutations,
-              observed: false,
-            })
-          }
+        if capture.opening is JournalAcquired(host) {
+          original_database.val = Some(host.database)
         }
-        result
+        write(capture)
       })
     },
     write_plan,
     current,
-    commit_cause,
+    issue => {
+      // The Journal preserves the physical COMMIT failure even when returning
+      // the enclosing Read fails. Keep that same observation with this plan.
+      commit_failure.val = Some(issue)
+      commit_cause(issue)
+    },
     return_cause,
     delivery_reservation~,
     delivery_deletion~,
@@ -96,11 +90,21 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
     @host.Conflict(issue) => Conflict(issue)
     @host.DefinitelyNotCommitted(issue) => DefinitelyNotCommitted(issue)
     @host.Unavailable(issue) => Unavailable(issue)
-    @host.OutcomeUnknown(_, cause) =>
-      match unissued.val {
-        Some(issue) => DefinitelyNotCommitted(commit_issue(issue))
-        None => OutcomeUnknown(attempt.val, cause)
+    @host.OutcomeUnknown(_, cause) => {
+      guard original_database.val is Some(database) &&
+        commit_failure.val is Some(issue) &&
+        native_saved_result_commit_observation(issue) is Some(observation) else {
+        return OutcomeUnknown(None, cause)
       }
+      if observation.result is Err({ reply: @sqlite.SqlNotIssued, .. }) {
+        DefinitelyNotCommitted(commit_issue(issue))
+      } else {
+        OutcomeUnknown(
+          Some({ database, changes: plan.mutations, observed: false, }),
+          cause,
+        )
+      }
+    }
   }
 }
 
@@ -122,12 +126,16 @@ pub fn[Mark, Evidence, Cause] read_native_saved_result_attempt(
     !attempt.observed else {
     return Err(SavedResultAttemptUnresolved)
   }
+  // Fence reentry during observation. A returned comparison is conclusive;
+  // a failed physical lookup still belongs to this same terminal attempt.
   attempt.observed = true
-  store
-  .observe_saved_result_commit(attempt.database, changes, rows => {
+  let observed = store.observe_saved_result_commit(attempt.database, changes, rows => {
     confirm({ original: SavedResultWriteOriginal(rows), stamp: None, })
   })
-  .map_err(cause => SavedResultStorageFailure(storage_cause(cause)))
+  if observed is Err(_) {
+    attempt.observed = false
+  }
+  observed.map_err(cause => SavedResultStorageFailure(storage_cause(cause)))
 }
 
 ///|

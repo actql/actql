@@ -20,22 +20,6 @@ enum actql_owned_status {
 int actql_native_owned_acquire(size_t capacity, uint64_t generation,
                         const unsigned char recipe[32],
                         actql_owned_capacity **out);
-/* Explicit non-moving addition to the same anonymous root after its original
- * Resource reservation has grown. Current transferred original required.
- * expected_bytes must equal the current physical amount; stale/lost-result
- * retries refuse unchanged. Additional bytes include their own controls, whose
- * actual amount is returned in an initially empty slot. No growth of FD-backed
- * or carved domains, implicit allocation retry, ledger grant or new generation.
- * Failure leaves physical capacity and output unchanged. */
-int actql_native_owned_grow(actql_owned_capacity *lease, size_t expected_bytes,
-                            size_t additional_bytes, uint64_t *control_bytes);
-/* Actual new-segment control layout only; neither acquisition nor authority.
- * The output slot must be empty and the original capacity remains unchanged. */
-int actql_native_owned_growth_control_bytes(actql_owned_capacity *lease,
-    size_t bytes, uint64_t *out);
-/* Read-only additional segment layout for an actual original allocation. */
-int actql_native_owned_growth_for_payload_bytes(actql_owned_capacity *lease,
-    size_t payload_bytes, uint64_t *out);
 /* One transfer to the original LocalCore; this does not issue a Core grant. */
 int actql_native_owned_transfer(actql_owned_capacity *lease, uint64_t generation,
                          const unsigned char recipe[32]);
@@ -89,27 +73,8 @@ int actql_native_owned_allocate(actql_owned_capacity *lease, size_t bytes,
 int actql_native_owned_protect(actql_owned_capacity *lease, void *allocation,
                         size_t offset, size_t length, int protection);
 int actql_native_owned_seal_readonly(actql_owned_capacity *lease, void *allocation);
-/* The caller lends its original readonly, nofollow FD. Failure after allocation
- * leaves *out in the original lease for cleanup; it is not an accepted image. */
-int actql_native_owned_capture_image_fd(actql_owned_capacity *lease, int fd,
-                                        size_t expected_bytes, size_t maximum_bytes,
-                                        const unsigned char digest[32], void **out);
 /* Retirement keeps a failed physical cleanup in the same native lease. */
 int actql_native_owned_retire(actql_owned_capacity *lease, void *allocation);
-/* Rust-only internal storage. A token identifies the original live slot and is
- * consumed once; it is not a grant. Storage/metadata stay in this same holding.
- * Allocate requires the original current scope. Retirement retains its original
- * lease after scope exit, but never re-adopts an inherited/foreign process. */
-int actql_native_owned_rust_allocate(actql_owned_capacity *lease, size_t bytes,
-    size_t alignment, void **out, uint64_t *token);
-int actql_native_owned_rust_retire(actql_owned_capacity *lease, void *allocation,
-                                   uint64_t token);
-/* Read-only physical containment inside one live Rust allocation. The trusted
- * native caller must retain its original owning buffer/handle for the entire
- * read. This does not identify a stale pointer after reuse, issue a borrow or
- * authority, or make a heap page a generic/protectable/exportable span. */
-int actql_native_owned_contains_live_rust_span(actql_owned_capacity *lease,
-                                               const void *address, size_t bytes);
 /* Requires all children retired. Failure preserves the original pointer. */
 int actql_native_owned_try_close(actql_owned_capacity **lease);
 

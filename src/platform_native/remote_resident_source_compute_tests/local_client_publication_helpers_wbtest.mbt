@@ -208,7 +208,7 @@ fn local_client_publication_context(
   let pending = prepare(result).unwrap()
   assert_true(
     store
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.inspect_committed_publication(
         intent.namespace_id,
         intent.authority_scope_cid,
@@ -398,7 +398,7 @@ fn local_client_read_committed_result(
   attempt : String,
 ) -> Unit raise {
   let resolved = store
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.resolve_committed_result(
         "native-client-fixture",
         @host.client_request_authority_scope_cid(request),

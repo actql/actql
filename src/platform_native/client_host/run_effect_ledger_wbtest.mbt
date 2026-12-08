@@ -59,6 +59,7 @@ fn effect_row_test_claim(
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Ok(Claimed(claim)) else {
     fail("original resume claim missing")
@@ -72,13 +73,14 @@ test "Native row dispatch custody is atomic and repeated claims never dispatch a
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Ok(DispatchRecorded(dispatch)) else {
     fail("original dispatch missing")
@@ -92,13 +94,14 @@ test "Native row dispatch custody is atomic and repeated claims never dispatch a
   assert_eq(@effect.effect_ledger_entry_state_code(history[0]), 0)
   assert_true(@effect.effect_ledger_entry_follows(None, history[0]))
   assert_true(@effect.effect_ledger_entry_follows(Some(history[0]), history[1]))
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       basis,
       () => true,
       () => 1002L,
+      standalone_journal_access(journal.database),
     )
     is Ok(OriginalRowRetained(prior)) else {
     fail("duplicate was dispatched")
@@ -121,13 +124,14 @@ test "Native lease takeover restores original possibly-sent row rather than issu
   let (journal, request, _) = resume_test_approved(database)
   let first = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       first,
       locator,
       key,
       basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Ok(DispatchRecorded(dispatch)) else {
     fail("dispatch missing")
@@ -157,13 +161,14 @@ test "Native lease takeover restores original possibly-sent row rather than issu
       (other_locator, other_key, other_basis),
     ] {
     assert_true(
-      journal.record_effect_row_dispatch(
+      journal.record_effect_row_dispatch_with_operations(
         first,
         target,
         dispatch_key,
         row_basis,
         () => true,
         () => 1101L,
+        standalone_journal_access(journal.database),
       )
       is Err(Checkpoint(StaleRevision)),
     )
@@ -175,13 +180,14 @@ test "Native lease takeover restores original possibly-sent row rather than issu
     fail("original Run missing after stale claim")
   }
   assert_eq(after.revision, before.revision)
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       second,
       locator,
       key,
       basis,
       () => true,
       () => 1101L,
+      standalone_journal_access(journal.database),
     )
     is Ok(OriginalRowRetained(original)) else {
     fail("takeover dispatched a possibly-sent row")
@@ -215,13 +221,14 @@ test "Native unknown observation remains durable and idempotent after cancellati
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Ok(DispatchRecorded(dispatch)) else {
     fail("dispatch missing")
@@ -231,7 +238,13 @@ test "Native unknown observation remains durable and idempotent after cancellati
   }
   journal.accept_fixture_cancellation(before)
   assert_true(
-    journal.effect_resume_fence(claim, () => true, () => 1100L) is Ok(Stale),
+    journal.effect_resume_fence_with_operations(
+      claim,
+      () => true,
+      () => 1100L,
+      standalone_journal_access(journal.database),
+    )
+    is Ok(Stale),
   )
   let unknown = journal.record_effect_row_unknown(dispatch).unwrap()
   assert_eq(@effect.effect_ledger_entry_state_code(unknown), 5)
@@ -303,13 +316,14 @@ test "Native reopened original dispatch restores observation without approval or
     journal.restore_effect_row_observation(request, locator, () => true)
     is Ok(None),
   )
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Ok(DispatchRecorded(sent)) else {
     fail("original dispatch missing")
@@ -361,20 +375,27 @@ test "Native row claim checks current resume fence Preview and original logical 
   let claim = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
   assert_true(
-    journal.record_effect_row_dispatch(
+    journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       basis,
       () => false,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Err(AuthorizationDenied),
   )
   assert_true(
-    journal.record_effect_row_dispatch(claim, locator, key, basis, () => true, () => {
-      1100L
-    })
+    journal.record_effect_row_dispatch_with_operations(
+      claim,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1100L,
+      standalone_journal_access(journal.database),
+    )
     is Err(Checkpoint(StaleRevision)),
   )
   let (other_locator, other_key, other_basis) = effect_row_test_binding(
@@ -382,13 +403,14 @@ test "Native row claim checks current resume fence Preview and original logical 
     preview="sha256:" + "4".repeat(64),
   )
   assert_true(
-    journal.record_effect_row_dispatch(
+    journal.record_effect_row_dispatch_with_operations(
       claim,
       other_locator,
       other_key,
       other_basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Err(Checkpoint(InvalidMaterial)),
   )
@@ -397,13 +419,14 @@ test "Native row claim checks current resume fence Preview and original logical 
     foreign,
   )
   assert_true(
-    journal.record_effect_row_dispatch(
+    journal.record_effect_row_dispatch_with_operations(
       claim,
       foreign_locator,
       foreign_key,
       foreign_basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Err(Checkpoint(InvalidMaterial)),
   )
@@ -416,10 +439,18 @@ test "Native row claim checks current resume fence Preview and original logical 
   }
   assert_eq(before.checkpoint.unwrap().effect_ledger.length(), 0)
   assert_true(
-    journal.record_effect_row_dispatch(claim, locator, key, basis, () => true, () => {
-      journal.accept_fixture_cancellation(before)
-      1001L
-    })
+    journal.record_effect_row_dispatch_with_operations(
+      claim,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => {
+        journal.accept_fixture_cancellation(before)
+        1001L
+      },
+      standalone_journal_access(journal.database),
+    )
     is Ok(NoSend),
   )
   guard journal.lookup(request, true) is Ok(Retained(after)) else {
@@ -442,7 +473,7 @@ test "Native row dispatch distinguishes precommit failure from lost committed re
       fail("Run missing")
     }
     assert_true(
-      journal.record_effect_row_dispatch(
+      journal.record_effect_row_dispatch_with_operations(
         claim,
         locator,
         key,
@@ -456,6 +487,7 @@ test "Native row dispatch distinguishes precommit failure from lost committed re
           }
           1001L
         },
+        standalone_journal_access(journal.database),
       )
       is Err(JournalStepFailed(step, None)) &&
       journal_test_original_commit_failure(step, reply_lost),
@@ -524,9 +556,15 @@ test "Native row dispatch distinguishes precommit failure from lost committed re
       at=1100L,
     )
     let action = journal
-      .record_effect_row_dispatch(next, locator, key, basis, () => true, () => {
-        1101L
-      })
+      .record_effect_row_dispatch_with_operations(
+        next,
+        locator,
+        key,
+        basis,
+        () => true,
+        () => 1101L,
+        standalone_journal_access(journal.database),
+      )
       .unwrap()
     if reply_lost {
       assert_true(action is OriginalRowRetained(_))
@@ -543,13 +581,14 @@ test "Native ledger custody refuses missing chain duplicate entry and changed im
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Ok(DispatchRecorded(_)) else {
     fail("dispatch missing")
@@ -587,13 +626,14 @@ test "Native ledger custody refuses missing chain duplicate entry and changed im
     basis.retention_contract_cid,
   ).unwrap()
   assert_true(
-    journal.record_effect_row_dispatch(
+    journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       changed,
       () => true,
       () => 1002L,
+      standalone_journal_access(journal.database),
     )
     is Err(Checkpoint(InvalidMaterial)),
   )
@@ -608,13 +648,14 @@ test "Native missing or rewritten row history is refused against independent ori
     let (journal, request, _) = resume_test_approved(database)
     let claim = effect_row_test_claim(journal, request)
     let (locator, key, basis) = effect_row_test_binding(request)
-    guard journal.record_effect_row_dispatch(
+    guard journal.record_effect_row_dispatch_with_operations(
         claim,
         locator,
         key,
         basis,
         () => true,
         () => 1001L,
+        standalone_journal_access(journal.database),
       )
       is Ok(DispatchRecorded(_)) else {
       fail("original dispatch missing")
@@ -663,13 +704,14 @@ test "Native missing or rewritten row history is refused against independent ori
       is Err(CustodyLost),
     )
     assert_true(
-      journal.record_effect_row_dispatch(
+      journal.record_effect_row_dispatch_with_operations(
         claim,
         locator,
         key,
         basis,
         () => true,
         () => 1002L,
+        standalone_journal_access(journal.database),
       )
       is Err(CustodyLost),
     )
@@ -701,7 +743,14 @@ test "Native retained Checkpoint without its original custody witness is not rep
   )
   journal.bind_run(request, prepared, compiled, definition, true).unwrap()
   |> ignore
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   journal.claim_physical_start(request, true).unwrap() |> ignore
   guard journal.lookup(request, true) is Ok(Retained(before)) else {
     fail("Run missing")
@@ -754,13 +803,14 @@ test "Native row storage capacity refusal leaves both original history and custo
       .read("client_effect_custody", @host.client_request_scope_cid(request))
       .unwrap()
     match
-      journal.record_effect_row_dispatch(
+      journal.record_effect_row_dispatch_with_operations(
         claim,
         locator,
         key,
         basis,
         () => true,
         () => 1001L,
+        standalone_journal_access(journal.database),
       ) {
       Ok(DispatchRecorded(_)) => ()
       Err(Physical(@sqlite.BodyTooLarge))

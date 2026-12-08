@@ -67,7 +67,7 @@ export async function readGcsKeyedContent({moon, requestWire, columns, resolveRe
     fail('GcsKeyedResourceUnavailable');
   }
   const target = Object.freeze({...locator, generation: request.version});
-  const initialAuthorization = await beginRequest(gcsMetadataRequestWire(target));
+  const initialAuthorization = await beginRequest(gcsMetadataRequestWire(target, credential));
   signal?.throwIfAborted();
   let mediaCharge: unknown;
   const captured = await readGcsVersionedContent({moon, target, limits, signal,

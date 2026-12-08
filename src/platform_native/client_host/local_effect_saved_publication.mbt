@@ -170,6 +170,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
     original.wire_limits.max_nodes,
     original.wire_limits.max_depth,
     original_host=Some(self.host),
+    original_operation=publisher.operation,
     request_authorize=Some((context, facts) => {
       publisher.authorize_request(context, facts)
     }),
@@ -189,36 +190,30 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
           return Err(SelectionMismatch)
         }
         host.journal
-        .bind_publication(
-          self.request,
-          binding,
-          current,
-          operations=Some(operations),
-        )
+        .bind_publication(self.request, binding, current, operations)
         .map_err(issue => Journal(issue))
       })
       .map_err(issue => NativeLocalSavedEffectPublicationIssue::Publisher(issue))
     }),
-    fence_original=Some((binding, commit) => {
+    fence_original=Some((binding, _, borrowed) => {
       guard (!self.settlement_only || recover_prepared) &&
         self.action is Some(Claimed(claim)) else {
         return Err(@native_publication.CommitFenceUnavailable)
       }
       // Retain a real committed/lost reply before the original Read return.
       // An outer return failure is never evidence that commit did not happen.
-      let output : Ref[
-        Result[
-          @native_publication.NativeRunPublicationResult,
-          @native_publication.NativeRunPublicationIssue,
-        ]?,
-      ] = Ref(None)
+      let output : Ref[NativeClientPublicationFenceResult?] = Ref(None)
       guard store.uses_combined_publication() &&
         (publisher.operation, publisher.journal_operation)
         is (Some(operation), Some(journal)) &&
         physical_equal(operation, journal) else {
         return Err(@native_publication.CommitFenceUnavailable)
       }
-      let captured = publisher.with_original_journal_read((host, operations) => {
+      let captured = publisher.with_original_borrowed_journal((
+        host,
+        operations,
+        write,
+      ) => {
         if !physical_equal(host, self.host) {
           return Err(SelectionMismatch)
         }
@@ -239,8 +234,8 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
                 is Ok(_)
               )
             },
-            () => commit(operations.publication_route),
-            operations=Some(operations),
+            () => borrowed(write),
+            operations,
             atomic_publication=true,
           ) {
           Ok(value) => {
@@ -588,4 +583,51 @@ pub fn NativeLocalEffectResumeOriginal::settle_saved_publication_in_original_rea
     .map_err(issue => NativeLocalPublisherBindingIssue::Adoption(issue))
   })
   .map_err(issue => NativeLocalSavedEffectPublicationIssue::Publisher(issue))
+}
+
+///|
+/// The saved computation and actual receipt ledger remain in custody. Only
+/// the remaining Result save is stopped. This path cannot call a provider.
+pub fn NativeLocalEffectResumeOriginal::retain_cancelled_file_save_in_original_read(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  now : String,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
+  guard self.subject is Some(SavedSigningSubject(read)) &&
+    self.action is Some(Claimed(_)) &&
+    !self.retired &&
+    publisher.authority.capture is Some(capture) &&
+    physical_equal(capture, read.owner.capture) &&
+    physical_equal(self.host, publisher.authority.host) &&
+    physical_equal(read.owner.store, publisher.store) &&
+    @host.client_request_identity_relation(self.request, publisher.request) ==
+    @host.SameRequest else {
+    return Err(Construction)
+  }
+  let original = self.application_original_in_original_read()
+  match original {
+    Err(issue) => Err(Original(issue))
+    Ok(original) =>
+      capture
+      .retain_cancelled_save_in_original_read(
+        publisher,
+        self.reference,
+        now,
+        @host.client_effect_compilation_result_names(
+          original.materials.compilation,
+        ),
+        (journal, record, reads) => {
+          journal
+          .recover_file_effect_members_locked(
+            record,
+            original.effect_preview(),
+            original.wire_limits,
+            reads,
+            cancellation_expected=true,
+          )
+          .map(_ => false)
+        },
+      )
+      .map_err(issue => Publisher(Adoption(issue)))
+  }
 }

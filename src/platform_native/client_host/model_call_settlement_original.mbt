@@ -242,7 +242,7 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
                 host.database,
                 "client_model_call_originals",
                 saved.scope_cid,
-                Some(operations),
+                operations,
               ) {
               Ok(value) => value
               Err(@sqlite.NotFound) => return Err(CustodyLost)
@@ -261,7 +261,7 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
                 1L,
                 self.capture.max_snapshot_bytes,
                 saved.count.to_int64() * 2L,
-                Some(operations),
+                operations,
               ) {
               Ok(_) => ()
               Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
@@ -272,7 +272,7 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
               "client_model_call_settlements",
               saved.attempt_cid,
               body,
-              Some(operations),
+              operations,
             )
             .map(_ => ())
             .map_err(issue => Physical(issue))

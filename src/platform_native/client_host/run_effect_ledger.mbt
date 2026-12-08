@@ -67,9 +67,9 @@ fn NativeClientRunJournal::save_effect_ledger(
   self : NativeClientRunJournal,
   original : NativeClientRunRecord,
   entries : Array[@effect.EffectLedgerEntry],
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
-  let reads = operations.map(original => original.reads)
+  let reads = Some(operations.reads)
 
   match confirm_effect_ledger_custody(self.database, original, reads~) {
     Ok(_) => ()
@@ -142,27 +142,6 @@ pub enum NativeClientEffectRowDispatchAction {
 /// Its exact prepared/dispatching chain is committed with the original Run
 /// revision under the current resume fence. Commit uncertainty returns no
 /// dispatch handle. No outcome, terminality or cleanup is inferred here.
-pub fn NativeClientRunJournal::record_effect_row_dispatch(
-  self : NativeClientRunJournal,
-  claim : NativeClientEffectResumeClaim,
-  locator : @effect.LogicalItemLocator,
-  key : @effect.EffectDispatchKey,
-  basis : @effect.EffectLedgerBasis,
-  current : () -> Bool,
-  clock : () -> Int64,
-) -> Result[NativeClientEffectRowDispatchAction, NativeClientRunJournalIssue] {
-  self.record_effect_row_dispatch_with_operations(
-    claim,
-    locator,
-    key,
-    basis,
-    current,
-    clock,
-    None,
-  )
-}
-
-///|
 fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
   self : NativeClientRunJournal,
   claim : NativeClientEffectResumeClaim,
@@ -171,13 +150,12 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
   basis : @effect.EffectLedgerBasis,
   current : () -> Bool,
   clock : () -> Int64,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientEffectRowDispatchAction, NativeClientRunJournalIssue] {
-  if operations is Some(original) &&
-    !physical_equal(self.database, original.reads.database) {
+  if !physical_equal(self.database, operations.reads.database) {
     return Err(CustodyLost)
   }
-  let reads = operations.map(original => original.reads)
+  let reads = Some(operations.reads)
 
   if !current() {
     return Err(AuthorizationDenied)
@@ -285,7 +263,12 @@ pub fn NativeClientRunJournal::record_effect_row_unknown(
     }
     let next = entries.copy()
     next.push(unknown)
-    match self.save_effect_ledger(record, next) {
+    match
+      self.save_effect_ledger(
+        record,
+        next,
+        operations=standalone_journal_access(self.database),
+      ) {
       Ok(_) => Ok(unknown)
       Err(issue) => Err(issue)
     }

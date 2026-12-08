@@ -4,7 +4,7 @@
 fn local_initial_signing_original_history_locked(
   host : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   @credential_resource.NativeLocalSigningHistoryCandidate,
   @credential_resource.NativeCredentialResourceIssue,
@@ -12,11 +12,11 @@ fn local_initial_signing_original_history_locked(
   guard original.grant is SigningGrant(grant) else {
     return Err(@credential_resource.InvalidConfiguration)
   }
-  let access : @credential_resource.NativeLocalSigningHistoryReadAccess? = operations.map(value => {
-      database: value.reads.database,
-      lookup_claim: value.lookup_claim,
-      read: value.reads.read,
-      scan: value.reads.scan,
+  let access : @credential_resource.NativeLocalSigningHistoryReadAccess? = Some({
+      database: operations.reads.database,
+      lookup_claim: operations.lookup_claim,
+      read: operations.reads.read,
+      scan: operations.reads.scan,
     },
   )
   if @credential.local_signing_credential_grant_scope(grant).purpose ==

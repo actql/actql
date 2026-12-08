@@ -238,6 +238,7 @@ fn NativeClientRunJournal::fence_publication(
       binding,
       current,
       commit,
+      standalone_journal_access(self.database),
       atomic_publication~,
     ) {
     Ok(outcome) => outcome
@@ -259,7 +260,7 @@ fn NativeClientRunJournal::fence_publication_outcome(
     @native_publication.NativeRunPublicationResult,
     @native_publication.NativeRunPublicationIssue,
   ],
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations : NativeClientJournalOperationAccess,
   atomic_publication~ : Bool = false,
 ) -> Result[
   Result[
@@ -271,20 +272,35 @@ fn NativeClientRunJournal::fence_publication_outcome(
   if !current() {
     return Ok(Err(@native_publication.AccessDenied))
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let mut refused = None
   let outcome = self.transaction_with_reads(
     () => {
+      // An independent cancellation can advance the Run while this process
+      // holds the payload lock. Re-select the original inside the commit
+      // transaction before consulting the cancellation head.
+      if atomic_publication {
+        self.invalidate_operation_run()
+      }
       guard self.retained(request, reads~) is Ok(Some(run)) &&
         @publication.publication_contract_identity(run.definition) ==
         @publication.publication_contract_identity(definition) &&
         run.publication_binding == Some(binding) &&
-        run.physical_start_claimed &&
-        !run.cancellation_requested() else {
+        run.physical_start_claimed else {
         return Err(CustodyLost)
       }
       if !current() {
         return Err(AuthorizationDenied)
+      }
+      if run.cancellation_requested() {
+        if atomic_publication {
+          // Preserve confirmed pre-commit refusal separately from SQL Unknown.
+          refused = Some(
+            @native_publication.NativeRunPublicationIssue::SaveCancelled,
+          )
+          return Err(ChangedIntent)
+        }
+        return Err(CustodyLost)
       }
       if atomic_publication {
         self.operation_record = Some(run)
@@ -314,12 +330,12 @@ fn NativeClientRunJournal::bind_publication(
   request : @host.ClientRequestIdentity,
   binding : String,
   current : () -> Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {
       let run = match self.retained(request, reads~) {
@@ -360,7 +376,12 @@ pub fn NativeClientRunJournal::bind_installed_publication(
   publication : NativeClientCancellationPublication,
   current : () -> Bool,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  self.bind_installed_publication_with_operations(request, publication, current)
+  self.bind_installed_publication_with_operations(
+    request,
+    publication,
+    current,
+    standalone_journal_access(self.database),
+  )
 }
 
 ///|
@@ -369,13 +390,13 @@ fn NativeClientRunJournal::bind_installed_publication_with_operations(
   request : @host.ClientRequestIdentity,
   publication : NativeClientCancellationPublication,
   current : () -> Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
   }
   guard publication.binding is Some(binding) else { return Err(Encoding) }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {
       let run = match self.retained(request, reads~) {

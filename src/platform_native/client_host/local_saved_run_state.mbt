@@ -5,6 +5,7 @@ struct NativeClientSavedRunState {
   original : @host.ClientRunStateOriginal?
   state_wire : String
   control_revision : Int64
+  cancellation_requested : Bool
 }
 
 ///|
@@ -28,6 +29,16 @@ pub fn NativeClientSavedRunState::is_original_checkpoint(
   self : NativeClientSavedRunState,
 ) -> Bool {
   self.original is None
+}
+
+///|
+pub fn NativeClientSavedRunState::cancellation_requested(self : Self) -> Bool {
+  self.cancellation_requested
+}
+
+///|
+pub fn NativeClientSavedRunState::has_published_manifest(self : Self) -> Bool {
+  self.original is Some(original) && original.original_manifest() is Some(_)
 }
 
 ///|
@@ -82,10 +93,10 @@ fn NativeClientRunJournal::retain_observed_run_state(
   request : @host.ClientRequestIdentity,
   observed : NativeLocalObservedRunState,
   authority : NativeLocalPolicyAuthority,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   settlement~ : NativeLocalEffectPublicationSettlement? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {
       if (observed.effect_outcomes is Some(_)) != (settlement is Some(_)) {
@@ -205,7 +216,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
   candidate_wire : String,
   manifest : @publication.PublicationContract?,
   current : () -> Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
   model_unknown~ : (String, String)? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
@@ -306,28 +317,13 @@ fn NativeClientRunJournal::retain_run_state_locked(
     original: Some(state),
     state_wire: state.state_wire(),
     control_revision: run.revision,
+    cancellation_requested: run.cancellation_requested(),
   })
 }
 
 ///|
 /// Save only the original actual-Store opaque observation, under current
 /// adopted RunRead. Old compiler Allow is metadata, never current permission.
-pub fn NativeLocalHostConnection::retain_submitted_run_state(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  reference : NativeClientSubmissionReference,
-  request : @host.ClientRequestIdentity,
-  observed : NativeLocalObservedRunState,
-  now : Double,
-) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
-  self.retain_submitted_run_state_with_operations(
-    crypto, principal, connection, reference, request, observed, now,
-  )
-}
-
-///|
 fn NativeLocalHostConnection::retain_submitted_run_state_with_operations(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
@@ -337,7 +333,7 @@ fn NativeLocalHostConnection::retain_submitted_run_state_with_operations(
   request : @host.ClientRequestIdentity,
   observed : NativeLocalObservedRunState,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
   settlement~ : NativeLocalEffectPublicationSettlement? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
@@ -390,21 +386,6 @@ fn NativeLocalHostConnection::retain_submitted_run_state_with_operations(
 ///|
 /// Restore exact saved bytes without Store open, publication, preparation or
 /// execution. Missing legacy state remains Unavailable; current is independent.
-pub fn NativeLocalHostConnection::lookup_submitted_run_state(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  reference : NativeClientSubmissionReference,
-  request : @host.ClientRequestIdentity,
-  now : Double,
-) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
-  self.lookup_submitted_run_state_with_operations(
-    crypto, principal, connection, reference, request, now,
-  )
-}
-
-///|
 fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
@@ -413,7 +394,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
   reference : NativeClientSubmissionReference,
   request : @host.ClientRequestIdentity,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
   model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
@@ -447,10 +428,10 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
   request : @host.ClientRequestIdentity,
   now : Double,
   authority : NativeLocalPolicyAuthority,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   // Status is already admitted in this Read. The Model evidence readers
   // still check it across external Store calls.
   let current = () => {
@@ -479,12 +460,9 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
         .saved_run_state_locked(reference, request, reads~)
         .bind(saved => {
           let (submitted, run) = saved
-          let model = match (authority.capture, operations, model_store) {
-            (
-              Some(captured),
-              Some(access),
-              Some((store, namespace_id, operation)),
-            ) =>
+          let model = match (authority.capture, model_store) {
+            (Some(captured), Some((store, namespace_id, operation))) if operations.reads.before_metadata_construction
+              is Some(_) =>
               Some(
                 (
                   (attempt, raw) => {
@@ -495,7 +473,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
                       namespace_id,
                       operation,
                       (attempt, raw),
-                      access,
+                      operations,
                     )
                   },
                   (attempt, digest) => {
@@ -506,7 +484,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
                       namespace_id,
                       operation,
                       (attempt, digest),
-                      access,
+                      operations,
                     )
                   },
                 ),
@@ -514,6 +492,15 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
             _ => None
           }
           match restore_native_saved_run_state(submitted, run, model~) {
+            Ok((None, false)) if run.cancellation_requested() &&
+              submitted.run_state_original is None &&
+              submitted.run_state_observation == Some((0L, None)) &&
+              run.physical_start_claimed &&
+              run.dispatch_reserved &&
+              reads is Some(original_reads) =>
+              self.journal
+              .observe_unfinished_save(run, original_reads)
+              .map(value => (value, false))
             Ok((None, true)) if model_store is Some(_) && model is None =>
               Err(CustodyLost)
             other => other

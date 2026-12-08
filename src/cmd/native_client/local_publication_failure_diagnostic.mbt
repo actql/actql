@@ -62,6 +62,11 @@ fn local_publication_primary_tags(
         match original {
           InvalidOutputConfiguration => 1L
           TerminalWorkLimit => 6L
+          SaveCancelled => 7L
+          SaveCancellationObservation(cause) =>
+            800L + local_publication_store_tag(cause, emit)
+          SaveCancellationCleanup(_, cause) =>
+            900L + local_publication_store_tag(cause, emit)
           TerminalWorkCleanup(cause) =>
             700L + local_publication_store_tag(cause, emit)
           Preparation(_) => 4L

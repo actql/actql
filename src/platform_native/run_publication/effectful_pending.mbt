@@ -177,6 +177,9 @@ pub fn NativePreparedEffectfulRunPublication::commit(
   if self.committed is Some(value) {
     return Ok(value)
   }
+  if self.service.check_publication_save_cancellation() is Err(issue) {
+    return Err(issue)
+  }
   match
     commit_prepared_effectful_run_publication_native(
       self.service,

@@ -111,37 +111,6 @@ fn NativeClientEffectResponseRecord::terminal_entry(
 /// dispatch. The file mutation and this Journal transaction are not atomic.
 /// A lost/uncertain append preserves the original ACK and never permits IO.
 /// Current evidence-read authority, not renewed approval, governs settlement.
-pub fn NativeClientRunJournal::record_effect_file_response(
-  self : NativeClientRunJournal,
-  dispatch : NativeClientEffectDispatchClaim,
-  preview : @publication.EffectPreviewIdentity,
-  member_index : Int32,
-  row_index : Int32,
-  locator : @effect.LogicalItemLocator,
-  key : @effect.EffectDispatchKey,
-  operation : @publication.EffectFileOperation,
-  ack : @row_file.NativeRelationFileReplacementAck,
-  outcome_wire : String,
-  current : () -> Bool,
-  max_response_bytes : Int32,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  self.record_effect_file_response_with_operations(
-    dispatch,
-    preview,
-    member_index,
-    row_index,
-    locator,
-    key,
-    operation,
-    ack,
-    outcome_wire,
-    current,
-    max_response_bytes,
-    None,
-  )
-}
-
-///|
 fn NativeClientRunJournal::record_effect_file_response_with_operations(
   self : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
@@ -155,13 +124,12 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
   outcome_wire : String,
   current : () -> Bool,
   max_response_bytes : Int32,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  if operations is Some(original) &&
-    !physical_equal(self.database, original.reads.database) {
+  if !physical_equal(self.database, operations.reads.database) {
     return Err(CustodyLost)
   }
-  let reads = operations.map(original => original.reads)
+  let reads = Some(operations.reads)
 
   if !physical_equal(self, dispatch.journal) || !current() {
     return Err(AuthorizationDenied)

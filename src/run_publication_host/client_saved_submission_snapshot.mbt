@@ -83,6 +83,15 @@ pub fn client_saved_submission_retained_state_original(
 }
 
 ///|
+/// The accepted cancellation observed in this admitted Submission/Run pair.
+/// This observation does not confirm stop, cleanup or a terminal Run state.
+pub fn ClientSavedSubmissionSnapshot::cancellation_requested(
+  self : ClientSavedSubmissionSnapshot,
+) -> Bool {
+  self.inspection is Some(original) && original.cancellation_head is Some(_)
+}
+
+///|
 /// Confirm the cancellation head attached to the Run validated in this
 /// snapshot. Callers retaining an earlier snapshot first reobserve the exact
 /// current Run bytes and generation in the same reader. False means this

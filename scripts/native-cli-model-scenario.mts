@@ -698,13 +698,18 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
         observed.runWork = {phases: runPhases, counters};
       }
       if (terminal || referenceControl || dependent === 'lost-reply') {
-        const [counter, ...duplicates] = nativeTiming.split('\n')
+        const counters = nativeTiming.split('\n')
           .filter(line => line.startsWith('ACTQL_NATIVE_COUNTER '))
-          .map(line => JSON.parse(line.slice('ACTQL_NATIVE_COUNTER '.length)) as Counter)
-          .filter(row => row.name === 'sqlite_open_calls');
+          .map(line => JSON.parse(line.slice('ACTQL_NATIVE_COUNTER '.length)) as Counter);
+        const [counter, ...duplicates] = counters.filter(row => row.name === 'sqlite_open_calls');
         assert.deepEqual(duplicates, []);
         assert(counter);
         observed.sqliteOpenCalls = counter.count;
+        if (terminal && phase === 'status-id') {
+          // Count entered Saved Model Store Reads and authenticated evidence leaves.
+          const settlement = counters.filter(row => row.tag === 60 || row.tag === 61);
+          assert.deepEqual(settlement.map(({tag, count}) => [tag, count]), [[60, 1], [61, 4]]);
+        }
       }
       phases.push(observed);
       return {stdout: record.stdout, ...observed, accounting, raw};
@@ -929,6 +934,19 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       const {wrapper, opened, foreignOpened} = await referenceStatus(lookup);
       assert.deepEqual(wrapper.state, terminalRun.state);
       assert.equal(wrapper.controlRevision, terminalRun.controlRevision);
+      const [settlement] = custody.observed;
+      assert.equal(custody.observed.length, 1);
+      // Cold status must re-open the original settlement and verify each encrypted leaf.
+      for (const role of ['model_attempt_accounting', 'model_attempt_outcome', 'model_slot_capture', 'model_raw_response']) {
+        const original = settlement.evidence.find(leaf => leaf.role === role);
+        assert(original);
+        const status: ModelCommand = await withMissingNativeModelFixtureCell(custodyOptions.storePath, original.holding,
+          () => cli(`status-missing-${role}`, ['status', custody.runId, '--json'], {
+            expectedFailure: {code: 'ACTQL_E_COMMAND_FAILED', message: 'LocalOriginalRunStateCustodyUnavailable'},
+          }));
+        assert.deepEqual(status.events, []);
+        requireSends(1);
+      }
       assert.deepEqual(await observeCustody(), custody, 'Cold status changed original Run or Model custody');
       requireSends(1);
       assert.equal(new Set(phases.map(phase => phase.pid)).size, phases.length);

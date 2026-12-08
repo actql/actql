@@ -448,7 +448,7 @@ pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_re
                   self.check_original_read_lifetime().map_err(_ => CustodyLost)
                 },
                 capture=Some(self),
-                operations=Some(operations),
+                operations~,
               ) {
               Ok(_) => ()
               Err(issue) => return Err(issue)
@@ -751,7 +751,7 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
           false,
           () => self.check_original_read_lifetime().map_err(_ => CustodyLost),
           capture=Some(self),
-          operations=Some(operations),
+          operations~,
         )
       },
       reads=Some(operations.reads),

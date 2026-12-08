@@ -1,6 +1,8 @@
 import {types as nodeTypes} from 'node:util';
 import {rejectInstalledRowSource as fail} from './installed-row-source-mapping.mjs';
 
+export const installedRowSourceGrantMaxUses = 10_000;
+
 // One physical credential-journal/signing implementation for installed Row
 // Sites. The existing Site validates its selected profile/key and authorizes
 // each operation before calling sign; this private Host port is not a grant.

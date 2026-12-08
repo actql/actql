@@ -164,7 +164,6 @@ struct NativeHostBootstrap[T] {
   mut journal_shared_wal_selected : Bool
   backing : Backing
   mut control : @resources.SharedAllocation?
-  mut growth : @resources.SharedCapacityGrowth?
   mut root_control : NativeRootControl[T]?
   children : Array[NativeBootstrapAllocation[T]]
   delegations : Array[NativeBootstrapDelegation[T]]
@@ -259,7 +258,6 @@ fn[T] NativeInstalledArenaSupplier::acquire_original(
     journal_shared_wal_selected: false,
     backing,
     control: None,
-    growth: None,
     root_control: None,
     children: [],
     delegations: [],
@@ -310,7 +308,7 @@ pub fn[T] NativeHostBootstrap::require_current(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  if !self.claimed || self.growth is Some(_) {
+  if !self.claimed {
     return Err(Unavailable)
   }
   Ok(())
@@ -712,12 +710,6 @@ pub fn[T] NativeHostBootstrap::try_close(
       return Err(Physical(status))
     }
     self.physical_closed = true
-  }
-  if self.growth is Some(growth) {
-    match @resources.abort_shared_capacity_growth_after_cleanup(growth) {
-      Err(issue) => return Err(Resource(issue))
-      Ok(_) => self.growth = None
-    }
   }
   if self.control is Some(control) {
     match @resources.retire_shared_capacity(control) {

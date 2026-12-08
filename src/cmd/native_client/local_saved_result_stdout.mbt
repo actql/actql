@@ -209,7 +209,7 @@ async fn LocalCommandPreparationOriginal::deliver_saved_result(
   let clock : @run_host.ClientSavedResultClock[LocalSavedResultCause] = {
     read: () => Ok(local_utc_now()),
   }
-  let reply = @run_host.client_read_saved_result(
+  let initial = @run_host.client_read_saved_result(
     request,
     journal,
     material,
@@ -217,6 +217,32 @@ async fn LocalCommandPreparationOriginal::deliver_saved_result(
     clock,
     () => false,
   )
+  let reply = try {
+    match initial {
+      Err(
+        SavedResultCompletionUnrecorded(
+          SavedResultCommitUnknown(SavedResultTerminalWrite, _, _),
+          original,
+        ),
+      ) => original.retry_write()
+      Err(
+        SavedResultFailureUnrecorded(
+          primary,
+          SavedResultCommitUnknown(SavedResultTerminalWrite, _, _),
+          Some(original),
+        ),
+      ) =>
+        match original.retry_write() {
+          Ok(_) => Err(primary)
+          Err(issue) =>
+            Err(SavedResultFailureUnrecorded(primary, issue, Some(original)))
+        }
+      reply => reply
+    }
+  } catch {
+    // An interrupted observation cannot settle the original terminal write.
+    _ => initial
+  }
   (reply, artifact.val)
 }
 
@@ -310,7 +336,7 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
     original.original.definition(),
   ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
   let mut failure = None
-  let mut uncertain = false
+  let mut report_from_preparation = false
   for index in 0..<count {
     let destination = delivery.files[index]
     let location = locations[index]
@@ -383,7 +409,8 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
             ),
           ) => stop("LocalResultNotDeclared")
           Err(issue) => {
-            uncertain = issue
+            report_from_preparation = report_from_preparation ||
+              issue
               is (SavedResultCommitUnknown(_, _, _)
               | SavedResultCompletionUnrecorded(
                 SavedResultCommitUnknown(_, _, _),
@@ -396,15 +423,10 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
               ))
             Err(local_saved_result_diagnostic(issue, attempt_id))
           }
-          Ok(value) if value.origin is RecoveredDeliveryCommit => {
-            uncertain = true
-            Err(
-              "LocalReadConfirmationUnknown attempt-id=" +
-              attempt_id +
-              " lookup=delivery-attempt",
-            )
-          }
-          Ok(value) =>
+          Ok(value) => {
+            // Observation can settle the delivery without reopening this Journal.
+            report_from_preparation = report_from_preparation ||
+              value.origin is RecoveredDeliveryCommit
             selected.binding
             .verify_saved_result_file(value)
             .map_err(local_read_issue)
@@ -414,6 +436,7 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
               }
               value.receipt
             })
+          }
         }
         (attempt_id, artifact, outcome)
       }
@@ -471,7 +494,7 @@ async fn LocalCommandPreparationOriginal::present_saved_files(
     }
     return ""
   }
-  let saved = if uncertain {
+  let saved = if report_from_preparation {
     original.report_state.unwrap_or_else(() => {
       stop("LocalOriginalRunStateUnavailable")
     })

@@ -710,6 +710,7 @@ pub fn NativeLocalRunPolicyBinding::prepare_submission_policy(
     now,
     () => self.current_for(self.host.journal, Some(request), false),
     () => self.current_for(self.host.journal, Some(request), true),
+    operations=standalone_journal_access(self.host.database),
   )
 }
 
@@ -770,9 +771,9 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
   now : Double,
   current_read : () -> Bool,
   current_submission : () -> Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeLocalRunPolicyPreparation, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   match
     self.host.journal.lookup_submitted_intent_with_operations(
       self.host.epoch,
@@ -882,6 +883,7 @@ pub fn NativeLocalRunPolicyBinding::accept_submitted_run(
     original,
     now,
     () => self.current_for(self.host.journal, Some(request), true),
+    operations=standalone_journal_access(self.host.database),
   )
 }
 
@@ -896,7 +898,7 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
   original : @host.ClientLocalRunPolicyOriginal,
   now : Double,
   current : () -> Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   managed~ : @local.ClientInstalledManagedRun? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   match
@@ -955,7 +957,7 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
         definition,
         before_construction=run_metadata_construction(
           self.host.journal.database,
-          operations.map(value => value.reads),
+          Some(operations.reads),
         ),
       ) {
       Ok(value) => Some(value)
@@ -1040,9 +1042,13 @@ pub fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy(
   request : @host.ClientRequestIdentity,
   now : Double,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeClientRunJournalIssue] {
-  self.lookup_submitted_run_policy_with_operations(reference, request, now, () => {
-    self.current_for(self.host.journal, Some(request), false)
-  })
+  self.lookup_submitted_run_policy_with_operations(
+    reference,
+    request,
+    now,
+    () => self.current_for(self.host.journal, Some(request), false),
+    operations=standalone_journal_access(self.host.database),
+  )
 }
 
 ///|
@@ -1052,10 +1058,10 @@ fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy_with_operations(
   request : @host.ClientRequestIdentity,
   now : Double,
   current : () -> Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   stdout_restore~ : NativeLocalJournalCapture? = None,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let submission = match
     self.host.journal.lookup_submitted_intent_with_operations(
       self.host.epoch,
@@ -1100,7 +1106,8 @@ fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy_with_operations(
     }
     Ok(original)
   }
-  if self.host.journal.operation_active && operations is Some(_) {
+  if self.host.journal.operation_active &&
+    operations.reads.before_metadata_construction is Some(_) {
     // This closed command already owns the current Read and selected originals.
     // Restoring immutable Policy metadata neither mutates SQL nor opens a new
     // authorization frame. Standalone callers keep their original transaction.

@@ -22,6 +22,7 @@ import {canonical, cid, token} from '../../../host-node/fixtures/file-listing-so
 import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {readGcsFileListing} from '../site/gcs-file-listing.mjs';
 import {readGcsKeyedContent} from '../site/gcs-keyed-content.mjs';
+import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 
 type SourceInput = Parameters<typeof createInstalledRowSource>[0];
 type Adapter = Awaited<ReturnType<typeof createInstalledRowSource>>;
@@ -140,7 +141,7 @@ async function fixture(t: TestContext, {gzip = false, objectName = name} = {}) {
   const contracts = {registry: installedContracts as object, values, fragment, ordered};
   const scope = (operation: string) => ({operation,resourceOrigin:'https://storage.googleapis.com',siteGeneration:1,
     connectorRegistration:'gcs',connectorRevision:'gcs/0.1'});
-  const credential = {journal:{explicitPhysicalCounter:true}};
+  const credential = {control: fixtureHttpControl, journal:{explicitPhysicalCounter:true}};
   const callResource = async (call: Invocation) => {
     state.calls.push(call);
     const operation = [...call.operations.keys()][0];

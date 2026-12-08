@@ -7,7 +7,7 @@ import {callHttpsCredentialResource, withHttpsCredentialRunResponseOriginal} fro
   '../../../site-node/https-credential-resource.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
 import {installedRowCredentialOperationSite} from '../../../host-node/installed-row-source.mjs';
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {readSalesforceSourceChild} from '../site/salesforce-query-read.mjs';
 
 type SiteFixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];

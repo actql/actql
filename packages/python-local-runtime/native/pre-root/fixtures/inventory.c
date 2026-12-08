@@ -34,24 +34,21 @@ int main(void) {
     CHECK("foreign holding refuses", actql_native_owned_acquire(64 * page, 2, recipe, &foreign) == 0 &&
         actql_native_owned_inventory(foreign, (uint64_t[16]){0}, 16) == ACTQL_OWNED_INVALID);
     void *generic = NULL, *small = NULL, *large = NULL;
-    uint64_t small_token = 0, large_token = 0;
     CHECK("literal occupied allocations", actql_native_owned_allocate(owner, page + 1, page, &generic) == 0 &&
-        actql_native_owned_rust_allocate(owner, 424, 8, &small, &small_token) == 0 &&
-        actql_native_owned_rust_allocate(owner, page + 1, 8, &large, &large_token) == 0);
+        actql_native_owned_allocate(owner, 424, 8, &small) == 0 &&
+        actql_native_owned_allocate(owner, page + 1, 8, &large) == 0);
     memset(inventory, 0, sizeof(inventory));
     CHECK("nonoverlapping physical partition", actql_native_owned_inventory(owner, inventory, 16) == 0 &&
-        inventory[3] == 6 * page && inventory[4] == 6 * page && inventory[5] == 2 * page &&
-        inventory[6] == page && inventory[7] == 2 * page && inventory[11] == 0 &&
+        inventory[3] == 6 * page && inventory[4] == 6 * page && inventory[5] == 5 * page &&
+        inventory[6] == 0 && inventory[7] == 0 && inventory[11] == 0 &&
         inventory[2] + inventory[5] + inventory[6] + inventory[7] + inventory[11] == inventory[3]);
-    CHECK("slab details are contained bytes", inventory[8] == 2096 && inventory[9] == 512 &&
-        inventory[10] == 26 * 512 && inventory[12] == 1 && inventory[13] == 1 &&
-        inventory[14] == 1 && inventory[15] == 1 && inventory[8] + inventory[9] + inventory[10] <= inventory[6]);
-    CHECK("last large retirement", actql_native_owned_rust_retire(owner, large, large_token) == 0);
+    CHECK("three live original extents are counted", inventory[12] == 3);
+    CHECK("last large retirement", actql_native_owned_retire(owner, large) == 0);
     memset(inventory, 0, sizeof(inventory));
     CHECK("peak is not current or credit", actql_native_owned_inventory(owner, inventory, 16) == 0 &&
         inventory[3] == 4 * page && inventory[4] == 6 * page && inventory[7] == 0);
     fail_protect = 1;
-    CHECK("failed physical slab retirement", actql_native_owned_rust_retire(owner, small, small_token) == ACTQL_OWNED_PHYSICAL_FAILURE);
+    CHECK("failed physical small-extent retirement", actql_native_owned_retire(owner, small) == ACTQL_OWNED_PHYSICAL_FAILURE);
     memset(inventory, 0, sizeof(inventory));
     CHECK("pending remains occupied without payload read", actql_native_owned_inventory(owner, inventory, 16) == 0 &&
         inventory[3] == 4 * page && inventory[4] == 6 * page && inventory[11] == page &&
@@ -67,7 +64,7 @@ int main(void) {
         actql_native_owned_leave(owner) == 0);
     CHECK("same original pending cleanup and close", actql_native_owned_try_close(&owner) == 0 && owner == NULL &&
         actql_native_owned_try_close(&foreign) == 0 && foreign == NULL);
-    printf("{\"discovered\":%d,\"passed\":%d,\"holding_bytes\":%zu,\"extent_bytes\":%zu,\"slab_metadata_bytes\":%zu}\n",
-        discovered, passed, sizeof(actql_owned_capacity), sizeof(struct extent), sizeof(struct rust_heap_page));
+    printf("{\"discovered\":%d,\"passed\":%d,\"holding_bytes\":%zu,\"extent_bytes\":%zu}\n",
+        discovered, passed, sizeof(actql_owned_capacity), sizeof(struct extent));
     return 0;
 }

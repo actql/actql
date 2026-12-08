@@ -78,6 +78,7 @@ test "Native target original shares grant append and refuses changed target or p
         host.lookup_preparation_target_original_locked(
           epoch_test_crypto(),
           original,
+          operations=standalone_journal_access(host.database),
         )
       })
       .unwrap()
@@ -147,6 +148,7 @@ test "Native legacy target absence cannot be backfilled into an existing grant" 
       host.lookup_preparation_target_original_locked(
         epoch_test_crypto(),
         original,
+        operations=standalone_journal_access(host.database),
       )
     })
     is Ok(None),
@@ -388,7 +390,11 @@ test "Native orphan target cannot become a grant original or repair its reservat
   // The fixture's Mutation binding cannot reconcile a Preparation operation.
   // Bind that exact operation before exercising the orphan custody refusal.
   assert_true(
-    mutation_binding.lookup_grant_original(original) is Err(ChangedIntent),
+    mutation_binding.lookup_grant_original(
+      original,
+      operations=standalone_journal_access(mutation_binding.host.database),
+    )
+    is Err(ChangedIntent),
   )
   let binding = host
     .acquire_credential_issuer(
@@ -410,7 +416,13 @@ test "Native orphan target cannot become a grant original or repair its reservat
   .unwrap()
   |> ignore
   for _ in 0..<2 {
-    assert_true(binding.lookup_grant_original(original) is Err(CustodyLost))
+    assert_true(
+      binding.lookup_grant_original(
+        original,
+        operations=standalone_journal_access(binding.host.database),
+      )
+      is Err(CustodyLost),
+    )
     assert_true(
       host.database.read("client_local_grant_originals", key)
       is Err(@sqlite.NotFound),

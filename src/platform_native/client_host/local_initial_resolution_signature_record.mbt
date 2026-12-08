@@ -142,9 +142,9 @@ fn store_local_initial_resolution_signature_locked(
   attested~ : @checkpoint.AdmittedResolution? = None,
   attested_limits~ : @checkpoint.WireLimits = native_checkpoint_limits(),
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if !host.journal.transaction_active || host.journal.fenced {
     return Err(Fenced)
   }

@@ -5,6 +5,7 @@
 // advanced drivers retain their existing protocol under this same custody.
 import {types} from 'node:util';
 import {ownHttpRequest, ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 import {ownInvocationAuthorization, invocationBindingsMatch, invocationScopeFields,
   invokeScopedCredentialOperation} from '../host-common/owned-invocation-context.mjs';
 import {isolatedCredentialResponseByteLength,
@@ -83,7 +84,7 @@ function ownMethod(value: unknown, name: string, optional = false) {
   return field.value;
 }
 
-export function createInstalledCredentialSourceReader(options: unknown) {
+export function createInstalledCredentialSourceReader(options: unknown, runtime: unknown) {
   if (options === null || typeof options !== 'object' || Array.isArray(options) || types.isProxy(options)) {
     fail('InvalidInstalledCredentialSourceReader');
   }
@@ -128,6 +129,11 @@ export function createInstalledCredentialSourceReader(options: unknown) {
         (typeof operation !== 'string' || operation.length === 0 || !positive(maxSecretBytes))) {
     fail('InvalidInstalledCredentialSourceReader');
   }
+  const newResponses = ownMethod(runtime, 'clientInstalledSourceResponsesNew');
+  const retainResponse = ownMethod<boolean>(runtime, 'clientInstalledSourceResponsesRetain');
+  const lastResponse = ownMethod<Response | undefined>(runtime, 'clientInstalledSourceResponsesLast');
+  const clearResponses = ownMethod<void>(runtime, 'clientInstalledSourceResponsesClear');
+  const validation = ownRuntimeRequestValidation(runtime);
   // The installation selects one processing protocol and captures its methods
   // once. Per-read callbacks below still belong to each original acquisition.
   let prepareProvider: Method | undefined = ownMethod(options, managedSequence ? 'prepareReadSequence' : 'preparePageReader');
@@ -198,7 +204,7 @@ export function createInstalledCredentialSourceReader(options: unknown) {
       let rootPurpose: Purpose | undefined;
       let transportFailure: unknown, hadTransportFailure = false, cleanupRunning = false, primary: unknown;
       let unconfirmedCharge: Readonly<{body: ArrayBufferView | undefined; cause: unknown}> | undefined;
-      let responses: Response[] | undefined = [], responseCount = 0, responseBytes = 0n, rowCount = 0;
+      let responses = newResponses(), responseCount = 0, responseBytes = 0n, rowCount = 0;
       let provider: unknown, fetchPage: Method<Described | null | undefined> | undefined,
         decodePage: Method<Decoded | null> | undefined, runSequence: Method | undefined,
         providerRetire: Method | undefined, responseCapacity: Method | undefined, providerRetired = false;
@@ -258,7 +264,7 @@ export function createInstalledCredentialSourceReader(options: unknown) {
             if (child.retire !== undefined && sync(Reflect.apply(child.retire, child.acquisition, [])) !== true) return false;
           }
           if (resourceBindings !== undefined) resourceBindings.length = 0;rootPurpose = undefined;
-          responses!.length = 0;
+          clearResponses(responses);
           responses = undefined;
           acquisition = closeBinding = retireBinding = selected = selectedSite = signal = stop = primary = undefined;
           provider = fetchPage = decodePage = runSequence = providerRetire = responseCapacity = onError = setupFailure = undefined;
@@ -332,9 +338,10 @@ export function createInstalledCredentialSourceReader(options: unknown) {
         if (!readPending || retired) fail('ForeignInstalledSourceResponse');
         const isolatedBytes = isolatedCredentialResponseByteLength(response);
         if (isolatedBytes === undefined && !ArrayBuffer.isView(response?.body)) fail('ForeignInstalledSourceResponse');
-        responses!.push(response!); responseCount++;
+        const admitted = retainResponse(responses, response, maxResponses);
+        responseCount++;
         responseBytes += BigInt(isolatedBytes ?? response!.body.byteLength);
-        if (responseCount > maxResponses) fail('InstalledSourceResponseCountLimit');
+        if (admitted !== true) fail('InstalledSourceResponseCountLimit');
       }});
       async function beforeSourceSend(verifyCurrent: () => Promise<void>) {
         await verifyCurrent();
@@ -391,8 +398,8 @@ export function createInstalledCredentialSourceReader(options: unknown) {
           await verify();
           const described = callProjection(fetchPage, provider, [Object.freeze({pageIndex:index,rowCount,receivedBodyBytes:responseBytes})]);
           const request = described === null || typeof described !== 'object' || types.isProxy(described)
-            ? undefined : ownHttpRequest(described);
-          const responseHeaders = ownResponseHeaderNames(described?.responseHeaders ?? []);
+            ? undefined : ownHttpRequest(described, undefined, validation);
+          const responseHeaders = ownResponseHeaderNames(described?.responseHeaders ?? [], validation?.responseHeaderNames);
           const boundedPost = request?.method === 'POST' && maxRequestBytes !== undefined &&
             typeof request.body === 'string' && Buffer.byteLength(request.body) <= maxRequestBytes;
           if (request === undefined || !boundedPost &&
@@ -503,8 +510,8 @@ export function createInstalledCredentialSourceReader(options: unknown) {
               const project = ownMethod(prepared, 'project');
               const described = prepared.request;
               if (described === null || typeof described !== 'object' || types.isProxy(described)) fail('InvalidInstalledSourcePageRequest');
-              const request = ownHttpRequest(described, queryConstruction);
-              const responseHeaders = ownResponseHeaderNames(described.responseHeaders ?? []);
+              const request = ownHttpRequest(described, queryConstruction, validation);
+              const responseHeaders = ownResponseHeaderNames(described.responseHeaders ?? [], validation?.responseHeaderNames);
               const post = request.method === 'POST' && maxRequestBytes !== undefined &&
                 typeof request.body === 'string' && Buffer.byteLength(request.body) <= maxRequestBytes;
               if (!post && (request.method !== 'GET' || request.body !== undefined)) fail('InvalidInstalledSourcePageRequest');
@@ -725,7 +732,7 @@ export function createInstalledCredentialSourceReader(options: unknown) {
             if (onError !== undefined) {
               // A native protocol can distinguish remote uncertainty from
               // confirmed local transport stop after its original read joined.
-              throw callProjection(onError, provider, [cause, responses!.at(-1), closeTransport]);
+              throw callProjection(onError, provider, [cause, lastResponse(responses), closeTransport]);
             }
             throw cause;
           } finally {

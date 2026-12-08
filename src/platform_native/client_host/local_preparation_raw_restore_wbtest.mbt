@@ -90,27 +90,35 @@ test "Native post closure target read distinguishes missing originals without is
   )
   let before = host.journal.retained(original.request).unwrap().unwrap().revision
   assert_true(
-    host.preparation_raw_read_transaction(() => {
-      host.original_preparation_raw_target_locked(
-        epoch_test_crypto(),
-        "operator",
-        "cli",
-        reference,
-      )
-    })
-    is Err(UnavailableOriginalGrant),
-  )
-  local_grant_test_store(host, original)
-  for _ in 0..<2 {
-    assert_true(
-      host.preparation_raw_read_transaction(() => {
+    host.preparation_raw_read_transaction(
+      () => {
         host.original_preparation_raw_target_locked(
           epoch_test_crypto(),
           "operator",
           "cli",
           reference,
+          operations=standalone_journal_access(host.database),
         )
-      })
+      },
+      operations=standalone_journal_access(host.database),
+    )
+    is Err(UnavailableOriginalGrant),
+  )
+  local_grant_test_store(host, original)
+  for _ in 0..<2 {
+    assert_true(
+      host.preparation_raw_read_transaction(
+        () => {
+          host.original_preparation_raw_target_locked(
+            epoch_test_crypto(),
+            "operator",
+            "cli",
+            reference,
+            operations=standalone_journal_access(host.database),
+          )
+        },
+        operations=standalone_journal_access(host.database),
+      )
       is Err(UnavailableOriginalTarget),
     )
   }
@@ -141,14 +149,18 @@ test "Native post closure target read distinguishes missing originals without is
   let before = host.journal.retained(original.request).unwrap().unwrap().revision
   for _ in 0..<2 {
     let saved = host
-      .preparation_raw_read_transaction(() => {
-        host.original_preparation_raw_target_locked(
-          epoch_test_crypto(),
-          "operator",
-          "cli",
-          reference,
-        )
-      })
+      .preparation_raw_read_transaction(
+        () => {
+          host.original_preparation_raw_target_locked(
+            epoch_test_crypto(),
+            "operator",
+            "cli",
+            reference,
+            operations=standalone_journal_access(host.database),
+          )
+        },
+        operations=standalone_journal_access(host.database),
+      )
       .unwrap()
     assert_eq(saved.resource, "salesforce://org-a/Account")
   }
@@ -206,14 +218,18 @@ test "Native post closure target read independently refuses Run target and princ
     )
     retain_raw_read_storage_original(host, original)
     assert_true(
-      host.preparation_raw_read_transaction(() => {
-        host.original_preparation_raw_target_locked(
-          epoch_test_crypto(),
-          "operator",
-          "cli",
-          reference,
-        )
-      })
+      host.preparation_raw_read_transaction(
+        () => {
+          host.original_preparation_raw_target_locked(
+            epoch_test_crypto(),
+            "operator",
+            "cli",
+            reference,
+            operations=standalone_journal_access(host.database),
+          )
+        },
+        operations=standalone_journal_access(host.database),
+      )
       is Err(Preparation(AuthorizationDenied)),
     )
     assert_eq(
@@ -228,14 +244,18 @@ test "Native post closure target read independently refuses Run target and princ
   retain_raw_read_storage_original(host, original)
   for (principal, connection) in [("foreign", "cli"), ("operator", "foreign")] {
     assert_true(
-      host.preparation_raw_read_transaction(() => {
-        host.original_preparation_raw_target_locked(
-          epoch_test_crypto(),
-          principal,
-          connection,
-          reference,
-        )
-      })
+      host.preparation_raw_read_transaction(
+        () => {
+          host.original_preparation_raw_target_locked(
+            epoch_test_crypto(),
+            principal,
+            connection,
+            reference,
+            operations=standalone_journal_access(host.database),
+          )
+        },
+        operations=standalone_journal_access(host.database),
+      )
       is Err(Preparation(ForeignInstallation)),
     )
   }

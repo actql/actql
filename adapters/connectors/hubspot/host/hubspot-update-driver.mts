@@ -43,7 +43,8 @@ type ControlConstruction = Control & Readonly<{grant?: Control}>;
 type DriverOptions = Readonly<{moon: unknown; site: unknown; authorization: unknown; connection: string; origin: string;
   portalId: string; connectorId: string; siteBindingCid: string; generationCid: string;
   installedFor(member: Member): Installed | undefined; metadataResources: object; requestLimits: object; readLimits: object;
-  writeLimits: object; maxRows: number; maxMembers: number; maxRecoveryBytes: number; requestRecheckCapacity: unknown}>;
+  writeLimits: object; maxRows: number; maxMembers: number; maxRecoveryBytes: number; requestRecheckCapacity: unknown;
+  requestValidation?: Parameters<typeof createHubSpotUpdateObservationAdapter>[0]['requestValidation']}>;
 type WritePolicy = Parameters<typeof projectHubSpotRecordWriteObservation>[0]['limits'] & Readonly<{maxRequestBytes: number}>;
 type CurrentFrame = Readonly<{original: Installed; member: Member; runInvocationCid: string; dispatchRequestCid: string;
   controlConstruction?: ControlConstruction}>;
@@ -96,7 +97,7 @@ const capture = <Name extends string,>(receiver: unknown, names: readonly Name[]
 
 export function hubspotUpdateDriver({moon, site, authorization, connection, origin, portalId, connectorId,
   siteBindingCid, generationCid, installedFor, metadataResources, requestLimits, readLimits, writeLimits,
-  maxRows, maxMembers, maxRecoveryBytes, requestRecheckCapacity}: DriverOptions) {
+  maxRows, maxMembers, maxRecoveryBytes, requestRecheckCapacity, requestValidation}: DriverOptions) {
   if (typeof connection !== 'string' || !connection || !isCid(siteBindingCid) || !isCid(generationCid) ||
       !positive(maxRows) || maxRows > 100 || !positive(maxMembers) || !positive(maxRecoveryBytes) ||
       typeof installedFor !== 'function' || !metadataResources || nodeTypes.isProxy(metadataResources)) {
@@ -128,7 +129,7 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
   if (!positive(maxProperties)) fail('InvalidHubSpotUpdateDriver');
   const requests = createHubSpotUpdateRequestAdapter({moon, origin, portalId, connectorId, installedFor, limits: requestLimits});
   const observations = createHubSpotUpdateObservationAdapter({moon, portalId, installedFor, requests,
-    limits: readLimits, maxRows});
+    limits: readLimits, maxRows, requestValidation});
   const targetReadLimits = Object.freeze(Object.fromEntries(
     ['maxColumns', 'maxRequestBytes', 'maxRequestNodes', 'maxRequestDepth'].map(name =>
       [name, Object.getOwnPropertyDescriptor(readLimits, name)?.value])));
@@ -153,6 +154,7 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
   const metadataReader = ({member, runInvocationCid, dispatchRequestCid, signal, controlConstruction,
     targetAuthorization}: ScopedMember) => {
     if (!isCid(runInvocationCid) || !isCid(dispatchRequestCid)) fail('InvalidHubSpotUpdateReadScope');
+    const grants = new Map<string, unknown>();
     const resourceFor = (slot: HubSpotReadSlot) => slot === 'account' ? resources.account
       : ['schema', 'schema-before', 'schema-after'].includes(slot) ? resources.properties
       : fail('ForeignHubSpotUpdateReadSlot');
@@ -177,15 +179,17 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
           if (typeof targetAuthorization !== 'function') fail('HubSpotTargetAuthorizationUnavailable');
           return targetAuthorization(rowIndex);
         }
-        const granted = await decision(slot), operation = slot === 'account'
-          ? HUBSPOT_ACCOUNT_DETAILS_OPERATION : HUBSPOT_PROPERTIES_READ_OPERATION;
-        // Same signed scope may recur within a clock tick. Its durable use
-        // inventory is never refilled. Bound the three existing phases' actual
-        // metadata occurrences; each physical use still has its own original.
-        const facts = {operation, decision: granted, resource: resourceFor(slot), runInvocationCid,
-          dispatchRequestCid, maxUses: 3 * (slot === 'account' ? maxRows + 1 : 2 * maxRows + 1)};
-        const original = controlConstruction === undefined ? physical.issueReadGrant(facts)
-          : (controlConstruction.grant ?? controlConstruction)(undefined, physical.issueReadGrant, [facts]);
+        const operation = slot === 'account' ? HUBSPOT_ACCOUNT_DETAILS_OPERATION : HUBSPOT_PROPERTIES_READ_OPERATION;
+        let original = grants.get(operation);
+        if (original === undefined) {
+          // Same signed scope may recur within a clock tick. Preserve the
+          // issuer's existing bound across the three admitted phases.
+          const facts = {operation, decision: await decision(slot), resource: resourceFor(slot), runInvocationCid,
+            dispatchRequestCid, maxUses: 3 * (slot === 'account' ? maxRows + 1 : 2 * maxRows + 1)};
+          original = controlConstruction === undefined ? physical.issueReadGrant(facts)
+            : (controlConstruction.grant ?? controlConstruction)(undefined, physical.issueReadGrant, [facts]);
+          grants.set(operation, original);
+        }
         if (occurrence >= Number.MAX_SAFE_INTEGER) fail('HubSpotReadOccurrenceLimit');
         // Keep the actual issuer original for the shared physical child's
         // purpose/provenance check. A useId envelope is not that original.

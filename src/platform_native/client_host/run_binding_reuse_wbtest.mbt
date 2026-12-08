@@ -147,7 +147,14 @@ test "relation entry cache guard refuses absent foreign and invalidated original
       journal, request, prepared, compiled, definition,
     ),
   )
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   assert_true(
     relation_file_prepared_binding_current(
       journal, request, prepared, compiled, definition,

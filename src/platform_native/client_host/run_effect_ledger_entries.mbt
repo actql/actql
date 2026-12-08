@@ -226,7 +226,7 @@ fn persist_native_client_effect_ledger_entries(
   database : @sqlite.Database,
   before : NativeClientRunRecord,
   next : NativeClientRunRecord,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
   guard next.checkpoint is Some(checkpoint) &&
     !checkpoint.effect_ledger.is_empty() else {
@@ -262,10 +262,7 @@ fn persist_native_client_effect_ledger_entries(
     0
   }
   let limits = native_client_effect_ledger_limits()
-  let reserve = run_metadata_construction(
-    database,
-    operations.map(original => original.reads),
-  )
+  let reserve = run_metadata_construction(database, Some(operations.reads))
   for index in start..<entries.length() {
     let original = entries[index]
     if @effect.effect_ledger_entry_scope_cid(original) != scope {

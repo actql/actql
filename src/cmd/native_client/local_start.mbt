@@ -271,7 +271,14 @@ fn local_submission_start(
       is Some(_) {
       stop("LocalSubmissionPreparationFailed")
     }
-    if @local_host.native_client_submitted_run_admission(original) is Some(_) {
+    if @local_host.native_client_submitted_run_admission(original)
+      is Some(admission) {
+      if business.recover_cancelled_submission_save(
+          settings, sqlite, reference, admission,
+        )
+        is Some(wire) {
+        return wire
+      }
       // Observe the original Run; never recompile its lifetime or reopen Source.
       return observe_original()
     }

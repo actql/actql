@@ -112,6 +112,12 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
   if run.namespace_id != namespace_id {
     stop("LocalOriginalRunReferenceMismatch")
   }
+  if self.reconcile_cancelled_effect_save(
+      capture, configuration, scope, namespace_id, definition,
+    )
+    is Some(wire) {
+    return wire
+  }
   let settings = configuration.settings
   let selected = local_host_result(
     capture.lookup_effect_checkpoint_for_run_in_original_read(

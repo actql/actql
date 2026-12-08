@@ -1,3 +1,4 @@
+import {fixtureHttpCredential, fixtureHttpValidation} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import {invokeDeclaredRowUpdate, ownInvocationAuthorization,
   withDeclaredUpdateTargetReads} from '../../../host-common/owned-invocation-context.mjs';
 // Real provider constructors/decoders with explicit Account/Site/physical
@@ -90,7 +91,7 @@ function fixture(moon: Runtime, {maxRows = 10, responseRows = 10} = {}) {
   const writeLimits = {maxResponseBytes: 30000, maxNodes: 3000, maxDepth: 24, maxRows: 1, maxRequestBytes: 20000};
   const config = {moon, site, authorization, connection: 'hubspot:hubspot', origin, portalId: '7', connectorId: 'hubspot',
     siteBindingCid: cid('a'), generationCid: cid('b'), installedFor: () => selected,
-    metadataResources: {account: 'account', properties: 'properties'}, requestLimits: native.limits,
+    metadataResources: {account: 'account', properties: 'properties'}, requestLimits: native.limits, requestValidation: fixtureHttpValidation,
     readLimits, writeLimits, maxRows, maxMembers: 5, maxRecoveryBytes: 200000};
   const driver = hubspotUpdateDriver(config as unknown as Parameters<typeof hubspotUpdateDriver>[0]);
   const describeOptions: Describe = {member, runInvocationCid: cid('d'), dispatchRequestCid: cid('e'),
@@ -114,7 +115,7 @@ function fixture(moon: Runtime, {maxRows = 10, responseRows = 10} = {}) {
       Parameters<Driver['finalizeRequest']>[0])};
   };
   const send = (current: Current, request: unknown, authorization: unknown = updateAuthorization(origin)) => invokeDeclaredRowUpdate(driver, {
-    member, current, request, credential: {binding: {}}, authorization,
+    member, current, request, credential: {...fixtureHttpCredential, binding: {}}, authorization,
     async callResource(input: WriteInput) {
       state.writes.push(input);
       if (state.writeError) throw state.writeError;
@@ -182,7 +183,7 @@ export function registerHubSpotUpdateDriverTests(moon: Runtime) {
     const grants = ids.map((_, row) => Object.freeze({grant: Object.freeze({row}), useId: 'target-' + row}));
     const observe = (selectedEntries: readonly Entry[]) => withDeclaredUpdateTargetReads({
       readChild: f.describeOptions.readChild as Parameters<typeof withDeclaredUpdateTargetReads>[0]['readChild'],
-      rowCount: selectedEntries.length,
+      rowCount: selectedEntries.length, validation: fixtureHttpValidation,
       operation: 'hubspot:objects:batch-read', slot: {slot: 'target',
         maxRequestBytes: f.config.readLimits.maxRequestBytes, maxResponseBytes: f.config.readLimits.maxResponseBytes},
       authorizationForRow(row) {f.state.targetUses.push(row); return grants[row];},
@@ -195,6 +196,13 @@ export function registerHubSpotUpdateDriverTests(moon: Runtime) {
     assert.deepEqual(f.state.physical.filter(p => p.slot === 'target').map(p => p.authorization), grants);
     assert.deepEqual(f.state.physical.map(p => p.slot), ['account', 'schema',
       'account', 'schema-before', 'target', 'schema-after', 'account', 'schema-before', 'target', 'schema-after']);
+    assert.equal(f.state.grants.length, 4);
+    const account = f.state.physical.filter(p => p.slot === 'account').slice(1);
+    const properties = f.state.physical.filter(p => p.slot === 'schema-before' || p.slot === 'schema-after');
+    assert(account.every(p => p.authorization === account[0]!.authorization));
+    assert(properties.every(p => p.authorization === properties[0]!.authorization));
+    assert.notEqual(account[0]!.authorization, properties[0]!.authorization);
+    assert.equal(new Set(f.state.physical.map(p => p.input.useId)).size, 10);
     const before = f.state.physical.length;
     await assert.rejects(observe([...entries, entries[0]]),
       {code: 'ForeignHubSpotUpdateCurrent'});
@@ -212,6 +220,25 @@ export function registerHubSpotUpdateDriverTests(moon: Runtime) {
     assert.equal(f.state.writes.length, 0); assert.equal(bad.state.writes.length, 0);
   });
 
+  test('HubSpot metadata grant reuse preserves a later physical read denial', async () => {
+    const f = fixture(moon), current = await f.describe();
+    const entries = [id, '9007199254740994'].map(selected => f.prepare(current, selected).finalized);
+    const original = Object.freeze({grant: {}, useId: 'first-target'});
+    f.state.readResponseHook = slot => {
+      if (slot === 'schema-before' && f.state.physical.some(read => read.slot === 'target')) {
+        f.state.denied = 'properties';
+      }
+    };
+    await assert.rejects(f.driver.observeTargets({member: f.member, entries, current,
+      readChild: f.describeOptions.readChild, authorizationForRow(row) {
+        assert.equal(row, 0, 'the denied row has no physical target read');
+        return original;
+      }}), {code: 'HubSpotMetadataReadDenied'});
+    assert.equal(f.state.physical.filter(read => read.slot === 'target').length, 1);
+    assert.equal(f.state.grants.length, 4);
+    assert.equal(f.state.writes.length, 0);
+  });
+
   test('HubSpot driver keeps the original Site and Account methods captured before later reentry', async () => {
     const f = fixture(moon);
     f.config.site.issueReadGrant = () => {throw new Error('Substituted Site issuer');};
@@ -221,7 +248,7 @@ export function registerHubSpotUpdateDriverTests(moon: Runtime) {
     const originalTarget = Object.freeze({grant: {}, useId: 'original-target'});
     const rows = await f.driver.observeTargets({member: f.member, entries: [finalized], current,
       readChild: f.describeOptions.readChild, authorizationForRow: () => originalTarget});
-    assert.equal(rows[0].identity, id); assert.equal(f.state.grants.length, 5);
+    assert.equal(rows[0].identity, id); assert.equal(f.state.grants.length, 4);
     assert.equal(f.state.writes.length, 0);
   });
 
@@ -236,7 +263,6 @@ export function registerHubSpotUpdateDriverTests(moon: Runtime) {
     assert.deepEqual(f.state.grants.map(g => [g.resource, g.operation, g.maxUses]), [
       ['account', 'hubspot:account:details', 33], ['properties', 'hubspot:properties:read', 63],
       ['account', 'hubspot:account:details', 33], ['properties', 'hubspot:properties:read', 63],
-      ['properties', 'hubspot:properties:read', 63],
     ]);
     assert.strictEqual(f.state.physical.find(p => p.slot === 'target')!.authorization, originalTarget);
     assert(f.state.gateCalls.every(tuple => ['account', 'properties'].includes(tuple.resource)));

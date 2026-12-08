@@ -12,7 +12,7 @@ struct Store {
   // child's cleanup are confirmed. A reader count cannot replace its custody.
   mut pending_result_delivery : ResultDelivery?
   mut saved_result_material : PayloadDelivery?
-  mut saved_result_lookup : @sqlite.NativeLookupRead?
+  mut saved_result_lookup : NativeSavedResultLookup?
   mut pending_payload_verification : NativePayloadVerificationCleanup?
   mut payload_admission_failure : NativePayloadAdmissionFailure?
   authority_cid : String
@@ -377,7 +377,8 @@ fn[T] Store::with_borrowed_read(
   read : @sqlite.NativeStoreRead,
   call : (@sqlite.NativeStoreRead) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
-  guard self.operation_original is Some(original) &&
+  guard read.belongs_to(self.database) &&
+    self.operation_original is Some(original) &&
     read.matches_original_store_operation(original) &&
     original.pending_scope() is Ok(true) else {
     return Err(InvalidConfiguration)
@@ -395,14 +396,6 @@ fn[T] Store::with_borrowed_read(
 }
 
 ///|
-/// The operation owner either enters its independent Store or supplies the
-/// actual Write already held by the same combined Journal.
-pub(all) enum NativePublicationStoreRoute {
-  EnterPublicationStore
-  BorrowPublicationJournal(@sqlite.NativeStoreWrite)
-}
-
-///|
 struct NativePublicationRead {
   store : Store
   rows : @sqlite.NativeStoreRead
@@ -410,23 +403,57 @@ struct NativePublicationRead {
 }
 
 ///|
+/// Recheck custody while an already entered Read is lending its rows.
+pub fn NativePublicationRead::retained_data_current(
+  self : Self,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let store = self.store
+  guard self.live else { return Err(InvalidConfiguration) }
+  if require_store_open(store) is Err(issue) {
+    return Err(issue)
+  }
+  if store.operation_return_pending ||
+    store.pending_result_delivery is Some(_) ||
+    store.pending_payload_verification is Some(_) {
+    return Err(CleanupPending)
+  }
+  guard store.operation_original is Some(original) &&
+    self.rows.matches_original_store_operation(original) &&
+    original.pending_scope() is Ok(true) &&
+    (!store.borrowed_publication_read || store.borrowed_journal_root is Some(_)) else {
+    return Err(InvalidConfiguration)
+  }
+  Ok(())
+}
+
+///|
 pub fn[T] Store::with_publication_read(
   self : Store,
-  route : NativePublicationStoreRoute,
   run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
-  let lend = (rows : @sqlite.NativeStoreRead) => {
-    let read : NativePublicationRead = { store: self, rows, live: true, }
-    defer {
-      read.live = false
-    }
-    run(read)
+  self.with_read(rows => lend_publication_read(self, rows, run))
+}
+
+///|
+pub fn[T] Store::with_journal_publication_read(
+  self : Store,
+  rows : @sqlite.NativeStoreRead,
+  run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  self.with_borrowed_read(rows, read => lend_publication_read(self, read, run))
+}
+
+///|
+fn[T] lend_publication_read(
+  store : Store,
+  rows : @sqlite.NativeStoreRead,
+  run : (NativePublicationRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  let read : NativePublicationRead = { store, rows, live: true, }
+  defer {
+    read.live = false
   }
-  match route {
-    EnterPublicationStore => self.with_read(lend)
-    BorrowPublicationJournal(write) =>
-      self.with_borrowed_read(write.read_access(), lend)
-  }
+  run(read)
 }
 
 ///|
@@ -454,32 +481,37 @@ struct NativePublicationWrite {
 ///|
 pub fn[T] Store::with_publication_write(
   self : Store,
-  route : NativePublicationStoreRoute,
+  run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  self.with_write(rows => lend_publication_write(self, rows, None, run))
+}
+
+///|
+/// Activate one borrowed Journal Write. This is the only physical loan check
+/// for the publication commit; it runs after binding the committed context.
+pub fn[T] Store::with_journal_publication_write(
+  self : Self,
+  journal : @sqlite.NativeStoreWrite,
   run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
   committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
-  let lend = (rows, context) => {
-    let write : NativePublicationWrite = {
-      store: self,
-      rows,
-      context,
-      live: true,
-    }
-    defer {
-      write.live = false
-    }
-    run(write)
+  self.with_borrowed_journal_write(journal, rows => {
+    lend_publication_write(self, rows, committed_context, run)
+  })
+}
+
+///|
+fn[T] lend_publication_write(
+  store : Store,
+  rows : @sqlite.NativeStoreWrite,
+  context : @run_host.CommittedReadContext?,
+  run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  let write : NativePublicationWrite = { store, rows, context, live: true, }
+  defer {
+    write.live = false
   }
-  match route {
-    EnterPublicationStore => {
-      guard committed_context is None else { return Err(InvalidConfiguration) }
-      self.with_write(rows => lend(rows, None))
-    }
-    BorrowPublicationJournal(write) =>
-      self.with_borrowed_journal_write(write, rows => {
-        lend(rows, committed_context)
-      })
-  }
+  run(write)
 }
 
 ///|
@@ -587,6 +619,7 @@ pub fn open_original_local_store_with_custody(
     @filesystem.Root,
     @filesystem.NativeFileOwnership,
   )? = None,
+  entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -594,7 +627,8 @@ pub fn open_original_local_store_with_custody(
     max_record_bytes > 2147483647L {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
-  if combined_journal is Some(_) && root_ownership is None {
+  if (combined_journal is Some(_) && root_ownership is None) ||
+    (entrance is Some(_) && combined_journal is None) {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
   match original.enter_store() {
@@ -618,6 +652,7 @@ pub fn open_original_local_store_with_custody(
     operation_original=Some(original),
     root_ownership~,
     combined_journal~,
+    entrance~,
   )
   // Every failed constructor is retained before attempting the return scope.
   if result is Err(CleanupRequired(failure)) {
@@ -1296,7 +1331,9 @@ pub fn open_existing_store_with_custody(
 }
 
 ///|
-fn require_combined_publication_layout(
+/// Check the adopted publication directory's physical layout before using
+/// the combined Journal. This operation acquires no writer lock.
+pub fn require_combined_publication_layout(
   root : @filesystem.Root,
   root_path : String,
 ) -> Result[Unit, NativePublicationStoreIssue] {
@@ -1335,6 +1372,7 @@ fn open_store_owned_with_custody(
     @filesystem.Root,
     @filesystem.NativeFileOwnership,
   )? = None,
+  entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -1375,18 +1413,29 @@ fn open_store_owned_with_custody(
         return Err(CleanupRequired(store_open_failure(issue, root=Some(root))))
     }
   }
-  let lock = match root.acquire_lock_with_custody(".actql-publication.lock") {
-    Ok(value) => value
-    Err(failure) =>
-      return Err(
-        CleanupRequired(
-          store_open_failure(
-            Filesystem(failure.issue()),
-            root=Some(root),
-            failed_lock=Some(failure),
-          ),
-        ),
-      )
+  let lock = match entrance {
+    Some(admitted) =>
+      match admitted.take(root, root_path, root_ownership) {
+        Ok(lock) => lock
+        Err(issue) =>
+          return Err(
+            CleanupRequired(store_open_failure(issue, root=Some(root))),
+          )
+      }
+    None =>
+      match root.acquire_lock_with_custody(publication_store_lock_name) {
+        Ok(value) => value
+        Err(failure) =>
+          return Err(
+            CleanupRequired(
+              store_open_failure(
+                Filesystem(failure.issue()),
+                root=Some(root),
+                failed_lock=Some(failure),
+              ),
+            ),
+          )
+      }
   }
   let format = if combined_journal is Some(_) {
     require_combined_publication_layout(root, root_path)
@@ -2074,6 +2123,23 @@ pub fn Store::begin_payload(
 }
 
 ///|
+/// Retain the original Run and its attempt in the reservation transaction.
+pub fn Store::begin_run_payload(
+  self : Store,
+  request : @payload.PublicationPayloadRequest,
+  attempt : @publication.PublicationContract,
+  run : @publication.PublicationContract,
+) -> Result[PayloadWriter, NativePublicationStoreIssue] {
+  self.with_payload_writer(fn(store_write) {
+    self.begin_payload_in_scope(
+      store_write,
+      request,
+      original=Some((attempt, run)),
+    )
+  })
+}
+
+///|
 fn Store::with_payload_writer(
   self : Store,
   acquire : (@sqlite.NativeStoreWrite) -> Result[
@@ -2104,6 +2170,10 @@ fn Store::admit_initial_payload(
   request : @payload.PublicationPayloadRequest,
   key : String,
   body : Bytes,
+  original~ : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+  )? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let db = self.database
   if db.transaction_fenced() {
@@ -2154,6 +2224,16 @@ fn Store::admit_initial_payload(
       Ok(false) => return Err(StateCollision)
       Err(issue) => return Err(Database(issue))
     }
+    if original is Some((attempt, run)) {
+      // The contracts will be reused unchanged at commit. Until then, they
+      // still prove the allocated generation's exact Run across a reopen.
+      if put_publication_contract(store_write, run) is Err(issue) {
+        return Err(issue)
+      }
+      if put_publication_contract(store_write, attempt) is Err(issue) {
+        return Err(issue)
+      }
+    }
     match store_write.insert("publication_payload", key, body) {
       Ok(0L) => Ok(())
       Ok(_) => Err(StateCollision)
@@ -2189,7 +2269,31 @@ fn Store::begin_payload_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
   request : @payload.PublicationPayloadRequest,
+  original~ : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+  )? = None,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
+  if original is Some((attempt, run)) &&
+    (
+      @publication.publication_contract_identity(attempt) !=
+      @payload.publication_payload_request_attempt(request) ||
+      @publication.publication_attempt_run_definition(attempt) !=
+      Some(@publication.publication_contract_identity(run)) ||
+      @publication.run_definition_run_id(run) is Err(_) ||
+      @scalar.admit_utf8_length(
+        @publication.publication_contract_json(attempt),
+        self.max_record_bytes,
+      )
+      is Err(_) ||
+      @scalar.admit_utf8_length(
+        @publication.publication_contract_json(run),
+        self.max_record_bytes,
+      )
+      is Err(_)
+    ) {
+    return Err(StateCollision)
+  }
   if self.closed {
     return Err(Closed)
   }
@@ -2214,7 +2318,13 @@ fn Store::begin_payload_in_scope(
     Err(issue) => return Err(issue)
   }
   match
-    self.admit_initial_payload(store_write, request, key, @utf8.encode(initial)) {
+    self.admit_initial_payload(
+      store_write,
+      request,
+      key,
+      @utf8.encode(initial),
+      original~,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -3894,25 +4004,6 @@ pub fn Store::inspect_committed_run_receipt(
 }
 
 ///|
-/// Read the actual committed index and its manifest under one Store snapshot.
-pub fn Store::inspect_committed_result_manifest(
-  self : Store,
-  namespace_id : String,
-  authority_scope_cid : String,
-  run_definition_cid : String,
-  limits : @publication.CommittedPublicationLimits,
-) -> Result[
-  (@publication.PublicationContract, @publication.PublicationContract)?,
-  NativePublicationStoreIssue,
-] {
-  self.with_read(fn(store_read) {
-    self.inspect_committed_result_manifest_in_scope(
-      store_read, namespace_id, authority_scope_cid, run_definition_cid, limits,
-    )
-  })
-}
-
-///|
 /// Read the manifest on the combined Journal's already entered Read.
 pub fn Store::inspect_committed_result_manifest_in_original_read(
   self : Store,
@@ -3933,16 +4024,18 @@ pub fn Store::inspect_committed_result_manifest_in_original_read(
   self
   .require_operation_ready(false, false)
   .bind(_ => {
-    self.inspect_committed_result_manifest_in_scope(
-      store_read, namespace_id, authority_scope_cid, run_definition_cid, limits,
-    )
+    lend_publication_read(self, store_read, read => {
+      read.inspect_committed_result_manifest(
+        namespace_id, authority_scope_cid, run_definition_cid, limits,
+      )
+    })
   })
 }
 
 ///|
-fn Store::inspect_committed_result_manifest_in_scope(
-  self : Store,
-  store_read : @sqlite.NativeStoreRead,
+/// Read the actual committed index and manifest inside the caller's Store Read.
+pub fn NativePublicationRead::inspect_committed_result_manifest(
+  scope : NativePublicationRead,
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
@@ -3951,6 +4044,9 @@ fn Store::inspect_committed_result_manifest_in_scope(
   (@publication.PublicationContract, @publication.PublicationContract)?,
   NativePublicationStoreIssue,
 ] {
+  guard scope.live else { return Err(InvalidConfiguration) }
+  let self = scope.store
+  let store_read = scope.rows
   let read = () => {
     self
     .inspect_committed_publication_in_scope(
@@ -6217,11 +6313,8 @@ fn Store::close_in_scope(
   if self.close_saved_result_material_in_scope() is Err(issue) {
     return Err(issue)
   }
-  if self.saved_result_lookup is Some(lookup) {
-    match lookup.retry_cleanup() {
-      Ok(_) => self.saved_result_lookup = None
-      Err(issue) => return Err(Database(issue))
-    }
+  if self.retire_saved_result_lookup() is Err(issue) {
+    return Err(issue)
   }
   if !self.active_writers.is_empty() || !self.active_readers.is_empty() {
     return Err(CleanupPending)

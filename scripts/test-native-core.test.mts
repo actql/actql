@@ -1032,16 +1032,14 @@ function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = fa
     copyFileSync(new URL('../spec/contracts/' + name, import.meta.url),
       join(checkout, 'spec/contracts', name));
   }
-  // This fixture observes wrapper routing. The original ten process/channel
-  // cases exercise the physical C/Rust leaf with the real preparation helper.
+  // This fixture observes wrapper routing. The physical process/channel
+  // cases use the real original-backing preparation helper.
   writeFileSync(join(checkout, 'scripts/native-process-region-fixture.mjs'), `
 import {mkdirSync} from 'node:fs';
 import {dirname, join} from 'node:path';
-export function nativeProcessRegionFixture(repository, namespace) {
+export function nativeProcessRegionFixture(namespace) {
   const root = join(namespace, 'process-region'); mkdirSync(root, {mode: 0o700});
-  return {ACTQL_TEST_NATIVE_PROCESS_REGION_ROOT: root,
-    ACTQL_TEST_NATIVE_HANDLER_PROCESS_CHILD: join(root, 'handler-process-child'),
-    ACTQL_TEST_NATIVE_HANDLER_LIBRARY: join(root, 'handler-thread.dylib')};
+  return {ACTQL_TEST_NATIVE_PROCESS_REGION_ROOT: root};
 }
 `);
   mkdirSync(join(checkout, 'scripts/fixtures'));
@@ -1577,8 +1575,6 @@ assert.equal(process.env.ACTQL_TEST_NATIVE_STORE_ROOT, undefined,
 assert.equal(process.env.ACTQL_REQUIRE_NATIVE_RETAINED_TEST, '1');
 if (process.env.ACTQL_TEST_NATIVE_PROCESS_REGION_ROOT) {
   assert.equal(process.env.ACTQL_TEST_NATIVE_PROCESS_REGION_ROOT, join(root, 'process-region'));
-  assert.equal(process.env.ACTQL_TEST_NATIVE_HANDLER_PROCESS_CHILD, join(root, 'process-region/handler-process-child'));
-  assert.equal(process.env.ACTQL_TEST_NATIVE_HANDLER_LIBRARY, join(root, 'process-region/handler-thread.dylib'));
   console.log('PROCESS_REGION_INPUTS_PROVISIONED');
 }
 for (const [variable, child] of [

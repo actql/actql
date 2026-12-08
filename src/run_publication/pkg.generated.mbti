@@ -1248,6 +1248,8 @@ pub fn public_index_run_observation_cids(PublicationContract) -> Result[(String,
 
 pub fn public_index_same_committed_content(PublicationContract, PublicationContract) -> Bool
 
+pub fn publication_attempt_run_definition(PublicationContract) -> String?
+
 pub fn publication_attempt_runtime_action_code(PublicationAttemptRuntimeAction) -> Int32
 
 pub fn publication_cancellation_action_code(PublicationCancellationAction) -> Int32

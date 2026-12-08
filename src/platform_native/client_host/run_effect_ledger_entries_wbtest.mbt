@@ -21,13 +21,14 @@ test "Native companion stores the first Effect history beyond the legacy Run row
       request,
       row="row-" + index.to_string(),
     )
-    guard journal.record_effect_row_dispatch(
+    guard journal.record_effect_row_dispatch_with_operations(
         claim,
         locator,
         key,
         basis,
         () => true,
         () => 1001L,
+        standalone_journal_access(journal.database),
       )
       is Ok(DispatchRecorded(dispatch)) else {
       fail("original dispatch missing")
@@ -96,13 +97,14 @@ test "Native companion refuses missing changed and underfunded entry custody" {
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Ok(DispatchRecorded(dispatch)) else {
     fail("original dispatch missing")
@@ -176,13 +178,14 @@ test "Native companion upgrades an inline Effect history only on its next author
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Ok(DispatchRecorded(_)) else {
     fail("original dispatch missing")
@@ -234,9 +237,15 @@ test "Native companion upgrades an inline Effect history only on its next author
   )
   let (locator, key, basis) = effect_row_test_binding(request, row="row-2")
   assert_true(
-    journal.record_effect_row_dispatch(claim, locator, key, basis, () => true, () => {
-      1002L
-    })
+    journal.record_effect_row_dispatch_with_operations(
+      claim,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1002L,
+      standalone_journal_access(journal.database),
+    )
     is Ok(DispatchRecorded(_)),
   )
   guard journal.lookup(request, true) is Ok(Retained(upgraded)) else {
@@ -317,7 +326,7 @@ test "Native companion funds each SQLite write before retaining the original ent
       basis,
       () => true,
       () => 1001L,
-      Some(operations),
+      operations,
     )
     if short {
       assert_true(outcome is Err(CapacityExceeded))
@@ -345,13 +354,14 @@ test "Native companion audits authenticated entries with headers only" {
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Ok(DispatchRecorded(dispatch)) else {
     fail("original dispatch missing")
@@ -426,9 +436,15 @@ test "Native companion dispatch admits the same pre-CAS Run before changing its 
   let claim = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
   assert_true(
-    journal.record_effect_row_dispatch(claim, locator, key, basis, () => true, () => {
-      1001L
-    })
+    journal.record_effect_row_dispatch_with_operations(
+      claim,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1001L,
+      standalone_journal_access(journal.database),
+    )
     is Ok(DispatchRecorded(_)),
   )
   let calls : Array[String] = []
@@ -442,7 +458,7 @@ test "Native companion dispatch admits the same pre-CAS Run before changing its 
       basis,
       () => true,
       () => 1002L,
-      Some(operations),
+      operations,
     )
     is Ok(DispatchRecorded(_)),
   )

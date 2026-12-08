@@ -355,19 +355,20 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     const selected = check();
     if (selected.kind !== 'checked') return selected;
     const {requestId, retained} = selected;
-    const active = flights.get(requestId);
-    if (active !== undefined) {
+    for (let active = flights.get(requestId); active !== undefined; active = flights.get(requestId)) {
       const outcome = await active;
       await assertScope(value, scope);
       const current = check();
       if (current.kind !== 'checked') return current;
-      if (current.retained === undefined) {
-        if (outcome.kind === 'refused' && outcome.reason === 'admission_capacity' &&
-            outcome.intentCid === value.intentCid) return capacityRefusal(value);
-        fail('ClientSubmissionUnresolvable');
+      if (current.retained !== undefined) {
+        const original = await observeOutcome(value, scope, current.retained);
+        return projectAttempt(value, original.kind === 'preparing' ? 'recorded' : 'already_satisfied', original);
       }
-      const original = await observeOutcome(value, scope, current.retained);
-      return projectAttempt(value, original.kind === 'preparing' ? 'recorded' : 'already_satisfied', original);
+      if (retained !== undefined || outcome.kind !== 'refused' || outcome.reason !== 'admission_capacity' ||
+          outcome.guarantee !== 'attempt_uncommitted_unconsumed') fail('ClientSubmissionUnresolvable');
+      if (outcome.intentCid === value.intentCid) return capacityRefusal(value);
+      // The preceding flight left the reference unused. This caller can enter
+      // its first admission once any flight installed in the meantime settles.
     }
     let releaseRequestTime: (() => void) | undefined;
     const flight = Promise.resolve().then(async () => {
