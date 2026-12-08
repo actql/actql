@@ -139,6 +139,10 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_bind_live_span(
     if (status != ACTQL_OWNED_OK) return status;
     if (record->binding_attempted) return ACTQL_OWNED_INVALID;
     record->binding_attempted = true;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    (void)nonce; (void)offset; (void)bytes;
+    return ACTQL_OWNED_INVALID;
+#else
     if (!record->child_binding_attempted || record->child <= 0 ||
         nonce != record->nonce || offset <= 0 || bytes <= 0 ||
         (uint64_t)offset > SIZE_MAX || (uint64_t)bytes > SIZE_MAX ||
@@ -151,17 +155,22 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_bind_live_span(
     record->span_bytes = (size_t)bytes;
     record->bound = true;
     return ACTQL_OWNED_OK;
+#endif
 }
 
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_live_vm_current(
     actql_bootstrap_live_channel *record) {
     int status = original_live_channel_current(record);
     if (status != ACTQL_OWNED_OK) return status;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    return ACTQL_OWNED_BUSY;
+#else
     if (!record->child_binding_attempted || record->child <= 0 || !record->bound ||
         actql_native_owned_domain_has_child(record->lease,
             (int64_t)record->process, (int64_t)record->child) != ACTQL_OWNED_OK)
         return ACTQL_OWNED_BUSY;
     return ACTQL_OWNED_OK;
+#endif
 }
 
 /* Immutable coverage of this same bound holding, not unused allocator space.

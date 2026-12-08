@@ -22,7 +22,6 @@
 #if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
 #include "scoped_read.h"
 #include "command_memory.inc"
-#include "command_memory_unsupported.inc"
 #elif defined(ACTQL_BOOTSTRAP_IMPORT_PROVIDER)
 #if !defined(ACTQL_SCOPED_READ_ALLOCATOR) || defined(ACTQL_SCOPED_READ_PROVIDER)
 #error "Imported bootstrap requires one selected scoped provider, never its source copy"
@@ -236,10 +235,14 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_acquire_fd(int32_t fd, int64_t bytes,
         keep_physical_custody, sizeof(*record));
     memset(record, 0, sizeof(*record));
     record->status = ACTQL_OWNED_INVALID;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    (void)fd; (void)bytes; (void)generation; (void)recipe;
+#else
     if (fd >= 0 && bytes > 0 && (uint64_t)bytes <= SIZE_MAX && generation > 0) {
         record->status = actql_native_owned_acquire_fd(fd, (size_t)bytes,
                            (uint64_t)generation, recipe, &record->lease);
     }
+#endif
     return record;
 }
 
@@ -373,10 +376,15 @@ static void *lend_region(
             if (in_process && offset == 0 && writable == 1)
                 record->status = actql_native_owned_lend_in_process_domain(
                     owner->lease, extent->address, (size_t)length, &record->loan);
-        } else record->status = (in_process ? actql_native_owned_lend_in_process_extent_range
-                                     : actql_native_owned_lend_extent_range)(
-            owner->lease, extent->address, (size_t)offset, (size_t)length,
-            writable != 0, &record->loan);
+        }
+#if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+        else {
+            record->status = (in_process ? actql_native_owned_lend_in_process_extent_range
+                                         : actql_native_owned_lend_extent_range)(
+                owner->lease, extent->address, (size_t)offset, (size_t)length,
+                writable != 0, &record->loan);
+        }
+#endif
     }
     return record;
 }
@@ -422,6 +430,9 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_project_region(
         keep_physical_custody, sizeof(*record));
     memset(record, 0, sizeof(*record));
     record->status = ACTQL_OWNED_INVALID;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    (void)owner; (void)extent; (void)loan;
+#else
     if (loan->owner == owner && loan->extent == extent && extent->owner == owner &&
         owner->lease != NULL && extent->address != NULL) {
         record->status = actql_native_owned_project_extent(&loan->loan, &record->extent);
@@ -436,6 +447,7 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_project_region(
             else record->allocation_offset = (int64_t)(start - base);
         }
     }
+#endif
     return record;
 }
 
@@ -481,6 +493,9 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_map_region(
     memset(record, 0, sizeof(*record));
     record->loan = loan;
     record->status = ACTQL_OWNED_INVALID;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    (void)owner; (void)extent; (void)fd; (void)payload_offset; (void)payload_length;
+#else
     if (loan->owner == owner && loan->extent == extent && extent->owner == owner) {
         actql_owned_extent_reference reference;
         record->status = actql_native_owned_project_extent(&loan->loan, &reference);
@@ -492,6 +507,7 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_map_region(
                 fd, &reference, (size_t)payload_offset, (size_t)payload_length, &record->view);
         }
     }
+#endif
     return record;
 }
 
@@ -512,8 +528,13 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_view_region_in_process(
             if (payload_offset == 0 && (uint64_t)payload_length == loan->loan.extent.length)
                 record->status = actql_native_owned_view_in_process_domain(
                     &loan->loan, &record->view);
-        } else record->status = actql_native_owned_view_in_process_extent(&loan->loan,
-            (size_t)payload_offset, (size_t)payload_length, &record->view);
+        }
+#if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+        else {
+            record->status = actql_native_owned_view_in_process_extent(&loan->loan,
+                (size_t)payload_offset, (size_t)payload_length, &record->view);
+        }
+#endif
     }
     return record;
 }
