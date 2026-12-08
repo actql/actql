@@ -325,7 +325,12 @@ async function loadInstalledSourceMember(path: string, {root, principalId, moon,
         : bindInstalledSourceConstruction(installationServices as BoundSource[0],
           sourceInitialization, checked, construction), ...runtime}) as InventoryMember;
     verifyInstalledConnectorRegistration(entry, adapter);
-    const source = Object.freeze({...adapter, queryAliases});
+    const effectCapture = entry.source?.effectCapture;
+    const source = Object.freeze({...adapter, queryAliases,
+      effectAcquisition: effectCapture === undefined ? undefined : Object.freeze({
+        key: entry.registration!, capture: effectCapture,
+      }),
+    });
     if (publicationRevision !== undefined) {
       let current;
       if (configurationReader === undefined) {

@@ -1,7 +1,8 @@
 // Shared build-time Host declarations; no runtime discovery or provider imports.
 import {readFileSync, existsSync, lstatSync, realpathSync} from 'node:fs';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
-import {validInstalledEffectIdentityProfile, validInstalledResponseHeaders}
+import {validInstalledEffectIdentityProfile, validInstalledResponseHeaders,
+  validInstalledSourceEffectCapture}
   from '../adapters/host-common/installed-connector-declaration.mjs';
 import {readConnectorBundle} from './connector-manifest-selection.mjs';
 
@@ -9,12 +10,14 @@ import {readConnectorBundle} from './connector-manifest-selection.mjs';
 // ownership guards below, not these types, admit each declaration.
 type EntryDeclaration = import('../packages/local-node/index.d.ts').InstalledConnectorEntry;
 type IdentityProfile = NonNullable<NonNullable<EntryDeclaration['effect']>['identityProfile']>;
-type SectionInput = {profileVersion?: unknown; module?: unknown; exports?: unknown; identityProfile?: unknown; compiled?: unknown};
+type EffectCapture = NonNullable<NonNullable<EntryDeclaration['source']>['effectCapture']>;
+type SectionInput = {profileVersion?: unknown; module?: unknown; exports?: unknown; identityProfile?: unknown;
+  compiled?: unknown; effectCapture?: unknown};
 type ManifestInput = {installation?: {registration?: unknown; revision?: unknown;
   providerBundle?: unknown; responseHeaders?: unknown; source?: SectionInput | null;
   effect?: SectionInput | null; assets?: unknown} | null};
 export type HostSection = {profileVersion: string; module: string; exports: Record<string, string>;
-  modulePath?: string; identityProfile?: IdentityProfile; compiled?: true};
+  modulePath?: string; identityProfile?: IdentityProfile; compiled?: true; effectCapture?: EffectCapture};
 export type HostEntry = {name: string; registration: string; revision: string; providerBundle?: string;
   responseHeaders: string[]; assets: string[]; root?: string; source?: HostSection; effect?: HostSection;
   assetSources?: {path: string; sourcePath: string}[]};
@@ -95,10 +98,16 @@ export function checkHostBundle(root: string, name: string, path: string, option
   if (!validInstalledResponseHeaders(responseHeaders)) throw invalid('responseHeaders');
   const checkSection = (section: SectionInput | null | undefined, label: 'source' | 'effect'): HostSection => {
     const prefix = label === 'source' ? '' : `${label} `;
-    const {identityProfile, ...rest} = section ?? {};
+    const {identityProfile, effectCapture, ...rest} = section ?? {};
     if (label === 'effect' && identityProfile !== undefined) {
       if (!validInstalledEffectIdentityProfile(identityProfile)) {
         throw invalid('effect identityProfile');
+      }
+      section = rest;
+    }
+    if (label === 'source' && effectCapture !== undefined) {
+      if (!validInstalledSourceEffectCapture(effectCapture)) {
+        throw invalid('source effectCapture');
       }
       section = rest;
     }
@@ -135,6 +144,7 @@ export function checkHostBundle(root: string, name: string, path: string, option
     }
     return {profileVersion: declared.profileVersion, module, exports: {...section!.exports as Record<string, string>},
       ...location,
+      ...(effectCapture === undefined ? {} : {effectCapture: effectCapture as EffectCapture}),
       ...(identityProfile === undefined || label !== 'effect' ? {} : {identityProfile: {...identityProfile as IdentityProfile}})};
   };
   // Connector-owned declarations and explicitly listed physical I/O assets
@@ -216,6 +226,8 @@ export function renderHostInstallations(installations: readonly HostEntry[], out
         `        .then(module => Object.freeze({${exports}})),\n`;
     return `    ${label}: Object.freeze({\n` +
       `      profileVersion: ${JSON.stringify(section.profileVersion)},\n` +
+      (section.effectCapture === undefined ? '' :
+        `      effectCapture: ${JSON.stringify(section.effectCapture)},\n`) +
       (section.identityProfile === undefined ? '' :
         `      identityProfile: Object.freeze(${JSON.stringify(section.identityProfile)}),\n`) +
       load +

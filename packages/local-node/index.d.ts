@@ -19,7 +19,11 @@ export type InstalledConnectorEntry = Readonly<{
   /** Finite Connector-owned files consumed by implementation binding. */
   implementationFiles?: readonly Readonly<{path: string; href: string}>[];
   /** The selected loader's returned module is checked before use. */
-  source?: Readonly<{profileVersion: string; load: () => unknown}>;
+  source?: Readonly<{
+    profileVersion: string;
+    effectCapture?: 'native_query' | 'row_query' | 'row';
+    load: () => unknown;
+  }>;
   effect?: Readonly<{
     profileVersion: string;
     load: () => unknown;

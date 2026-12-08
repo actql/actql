@@ -4,16 +4,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {prepareInstalledAcquiredEffectLedger, selectAcquiredEffectSources}
   from './acquired-effect-sources.mjs';
+import {fixtureEffectCapturePorts, fixtureEffectInstallation}
+  from './fixtures/acquired-effect-computation.fixture.mjs';
 
-function fixture() {
+function fixture(reverse = false) {
   const events = {capacity: [], admission: [], io: 0};
   const preparedEffect = {}, ledger = {};
   const budgets = [{capacity: {}, transferBytes: 11n, executionBytes: 13n},
     {capacity: {}, transferBytes: 17n, executionBytes: 19n}];
-  const sources = ['duckdb-acquired', 'row-source-acquired'].map((realizationKey, index) => {
+  const routes = ['native_query', 'row'];
+  if (reverse) routes.reverse();
+  const sources = routes.map((capture, index) => {
     const preparedSource = {};
     return {preparedSource, occurrence: {stage: index, input: 0, task: index}, adapter: {
-      realizationKey, supportsRetainedRelationOutput: true,
+      realizationKey: 'same-host-realization', supportsRetainedRelationOutput: true,
+      ...fixtureEffectInstallation(`fixture_${capture}`, capture),
       admitsSource: ref => ref === `source-${index}`,
       prepare() { events.io++; }, open() { events.io++; },
       ledgerCapacity(actual) {
@@ -24,6 +29,7 @@ function fixture() {
     }};
   });
   const moon = {
+    clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
     clientProgramEffectAcquisitionCount: () => 2,
     clientProgramEffectDirectSourceCoordinates: () => ({$tag: 1, _0: [[0, 0, 0, 0], [1, 0, 1, 1]]}),
     clientProgramEffectPrepareLocalQueryRequirement: (_, task) => ({$tag: 1, _0: task}),
@@ -40,11 +46,7 @@ function fixture() {
 
 for (const reverse of [false, true]) {
   test(`mixed installed Effect selection preserves authored occurrence order (reverse ${reverse})`, () => {
-    const f = fixture();
-    if (reverse) {
-      [f.sources[0].adapter.realizationKey, f.sources[1].adapter.realizationKey] =
-        [f.sources[1].adapter.realizationKey, f.sources[0].adapter.realizationKey];
-    }
+    const f = fixture(reverse);
     const selected = selectAcquiredEffectSources({...f.options,
       sourceProfile: {sources: f.sources.map(value => value.adapter)}});
     assert.deepEqual(selected.map(value => value.adapter), f.sources.map(value => value.adapter));
@@ -72,7 +74,9 @@ for (const fault of ['missing-api', 'missing-source', 'missing-owner', 'unsuppor
     if (fault === 'missing-api') delete f.options.moon.clientProgramPrepareMultiCapturedEffectInstalledLedger;
     if (fault === 'missing-source') f.sources.pop();
     if (fault === 'missing-owner') delete f.sources[0].adapter.ledgerCapacity;
-    if (fault === 'unsupported-owner') f.sources[0].adapter.realizationKey = 'foreign';
+    if (fault === 'unsupported-owner') {
+      Object.assign(f.sources[0].adapter, fixtureEffectInstallation('fixture_unsupported', 'row_query'));
+    }
     if (fault === 'unsupported-retention') f.sources[0].adapter.supportsRetainedRelationOutput = false;
     if (fault === 'missing-capacity') delete f.budgets[0].capacity;
     if (fault === 'missing-transfer') delete f.budgets[0].transferBytes;

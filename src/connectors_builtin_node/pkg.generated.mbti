@@ -2238,6 +2238,8 @@ pub fn client_program_installed_duckdb_capture_capacity_accepts(@client_local_ho
 
 pub fn client_program_installed_effect_capture_extent_prepare(String, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> Result[@client_local_host.ClientInstalledEffectOperationExtent, @client_local_host.ClientInstalledManagedRunIssue]
 
+pub fn client_program_installed_effect_capture_ports(String?, String, String) -> FixedArray[Bool]?
+
 pub fn client_program_installed_effect_capture_prepared_available(@client_local_host.ClientInstalledEffectCaptureRecovery) -> Bool
 
 pub fn client_program_installed_effect_capture_publication_input_limit(@client_local_host.ClientInstalledEffectCaptureRecovery) -> Result[Int32, @client_local_host.ClientInstalledManagedRunIssue]

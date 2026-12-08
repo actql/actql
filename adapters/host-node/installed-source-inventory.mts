@@ -10,6 +10,30 @@ import {captureSourceAliasConstruction,
 import type {ConfigurationReader} from './source-alias-construction.mjs';
 import type {splitSourceAliasProfile} from './source-alias-publication.mjs';
 import type {createLocalAuthorizationGate} from './local-account-config.mjs';
+import type {InstalledConnectorEntry} from '../../packages/local-node/index.d.ts';
+
+type EffectCapture = NonNullable<NonNullable<InstalledConnectorEntry['source']>['effectCapture']>;
+export type SourceEffectInstallation = Readonly<{
+  connectorRegistration?: string;
+  effectAcquisition?: Readonly<{key: string; capture: EffectCapture}>;
+}>;
+export type SourceEffectRuntime = Readonly<{
+  clientProgramInstalledEffectCapturePorts?(key: string | undefined,
+    declaredKey: string, capture: EffectCapture): readonly [native: boolean, multiple: boolean, wholeInput: boolean] | undefined;
+}>;
+
+const singleRowQuery = [false, false, false] as const;
+export function installedEffectCapturePorts(moon: SourceEffectRuntime, source: SourceEffectInstallation) {
+  const declaration = source.effectAcquisition;
+  if (declaration === undefined) return singleRowQuery;
+  if (typeof moon.clientProgramInstalledEffectCapturePorts !== 'function') {
+    throw new TypeError('InstalledEffectSourcePolicyUnavailable');
+  }
+  const ports = moon.clientProgramInstalledEffectCapturePorts(
+    source.connectorRegistration, declaration.key, declaration.capture);
+  if (ports === undefined) throw new TypeError('InstalledSourceRegistrationMismatch');
+  return ports;
+}
 
 type SourceConstructor = ReturnType<typeof captureSourceAliasConstruction>;
 type SourceAuthorization = Pick<NonNullable<Parameters<typeof createLocalAuthorizationGate>[0]>, 'accountConfiguration' | 'context'>;
@@ -52,7 +76,7 @@ type CheckpointCustody = {
 type EnvironmentOriginal = ReturnType<typeof composeInstalledInventoryEnvironment>;
 type EnvironmentInputs = Parameters<typeof composeInstalledInventoryEnvironment>;
 type ConnectorBinding = Readonly<{connectorId: string; bindingCid: string}>;
-export type InventoryMember = ReadableSource & SourceSelector & Readonly<{
+export type InventoryMember = ReadableSource & SourceSelector & SourceEffectInstallation & Readonly<{
   realizationKey: string;
   environmentWire: string;
   environmentOriginal?: EnvironmentOriginal;
@@ -62,7 +86,7 @@ export type InventoryMember = ReadableSource & SourceSelector & Readonly<{
 }>;
 export type LoadOptions = Readonly<{
   installationServices?: EnvironmentInputs[0];
-  moon: EnvironmentInputs[1];
+  moon: EnvironmentInputs[1] & SourceEffectRuntime;
   baseEnvironmentWire: EnvironmentInputs[2];
   root: string;
   principalId: string;
@@ -303,8 +327,9 @@ export function createInstalledSourceInventoryLoader({loadInstalledSource,
       });
       return Object.freeze({
         realizationKey: sources.every(source =>
-          source.realizationKey === 'duckdb-acquired')
-          ? 'duckdb-acquired' : 'installed-multi-acquired', environmentWire, environmentOriginal,
+          source.connectorRegistration === sources[0].connectorRegistration &&
+          installedEffectCapturePorts(options.moon, source)[0])
+          ? sources[0].realizationKey : 'installed-multi-acquired', environmentWire, environmentOriginal,
         sources: Object.freeze(sources),
         connectorBindings: Object.freeze([...bindings.values()]),
         queryAliases,

@@ -28,12 +28,13 @@ import {basename} from 'node:path';
 import {types} from 'node:util';
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import type {InstalledConnectorEntry as DeclaredEntry, InstalledConnectorTable} from '../../packages/local-node/index.d.ts';
-import {validInstalledEffectIdentityProfile, validInstalledResponseHeaders}
+import {validInstalledEffectIdentityProfile, validInstalledResponseHeaders,
+  validInstalledSourceEffectCapture}
   from '../host-common/installed-connector-declaration.mjs';
 
 // Unchecked installation fields keep every original runtime guard. Checked
 // declarations are DATA; only the original WeakMap/WeakSet recognize table custody.
-type RoleInput = {profileVersion?: unknown; load?: unknown; identityProfile?: unknown};
+type RoleInput = {profileVersion?: unknown; load?: unknown; identityProfile?: unknown; effectCapture?: unknown};
 type EntryInput = {name?: unknown; registration?: unknown; revision?: unknown;
   providerBundle?: unknown; responseHeaders?: unknown; implementationFiles?: unknown;
   source?: RoleInput | null; effect?: RoleInput | null};
@@ -57,6 +58,8 @@ function checkEntry(entry: EntryInput) {
       (entry.source !== undefined && (!entry.source || typeof entry.source !== 'object' ||
         typeof entry.source.profileVersion !== 'string' ||
         !profileVersionPattern.test(entry.source.profileVersion ?? '') ||
+        (entry.source.effectCapture !== undefined &&
+          (entry.registration === undefined || !validInstalledSourceEffectCapture(entry.source.effectCapture))) ||
         typeof entry.source.load !== 'function')) ||
       (entry.registration !== undefined && (entry.registration !== entry.name ||
         !text(entry.revision) ||
@@ -96,11 +99,13 @@ function snapshotRole(section: RoleInput | null, role: string) {
   }
   const {profileVersion, load} = section;
   const identityProfile = role === 'effect' ? section.identityProfile : undefined;
+  const effectCapture = role === 'source' ? section.effectCapture : undefined;
   if (identityProfile !== undefined && (!identityProfile ||
       typeof identityProfile !== 'object' || Array.isArray(identityProfile))) {
     fail('InvalidInstalledConnectorEntry');
   }
   return Object.freeze({profileVersion, load,
+    ...(effectCapture === undefined ? {} : {effectCapture}),
     ...(identityProfile === undefined ? {} :
       {identityProfile: Object.freeze({...identityProfile})})});
 }
