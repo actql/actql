@@ -1032,12 +1032,29 @@ jobs:
           node scripts/local-checks.mjs test node --
           --test-name-pattern '^ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|serializes bounded CSV)|Content reopens)|combined Journal retries a pending Publisher return|configured (Account adoption|Local))'
           adapters/host-node/ordinary-host-connected.actual.test.mjs
+      - name: Test owner-bound private evidence key initialization
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        run: >-
+          node scripts/local-checks.mjs test node --
+          --test-name-pattern '^(ordinary|private|raced-away)'
+          adapters/host-node/private-evidence-key-bounded.test.mjs
+          adapters/host-node/ordinary-private-evidence-initialization.test.mjs
       - name: Test ordinary Project Source and STORE original recovery
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/host-node/ordinary-project-files-host.actual.test.mjs adapters/host-node/ordinary-project-store-host.actual.test.mjs
+      - name: Test public Source and Effect publication startup
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        run: >-
+          node scripts/local-checks.mjs test node --
+          --test-name-pattern '^public ' adapters/host-node/ordinary-private-evidence-initialization.test.mjs
+      - name: Test original metadata physical custody
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/original-metadata-physical-port.test.mjs
       - name: Test Local runtime source and external connector builds
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'connectors' }}
-        run: npm run check:local-node-source-assets
+        run: |
+          node --test --test-name-pattern '^ordinary Local source binds its finite native delivery images to the actual build inputs$' scripts/runtime-package-inputs.test.mjs
+          npm run check:local-node-source-assets
   # Share only clean-checkout tarballs and their source/digest manifest.
   # Consumers retain fresh installs and private target/native build outputs.
   client-packages:
@@ -2323,6 +2340,11 @@ jobs:
             "$RUNNER_TEMP/native-cli-linux-local/production/artifact"
           digest="$(sha256sum "$RUNNER_TEMP/native-cli-linux-local/release/release.json")"
           printf 'manifest-sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
+      - name: Test Native CLI recovery of the original saved delivery
+        timeout-minutes: 5
+        env:
+          C_INCLUDE_PATH: ${{ runner.temp }}/native-cli-linux-local/production/include
+        run: node scripts/test-native-saved-delivery-recovery.mjs "$RUNNER_TEMP/native-cli-linux-local/production/artifact"
       - name: Require actual bounded Crypto allocator conformance
         if: ${{ !cancelled() && steps.local_cohort.outcome == 'success' }}
         timeout-minutes: 3

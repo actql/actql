@@ -208,6 +208,7 @@ const pythonNativeInputs = new Set([
   'release/0.0.2/node-cohort.json', 'scripts/package-release.mts',
   'scripts/ci-python-sdk-wheel.py', 'scripts/ci-prepare-test-gnupg.sh',
   'scripts/fixtures/python-sdk-native-acceptance.py', 'scripts/fixtures/release-native-host.mts',
+  'scripts/fixtures/native-local-evidence-binding.mts', 'packages/sdk/fixtures/values.json',
   'scripts/release-native-install.mts', 'scripts/test-native-cli-release-install.mts',
 ]);
 const pythonNativeRoots = [

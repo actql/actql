@@ -60,8 +60,12 @@ test "original Result inventory refuses foreign custody and retains empty public
     host, "result-manifest-original", "result-manifest-run",
   )
   let original = host
-    .lookup_submitted_run_original_by_id(
-      crypto, "operator", "cli", "result-manifest-run",
+    .lookup_submitted_run_original_by_id_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      "result-manifest-run",
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let base = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
@@ -86,15 +90,26 @@ test "original Result inventory refuses foreign custody and retains empty public
     131072L,
   ).unwrap()
   assert_true(
-    host.lookup_original_result_names_json(
-      crypto, "operator", "cli", original, store, "local-test",
+    host.lookup_original_result_names_json_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      original,
+      store,
+      "local-test",
+      (n, a, r, limits) => {
+        store.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
+      },
+      operations=standalone_journal_access(host.database),
     )
     is Err(ForeignRun),
   )
   // Binding a publisher does not install a missing journal/Store original.
   // Retain the original setup refusal as an explicit counterexample.
   assert_true(
-    host.bind_run_publisher(
+    host.bind_run_publisher_with_operations(
       crypto,
       "operator",
       "cli",
@@ -102,6 +117,7 @@ test "original Result inventory refuses foreign custody and retains empty public
       definition,
       name + ".run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     is Err(Journal(CustodyLost)),
   )
@@ -133,7 +149,7 @@ test "original Result inventory refuses foreign custody and retains empty public
   result_manifest_checked(
     host,
     [store, foreign],
-    host.bind_run_publisher(
+    host.bind_run_publisher_with_operations(
       crypto,
       "operator",
       "cli",
@@ -141,6 +157,7 @@ test "original Result inventory refuses foreign custody and retains empty public
       definition,
       name + ".run.json",
       store,
+      operations=standalone_journal_access(host.database),
     ),
     "bind_run_publisher",
     result_manifest_publisher_kind,
@@ -149,21 +166,54 @@ test "original Result inventory refuses foreign custody and retains empty public
   let before = run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap()
   assert_eq(
     host
-    .lookup_original_result_names_json(
-      crypto, "operator", "cli", original, store, "local-test",
+    .lookup_original_result_names_json_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      original,
+      store,
+      "local-test",
+      (n, a, r, limits) => {
+        store.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
+      },
+      operations=standalone_journal_access(host.database),
     )
     .unwrap(),
     None,
   )
   assert_true(
-    host.lookup_original_result_names_json(
-      crypto, "operator", "cli", original, foreign, "local-test",
+    host.lookup_original_result_names_json_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      original,
+      foreign,
+      "local-test",
+      (n, a, r, limits) => {
+        foreign.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
+      },
+      operations=standalone_journal_access(host.database),
     )
     is Err(ForeignRun),
   )
   assert_true(
-    host.lookup_original_result_names_json(
-      crypto, "operator", "cli", original, store, "other-namespace",
+    host.lookup_original_result_names_json_with_operations(
+      crypto,
+      "operator",
+      "cli",
+      original,
+      store,
+      "other-namespace",
+      (n, a, r, limits) => {
+        store.with_publication_read(read => {
+          read.inspect_committed_result_manifest(n, a, r, limits)
+        })
+      },
+      operations=standalone_journal_access(host.database),
     )
     is Err(ForeignRun),
   )
@@ -172,8 +222,19 @@ test "original Result inventory refuses foreign custody and retains empty public
     before,
   )
   host.close().unwrap()
-  let no_current = host.lookup_original_result_names_json(
-    crypto, "operator", "cli", original, store, "local-test",
+  let no_current = host.lookup_original_result_names_json_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    original,
+    store,
+    "local-test",
+    (n, a, r, limits) => {
+      store.with_publication_read(read => {
+        read.inspect_committed_result_manifest(n, a, r, limits)
+      })
+    },
+    operations=standalone_journal_access(host.database),
   )
   assert_true(store.close().unwrap())
   assert_true(foreign.close().unwrap())

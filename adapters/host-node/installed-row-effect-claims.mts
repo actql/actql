@@ -1,4 +1,4 @@
-import {approvedValue} from './installed-row-effect-commit.mjs';
+import type {InstalledRowRequestMatches} from './installed-row-effect-commit.mjs';
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -6,7 +6,7 @@ import type {ControlWork} from './installed-effect-plan.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 import type {createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
 
-type MemberKind = Parameters<typeof approvedValue>[0];
+type MemberKind = Parameters<InstalledRowRequestMatches>[0];
 type MemberRef = Readonly<{kind: MemberKind; resource: string}>;
 type PreviewRow = Readonly<{
   row_preview_cid: string;
@@ -35,6 +35,9 @@ type ClaimFacts<Member> = Readonly<{
 type Effect = ReturnType<typeof effectApplicationControl>;
 type ClaimControls<Member> = Readonly<{
   effect: Pick<Effect, 'logicalItemLocator' | 'dispatchKeyCorrelationWire' | 'dispatchKeyCid' | 'ledgerBasis'>;
+  moon: Readonly<{
+    clientEffectPreviewSourceIndexes(member: PreviewMember, reject: () => never): readonly number[];
+  }>;
   limits: Readonly<{locator: Readonly<{maxBytes: number}>; key: Readonly<{maxBytes: number; maxNodes: number; maxDepth: number}>}>;
   ownerOf(member: Member): Readonly<{owned: Readonly<{assertRequestFinalized?(request: unknown, keyCid: string): SynchronousRuntimeData}>}>;
   recoveryCid(member: Member, dispatch: string): string;
@@ -86,27 +89,18 @@ type RecoveryControls<Member extends MemberRef, Owner extends RecoveryOwner<Memb
   orderedSourceIndexes(member: PreviewMember): readonly number[];
   resourceFields(member: Member): Readonly<{runOriginal?: object}>;
   entryOf(member: Member, request: unknown, requestCid: string | undefined): Entry;
-  sameEffectValue(kind: MemberKind, left: unknown, right: unknown): boolean;
-  sameValue(left: unknown, right: unknown): boolean;
-  targeted(kind: MemberKind): boolean;
+  matchesRequest: InstalledRowRequestMatches;
   fail(code: string): never;
 }>;
 
 export function createInstalledRowEffectClaims<Member>({
-  effect, limits, ownerOf, recoveryCid, fail,
+  effect, moon, limits, ownerOf, recoveryCid, fail,
 }: ClaimControls<Member>) {
   // Project original change positions from the Common-sealed dispatch order.
   // The Plan still verifies changes against the original source cursor; neither
   // source positions nor request/observation objects are rewritten to sort it.
-  const orderedSourceIndexes = (member: PreviewMember) => {
-    const positions = new Map(member.changes.map((row, index) => [row.row_preview_cid, index]));
-    if (positions.size !== member.changes.length || member.row_order.length !== positions.size ||
-        new Set(member.row_order).size !== positions.size) fail('InstalledRowEffectPreviewOrderMismatch');
-    return Object.freeze(member.row_order.map(row => {
-      if (!positions.has(row)) fail('InstalledRowEffectPreviewOrderMismatch');
-      return positions.get(row)!;
-    }));
-  };
+  const orderedSourceIndexes = (member: PreviewMember) => moon.clientEffectPreviewSourceIndexes(
+    member, () => fail('InstalledRowEffectPreviewOrderMismatch'));
 
   // The Ledger claims of every row in the admitted dispatch order.
   // These three newly owned structural envelopes are final DATA for the
@@ -137,7 +131,7 @@ export function createInstalledRowEffectClaims<Member>({
 }
 
 export function createInstalledRowEffectRecoveryEntries<Member extends MemberRef, Owner extends RecoveryOwner<Member>>({
-  owners, singular, ownerOf, orderedSourceIndexes, resourceFields, entryOf, sameEffectValue, sameValue, targeted, fail,
+  owners, singular, ownerOf, orderedSourceIndexes, resourceFields, entryOf, matchesRequest, fail,
 }: RecoveryControls<Member, Owner>) {
   const reject: RecoveryControls<Member, Owner>['fail'] = fail;
   // Repeatable checked DATA comparison, never a request constructor or send
@@ -154,9 +148,7 @@ export function createInstalledRowEffectRecoveryEntries<Member extends MemberRef
         reject('InstalledEffectContinuationMismatch');
       }
       rows.forEach((entry, row) => {
-        if (entry.requestCid !== claimBySource.get(row)?.canonicalRequestCid ||
-            !sameEffectValue(member.kind, entry.value, approvedValue(member.kind, changes[row])) ||
-            (targeted(member.kind) && !sameValue(entry.target, changes[row].target_row_identity))) {
+        if (!matchesRequest(member.kind, entry, claimBySource.get(row)?.canonicalRequestCid, changes[row])) {
           reject('ForeignInstalledRowEffectRequest');
         }
       });

@@ -227,7 +227,7 @@ fn journal_metadata_decode_original(
       crypto: None,
       stamp_original: None,
       write_host: None,
-      store_write: None,
+      publication_read: @publication_store.standalone_publication_read_entry(),
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
@@ -720,7 +720,7 @@ fn native_scoped_model_credential(
                 capture.check_original_read_lifetime().map_err(_ => CustodyLost)
               },
               capture=Some(capture),
-              operations=Some(operations),
+              operations~,
             )
           },
           reads=Some(operations.reads),
@@ -753,7 +753,11 @@ fn native_scoped_model_credential(
 }
 
 ///|
-fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
+fn native_business_journal_loan_case(
+  name : String,
+  bind : Bool,
+  check_scope_reuse~ : Bool = false,
+) -> Unit raise {
   let fixture = journal_metadata_original_read_fixture()
   let arena = fixture.host
   let backing = arena.borrow_backing().unwrap()
@@ -826,6 +830,7 @@ fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
   let operation = prepare_native_local_store_operation(
     capture, execution, runtime, library,
   ).unwrap()
+  let scoped_material = Ref(None)
   assert_true(operation.begin_captured_journal_read() is Err(_))
   let check = fn(host : NativeLocalHostConnection) raise {
     host.packaged_runtime = Some({
@@ -905,6 +910,66 @@ fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
       arena.observe_domain_retained_execution_scope(execution)
       is Ok(@bootstrap.BackedReadUnentered),
     )
+    if check_scope_reuse {
+      let result = capture.with_current_adoption_material_in_original_read((
+        _,
+        material,
+        _,
+      ) => {
+        let read_scope = () => {
+          capture.operation_scope(host, material, "operator", "cli")
+        }
+        let expected = read_scope().unwrap()
+        let admitted = host.journal.admitted_adoption
+        guard admitted
+          is Some(
+            @host.Observed(database, account, original, row, (device, inode)),
+          ) else {
+          return Err(CustodyLost)
+        }
+        let observe = (row, generation) => {
+          host.journal.admitted_adoption = Some(
+            @host.Observed(database, account, original, row, generation),
+          )
+        }
+        // The wire record can be held in a different allocation after an audit.
+        observe(
+          { key: row.key, body: row.body, revision: row.revision, },
+          (device, inode),
+        )
+        defer {
+          host.journal.admitted_adoption = admitted
+        }
+        try {
+          let before = native_timing_counter_value(18)
+          assert_true(before > 0L)
+          assert_eq(read_scope().unwrap(), expected)
+          assert_eq(native_timing_counter_value(18), before)
+          for
+            (changed, generation) in [
+              ({ ..row, key: "foreign", }, (device, inode)),
+              ({ ..row, body: b"foreign", }, (device, inode)),
+              ({ ..row, revision: row.revision + 1L, }, (device, inode)),
+              (row, (device, inode ^ 1UL)),
+            ] {
+            observe(changed, generation)
+            let before = native_timing_counter_value(18)
+            assert_true(read_scope() is Err(CustodyLost))
+            assert_eq(native_timing_counter_value(18), before + 1L)
+          }
+          scoped_material.val = Some(material)
+        } catch {
+          error => Ok(Err(error))
+        } noraise {
+          _ => Ok(Ok(()))
+        }
+      })
+      match result {
+        Ok(Ok(_)) => ()
+        Ok(Err(error)) => raise error
+        Err(_) => fail("Scope reuse fixture could not enter the Journal Read")
+      }
+    }
   }
   match
     capture.with_original_read(host => {
@@ -923,6 +988,14 @@ fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
     Err(_) => fail("captured business Journal Read did not return")
   }
   let host = capture.original_host().unwrap()
+  if scoped_material.val is Some(material) {
+    assert_true(capture.read_material is None)
+    assert_true(host.journal.admitted_adoption is None)
+    assert_true(
+      capture.operation_scope(host, material, "operator", "cli")
+      is Err(OriginalResourceScopePending),
+    )
+  }
   let audited = capture.original_resources
     .unwrap()
     .audit_read_stage(host.database, crypto, queries => {
@@ -978,6 +1051,15 @@ fn native_business_journal_loan_case(name : String, bind : Bool) -> Unit raise {
 ///|
 test "Native business Journal borrows its already bound SQLite under the original Read" {
   native_business_journal_loan_case("journal-business-loan", true)
+}
+
+///|
+test "Native scope CID reuse requires the same adoption row in the live Read" {
+  native_business_journal_loan_case(
+    "journal-authority-scope-reuse",
+    true,
+    check_scope_reuse=true,
+  )
 }
 
 ///|
@@ -1540,4 +1622,344 @@ test "selected Native configuration batches the exact retained manifest and file
   crypto.close_checked().unwrap()
   account_original_read_close_fixture(fixture)
   println("CONFIGURATION_BATCH changed refused and first close complete")
+}
+
+///|
+priv struct SavedResultChunkFixture {
+  adoption : NativeLocalAdoptionCapture
+  runtime : NativeLocalPackagedRuntime
+  operation : NativeLocalStoreOperation
+  store : @publication_store.Store
+  evidence : NativeSavedResultEvidence
+  request : @host.ClientSavedResultReadRequest
+}
+
+///|
+fn saved_result_chunk_fixture(
+  physical : JournalMetadataOriginalReadFixture,
+  name : String,
+) -> SavedResultChunkFixture raise {
+  let (installed, _, _, _) = local_installation_fixture(name)
+  let input = {
+    ..adoption_capture_test_input(name),
+    configuration_files: installed.session.settings.files.map(file => file.name),
+  }
+  let crypto = installed.epoch.crypto
+  installed.close().unwrap()
+  let adoption = physical.original
+    .stage(@arena.HostRead, fn() {
+      prepare_native_local_existing_adoption_capture_in_current_read_context(
+        input, crypto, 256,
+      ).bind(adoption => {
+        match
+          adoption
+          .open(
+            construction=Some(value => {
+              physical.original.prepare_account_construction(value)
+            }),
+          )
+          .issue() {
+          None => Ok(adoption)
+          Some(AdoptionOriginal(issue)) => Err(issue)
+          Some(_) => Err(CustodyLost)
+        }
+      })
+    })
+    .unwrap()
+  let capture = adoption
+    .capture_journal_with_original_resources(
+      physical.host,
+      physical.pair,
+      physical.read,
+      100.0,
+      8,
+      8388608L,
+      metadata_retained=physical.original.metadata_retained,
+    )
+    .unwrap()
+  let runtime = local_runtime_empty(None)
+  runtime.ready = true
+  let library = physical.host.borrow_local_host_sqlite(physical.pair).unwrap()
+  let operation = prepare_native_local_run_observation_store_operation(
+    capture, runtime, library,
+  ).unwrap()
+  let path = observed_state_store_fixture(name + ".store")
+  let root = @filesystem.open_private_root(path).unwrap()
+  let ownership = root.private_ownership().unwrap()
+  root.close().unwrap()
+  let cid = (label : String) => "sha256:" + @sha.hex(@utf8.encode(label))
+  let authority = cid("authority")
+  let store = capture
+    .with_original_read(host => {
+      host.packaged_runtime = Some({
+        current: runtime,
+        installed_assets: (
+          @host.client_local_product_assets(),
+          native_values_work_test_installed_contracts(),
+        ),
+        files: [],
+        pair: None,
+        principal: "operator",
+        connection: "cli",
+        scope: "",
+      })
+      operation.activate().unwrap()
+      @publication_store.open_original_local_store_with_custody(
+        library,
+        operation.sqlite_original().unwrap(),
+        path,
+        authority,
+        65536L,
+        8L,
+        65536L,
+        root_ownership=Some(ownership),
+        combined_journal=Some(operation.combined_journal_original().unwrap()),
+      ).unwrap()
+    })
+    .unwrap()
+  let generation = cid("generation")
+  let definition = cid("definition")
+  let logical = cid("logical")
+  let schema = cid("schema")
+  let ordering = cid("ordering")
+  let codec = cid("codec")
+  let payload = @payload.prepare_publication_payload_request(
+    authority,
+    cid("attempt"),
+    generation,
+    definition,
+    logical,
+    schema,
+    ordering,
+    codec,
+    256L,
+    3L,
+  ).unwrap()
+  let staged = capture
+    .with_original_read(_ => {
+      store
+      .begin_payload(payload)
+      .bind(writer => {
+        writer
+        .append(b"[{\"n\":1},{\"n\":2},{\"n\":3}]")
+        .bind(_ => writer.seal())
+      })
+    })
+    .unwrap()
+  let payload_info = match staged {
+    Ok(value) => value
+    Err(@publication_store.Database(@sqlite.Physical(reason))) =>
+      fail("Saved Result fixture could not seed the paired Store: " + reason)
+    Err(_) => fail("Saved Result fixture could not seed the paired Store")
+  }
+  let evidence : NativeSavedResultEvidence = {
+    capture,
+    selected: {
+      result_name: "answer",
+      result_artifact_cid: cid("artifact"),
+      result_definition_cid: definition,
+      logical_result_cid: logical,
+      result_schema_cid: schema,
+      ordering_evidence_cid: ordering,
+      effective_data_policy_cid: cid("data-policy"),
+      effective_retention_policy_cid: cid("retention-policy"),
+      durable_result_binding_cid: cid("binding"),
+      material_generation_cid: generation,
+      store_authority_cid: authority,
+      codec_contract_cid: codec,
+      result_fields: ["n"],
+      row_count: 3L,
+      byte_count: payload_info.generation.size,
+      physical_sha256: payload_info.physical_digest[7:].to_owned(),
+    },
+    schema: "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
+    max_bytes: 256L,
+    request_scope: cid("scope"),
+    maximum_scopes: 2L,
+    clock: None,
+    deletion: @host.local_sdk_delivery_deletion_fence_coordinates(
+      "fixture",
+      cid("scope"),
+      cid("run-definition"),
+    ).unwrap(),
+  }
+  let request : @host.ClientSavedResultReadRequest = {
+    principal_id: "operator",
+    purpose: "read",
+    result_name: "answer",
+    attempt_id: cid("delivery-attempt"),
+    format: "jsonl",
+    chunk_bytes: 16,
+    max_output_bytes: Some(256L),
+    limits: { wire_bytes: 4096, nodes: 32, depth: 8, },
+  }
+  { adoption, runtime, operation, store, evidence, request, }
+}
+
+///|
+fn SavedResultChunkFixture::ports(
+  self : SavedResultChunkFixture,
+) -> (
+  @host.ClientSavedResultJournal[
+    @host.ClientJournalOriginalDataStamp,
+    NativeSavedResultEvidence,
+    NativeSavedResultWriteAttempt,
+    NativeSavedResultCause,
+  ],
+  @host.ClientSavedResultMaterialPort[
+    NativeSavedResultEvidence,
+    NativeSavedResultCause,
+  ],
+) {
+  let capture = self.evidence.capture
+  let refusal = issue => {
+    @host.SavedResultStorageFailure(SavedResultNativeBinding(Adoption(issue)))
+  }
+  bind_native_saved_result_ports(
+    self.store,
+    self.request,
+    64,
+    (_, _) => Err(@host.SavedResultOriginalMismatch),
+    write => {
+      capture
+      .with_original_read(_ => write(capture))
+      .map_err(refusal)
+      .bind(result => result.map_err(refusal))
+    },
+    () => Ok(()),
+    cause => cause,
+  )
+}
+
+///|
+fn SavedResultChunkFixture::close(self : SavedResultChunkFixture) -> Unit raise {
+  assert_true(self.store.close().unwrap())
+  self.operation.close_captured_journal_database().unwrap()
+  assert_true(self.adoption.close().issue() is None)
+  self.runtime.close().unwrap()
+  self.evidence.capture.crypto.close_checked().unwrap()
+}
+
+///|
+async fn run_saved_result_chunk_case(
+  name : String,
+  run : async (SavedResultChunkFixture) -> Unit,
+) -> Unit {
+  let physical = journal_metadata_original_read_fixture()
+  // Optimized async continuations can retain the fixture until the task
+  // returns. Join that task before acknowledging the parent Library and Read.
+  @async.with_task_group(async fn(_) {
+    let fixture = saved_result_chunk_fixture(physical, name)
+    run(fixture)
+    fixture.close()
+  })
+  account_original_read_close_fixture(physical)
+}
+
+///|
+async test "Native saved Result chunks reuse Current regardless of the chunk count" {
+  run_saved_result_chunk_case("saved-result-chunk-current", async fn(fixture) {
+    let (_, material) = fixture.ports()
+    for maximum in [4, 16] {
+      let lease = (material.open)(
+        fixture.evidence.selected,
+        "jsonl",
+        fixture.evidence,
+      ).unwrap()
+      let current = native_timing_counter_value(18)
+      assert_true(current > 0L)
+      let bytes = StringBuilder()
+      let mut chunks = 0
+      let mut offset = 0L
+      let mut rows = 0L
+      while (lease.read)(offset, maximum).unwrap() is Some(chunk) {
+        chunks += 1
+        offset += chunk.bytes.length().to_int64()
+        bytes.write_string(@utf8.decode_lossy(chunk.bytes))
+        rows += chunk.rows
+        assert_eq(native_timing_counter_value(18), current)
+      }
+      assert_eq(rows, 3L)
+      assert_eq(chunks, if maximum == 4 { 6 } else { 2 })
+      assert_eq(bytes.to_string(), "{\"n\":1}\n{\"n\":2}\n{\"n\":3}\n")
+      assert_eq(native_timing_counter_value(18), current)
+      (lease.release)().unwrap()
+    }
+  })
+}
+
+///|
+async test "Native saved Result START refuses a replaced current source before writing" {
+  run_saved_result_chunk_case("saved-result-start-current", async fn(fixture) {
+    let (journal, _) = fixture.ports()
+    let plan : @host.ClientJournalPhysicalWritePlan = {
+      guards: [],
+      mutations: [],
+    }
+    let capture = fixture.evidence.capture
+    assert_true(
+      (journal.compare_exchange)(plan, fixture.evidence) is @host.Committed(_),
+    )
+    let session = capture.original_session()
+    session.source_root
+    .reclaim_generation(session.source_name, session.source_generation)
+    .unwrap()
+    let replacement = session.source_root
+      .create_writer("saved-result-current.stage", 4096L)
+      .unwrap()
+    replacement.append(local_preparation_account(true, true)).unwrap()
+    replacement.seal(session.source_name).unwrap() |> ignore
+    let full = native_timing_counter_value(32)
+    assert_true(
+      (journal.compare_exchange)(plan, fixture.evidence)
+      is @host.Unavailable(
+        @host.SavedResultStorageFailure(
+          SavedResultNativeBinding(Adoption(SourceChanged)),
+        ),
+      ),
+    )
+    assert_eq(native_timing_counter_value(32), full + 1L)
+    assert_false(fixture.operation.receiver.reading_saved_result_chunk)
+  })
+}
+
+///|
+async test "Native saved Result failed chunk returns its flag before the next Store read" {
+  run_saved_result_chunk_case("saved-result-failed-chunk", async fn(fixture) {
+    let (_, material) = fixture.ports()
+    let lease = (material.open)(
+      fixture.evidence.selected,
+      "jsonl",
+      fixture.evidence,
+    ).unwrap()
+    let current = native_timing_counter_value(18)
+    assert_true(
+      (lease.read)(1L, 4) is Err(SavedResultNativeStore(StateCollision)),
+    )
+    assert_eq(native_timing_counter_value(18), current)
+    assert_false(fixture.operation.receiver.reading_saved_result_chunk)
+    assert_false(fixture.operation.pending_scope().unwrap())
+    (lease.release)().unwrap()
+    let (usage, current_calls) = fixture.evidence.capture
+      .with_original_read(_ => {
+        let current = native_timing_counter_value(18)
+        let usage = fixture.store.capacity_usage()
+        (usage, native_timing_counter_value(18) - current)
+      })
+      .unwrap()
+    assert_eq(usage.unwrap().reserved_objects, 1L)
+    assert_eq(current_calls, 2L)
+  })
+}
+
+///|
+async test "Native combined Store refuses independent publication without a Journal Write loan" {
+  run_saved_result_chunk_case("publication-combined-missing-loan", fixture => {
+    assert_true(fixture.store.uses_combined_publication())
+    assert_true(
+      native_client_independent_publication_commit(fixture.store)
+      is Err(@native_publication.CommitFenceUnavailable),
+    )
+    assert_false(fixture.operation.pending_scope().unwrap())
+  })
 }

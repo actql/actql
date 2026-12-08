@@ -121,3 +121,34 @@ test "Native original directory flock shares only the same physical Root and ret
   independent.close().unwrap()
   parent.close().unwrap()
 }
+
+///|
+test "Native retained directories share the original flock and exclude initialization" {
+  let path = @env.get_env_var("ACTQL_TEST_NATIVE_PRIVATE_ROOT").unwrap()
+  let parent = open_private_root(path).unwrap()
+  let name = "canonical-dir-shared"
+  let ownership = parent.create_directory(name).unwrap()
+  let wrong = parent.create_directory("canonical-dir-shared-foreign").unwrap()
+  let first = parent.open_child(name).unwrap()
+  assert_true(first.lock_original_directory(wrong, shared=true) is Err(Lock(_)))
+  first.lock_original_directory(ownership, shared=true).unwrap()
+  let second = parent.open_child(name).unwrap()
+  second.lock_original_directory(ownership, shared=true).unwrap()
+  let blocked = parent.open_child(name).unwrap()
+  assert_true(blocked.lock_original_directory(ownership) is Err(Lock(_)))
+  blocked.close().unwrap()
+  first.close().unwrap()
+  let blocked = parent.open_child(name).unwrap()
+  assert_true(blocked.lock_original_directory(ownership) is Err(Lock(_)))
+  blocked.close().unwrap()
+  second.close().unwrap()
+  let initializer = parent.open_child(name).unwrap()
+  initializer.lock_original_directory(ownership).unwrap()
+  let reader = parent.open_child(name).unwrap()
+  assert_true(
+    reader.lock_original_directory(ownership, shared=true) is Err(Lock(_)),
+  )
+  reader.close().unwrap()
+  initializer.close().unwrap()
+  parent.close().unwrap()
+}

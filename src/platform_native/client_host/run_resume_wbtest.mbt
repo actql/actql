@@ -18,7 +18,7 @@ fn resume_test_claim(
   before_commit~ : () -> Unit = () => (),
   installed~ : Bool = true,
   resolution_mode~ : String = "APPROVE",
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   expected_revision~ : Int64? = None,
 ) -> Result[NativeClientEffectResumeAction, NativeClientRunJournalIssue] {
   let wire = @env.get_env_var(
@@ -109,6 +109,7 @@ test "Native pre-claim approval fences a competing exact-revision claim" {
       resume_test_binding(),
       () => false,
       expected_revision~,
+      operations=standalone_journal_access(journal.database),
     )
     is Err(AuthorizationDenied),
   )
@@ -121,6 +122,7 @@ test "Native pre-claim approval fences a competing exact-revision claim" {
       resume_test_binding(),
       () => true,
       expected_revision~,
+      operations=standalone_journal_access(journal.database),
     )
     is Ok(Claimed(first)) else {
     fail("original pending approval was not claimed")
@@ -139,6 +141,7 @@ test "Native pre-claim approval fences a competing exact-revision claim" {
       resume_test_binding(),
       () => true,
       expected_revision~,
+      operations=standalone_journal_access(reopened_journal.database),
     )
     is Err(Checkpoint(StaleRevision)),
   )
@@ -170,13 +173,20 @@ test "Native original resume lease survives reopen and fences an expired generat
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Ok(Claimed(first)) else {
     fail("claim missing")
   }
   assert_eq(first.claim.generation, 1L)
   assert_true(
-    journal.effect_resume_fence(first, () => true, () => 1099L) is Ok(Current),
+    journal.effect_resume_fence_with_operations(
+      first,
+      () => true,
+      () => 1099L,
+      standalone_journal_access(journal.database),
+    )
+    is Ok(Current),
   )
   assert_true(
     resume_test_claim(
@@ -187,6 +197,7 @@ test "Native original resume lease survives reopen and fences an expired generat
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Ok(Busy),
   )
@@ -199,7 +210,13 @@ test "Native original resume lease survives reopen and fences an expired generat
     1100L,
   )
   assert_true(
-    journal.effect_resume_fence(first, () => true, () => 1100L) is Ok(Stale),
+    journal.effect_resume_fence_with_operations(
+      first,
+      () => true,
+      () => 1100L,
+      standalone_journal_access(journal.database),
+    )
+    is Ok(Stale),
   )
   database.close_checked().unwrap()
   let reopened = epoch_test_database("client-resume-reopen")
@@ -213,6 +230,7 @@ test "Native original resume lease survives reopen and fences an expired generat
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Ok(Busy),
   )
@@ -224,16 +242,29 @@ test "Native original resume lease survives reopen and fences an expired generat
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Ok(Claimed(second)) else {
     fail("takeover missing")
   }
   assert_eq(second.claim.generation, 2L)
   assert_true(
-    journal.effect_resume_fence(first, () => true, () => 1100L) is Ok(Stale),
+    journal.effect_resume_fence_with_operations(
+      first,
+      () => true,
+      () => 1100L,
+      standalone_journal_access(journal.database),
+    )
+    is Ok(Stale),
   )
   assert_true(
-    journal.effect_resume_fence(second, () => true, () => 1100L) is Ok(Current),
+    journal.effect_resume_fence_with_operations(
+      second,
+      () => true,
+      () => 1100L,
+      standalone_journal_access(journal.database),
+    )
+    is Ok(Current),
   )
   assert_false(journal.claim_physical_start(request, true).unwrap())
   guard journal.lookup(request, true) is Ok(Retained(restored)) else {
@@ -263,6 +294,7 @@ test "Native File settlement fences the old connection after another claimant ta
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(first_journal.database),
     )
     is Ok(Claimed(first)) else {
     fail("original claim missing")
@@ -282,6 +314,7 @@ test "Native File settlement fences the old connection after another claimant ta
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(second_journal.database),
     )
     is Ok(Claimed(second)) &&
     second_journal.lookup(request, true) is Ok(Retained(taken)) else {
@@ -325,6 +358,7 @@ test "Native resume requires original approval and current installed authority" 
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Err(Checkpoint(NeedsOriginalContinuation)),
   )
@@ -344,6 +378,7 @@ test "Native resume requires original approval and current installed authority" 
       100L,
       resume_test_binding(),
       () => false,
+      operations=standalone_journal_access(journal.database),
     )
     is Err(AuthorizationDenied),
   )
@@ -357,6 +392,7 @@ test "Native resume requires original approval and current installed authority" 
       resume_test_binding(),
       () => true,
       installed=false,
+      operations=standalone_journal_access(journal.database),
     )
     is Err(Checkpoint(Signature(_))),
   )
@@ -373,6 +409,7 @@ test "Native resume requires original approval and current installed authority" 
         calls.val += 1
         calls.val < 4
       },
+      operations=standalone_journal_access(journal.database),
     )
     is Err(AuthorizationDenied),
   )
@@ -408,6 +445,7 @@ test "Native resume uses common claimant clock lease and binding validation" {
         lease,
         resume_test_binding(),
         () => true,
+        operations=standalone_journal_access(journal.database),
       )
       is Err(Checkpoint(Resume(_))),
     )
@@ -421,6 +459,7 @@ test "Native resume uses common claimant clock lease and binding validation" {
       100L,
       { ..resume_test_binding(), environment_binding_cid: "not-a-cid", },
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Err(Checkpoint(Resume(InvalidBinding))),
   )
@@ -446,12 +485,18 @@ test "Native changed binding retains a sticky settlement-only generation" {
         environment_binding_cid: "sha256:" + "c".repeat(64),
       },
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Ok(SettlementOnly(first)) else {
     fail("settlement missing")
   }
   assert_true(
-    journal.effect_resume_fence(first, () => true, () => 1001L)
+    journal.effect_resume_fence_with_operations(
+      first,
+      () => true,
+      () => 1001L,
+      standalone_journal_access(journal.database),
+    )
     is Ok(SettlementOnly),
   )
   database.close_checked().unwrap()
@@ -465,6 +510,7 @@ test "Native changed binding retains a sticky settlement-only generation" {
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Ok(SettlementOnly(second)) else {
     fail("sticky settlement lost")
@@ -490,6 +536,7 @@ test "Native cancellation fences sending without erasing resume observation resp
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Ok(Claimed(first)) else {
     fail("claim missing")
@@ -499,7 +546,12 @@ test "Native cancellation fences sending without erasing resume observation resp
   }
   journal.accept_fixture_cancellation(record)
   assert_true(
-    journal.effect_resume_fence(first, () => true, () => 1001L)
+    journal.effect_resume_fence_with_operations(
+      first,
+      () => true,
+      () => 1001L,
+      standalone_journal_access(journal.database),
+    )
     is Ok(SettlementOnly),
   )
   guard resume_test_claim(
@@ -510,16 +562,27 @@ test "Native cancellation fences sending without erasing resume observation resp
       100L,
       resume_test_binding(),
       () => true,
+      operations=standalone_journal_access(journal.database),
     )
     is Ok(SettlementOnly(second)) else {
     fail("cancel settlement missing")
   }
   assert_true(
-    journal.effect_resume_fence(second, () => false, () => 1101L)
+    journal.effect_resume_fence_with_operations(
+      second,
+      () => false,
+      () => 1101L,
+      standalone_journal_access(journal.database),
+    )
     is Err(AuthorizationDenied),
   )
   assert_true(
-    journal.effect_resume_fence(second, () => true, () => -1L)
+    journal.effect_resume_fence_with_operations(
+      second,
+      () => true,
+      () => -1L,
+      standalone_journal_access(journal.database),
+    )
     is Err(Checkpoint(Resume(InvalidClock))),
   )
   guard journal.lookup(request, true) is Ok(Retained(after)) else {
@@ -544,6 +607,7 @@ test "Native resume admission cannot overwrite an intervening cancellation revis
       resume_test_binding(),
       () => true,
       before_commit=() => journal.accept_fixture_cancellation(approved),
+      operations=standalone_journal_access(journal.database),
     )
     is Err(Checkpoint(StaleRevision)),
   )
@@ -581,6 +645,7 @@ test "Native original resume claim distinguishes precommit failure and lost comm
             client_test_fail_commit(database, 1)
           }
         },
+        operations=standalone_journal_access(journal.database),
       )
       is Err(JournalStepFailed(step, None)) &&
       journal_test_original_commit_failure(step, reply_lost),
@@ -617,6 +682,7 @@ test "Native original resume claim distinguishes precommit failure and lost comm
           100L,
           resume_test_binding(),
           () => true,
+          operations=standalone_journal_access(journal.database),
         )
         is Ok(Busy),
       )
@@ -630,6 +696,7 @@ test "Native original resume claim distinguishes precommit failure and lost comm
           100L,
           resume_test_binding(),
           () => true,
+          operations=standalone_journal_access(journal.database),
         )
         is Ok(Claimed(_)),
       )
@@ -774,7 +841,7 @@ test "Resume original operations preserve claim fence and construction on the sa
   let calls : Array[String] = []
   let access = {
     ..journal_test_operation_access(database, calls),
-    before_construction: Some((_, _, _) => {
+    construction: OriginalConstruction((_, _, _) => {
       calls.push("construct")
       Ok(())
     }),
@@ -787,7 +854,7 @@ test "Resume original operations preserve claim fence and construction on the sa
       100L,
       resume_test_binding(),
       () => true,
-      operations=Some(access),
+      operations=access,
     )
     is Ok(Claimed(claim)) else {
     fail("original routed claim missing")
@@ -807,7 +874,7 @@ test "Resume original operations preserve claim fence and construction on the sa
       claim,
       () => true,
       () => 1099L,
-      Some(access),
+      access,
     )
     is Ok(Current),
   )
@@ -819,13 +886,19 @@ test "Resume original operations preserve claim fence and construction on the sa
       claim,
       () => true,
       () => 1100L,
-      Some(access),
+      access,
     )
     is Ok(Stale),
   )
   // The unchanged public/None entrance observes the exact same original claim.
   assert_true(
-    journal.effect_resume_fence(claim, () => true, () => 1099L) is Ok(Current),
+    journal.effect_resume_fence_with_operations(
+      claim,
+      () => true,
+      () => 1099L,
+      standalone_journal_access(journal.database),
+    )
+    is Ok(Current),
   )
   database.close_checked().unwrap()
 }
@@ -838,7 +911,7 @@ test "Resume original construction refusal rollback current and foreign access n
   let calls : Array[String] = []
   let access = {
     ..journal_test_operation_access(database, calls),
-    before_construction: Some((_, _, _) => {
+    construction: OriginalConstruction((_, _, _) => {
       calls.push("construct-refused")
       Err(@host.ClientJournalEncodingIssue::CapacityExceeded)
     }),
@@ -852,7 +925,7 @@ test "Resume original construction refusal rollback current and foreign access n
       100L,
       resume_test_binding(),
       () => true,
-      operations=Some(access),
+      operations=access,
     )
     is Err(CapacityExceeded),
   )
@@ -879,7 +952,7 @@ test "Resume original construction refusal rollback current and foreign access n
       100L,
       resume_test_binding(),
       () => true,
-      operations=Some(journal_test_operation_access(foreign, foreign_calls)),
+      operations=journal_test_operation_access(foreign, foreign_calls),
     )
     is Err(CustodyLost),
   )
@@ -894,7 +967,7 @@ test "Resume original construction refusal rollback current and foreign access n
       100L,
       resume_test_binding(),
       () => false,
-      operations=Some(access),
+      operations=access,
     )
     is Err(AuthorizationDenied),
   )
@@ -939,7 +1012,7 @@ test "Resume original lost COMMIT returns Unknown without a dispatch handle or r
       100L,
       resume_test_binding(),
       () => true,
-      operations=Some(access),
+      operations=access,
     )
     is Err(JournalStepFailed(step, None)) &&
     journal_test_original_commit_failure(step, true),
@@ -963,7 +1036,7 @@ test "Resume original lost COMMIT returns Unknown without a dispatch handle or r
       100L,
       resume_test_binding(),
       () => true,
-      operations=Some(access),
+      operations=access,
     )
     is Err(Fenced),
   )

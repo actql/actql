@@ -165,6 +165,16 @@ fn local_execute_original_publish_file_source(
       model_leader~,
     ) {
     Ok(value) => value
+    Err(CapturedPublication(Prepare(Output(_, SaveCancelled)))) =>
+      return local_finish_original_cancelled_save(
+        selection,
+        reference,
+        business,
+        operation,
+        publisher,
+        compiled,
+        model=model_leader,
+      )
     Err(issue) => {
       business.file_publication_failure = Some(issue)
       stop("LocalResultPublicationNotReady")
@@ -172,8 +182,17 @@ fn local_execute_original_publish_file_source(
   }
   business.publication_pending = Some(pending)
   local_commit_original_publication(
-    selection, settings, request, reference, business, operation, publisher, pending,
+    selection,
+    settings,
+    request,
+    reference,
+    business,
+    operation,
+    publisher,
+    pending,
     evidence_entries,
+    compiled,
+    model=model_leader,
   )
 }
 

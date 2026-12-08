@@ -78,7 +78,12 @@ pub fn NativeLocalHostConnection::lookup_submitted_run_state_by_id(
   now : Double,
 ) -> Result[NativeClientSavedRunStateSelection, NativeClientSavedRunStateIssue] {
   self.lookup_submitted_run_state_by_id_with_operations(
-    crypto, principal, connection, run_id, now,
+    crypto,
+    principal,
+    connection,
+    run_id,
+    now,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -90,7 +95,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_by_id_with_operations(
   connection : String,
   run_id : String,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientSavedRunStateSelection, NativeClientSavedRunStateIssue] {
   let selected = match
@@ -157,6 +162,25 @@ fn NativeClientRunJournal::select_saved_state_run_id_locked(
   if !self.transaction_active {
     return Err(CustodyLost)
   }
+  self.select_saved_state_run_id_in_snapshot(authority, scope, run_id, reads)
+}
+
+///|
+/// The lookup is shared by read-only snapshots and the existing Write owners.
+fn NativeClientRunJournal::select_saved_state_run_id_in_snapshot(
+  self : Self,
+  authority : NativeClientEpochAuthority,
+  scope : String,
+  run_id : String,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[
+  (
+    NativeClientSubmissionReference,
+    @host.ClientRequestIdentity,
+    @publication.PublicationContract,
+  )?,
+  NativeClientRunJournalIssue,
+] {
   // Count actual indexed identity selections, not cached Run admissions.
   native_timing_count(30)
   match

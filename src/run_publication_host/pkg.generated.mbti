@@ -434,6 +434,8 @@ pub fn[E] check_client_captured_task_first_run_rows_current(ClientCapturedTaskFi
 
 pub fn check_client_compiled_run_definition(ClientCompiledRun, @run_publication.PublicationContract) -> Result[Unit, ClientCompiledRunIssue]
 
+pub fn check_client_effect_submission_journal_capacity(PreparedClientEffectComputation, ClientSubmissionReferenceRecord, ClientSubmittedIntent) -> Result[Unit, ClientJournalEncodingIssue]
+
 pub fn check_client_effect_unit_artifact_export(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt) -> Result[Unit, ClientEffectLocalResultArtifactIssue]
 
 pub fn check_client_effectful_static_plan_view_binding(PreparedClientEffectComputation, ClientEffectCompilation, String, Int32, Int32, Int32) -> Result[Unit, ClientEffectfulStaticPlanIssue]
@@ -473,6 +475,8 @@ pub fn check_client_node_model_preparation_layout(ClientNodeModelPreparationLayo
 pub fn check_client_private_continuation_retention(Bytes, String, Int32, Int32) -> Result[Unit, ClientPrivateContinuationRetentionIssue]
 
 pub fn check_client_source_array_profile(@program_check.CheckedProgram) -> Result[Unit, ClientSourcePreparationIssue]
+
+pub fn check_client_submission_journal_capacity(PreparedClientProgram, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status~ : Bool) -> Result[Unit, ClientJournalEncodingIssue]
 
 pub fn check_plan_fact_manifest_identity(String, String, Int32, Int32, Int32) -> Result[String, PlanFactManifestIdentityIssue]
 
@@ -1410,8 +1414,6 @@ pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBo
 
 pub fn client_local_journal_state_directory() -> String
 
-pub fn client_local_logical_evidence_key_preimage(ClientPublicationLogicalStoreBinding, ClientLocalPrivateEvidenceKeyPurpose) -> Result[Bytes, ClientPublicationStoreBindingIssue]
-
 pub fn client_local_model_configuration_file_limit(Int32) -> Int32
 
 pub fn client_local_model_configuration_limit() -> Int32
@@ -1467,10 +1469,6 @@ pub fn client_local_normalization_retained_extent(ClientLocalNormalizationPrepar
 pub fn client_local_original_record_body(Array[(String, String)]) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
 pub fn client_local_original_record_fields(Bytes, Array[String]) -> Result[Array[String], ClientLocalOriginalCodecIssue]
-
-pub fn client_local_private_evidence_key_codec_limits() -> (Int32, Int32, Int32)
-
-pub fn client_local_private_evidence_key_preimage(String, String, ClientLocalPrivateEvidenceKeyPurpose) -> Result[Bytes, ClientPublicationStoreBindingIssue]
 
 pub fn client_local_product_assets() -> ClientLocalProductAssets
 
@@ -1766,6 +1764,8 @@ pub fn client_protocol_metadata_construction_bytes(Int32, Int64, extra_controls?
 
 pub fn client_publication_clock_not_before(Bytes?, String) -> Bool
 
+pub fn client_publication_configured_store_binding(String) -> Result[ClientPublicationLogicalStoreBinding, ClientPublicationStoreBindingIssue]
+
 pub fn client_publication_logical_store_binding(ClientLocalStoreId, String, String) -> Result[ClientPublicationLogicalStoreBinding, ClientPublicationStoreBindingIssue]
 
 pub fn client_publication_plan_fact_bindings(ClientPublicationPlanFacts) -> Array[String]
@@ -1965,6 +1965,8 @@ pub fn[E] client_run_observation_plan_view_payload(String, Int32, Int32, Int32, 
 pub fn client_run_state_storage_update_plan(ClientRunStateStorageUpdate) -> ClientJournalPhysicalWritePlan
 
 pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
+
+pub fn client_save_cancellation_cadence() -> ClientSaveCancellationCadence
 
 pub fn client_saved_run_id_locator_matches_candidate(ClientSavedRunIdLocatorPlan, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Bool
 
@@ -2926,6 +2928,8 @@ pub fn[E] observe_client_accepted_cancellation_head(ClientAcceptedCancellationHe
 
 pub fn observe_client_authoring_collection_geometry(PreparedClientProgram, Int64) -> (Result[ClientAuthoringCollectionGeometry, ClientAuthoringContextIssue], Int64)
 
+pub fn[E] observe_client_combined_publication_commit(String, String, String, @run_publication.CommittedPublicationLimits, Int32, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
+
 pub fn[E] observe_client_decided_effect_checkpoint(String, String, String, ClientJournalPhysicalRow, ClientRunJournalEncoding, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, E], completed? : Bool) -> Result[(ClientRunJournalInspection, String), E]
 
 pub fn observe_client_keyed_request_attempt(ClientKeyedRequest, Int64, Int64) -> Result[Unit, ClientKeyedRequestIssue]
@@ -2978,6 +2982,10 @@ pub fn park_client_model_read_consumer(ClientModelReadScope, ClientModelReadCons
 
 pub fn park_client_model_read_consumer_for_state_write(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadPreparationIssue]
 
+pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, publication_contract? : Bytes) -> ClientContentKeyStep[E]
+
+pub fn plan_client_content_key_directory(String, String, Bool, Bool, String) -> ClientContentKeyDirectoryPlan
+
 pub fn plan_fact_manifest_identity_cid(PlanFactManifestIdentity) -> String
 
 pub fn plan_fact_manifest_identity_wire(PlanFactManifestIdentity) -> String
@@ -3007,6 +3015,8 @@ pub fn prepare_client_cancellation_identity(String, String, String, @run_publica
 pub fn[R, E] prepare_client_cancellation_journal_append(ClientRequestIdentity, String, String, Int32, Int32, String?, () -> Result[(Int32, Int64), E], () -> Result[R?, E], (R) -> ClientCancellationRunOperationFacts, (String) -> Result[ClientCancellationJournalEncoding?, E], (R) -> Result[Bool, E], () -> Bool) -> Result[ClientCancellationJournalAppendPlan[R], ClientCancellationJournalOperationIssue[E]]
 
 pub fn prepare_client_cancellation_operation(ClientCancellationIdentity, ClientCancellationIdentity?, @run_publication.PublicationContract, Int32, Bool, Bool, Bool) -> Result[ClientCancellationOperationAction, ClientCancellationOperationIssue]
+
+pub fn prepare_client_cancelled_save_state(ClientRunCancellationFacts, @run_publication.PublicationContract, String, Array[String]) -> Result[String?, @run_publication.RunStateIssue]
 
 pub fn prepare_client_captured_content(ClientKeyedAcquisition, ClientKeyedRequest, String, String, String, Int32, @value_admission.ReferenceLimits) -> Result[ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
 
@@ -3255,6 +3265,8 @@ pub fn prepare_client_run_state_original(@run_publication.PublicationContract, @
 pub fn prepare_client_run_state_storage_stop(ClientSavedSubmissionSnapshot, ClientLocalNodeValuesSettledOwner, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue]
 
 pub fn prepare_client_run_state_storage_update(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool, settle? : ((ClientSavedSubmissionSnapshot) -> Result[ClientLocalNodeValuesSettledOwner, ClientSavedRunStateUpdateIssue])?, project_control? : Bool) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue]
+
+pub fn prepare_client_save_cancellation_observation(ClientRunCancellationFacts, @run_publication.PublicationContract, String, Array[String]) -> Result[String?, @run_publication.RunStateIssue]
 
 pub fn prepare_client_saved_attachment_facts(ClientJournalOriginalDataStamp, Int64, ClientSavedSubmissionSnapshot) -> ClientSavedAttachmentFacts?
 
@@ -4284,10 +4296,20 @@ pub(all) enum ClientCompiledRunPlanIssue {
 
 type ClientComposedKeyedProducer
 
+pub(all) enum ClientContentKeyDirectoryPlan {
+  CreateContentKeyDirectory
+  ReadContentKeyDirectory
+  ObserveUnopenedContentKeyStore
+  NoContentKeyDirectory
+  RefuseContentKeyDirectory
+  ConflictingContentKeyDirectory
+}
+
 pub(all) enum ClientContentKeyFile {
   ContentKeyBinding
   ContentKeyMaterial
 }
+pub fn ClientContentKeyFile::filename(Self) -> String
 
 pub(all) struct ClientContentKeyFiles[Cause] {
   random : () -> Result[Bytes, Cause]
@@ -4298,13 +4320,25 @@ pub(all) struct ClientContentKeyFiles[Cause] {
 pub(all) enum ClientContentKeyIssue[Cause] {
   ContentKeyFileFailure(Cause)
   ContentKeyChanged
+  ContentKeyMaterialChanged
   ContentKeySize
 }
+
+type ClientContentKeySelection
+pub fn ClientContentKeySelection::adoption_binding(Self) -> Bytes?
+pub fn ClientContentKeySelection::key(Self) -> Bytes
 
 pub(all) enum ClientContentKeySource {
   SuppliedContentKey(Bytes)
   CreateContentKey
   ReopenContentKey
+}
+
+pub(all) enum ClientContentKeyStep[E] {
+  ContentKeyDone(Result[ClientContentKeySelection, ClientContentKeyIssue[E]])
+  ContentKeyRandom((Result[Bytes, E]) -> ClientContentKeyStep[E])
+  ContentKeyRead(ClientContentKeyFile, Int32, (Result[Bytes, E]) -> ClientContentKeyStep[E])
+  ContentKeyCreate(ClientContentKeyFile, Bytes, (Result[Unit, E]) -> ClientContentKeyStep[E])
 }
 
 pub(all) enum ClientDirectAcquisitionOccurrenceIssue {
@@ -5119,7 +5153,7 @@ pub struct ClientEffectWaitingOriginal {
 }
 pub fn ClientEffectWaitingOriginal::confirm_public_review(Self, String, Int32, Int32, Int32) -> Result[String, ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::inspection(Self) -> ClientRunJournalInspection
-pub fn ClientEffectWaitingOriginal::review_opening(Self, String, String) -> Result[(String, String, String, Bytes), ClientCheckpointJournalIssue]
+pub fn ClientEffectWaitingOriginal::review_opening(Self, String) -> Result[(String, String), ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::status_wire(Self) -> Result[String, ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::write_summary(Self, @encode_core.Writer) -> Bool raise
 
@@ -6205,11 +6239,6 @@ pub(all) struct ClientLocalOriginalManagedRoot {
   path : String
 }
 
-pub(all) enum ClientLocalPrivateEvidenceKeyPurpose {
-  ModelEvidenceKey
-  EffectReviewKey
-}
-
 pub(all) struct ClientLocalProductAssets {
   environment : String
   registry : String
@@ -6568,7 +6597,7 @@ pub struct ClientModelWaitingOriginal {
   publication_binding : String
 }
 pub fn ClientModelWaitingOriginal::admit_review_continuation(Self, Bytes, Int32, (Int32, Int32, Int32) -> Bool, String, () -> Bool) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue]
-pub fn ClientModelWaitingOriginal::review_opening(Self, String, String, String, () -> Bool) -> Result[(String, String, Bytes), ClientCheckpointJournalIssue]
+pub fn ClientModelWaitingOriginal::review_opening(Self, String, String, String, () -> Bool) -> Result[(String, String), ClientCheckpointJournalIssue]
 pub fn ClientModelWaitingOriginal::write_summary(Self, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, () -> Bool, @encode_core.Writer) -> Bool raise
 
 pub struct ClientNativeLocalRuntime {
@@ -7670,6 +7699,11 @@ pub fn ClientRunStateOriginal::wire(Self) -> String
 
 type ClientRunStateStorageUpdate
 
+type ClientSaveCancellationCadence
+pub fn ClientSaveCancellationCadence::observed(Self) -> Unit
+pub fn ClientSaveCancellationCadence::record(Self, Int32, Int32) -> Bool
+pub fn ClientSaveCancellationCadence::remaining_write_bytes(Self) -> Int32
+
 type ClientSavedAttachmentFacts
 pub fn ClientSavedAttachmentFacts::select(Self, ClientJournalOriginalDataStamp, Int64, Int64, String, String, String) -> ClientSavedSubmissionSnapshot?
 
@@ -7858,6 +7892,7 @@ pub struct ClientSavedSubmissionSnapshot {
   state_original : ClientRetainedRunStateOriginal?
   task_materials : String?
 }
+pub fn ClientSavedSubmissionSnapshot::cancellation_requested(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientSavedSubmissionViewIssue {

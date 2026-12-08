@@ -2,7 +2,7 @@
 /// Read only the comment named by the original Created response. This does
 /// not enumerate repository history or infer an outcome from an HTTP status.
 /// IssueComment fields follow https://docs.github.com/en/graphql/reference/issues#issuecomment.
-pub let comment_confirmation_query : String = "query ActqlConfirmComment($id: ID!) { node(id: $id) { __typename ... on IssueComment { id databaseId body issue { __typename id } repository { __typename id databaseId nameWithOwner } } } }"
+pub let comment_confirmation_query : String = "query ActqlConfirmComment($id: ID!) { node(id: $id) { __typename ... on IssueComment { id fullDatabaseId body issue { __typename id } repository { __typename id databaseId nameWithOwner } } } }"
 
 ///|
 pub fn comment_confirmation_request(
@@ -64,12 +64,13 @@ fn original_comment_marked_body(
 }
 
 ///|
-/// Compare the COMPLETE retained physical request against independently
-/// retained original logical DATA/tag. This does not re-encode or prepare a
-/// replacement request, follow a response, create a key or authorize a send.
+/// Verify the exact retained bytes and request CID against the original origin
+/// and independently retained subject, text and dispatch tag.
 pub fn admit_original_marked_comment_request(
   body : Bytes,
   limits : PageLimits,
+  origin : String,
+  request_cid : String,
   subject_id : String,
   logical_body : String,
   request_tag : String,
@@ -81,13 +82,16 @@ pub fn admit_original_marked_comment_request(
     limits.max_rows < 1 {
     return Err(InvalidResponse)
   }
+  if body.length() > limits.max_bytes {
+    return Err(BudgetExceeded)
+  }
+  if comment_request_bytes_cid(origin, body) != Some(request_cid) {
+    return Err(BindingChanged)
+  }
   let expected_body = match
     original_comment_marked_body(logical_body, request_tag) {
     Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  if body.length() > limits.max_bytes {
-    return Err(BudgetExceeded)
   }
   guard @source.parse_json_bytes(body, {
       max_input_bytes: limits.max_bytes,
@@ -115,6 +119,15 @@ pub fn admit_original_marked_comment_request(
 }
 
 ///|
+/// The original provider identifiers after a fully matched read-back.
+#derive(Eq, Debug)
+pub struct ConfirmedComment {
+  id : Int64
+  node_id : String
+  subject_id : String
+}
+
+///|
 /// Compare a bounded original read-back with the independently retained
 /// request and Created response. Exact content includes the original marker;
 /// equivalent or unmarked content is insufficient. This pure comparison does
@@ -129,9 +142,8 @@ pub fn project_comment_confirmation_response(
   repository : GraphqlRepository,
   logical_body : String,
   request_tag : String,
-) -> Result[Unit, GraphqlResponseIssue] {
+) -> Result[ConfirmedComment, GraphqlResponseIssue] {
   if comment_id < 1L ||
-    comment_id > 2147483647L ||
     !valid_subject_id(comment_node_id) ||
     !valid_subject_id(subject_id) ||
     !comment_confirmation_tag_valid(request_tag) {
@@ -161,8 +173,7 @@ pub fn project_comment_confirmation_response(
   }
   guard required_text(node, "id") is Ok(actual_node_id) &&
     actual_node_id == comment_node_id &&
-    required_integer(node, "databaseId", body, limits.max_bytes)
-    is Ok(actual_id) &&
+    required_comment_database_id(node) is Ok(actual_id) &&
     actual_id == comment_id &&
     @decode.lookup(node, "issue") is Some(issue_cursor) &&
     @decode.open_object(issue_cursor) is Ok(issue) &&
@@ -173,5 +184,5 @@ pub fn project_comment_confirmation_response(
   if required_text(node, "body") != Ok(expected_body) {
     return Err(BindingChanged)
   }
-  Ok(())
+  Ok({ id: actual_id, node_id: actual_node_id, subject_id, })
 }

@@ -4,6 +4,7 @@ import {httpsCredentialResponseWindowBytes, httpsCredentialResponseHeaderByteLim
   from '../site-node/https-credential-resource.mjs';
 import {credentialInvocationBindingKeys} from '../host-common/credential-scope-fields.generated.mjs';
 import {ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 import {rejectInstalledEffectPlan as fail, installedEffectPlanText as text}
   from './installed-effect-recipe.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -75,6 +76,7 @@ type CredentialChildOptions<Value> = Readonly<{
   purpose: 'read' | 'target-read' | 'effect';
   runInvocationCid: string;
   dispatchRequestCid: string;
+  boundedReadUse?: string;
   maxRequestBytes: number;
   maxResponseBytes: number;
   assertCurrent(): undefined;
@@ -102,13 +104,14 @@ type PhysicalObservation = {ok: true; value: unknown} | {ok: false; error: unkno
 export function prepareInstalledEffectCredentialChild<Value>(options: CredentialChildOptions<Value>): CredentialChild<Value>;
 export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, rowIndex,
   operationIndex, operation, perRow = true, originalSite, originalAuthorization, useId, resource,
-  purpose, runInvocationCid, dispatchRequestCid, maxRequestBytes, maxResponseBytes,
+  purpose, runInvocationCid, dispatchRequestCid, boundedReadUse, maxRequestBytes, maxResponseBytes,
   assertCurrent, observeCurrent, requestsRetired, invoke: originalInvoke, responseExtent: originalResponseExtent, responsePreparation: originalResponsePreparation,
   discardResponseProjection = false}: Omit<CredentialChildOptions<Value>, ReleasedInputs> &
     Readonly<{[Key in ReleasedInputs]?: CredentialChildOptions<Value>[Key]}>) {
   if (run === undefined || typeof perRow !== 'boolean' || ![originalInvoke, assertCurrent, observeCurrent, requestsRetired]
       .every(value => typeof value === 'function') || !text(useId) || !text(resource) ||
       !['read', 'target-read', 'effect'].includes(purpose) || !text(runInvocationCid) || !text(dispatchRequestCid) ||
+      (boundedReadUse !== undefined && (!perRow || purpose === 'effect' || boundedReadUse !== useId)) ||
       ![maxRequestBytes,maxResponseBytes].every(value => Number.isSafeInteger(value) && value > 0)) {
     fail('InvalidInstalledEffectCredentialOperation');
   }
@@ -145,6 +148,7 @@ export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, 
     responseHeadersRequire=runtime?.clientProgramInstalledEffectOperationResponseHeadersRequire,
     charge=runtime?.clientProgramInstalledEffectOperationCharge,
     retire=runtime?.clientProgramInstalledEffectOperationRetire;
+  const validation = ownRuntimeRequestValidation(runtime);
   if (![readPlan,select,isPhysical,transfer,responseBackingFits,borrow,start,charge,retire].every(value=>typeof value==='function')) {
     fail('InstalledEffectOperationRuntimeUnavailable');
   }
@@ -242,10 +246,9 @@ export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, 
     if(body!==undefined&&typeof body!=='string')fail('UnsupportedInstalledEffectHttpRepresentation');
     const bytes=body===undefined?0:Buffer.byteLength(body);
     if(bytes>maxRequestBytes)fail('InstalledEffectRequestByteLimit');
-    // Freeze the same declared names through the existing exchange owner;
-    // Common checks only its original empty-selection constraint, no pricing.
+    // Own the declaration before Common checks its names and reservation.
     const names=responseHeadersRequire===undefined?undefined:
-      ownResponseHeaderNames(fields.responseHeaders?.value);
+      ownResponseHeaderNames(fields.responseHeaders?.value, validation?.responseHeaderNames);
     if(names!==undefined) {
       checked(Reflect.apply(responseHeadersRequire!,runtime,[token,names,httpsCredentialResponseHeaderByteLimit]));
       originalRecord();
@@ -329,7 +332,9 @@ export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, 
             scope.connectorRevision!==site!.connectorRevision)fail('ForeignInstalledEffectAuthorizationPurpose');
         // The exact issuer's synchronous factory performs no physical request;
         // the existing capture already retained this child before entry.
-        acquisition=Reflect.apply(bind!,site,[authorization,{assertCurrent:check,observeCurrent:observe}]);
+        const callbacks = {assertCurrent: check, observeCurrent: observe};
+        acquisition = Reflect.apply(bind!, site, boundedReadUse === undefined
+          ? [authorization, callbacks] : [authorization, callbacks, boundedReadUse]);
         if(acquisition===null||typeof acquisition!=='object'||nodeTypes.isProxy(acquisition))fail('InvalidInstalledEffectCredentialBinding');
         closeBinding=method(acquisition,'close');
         boundCredential=own(acquisition,'credential') as Credential | undefined;

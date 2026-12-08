@@ -1,5 +1,6 @@
 // Actual Native decoders with explicit authorization/current/physical-child
 // ports. No actual Account, Credential, Ledger, TLS, update or Run is claimed.
+import {fixtureHttpValidation} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {hubspotUpdateRequestFixture} from './hubspot-update-request.fixture.mjs';
@@ -50,7 +51,7 @@ function fixture(moon: Runtime) {
     maxValueNodes: 3000, maxValueTextBytes: 8192, maxOutputBytes: 10000, maxOutputNodes: 3000,
     maxOutputDepth: 24, maxRequestNodes: 3000, maxRequestDepth: 24};
   const adapter = createHubSpotUpdateObservationAdapter({moon, portalId: '7', installedFor: () => f.installed,
-    requests: f.adapter, limits});
+    requests: f.adapter, limits, requestValidation: fixtureHttpValidation});
   const value = {amount: '1.0000000000', tags: ['a']};
   const prepared = f.adapter.prepare({member: f.member, value, selector: recordId});
   f.adapter.prepareTargetRead(prepared.request, Object.freeze({maxColumns: limits.maxColumns,

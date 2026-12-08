@@ -39,6 +39,7 @@ export function buildConnectorAuthoring(root: string, packageRoot: string) {
   for (const path of inputs) {
     if (path !== referenceDefinition && !recordInputs.includes(path) && !/^scripts\/(?:[\w.-]+\/)*[\w.-]+\.mjs$/u.test(path) &&
         !['adapters/host-common/http-exchange.mjs',
+          'adapters/host-common/credential-http-reserved.generated.mjs',
           'adapters/host-common/installed-connector-declaration.mjs'].includes(path)) {
       throw new Error(`UnexpectedConnectorAuthoringInput:${path}`);
     }

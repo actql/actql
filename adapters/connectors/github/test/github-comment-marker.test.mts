@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {GITHUB_COMMENT_STAMP_RECIPE, type LogicalRequestFields,
-  finalizeGitHubCommentRequest, prepareGitHubCommentRequest} from '../site/github-comment-create.mjs';
+  finalizeGitHubCommentRequest, prepareGitHubCommentRequest, restoreGitHubCommentRequest} from '../site/github-comment-create.mjs';
 
 type Finalizer = Parameters<typeof finalizeGitHubCommentRequest>[0]['moon'];
 type Encoder = Parameters<typeof prepareGitHubCommentRequest>[0]['moon'];
+type Restorer = Parameters<typeof restoreGitHubCommentRequest>[0]['moon'];
 const live = await import(new URL(
-  '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href) as Finalizer & Encoder & {
+  '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href) as Finalizer & Encoder & Restorer & {
     githubLogicalCommentRequest(origin: string, resource: string, row: unknown): LogicalRequestFields;
   };
 
@@ -38,8 +39,8 @@ function providerPort(encode: Finalizer['githubFinalizeCommentRequestJson'] = li
 test('Comment logical preparation stays separate and finalizes exact body and original tag DATA', () => {
   const f = providerPort();
   for (const [body, expectedCid] of [
-    ['cafe\u0301\r\n東京', 'sha256:be33ff3419befeaa34d29b10ca98162a1c6242e26a3aaf4d9b0d7f4a11c9c358'],
-    ['', 'sha256:b3a5661ffe8934567c377e0485ff45eb3372d0178fdd291b4429d34d564e4a27'],
+    ['cafe\u0301\r\n東京', 'sha256:828c4610e69598f465d8ad0f5e71521957d113737576d06a49ddf0a86a3bff37'],
+    ['', 'sha256:a2f7ebb7c41b810f08b1578143222510f57f254b662db12b2c8104e7d194f407'],
   ]) {
     const before = f.calls.length;
     const logical = prepareGitHubCommentLogicalRequest({origin, subjectId, body});
@@ -114,4 +115,31 @@ test('Comment physical admission failure remains failure and final data cannot b
     {code: 'InvalidGitHubCommentRequest'});
   assert.equal(f.calls.length, 1);
   assert.equal(Object.hasOwn(final, 'outcome'), false);
+});
+
+
+test('Comment restore admits only the retained binding and original physical bytes', () => {
+  const logical = prepareGitHubCommentLogicalRequest({origin, subjectId, body: 'original'});
+  const request = finalizeGitHubCommentRequest({moon: live, request: logical, requestTag: tag});
+  const limits = {maxRequestBytes: Buffer.byteLength(request.body),
+    maxResponseBytes: 100_000, maxNodes: 10_000, maxDepth: 32};
+  const input = {moon: live, request, logical, requestTag: tag, limits};
+  assert.strictEqual(restoreGitHubCommentRequest(input), request);
+  for (const name of Object.keys(logical)) {
+    assert.throws(() => restoreGitHubCommentRequest({...input, request: {...request, [name]: 'changed'}}),
+      {code: 'InvalidGitHubOriginalCommentRequest'}, name);
+  }
+  assert.throws(() => restoreGitHubCommentRequest({...input, requestTag: 'sha256:' + 'b'.repeat(64)}),
+    {code: 'InvalidGitHubOriginalCommentRequest'});
+  assert.throws(() => restoreGitHubCommentRequest({...input,
+    request: {...request, body: request.body.replace('original', 'altered!')}}),
+    {code: 'InvalidGitHubOriginalCommentRequest'});
+  let read = false;
+  const accessor = {...request};
+  Object.defineProperty(accessor, 'logicalBody', {enumerable: true, get() {read = true; return logical.logicalBody;}});
+  for (const carrier of [accessor, new Proxy(request, {ownKeys() {read = true; return Reflect.ownKeys(request);}})]) {
+    assert.throws(() => restoreGitHubCommentRequest({...input, request: carrier}),
+      {code: 'InvalidGitHubOriginalCommentRequest'});
+  }
+  assert.equal(read, false);
 });

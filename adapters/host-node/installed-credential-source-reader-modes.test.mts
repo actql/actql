@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createInstalledCredentialSourceReader} from './installed-credential-source-reader.mjs';
+import {fixtureHttpCredential} from '../host-common/fixtures/credential-http.fixture.mjs';
+import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 
 // Constructor/method-selection controls only. These ports issue no grant,
 // physical read, Common capacity, business Run or cleanup acknowledgement.
 function fixture() {
   const calls: string[]=[];
-  const site=Object.freeze({credential:{},referenceCurrent(){return true;},
+  const site=Object.freeze({credential:{...fixtureHttpCredential},referenceCurrent(){return true;},
     callResource(){assert.fail('No physical call in a constructor control');}});
   const originalSite=Object.freeze({site,referenceCurrent(){return true;},
     authorizationPurpose(){assert.fail('No acquisition in a constructor control');},

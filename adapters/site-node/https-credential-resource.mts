@@ -3,20 +3,21 @@ import {types} from 'node:util';
 import {prepareGoogleServiceAccountAssertion, googleServiceAccountAssertionRequest}
   from './google-service-account-assertion.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {credentialInvocationBindingKeys} from
   '../host-common/credential-scope-fields.generated.mjs';
 import {installationPreparationSubjectKeys} from
   '../host-common/installation-preparation-fields.generated.mjs';
-import {observeResponseHeaders} from '../host-common/http-exchange.mjs';
 import {captureSourceResponseCustody} from '../host-common/source-response-custody.mjs';
 import {receive} from './https-credential-response.mjs';
 import {httpsCredentialDefaultRequestBytes, operationFor} from './https-credential-request.mjs';
 
 import type {ClientRequest} from 'node:http';
 import type {RequestOptions} from 'node:https';
-import type {remoteCredentialControl} from '../host-common/remote-credential-control.mjs';
+import {credentialHttpAdmission, type remoteCredentialControl} from '../host-common/remote-credential-control.mjs';
 import type {createInstallationPreparationMetadata} from '../host-common/installation-preparation-metadata.mjs';
 import type {openSqliteCredentialJournal} from './sqlite-credential-journal.mjs';
+import type {CredentialHttpOutcome} from '../host-common/remote-credential-control.mjs';
 
 type RunControl = ReturnType<typeof remoteCredentialControl> & {kind?: never};
 type MetadataControl = ReturnType<ReturnType<typeof createInstallationPreparationMetadata>['forSubject']>;
@@ -187,7 +188,7 @@ type ResourceResponse = Readonly<{
   useCid: string;
   accepted: boolean;
   statusCode: PhysicalResponse['statusCode'];
-  headers: ReturnType<typeof observeResponseHeaders>;
+  headers: ReturnType<typeof observeCredentialResponseHeaders>;
   body: Buffer;
 }>;
 type RunResponseFacts = Readonly<{
@@ -851,6 +852,14 @@ export function httpsCredentialResponseWindowBytes(maxResponseBytes: unknown) {
   return BigInt(maxResponseBytes) + 1n;
 }
 
+function observeCredentialResponseHeaders(received: readonly string[], names: readonly string[],
+  observe: ReturnType<typeof credentialHttpAdmission>['clientCredentialHttpObserveResponseHeaders']) {
+  const observed = observe(names, received);
+  if (runtimeIsError(observed)) fail(runtimeField(observed, 0) as string);
+  const fields = checked(observed) as Array<[string, string, string]>;
+  return Object.freeze(fields.map(([name, value]) => Object.freeze([name, value] as const)));
+}
+
 /// Execute one pre-registered HTTPS operation. Credential material is resolved
 /// and applied inside this adapter and is never returned to Connector code.
 /// An operation is `{method, path, body?, headers?, responseHeaders?}`: the
@@ -917,7 +926,8 @@ async function callCredentialResource({
     fail('InvalidRemoteCredentialRunResponseCapture');
   }
   const selectedScope = metadata ? (control as MetadataControl).scopeFields(scope) : scope as RunScope;
-  const operation = operationFor(operations, selectedScope, maxRequestBytes, text, fail);
+  const admission = credentialHttpAdmission(control);
+  const operation = operationFor(operations, selectedScope, maxRequestBytes, text, fail, admission);
   if (metadata && (typeof currentBeforeSend !== 'function' ||
       (selectedScope as Readonly<Record<string, unknown>>).requestMethod !== 'GET' || operation.method !== 'GET' ||
       (selectedScope as Readonly<Record<string, unknown>>).requestPath !== operation.path || operation.requestBytes !== 0 ||
@@ -953,6 +963,7 @@ async function callCredentialResource({
   } else claimed = journal.claim(control.identity(grant), useId, BigInt(now()), scope, control);
   if (claimed.replayed) fail('RemoteCredentialUseAlreadyClaimed');
   let requestStarted = false, finishing = false;
+  let refusedResponse: CredentialHttpOutcome | undefined;
   try {
     const currentSecret = authenticated ? token!.value : await resolveSecret(Object.freeze(metadata ? {
       grantCid: claimed.record.grantCid, ...binding.original, ...selectedScope,
@@ -1060,21 +1071,21 @@ async function callCredentialResource({
     else if (response.statusCode === 401 && typeof resolveSecret.invalidate === 'function') {
       resolveSecret.invalidate(secret!);
     }
-    if (response.statusCode! >= 300 && response.statusCode! < 400) {
-      fail('RemoteCredentialRedirectRejected');
-    }
-    const accepted = response.statusCode! >= 200 && response.statusCode! < 300;
-    if (!accepted && !returnRejectedResponse) {
-      fail('RemoteCredentialResourceRejected');
+    const recorded = checked(admission.clientCredentialHttpOutcome(
+      operation.method, true, true, response.statusCode!)) as CredentialHttpOutcome;
+    const accepted = recorded.outcome === 'succeeded';
+    if (recorded.redirected || (!accepted && !returnRejectedResponse)) {
+      refusedResponse = recorded;
+      fail(recorded.redirected ? 'RemoteCredentialRedirectRejected' : 'RemoteCredentialResourceRejected');
     }
     // Only the declared response headers are observed, as bounded pairs; an
     // observation beyond the caps is a refusal of this exchange, recorded
     // below like any other failure after the request started.
-    const headers = observeResponseHeaders(response.headers,
-      operation.responseHeaders);
+    const headers = observeCredentialResponseHeaders(response.rawHeaders,
+      operation.responseHeaders, admission.clientCredentialHttpObserveResponseHeaders);
     if (!retainRunResponseOriginal) {
       finishing = true;
-      journal.finish(claimed.record.useCid, accepted ? 'succeeded' : 'failed');
+      journal.finish(claimed.record.useCid, recorded.outcome);
       if (fenced) binding.receivedResponse = undefined;
       return Object.freeze({useCid: claimed.record.useCid, accepted,
         statusCode: response.statusCode, headers, body: response.body});
@@ -1108,7 +1119,7 @@ async function callCredentialResource({
         responseSha256: createHash('sha256').update(response.body).digest('hex')})};
     runResponseOriginals.set(result, retained);
     finishing = true;
-    journal.finish(claimed.record.useCid, accepted ? 'succeeded' : 'failed');
+    journal.finish(claimed.record.useCid, recorded.outcome);
     retained.confirmed = true;
     if (fenced) binding.receivedResponse = undefined;
     return result;
@@ -1120,12 +1131,10 @@ async function callCredentialResource({
       else if (authenticated) token!.pendingOutcome = error;
       throw error;
     }
-    const outcome = requestStarted &&
-        (operation.method !== 'GET' ||
-          (error as {code?: unknown} | null | undefined)?.code !== 'RemoteCredentialRedirectRejected') &&
-        (error as {code?: unknown} | null | undefined)?.code !== 'RemoteCredentialResourceRejected'
-        ? 'unknown'
-        : 'failed';
+    // A Host callback can throw any error code. Only the response observed
+    // by this physical exchange supplies a definite remote rejection.
+    const {outcome} = refusedResponse ?? checked(admission.clientCredentialHttpOutcome(
+      operation.method, requestStarted, false, 0)) as CredentialHttpOutcome;
     if (authenticated || fenced) {
       try { journal.finish(claimed.record.useCid, outcome); }
       catch (outcomeFailure) {

@@ -26,14 +26,14 @@ fn observe_run_result_availability(
   manifest : @publication.PublicationContract,
   store : @publication_store.Store,
   namespace_id : String,
-  write : @sqlite.NativeStoreWrite,
+  write : NativeClientBorrowedJournalWrite,
   policy_originals : String?,
   name : String,
   observed_at : String,
 ) -> Result[@publication.ResultAvailability, NativeClientRunJournalIssue] {
   let (retention, trusted_at) = match
     store.observe_original_result_status(
-      write,
+      write.rows,
       namespace_id,
       original.scope,
       @publication.publication_contract_identity(original.definition),
@@ -122,6 +122,7 @@ fn NativeLocalHostConnection::observe_original_run_availability(
   observed_at : String,
   now : Double,
   operations : NativeClientJournalOperationAccess,
+  write : NativeClientBorrowedJournalWrite,
 ) -> Result[
   (
     NativeClientSavedRunState,
@@ -147,7 +148,7 @@ fn NativeLocalHostConnection::observe_original_run_availability(
       original.request,
       now,
       authority,
-      operations=Some(operations),
+      operations~,
       model_store=Some((store, namespace_id, operation)),
     ) {
     Ok(value) => value
@@ -202,12 +203,9 @@ fn NativeLocalHostConnection::observe_original_run_availability(
     Err(issue) =>
       return Err(Journal(PublicationObservation(DeliveryIssuance(issue))))
   }
-  guard operations.store_write is Some(write) else {
-    return Err(Journal(CustodyLost))
-  }
-  let observations : Array[@publication.ResultAvailability] = []
+  let observations = []
   for name in names {
-    let observed = match
+    match
       observe_run_result_availability(
         self.journal,
         original,
@@ -219,10 +217,9 @@ fn NativeLocalHostConnection::observe_original_run_availability(
         name,
         observed_at,
       ) {
-      Ok(value) => value
+      Ok(value) => observations.push(value)
       Err(issue) => return Err(Journal(issue))
     }
-    observations.push(observed)
   }
   if !authority.current_for(self.journal, original.request) {
     return Err(Journal(AuthorizationDenied))

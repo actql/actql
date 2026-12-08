@@ -952,7 +952,11 @@ pub fn manifest_result_names_json(PublicationContract, Int32, Int32, Int32) -> R
 
 pub fn[E] map_stored_committed_result_issue(StoredPublicationReadIssue[E], (CommittedPublicationIssue) -> E) -> E
 
+pub fn measure_complete_result_manifest_wire(Array[String], Array[Int64]) -> String?
+
 pub fn measure_fresh_source_free_run_definition_body(RunEvidenceValue, PublicationContract, String, String, String, String, String, String, body_work? : ((Int32) -> Bool)?) -> Result[@encode_core.EncodingConstructionGeometry, RunPublicationAdmissionIssue]
+
+pub fn measure_model_http_failed_run_state_wire(String, String, Array[String]) -> Result[String, RunStateIssue]
 
 pub fn measure_run_definition_body(RunPublicationAdmission, String, String, String, String, String, Int32, Int32, Int32) -> Result[@encode_core.EncodingConstructionGeometry, RunPublicationAdmissionIssue]
 
@@ -1237,6 +1241,8 @@ pub fn public_index_manifest_result_names_json(PublicationContract, PublicationC
 pub fn public_index_run_observation_cids(PublicationContract) -> Result[(String, String), DeliveryIssuanceIssue]
 
 pub fn public_index_same_committed_content(PublicationContract, PublicationContract) -> Bool
+
+pub fn publication_attempt_run_definition(PublicationContract) -> String?
 
 pub fn publication_attempt_runtime_action_code(PublicationAttemptRuntimeAction) -> Int32
 

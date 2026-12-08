@@ -212,6 +212,7 @@ fn local_require_same_run_reference(
 ///|
 priv struct LocalCancellationSelection {
   request : @run_host.ClientRequestIdentity
+  submission : @local_host.NativeClientSubmissionReference
   reference : Json
   cancel_ref : Json
   scope : String
@@ -285,6 +286,7 @@ fn local_cancellation_selection(
   }
   {
     request: selected.request,
+    submission: selected.submission,
     reference: selected.reference,
     cancel_ref,
     scope,
@@ -410,13 +412,12 @@ fn local_cancellation_unknown(reference : String) -> String {
 }
 
 ///|
-// Open only the original retained Store. Missing formats, database originals,
-// changed generations or differing installed bindings cannot initialize state.
+// Open the original Store descriptors and use its adopted Journal only.
+// Missing formats or a changed installation cannot initialize state.
 fn local_cancellation_operation(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
-  sqlite : @local_sqlite.Library,
   input_root : String,
   child : @argparse.Matches,
   prepared~ : (
@@ -457,21 +458,58 @@ fn local_cancellation_operation(
   if !current() {
     stop("LocalCancellationAuthorizationDenied")
   }
-  let store = owner.open_captured_reference_store(
+  let (run, managed) = owner.select_captured_reference_store(
     host,
     original,
     configuration,
-    sqlite,
     selected.namespace_id,
   )
+  guard owner.run_observation is Some(observation) &&
+    !observation.attempted &&
+    owner.canonical_publication_parent(run.store_name) is Some(parent) else {
+    stop("LocalPublicationBindingUnavailable")
+  }
+  observation.attempted = true
+  observation.selected_namespace = Some(run.namespace_id)
+  command_preparation_result(
+    observation.operation
+    .activate()
+    .map_err(issue => CommandStoreOperation(issue)),
+  )
+  observation.root_bridge = Some(
+    observation.operation
+    .sqlite_original()
+    .unwrap_or_else(() => stop("LocalRunObservationOriginalUnavailable")),
+  )
+  command_preparation_result(
+    observation.operation
+    .combined_journal_original()
+    .map_err(issue => CommandStoreOperation(issue)),
+  )
+  |> ignore
+  let root = owner.open_run_observation_root(
+    observation,
+    managed,
+    run.store_name,
+    Some(parent),
+  )
+  guard root.private_ownership() is Ok(_) &&
+    @local_store.require_combined_publication_layout(
+      root,
+      managed + "/" + run.store_name,
+    )
+    is Ok(_) else {
+    stop("LocalOriginalStoreUnavailable")
+  }
   let reply = {
-    let publication = @local_host.install_native_client_cancellation_publication(
-      store,
-      selected.namespace_id,
-      65536,
-      8192,
-      64,
-    ).unwrap_or_else(() => stop("LocalPublicationBindingUnavailable"))
+    let publication = local_host_result(
+      original.combined_cancellation_publication(
+        selected.submission,
+        run.store_authority_cid,
+        selected.namespace_id,
+        run.store_record_bytes,
+      ),
+    )
     // Keep the exact submitted operation key before the transaction. If its
     // outcome or a later close is lost, recovery observes this same key only.
     let reference_wire = encode_request_json(selected.cancel_ref, 4096)

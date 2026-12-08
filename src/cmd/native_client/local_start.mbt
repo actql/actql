@@ -224,6 +224,22 @@ fn local_submission_start(
     .state()
     .wire()
   }
+  match
+    @local_host.check_native_client_submission_journal_capacity(
+      @local_host.native_client_submitted_preparation(business.preparation),
+      reference,
+      business.intent,
+    ) {
+    Ok(_) => ()
+    Err(@run_host.CapacityExceeded) => {
+      if !current() {
+        stop("LocalSubmissionAuthorizationDenied")
+      }
+      command_preparation_diagnostic.val = SubmittedJournalCapacity
+      stop("LocalSubmittedIntentCapacityExceeded")
+    }
+    Err(_) => stop("LocalSubmissionAdmissionUnavailable")
+  }
   try {
     let intent = business.intent
     if !current() {
@@ -255,7 +271,14 @@ fn local_submission_start(
       is Some(_) {
       stop("LocalSubmissionPreparationFailed")
     }
-    if @local_host.native_client_submitted_run_admission(original) is Some(_) {
+    if @local_host.native_client_submitted_run_admission(original)
+      is Some(admission) {
+      if business.recover_cancelled_submission_save(
+          settings, sqlite, reference, admission,
+        )
+        is Some(wire) {
+        return wire
+      }
       // Observe the original Run; never recompile its lifetime or reopen Source.
       return observe_original()
     }

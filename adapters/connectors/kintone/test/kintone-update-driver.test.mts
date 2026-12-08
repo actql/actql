@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {recordCheckpointApproval} from '../../../host-common/checkpoint-approval.mjs';
+import {fixtureHttpCredential, fixtureHttpValidation} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {kintoneDeleteDriver, kintoneUpdateDriver, KINTONE_UPDATE_TARGET_VERSION} from '../host/kintone-update-driver.mjs';
 import {cid, encode, bytes, identity, revision, form, value, policy, observation, fixture as requestFixture} from './kintone-update.fixture.mjs';
@@ -115,7 +116,7 @@ function fixture(changes: FixtureChanges = {}, kind: 'update' | 'delete' = 'upda
   const finalize = (logical: ReturnType<typeof prepare>) => driver.finalizeRequest({request: logical.request, requestTag: cid('c')});
   const send = (current: object, request: object, changes: InvocationChanges = {}) => {
     const invocation = {member, current, request,
-      credential: {binding: {}} as {binding: object; control?: unknown}, authorization: {grant: {}, useId: 'one-write',
+      credential: {...fixtureHttpCredential, binding: {}}, authorization: {grant: {}, useId: 'one-write',
         scope: {resourceOrigin: config.origin, connectorRegistration: 'kintone', operation}},
       async callResource(input: ResourceCall) {state.writes.push(input); if (state.writeError) throw state.writeError; return state.response;},
       ...changes};
@@ -146,6 +147,7 @@ test('kintone DELETE driver keeps the original reads and issues one conditional 
   const [observed] = await f.observe(current, [request]);
   assert.equal((observed?.before as {$id: string} | undefined)?.$id, identity);
   assert.deepEqual(f.state.reads.map(read => read.slot), ['schema', 'schema-before', 'target', 'schema-after']);
+  assert.deepEqual(f.state.grants.map(grant => grant.maxUses), [1, 2]);
   assert.equal(f.state.writes.length, 0);
   const physical = f.finalize(request);
   f.driver.recheckRequests({member: f.member, entries: [physical], current});
@@ -179,6 +181,7 @@ test('kintone driver preserves same-issued metadata and distinct serial original
   assert.throws(() => f.finalize(logical[0]!), {code: 'KintoneUpdateFinalizationUnavailable'});
   const grants = logical.map((_, row) => Object.freeze({grant: {row}, useId: 'target-' + row})), uses: number[] = [];
   const rows = await withDeclaredUpdateTargetReads({
+    validation: fixtureHttpValidation,
     readChild: f.describeOptions.readChild, rowCount: logical.length,
     operation: 'kintone:records:target-read', slot: {slot: 'target',
       maxRequestBytes: f.config.limits.maxRequestBytes, maxResponseBytes: f.config.limits.maxResponseBytes},
@@ -191,7 +194,11 @@ test('kintone driver preserves same-issued metadata and distinct serial original
     'schema-before', 'target', 'schema-after', 'schema-before', 'target', 'schema-after']);
   assert.deepEqual(f.state.reads.filter(read => read.slot === 'target').map(read => read.authorization), grants);
   assert(f.state.grants.every(grant => grant.resource === 'inquiries-form' &&
-    grant.operation === 'kintone:form:read' && grant.maxUses === 1));
+    grant.operation === 'kintone:form:read'));
+  assert.deepEqual(f.state.grants.map(grant => grant.maxUses), [1, 4]);
+  const formReads = f.state.reads.filter(read => read.slot === 'schema-before' || read.slot === 'schema-after');
+  assert(formReads.every(read => read.authorization === formReads[0]!.authorization));
+  assert.equal(new Set(formReads.map(read => read.input.useId)).size, 4);
   for (const prepared of logical) {
     const final = f.finalize(prepared); f.driver.assertRequestFinalized(final.request, cid('c'));
     assert.equal(f.driver.capabilityRequestCid(final.request), prepared.requestCid);
@@ -199,6 +206,16 @@ test('kintone driver preserves same-issued metadata and distinct serial original
   const count = f.state.reads.length;
   await assert.rejects(f.observe(current, [...logical, logical[0]!]), {code: 'InvalidKintoneUpdateRequests'});
   assert.equal(f.state.reads.length, count); assert.equal(f.state.writes.length, 0);
+});
+
+test('kintone leases the first Form grant within the issuer bound for a larger member', async () => {
+  const f = fixture({maxRows: 5001}), current = await f.describe(), entry = f.prepare(current);
+  const stop = Error('stop at the first Form child');
+  await assert.rejects(f.observe(current, Array(5001).fill(entry), {
+    readChild() {throw stop;},
+  }), error => (error as Error).cause === stop);
+  assert.deepEqual(f.state.grants.map(grant => grant.maxUses), [1, 10_000]);
+  assert.equal(f.state.writes.length, 0);
 });
 
 test('kintone driver keeps fresh Form denial, complete schema drift, target revision and current identity fences', async () => {
@@ -355,6 +372,7 @@ test('kintone total targets follow the admitted caller bound while each native P
     assert.equal(body.upsert, false);
   }
   assert.equal(f.state.writes.length, 101);
+  assert.deepEqual(f.state.grants.map(grant => grant.maxUses), [1, 202]);
   const saved = f.driver.recoveryEntry({member: f.member, current, entries: finals});
   const cold = fixture({maxRows: 101, maxRecoveryBytes: 1000000});
   const input = {maxRows: 101, durable: {connectorRecovery: [{memberIndex: 0, ...saved}]},

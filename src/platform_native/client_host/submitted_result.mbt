@@ -43,6 +43,7 @@ pub fn NativeClientRunJournal::open_submitted_result(
       now,
       service,
       selection.namespace_id,
+      operations=standalone_journal_access(self.database),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -73,9 +74,9 @@ fn NativeClientRunJournal::resolve_submitted_result_binding(
   now : Double,
   service : @result_access.NativeResultAccessService,
   namespace_id : String,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSubmittedRunAdmission, NativeClientSubmittedResultIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let original = match
     self.lookup_submitted_intent_with_operations(
       authority,
@@ -141,7 +142,14 @@ pub fn NativeClientRunJournal::lookup_submitted_result_delivery(
   NativeClientSubmittedResultIssue,
 ] {
   self.lookup_submitted_result_delivery_with_operations(
-    authority, reference, authority_scope_cid, current, now, service, selection,
+    authority,
+    reference,
+    authority_scope_cid,
+    current,
+    now,
+    service,
+    selection,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -155,7 +163,7 @@ fn NativeClientRunJournal::lookup_submitted_result_delivery_with_operations(
   now : Double,
   service : @result_access.NativeResultAccessService,
   selection : NativeClientDeliveryAttemptSelection,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   @publication_store.NativeResultDeliveryLookup?,
   NativeClientSubmittedResultIssue,
@@ -174,23 +182,21 @@ fn NativeClientRunJournal::lookup_submitted_result_delivery_with_operations(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let original_read = operations
-    .bind(value => value.store_write)
-    .map(write => write.read_access())
+  let request : @publication.DeliveryAttemptLookupScope = {
+    namespace_id: selection.namespace_id,
+    authority_scope_cid: @host.client_request_authority_scope_cid(
+      admission.request,
+    ),
+    run_definition_cid: admission.run_definition_cid,
+    principal_id: selection.principal_id,
+    purpose: selection.purpose,
+    result_name: selection.result_name,
+    attempt_id: selection.attempt_id,
+  }
   let observed = @result_access.lookup_native_result_delivery_attempt(
     service,
-    {
-      namespace_id: selection.namespace_id,
-      authority_scope_cid: @host.client_request_authority_scope_cid(
-        admission.request,
-      ),
-      run_definition_cid: admission.run_definition_cid,
-      principal_id: selection.principal_id,
-      purpose: selection.purpose,
-      result_name: selection.result_name,
-      attempt_id: selection.attempt_id,
-    },
-    original_read~,
+    request,
+    operations.publication_read,
   )
   if !current() {
     return Err(Journal(AuthorizationDenied))
@@ -225,7 +231,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_delivery_attempt_in_original_
           now,
           service,
           selection,
-          operations=Some(operations),
+          operations~,
         ),
       )
     }) {

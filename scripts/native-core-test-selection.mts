@@ -157,6 +157,9 @@ const nativeJournalStampedPointTestName =
 const nativeJournalConfigurationBatchTestName =
   'selected Native configuration batches the exact retained manifest and files';
 
+const nativeJournalScopeReuseTestName =
+  'Native scope CID reuse requires the same adoption row in the live Read';
+
 const nativeAccountConstructionOriginalReadTestFile =
   'src/platform_native/client_host/local_account_construction_original_read_wbtest.mbt';
 
@@ -188,10 +191,17 @@ export function nativeCoreScopedAllocationProfile(source: string) {
     ? 'scoped-review-values' : 'runtime-values';
 }
 
+const nativeSavedResultTimingTestNames = new Set([
+  'Native saved Result chunks reuse Current regardless of the chunk count',
+  'Native saved Result START refuses a replaced current source before writing',
+  'Native saved Result failed chunk returns its flag before the next Store read',
+]);
+
 function nativeCoreScopedNamedTimingCase(source: string, name: string | undefined) {
   return source === nativeMockPhysicalTestFile && name === nativeMockAccountReadTestName ||
     source === nativeJournalMetadataOriginalReadTestFile &&
-      (name === nativeJournalStampedPointTestName || name === nativeJournalConfigurationBatchTestName);
+      (name === nativeJournalStampedPointTestName || name === nativeJournalConfigurationBatchTestName ||
+        name === nativeJournalScopeReuseTestName || name !== undefined && nativeSavedResultTimingTestNames.has(name));
 }
 
 // The same installed SQLite component is admitted once per process. The

@@ -27,7 +27,7 @@ pub fn github_classify_failure_json__js(Int32, FixedArray[String], FixedArray[St
 
 pub fn github_comment_binding_cids(String, String, String, Double, String, String, String, Double, String, String, String, String) -> FixedArray[String]
 
-pub fn github_comment_confirmation_json(Bytes, Int32, Int32, Int32, Double, String, String, String, Double, String, String, String) -> String
+pub fn github_comment_confirmation_json(Bytes, Int32, Int32, Int32, String, String, String, String, Double, String, String, String) -> String
 
 pub fn github_comment_confirmation_request_json(String) -> String
 
@@ -49,7 +49,7 @@ pub fn github_install_comment_effect(EffectInstallationPorts) -> @js_async.Promi
 
 pub fn github_logical_comment_request(String, String, CommentRowInput) -> LogicalCommentRequest
 
-pub fn github_original_marked_comment_request_json(Bytes, Int32, Int32, Int32, String, String, String) -> String
+pub fn github_original_marked_comment_request_json(Bytes, Int32, Int32, Int32, FixedArray[String], FixedArray[String], String) -> String
 
 pub fn github_prepare_read(String, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, @connector_read_node.Input, Bool) -> @connector_read_node.Preparation
 
@@ -73,7 +73,7 @@ pub fn github_run_read(@read.GitHubRead, @connector_read_node.Ports) -> @js_asyn
 
 pub fn github_source_read_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn github_source_read_prefix_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+pub fn github_source_read_prefix_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int64, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_standard_create_confirmed_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 

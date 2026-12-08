@@ -221,7 +221,14 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
           command_preparation_result(
             operation.activate().map_err(issue => CommandStoreOperation(issue)),
           )
-          self.open_business_store(sqlite, managed, run, expected_managed~)
+          self.open_business_store(
+            sqlite,
+            managed,
+            run,
+            expected_managed.unwrap_or_else(() => {
+              self.expected_publication_root()
+            }),
+          )
         }
         Some(store) => {
           // The retained receipt already opened this same original Store.
@@ -517,6 +524,8 @@ async fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
   let source_path = parent + "/source"
   let settings = local_sdk_product_host_settings(parent, roles, runtime)
   self.prepare_sdk_product_journal(parent, source_path, roles, false)
+  // The Store takes this same lock and keeps it through physical reader close.
+  self.prepare_publication_entrance(parent)
   self.read_saved_stdout((host, capture) => {
     let (original, settings, crypto) = self.prepare_adopted_result_in_read(
       host, capture, settings, roles, runtime, child,

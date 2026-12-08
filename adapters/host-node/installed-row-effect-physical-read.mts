@@ -1,5 +1,6 @@
 import {types as nodeTypes} from 'node:util';
 import {withDeclaredUpdateTargetReads} from '../host-common/owned-invocation-context.mjs';
+import type {HttpRequestValidation} from '../host-common/http-exchange.mjs';
 import {prepareInstalledEffectOwnedPhysicalChild} from './installed-effect-owned-operation.mjs';
 import {prepareInstalledEffectOwnedRequestChild, selectInstalledEffectCredentialOperation} from './installed-effect-plan.mjs';
 import type {ControlWork, prepareInstalledEffectControlConstruction, prepareInstalledEffectCredentialChild} from './installed-effect-plan.mjs';
@@ -46,6 +47,7 @@ type PhysicalFacts<Member> = Readonly<{
   constructChild?: OwnedRequestOptions['constructChild'];
   credentialSlot?: string;
   responsePreparation?: CredentialOptions['responsePreparation'];
+  boundedReadUse?: string;
 }>;
 type OperationInput<Member> = PhysicalFacts<Member> & Readonly<{
   managedEffect?: Run;
@@ -126,6 +128,7 @@ type ReadOwner = Readonly<{
 }>;
 type ReadOperationsControls<Member extends StageMember> = Readonly<{
   ownerOf(member: Member): ReadOwner;
+  requestValidation?: HttpRequestValidation;
   recipeOf: RecipeOf<Member>;
   managedReadChild: ReturnType<typeof createInstalledRowEffectReadChild<Member>>;
   resourceFields(member: Member): Readonly<{runOriginal?: object}>;
@@ -145,7 +148,8 @@ export function createInstalledRowEffectPhysicalOperation<Member extends Physica
   const prepareCredentialOperation = async ({member, rowIndex, phase, operation,
     site, originalAuthorization, useId, resource, purpose, invoke,
     managedEffect, requestChildren, retireRequestAliases, runInvocationCid,
-    dispatchRequestCid, assertCurrent, signal, maxResponseBytes, constructChild, credentialSlot, responsePreparation}: OperationInput<Member>) => {
+    dispatchRequestCid, assertCurrent, signal, maxResponseBytes, constructChild, credentialSlot, responsePreparation,
+    boundedReadUse}: OperationInput<Member>) => {
     const recipe = recipeOf(member);
     const ownedRead = recipe?.ownedReadOperations?.find(entry => entry.phase === phase);
     if (ownedRead !== undefined) {
@@ -195,7 +199,7 @@ export function createInstalledRowEffectPhysicalOperation<Member extends Physica
       create: () => prepareInstalledEffectCredentialChild({run: managedEffect,
         memberIndex: member.memberIndex, rowIndex,
         operationIndex: selected.operationIndex, operation, perRow, originalSite,
-        originalAuthorization, useId, resource, purpose, runInvocationCid, dispatchRequestCid,
+        originalAuthorization, useId, resource, purpose, runInvocationCid, dispatchRequestCid, boundedReadUse,
         maxRequestBytes: selected.maxRequestBytes, maxResponseBytes: responseBytes,
         responseExtent: selected.responseExtent, responsePreparation,
         discardResponseProjection: selected.discardResponseProjection === true,
@@ -241,9 +245,9 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
       // Only a target occurrence consumes this same row's retained approval
       // grant. Metadata slots require their OWN Account read authorization;
       // that original is validated again by the existing Credential child.
-      const originalAuthorization = selected.resource === undefined && selected.perRow !== false &&
-          originalTargetAuthorization !== undefined
-        ? originalTargetAuthorization(authorization, rowIndex) : authorization;
+      const targetUse = selected.resource === undefined && selected.perRow !== false && originalTargetAuthorization !== undefined;
+      if (targetUse && input?.useId !== authorization?.useId) reject('ForeignInstalledEffectReadChild');
+      const originalAuthorization = targetUse ? originalTargetAuthorization(authorization, rowIndex) : authorization;
       if (input?.grant !== originalAuthorization?.grant || input.useId === undefined ||
           !Number.isSafeInteger(input.maxResponseBytes) || input.maxResponseBytes < 1 ||
           input.maxResponseBytes > selected.maxResponseBytes) reject('ForeignInstalledEffectReadChild');
@@ -259,10 +263,14 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
       // The physical child still requires the exact original Site purpose.
       const ordinaryRead = selected.perRow === false || selected.resource !== undefined ||
         (accountTargetRead === true && prepareOperations !== undefined);
+      // Per-row metadata slots keep their own declared resource and issuer.
+      // Their use joins the same bounded read path as the target occurrence.
+      const boundedRead = targetUse || (selected.perRow !== false && selected.resource !== undefined);
       return physicalOperations({member, rowIndex, phase, operation, site, originalAuthorization,
         responsePreparation,
         useId: input.useId, resource: selected.resource ?? member.resource,
         purpose: ordinaryRead ? 'read' : 'target-read',
+        ...(boundedRead ? {boundedReadUse: input.useId} : {}),
         credentialSlot: slot,
         runInvocationCid, dispatchRequestCid, assertCurrent, signal,
         maxResponseBytes: input.maxResponseBytes,
@@ -280,7 +288,7 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
 }
 
 export function createInstalledRowEffectReadOperations<Member extends StageMember>({
-  ownerOf, recipeOf, managedReadChild, resourceFields, readDecision, sameValue, cidPattern, fail,
+  ownerOf, requestValidation, recipeOf, managedReadChild, resourceFields, readDecision, sameValue, cidPattern, fail,
 }: ReadOperationsControls<Member>) {
   const reject: ReadOperationsControls<Member>['fail'] = fail;
   const describeMember = async ({member, maxRows, physicalOperations, operationPhase, runInvocationCid,
@@ -362,7 +370,7 @@ export function createInstalledRowEffectReadOperations<Member extends StageMembe
       }
       observed = await withDeclaredUpdateTargetReads({readChild,
         authorizationForRow: read.authorizationForRow, slot, operation, rowCount: entries.length,
-        assertCurrent, signal} as DeclaredTargetOptions, readTarget => observe({readTarget}));
+        assertCurrent, signal, validation: requestValidation} as DeclaredTargetOptions, readTarget => observe({readTarget}));
     }
     assertCurrent?.();
     if (!Array.isArray(observed) || observed.length !== entries.length) {

@@ -15,14 +15,25 @@ pub fn github_original_marked_comment_request_json(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  subject_id : String,
-  logical_body : String,
-  request_tag : String,
+  saved_binding : FixedArray[String],
+  approved_binding : FixedArray[String],
+  request_cid : String,
 ) -> String {
+  guard approved_binding
+    is [version, origin, verb, path, subject_id, logical_body, request_tag] &&
+    saved_binding == approved_binding &&
+    version == @catalog.comment_request_version &&
+    origin.has_prefix("https://") &&
+    verb == "POST" &&
+    path == "/graphql" else {
+    return ({ "refused": graphql_issue_name(BindingChanged) } : Json).stringify()
+  }
   let json : Json = match
     @catalog.admit_original_marked_comment_request(
       body,
       { max_bytes, max_nodes, max_depth, max_rows: 1, },
+      origin,
+      request_cid,
       subject_id,
       logical_body,
       request_tag,
@@ -44,7 +55,7 @@ pub fn github_comment_confirmation_json(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  comment_id : Double,
+  comment_id : String,
   comment_node_id : String,
   subject_id : String,
   repository_node_id : String,
@@ -53,21 +64,18 @@ pub fn github_comment_confirmation_json(
   logical_body : String,
   request_tag : String,
 ) -> String {
-  // These originals use GitHub GraphQL Int, never a BigInt/String fallback.
-  // Check the actual JS representation before narrowing either native value.
-  if !(comment_id >= 1.0 &&
-    comment_id <= 2147483647.0 &&
-    comment_id.to_int().to_double() == comment_id &&
+  // The repository's own GraphQL Int keeps its existing boundary.
+  guard @catalog.parse_comment_database_id(comment_id) is Some(original_id) &&
     repository_database_id >= 1.0 &&
     repository_database_id <= 2147483647.0 &&
-    repository_database_id.to_int().to_double() == repository_database_id) {
+    repository_database_id.to_int().to_double() == repository_database_id else {
     return ({ "refused": graphql_issue_name(InvalidResponse) } : Json).stringify()
   }
   let json : Json = match
     @catalog.project_comment_confirmation_response(
       body,
       { max_bytes, max_nodes, max_depth, max_rows: 1, },
-      comment_id.to_int64(),
+      original_id,
       comment_node_id,
       subject_id,
       {
@@ -78,13 +86,10 @@ pub fn github_comment_confirmation_json(
       logical_body,
       request_tag,
     ) {
-    Ok(_) =>
+    Ok(comment) =>
       {
-        "comment": {
-          "id": Json::number(comment_id),
-          "node_id": Json(comment_node_id),
-          "subject_id": Json(subject_id),
-        },
+        "subject_id": Json(comment.subject_id),
+        "observation": @catalog.confirmed_comment_effect_outcome(comment),
       }
     Err(issue) => { "refused": graphql_issue_name(issue) }
   }

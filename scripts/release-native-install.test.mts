@@ -5,9 +5,8 @@ import {createHash} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {registerHooks} from 'node:module';
 import test from 'node:test';
-import {parse, type AwaitExpression, type CallExpression, type Identifier, type Literal,
-  type MemberExpression, type ObjectExpression, type Property} from 'acorn';
 import {nativeCliReleaseInstallSelection, nativeReleaseInstallSelection, nativeStandaloneEnvironment, readInstalledPythonSdkPair, requireCrossClientManifest} from './release-native-install.mjs';
 import {openArtifactZip} from './ci-artifact-reader.mjs';
 import {writeInertSdkCandidate} from './fixtures/release-python-wheels.mjs';
@@ -114,27 +113,55 @@ test('Native public consumer: SAME own child acknowledges an actual live closed 
   assert.equal(missing.spawnFailure, 'ENOENT');
 });
 
-async function remoteFixture() {
-  const source = await readFile(new URL('./fixtures/release-native-host.mjs', import.meta.url), 'utf8');
-  const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const declarations = syntax.body.filter(node => node.type === 'VariableDeclaration')
-    .flatMap(node => node.declarations);
-  return {source, syntax, declarations};
+type FixtureBindings = Record<string, Record<string, unknown>>;
+type Authorization = {accountConfiguration: string};
+const username = 'native-release-operator';
+let releaseFixtureSequence = 0;
+
+async function runReleaseFixture(name: 'release-native-host' | 'release-native-host-authorization', ports: FixtureBindings) {
+  const entry = new URL('./fixtures/' + name + '.mjs', import.meta.url);
+  entry.searchParams.set('test', String(++releaseFixtureSequence));
+  const key = Symbol.for(entry.href);
+  const globals = globalThis as typeof globalThis & {[key: symbol]: FixtureBindings};
+  const bindings: FixtureBindings = {'node:os': {userInfo: () => ({username})}, ...ports};
+  globals[key] = bindings;
+  const hooks = registerHooks({resolve(specifier, context, next) {
+    const port = context.parentURL === entry.href ? bindings[specifier] : undefined;
+    if (port === undefined) return next(specifier, context);
+    const source = 'const port = globalThis[Symbol.for(' + JSON.stringify(entry.href) + ')][' +
+      JSON.stringify(specifier) + '];\n' + Object.keys(port).map(name => 'export const ' + name + ' = port.' + name + ';').join('\n');
+    return {url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true};
+  }});
+  try {
+    await import(entry.href);
+  } finally {
+    hooks.deregister();
+    delete globals[key];
+  }
 }
 
-function calls(node: unknown): CallExpression[] {
-  if (node === null || typeof node !== 'object') return [];
-  return [...((node as {type?: string}).type === 'CallExpression' ? [node as CallExpression] : []),
-    ...Object.values(node).filter(value => value !== null && typeof value === 'object')
-      .flatMap(value => Array.isArray(value) ? value.flatMap(calls) : calls(value))];
+async function positiveAuthorization() {
+  const reached = Error('Original Release fixture reached Host open');
+  const originalArgv = process.argv;
+  let authorization: Authorization | undefined;
+  try {
+    process.argv = [...originalArgv.slice(0, 2), 'unused-native-executable'];
+    await assert.rejects(runReleaseFixture('release-native-host', {
+      '@actql/node': {connect: () => assert.fail('Client must follow Host open')},
+      '@actql/local-node/http-host': {openInstalledRemoteHttpHost: (options: {authorization: Authorization}) => {
+        authorization = options.authorization;
+        throw reached;
+      }},
+    }), error => error === reached);
+  } finally {
+    process.argv = originalArgv;
+  }
+  assert.ok(authorization);
+  return authorization;
 }
 
 test('Native public consumer: Remote operator grants only current-principal pure submission and separate Run/main reads', async () => {
-  const {source, declarations} = await remoteFixture();
-  const original = declarations.find(node => (node.id as Identifier).name === 'authorization');
-  assert(original);
-  const authorization = Function('userInfo', `return (${source.slice(original.init!.start, original.init!.end)});`)(
-    () => ({username: 'native-release-operator'}));
+  const authorization = await positiveAuthorization();
   assert.deepEqual(JSON.parse(authorization.accountConfiguration), {
     version: 'actql-execution-account-config/0.1', account_id: 'native-release-http',
     entries: [{entry_id: 'compute-write', outcome: 'allow',
@@ -147,54 +174,106 @@ test('Native public consumer: Remote operator grants only current-principal pure
       principal: {any_of: ['native-release-operator']}, connection: {any_of: ['actql-remote-host']},
       resource: {any_of: ['run']}, operation: {any_of: ['read']}, exclusions: []}],
   });
-  const host = (declarations.find(node => (node.id as Identifier).name === 'host')!.init as AwaitExpression).argument as CallExpression;
-  assert.equal((host.callee as Identifier).name, 'openInstalledRemoteHttpHost');
-  const selected = (host.arguments[0] as ObjectExpression).properties.filter(node => ((node as Property).key as Identifier).name === 'authorization');
-  assert.equal(selected.length, 1); assert.equal(((selected[0] as Property).value as Identifier).name, 'authorization');
 });
 
+type Permission = 'run-read' | 'result-main-read';
+type TrialPorts = {
+  start?: (omitted: Permission) => void;
+  closeClient?: () => void;
+  read?: (options: {signal: AbortSignal}) => unknown;
+  selectResult?: () => void;
+  afterDeniedLookup?: () => void;
+  sleep?: (milliseconds: number, value: unknown, options: {signal: AbortSignal}) => unknown;
+};
+type TrialReceipt = {
+  omitted: Permission; computes: number; rows?: {id: number}[];
+  clientCloseReturned: boolean; serverCloseReturned: boolean; hostCloseReturned: boolean;
+  denials: {operation: string; code: string; rowsYielded?: number}[];
+  resultReadAttempts?: number; pendingResultReads?: unknown[];
+};
+const resultDenied = () => Object.assign(Error('ResultAccessDenied'), {code: 'ResultAccessDenied', rowsYielded: 0});
+
+function authorizationTrial({start, closeClient, read, selectResult, afterDeniedLookup,
+  sleep = () => assert.fail('Unselected retry delay')}: TrialPorts = {}) {
+  const permissions: {omitted: Permission; authorization: Authorization}[] = [], closed: string[] = [];
+  let receipts: TrialReceipt[] = [], omitted: Permission, beforeDispatch: () => void;
+  const ref = {runId: 'original-run'};
+  const status = () => {
+    if (omitted === 'run-read') throw Object.assign(Error('ClientConnectionDenied'), {code: 'ClientConnectionDenied'});
+    return {status: 'succeeded'};
+  };
+  const execution = {ref, wait: async () => status(), status: async () => status(), result(name: string) {
+    assert.equal(name, 'main');
+    selectResult?.();
+    return {async all(options: {signal: AbortSignal}) {
+      if (omitted === 'result-main-read') throw resultDenied();
+      return read === undefined ? [{id: 1}, {id: 2}] : read(options);
+    }, async describe() {throw resultDenied();}};
+  }};
+  const run = () => runReleaseFixture('release-native-host-authorization', {
+    'node:fs/promises': {
+      readFile: async () => Buffer.alloc(0),
+      writeFile: async (path: string, body: string) => {
+        assert.equal(path, 'native-host-authorization.json');
+        receipts = JSON.parse(body).receipts;
+      },
+    },
+    'node:timers/promises': {setTimeout: sleep},
+    'node:https': {createServer: () => ({
+      listen(_port: number, _host: string, ready: () => void) {ready();},
+      address: () => ({port: 1234}),
+      closeAllConnections() {},
+      close(done: () => void) {closed.push('server'); done();},
+    })},
+    '@actql/local-node/http-host': {openInstalledRemoteHttpHost: async (options: {
+      directory: string; authorization: Authorization; beforeDispatch: () => void;
+    }) => {
+      omitted = options.directory.endsWith('/run-read') ? 'run-read' : 'result-main-read';
+      beforeDispatch = options.beforeDispatch;
+      permissions.push({omitted, authorization: options.authorization});
+      return {handler() {}, async close() {closed.push('host');}};
+    }},
+    '@actql/node': {connect: async () => ({
+      newSubmission: () => ({original: true}),
+      async startSource() {start?.(omitted); beforeDispatch(); return execution;},
+      async close() {closed.push('client'); closeClient?.();},
+      async attach() {status(); return {ref};},
+      async lookupSubmission() {
+        if (omitted === 'run-read') afterDeniedLookup?.();
+        status();
+        return {kind: 'ready', admission: {ref}};
+      },
+    })},
+  });
+  return {run, permissions, closed, receipts: () => receipts};
+}
+
 test('Native public consumer: installed denial controls remove only the selected independent read permission', async () => {
-  const {source, declarations} = await remoteFixture();
-  const original = declarations.find(node => (node.id as Identifier).name === 'authorization');
-  const principal = () => ({username: 'native-release-operator'});
-  const positive = Function('userInfo', `return (${source.slice(original!.init!.start, original!.init!.end)});`)(principal);
-  const negative = await readFile(new URL('./fixtures/release-native-host-authorization.mjs', import.meta.url), 'utf8');
-  const syntax = parse(negative, {sourceType: 'module', ecmaVersion: 'latest'});
-  const factory = syntax.body.find(node => node.type === 'FunctionDeclaration' && (node.id as Identifier).name === 'fixtureAuthorization');
-  assert(factory);
-  const authorization = Function('userInfo', `return (${negative.slice(factory.start, factory.end)});`)(principal);
-  assert.deepEqual(authorization(), positive);
-  for (const omitted of ['run-read', 'result-main-read']) {
+  const positive = await positiveAuthorization();
+  const trial = authorizationTrial();
+  await trial.run();
+  assert.deepEqual(trial.permissions.map(value => value.omitted), ['run-read', 'result-main-read']);
+  for (const {omitted, authorization} of trial.permissions) {
     const expected: {entries: {entry_id: string}[]} = JSON.parse(positive.accountConfiguration);
     expected.entries = expected.entries.filter(entry => entry.entry_id !== omitted);
-    assert.deepEqual(JSON.parse(authorization(omitted).accountConfiguration), expected);
+    assert.deepEqual(JSON.parse(authorization.accountConfiguration), expected);
   }
+  assert.deepEqual(trial.receipts().map(({computes, denials}) => ({computes, denials})), [
+    {computes: 1, denials: ['wait', 'status', 'attach', 'lookup-submission']
+      .map(operation => ({operation, code: 'ClientConnectionDenied'}))},
+    {computes: 1, denials: [{operation: 'read', code: 'ResultAccessDenied', rowsYielded: 0},
+      {operation: 'result-describe', code: 'ResultAccessDenied'}]},
+  ]);
 });
 
 test('Native public consumer: authorization exercise preserves rejection presence and original cleanup aggregate', async () => {
-  const source = await readFile(new URL('./fixtures/release-native-host-authorization.mjs', import.meta.url), 'utf8');
-  const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const original = syntax.body.find(node => node.type === 'FunctionDeclaration' && (node.id as Identifier).name === 'exercise');
-  assert(original);
   for (const primary of [undefined, null, false, 0, 'original primitive', new Error('original failure')]) {
     for (const cleanupFailure of [false, true, 2]) {
-      const cleanup = cleanupFailure === 2 ? undefined : new Error('original client cleanup'),
-        receipts: {computes: number; clientCloseReturned: boolean; serverCloseReturned: boolean; hostCloseReturned: boolean}[] = [],
-        closed: string[] = [];
-      const host = {handler() {}, async close() {closed.push('host');}};
-      const server = {listen(_port: number, _host: string, ready: () => void) {ready();}, address() {return {port: 1234};},
-        closeAllConnections() {}, close(done: () => void) {closed.push('server'); done();}};
-      const client = {newSubmission() {return {original: true};},
-        async startSource() {throw primary;}, async close() {
-          closed.push('client'); if (cleanupFailure) throw cleanup;
-        }};
-      const exercise: (denial: string) => Promise<unknown> = Function('assert', 'receipts', 'root', 'tls', 'join', 'fixtureAuthorization',
-        'openInstalledRemoteHttpHost', 'createServer', 'connect', 'userInfo', 'readReadyResult',
-        `return (${source.slice(original.start, original.end)});`)(
-        assert, receipts, '/owned-fixture', {}, join, () => ({}), async () => host,
-        () => server, async () => client, () => ({username: 'fixture-operator'}),
-        () => assert.fail('rejected start cannot read a Result'));
-      const outcome = await exercise('run-read').then(
+      const cleanup = cleanupFailure === 2 ? undefined : new Error('original client cleanup');
+      const trial = authorizationTrial({start() {throw primary;},
+        selectResult() {assert.fail('rejected start cannot read a Result');},
+        closeClient() {if (cleanupFailure) throw cleanup;}});
+      const outcome = await trial.run().then(
         value => ({rejected: false as const, value}), reason => ({rejected: true as const, reason}));
       assert.equal(outcome.rejected, true, 'undefined rejection must not resolve');
       if (cleanupFailure) {
@@ -203,63 +282,68 @@ test('Native public consumer: authorization exercise preserves rejection presenc
         assert.equal(outcome.reason.errors[0], primary);
         assert.equal(outcome.reason.errors[1], cleanup);
       } else assert.equal(outcome.reason, primary);
-      assert.deepEqual(closed, ['client', 'server', 'host']);
-      assert.equal(receipts[0].computes, 0);
-      assert.equal(receipts[0].clientCloseReturned, !cleanupFailure);
-      assert.equal(receipts[0].serverCloseReturned, true);
-      assert.equal(receipts[0].hostCloseReturned, true);
+      assert.deepEqual(trial.closed, ['client', 'server', 'host']);
+      const [receipt] = trial.receipts();
+      assert.equal(receipt.computes, 0);
+      assert.equal(receipt.clientCloseReturned, !cleanupFailure);
+      assert.equal(receipt.serverCloseReturned, true);
+      assert.equal(receipt.hostCloseReturned, true);
     }
   }
 });
 
-test('Native public consumer: Result readiness polls only the original Result under one finite deadline', async () => {
-  const source = await readFile(new URL('./fixtures/release-native-host-authorization.mjs', import.meta.url), 'utf8');
-  const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const helper = syntax.body.find(node => node.type === 'FunctionDeclaration' && (node.id as Identifier).name === 'readReadyResult');
-  assert(helper);
-  const abort = new Error('fixture deadline');
-  type Signal = Pick<AbortSignal, 'throwIfAborted'> & {aborted: boolean};
-  type Receipt = {denials?: unknown[]; resultReadAttempts?: number; pendingResultReads?: unknown[]};
-  type Execution = {result(name: string): {all(options: {signal: Signal}): unknown}};
-  let signal!: Signal, deadlines!: number, sleeps!: number, reads!: number, selected!: number;
+test('Native public consumer: Result readiness polls only the original Result under one finite deadline', async t => {
+  const abort = Error('fixture deadline'), nextPermission = Error('first permission case completed');
+  const originalTimeout = AbortSignal.timeout;
+  let selectDeadline = false, signal = {aborted: false, throwIfAborted() {if (this.aborted) throw abort;}};
+  let deadlines = 0, sleeps = 0, reads = 0, selected = 0;
+  t.mock.method(AbortSignal, 'timeout', (milliseconds: number) => {
+    if (!selectDeadline) return originalTimeout(milliseconds);
+    assert.equal(milliseconds, 30_000);
+    deadlines++;
+    return signal;
+  });
   const reset = () => {
-    signal = {aborted: false, throwIfAborted() {if (this.aborted) throw abort;}};
+    selectDeadline = false;
+    signal = {...signal, aborted: false};
     deadlines = 0; sleeps = 0; reads = 0; selected = 0;
   };
-  const ready: (execution: Execution, receipt: Receipt) => Promise<unknown> = Function('AbortSignal', 'sleep', `return (${source.slice(helper.start, helper.end)});`)(
-    {timeout(ms: number) {assert.equal(ms, 30_000); deadlines++; return signal;}},
-    async (ms: number, value: unknown, options: {signal: Signal}) => {
-      assert.equal(ms, 100); assert.equal(value, undefined); assert.equal(options.signal, signal); sleeps++;
-    });
-  const execution = (read: () => unknown): Execution => Object.freeze({result(name: string) {
-    assert.equal(name, 'main'); selected++;
-    return Object.freeze({all(options: {signal: Signal}) {assert.equal(options.signal, signal); reads++; return read();}});
-  }});
-  const pending = () => Object.assign(new Error('ResultAccessDenied'), {code: 'ResultAccessDenied', rowsYielded: 0});
-  reset();
-  const receipt: Receipt = {denials: []}, rows = [{id: 1}, {id: 2}];
-  assert.equal(await ready(execution(() => {if (reads < 3) throw pending(); return rows;}), receipt), rows);
+  const trial = (read: () => unknown) => authorizationTrial({
+    start(permission) {if (permission === 'result-main-read') throw nextPermission;},
+    afterDeniedLookup() {selectDeadline = true;},
+    selectResult() {selected++;},
+    sleep(milliseconds, value, options) {
+      assert.equal(milliseconds, 100); assert.equal(value, undefined); assert.equal(options.signal, signal); sleeps++;
+    },
+    read(options) {assert.equal(options.signal, signal); reads++; return read();},
+  });
+
+  const rows = [{id: 1}, {id: 2}];
+  const accepted = trial(() => {if (reads < 3) throw resultDenied(); return rows;});
+  await assert.rejects(accepted.run(), error => error === nextPermission);
+  const [receipt] = accepted.receipts();
+  assert.deepEqual(receipt.rows, rows);
   assert.deepEqual({deadlines, sleeps, reads, selected}, {deadlines: 1, sleeps: 2, reads: 3, selected: 1});
   assert.equal(receipt.resultReadAttempts, 3);
   assert.deepEqual(receipt.pendingResultReads, [1, 2].map(attempt =>
     ({attempt, code: 'ResultAccessDenied', rowsYielded: 0})));
-  assert.deepEqual(receipt.denials, []);
+  assert.deepEqual(receipt.denials.map(row => row.operation), ['wait', 'status', 'attach', 'lookup-submission']);
 
-  for (const error of [Object.assign(pending(), {code: 'ResultUnavailable'}),
-    Object.assign(pending(), {rowsYielded: 1}), new Error('unexpected')]) {
+  for (const error of [Object.assign(resultDenied(), {code: 'ResultUnavailable'}),
+    Object.assign(resultDenied(), {rowsYielded: 1}), Error('unexpected')]) {
     reset();
-    await assert.rejects(ready(execution(() => {throw error;}), {}), actual => actual === error);
+    await assert.rejects(trial(() => {throw error;}).run(), actual => actual === error);
     assert.deepEqual({reads, sleeps}, {reads: 1, sleeps: 0});
   }
   reset();
-  const failure = pending(), exhausted: Receipt = {};
-  await assert.rejects(ready(execution(() => {throw failure;}), exhausted), error => error === failure);
+  const failure = resultDenied(), exhausted = trial(() => {throw failure;});
+  await assert.rejects(exhausted.run(), error => error === failure);
   assert.deepEqual({deadlines, sleeps, reads, selected}, {deadlines: 1, sleeps: 299, reads: 300, selected: 1});
-  assert.equal(exhausted.resultReadAttempts, 300);
+  assert.equal(exhausted.receipts()[0].resultReadAttempts, 300);
   reset();
-  await assert.rejects(ready(execution(() => {signal.aborted = true; throw failure;}), {}), error => error === failure);
+  await assert.rejects(trial(() => {signal.aborted = true; throw failure;}).run(), error => error === failure);
   assert.deepEqual({reads, sleeps}, {reads: 1, sleeps: 0});
   reset(); signal.aborted = true;
-  await assert.rejects(ready(execution(() => assert.fail('expired deadline cannot read')), {}), error => error === abort);
+  await assert.rejects(trial(() => assert.fail('expired deadline cannot read')).run(), error => error === abort);
   assert.deepEqual({reads, sleeps}, {reads: 0, sleeps: 0});
 });

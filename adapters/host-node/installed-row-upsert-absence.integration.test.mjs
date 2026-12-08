@@ -33,7 +33,7 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
   const parent = new URL('../../_build/generic-row-upsert-fixtures/', import.meta.url);
   await mkdir(parent, {recursive: true});
   const root = await mkdtemp(join(parent.pathname, 'capture-'));
-  const closes = [], state = {observation, grants: 0, observations: 0, sends: 0, version: cid('original version')};
+  const closes = [], state = {observation, grants: [], observations: 0, sends: 0, version: cid('original version')};
   let site;
   t.after(async () => {
     const errors = [];
@@ -84,11 +84,15 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
     commonMoon: moon, admitsApprovalTarget: () => false,
     resolveSecret: async () => assert.fail('This capture test performs no Provider I/O')});
   const requestCid = request => cid(request);
+  const countedSite = Object.freeze({...site, issueReadGrant(facts) {
+    state.grants.push(facts.maxUses);
+    return site.issueReadGrant(facts);
+  }});
   const effect = await createInstalledRowEffect({moon, environmentWire,
     mappings: [{resource: 'records', mappingRef: mapping.mapping_ref,
       mappingCid: mapping.mapping_contract_cid, body: canonicalJson(mapping)}],
     connectorId: 'archive', connectorRegistration: 'fixture', connectorRevision: 'fixture-1',
-    connection: 'fixture:archive', site, authorization, runtimeBundleCid,
+    connection: 'fixture:archive', site: countedSite, authorization, runtimeBundleCid,
     bindingCid: cid('original fixture installation'), ledgerRoot: join(root, 'effect-ledger'),
     driver: {
       kinds: Object.freeze([kind]), targetRead: Object.freeze({operation: 'fixture:records:observe'}),
@@ -104,7 +108,7 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
         for (const [index, entry] of entries.entries()) {
           const grant = await authorizationForRow(index);
           assert.equal(grant.scope.operation, 'fixture:records:observe');
-          state.grants++; state.observations++;
+          state.observations++;
           const original = typeof state.observation === 'function' ? state.observation(entry, index)
             : {identity: entry.target, ...(state.observation === 'absent' ? {state: 'absent'} :
               {versionCid: state.version, before: {id: 'original-id', value: 'original before'}})};
@@ -137,6 +141,20 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
     reopen: () => effectHost(t, {onClose: close => closes.push(close)}, join(root, 'host'),
       {effect, stopBeforeApply: true})};
 }
+
+test('Node target observation issues one bounded grant per member for capture and refresh', async t => {
+  for (const count of [2, 7]) {
+    const f = await fixture(t);
+    const rows = Array.from({length: count}, (_, index) => ({id: `record-${index}`, value: `value-${index}`}));
+    await f.host.run(program(f.mapping, {rows}), `target-grants-${count}`);
+    const stage = f.host.outcomes[0].stage;
+    await stage.apply.refreshPreflight({preflight: stage.apply.preflight});
+    t.diagnostic(JSON.stringify({rows: count, grants: f.state.grants, observations: f.state.observations}));
+    assert.deepEqual(f.state.grants, [count, count]);
+    assert.equal(f.state.observations, 2 * count);
+    assert.equal(f.state.sends, 0);
+  }
+});
 
 test('actual Common captures original explicit UPSERT absence without a synthetic before value or version', async t => {
   const f = await fixture(t);

@@ -271,12 +271,10 @@ fn project_saved_effect_review_part(
     Err(code) => return Err(code)
     Ok(_) => ()
   }
-  let opening = original.review_opening(sdk.adoption_cid, binding)
-  guard opening is Ok((_, continuation_cid, review_cid, preimage)) else {
-    return Err(-32)
-  }
+  let opening = original.review_opening(binding)
+  guard opening is Ok((continuation_cid, review_cid)) else { return Err(-32) }
   if stage == 0 || stage == 4 {
-    return Ok(@utf8.encode(continuation_cid + review_cid) + preimage)
+    return Ok(@utf8.encode(continuation_cid + review_cid))
   }
   let limits = @host.client_standard_effect_computation_limits().effects
   let max_nodes = limits.max_admission_nodes

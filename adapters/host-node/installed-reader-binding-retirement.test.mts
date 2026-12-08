@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createInstalledCredentialSourceReader} from './installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 
 // Actual shared Reader lifetime JS. The original Site, current decision and
 // transport close/retirement are explicit ports; no physical lease is opened.

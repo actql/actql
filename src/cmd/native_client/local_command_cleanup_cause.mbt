@@ -100,8 +100,10 @@ fn command_preparation_cleanup_cause(
       match cause {
         Snapshot(_) => "SavedPublicationSnapshot"
         SnapshotCleanup(_, _) => "SavedPublicationSnapshotCleanup"
-        OutputCleanup(_, _) | StoreCleanup(_, _) | BindingCleanup(_, _) =>
-          "SavedPublicationOutputCleanup"
+        OutputCleanup(_, _)
+        | StoreCleanup(_, _)
+        | BindingCleanup(_, _)
+        | SaveCancellationCleanup(_, _) => "SavedPublicationOutputCleanup"
         Store(_) => "SavedPublicationOutputStore"
         Binding(_) => "SavedPublicationOutputBinding"
         _ => "SavedPublicationOutput"
@@ -654,6 +656,7 @@ fn command_preparation_cleanup_cause(
         SourceChanged => "SourceChanged"
         AmbiguousInitialization => "AmbiguousInitialization"
         InterruptedInitialization => "InterruptedInitialization"
+        ContentEvidenceKeyUnavailable => "ContentEvidenceKeyUnavailable"
         Closed => "Closed"
         Encoding => "Encoding"
         Crypto(_) => "Crypto"

@@ -283,7 +283,12 @@ pub fn NativeLocalHostConnection::retain_publication_policy_originals(
     Err(issue) => return Err(issue)
   }
   self.journal.retain_publication_policy_originals(
-    request, prepared, compiled, definition, authority,
+    request,
+    prepared,
+    compiled,
+    definition,
+    authority,
+    operations=standalone_journal_access(self.journal.database),
   )
 }
 

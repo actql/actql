@@ -1,15 +1,20 @@
 ///|
+priv enum NativeJournalConstruction {
+  StandaloneConstruction
+  OriginalConstruction(
+    (Int32, Int32, Int32) -> Result[Unit, @host.ClientJournalEncodingIssue],
+  )
+}
+
+///|
 // Private routing of an already authorized operation on the same Journal.
 // This retains the existing transaction and physical Database, not another
 // Journal, permission, initialization route or acknowledgement.
 priv struct NativeClientJournalOperationAccess {
   reads : NativeClientJournalReadAccess
-  store_write : @sqlite.NativeStoreWrite?
+  publication_read : @publication_store.NativePublicationReadEntry
   lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
-  before_construction : ((Int32, Int32, Int32) -> Result[
-    Unit,
-    @host.ClientJournalEncodingIssue,
-  ])?
+  construction : NativeJournalConstruction
   read_evidence_usage : (String, Int64, Int64) -> Result[
     (Int64, Int64),
     @sqlite.NativeSqliteIssue,
@@ -53,6 +58,82 @@ priv struct NativeClientJournalOperationAccess {
     Int64,
     Int64,
   ) -> Result[Unit, @sqlite.NativeSqliteIssue]
+}
+
+///|
+fn standalone_journal_access(
+  database : @sqlite.Database,
+) -> NativeClientJournalOperationAccess {
+  {
+    reads: {
+      before_metadata_construction: None,
+      database,
+      before_submitted_decode: None,
+      before_run_decode: None,
+      run_definition_schema: () => database.client_run_definition_schema(),
+      run_definition_key: cid => database.client_run_definition_key(cid),
+      read_evidence_schema: () => database.client_read_evidence_schema(),
+      fenced: () => database.transaction_fenced(),
+      fence: () => database.fence_transactions(),
+      schema: () => submission_name_schema_ffi(database),
+      _observed_census: () => submission_name_census_ffi(database),
+      transaction: operation => operation.observe(database),
+      read: (table, key) => database.read(table, key),
+      read_bounded: (table, key, size) => {
+        database.read_with_body_limit(table, key, size)
+      },
+      observe_scan_body_extent: (table, key) => {
+        database.observe_scan_body_extent(table, key)
+      },
+      scan: (table, key) => database.scan_after(table, key),
+    },
+    publication_read: @publication_store.standalone_publication_read_entry(),
+    lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
+    construction: StandaloneConstruction,
+    read_evidence_usage: (wire, rows, bytes) => {
+      database.client_read_evidence_usage(wire, rows, bytes)
+    },
+    install_run_definition_schema: rows => {
+      database.install_client_run_definition_schema(rows)
+    },
+    install_read_evidence_schema: rows => {
+      database.install_client_read_evidence_schema(rows)
+    },
+    insert: (table, key, body) => database.insert(table, key, body),
+    compare_exchange: (table, key, version, body) => {
+      database.compare_exchange(table, key, version, body)
+    },
+    remove_exact: (table, key, version, body) => {
+      database.remove_exact(table, key, version, body)
+    },
+    capacity_usage: table => database.capacity_usage(table),
+    read_capacity: (table, key) => database.read_capacity(table, key),
+    reserve_capacity: (table, key, bytes, objects, max_bytes, max_objects) => {
+      database.reserve_capacity_in_transaction(
+        table, key, bytes, objects, max_bytes, max_objects,
+      )
+    },
+    grow_capacity: (
+      key_scoped,
+      table,
+      key,
+      previous,
+      bytes,
+      objects,
+      max_bytes,
+      max_objects,
+    ) => {
+      if key_scoped {
+        database.grow_key_capacity_in_transaction(
+          table, key, previous, bytes, objects, max_bytes, max_objects,
+        )
+      } else {
+        grow_journal_capacity_in_transaction(
+          database, table, key, previous, bytes, objects, max_bytes, max_objects,
+        )
+      }
+    },
+  }
 }
 
 ///|
@@ -118,50 +199,38 @@ fn grow_client_journal_key_capacity(
   objects : Int64,
   max_bytes : Int64,
   max_objects : Int64,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[Unit, @sqlite.NativeSqliteIssue] {
-  match access {
-    None =>
-      database.grow_key_capacity_in_transaction(
-        table_name, key, previous, bytes, objects, max_bytes, max_objects,
-      )
-    Some(original) if physical_equal(database, original.reads.database) =>
-      (original.grow_capacity)(
-        true, table_name, key, previous, bytes, objects, max_bytes, max_objects,
-      )
-    _ => Err(@sqlite.Collision)
+  guard physical_equal(database, access.reads.database) else {
+    return Err(@sqlite.Collision)
   }
+  (access.grow_capacity)(
+    true, table_name, key, previous, bytes, objects, max_bytes, max_objects,
+  )
 }
 
 ///|
 fn install_journal_run_definition_schema(
   database : @sqlite.Database,
   max_inspect_rows : Int64,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[Unit, @sqlite.NativeSqliteIssue] {
-  match access {
-    None => database.install_client_run_definition_schema(max_inspect_rows)
-    Some(original) if physical_equal(database, original.reads.database) =>
-      (original.install_run_definition_schema)(max_inspect_rows)
-    _ => Err(@sqlite.Collision)
+  guard physical_equal(database, access.reads.database) else {
+    return Err(@sqlite.Collision)
   }
+  (access.install_run_definition_schema)(max_inspect_rows)
 }
 
 ///|
 fn client_journal_capacity_usage(
   database : @sqlite.Database,
   table_name : String,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[@sqlite.NativeCapacityUsage, @sqlite.NativeSqliteIssue] {
-  match access {
-    None => database.capacity_usage(table_name)
-    Some(original) => {
-      if !physical_equal(database, original.reads.database) {
-        return Err(@sqlite.Collision)
-      }
-      (original.capacity_usage)(table_name)
-    }
+  guard physical_equal(database, access.reads.database) else {
+    return Err(@sqlite.Collision)
   }
+  (access.capacity_usage)(table_name)
 }
 
 ///|
@@ -175,22 +244,14 @@ fn reserve_client_journal_capacity(
   objects : Int64,
   max_bytes : Int64,
   max_objects : Int64,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[Bool, @sqlite.NativeSqliteIssue] {
-  match access {
-    None =>
-      database.reserve_capacity_in_transaction(
-        table_name, key, bytes, objects, max_bytes, max_objects,
-      )
-    Some(original) => {
-      if !physical_equal(database, original.reads.database) {
-        return Err(@sqlite.Collision)
-      }
-      (original.reserve_capacity)(
-        table_name, key, bytes, objects, max_bytes, max_objects,
-      )
-    }
+  guard physical_equal(database, access.reads.database) else {
+    return Err(@sqlite.Collision)
   }
+  (access.reserve_capacity)(
+    table_name, key, bytes, objects, max_bytes, max_objects,
+  )
 }
 
 ///|
@@ -200,17 +261,12 @@ fn compare_exchange_client_journal_value(
   key : String,
   revision : Int64,
   body : Bytes,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[Int64, @sqlite.NativeSqliteIssue] {
-  match access {
-    None => database.compare_exchange(table_name, key, revision, body)
-    Some(original) => {
-      if !physical_equal(database, original.reads.database) {
-        return Err(@sqlite.Collision)
-      }
-      (original.compare_exchange)(table_name, key, revision, body)
-    }
+  guard physical_equal(database, access.reads.database) else {
+    return Err(@sqlite.Collision)
   }
+  (access.compare_exchange)(table_name, key, revision, body)
 }
 
 ///|
@@ -219,24 +275,19 @@ fn insert_client_journal_value(
   table_name : String,
   key : String,
   body : Bytes,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[Int64, @sqlite.NativeSqliteIssue] {
-  match access {
-    None => database.insert(table_name, key, body)
-    Some(original) => {
-      if !physical_equal(database, original.reads.database) {
-        return Err(@sqlite.Collision)
-      }
-      (original.insert)(table_name, key, body)
-    }
+  guard physical_equal(database, access.reads.database) else {
+    return Err(@sqlite.Collision)
   }
+  (access.insert)(table_name, key, body)
 }
 
 ///|
 fn apply_client_journal_mutation(
   database : @sqlite.Database,
   mutation : @host.ClientJournalPhysicalMutation,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[Int64, @sqlite.NativeSqliteIssue] {
   let { target: { namespace_name, key, }, expected_revision, body, } = mutation
   match expected_revision {
@@ -256,17 +307,12 @@ fn remove_exact_client_journal_value(
   key : String,
   revision : Int64,
   body : Bytes,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[Unit, @sqlite.NativeSqliteIssue] {
-  match access {
-    None => database.remove_exact(table_name, key, revision, body)
-    Some(original) => {
-      if !physical_equal(database, original.reads.database) {
-        return Err(@sqlite.Collision)
-      }
-      (original.remove_exact)(table_name, key, revision, body)
-    }
+  guard physical_equal(database, access.reads.database) else {
+    return Err(@sqlite.Collision)
   }
+  (access.remove_exact)(table_name, key, revision, body)
 }
 
 ///|
@@ -276,28 +322,24 @@ fn read_client_journal_capacity(
   database : @sqlite.Database,
   table_name : String,
   key : String,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[@sqlite.NativeCapacityUsage, @sqlite.NativeSqliteIssue] {
-  match access {
-    None => database.read_capacity(table_name, key)
-    Some(original) if physical_equal(database, original.reads.database) =>
-      (original.read_capacity)(table_name, key)
-    _ => Err(@sqlite.Collision)
+  guard physical_equal(database, access.reads.database) else {
+    return Err(@sqlite.Collision)
   }
+  (access.read_capacity)(table_name, key)
 }
 
 ///|
 fn install_journal_read_evidence_schema(
   database : @sqlite.Database,
   max_inspect_rows : Int64,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[Unit, @sqlite.NativeSqliteIssue] {
-  match access {
-    None => database.install_client_read_evidence_schema(max_inspect_rows)
-    Some(original) if physical_equal(database, original.reads.database) =>
-      (original.install_read_evidence_schema)(max_inspect_rows)
-    _ => Err(@sqlite.Collision)
+  guard physical_equal(database, access.reads.database) else {
+    return Err(@sqlite.Collision)
   }
+  (access.install_read_evidence_schema)(max_inspect_rows)
 }
 
 ///|
@@ -306,15 +348,12 @@ fn read_client_journal_evidence_usage(
   request_wire : String,
   max_entries : Int64,
   max_bytes : Int64,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> Result[(Int64, Int64), @sqlite.NativeSqliteIssue] {
-  match access {
-    None =>
-      database.client_read_evidence_usage(request_wire, max_entries, max_bytes)
-    Some(original) if physical_equal(database, original.reads.database) =>
-      (original.read_evidence_usage)(request_wire, max_entries, max_bytes)
-    _ => Err(@sqlite.Collision)
+  guard physical_equal(database, access.reads.database) else {
+    return Err(@sqlite.Collision)
   }
+  (access.read_evidence_usage)(request_wire, max_entries, max_bytes)
 }
 
 ///|
@@ -323,13 +362,43 @@ fn read_client_journal_evidence_usage(
 // legacy finite codec; a foreign Database cannot lend this reservation.
 fn submitted_encode_construction(
   database : @sqlite.Database,
-  access : NativeClientJournalOperationAccess?,
+  access : NativeClientJournalOperationAccess,
 ) -> ((Int32, Int32, Int32) -> Result[Unit, @host.ClientJournalEncodingIssue])? {
-  access.bind(original => {
-    if physical_equal(database, original.reads.database) {
-      original.before_construction
-    } else {
-      Some((_, _, _) => Err(@host.ClientJournalEncodingIssue::Encoding))
+  if physical_equal(database, access.reads.database) {
+    match access.construction {
+      StandaloneConstruction => None
+      OriginalConstruction(prepare) => Some(prepare)
     }
-  })
+  } else {
+    Some((_, _, _) => Err(@host.ClientJournalEncodingIssue::Encoding))
+  }
+}
+
+///|
+priv struct NativeClientBorrowedJournalWrite {
+  rows : @sqlite.NativeStoreWrite
+}
+
+///|
+// Kept by the physical owner. Ordinary operations receive only a Read entry;
+// a borrower body receives its required Write directly.
+priv enum NativeClientJournalLoan {
+  IndependentJournalRead
+  BorrowedJournalWrite(NativeClientBorrowedJournalWrite)
+}
+
+///|
+fn NativeClientJournalLoan::read_entry(
+  self : Self,
+  database : @sqlite.Database,
+) -> @publication_store.NativePublicationReadEntry {
+  match self {
+    IndependentJournalRead =>
+      @publication_store.standalone_publication_read_entry()
+    BorrowedJournalWrite(write) =>
+      @publication_store.journal_publication_read_entry(
+        database,
+        write.rows.read_access(),
+      )
+  }
 }

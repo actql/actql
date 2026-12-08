@@ -5,13 +5,13 @@ import {prepareInstalledEffectRequestChild} from './installed-effect-plan.mjs';
 import {prepareInstalledRowCaptureChild} from './installed-row-capture-cleanup.mjs';
 import {prepareInstalledRowEffectCaptureInputs} from './installed-row-effect-capture-inputs.mjs';
 import {createInstalledRowEffectCaptureRows} from './installed-row-effect-capture-rows.mjs';
-import {approvedValue} from './installed-row-effect-commit.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {createInstalledRowEffectCapability, createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
 import type {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import type {createInstalledRowEffectClaims} from './installed-row-effect-claims.mjs';
+import type {InstalledRowPreviewMatches} from './installed-row-effect-commit.mjs';
 import type {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import type {createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import type {createInstalledRowEffectFootprint, createInstalledRowEffectPreview,
@@ -108,8 +108,7 @@ type StageControls = Readonly<{
   preparePinnedEffectSourceSet: typeof preparePinnedEffectSourceSet;
   guarded: RowOptions['guarded']; targeted: RowOptions['targeted']; checkSubject(runInvocationCid: string, member: Member): string;
   decideTargetRead: ReturnType<typeof createInstalledRowEffectTargetAuthorization<Member>>;
-  resourceFields: RowOptions['resourceFields']; sameEffectValue(kind: Member['kind'], left: unknown, right: unknown): boolean;
-  sameValue(left: unknown, right: unknown): boolean;
+  resourceFields: RowOptions['resourceFields']; matchesPreview: InstalledRowPreviewMatches;
   retainPinnedEffectDependencyPayloads: typeof retainPinnedEffectDependencyPayloads;
   preparePinnedEffectSourceHoldings: typeof preparePinnedEffectSourceHoldings;
   effect: Effect; openLedger(identity: unknown, construction: RowOptions['controlConstruction']): Ledger;
@@ -150,7 +149,7 @@ export function createInstalledRowEffectCaptureStage({
   preparePinnedEffectSourceSet, guarded, targeted, checkSubject, decideTargetRead, describeMember,
   commandContentBorrower, resourceFields, prepareInstalledCreateRows, commandContentRow, requestEntry, requestsOf,
   observeRows, checkRows, admitCapability, footprintOf, retainPinnedEffectDependencyPayloads, authorPreview,
-  sameEffectValue, sameValue, effect, preparePinnedEffectSourceHoldings, openLedger, claimsOf, physicalRoute,
+  matchesPreview, effect, preparePinnedEffectSourceHoldings, openLedger, claimsOf, physicalRoute,
   orderedSourceIndexes, basePreflight, scopes, continuationOf,
 }: StageControls) {
   async function captureStage({control, store, execution, checkedHost,
@@ -185,7 +184,7 @@ export function createInstalledRowEffectCaptureStage({
     for (const [index, member] of members.entries()) {
       reads.push(!guarded(member.kind) ? undefined :
         await decideTargetRead({member, runInvocationCid,
-          dispatchRequestCid: dispatches[index],
+          dispatchRequestCid: dispatches[index], rowCount: proposals[index].length,
           subjectCid: checkSubject(runInvocationCid, member), signal,
           targetReads, assertCurrent, controlConstruction}));
       assertCurrent?.();
@@ -263,9 +262,7 @@ export function createInstalledRowEffectCaptureStage({
     body.effects.forEach((member, index) => {
       if (member.changes.length !== entries![index].length ||
           member.changes.some((change, row) =>
-            !sameEffectValue(members[index].kind, approvedValue(members[index].kind, change), entries![index][row].value) ||
-            (targeted(members[index].kind) && !sameValue(
-              change.target_row_identity, entries![index][row].target)))) {
+            !matchesPreview(members[index].kind, entries![index][row], change))) {
         fail('InstalledRowEffectPreviewOrderMismatch');
       }
     });

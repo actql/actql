@@ -12,7 +12,7 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
 import {installNodeModelContinuation} from './installed-model-continuation.mjs';
-import {installRemoteCheckpoints} from './client-checkpoints.mjs';
+import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.mjs';
 import {admitInstalledModelProviderBinding} from './installed-model.mjs';
 import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-binding-fixture.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';

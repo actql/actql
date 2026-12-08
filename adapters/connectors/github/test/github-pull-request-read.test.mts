@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {callHttpsCredentialResource, withHttpsCredentialRunResponseOriginal} from
+import {callHttpsCredentialResource} from
   '../../../site-node/https-credential-resource.mjs';
 import {openGitHubReadFixture} from './github-read.fixture.mjs';
 import {graphqlPullRequest, pullRequestReads} from './github-graphql.fixture.mjs';
@@ -141,21 +141,22 @@ test('a lost PullRequest nested reply retains its original Unknown use without r
   assert.equal(records[1].outcome, 'unknown');
 });
 
-test('PullRequest original response mutation during accounting is sticky after restored bytes', async t => {
+test('changing a PullRequest body copy during accounting leaves the original row intact', async t => {
   const context = await setup(t, world([{number: 7}]));
-  let response: Response;
-  let disclosed = 0;
-  const failure = await failed(context.read({callResource: async (request: Request) => {
-    response = await callHttpsCredentialResource(request); return response;
+  let response: Response, copy: Buffer;
+  const delivered: unknown[] = [];
+  const result = await context.read({callResource: async (request: Request) => {
+    response = await callHttpsCredentialResource(request);
+    copy = response.body;
+    return response;
   }, chargePage: async () => {
-    await Promise.resolve(); response.body[0] ^= 1;
-  }, consumePage: () => { disclosed++; }}));
-  assert.equal(failure.code, 'RemoteCredentialRunResponseChanged');
-  assert.equal(disclosed, 0);
+    await Promise.resolve();
+    copy!.fill(0);
+    assert.notDeepEqual(copy, response!.body);
+  }, consumePage: rows => { delivered.push(...rows); }});
+  assert.deepEqual(result.rows, [expected(7)]);
+  assert.deepEqual(delivered, result.rows);
   assert.equal(context.fixture.seen().length, 1);
-  response!.body[0] ^= 1;
-  assert.throws(() => withHttpsCredentialRunResponseOriginal(response!,
-    context.credential.control, context.journal, () => {}), {code: 'RemoteCredentialRunResponseChanged'});
 });
 
 test('PullRequest filters keep native state distinct and refuse an unsupported since before I/O', async t => {

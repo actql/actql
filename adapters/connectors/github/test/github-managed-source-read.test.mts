@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './github-repository-validation.test.mjs';
+import {cleanUpGitHubSourceFixture, githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 import {readFileSync} from 'node:fs';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {registerHooks} from 'node:module';
-import {parse, type AnyNode, type Identifier, type FunctionDeclaration, type ExportNamedDeclaration, type VariableDeclaration} from 'acorn';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {parse, type Identifier, type FunctionDeclaration, type ExportNamedDeclaration} from 'acorn';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 
 type SequenceOwner = typeof import('../site/github-issue-graphql-read.mjs').prepareGitHubSourceReadSequence;
 type Sequence = ReturnType<SequenceOwner>;
@@ -41,6 +46,8 @@ const hooks = registerHooks({
 });
 const prepare = await import(managedModule.href).then(module => module.prepareGitHubSourceReadSequence as SequenceOwner)
   .finally(() => hooks.deregister());
+const commonMoon = await import(new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  import.meta.url).href);
 type ReadPorts = Parameters<SequenceInput['moon']['githubRunRead']>[1];
 
 type PreparedRead = SequenceInput['preparedRead'];
@@ -54,7 +61,7 @@ type FrameInput = {
 };
 type FixtureOptions = {foreign?: boolean; isolatedBody?: boolean; pagePending?: Promise<void>; resource?: string;
   projectionFailure?: unknown; beforeFinish?: () => void; finishFailure?: unknown;
-  closeFailure?: unknown; closeFailures?: number};
+  closeFailure?: unknown; closeFailures?: number; responseBodies?: readonly string[]};
 type ReadInput = {preparedRead: PreparedRead; originalAuthorization: OriginalAuthorization};
 type LoaderReaderOptions = {implementation: unknown; prepareReadSequence(input: ReadInput, retire: RetireProjection): Sequence};
 type LoaderRowOptions = {providerReader: unknown; prepareRead(read: PreparedRead): unknown};
@@ -62,11 +69,6 @@ type LoaderSequenceOptions = {readSequenceConstruction: {
   capacity: unknown; originalLimits: unknown; maxRequestBytes: number;
   sequence: {operation: string; maxUses: number; children: readonly unknown[]};
 }};
-type TestServer = {closeAllConnections(): void; close(done: (error?: Error) => void): void};
-type TestHost = {close(): Promise<void>};
-type CloseFactory = (server: TestServer, host: TestHost) => () => Promise<void>;
-type AfterFactory = (closers: (() => Promise<void>)[], root: string, process: {env: object},
-  console: {error(...args: unknown[]): void}, rm: () => unknown) => () => Promise<void>;
 type AccountRuntime = {
   executionAuthorizationAdmit(wire: string): unknown;
   executionAuthorizationAccountJson(account: unknown): string;
@@ -78,15 +80,17 @@ type AccountRuntime = {
 // Site/authorization, original-response and capacity ports are explicit.
 // This is a caller/lifetime component, not real Core/IO/funding or ACK proof.
 function protocolFixture({foreign = false, isolatedBody = true, pagePending, projectionFailure, resource = 'issues',
-  beforeFinish, finishFailure, closeFailure, closeFailures = 0}: FixtureOptions = {}) {
+  beforeFinish, finishFailure, closeFailure, closeFailures = 0, responseBodies = []}: FixtureOptions = {}) {
   const events: string[] = [], grant = {}, scope = Object.freeze({operation:'github:graphql:read',
     runInvocationCid:'original-run',dispatchRequestCid:'original-dispatch'});
   const original = Object.freeze({grant,scope,useId:'nonce-read-0'});
-  const charge = {}, capacities: unknown[] = [], responseExtents: [number, number][] = [];
+  const charge = {}, capacities: unknown[] = [];
+  const responseExtents: [number, number, bigint, bigint, number][] = [];
   const credential = Object.freeze({control:Object.freeze({
     identity(actual: unknown) {assert.equal(actual,grant);return 'original-grant';},
     useProjection(value: unknown) {return value;},
   }),journal:{}});
+  registerCredentialHttpAdmission(credential.control, commonMoon);
   let sends = 0, closeAttempts = 0;
   const decoder = {};
   const moon: SequenceInput['moon'] = Object.freeze({
@@ -101,7 +105,7 @@ function protocolFixture({foreign = false, isolatedBody = true, pagePending, pro
         const response = await ports.send(ordinal, scope.operation, 'POST', '/graphql',
           Buffer.from('original native request'), [], [], 16384, 4000000);
         ports.current();
-        assert.equal(response.body.toString(), 'original native bytes');
+        assert.equal(response.body.toString(), responseBodies[ordinal] ?? 'original native bytes');
       };
       await send(0);
       events.push('decode');
@@ -114,7 +118,7 @@ function protocolFixture({foreign = false, isolatedBody = true, pagePending, pro
       if (finishFailure !== undefined) throw finishFailure;
       await ports.consume('[{"id":"original"}]', 1);
       ports.current();
-      return {kind: 'complete' as const, wire: '[{"page":1,"useCid":"original-use-0","rows":1}]'};
+      return {kind: 'complete' as const, pages: [{page: 1, useCid: 'original-use-0', rows: 1}]};
     },
     githubRetireRead(read: unknown) {
       assert.equal(read, decoder);
@@ -134,7 +138,8 @@ function protocolFixture({foreign = false, isolatedBody = true, pagePending, pro
     async callResource(input: FrameInput) {
       assert.equal(this,site);await input.currentBeforeSend();
       assert.equal(input.maxRequestBytes,16384);assert.equal(input.operations.get(scope.operation)!.body,'original native request');
-      const response=Object.freeze({accepted:true,statusCode:200,headers:[],body:Buffer.from('original native bytes'),useCid:'original-use-'+sends});
+      const response=Object.freeze({accepted:true,statusCode:200,headers:[],
+        body:Buffer.from(responseBodies[sends] ?? 'original native bytes'),useCid:'original-use-'+sends});
       originals.set(response, {credential, facts: Object.freeze({
         response, isolatedBody, method: 'POST', path: '/graphql', requestBodyText: 'original native request',
         requestBodyBytes: Buffer.byteLength('original native request'), scope: input.scope,
@@ -149,7 +154,10 @@ function protocolFixture({foreign = false, isolatedBody = true, pagePending, pro
       provider=prepare({moon,site,repository:{nodeId:'R_original',databaseId:13,nameWithOwner:'o/r'},
         preparedRead:input.preparedRead,originalAuthorization:original,
         limits:{maxPages:10,maxRows:100,maxBytes:4000000,maxNodes:400000,maxDepth:32,perPage:100,maxRequestBytes:16384,maxSubjects:100},
-        retireProjection,responseCapacity(bytes: number, responses: number){responseExtents.push([bytes,responses]);events.push('grow-before-decode');return {bytes,responses};}} as unknown as SequenceInput);
+        retireProjection,responseCapacity(bytes: number, responses: number, retainedBodyBytes: bigint,
+          previousBodyBytes: bigint, currentBodyBytes: number){
+          responseExtents.push([bytes,responses,retainedBodyBytes,previousBodyBytes,currentBodyBytes]);
+          events.push('grow-before-decode');return {bytes,responses,retainedBodyBytes};}} as unknown as SequenceInput);
       return provider;
     }});
   const reader=factory.prepare(Object.freeze({resource,columns:['id'],originalAuthorization:original,
@@ -240,7 +248,7 @@ test('GitHub actual loader forwards original native capacity sequence and comple
       assert.equal(original.length,16);assert.equal(original[0],4000000);assert.equal(original[6],10);
       assert.equal(columns,64);assert.equal(secret,128);assert.equal(domain,native);return capacity;}});
   const providerMoon=Object.freeze({githubSourceReadPrefixConstructionCapacity(...args: unknown[]){
-    assert.deepEqual(args,[4000000,400000,32,100,10,100,0,16384,0]);quotes++;return native;}});
+    assert.deepEqual(args,[4000000,400000,32,100,10,100,0,16384,0,0n,0n,0]);quotes++;return native;}});
   const ports={readLimits:limits,rowLimits,httpsCredentialResponseHeaderByteLimit:16384,viewsUrl:new URL('file:///authored/views.json'),
     checkInstalledGitHubSourceProfile:(profile: unknown)=>profile,readSite:async()=>site,readGitHubPublication:async()=>publication,
     GITHUB_GRAPHQL_READ_OPERATION:'github:graphql:read',TARGET_VERSION:'actql-installed-github-target/0.1',
@@ -297,48 +305,12 @@ test('GitHub original decoder failure survives caller stop and its same close re
   assert.equal(f.reader.observe().cleanupConfirmed,true);
 });
 
-// Actual Source fixture callbacks with explicit transport/Host ports. These
-// counters establish caller duties only, not a physical cleanup acknowledgment.
-function sourceFixtureLifetimeCallbacks() {
-  const source = readFileSync(new URL('./github-standard-host.integration.test.mjs', import.meta.url), 'utf8');
-  const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const closes: CloseFactory[] = [], afters: AfterFactory[] = [];
-  const walk = (node: AnyNode | null) => {
-    if (node === null || typeof node !== 'object') return;
-    if (node.type === 'BlockStatement') {
-      const index = node.body.findIndex(statement => statement.type === 'VariableDeclaration' &&
-        statement.declarations.some(declaration => (declaration.id as Identifier).name === 'close' &&
-          source.slice(declaration.init?.start, declaration.init?.end).includes('await host.close()')));
-      if (index >= 0) {
-        const selected = (node.body[index] as VariableDeclaration).declarations.find(declaration => (declaration.id as Identifier).name === 'close');
-        const controls = node.body.slice(0, index).filter(statement =>
-          statement.type === 'VariableDeclaration' && statement.kind === 'let');
-        closes.push(new Function('server', 'host', controls.map(statement =>
-          source.slice(statement.start, statement.end)).join('\n') +
-          '\nreturn (' + source.slice(selected!.init!.start, selected!.init!.end) + ');') as CloseFactory);
-      }
-    }
-    if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' &&
-        (node.callee.object as Identifier).name === 't' && (node.callee.property as Identifier).name === 'after' &&
-        source.slice(node.arguments[0]?.start, node.arguments[0]?.end)
-          .includes('GitHub standard Host custody retained:')) {
-      afters.push(new Function('closers', 'root', 'process', 'console', 'rm',
-        'return (' + source.slice(node.arguments[0].start, node.arguments[0].end) + ');') as AfterFactory);
-    }
-    for (const child of Object.values(node)) if (Array.isArray(child)) child.forEach(walk);
-    else if (child && typeof child === 'object') walk(child as AnyNode);
-  };
-  walk(tree);
-  assert.equal(closes.length, 1); assert.equal(afters.length, 1);
-  return {close: closes[0]!, after: afters[0]!};
-}
-
 test('GitHub Source fixture retries the same pending Host close after transport closure', async () => {
   for (const failure of [new Error('OriginalHostCleanupPending'), undefined]) {
     let serverCloses = 0, hostCloses = 0;
     const server = {closeAllConnections() {}, close(done: (error?: Error) => void) {serverCloses++; done();}};
     const host = {async close() {if (++hostCloses === 1) throw failure;}};
-    const close = sourceFixtureLifetimeCallbacks().close(server, host);
+    const close = githubSourceFixtureClose(server, host);
     let threw = false;
     try {await close();} catch (error) {threw = true; assert.strictEqual(error, failure);}
     assert.equal(threw, true);
@@ -351,25 +323,30 @@ test('GitHub Source fixture retries the same pending Host close after transport 
   }
 });
 
-test('GitHub Source fixture attempts every original closer and preserves failed cleanup evidence', async () => {
+test('GitHub Source fixture attempts every original closer and preserves failed cleanup evidence', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-github-source-cleanup-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const evidence = join(root, 'original.txt');
+  await writeFile(evidence, 'original cleanup evidence');
   const events: string[] = [], first = new Error('OriginalClientCleanupPending');
   const closers = [async () => {events.push('older');},
     async () => {events.push('middle'); throw undefined;},
     async () => {events.push('newer'); throw first;}];
-  const after = sourceFixtureLifetimeCallbacks().after(closers, 'original-fixture-root',
-    {env: {}}, {error() {}}, () => assert.fail('Unresolved originals and state must remain'));
-  let failure;
-  try {await after();} catch (error) {failure = error;}
+  await assert.rejects(cleanUpGitHubSourceFixture(closers, root), failure => {
+    assert(failure instanceof AggregateError);
+    assert.deepEqual(failure.errors, [first, undefined]);
+    assert.equal(failure.cause, first);
+    return true;
+  });
   assert.deepEqual(events, ['newer', 'middle', 'older']);
-  assert(failure instanceof AggregateError);
-  assert.deepEqual(failure.errors, [first, undefined]);
+  assert.equal(await readFile(evidence, 'utf8'), 'original cleanup evidence');
 });
 
 test('GitHub Source fixture shares its pending original close instead of returning an early ACK', async () => {
   let hostCloses = 0, finish: () => void;
   const host = {close() {hostCloses++; return new Promise<void>(resolve => {finish = resolve;});}};
   const server = {closeAllConnections() {}, close(done: (error?: Error) => void) {done();}};
-  const close = sourceFixtureLifetimeCallbacks().close(server, host);
+  const close = githubSourceFixtureClose(server, host);
   const first = close(), second = close();
   assert.strictEqual(second, first);
   let settled = false;
@@ -435,8 +412,21 @@ test('GitHub Source grows the original prefix for each equal-sized response befo
   const f = protocolFixture({resource:'issue_comments'});
   try {
     await f.reader.read();
-    assert.deepEqual(f.responseExtents, [[21,1],[21,2]]);
-    assert.deepEqual(f.capacities, [{bytes:21,responses:1},{bytes:21,responses:2}]);
+    assert.deepEqual(f.responseExtents, [[21,1,21n,0n,21],[21,2,42n,21n,21]]);
+    assert.deepEqual(f.capacities, [{bytes:21,responses:1,retainedBodyBytes:21n},
+      {bytes:21,responses:2,retainedBodyBytes:42n}]);
     assert.equal(f.events.filter(value => value === 'receive').length, 2);
+  } finally {f.reader.requestStop();}
+});
+
+test('GitHub Source forwards the retained byte total of uneven responses before decoding', async () => {
+  const f = protocolFixture({resource:'issue_comments', responseBodies:['x'.repeat(32768), 'y'.repeat(2048)]});
+  try {
+    await f.reader.read();
+    assert.deepEqual(f.responseExtents, [[32768,1,32768n,0n,32768],[32768,2,34816n,32768n,2048]]);
+    assert.deepEqual(f.capacities, [{bytes:32768,responses:1,retainedBodyBytes:32768n},
+      {bytes:32768,responses:2,retainedBodyBytes:34816n}]);
+    assert.equal(f.events.filter(value => value === 'charge').length, 2);
+    assert.equal(f.events.filter(value => value === 'consume').length, 1);
   } finally {f.reader.requestStop();}
 });

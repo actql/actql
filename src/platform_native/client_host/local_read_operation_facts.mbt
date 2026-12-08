@@ -70,6 +70,28 @@ fn NativeLocalJournalCapture::operation_scope(
   self
   .require_current_authority_material(host, material)
   .bind(_ => {
+    // The lifetime and material identity above are the same checks used by
+    // the adoption port's snapshot path. Reuse the CID only while its exact
+    // observed originals still belong to this Journal operation.
+    if self.read_operation.may_reuse() &&
+      self.read_material is Some(_) &&
+      material.scope_cache
+      is Some((selected_principal, selected_connection, cid)) &&
+      principal == selected_principal &&
+      connection == selected_connection &&
+      (host.journal.transaction_active || host.journal.operation_active) &&
+      host.journal.admitted_adoption
+      is Some(@host.Observed(database, account, account_bytes, row, generation)) &&
+      physical_equal(database, host.database) &&
+      physical_equal(material.store, database) &&
+      physical_equal(material.account, account) &&
+      material.account_original == account_bytes &&
+      material.adoption.key == row.key &&
+      material.adoption.body == row.body &&
+      material.adoption.revision == row.revision &&
+      material.generation == generation {
+      return Ok(cid)
+    }
     @host.client_local_adopted_authority_scope_cid(
       material,
       host.database,

@@ -468,12 +468,13 @@ test('one durable claim captures the physical response without resending',
     t.after(() => first.close());
     t.after(() => concurrent.close());
     let calls = 0;
+  const physical = {kind: 'unclassified-response', observation: {
+    useCid: cid('4'), statusCode: 201,
+    body: Buffer.from('{"success":true}'),
+  }};
     const execute = async () => {
       calls += 1;
-      return {kind: 'unclassified-response', observation: {
-        useCid: cid('4'), statusCode: 201,
-        body: Buffer.from('{"success":true}'),
-      }};
+    return physical;
     };
     const [sent, joined] = await Promise.all([
       captureClaimedEffectResponse({ledger: first, claim,
@@ -485,6 +486,7 @@ test('one durable claim captures the physical response without resending',
     assert.equal(joined.claimed, false);
     assert.equal((joined.ownership as RefusedSingle).action, 3);
     assert.equal(calls, 1);
+  assert.strictEqual(sent.physical, physical);
     assert.deepEqual(sent.response!.responseBytes,
       Buffer.from('{"success":true}'));
     first.close();

@@ -8,7 +8,7 @@ import type {HostJournalOriginals} from './ordinary-host-journal.mjs';
 
 type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
 type Subject = Readonly<{
-  root: string; control: object; storeAuthorityCid: string; privateEvidenceKey?: Uint8Array;
+  root: string; control: object; storeAuthorityCid: string; privateEvidenceKey?: Uint8Array; runtime?: unknown;
 }>;
 type StoreOptions = Readonly<{
   directory: string; storeAuthorityCid: string; privateEvidenceKey?: Uint8Array;
@@ -107,17 +107,19 @@ export function prepareOrdinaryHostResult(originals: HostJournalOriginals,
     keyFlight = Promise.resolve().then(async () => {
       try {
         current();
-        if (subject!.privateEvidenceKey !== undefined) return;
-        const originalOwnership = journal.privateEvidenceInitializationOwnership();
+        keyInstallation = journal.takePublicationEvidence(subject!.storeAuthorityCid);
+        if (keyInstallation === undefined && subject!.privateEvidenceKey !== undefined) return;
         if (!keyDutyRetained) {
           journal.retainPrivateEvidenceInitialization(keyDuty); keyDutyRetained = true;
         }
+        if (keyInstallation !== undefined) return;
+        const originalOwnership = journal.privateEvidenceInitializationOwnership();
         keyOperationPending = true;
         keyInstallation = await preparePrivateEvidenceKeyInstallation(join(subject!.root, 'checkpoints'), {
           storeDirectory: join(subject!.root, 'publication'), storeAuthorityCid: subject!.storeAuthorityCid,
-          preparedOwnership: originalOwnership,
+          preparedOwnership: originalOwnership, runtime: subject!.runtime,
           assertCurrent: () => {current(); journal.assertInitializationCurrent();},
-          assertFirstInitialization: () => journal.assertPrivateEvidenceFirstInitialization(),
+          rootAdmission: journal.privateEvidenceRootAdmission(),
         });
         keyOperationPending = false;
         current();

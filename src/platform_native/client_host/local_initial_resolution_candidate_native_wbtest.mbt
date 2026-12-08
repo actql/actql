@@ -193,6 +193,7 @@ test "complete original Resolution shares signature outcome TX and existing gran
       signing_use,
       signature,
       prepared=Some(proof),
+      operations=standalone_journal_access(host.database),
     )
   })
   .unwrap()
@@ -212,7 +213,12 @@ test "complete original Resolution shares signature outcome TX and existing gran
     .read("client_local_signing_result_originals", original.operation_cid)
     .unwrap()
   let (_, _, runs) = host.journal
-    .transaction(() => host.local_grant_custody(host.epoch.crypto))
+    .transaction(() => {
+      host.local_grant_custody(
+        host.epoch.crypto,
+        operations=standalone_journal_access(host.database),
+      )
+    })
     .unwrap()
   let (entries, used) = runs
     .get(local_original_grant_reservation_scope(original))
@@ -236,7 +242,11 @@ test "complete original Resolution shares signature outcome TX and existing gran
   host.journal
   .transaction(() => {
     store_local_initial_resolution_signature_locked(
-      host, original, signing_use, signature,
+      host,
+      original,
+      signing_use,
+      signature,
+      operations=standalone_journal_access(host.database),
     )
   })
   .unwrap()
@@ -273,6 +283,7 @@ test "candidate exact bytes missing rows and tighter original limits cannot be r
       signing_use,
       signature,
       prepared=Some(proof),
+      operations=standalone_journal_access(host.database),
     )
   })
   .unwrap()
@@ -315,7 +326,10 @@ test "candidate exact bytes missing rows and tighter original limits cannot be r
           .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
           .unwrap()
           |> ignore
-          refused.val = host.local_grant_custody(host.epoch.crypto)
+          refused.val = host.local_grant_custody(
+              host.epoch.crypto,
+              operations=standalone_journal_access(host.database),
+            )
             is Err(CustodyLost)
         }
         Err(CustodyLost)
@@ -345,6 +359,7 @@ test "candidate exact bytes missing rows and tighter original limits cannot be r
         signing_use,
         signature,
         prepared=Some(proof),
+        operations=standalone_journal_access(host.database),
       )
     })
     is Err(Encoding),
@@ -387,6 +402,7 @@ test "lost candidate COMMIT return preserves full original wire without another 
         signing_use,
         signature,
         prepared=Some(proof),
+        operations=standalone_journal_access(host.database),
       )
     })
     is Err(JournalStepFailed(step, None)) &&
@@ -421,7 +437,12 @@ test "lost candidate COMMIT return preserves full original wire without another 
     (signature, Some(wire)),
   )
   let (_, _, runs) = reopened.journal
-    .transaction(() => reopened.local_grant_custody(crypto))
+    .transaction(() => {
+      reopened.local_grant_custody(
+        crypto,
+        operations=standalone_journal_access(reopened.database),
+      )
+    })
     .unwrap()
   assert_eq(runs.length(), 1)
   assert_true(physical.sign_once() is Err(@crypto.Signing(_)))

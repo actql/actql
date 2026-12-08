@@ -136,6 +136,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
     join(directory, 'scripts/check-interface-owners.mjs'));
   copyInput('adapters/host-common/installed-connector-declaration.mjs');
   copyInput('adapters/host-common/http-exchange.mjs');
+  copyInput('adapters/host-common/credential-http-reserved.generated.mjs');
   // Retain the actual source and runtime closure for the original scanner and builders.
   for (const path of [...finiteRuntimeModules.filter(path => !path.startsWith('_build/')),
     'adapters/workers/build.mjs', 'adapters/workers/artifact.mjs',
@@ -454,20 +455,56 @@ for (const name of Object.keys(packages)) {
   });
 }
 
+function assertRuntimePrepack(t: TestContext, name: string, stages: string[][]) {
+  const directory = mkdtempSync(join(tmpdir(), 'runtime-prepack-'));
+  t.after(() => rmSync(directory, {recursive: true, force: true}));
+  put(directory, 'package.json', readFileSync(join(root, 'packages', name, 'package.json')));
+
+  const bin = join(directory, 'bin');
+  const trace = join(directory, 'calls.jsonl');
+  const recorder = join(directory, 'record.cjs');
+  const shell = join(directory, 'script-shell');
+  mkdirSync(bin);
+  writeFileSync(recorder, `const {appendFileSync} = require('node:fs');
+const args = process.argv.slice(2);
+appendFileSync(process.env.ACTQL_PREPACK_TRACE, JSON.stringify(args) + '\\n');
+if (args[0] === process.env.ACTQL_PREPACK_FAIL) process.exitCode = 7;
+`);
+  writeFileSync(join(bin, 'node'), '#!/bin/sh\nexec "$ACTQL_PREPACK_NODE" "$ACTQL_PREPACK_RECORDER" "$@"\n', {mode: 0o700});
+  writeFileSync(shell, '#!/bin/sh\nexport PATH="$ACTQL_PREPACK_BIN:$PATH"\nexec /bin/sh "$@"\n', {mode: 0o700});
+
+  const invoke = (failure?: string) => {
+    writeFileSync(trace, '');
+    const result = spawnSync('npm', ['--silent', '--script-shell', shell, 'run', 'prepack'], {
+      cwd: directory, encoding: 'utf8', env: {...process.env,
+        npm_config_cache: join(directory, 'npm-cache'), ACTQL_PREPACK_BIN: bin,
+        ACTQL_PREPACK_NODE: process.execPath, ACTQL_PREPACK_RECORDER: recorder,
+        ACTQL_PREPACK_TRACE: trace, ACTQL_PREPACK_FAIL: failure,
+      },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null, result.stderr);
+    const calls = readFileSync(trace, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+    return {status: result.status, calls};
+  };
+  assert.deepEqual(invoke(), {status: 0, calls: stages});
+  for (const [index, [stage]] of stages.entries()) {
+    assert.deepEqual(invoke(stage), {status: 7, calls: stages.slice(0, index + 1)});
+  }
+}
+
 for (const name of Object.keys(packages)) {
-  test(`${name} retains its real prepack runtime preparation`, () => {
-    const manifest = JSON.parse(readFileSync(join(root, 'packages', name, 'package.json'), 'utf8')) as PackageManifest;
-    const runtime = ['node', '../../scripts/build-runtime-packages.mjs', name];
+  test(`${name} retains its real prepack runtime preparation`, t => {
+    const runtime = ['../../scripts/build-runtime-packages.mjs', name];
     if (name !== 'local-node') {
-      assert.equal(manifest.scripts.prepack, runtime.join(' '));
+      assertRuntimePrepack(t, name, [runtime]);
       return;
     }
-    const steps = manifest.scripts.prepack.split('&&').map(step => step.trim().split(/\s+/u));
-    assert.deepEqual(steps, [
-      ['node', '../../scripts/generate-credential-scope-binding.mjs', '--check'],
+    assertRuntimePrepack(t, name, [
+      ['../../scripts/generate-credential-scope-binding.mjs', '--check'],
       runtime,
-      ['node', '../../scripts/build-local-node-adapters.mjs'],
-      ['node', '../../scripts/build-connector-authoring.mjs'],
+      ['../../scripts/build-local-node-adapters.mjs'],
+      ['../../scripts/build-connector-authoring.mjs'],
     ]);
   });
 }

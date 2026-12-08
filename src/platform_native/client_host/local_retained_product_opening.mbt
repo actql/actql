@@ -20,6 +20,7 @@ struct NativeLocalRetainedProductOpening {
   resources : NativeLocalJournalOriginalResources
   acquisition : NativeLocalAdoptionOpenFailure
   crypto : @crypto.Library
+  shared : Bool
   mut attempted : Bool
   mut physical : NativeLocalRetainedProductPhysical?
   mut db : @sqlite.Database?
@@ -36,6 +37,7 @@ pub fn prepare_native_local_retained_product_opening(
   read : @arena.InstalledArenaOriginalRead,
   crypto : @crypto.Library,
   metadata_retained : Int64,
+  shared~ : Bool = false,
 ) -> NativeLocalRetainedProductOpening {
   {
     parent_path,
@@ -45,6 +47,7 @@ pub fn prepare_native_local_retained_product_opening(
     ),
     acquisition: new_local_adoption_open_failure(),
     crypto,
+    shared,
     attempted: false,
     physical: None,
     db: None,
@@ -97,7 +100,7 @@ fn NativeLocalRetainedProductOpening::observe_physical(
     )
     retained_product_value(
       state
-      .lock_original_directory(ownership)
+      .lock_original_directory(ownership, shared=self.shared)
       .map_err(issue => Filesystem(issue)),
     )
     let source = retained_product_value(

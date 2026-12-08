@@ -1,0 +1,93 @@
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+/* These wrappers link only into the test executable. Each real function is
+ * the same original CLI implementation, compiled under a private name. */
+int32_t recovery_real_commit(void *);
+int32_t recovery_real_lookup_start(void *, int64_t);
+int32_t recovery_real_read(void *, unsigned char *, int32_t,
+                           unsigned char *, int32_t, int64_t);
+int64_t recovery_real_revision(void *);
+void *recovery_real_writer(void *, unsigned char *, int32_t, int64_t);
+int32_t recovery_real_append(void *, unsigned char *, int32_t);
+void actql_native_sqlite_test_fail_commit_reply(void *, int32_t);
+void actql_native_sqlite_test_lookup_fault(void *, int32_t);
+
+static void *terminal_database;
+static uintptr_t result_writer;
+static int foreign_revision;
+
+static void observation(const char *event, int32_t value) {
+  fprintf(stderr, "ACTQL_TEST_SAVED_DELIVERY %s %d\n", event, value);
+}
+
+int32_t actql_native_sqlite_database_commit(void *database) {
+  const char *output = getenv("ACTQL_TEST_SAVED_DELIVERY_FILE");
+  struct stat actual;
+  if (output != NULL && terminal_database == NULL && result_writer != 0 &&
+      stat(output, &actual) == 0 && S_ISREG(actual.st_mode)) {
+    terminal_database = database;
+    actql_native_sqlite_test_fail_commit_reply(database, 1);
+    actql_native_sqlite_test_lookup_fault(database, 6);
+  }
+  int32_t reply = recovery_real_commit(database);
+  if (terminal_database != NULL) observation("commit", reply);
+  return reply;
+}
+
+int32_t actql_native_sqlite_lookup_start(void *database, int64_t generation) {
+  int32_t reply = recovery_real_lookup_start(database, generation);
+  if (terminal_database == database) observation("lookup-start", reply);
+  return reply;
+}
+
+int32_t actql_native_sqlite_database_read_with_body_limit(
+    void *database, unsigned char *scope, int32_t scope_length,
+    unsigned char *key, int32_t key_length, int64_t limit) {
+  int32_t reply = recovery_real_read(database, scope, scope_length,
+                                     key, key_length, limit);
+  const char *mode = getenv("ACTQL_TEST_SAVED_DELIVERY_MODE");
+  static const char head[] = "delivery_record_head";
+  foreign_revision = reply == 0 && terminal_database == database &&
+      mode != NULL && strcmp(mode, "foreign") == 0 &&
+      scope_length == (int32_t)(sizeof(head) - 1) &&
+      memcmp(scope, head, sizeof(head) - 1) == 0;
+  return reply;
+}
+
+int64_t actql_native_sqlite_database_result_revision(void *database) {
+  int64_t revision = recovery_real_revision(database);
+  if (foreign_revision && terminal_database == database) {
+    foreign_revision = 0;
+    if (revision == 1) {
+      observation("foreign-revision", 2);
+      return 2;
+    }
+  }
+  return revision;
+}
+
+void *actql_native_filesystem_create_writer(void *root, unsigned char *name,
+                                           int32_t length, int64_t limit) {
+  void *writer = recovery_real_writer(root, name, length, limit);
+  if ((uintptr_t)writer == result_writer) result_writer = 0;
+  static const char prefix[] = ".actql-result-";
+  if (getenv("ACTQL_TEST_SAVED_DELIVERY_FILE") != NULL &&
+      length > (int32_t)(sizeof(prefix) - 1) &&
+      memcmp(name, prefix, sizeof(prefix) - 1) == 0) {
+    result_writer = (uintptr_t)writer;
+    observation("writer", 1);
+  }
+  return writer;
+}
+
+int32_t actql_native_filesystem_writer_append(void *writer,
+                                             unsigned char *bytes,
+                                             int32_t length) {
+  if (result_writer != 0 && (uintptr_t)writer == result_writer)
+    observation("body-bytes", length);
+  return recovery_real_append(writer, bytes, length);
+}

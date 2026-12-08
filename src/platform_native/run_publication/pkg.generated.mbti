@@ -27,11 +27,17 @@ pub fn install_native_run_publication_authority((NativeRunPublicationAuthorizati
 
 pub fn install_native_run_publication_context_authority((NativeRunPublicationAuthorization) -> Bool, (@actql/actql/run_publication.PublicationRequestContext, NativeRunPublicationAuthorization) -> Bool) -> NativeRunPublicationAuthority
 
-pub fn install_native_run_publication_service(@publication_store.Store, NativeRunPublicationAuthority, Int32, Int32, Int32, client_request? : @run_publication_host.ClientRequestIdentity?, store_current? : (() -> Result[Unit, @publication_store.NativePublicationStoreIssue])?, committed_context? : ((@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.CommittedReadContext, NativeRunPublicationIssue])?, commit_guard? : ((@sqlite.NativeStoreWrite?) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationService, NativeRunPublicationIssue]
+pub fn install_native_run_publication_service(@publication_store.Store, NativeRunPublicationAuthority, Int32, Int32, Int32, client_request? : @run_publication_host.ClientRequestIdentity?, save_cancellation? : (() -> Result[Bool, @publication_store.NativePublicationStoreIssue])?, store_current? : (() -> Result[Unit, @publication_store.NativePublicationStoreIssue])?, commit_guard? : ((NativeRunPublicationCommitAccess) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationService, NativeRunPublicationIssue]
 
-pub fn persist_effectful_result_snapshot_native(@publication_store.Store, @actql/actql/run_publication.CapturedResultSnapshot, NativeEffectfulSnapshotOutputContext, @actql/actql/run_publication.PublicationContract, String, String, Int32, Int32, Int32, schema_original? : @actql/actql/run_publication.CapturedEffectDependencyBody?) -> Result[NativePublishedEffectfulResult, NativePublicationOutputIssue]
+pub fn native_run_publication_journal_commit_access(@publication_store.Store, @sqlite.NativeStoreWrite, (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.CommittedReadContext, NativeRunPublicationIssue]) -> NativeRunPublicationCommitAccess
 
-pub fn persist_publication_output_native(@publication_store.Store, @run_publication_host.PublicationOutputExport, NativePublicationOutputContext, Int32, Int32, Int32, publication? : @client_local_host.ClientProgramPublication?, work_remaining? : @ref.Ref[Int32]?) -> Result[NativePublishedOutput, NativePublicationOutputIssue]
+pub fn native_run_publication_refused_commit_access(NativeRunPublicationIssue) -> NativeRunPublicationCommitAccess
+
+pub fn native_run_publication_store_commit_access(@publication_store.Store) -> NativeRunPublicationCommitAccess
+
+pub fn persist_effectful_result_snapshot_native(@publication_store.Store, @actql/actql/run_publication.CapturedResultSnapshot, NativeEffectfulSnapshotOutputContext, @actql/actql/run_publication.PublicationContract, String, String, Int32, Int32, Int32, schema_original? : @actql/actql/run_publication.CapturedEffectDependencyBody?, save_service? : NativeRunPublicationService?) -> Result[NativePublishedEffectfulResult, NativePublicationOutputIssue]
+
+pub fn persist_publication_output_native(@publication_store.Store, @run_publication_host.PublicationOutputExport, NativePublicationOutputContext, Int32, Int32, Int32, publication? : @client_local_host.ClientProgramPublication?, work_remaining? : @ref.Ref[Int32]?, save_cancellation? : (() -> Result[Bool, @publication_store.NativePublicationStoreIssue])?) -> Result[NativePublishedOutput, NativePublicationOutputIssue]
 
 pub fn prepare_captured_effect_free_run_publication_native(NativeRunPublicationService, @physical_strategy_host.CapturedDAG, NativeEffectFreeRunContext, Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, @run_publication_host.PublicationOutputExportLimits, converted_outputs? : Array[@execution_relation.CompletedOutput?]) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
@@ -195,6 +201,9 @@ pub(all) enum NativePublicationOutputIssue {
   OutputCleanup(@run_publication_host.PublicationOutputExportIssue, @publication_store.NativePublicationStoreIssue)
   StoreCleanup(@publication_store.NativePublicationStoreIssue, @publication_store.NativePublicationStoreIssue)
   BindingCleanup(@actql/actql/run_publication.DurableResultBindingIssue, @publication_store.NativePublicationStoreIssue)
+  SaveCancelled
+  SaveCancellationObservation(@publication_store.NativePublicationStoreIssue)
+  SaveCancellationCleanup(@publication_store.NativePublicationStoreIssue?, @publication_store.NativePublicationStoreIssue)
   TerminalWorkLimit
   TerminalWorkCleanup(@publication_store.NativePublicationStoreIssue)
 }
@@ -236,6 +245,8 @@ pub(all) struct NativeRunPublicationAuthorization {
   public_index_entry_cid : String?
 }
 
+type NativeRunPublicationCommitAccess
+
 pub(all) struct NativeRunPublicationIntent {
   namespace_id : String
   authority_scope_cid : String
@@ -248,6 +259,7 @@ pub(all) enum NativeRunPublicationIssue {
   InvalidConfiguration
   AccessDenied
   CommitConflict
+  SaveCancelled
   CommitFenceUnavailable
   Store(@publication_store.NativePublicationStoreIssue)
   Issuance(@actql/actql/run_publication.PublicationCommitIssuanceIssue)

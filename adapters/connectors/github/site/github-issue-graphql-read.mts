@@ -2,7 +2,7 @@
 // response and RowRun ticket. MoonBit owns request, page and stop decisions.
 import {types} from 'node:util';
 import {releaseConnectorReadPrefix, runNodeConnectorRead} from '../../../host-common/node-connector-read.mjs';
-import type {Authorization, Credential, NodeConnectorReadOptions, Ports, Prefix, Preparation,
+import type {Authorization, Credential, Ports, Prefix, Preparation,
   ReadOutput, Response} from '../../../host-common/node-connector-read.mjs';
 
 type Method<Result = unknown> = (...args: unknown[]) => Result;
@@ -11,83 +11,43 @@ type Limits = Readonly<{
   maxPages: number; maxRows: number; maxBytes: number; maxNodes: number; maxDepth: number;
   maxRequestBytes: number; perPage: number; maxSubjects?: number;
 }>;
-type Filters = Readonly<{state: string; labels?: readonly string[]; since?: string}>;
-type Resource = 'issues' | 'pull_requests' | 'issue_comments';
 type Runtime = Readonly<{
   githubPrepareRead(...args: unknown[]): Preparation;
   githubRunRead(read: unknown, ports: Ports): Promise<ReadOutput>;
   githubRetireRead(read: unknown): boolean;
 }>;
-type ReadOptions = NodeConnectorReadOptions & Readonly<{
-  moon: Runtime; repository: Repository; filters?: Filters; limits: Limits;
-}>;
 type Managed = {prefix: Prefix | undefined; escaped: Set<object>; context: unknown; project: Method | undefined};
 type ReadSetup = Readonly<{resource: string; nonce: string; runInvocationCid: string;
   dispatchRequestCid: string; signal?: AbortSignal}>;
+type ReadFilters = Readonly<{state: string; labels?: readonly string[]; since?: string}>;
 type SequenceOptions = Readonly<{
   moon: Runtime; site: Readonly<{credential: Credential}>; repository: Repository; preparedRead: ReadSetup;
-  originalAuthorization: Authorization; limits: Limits; responseCapacity(bytes: number, occurrences: number): unknown;
+  originalAuthorization: Authorization; limits: Limits;
+  responseCapacity(largestBodyBytes: number, occurrences: number, retainedBodyBytes: bigint,
+    previousBodyBytes: bigint, currentBodyBytes: number): unknown;
   retireProjection: (operation: Method, receiver: Runtime, args: readonly unknown[]) => unknown;
 }>;
 type RetirableSequenceOptions = {[Key in keyof SequenceOptions]: SequenceOptions[Key] | undefined};
 type Sequence = Readonly<{
-  responseCapacity(bytes: number): unknown; read(context: unknown, initialAuthorization: Authorization): Promise<void>;
+  responseCapacity(bytes: number, body: unknown, target: unknown, retainedBodyBytes: bigint, occurrences: number): unknown;
+  read(context: unknown, initialAuthorization: Authorization): Promise<void>;
   retire(): boolean;
 }>;
 
 export const GITHUB_GRAPHQL_READ_OPERATION = 'github:graphql:read';
 export const GITHUB_GRAPHQL_PATH = '/graphql';
 
+export function prepareGitHubRead(moon: Runtime, resource: string, repository: Repository,
+  limits: Limits, filters: ReadFilters, missingAccounting: boolean, project: (method: Method, args: unknown[]) => unknown) {
+  return project(moon.githubPrepareRead, [resource, repository?.nodeId, repository?.databaseId,
+    repository?.nameWithOwner, filters.state, filters.labels ?? [], filters.since !== undefined, filters.since,
+    limits?.maxPages, limits?.maxRows, limits?.perPage, limits?.maxBytes, limits?.maxNodes,
+    limits?.maxDepth, limits?.maxRequestBytes, limits?.maxSubjects, missingAccounting]) as Preparation;
+}
+
 const fail: (code: string, details?: object) => never = (code, details = {}) => {
   throw Object.assign(new Error(code), {code, ...details});
 };
-export function readGitHubIssuesByNode(options: ReadOptions) {
-  return readGitHubRowsByNode(options, 'issues');
-}
-
-export function readGitHubPullRequestsByNode(options: ReadOptions) {
-  return readGitHubRowsByNode(options, 'pull_requests');
-}
-
-export function readGitHubIssueCommentsByNode(options: ReadOptions) {
-  return readGitHubRowsByNode(options, 'issue_comments');
-}
-
-async function readGitHubRowsByNode(options: ReadOptions, resource: Resource, managed?: Managed) {
-  const {moon, repository, filters = {state: 'all'}, credential, callResource, authorizationFor,
-    chargePage, consumeObservation, consumePage, limits} = options;
-  if (!moon || typeof moon.githubPrepareRead !== 'function' ||
-      typeof moon.githubRunRead !== 'function' || typeof moon.githubRetireRead !== 'function' ||
-      typeof authorizationFor !== 'function' || !credential || typeof callResource !== 'function' ||
-      (chargePage !== undefined && typeof chargePage !== 'function') ||
-      (consumeObservation !== undefined && typeof consumeObservation !== 'function')) fail('InvalidGitHubRead');
-  const prefix: Prefix = {responses: [], read: undefined};
-  if (managed !== undefined) managed.prefix = prefix;
-  const invoke = (method: Method, args: unknown[]) => managed === undefined ?
-    Reflect.apply(method, moon, args) :
-    Reflect.apply(managed.project!, managed.context, [method, moon, args]);
-  return runNodeConnectorRead(options, {
-    prefix,
-    escaped: managed?.escaped,
-    collectRows: managed === undefined,
-    isolateBodies: managed !== undefined,
-    codes: {originalChanged: 'GitHubResponseOriginalChanged', observationNotAdmitted: 'GitHubObservationNotAdmitted'},
-    prepare: () => {
-      const since = filters.since;
-      return invoke(moon.githubPrepareRead, [resource, repository?.nodeId, repository?.databaseId,
-        repository?.nameWithOwner, filters.state, filters.labels ?? [], since !== undefined, since,
-        limits?.maxPages, limits?.maxRows, limits?.perPage, limits?.maxBytes, limits?.maxNodes,
-        limits?.maxDepth, limits?.maxRequestBytes, limits?.maxSubjects,
-        chargePage !== undefined && (consumeObservation === undefined || consumePage === undefined)]) as Preparation;
-    },
-    run: (read, ports) => moon.githubRunRead(read, ports),
-    retire: managed === undefined ? read => {
-      if (!moon.githubRetireRead(read)) fail('InvalidGitHubDecoderRetirement');
-    } : undefined,
-    current: managed === undefined ? undefined : () => { invoke(() => undefined, []); },
-  });
-}
-
 // The normal Source keeps its existing native protocol inside the SAME bound
 // Reader. This constructor prepares original facts only; no credential call,
 // parser, request issuer or replacement resource owner runs here.
@@ -106,16 +66,17 @@ export function prepareGitHubSourceReadSequence(options: SequenceOptions | undef
   let credential: Credential | undefined=site!.credential,
     managed: Managed | undefined={prefix:undefined,escaped:new Set(),context:undefined,project:undefined};
   let phase: 'prepared' | 'running' | 'finished' | 'retired' = 'prepared';
-  let largest=0,responses=0,capacity: unknown;
+  let largest=0,responses=0,previousBodyBytes=0n,capacity: unknown;
   const sequence=Object.freeze({
-    responseCapacity(bytes: number) {
-      if(this!==sequence||phase!=='running'||!Number.isSafeInteger(bytes)||bytes<0||bytes>limits!.maxBytes||responses>=limits!.maxPages)
+    responseCapacity(bytes: number, _body: unknown, _target: unknown, retainedBodyBytes: bigint, occurrences: number) {
+      if(this!==sequence||phase!=='running'||!Number.isSafeInteger(bytes)||bytes<0||bytes>limits!.maxBytes||
+          responses>=limits!.maxPages||occurrences!==responses+1||typeof retainedBodyBytes!=='bigint')
         fail('InvalidGitHubSourceResponseExtent');
-      // Every original response remains in this reader's prefix, including
-      // equal-sized pages. Quote it before decoding, together with the next
-      // request; a peak byte size alone cannot describe the held prefix.
-      largest=Math.max(largest,bytes);responses++;
-      capacity=responseCapacity!(largest,responses);
+      // The Host's original Reader owns the retained prefix. The largest
+      // body still bounds the workspace for one physical response.
+      largest=Math.max(largest,bytes);responses=occurrences;
+      capacity=responseCapacity!(largest,responses,retainedBodyBytes,previousBodyBytes,bytes);
+      previousBodyBytes=retainedBodyBytes;
       return capacity;
     },
     async read(context: unknown,initialAuthorization: Authorization) {
@@ -127,8 +88,15 @@ export function prepareGitHubSourceReadSequence(options: SequenceOptions | undef
         managed!.context=context;managed!.project=githubReadMethod(context,'project');
         const consumePage=githubReadMethod(context,'consumePage');
         const consumeObservation=githubReadMethod(context,'consumeObservation');
-        await readGitHubRowsByNode({moon: moon!,repository: repository!,filters:{state:'all',labels:[]},credential: credential!,
-          limits: limits!,signal:preparedRead!.signal,
+        if (!moon || typeof moon.githubPrepareRead !== 'function' ||
+            typeof moon.githubRunRead !== 'function' || typeof moon.githubRetireRead !== 'function' ||
+            !credential) fail('InvalidGitHubRead');
+        const prefix: Prefix = {read: undefined};
+        managed!.prefix = prefix;
+        const invoke = (method: Method, args: unknown[]) =>
+          Reflect.apply(managed!.project!, context, [method, moon, args]);
+        await runNodeConnectorRead({credential,
+          signal:preparedRead!.signal,
           authorizationFor:index=>Object.freeze({...initialAuthorization,useId:`${nonce}-read-${index}`}),
           callResource:(input: unknown)=>readGitHubSourceChild(context,originalAuthorization!,input),
           // The bound Reader already charges the actual response exactly once.
@@ -136,7 +104,12 @@ export function prepareGitHubSourceReadSequence(options: SequenceOptions | undef
           // a complete row page; no original ticket is synthesized here.
           consumeObservation:()=>Reflect.apply(consumeObservation,context,[]),
           consumePage:rows=>Reflect.apply(consumePage,context,[rows]),
-        },resource as Resource,managed!);
+        }, {
+          prefix, escaped: managed!.escaped, originalChanged: 'GitHubResponseOriginalChanged',
+          prepare: () => prepareGitHubRead(moon!, resource!, repository!, limits!, {state: 'all'}, false, invoke),
+          run: (read, ports) => moon!.githubRunRead(read, ports),
+          current: () => { invoke(() => undefined, []); },
+        });
       } finally {phase='finished';}
     },
     retire() {

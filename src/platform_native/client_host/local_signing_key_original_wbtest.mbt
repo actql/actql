@@ -144,7 +144,11 @@ fn signing_original_binding(
 // or weakening the SQLite transaction precondition in production.
 fn signing_original_custody(host : NativeLocalHostConnection) -> (Int32, Int64) {
   host.journal
-  .transaction(() => host.installation_custody().map_err(_ => CustodyLost))
+  .transaction(() => {
+    host
+    .installation_custody(operations=standalone_journal_access(host.database))
+    .map_err(_ => CustodyLost)
+  })
   .unwrap()
 }
 
@@ -609,7 +613,11 @@ test "legacy authenticated signing row remains immutable and cannot recapture pu
   .transaction(() => {
     try {
       let (count, revision) = local_signing_installation_value(
-        host.installation_custody().map_err(_ => CustodyLost),
+        host
+        .installation_custody(
+          operations=standalone_journal_access(host.database),
+        )
+        .map_err(_ => CustodyLost),
       )
       if count != 0 {
         return Err(CustodyLost)

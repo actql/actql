@@ -14,6 +14,7 @@ fn retained_effect_source_store(
   local_result : Int32,
   stop_custodies : Array[(@resident.ResidentEffectSourceCustody, @store.Store)],
   provider~ : Bool = false,
+  custody_probe? : Ref[(() -> Bool)?],
 ) -> Unit raise {
   let root_path = @env.get_env_var("ACTQL_TEST_NATIVE_RETAINED_TASK_ROOT").unwrap()
   let root = @filesystem.open_root(root_path).unwrap()
@@ -372,6 +373,64 @@ fn retained_effect_source_store(
   assert_false(failed_custody.retry_cleanup().unwrap())
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
   assert_eq(consumer.usage().reserved_retention_bytes, baseline)
+
+  if custody_probe is Some(probe) {
+    let lost = Ref(false)
+    let interrupted = request("custody-lost-during-append", schema, 64L)
+    let staging = @payload.publication_payload_staging_name(interrupted)
+    let object_name = @payload.publication_payload_object_name(interrupted)
+    assert_eq(rows, 1L)
+    probe.val = Some(() => {
+      // The only row is already staged. An erroneously invoked tail would
+      // finish that export and call this predicate again before writing ']'.
+      guard !lost.val else { abort("tail callback ran after custody loss") }
+      match payload_root.inspect_file_generation(staging).unwrap() {
+        Some({ size, .. }) if size > 0L => {
+          guard size == b"[{\"id\":3}".length().to_int64() else {
+            abort(
+              "custody must be lost after staging the row and before its tail",
+            )
+          }
+          lost.val = true
+          false
+        }
+        _ => true
+      }
+    })
+    let failed = consumer.persist_effect_source_payload(
+      store,
+      materials,
+      inputs,
+      0,
+      artifact,
+      source,
+      interrupted,
+      local_result,
+      resident_compute_limits(),
+    )
+    probe.val = None
+    assert_true(lost.val)
+    guard failed
+      is Err(
+        {
+          issue: Unavailable,
+          custody: Some(interrupted_custody),
+          writer: None,
+          cleanup_issue: None,
+        },
+      ) else {
+      fail("custody loss did not stop and clean the original writer")
+    }
+    assert_eq(payload_root.inspect_file_generation(staging).unwrap(), None)
+    assert_eq(payload_root.inspect_file_generation(object_name).unwrap(), None)
+    assert_true(store.reconcile_payload(interrupted) is Err(RecoveryRequired))
+    assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+    assert_eq(consumer.usage().reserved_retention_bytes, baseline + 64L)
+    assert_true(interrupted_custody.retry_cleanup().unwrap())
+    assert_false(interrupted_custody.retry_cleanup().unwrap())
+    assert_eq(consumer.usage().reserved_retention_bytes, baseline)
+  }
+
   // Leave an original custody live until the caller stops this same consumer.
   // Its retained input is still borrowed while physical cleanup remains pending.
   let stop_custody = consumer

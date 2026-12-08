@@ -9,8 +9,10 @@ import {pathToFileURL} from 'node:url';
 import {createServer} from 'node:https';
 import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
+import {createInstallationPreparationMetadata} from '../host-common/installation-preparation-metadata.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {invokeScopedCredentialOperation} from '../host-common/owned-invocation-context.mjs';
+import {registerCredentialHttpAdmission} from '../host-common/remote-credential-control.mjs';
 import {createInstalledConnectorTable} from '../host-node/installed-connectors.mjs';
 import {publishInstalledSourceProfile, installedSourcePublicationRequestId,
   assertInstalledSourcePublicationRequest, observeInstalledSourcePublicationCurrent}
@@ -46,7 +48,8 @@ const cid = (digit: string) => 'sha256:' + digit.repeat(64);
 const emptyBody = 'sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const version = 'actql-installed-metadata-https-private-fixture/0.1';
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext,
+    metadata = () => runtimeCore(moon).installationPreparationMetadata()) {
   const base = join(process.cwd(), '_build', 'metadata-https-fixtures');
   await mkdir(base, {recursive: true, mode: 0o700});
   const root = await mkdtemp(join(base, 'original-'));
@@ -102,7 +105,7 @@ async function fixture(t: TestContext) {
       load() {assert.fail('Publication must not load a query Source');},
       async publish(profile: Profile, options: Publication) {
       const request = options.publicationRequest, originals = {...options, profile};
-      const view = runtimeCore(moon).installationPreparationMetadata();
+      const view = metadata();
       const subject = view.prepareSubject({accountConfigurationCid: cid('a'), accountId: 'fixture-account',
         connection: profile.connection, connectorRegistration: options.installation.registration,
         connectorRevision: options.installation.revision, declarationSourceCid: cid('b'),
@@ -165,6 +168,26 @@ test('metadata actual publication sends database and selected schema through the
   assert.equal(f.secrets(), 2);
   assert.deepEqual(f.requests().map(row => [row.method, row.path, row.originalMaterial]),
     [['GET', '/metadata/database', true], ['GET', '/metadata/schema', true]]);
+});
+
+test('metadata control without bindControl refuses credential HTTP before claim or send', async t => {
+  const f = await fixture(t, () => createInstallationPreparationMetadata(moon));
+  await f.run(async x => {
+    const authorization = x.authorization(0);
+    await assert.rejects(async () => x.call(0, {}, authorization), {code: 'CredentialHttpAdmissionUnavailable'});
+    assert.deepEqual(x.journal.recover(), []);
+    assert.equal(f.secrets(), 0);
+    assert.deepEqual(f.requests(), []);
+
+    registerCredentialHttpAdmission(x.control, moon);
+    const response = await x.call(0, {}, authorization);
+    assert.equal(response.accepted, true);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(x.journal.recover().map(row => row.outcome), ['succeeded']);
+    assert.equal(f.secrets(), 1);
+    assert.deepEqual(f.requests().map(row => [row.method, row.path, row.originalMaterial]),
+      [['GET', '/metadata/database', true]]);
+  });
 });
 
 test('metadata foreign copied Scope and changed operation request refuse before claim or HTTPS', async t => {

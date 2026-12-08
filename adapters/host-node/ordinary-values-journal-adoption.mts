@@ -2,6 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {lstatSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {checked} from '../host-common/runtime-result.mjs';
+import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {prepareLocalPayloadArea} from '../connectors/local/site/root-payload-area.mjs';
 import {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -116,12 +117,11 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     selectedAccount = original;
   }
   const publisher = Object.freeze({...fields,
-    prepareContentEvidenceKey(runtime: unknown, authorityCid: string): Uint8Array {
+    prepareContentEvidenceKey(runtime: unknown, authorityCid: string): Promise<Uint8Array> {
       if (journal === undefined) return fail();
-      const moon = runtime as Readonly<{clientInstallNodeContentEvidenceKey(
-        installation: object, root: string, authorityCid: string, startup: 'fresh' | 'retained'): unknown}>;
       const {installation} = journal.publisherInstallation(runtime);
-      return checked(moon.clientInstallNodeContentEvidenceKey(installation, root, authorityCid, kind)) as Uint8Array;
+      return openNodeEvidenceKey(join(root, 'checkpoints'), authorityCid, {mode: kind},
+        () => publisher.assertOriginalStore(), runtime, installation);
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,
         subject: NodeValuesAccountSubject, observedAt: string, standardConnection?: string) {

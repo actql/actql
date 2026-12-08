@@ -67,7 +67,11 @@ fn NativeLocalSigningKeyOriginal::read_signing_history_locked(
     self.account.require_current_account() is Err(_) {
     return Err(HistoryOriginal(AuthorizationDenied))
   }
-  match host.local_grant_custody(self.account.crypto) {
+  match
+    host.local_grant_custody(
+      self.account.crypto,
+      operations=standalone_journal_access(host.database),
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(HistoryOriginal(issue))
   }

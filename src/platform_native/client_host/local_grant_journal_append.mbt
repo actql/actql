@@ -11,9 +11,9 @@ fn append_local_owned_grant_original_locked(
   host_prepared~ : String? = None,
   resolution_proof~ : @checkpoint.PreparedResolutionProof? = None,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if (original.grant is PreparationGrant(_)) != (target is Some(_)) {
     return Err(ChangedIntent)
   }

@@ -12,7 +12,7 @@ pub let comment_subject_query : String = "query ActqlCommentSubject($id: ID!) { 
 ///|
 /// The fixed comment mutation. The reply names the created comment and the
 /// subject it was added to.
-pub let add_comment_mutation : String = "mutation ActqlAddComment($subjectId: ID!, $body: String!) { addComment(input: {subjectId: $subjectId, body: $body}) { commentEdge { node { id databaseId } } subject { __typename id } } }"
+pub let add_comment_mutation : String = "mutation ActqlAddComment($subjectId: ID!, $body: String!) { addComment(input: {subjectId: $subjectId, body: $body}) { commentEdge { node { id fullDatabaseId } } subject { __typename id } } }"
 
 ///|
 /// GitHub's documented maximum comment body length, in characters.
@@ -86,10 +86,21 @@ pub let comment_request_version : String = "actql-github-comment-create-request/
 /// Identity of the exact request body that the Effect Ledger claims. Encode
 /// each part as a decimal UTF-8 byte length, a colon and the original bytes.
 pub fn comment_request_cid(origin : String, body : String) -> String? {
+  comment_request_bytes_cid(origin, @utf8.encode(body))
+}
+
+///|
+fn comment_request_bytes_cid(origin : String, body : Bytes) -> String? {
   let hash = @sha.hasher()
   try {
-    for part in [comment_request_version, origin, "POST", "/graphql", body] {
-      let bytes = @utf8.encode(part)
+    for
+      bytes in [
+        @utf8.encode(comment_request_version),
+        @utf8.encode(origin),
+        @utf8.encode("POST"),
+        @utf8.encode("/graphql"),
+        body,
+      ] {
       @sha.update(hash, @utf8.encode(bytes.length().to_string() + ":"))
       @sha.update(hash, bytes)
     }
@@ -310,9 +321,7 @@ pub fn classify_comment_response(
     @decode.lookup(comment, "id") is Some(node_cursor) &&
     @decode.text(node_cursor) is Ok(node_id) &&
     !node_id.is_empty() &&
-    @decode.lookup(comment, "databaseId") is Some(database_cursor) &&
-    @decode.safe_integer(database_cursor) is Ok(id) &&
-    id > 0L &&
+    required_comment_database_id(comment) is Ok(id) &&
     @decode.lookup(payload, "subject") is Some(subject_cursor) &&
     @decode.open_object(subject_cursor) is Ok(subject) &&
     @decode.lookup(subject, "__typename") is Some(type_cursor) &&

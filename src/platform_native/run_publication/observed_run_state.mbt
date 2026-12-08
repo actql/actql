@@ -202,14 +202,16 @@ pub fn NativeRunStateCandidate::require_original_store_current(
   }
   let store = pending.service().store
   match
-    store.inspect_committed_publication(
-      pending.intent().namespace_id,
-      pending.intent().authority_scope_cid,
-      @publication.publication_contract_identity(self.definition),
-      pending.service().max_wire_bytes,
-      pending.service().max_nodes,
-      pending.service().max_depth,
-    ) {
+    store.with_publication_read(fn(read) {
+      read.inspect_committed_publication(
+        pending.intent().namespace_id,
+        pending.intent().authority_scope_cid,
+        @publication.publication_contract_identity(self.definition),
+        pending.service().max_wire_bytes,
+        pending.service().max_nodes,
+        pending.service().max_depth,
+      )
+    }) {
     Ok(Some(current)) if @publication.publication_contract_identity(current) ==
       @publication.publication_contract_identity(self.index) => ()
     Ok(_) => return Err(Publication(CommitConflict))
@@ -346,14 +348,16 @@ fn NativePreparedCapturedRunPublication::run_state_observation_inputs(
     return Err(Publication(AccessDenied))
   }
   let index = match
-    service.store.inspect_committed_publication(
-      self.intent.namespace_id,
-      self.intent.authority_scope_cid,
-      @publication.publication_contract_identity(evidence.run_definition),
-      service.max_wire_bytes,
-      service.max_nodes,
-      service.max_depth,
-    ) {
+    service.store.with_publication_read(fn(read) {
+      read.inspect_committed_publication(
+        self.intent.namespace_id,
+        self.intent.authority_scope_cid,
+        @publication.publication_contract_identity(evidence.run_definition),
+        service.max_wire_bytes,
+        service.max_nodes,
+        service.max_depth,
+      )
+    }) {
     Ok(Some(value)) => value
     Ok(None) => return Err(Unavailable)
     Err(issue) => return Err(Publication(Store(issue)))
@@ -731,14 +735,16 @@ fn NativePreparedCapturedRunPublication::finish_observed_run_state(
     Err(issue) => return Err(Publication(Store(issue)))
   }
   let current_index = match
-    self.service.store.inspect_committed_publication(
-      self.intent.namespace_id,
-      self.intent.authority_scope_cid,
-      @publication.publication_contract_identity(self.evidence.run_definition),
-      self.service.max_wire_bytes,
-      self.service.max_nodes,
-      self.service.max_depth,
-    ) {
+    self.service.store.with_publication_read(fn(read) {
+      read.inspect_committed_publication(
+        self.intent.namespace_id,
+        self.intent.authority_scope_cid,
+        @publication.publication_contract_identity(self.evidence.run_definition),
+        self.service.max_wire_bytes,
+        self.service.max_nodes,
+        self.service.max_depth,
+      )
+    }) {
     Ok(Some(value)) => value
     Ok(None) => return Err(Unavailable)
     Err(issue) => return Err(Publication(Store(issue)))

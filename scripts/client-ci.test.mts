@@ -187,21 +187,25 @@ for (const status of [0, 73]) test(`REST compiled-boundary runner preserves ${st
   const [{kind, args, options: passedOptions}] = calls;
   const options = passedOptions!;
   assert.equal(kind, 'node');
-  assert.equal(args.filter((arg: string) => arg === 'adapters/host-node/rest-source-page-typed.test.mjs').length, 1);
-  const pattern = args[args.indexOf('--test-name-pattern') + 1];
-  assert.equal(pattern, '^REST actual (?:Common|checked GET capacity preserves original reference Options$)');
-  const source = parseJavaScript(readFileSync(join(root, 'adapters/host-node/rest-source-page-typed.test.mjs'), 'utf8'),
-    {ecmaVersion: 'latest', sourceType: 'module'});
-  const selected = source.body.flatMap(node => {
-    const call = node.type === 'ExpressionStatement' ? node.expression : undefined;
-    return call?.type === 'CallExpression' && call.callee.type === 'Identifier' && (call.callee as Identifier).name === 'test' &&
-      typeof (call.arguments[0] as Literal | undefined)?.value === 'string' ? [(call.arguments[0] as Literal).value as string] : [];
+  const [flag, pattern, ...files] = args;
+  assert.equal(flag, '--test-name-pattern');
+  assert.deepEqual(files, ['adapters/host-node/rest-source-page-typed.test.mjs',
+    'adapters/site-node/installation-metadata-https.integration.test.mjs']);
+  const selected = files.flatMap(file => {
+    const source = parseJavaScript(readFileSync(join(root, file), 'utf8'),
+      {ecmaVersion: 'latest', sourceType: 'module'});
+    return source.body.flatMap(node => {
+      const call = node.type === 'ExpressionStatement' ? node.expression : undefined;
+      return call?.type === 'CallExpression' && call.callee.type === 'Identifier' && (call.callee as Identifier).name === 'test' &&
+        typeof (call.arguments[0] as Literal | undefined)?.value === 'string' ? [(call.arguments[0] as Literal).value as string] : [];
+    });
   }).filter(name => new RegExp(pattern, 'u').test(name));
   assert.deepEqual(selected, [
     'REST actual checked GET capacity preserves original reference Options',
     'REST actual Common cursor boundary keeps empty Unicode EOF and original progress',
     'REST actual Common cursor capacity uses the original domain representation',
     'REST actual Common codec identity capacity retains the same request',
+    'metadata control without bindControl refuses credential HTTP before claim or send',
   ]);
   assert.equal(options.expectedTests, selected.length);
   assert(options.timeout! > 0 && options.timeout! <= 120000);

@@ -748,7 +748,12 @@ pub fn NativeLocalHostConnection::restore_initial_signing_original(
       local_initial_signing_value(
         self.check_signing_original_read(original_read),
       )
-      local_initial_signing_value(self.installation_custody()) |> ignore
+      local_initial_signing_value(
+        self.installation_custody(
+          operations=standalone_journal_access(self.database),
+        ),
+      )
+      |> ignore
       let row = local_initial_signing_value(
         self.database
         .read("client_local_installation_custody", "host")

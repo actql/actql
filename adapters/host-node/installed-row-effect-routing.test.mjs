@@ -8,10 +8,11 @@ import {mkdtemp, rm, readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createInstalledRowEffect, composeInstalledRowEffectOwners,
   retainInstalledRowEffectAdapter} from './installed-row-effect.mjs';
 import {installedEffectFor} from './installed-effect-inventory.mjs';
-import {createInstalledRowEffectApproval} from './installed-row-effect-commit.mjs';
+import {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectPreview} from './installed-row-effect-preview.mjs';
 import {runtimePair, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
@@ -296,20 +297,66 @@ test('schema-valid Command without approval minimum reaches the actual installed
   assert.deepEqual(f.calls, ['close:owner-0']);
 });
 
-const floor = createInstalledRowEffectApproval(value => typeof value === 'string' && value.length > 0);
+const {admitCommittedRow} = createInstalledRowEffectCommit({moon: commonMoon});
+
+test('compiled Effect bindings preserve JS row order and reject a mismatched commit decision', () => {
+  const changes = [{row_preview_cid: 'first'}, {row_preview_cid: 'second'}];
+  const refuseOrder = () => {throw new Error('InstalledRowEffectPreviewOrderMismatch');};
+  assert.deepEqual(commonMoon.clientEffectPreviewSourceIndexes({changes, row_order: ['second', 'first']}, refuseOrder), [1, 0]);
+  assert.throws(() => commonMoon.clientEffectPreviewSourceIndexes({changes, row_order: ['second', 'second']}, refuseOrder),
+    /InstalledRowEffectPreviewOrderMismatch/);
+  const member = {kind: 'update', resource: 'rows'};
+  const decision = {tuple: {connection: 'primary', resource: 'rows', operation: 'effect'},
+    action: 'dispatch', boundary: 'effect_commit', subjectCid: 'original'};
+  const {commitDecisions, scopeKey} = createInstalledRowEffectCommit({moon: commonMoon,
+    ownerOf: () => ({connection: 'primary'}), fail: code => {throw Object.assign(new Error(code), {code});}});
+  assert.equal(commitDecisions([decision], 'original', [member]).get(scopeKey(member)), decision);
+  for (const [decisions, subject] of [
+    [[decision], 'foreign'],
+    [[], 'original'],
+    [[{...decision, tuple: {...decision.tuple, connection: 'second'}}], 'original'],
+  ]) {
+    assert.throws(() => commitDecisions(decisions, subject, [member]), {code: 'InstalledRowEffectCommitNotAuthorized'});
+  }
+});
+
+test('a commit decision without its original connection keeps the authorization refusal', () => {
+  const member = {kind: 'update', resource: 'rows'};
+  const decision = {tuple: {connection: undefined, resource: 'rows', operation: 'effect'},
+    action: 'dispatch', boundary: 'effect_commit', subjectCid: 'original'};
+  const {commitDecisions} = createInstalledRowEffectCommit({moon: commonMoon,
+    ownerOf: () => ({connection: 'primary'}), fail: code => {throw Object.assign(new Error(code), {code});}});
+  assert.throws(() => commitDecisions([decision], 'original', [member]), {code: 'InstalledRowEffectCommitNotAuthorized'});
+});
 
 test('Command dispatch adds no contract floor to the original Account allow or immediate permit', () => {
-  // Exact production extra-floor function. Decisions are explicit DATA here;
+  // Exact production admission. Decisions are explicit DATA here;
   // the separate original authorization gate owns interpretation and custody.
+  const originalRow = {};
   const command = {kind: 'command', command: {approval: 'required'}};
   for (const basis of ['account_allow', 'permitted_by_host']) {
-    assert.doesNotThrow(() => floor(command, {action: 'dispatch', basis}));
+    assert.strictEqual(admitCommittedRow(command, {action: 'dispatch', basis}, () => originalRow), originalRow);
   }
   const mapping = {kind: 'update', mapping: {approval: 'required'}};
-  assert.throws(() => floor(mapping, {action: 'dispatch', basis: 'account_allow'}),
-    error => error.code === 'InstalledRowEffectApprovalRequired' && isEffectPreparationRefusal(error));
-  assert.doesNotThrow(() => floor(mapping, {action: 'dispatch', basis: 'resumed',
-    checkpointCid: cid('a'), resolutionCid: cid('b')}));
+  for (const decision of [
+    {basis: 'account_allow'},
+    {basis: 'resumed', checkpointCid: cid('a')},
+    {basis: 'resumed', resolutionCid: cid('b')},
+  ]) {
+    assert.throws(() => admitCommittedRow(mapping, {action: 'dispatch', ...decision}, () =>
+      assert.fail('the original row was inspected before approval')),
+      error => error.code === 'InstalledRowEffectApprovalRequired' && isEffectPreparationRefusal(error));
+  }
+  const decision = {action: 'dispatch', basis: 'resumed', checkpointCid: cid('a'), resolutionCid: cid('b')};
+  let admissions = 0;
+  assert.strictEqual(admitCommittedRow(mapping, decision, () => {
+    admissions++;
+    return originalRow;
+  }), originalRow);
+  assert.equal(admissions, 1);
+  const originalRefusal = new Error('original Preview row was refused');
+  assert.throws(() => admitCommittedRow(mapping, decision, () => { throw originalRefusal; }),
+    error => error === originalRefusal);
 });
 
 test('Command Preview omits contract approval DATA while Mapping carriage stays exact', () => {
@@ -409,7 +456,7 @@ test('Command uses the same original Account gate for allow deny no-match immedi
     try {
       const enter = async () => {
         const decision = await requireAuthorizedDispatch(x.gate, 'effect_commit', x.scope, {subjectCid: x.subjectCid});
-        floor(member, decision);
+        assert.strictEqual(admitCommittedRow(member, decision, () => decision), decision);
         assertAuthorizationAccountCurrent(decision);
         assert.ok(authorizationDispatchFacts(decision));
         assert.equal(decision.checkpointCid, undefined);
@@ -439,7 +486,7 @@ test('Command defer still requires the same committed Set Resolution original cl
     const original = await resume();
     assert.equal(original.action, 'dispatch');assert.equal(original.basis, 'resumed');
     assert.equal(original.checkpointCid, cid('b'));assert.equal(original.resolutionCid, cid('c'));
-    floor({kind: 'command', command: {}}, original);
+    assert.strictEqual(admitCommittedRow({kind: 'command', command: {}}, original, () => original), original);
     assertAuthorizationAccountCurrent(original);
     assert.throws(() => assertAuthorizationAccountCurrent({...original}), {code: 'ForeignAuthorizationDecision'});
     original.admission.enter();

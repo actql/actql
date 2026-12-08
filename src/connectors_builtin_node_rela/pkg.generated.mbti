@@ -54,6 +54,10 @@ import {
 }
 
 // Values
+pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecision, () -> JsEffectCommitRow, () -> JsEffectCommitRefusal) -> JsEffectCommitRow
+
+pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
+
 pub fn client_calendar_events_column_names() -> FixedArray[String]
 
 pub fn client_calendar_events_facts_wire() -> String
@@ -77,6 +81,38 @@ pub fn client_calendar_events_rows_wire__js(@actql/actql/connectors/calendar/cat
 pub fn client_calendar_events_schema_wire(Int32, Int32, Int32) -> Result[String, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
 
 pub fn client_calendar_project_events(Bytes, @actql/actql/connectors/calendar/catalog.CalendarEventsQuery, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@actql/actql/connectors/calendar/catalog.CalendarEventsPage, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
+
+pub fn client_check_node_submission_journal_capacity(@run_publication_host.PreparedClientProgram, String, @run_publication_host.ClientSubmittedIntent) -> String?
+
+pub fn client_continue_effect_response_recovery(JsEffectSettlementValue, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue
+
+pub fn client_credential_http_admission(String, String, Bool, Double, Double, Bool, Double, String, () -> FixedArray[FixedArray[String]]) -> String
+
+pub fn client_credential_http_draft_body(String, Bool, Bool) -> String
+
+pub fn client_credential_http_header_counts(Int32, Int32) -> String
+
+pub fn client_credential_http_media_type(String) -> Bool
+
+pub fn client_credential_http_observe_response_headers(FixedArray[String], FixedArray[String]) -> Result[FixedArray[FixedArray[String]], String]
+
+pub fn client_credential_http_outcome(String, Bool, Bool, Int32) -> Result[NodeCredentialHttpOutcome, String]
+
+pub fn client_credential_http_request_headers(Int32, (Int32) -> String, (Int32) -> String) -> String
+
+pub fn client_credential_http_text_original_matches(FixedArray[String], String, String, String, String, String, String, String, Double, Double, String, String) -> Bool
+
+pub fn client_effect_mapped_row_matches(String, JsEffectRequestRow) -> Bool
+
+pub fn client_effect_preview_source_indexes(JsEffectPreviewOrder, () -> FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn client_effect_request_facts_admit(String, JsEffectRequestFacts) -> Bool
+
+pub fn client_effect_row_preview_matches(String, JsEffectRequestRow) -> Bool
+
+pub fn client_effect_row_request_matches(String, String, JsEffectRequestRow) -> Bool
+
+pub fn client_effect_row_targets_existing(String) -> Bool
 
 pub fn client_host_signer_allows_kind(@run_publication_host.ClientHostSignerSelection, String) -> Bool
 
@@ -161,6 +197,14 @@ pub fn client_installation_preparation_use_projection(@remote_credential.Install
 pub fn client_installation_preparation_use_projection__js(@remote_credential.InstallationPreparationCredentialUse) -> FixedArray[String]
 
 pub fn client_installation_preparation_use_wire(@remote_credential.InstallationPreparationCredentialUse) -> String raise NodeHostFailure
+
+pub fn client_installed_source_responses_clear(JsInstalledSourceResponses) -> Unit
+
+pub fn client_installed_source_responses_last(JsInstalledSourceResponses) -> JsInstalledSourceResponse
+
+pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses
+
+pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
 pub fn client_local_checkpoint_proof_actor(@run_publication_host.ClientLocalCheckpointProof) -> String
 
@@ -3400,11 +3444,17 @@ pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectP
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
+pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
+
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
 
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
+
+pub fn client_settle_effect_response(String, JsEffectSettlementPorts) -> JsEffectSettlementValue
+
+pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
 
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
@@ -5377,7 +5427,44 @@ pub enum JsCapturedRunPreparationLimits {
   LimitsAvailable(FixedArray[Int32])
 }
 
+#external
+pub type JsEffectCommitDecision
+
+#external
+pub type JsEffectCommitMember
+
+#external
+pub type JsEffectCommitRefusal
+
+#external
+pub type JsEffectCommitRow
+
+#external
+pub type JsEffectCommitScopes
+
+#external
+pub type JsEffectPreviewOrder
+
+#external
+pub type JsEffectRequestFacts
+
+#external
+pub type JsEffectRequestRow
+
+#external
+pub type JsEffectSettlementPorts
+
+#external
+pub type JsEffectSettlementValue
+
+type JsInstalledSourceResponse
+
+type JsInstalledSourceResponses
+
 type NativeJsonValue
+
+#external
+pub type NodeCredentialHttpOutcome
 
 #external
 pub type SalesforceDiscoveryDecision

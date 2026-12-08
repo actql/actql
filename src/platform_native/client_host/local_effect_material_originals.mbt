@@ -105,6 +105,7 @@ pub fn NativeLocalHostConnection::accept_submitted_effect_material_original(
     now,
     source_free_run_file,
     None,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -130,7 +131,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     @host.ClientLocalRunPolicyOriginal,
   )?,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   NativeClientSubmittedIntentRecord,
   NativeClientSubmittedEffectMaterialsIssue,
@@ -197,7 +198,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
       observation,
       before_construction=run_metadata_construction(
         self.journal.database,
-        operations.map(value => value.reads),
+        Some(operations.reads),
       ),
     ) {
     Ok(value) => value
@@ -250,7 +251,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
           request,
           definition,
           file,
-          reads=operations.map(value => value.reads),
+          reads=Some(operations.reads),
           capture~,
         ) {
         Ok((wire, selection)) => (Some(wire), selection)
@@ -373,7 +374,7 @@ pub fn NativeLocalJournalCapture::accept_submitted_effect_material_original_in_o
         source_free_run_file,
         local_policy,
         capture=Some(self),
-        operations=Some(operations),
+        operations~,
       ),
     )
   })

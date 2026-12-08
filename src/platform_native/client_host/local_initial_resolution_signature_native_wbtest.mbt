@@ -40,7 +40,11 @@ test "initial original signature and exact terminal outcome share one confirmed 
   host.journal
   .transaction(() => {
     store_local_initial_resolution_signature_locked(
-      host, original, signing_use, signature,
+      host,
+      original,
+      signing_use,
+      signature,
+      operations=standalone_journal_access(host.database),
     )
   })
   .unwrap()
@@ -85,7 +89,11 @@ test "initial signature storage rolls back a foreign use and rejects a changed a
   assert_true(
     host.journal.transaction(() => {
       store_local_initial_resolution_signature_locked(
-        host, original, foreign, signature,
+        host,
+        original,
+        foreign,
+        signature,
+        operations=standalone_journal_access(host.database),
       )
     })
     is Err(CustodyLost),
@@ -105,7 +113,11 @@ test "initial signature storage rolls back a foreign use and rejects a changed a
   host.journal
   .transaction(() => {
     store_local_initial_resolution_signature_locked(
-      host, original, signing_use, signature,
+      host,
+      original,
+      signing_use,
+      signature,
+      operations=standalone_journal_access(host.database),
     )
   })
   .unwrap()
@@ -169,7 +181,11 @@ test "lost signature commit return retains original signature and outcome on sam
   assert_true(
     host.journal.transaction(() => {
       store_local_initial_resolution_signature_locked(
-        host, original, signing_use, signature,
+        host,
+        original,
+        signing_use,
+        signature,
+        operations=standalone_journal_access(host.database),
       )
     })
     is Err(JournalStepFailed(step, None)) &&
@@ -242,7 +258,7 @@ test "Initial signature storage and original read retain the same routed Run dec
         original,
         signing_use,
         signature,
-        operations=Some(access),
+        operations=access,
       )
     },
     reads=Some(access.reads),
@@ -299,7 +315,7 @@ test "Initial routed signature lost commit retains Unknown and cannot enter anot
         original,
         signing_use,
         signature,
-        operations=Some(access),
+        operations=access,
       )
     },
     reads=Some(access.reads),

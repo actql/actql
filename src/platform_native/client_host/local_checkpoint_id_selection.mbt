@@ -122,7 +122,7 @@ pub fn NativeLocalJournalCapture::lookup_effect_checkpoint_for_run_in_original_r
         connection,
         checkpoint_id,
         now,
-        operations=Some(operations),
+        operations~,
         capture=Some(self),
       ) {
       Ok(Some(selected)) if selected.checkpoint_cid == checkpoint_cid &&
@@ -148,7 +148,12 @@ pub fn NativeLocalHostConnection::lookup_original_checkpoint_by_id(
   now : Double,
 ) -> Result[NativeLocalCheckpointSelection?, NativeClientRunJournalIssue] {
   self.lookup_original_checkpoint_by_id_with_operations(
-    crypto, principal, connection, id, now,
+    crypto,
+    principal,
+    connection,
+    id,
+    now,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -160,10 +165,10 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
   connection : String,
   id : String,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeLocalCheckpointSelection?, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if id.is_empty() || id.length() > 65536 {
     return Err(InvalidSubmission)
   }

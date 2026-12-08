@@ -13,7 +13,7 @@ pub fn[Issue] Store::observe_original_result_status(
   Result[(@publication.PublicationContract, String)?, Issue],
   NativePublicationStoreIssue,
 ] {
-  self.with_borrowed_journal_write(write, () => {
+  self.with_borrowed_journal_write(write, write => {
     let read = write.read_access()
     let resolved = match
       self

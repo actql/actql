@@ -1,0 +1,36 @@
+/* Resident and Bundle retain the file-backed provider. Ordinary CLI owners
+ * cannot be passed to those transport or arena-growth operations. */
+#define UNAVAILABLE_COMMAND_MEMORY(name, args) \
+    int name args { return ACTQL_OWNED_INVALID; }
+
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-parameter"
+#endif
+UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_acquire_fd,
+    (int fd, size_t bytes, uint64_t generation, const unsigned char recipe[32], actql_owned_capacity **out))
+UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_lend_extent_range,
+    (actql_owned_capacity *owner, void *allocation, size_t offset, size_t bytes, bool writable,
+     actql_owned_extent_loan *loan))
+UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_lend_in_process_extent_range,
+    (actql_owned_capacity *owner, void *allocation, size_t offset, size_t bytes, bool writable,
+     actql_owned_extent_loan *loan))
+UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_view_in_process_extent,
+    (actql_owned_extent_loan *loan, size_t offset, size_t bytes, actql_owned_extent_view *view))
+UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_project_extent,
+    (actql_owned_extent_loan *loan, actql_owned_extent_reference *out))
+UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_map_extent_payload,
+    (int fd, const actql_owned_extent_reference *extent, size_t offset, size_t bytes,
+     actql_owned_extent_view *view))
+UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_domain_unborrowed,
+    (actql_owned_capacity *owner, const actql_owned_extent_view *view))
+UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_domain_has_child,
+    (actql_owned_capacity *owner, int64_t process, int64_t child))
+UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_domain_returned,
+    (actql_owned_capacity *owner, const actql_owned_extent_view *view))
+UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_unmap_stopped_child_domain,
+    (actql_owned_extent_view *view, actql_owned_capacity **owner))
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
+#undef UNAVAILABLE_COMMAND_MEMORY

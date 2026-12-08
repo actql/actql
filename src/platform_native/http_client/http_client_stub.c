@@ -17,6 +17,7 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -125,6 +126,7 @@ enum {
   ACTQL_CURLOPT_POSTFIELDS = 10015,
   ACTQL_CURLOPT_HTTPHEADER = 10023,
   ACTQL_CURLOPT_SSLCERT = 10025,
+  ACTQL_CURLOPT_HEADERDATA = 10029,
   ACTQL_CURLOPT_NOPROGRESS = 43,
   ACTQL_CURLOPT_POST = 47,
   ACTQL_CURLOPT_FOLLOWLOCATION = 52,
@@ -134,6 +136,7 @@ enum {
   ACTQL_CURLOPT_SSL_VERIFYHOST = 81,
   ACTQL_CURLOPT_HTTP_VERSION = 84,
   ACTQL_CURLOPT_SSLKEY = 10087,
+  ACTQL_CURLOPT_HEADERFUNCTION = 20079,
   ACTQL_CURLOPT_NOSIGNAL = 99,
   ACTQL_CURLOPT_POSTFIELDSIZE_LARGE = 30120,
   ACTQL_CURLOPT_CUSTOMREQUEST = 10036,
@@ -145,6 +148,7 @@ enum {
   ACTQL_CURLOPT_XFERINFOFUNCTION = 20219,
   ACTQL_CURLOPT_DNS_SERVERS = 10211,
   ACTQL_CURLOPT_PROTOCOLS = 181,
+  ACTQL_CURLOPT_REQUEST_TARGET = 10266,
   ACTQL_CURLOPT_QUICK_EXIT = 322,
   ACTQL_CURLINFO_RESPONSE_CODE = 0x200002,
   ACTQL_CURLINFO_SIZE_UPLOAD_T = 0x600007,
@@ -251,6 +255,13 @@ typedef struct {
   int32_t test_retire_reply_losses;
   uint16_t test_dns_port;
 } actql_native_http_client;
+
+typedef void (*actql_http_header_feed)(void *, moonbit_bytes_t);
+
+typedef struct {
+  void *state;
+  actql_http_header_feed feed;
+} actql_http_header_capture;
 
 // Only realloc's original length is stored here. The existing Read/provider
 // still owns allocation identity, overlap admission and pending retirement.
@@ -1806,12 +1817,26 @@ static bool actql_http_retire_transfer(actql_native_http_client *client) {
   return true;
 }
 
+// libcurl lends each physical line only for this call. Copy its bytes and
+// pass them to the borrowed MoonBit capture before the callback returns.
+static size_t actql_receive_header_line(
+  char *bytes, size_t size, size_t count, void *context
+) {
+  if (count != 0 && size > INT32_MAX / count) return 0;
+  actql_http_header_capture *capture = context;
+  size_t length = size * count;
+  moonbit_incref(capture->state);
+  capture->feed(capture->state, actql_copy_bytes(bytes, length));
+  return length;
+}
+
 static int32_t actql_native_http_client_request_owned(
   actql_native_http_client *client,
   moonbit_bytes_t method,
   int32_t method_length,
   moonbit_bytes_t url,
   int32_t url_length,
+  const char *request_target,
   moonbit_bytes_t headers_block,
   int32_t headers_length,
   moonbit_bytes_t body,
@@ -1820,6 +1845,7 @@ static int32_t actql_native_http_client_request_owned(
   actql_native_private_file_projection *credential_projection,
   bool require_deadline,
   int64_t expires_at_milliseconds,
+  actql_http_header_capture *capture,
   bool incremental
 ) {
   actql_native_http_library *library = client ? client->library : NULL;
@@ -1920,6 +1946,9 @@ static int32_t actql_native_http_client_request_owned(
         )) configured = false; \
   } while (0)
   ACTQL_SET(ACTQL_CURLOPT_URL, url_text);
+  if (request_target != NULL) {
+    ACTQL_SET(ACTQL_CURLOPT_REQUEST_TARGET, request_target);
+  }
   ACTQL_SET(ACTQL_CURLOPT_ERRORBUFFER, error_buffer);
   if (is_get) {
     ACTQL_SET(ACTQL_CURLOPT_HTTPGET, 1L);
@@ -1962,6 +1991,10 @@ static int32_t actql_native_http_client_request_owned(
   ACTQL_SET(ACTQL_CURLOPT_TIMEOUT_MS, client->operation_timeout_ms);
   ACTQL_SET(ACTQL_CURLOPT_WRITEFUNCTION, actql_receive_response);
   ACTQL_SET(ACTQL_CURLOPT_WRITEDATA, client);
+  if (capture != NULL) {
+    ACTQL_SET(ACTQL_CURLOPT_HEADERFUNCTION, actql_receive_header_line);
+    ACTQL_SET(ACTQL_CURLOPT_HEADERDATA, capture);
+  }
   ACTQL_SET(ACTQL_CURLOPT_NOPROGRESS, 0L);
   ACTQL_SET(ACTQL_CURLOPT_XFERINFOFUNCTION, actql_transfer_progress);
   ACTQL_SET(ACTQL_CURLOPT_XFERINFODATA, client);
@@ -2071,7 +2104,7 @@ int32_t actql_native_http_client_request(
 ) {
   if (!actql_http_begin_request(client)) return 3;
   int32_t result = actql_native_http_client_request_owned(client, method, method_length,
-    url, url_length, headers, headers_length, body, body_length, client->bearer_path, NULL, false, 0, false);
+    url, url_length, NULL, headers, headers_length, body, body_length, client->bearer_path, NULL, false, 0, NULL, false);
   actql_http_end_request(client);
   return result;
 }
@@ -2080,20 +2113,27 @@ int32_t actql_native_http_client_request_bearer_file(
   actql_native_http_client *client,
   moonbit_bytes_t method, int32_t method_length,
   moonbit_bytes_t url, int32_t url_length,
+  moonbit_bytes_t target, int32_t target_length,
   moonbit_bytes_t headers, int32_t headers_length,
   moonbit_bytes_t body, int32_t body_length,
   moonbit_bytes_t secret_path, int32_t secret_path_length,
-  int64_t expires_at_milliseconds
+  int64_t expires_at_milliseconds,
+  bool capture_headers, void *header_state, actql_http_header_feed feed_header
 ) {
   actql_native_http_library *library = client ? client->library : NULL;
   if (!actql_http_begin_request(client)) return 3;
-  if (client->projected_bearer_only) {
+  actql_http_header_capture capture = {header_state, feed_header};
+  if (client->projected_bearer_only || (capture_headers && (!header_state || !feed_header))) {
     actql_http_end_request(client);
     return 6;
   }
   char *path = actql_copy_text(library, secret_path, secret_path_length);
-  int32_t result = path ? actql_native_http_client_request_owned(client, method, method_length,
-    url, url_length, headers, headers_length, body, body_length, path, NULL, true, expires_at_milliseconds, false) : 6;
+  char *request_target = target_length > 0 ? actql_copy_text(library, target, target_length) : NULL;
+  int32_t result = path && (target_length == 0 || request_target) ?
+    actql_native_http_client_request_owned(client, method, method_length,
+      url, url_length, request_target, headers, headers_length, body, body_length, path, NULL,
+      true, expires_at_milliseconds, capture_headers ? &capture : NULL, false) : 6;
+  actql_http_free(library, request_target);
   actql_http_free(library, path);
   actql_http_end_request(client);
   return result;
@@ -2118,8 +2158,8 @@ int32_t actql_native_http_client_start_bearer_post(
   if (library->multi.init) {
     char *path = actql_copy_text(library, secret_path, secret_path_length);
     result = path ? actql_native_http_client_request_owned(client, method, method_length,
-      url, url_length, headers, headers_length, body, body_length, path, NULL,
-      true, expires_at_milliseconds, true) : 6;
+      url, url_length, NULL, headers, headers_length, body, body_length, path, NULL,
+      true, expires_at_milliseconds, NULL, true) : 6;
     actql_http_free(library, path);
   }
   actql_http_end_request(client);
@@ -2140,9 +2180,9 @@ int32_t actql_native_http_client_start_projected_bearer_post(
     const char method[] = "POST";
     const char headers[] = "content-type: application/json\n";
     result = projection ? actql_native_http_client_request_owned(client,
-      (moonbit_bytes_t)method, sizeof(method) - 1, url, url_length,
+      (moonbit_bytes_t)method, sizeof(method) - 1, url, url_length, NULL,
       (moonbit_bytes_t)headers, sizeof(headers) - 1, body, body_length,
-      NULL, projection, true, expires_at_milliseconds, true) : 5;
+      NULL, projection, true, expires_at_milliseconds, NULL, true) : 5;
   }
   actql_http_end_request(client);
   return result;
@@ -2203,13 +2243,25 @@ int32_t actql_native_http_client_get_local_preparation(
   actql_native_http_client *client,
   moonbit_bytes_t method, int32_t method_length,
   moonbit_bytes_t url, int32_t url_length,
+  moonbit_bytes_t target, int32_t target_length,
   moonbit_bytes_t headers, int32_t headers_length,
   moonbit_bytes_t body, int32_t body_length,
-  actql_native_private_file_projection *projection, int64_t expires_at_milliseconds
+  actql_native_private_file_projection *projection, int64_t expires_at_milliseconds,
+  bool capture_headers, void *header_state, actql_http_header_feed feed_header
 ) {
   if (!actql_http_begin_request(client)) return 3;
-  int32_t result = projection ? actql_native_http_client_request_owned(client, method, method_length,
-    url, url_length, headers, headers_length, body, body_length, NULL, projection, true, expires_at_milliseconds, false) : 5;
+  actql_http_header_capture capture = {header_state, feed_header};
+  if (capture_headers && (!header_state || !feed_header)) {
+    actql_http_end_request(client);
+    return 6;
+  }
+  actql_native_http_library *library = client->library;
+  char *request_target = target_length > 0 ? actql_copy_text(library, target, target_length) : NULL;
+  int32_t result = !projection ? 5 : (target_length == 0 || request_target) ?
+    actql_native_http_client_request_owned(client, method, method_length,
+      url, url_length, request_target, headers, headers_length, body, body_length, NULL, projection,
+      true, expires_at_milliseconds, capture_headers ? &capture : NULL, false) : 6;
+  actql_http_free(library, request_target);
   actql_http_end_request(client);
   return result;
 }

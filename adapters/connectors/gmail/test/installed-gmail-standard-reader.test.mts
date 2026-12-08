@@ -7,11 +7,12 @@ import {parse} from 'acorn';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';
 import {captureInstalledSourceServices} from '../../../host-node/installed-host-services.mjs';
 import * as labelModule from '../site/gmail-label-list-read.mjs';
 import {gmailThreadReaderLimitNames} from '../site/gmail-thread-limits.mjs';
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {openHttpsCredentialBinding, closeHttpsCredentialBinding, callHttpsCredentialResource}
   from '../../../site-node/https-credential-resource.mjs';
@@ -160,7 +161,10 @@ test('Gmail labels shared reader preserves exact TLS request full cells accounti
     environment: 'test', siteKey: 'gmail', siteGeneration: 1, runtimeBundleCid: 'runtime',
     connectorRegistration: 'gmail', connectorRevision: 'gmail/0.1', resourceOrigin: server.origin,
     runInvocationCid: 'run', taskAttempt: 1, dispatchRequestCid: 'dispatch', operation: 'gmail:labels:list'});
-  const grant = {}, raw = Object.freeze({grant, scope}), control = {identity: () => 'original-grant'};
+  const grant = {}, raw = Object.freeze({grant, scope});
+  const common = await import(new URL(
+    '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+  const control = registerCredentialHttpAdmission({identity: () => 'original-grant'}, common);
   const journal = {claim: () => ({replayed: false, grant, use: {}, record: {useCid: 'use', grantCid: 'original-grant'}}),
     authorize() {}, finish() {}};
   let resolutions = 0, charges = 0, bindings = 0;
@@ -223,10 +227,13 @@ test('Gmail labels shared page constructor keeps original target limit and callb
 test('Gmail labels shared reader charges its original response even when physical current refuses after receipt', async () => {
   const primary = new Error('original after-response current refusal'), body = Buffer.from('retained original body');
   const raw = Object.freeze({grant: {}, scope: Object.freeze({operation: 'gmail:labels:list'})});
+  const common = await import(new URL(
+    '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+  const control = registerCredentialHttpAdmission(Object.freeze({}), common);
   let charges = 0, sends = 0;
   const originalSite = Object.freeze({site: {}, referenceCurrent: () => true,
     authorizationPurpose: () => ({kind: 'read'}),
-    bindRunAcquisition: () => Object.freeze({credential: {}, close: () => 'closed'}),
+    bindRunAcquisition: () => Object.freeze({credential: {control}, close: () => 'closed'}),
     callResource(input: {responseCustody: {retain(value: {body: Buffer}): void}}) {
       sends++;
       input.responseCustody.retain(Object.freeze({body}));

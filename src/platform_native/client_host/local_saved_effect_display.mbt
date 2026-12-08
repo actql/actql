@@ -130,7 +130,7 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
         self.selected.reference,
         self.selected.request,
         now,
-        operations=Some(operations),
+        operations~,
         capture=Some(self.capture),
       )
       is Ok(Some(actual)) &&
@@ -142,8 +142,7 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
     if !current() {
       return Err(Journal(CustodyLost))
     }
-    let original_read = operations.store_write.map(write => write.read_access())
-    match self.reobserve_saved_effect_checkpoint(original_read~) {
+    match self.reobserve_saved_effect_checkpoint(operations.publication_read) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }

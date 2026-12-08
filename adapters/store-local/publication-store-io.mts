@@ -5,6 +5,7 @@ import type {FileHandle} from 'node:fs/promises';
 
 type MetadataClose = () => unknown;
 type MetadataStatus = Readonly<{pending: boolean}>;
+export type MetadataOriginal = Readonly<Pick<BigIntStats, 'dev' | 'ino' | 'size' | 'mode' | 'mtimeNs' | 'ctimeNs'>>;
 
 const originalApply = Reflect.apply;
 
@@ -29,7 +30,8 @@ export const exactKeys = <Key extends string>(value: unknown, keys: readonly Key
   Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
 
 export async function readBounded(path: Parameters<typeof open>[0], maximum: unknown,
-  closed?: () => void, signal?: AbortSignal, ownerOnly = false, readDemand?: (size: number) => undefined) {
+  closed?: () => void, signal?: AbortSignal, ownerOnly = false, readDemand?: (size: number) => undefined,
+  observeOriginal?: (original: MetadataOriginal) => void) {
   if (!quantity(maximum)) {
     fail('InvalidPublicationStoreObject');
   }
@@ -111,6 +113,10 @@ export async function readBounded(path: Parameters<typeof open>[0], maximum: unk
     const pathAfter = await lstat(path, {bigint: true});
     signal?.throwIfAborted();
     if (!sameFile(pathAfter)) fail('InvalidPublicationStoreObject');
+    if (observeOriginal !== undefined) {
+      const {dev, ino, size, mode, mtimeNs, ctimeNs} = after;
+      observeOriginal(Object.freeze({dev, ino, size, mode, mtimeNs, ctimeNs}));
+    }
     return bytes;
   } catch (error) {
     readFailed = true;

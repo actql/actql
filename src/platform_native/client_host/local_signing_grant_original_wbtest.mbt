@@ -334,10 +334,17 @@ test "Signing custody uses the same original reservation and never acquires issu
   let facts = host.journal
     .transaction(() => {
       let (count, _, runs) = host
-        .local_grant_custody(epoch_test_crypto())
+        .local_grant_custody(
+          epoch_test_crypto(),
+          operations=standalone_journal_access(host.database),
+        )
         .unwrap()
       let saved = host
-        .lookup_local_grant_original_locked(epoch_test_crypto(), original)
+        .lookup_local_grant_original_locked(
+          epoch_test_crypto(),
+          original,
+          operations=standalone_journal_access(host.database),
+        )
         .unwrap()
         .unwrap()
       Ok(
@@ -368,7 +375,11 @@ test "Signing custody uses the same original reservation and never acquires issu
     )
     .unwrap()
   assert_true(
-    issuer.lookup_grant_original(original) is Err(AuthorizationDenied),
+    issuer.lookup_grant_original(
+      original,
+      operations=standalone_journal_access(issuer.host.database),
+    )
+    is Err(AuthorizationDenied),
   )
   assert_true(
     host.journal.transaction(() => {
@@ -441,7 +452,11 @@ test "Signing history original absence is unresolved and lost reservation is nev
   let missing = host.journal
     .transaction(() => {
       host
-      .lookup_local_grant_original_locked(epoch_test_crypto(), original)
+      .lookup_local_grant_original_locked(
+        epoch_test_crypto(),
+        original,
+        operations=standalone_journal_access(host.database),
+      )
       .map(value => value is None)
     })
     .unwrap()
@@ -459,7 +474,11 @@ test "Signing history original absence is unresolved and lost reservation is nev
   assert_true(
     host.journal.transaction(() => {
       host
-      .lookup_local_grant_original_locked(epoch_test_crypto(), original)
+      .lookup_local_grant_original_locked(
+        epoch_test_crypto(),
+        original,
+        operations=standalone_journal_access(host.database),
+      )
       .map(_ => ())
     })
     is Err(CustodyLost),

@@ -122,6 +122,7 @@ fn NativeLocalPreparationGrantOperation::require_raw_read(
     self.provider.host.lookup_local_grant_original_locked(
       self.provider.crypto,
       self.original,
+      operations=standalone_journal_access(self.provider.host.database),
     )
   })
   match saved {

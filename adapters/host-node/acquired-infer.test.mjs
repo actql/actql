@@ -14,7 +14,7 @@ import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
-import {loadPrivateEvidenceKey} from './local-continuation-evidence.mjs';
+import {loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 import {canonical, cid, configuration} from
   '../../scripts/fixtures/installed-infer-fixture.mjs';
 

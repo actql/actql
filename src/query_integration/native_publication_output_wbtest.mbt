@@ -569,15 +569,17 @@ fn verify_native_publication_run(
   ).unwrap()
   for name in ["b", "c"] {
     let resolved = reopened
-      .resolve_committed_result(
-        intent.namespace_id,
-        intent.authority_scope_cid,
-        @publication.publication_contract_identity(run_context.run_definition),
-        name,
-        65536,
-        4096,
-        32,
-      )
+      .with_publication_read(fn(read) {
+        read.resolve_committed_result(
+          intent.namespace_id,
+          intent.authority_scope_cid,
+          @publication.publication_contract_identity(run_context.run_definition),
+          name,
+          65536,
+          4096,
+          32,
+        )
+      })
       .unwrap()
       .unwrap()
     assert_eq(resolved.read.result_name, name)

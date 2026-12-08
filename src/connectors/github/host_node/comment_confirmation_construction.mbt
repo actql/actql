@@ -96,7 +96,7 @@ fn github_comment_confirmation_semantic_workspace(
     71L +
     " -->".length().to_int64()
   let text = 2L * @catalog.max_comment_characters.to_int64() + marker_units
-  @execution.compose_preparation_representation([
+  let units : Array[@execution.PreparationRepresentationUnits] = [
     {
       record_headers: object_headers,
       reference_slots: object_refs,
@@ -122,7 +122,19 @@ fn github_comment_confirmation_semantic_workspace(
       owned_utf16_units: 3L * text,
       owned_wire_bytes: 0L,
     },
-  ])
+  ]
+  if !saved_request {
+    // Canonical decimal spellings are constructed for the original ID,
+    // the observed ID, and the confirmed result. Each uses at most 19 units.
+    units.push({
+      record_headers: 2L,
+      reference_slots: 2L,
+      scalar_words: 1L,
+      owned_utf16_units: 3L * @catalog.max_comment_database_id_units.to_int64(),
+      owned_wire_bytes: 0L,
+    })
+  }
+  @execution.compose_preparation_representation(units)
 }
 
 ///|
@@ -150,8 +162,8 @@ fn github_comment_confirmation_projection_capacity(
     return None
   }
   // Keep semantic work co-held with the complete existing response envelope.
-  // Its8-node/depth3 JSON report bounds both the5-node matched-comment DATA
-  // and3-node original-request DATA as well as every existing refusal label.
+  // Its original 12-node/depth-4 geometry includes the confirmed outcome
+  // with its subject ID, the saved request report and every refusal label.
   @execution.add_execution_capacity(original_report, semantic)
 }
 

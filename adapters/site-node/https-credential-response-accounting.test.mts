@@ -12,6 +12,8 @@ import test, {type TestContext} from 'node:test';
 import {fixtureCertificates} from './https-exchange-fixture.mjs';
 import * as resource from './https-credential-resource.mjs';
 import {receive} from './https-credential-response.mjs';
+import {registerCredentialHttpAdmission} from '../host-common/remote-credential-control.mjs';
+import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 type OpenOptions = Parameters<typeof resource.openHttpsCredentialBinding>[0];
 type RunFixture = Extract<OpenOptions, {control: {kind?: never}}>;
@@ -40,7 +42,8 @@ async function fixture(t: TestContext, handle: RequestListener, {unjoinedOrigina
   const grant = {}, use = {}, outcomes: Parameters<OpenOptions['journal']['finish']>[1][] = [];
   let claims = 0;
   // This fixture supplies only the authority and journal methods exercised by the receiver.
-  const control = {identity: () => 'original-grant'} as unknown as RunFixture['control'];
+  const control = registerCredentialHttpAdmission({identity: () => 'original-grant'},
+    moon) as unknown as RunFixture['control'];
   const journal = {claim(){claims++;return {replayed:false,grant,use,record:{useCid:'original-use',grantCid:'original-grant'}};},
     authorize(){},finish(id: string, outcome: Parameters<OpenOptions['journal']['finish']>[1]){
       assert.equal(id,'original-use');outcomes.push(outcome);}} as unknown as OpenOptions['journal'];
@@ -277,13 +280,33 @@ test('original HTTP overflow in either header block stays Unknown without anothe
 
 test('original repeated headers preserve the selected normalized value without another response copy', async t => {
   const f = await fixture(t, (request, response) => {
-    response.writeHead(200, {'x-repeated': ['one', 'two', 'three']}); response.end('{}');
+    response.writeHead(200, ['x-repeated', 'one', 'x-repeated', 'two', 'x-repeated', 'three',
+      'ETag', 'first', 'ETag', 'second', 'x-undeclared', 'hidden', 'set-cookie', 'fixture=1']);
+    response.end('{}');
   });
   const result = await f.call({operations: new Map([['create', {method: 'POST', path: '/create',
-    body: '{}', responseHeaders: ['x-repeated']}]])});
-  assert.deepEqual(result.headers, [['x-repeated', 'one, two, three']]);
+    body: '{}', responseHeaders: ['etag', 'link', 'x-repeated']}]])});
+  assert.deepEqual(result.headers, [['etag', 'first'], ['x-repeated', 'one, two, three']]);
   assert.equal(result.body.toString(), '{}'); assert.equal(f.claims(), 1);
   assert.equal(resource.closeHttpsCredentialBinding(f.binding), 'closed');
+});
+
+test('original declared response headers refuse a value or total beyond the observation limits', async t => {
+  const cases = [{link: 'x'.repeat(1025)},
+    Object.fromEntries(Array.from({length: 9}, (_, index) => [`h${index}`, 'x'.repeat(1000)]))];
+  for (const headers of cases) {
+    let requests = 0;
+    const f = await fixture(t, (request, response) => {
+      requests++;
+      response.writeHead(200, headers).end('{}');
+    });
+    await assert.rejects(f.call({operations: new Map([['create', {method: 'POST', path: '/create',
+      body: '{}', responseHeaders: Object.keys(headers)}]])}), {code: 'HttpHeaderObservationExceeded'});
+    assert.equal(requests, 1);
+    assert.equal(f.claims(), 1);
+    assert.deepEqual(f.outcomes, ['unknown']);
+    assert.equal(resource.closeHttpsCredentialBinding(f.binding), 'closed');
+  }
 });
 
 // Run the actual emitted receiver with an explicit HTTP request port. Restore

@@ -22,9 +22,12 @@ import {builtinSourceInstallationModule, localNodePackageInputs,
 import {buildLocalNodeAdapters, inspectExternalLocalNodeAdapterGraph} from './build-local-node-adapters.mjs';
 import {buildExternalLocalNodeRuntime} from './build-runtime-packages.mjs';
 import {ownHttpRequest} from '../adapters/host-common/http-exchange.mjs';
+import {fixtureHttpValidation} from '../adapters/host-common/fixtures/credential-http.fixture.mjs';
 import {receive} from '../adapters/site-node/https-credential-response.mjs';
 import {prepareInstalledStandardCreatePlanRecipe, prepareInstalledEffectManagedPlan}
   from '../adapters/host-node/installed-effect-plan.mjs';
+import {loadInstalledConnectorModule, loadInstalledEffectModule} from '../adapters/host-node/installed-connectors.mjs';
+import type {InstalledConnectorEntry} from '../packages/local-node/index.d.ts';
 
 type FixtureProvider = {role: string; root: string; name: string};
 type AdapterImport = (input: {providers: FixtureProvider[]; helper: string}) => string;
@@ -87,7 +90,7 @@ function fixture(t: TestContext, {collision = false, adapterImport, deferAdapter
   return {host, inputs, providers, applyAdapterImport};
 }
 
-test('external inventory separates exact provider build owners from stable distribution keys', t => {
+test('external inventory separates exact provider build owners from stable distribution keys', async t => {
   const f = fixture(t), inputs = localNodePackageInputs(f.host, {buildInputs: f.inputs}) as ExternalLocalNodePackageInputs;
   assert.deepEqual(inputs.providerBundles.map(entry => entry.name), ['external_read', 'external_effect']);
   for (const entry of f.providers) {
@@ -106,10 +109,23 @@ test('external inventory separates exact provider build owners from stable distr
   const core = inputs.runtimeInputs.find(entry => entry.package === 'connectors_builtin_node')!;
   assert.equal(core.namespace, 'actql/actql');
   assert.ok(Object.isFrozen(inputs.runtimeInputs));
-  const packaged = inputs.installationTable.render(join(f.host, 'package'));
+  const stage = join(f.host, 'package');
+  const packaged = inputs.installationTable.render(stage);
   assert.ok(!packaged.includes(f.host));
-  assert.match(packaged, /\.\.\/connectors\/external_read\/host\/installation\.mjs/);
-  assert.match(packaged, /\.\.\/connectors\/external_effect\/host\/installation\.mjs/);
+  for (const name of ['external_read', 'external_effect']) {
+    const module = join(stage, 'adapters/connectors', name, 'host/installation.mjs');
+    mkdirSync(dirname(module), {recursive: true});
+    writeFileSync(module, 'export function checkProfile() {}\nexport function identityParts() {}\n' +
+      `export function load() { return ${JSON.stringify(name)}; }\n`);
+  }
+  const table = join(stage, inputs.installationTable.destination);
+  mkdirSync(dirname(table), {recursive: true});
+  writeFileSync(table, packaged);
+  const {installedConnectors} = await import(pathToFileURL(table).href) as {installedConnectors: InstalledConnectorEntry[]};
+  const reader = installedConnectors.find(entry => entry.name === 'external_read')!;
+  const effect = installedConnectors.find(entry => entry.name === 'external_effect')!;
+  assert.equal((await loadInstalledConnectorModule(reader)).load(), 'external_read');
+  assert.equal((await loadInstalledEffectModule(effect)).load(), 'external_effect');
   assert.throws(() => inputs.destinationForAdapter(join(f.providers[0].root, 'unlisted.mjs')),
     /UndeclaredLocalNodeAdapterInput/);
 });
@@ -262,10 +278,10 @@ async function externalFixtureLoader(role: string, ports: FakeModule): Promise<(
 }
 
 // Source component only: actual standard driver/composer/Plan functions with
-// explicit typed Core ports. No Resource, Common ABI or ordinary acceptance.
+// explicit typed Core ports and the compiled Common HTTP policy. No Resource or ordinary acceptance.
 async function assertExternalStandardPlan(options: {write: {operation: string}; providerMoon: StandardPlan['providerMoon']}, profile: object) {
   const {deriveInstalledRowWrite} = await import('../adapters/host-node/installed-row-effect-standard-write.mjs');
-  const standard = deriveInstalledRowWrite(options.write, 'external_effect');
+  const standard = deriveInstalledRowWrite(options.write, 'external_effect', fixtureHttpValidation);
   const quantities = Array.from({length:5},()=>Object.freeze({}));
   const capture = Object.freeze({}), request = Object.freeze({}), write = Object.freeze({});
   const originalPlan = Object.freeze({}), demand = Object.freeze({});
@@ -501,7 +517,7 @@ test('external read fixture retains its bound managed reader and original page p
   for (const pageIndex of [0, 1]) {
     const request = pages.fetchPage({pageIndex});
     assert.deepEqual(request, {method: 'GET', path: '/records', query: [['page', String(pageIndex)]]});
-    assert.equal(ownHttpRequest(request).target, `/records?page=${pageIndex}`);
+    assert.equal(ownHttpRequest(request, undefined, fixtureHttpValidation).target, `/records?page=${pageIndex}`);
     assert.deepEqual(pages.decodePage({accepted: true, statusCode: 200, body: bodies[pageIndex]}, {pageIndex}),
       {rows: [{id: pageIndex === 0 ? 'first' : 'second', amount: pageIndex + 1}], done: pageIndex === 1});
   }

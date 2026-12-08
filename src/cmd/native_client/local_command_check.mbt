@@ -283,6 +283,7 @@ fn local_command_preparation_operation_selected(
 fn LocalCommandPreparationOriginal::retained_product_settings(
   self : LocalCommandPreparationOriginal,
   parent : String,
+  shared : Bool,
 ) -> @run_host.ClientLocalRetainedProductSettings raise ClientStop {
   guard self.host is Some(host) &&
     self.pair is Some(pair) &&
@@ -302,6 +303,7 @@ fn LocalCommandPreparationOriginal::retained_product_settings(
     read,
     crypto,
     self.metadata_retained,
+    shared~,
   )
   self.retained_product = Some(original)
   command_preparation_result(
@@ -370,7 +372,8 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
   let configuration_name = if first {
     None
   } else {
-    match self.retained_product_settings(configuration_root) {
+    match
+      self.retained_product_settings(configuration_root, operation != "adopt") {
       @run_host.SdkProduct | @run_host.SdkEffectProduct(_) => None
       @run_host.OperatorProduct(name) => Some(name)
     }
@@ -797,6 +800,9 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     stage=Some("journal-open"),
   )
   |> ignore
+  if local_cli_publication_work(operation, child, public_run) {
+    self.prepare_publication_entrance(settings.state_parent)
+  }
   if operation == "status" ||
     operation == "delivery-attempt" ||
     operation == "lookup-preparation-raw" ||
@@ -1101,20 +1107,10 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
             capture=Some(capture),
           )
         } else if operation == "cancel" {
-          let physical = self.host.unwrap_or_else(() => {
-            stop("LocalRunObservationOriginalUnavailable")
-          })
-          let pair = self.pair.unwrap_or_else(() => {
-            stop("LocalRunObservationOriginalUnavailable")
-          })
-          let sqlite = physical
-            .borrow_local_host_sqlite(pair)
-            .unwrap_or_else(() => stop("LocalRunObservationOriginalUnavailable"))
           local_cancellation_operation(
             host,
             settings,
             crypto,
-            sqlite,
             input_root,
             child,
             prepared=(self, configuration, capture),

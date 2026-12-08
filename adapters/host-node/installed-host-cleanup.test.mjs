@@ -251,7 +251,7 @@ test('request journal fences admission but retries a failed physical close',
   });
 
 test('Checkpoint installation refuses non-string reviewer identities before key import', async () => {
-  const {installRemoteCheckpoints} = await import('./client-checkpoints.mjs');
+  const {installRemoteCheckpoints} = await import('./fixtures/checkpoint-evidence.fixture.mjs');
   const publicKey = generateKeyPairSync('ed25519').publicKey.export({type: 'spki', format: 'pem'});
   let coercions = 0;
   const coercible = {[Symbol.toPrimitive]() { coercions++; return 'reviewer'; }};
@@ -269,7 +269,7 @@ test('Checkpoint installation refuses non-string reviewer identities before key 
 });
 
 test('Checkpoint installation captures each valid reviewer identity once', async () => {
-  const {installRemoteCheckpoints} = await import('./client-checkpoints.mjs');
+  const {installRemoteCheckpoints} = await import('./fixtures/checkpoint-evidence.fixture.mjs');
   const publicKey = generateKeyPairSync('ed25519').publicKey.export({type: 'spki', format: 'pem'});
   const reads = {keyId: 0, reviewerId: 0, principalId: 0};
   const reviewer = {
@@ -287,7 +287,7 @@ test('Checkpoint installation captures each valid reviewer identity once', async
 
 test('Checkpoint installation retains its journal before returning an owner',
   async t => {
-    const {installRemoteCheckpoints} = await import('./client-checkpoints.mjs');
+    const {installRemoteCheckpoints} = await import('./fixtures/checkpoint-evidence.fixture.mjs');
     const {runtimeCore} = await import('../host-common/runtime-core.mjs');
     const moon = await import('../../_build/js/release/build/' +
       'connectors_builtin_node/connectors_builtin_node.js');

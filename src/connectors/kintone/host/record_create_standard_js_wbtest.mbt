@@ -221,6 +221,8 @@ test "pure CREATE Form request projection retains actual native originals withou
 // Resource call, durable claim, terminal settlement or normal backing is made.
 extern "js" fn standard_create_declaration(
   loader : CreateStandardLoader,
+  request_body : (String, Bool, Bool) -> String,
+  request_headers : (Int32, (Int32) -> String, (Int32) -> String) -> String,
   mapping : RecordCreateMapping,
   declaration : RecordDeclaration,
   mapping_declaration : (RecordCreateMapping, RecordDeclaration) -> Bool,
@@ -276,7 +278,7 @@ extern "js" fn standard_create_declaration(
   digest : (@catalog.RecordCreateEffectOutcome) -> String,
   matches : (@catalog.RecordCreateEffectOutcome, @catalog.RecordCreateRequest) -> Bool,
 ) -> Bool =
-  #|(loader,mapping,declaration,mapping_declaration,mapping_request,legacy_execution,write_limits,mutation_limits,resource,prepare,restore,body,app,count,form_limits,recheck,response,outcome,wire,digest,matches) => {
+  #|(loader,request_body,request_headers,mapping,declaration,mapping_declaration,mapping_request,legacy_execution,write_limits,mutation_limits,resource,prepare,restore,body,app,count,form_limits,recheck,response,outcome,wire,digest,matches) => {
   #| const assert=loader('node:assert/strict');
   #| const site=loader('../../../../../../../adapters/connectors/kintone/site/kintone-create-execution.mjs');
   #| const {deriveInstalledRowWrite:derive}=loader('../../../../../../../adapters/host-node/installed-row-effect-standard-write.mjs');
@@ -290,12 +292,13 @@ extern "js" fn standard_create_declaration(
   #| clientProgramKintoneCreateEffectOutcomeWire:wire,clientProgramKintoneCreateEffectOutcomeResponseSha256:digest,clientProgramKintoneCreateEffectOutcomeMatchesRequest:matches};
   #| const limits={maxInputBytes:8192,maxRequestBytes:8192,maxResponseBytes:8192,maxNodes:1000,maxDepth:16,maxFields:16,maxNameUnits:512,maxRows:1,maxIdentityBytes:1000,maxComparisonWork:10000};
   #| const args={moon,mapping,declaration,resource:'inquiries',formResource:'forms',origin:'https://tenant.example.test',boundaryCid:'sha256:'+'b'.repeat(64),limits};
-  #| const write=site.createMappedKintoneCreateWrite(args),driver=derive(write,'kintone').driver;
+  #| const validation={body:request_body,headers:request_headers};
+  #| const write=site.createMappedKintoneCreateWrite(args),driver=derive(write,'kintone',validation).driver;
   #| const proposalWire='{"state":"present","value":{"Subject":"next 東京","Tags":["red","red"]}}',value=JSON.parse(proposalWire).value;
   #| const member=Object.freeze({kind:'create',resource:'inquiries'}),prepared=driver.prepareRequest({member,value,proposalWire});
   #| assert.equal(prepared.request.body,'{"app":"12","records":[{"Subject":{"value":"next 東京"},"Tags":{"value":["red","red"]}}]}');
   #| assert.equal(prepared.request.proposalWire,proposalWire);assert.equal(driver.requestFacts(prepared.request).value,value);assert.equal(prepares,1);
-  #| const saved=driver.recoveryEntry({member,entries:[{...prepared,value}]}),coldWrite=site.createMappedKintoneCreateWrite(args),cold=derive(coldWrite,'kintone').driver;
+  #| const saved=driver.recoveryEntry({member,entries:[{...prepared,value}]}),coldWrite=site.createMappedKintoneCreateWrite(args),cold=derive(coldWrite,'kintone',validation).driver;
   #| moon.clientProgramKintonePrepareCreateExecutionProposal=()=>{throw new Error('later export replacement');};
   #| const restored=cold.recoverRequests({members:[member],durable:{connectorRecovery:[{...saved,memberIndex:0}]}}).requests[0][0];
   #| assert.equal(cold.requestCid(restored),prepared.requestCid);assert.equal(restored.body,prepared.request.body);assert.equal(prepares,1);assert.equal(restores,0);
@@ -328,6 +331,23 @@ test "standard CREATE declaration consumes original change wire and cold native 
   assert_true(
     standard_create_declaration(
       create_standard_loader(create_standard_url()),
+      (http_method, present, require_body) => {
+        guard @io.credential_method(http_method) is Some(verb) else {
+          return "InvalidHttpRequestMethod"
+        }
+        if @io.credential_request_body_shape(verb, present, require_body~) {
+          ""
+        } else {
+          "InvalidHttpRequestBody"
+        }
+      },
+      (count, name_at, value_at) => {
+        match
+          @io.admit_credential_request_header_fields(count, name_at, value_at) {
+          Ok(_) => ""
+          Err(issue) => issue.code()
+        }
+      },
       mapping,
       declaration,
       record_create_mapping_matches_declaration,

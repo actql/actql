@@ -52,9 +52,8 @@ type RequestControls = Readonly<{
     prepareRequest(context: RequestContext): PreparedRequest | null | undefined;
   }> }>;
   cidPattern: RegExp;
-  targeted(kind: RowMember['kind']): boolean;
-  sameEffectValue(kind: RowMember['kind'], left: unknown, right: unknown): boolean;
-  sameValue(left: unknown, right: unknown): boolean;
+  admitRequestFacts(kind: RowMember['kind'], facts: unknown): facts is RequestFacts;
+  matchesMappedRequest(kind: RowMember['kind'], entry: RequestFacts, row: RequestRow): boolean;
   resourceFields(member: RowMember): Readonly<{runOriginal?: object}>;
   commandContentRow(contentOf: ContentBorrower, index: number): unknown;
   fail(code: string): never;
@@ -149,19 +148,15 @@ export function createInstalledRowEffectMembers<SelectedOwner extends Owner>({
 }
 
 export function createInstalledRowEffectRequests({
-  ownerOf, cidPattern, targeted, sameEffectValue, sameValue, resourceFields, commandContentRow, fail,
+  ownerOf, cidPattern, admitRequestFacts, matchesMappedRequest, resourceFields, commandContentRow, fail,
 }: RequestControls) {
   const reject: RequestControls['fail'] = fail;
   // One row's request with the facts the common owner holds it to: the
   // value it writes and, for an update, the target it selects.
   const entryOf = (member: RowMember, request: unknown, requestCid: string | undefined) => {
     const {owned} = ownerOf(member);
-    const facts = owned.requestFacts(request) as RequestFacts | null | undefined;
-    if (!request || !cidPattern.test(requestCid ?? '') ||
-        facts === null || typeof facts !== 'object' ||
-        (member.kind === 'delete' ? facts.value !== undefined :
-          facts.value === null || typeof facts.value !== 'object') ||
-        targeted(member.kind) === (facts.target === undefined)) {
+    const facts = owned.requestFacts(request);
+    if (!request || !cidPattern.test(requestCid ?? '') || !admitRequestFacts(member.kind, facts)) {
       reject('InvalidInstalledRowEffectRequest');
     }
     return Object.freeze({request, requestCid, value: facts.value,
@@ -173,8 +168,7 @@ export function createInstalledRowEffectRequests({
   // target, than the Program's row is refused.
   const requestEntry = (member: RowMember, row: RequestRow, prepared: PreparedRequest | null | undefined) => {
     const entry = entryOf(member, prepared?.request, prepared?.requestCid);
-    if (!sameEffectValue(member.kind, entry.value, row.value) ||
-        (targeted(member.kind) && !sameValue(entry.target, row.selector))) {
+    if (!matchesMappedRequest(member.kind, entry, row)) {
       reject('ForeignInstalledRowEffectRequest');
     }
     return entry;

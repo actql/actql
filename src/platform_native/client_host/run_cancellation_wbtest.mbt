@@ -54,7 +54,14 @@ fn cancellation_test_run(
   )
   journal.bind_run(request, prepared, compiled, definition, true).unwrap()
   |> ignore
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   (database, journal, request)
 }
 
@@ -288,7 +295,14 @@ test "Native old requested Run does not borrow another Run's accepted history" {
   let namespace_id = @publication.run_definition_namespace(definition).unwrap()
   journal.bind_run(foreign, prepared, compiled, definition, true).unwrap()
   |> ignore
-  journal.reserve_dispatch(foreign, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    foreign,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   journal
   .cancellation_test_operation(
     foreign,
@@ -835,7 +849,12 @@ test "Native publication fence permits only original readback and blocks nested 
   )
   assert_true(journal.claim_physical_start(request, true).unwrap())
   journal
-  .bind_publication(request, "private-fence-fixture", () => true)
+  .bind_publication(
+    request,
+    "private-fence-fixture",
+    () => true,
+    standalone_journal_access(database),
+  )
   .unwrap()
   guard journal.lookup(request, true) is Ok(Retained(before)) else {
     fail("Run missing")
@@ -919,6 +938,7 @@ test "Native publication fence permits only original readback and blocks nested 
       "private-fence-fixture",
       () => true,
       write,
+      standalone_journal_access(database),
       atomic_publication=true,
     )
     is Err(
@@ -938,6 +958,7 @@ test "Native publication fence permits only original readback and blocks nested 
       "private-fence-fixture",
       () => true,
       write,
+      standalone_journal_access(database),
       atomic_publication=true,
     )
     is Err(Fenced),
@@ -1024,7 +1045,7 @@ test "Native cancellation routes the same original through its actual Journal op
       1,
       () => true,
       { binding: None, observe: (_, _) => Ok(false), },
-      operations=Some(operations),
+      operations,
     )
     .unwrap()
   assert_eq(recorded.action, @host.AcceptCancellation)
@@ -1077,7 +1098,7 @@ test "Native cancellation routes the same original through its actual Journal op
       2,
       () => true,
       { binding: None, observe: (_, _) => Ok(false), },
-      operations=Some(foreign_operations),
+      foreign_operations,
     )
     is Err(Physical(@sqlite.Collision)),
   )
@@ -1095,5 +1116,199 @@ test "Native cancellation routes the same original through its actual Journal op
   )
   assert_eq(foreign_calls.length(), 0)
   foreign.close_checked().unwrap()
+  database.close_checked().unwrap()
+}
+
+///|
+test "Native publication Write refreshes a Run cached before another connection accepted cancellation" {
+  let name = "save-cancellation-between-read-and-write"
+  let (database, saving, request) = cancellation_test_run(name)
+  let operations = standalone_journal_access(database)
+  let binding = "cancelled-original-publication-binding"
+  assert_true(saving.claim_physical_start(request, true).unwrap())
+  saving.bind_publication(request, binding, () => true, operations).unwrap()
+  guard saving.lookup(request, true) is Ok(Retained(before)) else {
+    fail("save must have admitted its original Run")
+  }
+  saving.operation_active = true
+  saving.operation_record = Some(before)
+  let other_database = epoch_test_database(name)
+  let cancelling = open_native_client_run_journal(other_database, 8).unwrap()
+  let publication_contended = Ref(false)
+  let accepted = cancelling
+    .cancel_operation(
+      request,
+      "namespace-a",
+      "stop-save",
+      before.revision.to_int(),
+      () => true,
+      {
+        binding: Some(binding),
+        observe: (_, _) => {
+          publication_contended.val = saving.fence_publication_outcome(
+              request,
+              before.definition,
+              binding,
+              () => true,
+              () => {
+                abort("publication cannot stage during the cancellation Write")
+              },
+              operations,
+              atomic_publication=true,
+            )
+            is Err(
+              JournalStepFailed(
+                SqlStep(
+                  @sqlite.BeginImmediate,
+                  { result: Err({ issue: @sqlite.Busy, .. }), .. },
+                ),
+                None,
+              ),
+            )
+          Ok(false)
+        },
+      },
+    )
+    .unwrap_or_else(() => abort("independent cancellation failed to commit"))
+  assert_true(publication_contended.val)
+  assert_eq(accepted.action, @host.AcceptCancellation)
+  let wrote_index = Ref(false)
+  let fenced = saving.fence_publication_outcome(
+    request,
+    before.definition,
+    binding,
+    () => true,
+    () => {
+      wrote_index.val = true
+      Err(@native_publication.AccessDenied)
+    },
+    operations,
+    atomic_publication=true,
+  )
+  assert_true(fenced is Ok(Err(SaveCancelled)))
+  assert_false(wrote_index.val)
+  saving.operation_active = false
+  other_database.close_checked().unwrap()
+  database.close_checked().unwrap()
+}
+
+///|
+test "Native cancellation contends with the final publication Write and then observes the committed index" {
+  let name = "save-cancellation-contends-with-final-publication"
+  let (database, saving, request) = cancellation_test_run(name)
+  let operations = standalone_journal_access(database)
+  let binding = "original-publication-binding"
+  assert_true(saving.claim_physical_start(request, true).unwrap())
+  saving.bind_publication(request, binding, () => true, operations).unwrap()
+  guard saving.lookup(request, true) is Ok(Retained(before)) else {
+    fail("save must have admitted its original Run")
+  }
+  let other = epoch_test_database(name)
+  let cancelling = open_native_client_run_journal(other, 8).unwrap()
+  let cancel = () => {
+    cancelling.cancel_operation(
+      request,
+      "namespace-a",
+      "during-final-publication",
+      before.revision.to_int(),
+      () => true,
+      {
+        binding: Some(binding),
+        observe: (_, _) => {
+          match other.read("public_index", "committed-original") {
+            Ok(row) if row.body == b"original-index" => Ok(true)
+            Ok(_) => Err(CustodyLost)
+            Err(@sqlite.NotFound) => Ok(false)
+            Err(issue) => Err(Physical(issue))
+          }
+        },
+      },
+    )
+  }
+  let cancel_contended = Ref(false)
+  let published = saving.fence_publication_outcome(
+    request,
+    before.definition,
+    binding,
+    () => true,
+    () => {
+      cancel_contended.val = cancel()
+        is Err(
+          JournalStepFailed(
+            SqlStep(
+              @sqlite.BeginImmediate,
+              { result: Err({ issue: @sqlite.Busy, .. }), .. },
+            ),
+            None,
+          ),
+        )
+      database
+      .insert("public_index", "committed-original", b"original-index")
+      .unwrap()
+      |> ignore
+      Ok({
+        public_index_entry_cid: "original-index",
+        publication_request_cid: "original-request",
+        publication_attempt_cid: "original-attempt",
+        committed: true,
+        idempotent: false,
+      })
+    },
+    operations,
+    atomic_publication=true,
+  )
+  assert_true(published is Ok(Ok(result)) && result.committed)
+  assert_true(cancel_contended.val)
+  assert_eq(cancel().unwrap().action, @host.AlreadyTerminal)
+  guard saving.lookup(request, true) is Ok(Retained(after)) else {
+    fail("the same Run must remain observable")
+  }
+  assert_eq(after.revision, before.revision)
+  assert_false(after.cancellation_requested())
+  other.close_checked().unwrap()
+  database.close_checked().unwrap()
+}
+
+///|
+test "Native final publication requires Current before entering and inside its SQLite Write" {
+  let (database, journal, request) = cancellation_test_run(
+    "save-cancellation-final-current-boundaries",
+  )
+  let operations = standalone_journal_access(database)
+  let binding = "original-publication-binding"
+  assert_true(journal.claim_physical_start(request, true).unwrap())
+  journal.bind_publication(request, binding, () => true, operations).unwrap()
+  guard journal.lookup(request, true) is Ok(Retained(run)) else {
+    fail("save must have admitted its original Run")
+  }
+  for refused_check in [1, 2] {
+    let active : Array[Bool] = []
+    let result = journal.fence_publication_outcome(
+      request,
+      run.definition,
+      binding,
+      () => {
+        match database.transaction_state() {
+          Ok(@sqlite.NoActiveSqliteTransaction) => active.push(false)
+          Ok(@sqlite.ActiveSqliteTransaction) => active.push(true)
+          _ => abort("cannot observe the physical publication Write")
+        }
+        active.length() != refused_check
+      },
+      () => abort("publication must not stage when Current refuses"),
+      operations,
+      atomic_publication=true,
+    )
+    if refused_check == 1 {
+      assert_true(result is Ok(Err(@native_publication.AccessDenied)))
+      assert_eq(active, [false])
+    } else {
+      assert_true(result is Err(AuthorizationDenied))
+      assert_eq(active, [false, true])
+    }
+    assert_true(
+      database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
+    )
+  }
   database.close_checked().unwrap()
 }

@@ -7,6 +7,7 @@ fn NativeClientRunJournal::recover_file_effect_members_locked(
   preview : @publication.EffectPreviewIdentity,
   limits : @checkpoint.WireLimits,
   reads : NativeClientJournalReadAccess,
+  cancellation_expected~ : Bool = false,
 ) -> Result[
   Array[@publication.PublicationContract],
   NativeClientRunJournalIssue,
@@ -15,7 +16,7 @@ fn NativeClientRunJournal::recover_file_effect_members_locked(
     record.checkpoint is Some(checkpoint) &&
     checkpoint.state.status == @publication.Resuming &&
     !checkpoint.settlement_only &&
-    !record.cancellation_requested() &&
+    record.cancellation_requested() == cancellation_expected &&
     checkpoint.unknown_effects.is_empty() &&
     @publication.effect_preview_run_identity(preview) ==
     @publication.publication_contract_identity(record.definition) &&
@@ -202,14 +203,16 @@ pub fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original
   let definition_cid = @publication.publication_contract_identity(definition)
   let scope = @host.client_request_authority_scope_cid(self.request)
   let committed = match
-    store.inspect_committed_publication(
-      publisher.namespace_id,
-      scope,
-      definition_cid,
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-    ) {
+    store.with_publication_read(fn(read) {
+      read.inspect_committed_publication(
+        publisher.namespace_id,
+        scope,
+        definition_cid,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      )
+    }) {
     Ok(value) => value
     Err(issue) => return Err(Service(@native_publication.Store(issue)))
   }

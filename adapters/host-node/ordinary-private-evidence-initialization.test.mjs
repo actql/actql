@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import test from 'node:test';
-import {mkdtemp, readFile, writeFile, rename, stat, open} from 'node:fs/promises';
+import {mkdtemp, readFile, readdir, writeFile, rename, rm, stat, open} from 'node:fs/promises';
 import {readFileSync, existsSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join, dirname, resolve} from 'node:path';
@@ -10,10 +14,15 @@ import {preparePrivateEvidenceKeyInstallation, PRIVATE_EVIDENCE_KEY_FILE}
   from './local-continuation-evidence.mjs';
 import {prepareOrdinaryHostJournal, ordinaryHostJournalInstallation} from './ordinary-host-journal.mjs';
 import {withOriginalFile} from './source-profile-json.mjs';
-import {admitHostRootFormat} from './host-root-format.mjs';
+import {createAccountConstruction} from './account-construction.mjs';
+import {prepareOrdinaryLocalAccount} from './ordinary-local-account.mjs';
+import {openHostInitializationPreparation, closeHostInitializationPreparation}
+  from '../local-node/request-preparation-adapter.mjs';
+import {hostResultStorePolicy} from './host-result-service-recipe.cjs';
 import {snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy, selectInstalledHostEnvironment} from './installed-host-policy.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
+import {publishInstalledEffect, publishInstalledSource} from './embedded-local.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
@@ -30,15 +39,15 @@ async function fixture(root, forwardOwnership = true, storeAuthorityCid = author
   const preparedOwnership = forwardOwnership ? journal.publicationOwnership() : undefined;
   return {root, directory, journal, originals, options: {storeDirectory, storeAuthorityCid,
     preparedOwnership, assertCurrent: () => journal.assertInitializationCurrent(),
-    assertFirstInitialization: () => journal.assertPrivateEvidenceFirstInitialization()},
+    rootAdmission: journal.privateEvidenceRootAdmission()},
   async prepare() {
     key = await preparePrivateEvidenceKeyInstallation(directory, this.options); return key;
-  }, async adopt() {
+  }, async adopt({confirm = true} = {}) {
     store = await openLocalPublicationStore({directory: storeDirectory, storeAuthorityCid,
       capacityBytes: 1048576, maxObjectBytes: 65536, maxObjects: 32,
       maxContractNodes: 1000, maxContractDepth: 64, privateEvidenceKey: key?.key},
     createPublicationContractControlFixture(), undefined, undefined, preparedOwnership);
-    await key?.adoptStore(store);
+    if (confirm) await key?.adoptStore(store);
   }, async close() {
     await journal.close(); await store?.close();
     assert.equal((await journal.close()).pending, false);
@@ -47,27 +56,135 @@ async function fixture(root, forwardOwnership = true, storeAuthorityCid = author
 }
 
 test('ordinary key setup persists real owner-only material and reopens the same adopted Store generation', async () => {
-  const first = await fixture(); let saved, generation, intent, receipt;
+  const first = await fixture(); let saved, generation, binding;
   try {
     const key = await first.prepare();
     saved = await readFile(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE));
     assert.equal(saved.length, 32); assert.deepEqual(key.key, saved);
     assert.equal((await stat(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE))).mode & 0o777, 0o600);
     generation = key.keyId; assert.equal(generation, hash(saved));
-    intent = await readFile(join(first.directory, 'private-evidence-initialization.json'));
+    const pending = await readFile(join(first.directory, 'private-evidence-binding'));
+    assert.equal(pending.byteLength, 214);
+    assert.equal(pending[142], 'P'.charCodeAt(0));
+    assert.equal((await stat(join(first.directory, 'private-evidence-binding'))).mode & 0o777, 0o600);
+    await assert.rejects(key.adoptStore({storeAuthorityCid: authority}),
+      {code: 'InvalidPrivateEvidenceInstallation'});
+    await assert.rejects(key.adoptStore({storeAuthorityCid: authority, status: () => ({closed: true})}),
+      {code: 'InvalidPrivateEvidenceInstallation'});
     await first.adopt();
-    receipt = await readFile(join(first.directory, 'private-evidence-adopted.json'));
+    binding = await readFile(join(first.directory, 'private-evidence-binding'));
+    assert.deepEqual(binding.subarray(0, 142), pending.subarray(0, 142));
+    assert.equal(binding[142], 'A'.charCodeAt(0));
   } finally {await first.close();}
   const reopened = await fixture(first.root);
   try {
     const key = await reopened.prepare(); assert.equal(key.keyId, generation); assert.deepEqual(key.key, saved);
     await reopened.adopt();
-    assert.deepEqual(await readFile(join(reopened.directory, 'private-evidence-initialization.json')), intent);
-    assert.deepEqual(await readFile(join(reopened.directory, 'private-evidence-adopted.json')), receipt);
+    assert.deepEqual(await readFile(join(reopened.directory, 'private-evidence-binding')), binding);
   } finally {saved.fill(0); await reopened.close();}
 });
 
-test('ordinary adopted key loss refuses without regenerating from absence or its retained intent', async () => {
+for (const scenario of ['absent marker', 'original marker', 'foreign marker', 'replaced key']) {
+  test(`ordinary pending key binding checks the original Store and key after ${scenario}`, async t => {
+    const first = await fixture();
+    t.after(() => rm(first.root, {recursive: true, force: true}));
+    const bindingPath = join(first.directory, 'private-evidence-binding');
+    const storePath = join(first.options.storeDirectory, 'store.json');
+    let generation, pending;
+    try {
+      generation = (await first.prepare()).keyId;
+      pending = await readFile(bindingPath);
+      if (scenario !== 'absent marker') await first.adopt({confirm: false});
+    } finally {await first.close();}
+    if (scenario === 'foreign marker') {
+      const original = JSON.parse(await readFile(storePath, 'utf8'));
+      await writeFile(storePath, JSON.stringify({...original, store_authority_cid: 'sha256:' + 'b'.repeat(64)}));
+    } else if (scenario === 'replaced key') {
+      await writeFile(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE), Buffer.alloc(32, 8));
+    }
+    const reopened = await fixture(first.root);
+    try {
+      if (scenario === 'foreign marker' || scenario === 'replaced key') {
+        await assert.rejects(reopened.prepare(), {code: scenario === 'foreign marker'
+          ? 'PrivateEvidenceAdoptedStateMissing' : 'PrivateEvidenceKeyGenerationMismatch'});
+        assert.deepEqual(await readFile(bindingPath), pending);
+        return;
+      }
+      assert.equal((await reopened.prepare()).keyId, generation);
+      if (scenario === 'absent marker') {
+        await assert.rejects(stat(storePath), {code: 'ENOENT'});
+        assert.deepEqual(await readFile(bindingPath), pending);
+      } else {
+        assert.notDeepEqual(await readFile(bindingPath), pending);
+      }
+      await reopened.adopt();
+      assert.notDeepEqual(await readFile(bindingPath), pending);
+    } finally {await reopened.close();}
+  });
+}
+
+test('ordinary interrupted binding replacement ignores its private staging file on reopen', async t => {
+  const first = await fixture();
+  t.after(() => rm(first.root, {recursive: true, force: true}));
+  const binding = join(first.directory, 'private-evidence-binding');
+  let staged, generation, pending;
+  const renameOriginal = fs.promises.rename;
+  try {
+    generation = (await first.prepare()).keyId;
+    pending = await readFile(binding);
+    fs.promises.rename = async function (source, target) {
+      if (target === binding) {
+        staged = source;
+        throw Object.assign(new Error('InterruptedBindingReplacement'), {code: 'EIO'});
+      }
+      return Reflect.apply(renameOriginal, this, [source, target]);
+    };
+    syncBuiltinESMExports();
+    await assert.rejects(first.adopt(), {code: 'EIO'});
+  } finally {
+    fs.promises.rename = renameOriginal;
+    syncBuiltinESMExports();
+    await first.close();
+  }
+  assert.deepEqual(await readFile(binding), pending);
+  assert.match(staged, /\.private-evidence-adoption-/u);
+  const discarded = await readFile(staged);
+  assert.equal(discarded[142], 'A'.charCodeAt(0));
+  assert.equal((await stat(staged)).mode & 0o777, 0o600);
+  const reopened = await fixture(first.root);
+  try {
+    assert.equal((await reopened.prepare()).keyId, generation);
+    assert.deepEqual(await readFile(binding), discarded);
+    assert.deepEqual(await readFile(staged), discarded);
+  } finally {await reopened.close();}
+});
+
+for (const damage of ['lost Store', 'corrupt proof', 'missing proof']) {
+  test(`ordinary adopted key binding refuses a ${damage} without rewriting`, async t => {
+    const first = await fixture();
+    t.after(() => rm(first.root, {recursive: true, force: true}));
+    try {await first.prepare(); await first.adopt();} finally {await first.close();}
+    const bindingPath = join(first.directory, 'private-evidence-binding');
+    let original = await readFile(bindingPath);
+    if (damage === 'lost Store') {
+      await rename(first.options.storeDirectory, first.options.storeDirectory + '.test-owned-original');
+    } else if (damage === 'corrupt proof') {
+      original[original.length - 1] ^= 1;
+      await writeFile(bindingPath, original);
+    } else {
+      original = original.subarray(0, 142);
+      await writeFile(bindingPath, original);
+    }
+    const reopened = await fixture(first.root);
+    try {
+      await assert.rejects(reopened.prepare(), {code: damage === 'lost Store'
+        ? 'PrivateEvidenceAdoptedStateMissing' : 'PrivateEvidenceKeyUnavailable'});
+      assert.deepEqual(await readFile(bindingPath), original);
+    } finally {await reopened.close();}
+  });
+}
+
+test('ordinary adopted key loss refuses without regenerating from absence or its retained binding', async () => {
   const first = await fixture();
   try {await first.prepare(); await first.adopt();} finally {await first.close();}
   const path = join(first.directory, PRIVATE_EVIDENCE_KEY_FILE);
@@ -95,18 +212,38 @@ test('ordinary lost Store and key directories cannot become another first key in
   } finally {await reopened.close();}
 });
 
-test('ordinary interrupted key setup cannot generate a replacement for missing original material', async () => {
-  const first = await fixture();
-  try {await first.prepare();} finally {await first.close();}
-  const path = join(first.directory, PRIVATE_EVIDENCE_KEY_FILE);
-  await rename(path, path + '.test-owned-original');
-  const reopened = await fixture(first.root);
-  try {
-    await assert.rejects(reopened.prepare(), {code: 'PrivateEvidenceKeyUnavailable'});
-    await assert.rejects(stat(path), {code: 'ENOENT'});
-    await assert.rejects(stat(join(first.directory, 'private-evidence-adopted.json')), {code: 'ENOENT'});
-  } finally {await reopened.close();}
-});
+const privateEvidenceFiles = ['private-evidence-binding', PRIVATE_EVIDENCE_KEY_FILE];
+for (const [interruption, retained] of [
+  ['missing key', [privateEvidenceFiles[0]]],
+  ['missing binding', [privateEvidenceFiles[1]]],
+  ['empty directory', []],
+]) {
+  test(`ordinary interrupted key setup refuses ${interruption} with a reinstall message`, async () => {
+    const first = await fixture();
+    try {await first.prepare();} finally {await first.close();}
+    const fingerprints = [];
+    for (const name of privateEvidenceFiles) {
+      const path = join(first.directory, name);
+      if (retained.includes(name)) {
+        const bytes = await readFile(path);
+        fingerprints.push([path, hash(bytes)]);
+        bytes.fill(0);
+      } else {
+        await rename(path, join(first.root, `${name}.test-owned-original`));
+      }
+    }
+    const reopened = await fixture(first.root);
+    try {
+      await assert.rejects(reopened.prepare(), {code: 'PrivateEvidenceKeyUnavailable', message: /reinstall the Local Host/iu});
+      assert.deepEqual(await readdir(first.directory), retained);
+      for (const [path, expected] of fingerprints) {
+        const bytes = await readFile(path);
+        assert.equal(hash(bytes), expected);
+        bytes.fill(0);
+      }
+    } finally {await reopened.close();}
+  });
+}
 
 test('ordinary adopted key corruption refuses the changed generation without overwriting it', async () => {
   const first = await fixture();
@@ -174,6 +311,82 @@ test('ordinary concurrent setup cannot pass the same Store exclusion or replace 
     assert.deepEqual(await readFile(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE)), before);
     before.fill(0);
   } finally {await first.close();}
+});
+
+test('ordinary concurrent first setup across processes admits only one key generation', {timeout: 15000}, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-concurrent-private-key-'));
+  const directory = join(root, 'checkpoints');
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const moduleUrl = new URL('./local-continuation-evidence.mjs', import.meta.url).href;
+  const source = [
+    "import fs from 'node:fs';",
+    "import {syncBuiltinESMExports} from 'node:module';",
+    "import {once} from 'node:events';",
+    "const [moduleUrl, directory, authority] = process.argv.slice(1);",
+    "const {openNodeEvidenceKey} = await import(moduleUrl);",
+    "const lstat = fs.promises.lstat;",
+    "fs.promises.lstat = async function(path, ...rest) {",
+    "  try {return await Reflect.apply(lstat, this, [path, ...rest]);}",
+    "  catch (cause) {",
+    "    if (path === directory && cause.code === 'ENOENT') {",
+    "      const proceed = once(process, 'message');",
+    "      process.send('absent');",
+    "      await proceed;",
+    "    }",
+    "    throw cause;",
+    "  }",
+    "};",
+    "syncBuiltinESMExports();",
+    "try {",
+    "  const key = await openNodeEvidenceKey(directory, authority, {mode: 'fresh'});",
+    "  key.fill(0);",
+    "  process.send('created');",
+    "} catch (cause) {process.send(cause.code ?? 'uncoded-failure');}",
+    "process.disconnect();",
+  ].join('\n');
+  function contender() {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', source, moduleUrl, directory, authority],
+      {stdio: ['ignore', 'ignore', 'inherit', 'ipc']});
+    t.after(() => {if (child.exitCode === null) child.kill();});
+    return {child, absent: once(child, 'message'), finished: once(child, 'exit')};
+  }
+  const contenders = [contender(), contender()];
+  const observations = await Promise.all(contenders.map(({absent}) => absent.then(([message]) => message)));
+  assert.deepEqual(observations, ['absent', 'absent']);
+  const replies = contenders.map(({child}) => once(child, 'message'));
+  for (const {child} of contenders) child.send('initialize');
+  const results = (await Promise.all(replies)).map(([message]) => message).sort();
+  assert.deepEqual(results, ['PrivateEvidenceInitializationConflict', 'created']);
+  assert.deepEqual(await Promise.all(contenders.map(child => child.finished)), [[0, null], [0, null]]);
+  assert.deepEqual((await readdir(directory)).sort(), ['private-evidence-binding', PRIVATE_EVIDENCE_KEY_FILE]);
+  const key = await readFile(join(directory, PRIVATE_EVIDENCE_KEY_FILE));
+  const binding = await readFile(join(directory, 'private-evidence-binding'), 'utf8');
+  assert.equal(key.length, 32);
+  const store = hash(JSON.stringify(['local', authority]));
+  const base = store + hash(key);
+  assert.equal(binding, base + 'A' + hash('content-evidence-store:A:' + store + base));
+  key.fill(0);
+});
+
+test('ordinary public setup reopens the same key before handling Source and Effect profiles', async t => {
+  const parent = await mkdtemp(join(tmpdir(), 'actql-key-publication-root-'));
+  const root = join(parent, 'host');
+  const profile = join(parent, 'missing-profile.json');
+  const keyPath = join(root, 'checkpoints', PRIVATE_EVIDENCE_KEY_FILE);
+  t.after(() => rm(parent, {recursive: true, force: true}));
+  await assert.rejects(publishInstalledSource({directory: root, sourceProfilePath: profile}),
+    {code: 'InvalidInstalledSourceProfile'});
+  const key = await readFile(keyPath);
+  try {
+    assert.equal(key.length, 32);
+    assert.equal((await stat(join(root, 'publication', 'store.json'))).isFile(), true);
+    await assert.rejects(stat(join(root, 'requests')), {code: 'ENOENT'});
+    await assert.rejects(publishInstalledEffect({directory: root, effectProfilePath: profile}),
+      {code: 'InvalidInstalledEffectProfile'});
+    assert.deepEqual(await readFile(keyPath), key);
+  } finally {
+    key.fill(0);
+  }
 });
 
 // Exact existing-owner writer body with an explicit close-fault port around a
@@ -363,30 +576,38 @@ function publicEffectPublisher(publishProfile, {kind = 'Effect', resultPreparati
     .find(node => node.type === 'FunctionDeclaration' && node.id.name === name);
   const names = ['localPublicationStoreAuthorityCid', 'localPublicationStoreOptions',
     'preparePublicationRoot', 'publishInstalled' + kind];
-  const declarations = names.map(declaration).filter(Boolean).map(node =>
-    source.slice(node.start, node.end).replaceAll('import.meta', 'moduleLifetime')).join('\n');
+  const declarations = names.map(name => {
+    const node = declaration(name);
+    assert.ok(node, `Missing publication declaration ${name}`);
+    return source.slice(node.start, node.end).replaceAll('import.meta', 'moduleLifetime');
+  }).join('\n');
   const control = createPublicationContractControlFixture();
-  return new Function('resolve', 'join', 'userInfo', 'readFile', 'admitHostRootFormat',
+  const runtimeUrl = new URL('../../_build/js/release/build/' +
+    'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
+  return new Function('resolve', 'join', 'userInfo', 'readFile',
     'runtimeUrl', 'packageRoot', 'snapshotHostCapacityPolicy', 'snapshotHostLookupExecutionPolicy',
     'selectInstalledHostEnvironment', 'publishInstalled' + kind + 'Profile',
     'prepareOrdinaryHostJournal', 'prepareOrdinaryHostResult', 'runtimeCore',
+    'openHostInitializationPreparation', 'closeHostInitializationPreparation',
+    'createAccountConstruction', 'prepareOrdinaryLocalAccount',
     'originalInitialControlClose', 'retainInstalledHostInitializationFailure',
     'readHostResultPublicationRunRequirements', 'readHostEffectResultPublicationRunRequirements',
-    'localOutputLimits', 'cid', 'moduleLifetime', `
+    'hostResultStorePolicy', 'clientOperationError', 'cid', 'moduleLifetime', `
       const localStateRoot=()=>{throw Error('No default Root selected');};
       const assertInstalledConnectorTable=()=>{throw Error('No custom catalogue selected');};
       ${declarations}
 return publishInstalled${kind};
-    `)(resolve, join, userInfo, readFile, admitHostRootFormat,
-    new URL('data:text/javascript,export const fixture=true;'),
+    `)(resolve, join, userInfo, readFile, runtimeUrl,
     new URL('../../', import.meta.url).pathname, snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy,
     selectInstalledHostEnvironment, publishProfile,
     prepareOrdinaryHostJournal, resultPreparation, () => ({publicationControl: control}),
+    openHostInitializationPreparation, closeHostInitializationPreparation,
+    createAccountConstruction, prepareOrdinaryLocalAccount,
     originalInitialControlClose, retainInstalledHostInitializationFailure,
     () => {throw Error('Publication setup grants no Pure Run');},
     () => {throw Error('Publication setup grants no Effect Run');},
-    {maxWireBytes: 10000000}, value => 'sha256:' + createHash('sha256')
-      .update(JSON.stringify(value)).digest('hex'), import.meta);
+    hostResultStorePolicy, code => Object.assign(new Error(code), {code}),
+    value => hash(JSON.stringify(value)), import.meta);
 }
 
 test('public Effect publication initializes its original key and Store before provider publication', async () => {
@@ -416,7 +637,7 @@ test('public Effect publication initializes its original key and Store before pr
       storeDirectory: join(root, 'publication'), storeAuthorityCid: publishedContract.store_authority_cid,
       preparedOwnership: journal.privateEvidenceInitializationOwnership(),
       assertCurrent: () => journal.assertInitializationCurrent(),
-      assertFirstInitialization: () => journal.assertPrivateEvidenceFirstInitialization(),
+      rootAdmission: journal.privateEvidenceRootAdmission(),
     });
     assert.ok(key);
     assert.deepEqual(key.key, before, 'A later Host reopens the same durable original generation');

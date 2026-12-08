@@ -1,23 +1,41 @@
 ///|
+type NativeClientResultManifestRead = (
+  String,
+  String,
+  String,
+  @publication.CommittedPublicationLimits,
+) -> Result[
+  (@publication.PublicationContract, @publication.PublicationContract)?,
+  @publication_store.NativePublicationStoreIssue,
+]
+
+///|
+type NativeClientResultManifestSource = (
+  @publication_store.Store,
+  NativeClientResultManifestRead,
+)
+
+///|
+fn NativeClientBorrowedJournalWrite::manifest_read(
+  self : Self,
+  store : @publication_store.Store,
+) -> NativeClientResultManifestRead {
+  (namespace_id, scope, definition, limits) => {
+    store.inspect_committed_result_manifest_in_original_read(
+      self.rows.read_access(),
+      namespace_id,
+      scope,
+      definition,
+      limits,
+    )
+  }
+}
+
+///|
 /// Observe only the original Run's committed Result names. The opaque ID
 /// selection supplies identity, never permission. The existing journal joins
 /// its authenticated Submission and Run before this actual Store is inspected.
 /// No payload, grant, new attempt, execution or saved state is issued here.
-pub fn NativeLocalHostConnection::lookup_original_result_names_json(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  original : NativeClientOriginalRunSelection,
-  store : @publication_store.Store,
-  namespace_id : String,
-) -> Result[String?, NativeClientRunJournalIssue] {
-  self.lookup_original_result_names_json_with_operations(
-    crypto, principal, connection, original, store, namespace_id,
-  )
-}
-
-///|
 fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
@@ -26,11 +44,12 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
   original : NativeClientOriginalRunSelection,
   store : @publication_store.Store,
   namespace_id : String,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  inspect : NativeClientResultManifestRead,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
   requested_name~ : String? = None,
 ) -> Result[String?, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let authority = match
     native_local_policy_authority_for(
       self,
@@ -81,12 +100,7 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let (store_authority, device, inode) = match store.custody_location() {
-    Ok(value) => value
-    Err(issue) => return Err(PublicationObservation(issue))
-  }
-  let binding = match
-    installed_publication_binding(namespace_id, store_authority, device, inode) {
+  let binding = match run_observation_store_binding(store, namespace_id) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -98,27 +112,7 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
     nodes: 8192,
     depth: 64,
   }
-  let manifest = match operations {
-    None =>
-      store.inspect_committed_result_manifest(
-        namespace_id,
-        authority.scope,
-        definition_cid,
-        limits,
-      )
-    Some(original) => {
-      guard original.store_write is Some(write) else {
-        return Err(PublicationObservation(InvalidConfiguration))
-      }
-      store.inspect_committed_result_manifest_in_original_read(
-        write.read_access(),
-        namespace_id,
-        authority.scope,
-        definition_cid,
-        limits,
-      )
-    }
-  }
+  let manifest = inspect(namespace_id, authority.scope, definition_cid, limits)
   let names = match manifest {
     Ok(None) => None
     Err(issue) => return Err(PublicationObservation(issue))

@@ -206,7 +206,7 @@ pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
       now,
       () => binding.current_in_original_read(self, Some(request), false),
       () => binding.current_in_original_read(self, Some(request), true),
-      operations=Some(operations),
+      operations~,
     )
     .map_err(issue => Journal(issue))
   })
@@ -245,7 +245,7 @@ pub fn NativeLocalJournalCapture::accept_policy_run_in_original_read(
       original,
       now,
       () => binding.current_in_original_read(self, Some(request), true),
-      operations=Some(operations),
+      operations~,
       managed~,
     )
     .map_err(issue => Journal(issue))
@@ -330,7 +330,7 @@ fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
       request,
       now,
       () => binding.current_in_original_read(self, Some(request), false),
-      operations=Some(operations),
+      operations~,
       stdout_restore=if sink is Some(Stdout) { Some(self) } else { None },
     )
     .map_err(issue => Journal(issue))

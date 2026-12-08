@@ -49,6 +49,8 @@ priv struct NativeLocalStoreOperationReceiver {
   mut phase : LocalStoreOperationPhase
   mut business_pending : Bool
   mut borrowed_read : Bool
+  mut reading_saved_result_chunk : Bool
+  mut observing_save_cancellation : Bool
   mut return_acknowledged : Bool
   mut primary : NativeLocalStoreOperationIssue?
   mut cleanup_issue : NativeLocalStoreOperationIssue?
@@ -163,6 +165,8 @@ fn prepare_native_local_store_operation_for_domain(
     phase: StoreRouteIdle,
     business_pending: false,
     borrowed_read: false,
+    reading_saved_result_chunk: false,
+    observing_save_cancellation: false,
     return_acknowledged: false,
     primary: None,
     cleanup_issue: None,
@@ -638,6 +642,27 @@ fn NativeLocalStoreOperationReceiver::activate_original(
 }
 
 ///|
+fn NativeLocalStoreOperationReceiver::confirm_store_read(
+  self : NativeLocalStoreOperationReceiver,
+) -> Result[Unit, NativeLocalStoreOperationIssue] {
+  let lifetime_only = (
+      self.reading_saved_result_chunk && self.origin is Some(StoreFromRead)
+    ) ||
+    (
+      self.observing_save_cancellation &&
+      self.origin is Some(StoreFromRead | StoreFromBusiness)
+    )
+  let checked = if lifetime_only && self.capture.read_operation.may_reuse() {
+    // The operation already admitted this material. Each synchronous chunk or
+    // cancellation probe still verifies the exact original physical lifetime.
+    self.capture.check_original_read_lifetime()
+  } else {
+    self.capture.check_current_in_original_read()
+  }
+  checked.map_err(issue => StoreOperationCapture(issue))
+}
+
+///|
 fn NativeLocalStoreOperationReceiver::begin_original(
   self : NativeLocalStoreOperationReceiver,
   library : @sqlite.Library,
@@ -680,9 +705,7 @@ fn NativeLocalStoreOperationReceiver::begin_original(
       original.store_operation = Some(self)
       self.origin = Some(StoreFromRead)
       self.phase = StoreRouteRead
-      self.capture
-      .check_current_in_original_read()
-      .map_err(issue => StoreOperationCapture(issue))
+      self.confirm_store_read()
     }
     (@arena.ReadUnentered, _) => {
       if original.active_phase is Some(_) {
@@ -848,9 +871,7 @@ fn NativeLocalStoreOperationReceiver::route(
             let current = if self.cleanup {
               Ok(())
             } else {
-              self.capture
-              .check_current_in_original_read()
-              .map_err(issue => StoreOperationCapture(issue))
+              self.confirm_store_read()
             }
             match current {
               Err(issue) => Err(issue)

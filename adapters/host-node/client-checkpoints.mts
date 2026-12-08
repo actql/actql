@@ -18,8 +18,7 @@ import {diagnosticObserver} from '../host-common/diagnostic-observer.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate} from
   './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
-import {createPrivateEvidenceKey, loadPrivateEvidenceKey,
-  openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openNodeEvidenceKey, openContinuationEvidence} from './local-continuation-evidence.mjs';
 import {openSqliteCheckpointJournal} from
   './sqlite-checkpoint-journal.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
@@ -72,12 +71,15 @@ type Authorization = Pick<GateOptions, 'accountConfig' | 'accountConfiguration' 
   resumeAfterAnswer?: boolean; sweepPage?: number;
   observe?(name: string, detail: unknown): unknown; faultInjection?(name: string, detail: unknown): unknown;
 }>;
+type ContentEvidence = Readonly<{storeAuthorityCid: string; runtime?: unknown;
+  assertCurrent?(): unknown; rootAdmission?: 'new' | 'current'; hasSuppliedResultKey?: boolean}>;
 type Installation = Readonly<{
   root: string; namespaceId: string; authorityScopeCid: string; ownerPrincipal: string;
   siteKey: string; realizationKey: string; environmentCid: string; contractControl: ContractControl;
   authorization?: Authorization | null; source?: SourceConfiguration;
   sources?: readonly SourceConfiguration[]; sourceInventory?: SourceInventory;
   effectTarget?: SourceConfiguration; effectTargets?: readonly EffectTarget[];
+  contentEvidence?(): ContentEvidence | PromiseLike<ContentEvidence>;
   modelResumeVerifier?: JournalOptions['modelResumeVerifier']; now?(): number;
 }>;
 type AcceptanceResult = Readonly<{kind: 'dispatch' | 'run_created'; held?: never} | {
@@ -256,7 +258,7 @@ export async function installRemoteCheckpoints({root, namespaceId,
   authorityScopeCid, ownerPrincipal, siteKey, realizationKey,
   environmentCid, contractControl, authorization, source, sources, effectTarget,
   effectTargets, sourceInventory,
-  modelResumeVerifier,
+  contentEvidence, modelResumeVerifier,
   now = () => Date.now()}: Installation) {
   if (authorization === undefined) return undefined;
   if (authorization === null || typeof authorization !== 'object') {
@@ -339,16 +341,16 @@ export async function installRemoteCheckpoints({root, namespaceId,
     };
   }
   let journal: Journal | undefined;
-  let evidence: Evidence | undefined;
+  let evidence: Evidence | undefined, key: Buffer | undefined;
   try {
   const state = join(root, 'checkpoints');
-  let privateKey;
-  try { privateKey = await loadPrivateEvidenceKey(state); }
-  catch (error) {
-    if ((error as Fault)?.code !== 'PrivateEvidenceKeyUnavailable') throw error;
-    await createPrivateEvidenceKey(state);
-    privateKey = await loadPrivateEvidenceKey(state);
-  }
+  const selectedKey = await contentEvidence?.();
+  if (selectedKey === undefined) fail('PrivateEvidenceKeyUnavailable');
+  key = await openNodeEvidenceKey(state, selectedKey.storeAuthorityCid, {mode: 'checkpoint',
+    publicationBound: selectedKey.hasSuppliedResultKey !== undefined},
+    selectedKey.assertCurrent, selectedKey.runtime);
+  const checkpointKey = key;
+  const keyId = `sha256:${hex(checkpointKey)}`;
 
   // The current trusted authorization context: principal, account and the
   // admitted configuration identity. A resume under another one fails
@@ -505,8 +507,8 @@ export async function installRemoteCheckpoints({root, namespaceId,
   // Retention of held private evidence follows the journal: a waiting or
   // resuming request keeps it; an ended preparation or a terminal Run
   // releases it.
-  evidence = openContinuationEvidence({
-    stateDirectory: state, ...privateKey, contractControl,
+  const continuation = openContinuationEvidence({
+    stateDirectory: state, key: checkpointKey, keyId, contractControl,
     isTerminalRunOutcome: journal!.isTerminalRunOutcome,
     preparation(prepareAttemptId) {
       if (prepareAttemptId.startsWith('effect-') ||
@@ -531,6 +533,11 @@ export async function installRemoteCheckpoints({root, namespaceId,
         ? undefined : journal!.getRunState(current.runId)?.status};
     },
   });
+
+  evidence = Object.freeze({...continuation, async close() {
+    await continuation.close();
+    checkpointKey.fill(0);
+  }});
 
   const tuple = Object.freeze({connection: siteKey, resource: realizationKey,
     operation: 'write'});
@@ -1749,6 +1756,7 @@ export async function installRemoteCheckpoints({root, namespaceId,
   });
   } catch (cause) {
     decisionBudget.close();
+    if (evidence === undefined) key?.fill(0);
     if (journal === undefined) sourceConsumerClosed = true;
     let retainedFailure = cause;
     if (journal !== undefined) {

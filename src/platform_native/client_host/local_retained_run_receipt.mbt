@@ -73,18 +73,9 @@ pub fn NativeLocalRetainedRunReceipt::check_current_export(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let (store_authority, device, inode) = match self.store.custody_location() {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(PublicationObservation(issue)))
-  }
-  match
-    installed_publication_binding(
-      self.namespace_id,
-      store_authority,
-      device,
-      inode,
-    ) {
+  match run_observation_store_binding(self.store, self.namespace_id) {
     Ok(binding) if binding == self.store_binding => ()
+    Err(PublicationObservation(_) as issue) => return Err(Journal(issue))
     _ => return Err(ForeignOriginal)
   }
   if !self.authority.current_for(self.host.journal, self.request) {
@@ -106,6 +97,7 @@ fn NativeLocalHostConnection::observe_retained_run_receipt_with_operations(
   parent : String,
   name : String,
   operations : NativeClientJournalOperationAccess,
+  write : NativeClientBorrowedJournalWrite,
   capture : NativeLocalJournalCapture,
 ) -> Result[NativeLocalRetainedRunReceipt, NativeLocalObservedRunStateIssue] {
   if !native_local_receipt_export_path(
@@ -172,17 +164,10 @@ fn NativeLocalHostConnection::observe_retained_run_receipt_with_operations(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  let (store_authority, device, inode) = match store.custody_location() {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(PublicationObservation(issue)))
-  }
-  match
-    installed_publication_binding(namespace_id, store_authority, device, inode) {
+  match run_observation_store_binding(store, namespace_id) {
     Ok(actual) if actual == binding => ()
+    Err(PublicationObservation(_) as issue) => return Err(Journal(issue))
     _ => return Err(ForeignOriginal)
-  }
-  guard operations.store_write is Some(borrowed_journal) else {
-    return Err(OriginalUnavailable)
   }
   let (index, receipt) = match
     store.inspect_committed_run_receipt(
@@ -190,7 +175,7 @@ fn NativeLocalHostConnection::observe_retained_run_receipt_with_operations(
       authority.scope,
       @publication.publication_contract_identity(definition),
       { wire_bytes: 65536, nodes: 8192, depth: 64, },
-      borrowed_journal~,
+      borrowed_journal=write.rows,
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Err(OriginalUnavailable)
@@ -240,25 +225,25 @@ pub fn NativeLocalJournalCapture::observe_retained_run_receipt_in_original_read(
   Result[NativeLocalRetainedRunReceipt, NativeLocalObservedRunStateIssue],
   NativeLocalAdoptionIssue,
 ] {
-  self.with_current_adoption_material_in_original_read((
-    host,
-    _material,
-    operations,
-  ) => {
-    Ok(
-      host.observe_retained_run_receipt_with_operations(
-        self.crypto,
-        principal,
-        connection,
-        original,
-        store,
-        namespace_id,
-        path,
-        parent,
-        name,
-        operations,
-        self,
-      ),
-    )
-  })
+  self.with_borrowed_journal_in_original_read(
+    () => Ok(Err(OriginalUnavailable)),
+    (host, _, operations, write) => {
+      Ok(
+        host.observe_retained_run_receipt_with_operations(
+          self.crypto,
+          principal,
+          connection,
+          original,
+          store,
+          namespace_id,
+          path,
+          parent,
+          name,
+          operations,
+          write,
+          self,
+        ),
+      )
+    },
+  )
 }

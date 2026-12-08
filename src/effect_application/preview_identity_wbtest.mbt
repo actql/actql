@@ -744,3 +744,13 @@ test "Collections slices follow Preview row order rather than change order" {
     is Err(CapacityExceeded),
   )
 }
+
+///|
+test "Preview dispatch order refers to each original change exactly once" {
+  assert_eq(effect_preview_source_indexes(["a", "b"], ["b", "a"]), Some([1, 0]))
+  assert_eq(effect_preview_source_indexes([], []), Some([]))
+  assert_true(effect_preview_source_indexes(["a", "b"], ["b"]) is None)
+  assert_true(effect_preview_source_indexes(["a", "a"], ["a", "a"]) is None)
+  assert_true(effect_preview_source_indexes(["a", "b"], ["b", "b"]) is None)
+  assert_true(effect_preview_source_indexes(["a", "b"], ["b", "c"]) is None)
+}

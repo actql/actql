@@ -189,6 +189,7 @@ test "Local preparation target projects original Unicode and rejects missing or 
       body: @utf8.encode(
         "{\"Id\":\"001000000000001AAA\",\"Name\":\"e\u0301\\r\\n\"}",
       ),
+      headers: [],
     },
     limits,
   ).unwrap()
@@ -208,7 +209,7 @@ test "Local preparation target projects original Unicode and rejects missing or 
     assert_true(
       native_salesforce_target_preview(
         candidate,
-        { use_cid: local_target_test_cid("7"), status: 200, body, },
+        { use_cid: local_target_test_cid("7"), status: 200, body, headers: [], },
         limits,
       )
       is Err(Observation(@catalog.InvalidRecord)),
@@ -228,7 +229,12 @@ test "Local preparation target retains received originals even when semantic pro
   let bytes = b"{\"Id\":\"001000000000001AAA\",\"Name\":null}"
   let original = native_local_target_observation_from_response(
     request,
-    { use_cid: local_target_test_cid("7"), status: 200, body: bytes, },
+    {
+      use_cid: local_target_test_cid("7"),
+      status: 200,
+      body: bytes,
+      headers: [],
+    },
     {
       max_bytes: 4096,
       max_nodes: 100,
