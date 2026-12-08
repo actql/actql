@@ -1265,12 +1265,9 @@ export async function installRemoteCheckpoints({root, namespaceId,
           redactionPolicyCid: reviewPolicyCid}), reviewLimits);
         const review = contractControl.admitRunEvidence('review_projection',
           wire, reviewLimits);
-        const body = JSON.parse(review.wire);
         if (review.identity !== identity || review.wire !== wire ||
-            body.effect_preview_cid !== subjectCid ||
-            body.authority_scope_cid !== authorityScopeCid ||
-            body.redaction_policy_cid !== reviewPolicyCid ||
-            JSON.stringify(body.approval_claims) !== JSON.stringify(claims)) {
+            !contractControl.effectCheckpointReviewMatches(review, subjectCid,
+              authorityScopeCid, claims, reviewPolicyCid)) {
           fail('EffectReviewProjectionMismatch');
         }
         return review;
