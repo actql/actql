@@ -13,8 +13,8 @@ fn comment_sequence(
 }
 
 ///|
-fn sequence_subject_page(kind : String) -> String {
-  comment_subjects_body(kind).replace(
+fn sequence_subject_page(kind : String, count~ : String = "1") -> String {
+  comment_subjects_body(kind, count~).replace(
     old="\"hasNextPage\":true,\"endCursor\":\"subjects-next\"",
     new="\"hasNextPage\":false,\"endCursor\":null",
   )
@@ -130,11 +130,8 @@ test "comment read sequence shares page subject and row bounds across independen
   )
   let subjects = comment_sequence(max_subjects=1)
   sequence_next(subjects) |> ignore
-  sequence_accept(subjects, sequence_subject_page("Issue"))
-  sequence_next(subjects) |> ignore
-  sequence_accept(subjects, comment_read_body())
-  issue_comments_read_take_page(subjects).unwrap() |> ignore
-  sequence_next(subjects) |> ignore
+  sequence_accept(subjects, sequence_subject_page("Issue", count="0"))
+  assert_true(sequence_next(subjects).contains("pullRequests(first:"))
   assert_true(
     issue_comments_read_accept(
       subjects,
@@ -182,7 +179,7 @@ test "comment read sequence retains explicit request cardinality and original su
   issue_comments_read_next_request(read, 1).unwrap() |> ignore
   let double = sequence_subject_page("Issue").replace(
     old="\"nodes\":[",
-    new="\"nodes\":[{\"__typename\":\"Issue\",\"id\":\"other\",\"number\":8,\"updatedAt\":\"2026-10-01T00:00:00Z\"},",
+    new="\"nodes\":[{\"__typename\":\"Issue\",\"id\":\"other\",\"number\":8,\"updatedAt\":\"2026-10-01T00:00:00Z\",\"comments\":{\"totalCount\":0}},",
   )
   assert_true(
     issue_comments_read_accept(read, @utf8.encode(double))
@@ -202,5 +199,22 @@ test "comment read sequence retains explicit request cardinality and original su
   assert_true(
     issue_comments_read_accept(foreign, @utf8.encode(comment_read_body()))
     is Err(_),
+  )
+}
+
+///|
+test "an empty comment subject still participates in paginated identity checks" {
+  let read = comment_sequence()
+  assert_true(sequence_next(read).contains("issues(first:"))
+  sequence_accept(read, comment_subjects_body("Issue", count="0"))
+  let next = sequence_next(read)
+  assert_true(next.contains("issues(first:"))
+  assert_true(next.contains("subjects-next"))
+  assert_true(
+    issue_comments_read_accept(
+      read,
+      @utf8.encode(sequence_subject_page("Issue", count="0")),
+    )
+    is Err(ForeignSubject),
   )
 }

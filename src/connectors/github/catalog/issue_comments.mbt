@@ -2,7 +2,7 @@
 let comment_subject_read_query_prefix : String = "query ActqlCommentSubjects($id: ID!, $first: Int!, $after: String) { node(id: $id) { __typename ... on Repository { id databaseId nameWithOwner "
 
 ///|
-let comment_subject_read_query_suffix : String = "(first: $first, after: $after) { pageInfo { hasNextPage endCursor } nodes { __typename id number updatedAt } } } } }"
+let comment_subject_read_query_suffix : String = "(first: $first, after: $after) { pageInfo { hasNextPage endCursor } nodes { __typename id number updatedAt comments { totalCount } } } } } }"
 
 ///|
 let comment_read_query_prefix : String = "query ActqlIssueComments($id: ID!, $first: Int!, $after: String) { node(id: $id) { __typename ... on "
@@ -35,6 +35,7 @@ pub(all) struct IssueCommentSubject {
   native_type : String
   updated_at : String
   repository : GraphqlRepository
+  has_comments : Bool
 }
 
 ///|
@@ -383,7 +384,18 @@ pub fn project_issue_comment_subjects_response(
       graphql_timestamp(object, "updatedAt", false) is Ok(Some(updated_at)) else {
       return Err(InvalidResponse)
     }
-    subjects.push({ node_id, number, native_type, updated_at, repository, })
+    let count = match graphql_comment_count(object, body, limits.max_bytes) {
+      Ok(value) => value
+      Err(issue) => return Err(Row(issue))
+    }
+    subjects.push({
+      node_id,
+      number,
+      native_type,
+      updated_at,
+      repository,
+      has_comments: count > 0L,
+    })
   }
   Ok({ repository, subjects, has_next_page, end_cursor, })
 }
