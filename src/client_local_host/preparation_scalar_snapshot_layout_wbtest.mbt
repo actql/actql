@@ -197,3 +197,36 @@ test "JSON leaf snapshot preserves numeric wire bounds and empty invalid overflo
   )
   assert_true(client_local_json_leaf_wire_byte_bound(1, 1, 357913931L) is None)
 }
+
+///|
+test "completed two-column snapshot reserves observed capacity within the original 512 MiB limit" {
+  let number = @contract.primitive(NumberType, nullable=false)
+  let schema = @schema.from_fields(
+    [(@schema.Unqualified("x"), number), (@schema.Unqualified("y"), number)],
+    max_fields=2,
+    max_name_bytes=2,
+  ).unwrap()
+  // x in 0..99 and y in 0..999. The canonical logical relation contains
+  // 100000 rows, two scalar cells per row and the three envelope nodes.
+  let bytes = 1679029
+  let nodes = 300003
+  let rows = 100000
+  let estimate = completed_snapshot_capacity_estimate(
+    schema, bytes, nodes, rows, 3,
+  ).unwrap()
+  let upper = estimate.upper_bound.1 + publication_projection_execution
+  let (retained, temporary) = estimate.for_reservation()
+  let request = temporary + publication_projection_execution
+  assert_true(estimate.estimate is Some(_))
+  assert_true(retained > 0L)
+  assert_true(upper > 536870912L)
+  assert_true(request < 536870912L)
+  println(
+    "Completed snapshot100k: retention=\{retained} execution before=\{upper} after=\{request}",
+  )
+  let unknown = completed_snapshot_capacity_estimate(
+    schema, bytes, nodes, rows, 4,
+  ).unwrap()
+  assert_true(unknown.estimate is None)
+  assert_eq(unknown.for_reservation(), unknown.upper_bound)
+}

@@ -1,4 +1,4 @@
-/* Actual private selected component, original read allocator and Native
+/* Actual private selected component, original Read custody and Native
  * adapter. No installed Host, Account grant or normal profile is supplied. */
 #define _DARWIN_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
@@ -6,34 +6,53 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
-#include "owned_capacity.h"
-#include "scoped_read.h"
 #include "../../../../../src/platform_native/sqlite/sqlite_stub.c"
+#include "../../../../../src/platform_native/host_bootstrap/bootstrap_stub.c"
 
-typedef struct { actql_owned_capacity *lease; actql_read_context *context; } original;
+_Noreturn void moonbit_panic(void) { abort(); }
+
+typedef struct {
+    actql_bootstrap_backing *backing;
+    actql_bootstrap_extent *extent;
+    actql_bootstrap_region *loan;
+    actql_bootstrap_view *view;
+    actql_bootstrap_domain *domain;
+} original;
+
 static const unsigned char recipe[32] = {17};
+
 static original fresh(void) {
+    int64_t domain_bytes = 64 * (int64_t)sysconf(_SC_PAGESIZE);
     original value = {0};
-    assert(actql_native_owned_acquire(64 * (size_t)sysconf(_SC_PAGESIZE), 1, recipe, &value.lease) == 0);
-    assert(actql_native_owned_transfer(value.lease, 1, recipe) == 0);
-    assert(actql_native_owned_enter(value.lease) == 0);
-    assert(actql_read_context_create(value.lease, &value.context) == 0);
-    assert(actql_read_context_retain(value.context) == 0);
-    assert(actql_native_owned_leave(value.lease) == 0);
+    value.backing = actql_bootstrap_acquire(2 * domain_bytes, 1, recipe);
+    assert(actql_bootstrap_claim(value.backing, 1, recipe) == 0);
+    assert(actql_bootstrap_enter_scope(value.backing) == 0);
+    value.extent = actql_bootstrap_allocate_in_process_domain(value.backing, domain_bytes);
+    value.loan = actql_bootstrap_lend_region_in_process(value.backing, value.extent, 0, domain_bytes, 1);
+    value.view = actql_bootstrap_view_region_in_process(value.backing, value.extent, value.loan, 0, domain_bytes);
+    value.domain = actql_bootstrap_acquire_domain(value.view);
+    assert(actql_bootstrap_transfer_domain(value.domain) == 0);
+    assert(actql_bootstrap_leave_scope(value.backing) == 0);
+    assert(actql_bootstrap_prepare_read_context(value.domain) == 0);
     return value;
 }
 static void enter(original value) {
-    assert(actql_native_owned_enter(value.lease) == 0);
-    assert(actql_read_context_enter(value.context) == 0);
+    assert(actql_bootstrap_enter_read_context(value.domain) == 0);
 }
 static void leave(original value) {
-    assert(actql_read_context_leave(value.context) == 0);
-    assert(actql_native_owned_leave(value.lease) == 0);
+    assert(actql_bootstrap_leave_read_context(value.domain) == 0);
 }
 static void finish(original *value) {
-    assert(actql_read_context_release_after_owner_ack(value->context) == 0);
-    assert(actql_read_context_try_close(&value->context) == 0);
-    assert(actql_native_owned_try_close(&value->lease) == 0);
+    assert(actql_bootstrap_close_read_context(value->domain) == 0);
+    assert(actql_bootstrap_enter_scope(value->backing) == 0);
+    assert(actql_bootstrap_close_domain(value->view, value->domain) == 0);
+    assert(actql_bootstrap_close_region_view(value->backing, value->extent, value->loan, value->view) == 0);
+    assert(actql_bootstrap_return_region(value->backing, value->extent, value->loan) == 0);
+    assert(actql_bootstrap_retire(value->backing, value->extent) == 0);
+    assert(actql_bootstrap_leave_scope(value->backing) == 0);
+    assert(actql_bootstrap_close(value->backing) == 0);
+    moonbit_decref(value->domain); moonbit_decref(value->view); moonbit_decref(value->loan);
+    moonbit_decref(value->extent); moonbit_decref(value->backing);
 }
 static actql_sqlite_prepare_v2_fn original_prepare;
 static int ordinary_prepares;

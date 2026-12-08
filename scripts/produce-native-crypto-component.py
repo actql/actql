@@ -26,12 +26,16 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'packages/python-local-runtime/native/crypto-component'
 EXPORTS = tuple('actql_crypto_component_' + name for name in (
-    'bind', 'enter', 'leave', 'borrow_library', 'release_library', 'symbol',
-    'inventory', 'close', 'version', 'bind_current', 'enter_current',
-    'leave_current', 'is_current', 'bind_current_with_custody'))
+    'borrow_library', 'release_library', 'symbol', 'inventory', 'close', 'version',
+    'enter_current', 'leave_current', 'is_current', 'bind_current_with_custody'))
 PROVIDER_IMPORTS = frozenset(('actql_native_owned_current', 'actql_native_owned_allocate',
     'actql_native_owned_retire', 'actql_read_context_retain',
     'actql_read_context_release_after_owner_ack', 'actql_bootstrap_current_read_context'))
+COMMAND_EXPORTS = tuple(name for name in EXPORTS if name != 'actql_crypto_component_bind_current_with_custody') + (
+    'actql_crypto_component_bind_command_heap',)
+COMMAND_IMPORTS = frozenset(('actql_native_read_is_current',))
+COMMAND_READ_HEADER = ROOT / 'src/platform_native/host_bootstrap/read_lifetime.h'
+COMMAND_HEAP_FLAGS = ['-DACTQL_CRYPTO_COMMAND_HEAP', '-I' + str(COMMAND_READ_HEADER.parent)]
 LINUX_TARGET = 'x86_64-unknown-linux-gnu'
 LINUX_LIBRARY = 'libactql_crypto_component.so'
 LINUX_SYSTEM_LIBRARIES = frozenset(('libc.so.6', 'libm.so.6', 'libdl.so.2', 'libpthread.so.0'))
@@ -96,7 +100,7 @@ def verify_tool_aliases(aliases: dict) -> None:
 
 
 def produce(output: Path, openssl: Path, clang: Path, sdk: Path, *,
-            source_static: dict | None = None) -> dict[str, object]:
+            source_static: dict | None = None, command_heap: bool = False) -> dict[str, object]:
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         raise ValueError('Selected Crypto component target unavailable')
     if subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'],
@@ -106,6 +110,8 @@ def produce(output: Path, openssl: Path, clang: Path, sdk: Path, *,
     recipe_path = SOURCE / 'source.json'
     recipe = json.loads(recipe_path.read_bytes())
     inputs = {str(recipe_path): original(recipe_path)}
+    if command_heap:
+        inputs[str(COMMAND_READ_HEADER)] = original(COMMAND_READ_HEADER)
     for name in local_sources(recipe['local']):
         inputs[str(SOURCE / name)] = original(SOURCE / name)
     if source_static is None:
@@ -167,12 +173,14 @@ def produce(output: Path, openssl: Path, clang: Path, sdk: Path, *,
     inputs[str(clang)] = original(clang, 512 * 1024 * 1024)
     output.mkdir(parents=True, exist_ok=False)
     exports = output / 'component.exports'
-    exports.write_text(''.join('_' + name + '\n' for name in EXPORTS))
+    expected_exports = COMMAND_EXPORTS if command_heap else EXPORTS
+    exports.write_text(''.join('_' + name + '\n' for name in expected_exports))
     library = output / 'libactql_crypto_component.dylib'
     dependencies = output / 'component.d'
     command = [str(clang), '-isysroot', str(sdk), '-std=c11', '-O2',
                '-mmacosx-version-min=' + minimum_macos,
                '-Wall', '-Wextra', '-Werror', '-dynamiclib', '-MD', '-MF', str(dependencies),
+               *(COMMAND_HEAP_FLAGS if command_heap else []),
                '-I', str(openssl / 'include'),
                '-I', str(ROOT / 'packages/python-local-runtime/native/pre-root'),
                str(SOURCE / 'component.c'), '-Wl,-load_hidden,' + str(archive),
@@ -192,7 +200,7 @@ def produce(output: Path, openssl: Path, clang: Path, sdk: Path, *,
         compiled[str(path)] = original(path)
     names = {line.split()[-1] for line in subprocess.check_output(
         ['/Library/Developer/CommandLineTools/usr/bin/nm', '-gU', str(library)], text=True).splitlines()}
-    if names != {'_' + name for name in EXPORTS}:
+    if names != {'_' + name for name in expected_exports}:
         raise ValueError('Unexpected private Crypto exports')
     links = subprocess.check_output(
         ['/Library/Developer/CommandLineTools/usr/bin/otool', '-L', str(library)], text=True)
@@ -209,11 +217,9 @@ def produce(output: Path, openssl: Path, clang: Path, sdk: Path, *,
         raise ValueError('Crypto component requires an ambient library search path')
     undefined = subprocess.check_output(
         ['/Library/Developer/CommandLineTools/usr/bin/nm', '-u', str(library)], text=True)
-    required = ('actql_native_owned_current', 'actql_native_owned_allocate', 'actql_native_owned_retire',
-                'actql_read_context_retain', 'actql_read_context_release_after_owner_ack',
-                'actql_bootstrap_current_read_context')
-    if not all('_' + name in undefined.split() for name in required):
-        raise ValueError('Original process provider import missing')
+    required = COMMAND_IMPORTS if command_heap else PROVIDER_IMPORTS
+    if {name for name in undefined.split() if name.startswith('_actql_')} != {'_' + name for name in required}:
+        raise ValueError('Original process provider imports differ')
     verify_original_inputs(inputs, compiled)
     (output / 'OPENSSL-LICENSE.txt').write_bytes(license_path.read_bytes())
     (output / 'CRYPTO-NOTICE').write_bytes((SOURCE / 'NOTICE').read_bytes())
@@ -272,7 +278,7 @@ def source_archive_members(archive: Path, expected: dict, prefix: str, destinati
 
 def produce_darwin_source(output: Path, clang: Path, sdk: Path, seconds: int, *,
                           source_archive: Path | None = None,
-                          component_output: Path | None = None) -> dict:
+                          component_output: Path | None = None, command_heap: bool = False) -> dict:
     """Build the selected compatible static source; keep the Homebrew recipe separate."""
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         raise ValueError('Source-built Crypto requires the selected Darwin arm64 target')
@@ -407,7 +413,8 @@ raise SystemExit(result.returncode)
     inputs[str(output / 'static-source.json')] = original(output / 'static-source.json')
     if time.monotonic() >= deadline:
         raise ValueError('Source-built Crypto preparation budget exhausted')
-    return produce(component_output or output / 'component', prefix, clang, sdk, source_static=proof)
+    return produce(component_output or output / 'component', prefix, clang, sdk,
+                   source_static=proof, command_heap=command_heap)
 
 
 def validate_linux_source_profile(selected: dict) -> None:
@@ -554,7 +561,7 @@ def prepare_linux_package_inputs(destination: Path, archives: list[Path], select
 
 
 def inspect_linux_component(library: Path, *, execute=subprocess.check_output,
-                            portable: bool = False) -> dict:
+                            portable: bool = False, command_heap: bool = False) -> dict:
     observed = original(library)
     with library.open('rb') as stream:
         header = stream.read(64)
@@ -577,7 +584,8 @@ def inspect_linux_component(library: Path, *, execute=subprocess.check_output,
         undefined = [tuple(line.split()[-2:]) for line in symbols.splitlines() if line.strip()]
     dynamic = execute(['/usr/bin/readelf', '--dynamic', '--wide', str(library)], text=True)
     names = {line.split()[-1] for line in definitions.splitlines() if line.strip()}
-    if names != set(PORTABLE_EXPORTS if portable else EXPORTS):
+    expected_exports = PORTABLE_EXPORTS if portable else COMMAND_EXPORTS if command_heap else EXPORTS
+    if names != set(expected_exports):
         raise ValueError('Unexpected Linux Crypto component exports')
     imports = set()
     glibc_versions = []
@@ -596,7 +604,8 @@ def inspect_linux_component(library: Path, *, execute=subprocess.check_output,
                 if version[1] in ('dlopen', 'dlmopen', 'dlsym'):
                     raise ValueError('Portable Crypto imports a dynamic loader')
                 glibc_versions.append(tuple(map(int, version[2].split('.'))))
-    if imports != (set() if portable else PROVIDER_IMPORTS):
+    expected_imports = set() if portable else COMMAND_IMPORTS if command_heap else PROVIDER_IMPORTS
+    if imports != expected_imports:
         raise ValueError('Original Linux Crypto process provider imports differ')
     if portable and (not glibc_versions or max(glibc_versions) > (2, 28)):
         raise ValueError('Portable Crypto exceeds the ordinary Linux glibc 2.28 ABI')
@@ -619,6 +628,7 @@ def inspect_linux_component(library: Path, *, execute=subprocess.check_output,
 
 def produce_linux(output: Path, openssl: Path | None, clang: Path, seconds: int, *,
                   package_archives: list[Path] | None = None,
+                  command_heap: bool = False,
                   system_header_roots: tuple[Path, ...] = ()) -> dict:
     if platform.system() != 'Linux' or platform.machine() != 'x86_64':
         raise ValueError('Selected Linux x64 Crypto component target unavailable')
@@ -638,6 +648,8 @@ def produce_linux(output: Path, openssl: Path | None, clang: Path, seconds: int,
     if (package_archives is None) == (openssl is None):
         raise ValueError('Select exactly one Linux OpenSSL source: installed prefix or explicit package archives')
     inputs = {str(recipe_path): original(recipe_path)}
+    if command_heap:
+        inputs[str(COMMAND_READ_HEADER)] = original(COMMAND_READ_HEADER)
     for name in local_sources(recipe['local']):
         inputs[str(SOURCE / name)] = original(SOURCE / name)
     package_inputs = None
@@ -676,11 +688,13 @@ def produce_linux(output: Path, openssl: Path | None, clang: Path, seconds: int,
     obj, library = output / 'component.o', output / LINUX_LIBRARY
     run('compile', [str(clang), '-std=c11', '-O2', '-fPIC', '-fvisibility=hidden',
         '-D_GNU_SOURCE', '-Wall', '-Wextra', '-Werror', '-MD', '-MF', str(output / 'component.d'),
+        *(COMMAND_HEAP_FLAGS if command_heap else []),
         *('-I' + str(openssl / root) for root in ('include', 'include/x86_64-linux-gnu')),
         '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root'),
         '-c', str(SOURCE / 'component.c'), '-o', str(obj)])
     exports = output / 'component.exports'
-    exports.write_text('{ global:\n' + ''.join('  ' + name + ';\n' for name in EXPORTS) + 'local: *;\n};\n')
+    expected_exports = COMMAND_EXPORTS if command_heap else EXPORTS
+    exports.write_text('{ global:\n' + ''.join('  ' + name + ';\n' for name in expected_exports) + 'local: *;\n};\n')
     link = [str(clang), '-shared', str(obj), str(openssl / selected['archive']['path']),
         '-Wl,--exclude-libs,ALL', '-Wl,--version-script=' + str(exports), '-Wl,-Bsymbolic',
         '-Wl,-soname,' + LINUX_LIBRARY, '-Wl,-z,now', '-Wl,-z,relro', '-o', str(library),
@@ -705,7 +719,7 @@ def produce_linux(output: Path, openssl: Path | None, clang: Path, seconds: int,
         kind = ('dynamic' if arguments[0] == '/usr/bin/readelf' else
                 'exports' if '--defined-only' in arguments else 'imports')
         return run('observed-' + kind, arguments)
-    inspected = inspect_linux_component(library, execute=observe)
+    inspected = inspect_linux_component(library, execute=observe, command_heap=command_heap)
     dependencies = shlex.split((output / 'component.d').read_text().replace('\\\n', ' ').split(':', 1)[1])
     compiled, aliases = {}, {}
     for name in sorted(set(dependencies)):
@@ -912,6 +926,7 @@ def main() -> None:
                         help='Explicit additional Linux system-header destination root; never a fallback')
     parser.add_argument('--static-profile', choices=('homebrew26', 'source-macos11'), default='homebrew26')
     parser.add_argument('--source-archive', type=Path)
+    parser.add_argument('--command-heap', action='store_true')
     parser.add_argument('--portable', action='store_true',
                         help='Build the isolated ordinary Wasm Host Crypto primitive from pinned source')
     parser.add_argument('--portable-linux-perl-rpms', type=Path,
@@ -923,7 +938,8 @@ def main() -> None:
         raise ValueError('Additional system-header roots require a Linux Crypto component')
     if args.portable:
         if (args.source_archive is None or args.system_header_root or args.openssl_prefix is not None
-                or args.openssl_package_archive is not None or args.static_profile != 'homebrew26'):
+                or args.openssl_package_archive is not None or args.static_profile != 'homebrew26'
+                or args.command_heap):
             raise ValueError('Portable Crypto requires the pinned source archive only')
         result = produce_portable(args.output.resolve(), args.clang.resolve(strict=True),
             args.sdk.resolve(strict=True) if args.sdk is not None else None, args.seconds,
@@ -938,18 +954,21 @@ def main() -> None:
             args.clang.resolve(strict=True), args.seconds,
             package_archives=[path.resolve(strict=True) for path in args.openssl_package_archive]
                 if args.openssl_package_archive is not None else None,
+            command_heap=args.command_heap,
             system_header_roots=tuple(args.system_header_root))
     elif args.static_profile == 'source-macos11':
         if args.sdk is None or args.openssl_prefix is not None or args.openssl_package_archive is not None:
             raise ValueError('Source-built Darwin Crypto requires its SDK and source profile only')
         result = produce_darwin_source(args.output.resolve(), args.clang.resolve(strict=True),
             args.sdk.resolve(strict=True), args.seconds,
-            source_archive=args.source_archive.resolve(strict=True) if args.source_archive else None)
+            source_archive=args.source_archive.resolve(strict=True) if args.source_archive else None,
+            command_heap=args.command_heap)
     else:
         if args.sdk is None or args.openssl_prefix is None or args.source_archive is not None or args.openssl_package_archive is not None:
             raise ValueError('Darwin Crypto preparation requires its original SDK')
         result = produce(args.output.resolve(), args.openssl_prefix.resolve(strict=True),
-                         args.clang.resolve(strict=True), args.sdk.resolve(strict=True))
+                         args.clang.resolve(strict=True), args.sdk.resolve(strict=True),
+                         command_heap=args.command_heap)
     print(json.dumps({'source': result['source'], 'library': result['library']}))
 
 

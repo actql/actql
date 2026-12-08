@@ -47,22 +47,27 @@ type Authorize = {
 
 type ConnectionInput = Parameters<HostInstallation['authorizeConnection']>[0];
 type ConnectionAuthorization = Readonly<{
-  checkpointOperation: ReadonlySet<string>;
-  checkpointConnection(value: ConnectionInput): boolean;
   hostConnection(value: ConnectionInput): boolean;
   authorizeLocalRun(facts: ReadFacts): boolean | Promise<boolean>;
   namespaceId: string;
   authorityScopeCid: string;
-}>;
-const runReadOperations = new Set(['status', 'wait', 'attach', 'run-plan',
-  'owner-observations', 'lookup-request', 'lookup-submission']);
+}> & (Readonly<{profile: 'values'}> | Readonly<{
+  profile: 'retained';
+  checkpointOperation: ReadonlySet<string>;
+  checkpointConnection(value: ConnectionInput): boolean;
+}>);
+const lookupOperations = new Set(['lookup-request', 'lookup-submission']);
+const retainedRunReadOperations = new Set(['status', 'wait', 'attach', 'run-plan', 'owner-observations']);
 
-export function createLocalReadConnectionAuthorization({checkpointOperation, checkpointConnection,
-  hostConnection, authorizeLocalRun, namespaceId, authorityScopeCid}: ConnectionAuthorization) {
+export function createLocalReadConnectionAuthorization(options: ConnectionAuthorization) {
+  const {hostConnection, authorizeLocalRun, namespaceId, authorityScopeCid} = options;
   return async (value: ConnectionInput) => {
-    if (checkpointOperation.has(value.operation)) return checkpointConnection(value);
-    const connected = hostConnection(value) || value.operation === 'connect' && checkpointConnection(value);
-    if (!connected || !runReadOperations.has(value.operation)) return connected;
+    const retained = options.profile === 'retained' ? options : undefined;
+    if (retained?.checkpointOperation.has(value.operation)) return retained.checkpointConnection(value);
+    const connected = hostConnection(value) || value.operation === 'connect' && retained?.checkpointConnection(value) === true;
+    const checksRunRead = lookupOperations.has(value.operation) ||
+      retained !== undefined && retainedRunReadOperations.has(value.operation);
+    if (!connected || !checksRunRead) return connected;
     // The public entry checks the original Account before any Journal read.
     // Internal observation loops consume that decision. Named Result access
     // keeps its own permission, and Inspect checks at its funded read.

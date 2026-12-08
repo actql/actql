@@ -217,11 +217,38 @@ pub fn preparation_array_representation(
 /// Pre-entry UTF8 Source text and the existing lexical preflight controls.
 /// The caller already owns received bytes and separately admits the grammar
 /// tree. This fixed constructor DATA grants no parse/current/permission proof.
-pub fn json_source_preflight_capacity(max_bytes : Int32) -> ExecutionCapacity? {
-  if max_bytes < 1 {
+pub fn json_source_preflight_capacity(
+  max_bytes : Int32,
+  object_width_depth~ : Int32 = 0,
+) -> ExecutionCapacity? {
+  if max_bytes < 1 || object_width_depth < 0 {
     return None
   }
   let controls = @source.json_source_preflight_control_extent()
+  let mut headers = controls.record_headers + 4L
+  let mut references = controls.reference_slots + 10L
+  let mut words = controls.scalar_words + 4L
+  if object_width_depth > 0 {
+    guard @shape.collection_construction_extent({
+        records: 1L,
+        record_references: 1L,
+        record_words: 1L,
+        reference_arrays: 0L,
+        reference_items: 0L,
+        scalar_arrays: 1L,
+        scalar_items: Int32::min(max_bytes, object_width_depth).to_int64(),
+        maps: 0L,
+        map_entries: 0L,
+      })
+      is Some(width) else {
+      return None
+    }
+    // In addition to the observer and its array, cover the optional
+    // carriers and the measurement returned by the funded scan.
+    headers += width.record_headers + 5L
+    references += width.reference_slots + 7L
+    words += width.scalar_words + 5L
+  }
   preparation_execution_capacity({
     retained: {
       record_headers: 0L,
@@ -231,9 +258,9 @@ pub fn json_source_preflight_capacity(max_bytes : Int32) -> ExecutionCapacity? {
       owned_wire_bytes: 0L,
     },
     workspace: {
-      record_headers: controls.record_headers + 4L,
-      reference_slots: controls.reference_slots + 10L,
-      scalar_words: controls.scalar_words + 4L,
+      record_headers: headers,
+      reference_slots: references,
+      scalar_words: words,
       owned_utf16_units: max_bytes.to_int64(),
       owned_wire_bytes: 0L,
     },
