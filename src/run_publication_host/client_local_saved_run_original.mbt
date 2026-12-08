@@ -7,6 +7,7 @@ struct ClientLocalSavedRunOriginal {
   original : ClientSavedRunOriginal
   run_policy_wire : String
   run_observation_wire : String
+  checkpoint_companion : Bool
   owner_required : ClientLocalSavedRunSupport?
 }
 
@@ -37,7 +38,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
   custody_lost : E,
   fund_nested~ : ((Int32, Int32, Int32) -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedRunInspection[ClientLocalSavedRunOriginal, E], E] {
-  let (original, run_policy_wire, run_observation_wire) = match
+  let (original, run_policy_wire, run_observation_wire, companion) = match
     inspect_client_saved_run_with_wires(
       reference,
       row,
@@ -46,6 +47,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
       None,
       false,
       None,
+      admit_companion=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -90,6 +92,24 @@ pub fn[E] inspect_client_local_saved_run_reference(
   }
   let checkpoint = match run.checkpoint {
     None => None
+    Some(wire) if companion => {
+      guard fund_nested is Some(fund) else { return Err(custody_lost) }
+      match
+        decode_client_checkpoint_journal_companion_row(
+          wire,
+          run.definition,
+          custody_lost,
+          client_effect_checkpoint_entry_reader(
+            row.key,
+            read,
+            fund,
+            custody_lost,
+          ),
+        ) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(issue)
+      }
+    }
     Some(wire) =>
       match
         decode_client_checkpoint_journal_row(
@@ -157,6 +177,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
           original,
           run_policy_wire,
           run_observation_wire,
+          checkpoint_companion: companion,
           owner_required,
         })
       Ok(false) => Err(custody_lost)

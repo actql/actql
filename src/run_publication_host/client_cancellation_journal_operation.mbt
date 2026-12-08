@@ -260,6 +260,7 @@ pub fn client_cancellation_append_saved_physical_mutations(
     Some(saved.run_policy_wire),
     Some(saved.run_observation_wire),
     fund_encode,
+    checkpoint_companion=saved.checkpoint_companion,
   )
 }
 
@@ -274,6 +275,7 @@ fn[R] cancellation_append_physical_mutations(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  checkpoint_companion~ : Bool = false,
 ) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue] {
   let writes : Array[ClientJournalPhysicalMutation] = []
   if client_cancellation_append_accepted_head(plan) is Some(head) {
@@ -282,6 +284,7 @@ fn[R] cancellation_append_physical_mutations(
         { ..record, cancellation_head: Some(head), },
         local_run_policy_originals=policy,
         run_observation_originals=observation,
+        checkpoint_companion~,
         before_construction=Some(fund_encode),
       ) {
       Ok(value) => value

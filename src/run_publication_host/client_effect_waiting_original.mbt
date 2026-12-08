@@ -520,29 +520,7 @@ pub fn[E] read_client_effect_checkpoint_original(
   let companion = current is Some(_) && compact_run
   let limits = client_effect_ledger_wire_limits()
   let load_entry = if companion {
-    Some((checkpoint, entry) => {
-      let key = client_effect_ledger_entry_key(scope, checkpoint, entry)
-      read(CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE, key).bind(original => {
-        guard original is Some(original) &&
-          original.key == key &&
-          original.revision == 0L &&
-          original.body.length() <= limits.max_wire_bytes else {
-          return Err(custody_lost)
-        }
-        fund(original.body.length() * 3, limits.max_nodes, limits.max_depth).bind(_ => {
-            match
-              admit_client_effect_ledger_entry_original(
-                original.body,
-                scope,
-                entry,
-              ) {
-              Some(value) => Ok(value)
-              None => Err(custody_lost)
-            }
-          },
-        )
-      })
-    })
+    Some(client_effect_checkpoint_entry_reader(scope, read, fund, custody_lost))
   } else {
     None
   }

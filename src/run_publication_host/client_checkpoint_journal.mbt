@@ -405,6 +405,35 @@ pub fn[E] decode_client_checkpoint_journal_companion_row(
 }
 
 ///|
+fn[E] client_effect_checkpoint_entry_reader(
+  scope : String,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  invalid : E,
+) -> (String, String) -> Result[@effect.EffectLedgerEntry, E] {
+  let limits = client_effect_ledger_wire_limits()
+  (checkpoint, cid) => {
+    let key = client_effect_ledger_entry_key(scope, checkpoint, cid)
+    read(CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE, key).bind(original => {
+      guard original is Some(original) &&
+        original.key == key &&
+        original.revision == 0L &&
+        original.body.length() <= limits.max_wire_bytes else {
+        return Err(invalid)
+      }
+      fund(original.body.length() * 3, limits.max_nodes, limits.max_depth).bind(_ => {
+          match
+            admit_client_effect_ledger_entry_original(original.body, scope, cid) {
+            Some(entry) => Ok(entry)
+            None => Err(invalid)
+          }
+        },
+      )
+    })
+  }
+}
+
+///|
 fn[E] decode_client_checkpoint_journal_row_in_format(
   wire : String,
   definition : @publication.PublicationContract,
@@ -605,6 +634,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     return Err(invalid)
   }
   let effect_ledger : Array[@effect.EffectLedgerEntry] = []
+  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
   for stored in ledger_wires {
     let entry = match load_entry {
       Some(load) => {
@@ -635,14 +665,12 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     if entry.effect_preview_cid != artifact.checkpoint.required_artifact_cid {
       return Err(invalid)
     }
-    let prior = client_checkpoint_ledger_head(
-      effect_ledger,
-      entry.logical_item_locator_cid,
-    )
+    let prior = heads.get(entry.logical_item_locator_cid)
     if !@effect.effect_ledger_entry_follows(prior, entry) {
       return Err(invalid)
     }
     effect_ledger.push(entry)
+    heads[entry.logical_item_locator_cid] = entry
   }
   if !effect_ledger.is_empty() {
     match resume_intent.map(value => value.state) {
