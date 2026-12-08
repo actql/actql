@@ -37,23 +37,41 @@ static int actql_filesystem_release_read(actql_read_context *context,
 #endif
 }
 
-static int actql_filesystem_context_begin(actql_read_context *context) {
+static int actql_filesystem_context_begin(actql_read_context *context,
+    actql_native_read_lifetime *read) {
+#if defined(ACTQL_FILE_NATIVE_READ_CUSTODY)
+  /* The installed caller already holds the original Read across the whole
+   * operation. Stock File borrows that scope for its FD, including cleanup. */
+  (void)context;
+  return actql_native_read_is_current(read) ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
+#else
+  (void)read;
   if (context == NULL) return ACTQL_OWNED_INVALID;
   return actql_read_context_enter(context);
+#endif
+}
+static int actql_filesystem_context_end(actql_read_context *context,
+    actql_native_read_lifetime *read) {
+#if defined(ACTQL_FILE_NATIVE_READ_CUSTODY)
+  return actql_filesystem_context_begin(context, read);
+#else
+  (void)read;
+  return actql_read_context_leave(context);
+#endif
 }
 static int actql_filesystem_root_context_begin(
   actql_native_filesystem_root *root
 ) {
   if (root == NULL || !root->read_context_user)
     return ACTQL_OWNED_INVALID;
-  return actql_filesystem_context_begin(root->read_context);
+  return actql_filesystem_context_begin(root->read_context, root->read_lifetime);
 }
 static int actql_filesystem_reader_context_begin(
   actql_native_filesystem_reader *reader
 ) {
   if (reader == NULL || !reader->read_context_user)
     return ACTQL_OWNED_INVALID;
-  return actql_filesystem_context_begin(reader->read_context);
+  return actql_filesystem_context_begin(reader->read_context, reader->read_lifetime);
 }
 
 static int actql_native_filesystem_scoped_open_root_kind(
@@ -66,7 +84,7 @@ static int actql_native_filesystem_scoped_open_root_kind(
   actql_native_read_lifetime *read = NULL;
   int status = actql_filesystem_retain_read(context, &read);
   if (status != ACTQL_OWNED_OK) return status;
-  status = actql_filesystem_context_begin(context);
+  status = actql_filesystem_context_begin(context, read);
   if (status != ACTQL_OWNED_OK) {
     // No Root, allocation or descriptor was acquired by this constructor.
     int released = actql_filesystem_release_read(context, read);
@@ -81,7 +99,7 @@ static int actql_native_filesystem_scoped_open_root_kind(
   root->read_context_user = true;
   root->read_lifetime = read;
   *output = root; // Publish original failure custody before leaving the scope.
-  return actql_read_context_leave(context);
+  return actql_filesystem_context_end(context, read);
 }
 
 static int actql_native_filesystem_scoped_open_root(
@@ -112,7 +130,7 @@ static int actql_native_filesystem_scoped_open_child_root(
   actql_native_read_lifetime *read = NULL;
   int status = actql_filesystem_retain_read(context, &read);
   if (status != ACTQL_OWNED_OK) return status;
-  status = actql_filesystem_context_begin(context);
+  status = actql_filesystem_context_begin(context, read);
   if (status != ACTQL_OWNED_OK) {
     int released = actql_filesystem_release_read(context, read);
     return released == ACTQL_OWNED_OK ? status : released;
@@ -123,7 +141,7 @@ static int actql_native_filesystem_scoped_open_child_root(
   child->read_context_user = true;
   child->read_lifetime = read;
   *output = child; // Failed opens retain their own original context user too.
-  return actql_read_context_leave(context);
+  return actql_filesystem_context_end(context, read);
 }
 
 int actql_native_filesystem_scoped_open_reader(
@@ -137,7 +155,7 @@ int actql_native_filesystem_scoped_open_reader(
   actql_native_read_lifetime *read = NULL;
   int status = actql_filesystem_retain_read(context, &read);
   if (status != ACTQL_OWNED_OK) return status;
-  status = actql_filesystem_context_begin(context);
+  status = actql_filesystem_context_begin(context, read);
   if (status != ACTQL_OWNED_OK) {
     int released = actql_filesystem_release_read(context, read);
     return released == ACTQL_OWNED_OK ? status : released;
@@ -148,7 +166,7 @@ int actql_native_filesystem_scoped_open_reader(
   reader->read_context_user = true;
   reader->read_lifetime = read;
   *output = reader;
-  return actql_read_context_leave(context);
+  return actql_filesystem_context_end(context, read);
 }
 
 // These hooks bracket the WHOLE original managed caller as well as C: UTF-8
@@ -160,14 +178,14 @@ int actql_native_filesystem_scoped_root_enter(actql_native_filesystem_root *root
 }
 int actql_native_filesystem_scoped_root_leave(actql_native_filesystem_root *root) {
   if (root == NULL) return ACTQL_OWNED_INVALID;
-  return actql_read_context_leave(root->read_context);
+  return actql_filesystem_context_end(root->read_context, root->read_lifetime);
 }
 int actql_native_filesystem_scoped_reader_enter(actql_native_filesystem_reader *reader) {
   return actql_filesystem_reader_context_begin(reader);
 }
 int actql_native_filesystem_scoped_reader_leave(actql_native_filesystem_reader *reader) {
   if (reader == NULL) return ACTQL_OWNED_INVALID;
-  return actql_read_context_leave(reader->read_context);
+  return actql_filesystem_context_end(reader->read_context, reader->read_lifetime);
 }
 
 int actql_native_filesystem_scoped_inspect_generation(
@@ -178,7 +196,7 @@ int actql_native_filesystem_scoped_inspect_generation(
   int status = actql_filesystem_root_context_begin(root);
   if (status != ACTQL_OWNED_OK) return status;
   *physical = actql_native_filesystem_inspect_generation(root, name, length);
-  return actql_read_context_leave(root->read_context);
+  return actql_filesystem_context_end(root->read_context, root->read_lifetime);
 }
 
 int actql_native_filesystem_scoped_reader_next(
@@ -188,7 +206,7 @@ int actql_native_filesystem_scoped_reader_next(
   int status = actql_filesystem_reader_context_begin(reader);
   if (status != ACTQL_OWNED_OK) return status;
   *physical = actql_native_filesystem_reader_next(reader, max_bytes);
-  return actql_read_context_leave(reader->read_context);
+  return actql_filesystem_context_end(reader->read_context, reader->read_lifetime);
 }
 
 int actql_native_filesystem_scoped_reader_chunk(
@@ -198,7 +216,7 @@ int actql_native_filesystem_scoped_reader_chunk(
   int status = actql_filesystem_reader_context_begin(reader);
   if (status != ACTQL_OWNED_OK) return status;
   *output = actql_native_filesystem_reader_chunk(reader);
-  return actql_read_context_leave(reader->read_context);
+  return actql_filesystem_context_end(reader->read_context, reader->read_lifetime);
 }
 
 int actql_native_filesystem_scoped_root_error(
@@ -208,7 +226,7 @@ int actql_native_filesystem_scoped_root_error(
   int status = actql_filesystem_root_context_begin(root);
   if (status != ACTQL_OWNED_OK) return status;
   *output = actql_native_filesystem_root_error(root);
-  return actql_read_context_leave(root->read_context);
+  return actql_filesystem_context_end(root->read_context, root->read_lifetime);
 }
 int actql_native_filesystem_scoped_reader_error(
   actql_native_filesystem_reader *reader, bool opening, moonbit_bytes_t *output
@@ -218,7 +236,7 @@ int actql_native_filesystem_scoped_reader_error(
   if (status != ACTQL_OWNED_OK) return status;
   *output = opening ? actql_native_filesystem_reader_open_error(reader) :
                       actql_native_filesystem_reader_error(reader);
-  return actql_read_context_leave(reader->read_context);
+  return actql_filesystem_context_end(reader->read_context, reader->read_lifetime);
 }
 
 int actql_native_filesystem_scoped_root_close(
@@ -235,15 +253,16 @@ int actql_native_filesystem_scoped_root_close(
   }
   int status = actql_filesystem_root_context_begin(root);
   if (status != ACTQL_OWNED_OK) return status;
+  actql_native_read_lifetime *read = root->read_lifetime;
   *physical = actql_native_filesystem_root_close(root);
   if (*physical == 0) {
-    status = actql_filesystem_release_read(root->read_context, root->read_lifetime);
+    status = actql_filesystem_release_read(root->read_context, read);
     if (status == ACTQL_OWNED_OK) {
       root->read_context_user = false;
       root->read_lifetime = NULL;
     }
   }
-  int left = actql_read_context_leave(root->read_context);
+  int left = actql_filesystem_context_end(root->read_context, read);
   return status == ACTQL_OWNED_OK ? left : status;
 }
 int actql_native_filesystem_scoped_reader_close(
@@ -259,16 +278,17 @@ int actql_native_filesystem_scoped_reader_close(
   }
   int status = actql_filesystem_reader_context_begin(reader);
   if (status != ACTQL_OWNED_OK) return status;
+  actql_native_read_lifetime *read = reader->read_lifetime;
   *physical = finish ? actql_native_filesystem_reader_finish(reader) :
                        actql_native_filesystem_reader_close(reader);
   if (*physical == 0) {
-    status = actql_filesystem_release_read(reader->read_context, reader->read_lifetime);
+    status = actql_filesystem_release_read(reader->read_context, read);
     if (status == ACTQL_OWNED_OK) {
       reader->read_context_user = false;
       reader->read_lifetime = NULL;
     }
   }
-  int left = actql_read_context_leave(reader->read_context);
+  int left = actql_filesystem_context_end(reader->read_context, read);
   return status == ACTQL_OWNED_OK ? left : status;
 }
 
