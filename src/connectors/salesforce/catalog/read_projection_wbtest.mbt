@@ -136,10 +136,18 @@ test "integer comparison prefilter requires exact metadata and bounded SQL" {
     ["Score__c"],
     100,
   ).unwrap()
-  let filtered = with_exact_int_comparison(broad, "Score__c", GreaterEqual, 4).unwrap()
+  let filtered = with_exact_int_comparison(broad, "Score__c", GreaterEqual, 4, permits_filter=observed => {
+    observed == Some(true)
+  }).unwrap()
   assert_eq(
     read_projection_soql(filtered),
     "SELECT Score__c FROM Account WHERE Score__c >= 4",
+  )
+  assert_true(
+    with_exact_int_comparison(broad, "Score__c", GreaterEqual, 4, permits_filter=_ => {
+      false
+    })
+    is None,
   )
   assert_true(with_exact_int_comparison(filtered, "Score__c", Less, 8) is None)
   let negative = with_exact_int_comparison(broad, "Score__c", Less, -3).unwrap()

@@ -178,40 +178,32 @@ pub fn prepare_read_projection(
 }
 
 ///|
-pub fn read_projection_filter_capability(
-  plan : ReadProjection,
-  name : String,
-) -> Bool? {
-  for field in plan.fields {
-    if field.name == name {
-      return field.filterable.observed()
-    }
-  }
-  None
-}
-
-///|
 /// A checked 32-bit integer comparison is exact for the admitted Number
 /// domain. Text, decimal, temporal, and provider-specific coercions are not
-/// covered. The checked filter remains in the Local residual.
+/// covered. The caller can also check the Source declaration against the
+/// observed field capability. The checked filter remains in the Local residual.
 pub fn with_exact_int_comparison(
   plan : ReadProjection,
   field_name : String,
   operator : ExactIntComparison,
   threshold : Int32,
+  permits_filter~ : (Bool?) -> Bool = _ => true,
 ) -> ReadProjection? {
-  let mut eligible = false
-  for field in plan.fields {
-    if field.name == field_name &&
-      field.native_type == "int" &&
-      field.filterable.enabled() {
-      eligible = true
-    }
+  if plan.prefiltered || plan.ordered_by_id || plan.row_limit is Some(_) {
+    return None
   }
-  if !eligible ||
-    plan.prefiltered ||
-    plan.ordered_by_id ||
-    plan.row_limit is Some(_) {
+  let selected = for field in plan.fields {
+    if field.name == field_name {
+      break Some(field)
+    }
+  } nobreak {
+    None
+  }
+  guard selected is Some(field) && field.native_type == "int" else {
+    return None
+  }
+  let filterable = field.filterable.observed()
+  if !permits_filter(filterable) || filterable != Some(true) {
     return None
   }
   let symbol = match operator {
@@ -221,7 +213,7 @@ pub fn with_exact_int_comparison(
     Greater => " > "
     GreaterEqual => " >= "
   }
-  let suffix = " WHERE " + field_name + symbol + threshold.to_string()
+  let suffix = " WHERE " + field.name + symbol + threshold.to_string()
   if suffix.length() > plan.max_soql_bytes - plan.soql.length() {
     return None
   }

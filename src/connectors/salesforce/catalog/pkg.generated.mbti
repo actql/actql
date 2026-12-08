@@ -199,8 +199,6 @@ pub fn query_value_violation_json(QueryValueViolation) -> String
 
 pub fn read_projection_fields(ReadProjection) -> Array[String]
 
-pub fn read_projection_filter_capability(ReadProjection, String) -> Bool?
-
 pub fn read_projection_has_prefilter(ReadProjection) -> Bool
 
 pub fn read_projection_id_sortable(ReadProjection) -> Bool
@@ -307,7 +305,7 @@ pub fn target_preview_row_target_wire(TargetPreviewRow) -> String
 
 pub fn valid_api_name(String) -> Bool
 
-pub fn with_exact_int_comparison(ReadProjection, String, ExactIntComparison, Int32) -> ReadProjection?
+pub fn with_exact_int_comparison(ReadProjection, String, ExactIntComparison, Int32, permits_filter? : (Bool?) -> Bool) -> ReadProjection?
 
 pub fn with_id_order(ReadProjection) -> ReadProjection?
 

@@ -40,12 +40,6 @@ fn exact_int_prefilter(
     value.value is @admitted.Number(number) else {
     return None
   }
-  guard @environment.assess_pushdown_candidate(declaration, Filter, [name][:], column => {
-      @catalog.read_projection_filter_capability(plan, column)
-    })
-    is IncludeCandidate else {
-    return None
-  }
   let threshold = number.to_int()
   if threshold.to_double() != number {
     return None
@@ -58,7 +52,12 @@ fn exact_int_prefilter(
     @lower.GreaterEqual => @catalog.ExactIntComparison::GreaterEqual
     _ => return None
   }
-  @catalog.with_exact_int_comparison(plan, name, comparison, threshold)
+  @catalog.with_exact_int_comparison(plan, name, comparison, threshold, permits_filter=filterable => {
+    @environment.assess_pushdown_candidate(declaration, Filter, [name][:], _ => {
+      return filterable
+    })
+    is IncludeCandidate
+  })
 }
 
 ///|
