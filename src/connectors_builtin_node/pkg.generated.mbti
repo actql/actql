@@ -362,6 +362,8 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
+pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeAttachOutcome]
+
 pub fn client_node_installed_host_profile(Bool, String, String, Bool) -> String
 
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool
@@ -8412,6 +8414,16 @@ type JsInstalledSourceResponse
 type JsInstalledSourceResponses
 
 type NativeJsonValue
+
+type NodeAttachDefinition
+
+type NodeAttachInput
+
+type NodeAttachOriginal
+
+type NodeAttachOutcome
+
+type NodeAttachScope
 
 type NodeCommittedPublication
 

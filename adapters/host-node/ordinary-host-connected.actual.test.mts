@@ -490,6 +490,7 @@ test('ordinary configured Local can save and reopen a Run after first startup re
   const reopened = await open();
   try {
     const saved = await reopened.attach(ref);
+    assert.deepEqual(saved.ref, ref);
     assert.deepEqual(await saved.result('answer').all(), [{id: 19}]);
   } finally {await reopened.close();}
   assert(!entriesAfterRefusal.includes('state'));
@@ -540,6 +541,7 @@ test('ordinary configured Local retains explanation views and denies both lookup
 
     reads = 0;
     await writeAccount('allow', 'allow', 'deny');
+    await assert.rejects(client.attach(ref), {code: 'ClientRunAttachDenied'});
     await assert.rejects(client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
     await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
     assert.equal(reads, 0);
