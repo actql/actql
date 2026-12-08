@@ -348,13 +348,20 @@ pub fn LocalValuesExecution::material(
 }
 
 ///|
+/// Check the original Host at an outward handoff. The retained material's
+/// lifetime is checked independently by its borrower.
+pub fn LocalValuesExecution::current(self : LocalValuesExecution) -> Bool {
+  self.available.val && (self.require_current)() && self.available.val
+}
+
+///|
 pub fn LocalValuesExecution::rows(
   self : LocalValuesExecution,
 ) -> Result[Array[String], LocalValuesExecutionIssue] {
   if !self.available.val {
     return Err(MissingOutput)
   }
-  if !(self.require_current)() || !self.available.val {
+  if !self.current() {
     return Err(Fenced)
   }
   let rows : Array[String] = []
@@ -364,7 +371,7 @@ pub fn LocalValuesExecution::rows(
       Err(issue) => return Err(Driver(issue))
     }
   }
-  if !(self.require_current)() || !self.available.val {
+  if !self.current() {
     return Err(Fenced)
   }
   Ok(rows)

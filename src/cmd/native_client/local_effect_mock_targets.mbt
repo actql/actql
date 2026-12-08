@@ -159,6 +159,20 @@ fn LocalCommandBusinessPreparation::require_mock_effect_target_progress(
 }
 
 ///|
+// Borrow the Result at the target handoff while the original Request is
+// current. The pinned rows carry their own lifetime inside that boundary.
+fn LocalNativeMockEffectPlan::mock_effect_target_input(
+  state : Self,
+  proposals : LocalNativeMockEffectProposals,
+  member_index : Int32,
+) -> @strategy.CapturedEffectInput? {
+  guard state.suffix is Some(execution) && execution.current() else {
+    return None
+  }
+  @strategy.captured_effect_input_at(proposals.inputs, member_index)
+}
+
+///|
 // Account checks stay outside the Request frame. The caller supplies its
 // original suspend/enter/return boundary around each physical advance.
 fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
@@ -188,14 +202,12 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
   let policy = @run_host.client_standard_effect_computation_limits()
   for index, entry in proposals.members {
     let header = @syntax.effect_header_at(headers, index).unwrap()
-    // The retained Result's liveness follows the original Source backing.
-    // Check that borrow in its Request before returning to the Read for
-    // target authorization; neither boundary can stand in for the other.
+    // Check the Result handoff inside its Request before returning to the
+    // Read for target authorization.
     in_request(() => {
-      let input = @strategy.captured_effect_input_at(proposals.inputs, index).unwrap_or_else(() => {
-          stop("LocalOriginalEffectTargetsUnavailable")
-        },
-      )
+      let input = state
+        .mock_effect_target_input(proposals, index)
+        .unwrap_or_else(() => stop("LocalOriginalEffectTargetsUnavailable"))
       if @strategy.captured_effect_input_member_index(input) != index ||
         @strategy.captured_effect_input_stage(input) !=
         @syntax.effect_header_stage(header) {
