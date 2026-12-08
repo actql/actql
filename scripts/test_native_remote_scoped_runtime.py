@@ -141,8 +141,7 @@ class RemoteScopedComposition(unittest.TestCase):
         self.assertEqual({step[-1] for step in runtime}, expected_runtime)
         self.assertTrue(all('-DACTQL_SCOPED_READ_ALLOCATOR' not in step for step in runtime))
         self.assertFalse(any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for step in c for arg in step))
-        exports = ['-Wl,-exported_symbol,_' + symbol
-                   for symbol in MODULE.LOCAL_COMPONENT_PROVIDER_EXPORTS]
+        exports = ['-Wl,-exported_symbol,_actql_native_read_is_current']
         self.assertEqual(planned[-1][-len(exports):], exports)
         self.assertEqual(planned[-1][:-len(exports)][-2:],
                          [str(self.home / 'lib/libmoonbitrun.o'), '-lm'])
@@ -454,14 +453,14 @@ class BundleInstallerComposition(unittest.TestCase):
             self.assertFalse(record['permission'])
             self.assertFalse(record['physicalAcquired'])
 
-    def test_installer_exports_only_the_existing_component_provider_ports_at_final_link(self):
+    def test_installer_exports_only_the_component_read_check_at_final_link(self):
         for target, options, prefix in (
             ('darwin-arm64', {}, '-Wl,-exported_symbol,_'),
             ('linux-x64', {'stock_file_control_bytes': 4096}, '-Wl,--export-dynamic-symbol='),
         ):
             with self.subTest(target=target):
                 planned = self.plan(target=target, **options)
-                expected = {prefix + symbol for symbol in MODULE.LOCAL_COMPONENT_PROVIDER_EXPORTS}
+                expected = {prefix + 'actql_native_read_is_current'}
                 self.assertEqual({part for step in planned for part in step
                                   if part.startswith(prefix)}, expected)
                 selected = [step for step in planned if any(part in expected for part in step)]
@@ -714,9 +713,8 @@ class LinuxResidentComposition(unittest.TestCase):
         self.assertFalse(any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for step in c for arg in step))
         self.assertEqual(sum(any(arg.startswith('-DACTQL_RESIDENT_INITIAL_CONTROL_HEADER=') for arg in step)
                              for step in c), 1)
-        exports = {'-Wl,--export-dynamic-symbol=' + symbol
-                   for symbol in MODULE.LOCAL_COMPONENT_PROVIDER_EXPORTS}
-        self.assertEqual({arg for arg in planned[-1] if arg in exports}, exports)
+        exports = {'-Wl,--export-dynamic-symbol=actql_native_read_is_current'}
+        self.assertEqual({arg for arg in planned[-1] if arg.startswith('-Wl,--export-dynamic-symbol=')}, exports)
         self.assertFalse(any(arg in exports for step in planned[:-1] for arg in step))
 
     def test_linux_resident_recipe_keeps_original_extents_and_exact_file_control_page(self):

@@ -162,10 +162,8 @@ def _run_build_process(command, *, cwd, env, timeout, stdout, stderr,
 
 
 RESIDENT_RECIPE = Path(ENTRY) / 'initial_control_recipe.json'
-# Selected command components import these same-process physical ports.
-# No provider DLL, general symbol export or second allocator is introduced.
+# Exact ports for the retained scoped-provider diagnostic producer.
 LOCAL_COMPONENT_PROVIDER_EXPORTS = (
-    'actql_native_read_is_current',
     'actql_native_owned_current',
     'actql_native_owned_allocate',
     'actql_native_owned_retire',
@@ -175,6 +173,7 @@ LOCAL_COMPONENT_PROVIDER_EXPORTS = (
     'actql_native_file_scoped_allocate',
     'actql_native_file_scoped_free',
 )
+COMMAND_COMPONENT_EXPORTS = ('actql_native_read_is_current',)
 
 
 def selected_entry(entry: str) -> str:
@@ -485,7 +484,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                 if entry in (ENTRY, LOCAL_ENTRY, BUNDLE_ENTRY):
                     parts.extend(('-Wl,-exported_symbol,_' if target == 'darwin-arm64'
                                   else '-Wl,--export-dynamic-symbol=') + symbol
-                                 for symbol in LOCAL_COMPONENT_PROVIDER_EXPORTS)
+                                 for symbol in COMMAND_COMPONENT_EXPORTS)
             elif len(sources) != 1 or output_path.suffix != '.o':
                 raise ValueError('Each original C compile must have one source and one object')
             else:

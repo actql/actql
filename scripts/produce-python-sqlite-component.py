@@ -367,10 +367,11 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path, sdk: 
     return record
 
 
-PROCESS_IMPORTS = frozenset('actql_' + name for name in (
-    'native_owned_current', 'native_owned_retire', 'native_file_scoped_allocate',
-    'native_file_scoped_free', 'read_context_retain',
-    'read_context_release_after_owner_ack', 'bootstrap_current_read_context'))
+PROCESS_IMPORTS = frozenset((
+    'actql_native_owned_current', 'actql_native_owned_retire',
+    'actql_native_file_scoped_allocate', 'actql_native_file_scoped_free',
+    'actql_read_context_retain', 'actql_read_context_release_after_owner_ack',
+    'actql_bootstrap_current_read_context'))
 COMMAND_IMPORTS = frozenset(('actql_native_read_is_current',))
 COMMAND_EXPORTS = (EXPORTS - {'_actql_sqlite_component_bind'}) | {
     '_actql_sqlite_component_bind_command_heap'}

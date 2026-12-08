@@ -24,9 +24,9 @@ def prepare(destination: Path, moon: Path, clang: Path, sdk: Path) -> Path:
     module.prepare(moon, source)
     # Consume the existing exact finite provider export inventory. This does
     # not import or run a producer, allocate another component or select SQL.
-    recipe = ast.parse((ROOT / 'scripts/produce-native-local-sqlite-component.py').read_text())
+    recipe = ast.parse((ROOT / 'scripts/produce-python-sqlite-component.py').read_text())
     imports = next(n for n in recipe.body if isinstance(n, ast.Assign) and
-                   any(isinstance(t, ast.Name) and t.id == 'PROVIDER_IMPORTS' for t in n.targets))
+                   any(isinstance(t, ast.Name) and t.id == 'PROCESS_IMPORTS' for t in n.targets))
     ports = frozenset(ast.literal_eval(imports.value.args[0]))
     if len(ports) != 7 or any(not name.startswith('actql_') for name in ports):
         raise ValueError('Original selected component provider inventory changed')
