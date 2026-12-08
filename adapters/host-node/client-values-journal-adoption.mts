@@ -26,18 +26,18 @@ type Observed = Readonly<{configuration: Uint8Array; journal: Uint8Array}> & (
 );
 type ActiveAdoption = 'fresh' | 'retained';
 declare const installedOriginal: unique symbol, adoptedOriginal: unique symbol,
-  settingsOriginal: unique symbol, firstAdoption: unique symbol;
+  settingsOriginal: unique symbol, firstAdoption: unique symbol, accountSubject: unique symbol;
 export type SelectedNodeJournalInstallation = Readonly<{[installedOriginal]: true}>;
 export type SelectedNodeJournalAdoption<Kind extends ActiveAdoption> = Readonly<{[adoptedOriginal]: Kind}>;
 export type SelectedNodeJournalSettings = Readonly<{[settingsOriginal]: true}>;
 type FirstNodeJournalAdoption = Readonly<{[firstAdoption]: true}>;
 export type NodeValuesInstalledPolicy = Readonly<{
   original: object; dataPolicyCid: string; authorityScopeCid: string; principal: string; connection: string;
-  namedResultAuthority: boolean; then?: never;
+  namedResultAuthority: boolean; accountFile: string | undefined; then?: never;
 }>;
-export type NodeValuesPolicyFiles = Readonly<{
-  bytes: readonly Uint8Array[]; principal: string; connection?: string;
-}>;
+type AccountSubject = Readonly<{[accountSubject]: true}>;
+export type NodeValuesAccountSubject = Readonly<{original: AccountSubject; fileByteLimit(name: string): number}>;
+export type NodeValuesPolicyFiles = Readonly<{subject: NodeValuesAccountSubject; bytes: readonly Uint8Array[]}>;
 
 type ProjectSettingsRuntime = Readonly<{
   clientProjectNodeLocalSettings(
@@ -180,23 +180,35 @@ export function projectNodeLocalSettings(moon: unknown,
     installationRows: retained ? Object.freeze(rows) : undefined});
 }
 
+export function selectNodeValuesAccountSubject(moon: unknown, principal: string,
+  configured?: Readonly<{connection: string; account: object}>): NodeValuesAccountSubject {
+  const runtime = moon as Readonly<{
+    clientSelectNodeLocalAccountSubject(principal: string, connection: string | undefined, account: object | undefined): unknown;
+  }>;
+  const selected = checked(runtime.clientSelectNodeLocalAccountSubject(principal, configured?.connection, configured?.account));
+  return Object.freeze({original: runtimeField(selected, 0) as AccountSubject,
+    fileByteLimit: runtimeField(selected, 1) as NodeValuesAccountSubject['fileByteLimit']});
+}
+
 export function selectNodeValuesInstalledPolicy(moon: unknown, installation: SelectedNodeJournalInstallation,
   files: NodeValuesPolicyFiles, adoption: Uint8Array): NodeValuesInstalledPolicy {
   const runtime = moon as Readonly<{
     clientSelectNodeValuesInstalledPolicy(installation: SelectedNodeJournalInstallation,
-      originals: readonly Uint8Array[], principal: string, connection: string | undefined, adoption: Uint8Array): unknown;
+      originals: readonly Uint8Array[], subject: AccountSubject, adoption: Uint8Array): unknown;
   }>;
   if (typeof runtime?.clientSelectNodeValuesInstalledPolicy !== 'function') return fail();
-  const selected = checked(runtime.clientSelectNodeValuesInstalledPolicy(
-    installation, files.bytes, files.principal, files.connection, adoption));
+  const selected = checked(runtime.clientSelectNodeValuesInstalledPolicy(installation, files.bytes,
+    files.subject.original, adoption));
   const original = runtimeField(selected, 0);
   const dataPolicyCid = runtimeField(selected, 1);
   const authorityScopeCid = runtimeField(selected, 2);
   const principal = runtimeField(selected, 3);
   const connection = runtimeField(selected, 4);
   const namedResultAuthority = runtimeField(selected, 5);
+  const accountFile = runtimeUnboxedReferenceOption(runtimeField(selected, 6));
   if (original === null || typeof original !== 'object' || Reflect.has(original, 'then') ||
       typeof dataPolicyCid !== 'string' || typeof authorityScopeCid !== 'string' ||
-      typeof principal !== 'string' || typeof connection !== 'string' || typeof namedResultAuthority !== 'boolean') return fail();
-  return Object.freeze({original, dataPolicyCid, authorityScopeCid, principal, connection, namedResultAuthority});
+      typeof principal !== 'string' || typeof connection !== 'string' || typeof namedResultAuthority !== 'boolean' ||
+      (accountFile !== undefined && typeof accountFile !== 'string')) return fail();
+  return Object.freeze({original, dataPolicyCid, authorityScopeCid, principal, connection, namedResultAuthority, accountFile});
 }

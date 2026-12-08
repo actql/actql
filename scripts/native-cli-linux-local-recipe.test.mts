@@ -21,6 +21,7 @@ type CryptoReceipt = ComponentReceipt & {source: string; license: FileIdentity;
 type RuntimeProjection = {libraries: {abi: unknown; dependencies: string[]}[]};
 
 const sourceSha = 'a'.repeat(40), target = 'x86_64-unknown-linux-gnu';
+const darwinCryptoHeader = 'src/platform_native/host_bootstrap/read_lifetime.h';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const identity = (bytes: Uint8Array) => ({bytes: bytes.length, sha256: hash(bytes)});
 const wire = (value: unknown) => Buffer.from(JSON.stringify(value) + '\n');
@@ -74,7 +75,13 @@ function fixture(t: TestContext, platform = 'linux-x64-gnu') {
       put(join(sourceRoot, name), Buffer.from(`synthetic source: ${name}\n`));
     receipt.inputs[join(sourceRoot, capacityPath)] = providerInputs[capacityPath];
   }
-  crypto.compiled_inputs = {[join(sourceRoot, capacityPath)]: providerInputs[capacityPath]};
+  if (!linux) {
+    const path = join(sourceRoot, darwinCryptoHeader);
+    const selectedHeader = put(path, Buffer.from('synthetic command read lifetime header\n'));
+    delete crypto.inputs[join(sourceRoot, capacityPath)];
+    crypto.inputs[path] = selectedHeader;
+    crypto.compiled_inputs = {[path]: selectedHeader};
+  }
   for (const [role, receipt] of [['sqlite', sqlite], ['crypto', crypto]] as const) receipt.links =
     `synthetic:\n\t@rpath/libactql_${role}_component.dylib (compatibility version 0.0.0, current version 0.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1.0.0)\n`;
   crypto.inputs[join(cryptoPath, '../NOTICE')] = identity(cryptoNotice);
@@ -264,6 +271,26 @@ test('Darwin recipe binds source-built components, actual Mach-O ABI and both or
   const runtime: RuntimeProjection = JSON.parse(readFileSync(join(output, metadata.path)) as unknown as string);
   assert.deepEqual(runtime.libraries.map(v => v.abi), [{minimumMacOS: '11.0'}, {minimumMacOS: '11.0'}]);
   assert.deepEqual(runtime.libraries.map(v => v.dependencies), [['/usr/lib/libSystem.B.dylib'], ['/usr/lib/libSystem.B.dylib']]);
+});
+
+test('Darwin recipe requires the exact compiled command lifetime header path, size and digest', t => {
+  const f = fixture(t, 'darwin-arm64');
+  const path = join(f.options.sourceRoot, darwinCryptoHeader);
+  const header = f.crypto.compiled_inputs![path];
+  const previousPath = join(f.options.sourceRoot, 'packages/python-local-runtime/native/pre-root/owned_capacity.h');
+  for (const compiled of [
+    undefined,
+    {[previousPath]: f.sqlite.inputs[previousPath]},
+    {[join(f.root, darwinCryptoHeader)]: header},
+    {[path]: {...header, bytes: header.bytes + 1}},
+    {[path]: {...header, sha256: 'b'.repeat(64)}},
+  ]) {
+    f.crypto.compiled_inputs = compiled;
+    f.put(f.cryptoReceipt, wire(f.crypto));
+    assert.throws(() => assembleNativeLocalRecipe({...f.options, platform: 'darwin-arm64'}, f.execute),
+      /Contradictory compiled Crypto input/u);
+    assert(!existsSync(f.options.outputDirectory));
+  }
 });
 
 test('Darwin recipe refuses foreign source/profile, changed license, wrong image and ambient library search', t => {
