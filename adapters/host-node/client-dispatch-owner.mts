@@ -207,11 +207,13 @@ type InferResult = Readonly<{status: string; checkpoint?: Readonly<{checkpointCi
 type PrepareLedger = (facts: Readonly<{preparedProgram: unknown; plan: Plan; sourceCapacity?: Capacity;
   sourceCapacities?: readonly Capacity[]; direct?: Capacity; acquisition?: unknown;
   capacity?: Capacity & Keyed['capacity']; capturedContent?: boolean}>) => unknown;
-type RunInfer = ((facts: PhysicalDispatch & Readonly<{preparationHolder?: unknown;
+type InferDispatch = Omit<PhysicalDispatch, 'store'> & Readonly<{preparationHolder?: unknown;
   acquiredInfer?: unknown; acquiredContent?: unknown; originalPreparation?: unknown;
   selectModelJournal?: SelectNodeModelJournal;
   completeModelPublication?: Held['completeModelPublication'];
-  submission: Readonly<Record<string, unknown>>}>) => Awaitable<InferResult | undefined>) & {
+  submission: Readonly<Record<string, unknown>>}>;
+type RunInfer<Original extends object = Pick<PhysicalDispatch, 'store'>> =
+  ((facts: InferDispatch & Original) => Awaitable<InferResult | undefined>) & {
   prepareKeyedLedger?: PrepareLedger; prepareAcquiredLedger?: PrepareLedger;
   sourceOccurrence?(prepared: unknown, index: number): Occurrence | undefined;
 };
@@ -786,24 +788,27 @@ function selectedSampleAdoption(entry: Entry | undefined, visit: SampleProfile['
 type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection' | 'beforeDispatch' |
   'observed' | 'registry' | 'values' | 'fragment' | 'ordered' | 'namespaceId' | 'authorityScopeCid' |
   'storeAuthorityCid' | 'now' | 'preparationCustody' | 'beforePublication' |
-  'retainedRelationOutput' | 'computeConfigurations' | 'sourceProfile' | 'faultInjection'> & Readonly<{store: object}>;
+  'retainedRelationOutput' | 'computeConfigurations' | 'sourceProfile' | 'faultInjection'> &
+  Readonly<{store: object; runInfer?: RunInfer<object>}>;
 
 export function installNodeClientDispatchOwner(options: Options) {
   return installClientDispatchOwner(options, options);
 }
 
 export function installNodeValuesClientDispatchOwner(options: ValuesDispatchOptions) {
-  return installClientDispatchOwner(options, undefined);
+  return installClientDispatchOwner(options, undefined, options.runInfer);
 }
 
-function installClientDispatchOwner(options: Options | ValuesDispatchOptions, installedJournal: Options | undefined) {
+function installClientDispatchOwner(options: Options | ValuesDispatchOptions, installedJournal: Options | undefined,
+    runValuesInfer?: ValuesDispatchOptions['runInfer']) {
   const {moon, control, store, hostConnection, beforeDispatch, observed, registry, values, fragment,
     ordered, namespaceId, authorityScopeCid, storeAuthorityCid, now, preparationCustody, beforePublication,
     computeConfigurations = {}, retainedRelationOutput = false, sourceProfile, faultInjection} = options;
-  const {checkpoints, runInfer, runContent, observation,
+  const {checkpoints, runInfer: runInstalledInfer, runContent, observation,
     authorizeLogicalObservation, authorizeSampleCapture, prepareSampleStart, prepareDebugEntryResume,
     assertInstalledModelPreflight, managedComputeRequired = installedJournal === undefined,
     runPublished = runPublishedCapturedStrategy} = installedJournal ?? {};
+  const runInfer = runValuesInfer ?? runInstalledInfer;
   function requireInstalledJournal() {
     if (installedJournal === undefined) throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
     return installedJournal;
@@ -951,6 +956,19 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
   }
 
 
+  function matchesValuesExecution({plan, runTerminalContent, completeModelPublication, selectModelJournal,
+      preparedSource, preparedSources}: Held) {
+    if (plan === undefined) return false;
+    if (runTerminalContent !== undefined) return plan.kind === 'serialization';
+    const acquired = preparedSource !== undefined || preparedSources !== undefined;
+    if (plan.kind === 'infer') {
+      return runValuesInfer !== undefined && completeModelPublication !== undefined &&
+        selectModelJournal !== undefined && (!acquired || sourceProfile !== undefined);
+    }
+    return acquired ? sourceProfile !== undefined && plan.kind === 'tasks'
+      : sourceFreeValuesPolicyOriginal(plan) !== undefined;
+  }
+
   const start: Start = (submission: Submission | undefined, requested: unknown, accepted: DispatchAdmission | undefined,
     held: Held | undefined, finished?: () => unknown, gate?: RequestGate) => {
     const {principalId: actual, connection} = submission!;
@@ -977,14 +995,10 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
     delete held!.retainedDebugEntry;
     const parkDebugEntry = debugEntryExpiresAt !== undefined;
     const resumesDebug = parkDebugEntry || debugResumeCid !== undefined;
-    const captures = held!.preparedSource !== undefined || held!.preparedSources !== undefined;
     if (valuesDispatch !== undefined && (gate !== undefined || resumesDebug || retainedDebugEntry !== undefined ||
         held!.managedRun === undefined || held!.plan === undefined || held!.keyedSource !== undefined ||
         Object.hasOwn(held!, 'sampleProfile') ||
-        (runTerminalContent === undefined
-          ? captures ? sourceProfile === undefined || held!.plan.kind !== 'tasks'
-            : sourceFreeValuesPolicyOriginal(held!.plan) === undefined
-          : held!.plan.kind !== 'serialization') ||
+        !matchesValuesExecution(held!) ||
         !valuesDispatch.matches(held!.plan, requested, accepted!.ref))) {
       return Promise.resolve({refused: new Error('ClientNodeValuesDispatchOriginalUnavailable')});
     }
@@ -1872,9 +1886,8 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
         return;
       }
       if (inferring) {
-        const {store, journal} = requireInstalledJournal();
         const completeModelPublication = held!.completeModelPublication;
-        const result = await runInfer!({preparedProgram, plan: held!.plan!, store, completeModelPublication,
+        const invoke: InferDispatch = {preparedProgram, plan: held!.plan!, completeModelPublication,
           preparationHolder: entry.preparationHostBorrow,
           ...(held!.selectModelJournal === undefined ? {} : {selectModelJournal: held!.selectModelJournal}),
           acquiredInfer, acquiredContent,
@@ -1896,7 +1909,10 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
             }
             entry.cleanupOwner = execution;
             entry.valuesStop?.retainExecution?.(execution);
-          }});
+          }};
+        const result = runValuesInfer === undefined
+          ? await runInstalledInfer!({...invoke, store: requireInstalledJournal().store})
+          : await runValuesInfer(invoke);
         if (result?.status === 'waiting_checkpoint') {
           if (entry.valuesStop !== undefined) {
             const checkpoint = result.checkpoint;
@@ -1920,7 +1936,7 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
           // Stopping this physical owner is not a failed or cancelled Run;
           // the Checkpoint lifecycle remains authoritative for its next step.
           entry.observeStopped = () => recordNodeRunPhysicalStop({ref: entry.ref,
-            journal, moon, control}, null);
+            journal: requireInstalledJournal().journal, moon, control}, null);
           await step('infer_waiting_checkpoint', {ref: accepted!.ref,
             checkpointCid: checkpoint.checkpointCid});
           await settleCleanup(entry);
@@ -1938,7 +1954,7 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
           // call without a saved response. Physical stop is not an ordinary
           // failure and cannot turn that call into a completed barrier.
           entry.observeStopped = () => recordNodeRunPhysicalStop({ref: entry.ref,
-            journal, moon, control}, null);
+            journal: requireInstalledJournal().journal, moon, control}, null);
           await step('infer_needs_reconciliation', {ref: accepted!.ref});
           await settleCleanup(entry);
           await finishRun(entry);
@@ -1947,7 +1963,7 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
         // Success is the existing Store's committed index, not merely a
         // returned model value or a completed private capture.
         if (entry.cleanupOwner === undefined || completeModelPublication === undefined &&
-            await store.confirmCommittedIndex(entry.ref) === undefined) {
+            await requireInstalledJournal().store.confirmCommittedIndex(entry.ref) === undefined) {
           throw new Error('InstalledInferPublicationIncomplete');
         }
         entry.publicationCommitted = true;
