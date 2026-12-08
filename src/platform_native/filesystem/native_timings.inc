@@ -338,6 +338,11 @@ void actql_native_file_capacity_observe(const void *ledger, int32_t kind,
     int64_t reserved) {
   int saved_errno = errno;
   actql_file_capacity_scope *scope = &actql_file_capacity;
+  if (kind == 17 || kind == 18) {
+    actql_native_timing_count(kind == 17 ?
+        ACTQL_NATIVE_COUNT_LOGICAL_BYTE_CHECK : ACTQL_NATIVE_COUNT_PHYSICAL_GROW);
+    goto done;
+  }
   if (!actql_native_acceptance_enabled()) goto done;
   if (kind == 0) {
     if (scope->depth) {
