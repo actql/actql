@@ -118,11 +118,12 @@ fn construct_original_mock_effect_public_review(
     ) {
     Err(_) => return if refused.val { -4 } else { -31 }
     Ok(value) => {
-      guard @publication.effect_review_projection_binding_facts(value)
-        is Some((preview_cid, _, authority, claims)) &&
-        preview_cid == @publication.effect_preview_semantic_identity(identity) &&
-        authority == scope &&
-        claims == ["effect_scope_approved"] else {
+      guard @publication.effect_review_projection_matches(
+        value,
+        @publication.effect_preview_semantic_identity(identity),
+        scope,
+        ["effect_scope_approved"],
+      ) else {
         return -32
       }
       {

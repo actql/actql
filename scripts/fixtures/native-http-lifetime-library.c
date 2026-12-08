@@ -1,4 +1,4 @@
-/* Test-only ABI module: no network, TLS, resolver, Runtime or stop evidence. */
+/* Test-only ABI module: no network, real TLS or resolver. */
 #include <stdarg.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -72,3 +72,22 @@ void fixture_transport_callbacks(
   cleanup_callback = cleanup;
   transport_argument = data;
 }
+
+#ifdef ACTQL_HTTP_TLS_ACK_FIXTURE
+#include "../../src/platform_native/http_client/component_tls_lifetime.h"
+static int release_attempts;
+static int fixture_tls_acquire(const void *original_read) {
+  (void)original_read;
+  return 0;
+}
+static void fixture_tls_cleanup_thread(void) {}
+static int fixture_tls_release(void) { return ++release_attempts == 1 ? -1 : 0; }
+int fixture_tls_release_attempts(void) { return release_attempts; }
+const actql_http_component_tls_api *curl_actql_native_tls_api_v4(void) {
+  static const actql_http_component_tls_api api = {
+    4, sizeof(actql_http_component_tls_api), fixture_tls_acquire,
+    fixture_tls_cleanup_thread, fixture_tls_release
+  };
+  return &api;
+}
+#endif

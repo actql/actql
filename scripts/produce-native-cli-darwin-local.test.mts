@@ -39,9 +39,11 @@ test('Darwin producer selects existing same-process and source-built owners with
   const sqlite = plan.commands[0], crypto = plan.commands[1], recipe = plan.commands[2], artifact = plan.commands[3];
   assert.equal(sqlite.args[0], '/source/scripts/produce-python-sqlite-component.py');
   assert(sqlite.args.includes('--process-provider')); assert.equal(sqlite.args[sqlite.args.indexOf('--process-target') + 1], 'darwin-arm64');
+  assert(sqlite.args.includes('--command-heap'));
   assert.equal(sqlite.args[sqlite.args.indexOf('--sdk') + 1], '/SDK');
   assert(!sqlite.args.includes('--provider-receipt'));
   assert.equal(crypto.args[0], '/source/scripts/produce-native-crypto-component.py');
+  assert(crypto.args.includes('--command-heap'));
   assert.equal(crypto.args[crypto.args.indexOf('--static-profile') + 1], 'source-macos11');
   assert.equal(crypto.args[crypto.args.indexOf('--source-archive') + 1], '/inputs/openssl.tar.gz');
   assert(!crypto.args.includes('--openssl-prefix')); assert(!crypto.args.includes('--openssl-package-archive'));
