@@ -299,107 +299,106 @@ export function installClientRunSample<Definition extends Readonly<{identity: st
 }
 
 type ControlReadMeta = Readonly<{principalId: string; signal?: AbortSignal}>;
-type ResumeRequest = WireClientBodyByOperation['resume-run'] & ControlReadMeta & {operationRef?: never};
-type LookupRequest = WireClientBodyByOperation['lookup-control-operation'] & ControlReadMeta & {command?: never};
-type ControlRequest = ResumeRequest | LookupRequest;
-type CurrentAccess = Readonly<{principalId: string; connection: ControlRequest['connection']; authorize(): boolean}>;
+type ResumeRequest = WireClientBodyByOperation['resume-run'] & ControlReadMeta;
+type LookupRequest = WireClientBodyByOperation['lookup-control-operation'] & ControlReadMeta;
+export type ControlReadRequest = ResumeRequest | LookupRequest;
+type CurrentAccess = Readonly<{principalId: string; connection: ControlReadRequest['connection']; authorize(): boolean}>;
 type ControlAcceptance = Readonly<{kind: 'expired'}> | Readonly<{
   kind: 'resume_accepted'; commandCid: string; revision: number;
 }>;
-type ControlInstallation = Readonly<{
-  authorize(request: ControlRequest): boolean | PromiseLike<boolean>;
-  commandMaxWireBytes: number;
-  lookupHistory(ref: WireControlOperationRef, request: ControlRequest, scope: CurrentAccess & Readonly<{
-    reserve: SampleReserve; reserveConstruction: SampleReserve;
-  }>): WireControlOperationLookup;
-  authorizeResume?(request: ResumeRequest): boolean | PromiseLike<boolean>;
-  resumeOriginal?(ref: WireRunRef, scope: CurrentAccess & Readonly<{
-    reserve: SampleReserve; reserveOriginal: SampleReserve; signal?: AbortSignal;
-  }>, wire: string): ControlAcceptance | undefined | Promise<ControlAcceptance | undefined>;
+type HistoryFunding = Readonly<{authorize(): boolean; reserve: SampleReserve; reserveConstruction: SampleReserve}>;
+export type ControlHistoryInstallation = Readonly<{
+  authorize(request: ControlReadRequest): boolean | PromiseLike<boolean>;
+  lookupHistory(ref: WireControlOperationRef, request: ControlReadRequest, scope: HistoryFunding): WireControlOperationLookup;
   readWorkspace: Readonly<{
-    begin(request: ControlRequest): unknown;
-    metadata(request: ControlRequest, bytes: number): undefined;
-    construction(request: ControlRequest, peak: number): undefined;
-    metadataFinish?(request: ControlRequest): unknown;
-    close(request: ControlRequest, failure: unknown): unknown;
+    begin(request: ControlReadRequest): unknown;
+    metadata(request: ControlReadRequest, bytes: number): undefined;
+    construction(request: ControlReadRequest, peak: number): undefined;
+    close(request: ControlReadRequest, failure: unknown): unknown;
   }>;
 }>;
+type ResumeInstallation = ControlHistoryInstallation & Readonly<{
+  commandMaxWireBytes: number;
+  authorizeResume(request: ResumeRequest): boolean | PromiseLike<boolean>;
+  resumeOriginal(ref: WireRunRef, scope: CurrentAccess & Readonly<{
+    reserve: SampleReserve; reserveOriginal: SampleReserve; signal?: AbortSignal;
+  }>, wire: string): ControlAcceptance | undefined | Promise<ControlAcceptance | undefined>;
+  readWorkspace: {metadataFinish(request: ResumeRequest): unknown};
+}>;
 
-// Read the exact receipt retained by the accepting Journal, alongside its
-// original acceptance observation, independently of the live Driver.
-export function installClientControlOperationLookup({authorize, commandMaxWireBytes, lookupHistory, readWorkspace,
-  authorizeResume, resumeOriginal}: ControlInstallation) {
+async function withControlRead<Value>(request: ControlReadRequest, workspace: ControlHistoryInstallation['readWorkspace'],
+  use: () => Value | PromiseLike<Value>) {
+  request.signal?.throwIfAborted();
+  workspace.begin(request);
+  let primary;
+  try {return await use();}
+  catch (error) {primary = error; throw error;}
+  finally {workspace.close(request, primary);}
+}
+
+function immediateControlDecision(decision: boolean | PromiseLike<boolean>) {
+  if (decision !== true && decision !== false && typeof decision?.then === 'function') void Promise.resolve(decision).catch(() => {});
+  return decision === true;
+}
+
+function controlFunding(request: ControlReadRequest, workspace: ControlHistoryInstallation['readWorkspace'],
+  authorize: () => boolean): HistoryFunding {
+  return {authorize, reserve: bytes => workspace.metadata(request, bytes),
+    reserveConstruction: peak => workspace.construction(request, peak)};
+}
+
+export function installClientControlHistoryLookup({authorize, lookupHistory, readWorkspace}: ControlHistoryInstallation) {
   if (![authorize, lookupHistory, readWorkspace?.begin, readWorkspace?.metadata, readWorkspace?.construction,
-    readWorkspace?.close]
-    .every(method => typeof method === 'function')) {
+    readWorkspace?.close].every(method => typeof method === 'function')) {
     throw new TypeError('InvalidClientControlOperationLookupInstallation');
   }
-  if (resumeOriginal !== undefined && [resumeOriginal, authorizeResume, readWorkspace.metadataFinish]
-    .some(method => typeof method !== 'function')) {
-    throw new TypeError('InvalidClientControlOperationResumeInstallation');
-  }
+  return <Value,>(request: LookupRequest, consume: (answer: WireControlOperationLookup) => Value | PromiseLike<Value>) =>
+    withControlRead(request, readWorkspace, () => {
+      const current = () => {request.signal?.throwIfAborted(); return immediateControlDecision(authorize(request));};
+      const answer = lookupHistory(request.operationRef, request, controlFunding(request, readWorkspace, current));
+      if (!current()) throw failure('RunObservationAccessDenied');
+      return consume(answer);
+    });
+}
+
+export function installClientRunResume({authorize, authorizeResume, commandMaxWireBytes, lookupHistory,
+  resumeOriginal, readWorkspace}: ResumeInstallation) {
+  if (![authorize, authorizeResume, resumeOriginal, lookupHistory, readWorkspace?.begin, readWorkspace?.metadata,
+    readWorkspace?.construction, readWorkspace?.metadataFinish, readWorkspace?.close]
+    .every(method => typeof method === 'function')) throw new TypeError('InvalidClientControlOperationResumeInstallation');
   const acceptanceUnknown = Object.freeze({state: 'unknown', reason: 'control_acceptance_unknown'});
-  return async <Value,>(request: ControlRequest,
-    consume: (view: WireControlOperationLookup) => Value | PromiseLike<Value>) => {
-    const resuming = request.command !== undefined;
-    if (resuming && resumeOriginal === undefined) throw failure('ClientOperationUnavailable');
-    const authorizeCurrent = () => {
-      request.signal?.throwIfAborted();
-      const allowed = authorize(request);
-      if (allowed !== true && allowed !== false && typeof allowed?.then === 'function') {
-        void Promise.resolve(allowed).catch(() => {});
-      }
-      if (allowed !== true || !resuming) return allowed === true;
-      const canResume = authorizeResume!(request);
-      if (canResume !== true && canResume !== false && typeof canResume?.then === 'function') {
-        void Promise.resolve(canResume).catch(() => {});
-      }
-      return canResume === true;
-    };
-    request.signal?.throwIfAborted();
-    let primary;
-    readWorkspace.begin(request);
-    try {
-      const operationRef = resuming ? resumeControlOperationRef(request.command) : request.operationRef;
-      const scope = {
-        principalId: request.principalId, connection: request.connection, authorize: authorizeCurrent,
+  return <Value,>(request: ResumeRequest, consume: (answer: WireControlOperationLookup) => Value | PromiseLike<Value>) =>
+    withControlRead(request, readWorkspace, async () => {
+      const current = () => {
+        request.signal?.throwIfAborted();
+        return immediateControlDecision(authorize(request)) && immediateControlDecision(authorizeResume(request));
       };
-      const reserveConstruction: SampleReserve = peak => readWorkspace.construction(request, peak);
+      const operation = resumeControlOperationRef(request.command);
+      const fund = controlFunding(request, readWorkspace, current);
+      if (!current()) throw failure('RunObservationAccessDenied');
+      fund.reserve(commandMaxWireBytes);
+      if (!current()) throw failure('RunObservationAccessDenied');
       let ambiguous = false;
-      if (resuming) {
-        if (!authorizeCurrent()) throw failure('RunObservationAccessDenied');
-        readWorkspace.metadata(request, commandMaxWireBytes);
-        if (!authorizeCurrent()) throw failure('RunObservationAccessDenied');
-        try {
-          const wire = canonicalJson(request.command);
-          if (Buffer.byteLength(wire, 'utf8') > commandMaxWireBytes) throw failure('ClientRunDebugEntryInvalidCommand');
-          const result = resumeOriginal!(request.ref, {...scope, reserve: reserveConstruction,
-            reserveOriginal: bytes => readWorkspace.metadata(request, bytes), signal: request.signal}, wire);
-          const accepted = result instanceof Promise ? await result : result;
-          if (accepted?.kind === 'expired') throw failure('ClientRunDebugEntryExpired');
-          if (accepted?.kind !== 'resume_accepted' || accepted.commandCid !== operationRef.command_cid ||
-              accepted.revision !== operationRef.accepted_from_revision + 1) {
-            throw failure('InvalidClientHostControlOperationLookup');
-          }
-        } catch (issue) {
-          const error = issue as {code?: string; outcome?: string} | undefined;
-          if (error?.code === 'ClientRunDebugEntryDenied') throw failure('RunObservationAccessDenied');
-          if (error?.outcome !== 'unknown' && error?.code !== 'ClientRunDebugEntryReconciliationRequired') throw issue;
-          ambiguous = true;
-        }
-        // Command wire and issuance scratch have ended. The same Read funds
-        // any new committed observation before its original egress.
-        readWorkspace.metadataFinish!(request);
+      try {
+        const wire = canonicalJson(request.command);
+        if (Buffer.byteLength(wire, 'utf8') > commandMaxWireBytes) throw failure('ClientRunDebugEntryInvalidCommand');
+        const result = resumeOriginal(request.ref, {principalId: request.principalId, connection: request.connection,
+          authorize: current, reserve: fund.reserveConstruction, reserveOriginal: fund.reserve, signal: request.signal}, wire);
+        const accepted = result instanceof Promise ? await result : result;
+        if (accepted?.kind === 'expired') throw failure('ClientRunDebugEntryExpired');
+        if (accepted?.kind !== 'resume_accepted' || accepted.commandCid !== operation.command_cid ||
+            accepted.revision !== operation.accepted_from_revision + 1) throw failure('InvalidClientHostControlOperationLookup');
+      } catch (issue) {
+        const error = issue as {code?: string; outcome?: string} | undefined;
+        if (error?.code === 'ClientRunDebugEntryDenied') throw failure('RunObservationAccessDenied');
+        if (error?.outcome !== 'unknown' && error?.code !== 'ClientRunDebugEntryReconciliationRequired') throw issue;
+        ambiguous = true;
       }
-      const answer = ambiguous ? acceptanceUnknown : lookupHistory(operationRef, request, {...scope,
-        reserve: bytes => readWorkspace.metadata(request, bytes), reserveConstruction});
-      if (resuming && !ambiguous && answer.state !== 'found') throw failure('InvalidClientHostControlOperationLookup');
+      readWorkspace.metadataFinish(request);
+      const answer = ambiguous ? acceptanceUnknown : lookupHistory(operation, request, fund);
+      if (!ambiguous && answer.state !== 'found') throw failure('InvalidClientHostControlOperationLookup');
       if (ambiguous && !withinResultDescriptionLimits(answer, request)) throw failure('RunControlReadLimit');
-      if (!authorizeCurrent()) throw failure('RunObservationAccessDenied');
-      return await consume(answer);
-    } catch (error) {
-      primary = error;
-      throw error;
-    } finally {readWorkspace.close(request, primary);}
-  };
+      if (!current()) throw failure('RunObservationAccessDenied');
+      return consume(answer);
+    });
 }
