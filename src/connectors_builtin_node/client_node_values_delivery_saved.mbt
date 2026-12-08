@@ -22,6 +22,9 @@ fn[T] with_node_values_saved_result(
   ) -> Result[T, ClientNodeValuesStoredPublicationIssue],
   record_stamp~ : ((@publication_host.ClientJournalOriginalDataStamp) -> Unit)? = None,
 ) -> Result[T, ClientNodeValuesStoredPublicationIssue] {
+  if !policy.matches_configured_run_scope(authority_scope_cid) {
+    return Err(AccessDenied)
+  }
   let limits = node_committed_result_limits()
   let (_, _, named) = @publication_host.client_local_node_values_installed_control(
     policy,
