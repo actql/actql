@@ -5,11 +5,12 @@ struct ModelCallSettlementJournalWrite {
   entry : @model.ModelCallEntryJournalWrite
   guards : Array[@publication_host.ClientJournalPhysicalExactRow]
   mutation : @publication_host.ClientJournalPhysicalMutation
+  holdings : Array[(String, @publication.RunEvidenceValue)]
 }
 
 ///|
-/// The installed caller supplies its exact authenticated Publisher binding
-/// and returns the Store proof leaves separately before offering the Write.
+/// The installed caller offers the index with its evidence holdings under
+/// the same authenticated Publisher binding.
 pub fn prepare_call_settlement_journal_write(
   active : Execution,
   proof : ModelCallSettlementOriginal,
@@ -96,7 +97,7 @@ pub fn prepare_call_settlement_journal_write(
     "sha256:" + @sha.hex(entry_row.body),
     proof.leaves,
     index_limit,
-  ).map(body => {
+  ).map(encoded => {
     Some({
       entry,
       guards: [
@@ -106,9 +107,17 @@ pub fn prepare_call_settlement_journal_write(
           row: entry_row,
         },
       ],
-      mutation: { target, expected_revision: None, body, },
+      mutation: { target, expected_revision: None, body: encoded.body, },
+      holdings: encoded.holdings,
     })
   })
+}
+
+///|
+pub fn ModelCallSettlementJournalWrite::holdings(
+  self : Self,
+) -> Array[(String, @publication.RunEvidenceValue)] {
+  self.holdings.copy()
 }
 
 ///|

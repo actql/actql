@@ -210,12 +210,12 @@ pub fn produce_portable_model_settlement_store(
         proof.leaves,
         model_settlement_index_limit,
       )
-      is Ok(index) else {
+      is Ok(encoded) else {
       return -34
     }
-    let mut frame = index
+    let mut frame = encoded.body
     let mut offset = 0
-    for leaf in proof.leaves {
+    for (_, leaf) in encoded.holdings {
       let (bytes, _, _) = @publication.run_evidence_value_wire_usage(leaf).unwrap()
       let next = offset + bytes + 28
       guard next <= packet.length() &&
@@ -233,7 +233,7 @@ pub fn produce_portable_model_settlement_store(
       @buffers.supply_buffer_output(value.pool, output.slot, frame),
     )
     if result == 0 {
-      store.index = Some(index)
+      store.index = Some(encoded.body)
     }
     result
   })

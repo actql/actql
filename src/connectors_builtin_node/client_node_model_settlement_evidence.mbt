@@ -1,0 +1,174 @@
+///|
+pub(all) struct ClientNodeModelEvidenceStorage {
+  key : Bytes
+  max_record_bytes : Int32
+  capacity_bytes : Int64
+  capacity_objects : Int64
+  fund : (Int64) -> Bool
+}
+
+///|
+#external
+priv type NodeModelEvidenceCipher
+
+///|
+#module("node:crypto")
+extern "js" fn node_model_evidence_cipher(
+  algorithm : String,
+  key : Bytes,
+  nonce : Bytes,
+) -> NodeModelEvidenceCipher = "createCipheriv"
+
+///|
+extern "js" fn NodeModelEvidenceCipher::aad(self : Self, aad : Bytes) -> Unit = "(cipher, aad) => { cipher.setAAD(aad); }"
+
+///|
+extern "js" fn NodeModelEvidenceCipher::encrypt(
+  self : Self,
+  bytes : Bytes,
+) -> Bytes = "(cipher, bytes) => cipher.update(bytes)"
+
+///|
+extern "js" fn NodeModelEvidenceCipher::finish(self : Self) -> Bytes = "cipher => cipher.final()"
+
+///|
+extern "js" fn NodeModelEvidenceCipher::tag(self : Self) -> Bytes = "cipher => cipher.getAuthTag()"
+
+///|
+fn seal_node_model_evidence(
+  key : Bytes,
+  evidence : @publication.RunEvidenceValue,
+) -> Bytes? {
+  let role = @publication.run_evidence_value_name(evidence)
+  let cid = @publication.run_evidence_value_identity(evidence)
+  guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
+    return None
+  }
+  let nonce = node_content_random_bytes(12)
+  let cipher = node_model_evidence_cipher("aes-256-gcm", key, nonce)
+  cipher.aad(aad)
+  let plain = @utf8.encode(@publication.run_evidence_value_json(evidence))
+  let encrypted = cipher.encrypt(plain)
+  let tail = cipher.finish()
+  @publication.encode_private_evidence_envelope(
+    nonce + encrypted + tail + cipher.tag(),
+  )
+}
+
+///|
+let model_evidence_namespace = "model_evidence_custody"
+
+///|
+fn model_evidence_reservation_key(holding : String) -> String {
+  "model-evidence:" + holding
+}
+
+///|
+/// Stage the closed settlement inventory under the existing publication quota.
+/// The caller inserts these records and the index in this same Write.
+fn stage_node_model_settlement_evidence(
+  rows : @node_journal.WriteRows,
+  original : @infer_host.ModelCallSettlementJournalWrite,
+  storage : ClientNodeModelEvidenceStorage,
+  max_reservations : Int64,
+) -> Result[
+  Array[@publication_host.ClientJournalPhysicalMutation],
+  @model.ModelCallEntryJournalIssue,
+] {
+  let holdings = original.holdings()
+  let count = holdings.length().to_int64()
+  let mut retained = 0L
+  let mut working = 0L
+  for (_, evidence) in holdings {
+    guard @publication.run_evidence_value_wire_usage(evidence)
+      is Some((bytes, _, _)) &&
+      @publication.private_evidence_record_bytes(bytes) is Some(quoted) &&
+      quoted <= storage.max_record_bytes else {
+      return Err(@model.Limit)
+    }
+    let envelope = quoted.to_int64()
+    retained += envelope
+    // The synchronous cipher workspace retires before the next leaf.
+    working = working.max(4L * bytes.to_int64() + 2L * envelope + 512L)
+  }
+  let quota = "publication_payload"
+  guard read_node_journal_capacity(rows, quota) is Some(usage) &&
+    !usage.records_present &&
+    !usage.payload_bytes_present else {
+    return Err(@model.ForeignOriginal)
+  }
+  let used = usage.in_namespace.unwrap_or({ bytes: 0L, objects: 0L, count: 0L, })
+  guard @capacity_arithmetic.journal_reservation_fits(
+      (used.bytes, used.objects),
+      (retained, count),
+      (storage.capacity_bytes, storage.capacity_objects),
+    ) &&
+    @capacity_arithmetic.journal_reservation_fits(
+      (usage.total, 0L),
+      (count, 0L),
+      (max_reservations, 0L),
+    ) &&
+    (storage.fund)(retained + working) else {
+    return Err(@model.Limit)
+  }
+  let mutations : Array[@publication_host.ClientJournalPhysicalMutation] = Array(
+    capacity=holdings.length(),
+  )
+  let mut bytes = 0L
+  for (holding, evidence) in holdings {
+    guard seal_node_model_evidence(storage.key, evidence) is Some(body) else {
+      return Err(@model.Encoding)
+    }
+    let extent = body.length().to_int64()
+    bytes += extent
+    insert_node_delivery_reservation(
+      rows,
+      quota,
+      model_evidence_reservation_key(holding),
+      extent,
+      1L,
+    )
+    mutations.push({
+      target: { namespace_name: model_evidence_namespace, key: holding, },
+      expected_revision: None,
+      body,
+    })
+  }
+  guard bytes == retained else { return Err(@model.Encoding) }
+  if usage.in_namespace is Some(_) {
+    advance_node_delivery_namespace_usage(
+      rows,
+      quota,
+      used.bytes,
+      used.objects,
+      used.count,
+      used.bytes + bytes,
+      used.objects + count,
+      used.count + count,
+    )
+  } else {
+    insert_node_delivery_namespace_usage(rows, quota, bytes, count, count)
+  }
+  advance_node_delivery_total(rows, usage.total, usage.total + count)
+  Ok(mutations)
+}
+
+///|
+fn node_model_settlement_evidence_matches(
+  rows : @node_journal.ReadRows,
+  mutation : @publication_host.ClientJournalPhysicalMutation,
+) -> Bool {
+  rows.matches_exact(
+    mutation.target.namespace_name,
+    mutation.target.key,
+    0L,
+    mutation.body,
+  ) &&
+  observe_node_model_scope(rows, {
+    namespace_name: "publication_payload",
+    key: model_evidence_reservation_key(mutation.target.key),
+  })
+  is Some(reservation) &&
+  reservation.bytes == mutation.body.length().to_int64() &&
+  reservation.objects == 1L
+}

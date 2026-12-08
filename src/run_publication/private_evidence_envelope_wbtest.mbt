@@ -2,6 +2,7 @@
 test "private evidence retains exact nonce ciphertext and tag wire" {
   let encrypted = b"abcdefghijkl" + b"f" + b"0123456789ABCDEF"
   let wire = "{\"version\":\"actql-private-publication-evidence/0.1\",\"nonce\":\"YWJjZGVmZ2hpamts\",\"tag\":\"MDEyMzQ1Njc4OUFCQ0RFRg==\",\"ciphertext\":\"Zg==\"}"
+  assert_eq(private_evidence_record_bytes(1), Some(wire.length()))
   assert_eq(
     encode_private_evidence_envelope(encrypted),
     Some(@utf8.encode(wire)),

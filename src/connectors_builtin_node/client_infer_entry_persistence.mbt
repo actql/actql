@@ -69,7 +69,7 @@ type NodeModelCapacityPlan = ((Int64, Int64)?, (Int64, Int64, Int64), Int64) -> 
 type NodeModelChange[Plan] = (
   Plan,
   FixedArray[@publication_host.ClientJournalPhysicalExactRow],
-  @publication_host.ClientJournalPhysicalMutation,
+  FixedArray[@publication_host.ClientJournalPhysicalMutation],
   NodeModelQuota,
   NodeModelCapacityPlan,
 )
@@ -77,7 +77,7 @@ type NodeModelChange[Plan] = (
 ///|
 type NodeModelStaged[Plan] = (
   Plan,
-  @publication_host.ClientJournalPhysicalMutation,
+  FixedArray[@publication_host.ClientJournalPhysicalMutation],
   NodeModelQuota,
   NodePublicationReservation,
 )
@@ -198,7 +198,7 @@ fn stage_node_model_capacity(
 fn[Plan] bind_node_model_journal_write(
   journal : @node_journal.Journal,
   run : ClientNodeModelJournalRun,
-  prepare : (@node_sqlite.SqliteRecordLoan) -> Result[
+  prepare : (@node_journal.WriteRows, @node_sqlite.SqliteRecordLoan) -> Result[
     NodeModelChange[Plan],
     @model.ModelCallEntryJournalIssue,
   ],
@@ -213,11 +213,19 @@ fn[Plan] bind_node_model_journal_write(
   let mut unknown : @node_journal.HostError? = None
   fn observe(rows : @node_journal.ReadRows, original : NodeModelStaged[Plan]) {
     run.require_current()
-    let (selected, change, quota, expected) = original
-    confirm(rows.record_reader(), selected, change) &&
-    observe_node_model_scope(rows, quota) is Some(actual) &&
-    actual.bytes == expected.bytes &&
-    actual.objects == expected.objects
+    let (selected, changes, quota, expected) = original
+    guard confirm(rows.record_reader(), selected, changes[0]) &&
+      observe_node_model_scope(rows, quota) is Some(actual) &&
+      actual.bytes == expected.bytes &&
+      actual.objects == expected.objects else {
+      return false
+    }
+    for index in 1..<changes.length() {
+      if !node_model_settlement_evidence_matches(rows, changes[index]) {
+        return false
+      }
+    }
+    true
   }
   let save = () => {
     guard !entered else { return Err(node_model_entry_unavailable()) }
@@ -225,14 +233,14 @@ fn[Plan] bind_node_model_journal_write(
     let result = journal.drive_write(
       (rows, stage) => {
         run.require_current()
-        guard prepare(rows.record_reader())
-          is Ok((selected, guards, change, key, capacity)) &&
+        guard prepare(rows, rows.record_reader())
+          is Ok((selected, guards, changes, key, capacity)) &&
           stage_node_model_capacity(rows, key, capacity) is Ok(reserved) else {
           @node_journal.abort_write(node_model_entry_unavailable())
           return
         }
-        stage({ guards, mutations: [change], exact_replacement: None, })
-        staged = Some((selected, change, key, reserved))
+        stage({ guards, mutations: changes, exact_replacement: None, })
+        staged = Some((selected, changes, key, reserved))
       },
       () => (),
       failure => JournalFailed(failure),
@@ -291,7 +299,7 @@ pub fn client_bind_node_model_entry_write(
   bind_node_model_journal_write(
     journal,
     run,
-    reader => {
+    (_, reader) => {
       guard run.read_row(
           reader,
           run_key,
@@ -319,7 +327,7 @@ pub fn client_bind_node_model_entry_write(
         (
           selected,
           [before],
-          change,
+          [change],
           @model.model_call_entry_journal_capacity_target(selected),
           (prior, totals, count) => {
             @model.model_call_entry_journal_capacity_successor(
@@ -354,6 +362,7 @@ pub fn client_bind_node_model_settlement_write(
   entry : @model.ModelCallEntryJournalWrite,
   publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
   fund_index : (Int32) -> Bool,
+  evidence : ClientNodeModelEvidenceStorage,
 ) -> NodeModelJournalWrite[@infer_host.ModelCallSettlementJournalWrite] {
   let (run_target, entry_target) = @model.model_call_entry_journal_write_rows(
     entry,
@@ -361,7 +370,7 @@ pub fn client_bind_node_model_settlement_write(
   bind_node_model_journal_write(
     journal,
     run,
-    reader => {
+    (rows, reader) => {
       let original : NodeModelQuota = {
         namespace_name: run_target.namespace_name,
         key: run_target.row.key,
@@ -399,11 +408,24 @@ pub fn client_bind_node_model_settlement_write(
       let (guards, change) = @infer_host.call_settlement_journal_write_rows(
         selected,
       )
+      let leaves = match
+        stage_node_model_settlement_evidence(
+          rows,
+          selected,
+          evidence,
+          run.max_reservations,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let mutations = Array(capacity=1 + leaves.length())
+      mutations.push(change)
+      mutations.append(leaves)
       Ok(
         (
           selected,
           FixedArray::from_array(guards),
-          change,
+          FixedArray::from_array(mutations),
           @infer_host.call_settlement_journal_capacity_target(selected),
           (prior, totals, count) => {
             @infer_host.call_settlement_journal_capacity_successor(

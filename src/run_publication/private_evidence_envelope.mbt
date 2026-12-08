@@ -37,6 +37,13 @@ pub fn private_evidence_plaintext_limit(record_limit : Int32) -> Int32 {
 }
 
 ///|
+/// The byte quote of a supported plaintext in the existing envelope.
+pub fn private_evidence_record_bytes(plaintext : Int32) -> Int32? {
+  guard plaintext > 0 && plaintext <= 1048576 else { return None }
+  Some(private_evidence_envelope_fixed + 4 * ((plaintext + 2) / 3))
+}
+
+///|
 /// This protocol preimage binds the role and identity. It issues no authority.
 pub fn private_evidence_aad(name : String, cid : String) -> Bytes? {
   if ![

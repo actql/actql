@@ -121,7 +121,7 @@ pub fn complete_model_output(ModelOutputPreparation) -> Result[@execution_relati
 
 pub fn encode_model_call_entry_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int32) -> Result[Bytes, ModelCallEntryJournalIssue]
 
-pub fn encode_model_call_settlement_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, String, String, String, String, String, String, Array[@run_publication.RunEvidenceValue], Int32) -> Result[Bytes, ModelCallEntryJournalIssue]
+pub fn encode_model_call_settlement_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, String, String, String, String, String, String, Array[@run_publication.RunEvidenceValue], Int32) -> Result[ModelCallSettlementJournalRecord, ModelCallEntryJournalIssue]
 
 pub fn entered_model_http_chat_material(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration) -> Result[(String, @check_environment.ModelResponseProfile, Bytes), ModelPhysicalDispatchReadIssue]
 
@@ -625,6 +625,11 @@ pub struct ModelCallSettlement {
   owner : ModelExecution
   progress : ModelSlotProgress
   slot : Int32
+}
+
+pub struct ModelCallSettlementJournalRecord {
+  body : Bytes
+  holdings : Array[(String, @run_publication.RunEvidenceValue)]
 }
 
 pub(all) struct ModelCaptureBundle {

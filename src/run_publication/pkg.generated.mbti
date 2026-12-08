@@ -1206,6 +1206,8 @@ pub fn private_evidence_aad(String, String) -> Bytes?
 
 pub fn private_evidence_plaintext_limit(Int32) -> Int32
 
+pub fn private_evidence_record_bytes(Int32) -> Int32?
+
 pub fn project_committed_result_read(PublicationContract, PublicationContract, String, Array[PublicationContract]) -> Result[CommittedResultRead, DeliveryIssuanceIssue]
 
 pub fn project_control_operation_lookup(@canonical_json.CanonicalValue, ControlOperationHistory, Int32, Int32, Int32) -> Result[String, RunControlReadIssue]

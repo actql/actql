@@ -303,7 +303,7 @@ test "settled original Model grows the same reserved scope and stages its two ex
       "sha256:" + @sha.hex(entry_row.body),
       proof.leaves,
       4096,
-    ).unwrap(),
+    ).unwrap().body,
   )
   let initial = entry_write.body.length().to_int64()
   let charged_bytes = initial + mutation.body.length().to_int64()

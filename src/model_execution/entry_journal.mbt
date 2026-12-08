@@ -144,6 +144,12 @@ pub fn model_call_entry_journal_matches_saved(
 }
 
 ///|
+pub struct ModelCallSettlementJournalRecord {
+  body : Bytes
+  holdings : Array[(String, @publication.RunEvidenceValue)]
+}
+
+///|
 /// Encode the existing local settlement index from already admitted leaves.
 /// Callers keep authentication and Store confirmation on their original Read.
 pub fn encode_model_call_settlement_journal(
@@ -158,8 +164,9 @@ pub fn encode_model_call_settlement_journal(
   entry_digest : String,
   leaves : Array[@publication.RunEvidenceValue],
   maximum : Int32,
-) -> Result[Bytes, ModelCallEntryJournalIssue] {
+) -> Result[ModelCallSettlementJournalRecord, ModelCallEntryJournalIssue] {
   try {
+    let holdings = Array(capacity=leaves.length())
     let writer = @encode.writer(maximum, 48, 4)
     @encode.begin_object(writer)
     @encode.key(writer, "attempt_cid")
@@ -197,6 +204,7 @@ pub fn encode_model_call_settlement_journal(
         is Some(holding) else {
         return Err(ForeignOriginal)
       }
+      holdings.push((holding, original))
       @encode.begin_object(writer)
       @encode.key(writer, "cid")
       @encode.string_value(
@@ -211,7 +219,7 @@ pub fn encode_model_call_settlement_journal(
     }
     @encode.end_array(writer)
     @encode.end_object(writer)
-    Ok(@utf8.encode(@encode.finish(writer)))
+    Ok({ body: @utf8.encode(@encode.finish(writer)), holdings, })
   } catch {
     @encode.OutputLimit => Err(Limit)
     _ => Err(Encoding)

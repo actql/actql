@@ -17,11 +17,18 @@ type OriginalRun = Readonly<{
   current: Run['current']; fund_body: Run['fundBody']; fund_run: Run['fundRun'];
   max_scope_bytes: bigint; max_reservations: bigint;
 }>;
+type EvidenceStorage = Readonly<{
+  key: Uint8Array;
+  max_record_bytes: number;
+  capacity_bytes: bigint;
+  capacity_objects: bigint;
+  fund(bytes: bigint): boolean;
+}>;
 type Runtime = Readonly<{
   clientBindNodeModelEntryWrite(journal: Journal['scopedFacts'], run: OriginalRun,
     entry: object, prepared: object, fund: Run['fundEntry']): object;
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
-    active: object, prepared: object, entry: object, publisher: object, fund: Run['fundEntry']): object;
+    active: object, prepared: object, entry: object, publisher: object, fund: Run['fundEntry'], evidence: EvidenceStorage): object;
 }>;
 
 function bindWrite(value: object) {
@@ -50,13 +57,13 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
         return undefined;
       },
       observeCommitted: write.observeCommitted,
-      settlement(active: object, publisher: object, fundIndex: (bytes: number) => boolean) {
+      settlement(active: object, publisher: object, fundIndex: (bytes: number) => boolean, evidence: EvidenceStorage) {
         if (settlementSelected || confirmedEntry === undefined) {
           throw new Error('ModelCallEntryJournalOriginalUnavailable');
         }
         settlementSelected = true;
         const settlement = bindWrite(runtime.clientBindNodeModelSettlementWrite(
-          scopedFacts, original, active, prepared, confirmedEntry, publisher, fundIndex));
+          scopedFacts, original, active, prepared, confirmedEntry, publisher, fundIndex, evidence));
         return Object.freeze({
           save(): undefined {
             settlement.save();
@@ -92,10 +99,10 @@ export function bindNodeModelEntryJournalPersistence<View, Observation>(
     observeCommitted(entry: object): boolean {
       return entries.get(entry)?.observeCommitted() ?? false;
     },
-    settlement(entry: object, active: object, publisher: object, fundIndex: (bytes: number) => boolean) {
+    settlement(entry: object, active: object, publisher: object, fundIndex: (bytes: number) => boolean, evidence: EvidenceStorage) {
       const original = entries.get(entry);
       if (original === undefined) throw new Error('ModelCallEntryJournalOriginalUnavailable');
-      return original.settlement(active, publisher, fundIndex);
+      return original.settlement(active, publisher, fundIndex, evidence);
     },
   });
 }

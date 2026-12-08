@@ -529,6 +529,7 @@ pub struct LocalModelObservation {
 }
 
 type ModelCallSettlementJournalWrite
+pub fn ModelCallSettlementJournalWrite::holdings(Self) -> Array[(String, @run_publication.RunEvidenceValue)]
 
 pub struct ModelCallSettlementOriginal {
   settlement : @model_execution.ModelCallSettlement
