@@ -36,8 +36,15 @@ test "append binds all four obligations to exact operands and selected policy" {
               BeforeOperationOutput,
             )
           }
-          ReserveOutputWorkspace => {
+          EnforceOutputEnvelope(ceiling) => {
             envelopes += 1
+            assert_eq(
+              @policy.ceiling_field(ceiling),
+              "max_relation_output_rows",
+            )
+            assert_true(
+              physical_equal(@policy.ceiling_policy(ceiling), check.policy),
+            )
             assert_eq(
               @pipeline_check_context.operation_execution_phase(
                 AppendRows(check),

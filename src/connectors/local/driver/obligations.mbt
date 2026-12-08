@@ -258,6 +258,86 @@ pub fn local_dispatch_rejection(
 }
 
 ///|
+/// Every selected append/expansion must carry its exact checked output envelope.
+/// A missing or foreign envelope keeps the task out of retained execution.
+fn local_task_expansion_output_ceilings(
+  run : @strategy.CapturedDAG,
+  task : Int32,
+) -> Array[(Int32, Int64)]? {
+  let graph = @strategy.captured_dag_graph(run)
+  guard @strategy.graph_task_operation_count(graph, task) is Some(count) else {
+    return None
+  }
+  let expansion_steps : Array[Int32] = []
+  let ceilings : Array[(Int32, Int64)] = []
+  for index in 0..<count {
+    let requirement = @strategy.graph_task_operation_at(graph, task, index).unwrap()
+    if requirement.disposition is ExecutionCheck(AppendRows(check)) {
+      let step = requirement.site.step
+      if !expansion_steps.contains(step) {
+        expansion_steps.push(step)
+      }
+      if check.rule is EnforceOutputEnvelope(ceiling) {
+        let maximum = @policy.ceiling_value(ceiling)
+        if maximum < 0L || ceilings.any(entry => entry.0 == step) {
+          return None
+        }
+        ceilings.push((step, maximum))
+      }
+    }
+    if requirement.disposition is ExecutionCheck(ExpansionExecution(check)) {
+      let step = requirement.site.step
+      match check.rule {
+        EmitUnpivotOccurrences | EmitArrayOccurrences =>
+          if !expansion_steps.contains(step) {
+            expansion_steps.push(step)
+          }
+        EnforceOutputEnvelope(ceiling) => {
+          let maximum = @policy.ceiling_value(ceiling)
+          if maximum < 0L || ceilings.any(entry => entry.0 == step) {
+            return None
+          }
+          ceilings.push((step, maximum))
+          if !expansion_steps.contains(step) {
+            expansion_steps.push(step)
+          }
+        }
+      }
+    }
+  }
+  for step in expansion_steps {
+    if !ceilings.any(entry => entry.0 == step) {
+      return None
+    }
+  }
+  Some(ceilings)
+}
+
+///|
+/// Bind the exact checked operation restrictions to the same generated task.
+/// This reuses its existing step-indexed expansion restriction carrier.
+fn local_task_constrain_expansion(
+  run : @strategy.CapturedDAG,
+  task : Int32,
+  sequence : @execution.GeneratedSequence,
+) -> @execution.GeneratedSequence? {
+  guard local_task_expansion_output_ceilings(run, task) is Some(ceilings) else {
+    return None
+  }
+  let mut constrained = sequence
+  for (step, ceiling) in ceilings {
+    constrained = match
+      @execution.constrain_generated_expansion_output(
+        constrained, step, ceiling,
+      ) {
+      Ok(value) => value
+      Err(_) => return None
+    }
+  }
+  Some(constrained)
+}
+
+///|
 /// Session envelopes bind to their exact checked operation, not a final
 /// projection that could discard rows after the private output was built.
 fn local_task_session_output_ceilings(

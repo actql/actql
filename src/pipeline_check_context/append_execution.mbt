@@ -3,7 +3,7 @@ pub(all) enum AppendRowsRule {
   AdmitBothInputs
   PreserveLeftThenRight
   RetainIdentityAndCompleteness
-  ReserveOutputWorkspace
+  EnforceOutputEnvelope(@policy.Ceiling)
 }
 
 ///|
@@ -32,7 +32,12 @@ fn append_execution_check(
       PreserveLeftThenRight
     @pipeline.AppendRequirement(ResolveIdentityAndCompleteness) =>
       RetainIdentityAndCompleteness
-    @pipeline.AppendRequirement(ResolveOutputEnvelope) => ReserveOutputWorkspace
+    @pipeline.AppendRequirement(ResolveOutputEnvelope) => {
+      guard @policy.ceiling(policy, "max_relation_output_rows") is Some(ceiling) else {
+        return Err(ForeignOccurrence(site.step))
+      }
+      EnforceOutputEnvelope(ceiling)
+    }
     _ => return Ok(None)
   }
   guard @pipeline.step_at(site.pipeline, site.step) is Some(step) &&

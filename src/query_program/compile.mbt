@@ -59,7 +59,7 @@ pub(all) struct Limits {
   program : @program.Limits
   max_expression_work : Int32
   max_join_output_rows : Int64?
-  max_collection_items : Int64?
+  max_collection_items : Int64
   max_collection_bytes : Int64
 }
 
@@ -1590,7 +1590,7 @@ fn lower_aggregate_resolved(
   call : @query.AggregateCall,
   resolve : (Array[@query.NamePart]) -> String?,
   max_work : Int32,
-  max_collection_items : Int64?,
+  max_collection_items : Int64,
   max_collection_bytes : Int64,
   order_fields~ : Array[String]? = None,
   analytic~ : Bool = false,
@@ -1734,17 +1734,24 @@ fn lower_aggregate_resolved(
     entries.push(("distinct", construction.add(Bool(true))))
   }
   if name == "array_agg" || name == "string_agg" {
-    let (field, bound) = if name == "array_agg" {
-      ("max_items", max_collection_items)
+    let bound = if name == "array_agg" {
+      max_collection_items
     } else {
-      ("max_bytes", Some(max_collection_bytes))
+      max_collection_bytes
     }
-    if bound is Some(bound) {
-      if !query_positive_wire_count(bound) {
-        raise Abort(UnsupportedAggregate)
-      }
-      entries.push((field, construction.add(Number(bound.to_double()))))
+    if bound < 1L || bound > 9007199254740991L {
+      raise Abort(UnsupportedAggregate)
     }
+    entries.push(
+      (
+        if name == "array_agg" {
+          "max_items"
+        } else {
+          "max_bytes"
+        },
+        construction.add(Number(bound.to_double())),
+      ),
+    )
     let order : Array[@builder.Node] = []
     for index in 0..<call.order_by.length() {
       let term = call.order_by[index]
@@ -1797,7 +1804,7 @@ fn lower_aggregate(
   input : Input,
   fields : Array[String],
   max_work : Int32,
-  max_collection_items : Int64?,
+  max_collection_items : Int64,
   max_collection_bytes : Int64,
   order_fields~ : Array[String]? = None,
   namespace_check~ : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
@@ -1921,7 +1928,7 @@ fn lower_analytic_call(
         aggregate,
         resolve,
         max_work,
-        None,
+        0L,
         max_collection_bytes,
         analytic=true,
         namespace_check~,
@@ -2424,7 +2431,7 @@ fn compile_steps(
   fields : Array[String],
   max_work : Int32,
   query_limits : Limits,
-  max_collection_items : Int64?,
+  max_collection_items : Int64,
   max_collection_bytes : Int64,
   start_at : Int32,
   preserve_identity_select : Bool,
