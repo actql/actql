@@ -62,6 +62,22 @@ test('original Effect row exporter captures runtime callbacks and delivers its e
   assert.deepEqual(f.calls, ['start', 'next', 'retire', 'next', 'finish', 'receipt-release', 'cancel']);
 });
 
+test('the original export remains available until its accepted Source loan is returned', async () => {
+  const f = fixture();
+  let loan: Parameters<NonNullable<ExportOptions['retainExport']>>[0] | undefined;
+  let receipt: unknown;
+  await exportPinnedEffectLocalResult({...f.options,
+    onOriginalRow() {}, onChunk() {},
+    onReceipt(_input, originalReceipt) {receipt = originalReceipt;},
+    retainExport(original) {loan = original;}});
+  assert(loan);
+  assert.equal(loan.receipt, receipt);
+  assert.deepEqual(f.calls, ['start', 'next', 'retire', 'next', 'finish']);
+  loan.release();
+  loan.release();
+  assert.deepEqual(f.calls, ['start', 'next', 'retire', 'next', 'finish', 'receipt-release', 'cancel']);
+});
+
 test('original Effect row exporter rechecks current after awaited consumer before publishing bytes', async () => {
   const f = fixture(); let chunks = 0;
   await assert.rejects(exportPinnedEffectLocalResult({...f.options,
