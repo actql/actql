@@ -1576,7 +1576,7 @@ pub(all) enum AppendRowsRule {
   AdmitBothInputs
   PreserveLeftThenRight
   RetainIdentityAndCompleteness
-  EnforceOutputEnvelope(@capacity_policy.Ceiling)
+  ReserveOutputWorkspace
 }
 
 pub struct AsOfExecutionCheck {
@@ -1879,7 +1879,7 @@ pub struct CrossJoinRowsCheck {
   right : @pipeline_typing.Target
   operation : @relation_join_shape.CheckedCrossJoin
   rule : CrossJoinRowsRule
-  output_limit : @capacity_program_step.JoinLimit
+  output_limit : @capacity_program_step.JoinLimit?
   left_count : @pipeline_typing.RowCount?
   right_count : @pipeline_typing.RowCount?
   output_count : @pipeline_typing.RowCount?
@@ -1961,7 +1961,7 @@ pub struct ExpansionExecutionCheck {
 pub enum ExpansionExecutionRule {
   EmitUnpivotOccurrences
   EmitArrayOccurrences
-  EnforceOutputEnvelope(@capacity_policy.Ceiling)
+  ReserveOutputWorkspace
 }
 
 #derive(Eq, @debug.Debug)
@@ -2429,7 +2429,7 @@ pub(all) enum JoinInputValidationRule {
 pub struct JoinOutputCheck {
   site : OperationRequirementSite
   capacity : @capacity_graph_preflight.ApplicationClosure
-  limit : @capacity_program_step.JoinLimit
+  limit : @capacity_program_step.JoinLimit?
 }
 
 #derive(Eq, @debug.Debug)
@@ -4078,7 +4078,6 @@ pub(all) enum ValuesPublicationIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOccurrence(Int32)
-  RowsExceeded(Int32)
   Wire(Int32, ValuesWireResolutionIssue)
   Rows(Int32, ValuesRowLimitIssue)
   Recursive(Int32, ValuesRecursiveIssue)
@@ -4133,7 +4132,6 @@ pub struct ValuesRowBound {
 pub struct ValuesRowLimit {
   wire : ValuesWireLimit
   rows : @capacity_program_step.StepBound
-  host : @capacity_host_witness.Witness
   limit : @capacity_witness.LimitClaim
 }
 
@@ -4142,11 +4140,9 @@ pub(all) enum ValuesRowLimitIssue {
   InvalidLimits
   BudgetExceeded
   InvalidOwner
-  MissingCeiling
   Encoding(@encode_core.EncodeFailure)
   Admission(@capacity_witness.Issue)
   Application(@capacity_program_step.Issue)
-  Host(@capacity_host_witness.Issue)
   Arithmetic(@capacity_witness.ClosureIssue)
 }
 

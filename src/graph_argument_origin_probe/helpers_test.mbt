@@ -32,8 +32,8 @@ fn construction_limits() -> @query.Limits {
     source,
     program: { source: source.source, tree: source.tree, max_stages: 20, },
     max_expression_work: 10000,
-    max_join_output_rows: 1000L,
-    max_collection_items: 1000L,
+    max_join_output_rows: Some(1000L),
+    max_collection_items: Some(1000L),
     max_collection_bytes: 10000L,
   }
 }

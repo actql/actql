@@ -28,8 +28,9 @@ struct JoinApplications {
 }
 
 ///|
-/// Cover every local join-family step using one consistent proof/source owner.
-/// Other consumers, upstream closure and source authority remain separate.
+/// Keep selected limits on one proof/source owner. Ordinary joins may rely on
+/// the bounded executor when no output proof is available. Temporal joins
+/// keep their separately selected envelopes.
 pub fn check_join_applications(
   pipeline : @pipeline.CheckedPipeline,
   sources : @host.HostSources,
@@ -82,10 +83,7 @@ pub fn check_join_applications(
   }
   for i in 0..<n {
     let required = match @pipeline.step_at(pipeline, i).unwrap().operation {
-      @pipeline.Join(..)
-      | @pipeline.CrossJoin(..)
-      | @pipeline.IntervalJoin(..)
-      | @pipeline.AsOfJoin(..) => true
+      @pipeline.IntervalJoin(..) | @pipeline.AsOfJoin(..) => true
       _ => false
     }
     if required && entries[i] is None {

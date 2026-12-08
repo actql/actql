@@ -123,17 +123,13 @@ fn expected_values_metadata(
   }
   let wire = witness("actql.bound.values-wire", "bytes", wire_bytes)
   let row = witness("actql.bound.values", "rows", rows)
-  let ceiling = host(
-    "max_relation_output_rows", "actql.host.relation-output", "rows", 1,
-  )
   let artifacts = [
     proof("actql.bound.values-wire", "bytes", wire_bytes),
     wire,
     limit(wire, "wire", "bytes", wire_bytes),
     proof("actql.bound.values", "rows", rows),
     row,
-    ceiling,
-    limit(row + "," + ceiling, "rows", "rows", rows),
+    limit(row, "rows", "rows", rows),
   ]
   if recursive {
     let ceiling = host(
@@ -377,14 +373,14 @@ test "values resources close exact operation requirements as future execution ch
 }
 
 ///|
-test "statically excessive values rows cannot be deferred as successful resource closure" {
+test "VALUES resource closure uses the payload above the default relation row count" {
   let index = values_publication_index("[{\"x\":1},{\"x\":1}]")
   assert_true(
     @pipeline_check_context.resolve_program_values_resources(
       index,
       values_publication_limits(),
     )
-    is Err(RowsExceeded(0)),
+    is Ok(_),
   )
   assert_true(
     @pipeline_check_context.operation_resolution_at(index, 0)

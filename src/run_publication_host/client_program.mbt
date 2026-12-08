@@ -104,10 +104,7 @@ pub fn prepared_client_values_sequence_limits(
     original,
     value.sequence_preparation_demand.full_sequence_steps,
     value.local_values_max_rows,
-    Int32::max(
-      original.max_cells,
-      value.sequence_preparation_demand.authored_literal_cells,
-    ),
+    value.sequence_preparation_demand.authored_literal_cells,
   )
 }
 
@@ -129,10 +126,7 @@ pub fn prepared_client_values_task_sequence_limits(
       original,
       @lower.node_count(@lower.bound_preparation(owner)),
       value.local_values_max_rows,
-      Int32::max(
-        original.max_cells,
-        value.sequence_preparation_demand.authored_literal_cells,
-      ),
+      value.sequence_preparation_demand.authored_literal_cells,
     ),
   )
 }
@@ -2467,17 +2461,16 @@ fn compile_effect_free_checked_client_program(
     full_sequences: [],
     task_pipeline_inputs: [],
     compiler_contracts: None,
-    // The default covers authored inlet demand and checked closed outputs.
-    // An explicit installed row setting selects its first bound. The owned capacity
-    // plan still independently admits the actual execution resources.
+    // A closed sequence can carry its checked demand directly to the
+    // owned capacity plan. Sources without a closed proof still use their
+    // existing receiving envelope until their captured-input quote is selected.
     local_values_max_rows: match values_max_rows {
       Some(max_rows) => max_rows
       None =>
         Int32::max(
-          client_standard_values_sequence_limits().max_rows,
-          Int32::max(
-            sequence_preparation_demand.authored_literal_rows,
-            client_closed_owner_rows(owners, max_graph_work).unwrap_or(0),
+          sequence_preparation_demand.authored_literal_rows,
+          client_closed_owner_rows(owners, max_graph_work).unwrap_or(
+            client_standard_values_sequence_limits().max_rows,
           ),
         )
     },

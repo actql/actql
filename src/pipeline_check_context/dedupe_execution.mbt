@@ -332,7 +332,7 @@ pub fn operation_execution_phase(
         AdmitBothInputs => BeforeOperationInputUse
         PreserveLeftThenRight
         | RetainIdentityAndCompleteness
-        | EnforceOutputEnvelope(_) => BeforeOperationOutput
+        | ReserveOutputWorkspace => BeforeOperationOutput
       }
     SetRows(v) =>
       match v.rule {

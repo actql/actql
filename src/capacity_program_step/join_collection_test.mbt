@@ -180,7 +180,7 @@ test "join collection covers every family and unused branch under a shared budge
       [b, c],
       max_work=13,
     )
-    is Err(MissingApplication(0)),
+    is Err(UnconsumedLimits(1)),
   )
   assert_true(
     @capacity_program_step.check_join_complete(
@@ -191,7 +191,7 @@ test "join collection covers every family and unused branch under a shared budge
       [a, c],
       max_work=13,
     )
-    is Err(MissingApplication(1)),
+    is Err(UnconsumedLimits(1)),
   )
   assert_true(
     @capacity_program_step.check_join_complete(

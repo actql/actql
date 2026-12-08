@@ -79,9 +79,6 @@ pub fn resolve_authoring_values_resources(
     Ok(value) => value
     Err(issue) => return Err(Rows(step_index, issue))
   }
-  if !values_rows_fit_selected_limit(rows) {
-    return Err(RowsExceeded(step_index))
-  }
   let recursive = match
     check_values_recursive_resources(
       rows,

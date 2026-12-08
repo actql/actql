@@ -36,7 +36,8 @@ struct JoinLimit {
 
 ///|
 /// Bind a join-family limit to all applicable registered local Program proofs
-/// and the selected Host field. Authored guards require a later source boundary.
+/// and the applicable selected Host field. Ordinary relation joins may use
+/// Program evidence alone. Authored guards require a later source boundary.
 pub fn check_join_limit(
   pipeline : @pipeline.CheckedPipeline,
   step : Int32,
@@ -129,6 +130,8 @@ pub fn check_join_limit(
       // candidate for the minimum that produced it.
       app => app.enforcement is None,
       max_work - work,
+      require_host=checked.operation is @pipeline.IntervalJoin(..) ||
+        checked.operation is @pipeline.AsOfJoin(..),
     ) {
     Ok(n) => n
     Err(WorkLimit) => return Err(WorkLimit)

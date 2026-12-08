@@ -291,8 +291,8 @@ pub fn query_limits() -> @query.Limits {
       max_stages: caps.max_stages,
     },
     max_expression_work: 1000000,
-    max_join_output_rows: 1000000L,
-    max_collection_items: 1000000L,
+    max_join_output_rows: None,
+    max_collection_items: None,
     max_collection_bytes: 65536L,
   }
 }

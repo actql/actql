@@ -35,7 +35,7 @@ test "SourceView unpivot retains labels and repeated occurrences with expansion 
         assert_eq(check.site.step, retained.step)
         match check.rule {
           EmitUnpivotOccurrences => emitted += 1
-          EnforceOutputEnvelope(_) => bounded += 1
+          ReserveOutputWorkspace => bounded += 1
           _ => fail("wrong unpivot obligation")
         }
       }

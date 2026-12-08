@@ -48,7 +48,7 @@ test "SourceView unnest retains input policy and expansion checks across outer a
             assert_eq(check.site.step, retained.step)
             match check.rule {
               EmitArrayOccurrences => emitted += 1
-              EnforceOutputEnvelope(_) => bounded += 1
+              ReserveOutputWorkspace => bounded += 1
               _ => fail("wrong unnest obligation")
             }
           }

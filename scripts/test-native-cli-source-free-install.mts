@@ -32,6 +32,7 @@ import {checkTerminalMockRows, terminalMockScenario} from '../adapters/host-node
 import {observeNativeResourceOperatorShape} from './native-source-free-resource-shape.mjs';
 import {observeNativeUnionRows, observeNativeUnionRowPolicy} from './native-cli-union-rows.mjs';
 import {nativeModelTerminalCases, observeInstalledNativeModel} from './native-cli-model-scenario.mjs';
+import {relationCountCapacityProgram} from './fixtures/relation-count-capacity.mjs';
 
 type WorkCounter = {tag: number; count: number};
 type NativePhase = {tag: number; name: string; begins: number; ends: number; active: number; unmatched_end: number};
@@ -1646,6 +1647,24 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         .map(line => JSON.parse(line.slice('ACTQL_NATIVE_COUNTER '.length)) as WorkCounter);
       assert(counters.find(row => row.tag === 28)!.count > 0);
       assert.equal(counters.find(row => row.tag === 29)!.count, 0);
+    });
+    await phase('Native JOIN uses byte capacity and honors authored output bounds', async () => {
+      const programPath = join(project, 'relation-count-capacity.json');
+      const writeProgram = (width: number, maximum?: number) =>
+        writeFile(programPath, JSON.stringify(relationCountCapacityProgram(width, maximum)));
+      const runArgs = ['run', 'relation-count-capacity.json', '--format', 'json', '--json'];
+      await writeProgram(1);
+      const accepted = JSON.parse((await sourceFreeCli(runArgs)).stdout) as NativeRunState;
+      assert.equal(accepted.status, 'succeeded');
+      assert.deepEqual(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout),
+        [{payload: 'x'}]);
+      for (const [width, maximum] of [[1048576, undefined], [1, 1000]] as const) {
+        await writeProgram(width, maximum);
+        const refused = await cli(runArgs, project, 1);
+        assert.equal(refused.stdout, '');
+        assert.equal(JSON.parse(refused.stderr).code, 'ACTQL_E_EXECUTION_LIMIT');
+      }
+      await unlink(programPath);
     });
     const state = JSON.parse((await sourceFreeCli(['run', 'query.sql', '--format', 'sql', '--json'])).stdout) as NativeRunState;
     assert.equal(state.version, 'actql-run-state/0.1');

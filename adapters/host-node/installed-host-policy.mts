@@ -252,6 +252,8 @@ export function selectInstalledLocalMaterializationEnvironment(
         modelRequestBytes > BigInt(Number.MAX_SAFE_INTEGER)) fail('LocalModelRequestPolicyProjection');
     capacity.max_model_request_bytes_per_item = Number(modelRequestBytes);
   }
+  // This field is still selected by temporal, analytic and graph envelopes.
+  // Ordinary JOIN, APPEND and VALUES price their own output without this scalar.
   for (const field of ['max_relation_output_rows', 'max_artifact_rows', 'max_file_listing_items'] as const) {
     // The ordinary Local service selects a finite listing policy from its
     // same Resource owner. It is a ceiling, never an observed Source count.

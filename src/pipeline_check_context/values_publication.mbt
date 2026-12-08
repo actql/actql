@@ -11,7 +11,6 @@ pub(all) enum ValuesPublicationIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOccurrence(Int32)
-  RowsExceeded(Int32)
   Wire(Int32, ValuesWireResolutionIssue)
   Rows(Int32, ValuesRowLimitIssue)
   Recursive(Int32, ValuesRecursiveIssue)
@@ -259,9 +258,6 @@ pub fn resolve_program_values_resources(
       resolve_values_row_limit_metered(wire, metadata, Some(meter), retained~) {
       Ok(v) => v
       Err(e) => return Err(Rows(i, e))
-    }
-    if !values_rows_fit_selected_limit(rows) {
-      return Err(RowsExceeded(i))
     }
     let recursive = match
       check_values_recursive_resources(

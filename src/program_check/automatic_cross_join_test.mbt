@@ -57,8 +57,14 @@ test "standard check binds a cross join output guard" {
     if @context.operation_closure_at(closure, index)
       is Some(ExecutionCheck(JoinOutputLimit(check))) {
       assert_eq(check.site.step, 4)
-      assert_eq(@step_bounds.join_limit_effective_maximum(check.limit), 2L)
-      assert_eq(@step_bounds.join_limit_guard_value(check.limit), Some(2L))
+      assert_eq(
+        @step_bounds.join_limit_effective_maximum(check.limit.unwrap()),
+        2L,
+      )
+      assert_eq(
+        @step_bounds.join_limit_guard_value(check.limit.unwrap()),
+        Some(2L),
+      )
       found = true
     }
   }

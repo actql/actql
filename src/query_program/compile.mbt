@@ -58,8 +58,8 @@ pub(all) struct Limits {
   source : @builder.Limits
   program : @program.Limits
   max_expression_work : Int32
-  max_join_output_rows : Int64
-  max_collection_items : Int64
+  max_join_output_rows : Int64?
+  max_collection_items : Int64?
   max_collection_bytes : Int64
 }
 
@@ -1590,7 +1590,7 @@ fn lower_aggregate_resolved(
   call : @query.AggregateCall,
   resolve : (Array[@query.NamePart]) -> String?,
   max_work : Int32,
-  max_collection_items : Int64,
+  max_collection_items : Int64?,
   max_collection_bytes : Int64,
   order_fields~ : Array[String]? = None,
   analytic~ : Bool = false,
@@ -1734,24 +1734,17 @@ fn lower_aggregate_resolved(
     entries.push(("distinct", construction.add(Bool(true))))
   }
   if name == "array_agg" || name == "string_agg" {
-    let bound = if name == "array_agg" {
-      max_collection_items
+    let (field, bound) = if name == "array_agg" {
+      ("max_items", max_collection_items)
     } else {
-      max_collection_bytes
+      ("max_bytes", Some(max_collection_bytes))
     }
-    if bound < 1L || bound > 9007199254740991L {
-      raise Abort(UnsupportedAggregate)
+    if bound is Some(bound) {
+      if !query_positive_wire_count(bound) {
+        raise Abort(UnsupportedAggregate)
+      }
+      entries.push((field, construction.add(Number(bound.to_double()))))
     }
-    entries.push(
-      (
-        if name == "array_agg" {
-          "max_items"
-        } else {
-          "max_bytes"
-        },
-        construction.add(Number(bound.to_double())),
-      ),
-    )
     let order : Array[@builder.Node] = []
     for index in 0..<call.order_by.length() {
       let term = call.order_by[index]
@@ -1804,7 +1797,7 @@ fn lower_aggregate(
   input : Input,
   fields : Array[String],
   max_work : Int32,
-  max_collection_items : Int64,
+  max_collection_items : Int64?,
   max_collection_bytes : Int64,
   order_fields~ : Array[String]? = None,
   namespace_check~ : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
@@ -1928,7 +1921,7 @@ fn lower_analytic_call(
         aggregate,
         resolve,
         max_work,
-        0L,
+        None,
         max_collection_bytes,
         analytic=true,
         namespace_check~,
@@ -2431,7 +2424,7 @@ fn compile_steps(
   fields : Array[String],
   max_work : Int32,
   query_limits : Limits,
-  max_collection_items : Int64,
+  max_collection_items : Int64?,
   max_collection_bytes : Int64,
   start_at : Int32,
   preserve_identity_select : Bool,
@@ -8862,15 +8855,17 @@ fn compile_join_steps(
   checked_nearest_prefix~ : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
 ) -> (Array[@builder.Node], Array[String], String) raise Abort {
   if @query.operation_count(query) < 1 ||
-    limits.max_join_output_rows < 1L ||
-    limits.max_join_output_rows > 9007199254740991L {
+    !limits.max_join_output_rows.map(query_positive_wire_count).unwrap_or(true) {
     raise Abort(UnsupportedCte)
   }
   let part = @query.join_part_at(query, 0).unwrap()
   let max_output_rows = if part.max_output_rows is Some(_) {
     authored_join_bound(part, limits)
   } else {
-    values_bound.unwrap_or_else(() => authored_join_bound(part, limits))
+    match values_bound {
+      Some(_) => values_bound
+      None => authored_join_bound(part, limits)
+    }
   }
   let left_qualifier = @query.relation_alias(query).unwrap_or(left_name)
   let right_qualifier = part.source_alias.unwrap_or(right_name)
@@ -8984,38 +8979,36 @@ fn compile_join_steps(
     let operation = if part.kind == "cross" {
       (
         "cross_join",
-        construction.object([
-          ("with", construction.text(right_from)),
-          (
-            "max_output_rows",
-            construction.add(Number(max_output_rows.to_double())),
-          ),
-          ("select", construction.object(select)),
-        ]),
+        construction.object(
+          [
+            ("with", construction.text(right_from)),
+            ("select", construction.object(select)),
+          ] +
+          join_output_row_member(construction, max_output_rows),
+        ),
       )
     } else {
       (
         "join",
-        construction.object([
-          ("with", construction.text(right_from)),
-          ("kind", construction.text(part.kind)),
-          (
-            "on",
-            construction.array(
-              keys.map(pair => {
-                construction.object([
-                  ("left", construction.text(pair.0)),
-                  ("right", construction.text(pair.1)),
-                ])
-              }),
+        construction.object(
+          [
+            ("with", construction.text(right_from)),
+            ("kind", construction.text(part.kind)),
+            (
+              "on",
+              construction.array(
+                keys.map(pair => {
+                  construction.object([
+                    ("left", construction.text(pair.0)),
+                    ("right", construction.text(pair.1)),
+                  ])
+                }),
+              ),
             ),
-          ),
-          (
-            "max_output_rows",
-            construction.add(Number(max_output_rows.to_double())),
-          ),
-          ("select", construction.object(select)),
-        ]),
+            ("select", construction.object(select)),
+          ] +
+          join_output_row_member(construction, max_output_rows),
+        ),
       )
     }
     let steps = pre_steps +
@@ -9144,38 +9137,36 @@ fn compile_join_steps(
   let operation = if part.kind == "cross" {
     (
       "cross_join",
-      construction.object([
-        ("with", construction.text(right_from)),
-        (
-          "max_output_rows",
-          construction.add(Number(max_output_rows.to_double())),
-        ),
-        ("select", construction.object(select)),
-      ]),
+      construction.object(
+        [
+          ("with", construction.text(right_from)),
+          ("select", construction.object(select)),
+        ] +
+        join_output_row_member(construction, max_output_rows),
+      ),
     )
   } else {
     (
       "join",
-      construction.object([
-        ("with", construction.text(right_from)),
-        ("kind", construction.text(part.kind)),
-        (
-          "on",
-          construction.array(
-            keys.map(pair => {
-              construction.object([
-                ("left", construction.text(pair.0)),
-                ("right", construction.text(pair.1)),
-              ])
-            }),
+      construction.object(
+        [
+          ("with", construction.text(right_from)),
+          ("kind", construction.text(part.kind)),
+          (
+            "on",
+            construction.array(
+              keys.map(pair => {
+                construction.object([
+                  ("left", construction.text(pair.0)),
+                  ("right", construction.text(pair.1)),
+                ])
+              }),
+            ),
           ),
-        ),
-        (
-          "max_output_rows",
-          construction.add(Number(max_output_rows.to_double())),
-        ),
-        ("select", construction.object(select)),
-      ]),
+          ("select", construction.object(select)),
+        ] +
+        join_output_row_member(construction, max_output_rows),
+      ),
     )
   }
   let steps : Array[@builder.Node] = pre_steps.copy()
@@ -10336,7 +10327,7 @@ fn values_join_output_bound(
   left : Input,
   right : Input,
   limits : Limits,
-) -> Int64 raise Abort {
+) -> Int64? raise Abort {
   if part.max_output_rows is Some(_) {
     authored_join_bound(part, limits)
   } else {
@@ -10356,10 +10347,11 @@ fn values_join_output_bound(
     }
     let raw_bound = left_rows * factor + extra
     let bound = if raw_bound == 0L { 1L } else { raw_bound }
-    if limits.max_join_output_rows < 1L || bound > limits.max_join_output_rows {
+    if limits.max_join_output_rows is Some(maximum) &&
+      (!query_positive_wire_count(maximum) || bound > maximum) {
       raise Abort(UnsupportedJoin)
     }
-    bound
+    Some(bound)
   }
 }
 
@@ -11235,32 +11227,36 @@ fn compile_join_query(
     let operation = if part.kind == "cross" {
       (
         "cross_join",
-        construction.object([
-          ("with", construction.text("r")),
-          ("max_output_rows", construction.add(Number(bound.to_double()))),
-          ("select", construction.object(select)),
-        ]),
+        construction.object(
+          [
+            ("with", construction.text("r")),
+            ("select", construction.object(select)),
+          ] +
+          join_output_row_member(construction, bound),
+        ),
       )
     } else {
       (
         "join",
-        construction.object([
-          ("with", construction.text("r")),
-          ("kind", construction.text(part.kind)),
-          (
-            "on",
-            construction.array(
-              keys.map(pair => {
-                construction.object([
-                  ("left", construction.text(pair.0)),
-                  ("right", construction.text(pair.1)),
-                ])
-              }),
+        construction.object(
+          [
+            ("with", construction.text("r")),
+            ("kind", construction.text(part.kind)),
+            (
+              "on",
+              construction.array(
+                keys.map(pair => {
+                  construction.object([
+                    ("left", construction.text(pair.0)),
+                    ("right", construction.text(pair.1)),
+                  ])
+                }),
+              ),
             ),
-          ),
-          ("max_output_rows", construction.add(Number(bound.to_double()))),
-          ("select", construction.object(select)),
-        ]),
+            ("select", construction.object(select)),
+          ] +
+          join_output_row_member(construction, bound),
+        ),
       )
     }
     let declarations = [
@@ -11385,14 +11381,38 @@ fn compile_join_query(
 fn authored_join_bound(
   part : @query.JoinPart,
   limits : Limits,
-) -> Int64 raise Abort {
-  let bound = part.max_output_rows.unwrap_or(limits.max_join_output_rows)
-  if bound < 1L ||
-    bound > 9007199254740991L ||
-    bound > limits.max_join_output_rows {
+) -> Int64? raise Abort {
+  let selected = match part.max_output_rows {
+    Some(_) => part.max_output_rows
+    None => limits.max_join_output_rows
+  }
+  if selected is Some(bound) &&
+    (
+      !query_positive_wire_count(bound) ||
+      limits.max_join_output_rows
+      .map(maximum => bound > maximum)
+      .unwrap_or(false)
+    ) {
     raise Abort(UnsupportedJoin)
   }
-  bound
+  selected
+}
+
+///|
+fn query_positive_wire_count(count : Int64) -> Bool {
+  count >= 1L && count <= 9007199254740991L
+}
+
+///|
+fn join_output_row_member(
+  construction : Construction,
+  bound : Int64?,
+) -> Array[(String, @builder.Node)] raise Abort {
+  match bound {
+    Some(value) =>
+      [("max_output_rows", construction.add(Number(value.to_double())))]
+    None => []
+  }
 }
 
 ///|

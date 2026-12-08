@@ -47,3 +47,28 @@ for(const [width,count] of [[1,1],[100,99],[100,100],[101,1]]){
   }
  });
 }
+
+test('ordinary Node JOIN uses byte capacity and honors authored output bounds', async () => {
+ const directory = await mkdtemp(join(tmpdir(), 'actql-relation-capacity-'));
+ const db = await open({stateDir: directory});
+ let completed = false;
+ try {
+  const {relationCountCapacityProgram} = await import('../../scripts/fixtures/relation-count-capacity.mjs');
+  const start = (width, maximum) => db.startSource(
+   JSON.stringify(relationCountCapacityProgram(width, maximum)), {format: 'json'});
+  const small = await start(1);
+  assert.equal((await small.wait({signal: AbortSignal.timeout(60000)})).status, 'succeeded');
+  assert.deepEqual(await small.result('answer').all(), [{payload: 'x'}]);
+  for (const [width, maximum] of [[1048576, undefined], [1, 1000]]) {
+   const attempted = await start(width, maximum);
+   const state = await attempted.wait({signal: AbortSignal.timeout(60000)});
+   assert.equal(state.status, 'failed');
+   assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+  }
+  completed = true;
+ } finally {
+  await db.close();
+  assertSourceRuntimeReceiptCurrent(coherence);
+  if (completed) await rm(directory, {recursive: true, force: true});
+ }
+});

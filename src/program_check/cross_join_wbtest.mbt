@@ -46,12 +46,12 @@ test "formal cross join binds product order singleton and conditional identities
             assert_eq(check.right, @pipeline.Input(1))
             assert_true(
               physical_equal(
-                @step_bounds.join_limit_pipeline(check.output_limit),
+                @step_bounds.join_limit_pipeline(check.output_limit.unwrap()),
                 pipeline,
               ),
             )
             assert_eq(
-              @step_bounds.join_limit_step(check.output_limit),
+              @step_bounds.join_limit_step(check.output_limit.unwrap()),
               join_step,
             )
             // Neither the Host ceiling nor right_rows:one is input count evidence.

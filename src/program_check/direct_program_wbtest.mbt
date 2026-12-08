@@ -730,7 +730,7 @@ test "source joins retain both input policies through flat publication" {
           assert_eq(check.site.step, 2)
           assert_true(
             physical_equal(
-              @step_bounds.join_limit_pipeline(check.limit),
+              @step_bounds.join_limit_pipeline(check.limit.unwrap()),
               program.units[0].pipeline,
             ),
           )
@@ -741,7 +741,7 @@ test "source joins retain both input policies through flat publication" {
           assert_eq(check.site.step, 2)
           assert_true(
             physical_equal(
-              @step_bounds.join_limit_pipeline(check.output_limit),
+              @step_bounds.join_limit_pipeline(check.output_limit.unwrap()),
               program.units[0].pipeline,
             ),
           )
@@ -752,18 +752,14 @@ test "source joins retain both input policies through flat publication" {
     }
     // Cross join additionally retains the product-arithmetic execution binding.
     assert_eq(limits, if kind == "cross" { 2 } else { 1 })
-    try
-      checked_direct_program_fixture(join_kind=kind, join_capacity=false)
-    catch {
-      Source(
-        SourceView(
-          Context(Stages(Capacity(0, 0, JoinCollection(MissingApplication(2))))),
-        ),
-      ) => ()
-      e => raise e
-    } noraise {
-      _ => fail("policy transfer bypassed join capacity closure")
-    }
+    let without_limit = checked_direct_program_fixture(
+      join_kind=kind,
+      join_capacity=false,
+    )
+    let without_policy = publication_source_policy(
+      unit_publication_at(without_limit, 0, 0).unwrap(),
+    ).unwrap()
+    assert_eq(publication_policy_source_count(without_policy), 2)
   }
 }
 

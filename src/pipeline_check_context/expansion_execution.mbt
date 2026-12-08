@@ -2,7 +2,7 @@
 pub enum ExpansionExecutionRule {
   EmitUnpivotOccurrences
   EmitArrayOccurrences
-  EnforceOutputEnvelope(@policy.Ceiling)
+  ReserveOutputWorkspace
 }
 
 ///|
@@ -50,10 +50,7 @@ fn expansion_execution_check(
     return Err(ForeignOccurrence(site.step))
   }
   let rule = if pending.kind is @relation.ExpansionEnvelope {
-    guard @policy.ceiling(policy, "max_relation_output_rows") is Some(ceiling) else {
-      return Err(ForeignOccurrence(site.step))
-    }
-    ExpansionExecutionRule::EnforceOutputEnvelope(ceiling)
+    ExpansionExecutionRule::ReserveOutputWorkspace
   } else if @relation.operation(operation) is @relation.Unpivot {
     EmitUnpivotOccurrences
   } else {

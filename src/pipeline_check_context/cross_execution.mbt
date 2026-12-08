@@ -27,7 +27,7 @@ pub struct CrossJoinRowsCheck {
   right : @pipeline.Target
   operation : @join.CheckedCrossJoin
   rule : CrossJoinRowsRule
-  output_limit : @step_bounds.JoinLimit
+  output_limit : @step_bounds.JoinLimit?
   left_count : @pipeline.RowCount?
   right_count : @pipeline.RowCount?
   output_count : @pipeline.RowCount?
@@ -38,7 +38,7 @@ pub struct CrossJoinRowsCheck {
 ///|
 fn cross_join_execution_check(
   site : OperationRequirementSite,
-  output_limit : @step_bounds.JoinLimit,
+  output_limit : @step_bounds.JoinLimit?,
 ) -> Result[CrossJoinRowsCheck, OperationResolutionIndexIssue] {
   guard @pipeline.step_at(site.pipeline, site.step) is Some(step) &&
     step.operation is @pipeline.CrossJoin(right~, checked=operation) &&
