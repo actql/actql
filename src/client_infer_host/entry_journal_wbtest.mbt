@@ -62,7 +62,9 @@ test "pending Model Entry uses the exact started Run and observes only its own s
     checks.push(absent.val == 0)
     checks.push(prepare(predecessor, false) is Ok(None))
     let plan = prepare(predecessor, true).unwrap().unwrap()
-    let (run_guard, write) = @model.model_call_entry_journal_write_rows(plan)
+    let (run_guard, write, ordinal) = @model.model_call_entry_journal_write_rows(
+      plan,
+    )
     checks.push(
       run_guard.namespace_name == "client_runs" &&
       run_guard.row.body == body &&
@@ -71,7 +73,10 @@ test "pending Model Entry uses the exact started Run and observes only its own s
     )
     checks.push(
       write.target.namespace_name == "client_model_call_originals" &&
-      write.expected_revision is None,
+      write.expected_revision is None &&
+      ordinal.target.namespace_name == "client_model_call_ordinals" &&
+      ordinal.expected_revision is None &&
+      ordinal.body == @utf8.encode(write.target.key),
     )
     let (_, _, attempt, _) = @model.model_call_entry_originals(entry).unwrap()
     let attempt = @publication.admit_run_evidence_value(
@@ -85,7 +90,7 @@ test "pending Model Entry uses the exact started Run and observes only its own s
       target.namespace_name == write.target.namespace_name &&
       target.key != write.target.key,
     )
-    let amount = write.body.length().to_int64()
+    let amount = (write.body.length() + ordinal.body.length()).to_int64()
     let charged = @model.model_call_entry_journal_capacity_successor(
       plan,
       None,
@@ -129,6 +134,14 @@ test "pending Model Entry uses the exact started Run and observes only its own s
     checks.push(
       @model.model_call_entry_journal_write_matches_saved(plan, prepared, saved),
     )
+    let scope = @model.prepared_model_scope(prepared).unwrap()
+    checks.push(
+      @model.read_saved_model_call_entry(scope, 0, request, saved, _ => true)
+      is Ok(restored) &&
+      @publication.run_evidence_value_identity(restored.attempt) == saved.key &&
+      @model.read_saved_model_call_entry(scope, 1, request, saved, _ => true)
+      is Err(@model.ForeignOriginal),
+    )
     checks.push(
       !@model.model_call_entry_journal_write_matches_saved(plan, prepared, {
         ..saved,
@@ -146,7 +159,7 @@ test "pending Model Entry uses the exact started Run and observes only its own s
   }).unwrap()
   assert_true(fixture_finish(active, initial_work=prefix_work) is Stopped(_))
   assert_eq(sends.val, 0)
-  assert_eq(checks.length(), 13)
+  assert_eq(checks.length(), 14)
   for check in checks {
     assert_true(check)
   }
@@ -154,7 +167,7 @@ test "pending Model Entry uses the exact started Run and observes only its own s
 }
 
 ///|
-test "settled original Model grows the same reserved scope and stages its two exact predecessors" {
+test "settled original Model grows the same reserved scope and guards its Entry ordinal" {
   let sends = Ref(0)
   let (active, prepared, admission, work) = entry_gate_fixture(
     sends,
@@ -236,7 +249,9 @@ test "settled original Model grows the same reserved scope and stages its two ex
   }
   assert_eq(sends.val, 1)
   let entry = observed.val.unwrap()
-  let (_, entry_write) = @model.model_call_entry_journal_write_rows(entry)
+  let (_, entry_write, ordinal) = @model.model_call_entry_journal_write_rows(
+    entry,
+  )
   let entry_row : @publication_host.ClientJournalPhysicalRow = {
     key: entry_write.target.key,
     revision: 0L,
@@ -281,11 +296,14 @@ test "settled original Model grows the same reserved scope and stages its two ex
   )
   let plan = select(run_row, entry_row, publisher, true, true).unwrap().unwrap()
   let (guards, mutation) = call_settlement_journal_write_rows(plan)
-  assert_eq(guards.length(), 2)
+  assert_eq(guards.length(), 3)
   assert_eq(guards[0].namespace_name, "client_runs")
   assert_eq(guards[0].row.body, run_row.body)
   assert_eq(guards[1].namespace_name, "client_model_call_originals")
   assert_eq(guards[1].row.body, entry_row.body)
+  assert_eq(guards[2].namespace_name, ordinal.target.namespace_name)
+  assert_eq(guards[2].row.key, ordinal.target.key)
+  assert_eq(guards[2].row.body, ordinal.body)
   assert_eq(mutation.target.namespace_name, "client_model_call_settlements")
   assert_eq(mutation.target.key, entry_row.key)
   assert_true(mutation.expected_revision is None)
@@ -305,7 +323,7 @@ test "settled original Model grows the same reserved scope and stages its two ex
       4096,
     ).unwrap().body,
   )
-  let initial = entry_write.body.length().to_int64()
+  let initial = (entry_write.body.length() + ordinal.body.length()).to_int64()
   let charged_bytes = initial + mutation.body.length().to_int64()
   assert_eq(call_settlement_journal_capacity_target(plan).key, proof.scope_cid)
   assert_true(

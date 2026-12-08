@@ -203,9 +203,9 @@ fn[Plan] bind_node_model_journal_write(
     @model.ModelCallEntryJournalIssue,
   ],
   confirm : (
-    @node_sqlite.SqliteRecordLoan,
+    @node_journal.ReadRows,
     Plan,
-    @publication_host.ClientJournalPhysicalMutation,
+    FixedArray[@publication_host.ClientJournalPhysicalMutation],
   ) -> Bool,
 ) -> NodeModelJournalWrite[Plan] {
   let mut entered = false
@@ -214,18 +214,10 @@ fn[Plan] bind_node_model_journal_write(
   fn observe(rows : @node_journal.ReadRows, original : NodeModelStaged[Plan]) {
     run.require_current()
     let (selected, changes, quota, expected) = original
-    guard confirm(rows.record_reader(), selected, changes[0]) &&
-      observe_node_model_scope(rows, quota) is Some(actual) &&
-      actual.bytes == expected.bytes &&
-      actual.objects == expected.objects else {
-      return false
-    }
-    for index in 1..<changes.length() {
-      if !node_model_settlement_evidence_matches(rows, changes[index]) {
-        return false
-      }
-    }
-    true
+    confirm(rows, selected, changes) &&
+    observe_node_model_scope(rows, quota) is Some(actual) &&
+    actual.bytes == expected.bytes &&
+    actual.objects == expected.objects
   }
   let save = () => {
     guard !entered else { return Err(node_model_entry_unavailable()) }
@@ -320,14 +312,14 @@ pub fn client_bind_node_model_entry_write(
         is Ok(Some(selected)) else {
         return Err(@model.ForeignOriginal)
       }
-      let (before, change) = @model.model_call_entry_journal_write_rows(
+      let (before, change, ordinal) = @model.model_call_entry_journal_write_rows(
         selected,
       )
       Ok(
         (
           selected,
           [before],
-          [change],
+          [change, ordinal],
           @model.model_call_entry_journal_capacity_target(selected),
           (prior, totals, count) => {
             @model.model_call_entry_journal_capacity_successor(
@@ -342,14 +334,76 @@ pub fn client_bind_node_model_entry_write(
         ),
       )
     },
-    (reader, selected, change) => {
-      run.read_row(reader, change.target, change.body.length().to_int64())
+    (rows, selected, changes) => {
+      let entry = changes[0]
+      let ordinal = changes[1]
+      rows.matches_exact(
+        ordinal.target.namespace_name,
+        ordinal.target.key,
+        0L,
+        ordinal.body,
+      ) &&
+      run.read_row(
+        rows.record_reader(),
+        entry.target,
+        entry.body.length().to_int64(),
+      )
       is Ok(Some(actual)) &&
       @model.model_call_entry_journal_write_matches_saved(
         selected, prepared, actual,
       )
     },
   )
+}
+
+///|
+#export_name("clientReadNodeModelCallEntry")
+pub fn client_read_node_model_call_entry(
+  journal : @node_journal.Journal,
+  run : ClientNodeModelJournalRun,
+  prepared : @model.ModelPreparedCallSet,
+  slot : Int32,
+) -> Result[@model.SavedModelCallEntry?, @node_journal.HostError] {
+  let unavailable = node_model_entry_unavailable()
+  guard @model.prepared_model_scope(prepared) is Some(scope) &&
+    @publication.model_invocation_scope_slot(scope, slot) is Some(_) else {
+    return Err(unavailable)
+  }
+  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
+  journal
+  .read((rows, _) => {
+    run.require_current()
+    let reader = rows.record_reader()
+    match run.read_row(reader, ordinal, 71L) {
+      Ok(None) => Ok(None)
+      Ok(Some(pointer)) => {
+        let cid = @utf8.decode(pointer.body) catch {
+          _ => return Err(unavailable)
+        }
+        guard pointer.revision == 0L &&
+          @publication.valid_contract_cid(cid) &&
+          run.read_row(
+            reader,
+            { namespace_name: "client_model_call_originals", key: cid, },
+            @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
+          )
+          is Ok(Some(original)) &&
+          @model.read_saved_model_call_entry(
+            scope,
+            slot,
+            run.request,
+            original,
+            run.fund_body,
+          )
+          is Ok(saved) else {
+          return Err(unavailable)
+        }
+        Ok(Some(saved))
+      }
+      Err(_) => Err(unavailable)
+    }
+  })
+  .bind(result => result)
 }
 
 ///|
@@ -364,7 +418,7 @@ pub fn client_bind_node_model_settlement_write(
   fund_index : (Int32) -> Bool,
   evidence : ClientNodeModelEvidenceStorage,
 ) -> NodeModelJournalWrite[@infer_host.ModelCallSettlementJournalWrite] {
-  let (run_target, entry_target) = @model.model_call_entry_journal_write_rows(
+  let (run_target, entry_target, _) = @model.model_call_entry_journal_write_rows(
     entry,
   )
   bind_node_model_journal_write(
@@ -440,10 +494,23 @@ pub fn client_bind_node_model_settlement_write(
         ),
       )
     },
-    (reader, selected, change) => {
-      run.read_row(reader, change.target, change.body.length().to_int64())
-      is Ok(Some(actual)) &&
-      @infer_host.call_settlement_journal_matches_saved(selected, actual)
+    (rows, selected, changes) => {
+      let change = changes[0]
+      guard run.read_row(
+          rows.record_reader(),
+          change.target,
+          change.body.length().to_int64(),
+        )
+        is Ok(Some(actual)) &&
+        @infer_host.call_settlement_journal_matches_saved(selected, actual) else {
+        return false
+      }
+      for index in 1..<changes.length() {
+        if !node_model_settlement_evidence_matches(rows, changes[index]) {
+          return false
+        }
+      }
+      true
     },
   )
 }

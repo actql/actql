@@ -19,6 +19,8 @@ import {
 }
 
 // Values
+pub const MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES : Int32 = 65536
+
 pub fn acknowledge_model_call_entry(ModelCallEntry, ModelPreparedCallSet) -> ModelCallEntryAcknowledgement?
 
 pub fn acknowledge_model_call_settlement(ModelCallSettlement) -> Bool
@@ -169,9 +171,11 @@ pub fn model_call_entry_journal_matches_saved(ModelCallEntryJournalProjection, M
 
 pub fn model_call_entry_journal_matches_settlement(ModelCallEntryJournalWrite, ModelCallSettlement, String, String) -> Bool
 
+pub fn model_call_entry_journal_ordinal_key(@run_publication.BoundModelInvocationScope, Int32) -> @run_publication_host.ClientJournalPhysicalKey
+
 pub fn model_call_entry_journal_write_matches_saved(ModelCallEntryJournalWrite, ModelPreparedCallSet, @run_publication_host.ClientJournalPhysicalRow) -> Bool
 
-pub fn model_call_entry_journal_write_rows(ModelCallEntryJournalWrite) -> (@run_publication_host.ClientJournalPhysicalExactRow, @run_publication_host.ClientJournalPhysicalMutation)
+pub fn model_call_entry_journal_write_rows(ModelCallEntryJournalWrite) -> (@run_publication_host.ClientJournalPhysicalExactRow, @run_publication_host.ClientJournalPhysicalMutation, @run_publication_host.ClientJournalPhysicalMutation)
 
 pub fn model_call_entry_originals(ModelCallEntry) -> (Int32, String, String, String)?
 
@@ -448,6 +452,8 @@ pub fn read_portable_model_http_chat_file_route(Bytes, String, String, String, S
 pub fn read_portable_model_http_execution(@run_publication_host.ClientInferOccurrence, Bytes, @check_environment.ModelTaskLimits, (@execution_relation.PreparationRepresentationUnits, @execution_relation.PreparationRepresentationUnits) -> Bool) -> Result[(@check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies), PortableModelHttpExecutionIssue]
 
 pub fn read_portable_model_http_execution_wires(Bytes, @check_environment.Limits) -> (String, String, String, String, String)?
+
+pub fn read_saved_model_call_entry(@run_publication.BoundModelInvocationScope, Int32, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientJournalPhysicalRow, (Int64) -> Bool) -> Result[SavedModelCallEntry, ModelCallEntryJournalIssue]
 
 pub fn read_verified_model_slot_replay(@run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.ModelCaptureBundleRead, Array[ModelAttemptRecords], @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Int32, Int32) -> Result[ModelSlotReplayRead, ModelExecutionIssue]
 
@@ -1168,6 +1174,11 @@ pub(all) struct ResolvedStructuredModel {
   adapter_kind : String
   api_mode : String
   endpoint : String
+}
+
+pub struct SavedModelCallEntry {
+  attempt : @run_publication.RunEvidenceValue
+  authority : @run_publication.RunEvidenceValue
 }
 
 pub struct StructuredModelCapability {

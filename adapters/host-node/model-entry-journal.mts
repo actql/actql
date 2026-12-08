@@ -1,4 +1,5 @@
-import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption}
+  from '../host-common/compiler-binding.generated.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
@@ -29,12 +30,15 @@ type InputReceipt = Readonly<{ownerId: string; cid: string; runId: string; runDe
 type InputOriginal = Readonly<{owner_id: string; cid: string; run_id: string; run_definition_cid: string}>;
 type CapturedInputRun = Pick<Run, 'current' | 'fundBody' | 'fundRun'>;
 type CapturedInputOriginal = Pick<OriginalRun, 'current' | 'fund_body' | 'fund_run' | 'max_reservations'>;
+type SavedModelCallEntry = Readonly<{attempt: object; authority: object}>;
 export type NodeModelEvidenceLoan = <Value extends SynchronousRuntimeData>(
   use: (evidence: Omit<EvidenceStorage, 'fund'>) => Value,
 ) => Promise<Value>;
 type Runtime = Readonly<{
   clientBindNodeModelEntryWrite(journal: Journal['scopedFacts'], run: OriginalRun,
     entry: object, prepared: object, fund: Run['fundEntry']): object;
+  clientReadNodeModelCallEntry(journal: Journal['scopedFacts'], run: OriginalRun,
+    prepared: object, slot: number): object;
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
     active: object, prepared: object, entry: object, publisher: object, fund: Run['fundEntry'], evidence: EvidenceStorage): object;
   clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: object, run: CapturedInputOriginal,
@@ -87,7 +91,7 @@ export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal
 export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal, run: Run) {
   const runtime = moon as Runtime;
   const original = modelRunOriginal(run);
-  return (entry: object, prepared: object) => {
+  function entryWrite(entry: object, prepared: object) {
     const write = bindWrite(runtime.clientBindNodeModelEntryWrite(scopedFacts, original, entry, prepared, run.fundEntry));
     let confirmedEntry: object | undefined;
     let settlementSelected = false;
@@ -113,7 +117,15 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
         });
       },
     });
-  };
+  }
+  return Object.freeze({
+    entryWrite,
+    readEntry(preparedCallSet: object, slot: number): SavedModelCallEntry | undefined {
+      return runtimeUnboxedReferenceOption(receive(
+        runtime.clientReadNodeModelCallEntry(scopedFacts, original, preparedCallSet, slot),
+      )) as SavedModelCallEntry | undefined;
+    },
+  });
 }
 
 // The existing one-shot gate is given only the original known acknowledgement.
@@ -124,13 +136,13 @@ export function bindNodeModelEntryJournalPersistence<View, Observation>(
   preparedCallSet: object,
   ioNotification: Parameters<typeof createInferEntryPersistenceGate<View, Observation>>[0]['ioNotification'],
 ) {
-  const bind = bindNodeModelEntryJournal(moon, journal, run);
+  const bound = bindNodeModelEntryJournal(moon, journal, run);
   const gate = createInferEntryPersistenceGate({moon, preparedCallSet, ioNotification});
-  const entries = new WeakMap<object, ReturnType<typeof bind>>();
+  const entries = new WeakMap<object, ReturnType<typeof bound.entryWrite>>();
   return Object.freeze({
     begin(entry: object) {
       return gate(entry, () => {
-        const original = bind(entry, preparedCallSet);
+        const original = bound.entryWrite(entry, preparedCallSet);
         entries.set(entry, original);
         original.save();
         return original;
@@ -139,6 +151,7 @@ export function bindNodeModelEntryJournalPersistence<View, Observation>(
     observeCommitted(entry: object): boolean {
       return entries.get(entry)?.observeCommitted() ?? false;
     },
+    readEntry: (slot: number) => bound.readEntry(preparedCallSet, slot),
     settlement(entry: object, active: object, publisher: object, fundIndex: (bytes: number) => boolean, evidence: EvidenceStorage) {
       const original = entries.get(entry);
       if (original === undefined) throw new Error('ModelCallEntryJournalOriginalUnavailable');

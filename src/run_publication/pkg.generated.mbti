@@ -366,6 +366,8 @@ pub fn check_model_invocation_attempt(BoundModelInvocationScope, Int32, RunEvide
 
 pub fn check_model_invocation_binding(RunEvidenceValue, RunEvidenceValue, PublicationContract, RunEvidenceValue, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
 
+pub fn check_model_invocation_entry_original(BoundModelInvocationScope, Int32, String, RunEvidenceValue, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
+
 pub fn check_model_invocation_review(BoundModelInvocationScope, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
 
 pub fn check_model_observation_binding(RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
