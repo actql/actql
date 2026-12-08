@@ -3466,6 +3466,12 @@ pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> 
 
 pub fn client_request_lookup_label_valid(String) -> Bool
 
+pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool
+
+pub fn client_restart_expiry_advances(Double, Double) -> Bool
+
+pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
+
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]

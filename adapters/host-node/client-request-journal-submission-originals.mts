@@ -228,6 +228,9 @@ type IntentAdmission = EpochAuthority & Readonly<{phase?: string; outcome?: unkn
 type IntentCustody = ReturnType<typeof assertJournalIntentCustody>;
 type ReadyOutcome = Extract<WireSubmissionOutcome, {kind: 'ready'}>;
 type RetainedSubmissionControl = EpochControl & IntentControl & Readonly<{
+  clientRestartPriorUnresolvable(validity: string, retained: () => boolean): boolean;
+  clientRestartExpiryAdvances(prior: number, fresh: number): boolean;
+  clientRestartAcknowledged(acknowledgement: unknown, actorValid: boolean): boolean;
   clientSubmissionRequestId(handle: CommonOriginal, nonce: string): string | undefined;
   clientSubmittedIntentTransition(previous: string, next: string): boolean;
   clientSubmittedIntentObservation(expected: unknown, original: unknown, phase: string, inserted: boolean): string | undefined;
@@ -349,11 +352,11 @@ export function createJournalSubmissionRows(database: JournalSqlConnection, sele
       submissionRef.epoch, original.intent, true)};
   };
   const restartDecision = (submissionRef: unknown, intentCid: unknown,
-    unresolvedHistory: RestartCandidate | null | undefined, actorId: unknown) => {
+    unresolvedHistory: RestartCandidate | null | undefined, actorId: unknown, control: RetainedSubmissionControl) => {
     if (unresolvedHistory === undefined) return undefined;
     if (unresolvedHistory === null || typeof unresolvedHistory !== 'object' ||
         JSON.stringify(Object.keys(unresolvedHistory).sort()) !== JSON.stringify(['acknowledgement', 'submissionRef']) ||
-        unresolvedHistory.acknowledgement !== 'possible_prior_execution_and_effects' || !text(actorId)) {
+        !control.clientRestartAcknowledged(unresolvedHistory.acknowledgement, text(actorId))) {
       fail('InvalidClientSubmissionRestart');
     }
     return canonicalValueJson({submissionRef: unresolvedHistory.submissionRef,
@@ -370,10 +373,10 @@ export function createJournalSubmissionRows(database: JournalSqlConnection, sele
       {...fields, purpose: 'lookup'}, control);
     const originalRequestId = control.clientSubmissionRequestId(prior.handle, restart.submissionRef.nonce);
     if (originalRequestId === undefined) fail('InvalidClientSubmissionRestart');
-    if (prior.validity !== 'expired' || intentSelect.get(originalRequestId) !== undefined) {
+    if (!control.clientRestartPriorUnresolvable(prior.validity, () => intentSelect.get(originalRequestId) !== undefined)) {
       fail('ClientSubmissionRestartOriginalResolvable');
     }
-    if (restart.submissionRef.epoch.expiresAt >= restart.freshSubmissionRef.epoch.expiresAt) {
+    if (!control.clientRestartExpiryAdvances(restart.submissionRef.epoch.expiresAt, restart.freshSubmissionRef.epoch.expiresAt)) {
       fail('InvalidClientSubmissionRestart');
     }
     // Unknown old execution is not a new-work permit. This connection cannot
@@ -394,7 +397,7 @@ export function createJournalSubmissionRows(database: JournalSqlConnection, sele
     let canonical;
     try {
       canonical = restartDecision(link?.freshSubmissionRef, link?.intentCid,
-        {submissionRef: link?.submissionRef, acknowledgement: link?.acknowledgement}, link?.actorId);
+        {submissionRef: link?.submissionRef, acknowledgement: link?.acknowledgement}, link?.actorId, control);
     } catch (cause) {fail('ClientSubmissionRestartCorrupt', cause);}
     if (link === null || typeof link !== 'object' ||
         JSON.stringify(Object.keys(link).sort()) !== JSON.stringify([
@@ -553,7 +556,7 @@ export function createJournalSubmissionRows(database: JournalSqlConnection, sele
       currentAuthorization, unresolvedHistory, actorId}: CheckedIntentAdmission, control: RetainedSubmissionControl) {
       ensureOpen();
       const original = originalIntent(intent, control, submissionRef.epoch);
-      const restartWire = restartDecision(submissionRef, original.identity, unresolvedHistory, actorId);
+      const restartWire = restartDecision(submissionRef, original.identity, unresolvedHistory, actorId, control);
       const fields = {authorityScopeCid, currentAuthorization};
       const result = submissionTransaction(() => {
         assertJournalIntentCustody(intentUsage, intentIssued, intentRetired, inspectionBytes);
@@ -582,7 +585,7 @@ export function createJournalSubmissionRows(database: JournalSqlConnection, sele
       const verified = verifyEpoch(submissionRef.epoch, {authorityScopeCid,
         currentAuthorization, purpose: 'admit'}, control);
       const requestId = control.clientSubmissionRequestId(verified.handle, submissionRef.nonce);
-      const restartWire = restartDecision(submissionRef, original.identity, unresolvedHistory, actorId);
+      const restartWire = restartDecision(submissionRef, original.identity, unresolvedHistory, actorId, control);
       if (requestId === undefined || !['preparing', 'not_accepted'].includes(phase)) {
         fail('InvalidClientSubmittedIntent');
       }
