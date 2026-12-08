@@ -611,7 +611,7 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
 }) {
   const reports = [];
   const fixture = await readFile(new URL('./fixtures/native-file-task-boundary.json', import.meta.url), 'utf8');
-  for (const caseName of ['whole-file', 'whole-set', 'export'] as const) {
+  for (const caseName of ['whole-file', 'whole-set', 'export', 'acquisition'] as const) {
     const project = join(root, 'file-currentness-' + caseName);
     const init = await run(['init', '--template', 'churn-risk-mock', project], root);
     assert.equal(init.signal, null, init.stderr);
@@ -666,14 +666,15 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
     const database = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
     const child = stoppedNative(binary, ['run', file, '--format', 'json', '--json'], project, {
       ...environment, ACTQL_NATIVE_TIMINGS: '1',
-      ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: caseName === 'export' ? 'file-export-race' : 'file-compute-race',
+      ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: caseName === 'export' ? 'file-export-race'
+        : caseName === 'acquisition' ? 'file-acquisition-race' : 'file-compute-race',
     }, true);
     const originalResults = () => database.prepare(
       "SELECT namespace FROM actql_records WHERE namespace IN ('client_cancellable_save','publication_payload','public_index')",
     ).all();
     try {
       const phase = {['whole-file']: 'ACTQL_NATIVE_WHOLE_FILE_COMPUTE', ['whole-set']: 'ACTQL_NATIVE_WHOLE_SET_COMPUTE',
-        export: 'ACTQL_NATIVE_FILE_EXPORT_BUILT'}[caseName];
+        export: 'ACTQL_NATIVE_FILE_EXPORT_BUILT', acquisition: 'ACTQL_NATIVE_FILE_ACQUISITION_PROGRESS'}[caseName];
       const deadline = Date.now() + 30_000;
       while (child.child.exitCode === null && child.child.signalCode === null &&
           !child.stderrText().includes(phase + '\n') && Date.now() < deadline) await pause(2);
@@ -713,7 +714,11 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       assert.equal(stopped.code, 1, JSON.stringify({stdout: stopped.stdout, stderr: stopped.stderr}));
       assert.equal(stopped.stdout, '');
       assert.doesNotMatch(stopped.stderr, /CleanupPending|CleanupFailed/u);
-      if (caseName !== 'export') assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:(?:original-operation|compute-fenced)/u);
+      if (caseName === 'acquisition') {
+        assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:original-operation/u);
+      } else if (caseName !== 'export') {
+        assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:(?:original-operation|compute-fenced)/u);
+      }
       assert.equal(stopped.stderr.split('\n').filter(line => line === ack).length, 1, stopped.stderr);
       assert(acknowledgedAt !== undefined, stopped.stderr);
       const pending = json(await command(['status', ...selector, '--json']));

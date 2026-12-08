@@ -5,6 +5,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "moonbit.h"
+#include "../host_bootstrap/read_lifetime.h"
 
 #include <dlfcn.h>
 #include <errno.h>
@@ -29,7 +30,7 @@ static bool actql_crypto_original_enter(actql_original_crypto_component *);
 static void actql_crypto_original_leave(actql_original_crypto_component *);
 static int actql_crypto_original_release_library(actql_original_crypto_component *);
 static void *actql_crypto_original_symbol(actql_original_crypto_component *, const char *);
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+#if defined(ACTQL_SCOPED_READ_ALLOCATOR) && !defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
 extern void *actql_bootstrap_current_read_context(void);
 extern void *actql_native_file_scoped_allocate(size_t);
 extern void actql_native_file_scoped_free(void *);
@@ -117,7 +118,9 @@ static bool actql_signature_library_available(
 /* Legacy allocation domains remain unchanged. Only the original component
  * Library uses its existing provider's scoped native buffer allocation. */
 static void *actql_signature_allocate(actql_native_signature_library *library, size_t bytes) {
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
+  if (library->original_allocator) return actql_native_read_buffer_allocate(bytes);
+#elif defined(ACTQL_SCOPED_READ_ALLOCATOR)
   if (library->original_allocator) return actql_native_file_scoped_allocate(bytes);
 #else
   if (library->original_allocator) return NULL;
@@ -125,7 +128,9 @@ static void *actql_signature_allocate(actql_native_signature_library *library, s
   return malloc(bytes);
 }
 static void actql_signature_free(actql_native_signature_library *library, void *pointer) {
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
+  if (library->original_allocator) {actql_native_read_buffer_free(pointer);return;}
+#elif defined(ACTQL_SCOPED_READ_ALLOCATOR)
   if (library->original_allocator) {actql_native_file_scoped_free(pointer);return;}
 #else
   if (library->original_allocator) return;

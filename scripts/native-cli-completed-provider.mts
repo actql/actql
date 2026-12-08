@@ -151,6 +151,7 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'),
     join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
     join(repository, 'scripts/native-command-runtime.json'),
+    join(repository, 'src/platform_native/host_bootstrap/read_lifetime.h'),
     join(moonHome, 'bin/moon'), join(moonHome, 'bin/moonc'), join(moonHome, 'installed.json'),
     join(moonHome, 'include/moonbit_runtime.h')]) {
     assert(paths.has(path), 'Completed provider is missing a required original input');
@@ -172,15 +173,10 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   assert(originalRuntime.length > 0, 'Completed Local CLI is missing original runtime sources');
   assert.deepEqual(compiledRuntime.sort(), originalRuntime.sort(),
     'Completed Local CLI must compile every pinned MoonBit runtime source exactly once');
-  for (const [name, relative] of [
-    ['owned_capacity.h', 'packages/python-local-runtime/native/pre-root/owned_capacity.h'],
-    ['scoped_read.h', 'src/platform_native/host_bootstrap/command_read_abi.h'],
-  ]) {
-    const input = paths.get(join(repository, relative));
-    const path = join(provider, 'component-include', name);
-    assert(input, 'Completed Local CLI is missing its original component header');
-    assert.deepEqual(paths.get(path), {...input, path}, 'Completed Local CLI component header differs from its original');
-  }
+  const input = paths.get(join(repository, 'packages/python-local-runtime/native/pre-root/owned_capacity.h'));
+  const path = join(provider, 'component-include', 'owned_capacity.h');
+  assert(input, 'Completed Local CLI is missing its original component header');
+  assert.deepEqual(paths.get(path), {...input, path}, 'Completed Local CLI component header differs from its original');
   if (target === 'linux-x64') {
     const control = receipt.local_stock_file_control;
     assert.equal(control.source, source);

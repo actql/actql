@@ -462,8 +462,14 @@ test "separately bounded stored Capture requires construction funding after its 
   let rows = stored_publication_test_rows(fixture)
   let original = fixture.originals[4]
   let capture_cid = @run_publication.publication_contract_identity(original)
-  let body = @utf8.encode(@run_publication.publication_contract_json(original))
-  for mode in 0..<4 {
+  let wire = @run_publication.publication_contract_json(original)
+  let body = @utf8.encode(wire)
+  let foreign_cid = "sha256:" + "0".repeat(64)
+  let tampered = @utf8.encode(wire.replace(old=capture_cid, new=foreign_cid))
+  assert_eq(tampered.length(), body.length())
+  assert_true(tampered != body)
+  let mut initial_quote = 0L
+  for mode in 0..<5 {
     let extent = if mode == 2 { body.length() - 1 } else { body.length() }
     let mut capture_reads = 0
     let mut construction_calls = 0
@@ -489,7 +495,7 @@ test "separately bounded stored Capture requires construction funding after its 
         if mode == 3 {
           current = false
         }
-        Ok(Some(body))
+        Ok(Some(if mode == 4 { tampered } else { body }))
       }),
       fund_capture=Some(
         (
@@ -504,13 +510,26 @@ test "separately bounded stored Capture requires construction funding after its 
               )
             }
             construction_calls += 1
-            mode != 1
+            let units = inventory.record_headers +
+              inventory.reference_slots +
+              inventory.scalar_words +
+              inventory.owned_utf16_units +
+              inventory.owned_wire_bytes
+            if mode == 0 {
+              initial_quote = units
+            }
+            let available = if mode == 1 {
+              initial_quote - 1L
+            } else {
+              initial_quote
+            }
+            units <= available
           },
         ),
       ),
     )
     assert_eq(capture_reads, 1)
-    assert_eq(construction_calls, if mode < 2 { 1 } else { 0 })
+    assert_eq(construction_calls, if mode < 2 || mode == 4 { 1 } else { 0 })
     if mode == 0 {
       let owner = outcome.unwrap()
       commit_read_complete(owner, 64) |> ignore
@@ -525,10 +544,10 @@ test "separately bounded stored Capture requires construction funding after its 
     } else {
       assert_eq(later_reads, 0)
       assert_true(
-        if mode == 3 {
-          outcome is Err(Read(79))
-        } else {
-          outcome is Err(Bounds)
+        match mode {
+          3 => outcome is Err(Read(79))
+          4 => outcome is Err(Contract(IdentityMismatch))
+          _ => outcome is Err(Bounds)
         },
       )
     }

@@ -2057,6 +2057,8 @@ pub fn visit_installed_relation_sample_debug_next_inputs(ClientCheckedRelationSa
 
 pub fn[T] visit_installed_task_continuation_cut(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32, Int32, Int32, String, String, Int32, @physical_strategy_host.CapturedContinuationRelationLimits, () -> Bool, (Int32) -> @driver.LocalManagedDispatchOperations[T]?, (Int32, Int32, Int32, InstalledTaskContinuationOutput?, () -> Bool) -> Bool, reuse? : ((Int32, Int32, Int32, () -> Bool) -> Bool)?) -> Result[Unit, InstalledTaskContinuationOutputIssue]
 
+pub fn whole_file_current_work() -> Int32
+
 pub fn[T] with_installed_committed_relation_sample(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput?, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, () -> Bool, (InstalledRelationSamplePrefix) -> Bool, (InstalledRelationSamplePrefix) -> Unit) -> Result[Bool, InstalledRelationSamplePrefixIssue]
 
 pub fn with_installed_relation_sample_adoption(ClientInstalledManagedRun, InstalledRelationSamplePrefix, () -> Bool, (InstalledRelationSampleAdoptionInput, () -> Bool) -> Result[Unit, InstalledRelationSampleAdoptionIssue]) -> Result[Unit, InstalledRelationSampleAdoptionIssue]

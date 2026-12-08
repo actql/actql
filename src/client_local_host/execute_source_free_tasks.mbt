@@ -1,4 +1,11 @@
 ///|
+/// Maximum completed row work between durable observations during Whole
+/// File transfer. Acquisition uses the same budget for its bounded advances.
+pub fn whole_file_current_work() -> Int32 {
+  1024
+}
+
+///|
 // Same original Local dispatch/task finalization, with retained outputs for
 // every checked predecessor. There is no synthetic combined Program, another
 // scheduler, Ledger, physical start or authorization decision here.
@@ -390,6 +397,10 @@ fn execute_local_tasks_guarded(
     }
     return Err({ issue: UnsupportedGraph, cleanup, cleaned: cleanup(), })
   }
+  if retained_effect is Some(_) &&
+    !@strategy.bind_captured_effect_input_current(run, require_current) {
+    return Err(failed_local_values_execution(Fenced))
+  }
   let tasks : Array[LocalValuesTaskExecution?] = Array::make(count, None)
   let available = Ref(true)
   let current = () => available.val && require_current() && available.val
@@ -584,14 +595,15 @@ fn execute_local_tasks_guarded(
         ) else {
         return reject(MissingOutput)
       }
-      // The Whole File paths observe durable stop between bounded batches
-      // while borrowing the same immutable predecessor.
+      // Borrow the immutable predecessor in the original transfer slices.
+      // A durable observation follows its own completed-work budget.
       let rows = @execution.managed_completed_output_row_count(output)
       let transfer_quantum = if supplied_whole {
         finalization_quantum
       } else {
         rows
       }
+      let mut observed_at = 0
       for offset = 0; offset < rows; {
         let end = offset + Int32::min(transfer_quantum, rows - offset)
         for row in offset..<end {
@@ -604,8 +616,14 @@ fn execute_local_tasks_guarded(
             Err(issue) => return reject(Driver(issue))
           }
         }
-        if end < rows && !current() {
+        if !available.val {
           return reject(Fenced)
+        }
+        if end < rows && end - observed_at >= whole_file_current_work() {
+          if !current() {
+            return reject(Fenced)
+          }
+          observed_at = end
         }
         continue end
       }
