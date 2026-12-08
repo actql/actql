@@ -5,6 +5,7 @@ struct NativeClientSavedRunState {
   original : @host.ClientRunStateOriginal?
   state_wire : String
   control_revision : Int64
+  cancellation_requested : Bool
 }
 
 ///|
@@ -28,6 +29,16 @@ pub fn NativeClientSavedRunState::is_original_checkpoint(
   self : NativeClientSavedRunState,
 ) -> Bool {
   self.original is None
+}
+
+///|
+pub fn NativeClientSavedRunState::cancellation_requested(self : Self) -> Bool {
+  self.cancellation_requested
+}
+
+///|
+pub fn NativeClientSavedRunState::has_published_manifest(self : Self) -> Bool {
+  self.original is Some(original) && original.original_manifest() is Some(_)
 }
 
 ///|
@@ -306,6 +317,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
     original: Some(state),
     state_wire: state.state_wire(),
     control_revision: run.revision,
+    cancellation_requested: run.cancellation_requested(),
   })
 }
 
@@ -514,6 +526,15 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
             _ => None
           }
           match restore_native_saved_run_state(submitted, run, model~) {
+            Ok((None, false)) if run.cancellation_requested() &&
+              submitted.run_state_original is None &&
+              submitted.run_state_observation == Some((0L, None)) &&
+              run.physical_start_claimed &&
+              run.dispatch_reserved &&
+              reads is Some(original_reads) =>
+              self.journal
+              .observe_unfinished_save(run, original_reads)
+              .map(value => (value, false))
             Ok((None, true)) if model_store is Some(_) && model is None =>
               Err(CustodyLost)
             other => other

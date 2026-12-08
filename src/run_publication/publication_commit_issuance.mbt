@@ -703,3 +703,15 @@ fn emit_publication_record_body(
   @encode.string_value(writer, "actql-publication-record/0.1")
   @encode.end_object(writer)
 }
+
+///|
+/// The verified owner of an attempt retained with a private payload.
+pub fn publication_attempt_run_definition(
+  attempt : PublicationContract,
+) -> String? {
+  if attempt.name == "publication_attempt" {
+    contract_string(attempt, "run_definition_cid")
+  } else {
+    None
+  }
+}

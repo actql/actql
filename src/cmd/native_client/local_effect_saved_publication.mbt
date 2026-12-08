@@ -198,6 +198,13 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     }
   }
   business.publication_publisher = Some(publisher)
+  let settle_cancelled = () => {
+    let saved = continuation
+      .retain_cancelled_file_save_in_original_read(publisher, local_utc_now())
+      .map_err(issue => CommandSavedEffectPublication(issue))
+      |> command_preparation_result
+    saved.wire()
+  }
   let now = local_utc_now()
   let intent : @local_publication.NativeRunPublicationIntent = {
     namespace_id: run.namespace_id,
@@ -283,6 +290,7 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
         limits.max_wire_bytes,
         limits.max_nodes,
         limits.max_depth,
+        save_service=Some(service),
         schema_original=Some(
           original
           .result_schema_original(index)
@@ -290,6 +298,10 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
         ),
       ) {
       Ok(value) => value
+      Err(SaveCancelled) => {
+        saved.failed_generation = None
+        return settle_cancelled()
+      }
       Err(issue) => {
         saved.output_failure = Some(issue)
         self.retain_primary(CommandSavedEffectOutput(issue))
@@ -307,10 +319,21 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     |> command_preparation_result
   saved.pending = Some(pending)
   saved.commit_attempted = true
-  let committed = pending
-    .commit()
-    .map_err(issue => CommandSavedEffectPublication(Service(issue)))
-    |> command_preparation_result
+  let committed = match pending.commit() {
+    Ok(value) => value
+    Err(SaveCancelled) => {
+      saved.commit_attempted = false
+      if !(pending.cancel() is Ok(true)) {
+        stop("LocalPublicationCleanupPending")
+      }
+      saved.pending = None
+      return settle_cancelled()
+    }
+    Err(issue) =>
+      command_preparation_result(
+        Err(CommandSavedEffectPublication(Service(issue))),
+      )
+  }
   saved.committed = Some(committed)
   if !committed.committed && !committed.idempotent {
     stop("LocalPublicationNeedsReconciliation")
@@ -381,7 +404,8 @@ fn LocalCommandPreparationOriginal::close_saved_effect_publication(
           SnapshotCleanup(_, _)
           | OutputCleanup(_, _)
           | StoreCleanup(_, _)
-          | BindingCleanup(_, _),
+          | BindingCleanup(_, _)
+          | SaveCancellationCleanup(_, _),
         ) &&
         saved.failed_generation is Some(generation) {
         match store.reclaim_payload(generation) {
