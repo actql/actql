@@ -64,7 +64,7 @@ import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-r
 import {bindNodeValuesPublicationInstallation, RunObservationRefusal} from './client-values-publication-installation.mjs';
 import {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {bindNodeValuesRunState} from './client-values-run-state.mjs';
-import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
+import {bindJournalSavedRunExplanation, bindJournalSavedRunRead} from './client-saved-run-original.mjs';
 import {installNodeValuesCancellation} from './client-values-cancellation.mjs';
 import {installOrdinaryValuesRunSubmission} from './ordinary-values-run-submission.mjs';
 import {borrowNodeContentFirstWriteRetention} from './client-values-first-write.mjs';
@@ -3444,11 +3444,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       faultInjection: authorization?.faultInjection});
   }
-  function installSubmissionPreparation(configured?: Readonly<{journal: ClientJournal; restore: RestoreSubmitOriginals}>) {
+  function installSubmissionPreparation(configured?: Readonly<{journal: ClientJournal; restore: RestoreSubmitOriginals}>,
+      explanationJournal: OrdinaryFundedArgs[4] = configured?.journal) {
     return installNodeClientProgramPreparation<object, OrdinaryFundedArgs[2]>({moon, environment, valuesMaxRows,
       allowEffects: configured !== undefined && effectInstallation !== undefined,
       getFundedPreparation: (request, selected, verifier, signal) =>
-        preparation.fundedPreparation(request, selected, verifier, signal, configured?.journal) as ReturnType<FundedSubmitPreparation>,
+        preparation.fundedPreparation(request, selected, verifier, signal, explanationJournal) as ReturnType<FundedSubmitPreparation>,
       verifyRequestValuePolicy: verifyRequestValuePolicy as OrdinaryFundedArgs[2], ...configured?.restore});
   }
   function installStaticOperations(prepare: InstalledSubmitPreparation,
@@ -3590,7 +3591,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
       }
     }
-    const prepareSubmit = installSubmissionPreparation();
+    const prepareSubmit = installSubmissionPreparation(undefined, configuredAccount === undefined ? undefined : local.journal);
     const authorizeStaticPlan = (request: HostConnectionInput) =>
       hostConnection(request) && readAuthorization.staticPlanImmediate(request) === true;
     const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
@@ -3660,7 +3661,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           requestIdentity: requested, ...scope, storeAuthorityCid: authorityCid(), now, compilationOriginal: compilation,
           publicationOriginal: preparation.managedComputePublicationOriginal(moon, prepared),
           publicationPreparation: preparation.managedComputePublicationPreparation(moon, prepared),
-          invocationOriginal: preparation.managedComputeInvocationOriginal(moon, prepared)});
+          invocationOriginal: preparation.managedComputeInvocationOriginal(moon, prepared),
+          originalExplanationPreparation: preparation.managedComputeExplanationPreparation(moon, prepared)});
         return {plan, requested, managedRun, compilation};
       },
       authorizeStart(submission) {return currentSubmission(submission);},
@@ -3876,6 +3878,35 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       finally {workspace.close(request, failure);}
     }
     const readSaved = bindJournalSavedRunRead(moon);
+    const readExplanation = bindJournalSavedRunExplanation(moon);
+    type ExplanationRequest = Parameters<typeof workspace.beginExplanation>[0];
+    function valuesExplanation<Context extends boolean>(context: Context) {
+      const select = (ref: WireRunRef, request: ExplanationRequest) =>
+        local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+          if (policy === undefined) throw clientOperationError('RunObservationAccessDenied');
+          const evidence = moon.clientNewNodeJournalPointSelection();
+          const original = readExplanation(ref, rows, () => true,
+            bindNodeJournalReadFunding(workspace, request), policy, evidence, context);
+          return original === undefined ? undefined : {original, evidence};
+        }));
+      return installClientRunExplanation({context, readWorkspace: workspace, authorize: hostConnection,
+        authorizeEgress: (_request, operation) => readAuthorization.run(operation, operation),
+        authorizeCurrent: (_request, operation) => readAuthorization.runCurrent(operation, operation),
+        probeOriginal(ref, request) {
+          const selected = select(ref, request);
+          if (selected === undefined) return undefined;
+          const {definitionWire, compiledPlanWire = '', planViewWire = '', factsWire = ''} = selected.original;
+          return {...selected, storedBytes: 142 + Buffer.byteLength(definitionWire) +
+            Buffer.byteLength(compiledPlanWire) + Buffer.byteLength(planViewWire) + Buffer.byteLength(factsWire),
+            contextBytes: 0, invocationTemplateBytes: 0};
+        },
+        lookupOriginal: (_ref, {original}) => original,
+        recheckOriginal(ref, extent, request) {
+          const same = local.journal.scopedFacts.read(rows => moon.clientNodeJournalPointsMatch(rows.recordLoan(), extent.evidence));
+          return same ? extent.original : select(ref, request)?.original;
+        },
+      });
+    }
     type MetadataRequest = HostRequest<'inspect-run' | 'owner-observations'>;
     async function withRunMetadata<Value>(request: MetadataRequest, use: (original: Readonly<{
       authorize(): Promise<boolean>;
@@ -3964,7 +3995,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const hostOperations = {
       workspaceForPrincipal: () => workspaceId,
-      authorizeConnection: hostConnection,
+      authorizeConnection: createLocalReadConnectionAuthorization({profile: 'values', hostConnection,
+        authorizeLocalRun: readAuthorization.run, ...scope}),
       negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
         request => issueNodeClientSubmissionEpoch({journal: local.journal, moon, authorizedScope}, request)),
       check: checkForConnection(hostConnection, local.authorization).check, plan, staticEffectExplanation,
@@ -4020,6 +4052,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       observeRun: request => observeRun(request),
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
+      runExplanation: valuesExplanation(false),
+      runExplanationContext: valuesExplanation(true),
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {
           const evidence = owner.read();
@@ -8304,7 +8338,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     // A service Workspace is an installed network target label. It does not
     // replace the Local namespace, root-derived authority scope or policy.
     workspaceForPrincipal: () => workspaceId,
-    authorizeConnection: createLocalReadConnectionAuthorization({checkpointOperation, checkpointConnection,
+    authorizeConnection: createLocalReadConnectionAuthorization({profile: 'retained', checkpointOperation, checkpointConnection,
       hostConnection, authorizeLocalRun, namespaceId, authorityScopeCid}),
     // Inspect and Explanation check the Account on their own selected reads,
     // before even the scalar Journal probe. Other read entry rules stay intact.

@@ -231,10 +231,13 @@ pub fn export_client_source_capture(
     is Some(columns) else {
     return Err(BindingMismatch)
   }
+  guard @query.captured_source_row_count(source) is Some(row_count) else {
+    return Err(CustodyUnavailable)
+  }
   let stream = match
     @query.prepare_captured_source_relation_export(
       source,
-      100,
+      row_count,
       source_capture_values(),
       { ..source_capture_wire(), max_columns: columns, },
       { ..source_capture_wire(), max_columns: columns, },
@@ -396,7 +399,6 @@ fn prepare_client_source_readmission(
     expected_binding.is_empty() ||
     expected_binding.length() > 262144 ||
     expected_binding != saved_binding ||
-    supplied_rows.length() > 100 ||
     descriptor.rows != supplied_rows.length() {
     return Err(BindingMismatch)
   }
@@ -440,7 +442,7 @@ fn restore_client_source_capture_prepared(
     @execution.prepare_retained_content_read(
       preparation,
       descriptor,
-      100,
+      rows.length(),
       source_capture_values(),
       { ..source_capture_wire(), max_columns: columns, },
       1000000,
@@ -503,7 +505,7 @@ fn restore_client_source_capture_prepared(
   let importing = match
     @execution.prepare_completed_output_import(
       restored,
-      100,
+      rows.length(),
       source_capture_values(),
       { ..source_capture_wire(), max_columns: columns, },
       1000000,

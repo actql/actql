@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {parse} from 'acorn';
+import {configuredPreparationOwner} from './test-configured-preparation-owner.mjs';
 import {installLocalPreparationRegistry} from './local-preparation-registry.mjs';
 import {installNodeContentRun} from './installed-content-run.mjs';
 import {cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs';
@@ -9,9 +10,7 @@ import {cleanupRequestInput} from '../local-node/request-preparation-adapter.mjs
 // Actual fixed Host registry constructor/callback and Request cleanup. Core
 // original/retiring/consumed-return ports are explicit; no Run, Common runtime,
 // physical ACK or public failure cause is manufactured by this component.
-type LocatedNode = {type?: string; start: number; end: number;
-  id?: {name?: string}; init?: {start: number; end: number; type?: string;
-    callee?: {type?: string; name?: string}; arguments?: readonly {type?: string; name?: string}[]}};
+type LocatedNode = {type?: string; start: number; end: number; id?: {name?: string}};
 type ContentRunOptions = Parameters<typeof installNodeContentRun>[0];
 type ContentRunPlan = Parameters<ReturnType<typeof installNodeContentRun>['prepareRun']>[0]['plan'];
 type RequestCleanupState = Parameters<typeof cleanupRequestInput>[0];
@@ -19,17 +18,10 @@ const host=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8'),
 const walk=(n: unknown)=>{if(!n||typeof n!=='object')return;nodes.push(n as LocatedNode);
   for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v);}};
 walk(parse(host,{ecmaVersion:'latest',sourceType:'module'}));
-const registries = nodes.filter(node => node.type === 'VariableDeclarator' &&
-  node.id?.name === 'localPreparationCustody' && node.init?.type === 'CallExpression' &&
-  node.init.callee?.type === 'Identifier' && node.init.callee.name === 'installLocalPreparationRegistry' &&
-  node.init.arguments?.[3]?.type === 'Identifier' &&
-  node.init.arguments?.[3]?.name === 'releaseRequestDomainAliases');
-assert.equal(registries.length, 1);
-const [initial] = registries;
 const cuts=nodes.filter(n=>n.type==='FunctionDeclaration'&&['releaseRequestModelAliases','releaseRequestDomainAliases'].includes(n.id?.name ?? ''));
 const retire=nodes.find(n=>n.type==='FunctionDeclaration'&&n.id?.name==='retireSourceManagedInitialPreparation');
-assert(initial?.init&&retire&&cuts.length===2);
-const initializer = initial.init, retirement = retire;
+assert(retire&&cuts.length===2);
+const retirement=retire;
 function fixture(phase: 'current' | 'retainer'){
   const prepared={},other={},inputHolder={},handler={},parent={},calls: string[]=[],earlyContentPlans=new WeakMap<object, object>();
   const primary=new Error('same pre-record '+phase),settlement=new Error('same consumed handler settlement');
@@ -51,6 +43,7 @@ function fixture(phase: 'current' | 'retainer'){
     cuts.map(n=>host.slice(n.start,n.end)).join('\n')+'\nreturn releaseRequestDomainAliases;')(
     inferSelections,earlyMockInferPlans,earlyContentPlans);
   const preparation={canRetireManagedPreparation:()=>true,borrowManagedPreparation:()=>handler,
+    retainUndispatchedRetirement(){},
     retireManagedComputeRun(p: unknown){assert.equal(p,prepared);calls.push('no-adopted-Run');return undefined;}};
   const prepareSubmit={kindOf:()=> 'effect_free',retireOriginal(p: unknown){assert.equal(p,prepared);calls.push('retire-original');}};
   const ports={installLocalPreparationRegistry,preparation,prepareSubmit,moon,
@@ -58,7 +51,7 @@ function fixture(phase: 'current' | 'retainer'){
     releaseRequestModelAliases:(): void=>assert.fail('The pre-record original uses the fixed domain cut')};
   // Keep the old Model-only fallback meaningful: no Model alias exists here.
   ports.releaseRequestModelAliases=()=>{};
-  const registry=Function(...Object.keys(ports),'return '+host.slice(initializer.start,initializer.end)+';')(...Object.values(ports));
+  const registry=configuredPreparationOwner<ReturnType<typeof installLocalPreparationRegistry>>(host, ports);
   const request=registry.capture({kind:'program',input:{original:true}});
   registry.adopt(prepared,request);registry.finishHandler(request);
   const originals={installation:{retireInitialPreparation:registry.retireRetiringOriginal}};

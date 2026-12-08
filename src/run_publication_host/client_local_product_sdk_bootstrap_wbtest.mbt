@@ -417,7 +417,7 @@ test "standard and protected local-cli SDK bootstrap keep distinct Account admis
 test "configured SDK bootstrap keeps the selected Account bytes and control subject" {
   let wire =
     #|{"version":"actql-execution-account-config/0.1","account_id":"configured-account","entries":[]}
-  let original = wire + " ".repeat(65536)
+  let original = wire + " ".repeat(1_000_001)
   let account = @authorization.admit_account_configuration_json(original).unwrap()
   let bytes = @utf8.encode(original)
   let source = client_local_product_sdk_bootstrap_with_installed_account(
@@ -439,7 +439,7 @@ test "configured SDK bootstrap keeps the selected Account bytes and control subj
       "/project/.actql/source",
       "2026-12-07T00:00:00.000Z",
       account,
-      Bytes::make(1_000_001, b' '),
+      b"",
       principal,
       connection,
       ConfiguredHost,

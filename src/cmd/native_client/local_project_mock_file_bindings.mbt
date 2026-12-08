@@ -49,8 +49,10 @@ fn local_project_mock_file_path(value : Json, name : String) -> Array[String]? {
 // ceilings, not the Project metadata Reader's 64 KiB limit or a Run grant.
 // Both the file transport and response builder must enforce this SAME record.
 fn local_project_mock_file_limits() -> @row_file.NativeRelationFileLimits {
+  let max_nodes = 4096
   {
-    page: { max_bytes: 1048576, max_nodes: 4096, max_depth: 32, max_rows: 100, },
+    // Every input row occupies at least one node in the complete file.
+    page: { max_bytes: 1048576, max_nodes, max_depth: 32, max_rows: max_nodes, },
     max_work: 16777216,
     chunk_bytes: 8192,
     diagnostic_ceiling: 4096,

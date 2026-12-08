@@ -11,7 +11,19 @@ struct ClientLocalNodeValuesFirstWrite {
   locator : ClientJournalPhysicalMutation
   by_id : ClientJournalPhysicalMutation
   task_materials : Array[(String, Bytes)]
+  explanation : ClientJournalPhysicalMutation?
   max_records : Int32
+}
+
+///|
+pub let client_local_run_explanation_facts_limit : Int32 = 1000000
+
+///|
+/// The exact compiler Facts stored with the first confirmed Values Run.
+pub fn client_local_run_explanation_facts_point(
+  run_key : String,
+) -> ClientJournalPhysicalKey {
+  { namespace_name: "client_run_explanation_originals", key: run_key, }
 }
 
 ///|
@@ -49,6 +61,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
   custody_lost : E,
   infer_materials~ : ClientLocalNodeInferFirstWriteMaterials? = None,
   captured_task_materials~ : ClientLocalNodeCapturedTaskFirstWriteMaterials? = None,
+  explanation_facts~ : String? = None,
 ) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]] {
   if !physical_equal(publication.definition, original.definition) {
     return Err(InvalidOriginal)
@@ -178,6 +191,25 @@ pub fn[E] prepare_client_local_node_values_first_write(
   if run.body.length() > CLIENT_RUN_JOURNAL_BODY_BYTES {
     return Err(CapacityExceeded)
   }
+  let explanation = match explanation_facts {
+    None => None
+    Some(wire) => {
+      guard original.observation.plan() is Some(_) &&
+        @scalar.admit_utf8_length(
+          wire, client_local_run_explanation_facts_limit,
+        )
+        is Ok(bytes) &&
+        bytes > 0 &&
+        before_construction(bytes, 1, 1) is Ok(_) else {
+        return Err(Encoding(CapacityExceeded))
+      }
+      Some({
+        target: client_local_run_explanation_facts_point(key),
+        expected_revision: None,
+        body: @utf8.encode(wire),
+      })
+    }
+  }
   Ok({
     original,
     publication,
@@ -188,6 +220,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
     locator,
     by_id,
     task_materials,
+    explanation,
     max_records,
   })
 }
@@ -223,6 +256,10 @@ pub fn visit_client_local_node_values_first_writes(
   write_mutation(run) &&
   write_mutation(value.locator) &&
   write_mutation(value.by_id) &&
+  (
+    value.explanation is None ||
+    (value.explanation is Some(row) && write_mutation(row))
+  ) &&
   value.task_materials.all(row => {
     write("client_task_run_materials", row.0, None, row.1)
   })
@@ -322,6 +359,20 @@ fn[E] confirm_node_values_first_run_rows(
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  if value.explanation is Some(row) {
+    match
+      confirm_node_values_exact_row(
+        read,
+        row.target.namespace_name,
+        row.target.key,
+        0L,
+        row.body,
+        custody_lost,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   if !value.task_materials.is_empty() {
     for index, chunk_key in client_task_material_read_keys(key) {

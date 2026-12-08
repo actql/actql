@@ -456,11 +456,12 @@ async function configuredLocal(t: TestContext) {
   const directory = join(root, 'state');
   const siteKey = 'configured-local-site';
   const subject = {principal: {any_of: [userInfo().username]}, connection: {any_of: [siteKey]}, exclusions: []};
-  const writeAccount = (read: 'allow' | 'deny', execute: 'allow' | 'deny' = 'allow') => writeFile(accountConfig, canonicalJson({
+  const writeAccount = (read: 'allow' | 'deny', execute: 'allow' | 'deny' = 'allow', run: 'allow' | 'deny' = 'allow') =>
+    writeFile(accountConfig, canonicalJson({
     version: 'actql-execution-account-config/0.1', account_id: 'configured-local', entries: [
       {...subject, entry_id: 'execute', outcome: execute, resource: {any_of: ['source-free-values']}, operation: {any_of: ['write']}},
       {...subject, entry_id: 'read-output', outcome: read, resource: {any_of: ['result/answer']}, operation: {any_of: ['read']}},
-      {...subject, entry_id: 'run', outcome: 'allow', resource: {any_of: ['run']}, operation: {any_of: ['read']}},
+      {...subject, entry_id: 'run', outcome: run, resource: {any_of: ['run']}, operation: {any_of: ['read']}},
     ],
   }), {mode: 0o600});
   await writeAccount('allow');
@@ -492,6 +493,78 @@ test('ordinary configured Local can save and reopen a Run after first startup re
     assert.deepEqual(await saved.result('answer').all(), [{id: 19}]);
   } finally {await reopened.close();}
   assert(!entriesAfterRefusal.includes('state'));
+});
+
+test('ordinary configured Local retains explanation views and denies both lookups before reading after run/read is revoked', async t => {
+  const {directory, open, writeAccount} = await configuredLocal(t);
+  // Count real SQLite statements, including those already prepared.
+  const probe = new DatabaseSync(':memory:');
+  const statement = Object.getPrototypeOf(probe.prepare('SELECT 1'));
+  probe.close();
+  let reads = 0;
+  for (const name of ['get', 'all', 'iterate'] as const) {
+    const execute = statement[name];
+    t.mock.method(statement, name, function(this: {sourceSQL: string}, ...args: unknown[]) {
+      if (/\bactql_records\b/i.test(this.sourceSQL)) reads++;
+      return execute.apply(this, args);
+    });
+  }
+  const first = await open();
+  const submissionRef = first.newSubmission({nonce: 'explanation-restart'});
+  let ref, original;
+  try {
+    const run = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql', submissionRef});
+    assert.equal((await run.wait()).status, 'succeeded');
+    ref = run.ref;
+    original = await run.explain();
+    assert.equal(original.explanation.state, 'projected');
+  } finally {await first.close();}
+
+  const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  let requestId: string;
+  try {
+    const row = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'client_submitted_intents'").get();
+    assert.equal(typeof row?.record_key, 'string');
+    requestId = row!.record_key as string;
+  } finally {db.close();}
+
+  const client = await open();
+  try {
+    const saved = await client.attach(ref);
+    assert.deepEqual(await saved.explain(), original);
+    assert.deepEqual((await saved.explainContext()).explanation, {state: 'not_projected', reason: 'not_retained'});
+    assert.equal((await client.lookupRequest(requestId)).kind, 'found');
+    assert.equal((await client.lookupSubmission(submissionRef)).kind, 'ready');
+    await assert.rejects(client.attach({...ref, authorityScopeCid: 'sha256:' + '0'.repeat(64)}),
+      {code: 'ClientConnectionDenied'});
+
+    reads = 0;
+    await writeAccount('allow', 'allow', 'deny');
+    await assert.rejects(client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
+    await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
+    assert.equal(reads, 0);
+    await writeAccount('allow');
+    assert.equal((await client.lookupRequest(requestId)).kind, 'found');
+    assert(reads > 0);
+  } finally {await client.close();}
+});
+
+test('ordinary configured Local opens and reopens an Account larger than the unfunded read limit', async t => {
+  const {accountConfig, directory, open} = await configuredLocal(t);
+  const account = ' '.repeat(1_000_001) + await readFile(accountConfig, 'utf8');
+  await writeFile(accountConfig, account);
+  const first = await open();
+  let ref;
+  try {
+    const run = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    ref = run.ref;
+  } finally {await first.close();}
+  assert.equal(await readFile(join(directory, 'source', 'account.json'), 'utf8'), account);
+  const reopened = await open();
+  try {
+    assert.deepEqual(await (await reopened.attach(ref)).result('answer').all(), [{id: 19}]);
+  } finally {await reopened.close();}
 });
 
 test('ordinary configured Local resumes initial setup after the empty State directory was created', async t => {
@@ -872,6 +945,76 @@ test('ordinary actual Content reopens the configured key without crossing Store 
         assert.deepEqual(await readFile(keyPath), key);
       } finally {key.fill(0);}
     }
+  } finally {process.chdir(cwd);}
+});
+
+test('ordinary actual Host retains accepted cancellation after a crash before saving', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-cancel-before-save-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const installation = {directory: join(directory, 'host')};
+  const options = {mode: 'local', owner: 'local', installation};
+  const clientModule = new URL('./embedded-local.mjs', import.meta.url).href;
+  const dispatchModule = new URL('./client-dispatch-owner.mjs', import.meta.url).href;
+  const program = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
+  const receiptPath = join(directory, 'accepted.json');
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {writeFile} from 'node:fs/promises';
+    import {registerHooks} from 'node:module';
+    const ready = Promise.withResolvers();
+    const pause = Symbol.for('actql.test.cancel-before-save');
+    globalThis[pause] = () => {
+      ready.resolve();
+      return new Promise(() => {});
+    };
+    registerHooks({load(url, context, next) {
+      const loaded = next(url, context);
+      if (url !== ${JSON.stringify(dispatchModule)}) return loaded;
+      const source = String(loaded.source);
+      const compute = 'const published = await runPublished(setup,';
+      assert.equal(source.split(compute).length, 2);
+      // Pause the real dispatch after its durable physical claim, before the
+      // first save. The SQLite writes and SDK control paths are unmodified.
+      return {...loaded, source: source.replace(compute,
+        "await globalThis[Symbol.for('actql.test.cancel-before-save')]();\\n" + compute)};
+    }});
+    const {connectEmbeddedLocal} = await import(${JSON.stringify(clientModule)});
+    const client = await connectEmbeddedLocal(${JSON.stringify(options)});
+    const run = await client.start(JSON.parse(${JSON.stringify(program)}));
+    await ready.promise;
+    const before = await run.status();
+    assert.equal(before.status, 'running');
+    const accepted = await run.cancel({cancelId: 'before-save', expectedRevision: before.control.revision});
+    assert.equal(accepted.kind, 'accepted');
+    await writeFile(${JSON.stringify(receiptPath)}, JSON.stringify({ref: run.ref, cancellation: accepted.cancellation}));
+    process.kill(process.pid, 'SIGKILL');
+  `], {cwd: directory, encoding: 'utf8', timeout: 35_000});
+  if (child.error) throw child.error;
+  assert.equal(child.signal, 'SIGKILL', child.stderr);
+  const {ref, cancellation} = JSON.parse(await readFile(receiptPath, 'utf8'));
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const db = new DatabaseSync(join(installation.directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const run = db.prepare("SELECT json_extract(CAST(body AS TEXT), '$.physical_start_claimed') AS claimed " +
+      "FROM actql_records WHERE namespace = 'client_runs'").get();
+    assert.equal(run?.claimed, 1);
+    assert.equal(db.prepare("SELECT count(*) AS total FROM actql_records WHERE namespace IN " +
+      "('client_cancellable_save', 'publication_payload', 'publication_payload_allocation')").get()?.total, 0);
+  } finally {db.close();}
+
+  const cwd = process.cwd();
+  process.chdir(directory);
+  try {
+    const reopened = await connectEmbeddedLocal(options);
+    try {
+      const run = await reopened.attach(ref);
+      const status = await run.status();
+      assert.equal(status.status, 'needs_reconciliation');
+      assert.equal(status.result_available, false);
+      assert.deepEqual(status.control, {revision: cancellation.revision, cancellation_requested: true, physical_stop: 'unknown'});
+      assert.deepEqual(status.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
+      assert.deepEqual(await run.lookupCancellation(cancellation.cancelRef), {kind: 'found', cancellation});
+    } finally {await reopened.close();}
   } finally {process.chdir(cwd);}
 });
 
