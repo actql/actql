@@ -1388,39 +1388,8 @@ async function recoverCompletedEffectfulComputationOwned(options: RecoveryOption
   }
 }
 
-// One trusted consumer of the same temporary decrypted backing. The Store's
-// original reader spans the complete typed/schema construction and its awaits.
-async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: CaptureControl, contractLimits: Limits,
-  admittedRun: Contract, captureHoldingCid: string, recordHoldingCid: string, record: InspectedHolding, read: PrivateRead,
-  recoveryResources: RecoveryResources | undefined, extent: Extent | undefined) {
-  if (extent !== undefined) {
-    // The acquired original must agree with the inspected immutable holding.
-    // This bounded inverse never needs to emit a metadata wire larger than
-    // the original outer record that contains it. Preserve a smaller policy.
-    const bytes = extent.bytes;
-    if (!Number.isSafeInteger(bytes) || bytes! < 1 ||
-        bytes !== record.objects[0].byte_count ||
-        !Number.isSafeInteger(contractLimits?.maxWireBytes) || contractLimits.maxWireBytes < 1) {
-      fail('InvalidCompletedEffectfulCaptureRecord');
-    }
-  }
-  let captured: CaptureRecord | undefined, captureRecordWire: string;
-  try {
-    captureRecordWire = read.releaseBytes();
-  } catch (error) {
-    fail('InvalidCompletedEffectfulCaptureRecord', error);
-  }
-  recoveryResources?.reserveDecoded?.(captureRecordWire);
-  if (extent !== undefined) {
-    // This is the SAME authenticated plaintext returned by the acquired Store
-    // read, not inner metadata or a caller-supplied extent. Core funded its
-    // UTF8 selector scan before returning from reserveDecoded. Keep a smaller
-    // original semantic policy, and retain the encrypted envelope separately.
-    const plaintextBytes = Buffer.byteLength(captureRecordWire, 'utf8');
-    if (plaintextBytes > extent.bytes!) fail('InvalidCompletedEffectfulCaptureRecord');
-    contractLimits = Object.freeze({maxWireBytes: Math.min(contractLimits.maxWireBytes, plaintextBytes),
-      maxNodes: contractLimits.maxNodes, maxDepth: contractLimits.maxDepth});
-  }
+function readCompletedEffectfulCaptureRecord(captureRecordWire: string, storeAuthorityCid: string, admittedRun: Contract) {
+  let captured: CaptureRecord;
   try {captured = JSON.parse(captureRecordWire) as CaptureRecord;}
   catch (error) {fail('InvalidCompletedEffectfulCaptureRecord', error);}
   if (!exactKeys(captured, [
@@ -1431,7 +1400,7 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
     'authoring_context', 'effect_source_artifacts', 'connector_recovery',
     'effect_dependency_payloads',
   ]) || captured.version !== 'actql-completed-effectful-capture/0.1' ||
-      captured.store_authority_cid !== store.storeAuthorityCid ||
+      captured.store_authority_cid !== storeAuthorityCid ||
       captured.run_definition !== admittedRun.wire ||
       !['definitions', 'artifacts', 'derivations', 'orderings',
         'retentions', 'durable_bindings', 'result_schemas',
@@ -1439,6 +1408,11 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
         .every(name => Array.isArray(captured![name as keyof CaptureRecord]))) {
     fail('InvalidCompletedEffectfulCaptureRecord');
   }
+  return captured;
+}
+
+function admitCompletedEffectfulCapture(captured: CaptureRecord, admittedRun: Contract, control: CaptureControl,
+    contractLimits: Limits, original?: Readonly<{manifestCid: unknown; resources?: RecoveryResources}>) {
   const admit = (name: string, wire: string) => control.admit(name, wire, contractLimits);
   const definitions = captured.definitions.map(wire =>
     admit('result_definition', wire));
@@ -1461,8 +1435,8 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
   const manifest = admit('result_manifest', captured.manifest);
   const computationReceipt = admit('run_receipt',
     captured.computation_receipt);
-  const capturedRun = recoveryResources?.admitCapturedRun?.(captured.captured_run) ?? admit('captured_run', captured.captured_run);
-  if (capturedRun.identity !== record.manifest_cid) {
+  const capturedRun = original?.resources?.admitCapturedRun?.(captured.captured_run) ?? admit('captured_run', captured.captured_run);
+  if (original !== undefined && capturedRun.identity !== original.manifestCid) {
     fail('InvalidCompletedEffectfulCaptureRecord');
   }
   const authoringContext = control.admitRunEvidence('authoring_context',
@@ -1477,6 +1451,58 @@ async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: 
   if (!preparedRoute && !control.effectfulComputationEvidenceChainValid(chain, preview, contractLimits)) {
     fail('InvalidCompletedEffectfulCaptureChain');
   }
+  return {admit, definitions, artifacts, derivations, orderings, retentions, durableBindings,
+    count, invocation, manifest, computationReceipt, capturedRun, preview, chain, preparedRoute};
+}
+
+// The scoped Store supplies the already authenticated capture and original
+// Run. Signing and recovery share the existing computation-chain admission.
+export function admitCompletedEffectfulCaptureRecord(
+    captureRecordWire: string, storeAuthorityCid: string, admittedRun: Contract,
+    control: CaptureControl, contractLimits: Limits) {
+  const captured = readCompletedEffectfulCaptureRecord(captureRecordWire, storeAuthorityCid, admittedRun);
+  return admitCompletedEffectfulCapture(captured, admittedRun, control, contractLimits);
+}
+
+// One trusted consumer of the same temporary decrypted backing. The Store's
+// original reader spans the complete typed/schema construction and its awaits.
+async function recoverCompletedEffectfulPlaintext(store: CaptureStore, control: CaptureControl, contractLimits: Limits,
+  admittedRun: Contract, captureHoldingCid: string, recordHoldingCid: string, record: InspectedHolding, read: PrivateRead,
+  recoveryResources: RecoveryResources | undefined, extent: Extent | undefined) {
+  if (extent !== undefined) {
+    // The acquired original must agree with the inspected immutable holding.
+    // This bounded inverse never needs to emit a metadata wire larger than
+    // the original outer record that contains it. Preserve a smaller policy.
+    const bytes = extent.bytes;
+    if (!Number.isSafeInteger(bytes) || bytes! < 1 ||
+        bytes !== record.objects[0].byte_count ||
+        !Number.isSafeInteger(contractLimits?.maxWireBytes) || contractLimits.maxWireBytes < 1) {
+      fail('InvalidCompletedEffectfulCaptureRecord');
+    }
+  }
+  let captureRecordWire: string;
+  try {
+    captureRecordWire = read.releaseBytes();
+  } catch (error) {
+    fail('InvalidCompletedEffectfulCaptureRecord', error);
+  }
+  recoveryResources?.reserveDecoded?.(captureRecordWire);
+  if (extent !== undefined) {
+    // This is the SAME authenticated plaintext returned by the acquired Store
+    // read, not inner metadata or a caller-supplied extent. Core funded its
+    // UTF8 selector scan before returning from reserveDecoded. Keep a smaller
+    // original semantic policy, and retain the encrypted envelope separately.
+    const plaintextBytes = Buffer.byteLength(captureRecordWire, 'utf8');
+    if (plaintextBytes > extent.bytes!) fail('InvalidCompletedEffectfulCaptureRecord');
+    contractLimits = Object.freeze({maxWireBytes: Math.min(contractLimits.maxWireBytes, plaintextBytes),
+      maxNodes: contractLimits.maxNodes, maxDepth: contractLimits.maxDepth});
+  }
+  let captured: CaptureRecord | undefined =
+    readCompletedEffectfulCaptureRecord(captureRecordWire, store.storeAuthorityCid, admittedRun);
+  const {admit, definitions, artifacts, derivations, orderings, retentions, durableBindings,
+    count, invocation, manifest, computationReceipt, capturedRun, preview, chain, preparedRoute} =
+    admitCompletedEffectfulCapture(captured, admittedRun, control, contractLimits,
+      {manifestCid: record.manifest_cid, resources: recoveryResources});
   const sourceInventory = captured.effect_source_artifacts.map(item => {
     if (!exactKeys(item, ['member_index', 'artifact',
       ...(Object.hasOwn(item ?? {}, 'schema') ? ['schema'] : [])]) ||

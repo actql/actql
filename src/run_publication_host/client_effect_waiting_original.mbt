@@ -302,6 +302,38 @@ pub fn ClientEffectWaitingOriginal::inspection(
 }
 
 ///|
+/// The original waiting subject and its exact Run row. A later claimant
+/// must compare that row before using the installed signing key.
+pub(all) struct ClientEffectCheckpointSigningOriginal {
+  run : ClientJournalPhysicalRow
+  request : ClientRequestIdentity
+  definition : @publication.PublicationContract
+  checkpoint : @checkpoint.SealedCheckpoint
+  materials : ClientEffectMaterialJournalPacket
+}
+
+///|
+pub fn ClientEffectWaitingOriginal::signing_original(
+  self : Self,
+  expected_cid : String,
+  observed_at : String,
+) -> Result[ClientEffectCheckpointSigningOriginal, ClientCheckpointJournalIssue] {
+  let checkpoint = self.checkpoint.artifact
+  guard checkpoint.checkpoint_cid == expected_cid &&
+    @checkpoint.checkpoint_expired_at(checkpoint, observed_at) is Ok(false) &&
+    client_saved_submission_run_row(self.submission) is Some(run) else {
+    return Err(InvalidMaterial)
+  }
+  Ok({
+    run,
+    request: self.run.request,
+    definition: self.run.definition,
+    checkpoint,
+    materials: self.materials,
+  })
+}
+
+///|
 /// The admitted waiting transition binds its existing Run control
 /// generation and checkpoint state. Use the Common public observation codec
 /// after joining the same physical Run and Submission.

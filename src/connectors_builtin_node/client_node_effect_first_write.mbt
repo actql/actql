@@ -982,6 +982,44 @@ pub(all) struct ClientNodeEffectResumeMaterials {
 }
 
 ///|
+fn read_node_effect_captured_material(
+  rows : @node_journal.ReadRows,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  storage : ClientNodeModelEvidenceStorage,
+) -> Result[(Bytes, Bytes), ClientNodeEffectResolutionIssue] {
+  let cid = checkpoint.checkpoint_cid
+  let (capture_key, capture_reservation) = effect_checkpoint_capture_point(cid)
+  guard @publication.private_evidence_aad(
+      "continuation_record",
+      checkpoint.checkpoint.continuation_state_cid,
+    )
+    is Some(aad) &&
+    read_node_private_evidence_bytes(
+      rows,
+      effect_checkpoint_continuation_key(cid),
+      effect_checkpoint_continuation_reservation(cid),
+      aad,
+      storage,
+      storage.fund,
+    )
+    is Ok(Some(continuation)) &&
+    @publication.private_evidence_aad("effect_capture", cid)
+    is Some(capture_aad) &&
+    read_node_private_evidence_bytes(
+      rows,
+      capture_key,
+      capture_reservation,
+      capture_aad,
+      storage,
+      storage.fund,
+    )
+    is Ok(Some(capture)) else {
+    return Err(Changed)
+  }
+  Ok((continuation, capture))
+}
+
+///|
 /// Read the claimed Run and its authenticated continuation and Capture in
 /// one loan.
 #export_name("clientAdmitNodeEffectResume")
@@ -1000,44 +1038,200 @@ pub fn client_admit_node_effect_resume(
       .admit_resume(input.intent_id, input.claim, input.resume_binding, clock())
       .map_err(issue => ResumeAdmission(issue))
       .bind(admission => {
-        let checkpoint = selected.checkpoint.artifact
-        let cid = checkpoint.checkpoint_cid
-        let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
-          cid,
-        )
-        guard @publication.private_evidence_aad(
-            "continuation_record",
-            checkpoint.checkpoint.continuation_state_cid,
-          )
-          is Some(aad) &&
-          read_node_private_evidence_bytes(
-            rows,
-            effect_checkpoint_continuation_key(cid),
-            effect_checkpoint_continuation_reservation(cid),
-            aad,
-            storage,
-            storage.fund,
-          )
-          is Ok(Some(continuation)) &&
-          @publication.private_evidence_aad("effect_capture", cid)
-          is Some(capture_aad) &&
-          read_node_private_evidence_bytes(
-            rows,
-            capture_key,
-            capture_reservation,
-            capture_aad,
-            storage,
-            storage.fund,
-          )
-          is Ok(Some(capture)) else {
-          return Err(Changed)
-        }
-        Ok({ admission, continuation, capture, })
+        read_node_effect_captured_material(
+          rows,
+          selected.checkpoint.artifact,
+          storage,
+        ).map(evidence => {
+          let (continuation, capture) = evidence
+          { admission, continuation, capture, }
+        })
       })
     })
   })
   .map_err(cause => Loan(cause))
   .bind(value => value)
+}
+
+///|
+pub(all) struct ClientNodeEffectSigningOriginal {
+  original : @publication_host.ClientEffectCheckpointSigningOriginal
+  continuation : Bytes
+  capture : Bytes
+}
+
+///|
+/// Open the same captured material before any signing-use claim. Only the
+/// exact pending Checkpoint and the selected account/Store can supply it.
+#export_name("clientReadNodeEffectSigningOriginal")
+pub fn client_read_node_effect_signing_original(
+  journal : @node_journal.Journal,
+  scope : ClientNodeEffectCheckpointScope,
+  checkpoint_id : String,
+  checkpoint_cid : String,
+  binding : @checkpoint.ResumeBinding,
+  access : ClientNodeEffectJournalAccess,
+  storage : ClientNodeModelEvidenceStorage,
+  clock : () -> String,
+) -> Result[ClientNodeEffectSigningOriginal, ClientNodeEffectResolutionIssue] {
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    read_node_effect_checkpoint(
+      rows.record_reader(),
+      scope,
+      checkpoint_id,
+      access,
+      Some(binding),
+    ).bind(selected => {
+      guard selected is @publication_host.PendingEffect(waiting) else {
+        return Err(Changed)
+      }
+      let original = match waiting.signing_original(checkpoint_cid, clock()) {
+        Ok(value) => value
+        Err(_) => return Err(Changed)
+      }
+      read_node_effect_captured_material(rows, original.checkpoint, storage).map(evidence => {
+          let (continuation, capture) = evidence
+          { original, continuation, capture, }
+        },
+      )
+    })
+  })
+  .map_err(cause => Loan(cause))
+  .bind(result => result)
+}
+
+///|
+/// The proof-use journal of the already admitted pending Checkpoint. The
+/// signer claims a use in this same Store before invoking the private key.
+pub(all) struct ClientNodeEffectSigningRecords {
+  read : () -> String?
+  replace : (String?, String) -> String
+}
+
+///|
+#export_name("clientBindNodeEffectSigningRecords")
+pub fn client_bind_node_effect_signing_records(
+  journal : @node_journal.Journal,
+  selected : ClientNodeEffectSigningOriginal,
+  access : ClientNodeEffectJournalAccess,
+) -> ClientNodeEffectSigningRecords {
+  let run = selected.original.run
+  let key : @publication_host.ClientJournalPhysicalKey = {
+    namespace_name: "client_local_signing",
+    key: selected.original.checkpoint.checkpoint_cid,
+  }
+  let conflict = node_effect_journal_error("LocalSigningOriginalConflict")
+  let mut cached : (@publication_host.ClientJournalPhysicalRow, String)? = None
+  let read = () => {
+    let result = journal
+      .read_snapshot(rows => {
+        access.assert_current()
+        let reader = rows.record_reader()
+        if !reader.matches(
+            "client_runs",
+            run.key,
+            Some({ revision: run.revision, body: run.body, }),
+          ) {
+          return Err(conflict)
+        }
+        let read = client_bind_node_publication_read(
+          reader,
+          access.fund_body,
+          None,
+        )
+        match read.point(key.namespace_name, key.key, 32768L) {
+          Ok(None) => Ok(None)
+          Ok(Some(row)) => {
+            let wire = @utf8.decode(row.body) catch {
+              _ => return Err(conflict)
+            }
+            Ok(Some((row, wire)))
+          }
+          Err(_) => Err(conflict)
+        }
+      })
+      .bind(value => value)
+    match result {
+      Ok(value) => {
+        cached = value
+        value.map(entry => entry.1)
+      }
+      Err(cause) => {
+        @node_journal.abort_write(cause)
+        panic()
+      }
+    }
+  }
+  let replace = (previous : String?, next : String) => {
+    guard cached.map(entry => entry.1) == previous else {
+      @node_journal.abort_write(conflict)
+      panic()
+    }
+    let limit = 32768
+    guard next.length() <= limit &&
+      (access.fund_body)(3L * next.length().to_int64()) else {
+      @node_journal.abort_write(
+        node_effect_journal_error("InvalidLocalSigningOperation"),
+      )
+      panic()
+    }
+    let body = @utf8.encode(next)
+    if body.length() > limit {
+      @node_journal.abort_write(
+        node_effect_journal_error("InvalidLocalSigningOperation"),
+      )
+      panic()
+    }
+    let revision = cached.map(entry => entry.0.revision)
+    let guards : FixedArray[@publication_host.ClientJournalPhysicalExactRow] = match
+      cached {
+      Some((row, _)) =>
+        [
+          { namespace_name: "client_runs", row: run, },
+          { namespace_name: key.namespace_name, row, },
+        ]
+      None => [{ namespace_name: "client_runs", row: run, }]
+    }
+    let change : @publication_host.ClientJournalPhysicalMutation = {
+      target: key,
+      expected_revision: revision,
+      body,
+    }
+    let outcome = journal.drive_write(
+      (_rows, stage) => {
+        access.assert_current()
+        stage({ guards, mutations: [change], exact_replacement: None, })
+      },
+      () => (),
+      cause => @node_journal.JournalFailed(cause),
+    )
+    match outcome {
+      @publication_host.Committed(_) => {
+        cached = Some(
+          ({ key: key.key, revision: change.successor_revision(), body, }, next),
+        )
+        next
+      }
+      @publication_host.OutcomeUnknown(_, _) => {
+        @node_journal.abort_write(
+          node_effect_journal_error("LocalSigningUnknown"),
+        )
+        panic()
+      }
+      @publication_host.Conflict(_) => {
+        @node_journal.abort_write(conflict)
+        panic()
+      }
+      @publication_host.Unavailable(cause)
+      | @publication_host.DefinitelyNotCommitted(cause) => {
+        @node_journal.abort_write(cause)
+        panic()
+      }
+    }
+  }
+  { read, replace, }
 }
 
 ///|

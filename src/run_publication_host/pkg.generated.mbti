@@ -4595,6 +4595,14 @@ pub(all) enum ClientEffectCheckpointReconciliationIssue {
   RunState(@run_publication.RunStateIssue)
 }
 
+pub(all) struct ClientEffectCheckpointSigningOriginal {
+  run : ClientJournalPhysicalRow
+  request : ClientRequestIdentity
+  definition : @run_publication.PublicationContract
+  checkpoint : @checkpoint_runtime.SealedCheckpoint
+  materials : ClientEffectMaterialJournalPacket
+}
+
 pub(all) enum ClientEffectCheckpointWaitingIssue {
   Checkpoint(@checkpoint_runtime.CheckpointIssue)
   RunState(@checkpoint_runtime.RunStateWireIssue)
@@ -5424,6 +5432,7 @@ pub fn ClientEffectWaitingOriginal::confirm_public_review(Self, String, Int32, I
 pub fn ClientEffectWaitingOriginal::inspection(Self) -> ClientRunJournalInspection
 pub fn ClientEffectWaitingOriginal::pending_page_original(Self, String) -> ClientCheckpointPendingOriginal?
 pub fn ClientEffectWaitingOriginal::review_opening(Self, String) -> Result[(String, String), ClientCheckpointJournalIssue]
+pub fn ClientEffectWaitingOriginal::signing_original(Self, String, String) -> Result[ClientEffectCheckpointSigningOriginal, ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::status_wire(Self) -> Result[String, ClientCheckpointJournalIssue]
 pub fn ClientEffectWaitingOriginal::write_summary(Self, @encode_core.Writer) -> Bool raise
 

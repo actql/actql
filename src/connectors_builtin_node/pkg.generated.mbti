@@ -85,6 +85,8 @@ pub fn client_bind_journal_fact_generation(@run_publication_host.ClientJournalPh
 
 pub fn client_bind_journal_physical_connection(Double, Double, Double, Double) -> Result[@run_publication_host.ClientJournalPhysicalConnection, Unit]
 
+pub fn client_bind_node_effect_signing_records(@journal.Journal, ClientNodeEffectSigningOriginal, ClientNodeEffectJournalAccess) -> ClientNodeEffectSigningRecords
+
 pub fn client_bind_node_generated_content_store(@journal.Journal, String, String, Int64, Int64, Int64, () -> Unit) -> ClientNodeGeneratedContentStore
 
 pub fn client_bind_node_model_entry_write(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, (Int32) -> Bool) -> (() -> Result[@model_execution.ModelCallEntryJournalWrite, @journal.HostError], () -> Result[Bool, @journal.HostError])
@@ -6061,6 +6063,8 @@ pub fn client_read_node_effect_checkpoint_page(@journal.Journal, String, String,
 
 pub fn client_read_node_effect_checkpoint_review(@journal.Journal, String, String, String, UInt64, UInt64, String, @checkpoint_runtime.WireLimits, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> (String, String, Int32)
 
+pub fn client_read_node_effect_signing_original(@journal.Journal, ClientNodeEffectCheckpointScope, String, String, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, () -> String) -> Result[ClientNodeEffectSigningOriginal, ClientNodeEffectResolutionIssue]
+
 pub fn client_read_node_model_call_entry(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, Int32) -> Result[@model_execution.SavedModelCallEntry?, @journal.HostError]
 
 pub fn client_read_node_model_call_slot(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Int32, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue?) -> Result[ClientNodeReadModelCall?, @journal.HostError]
@@ -8356,6 +8360,17 @@ pub(all) struct ClientNodeEffectResumeMaterials {
   admission : @run_publication_host.ClientEffectResumeAdmission
   continuation : Bytes
   capture : Bytes
+}
+
+pub(all) struct ClientNodeEffectSigningOriginal {
+  original : @run_publication_host.ClientEffectCheckpointSigningOriginal
+  continuation : Bytes
+  capture : Bytes
+}
+
+pub(all) struct ClientNodeEffectSigningRecords {
+  read : () -> String?
+  replace : (String?, String) -> String
 }
 
 type ClientNodeGeneratedContentHolding
