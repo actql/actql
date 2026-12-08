@@ -157,6 +157,11 @@ class LinuxInspectionTools(unittest.TestCase):
             return {Path('/usr/bin/nm'):aliases['nm'],Path('/usr/bin/readelf'):aliases['readelf']}.get(path,path)
         def execute(command,**kwargs):
             commands.append(command)
+            self.assertEqual(kwargs['env']['MAKE'],str(paths['make']))
+            scratch=Path(kwargs['env']['TMPDIR'])
+            self.assertEqual(scratch,output/'tmp')
+            self.assertTrue(scratch.is_dir())
+            self.assertEqual(scratch.stat().st_mode & 0o777,0o700)
             text=''
             if command[0]==str(paths['gpgv']):
                 text='[GNUPG:] VALIDSIG '+'A'*40+'\n'

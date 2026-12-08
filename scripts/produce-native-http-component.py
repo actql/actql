@@ -170,7 +170,12 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
     destination.mkdir(parents=True)
     (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
     deadline, steps = time.monotonic() + seconds, []
-    environment = {**profile['environment'], 'PKG_CONFIG': '/usr/bin/false', 'OPENSSL_CONF': '/dev/null'}
+    scratch = destination / 'tmp'
+    scratch.mkdir(mode=0o700)
+    # Autoconf invokes make -f - during configure. Use the same selected make
+    # and a writable private directory for its temporary makefile.
+    environment = {**profile['environment'], 'PKG_CONFIG': '/usr/bin/false',
+                   'OPENSSL_CONF': '/dev/null', 'MAKE': str(make), 'TMPDIR': str(scratch.resolve())}
     if sdk is not None:
         environment.update({'DEVELOPER_DIR': '/Library/Developer/CommandLineTools',
                             'MACOSX_DEPLOYMENT_TARGET': profile['minimumMacOS'],
