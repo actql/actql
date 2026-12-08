@@ -628,6 +628,8 @@ pub fn effect_review_projection_binding_facts(RunEvidenceValue) -> (String, Stri
 
 pub fn effect_review_projection_construction_inventory(String, Int32, Int32, Int32, Int32, Int32, Int32) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
 
+pub fn effect_review_projection_matches(RunEvidenceValue, String, String, ArrayView[String], redaction_policy? : String?) -> Bool
+
 pub fn effect_review_projection_sealing_inventory(@encode_core.EncodingConstructionGeometry) -> EffectPreviewIdentityConstructionInventory?
 
 pub fn effect_row_outcome_receipt_dispatch_identity(PublicationContract) -> String?
@@ -1334,6 +1336,8 @@ pub fn[E] read_committed_publication(CommittedPublicationHead, Int32, Publicatio
 
 pub fn[E] read_committed_publication_request(CommittedPublicationHead, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits) -> Result[PublicationContract, StoredPublicationReadIssue[E]]
 
+pub fn[OriginalIssue] read_control_operation_history(String, () -> Bool, (@canonical_json.CanonicalValue) -> Result[ControlOperationHistory, OriginalIssue], Int32, Int32, Int32) -> Result[String, ControlHistoryReadIssue[OriginalIssue]]
+
 pub fn read_installation_publication_storage_binding(String, String, Int32, Int32, Int32) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue]
 
 pub fn read_model_capture_bundle(String, String, Int32, Int32, Int32) -> Result[ModelCaptureBundleRead, RunEvidenceValueIssue]
@@ -1983,6 +1987,14 @@ pub(all) enum ContentSerializationIssue {
 }
 
 type ContentSerializationProfile
+
+pub(all) enum ControlHistoryReadIssue[OriginalIssue] {
+  ControlHistoryReadDenied
+  InvalidControlHistoryLookup
+  ControlHistoryReadLimit
+  CorruptControlHistoryReceipt
+  ControlHistoryOriginalIssue(OriginalIssue)
+}
 
 pub(all) enum ControlOperationHistory {
   ControlOperationUnobserved

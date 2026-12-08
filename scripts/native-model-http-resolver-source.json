@@ -4,10 +4,5 @@
   "archive": {
     "bytes": 1083895,
     "sha256": "9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f"
-  },
-  "allocatorPatch": {
-    "path": "lib/vdns/asyn-ares.c",
-    "beforeSha256": "29b7bf0ec8358635546d5d77257d9732da161bfa3643c24b898caeb685ff4952",
-    "afterSha256": "2a14acdcdb7f64d95706bf34dcc48fb7a3564649984f9f4c24979a38872bcd74"
   }
 }
