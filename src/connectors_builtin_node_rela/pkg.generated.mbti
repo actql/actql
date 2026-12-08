@@ -3444,6 +3444,8 @@ pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectP
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
+pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
+
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
@@ -5456,6 +5458,12 @@ pub type JsEffectSettlementPorts
 
 #external
 pub type JsEffectSettlementValue
+
+#external
+pub type JsEffectTargetDecision
+
+#external
+pub type JsEffectTargetMember
 
 type JsInstalledSourceResponse
 

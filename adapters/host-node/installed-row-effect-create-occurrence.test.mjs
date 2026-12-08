@@ -22,7 +22,7 @@ import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadC
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 import {prepareInstalledRowCaptureChild, releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
-import {clientEffectRequestFactsAdmit, clientEffectMappedRowMatches, clientEffectRowRequestMatches, clientEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {clientEffectRequestFactsAdmit, clientEffectMappedRowMatches, clientEffectRowRequestMatches, clientEffectPreviewSourceIndexes, clientReadEffectTargetMembers} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {registerInstalledEffectDependencyOriginal, retireInstalledEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
 import {prepareInstalledEffectRequestChild, prepareInstalledEffectCredentialChild, captureInstalledEffectPlanRecipe, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 
@@ -65,6 +65,7 @@ const routeFixture = ports => {
   const recipeOf = recipePort(ports.ownerOf);
   return createInstalledRowEffectPhysicalRoute({
     ...readPorts(ports.ownerOf, ports.resourceFields, recipeOf), ...ports,
+    moon: {...ports.moon, clientReadEffectTargetMembers},
   });
 };
 const expression=(name,ports)=>{
@@ -77,9 +78,11 @@ const captureSource=await readFile(new URL('./installed-row-effect-capture-stage
 const captureOwner=parse(captureSource,{ecmaVersion:'latest',sourceType:'module'}).body
   .find(node=>node.declaration?.id?.name==='createInstalledRowEffectCaptureStage').declaration;
 const capture=captureOwner.body.body.find(node=>node.type==='FunctionDeclaration'&&node.id.name==='captureStage');
-const loops=capture.body.body.filter(n=>n.type==='ForOfStatement'&&n.body.body.some(statement=>statement.type==='VariableDeclaration'&&statement.declarations.some(d=>d.id.name==='description')));
-assert.equal(loops.length,1);
-const loop=loops[0];
+const visits=capture.body.body.filter(statement=>statement.type==='ExpressionStatement' &&
+  statement.expression.type==='AwaitExpression' &&
+  statement.expression.argument.callee?.property?.name==='clientReadEffectTargetMembers');
+assert.equal(visits.length,1);
+const visit=visits[0];
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const checked=value=>{if(value.error)throw value.error;return value.ok;};
 const cid=character=>`sha256:${character.repeat(64)}`;
@@ -178,7 +181,7 @@ function fixture({child=false,inventoryError,managed=false,constructorFailureAt,
   let activeConstructor;
   let projecting = false, projections = 0;
   let inventoryCalls=0;
-  const moon={clientProgramEffectCreateRowInventory(wires,count,bytes,nodes,depth){
+  const moon={clientReadEffectTargetMembers,clientProgramEffectCreateRowInventory(wires,count,bytes,nodes,depth){
     inventoryCalls++;events.push('inventory');
     assert.deepEqual(wires,input.map(value=>JSON.stringify({state:'present',value})));
     assert.deepEqual([count,bytes,nodes,depth],[3,10000,100,10]);
@@ -246,7 +249,7 @@ function fixture({child=false,inventoryError,managed=false,constructorFailureAt,
   } : undefined,physicalOperations:()=>assert.fail('No physical call in constructor-only fixture'),
     moon,members:[member],ownerOf,assertCurrent(){events.push('current');},
     proposals:[input.map(value=>({changesWire:JSON.stringify({state:'present',value})}))],
-    runInvocationCid:cid('c'),dispatches:[cid('d')],reads:[undefined],signal:undefined,
+    runInvocationCid:cid('c'),dispatches:[cid('d')],signal:undefined,
     resourceFields,currents:[],rowsOf:[],observations:[],commandContentBorrower:()=>assert.fail('No Command borrow'),
     control:{},prepared,identity,inputs:{},sourceSet:{members:[{payload:{}}]},limits,
     contentBorrowers:[],targeted:()=>false,guarded:()=>false,contentOwner:undefined,
@@ -259,7 +262,7 @@ function fixture({child=false,inventoryError,managed=false,constructorFailureAt,
     workspaceEvents.push(['project', row]);
     return ports.controlConstruction(receiver, method, args);
   };
-  const run=()=>Function(...Object.keys(ports),`return (async()=>{${captureSource.slice(loop.start,loop.end)};return {rowsOf,observations,currents};})();`)(...Object.values(ports));
+  const run=()=>Function(...Object.keys(ports),`return (async()=>{${captureSource.slice(visit.start,visit.end)};return {rowsOf,observations,currents};})();`)(...Object.values(ports));
   return {run,contexts,events,requestChildren,workspaceEvents,activeConstructor:()=>activeConstructor,projections:()=>projections,inventoryCalls:()=>inventoryCalls,entryOf,ownerOf,owned,runOriginal,debits,settlements,managedEffect};
 }
 
@@ -360,12 +363,13 @@ test('actual route retirement waits for its active refresh before severing reque
   let proceed,entered;
   const observed=new Promise(resolve=>{entered=resolve;});
   const gate=new Promise(resolve=>{proceed=resolve;});
-  // All admission/grant/provider ports are explicit. No member or physical
-  // operation is fabricated to exercise the real enclosing async borrow fence.
+  // Keep a selected CREATE member's existing validation port unsettled.
+  const selected = {kind:'create', memberIndex:0, resource:'rows', mapping:{}};
+  const owner = {owned:{}, installed:[selected.mapping]};
   const route=routeFixture({fail,guarded:()=>false,
-    checkRows:async()=>{entered();await gate;},ownerOf:()=>assert.fail('No member'),
-    admitCapability:()=>assert.fail('No capability'),routeOf:()=>assert.fail('No route')})({
-      members:[],entries:[[{}]],previewRows:[],dispatches:[],subjectCid:'subject'});
+    checkRows:async()=>{entered();await gate;},ownerOf:()=>owner,
+    admitCapability:()=>({identity:'capability'}),routeOf:()=> 'single_serial'})({
+      members:[selected],entries:[[{}]],previewRows:[],dispatches:['dispatch'],subjectCid:'subject'});
   let entries=Object.freeze([[{}]]), finish;
   let createOriginals=[Object.freeze({})];
   const captureInputs=prepareInstalledRowEffectCaptureInputs({
@@ -1299,4 +1303,58 @@ test('actual Ledger family refusal preserves primary and mutable callers keep th
   assert.equal(Object.isFrozen(mutable), false);
   assert.deepEqual(f.calls.map(value => value.kind), ['family', 'generic']);
   assert.strictEqual(f.calls[1].args[1], mutable);
+});
+
+test('Node target refresh reads A before taking a single current decision for B', async () => {
+  const members = ['A', 'B'].map((resource, memberIndex) => ({
+    memberIndex, resource, kind: 'update', mapping: {},
+  }));
+  const selected = [['a1', 'a2'], ['b1']];
+  const entries = selected.map(rows => rows.map(target => ({target})));
+  const previewRows = selected.map(rows => rows.map(target => ({row_preview_cid: target,
+    before: {state: 'present'}})));
+  const events = [];
+  let bAllowed = true;
+  const owners = members.map(member => ({
+    connection: 'same-original-site',
+    installed: [member.mapping],
+    authorization: {async authorize(boundary, tuple) {
+      assert.equal(boundary, 'acquisition');
+      assert.equal(tuple.resource, member.resource);
+      const action = member.resource === 'A' || bAllowed ? 'dispatch' : 'deny';
+      events.push(['decision', member.resource, action]);
+      return {action};
+    }},
+    site: {issueReadGrant: facts => {assert.equal(facts.decision.action, 'dispatch'); return {}; }},
+    owned: {
+      targetRead: {operation: 'observe'},
+      async observeTargets({entries: rows, authorizationForRow}) {
+        const observed = [];
+        for (const [index, row] of rows.entries()) {
+          await authorizationForRow(index);
+          events.push(['physical read', member.resource, row.target]);
+          observed.push({identity: row.target, versionCid: cid('a'), before: {id: row.target}});
+          if (row.target === 'a2') {
+            bAllowed = false;
+            events.push(['revoke', 'B']);
+          }
+        }
+        return observed;
+      },
+    },
+  }));
+  const ownerOf = member => owners[member.memberIndex];
+  const decideTargetRead = createInstalledRowEffectTargetAuthorization({
+    ownerOf, targetPlanOf: () => undefined, recipeOf: () => undefined, fail,
+  });
+  const route = routeFixture({ownerOf, fail, guarded: () => true, decideTargetRead,
+    checkRows: unusedReadPort, admitCapability: unusedReadPort, routeOf: unusedReadPort})({
+    members, entries, previewRows, runInvocationCid: 'run', dispatches: ['a', 'b'], subjectCid: 'subject',
+  });
+  await assert.rejects(route.current({preflight: {observedRows: selected.flat()}}),
+    {code: 'InstalledRowEffectCheckNotAuthorized', action: 'deny'});
+  assert.deepEqual(events, [
+    ['decision', 'A', 'dispatch'], ['physical read', 'A', 'a1'], ['physical read', 'A', 'a2'],
+    ['revoke', 'B'], ['decision', 'B', 'deny'],
+  ]);
 });
