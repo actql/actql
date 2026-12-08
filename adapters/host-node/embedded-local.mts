@@ -3517,6 +3517,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const frameLimits = {maxRowBytes: resultReadLimits.maxRowWireBytes, maxDepth: 64, maxFrameBytes: 1024 * 1024};
     return {resultReadLimits, limits, frameLimits};
   }
+  const configuredHostScope = cid({version: 'actql-local-owner-scope/0.1',
+    root, principalId, ...(hostCapacityPolicy === undefined ? {} :
+      {hostCapacityPolicyCid: effectiveHostCapacityPolicyCid}),
+    ...(hostLookupExecutionPolicy === undefined ? {} :
+      {hostLookupExecutionPolicyCid: contentCid(hostLookupExecutionPolicy)})});
   if (useCanonicalResult) {
     const publicationOptions = {directory: join(root, 'publication'), ...hostResultStorePolicy};
     const accountSource = {moon, principal: principalId, observedAt: now()};
@@ -3525,7 +3530,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         preparation.openCanonicalValuesInstallation(publicationOptions,
           {...accountSource, profile: 'standard', subjects}, undefined, accountConstruction))
       : await preparation.openCanonicalValuesInstallation(publicationOptions,
-        {...accountSource, profile: 'configured', authorization: {...configuredAccount,
+        {...accountSource, profile: 'configured', httpsScope: mode === 'remote' ? configuredHostScope : undefined,
+          authorization: {...configuredAccount,
           siteKey: configuredAccount.siteKey ?? 'actql-remote-host'}}, undefined, accountConstruction);
     const scope = Object.freeze({namespaceId: 'local', authorityScopeCid: local.authorityScopeCid});
     const current = () => {
@@ -3973,6 +3979,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>, observe: boolean) => () => {
       request.signal?.throwIfAborted();
       if (!hostConnection(request)) return false;
+      if (mode === 'remote') return true;
       const decision = moon.executionAuthorizationEvaluate(currentAccount(), local.principal, local.connection,
         'run', observe ? 'read' : 'cancel');
       return JSON.parse(moon.executionAuthorizationEvaluationJson(decision)).outcome === 'allow';
@@ -4143,11 +4150,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let fragment: string;
   let ordered: string;
   const namespaceId = 'local';
-  const authorityScopeCid = cid({version: 'actql-local-owner-scope/0.1',
-    root, principalId, ...(hostCapacityPolicy === undefined ? {} :
-      {hostCapacityPolicyCid: effectiveHostCapacityPolicyCid}),
-    ...(hostLookupExecutionPolicy === undefined ? {} :
-      {hostLookupExecutionPolicyCid: contentCid(hostLookupExecutionPolicy)})});
+  const authorityScopeCid = configuredHostScope;
   let journal: ClientJournal | undefined;
   let originalJournalClose: ClientJournal['close'] | undefined;
   function closeHostRequestJournal() {

@@ -54,6 +54,7 @@ pub fn select_client_local_node_values_installed_policy(
   expected_connection : String?,
   adoption : Bytes,
   bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
+  https_scope~ : String? = None,
   current_account~ : @authorization.AdmittedAccountConfiguration? = None,
 ) -> Result[
   (ClientLocalNodeValuesInstalledPolicy, String),
@@ -75,7 +76,11 @@ pub fn select_client_local_node_values_installed_policy(
     _ => return Err(InvalidOriginal)
   }
   let (profile, result_policy) = match
-    admit_client_local_run_policy_profile_with_result(profile_text, originals) {
+    admit_client_local_run_policy_profile_with_result(
+      profile_text,
+      originals,
+      bootstrap~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -111,7 +116,7 @@ pub fn select_client_local_node_values_installed_policy(
       (principal, connection, read)
     }
     None => {
-      if bootstrap is ConfiguredHost {
+      if !(bootstrap is StandardLocal) {
         return Err(InvalidOriginal)
       }
       let (principal, connection) = client_local_product_default_control()
@@ -131,20 +136,26 @@ pub fn select_client_local_node_values_installed_policy(
     }
   }
   let adoption_cid = "sha256:" + @sha.hex(adoption)
-  let body = match
-    client_local_authority_scope_body(
-      installation.account,
-      adoption_cid,
-      principal,
-      connection,
-    ) {
-    Ok(original) => original
-    Err(_) => return Err(InvalidOriginal)
+  let authority_scope_cid = match (bootstrap, https_scope) {
+    (ConfiguredHttpsHost, Some(scope)) if local_run_policy_original_cid(scope) =>
+      scope
+    (StandardLocal | ConfiguredHost, None) =>
+      match
+        client_local_authority_scope_body(
+          installation.account,
+          adoption_cid,
+          principal,
+          connection,
+        ) {
+        Ok(original) => "sha256:" + @sha.hex(original)
+        Err(_) => return Err(InvalidOriginal)
+      }
+    _ => return Err(InvalidOriginal)
   }
-  let authority_scope_cid = "sha256:" + @sha.hex(body)
   let account = match bootstrap {
     StandardLocal => OriginalConfiguration
-    ConfiguredHost => ConfiguredAccount(installation.account)
+    ConfiguredHost | ConfiguredHttpsHost =>
+      ConfiguredAccount(installation.account)
   }
   Ok(
     (
@@ -295,9 +306,9 @@ pub fn client_local_node_values_authorize_committed_result(
 pub fn client_local_node_values_retention_parameters(
   selected : ClientLocalNodeValuesInstalledPolicy,
   issued_at : String,
-) -> (String, String, String, String, String, String, String)? {
-  client_local_run_policy_retention_deadlines(issued_at).map(deadlines => {
-    let (available, deletion, metadata) = deadlines
+) -> (String, String, String, String, String, String, String, String)? {
+  client_local_run_policy_retention_deadlines(selected.profile, issued_at).map(deadlines => {
+    let (available, deletion, extension, metadata) = deadlines
     let profile = selected.profile
     (
       profile.retention_contract_cid,
@@ -306,6 +317,7 @@ pub fn client_local_node_values_retention_parameters(
       profile.clock_contract_cid,
       available,
       deletion,
+      extension,
       metadata,
     )
   })
