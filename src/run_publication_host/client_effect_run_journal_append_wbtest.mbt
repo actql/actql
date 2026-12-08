@@ -737,14 +737,13 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       "custody",
     )
   }
-  assert_true(
-    observe_unsupported(early_rows).unwrap().support()
-    is Some(SavedEffectOwnerRequired),
-  )
-  assert_true(
-    observe_unsupported(actual_rows).unwrap().support()
-    is Some(SavedCheckpointOwnerRequired),
-  )
+  let before_waiting = observe_unsupported(early_rows).unwrap()
+  assert_true(before_waiting.support() is Some(SavedEffectOwnerRequired))
+  assert_false(before_waiting.can_attach())
+  assert_true(before_waiting.checkpoint_status() is Ok(None))
+  let saved_waiting = observe_unsupported(actual_rows).unwrap()
+  assert_true(saved_waiting.support() is Some(SavedCheckpointOwnerRequired))
+  assert_true(saved_waiting.can_attach())
   let (before_decision, policy, observation) = decode_client_run_journal_row_with_observation_originals(
     waiting.body,
   ).unwrap()
@@ -788,6 +787,10 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     )
   }
   let view = observe(actual_rows, binding, (_, _, _) => Ok(()), None).unwrap()
+  assert_eq(
+    saved_waiting.checkpoint_status(),
+    Ok(Some(view.status_wire().unwrap())),
+  )
   let configured_rows = actual_rows.copy()
   configured_rows[2] = ("client_runs", { ..waiting, body: bound.body, })
   configured_rows[3] = ("client_effect_custody", bound.witness)
@@ -916,6 +919,17 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       assert_eq(plan.mutations[0].body, decision.rows().1)
       assert_eq(decision.verified.resolution_cid, previous.resolution_cid)
       assert_eq(decision.state.status, @publication.Cancelled)
+      let closed_rows = hosted_rows.copy()
+      closed_rows[2] = (
+        "client_runs",
+        { ..waiting, revision: 4L, body: plan.mutations[0].body, },
+      )
+      let saved_closed = observe_unsupported(closed_rows).unwrap()
+      assert_true(saved_closed.can_attach())
+      assert_eq(
+        saved_closed.checkpoint_status(),
+        Ok(Some(checkpoint_journal_status_wire(decision.state, 4L).unwrap())),
+      )
       let closed = read_client_effect_checkpoint_original(
           "local",
           scope,

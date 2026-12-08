@@ -6657,9 +6657,11 @@ pub struct ClientLocalSDKReadPreimages {
 }
 
 type ClientLocalSavedRunOriginal
+pub fn ClientLocalSavedRunOriginal::can_attach(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::cancellation_run(Self) -> ClientRequestCancellationRun
 pub fn ClientLocalSavedRunOriginal::captured_result_retention_key(Self) -> ClientJournalPhysicalKey?
 pub fn ClientLocalSavedRunOriginal::check_projection(Self) -> Result[Unit, ClientLocalSavedRunSupport]
+pub fn ClientLocalSavedRunOriginal::checkpoint_status(Self) -> Result[String?, ClientCheckpointJournalIssue]
 pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
 pub fn ClientLocalSavedRunOriginal::publication_binding(Self) -> String?

@@ -265,16 +265,7 @@ pub fn ClientEffectWaitingOriginal::status_wire(
     Some(self.checkpoint.artifact.checkpoint_cid) else {
     return Err(InvalidMaterial)
   }
-  @publication.prepare_run_state_observation(
-    self.checkpoint.state.wire,
-    run_id,
-    row.revision,
-    65536,
-    8192,
-    64,
-  )
-  .bind(observation => observation.wire(row.revision))
-  .map_err(_ => InvalidMaterial)
+  checkpoint_journal_status_wire(self.checkpoint.state, row.revision)
 }
 
 ///|

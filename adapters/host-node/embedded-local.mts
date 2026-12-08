@@ -4229,7 +4229,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const sequences = {registry, values, fragment, ordered};
     const dispatch = installNodeValuesClientDispatchOwner({moon, control: control as DispatchInstallation['control'],
       store: local.publisher.view, storeAuthorityCid: authorityCid(), ...scope, now, hostConnection, beforeDispatch,
-      observed: diagnostic, ...sequences, sourceProfile: sourceProfile as DispatchInstallation['sourceProfile'],
+      observed: diagnostic, faultInjection: authorization?.faultInjection, ...sequences,
+      sourceProfile: sourceProfile as DispatchInstallation['sourceProfile'],
       preparationCustody: localPreparationCustody, retainedRelationOutput,
       beforePublication: prepared => preparation.managedComputeReservePublication(moon, prepared as object)});
     const currentSubmission = (request: HostConnectionInput) => {
@@ -4546,7 +4547,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               }, settled === undefined ? local.publisher.authorityInScope : undefined);
             if (observation.stored.kind !== 'found') {
               if (settled?.publicationCommitted) throw new RunObservationRefusal('changed');
-              if (retainedState?.kind === 'terminal') {
+              if (retainedState?.kind === 'retained') {
                 return Object.freeze({wire: retainedState.wire, withCurrent: observation.withCurrent});
               }
               if (retainedState !== undefined) {

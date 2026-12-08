@@ -70,6 +70,7 @@ pub fn prepare_client_run_state_storage_update(
     state_wire,
     row_construction_funded=true,
     control~,
+    sample_published_status=true,
   ).map(update => {
     Some({ update, run, run_revision: run.revision, owner: None, })
   })

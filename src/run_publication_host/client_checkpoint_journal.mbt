@@ -40,6 +40,23 @@ fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {
 }
 
 ///|
+fn checkpoint_journal_status_wire(
+  state : @checkpoint.RunStateView,
+  revision : Int64,
+) -> Result[String, ClientCheckpointJournalIssue] {
+  @publication.prepare_run_state_observation(
+    state.wire,
+    state.run_id,
+    revision,
+    65536,
+    8192,
+    64,
+  )
+  .bind(observation => observation.wire(revision))
+  .map_err(_ => InvalidMaterial)
+}
+
+///|
 fn client_checkpoint_cursor(
   wire : String,
   companion~ : Bool = false,

@@ -74,6 +74,7 @@ fn prepare_client_run_state_update_body(
   original_read~ : (ClientJournalOriginalDataStamp, Int64)? = None,
   row_construction_funded~ : Bool = false,
   control~ : @publication.RunControlFacts? = None,
+  sample_published_status~ : Bool = false,
 ) -> Result[ClientSavedRunStateUpdate, ClientSavedRunStateUpdateIssue] {
   let original_read = match original_read {
     Some((stamp, reader)) if reader > 0L && stamp.is_current() => original_read
@@ -144,9 +145,22 @@ fn prepare_client_run_state_update_body(
     Ok(value) => value
     Err(issue) => return Err(Observation(issue))
   }
-  // Reobserving the same fact retains its exact durable original. Clock-only
-  // changes do not create another metadata write or observation revision.
-  if next == revision && prior is Some(state) {
+  let unchanged = next == revision && prior is Some(_)
+  if !unchanged && snapshot.submission.revision == 9223372036854775807L {
+    return Err(RevisionExhausted)
+  }
+  let wire = match prior {
+    Some(state) if unchanged && (!sample_published_status || manifest is None) =>
+      state.state_wire()
+    _ =>
+      match observation.wire(next) {
+        Ok(value) => value
+        Err(issue) => return Err(Observation(issue))
+      }
+  }
+  // An equivalent observation keeps the original row and its revision. Status
+  // of a published Result returns the availability sample from this Read.
+  if unchanged {
     return Ok({
       request,
       definition_cid,
@@ -155,16 +169,9 @@ fn prepare_client_run_state_update_body(
       prior_body: snapshot.submission.body,
       revision: snapshot.submission.revision,
       body: snapshot.submission.body,
-      state_wire: state.state_wire(),
+      state_wire: wire,
       original_read,
     })
-  }
-  if snapshot.submission.revision == 9223372036854775807L {
-    return Err(RevisionExhausted)
-  }
-  let wire = match observation.wire(next) {
-    Ok(value) => value
-    Err(issue) => return Err(Observation(issue))
   }
   let prepared = match manifest {
     Some(manifest) =>

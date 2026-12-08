@@ -147,11 +147,7 @@ pub fn client_project_node_saved_run_attachment(
         ),
       )
     Ok((saved, _, definition, revision)) if revision <= 9007199254740991L =>
-      Ok(
-        Some(
-          (definition, revision.to_double(), saved.check_projection() is Ok(_)),
-        ),
-      )
+      Ok(Some((definition, revision.to_double(), saved.can_attach())))
     Ok(_) => Err(node_publication_coded_error("ClientRequestJournalCorrupt"))
   }
 }

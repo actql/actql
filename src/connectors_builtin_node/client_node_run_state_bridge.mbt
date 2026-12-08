@@ -87,6 +87,9 @@ fn read_node_saved_status_original(
 pub fn client_restore_journal_saved_run_state(
   saved : @publication_host.ClientLocalSavedRunOriginal,
 ) -> Result[String?, Int32] {
+  if saved.check_projection() is Err(_) {
+    return saved.checkpoint_status().map_err(_ => 2)
+  }
   let restored : Result[
     @publication_host.ClientSavedRunState?,
     @publication_host.ClientSavedRunStateRestoreIssue[Unit],

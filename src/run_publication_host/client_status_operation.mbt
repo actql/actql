@@ -94,7 +94,12 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   if check() is Err(issue) {
     return Err(issue)
   }
-  if observed.manifest is None && retain_unpublished {
+  // A checkpoint transition already owns the saved Run state and its revision.
+  if observed.manifest is None &&
+    (
+      retain_unpublished ||
+      before.inspection is Some({ checkpoint: Some(_), .. })
+    ) {
     return match current_client_run_state_storage_original(before, original) {
       Err(issue) => Err(StatusStateFailure(issue))
       Ok(false) => Err(StatusObservationChanged)
