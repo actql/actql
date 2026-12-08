@@ -20,10 +20,10 @@ fn program_snapshot_current(value : ClientProgramSnapshot) -> Bool {
 }
 
 ///|
-/// The producer's original finished writer supplies exact B/N/depth. Flat
-/// snapshots were prequoted from their original schema; recursive snapshots
-/// grow the SAME body reservation before their constructor. No caller can
-/// supply dimensions or substitute an equal-content Result.
+/// The original finished writer supplies bytes, nodes, rows and depth.
+/// When the plan could not prepay the snapshot, price that observed shape
+/// before starting the constructor against the same body reservation.
+/// Dimensions come from the exact live Result occurrence.
 pub fn begin_program_snapshot(
   value : ClientProgramPublication,
   output : @publication_host.PublicationOutputExport,
@@ -62,24 +62,12 @@ pub fn begin_program_snapshot(
       @execution.managed_result_occurrence_port(occurrence),
     )
     match
-      recursive_snapshot_layout(
-        bytes,
-        nodes,
-        depth,
-        @schema.field_count(schema),
-        @schema.field_reference_name_bytes(schema),
-      ) {
+      completed_snapshot_capacity_estimate(schema, bytes, nodes, rows, depth) {
       None => Err(Policy)
-      Some(layout) =>
-        match
-          (
-            @execution.preparation_representation_cost(layout.retained),
-            @execution.preparation_representation_cost(layout.temporary),
-          ) {
-          (Some(r), Some(e)) if r <= 9223372036854775807L - 96L =>
-            reserve_publication_constructor(value, r + 96L, e)
-          _ => Err(Policy)
-        }
+      Some(capacity) => {
+        let (retained, temporary) = capacity.for_reservation()
+        reserve_publication_constructor(value, retained, temporary)
+      }
     }
   }
   match reservation {

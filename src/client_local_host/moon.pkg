@@ -4,6 +4,7 @@ import {
   "actql/actql/carrier_contract" @carrier,
   "actql/actql/logical_request_scope" @request_scope,
   "actql/actql/capacity_policy" @capacity,
+  "actql/actql/capacity_arithmetic" @counts,
   "actql/actql/decode_shape" @shape,
   "actql/actql/parameter_binding" @parameters,
   "actql/actql/client_source_publication" @source_publication,
