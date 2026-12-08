@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdirSync} from 'node:fs';
+import {mkdtemp, rm, rmdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -12,6 +13,25 @@ import {residentCoordinator} from './resident-coordinator.mjs';
 const scratch = process.env.ACTQL_TEST_SCRATCH_ROOT ?? join(import.meta.dirname, '../../..');
 const binding = {siteKey: 'site-a', siteGeneration: 1};
 const fixture = () => durableOutputRecordFixture(coordinator, runtimeCore(moon));
+
+test('common receiver can save the same CID after an interrupted rename', async t => {
+  const directory = await mkdtemp(join(scratch, 'coordinator-write-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const {request, requestCid} = fixture();
+  const destination = join(directory, requestCid.slice(7));
+  const interrupted = residentCoordinator({...coordinator, admissionDurableJson(admission) {
+    const wire = coordinator.admissionDurableJson(admission);
+    // Block the rename after the receiver has checked for the original.
+    mkdirSync(destination);
+    return wire;
+  }}, directory, 'coordinator-a');
+  assert.throws(() => interrupted.accept(request), {syscall: 'rename'});
+  await rmdir(destination);
+
+  const retried = residentCoordinator(coordinator, directory, 'coordinator-a');
+  retried.accept(request);
+  assert.equal(coordinator.dispatchCid(retried.dispatch(requestCid).request), requestCid);
+});
 
 test('common receiver restores the exact dispatch and retains the latest admitted observation', async t => {
   const directory = await mkdtemp(join(scratch, 'coordinator-observation-'));
