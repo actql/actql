@@ -159,6 +159,18 @@ test "installed invocation binding keeps original Model outcomes distinct from i
     let projecting = invocation_binding_original_model_observation_capacity(
       binding, receipt, 4096,
     ).unwrap()
+    // Compare both previous recipes on the same live scope and outcome.
+    // The Native owner already holds 32768 retained and 65536 execution bytes.
+    assert_eq(@relation.execution_capacity_retained_bytes(projecting), 93484L)
+    assert_eq(@relation.execution_capacity_execution_bytes(projecting), 93484L)
+    let native = local_model_observation_projection_capacity(
+      binding.output_use.owner.call_scope.unwrap(),
+      receipt,
+      16384,
+      @relation.execution_capacity(32768L, 65536L).unwrap(),
+    ).unwrap()
+    assert_eq(@relation.execution_capacity_retained_bytes(native), 126236L)
+    assert_eq(@relation.execution_capacity_execution_bytes(native), 159004L)
     grow_original_infer_publication_capacity(
       active,
       capacity,

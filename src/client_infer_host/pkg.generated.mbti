@@ -208,6 +208,8 @@ pub fn keyed_root_capacity(@run_publication_host.ClientInferOccurrence, @executi
 
 pub fn local_component(Execution, (Issue) -> @connector_sdk.FixedComputeIssue, retain_completed? : (Execution) -> Bool, allow_cleanup? : (Execution) -> Bool, host_await_io? : Bool, original_step? : ((Execution) -> Result[Unit, @connector_sdk.FixedComputeIssue], (Execution, Bool) -> Result[Unit, @connector_sdk.FixedComputeIssue])?, output_workspace? : @execution_relation.GeneratedSequence?, fund_original_phases? : Bool, task_workspace? : @physical_strategy_host.TaskOutputWorkspace?) -> Result[@local.ManagedProviderExecution, Issue]
 
+pub fn local_model_observation_projection_capacity(@run_publication_host.ClientInferCallScope, @execution_relation.CompletedRelationExportReceipt, Int32, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
+
 pub fn matches(Execution, @run_publication_host.PreparedClientProgram) -> Bool
 
 pub fn model_cleanup_progress(Execution) -> Int32
