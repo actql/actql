@@ -191,7 +191,7 @@ pub fn[E] ClientCheckpointPendingPage::write(
   self : Self,
   writer : @encode.Writer,
   rows : FixedArray[ClientCheckpointPendingRow],
-  admit_original : (FixedArray[ClientJournalPhysicalExactRow]) -> Result[
+  admit_original : (ClientCheckpointPendingRow) -> Result[
     ClientCheckpointPendingOriginal,
     E,
   ],
@@ -208,7 +208,7 @@ pub fn[E] ClientCheckpointPendingPage::write(
     @encode.key(writer, "items")
     @encode.begin_array(writer)
     for ordinal, row in rows {
-      let original = match admit_original(row.originals) {
+      let original = match admit_original(row) {
         Ok(original) => original
         Err(issue) => return Err(issue)
       }

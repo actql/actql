@@ -36,7 +36,7 @@ import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {HostJournalOriginals} from './ordinary-host-journal.mjs';
 import type {createClientDispatchSourceAcquisition} from './client-dispatch-source-acquisition.mjs';
 import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
-import type {WireClientBodyByOperation, WireConnection, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
+import type {WireCheckpointPage, WireClientBodyByOperation, WireConnection, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
 import {hostResultReadPolicy, hostResultStorePolicy, validOriginalResultPublicationExtent} from './host-result-service-recipe.cjs';
 import {mkdir, readFile} from 'node:fs/promises';
 import {homedir, userInfo} from 'node:os';
@@ -4650,6 +4650,29 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         'run', observe ? 'read' : 'cancel');
       return JSON.parse(moon.executionAuthorizationEvaluationJson(decision)).outcome === 'allow';
     };
+    function checkpoints(request: HostRequest<'checkpoints'>): WireCheckpointPage {
+      request.signal?.throwIfAborted();
+      workspace.begin(request);
+      let failure: unknown;
+      try {
+        const {body, run, nested} = bindNodeJournalReadFunding(workspace, request);
+        const {authorityCid, device, inode} = observeOriginalLocalPublisherDatabase(local.publisher.view);
+        const runtime = moon as typeof moon & Readonly<{
+          clientReadNodeEffectCheckpointPage(journal: typeof local.journal.scopedFacts,
+            namespaceId: string, authorityScopeCid: string, storeAuthorityCid: string,
+            device: bigint, inode: bigint, after: string, limit: number, checkpointId: string | undefined,
+            at: string, access: Readonly<{
+              current(): boolean; fund_body: typeof body; fund_run: typeof run; fund_nested: typeof nested;
+            }>): unknown;
+        }>;
+        const wire = checked(runtime.clientReadNodeEffectCheckpointPage(local.journal.scopedFacts,
+          scope.namespaceId, scope.authorityScopeCid, authorityCid, device, inode,
+          request.after, request.limit, request.checkpointId, now(),
+          {current: () => hostConnection(request), fund_body: body, fund_run: run, fund_nested: nested})) as string;
+        return JSON.parse(wire) as WireCheckpointPage;
+      } catch (cause) {failure = cause; throw cause;}
+      finally {workspace.close(request, failure);}
+    }
     function withCancellation<Value>(request: CancellationRequest, current: () => boolean,
         use: (original: Readonly<{
       target: Readonly<WireRunRef & {cancelId: string; expectedRevision: number}>;
@@ -4724,6 +4747,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         finally { workspace.close(request, failure); }
       },
       observeRun: request => observeRun(request),
+      checkpoints,
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {

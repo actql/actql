@@ -239,6 +239,32 @@ fn ClientNodeEffectJournalAccess::fund_output(
 }
 
 ///|
+fn decode_node_effect_waiting_run(
+  access : ClientNodeEffectJournalAccess,
+  row : @publication_host.ClientJournalPhysicalRow,
+) -> Result[
+  (@publication_host.ClientRunJournalEncoding, String?, String?, Bool),
+  ClientNodeEffectResolutionIssue,
+] {
+  @publication_host.decode_native_client_run_journal_row_with_checkpoint_companion(
+    row.body,
+    None,
+    before_construction=Some(stage => {
+      client_fund_node_run_journal_decode(stage, access.fund_run)
+    }),
+  )
+  .map_err(issue => Decode(issue))
+  .bind(decoded => {
+    let (run, policy, observation, companion, legacy) = decoded
+    if legacy is Some(_) {
+      Err(Changed)
+    } else {
+      Ok((run, policy, observation, companion))
+    }
+  })
+}
+
+///|
 fn read_node_effect_checkpoint(
   loan : @node_sqlite.SqliteRecordLoan,
   scope : ClientNodeEffectCheckpointScope,
@@ -275,31 +301,10 @@ fn read_node_effect_checkpoint(
       store_binding,
       locator,
       read,
-      row => {
-        @publication_host.decode_native_client_run_journal_row_with_checkpoint_companion(
-          row.body,
-          None,
-          before_construction=Some(stage => {
-            client_fund_node_run_journal_decode(stage, access.fund_run)
-          }),
-        )
-        .map_err(issue => Decode(issue))
-        .bind(decoded => {
-          let (run, policy, observation, companion, legacy) = decoded
-          if legacy is Some(_) {
-            Err(Changed)
-          } else {
-            Ok((run, policy, observation, companion))
-          }
-        })
-      },
+      row => decode_node_effect_waiting_run(access, row),
       Changed,
       (bytes, nodes, depth) => {
-        if (access.fund_nested)(bytes, nodes, depth) {
-          Ok(())
-        } else {
-          Err(Capacity)
-        }
+        access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
       },
       resume_binding~,
     ).bind(original => {
@@ -309,6 +314,146 @@ fn read_node_effect_checkpoint(
       }
     })
   })
+}
+
+///|
+/// The ordered index lends the whole page and its original rows in one Read.
+/// A point lookup uses the same Effect admission and public summary.
+#export_name("clientReadNodeEffectCheckpointPage")
+pub fn client_read_node_effect_checkpoint_page(
+  journal : @node_journal.Journal,
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_authority_cid : String,
+  device : UInt64,
+  inode : UInt64,
+  after : String,
+  limit : Int32,
+  checkpoint_id : String?,
+  at : String,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[String, ClientNodeEffectResolutionIssue] {
+  guard (access.current)() &&
+    @publication_host.client_publication_store_binding_body(
+      namespace_id, store_authority_cid, device, inode,
+    )
+    is Ok(store_binding) &&
+    @publication_host.client_checkpoint_pending_page(
+      authority_scope_cid, after, limit,
+    )
+    is Ok(page) else {
+    return Err(Changed)
+  }
+  fn fund(bytes, nodes, depth) {
+    access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
+  }
+  fn emit(
+    count : Int32,
+    render : (@encode.Writer) -> Result[Unit, ClientNodeEffectResolutionIssue],
+  ) {
+    let max_bytes = Int32::min(1048576, count * 16384 + 1024)
+    let max_nodes = 16 + count * 128
+    fund(max_bytes, max_nodes, 8).bind(_ => {
+      let writer = @encode.writer(max_bytes, max_nodes, 8) catch {
+        _ => return Err(Capacity)
+      }
+      render(writer).bind(_ => {
+        Ok(@encode.finish(writer)) catch {
+          _ => Err(Capacity)
+        }
+      })
+    })
+  }
+  let scope = { namespace_id, authority_scope_cid, store_binding, }
+  journal
+  .read((rows, _) => {
+    match checkpoint_id {
+      Some(id) => {
+        if !after.is_empty() || limit != 1 || id.is_empty() || id.length() > 512 {
+          return Err(Changed)
+        }
+        let chosen = read_node_effect_checkpoint(
+          rows.record_reader(),
+          scope,
+          id,
+          access,
+          None,
+        )
+        emit(1, writer => {
+          try {
+            @encode.begin_object(writer)
+            @encode.key(writer, "items")
+            @encode.begin_array(writer)
+            match chosen {
+              Ok(@publication_host.PendingEffect(pending)) =>
+                if pending.pending_page_original(at) is Some(_) &&
+                  !pending.write_summary(writer) {
+                  return Err(Changed)
+                }
+              Ok(@publication_host.ClosedEffect(_)) | Err(NotFound) => ()
+              Err(issue) => return Err(issue)
+            }
+            @encode.end_array(writer)
+            @encode.end_object(writer)
+            Ok(())
+          } catch {
+            _ => Err(Capacity)
+          }
+        })
+      }
+      None =>
+        rows
+        .read_pending_checkpoints(page, (bytes, count) => {
+          (access.fund_body)(bytes) && (access.fund_nested)(0, count, 4)
+        })
+        .map_err(issue => {
+          if issue is @node_sqlite.PointUnfunded {
+            Capacity
+          } else {
+            Changed
+          }
+        })
+        .bind(joined => {
+          emit(Int32::min(joined.length(), limit), writer => {
+            page.write(
+              writer,
+              joined,
+              selection => {
+                for exact in selection.originals {
+                  if exact.namespace_name != "client_checkpoint_id_index" {
+                    continue
+                  }
+                  let admitted = @publication_host.read_client_effect_checkpoint_original(
+                    namespace_id,
+                    authority_scope_cid,
+                    store_binding,
+                    exact.row,
+                    (namespace_name, key) => {
+                      Ok(selection.read(namespace_name, key))
+                    },
+                    row => decode_node_effect_waiting_run(access, row),
+                    Changed,
+                    fund,
+                  )
+                  return admitted.bind(value => {
+                    guard value
+                      is Some(@publication_host.PendingEffect(pending)) &&
+                      pending.pending_page_original(at) is Some(original) else {
+                      return Err(Changed)
+                    }
+                    Ok(original)
+                  })
+                }
+                Err(Changed)
+              },
+              Changed,
+            )
+          })
+        })
+    }
+  })
+  .map_err(issue => Loan(issue))
+  .bind(result => result)
 }
 
 ///|

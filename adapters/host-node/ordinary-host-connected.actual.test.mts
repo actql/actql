@@ -1054,6 +1054,8 @@ test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN
       installation: {directory: '.actql'}, profile: 'mock'});
     const source = await readFile('churn-risk.aql', 'utf8');
     const query = source.slice(0, source.indexOf('|> INFER')).trimEnd() + ';';
+    assert.deepEqual(await client.checkpoints(), {items: []});
+    assert.deepEqual(await client.checkpoints({checkpointId: 'unknown-original'}), {items: []});
     // The original catalogue declares int64, whose schema-directed JSON wire
     // is canonical decimal String, not Number (language signed64-values).
     const result = await client.sql(query);
