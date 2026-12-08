@@ -1037,7 +1037,8 @@ import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {installLocalRetainedStore, installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
-import {installHostRunAcceptance, openInstalledEffectCheckpointAuthorization, withCombinedCheckpointDecision} from './client-checkpoints.mjs';
+import {checkpointSigner, installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
+  withCombinedCheckpointDecision} from './client-checkpoints.mjs';
 import {checkpointRoles, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
@@ -4198,6 +4199,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
   }
   if (useCanonicalResult) {
+    const checkpointSigning = authorization == null ||
+        authorization.hostKey === undefined && authorization.reviewers === undefined ? undefined : {
+        trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
+      };
     const local = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
     authorityScopeCid = local.authorityScopeCid;
@@ -4209,9 +4214,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return undefined;
     };
     const hostConnection = bindInstalledHostConnection(mode, local.principal, scope, current);
-    const checkpointKeys = authorization?.reviewers === undefined ? undefined : trustedReviewers(authorization.reviewers);
-    const checkpointActors = checkpointKeys === undefined ? undefined
-      : checkpointRoles(local.principal, checkpointKeys, authorization?.reviewReaders);
+    const checkpointActors = checkpointSigning === undefined ? undefined
+      : checkpointRoles(local.principal, checkpointSigning.trusted, authorization?.reviewReaders);
     const checkpointConnection = bindInstalledCheckpointConnection(mode,
       principal => checkpointActors?.canList(principal) ?? principal === local.principal);
     const checkpointInstallation = (config: NonNullable<typeof authorization>) => ({
@@ -4619,10 +4623,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             prepareSubmit.kindOf(request.preparedProgram) !== 'effectful') return submit(request, original);
         if (effectInstallation === undefined) throw clientOperationError('ClientProgramUnsupported');
         const config = authorization;
-        if (config == null || checkpointKeys === undefined) throw clientOperationError('InstalledEffectAuthorizationRequired');
+        if (config == null || checkpointSigning === undefined) throw clientOperationError('InstalledEffectAuthorizationRequired');
         const {binding, configurationCid} = await withCombinedCheckpointDecision(checkpointInstallation(config),
-          checkpointKeys, local.principal, ({binding, configurationCid}) => ({binding, configurationCid}));
-        const authorities = [...checkpointKeys.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
+          checkpointSigning, local.principal, ({binding, configurationCid}) => ({binding, configurationCid}));
+        const authorities = [...checkpointSigning.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
         const offered = prepareOrdinaryEffect(request, original, binding.authorizationContextCid);
         const {facts, managed, publicationCapacity} = offered;
         const {prepared, compilation, allowed, definition, identity, queryTimePreparation, queryTime} = facts;
@@ -5072,7 +5076,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     async function resolveCheckpoints(request: HostRequest<'resolve'>) {
       const config = authorization;
-      if (config == null || checkpointKeys === undefined ||
+      if (config == null || checkpointSigning === undefined ||
           !checkpointActors?.answerers.has(request.principalId)) {
         throw clientOperationError('CheckpointAnswerDenied');
       }
@@ -5080,7 +5084,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       workspace.begin(request);
       let failure: unknown;
       try {
-        return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointKeys, request.principalId, authority => {
+        return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning, request.principalId, authority => {
           const {body, run, nested} = bindNodeJournalReadFunding(workspace, request);
           const original = observeOriginalLocalPublisherDatabase(local.publisher.view);
           const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
@@ -5115,7 +5119,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           metadata: localSigningMetadata, assertCurrent: current,
           async withSigningOriginal({principalId, summary, signingResource, signal}, consume) {
             const config = authorization;
-            if (config == null || checkpointKeys === undefined || principalId !== local.principal || signingResource === undefined ||
+            if (config == null || checkpointSigning === undefined || principalId !== local.principal || signingResource === undefined ||
                 !checkpointActors?.readers.has(principalId) || !checkpointActors.answerers.has(principalId)) {
               throw clientOperationError('CheckpointAnswerDenied');
             }
@@ -5127,7 +5131,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             workspace.begin(work);
             let failure: unknown;
             try {
-              return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointKeys, principalId, async authority => {
+              return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning, principalId, async authority => {
                 const policyCurrent = await authority.authorizeLocalSigning(signingResource, summary.checkpointCid, signal);
                 const assertCurrent = () => {
                   signal?.throwIfAborted();

@@ -4,7 +4,7 @@ import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, s
 import {writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
-import {createHash} from 'node:crypto';
+import {createHash, generateKeyPairSync} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -466,7 +466,7 @@ async function configuredLocal(t: TestContext) {
   const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
     directory, authorization: {accountConfig, siteKey},
   }});
-  return {accountConfig, directory, open, writeAccount};
+  return {accountConfig, directory, open, siteKey, writeAccount};
 }
 
 test('ordinary configured Local can save and reopen a Run after first startup refuses its Account', async t => {
@@ -544,6 +544,24 @@ test('ordinary configured Local refuses changed Account bytes while the Host is 
     await writeAccount('deny');
     await assert.rejects(open(), {name: 'TypeError', message: 'InstalledHostConfigurationMismatch'});
   } finally {await first.close();}
+});
+
+test('ordinary configured Local admits its supplied host signer and reviewer together', async t => {
+  const {accountConfig, directory, siteKey} = await configuredLocal(t);
+  const signer = generateKeyPairSync('ed25519');
+  const reviewer = generateKeyPairSync('ed25519');
+  const hostKey = {keyId: 'configured-host', privateKey: signer.privateKey.export({type: 'pkcs8', format: 'pem'})};
+  const reviewers = [{keyId: 'configured-reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
+    publicKey: reviewer.publicKey.export({type: 'spki', format: 'pem'})}];
+  const open = (signing: {hostKey?: typeof hostKey; reviewers?: typeof reviewers}) =>
+    connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
+      directory, authorization: {accountConfig, siteKey, ...signing},
+    }});
+  await assert.rejects(open({hostKey}), {code: 'InvalidCheckpointReviewers'});
+  await assert.rejects(open({reviewers}), {code: 'InvalidRemoteHostKey'});
+  const client = await open({hostKey, reviewers});
+  try {assert.deepEqual((await client.checkpoints()).items, []);}
+  finally {await client.close();}
 });
 
 test('ordinary configured Local uses changed permissions to read an already saved Result', async t => {

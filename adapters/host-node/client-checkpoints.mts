@@ -654,7 +654,7 @@ async function observeCheckpointBindings({
   }
 }
 
-function checkpointSigner(hostKey: Authorization['hostKey']) {
+export function checkpointSigner(hostKey: Authorization['hostKey']) {
   if (!IDENTIFIER.test(hostKey?.keyId ?? '')) fail('InvalidRemoteHostKey');
   const {keyId, privateKey} = hostKey!;
   const key = createPrivateKey(privateKey);
@@ -672,7 +672,7 @@ function verifyCheckpointSignature(key: ReviewerKey, preimage: string, signature
 // combined Run Journal. No Checkpoint database or evidence directory is opened.
 export async function withCombinedCheckpointDecision<Value extends SynchronousRuntimeData>(
     options: CheckpointSubject & CheckpointSourceOptions & Readonly<{authorization: Authorization}>,
-    trusted: TrustedReviewers, principal: string,
+    signing: Readonly<{trusted: TrustedReviewers; attest: ReturnType<typeof checkpointSigner>}>, principal: string,
     use: (authority: Readonly<{
       binding: EffectCheckpointBinding;
       configurationCid: Gate['configurationCid'];
@@ -684,9 +684,9 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       verify(keyId: string, preimage: string, signature: string): boolean;
       attest: ReturnType<typeof checkpointSigner>;
     }>) => Value | PromiseLike<Value>): Promise<Value> {
-  const {hostKey, decisionTimeoutMs = 30_000, maxInFlightDecisions, maxRetainedDecisions,
+  const {decisionTimeoutMs = 30_000, maxInFlightDecisions, maxRetainedDecisions,
     accountConfig, accountConfiguration, accountConstruction} = options.authorization;
-  const attest = checkpointSigner(hostKey);
+  const {trusted, attest} = signing;
   const installedEffectTargets = admitCheckpointSourceOptions(options);
   const installedSources: SourceSlot[] = [];
   // Keep the adopted Source custody untouched. An answer only needs the
