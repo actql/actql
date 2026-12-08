@@ -9,6 +9,7 @@ import {
   executionSitePlacements,
   executionSiteStatus,
   installExecutionSites as installProductExecutionSites,
+  planExecutionSitePlacement,
   prepareExecutionSitePolicy,
   releaseExecutionSiteCleanup,
   releaseExecutionSiteHolding,
@@ -100,6 +101,39 @@ test('unknown Local duration reaches the common Site exclusion', () => {
     durationMilliseconds: null,
   })!;
   assert.equal(candidate.excluded, 'MissingDurationEstimate');
+});
+
+test('common Planner admits compute and each distinct Transfer together', () => {
+  const create = (key: string, cap: bigint, delay: bigint) => createInProcessExecutionSite({
+    key, generation: 1, runtimeRevision: 'test-runtime/1',
+    maxRetainedBytes: cap, maxExecutionBytes: cap,
+    startupMilliseconds: delay, transferMilliseconds: 2n,
+  });
+  const source = create('transfer-source', 20n, 0n);
+  const fast = create('fast', 10n, 0n);
+  const fits = create('fits', 20n, 3n);
+  const implementation = contribution('compute');
+  const installation = installProductExecutionSites(prepareExecutionSitePolicy({
+    sites: [source, fast, fits],
+    placements: new Map([['compute', [fast, fits]]]),
+    transferProvider: transferProvider({
+      estimate: () => ({transferBytes: 5n, retainedBytes: 5n, executionBytes: 5n}),
+      copy() { throw new Error('planning must not start a Transfer'); },
+    }),
+  }), [implementation], runtimeCore(moon).siteControl);
+  const input = {task: 0, material: {}, site: source, siteMaterial: {}, materialGeneration: {}};
+  const candidates = [fast, fits].map(site => executionSiteCandidate({
+    installation, contribution: implementation, site, task: 1,
+    registration: implementation.registration, inputs: [input, input],
+    durationMilliseconds: 1n, acceptsSiteTransfer: true,
+    capacity: {retainedBytes: 8n, executionBytes: 8n},
+  })!);
+  assert.equal(candidates[0].excluded, 'ExecutionSiteCapacityEstimateExceeded');
+  const eligible = candidates.filter((candidate): candidate is AcceptedCandidate =>
+    candidate.excluded === undefined);
+  assert.deepEqual(eligible, [candidates[1]]);
+  assert.equal(eligible[0].durationMilliseconds, 6n);
+  assert.equal(planExecutionSitePlacement(installation, eligible), 0);
 });
 
 test('Site placement is independent from implementation registration', () => {

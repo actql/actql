@@ -83,19 +83,24 @@ pub fn[C, E] configure_compute_host_estimates(
   output_rows_per_mille : Array[Int32?],
   limits : @strategy.SearchLimits,
   estimate_work : Int32,
+  selected_registration~ : @connector.CapabilityRegistration? = None,
 ) -> Result[Unit, AdaptiveEstimateIssue[E]] {
   if host.estimates is Some(_) {
     return Err(InvalidConfiguration)
   }
-  let proposals = match
-    @connector.project_capability_implementations(
-      host.contributions,
-      entry => entry.propose,
-      limits.max_offers,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidConfiguration)
+  let projected = match selected_registration {
+    Some(registration) => {
+      guard @connector.capability_implementation(host.contributions, registration)
+        is Some(contribution) else { return Err(ForeignSelection) }
+      @connector.install_capability_implementations(
+        host.registry, [(registration, contribution.propose)], limits.max_offers,
+      )
+    }
+    None => @connector.project_capability_implementations(
+      host.contributions, entry => entry.propose, limits.max_offers,
+    )
   }
+  guard projected is Ok(proposals) else { return Err(InvalidConfiguration) }
   let policy = match
     open_adaptive_dispatch(
       host.driver,
@@ -104,6 +109,7 @@ pub fn[C, E] configure_compute_host_estimates(
       output_rows_per_mille,
       limits,
       estimate_work,
+      fixed_registration=selected_registration is Some(_),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

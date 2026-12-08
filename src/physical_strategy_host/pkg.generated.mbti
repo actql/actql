@@ -832,6 +832,10 @@ pub fn placement_policy_request_json(PolicyRequest) -> Result[String, SearchIssu
 
 pub fn placement_policy_response_json(PolicyResponse) -> Result[String, SearchIssue]
 
+pub fn plan_placement_index(ArrayView[Int64], ArrayView[String]) -> Int32
+
+pub fn plan_site_candidate_view(Int64?, Int64?, Bool, Bool, Bool, Int64?, ArrayView[Bool], ArrayView[Bool], ArrayView[Bool], ArrayView[Bool], ArrayView[Int64], ArrayView[Int64], ArrayView[Int64], placement_capacity? : (Int64, Int64, (Int64, Int64) -> Bool)?) -> SiteCandidatePlanResult
+
 pub fn prepare_bounded_strategy_choices(CapturedDAG, Array[TaskOffer], @connector_sdk.CapabilityRegistry) -> Result[StrategyChoiceSet, SearchIssue]
 
 pub fn[T] prepare_captured_cleanup(CapturedDAG, TaskExecution, (Array[ResidentTable]) -> Result[T, RunIssue]) -> Result[T, RunIssue]
@@ -1081,6 +1085,8 @@ pub fn settle_resident_transfer(CapturedDAG, ResidentTransfer, Bool) -> Result[U
 pub fn settle_task_execution(CapturedDAG, TaskExecution, Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn shared_work_duration(SharedWorkEstimate) -> @physical_cost.DurationEstimate
+
+pub fn site_candidate_plan_projection(SiteCandidatePlanResult) -> (Int32, Int64)
 
 pub fn source_input_dag_matches_read(CapturedDAG, @execution_relation.SuppliedRelationRead) -> Bool
 
@@ -1802,6 +1808,18 @@ pub(all) struct SearchLimits {
 }
 
 type SharedWorkEstimate
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SiteCandidatePlanResult {
+  SiteCandidateAccepted(Int64)
+  SiteCandidateMissingDuration
+  SiteCandidateCapacityExceeded
+  SiteCandidateTransferUnsupported
+  SiteCandidateTransferProviderMissing
+  SiteCandidateSourceRevoked
+  SiteCandidateTransferEstimateMissing
+  SiteCandidateInvalid
+}
 
 pub struct StrategyAssessment {
   position : Int32

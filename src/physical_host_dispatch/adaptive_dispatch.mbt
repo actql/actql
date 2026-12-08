@@ -9,6 +9,7 @@ struct AdaptiveDispatch[E] {
   output_rows_per_mille : Array[Int32?]
   limits : @strategy.SearchLimits
   estimate_work : Int32
+  fixed_registration : Bool
   implementations : @connector.CapabilityImplementations[
     (Unit, Int32, TaskEstimateQuantities) -> Result[
       Array[@strategy.TaskOffer],
@@ -44,6 +45,7 @@ pub fn[E] open_adaptive_dispatch(
   output_rows_per_mille : Array[Int32?],
   limits : @strategy.SearchLimits,
   estimate_work : Int32,
+  fixed_registration~ : Bool = false,
 ) -> Result[AdaptiveDispatch[E], AdaptiveEstimateIssue[E]] {
   let run = driver.owner.run
   let first = @strategy.captured_compute_first_task(run)
@@ -115,6 +117,7 @@ pub fn[E] open_adaptive_dispatch(
     output_rows_per_mille: output_rows_per_mille.copy(),
     limits,
     estimate_work,
+    fixed_registration,
     seen: None,
     pending_choice: None,
     failure: None,
@@ -148,12 +151,16 @@ pub fn[E] refresh_adaptive_dispatch(
   }
   let result = match rebuild_adaptive_dispatch(policy) {
     Err(issue) => Err(issue)
-    Ok(choices) =>
-      match @strategy.commit_strategy_choice(choices, None) {
+    Ok(choices) => {
+      let position = if policy.fixed_registration && @strategy.strategy_choice_count(choices) == 1 {
+        @strategy.strategy_choice_assessment(choices, 0).map(assessment => assessment.position)
+      } else { None }
+      match @strategy.commit_strategy_choice(choices, position) {
         Ok(Selected(_)) => Ok(())
         Ok(_) => Err(NoStrategy)
         Err(issue) => Err(Search(issue))
       }
+    }
   }
   policy.seen = Some(key)
   if result is Err(issue) {

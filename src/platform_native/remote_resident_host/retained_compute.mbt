@@ -279,6 +279,7 @@ fn open_resident_retained_compute_owned(
     estimates,
     close_borrow,
     observe,
+    selected_registration=Some(@remote.dispatch_request_connector_registration(dispatch)),
     effect_retained=match prepared {
       Effect(_) => Some({ dispatch, input, material, current, })
       Pure(_) => None
