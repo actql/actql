@@ -16,10 +16,7 @@ spec.loader.exec_module(TYPES)
 
 def declarations(root: Path = ROOT):
     functions = {}
-    thread_header = (root / NATIVE / 'owned_thread.h').read_text()
-    if re.search(r'typedef\s+void\s*\(\*actql_owned_thread_entry\)\(void \*argument\);', thread_header) is None:
-        raise ValueError('Original thread callback result/argument/convention changed')
-    for file in ('owned_capacity.h', 'owned_domain_borrow.h', 'owned_thread.h'):
+    for file in ('owned_capacity.h', 'owned_domain_borrow.h'):
         original = (root / NATIVE / file).read_text()
         source = re.sub(r'/\*.*?\*/', '', original, flags=re.S)
         for match in re.finditer(r'^(int|size_t|actql_owned_capacity\s*\*)\s*(actql_native_\w+)\s*\(([^()]*)\);', source, re.M):
@@ -64,7 +61,7 @@ def outputs(root: Path = ROOT):
     functions = declarations(root)
     header = ['/* Generated from existing C headers and checked Rust forwarders. */',
               '#ifndef ACTQL_PRIVATE_MEMORY_ABI_GENERATED_H', '#define ACTQL_PRIVATE_MEMORY_ABI_GENERATED_H',
-              '#include "owned_capacity.h"', '#include "owned_domain_borrow.h"', '#include "owned_thread.h"']
+              '#include "owned_capacity.h"', '#include "owned_domain_borrow.h"']
     for name, (result, parameters, _) in sorted(functions.items()):
         arguments = ', '.join(p[1] + ' ' + p[0] for p in parameters) or 'void'
         header.append(result + ' ' + name + '(' + arguments + ');')

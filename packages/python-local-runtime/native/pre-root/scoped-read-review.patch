@@ -178,10 +178,10 @@
      lease->closing = true;
      /* First exclude every live original before reaping any failed retirement.
       * A child may still own the retry receipt for an earlier retired extent;
-@@ -955,3 +991,6 @@
-
- /* Child startup and join reuse this provider's original scope and backing. */
- #include "owned_thread.inc"
+@@ -952,3 +988,6 @@
+  * domain borrow uses only its original interior relative allocator records. */
+ #include "owned_region.inc"
+ #include "owned_domain_borrow.inc"
 +
 +/* Private selected read allocator preparation, same physical provider. */
 +#include "scoped_read.inc"

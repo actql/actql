@@ -21,13 +21,11 @@ int main(void) {
     printf("{\"profile\":\"linux-x64-posix-process\",\"passed\":1,"
            "\"page_bytes\":%ld,\"capacity_control_bytes\":%zu,"
            "\"capacity_alignment\":%zu,\"extent_bytes\":%zu,"
-           "\"loan_bytes\":%zu,\"view_bytes\":%zu,\"thread_bytes\":%zu,"
-           "\"thread_alignment\":%zu,\"int_bytes\":%zu,\"off_bytes\":%zu,"
+           "\"loan_bytes\":%zu,\"view_bytes\":%zu,\"int_bytes\":%zu,\"off_bytes\":%zu,"
            "\"pid_bytes\":%zu,\"pointer_bytes\":%zu,\"shared_pid_lock_free\":true}\n",
            page, sizeof(actql_owned_capacity), _Alignof(actql_owned_capacity),
            sizeof(struct extent), sizeof(actql_owned_extent_loan),
-           sizeof(actql_owned_extent_view), actql_native_owned_thread_control_bytes(),
-           actql_native_owned_thread_control_alignment(), sizeof(int), sizeof(off_t),
+           sizeof(actql_owned_extent_view), sizeof(int), sizeof(off_t),
            sizeof(pid_t), sizeof(void *));
     return 0;
 }

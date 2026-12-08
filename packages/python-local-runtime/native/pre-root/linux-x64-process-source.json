@@ -33,7 +33,6 @@
       "owned_capacity.c",
       "owned_region.inc",
       "owned_domain_borrow.inc",
-      "owned_thread.inc",
       "owned_inventory.inc",
       "owned_domain_growth.inc"
     ],

@@ -952,6 +952,3 @@ int actql_native_owned_try_close(actql_owned_capacity **slot) {
  * domain borrow uses only its original interior relative allocator records. */
 #include "owned_region.inc"
 #include "owned_domain_borrow.inc"
-
-/* Child startup and join reuse this provider's original scope and backing. */
-#include "owned_thread.inc"

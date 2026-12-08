@@ -275,16 +275,6 @@
     },
     {
       "root": "provider",
-      "path": "owned_thread.h",
-      "output": "owned_thread.h"
-    },
-    {
-      "root": "provider",
-      "path": "owned_thread.inc",
-      "output": "owned_thread.inc"
-    },
-    {
-      "root": "provider",
       "path": "owned_rust_heap.inc",
       "output": "owned_rust_heap.inc"
     },
@@ -321,8 +311,6 @@
     "owned_region.h",
     "owned_region.inc",
     "owned_rust_heap.inc",
-    "owned_thread.h",
-    "owned_thread.inc",
     "runtime.c",
     "scoped_read.h",
     "scoped_read.inc",
