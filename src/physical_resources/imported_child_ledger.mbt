@@ -143,16 +143,24 @@ fn imported_child_original(
 
 ///|
 fn check_imported_child_ledger(ledger : Ledger) -> Result[Unit, LedgerIssue] {
-  guard ledger.imported_child is Some(origin) else { return Ok(()) }
+  match imported_child_ledger_issue(ledger) {
+    Some(issue) => Err(issue)
+    None => Ok(())
+  }
+}
+
+///|
+fn imported_child_ledger_issue(ledger : Ledger) -> LedgerIssue? {
+  guard ledger.imported_child is Some(origin) else { return None }
   if !(origin.ledger is Some(original) && physical_equal(original, ledger)) {
-    return Err(ForeignOwner)
+    return Some(ForeignOwner)
   }
   // The physical callback may reenter. Never mutate a child snapshot that a
   // canonical reserve/resize is still using across that acquisition boundary.
   if origin.acquiring_window {
-    return Err(ChildFundingUnavailable)
+    return Some(ChildFundingUnavailable)
   }
-  refresh_imported_child_current(origin)
+  imported_child_current_issue(origin)
 }
 
 ///|
@@ -161,8 +169,18 @@ fn check_imported_child_ledger(ledger : Ledger) -> Result[Unit, LedgerIssue] {
 fn refresh_imported_child_current(
   origin : ImportedChildLedgerOrigin,
 ) -> Result[Unit, LedgerIssue] {
+  match imported_child_current_issue(origin) {
+    Some(issue) => Err(issue)
+    None => Ok(())
+  }
+}
+
+///|
+fn imported_child_current_issue(
+  origin : ImportedChildLedgerOrigin,
+) -> LedgerIssue? {
   if origin.unavailable {
-    return Err(ChildFundingUnavailable)
+    return Some(ChildFundingUnavailable)
   }
   match (origin.current)(origin.nonce) {
     0 => ()
@@ -172,15 +190,15 @@ fn refresh_imported_child_current(
     }
     _ => {
       origin.unavailable = true
-      return Err(ChildFundingUnavailable)
+      return Some(ChildFundingUnavailable)
     }
   }
   // The original callback can reenter this ledger and record sticky loss.
   // A later outer observation cannot restore that same funding original.
   if origin.unavailable {
-    Err(ChildFundingUnavailable)
+    Some(ChildFundingUnavailable)
   } else {
-    Ok(())
+    None
   }
 }
 
