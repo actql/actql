@@ -3536,6 +3536,8 @@ pub fn read_client_worker_resource_original(Bytes) -> Result[@physical_resources
 
 pub fn read_prepared_client_infer_model_execution(PreparedClientProgram, Int32, Bytes, String, @check_environment.Limits, Int32) -> Result[@check_environment.ModelExecutionContract, ClientInferPlanGraphIssue]
 
+pub fn read_retained_client_cancellation_lookup_wire(ClientCancellationIdentity, String, String?, String?, Int32, Bool) -> String?
+
 pub fn readmit_client_effect_command_content(ClientCompiledRun, PreparedClientEffectComputation, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, @run_publication.PublicationContract, @run_publication.CapturedEffectSourceArtifact, String, Int32, Int32, Int32, String, @run_publication.StoredGeneratedContentReference, @value_admission.CheckedValue, Int32, Int32, Int32, Int32, Int32) -> Result[RecoveredClientEffectCommandContent, ClientEffectCommandContentIssue]
 
 pub fn readmit_client_effect_source_command_content(ClientEffectKeyedOriginal, PreparedClientEffectComputation, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, @run_publication.PublicationContract, @run_publication.CapturedEffectSourceArtifact, String, Int32, Int32, String, ClientCapturedContent, @value_admission.CheckedValue, Int32, Int32, Int32, Int32, Int32) -> Result[RecoveredClientEffectSourceCommandContent, ClientEffectCommandContentIssue]
