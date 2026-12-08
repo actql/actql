@@ -82,57 +82,6 @@ fn[T] project_client_effect_file_preview_row(
 }
 
 ///|
-type FilePreviewRowEmitter = (@encode.Writer) -> Unit raise @encode.EncodeFailure
-
-///|
-fn file_preview_text_emitter(value : String) -> FilePreviewRowEmitter {
-  writer => @encode.string_value(writer, value)
-}
-
-///|
-fn file_preview_object_emitter(
-  fields : Array[(String, FilePreviewRowEmitter)],
-) -> FilePreviewRowEmitter {
-  writer => {
-    @encode.begin_object(writer)
-    for (name, value) in fields {
-      @encode.key(writer, name)
-      value(writer)
-    }
-    @encode.end_object(writer)
-  }
-}
-
-///|
-/// Compose a draft UPDATE row from the documents that built the same checked
-/// physical request. These inputs remain borrowed while the writer consumes them.
-pub fn emit_client_effect_file_preview_update(
-  writer : @encode.Writer,
-  identity : String,
-  before : @encode.EncodedDocument,
-  changes : @encode.EncodedDocument,
-  version : String,
-  pending : String,
-) -> Unit raise @encode.EncodeFailure {
-  let emit_before : FilePreviewRowEmitter = writer => {
-    @encode.emit_document(writer, before)
-  }
-  let emit_changes : FilePreviewRowEmitter = writer => {
-    @encode.emit_document(writer, changes)
-  }
-  let emit = project_client_effect_file_preview_row(
-    file_preview_text_emitter(identity),
-    emit_before,
-    Some(emit_changes),
-    version,
-    pending,
-    file_preview_text_emitter,
-    file_preview_object_emitter,
-  )
-  emit(writer)
-}
-
-///|
 /// The file request parser retains its Json Map and Array backing. A row adds five objects and
 /// fifteen fields (row, guard, three presence alternatives) and one request
 /// CID entry. The parsed request's whole tree bounds the retained subtrees.

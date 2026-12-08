@@ -116,41 +116,6 @@ pub(all) enum LocalManagedTaskPhase {
 }
 
 ///|
-pub fn select_local_managed_task_phase(
-  completed~ : Bool,
-  invoked~ : Bool,
-  operations_bound~ : Bool,
-  input_pending~ : Bool,
-  progress_seen~ : Bool,
-  progress_paused~ : Bool,
-  progress_complete~ : Bool,
-  finalization_invoked~ : Bool,
-) -> LocalManagedTaskPhase {
-  if completed {
-    ObserveTask
-  } else if !invoked {
-    if operations_bound || progress_seen || finalization_invoked {
-      ObserveTask
-    } else {
-      StartTask
-    }
-  } else if !operations_bound {
-    ObserveTask
-  } else if input_pending {
-    FeedTask
-  } else if progress_paused {
-    ObserveTask
-  } else {
-    match (finalization_invoked, progress_complete) {
-      (false, false) => ExecuteTask
-      (false, true) => PrepareTaskFinalization
-      (true, false) => FinalizeTask
-      (true, true) => CompleteTask
-    }
-  }
-}
-
-///|
 fn LocalManagedTaskPhase::order(self : LocalManagedTaskPhase) -> Int32 {
   match self {
     StartTask => 0
