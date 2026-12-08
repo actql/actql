@@ -338,12 +338,9 @@ test "bounded join output node admission rejects before completion" {
 
 ///|
 test "empty bounded join has independent exact work and workspace limits" {
-  // Two input-end checks, six key lookup units, six projected-name units,
-  // eleven projected-source units, and six pair-state transitions.
-  let work = 2 + 6 + 6 + 11 + 6
-  // Two base slots, the immutable source root/header/fields (5), three key
-  // slots, and three slots per projected field. Empty inputs cache no Text.
-  let workspace = 2 + 5 + 3 + 3 * 3
+  // Only input and resolved metadata work, with no key cells.
+  let work = 25
+  let workspace = 14
   for
     (work_limit, workspace_limit, succeeds) in [
       (work, workspace, true),
@@ -372,10 +369,8 @@ test "empty bounded join has independent exact work and workspace limits" {
 
 ///|
 test "bounded join reserves overlapping output and index workspace" {
-  // Base (2), immutable source (5), key mapping/order (3), projection (9), NULL flags
-  // (2), retained right index (1), row handles (2), three cells (3), and
-  // the two live value/name measurement frames (2).
-  let exact = 2 + 5 + 3 + 9 + 2 + 1 + 2 + 3 + 2
+  // The two prepared sides and their index overlap the output row.
+  let exact = 30
   for limit in [exact - 1, exact] {
     let (_, execution, _) = bounded_join_fixture(max_entries=limit)
     let result = finish_bounded_join_test(execution)
@@ -392,7 +387,7 @@ test "bounded join reserves overlapping output and index workspace" {
 }
 
 ///|
-test "bounded join yields within a long equal text key comparison" {
+test "bounded join cancels with prepared long text keys" {
   let prefix = "x".repeat(256)
   let row = "[{\"id\":\"" + prefix + "\",\"v\":10}]"
   let (control, execution, reads) = bounded_join_fixture(
@@ -406,8 +401,7 @@ test "bounded join yields within a long equal text key comparison" {
       assert_true(
         advance_bounded_join(execution, 1).unwrap() is BoundedJoinContinue(..),
       )
-      let comparison = execution.state.pairs.comparison
-      reached = comparison.phase == 3 && comparison.offset == 64
+      reached = execution.state.pairs.phase is SearchRight
     }
   }
   assert_true(reached)

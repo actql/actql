@@ -245,7 +245,7 @@ test "bounded Relation as-of terminates with empty left input" {
   // this bounded preparation before retaining the original algorithm watchdog.
   let mut prepared = false
   for _ in 0..<640 {
-    if execution.state.phase is ValidateIdentity {
+    if execution.state.phase is PrepareIdentityKeys {
       prepared = true
       break
     }
@@ -276,14 +276,13 @@ test "bounded Relation as-of terminates with empty left input" {
 
 ///|
 test "bounded as-of join checks metadata and output workspace limits" {
-  // Three rows per side, one key, two fields, identity, and tie retain 14
-  // entries. Sort peaks at 20; ordered indices, the output row, and its
-  // checked copy peak at 21 entries.
+  // Original metadata admission and the prepared candidate cells
+  // overlap the ordered indices and one output row at 41 slots.
   match bounded_asof_fixture_result(13, 0) {
     Err(Rows(RowLimit)) => ()
     _ => fail("expected early workspace rejection")
   }
-  let (_, execution, _) = bounded_asof_fixture(max_entries=21)
+  let (_, execution, _) = bounded_asof_fixture(max_entries=41)
   let mut complete = false
   for _ in 0..<500 {
     if !complete {
@@ -299,7 +298,7 @@ test "bounded as-of join checks metadata and output workspace limits" {
   }
   assert_true(complete)
   assert_true(cleanup_bounded_asof_join(execution).unwrap())
-  let (_, short, inputs) = bounded_asof_fixture(max_entries=20)
+  let (_, short, inputs) = bounded_asof_fixture(max_entries=40)
   let mut failed = false
   for _ in 0..<500 {
     if !failed {
@@ -364,7 +363,7 @@ test "bounded as-of join cancels before publishing partial output" {
 }
 
 ///|
-test "bounded as-of join stops during long text key comparison" {
+test "bounded as-of join stops with long text search keys prepared" {
   let (control, execution, inputs) = bounded_asof_fixture_result(
     10000,
     100000,
@@ -372,6 +371,9 @@ test "bounded as-of join stops during long text key comparison" {
   ).unwrap()
   let mut previous_work = 0L
   for _ in 0..<500 {
+    if execution.state.phase is CompareKey {
+      break
+    }
     match advance_bounded_asof_join(execution, 1).unwrap() {
       BoundedAsOfJoinContinue(work~, ..) => {
         assert_true(work - previous_work <= 1L)
@@ -380,6 +382,7 @@ test "bounded as-of join stops during long text key comparison" {
       _ => fail("long text search completed without yielding")
     }
   }
+  assert_true(execution.state.phase is CompareKey)
   assert_true(@bounded.request_cancel(control))
   assert_true(
     advance_bounded_asof_join(execution, 1).unwrap()
@@ -486,11 +489,9 @@ test "bounded as-of join completes long text keys identities and ties" {
 
 ///|
 test "bounded as-of join admits exact and one-short control work" {
-  // The fixed three-by-three fixture includes checked field resolution,
-  // identity validation and sort, clock reads, nine candidate visits,
-  // tie handling, three output rows, and finalization. Its fixed work
-  // boundary is 136 units, not a value read from the execution counter.
-  for (budget, accepted) in [(136, true), (135, false)] {
+  // Identity ordering, clock reads and the two prepared sides cover
+  // the three-by-three candidate scan before the three output rows.
+  for (budget, accepted) in [(249, true), (248, false)] {
     let (_, execution, inputs) = bounded_asof_fixture_result(10000, budget).unwrap()
     let mut terminal = false
     for _ in 0..<600 {

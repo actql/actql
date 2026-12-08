@@ -8,26 +8,31 @@ export const unresolved: readonly string[] = Object.freeze([
   'complete child/base allocation byte bounds and final Host reservation handoff',
 ]);
 type CapacityBound = {rows: number; width: number; borrowedCells: bigint; metadata: bigint;
-  index: bigint; keep: bigint; terms: bigint; outputRows: bigint; outputCells: bigint; roots: bigint;
+  index: bigint; prepared: bigint; keep: bigint; terms: bigint; outputRows: bigint; outputCells: bigint; roots: bigint;
   rowTemporary: bigint; measureFrames: bigint; ownedFilledEntries: bigint; numericContentOctets: bigint};
 
 export function bound(rows: number, width: number): CapacityBound {
   assert(Number.isSafeInteger(rows) && rows >= 0 && rows <= 2147483647);
   assert(Number.isSafeInteger(width) && width > 0 && width <= 2147483647);
   const n = BigInt(rows), w = BigInt(width);
-  return { rows, width, borrowedCells: n * w,
+  const prepared = n < 2n ? 0n : 1n + 2n * n * w;
+  return { rows, width, borrowedCells: n * w, prepared,
     metadata: 4n * w, index: 2n * n, keep: n, terms: w,
     outputRows: n, outputCells: n * w, roots: n,
     rowTemporary: 6n * w, measureFrames: 5n,
-    ownedFilledEntries: n * w + 5n * n + 11n * w + 5n,
+    ownedFilledEntries: n * w + 5n * n + 11n * w + 5n + prepared,
     // IEEE754 numeric content octets, not representation allocation bytes.
     numericContentOctets: 8n * n * w };
 }
 // Derived from the restricted numeric, short-name execution phases: metadata
-// 4w, sort terms w, two index buffers 2n; later keep n plus two row arrays 2w.
+// 4w, sort terms w, two index buffers 2n and the prepared-key slots.
+// The keep bitmap replaces one index buffer, then output uses two row arrays.
 // Input measurement has at most one scalar frame and cannot exceed these for
 // n>0,w>0. Empty input never constructs an output row.
-export function workspaceBound(n: number, w: number): number { return n === 0 ? 5 * w : Math.max(5 * w + 2 * n, 6 * w + n); }
+export function workspaceBound(n: number, w: number): number {
+  const keys = n < 2 ? 0 : 1 + 2 * n * w;
+  return n === 0 ? 5 * w : Math.max(5 * w + 2 * n + keys, 6 * w + n);
+}
 export function inputs(testCase: Case, registry: Registry): (CapacityBound & {step: string})[] {
   const expected = oracle(testCase, registry);
   return testCase.steps.flatMap((step, index) => {
@@ -37,7 +42,7 @@ export function inputs(testCase: Case, registry: Registry): (CapacityBound & {st
     return [{step: step.id, index: indexEntries, ...dimensions}];
   });
 }
-const filledContainers = ['metadata', 'index', 'keep', 'terms', 'outputRows', 'outputCells',
+const filledContainers = ['metadata', 'index', 'prepared', 'keep', 'terms', 'outputRows', 'outputCells',
   'roots', 'rowTemporary', 'measureFrames'] as const;
 type FilledContainer = typeof filledContainers[number];
 export type CapacityFault = Partial<Record<FilledContainer, number>> & Readonly<{
@@ -63,7 +68,7 @@ export function violation(event: CapacityFault): string | null {
     // This lower bound uses objects still owned by the real state. Accepted
     // rows have separate retained/output accounting; never call their transfer
     // to that category a physical deallocation.
-    if (event.live! < event.index! + event.keep! + event.terms!) return 'live DISTINCT scratch underreserved';
+    if (event.live! < event.index! + (event.prepared ?? 0) + event.keep! + event.terms!) return 'live DISTINCT scratch underreserved';
   }
   return null;
 }

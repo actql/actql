@@ -224,7 +224,7 @@ test "bounded json pick cancels before field search completes" {
   )
   let mut searching = false
   for _ in 0..<1000 {
-    if bounded_binding_rows_comparison_state(active).0 is PickJson {
+    if active.state.phase is PickJson {
       searching = true
       break
     }

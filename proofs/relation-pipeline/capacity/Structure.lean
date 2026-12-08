@@ -26,6 +26,7 @@ theorem first_occurrence_count_bound {Row : Type} [DecidableEq Row]
 structure Counts where
   metadata : Nat
   index : Nat
+  prepared : Nat
   keep : Nat
   terms : Nat
   outputRows : Nat
@@ -34,12 +35,15 @@ structure Counts where
   temporary : Nat
   measureFrames : Nat
 
-def total (c : Counts) : Nat := c.metadata + c.index + c.keep + c.terms +
+def total (c : Counts) : Nat := c.metadata + c.index + c.prepared + c.keep + c.terms +
   c.outputRows + c.outputCells + c.roots + c.temporary + c.measureFrames
+def preparedSlots (n w : Nat) : Nat :=
+  if n < 2 then 0 else 1 + 2*n*w
+
 def bounded (n w : Nat) (c : Counts) : Prop :=
-  c.metadata ≤ 4*w ∧ c.index ≤ 2*n ∧ c.keep ≤ n ∧ c.terms ≤ w ∧
+  c.metadata ≤ 4*w ∧ c.index ≤ 2*n ∧ c.prepared ≤ preparedSlots n w ∧ c.keep ≤ n ∧ c.terms ≤ w ∧
   c.outputRows ≤ n ∧ c.outputCells ≤ n*w ∧ c.roots ≤ n ∧ c.temporary ≤ 6*w ∧ c.measureFrames ≤ 5
-def childBound (n w : Nat) : Nat := n*w + 5*n + 11*w + 5
+def childBound (n w : Nat) : Nat := n*w + 5*n + 11*w + 5 + preparedSlots n w
 
 theorem distinct_structural_bound (n w : Nat) (c : Counts) (h : bounded n w c) :
     total c ≤ childBound n w := by

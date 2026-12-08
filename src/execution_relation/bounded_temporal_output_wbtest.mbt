@@ -392,13 +392,11 @@ test "temporal output stops inside recheck and charge with live inputs" {
 
 ///|
 test "temporal output reserves traversal workspace before measurement" {
-  // Interval: ten metadata + two raw + two checked + one traversal frame.
-  // As-of: ten metadata + one ordered index + the same five output slots.
-  // Identity-sort indexes have already been released before output begins.
-  // Sequence: 22 metadata + two indexes + three match slots + 15 row slots
-  // and one traversal frame. These formulas do not use observed peaks.
+  // Interval retains the original five output slots. As-of and Sequence
+  // also reserve prepared keys during ordering and candidate selection.
+  // Sequence needs one free entry for the separated predicate frame.
   for kind in 0..<3 {
-    let required = if kind == 0 { 15 } else if kind == 1 { 16 } else { 43 }
+    let required = if kind == 0 { 15 } else if kind == 1 { 24 } else { 45 }
     for short in [false, true] {
       let (_, active, inputs) = temporal_output_fixture(
         kind,

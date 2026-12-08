@@ -42,14 +42,18 @@ fn bounded_asof_input_cell(
 priv enum BoundedAsOfPhase {
   PrepareCompletionPort
   ResolveMetadata
-  ValidateIdentity
-  StartIdentitySort
+  PrepareIdentityKeys
+  ReadIdentityKeys
   IdentitySort
   CheckUnique
   ReadLeftClocks
   ReadRightClocks
   StartOutputSort
   OutputSort
+  PrepareSearchKeys
+  ReadLeftSearchKeys
+  ReadRightSearchKeys
+  StartLeftSearch
   CompareKey
   EvaluateCandidate
   CompareTie
@@ -95,8 +99,7 @@ priv struct BoundedAsOfState {
   mut port : TrustedOutputPort[Unit]?
   mut port_preparation : TrustedOutputPreparation?
   mut phase : BoundedAsOfPhase
-  mut identity_field : Int32
-  mut identity_row : Int32
+  mut identity_keys : PreparedSortKeys?
   mut sort : BoundedIndexSort?
   mut identity_order : Array[Int32]
   mut ordered_left : Array[Int32]
@@ -109,10 +112,8 @@ priv struct BoundedAsOfState {
   mut right_row : Int32
   mut key_index : Int32
   mut tie_index : Int32
-  comparison : BoundedCompleteValueComparison
-  mut sort_pair_left : Int32
-  mut sort_pair_right : Int32
-  mut sort_compare_index : Int32
+  mut left_search_keys : PreparedSortKeys?
+  mut right_search_keys : PreparedSortKeys?
   mut visited : Int64
   mut best : Int32?
   mut best_distance : Int64
@@ -213,11 +214,9 @@ fn cleanup_bounded_asof_state(state : BoundedAsOfState) -> Bool {
   state.columns.clear()
   state.output_row = []
   state.checked_row = []
-  state.comparison.phase = -1
-  state.comparison.offset = 0
-  state.sort_pair_left = -1
-  state.sort_pair_right = -1
-  state.sort_compare_index = 0
+  state.identity_keys = None
+  state.left_search_keys = None
+  state.right_search_keys = None
   state.workspace.live = 0
   if !state.accepted.val {
     state.rows.val = None
@@ -233,75 +232,22 @@ fn bounded_asof_inputs_available(state : BoundedAsOfState) -> Bool {
 }
 
 ///|
-fn bounded_asof_compare_columns_step(
-  state : BoundedAsOfState,
+fn bounded_asof_compare_identity(
+  keys : PreparedSortKeys,
   first : Int32,
   second : Int32,
-  columns : Array[Int32],
-  nulls_last : Bool,
-) -> Result[Int32?, RowIssue] {
-  if state.sort_pair_left == -1 {
-    state.sort_pair_left = first
-    state.sort_pair_right = second
-    state.sort_compare_index = 0
-  } else if state.sort_pair_left != first || state.sort_pair_right != second {
-    return Err(InvalidRows)
-  }
-  if state.sort_compare_index == columns.length() {
-    state.sort_pair_left = -1
-    state.sort_pair_right = -1
-    return Ok(Some(0))
-  }
-  let column = columns[state.sort_compare_index]
-  guard bounded_asof_input_cell(state.left, first, column) is Some(left) &&
-    bounded_asof_input_cell(state.left, second, column) is Some(right) else {
-    return Err(InvalidRows)
-  }
-  let left_null = asof_null(left)
-  let right_null = asof_null(right)
-  if (left_null || right_null) && state.comparison.phase == -1 {
-    if !spend_control(state.control, 1) {
-      return Err(RowLimit)
-    }
-    if left_null != right_null {
-      state.sort_pair_left = -1
-      state.sort_pair_right = -1
-      return Ok(Some(if left_null == nulls_last { 1 } else { -1 }))
+) -> Result[Int32, RowIssue] {
+  for index in 0..<keys.width {
+    match
+      compare_prepared_complete(
+        prepared_sort_cell(keys, first, index),
+        prepared_sort_cell(keys, second, index),
+      ) {
+      Ok(0) => ()
+      decided => return decided
     }
   }
-  match
-    bounded_complete_value_comparison_step(
-      state.comparison,
-      left,
-      right,
-      state.control,
-    ) {
-    Ok(None) => Ok(None)
-    Ok(Some(0)) => {
-      state.sort_compare_index += 1
-      Ok(None)
-    }
-    Ok(Some(value)) => {
-      state.sort_pair_left = -1
-      state.sort_pair_right = -1
-      Ok(Some(value))
-    }
-    Err(issue) => Err(ordering_row_issue(issue))
-  }
-}
-
-///|
-fn bounded_asof_start_sort(
-  state : BoundedAsOfState,
-  compare : (Int32, Int32) -> Result[Int32?, RowIssue],
-) -> Bool {
-  let count = bounded_asof_input_count(state.left)
-  if count > (state.workspace.limit - state.workspace.live) / 2 ||
-    !reserve_slots(state.workspace, count * 2) {
-    return false
-  }
-  state.sort = start_bounded_index_sort_stepped(state.engine, count, compare)
-  state.sort is Some(_)
+  Ok(0)
 }
 
 ///|
@@ -325,7 +271,7 @@ fn bounded_asof_next_left(state : BoundedAsOfState) -> Unit {
   state.best = None
   state.best_distance = 0L
   state.best_tied_with = None
-  state.phase = CompareKey
+  state.phase = StartLeftSearch
 }
 
 ///|
@@ -342,7 +288,16 @@ fn bounded_asof_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !bounded_asof_inputs_available(state) {
+    if !(state.phase
+      is (ReadIdentityKeys
+      | IdentitySort
+      | OutputSort
+      | ReadLeftSearchKeys
+      | ReadRightSearchKeys
+      | CompareKey
+      | EvaluateCandidate
+      | CompareTie)) &&
+      !bounded_asof_inputs_available(state) {
       return bounded_asof_failure(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -390,7 +345,7 @@ fn bounded_asof_step(
           @lower.asof_join_field_count(state.kernel).to_int64()
         let index = state.metadata_index
         if index >= end {
-          state.phase = ValidateIdentity
+          state.phase = PrepareIdentityKeys
           continue
         }
         let (on_left, field) = if index < 2 {
@@ -473,51 +428,56 @@ fn bounded_asof_step(
             }
             state.metadata_index += 1
             if state.metadata_index == end {
-              state.phase = ValidateIdentity
+              state.phase = PrepareIdentityKeys
             }
           }
         }
         used += 1
       }
-      ValidateIdentity => {
-        if state.identity_field == state.identities.length() {
-          state.phase = StartIdentitySort
-          continue
-        }
-        if state.identity_row == left_count {
-          state.identity_field += 1
-          state.identity_row = 0
-          continue
-        }
-        guard bounded_asof_input_cell(
-            state.left,
-            state.identity_row,
-            state.identities[state.identity_field],
+      PrepareIdentityKeys => {
+        guard prepare_sort_keys(
+            state.workspace,
+            left_count,
+            state.identities.length(),
+            3L + 2L * sort_merge_levels(left_count),
           )
-          is Some(value) else {
+          is Some(keys) else {
+          return bounded_asof_failure(Rows(RowLimit), progress, used)
+        }
+        state.identity_keys = Some(keys)
+        state.phase = ReadIdentityKeys
+        used += 1
+      }
+      ReadIdentityKeys => {
+        guard state.identity_keys is Some(keys) else {
           return bounded_asof_failure(InvalidExecution, progress, used)
         }
-        if asof_null(value) {
-          return bounded_asof_failure(
-            Rows(AssertionNullKey(state.identity_row, state.identity_field)),
-            progress,
-            used + 1,
-          )
-        }
-        state.identity_row += 1
-        used += 1
-        progress += 1
-      }
-      StartIdentitySort => {
-        if !bounded_asof_start_sort(state, fn(first, second) {
-            bounded_asof_compare_columns_step(
-              state,
-              first,
-              second,
-              state.identities,
-              true,
-            )
+        match
+          collect_sort_keys(keys, state.control, quantum - used, (row, term) => {
+            let column = state.identities[term]
+            let value = match state.left {
+              RelationInput(read) => prepared_producer_cell(read, row, column)
+              EventsInput(_) => bounded_asof_input_cell(state.left, row, column)
+            }
+            if value is Some(cell) && asof_null(cell) {
+              Err(AssertionNullKey(row, term))
+            } else {
+              require_prepared_cell(value)
+            }
           }) {
+          Ok(work) => used += work
+          Err(issue) => return bounded_asof_failure(Rows(issue), progress, used)
+        }
+        if used == quantum {
+          continue
+        }
+        state.sort = start_prepared_index_sort(
+          state.engine,
+          state.workspace,
+          left_count,
+          (first, second) => bounded_asof_compare_identity(keys, first, second),
+        )
+        guard state.sort is Some(_) else {
           return bounded_asof_failure(Rows(RowLimit), progress, used)
         }
         state.phase = IdentitySort
@@ -527,24 +487,27 @@ fn bounded_asof_step(
         guard state.sort is Some(active) else {
           return bounded_asof_failure(InvalidExecution, progress, used)
         }
-        match advance_bounded_index_sort(active, 1) {
-          Ok(BoundedIndexSortContinue) => {
-            used += 1
-            progress += 1
-          }
+        let before = active.work
+        let poll = advance_bounded_index_sort(active, quantum - used)
+        used += (active.work - before).to_int()
+        match poll {
+          Ok(BoundedIndexSortContinue) => ()
           Ok(BoundedIndexSortComplete(indices)) => {
+            if !bounded_asof_inputs_available(state) {
+              return bounded_asof_failure(InvalidExecution, progress, used)
+            }
             cleanup_bounded_index_sort(active) |> ignore
             state.sort = None
             release_slots(state.workspace, left_count)
             state.identity_order = indices
             state.unique_index = 1
             state.phase = CheckUnique
-            used += 1
+            return @bounded.Continue(progress, used)
           }
           Ok(BoundedIndexSortFailed(issue)) | Err(issue) =>
-            return bounded_asof_failure(Rows(issue), progress, used + 1)
+            return bounded_asof_failure(Rows(issue), progress, used)
           Ok(BoundedIndexSortStopped(reason)) =>
-            return @bounded.Stopped(reason, progress, used + 1)
+            return @bounded.Stopped(reason, progress, used)
         }
       }
       CheckUnique => {
@@ -556,26 +519,17 @@ fn bounded_asof_step(
         }
         let first = state.identity_order[state.unique_index - 1]
         let second = state.identity_order[state.unique_index]
-        match
-          bounded_asof_compare_columns_step(
-            state,
-            first,
-            second,
-            state.identities,
-            true,
-          ) {
-          Ok(None) => {
-            used += 1
-            progress += 1
-            continue
-          }
-          Ok(Some(0)) =>
+        guard state.identity_keys is Some(keys) else {
+          return bounded_asof_failure(InvalidExecution, progress, used)
+        }
+        match bounded_asof_compare_identity(keys, first, second) {
+          Ok(0) =>
             return bounded_asof_failure(
               Rows(AssertionDuplicate(first, second)),
               progress,
               used + 1,
             )
-          Ok(Some(_)) => ()
+          Ok(_) => ()
           Err(issue) =>
             return bounded_asof_failure(Rows(issue), progress, used + 1)
         }
@@ -626,21 +580,26 @@ fn bounded_asof_step(
         progress += 1
       }
       StartOutputSort => {
-        if !bounded_asof_start_sort(state, fn(first, second) {
-            if state.left_clocks[first] < state.left_clocks[second] {
-              Ok(Some(-1))
-            } else if state.left_clocks[first] > state.left_clocks[second] {
-              Ok(Some(1))
+        guard state.identity_keys is Some(keys) else {
+          return bounded_asof_failure(InvalidExecution, progress, used)
+        }
+        state.sort = start_prepared_index_sort(
+          state.engine,
+          state.workspace,
+          left_count,
+          (first, second) => {
+            let time = Int64::compare(
+              state.left_clocks[first],
+              state.left_clocks[second],
+            )
+            if time == 0 {
+              bounded_asof_compare_identity(keys, first, second)
             } else {
-              bounded_asof_compare_columns_step(
-                state,
-                first,
-                second,
-                state.identities,
-                true,
-              )
+              Ok(time)
             }
-          }) {
+          },
+        )
+        guard state.sort is Some(_) else {
           return bounded_asof_failure(Rows(RowLimit), progress, used)
         }
         state.phase = OutputSort
@@ -650,25 +609,123 @@ fn bounded_asof_step(
         guard state.sort is Some(active) else {
           return bounded_asof_failure(InvalidExecution, progress, used)
         }
-        match advance_bounded_index_sort(active, 1) {
-          Ok(BoundedIndexSortContinue) => {
-            used += 1
-            progress += 1
-          }
+        let before = active.work
+        let poll = advance_bounded_index_sort(active, quantum - used)
+        used += (active.work - before).to_int()
+        match poll {
+          Ok(BoundedIndexSortContinue) => ()
           Ok(BoundedIndexSortComplete(indices)) => {
+            if !bounded_asof_inputs_available(state) {
+              return bounded_asof_failure(InvalidExecution, progress, used)
+            }
             cleanup_bounded_index_sort(active) |> ignore
             state.sort = None
             release_slots(state.workspace, left_count)
+            if state.identity_keys is Some(keys) {
+              release_sort_keys(state.workspace, keys)
+              state.identity_keys = None
+            }
             state.ordered_left = indices
             state.ordered_index = 0
-            state.phase = CompareKey
-            used += 1
+            state.phase = PrepareSearchKeys
+            return @bounded.Continue(progress, used)
           }
           Ok(BoundedIndexSortFailed(issue)) | Err(issue) =>
-            return bounded_asof_failure(Rows(issue), progress, used + 1)
+            return bounded_asof_failure(Rows(issue), progress, used)
           Ok(BoundedIndexSortStopped(reason)) =>
-            return @bounded.Stopped(reason, progress, used + 1)
+            return @bounded.Stopped(reason, progress, used)
         }
+      }
+      PrepareSearchKeys => {
+        guard prepare_sort_keys(
+            state.workspace,
+            left_count,
+            state.keys.length(),
+            1L + Int64::min(right_count.to_int64(), state.search_ceiling),
+          )
+          is Some(left) &&
+          prepare_sort_keys(
+            state.workspace,
+            right_count,
+            state.keys.length() + state.ties.length(),
+            1L,
+          )
+          is Some(right) else {
+          return bounded_asof_failure(Rows(RowLimit), progress, used)
+        }
+        state.left_search_keys = Some(left)
+        state.right_search_keys = Some(right)
+        state.phase = ReadLeftSearchKeys
+        used += 1
+      }
+      ReadLeftSearchKeys => {
+        let keys = state.left_search_keys.unwrap()
+        match
+          collect_sort_keys(keys, state.control, quantum - used, (row, term) => {
+            let column = state.keys[term].0
+            require_prepared_cell(
+              match state.left {
+                RelationInput(read) => prepared_producer_cell(read, row, column)
+                EventsInput(_) =>
+                  bounded_asof_input_cell(state.left, row, column)
+              },
+            )
+          }) {
+          Ok(work) => used += work
+          Err(issue) => return bounded_asof_failure(Rows(issue), progress, used)
+        }
+        if keys.filled == left_count {
+          state.phase = ReadRightSearchKeys
+        }
+      }
+      ReadRightSearchKeys => {
+        let keys = state.right_search_keys.unwrap()
+        match
+          collect_sort_keys(keys, state.control, quantum - used, (row, term) => {
+            let column = if term < state.keys.length() {
+              state.keys[term].1
+            } else {
+              state.ties[term - state.keys.length()]
+            }
+            require_prepared_cell(
+              prepared_producer_cell(state.right, row, column),
+            )
+          }) {
+          Ok(work) => used += work
+          Err(issue) => return bounded_asof_failure(Rows(issue), progress, used)
+        }
+        if keys.filled == right_count {
+          state.phase = StartLeftSearch
+        }
+      }
+      StartLeftSearch => {
+        if state.ordered_index == state.ordered_left.length() {
+          if state.left_search_keys is Some(keys) {
+            release_sort_keys(state.workspace, keys)
+            state.left_search_keys = None
+          }
+          if state.right_search_keys is Some(keys) {
+            release_sort_keys(state.workspace, keys)
+            state.right_search_keys = None
+          }
+          state.phase = FinishOutput
+          continue
+        }
+        let right = state.right_search_keys.unwrap()
+        // One scan reads each candidate once. An incumbent's tie key can be
+        // compared against every later candidate in that same scan.
+        let work = right.total_units +
+          (if state.ties.is_empty() {
+            0L
+          } else {
+            right.max_units * right_count.to_int64()
+          })
+        if work > state.control.remaining.to_int64() ||
+          !spend_control(state.control, work.to_int()) {
+          return bounded_asof_failure(Rows(RowLimit), progress, used)
+        }
+        state.phase = CompareKey
+        used += 1
       }
       CompareKey => {
         if state.ordered_index == state.ordered_left.length() {
@@ -687,45 +744,32 @@ fn bounded_asof_step(
           state.phase = EvaluateCandidate
           continue
         }
-        let pair = state.keys[state.key_index]
-        guard bounded_asof_input_cell(state.left, state.left_row, pair.0)
-          is Some(left_value) &&
-          producer_read_cell(state.right, state.right_row, pair.1)
-          is Some(right_value) else {
-          return bounded_asof_failure(InvalidExecution, progress, used)
+        let left_value = prepared_sort_cell(
+          state.left_search_keys.unwrap(),
+          state.left_row,
+          state.key_index,
+        )
+        let right_value = prepared_sort_cell(
+          state.right_search_keys.unwrap(),
+          state.right_row,
+          state.key_index,
+        )
+        let order = if asof_null(left_value) || asof_null(right_value) {
+          1
+        } else {
+          match compare_prepared_complete(left_value, right_value) {
+            Ok(order) => order
+            Err(issue) =>
+              return bounded_asof_failure(Rows(issue), progress, used + 1)
+          }
         }
-        if asof_null(left_value) || asof_null(right_value) {
+        if order == 0 {
+          state.key_index += 1
+        } else {
           state.visited += 1L
           state.right_row += 1
           state.key_index = 0
           progress += 1
-        } else {
-          match
-            bounded_complete_value_comparison_step(
-              state.comparison,
-              left_value,
-              right_value,
-              state.control,
-            ) {
-            Ok(None) => {
-              used += 1
-              progress += 1
-              continue
-            }
-            Ok(Some(0)) => state.key_index += 1
-            Ok(Some(_)) => {
-              state.visited += 1L
-              state.right_row += 1
-              state.key_index = 0
-              progress += 1
-            }
-            Err(issue) =>
-              return bounded_asof_failure(
-                Rows(ordering_row_issue(issue)),
-                progress,
-                used + 1,
-              )
-          }
         }
         used += 1
       }
@@ -785,18 +829,13 @@ fn bounded_asof_step(
           progress += 1
           continue
         }
-        let column = state.ties[state.tie_index]
-        guard producer_read_cell(state.right, state.candidate, column)
-          is Some(candidate) &&
-          producer_read_cell(state.right, best, column) is Some(prior) else {
-          return bounded_asof_failure(InvalidExecution, progress, used)
-        }
+        let right = state.right_search_keys.unwrap()
+        let term = state.keys.length() + state.tie_index
+        let candidate = prepared_sort_cell(right, state.candidate, term)
+        let prior = prepared_sort_cell(right, best, term)
         let candidate_null = asof_null(candidate)
         let prior_null = asof_null(prior)
         let comparison = if candidate_null || prior_null {
-          if !spend_control(state.control, 1) {
-            return bounded_asof_failure(Rows(RowLimit), progress, used + 1)
-          }
           if candidate_null == prior_null {
             0
           } else if candidate_null {
@@ -805,25 +844,10 @@ fn bounded_asof_step(
             -1
           }
         } else {
-          match
-            bounded_complete_value_comparison_step(
-              state.comparison,
-              candidate,
-              prior,
-              state.control,
-            ) {
-            Ok(Some(value)) => value
-            Ok(None) => {
-              used += 1
-              progress += 1
-              continue
-            }
+          match compare_prepared_complete(candidate, prior) {
+            Ok(order) => order
             Err(issue) =>
-              return bounded_asof_failure(
-                Rows(ordering_row_issue(issue)),
-                progress,
-                used + 1,
-              )
+              return bounded_asof_failure(Rows(issue), progress, used + 1)
           }
         }
         if comparison < 0 {
@@ -1253,8 +1277,7 @@ fn start_bounded_asof_join_input(
     port: None,
     port_preparation: Some(port_preparation),
     phase: PrepareCompletionPort,
-    identity_field: 0,
-    identity_row: 0,
+    identity_keys: None,
     sort: None,
     identity_order: [],
     ordered_left: [],
@@ -1267,10 +1290,8 @@ fn start_bounded_asof_join_input(
     right_row: 0,
     key_index: 0,
     tie_index: 0,
-    comparison: bounded_complete_value_comparison(),
-    sort_pair_left: -1,
-    sort_pair_right: -1,
-    sort_compare_index: 0,
+    left_search_keys: None,
+    right_search_keys: None,
     visited: 0L,
     best: None,
     best_distance: 0L,

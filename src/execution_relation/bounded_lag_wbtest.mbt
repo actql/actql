@@ -91,9 +91,8 @@ test "bounded lag stops and reclaims before publishing rows" {
 
 ///|
 test "bounded lag admits its exact structural workspace peak" {
-  // Sixteen metadata slots overlap two normalized sort terms, five lag
-  // values, and two four-cell row buffers at the commit frontier.
-  for (space, accepted) in [(31, true), (30, false)] {
+  // Prepared keys overlap the sorted indices and lag values before output.
+  for (space, accepted) in [(72, true), (71, false)] {
     let (_, active) = bounded_lag_fixture(max_entries=space)
     let mut finished = false
     for _ in 0..<10000 {
@@ -117,7 +116,7 @@ test "bounded singleton lag admits exact and one-short control work" {
   // A single row has no pair comparison. Fix the work frontier across input
   // admission, two authored partition terms, sorting, lag construction,
   // output-field copying, and finalization rather than reading a live meter.
-  for (budget, accepted) in [(66, true), (65, false)] {
+  for (budget, accepted) in [(64, true), (63, false)] {
     let (_, active) = bounded_lag_fixture(max_work=budget, singleton=true)
     let mut finished = false
     for _ in 0..<10000 {

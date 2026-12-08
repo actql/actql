@@ -467,12 +467,9 @@ fn finish_bounded_sequence(
 
 ///|
 test "bounded sequence work boundary charges output before row allocation" {
-  // Fixed five-row, two-pattern fixture: field resolution, two indexed
-  // orders, identity checks, demanded predicates, matches, and emitted rows
-  // consume 621 logical work units before output key probes. Three output
-  // rows each probe one key for all seven fields, adding 21 charged units.
-  // Do not derive this limit from the kernel.
-  let required = 642
+  // Five rows fund the prepared identities and partition keys, both
+  // merges, predicate evaluation, matches and emitted rows.
+  let required = 751
   let (_, exact, _) = bounded_sequence_fixture(max_work=required)
   assert_true(
     finish_bounded_sequence(exact) is BoundedSequenceMatchComplete(_, ..),
@@ -496,12 +493,8 @@ test "bounded sequence work boundary charges output before row allocation" {
 
 ///|
 test "bounded sequence admits exact and one-short workspace" {
-  // The five-row, two-pattern fixture starts with 29 metadata slots:
-  // four input names, one group key, five clocks, two pattern containers,
-  // ten predicate cells, and seven output names. During output, five
-  // ordered indices and three two-position matches add 14 more slots.
-  // The charged output row and checked copy add eight and seven slots,
-  // respectively, for a 58-slot peak.
+  // Twenty-nine initial entries are sufficient for metadata. Both
+  // sort and match processing overlap the prepared keys until grouping ends.
   let (_, early, _) = bounded_sequence_try_fixture(max_entries=28)
   assert_true(early is Err(Rows(RowLimit)))
   let (control, admitted, input) = bounded_sequence_try_fixture(max_entries=29)
@@ -514,15 +507,15 @@ test "bounded sequence admits exact and one-short workspace" {
   assert_true(cleanup_bounded_sequence_match(admitted).unwrap())
   assert_true(producer_read_available(input))
 
-  let (_, exact, _) = bounded_sequence_fixture(max_entries=58)
+  let (_, exact, _) = bounded_sequence_fixture(max_entries=71)
   assert_true(
     finish_bounded_sequence(exact) is BoundedSequenceMatchComplete(_, ..),
   )
-  assert_eq(bounded_sequence_match_state(exact).workspace.peak, 58)
+  assert_eq(bounded_sequence_match_state(exact).workspace.peak, 71)
   assert_true(cleanup_bounded_sequence_match(exact).unwrap())
   assert_bounded_sequence_scratch_reclaimed(exact)
 
-  let (_, short, input) = bounded_sequence_fixture(max_entries=57)
+  let (_, short, input) = bounded_sequence_fixture(max_entries=70)
   assert_true(
     finish_bounded_sequence(short)
     is BoundedSequenceMatchFailed(Rows(RowLimit), ..),

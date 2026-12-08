@@ -245,9 +245,9 @@ test "bounded keyed count sorts and groups at quantum one" {
   // phase transitions, ten schema characters, three names and one finish.
   let completion_steps = 3L * 7L + 3L + (2L + 1L + 7L) + 3L + 1L
   // Metadata: input=4, key=4, aggregates=4+13, outputs=7+4+11.
-  // Other algorithm transitions retain their previous 63-step count.
+  // Key preparation, merge, grouping and capture take 50 further steps.
   let metadata_steps = 4L + 4L + 4L + 13L + 7L + 4L + 11L
-  assert_eq(previous_work, 63L + metadata_steps + completion_steps)
+  assert_eq(previous_work, 50L + metadata_steps + completion_steps)
   assert_true(polls > 20)
   assert_eq(completed_row_count(output), 2)
   assert_true(completed_cell(output, 0, 0) is Some(Null))
@@ -277,7 +277,7 @@ test "bounded keyed count cancels during key ordering" {
           work = next
           comparing = execution.state.phase is SortRows &&
             execution.state.sort_execution is Some(_) &&
-            execution.state.comparison.phase >= 0
+            execution.state.sort_execution.unwrap().work > 3L
         }
         _ => fail("keyed count ended before a child comparison")
       }
@@ -312,13 +312,13 @@ test "bounded keyed count cancels during key ordering" {
 ///|
 test "bounded keyed count admits exact work and workspace limits" {
   let rows = "[{\"id\":1},{\"id\":null},{\"id\":1}]"
-  // One key, two counters and three output fields occupy 12 fixed slots.
-  // The three-row sort adds six slots; each output row reuses three slots.
+  // Twelve metadata slots, six merge indices, and seven key slots
+  // overlap. The three prepared keys also cover adjacent grouping.
   let (_, exact, source) = bounded_global_count_fixture(
     rows,
     keyed=true,
-    max_work=68,
-    max_entries=18,
+    max_work=76,
+    max_entries=25,
   )
   let mut completed = false
   for _ in 0..<1000 {
@@ -337,7 +337,7 @@ test "bounded keyed count admits exact work and workspace limits" {
   assert_true(cleanup_bounded_global_count(exact).unwrap())
   assert_true(completed_output_available(source))
 
-  for (work, entries) in [(67, 18), (70, 17)] {
+  for (work, entries) in [(75, 25), (76, 24)] {
     let (_, one_short, source) = bounded_global_count_fixture(
       rows,
       keyed=true,

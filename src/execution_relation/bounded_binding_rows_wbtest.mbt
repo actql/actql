@@ -216,6 +216,7 @@ fn bounded_binding_rows_fixture(
   fragment_rows~ : Int64 = 2L,
   logical_limits~ : LogicalLimits? = None,
   constrain~ : ((GeneratedSequence) -> GeneratedSequence)? = None,
+  source_current~ : (() -> Bool)? = None,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, ProducerRead) raise {
   let (source_owner, source) = bounded_binding_rows_source(
     rows,
@@ -301,6 +302,10 @@ fn bounded_binding_rows_fixture(
   let generated = match constrain {
     Some(constrain) => constrain(generated)
     None => generated
+  }
+  let source = match source_current {
+    Some(current) => restrict_completed_output(source, current)
+    None => source
   }
   let bound = bind_completed_input(receiver, 0, source_owner, source).unwrap()
   let input = prepare_producer_read(receiver, bound, 100, 10000).unwrap()
@@ -428,11 +433,9 @@ test "bounded dedupe cancels after progress without publishing output" {
 ///|
 test "bounded dedupe admits exact and one-short resource budgets" {
   let rows = "[{\"id\":2,\"tag\":\"a\"},{\"id\":1,\"tag\":\"b\"}]"
-  // The two typed terms, their retained order view, two merge indices, and
-  // two output rows peak at 16 live structural slots. Input admission,
-  // term preparation, merge, representative marking, and output use 36
-  // control units for these two scalar rows, including the first mark.
-  for workspace in [16, 15] {
+  // Prepared keys bring the merge/mark workspace to 24 slots. The
+  // two-row text and numeric keys, input and output cost 58 control units.
+  for workspace in [24, 23] {
     let (_, execution, _) = bounded_binding_rows_fixture(
       rows,
       dedupe=true,
@@ -443,13 +446,13 @@ test "bounded dedupe admits exact and one-short resource budgets" {
       match advance_bounded_binding_rows(execution, 1).unwrap() {
         BoundedBindingRowsContinue(..) => ()
         BoundedBindingRowsComplete(output, ..) => {
-          assert_eq(workspace, 16)
+          assert_eq(workspace, 24)
           assert_eq(completed_row_count(output), 2)
           done = true
           break
         }
         BoundedBindingRowsFailed(Rows(RowLimit), ..) => {
-          assert_eq(workspace, 15)
+          assert_eq(workspace, 23)
           done = true
           break
         }
@@ -459,7 +462,7 @@ test "bounded dedupe admits exact and one-short resource budgets" {
     assert_true(done)
     assert_true(cleanup_bounded_binding_rows(execution).unwrap())
   }
-  for work in [36, 35] {
+  for work in [58, 57] {
     let (_, execution, _) = bounded_binding_rows_fixture(
       rows,
       dedupe=true,
@@ -470,13 +473,13 @@ test "bounded dedupe admits exact and one-short resource budgets" {
       match advance_bounded_binding_rows(execution, 1).unwrap() {
         BoundedBindingRowsContinue(..) => ()
         BoundedBindingRowsComplete(output, ..) => {
-          assert_eq(work, 36)
+          assert_eq(work, 58)
           assert_eq(completed_row_count(output), 2)
           done = true
           break
         }
         BoundedBindingRowsFailed(Rows(RowLimit), ..) => {
-          assert_eq(work, 35)
+          assert_eq(work, 57)
           done = true
           break
         }
@@ -542,12 +545,12 @@ test "bounded distinct cancels during index work without output" {
 ///|
 test "bounded distinct admits exact and one-short structural workspace" {
   let rows = "[{\"id\":2,\"tag\":\"b\"},{\"id\":1,\"tag\":\"a\"}]"
-  // Eight metadata slots overlap with two terms and two index arrays.
-  // After sorting, the keep bitmap replaces one index array.
+  // Eight metadata slots, two terms, four merge indices and nine
+  // prepared key slots overlap. The keep bitmap then reuses merge slots.
   let (_, accepted, accepted_input) = bounded_binding_rows_fixture(
     rows,
     distinct=true,
-    max_entries=14,
+    max_entries=23,
   )
   let mut completed = false
   for _ in 0..<1000 {
@@ -569,7 +572,7 @@ test "bounded distinct admits exact and one-short structural workspace" {
   let (_, rejected, rejected_input) = bounded_binding_rows_fixture(
     rows,
     distinct=true,
-    max_entries=13,
+    max_entries=22,
   )
   let mut failed = false
   for _ in 0..<1000 {
@@ -590,14 +593,14 @@ test "bounded distinct admits exact and one-short structural workspace" {
 ///|
 test "bounded distinct admits exact and one-short control work" {
   let rows = "[{\"id\":2,\"tag\":\"b\"},{\"id\":1,\"tag\":\"a\"}]"
-  // Two distinct terms and two rows account for 31 control units across
+  // Two distinct terms and two rows account for 52 control units across
   // input admission, indexed ordering, marking, and output construction.
-  for budget in [31, 30] {
+  for budget in [52, 51] {
     let (_, execution, input) = bounded_binding_rows_fixture(
       rows,
       distinct=true,
       max_work=budget,
-      max_entries=14,
+      max_entries=23,
     )
     let mut done = false
     for _ in 0..<1000 {
@@ -607,13 +610,13 @@ test "bounded distinct admits exact and one-short control work" {
       match advance_bounded_binding_rows(execution, 1).unwrap() {
         BoundedBindingRowsContinue(..) => ()
         BoundedBindingRowsComplete(output, ..) => {
-          assert_eq(budget, 31)
+          assert_eq(budget, 52)
           assert_eq(completed_row_count(output), 2)
           assert_eq(completed_column_count(output), 2)
           done = true
         }
         BoundedBindingRowsFailed(Rows(RowLimit), ..) => {
-          assert_eq(budget, 30)
+          assert_eq(budget, 51)
           assert_true(bounded_binding_rows_cleanup_pending(execution))
           done = true
         }
@@ -631,7 +634,7 @@ test "bounded keyed distinct admits exact and one-short control work" {
   let rows = "[{\"id\":2,\"tag\":\"b\"},{\"id\":1,\"tag\":\"a\"}]"
   // The keyed projection retains one output field and one sort term;
   // input admission still covers both source fields.
-  for budget in [24, 23] {
+  for budget in [29, 28] {
     let (_, execution, input) = bounded_binding_rows_fixture(
       rows,
       distinct_keyed=true,
@@ -645,13 +648,13 @@ test "bounded keyed distinct admits exact and one-short control work" {
       match advance_bounded_binding_rows(execution, 1).unwrap() {
         BoundedBindingRowsContinue(..) => ()
         BoundedBindingRowsComplete(output, ..) => {
-          assert_eq(budget, 24)
+          assert_eq(budget, 29)
           assert_eq(completed_row_count(output), 2)
           assert_eq(completed_column_count(output), 1)
           done = true
         }
         BoundedBindingRowsFailed(Rows(RowLimit), ..) => {
-          assert_eq(budget, 23)
+          assert_eq(budget, 28)
           assert_true(bounded_binding_rows_cleanup_pending(execution))
           done = true
         }
@@ -667,13 +670,12 @@ test "bounded keyed distinct admits exact and one-short control work" {
 ///|
 test "bounded keyed distinct admits exact and one-short workspace" {
   let rows = "[{\"id\":2,\"tag\":\"b\"},{\"id\":1,\"tag\":\"a\"}]"
-  // Eight metadata slots overlap with one key term and two sort indices;
-  // the keep bitmap replaces an index array after ordering.
-  for slots in [11, 10] {
+  // The two prepared key cells and their array add five slots.
+  for slots in [16, 15] {
     let (_, execution, input) = bounded_binding_rows_fixture(
       rows,
       distinct_keyed=true,
-      max_work=24,
+      max_work=29,
       max_entries=slots,
     )
     let mut done = false
@@ -684,13 +686,13 @@ test "bounded keyed distinct admits exact and one-short workspace" {
       match advance_bounded_binding_rows(execution, 1).unwrap() {
         BoundedBindingRowsContinue(..) => ()
         BoundedBindingRowsComplete(output, ..) => {
-          assert_eq(slots, 11)
+          assert_eq(slots, 16)
           assert_eq(completed_row_count(output), 2)
           assert_eq(completed_column_count(output), 1)
           done = true
         }
         BoundedBindingRowsFailed(Rows(RowLimit), ..) => {
-          assert_eq(slots, 10)
+          assert_eq(slots, 15)
           assert_true(bounded_binding_rows_cleanup_pending(execution))
           done = true
         }
@@ -738,6 +740,68 @@ test "bounded selected sort preserves stable ties with one-work advances" {
 }
 
 ///|
+test "prepared sort checks input only when opening and completing the order" {
+  let checks = Ref(0)
+  let current = Ref(true)
+  let (_, execution, input) = bounded_binding_rows_fixture(
+    "[{\"id\":3,\"left\":[1,2],\"right\":[3,4]},{\"id\":1,\"left\":[2,1],\"right\":[4,3]},{\"id\":2,\"left\":[5,6],\"right\":[7,8]}]",
+    sort=true,
+    source_current=Some(() => {
+      checks.val += 1
+      current.val
+    }),
+  )
+  let mut opening = 0
+  for _ in 0..<1000 {
+    if execution.state.phase is PrepareSortKeys {
+      break
+    }
+    opening = checks.val
+    assert_true(
+      advance_bounded_binding_rows(execution, 1)
+      is Ok(BoundedBindingRowsContinue(..)),
+    )
+  }
+  assert_true(execution.state.phase is PrepareSortKeys)
+  assert_eq(checks.val, opening + 1)
+  let initial = checks.val
+  for _ in 0..<20 {
+    if execution.state.phase is MergePreparedSort {
+      break
+    }
+    assert_true(
+      advance_bounded_binding_rows(execution, 1)
+      is Ok(BoundedBindingRowsContinue(..)),
+    )
+  }
+  assert_true(execution.state.phase is MergePreparedSort)
+  let sort = execution.state.prepared_sort.unwrap()
+  assert_eq(sort.filled, 3)
+  assert_true(sort.keys[0] is Some(Number(3.0)))
+  assert_true(sort.keys[1] is Some(Number(1.0)))
+  assert_true(sort.keys[2] is Some(Number(2.0)))
+  assert_eq(checks.val, initial)
+  current.val = false
+  let mut failure = false
+  for _ in 0..<20 {
+    match advance_bounded_binding_rows(execution, 8).unwrap() {
+      BoundedBindingRowsContinue(..) => ()
+      BoundedBindingRowsFailed(InvalidExecution, ..) => {
+        failure = true
+        break
+      }
+      _ => fail("revoked input produced ordered rows")
+    }
+  }
+  assert_true(failure)
+  assert_eq(checks.val, initial + 1)
+  assert_true(execution.state.sorted_indices is None)
+  assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+  assert_true(execution.state.prepared_sort is None)
+  assert_false(producer_read_available(input))
+}
+
+///|
 test "bounded selected sort cancels after work without publishing rows" {
   let (control, execution, input) = bounded_binding_rows_fixture(
     "[{\"id\":3,\"left\":[1,2],\"right\":[3,4]},{\"id\":1,\"left\":[2,1],\"right\":[4,3]},{\"id\":2,\"left\":[5,6],\"right\":[7,8]}]",
@@ -762,12 +826,12 @@ test "bounded selected sort cancels after work without publishing rows" {
 ///|
 test "bounded selected sort admits its exact workspace peak" {
   let rows = "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]"
-  // The retained typed view and schema metadata overlap with the two merge
-  // indices. Later, one index and both three-cell row arrays are live.
+  // Twelve metadata slots plus one term, four merge index entries, and
+  // five slots for the two prepared key cells and their array.
   let (_, execution, input) = bounded_binding_rows_fixture(
     rows,
     sort=true,
-    max_entries=21,
+    max_entries=22,
   )
   let mut completed = false
   let mut advances = 0
@@ -795,7 +859,7 @@ test "bounded selected sort rejects a workspace one entry short" {
   let (_, execution, input) = bounded_binding_rows_fixture(
     rows,
     sort=true,
-    max_entries=20,
+    max_entries=21,
   )
   let mut failed = false
   let mut advances = 0
@@ -818,11 +882,11 @@ test "bounded managed sort preserves an explicit one-short entry cap" {
   let (_, execution, input) = bounded_binding_rows_fixture(
     "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]",
     sort=true,
-    max_entries=20,
+    max_entries=21,
     constrain=Some(generated => {
       let limits = {
         ..compute_test_limits(),
-        rows: { ..run_limits(), operation_entries: 20, },
+        rows: { ..run_limits(), operation_entries: 21, },
       }
       bind_generated_workspace_growth(generated, limits, 1000000L, _ => {
         calls.val += 1
@@ -849,18 +913,18 @@ test "bounded managed sort preserves an explicit one-short entry cap" {
 
 ///|
 test "bounded managed sort funds additional live index backing before allocation" {
-  // The same two-row sort has an independently established peak of 21 slots.
-  // Twenty are already funded; the last CursorRootSlot costs 256 model bytes.
+  // The same two-row sort has an independently established peak of 22 slots.
+  // Twenty-one are already funded; the last CursorRootSlot costs 256 model bytes.
   for (available, succeeds) in [(256L, true), (255L, false)] {
     let requested : Array[Int64] = []
     let (_, execution, input) = bounded_binding_rows_fixture(
       "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]",
       sort=true,
-      max_entries=21,
+      max_entries=22,
       constrain=Some(generated => {
         let limits = {
           ..compute_test_limits(),
-          rows: { ..run_limits(), operation_entries: 20, },
+          rows: { ..run_limits(), operation_entries: 21, },
         }
         bind_generated_workspace_growth(generated, limits, 1000000L, bytes => {
           requested.push(bytes)
@@ -900,12 +964,11 @@ test "bounded managed sort funds additional live index backing before allocation
 test "bounded selected sort has an exact control-work boundary" {
   let rows = "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]"
   // Independent control sum: input row open/close 4, schema names 14,
-  // sort-row admission 2, key name 3, child-sort polls 7, comparison 1,
-  // output row starts 2, and copied fields 6.
+  // key name 3, prepared sort keys 8, output row starts 2, and copied fields 6.
   let (_, accepted, input) = bounded_binding_rows_fixture(
     rows,
     sort=true,
-    max_work=39,
+    max_work=37,
   )
   let mut completed = false
   while !completed {
@@ -924,7 +987,7 @@ test "bounded selected sort has an exact control-work boundary" {
   let (_, rejected, input) = bounded_binding_rows_fixture(
     rows,
     sort=true,
-    max_work=38,
+    max_work=36,
   )
   let mut failed = false
   while !failed {
@@ -942,14 +1005,12 @@ test "bounded selected sort has an exact control-work boundary" {
 ///|
 test "bounded global top-k admits exact work and workspace" {
   let rows = "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]"
-  // Two input rows, schema names, sort admission, the merge comparison,
-  // and one three-field output require 35 control units. Metadata, two
-  // merge indices, and the checked output row peak at 21 workspace slots.
+  // Prepare and order both numeric keys; then copy the winning row.
   for
     (work, entries, accepted) in [
-      (35, 21, true),
-      (34, 21, false),
-      (35, 20, false),
+      (33, 22, true),
+      (32, 22, false),
+      (33, 21, false),
     ] {
     let (_, execution, input) = bounded_binding_rows_fixture(
       rows,
@@ -1084,9 +1145,9 @@ test "bounded partitioned top-k admits exact work and workspace" {
   // term. The expected ceiling is not computed from the run's used budget.
   for
     (work, slots, should_complete) in [
-      (56, 23, true),
-      (55, 23, false),
-      (56, 22, false),
+      (78, 36, true),
+      (77, 36, false),
+      (78, 35, false),
     ] {
     let (_, execution, input) = bounded_binding_rows_fixture(
       rows,
@@ -1120,7 +1181,7 @@ test "bounded partitioned top-k admits exact work and workspace" {
 }
 
 ///|
-test "partitioned top-k yields inside a long text comparison" {
+test "partitioned top-k can stop with both long keys prepared" {
   let prefix = "x".repeat(400)
   let rows = "[{\"id\":1,\"group\":\"" +
     prefix +
@@ -1132,9 +1193,10 @@ test "partitioned top-k yields inside a long text comparison" {
     top_k_by=true,
   )
   let mut previous_work = 0L
-  // The two equal 400-unit prefixes require far more than 800 quantum-one
-  // resumes; the fixed metadata and output phases alone cannot do so.
-  for _ in 0..<800 {
+  for _ in 0..<1000 {
+    if cancelled.state.phase is MergePreparedSort {
+      break
+    }
     match advance_bounded_binding_rows(cancelled, 1).unwrap() {
       BoundedBindingRowsContinue(work~, ..) => {
         assert_true(work - previous_work <= 1L)
@@ -1143,6 +1205,7 @@ test "partitioned top-k yields inside a long text comparison" {
       _ => fail("long key completed before the comparison yielded")
     }
   }
+  assert_true(cancelled.state.phase is MergePreparedSort)
   assert_true(@bounded.request_cancel(control))
   assert_true(
     advance_bounded_binding_rows(cancelled, 1).unwrap()
@@ -1234,13 +1297,13 @@ test "bounded selected empty sort reuses the input order" {
 ///|
 test "bounded selected empty sort admits exact work and workspace" {
   let rows = "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]"
-  // Work: input row open/close 4, schema names 14, sort-row admission 2,
-  // identity indices 2, output row starts 2, copied fields 6.
+  // Work: input row open/close 4, schema names 14, identity indices 2,
+  // output row starts 2, copied fields 6.
   // Workspace: metadata 12, identity indices 2, two three-cell row arrays 6.
   let (_, accepted, input) = bounded_binding_rows_fixture(
     rows,
     sort_empty=true,
-    max_work=30,
+    max_work=28,
     max_entries=20,
   )
   let mut completed = false
@@ -1257,7 +1320,7 @@ test "bounded selected empty sort admits exact work and workspace" {
   assert_true(producer_read_available(input))
   assert_true(cleanup_bounded_binding_rows(accepted).unwrap())
 
-  for (work, slots) in [(29, 20), (30, 19)] {
+  for (work, slots) in [(27, 20), (28, 19)] {
     let (_, rejected, input) = bounded_binding_rows_fixture(
       rows,
       sort_empty=true,
@@ -1796,10 +1859,8 @@ test "bounded selected where assertion admits exact work and workspace" {
 
 ///|
 test "bounded selected unique assertion admits exact work and workspace" {
-  // The two-row key/index/comparison path costs 17 control units. Two row
-  // starts and six output field names cost another 24, for 41 total.
-  // Ten metadata slots overlap six output and checked-row slots at peak.
-  verify_selected_assertion_resources(true, 41, 16)
+  // The two prepared keys overlap four index entries and the metadata.
+  verify_selected_assertion_resources(true, 47, 20)
 }
 
 ///|
@@ -1924,7 +1985,7 @@ test "bounded selected unique assertion rejects duplicates before output" {
 }
 
 ///|
-test "bounded distinct yields and stops during adjacent long-key comparison" {
+test "bounded distinct stops between prepared long-key comparisons" {
   let key = "x".repeat(256)
   let rows = "[{\"id\":1,\"tag\":\"" +
     key +
@@ -1941,10 +2002,7 @@ test "bounded distinct yields and stops during adjacent long-key comparison" {
       advance_bounded_binding_rows(execution, 1)
       is Ok(BoundedBindingRowsContinue(..)),
     )
-    let (phase, comparison, term) = bounded_binding_rows_comparison_state(
-      execution,
-    )
-    if phase is MarkDistinct && comparison >= 1 && term == 1 {
+    if execution.state.phase is MarkDistinct {
       comparing = true
       break
     }
@@ -1981,7 +2039,7 @@ test "bounded distinct yields and stops during adjacent long-key comparison" {
 }
 
 ///|
-test "bounded unique assertion yields and stops during long text equality" {
+test "bounded unique assertion stops before prepared long text equality" {
   let key = "x".repeat(256)
   let rows = "[{\"id\":1,\"tag\":\"" +
     key +
@@ -1999,10 +2057,7 @@ test "bounded unique assertion yields and stops during long text equality" {
       advance_bounded_binding_rows(execution, 1)
       is Ok(BoundedBindingRowsContinue(..)),
     )
-    let (phase, comparison, _) = bounded_binding_rows_comparison_state(
-      execution,
-    )
-    if phase is CheckUniquePairs && comparison >= 1 {
+    if execution.state.phase is CheckUniquePairs {
       comparing = true
       break
     }
@@ -2170,12 +2225,12 @@ test "bounded selected unique assertion reclaims a failed child sort" {
 ///|
 test "bounded selected unique assertion has exact workspace peak" {
   let rows = "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]"
-  // Ten retained metadata entries, one key order, four merge-index slots,
-  // then six output-row and checked-value slots at the later peak.
+  // Ten metadata entries, one term, four indices and five key slots
+  // overlap during the merge. The sorted indices are released before output.
   let (_, accepted, accepted_input) = bounded_binding_rows_fixture(
     rows,
     assert_unique=true,
-    max_entries=16,
+    max_entries=20,
   )
   let mut completed = false
   let mut advances = 0
@@ -2196,7 +2251,7 @@ test "bounded selected unique assertion has exact workspace peak" {
   let (_, rejected, rejected_input) = bounded_binding_rows_fixture(
     rows,
     assert_unique=true,
-    max_entries=15,
+    max_entries=19,
   )
   let mut failed = false
   advances = 0
@@ -2922,13 +2977,9 @@ test "bounded selected take admits exact unkeyed workspace" {
 
 ///|
 test "bounded selected take admits exact key-completion work" {
-  // Control: input 6, sort names 4, rows 3, term 2, sort polls 15,
-  // comparisons 3, sorted rows 9, output names 4, copied row 3. Nine
-  // comparison-continuation steps add physical resume work, not control cost.
-  // Completion admission adds 29 physical steps: 16 name scalars (limit_0
-  // twice, n and s), seven identity units and six phase/finish transitions.
-  // The exact logical control budget remains 49; one-short remains 48.
-  let (execution, input) = bounded_binding_rows_keyed_take_fixture(49)
+  // Three numeric keys are prepared for two merge levels. Completion
+  // admission and sorted-row checks are still included in the 82 advances.
+  let (execution, input) = bounded_binding_rows_keyed_take_fixture(46)
   let mut completed = false
   while !completed {
     match advance_bounded_binding_rows(execution, 1).unwrap() {
@@ -2936,7 +2987,7 @@ test "bounded selected take admits exact key-completion work" {
       BoundedBindingRowsComplete(output, work~, ..) => {
         assert_eq(completed_row_count(output), 1)
         assert_true(completed_cell(output, 0, 0) is Some(Number(1.0)))
-        assert_eq(work, 90L)
+        assert_eq(work, 82L)
         completed = true
       }
       _ => fail("exact key-completion work failed")
@@ -2945,7 +2996,7 @@ test "bounded selected take admits exact key-completion work" {
   assert_true(producer_read_available(input))
   assert_true(cleanup_bounded_binding_rows(execution).unwrap())
 
-  let (rejected, input) = bounded_binding_rows_keyed_take_fixture(48)
+  let (rejected, input) = bounded_binding_rows_keyed_take_fixture(45)
   let mut failed = false
   while !failed {
     match advance_bounded_binding_rows(rejected, 1).unwrap() {
@@ -2962,11 +3013,10 @@ test "bounded selected take admits exact key-completion work" {
 
 ///|
 test "bounded selected take bounds key-completion workspace and output overlap" {
-  // Metadata 9 and sort indices 6 overlap. After sorting, retained indices 3
-  // overlap both output-row slots and both checked-value slots: peak 16.
+  // Nine metadata slots, six merge indices and seven key slots overlap.
   let (execution, input) = bounded_binding_rows_keyed_take_fixture(
     100000,
-    max_entries=16,
+    max_entries=22,
   )
   let mut completed = false
   while !completed {
@@ -2984,7 +3034,7 @@ test "bounded selected take bounds key-completion workspace and output overlap" 
 
   let (rejected, input) = bounded_binding_rows_keyed_take_fixture(
     100000,
-    max_entries=15,
+    max_entries=21,
   )
   let mut failed = false
   while !failed {
@@ -3197,10 +3247,9 @@ test "keyed take retains the selected long value at exact limits" {
 
 ///|
 test "keyed take reserves overlapping long output capture workspace" {
-  // Nine metadata slots, three retained sort ordinals, two output cells,
-  // two checked cells and two unpublished capture cells overlap at the
-  // peak. During the second cell, its cursor replaces that cell's slot.
-  for (slots, accepted) in [(18, true), (17, false)] {
+  // Key preparation peaks first. Later, the selected Text retains its
+  // existing output and capture reservations.
+  for (slots, accepted) in [(22, true), (21, false)] {
     let (execution, input) = bounded_binding_rows_keyed_take_fixture(
       100000,
       max_entries=slots,

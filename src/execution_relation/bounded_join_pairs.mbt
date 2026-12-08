@@ -1,11 +1,13 @@
 ///|
 priv enum BoundedJoinPairPhase {
+  PrepareSide
   ValidateSide
   StartIndex
   BuildIndex
   CheckUnique
   BeginLeft
   SearchRight
+  SearchRightEnd
   MatchRight
   FinishLeft
   UnmatchedRight
@@ -25,13 +27,12 @@ priv struct BoundedJoinPairs {
   control : ControlBudget
   workspace : RowWorkspace
   engine : @bounded.Control
-  comparison : BoundedRowComparison
-  mut text_source : BoundedComparisonTextSource?
+  mut left_keys : PreparedSortKeys?
+  mut right_keys : PreparedSortKeys?
+  mut work : Int32
   mut phase : BoundedJoinPairPhase
   mut on_left : Bool
   mut row : Int32
-  mut key : Int32
-  mut row_null : Bool
   left_nulls : Array[Bool]
   right_nulls : Array[Bool]
   right_matches : Array[Bool]
@@ -43,6 +44,7 @@ priv struct BoundedJoinPairs {
   mut left_row : Int32
   mut low : Int32
   mut high : Int32
+  mut match_end : Int32
   mut matched : Bool
 }
 
@@ -54,16 +56,14 @@ priv enum BoundedJoinPairPoll {
 }
 
 ///|
-fn bounded_join_pair_cell(
+fn bounded_join_side_keys(
   state : BoundedJoinPairs,
-  row : Int32,
-  key : Int32,
-) -> Value? {
-  let columns = state.keys[key]
-  if row >= 0 {
-    bounded_binding_input_cell(state.left, row, columns.0)
+  on_left : Bool,
+) -> PreparedSortKeys? {
+  if on_left {
+    state.left_keys
   } else {
-    bounded_binding_input_cell(state.right, -1 - row, columns.1)
+    state.right_keys
   }
 }
 
@@ -72,21 +72,27 @@ fn bounded_join_pair_compare(
   state : BoundedJoinPairs,
   left : Int32,
   right : Int32,
-) -> Result[Int32?, RowIssue] {
-  // The owning pair advance freshly checks both inputs on every call. This
-  // source only retains immutable Text DATA from those same exact live reads;
-  // it stores no availability decision across a poll or resume.
-  bounded_row_comparison_step_with(
-    state.comparison,
+) -> Result[Int32, RowIssue] {
+  guard bounded_join_side_keys(state, left >= 0) is Some(a) &&
+    bounded_join_side_keys(state, right >= 0) is Some(b) else {
+    return Err(InvalidRows)
+  }
+  compare_prepared_sort_keys(
+    a,
+    if left >= 0 {
+      left
+    } else {
+      -1 - left
+    },
+    b,
+    if right >= 0 {
+      right
+    } else {
+      -1 - right
+    },
     state.orders,
-    state.control,
-    (row, key) => bounded_join_pair_cell(state, row, key),
-    left,
-    right,
-    state.keys.length(),
-    workspace=Some(state.workspace),
-    text_source=state.text_source,
-  ).map_err(ordering_row_issue)
+    state.orders.length(),
+  )
 }
 
 ///|
@@ -105,71 +111,105 @@ fn bounded_join_begin_right(state : BoundedJoinPairs) -> Unit {
   state.index = []
   state.on_left = false
   state.row = 0
-  state.key = 0
-  state.row_null = false
-  state.phase = ValidateSide
+  state.phase = PrepareSide
 }
 
 ///|
 fn advance_bounded_join_pairs(
   state : BoundedJoinPairs,
+  quantum : Int32,
 ) -> Result[BoundedJoinPairPoll, RowIssue] {
-  let result = advance_bounded_join_pairs_inner(state)
-  if result is Err(_) {
-    reset_bounded_row_comparison(state.comparison)
+  let mut used = 0
+  while used < quantum {
+    let poll = bounded_join_pair_step(state, quantum - used)
+    used += state.work
+    if !(poll is Ok(JoinPairContinue)) {
+      state.work = used
+      return poll
+    }
   }
-  result
+  state.work = used
+  Ok(JoinPairContinue)
 }
 
 ///|
-fn advance_bounded_join_pairs_inner(
+fn bounded_join_pair_step(
   state : BoundedJoinPairs,
+  quantum : Int32,
 ) -> Result[BoundedJoinPairPoll, RowIssue] {
-  if !bounded_binding_input_available(state.left) ||
-    !bounded_binding_input_available(state.right) {
-    return Err(InputMismatch)
-  }
-  if !spend_control(state.control, 1) {
-    return Err(RowLimit)
-  }
-  let count = bounded_binding_input_row_count(
-    if state.on_left {
-      state.left
-    } else {
-      state.right
-    },
-  )
+  state.work = 1
+  let input = if state.on_left { state.left } else { state.right }
+  let count = bounded_binding_input_row_count(input)
   match state.phase {
+    PrepareSide => {
+      if !bounded_binding_input_available(state.left) ||
+        !bounded_binding_input_available(state.right) {
+        return Err(InputMismatch)
+      }
+      let passes = if state.on_left {
+        3L +
+        sort_merge_levels(count) +
+        2L *
+        sort_merge_levels(
+          Int32::max(1, bounded_binding_input_row_count(state.right)),
+        )
+      } else {
+        3L + sort_merge_levels(count)
+      }
+      guard prepare_sort_keys(
+          state.workspace,
+          count,
+          state.keys.length(),
+          passes,
+        )
+        is Some(keys) else {
+        return Err(RowLimit)
+      }
+      if state.on_left {
+        state.left_keys = Some(keys)
+      } else {
+        state.right_keys = Some(keys)
+      }
+      state.phase = ValidateSide
+      Ok(JoinPairContinue)
+    }
     ValidateSide => {
+      guard bounded_join_side_keys(state, state.on_left) is Some(keys) else {
+        return Err(InvalidRows)
+      }
       if state.row == count {
         if state.on_left && !bounded_join_requires_unique(state) {
           bounded_join_begin_right(state)
         } else {
           state.phase = StartIndex
         }
-      } else if state.key < state.keys.length() {
-        guard bounded_join_pair_cell(
-            state,
-            if state.on_left {
-              state.row
-            } else {
-              -1 - state.row
-            },
-            state.key,
-          )
-          is Some(value) else {
-          return Err(InvalidRows)
-        }
-        if value is Null {
-          if @lower.inner_join_fails_null(state.profile) {
-            return Err(
-              JoinNullKey(state.on_left != state.reversed, state.row, state.key),
-            )
-          }
-          state.row_null = true
-        }
-        state.key += 1
       } else {
+        let mut has_null = false
+        match
+          collect_sort_keys(keys, state.control, 1, (row, key) => {
+            let columns = state.keys[key]
+            let value = prepared_binding_cell(
+              input,
+              row,
+              if state.on_left {
+                columns.0
+              } else {
+                columns.1
+              },
+            )
+            if value is Some(Null) {
+              if @lower.inner_join_fails_null(state.profile) {
+                return Err(
+                  JoinNullKey(state.on_left != state.reversed, row, key),
+                )
+              }
+              has_null = true
+            }
+            require_prepared_cell(value)
+          }) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
         let full_right = !state.on_left &&
           (
             bounded_join_traversal_kind(state) == @join.Full ||
@@ -179,52 +219,56 @@ fn advance_bounded_join_pairs_inner(
           return Err(RowLimit)
         }
         if state.on_left {
-          state.left_nulls.push(state.row_null)
+          state.left_nulls.push(has_null)
         } else {
-          state.right_nulls.push(state.row_null)
+          state.right_nulls.push(has_null)
           if full_right {
             state.right_matches.push(false)
           }
         }
         state.row += 1
-        state.key = 0
-        state.row_null = false
       }
       Ok(JoinPairContinue)
     }
     StartIndex => {
-      if count > (state.workspace.limit - state.workspace.live) / 2 ||
-        !reserve_slots(state.workspace, count * 2) {
-        return Err(RowLimit)
-      }
-      state.sorter = start_bounded_index_sort_stepped(state.engine, count, (
-        left,
-        right,
-      ) => {
-        bounded_join_pair_compare(
-          state,
-          if state.on_left {
-            left
-          } else {
-            -1 - left
-          },
-          if state.on_left {
-            right
-          } else {
-            -1 - right
-          },
-        )
-      })
-      guard state.sorter is Some(_) else { return Err(InvalidRows) }
+      let on_left = state.on_left
+      state.sorter = start_prepared_index_sort(
+        state.engine,
+        state.workspace,
+        count,
+        (left, right) => {
+          bounded_join_pair_compare(
+            state,
+            if on_left {
+              left
+            } else {
+              -1 - left
+            },
+            if on_left {
+              right
+            } else {
+              -1 - right
+            },
+          )
+        },
+      )
+      guard state.sorter is Some(_) else { return Err(RowLimit) }
       state.phase = BuildIndex
       Ok(JoinPairContinue)
     }
     BuildIndex => {
       guard state.sorter is Some(sorter) else { return Err(InvalidRows) }
-      match advance_bounded_index_sort(sorter, 1) {
-        Err(issue) => return Err(issue)
+      let before = sorter.work
+      let poll = advance_bounded_index_sort(sorter, quantum)
+      state.work = (sorter.work - before).to_int()
+      match poll {
+        Err(issue) | Ok(BoundedIndexSortFailed(issue)) => return Err(issue)
         Ok(BoundedIndexSortContinue) => ()
         Ok(BoundedIndexSortComplete(indices)) => {
+          if !bounded_binding_input_available(state.left) ||
+            !bounded_binding_input_available(state.right) {
+            return Err(InputMismatch)
+          }
           state.index = indices
           cleanup_bounded_index_sort(sorter) |> ignore
           state.sorter = None
@@ -238,7 +282,6 @@ fn advance_bounded_join_pairs_inner(
             BeginLeft
           }
         }
-        Ok(BoundedIndexSortFailed(issue)) => return Err(issue)
         Ok(BoundedIndexSortStopped(_)) => return Err(InvalidRows)
       }
       Ok(JoinPairContinue)
@@ -281,8 +324,7 @@ fn advance_bounded_join_pairs_inner(
             },
           ) {
           Err(issue) => return Err(issue)
-          Ok(None) => ()
-          Ok(Some(comparison)) => {
+          Ok(comparison) => {
             if comparison == 0 {
               if state.duplicate is None || row < state.duplicate.unwrap().0 {
                 state.duplicate = Some((row, previous))
@@ -315,10 +357,16 @@ fn advance_bounded_join_pairs_inner(
       }
       Ok(JoinPairContinue)
     }
-    SearchRight => {
+    SearchRight | SearchRightEnd => {
       if state.low == state.high {
-        state.position = state.low
-        state.phase = MatchRight
+        if state.phase is SearchRight {
+          state.position = state.low
+          state.high = state.index.length()
+          state.phase = SearchRightEnd
+        } else {
+          state.match_end = state.low
+          state.phase = MatchRight
+        }
       } else {
         let middle = state.low + (state.high - state.low) / 2
         match
@@ -328,9 +376,9 @@ fn advance_bounded_join_pairs_inner(
             -1 - state.index[middle],
           ) {
           Err(issue) => return Err(issue)
-          Ok(None) => ()
-          Ok(Some(comparison)) =>
-            if comparison > 0 {
+          Ok(comparison) =>
+            if comparison > 0 ||
+              (comparison == 0 && state.phase is SearchRightEnd) {
               state.low = middle + 1
             } else {
               state.high = middle
@@ -340,32 +388,22 @@ fn advance_bounded_join_pairs_inner(
       Ok(JoinPairContinue)
     }
     MatchRight => {
-      if state.position == state.index.length() {
+      if state.position == state.match_end {
         state.phase = FinishLeft
         return Ok(JoinPairContinue)
       }
       let right = state.index[state.position]
-      match bounded_join_pair_compare(state, state.left_row, -1 - right) {
-        Err(issue) => Err(issue)
-        Ok(None) => Ok(JoinPairContinue)
-        Ok(Some(comparison)) => {
-          if comparison != 0 {
-            state.phase = FinishLeft
-            return Ok(JoinPairContinue)
-          }
-          state.matched = true
-          let kind = bounded_join_traversal_kind(state)
-          if kind == @join.Semi || kind == @join.Anti {
-            state.phase = FinishLeft
-            return Ok(JoinPairContinue)
-          }
-          if kind == @join.Full || kind == @join.Right {
-            state.right_matches[right] = true
-          }
-          state.position += 1
-          Ok(JoinPairReady({ left: Some(state.left_row), right: Some(right), }))
-        }
+      state.matched = true
+      let kind = bounded_join_traversal_kind(state)
+      if kind == @join.Semi || kind == @join.Anti {
+        state.phase = FinishLeft
+        return Ok(JoinPairContinue)
       }
+      if kind == @join.Full || kind == @join.Right {
+        state.right_matches[right] = true
+      }
+      state.position += 1
+      Ok(JoinPairReady({ left: Some(state.left_row), right: Some(right), }))
     }
     FinishLeft => {
       let kind = bounded_join_traversal_kind(state)
@@ -416,10 +454,13 @@ fn cleanup_bounded_join_pairs(state : BoundedJoinPairs) -> Unit {
     cleanup_bounded_index_sort(sorter) |> ignore
     state.sorter = None
   }
-  reset_bounded_row_comparison(state.comparison)
-  if state.text_source is Some(_) {
-    state.text_source = None
-    release_slots(state.workspace, 4)
+  if state.left_keys is Some(keys) {
+    release_sort_keys(state.workspace, keys)
+    state.left_keys = None
+  }
+  if state.right_keys is Some(keys) {
+    release_sort_keys(state.workspace, keys)
+    state.right_keys = None
   }
   state.index = []
   state.left_nulls.clear()

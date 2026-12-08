@@ -400,9 +400,13 @@ fn bounded_join_step(
         used += 1
       }
       BeginPair => {
-        match advance_bounded_join_pairs(state.pairs) {
+        match advance_bounded_join_pairs(state.pairs, quantum - used) {
           Err(issue) =>
-            return bounded_join_failure(Rows(issue), progress, used + 1)
+            return bounded_join_failure(
+              Rows(issue),
+              progress,
+              used + state.pairs.work,
+            )
           Ok(JoinPairContinue) => ()
           Ok(JoinPairsComplete) => state.phase = FinishOutput
           Ok(JoinPairReady(pair)) => {
@@ -413,7 +417,11 @@ fn bounded_join_step(
               !output.buffer.open ||
               output.buffer.reading ||
               !reserve_slots(state.workspace, 2) {
-              return bounded_join_failure(Rows(RowLimit), progress, used + 1)
+              return bounded_join_failure(
+                Rows(RowLimit),
+                progress,
+                used + state.pairs.work,
+              )
             }
             if !charge_node(output.buffer.budget, 1) {
               return bounded_join_failure(
@@ -434,7 +442,7 @@ fn bounded_join_step(
             state.phase = BuildCell
           }
         }
-        used += 1
+        used += state.pairs.work
       }
       BuildCell => {
         if state.column == state.columns.length() {
@@ -683,31 +691,13 @@ pub fn start_bounded_join(
     return Err(Rows(RowLimit))
   }
   let workspace = row_workspace(max_entries)
-  // Existing key/order roots plus the optional immutable source reference.
-  if !reserve_slots(workspace, 3) {
+  // The key mapping and sort order have separate backing arrays.
+  if !reserve_slots(workspace, 2) {
     return Err(Rows(RowLimit))
   }
   let control : ControlBudget = { remaining: max_work, max_frames, }
   let reversed = @lower.inner_join_kind(profile) == @join.Right
   let keys = []
-  let text_source = match
-    prepare_bounded_comparison_text_source(
-      if reversed {
-        right
-      } else {
-        left
-      },
-      if reversed {
-        left
-      } else {
-        right
-      },
-      keys,
-      workspace,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Rows(ordering_row_issue(issue)))
-  }
   let pairs : BoundedJoinPairs = {
     reversed,
     left: if reversed {
@@ -726,22 +716,12 @@ pub fn start_bounded_join(
     engine,
     keys,
     orders: [],
-    text_source,
-    comparison: {
-      left: 0,
-      right: 0,
-      terms: 0,
-      term: 0,
-      phase: -1,
-      offset: 0,
-      charge: { offset: 0, next: 0, remaining: 0, },
-      tree: NoRowComparison,
-    },
-    phase: ValidateSide,
+    left_keys: None,
+    right_keys: None,
+    work: 0,
+    phase: PrepareSide,
     on_left: true,
     row: 0,
-    key: 0,
-    row_null: false,
     left_nulls: [],
     right_nulls: [],
     right_matches: [],
@@ -753,6 +733,7 @@ pub fn start_bounded_join(
     left_row: 0,
     low: 0,
     high: 0,
+    match_end: 0,
     matched: false,
   }
   guard binary_binding_input_scan(left, right, input_values, control, workspace)
@@ -869,18 +850,15 @@ pub fn advance_bounded_join(
       Ok(BoundedJoinContinue(progress~, work~))
     }
     Ok(@bounded.Completed(output, progress~, work~)) => {
-      reset_bounded_row_comparison(value.state.pairs.comparison)
       value.token = None
       value.accepted.val = true
       Ok(BoundedJoinComplete(output, progress~, work~))
     }
     Ok(@bounded.FailedWith(issue, progress~, work~)) => {
-      reset_bounded_row_comparison(value.state.pairs.comparison)
       value.token = None
       Ok(BoundedJoinFailed(issue, progress~, work~))
     }
     Ok(@bounded.StoppedWith(reason, progress~, work~)) => {
-      reset_bounded_row_comparison(value.state.pairs.comparison)
       value.token = None
       Ok(BoundedJoinStopped(reason, progress~, work~))
     }
@@ -892,7 +870,6 @@ pub fn advance_bounded_join(
 pub fn confirm_bounded_join_stop(value : BoundedJoinExecution) -> Bool {
   if value.token is Some(token) &&
     @bounded.confirm_requested_stop(value.session, token) {
-    reset_bounded_row_comparison(value.state.pairs.comparison)
     value.token = None
   }
   @bounded.session_stopped(value.session)

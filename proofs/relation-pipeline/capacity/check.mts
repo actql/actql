@@ -17,7 +17,8 @@ example {Row : Type} [DecidableEq Row] (rows seen : List Row) :
   (RelationStructure.firstOccurrenceRows seen rows).length ≤ rows.length :=
   RelationStructure.first_occurrence_count_bound rows seen
 example (n w : Nat) (c : RelationStructure.Counts) (h : RelationStructure.bounded n w c) :
-  RelationStructure.total c ≤ n*w + 5*n + 11*w + 5 := RelationStructure.distinct_structural_bound n w c h
+  RelationStructure.total c ≤ n*w + 5*n + 11*w + 5 + RelationStructure.preparedSlots n w :=
+  RelationStructure.distinct_structural_bound n w c h
 example (n w u : Nat) (h : u ≤ n) : u*w ≤ n*w :=
   RelationStructure.output_cells_bound n w u h
 example (n w u : Nat) (h : u ≤ n) : 8*(u*w) ≤ 8*(n*w) :=

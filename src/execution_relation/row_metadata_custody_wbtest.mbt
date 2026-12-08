@@ -31,7 +31,7 @@ test "row metadata custody survives cancellation and delayed sort cleanup" {
   let cleanup_calls = Ref(0)
   let child_state : BoundedIndexSortState = {
     count: 1,
-    compare: (_, _) => Ok(Some(0)),
+    compare: (_, _) => Ok(0),
     phase: Initialize,
     source: [0],
     target: [0],
@@ -59,7 +59,7 @@ test "row metadata custody survives cancellation and delayed sort cleanup" {
     },
     _ => true,
   )
-  state.sort_execution = Some({ session, token: Some(token), })
+  state.sort_execution = Some({ session, token: Some(token), work: 0L, })
   assert_true(@bounded.request_cancel(state.engine))
   assert_true(
     advance_bounded_binding_rows(execution, 1).unwrap()

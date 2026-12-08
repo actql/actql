@@ -35,7 +35,7 @@ fn presence_whole_distinct_complete(
           _ => "Other"
         }
         let phase = match execution.state.phase {
-          SortRows => "SortRows"
+          MergePreparedSort => "MergePreparedSort"
           CopyPresenceRow => "CopyPresenceRow"
           MarkDistinct => "MarkDistinct"
           ChargeOutputRow => "ChargeOutputRow"
@@ -211,11 +211,11 @@ test "presence whole-row distinct workspace and cancellation retain cleanup cust
       advance_bounded_binding_rows(cancelled, 1).unwrap()
       is BoundedBindingRowsContinue(..),
     )
-    if cancelled.state.phase is SortRows {
+    if cancelled.state.phase is MergePreparedSort {
       break
     }
   }
-  assert_true(cancelled.state.phase is SortRows)
+  assert_true(cancelled.state.phase is MergePreparedSort)
   assert_true(cancelled.state.workspace.live > 0)
   assert_true(@bounded.request_cancel(control))
   assert_true(

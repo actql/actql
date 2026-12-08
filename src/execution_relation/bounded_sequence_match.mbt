@@ -63,7 +63,8 @@ priv enum BoundedSequencePhase {
   ResolveColumns
   LoadOutputNames
   InitializePredicates
-  ValidateIdentity
+  PrepareSortKeys
+  ReadSortKeys
   ReadClocks
   StartIdentitySort
   IdentitySort
@@ -131,11 +132,7 @@ priv struct BoundedSequenceState {
   mut phase : BoundedSequencePhase
   mut continuation : BoundedSequenceResume
   mut sort : BoundedIndexSort?
-  mut comparison : BoundedCompleteValueComparison?
-  mut compare_left : Int32
-  mut compare_right : Int32
-  mut compare_kind : BoundedSequenceComparisonKind?
-  mut compare_column : Int32
+  mut sort_keys : PreparedSortKeys?
   mut identity_order : Array[Int32]
   mut ordered : Array[Int32]
   clocks : Array[Int64]
@@ -234,6 +231,16 @@ pub enum BoundedSequenceMatchPoll {
 }
 
 ///|
+fn bounded_sequence_predicate_issue(
+  kind : EvalIssueKind,
+) -> BoundedSequenceMatchIssue {
+  match kind {
+    ControlLimit | WorkspaceLimit => Rows(RowLimit)
+    _ => Predicate(kind)
+  }
+}
+
+///|
 fn bounded_sequence_failure(
   issue : BoundedSequenceMatchIssue,
   progress : Int32,
@@ -279,7 +286,10 @@ fn cleanup_bounded_sequence_state(state : BoundedSequenceState) -> Bool {
     }
     state.sort = None
   }
-  clear_bounded_sequence_comparison(state)
+  if state.sort_keys is Some(keys) {
+    release_sort_keys(state.workspace, keys)
+    state.sort_keys = None
+  }
   if state.predicate_execution is Some(active) {
     cancel_predicate_expression(active) |> ignore
     state.predicate_execution = None
@@ -350,174 +360,34 @@ fn cleanup_bounded_sequence_state(state : BoundedSequenceState) -> Bool {
 }
 
 ///|
-fn bounded_sequence_compare_value(
-  state : BoundedSequenceState,
+fn compare_sequence_identity(
+  keys : PreparedSortKeys,
   left : Int32,
   right : Int32,
-  column : Int32,
-) -> Result[Int32?, BoundedSequenceMatchIssue] {
-  guard bounded_sequence_input_cell(state.input, left, column) is Some(a) &&
-    bounded_sequence_input_cell(state.input, right, column) is Some(b) else {
-    return Err(InvalidExecution)
-  }
-  if state.comparison is None &&
-    a is Text(text_a) &&
-    b is Text(text_b) &&
-    (text_a.length() > 64 || text_b.length() > 64) {
-    if !reserve_slots(state.workspace, 2) {
-      return Err(Rows(RowLimit))
-    }
-    state.comparison = Some(bounded_complete_value_comparison())
-  }
-  if state.comparison is Some(cursor) {
-    let result : Result[Int32?, BoundedSequenceMatchIssue] = bounded_complete_value_comparison_step(
-      cursor,
-      a,
-      b,
-      state.control,
-    ).map_err(issue => Rows(ordering_row_issue(issue)))
-    if result is Ok(Some(_)) {
-      state.comparison = None
-      release_slots(state.workspace, 2)
-    }
-    result
-  } else {
-    compare_complete_value(a, b, state.control)
-    .map(value => Some(value))
-    .map_err(issue => Rows(ordering_row_issue(issue)))
-  }
+) -> Result[Int32, RowIssue] {
+  compare_prepared_complete(
+    prepared_sort_cell(keys, left, 0),
+    prepared_sort_cell(keys, right, 0),
+  )
 }
 
 ///|
-fn bounded_sequence_compare_identity(
-  state : BoundedSequenceState,
+fn compare_sequence_partition(
+  keys : PreparedSortKeys,
   left : Int32,
   right : Int32,
-) -> Result[Int32?, RowIssue] {
-  if !begin_bounded_sequence_comparison(state, left, right, IdentityComparison) {
-    return Err(InvalidRows)
-  }
-  let result = bounded_sequence_compare_value(
-    state,
-    left,
-    right,
-    state.identity_column,
-  ).map_err(issue => {
-    match issue {
-      Rows(issue) => issue
-      _ => InvalidRows
-    }
-  })
-  if result is Ok(Some(_)) {
-    clear_bounded_sequence_comparison(state)
-  }
-  result
-}
-
-///|
-fn bounded_sequence_compare_order(
-  state : BoundedSequenceState,
-  left : Int32,
-  right : Int32,
-) -> Result[Int32?, RowIssue] {
-  if !begin_bounded_sequence_comparison(state, left, right, OrderedComparison) {
-    return Err(InvalidRows)
-  }
-  if state.compare_column < state.key_columns.length() {
+) -> Result[Int32, RowIssue] {
+  for term in 1..<keys.width {
     match
-      bounded_sequence_compare_value(
-        state,
-        left,
-        right,
-        state.key_columns[state.compare_column],
+      compare_prepared_complete(
+        prepared_sort_cell(keys, left, term),
+        prepared_sort_cell(keys, right, term),
       ) {
-      Ok(None) => return Ok(None)
-      Ok(Some(0)) => {
-        state.compare_column += 1
-        return Ok(None)
-      }
-      Ok(Some(value)) => {
-        clear_bounded_sequence_comparison(state)
-        return Ok(Some(value))
-      }
-      Err(Rows(issue)) => return Err(issue)
-      Err(_) => return Err(InvalidRows)
+      Ok(0) => ()
+      decided => return decided
     }
   }
-  if state.clocks[left] < state.clocks[right] {
-    clear_bounded_sequence_comparison(state)
-    return Ok(Some(-1))
-  }
-  if state.clocks[left] > state.clocks[right] {
-    clear_bounded_sequence_comparison(state)
-    return Ok(Some(1))
-  }
-  let result = bounded_sequence_compare_value(
-    state,
-    left,
-    right,
-    state.identity_column,
-  ).map_err(issue => {
-    match issue {
-      Rows(issue) => issue
-      _ => InvalidRows
-    }
-  })
-  if result is Ok(Some(_)) {
-    clear_bounded_sequence_comparison(state)
-  }
-  result
-}
-
-///|
-fn bounded_sequence_start_sort(
-  state : BoundedSequenceState,
-  compare : (Int32, Int32) -> Result[Int32?, RowIssue],
-) -> Bool {
-  guard bounded_sequence_input_row_count(state.input) is Some(count) else {
-    return false
-  }
-  if count > (state.workspace.limit - state.workspace.live) / 2 ||
-    !reserve_slots(state.workspace, count * 2) {
-    return false
-  }
-  state.sort = start_bounded_index_sort_stepped(state.engine, count, compare)
-  state.sort is Some(_)
-}
-
-///|
-fn bounded_sequence_same_key(
-  state : BoundedSequenceState,
-  left_position : Int32,
-  right_position : Int32,
-) -> Result[Bool?, BoundedSequenceMatchIssue] {
-  let left = state.ordered[left_position]
-  let right = state.ordered[right_position]
-  if !begin_bounded_sequence_comparison(state, left, right, PartitionComparison) {
-    return Err(InvalidExecution)
-  }
-  if state.compare_column == state.key_columns.length() {
-    clear_bounded_sequence_comparison(state)
-    return Ok(Some(true))
-  }
-  match
-    bounded_sequence_compare_value(
-      state,
-      left,
-      right,
-      state.key_columns[state.compare_column],
-    ) {
-    Ok(None) => Ok(None)
-    Ok(Some(0)) => {
-      state.compare_column += 1
-      Ok(None)
-    }
-    Ok(Some(_)) => {
-      clear_bounded_sequence_comparison(state)
-      Ok(Some(false))
-    }
-    Err(issue) => Err(issue)
-  }
+  Ok(0)
 }
 
 ///|
@@ -694,7 +564,8 @@ fn bounded_sequence_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !bounded_sequence_input_available(state.input) {
+    if !(state.phase is (ReadSortKeys | IdentitySort | OrderSort)) &&
+      !bounded_sequence_input_available(state.input) {
       return bounded_sequence_failure(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -828,7 +699,7 @@ fn bounded_sequence_step(
       }
       InitializePredicates => {
         if state.predicate_initialize_pattern == state.pattern_count {
-          state.phase = ValidateIdentity
+          state.phase = PrepareSortKeys
           continue
         }
         if state.predicate_initialize_pattern == state.predicates.length() {
@@ -848,30 +719,53 @@ fn bounded_sequence_step(
         used += 1
         progress += 1
       }
-      ValidateIdentity => {
-        if state.identity_row == count {
-          state.identity_row = 0
-          state.phase = ReadClocks
-          continue
-        }
-        guard bounded_sequence_input_cell(
-            state.input,
-            state.identity_row,
-            state.identity_column,
+      PrepareSortKeys => {
+        guard prepare_sort_keys(
+            state.workspace,
+            count,
+            state.key_columns.length() + 1,
+            3L + 2L * sort_merge_levels(count),
           )
-          is Some(value) else {
+          is Some(keys) else {
+          return bounded_sequence_failure(Rows(RowLimit), progress, used)
+        }
+        state.sort_keys = Some(keys)
+        state.phase = ReadSortKeys
+        used += 1
+      }
+      ReadSortKeys => {
+        guard state.sort_keys is Some(keys) else {
           return bounded_sequence_failure(InvalidExecution, progress, used)
         }
-        if value is Null {
-          return bounded_sequence_failure(
-            Rows(AssertionNullKey(state.identity_row, 0)),
-            progress,
-            used + 1,
-          )
+        match
+          collect_sort_keys(keys, state.control, quantum - used, (row, term) => {
+            let column = if term == 0 {
+              state.identity_column
+            } else {
+              state.key_columns[term - 1]
+            }
+            let value = match state.input {
+              RelationInput(read) => prepared_producer_cell(read, row, column)
+              EventsInput(_) =>
+                bounded_sequence_input_cell(state.input, row, column)
+            }
+            if term == 0 && value is Some(Null) {
+              Err(AssertionNullKey(row, 0))
+            } else {
+              require_prepared_cell(value)
+            }
+          }) {
+          Ok(work) => used += work
+          Err(issue) =>
+            return bounded_sequence_failure(Rows(issue), progress, used)
         }
-        state.identity_row += 1
-        used += 1
-        progress += 1
+        if keys.filled == count {
+          if !bounded_sequence_input_available(state.input) {
+            return bounded_sequence_failure(InvalidExecution, progress, used)
+          }
+          state.identity_row = 0
+          state.phase = ReadClocks
+        }
       }
       ReadClocks => {
         if state.identity_row == count {
@@ -896,34 +790,47 @@ fn bounded_sequence_step(
         progress += 1
       }
       StartIdentitySort => {
-        if !bounded_sequence_start_sort(state, fn(left, right) {
-            bounded_sequence_compare_identity(state, left, right)
-          }) {
+        guard state.sort_keys is Some(keys) else {
+          return bounded_sequence_failure(InvalidExecution, progress, used)
+        }
+        state.sort = start_prepared_index_sort(
+          state.engine,
+          state.workspace,
+          count,
+          (left, right) => compare_sequence_identity(keys, left, right),
+        )
+        guard state.sort is Some(_) else {
           return bounded_sequence_failure(Rows(RowLimit), progress, used)
         }
         state.phase = IdentitySort
+        used += 1
       }
       IdentitySort => {
         guard state.sort is Some(active) else {
           return bounded_sequence_failure(InvalidExecution, progress, used)
         }
-        match advance_bounded_index_sort(active, 1) {
+        let before = active.work
+        let poll = advance_bounded_index_sort(active, quantum - used)
+        used += (active.work - before).to_int()
+        match poll {
           Err(issue) | Ok(BoundedIndexSortFailed(issue)) =>
-            return bounded_sequence_failure(Rows(issue), progress, used + 1)
+            return bounded_sequence_failure(Rows(issue), progress, used)
           Ok(BoundedIndexSortContinue) => ()
           Ok(BoundedIndexSortComplete(order)) => {
+            if !bounded_sequence_input_available(state.input) {
+              return bounded_sequence_failure(InvalidExecution, progress, used)
+            }
             cleanup_bounded_index_sort(active) |> ignore
             state.sort = None
             release_slots(state.workspace, count)
             state.identity_order = order
             state.unique_index = 1
             state.phase = CheckUnique
+            return @bounded.Continue(progress, used)
           }
           Ok(BoundedIndexSortStopped(reason)) =>
-            return @bounded.Stopped(reason, progress, used + 1)
+            return @bounded.Stopped(reason, progress, used)
         }
-        used += 1
-        progress += 1
       }
       CheckUnique => {
         if state.unique_index >= count {
@@ -934,15 +841,17 @@ fn bounded_sequence_step(
         }
         let before = state.identity_order[state.unique_index - 1]
         let after = state.identity_order[state.unique_index]
-        match bounded_sequence_compare_identity(state, before, after) {
-          Ok(Some(0)) =>
+        guard state.sort_keys is Some(keys) else {
+          return bounded_sequence_failure(InvalidExecution, progress, used)
+        }
+        match compare_sequence_identity(keys, before, after) {
+          Ok(0) =>
             return bounded_sequence_failure(
               Rows(AssertionDuplicate(before, after)),
               progress,
               used + 1,
             )
-          Ok(Some(_)) => state.unique_index += 1
-          Ok(None) => ()
+          Ok(_) => state.unique_index += 1
           Err(issue) =>
             return bounded_sequence_failure(Rows(issue), progress, used + 1)
         }
@@ -950,22 +859,51 @@ fn bounded_sequence_step(
         progress += 1
       }
       StartOrderSort => {
-        if !bounded_sequence_start_sort(state, fn(left, right) {
-            bounded_sequence_compare_order(state, left, right)
-          }) {
+        guard state.sort_keys is Some(keys) else {
+          return bounded_sequence_failure(InvalidExecution, progress, used)
+        }
+        state.sort = start_prepared_index_sort(
+          state.engine,
+          state.workspace,
+          count,
+          (left, right) => {
+            match compare_sequence_partition(keys, left, right) {
+              Ok(0) => {
+                let time = Int64::compare(
+                  state.clocks[left],
+                  state.clocks[right],
+                )
+                if time == 0 {
+                  compare_sequence_identity(keys, left, right)
+                } else {
+                  Ok(time)
+                }
+              }
+              decided => decided
+            }
+          },
+        )
+        guard state.sort is Some(_) else {
           return bounded_sequence_failure(Rows(RowLimit), progress, used)
         }
         state.phase = OrderSort
+        used += 1
       }
       OrderSort => {
         guard state.sort is Some(active) else {
           return bounded_sequence_failure(InvalidExecution, progress, used)
         }
-        match advance_bounded_index_sort(active, 1) {
+        let before = active.work
+        let poll = advance_bounded_index_sort(active, quantum - used)
+        used += (active.work - before).to_int()
+        match poll {
           Err(issue) | Ok(BoundedIndexSortFailed(issue)) =>
-            return bounded_sequence_failure(Rows(issue), progress, used + 1)
+            return bounded_sequence_failure(Rows(issue), progress, used)
           Ok(BoundedIndexSortContinue) => ()
           Ok(BoundedIndexSortComplete(order)) => {
+            if !bounded_sequence_input_available(state.input) {
+              return bounded_sequence_failure(InvalidExecution, progress, used)
+            }
             cleanup_bounded_index_sort(active) |> ignore
             state.sort = None
             release_slots(state.workspace, count)
@@ -973,15 +911,18 @@ fn bounded_sequence_step(
             state.group_start = 0
             state.group_end = 0
             state.phase = StartGroup
+            return @bounded.Continue(progress, used)
           }
           Ok(BoundedIndexSortStopped(reason)) =>
-            return @bounded.Stopped(reason, progress, used + 1)
+            return @bounded.Stopped(reason, progress, used)
         }
-        used += 1
-        progress += 1
       }
       StartGroup => {
         if state.group_start == count {
+          if state.sort_keys is Some(keys) {
+            release_sort_keys(state.workspace, keys)
+            state.sort_keys = None
+          }
           state.output_match = 0
           state.output_column = 0
           state.phase = PrepareOutput
@@ -1006,13 +947,20 @@ fn bounded_sequence_step(
         state.phase = CompareGroupKey
       }
       CompareGroupKey => {
+        guard state.sort_keys is Some(keys) else {
+          return bounded_sequence_failure(InvalidExecution, progress, used)
+        }
         match
-          bounded_sequence_same_key(state, state.group_start, state.group_end) {
-          Ok(Some(true)) => {
+          compare_sequence_partition(
+            keys,
+            state.ordered[state.group_start],
+            state.ordered[state.group_end],
+          ) {
+          Ok(0) => {
             state.group_end += 1
             state.phase = StartGroup
           }
-          Ok(Some(false)) => {
+          Ok(_) => {
             state.cursor = state.group_start
             state.position = state.group_start
             state.pattern = 0
@@ -1023,9 +971,8 @@ fn bounded_sequence_step(
               PrepareAllowPattern
             }
           }
-          Ok(None) => ()
           Err(issue) =>
-            return bounded_sequence_failure(issue, progress, used + 1)
+            return bounded_sequence_failure(Rows(issue), progress, used + 1)
         }
         used += 1
         progress += 1
@@ -1419,7 +1366,7 @@ fn bounded_sequence_step(
             }
             Err(issue) =>
               return bounded_sequence_failure(
-                Predicate(issue.kind),
+                bounded_sequence_predicate_issue(issue.kind),
                 progress,
                 used,
               )
@@ -1471,7 +1418,7 @@ fn bounded_sequence_step(
             state.control.remaining = predicate_expression_remaining(execution)
             state.predicate_execution = None
             return bounded_sequence_failure(
-              Predicate(issue.kind),
+              bounded_sequence_predicate_issue(issue.kind),
               progress,
               used + 1,
             )
@@ -1954,11 +1901,7 @@ fn start_bounded_sequence_match_input(
     phase: PrepareCompletionPort,
     continuation: ResumeDisallowFirst,
     sort: None,
-    comparison: None,
-    compare_left: -1,
-    compare_right: -1,
-    compare_kind: None,
-    compare_column: 0,
+    sort_keys: None,
     identity_order: [],
     ordered: [],
     clocks: [],
@@ -2164,7 +2107,7 @@ pub fn bounded_sequence_match_cleanup_continuation(
     state.output_charge is Some(_) ||
     state.output_recheck is Some(_) ||
     state.predicate_execution is Some(_) ||
-    state.comparison is Some(_) {
+    state.sort_keys is Some(_) {
     -1L
   } else {
     state.reclamation_steps

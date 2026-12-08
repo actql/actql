@@ -9,7 +9,7 @@ priv enum BoundedIndexSortPhase {
 ///|
 priv struct BoundedIndexSortState {
   count : Int32
-  compare : (Int32, Int32) -> Result[Int32?, RowIssue]
+  compare : (Int32, Int32) -> Result[Int32, RowIssue]
   mut phase : BoundedIndexSortPhase
   mut source : Array[Int32]
   mut target : Array[Int32]
@@ -26,6 +26,7 @@ priv struct BoundedIndexSortState {
 priv struct BoundedIndexSort {
   session : @bounded.Session[BoundedIndexSortState, Array[Int32], RowIssue]
   mut token : @bounded.Token?
+  mut work : Int64
 }
 
 ///|
@@ -40,20 +41,17 @@ priv enum BoundedIndexSortPoll {
 fn bounded_index_sort_step(
   state : BoundedIndexSortState,
   quantum : Int32,
-  reader : @bounded.Reader,
+  _reader : @bounded.Reader,
 ) -> @bounded.KernelStep[Array[Int32], RowIssue] {
   let mut used = 0
   let mut progress = 0
   while used < quantum {
-    if @bounded.stop_requested(reader) is Some(reason) {
-      return @bounded.Stopped(reason, progress, used)
-    }
     match state.phase {
       Initialize => {
         if state.source.length() == state.count {
           if state.count < 2 {
             state.phase = Terminal
-            return @bounded.Complete(state.source, progress, used)
+            return @bounded.Complete(state.source, progress, used + 1)
           }
           state.phase = PrepareRun
           continue
@@ -66,7 +64,7 @@ fn bounded_index_sort_step(
       PrepareRun => {
         if state.width >= state.count {
           state.phase = Terminal
-          return @bounded.Complete(state.source, progress, used)
+          return @bounded.Complete(state.source, progress, used + 1)
         }
         if state.start >= state.count {
           let previous = state.source
@@ -103,14 +101,10 @@ fn bounded_index_sort_step(
         } else if state.right == state.end {
           true
         } else {
-          match
-            (state.compare)(state.source[state.left], state.source[state.right]) {
-            Ok(Some(value)) => value <= 0
-            Ok(None) => {
-              used += 1
-              progress += 1
-              continue
-            }
+          let left = state.source[state.left]
+          let right = state.source[state.right]
+          match (state.compare)(left, right) {
+            Ok(value) => value <= 0
             Err(issue) => return @bounded.Failed(issue, progress, used + 1)
           }
         }
@@ -132,12 +126,10 @@ fn bounded_index_sort_step(
 }
 
 ///|
-/// A comparison may consume one bounded step without deciding the pair.
-/// The next advance retries that same pair; the callback owns its cursor.
-fn start_bounded_index_sort_stepped(
+fn start_bounded_index_sort(
   control : @bounded.Control,
   count : Int32,
-  compare : (Int32, Int32) -> Result[Int32?, RowIssue],
+  compare : (Int32, Int32) -> Result[Int32, RowIssue],
 ) -> BoundedIndexSort? {
   if count < 0 {
     return None
@@ -167,7 +159,7 @@ fn start_bounded_index_sort_stepped(
     },
     _ => true,
   )
-  Some({ session, token: Some(token), })
+  Some({ session, token: Some(token), work: 0L, })
 }
 
 ///|
@@ -178,19 +170,23 @@ fn advance_bounded_index_sort(
   guard value.token is Some(token) else { return Err(InvalidRows) }
   match @bounded.advance(value.session, token, quantum) {
     Err(_) => Err(InvalidRows)
-    Ok(@bounded.ContinueWith(next, ..)) => {
+    Ok(@bounded.ContinueWith(next, work~, ..)) => {
+      value.work = work
       value.token = Some(next)
       Ok(BoundedIndexSortContinue)
     }
-    Ok(@bounded.Completed(indices, ..)) => {
+    Ok(@bounded.Completed(indices, work~, ..)) => {
+      value.work = work
       value.token = None
       Ok(BoundedIndexSortComplete(indices))
     }
-    Ok(@bounded.FailedWith(issue, ..)) => {
+    Ok(@bounded.FailedWith(issue, work~, ..)) => {
+      value.work = work
       value.token = None
       Ok(BoundedIndexSortFailed(issue))
     }
-    Ok(@bounded.StoppedWith(reason, ..)) => {
+    Ok(@bounded.StoppedWith(reason, work~, ..)) => {
+      value.work = work
       value.token = None
       Ok(BoundedIndexSortStopped(reason))
     }

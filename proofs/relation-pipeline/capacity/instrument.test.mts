@@ -128,7 +128,7 @@ for (const offset of [-1, 0, 1]) {
     const changed = workspaceOverlay(rows, offset);
     const expected = `${workspace}
   let capacity_n = bounded_binding_input_row_count(input)
-  let capacity_peak = if capacity_n == 0 { 5 * output_width } else { Int::max(5 * output_width + 2 * capacity_n, 6 * output_width + capacity_n) }
+  let capacity_peak = if capacity_n == 0 { 5 * output_width } else { Int::max(5 * output_width + 2 * capacity_n + (if capacity_n > 1 { 1 + 2 * capacity_n * output_width } else { 0 }), 6 * output_width + capacity_n) }
   let workspace = if distinct && !dedupe { { ..workspace, limit: capacity_peak + (${offset}), } } else { workspace }`;
     assert.equal(rows.split(workspace).length, 2);
     assert.equal(changed, rows.replace(workspace, expected));

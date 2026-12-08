@@ -108,6 +108,7 @@ priv enum BoundedGlobalCountPhase {
   ResolveOutput
   ChargeInput
   StartSort
+  PrepareSortKeys
   SortRows
   BeginGroup
   ResetCounts
@@ -139,7 +140,7 @@ priv struct BoundedGlobalCountState {
   mut input_names : Array[String]
   mut key_names : Array[@schema.FieldName]
   mut key_orders : Array[ColumnOrder]
-  comparison : BoundedRowComparison
+  mut sort_keys : PreparedSortKeys?
   engine : @bounded.Control
   mut sort_execution : BoundedIndexSort?
   mut sorted_indices : Array[Int32]?
@@ -418,7 +419,8 @@ fn bounded_global_count_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !global_count_input_available(state.input) {
+    if !(state.phase is (PrepareSortKeys | SortRows)) &&
+      !global_count_input_available(state.input) {
       return global_count_failure(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -732,53 +734,94 @@ fn bounded_global_count_step(
       }
       StartSort => {
         let count = global_count_input_count(state.input)
-        if count > (state.workspace.limit - state.workspace.live) / 2 ||
-          !reserve_slots(state.workspace, count * 2) {
+        if count < 2 {
+          if !reserve_slots(state.workspace, count) {
+            return global_count_failure(Rows(RowLimit), progress, used)
+          }
+          state.sorted_indices = Some(if count == 0 { [] } else { [0] })
+          state.row = 0
+          state.phase = BeginGroup
+          used += 1
+          continue
+        }
+        guard prepare_sort_keys(
+            state.workspace,
+            count,
+            key_count,
+            3L + sort_merge_levels(count),
+          )
+          is Some(keys) else {
           return global_count_failure(Rows(RowLimit), progress, used)
         }
-        state.sort_execution = start_bounded_index_sort_stepped(
+        state.sort_keys = Some(keys)
+        state.phase = PrepareSortKeys
+        used += 1
+      }
+      PrepareSortKeys => {
+        guard state.sort_keys is Some(keys) else {
+          return global_count_failure(InvalidExecution, progress, used)
+        }
+        let input = match state.input {
+          CompletedGlobalCountInput(read) => CompletedBindingInput(read)
+          SuppliedGlobalCountInput(read) => SuppliedBindingInput(read)
+        }
+        match
+          collect_sort_keys(keys, state.control, quantum - used, (row, term) => {
+            require_prepared_cell(
+              prepared_binding_cell(input, row, state.key_orders[term].column),
+            )
+          }) {
+          Ok(work) => used += work
+          Err(issue) => return global_count_failure(Rows(issue), progress, used)
+        }
+        if used == quantum {
+          continue
+        }
+        state.sort_execution = start_prepared_index_sort(
           state.engine,
-          count,
+          state.workspace,
+          keys.count,
           (left, right) => {
-            bounded_row_comparison_step_with(
-              state.comparison,
-              state.key_orders,
-              state.control,
-              (row, column) => global_count_input_cell(state.input, row, column),
+            compare_prepared_sort_keys(
+              keys,
               left,
+              keys,
               right,
+              state.key_orders,
               key_count,
-            ).map_err(ordering_row_issue)
+            )
           },
         )
         guard state.sort_execution is Some(_) else {
-          return global_count_failure(InvalidExecution, progress, used)
+          return global_count_failure(Rows(RowLimit), progress, used)
         }
         state.phase = SortRows
         used += 1
       }
       SortRows => {
-        let count = global_count_input_count(state.input)
         guard state.sort_execution is Some(execution) else {
           return global_count_failure(InvalidExecution, progress, used)
         }
-        if state.comparison.phase == -1 && !spend_control(state.control, 1) {
-          return global_count_failure(Rows(RowLimit), progress, used)
-        }
-        match advance_bounded_index_sort(execution, 1) {
+        let before = execution.work
+        let poll = advance_bounded_index_sort(execution, quantum - used)
+        used += (execution.work - before).to_int()
+        match poll {
           Err(issue) | Ok(BoundedIndexSortFailed(issue)) =>
-            return global_count_failure(Rows(issue), progress, used + 1)
+            return global_count_failure(Rows(issue), progress, used)
           Ok(BoundedIndexSortStopped(reason)) =>
-            return @bounded.Stopped(reason, progress, used + 1)
-          Ok(BoundedIndexSortContinue) => used += 1
+            return @bounded.Stopped(reason, progress, used)
+          Ok(BoundedIndexSortContinue) => ()
           Ok(BoundedIndexSortComplete(indices)) => {
+            if !global_count_input_available(state.input) {
+              return global_count_failure(InvalidExecution, progress, used)
+            }
             cleanup_bounded_index_sort(execution) |> ignore
             state.sort_execution = None
-            release_slots(state.workspace, count)
+            release_slots(state.workspace, indices.length())
             state.sorted_indices = Some(indices)
             state.row = 0
             state.phase = BeginGroup
-            used += 1
+            return @bounded.Continue(progress, used)
           }
         }
       }
@@ -811,31 +854,25 @@ fn bounded_global_count_step(
         guard state.sorted_indices is Some(indices) else {
           return global_count_failure(InvalidExecution, progress, used)
         }
-        if state.comparison.phase == -1 && !spend_control(state.control, 1) {
-          return global_count_failure(Rows(RowLimit), progress, used)
+        guard state.sort_keys is Some(keys) else {
+          return global_count_failure(InvalidExecution, progress, used)
         }
         match
-          bounded_row_comparison_step_with(
-            state.comparison,
-            state.key_orders,
-            state.control,
-            (row, column) => global_count_input_cell(state.input, row, column),
+          compare_prepared_sort_keys(
+            keys,
             state.representative,
+            keys,
             indices[state.row],
+            state.key_orders,
             key_count,
           ) {
-          Ok(None) => used += 1
-          Ok(Some(comparison)) => {
+          Ok(comparison) => {
             state.boundary_checked = true
             state.phase = if comparison == 0 { CountRows } else { BuildOutput }
             used += 1
           }
           Err(issue) =>
-            return global_count_failure(
-              Rows(ordering_row_issue(issue)),
-              progress,
-              used + 1,
-            )
+            return global_count_failure(Rows(issue), progress, used + 1)
         }
       }
       CountRows => {
@@ -1255,16 +1292,7 @@ fn start_bounded_global_count_with_input(
     input_names: [],
     key_names: [],
     key_orders: [],
-    comparison: {
-      left: -1,
-      right: -1,
-      terms: 0,
-      term: 0,
-      phase: -1,
-      offset: 0,
-      charge: { offset: 0, next: 0, remaining: 0, },
-      tree: NoRowComparison,
-    },
+    sort_keys: None,
     engine,
     sort_execution: None,
     sorted_indices: None,

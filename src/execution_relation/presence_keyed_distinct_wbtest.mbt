@@ -177,13 +177,13 @@ test "presence keyed distinct workspace failure and cancellation keep cleanup cu
       advance_bounded_binding_rows(cancelled, 1).unwrap()
       is BoundedBindingRowsContinue(..),
     )
-    if cancelled.state.phase is SortRows ||
+    if cancelled.state.phase is MergePreparedSort ||
       cancelled.state.phase is InitializeDistinctKeep {
       break
     }
   }
   assert_true(
-    cancelled.state.phase is SortRows ||
+    cancelled.state.phase is MergePreparedSort ||
     cancelled.state.phase is InitializeDistinctKeep,
   )
   assert_true(cancelled.state.workspace.live > 0)

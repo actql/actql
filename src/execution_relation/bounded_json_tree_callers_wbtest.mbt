@@ -287,16 +287,19 @@ test "bounded JSON DISTINCT retains payloads SQL NULL and JSON null" {
   for quantum in [1, 64] {
     let (_, execution, input) = bounded_json_tree_distinct_fixture()
     let mut output : CompletedOutput? = None
-    let mut saw_tree = false
+    let mut saw_keys = false
     for _ in 0..<20000 {
       let before = execution.state.control.remaining
-      let comparing = execution.state.phase is (SortRows | MarkDistinct)
+      let comparing = execution.state.phase
+        is (MergePreparedSort | MarkDistinct)
       let poll = advance_bounded_binding_rows(execution, quantum).unwrap()
-      if comparing && quantum == 1 {
-        assert_true(before - execution.state.control.remaining <= 2)
+      if comparing &&
+        execution.state.phase is (MergePreparedSort | MarkDistinct) &&
+        quantum == 1 {
+        assert_eq(before, execution.state.control.remaining)
       }
-      if execution.state.comparison.tree is TreeRowComparison(_) {
-        saw_tree = true
+      if execution.state.prepared_sort is Some(_) {
+        saw_keys = true
       }
       match poll {
         BoundedBindingRowsContinue(..) => ()
@@ -311,7 +314,7 @@ test "bounded JSON DISTINCT retains payloads SQL NULL and JSON null" {
       fail("JSON DISTINCT exceeded polling bound")
     }
     if quantum == 1 {
-      assert_true(saw_tree)
+      assert_true(saw_keys)
     }
     assert_eq(
       bounded_json_tree_rows(output),
@@ -375,149 +378,4 @@ test "bounded JSON Set stops inside payload Text without releasing borrowed inpu
     (work, 0),
   )
   assert_true(inputs.all(producer_read_available))
-}
-
-///|
-test "bounded JSON DISTINCT stops inside payload Text and cleans up once" {
-  let (control, execution, input) = bounded_json_tree_distinct_fixture()
-  let mut pending : BoundedCompleteTreeComparison? = None
-  for _ in 0..<20000 {
-    assert_true(
-      advance_bounded_binding_rows(execution, 1).unwrap()
-      is BoundedBindingRowsContinue(..),
-    )
-    if execution.state.comparison.tree is TreeRowComparison(tree) &&
-      tree.frames.last() is Some(TextUnits(_, _, text, _)) &&
-      text.phase == 3 &&
-      text.offset > 0 {
-      pending = Some(tree)
-      break
-    }
-  }
-  guard pending is Some(tree) else {
-    fail("JSON DISTINCT payload comparison was not exposed")
-  }
-  let live = execution.state.workspace.live
-  let work = execution.state.control.remaining
-  assert_true(live > 0)
-  assert_false(tree.closed)
-  assert_true(@bounded.request_cancel(control))
-  assert_true(
-    advance_bounded_binding_rows(execution, 1).unwrap()
-    is BoundedBindingRowsStopped(@bounded.Cancelled, ..),
-  )
-  assert_eq(
-    (execution.state.control.remaining, execution.state.workspace.live),
-    (work, live),
-  )
-  assert_false(tree.closed)
-  assert_true(producer_read_available(input))
-  assert_true(cleanup_bounded_binding_rows(execution).unwrap())
-  assert_false(cleanup_bounded_binding_rows(execution).unwrap())
-  assert_true(tree.closed && tree.frames.is_empty())
-  assert_true(execution.state.comparison.tree is NoRowComparison)
-  assert_eq(
-    (execution.state.control.remaining, execution.state.workspace.live),
-    (work, 0),
-  )
-  assert_true(producer_read_available(input))
-}
-
-///|
-test "bounded JSON DISTINCT comparator keeps exact work and cursor limits" {
-  // Captured 1 + JsonData 1 + Object 1 + two 'p' bytes 2 + Array 1 +
-  // Text node 1 + two 129-byte strings 258 + NULL node 1 = 266.
-  // Handle + Object continuation + Array/value + Text/name peak at four.
-  for
-    (work, slots, frames, succeeds) in [
-      (266, 4, 3, true),
-      (265, 4, 3, false),
-      (266, 3, 3, false),
-      (266, 4, 2, false),
-    ] {
-    let (engine, execution, input) = bounded_json_tree_distinct_fixture()
-    let control : ControlBudget = { remaining: work, max_frames: frames, }
-    let workspace = row_workspace(slots)
-    let orders : Array[ColumnOrder] = [
-      { column: 0, descending: false, nulls_first: false, },
-    ]
-    let mut result : Result[Int32?, OrderingIssue] = Ok(None)
-    for _ in 0..<2000 {
-      let before = control.remaining
-      result = bounded_row_comparison_step_with(
-        execution.state.comparison,
-        orders,
-        control,
-        fn(row, column) { producer_read_cell(input, row, column) },
-        0,
-        2,
-        1,
-        complete_values=true,
-        workspace=Some(workspace),
-      )
-      assert_true(before - control.remaining <= 1)
-      if !(result is Ok(None)) {
-        break
-      }
-    }
-    if succeeds {
-      assert_true(result is Ok(Some(0)))
-      assert_eq(control.remaining, 0)
-      assert_eq(workspace.peak, 4)
-    } else {
-      assert_true(result is Err(Limit))
-      assert_true(execution.state.comparison.tree is TreeRowComparison(_))
-    }
-    let remaining = control.remaining
-    assert_true(@bounded.request_cancel(engine))
-    assert_true(
-      advance_bounded_binding_rows(execution, 1).unwrap()
-      is BoundedBindingRowsStopped(@bounded.Cancelled, ..),
-    )
-    assert_true(cleanup_bounded_binding_rows(execution).unwrap())
-    assert_false(cleanup_bounded_binding_rows(execution).unwrap())
-    assert_eq((control.remaining, workspace.live), (remaining, 0))
-    assert_true(producer_read_available(input))
-  }
-}
-
-///|
-test "bounded JSON DISTINCT reserves exact whole-row comparison workspace" {
-  // Four metadata slots + one term + two three-row indices + four cursor
-  // slots = 15. The JsonData marker replaces a frame instead of adding one.
-  for
-    (slots, frames, succeeds) in [(15, 3, true), (14, 3, false), (15, 2, false)] {
-    let (_, execution, input) = bounded_json_tree_distinct_fixture(
-      values=[1, 2, 1],
-      max_entries=slots,
-      max_frames=frames,
-    )
-    let mut terminal = false
-    for _ in 0..<20000 {
-      match advance_bounded_binding_rows(execution, 1).unwrap() {
-        BoundedBindingRowsContinue(..) => ()
-        BoundedBindingRowsComplete(output, ..) => {
-          assert_true(succeeds)
-          assert_eq(
-            bounded_json_tree_rows(output),
-            [1, 2].map(bounded_json_tree_row),
-          )
-          assert_eq(execution.state.workspace.peak, 15)
-          terminal = true
-          break
-        }
-        BoundedBindingRowsFailed(Rows(RowLimit), ..) => {
-          assert_false(succeeds)
-          terminal = true
-          break
-        }
-        _ => fail("JSON DISTINCT limit had an unrelated outcome")
-      }
-    }
-    assert_true(terminal)
-    assert_true(cleanup_bounded_binding_rows(execution).unwrap())
-    assert_true(execution.state.comparison.tree is NoRowComparison)
-    assert_eq(execution.state.workspace.live, 0)
-    assert_true(producer_read_available(input))
-  }
 }

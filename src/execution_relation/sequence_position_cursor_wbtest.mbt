@@ -212,8 +212,9 @@ test "sequence position reserve rejects one short before copying" {
   // At the disallow match boundary: four input names, one key, sixteen clocks,
   // sixteen predicate containers, 256 predicate cells, 35 output names,
   // sixteen ordering indices and sixteen selected positions. The independent
-  // destination adds sixteen positions and one match record: 360 + 17 = 377.
-  let live = 4 + 1 + 16 + 16 + 16 * 16 + 35 + 16 + 16
+  // destination adds sixteen positions and one match record. The sixteen
+  // identity and group key pairs occupy another 65 slots until grouping ends.
+  let live = 4 + 1 + 16 + 16 + 16 * 16 + 35 + 16 + 16 + 65
   for (limit, succeeds) in [(live + 17, true), (live + 16, false)] {
     let (control, execution, input) = sequence_position_fixture(
       max_entries=limit,

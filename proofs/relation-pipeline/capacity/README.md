@@ -20,7 +20,8 @@ For one whole-row DISTINCT with admitted input row count `n` and schema width
 | Resource | Filled-entry upper bound | Actual source |
 | --- | --- | --- |
 | Input/output names and ordinal maps | `4w` | `bounded_binding_rows.mbt` preparation |
-| Merge index buffers, including transfer overlap | `2n` | `StartSort`, `SortRows`, `bounded_index_sort.mbt` |
+| Merge index buffers, including transfer overlap | `2n` | `MergePreparedSort`, `bounded_index_sort.mbt` |
+| Prepared key slots | `K = 1 + 2nw` for `n > 1`, otherwise zero | `PrepareSortKeys`, `prepared_sort_keys.mbt` |
 | Keep bitmap | `n` | `InitializeDistinctKeep`, `MarkDistinct` |
 | Comparison terms | `w` | `PrepareDistinctTerms` |
 | Output outer rows and inner cells | `n + nw` | `CommitOutputRow`, `FinishOutput` |
@@ -28,7 +29,7 @@ For one whole-row DISTINCT with admitted input row count `n` and schema width
 | Six row-temporary containers | `6w` | snapshot, values, roots, output/checked/capture row |
 | Scalar measurement frames | `5` | four numeric/NULL measurement cursors, conservatively bounded |
 
-Their conservative sum is `nw + 5n + 11w + 5`. Output cardinality is bounded by
+Their conservative sum is `nw + 5n + 11w + 5 + K`. Output cardinality is bounded by
 the admitted input count, not an observed number of survivors or measured peak.
 NULL placement and duplicate rate do not increase this bound. Borrowed input
 cells have a separate `nw` bound; they are not new child-owned payload storage.
@@ -43,9 +44,10 @@ content, scalar content, container entries and declared reservation bytes must
 not be added as though they had the same physical representation.
 
 For the current scalar/short-name domain, the independently derived workspace
-entry requirement is `5w` for empty input and `max(5w + 2n, 6w + n)` otherwise.
-Metadata contributes `4w`; sort adds `w + 2n`; output construction retains the
-`n` bitmap and two `w` row arrays. A scalar input-measurement frame cannot exceed
+entry requirement is `5w` for empty input and `max(5w + 2n + K, 6w + n)`
+otherwise. Metadata contributes `4w`. Sort adds `w + 2n + K`, and the keep
+bitmap replaces one index buffer before releasing the keys and second buffer.
+Output construction retains the `n` bitmap and two `w` row arrays. A scalar input-measurement frame cannot exceed
 the nonempty peaks. This is the existing `RowWorkspace` entry contract, separate
 from `ExecutionCapacity`'s declared byte reservation. Generated runs use exactly
 one DISTINCT occurrence; this is not acceptance of other value domains.

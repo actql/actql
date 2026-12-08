@@ -62,6 +62,7 @@ fn capacity_observe(state : BoundedBindingRowsState, event : String) -> Unit {
     ",\"peak\":" + state.workspace.peak.to_string() +
     ",\"metadata\":" + metadata.to_string() +
     ",\"index\":" + index.to_string() +
+    ",\"prepared\":" + state.prepared_sort.map(keys => keys.slots).unwrap_or(0).to_string() +
     ",\"keep\":" + state.distinct_keep.length().to_string() +
     ",\"terms\":" + state.sort_orders.length().to_string() +
     ",\"outputRows\":" + output_rows.to_string() +

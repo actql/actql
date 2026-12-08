@@ -1,15 +1,4 @@
 ///|
-fn start_bounded_index_sort(
-  control : @bounded.Control,
-  count : Int32,
-  compare : (Int32, Int32) -> Result[Int32, RowIssue],
-) -> BoundedIndexSort? {
-  start_bounded_index_sort_stepped(control, count, (left, right) => {
-    compare(left, right).map(value => Some(value))
-  })
-}
-
-///|
 test "bounded index sort is stable and observes cancellation" {
   let control = @bounded.control()
   let values = [3, 1, 2, 1]
@@ -48,66 +37,84 @@ test "bounded index sort is stable and observes cancellation" {
 }
 
 ///|
-test "bounded index sort keeps a pending comparison across resumes" {
-  let values = [3, 1, 2, 1]
-  let pair = Ref((-1, -1))
+test "bounded index sort stops between merge batches" {
+  let control = @bounded.control()
   let visits = Ref(0)
-  let execution = start_bounded_index_sort_stepped(
-    @bounded.control(),
-    values.length(),
-    (left, right) => {
-      if visits.val == 0 {
-        pair.val = (left, right)
-      } else if pair.val != (left, right) {
-        return Err(InvalidRows)
-      }
-      visits.val += 1
-      if visits.val < 4 {
-        Ok(None)
-      } else {
-        visits.val = 0
-        Ok(Some(values[left] - values[right]))
-      }
-    },
-  ).unwrap()
-  let mut sorted = None
-  let mut advances = 0
-  while sorted is None && advances < 100 {
-    advances += 1
-    match advance_bounded_index_sort(execution, 1).unwrap() {
-      BoundedIndexSortContinue => ()
-      BoundedIndexSortComplete(value) => sorted = Some(value)
-      BoundedIndexSortFailed(_) | BoundedIndexSortStopped(_) =>
-        fail("stepped comparison did not complete")
-    }
+  let sort = start_bounded_index_sort(control, 16, (a, b) => {
+    visits.val += 1
+    Ok(b - a)
+  }).unwrap()
+  while visits.val == 0 {
+    assert_true(
+      advance_bounded_index_sort(sort, 8).unwrap() is BoundedIndexSortContinue,
+    )
   }
-  assert_eq(sorted.unwrap(), [1, 3, 2, 0])
-  assert_true(advances > 15)
-  assert_true(cleanup_bounded_index_sort(execution))
+  let previous = visits.val
+  assert_true(previous <= 8)
+  assert_true(@bounded.request_cancel(control))
+  assert_true(
+    advance_bounded_index_sort(sort, 8).unwrap()
+    is BoundedIndexSortStopped(@bounded.Cancelled),
+  )
+  assert_eq(visits.val, previous)
+  assert_true(cleanup_bounded_index_sort(sort))
 }
 
 ///|
-test "bounded index sort can stop during a pending comparison" {
-  let control = @bounded.control()
-  let visits = Ref(0)
-  let execution = start_bounded_index_sort_stepped(control, 2, (_, _) => {
-    visits.val += 1
-    Ok(None)
-  }).unwrap()
-  let mut polls = 0
-  while visits.val == 0 && polls < 10 {
-    polls += 1
-    assert_true(
-      advance_bounded_index_sort(execution, 1).unwrap()
-      is BoundedIndexSortContinue,
-    )
+test "prepared keys read and charge each row once at the exact resource boundary" {
+  // Reserve a header, two cells with one box each, and two index arrays.
+  let required_slots = 1 + 2 * 2 + 2 * 2
+  let width = 16
+  let passes = 1L + sort_merge_levels(2)
+  let charged = 2 * (1 + 1 + width) * passes.to_int()
+  for
+    (slots, work, succeeds) in [
+      (required_slots, charged, true),
+      (required_slots, charged - 1, false),
+    ] {
+    let workspace = row_workspace(slots)
+    let keys = prepare_sort_keys(workspace, 2, 1, passes).unwrap()
+    let control : ControlBudget = { remaining: work, max_frames: 1, }
+    let reads = Ref(0)
+    let filled = collect_sort_keys(keys, control, 2, (_row, _term) => {
+      reads.val += 1
+      Ok(Some(Text("😀".repeat(4))))
+    })
+    assert_eq(reads.val, 2)
+    if succeeds {
+      assert_true(filled is Ok(2))
+      let sort = start_prepared_index_sort(@bounded.control(), workspace, 2, (
+        left,
+        right,
+      ) => {
+        compare_prepared_scalar(
+          prepared_sort_cell(keys, left, 0),
+          prepared_sort_cell(keys, right, 0),
+          false,
+          false,
+        )
+      }).unwrap()
+      assert_true(
+        advance_bounded_index_sort(sort, 16).unwrap()
+        is BoundedIndexSortComplete([0, 1]),
+      )
+      assert_eq(control.remaining, 0)
+      assert_eq(workspace.peak, required_slots)
+      assert_true(cleanup_bounded_index_sort(sort))
+      release_slots(workspace, 4)
+    } else {
+      assert_true(filled is Err(RowLimit))
+      assert_eq(keys.filled, 1)
+    }
+    release_sort_keys(workspace, keys)
+    assert_eq(workspace.live, 0)
   }
-  assert_eq(visits.val, 1)
-  assert_true(@bounded.request_cancel(control))
+  let workspace = row_workspace(required_slots - 1)
+  let keys = prepare_sort_keys(workspace, 2, 1, passes).unwrap()
   assert_true(
-    advance_bounded_index_sort(execution, 1).unwrap()
-    is BoundedIndexSortStopped(@bounded.Cancelled),
+    start_prepared_index_sort(@bounded.control(), workspace, 2, (_, _) => Ok(0))
+    is None,
   )
-  assert_eq(visits.val, 1)
-  assert_true(cleanup_bounded_index_sort(execution))
+  release_sort_keys(workspace, keys)
+  assert_eq(workspace.live, 0)
 }

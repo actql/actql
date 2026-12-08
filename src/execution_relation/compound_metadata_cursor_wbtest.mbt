@@ -159,7 +159,7 @@ test "temporal metadata starts uncharged and preserves literal preparation bound
           }
           _ => fail("unexpected as-of preparation terminal")
         }
-        if active.state.phase is ValidateIdentity {
+        if active.state.phase is PrepareIdentityKeys {
           finished = true
           break
         }

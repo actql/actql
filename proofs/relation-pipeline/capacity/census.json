@@ -68,12 +68,13 @@
         "partition_leader",
         "partition_taken",
         "partition_checked",
-        "comparison",
         "sort_kernel",
         "sort_only",
         "engine",
         "sort_orders",
         "sort_execution",
+        "prepared_sort",
+        "positional_sort_members",
         "sorted_indices",
         "sort_row",
         "sort_column",
@@ -146,7 +147,8 @@
         "bindings": "@lower.PreparedBindings?",
         "unique_keys": "@lower.PreparedUniqueKeys?",
         "port": "TrustedOutputPort[Unit]?",
-        "port_preparation": "TrustedOutputPreparation?"
+        "port_preparation": "TrustedOutputPreparation?",
+        "prepared_sort": "PreparedSortKeys?"
       }
     },
     {
@@ -293,6 +295,23 @@
         "qualified": "Bool",
         "name_bytes": "Int32"
       }
+    },
+    {
+      "path": "src/execution_relation/prepared_sort_keys.mbt",
+      "struct": "PreparedSortKeys",
+      "fields": [
+        "keys",
+        "width",
+        "count",
+        "slots",
+        "passes",
+        "filled",
+        "total_units",
+        "max_units"
+      ],
+      "fieldTypes": {
+        "keys": "FixedArray[Value?]"
+      }
     }
   ],
   "metadataCursorScope": "The numeric/NULL short-name DISTINCT pilot has empty row_sources, false stepped_metadata and no metadata_projection, metadata_lookup or name_charge. The observer rejects nonempty/active values as unmodeled; these records do not extend the pilot's byte bound.",
@@ -306,10 +325,11 @@
     "outputCells": "n*w: complete-row cells, independent of realized duplicate rate",
     "roots": "n: conservative input-root entries; this DISTINCT path skips logical root retention",
     "rowTemporary": "6*w: snapshot, values, slot roots, output_row, checked_row, capture_row",
-    "measureFrames": "5: conservative bound for the four measurement cursors on scalar numeric/NULL leaves"
+    "measureFrames": "5: conservative bound for the four measurement cursors on scalar numeric/NULL leaves",
+    "prepared": "1 + 2*n*w for two or more rows, otherwise zero. Prepared key slots cover the fixed array and captured scalar boxes."
   },
   "borrowed": "ProducerRead retains exact upstream backing; original input rows/cells are counted by their existing owner, new receiving columns/wrappers remain parent/edge obligations",
-  "fixedObjects": "Session/provider, comparison/control/budgets, typed schemas, closures, Refs, empty containers and cursor records have bounded source structure but no established per-target byte conversion. Sparse filter adds a Boolean, an optional ValueUsage record and a presence-cell container; these are false/None/empty on this DISTINCT scope. Sparse rows reserve their slots in the existing workspace and remain an independent runtime obligation, not an extension of this DISTINCT byte bound. The comparison cursor's optional admitted-tree continuation is None throughout this numeric/NULL scope. Nested complete-value comparisons reserve their cursor and child frames in the existing workspace; this does not extend the numeric/NULL byte bound to recursive values. The stepped metadata projection borrows prepared input. RowNameCharge and RowMetadataLookup retain their workspace until explicit close; pending sort cleanup returns before cursor close. Both cursors and the row-source cache are absent in this short-name numeric/NULL DISTINCT pilot. Snapshot is an empty tuple Array, not a Map. Cursor slot reservations do not establish record byte bounds.",
+  "fixedObjects": "Session/provider, comparison/control/budgets, typed schemas, closures, Refs, empty containers and cursor records have bounded source structure but no established per-target byte conversion. Sparse filter adds a Boolean, an optional ValueUsage record and a presence-cell container; these are false/None/empty on this DISTINCT scope. Sparse rows reserve their slots in the existing workspace and remain an independent runtime obligation, not an extension of this DISTINCT byte bound. The prepared keys reserve their array entries and scalar boxes before allocation and release these slots after duplicate marking. The bound measures reserved entries through the numeric/NULL route. The stepped metadata projection borrows prepared input. RowNameCharge and RowMetadataLookup retain their workspace until explicit close; pending sort cleanup returns before cursor close. Both cursors and the row-source cache are absent in this short-name numeric/NULL DISTINCT pilot. Snapshot is an empty tuple Array, not a Map. Cursor slot reservations do not establish record byte bounds.",
   "notDischarged": [
     "dynamic backing capacity and allocation growth overlap",
     "complete fixed-object allocation identity census",

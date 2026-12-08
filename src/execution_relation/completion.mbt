@@ -553,6 +553,15 @@ pub fn completed_cell(
   if output.completion.readmitted && !completed_output_available(output) {
     return None
   }
+  completed_table_cell(table, row, column)
+}
+
+///|
+fn completed_table_cell(
+  table : CompletedTable,
+  row : Int32,
+  column : Int32,
+) -> Value? {
   if table is PresenceTable(values) {
     guard values.rows.get(row) is Some(value) else { return None }
     return relation_row_required_value(value, column).to_option().map(capture)
@@ -577,7 +586,16 @@ pub fn completed_presence_cell(
   if !completed_output_available(output) {
     return Err(Unavailable)
   }
-  guard output.table is Some(PresenceTable(table)) &&
+  completed_table_presence_cell(output.table, row, column)
+}
+
+///|
+fn completed_table_presence_cell(
+  backing : CompletedTable?,
+  row : Int32,
+  column : Int32,
+) -> Result[RelationCell, RelationPresenceIssue] {
+  guard backing is Some(PresenceTable(table)) &&
     table.rows.get(row) is Some(value) else {
     return Err(InvalidLayout)
   }

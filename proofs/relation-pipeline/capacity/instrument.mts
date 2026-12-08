@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {tokens, readPackageTargetOptions} from '../../../scripts/portable-core.mjs';
 const rows = 'src/execution_relation/bounded_binding_rows.mbt';
 const sort = 'src/execution_relation/bounded_index_sort.mbt';
+const preparedKeys = 'src/execution_relation/prepared_sort_keys.mbt';
 const reads = 'src/execution_relation/producer_read_preparation.mbt';
 const providers = 'src/connectors/local/managed_provider.mbt';
 const packagePath = 'src/execution_relation/moon.pkg';
@@ -146,13 +147,14 @@ export const replacements: Readonly<Partial<Record<string, readonly (readonly [s
     ['    match state.phase {\n      PrepareInputNames', '    capacity_observe(state, "checkpoint")\n    match state.phase {\n      PrepareInputNames'],
     ['fn cleanup_bounded_binding_rows_state(state : BoundedBindingRowsState) -> Bool {', 'fn cleanup_bounded_binding_rows_state(state : BoundedBindingRowsState) -> Bool {\n  capacity_observe(state, "before-cleanup")'],
     ['    state.live.val = false\n  }\n  true\n}', '    state.live.val = false\n  }\n  capacity_observe(state, "after-cleanup")\n  true\n}'],
-    ['        // The merge owns two index arrays.', '        let capacity_before_indices = state.workspace.live\n        // The merge owns two index arrays.'],
-    ['        state.sort_execution = start_bounded_index_sort_stepped(', '        if state.distinct && !state.dedupe {\n          println("ACTQL_PIPELINE_FAULT:{\\"kind\\":\\"capacity observation\\",\\"event\\":\\"index-admission\\",\\"n\\":" + count.to_string() + ",\\"delta\\":" + (state.workspace.live - capacity_before_indices).to_string() + "}")\n        }\n        state.sort_execution = start_bounded_index_sort_stepped('],
+    ['        state.sort_execution = start_prepared_index_sort(', '        let capacity_before_indices = state.workspace.live\n        state.sort_execution = start_prepared_index_sort('],
+    ['        state.phase = MergePreparedSort', '        if state.distinct && !state.dedupe {\n          println("ACTQL_PIPELINE_FAULT:{\\"kind\\":\\"capacity observation\\",\\"event\\":\\"index-admission\\",\\"n\\":" + count.to_string() + ",\\"delta\\":" + (state.workspace.live - capacity_before_indices).to_string() + "}")\n        }\n        state.phase = MergePreparedSort'],
     ['          Ok(BoundedIndexSortComplete(indices)) => {', '          Ok(BoundedIndexSortComplete(indices)) => {\n            let capacity_before_transfer = state.workspace.live'],
     ['            state.sorted_indices = Some(indices)', '            if state.distinct && !state.dedupe {\n              println("ACTQL_PIPELINE_FAULT:{\\"kind\\":\\"capacity observation\\",\\"event\\":\\"index-transfer\\",\\"n\\":" + count.to_string() + ",\\"delta\\":" + (state.workspace.live - capacity_before_transfer).to_string() + ",\\"length\\":" + indices.length().to_string() + "}")\n            }\n            state.sorted_indices = Some(indices)'],
     ['        if state.sorted_indices is Some(_) {', '        if state.distinct && !state.dedupe {\n          println("ACTQL_PIPELINE_FAULT:{\\"kind\\":\\"capacity observation\\",\\"event\\":\\"output-transfer\\",\\"sharedOutput\\":" + physical_equal(output.buffer.rows, rows.rows).to_string() + "}")\n        }\n        if state.sorted_indices is Some(_) {'],
     ['          output.buffer.rows.push(state.capture_row)', '          output.buffer.rows.push(state.capture_row)\n          if state.distinct && !state.dedupe {\n            println("ACTQL_PIPELINE_FAULT:{\\"kind\\":\\"capacity observation\\",\\"event\\":\\"commit\\",\\"sharedCapture\\":" + physical_equal(output.buffer.rows[output.buffer.rows.length() - 1], state.capture_row).to_string() + "}")\n          }'],
   ],
+  [preparedKeys]: [],
   [sort]: [
     ['    match state.phase {\n      Initialize', '    println("ACTQL_PIPELINE_FAULT:{\\"kind\\":\\"capacity observation\\",\\"event\\":\\"index\\",\\"source\\":" + state.source.length().to_string() + ",\\"target\\":" + state.target.length().to_string() + ",\\"count\\":" + state.count.to_string() + ",\\"alias\\":" + (state.source.length() > 0 && physical_equal(state.source, state.target)).to_string() + "}")\n    match state.phase {\n      Initialize'],
   ],
@@ -204,9 +206,9 @@ export function instrument(path: string, original: string): string {
 type CapacityMutation = {name: string; path: string; before: string; after: string;
   fault: string; event: string; resource: string; binding?: string; edge?: boolean};
 export const mutations: CapacityMutation[] = [
-  { name: 'missing-index-reservation', path: rows,
-    before: '!reserve_slots(state.workspace, count * 2)',
-    after: '!reserve_slots(state.workspace, 0)', fault: 'live DISTINCT scratch underreserved', event: 'index-admission', resource: 'index-buffer admission' },
+  { name: 'missing-index-reservation', path: preparedKeys,
+    before: 'reserve_slots(workspace, count * 2) else',
+    after: 'reserve_slots(workspace, 0) else', fault: 'live DISTINCT scratch underreserved', event: 'index-admission', resource: 'index-buffer admission' },
   { name: 'premature-keep-release', path: rows,
     before: '      MarkDistinct => {\n        if state.distinct_cursor == count',
     after: '      MarkDistinct => {\n        if state.distinct_cursor == 0 {\n          let capacity_before = state.workspace.live\n          release_slots(state.workspace, count)\n          println("ACTQL_PIPELINE_FAULT:{\\"kind\\":\\"capacity observation\\",\\"event\\":\\"premature-release\\",\\"n\\":" + count.to_string() + ",\\"delta\\":" + (state.workspace.live - capacity_before).to_string() + ",\\"keep\\":" + state.distinct_keep.length().to_string() + "}")\n        }\n        if state.distinct_cursor == count', fault: 'live DISTINCT scratch underreserved', event: 'premature-release', resource: 'live keep bitmap' },
@@ -231,5 +233,5 @@ export function workspaceOverlay(original: string, offset: unknown): string {
   // Keep the original growth attachment. Passing the diagnostic limit into
   // working_row_workspace would expand it again for an attached Task, hiding
   // the independent exact/one-short structural workspace boundary.
-  return original.replace(before, `${before}\n  let capacity_n = bounded_binding_input_row_count(input)\n  let capacity_peak = if capacity_n == 0 { 5 * output_width } else { Int::max(5 * output_width + 2 * capacity_n, 6 * output_width + capacity_n) }\n  let workspace = if distinct && !dedupe { { ..workspace, limit: capacity_peak + (${offset}), } } else { workspace }`);
+  return original.replace(before, `${before}\n  let capacity_n = bounded_binding_input_row_count(input)\n  let capacity_peak = if capacity_n == 0 { 5 * output_width } else { Int::max(5 * output_width + 2 * capacity_n + (if capacity_n > 1 { 1 + 2 * capacity_n * output_width } else { 0 }), 6 * output_width + capacity_n) }\n  let workspace = if distinct && !dedupe { { ..workspace, limit: capacity_peak + (${offset}), } } else { workspace }`);
 }

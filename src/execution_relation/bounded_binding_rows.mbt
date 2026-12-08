@@ -15,11 +15,11 @@ priv enum BoundedBindingRowsPhase {
   ChargeInput
   RetainInputs
   ChargeSortNames
-  ChargeSortRows
   PrepareSortTerms
   StartSort
   SortIdentityRows
-  SortRows
+  PrepareSortKeys
+  MergePreparedSort
   InitializeLagValues
   BuildLagValues
   ChargeSortedRows
@@ -256,502 +256,66 @@ impl RowValues for BoundedBindingRow with fn value_present(self, column) {
 }
 
 ///|
-/// One comparison cursor is reused by the merge and partition-boundary
-/// phases. Text charging and comparison each advance by one UTF-16 scalar or
-/// code unit, so an equal long prefix never occupies a whole resume step.
-priv struct BoundedRowComparison {
-  mut left : Int32
-  mut right : Int32
-  mut terms : Int32
-  mut term : Int32
-  mut phase : Int32
-  mut offset : Int32
-  charge : BoundedTextCharge
-  mut tree : BoundedRowComparisonContinuation
-}
-
-///|
-/// Reuse the existing optional tree continuation's tag and payload slot. Text
-/// and recursive complete-value comparisons never coexist in one term.
-priv enum BoundedRowComparisonContinuation {
-  NoRowComparison
-  TreeRowComparison(BoundedCompleteTreeComparison)
-  TextRowComparison(BoundedComparisonTextOperands)
-}
-
-///|
-/// Exact in-memory reads anchor the cell DATA for its live owner. Supplied
-/// rows use the same sealed backing as a producer's captured-input table.
-/// Their availability callback is still checked by every owning pair poll;
-/// this record retains Text DATA, never a currentness or permission result.
-priv struct BoundedComparisonTextSource {
-  left : BoundedBindingInput
-  right : BoundedBindingInput
-  keys : Array[(Int32, Int32)]
-}
-
-///|
-priv struct BoundedComparisonTextOperands {
-  source : BoundedComparisonTextSource
-  key : Int32
-  left_column : Int32
-  right_column : Int32
-  left : String
-  right : String
-  workspace : RowWorkspace
-}
-
-///|
-fn bounded_comparison_text_input_supported(input : BoundedBindingInput) -> Bool {
-  match input {
-    CompletedBindingInput(read) => read.bound.output.table is Some(_)
-    SuppliedBindingInput(_) => true
+fn release_binding_sort(state : BoundedBindingRowsState) -> Unit {
+  if state.prepared_sort is Some(keys) {
+    release_sort_keys(state.workspace, keys)
+    state.prepared_sort = None
   }
 }
 
 ///|
-fn bounded_comparison_text_input_current(input : BoundedBindingInput) -> Bool {
-  match input {
-    CompletedBindingInput(read) => producer_read_available(read)
-    SuppliedBindingInput(read) => supplied_relation_read_available(read)
-  }
-}
-
-///|
-fn prepare_bounded_comparison_text_source(
-  left : BoundedBindingInput,
-  right : BoundedBindingInput,
-  keys : Array[(Int32, Int32)],
-  workspace : RowWorkspace,
-) -> Result[BoundedComparisonTextSource?, OrderingIssue] {
-  guard bounded_comparison_text_input_supported(left) &&
-    bounded_comparison_text_input_supported(right) else {
-    return Ok(None)
-  }
-  // One record header and three borrowed fields. The exact live reads retain
-  // their sealed backing; no String or row payload is copied.
-  if !reserve_slots(workspace, 4) {
-    return Err(Limit)
-  }
-  Ok(Some({ left, right, keys, }))
-}
-
-///|
-fn clear_bounded_comparison_text(cursor : BoundedRowComparison) -> Unit {
-  if cursor.tree is TextRowComparison(text) {
-    cursor.tree = NoRowComparison
-    release_slots(text.workspace, 8)
-  }
-}
-
-///|
-fn reset_bounded_row_comparison(cursor : BoundedRowComparison) -> Unit {
-  clear_bounded_comparison_text(cursor)
-  if cursor.tree is TreeRowComparison(tree) {
-    close_complete_tree_comparison(tree)
-    cursor.tree = NoRowComparison
-  }
-  cursor.phase = -1
-  cursor.offset = 0
-  reset_bounded_text_charge(cursor.charge)
-}
-
-///|
-fn bounded_comparison_charge_text(
-  value : Value,
-) -> Result[String?, OrderingIssue] {
-  match value {
-    Text(text) => Ok(Some(text))
-    Captured(@admitted.Date(text)) | Captured(@admitted.Timestamp(text)) =>
-      Ok(Some(text))
-    Captured(@admitted.Decimal(decimal)) => Ok(Some(decimal.coefficient))
-    // Admitted reference CIDs have a fixed canonical width. Use the existing
-    // scalar operand charge, including its current-authorization check and
-    // complete CID work debit, rather than reopening the operand per byte.
-    Captured(@admitted.Reference(_)) => Ok(None)
-    _ => Ok(None)
-  }
-}
-
-///|
-fn bounded_row_comparison_step_with(
-  cursor : BoundedRowComparison,
-  orders : Array[ColumnOrder],
-  control : ControlBudget,
-  read_cell : (Int32, Int32) -> Value?,
-  left_row : Int32,
-  right_row : Int32,
-  terms : Int32,
-  presence~ : ((Int32, Int32) -> Result[Bool, OrderingIssue])? = None,
-  complete_values~ : Bool = false,
-  workspace~ : RowWorkspace? = None,
-  positional_at~ : (Int32) -> Int32 = _ => 0,
-  text_source~ : BoundedComparisonTextSource? = None,
-) -> Result[Int32?, OrderingIssue] {
-  let result = bounded_row_comparison_step_inner(
-    cursor,
-    orders,
-    control,
-    read_cell,
-    left_row,
-    right_row,
-    terms,
-    presence~,
-    complete_values~,
-    workspace~,
-    positional_at~,
-    text_source=if presence is None { text_source } else { None },
-  )
-  // The general complete-value path keeps its original failed tree until its
-  // owning cleanup. Only this Text extension owns the new borrowed operands.
-  if result is Err(_) &&
-    (
-      cursor.tree is TextRowComparison(_) ||
-      (text_source is Some(_) && presence is None)
-    ) {
-    reset_bounded_row_comparison(cursor)
-  }
-  result
-}
-
-///|
-fn bounded_row_comparison_step_inner(
-  cursor : BoundedRowComparison,
-  orders : Array[ColumnOrder],
-  control : ControlBudget,
-  read_cell : (Int32, Int32) -> Value?,
-  left_row : Int32,
-  right_row : Int32,
-  terms : Int32,
-  presence~ : ((Int32, Int32) -> Result[Bool, OrderingIssue])? = None,
-  complete_values~ : Bool = false,
-  workspace~ : RowWorkspace? = None,
-  positional_at~ : (Int32) -> Int32 = _ => 0,
-  text_source~ : BoundedComparisonTextSource? = None,
-) -> Result[Int32?, OrderingIssue] {
-  if terms < 0 || terms > orders.length() {
-    return Err(InvalidInput)
-  }
-  if cursor.phase == -1 {
-    cursor.left = left_row
-    cursor.right = right_row
-    cursor.terms = terms
-    cursor.term = 0
-    cursor.phase = 0
-    cursor.offset = 0
-    reset_bounded_text_charge(cursor.charge)
-  } else if cursor.left != left_row ||
-    cursor.right != right_row ||
-    cursor.terms != terms {
-    return Err(InvalidInput)
-  }
-  if cursor.term == terms {
-    reset_bounded_row_comparison(cursor)
-    return Ok(Some(0))
-  }
-  let order = orders[cursor.term]
-  if presence is Some(read_presence) {
-    let left_present = match read_presence(left_row, order.column) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let right_present = match read_presence(right_row, order.column) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    if !left_present || !right_present {
-      if !spend_control(control, 1) {
-        return Err(Limit)
-      }
-      // This private index order groups equal complete rows. It neither
-      // fabricates a scalar nor grants authors permission to order by absence.
-      if left_present != right_present {
-        reset_bounded_row_comparison(cursor)
-        return Ok(Some(if left_present { 1 } else { -1 }))
-      }
-      clear_bounded_comparison_text(cursor)
-      cursor.term += 1
-      cursor.phase = 0
-      cursor.offset = 0
-      reset_bounded_text_charge(cursor.charge)
-      return Ok(None)
-    }
-  }
-  let (left, right) = match cursor.tree {
-    TextRowComparison(text) => {
-      guard text_source is Some(source) &&
-        physical_equal(text.source, source) &&
-        text.key == order.column &&
-        source.keys.get(order.column) is Some(columns) &&
-        text.left_column == (if left_row >= 0 { columns.0 } else { columns.1 }) &&
-        text.right_column ==
-        (if right_row >= 0 { columns.0 } else { columns.1 }) else {
-        return Err(InvalidInput)
-      }
-      (Text(text.left), Text(text.right))
-    }
-    NoRowComparison | TreeRowComparison(_) => {
-      let read = fn(row, column) {
-        match text_source {
-          Some(source) => {
-            guard source.keys.get(column) is Some(columns) else { return None }
-            if row >= 0 {
-              bounded_binding_input_cell(source.left, row, columns.0)
-            } else {
-              bounded_binding_input_cell(source.right, -1 - row, columns.1)
-            }
-          }
-          None => read_cell(row, column)
-        }
-      }
-      guard read(left_row, order.column) is Some(left) &&
-        read(right_row, order.column) is Some(right) else {
-        return Err(InvalidInput)
-      }
-      if text_source is Some(source) &&
-        presence is None &&
-        left is Text(a) &&
-        right is Text(b) {
-        guard workspace is Some(workspace) &&
-          source.keys.get(order.column) is Some(columns) else {
-          return Err(InvalidInput)
-        }
-        // Header plus seven fields, including the workspace and exact source
-        // anchors. The two Strings borrow existing immutable backing bytes.
-        if !reserve_slots(workspace, 8) {
-          return Err(Limit)
-        }
-        // Funding can call the Host. It cannot carry the entry check across
-        // that callback, even though the retained DATA itself is immutable.
-        if !bounded_comparison_text_input_current(source.left) ||
-          !bounded_comparison_text_input_current(source.right) {
-          release_slots(workspace, 8)
-          return Err(InvalidInput)
-        }
-        cursor.tree = TextRowComparison({
-          source,
-          key: order.column,
-          left_column: if left_row >= 0 {
-            columns.0
-          } else {
-            columns.1
-          },
-          right_column: if right_row >= 0 {
-            columns.0
-          } else {
-            columns.1
-          },
-          left: a,
-          right: b,
-          workspace,
-        })
-      }
-      (left, right)
-    }
-  }
-  let positional_count = positional_at(cursor.term)
-  if positional_count > 1 &&
-    !(left is Captured(@admitted.Object(_)) &&
-    right is Captured(@admitted.Object(_))) {
-    return Err(InvalidInput)
-  }
-  if (complete_values || positional_count > 1) &&
-    !(left is Text(_) && right is Text(_)) {
-    // The private whole-row order uses the same complete-value domain as Set.
-    // Recursive admitted values retain their cursor, roots and reservation
-    // across merge and adjacent-row polls; this is not an authored sort key.
-    if cursor.tree is NoRowComparison &&
-      left is Captured(a) &&
-      right is Captured(b) &&
-      (match (a, b) {
-        (@admitted.Array(_), @admitted.Array(_))
-        | (@admitted.Object(_), @admitted.Object(_))
-        | (@admitted.Vector(_), @admitted.Vector(_))
-        | (@admitted.JsonData(_), @admitted.JsonData(_)) => true
-        _ => false
-      }) {
-      guard workspace is Some(workspace) else { return Err(InvalidInput) }
-      match
-        start_complete_tree_comparison(
-          a,
-          b,
-          control,
-          workspace,
-          positional_count~,
-        ) {
-        Ok(tree) => cursor.tree = TreeRowComparison(tree)
-        Err(issue) => return Err(issue)
-      }
-    }
-    let compared = match cursor.tree {
-      TreeRowComparison(tree) => advance_complete_tree_comparison(tree, control)
-      NoRowComparison =>
-        compare_complete_value(left, right, control).map(value => Some(value))
-      TextRowComparison(_) => return Err(InvalidInput)
-    }
-    let compared = match compared {
-      Ok(None) => return Ok(None)
-      Ok(Some(value)) => value
-      Err(issue) => return Err(issue)
-    }
-    if cursor.tree is TreeRowComparison(tree) {
-      close_complete_tree_comparison(tree)
-      cursor.tree = NoRowComparison
-    }
-    if compared != 0 {
-      reset_bounded_row_comparison(cursor)
-      return Ok(Some(compared))
-    }
-    clear_bounded_comparison_text(cursor)
-    cursor.term += 1
-    cursor.phase = 0
-    cursor.offset = 0
-    reset_bounded_text_charge(cursor.charge)
-    return Ok(None)
-  }
-  match cursor.phase {
-    0 => {
-      if !spend_control(control, 1) {
-        return Err(Limit)
-      }
-      cursor.phase = 1
-      Ok(None)
-    }
-    1 => {
-      match bounded_comparison_charge_text(left) {
-        Err(issue) => return Err(issue)
-        Ok(Some(value)) =>
-          match advance_bounded_text_charge(cursor.charge, control, value) {
-            Ok(false) => return Ok(None)
-            Ok(true) => ()
-            Err(issue) => return Err(issue)
-          }
-        Ok(None) =>
-          match charge_comparison_operand(control, left) {
-            Ok(_) => ()
-            Err(ComparisonChargeLimit) => return Err(Limit)
-            Err(ComparisonChargeInvalidOperand) =>
-              return Err(Scalar(InvalidOperand))
-          }
-      }
-      cursor.phase = 2
-      cursor.offset = 0
-      reset_bounded_text_charge(cursor.charge)
-      Ok(None)
-    }
-    2 => {
-      match bounded_comparison_charge_text(right) {
-        Err(issue) => return Err(issue)
-        Ok(Some(value)) =>
-          match advance_bounded_text_charge(cursor.charge, control, value) {
-            Ok(false) => return Ok(None)
-            Ok(true) => ()
-            Err(issue) => return Err(issue)
-          }
-        Ok(None) =>
-          match charge_comparison_operand(control, right) {
-            Ok(_) => ()
-            Err(ComparisonChargeLimit) => return Err(Limit)
-            Err(ComparisonChargeInvalidOperand) =>
-              return Err(Scalar(InvalidOperand))
-          }
-      }
-      cursor.phase = 3
-      cursor.offset = 0
-      reset_bounded_text_charge(cursor.charge)
-      Ok(None)
-    }
-    3 => {
-      let compared = match (left, right) {
-        (Text(a), Text(b)) => {
-          let (compared, offset) = bounded_utf16_comparison_step(
-            a,
-            b,
-            cursor.offset,
-          )
-          cursor.offset = offset
-          guard compared is Some(compared) else { return Ok(None) }
-          compared
-        }
-        (Null, Null) => 0
-        (Null, _) => if order.nulls_first { -1 } else { 1 }
-        (_, Null) => if order.nulls_first { 1 } else { -1 }
-        _ =>
-          match compare(left, right) {
-            Ok(value) => value
-            Err(issue) => return Err(Scalar(issue))
-          }
-      }
-      let compared = if left is Null || right is Null || !order.descending {
-        compared
-      } else {
-        -compared
-      }
-      if compared != 0 {
-        reset_bounded_row_comparison(cursor)
-        Ok(Some(compared))
-      } else {
-        clear_bounded_comparison_text(cursor)
-        cursor.term += 1
-        cursor.phase = 0
-        cursor.offset = 0
-        reset_bounded_text_charge(cursor.charge)
-        Ok(None)
-      }
-    }
-    _ => Err(InvalidInput)
-  }
-}
-
-///|
-fn bounded_row_comparison_step(
+fn compare_binding_sort(
   state : BoundedBindingRowsState,
-  left_row : Int32,
-  right_row : Int32,
-  terms : Int32,
-) -> Result[Int32?, OrderingIssue] {
-  bounded_row_comparison_step_with(
-    state.comparison,
-    state.sort_orders,
-    state.control,
-    (row, column) => {
-      if state.distinct && state.preserve_presence {
-        // Complete-row equality reads admitted cells, not expression refs.
-        // The presence callback below preserves unavailable/invalid failures.
-        match bounded_binding_input_charge_cell(state.input, row, column) {
-          Ok(value) => value
-          Err(_) => None
+  left : Int32,
+  right : Int32,
+  from : Int32,
+  end : Int32,
+) -> Result[Int32, RowIssue] {
+  if from == end {
+    return Ok(0)
+  }
+  guard state.prepared_sort is Some(keys) else { return Err(InvalidRows) }
+  for term in from..<end {
+    let first = keys.keys[left * keys.width + term]
+    let second = keys.keys[right * keys.width + term]
+    let order = state.sort_orders[term]
+    let compared = match (first, second) {
+      (None, None) => Ok(0)
+      (None, Some(_)) => Ok(-1)
+      (Some(_), None) => Ok(1)
+      (Some(a), Some(b)) =>
+        if state.distinct && !state.dedupe {
+          compare_prepared_complete(a, b)
+        } else if state.positional_sort_members.get(term) is Some(Some(members)) {
+          compare_prepared_positional(a, b, members)
+        } else {
+          compare_prepared_scalar(a, b, order.descending, order.nulls_first)
         }
-      } else {
-        bounded_binding_input_cell(state.input, row, column)
-      }
-    },
-    left_row,
-    right_row,
-    terms,
-    presence=if state.distinct && state.preserve_presence {
-      Some(fn(row, column) {
-        match bounded_binding_input_charge_cell(state.input, row, column) {
-          Ok(value) => Ok(value is Some(_))
-          Err(_) => Err(InvalidInput)
-        }
-      })
+    }
+    match compared {
+      Ok(0) => ()
+      decided => return decided
+    }
+  }
+  Ok(0)
+}
+
+///|
+fn prepared_positional_members(count : Int32) -> Array[Int32] {
+  let members = Array::make(count, 0)
+  let mut position = 1
+  for index in 1..<count {
+    members[position] = index
+    if position <= (count - 1) / 10 {
+      position *= 10
     } else {
-      None
-    },
-    complete_values=state.distinct && !state.dedupe,
-    workspace=Some(state.workspace),
-    positional_at=term => {
-      match state.sort_kernel {
-        Some(kernel) =>
-          @lower.kernel_sort_term_positional_count(
-            kernel,
-            term - state.partition_terms,
-          )
-        None => 0
+      while position % 10 == 9 || position == count - 1 {
+        position /= 10
       }
-    },
-  )
+      position += 1
+    }
+  }
+  members
 }
 
 ///|
@@ -823,12 +387,13 @@ priv struct BoundedBindingRowsState {
   mut partition_leader : Int32
   mut partition_taken : Int64
   mut partition_checked : Bool
-  comparison : BoundedRowComparison
   sort_kernel : @lower.PreparedKernel?
   sort_only : Bool
   engine : @bounded.Control
   mut sort_orders : Array[ColumnOrder]
   mut sort_execution : BoundedIndexSort?
+  mut prepared_sort : PreparedSortKeys?
+  positional_sort_members : Array[Array[Int32]?]
   mut sorted_indices : Array[Int32]?
   mut sort_row : Int32
   mut sort_column : Int32
@@ -906,15 +471,6 @@ struct BoundedBindingRowsExecution {
   ]
   mut token : @bounded.Token?
   accepted : Ref[Bool]
-}
-
-///|
-// This read-only probe is used by white-box cancellation tests.
-#warnings("-unused_value")
-fn bounded_binding_rows_comparison_state(
-  value : BoundedBindingRowsExecution,
-) -> (BoundedBindingRowsPhase, Int32, Int32) {
-  (value.state.phase, value.state.comparison.phase, value.state.comparison.term)
 }
 
 ///|
@@ -1039,9 +595,8 @@ fn cleanup_bounded_binding_rows_state(state : BoundedBindingRowsState) -> Bool {
     }
     state.sort_execution = None
   }
-  // The child sort must confirm stop before its borrowed comparison cursor
-  // can release the admitted roots and scratch reservation.
-  reset_bounded_row_comparison(state.comparison)
+  release_binding_sort(state)
+  state.positional_sort_members.clear()
   state.sort_orders = []
   state.dedupe_orders = []
   state.sorted_indices = None
@@ -1149,7 +704,15 @@ fn bounded_binding_rows_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !(state.available)() {
+    let check_input = !(state.phase
+      is (ChargeSortNames
+      | PrepareSortTerms
+      | PrepareSortKeys
+      | MergePreparedSort
+      | CheckUniquePairs
+      | MarkDistinct
+      | MarkDedupe))
+    if check_input && !(state.available)() {
       return fail_bounded_binding_rows(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -1516,6 +1079,7 @@ fn bounded_binding_rows_step(
       }
       MarkDistinct => {
         if state.distinct_cursor == count {
+          release_binding_sort(state)
           release_slots(state.workspace, count + state.sort_orders.length())
           state.sorted_indices = None
           state.sort_orders = []
@@ -1526,30 +1090,20 @@ fn bounded_binding_rows_step(
         guard state.sorted_indices is Some(indices) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
-        if state.comparison.phase == -1 && !spend_control(state.control, 1) {
-          return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-        }
         let first = if state.distinct_cursor == 0 {
           true
         } else {
           match
-            bounded_row_comparison_step(
+            compare_binding_sort(
               state,
               indices[state.distinct_cursor - 1],
               indices[state.distinct_cursor],
+              0,
               state.sort_orders.length(),
             ) {
-            Ok(Some(comparison)) => comparison != 0
-            Ok(None) => {
-              used += 1
-              continue
-            }
+            Ok(comparison) => comparison != 0
             Err(issue) =>
-              return fail_bounded_binding_rows(
-                Rows(ordering_row_issue(issue)),
-                progress,
-                used + 1,
-              )
+              return fail_bounded_binding_rows(Rows(issue), progress, used + 1)
           }
         }
         if first {
@@ -1560,6 +1114,7 @@ fn bounded_binding_rows_step(
       }
       MarkDedupe => {
         if state.distinct_cursor == count {
+          release_binding_sort(state)
           release_slots(
             state.workspace,
             state.sort_orders.length() + state.dedupe_orders.length(),
@@ -1585,65 +1140,46 @@ fn bounded_binding_rows_step(
           continue
         }
         if !state.dedupe_compare_order && state.dedupe_key_terms > 0 {
-          if state.comparison.phase == -1 && !spend_control(state.control, 1) {
-            return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-          }
           match
-            bounded_row_comparison_step(
+            compare_binding_sort(
               state,
               state.dedupe_leader,
               candidate,
+              0,
               state.dedupe_key_terms,
             ) {
-            Ok(None) => ()
-            Ok(Some(0)) => state.dedupe_compare_order = true
-            Ok(Some(_)) => {
+            Ok(0) => state.dedupe_compare_order = true
+            Ok(_) => {
               state.distinct_keep[candidate] = true
               state.dedupe_leader = candidate
               state.distinct_cursor += 1
             }
             Err(issue) =>
-              return fail_bounded_binding_rows(
-                Rows(ordering_row_issue(issue)),
-                progress,
-                used + 1,
-              )
+              return fail_bounded_binding_rows(Rows(issue), progress, used + 1)
           }
           used += 1
           continue
         }
-        if state.comparison.phase == -1 && !spend_control(state.control, 1) {
-          return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-        }
         match
-          bounded_row_comparison_step_with(
-            state.comparison,
-            state.dedupe_orders,
-            state.control,
-            (row, column) => {
-              bounded_binding_input_cell(state.input, row, column)
-            },
+          compare_binding_sort(
+            state,
             state.dedupe_leader,
             candidate,
-            state.dedupe_order_terms,
+            state.dedupe_key_terms,
+            state.dedupe_key_terms + state.dedupe_order_terms,
           ) {
-          Ok(None) => ()
-          Ok(Some(0)) =>
+          Ok(0) =>
             return fail_bounded_binding_rows(
               Rows(DedupeTopTie(state.dedupe_leader, candidate)),
               progress,
               used + 1,
             )
-          Ok(Some(_)) => {
+          Ok(_) => {
             state.dedupe_compare_order = false
             state.distinct_cursor += 1
           }
           Err(issue) =>
-            return fail_bounded_binding_rows(
-              Rows(ordering_row_issue(issue)),
-              progress,
-              used + 1,
-            )
+            return fail_bounded_binding_rows(Rows(issue), progress, used + 1)
         }
         used += 1
       }
@@ -1706,6 +1242,7 @@ fn bounded_binding_rows_step(
       }
       CheckUniquePairs => {
         if state.unique_pair >= count {
+          release_binding_sort(state)
           release_slots(state.workspace, count + state.sort_orders.length())
           state.sorted_indices = None
           state.sort_orders = []
@@ -1715,35 +1252,25 @@ fn bounded_binding_rows_step(
         guard state.sorted_indices is Some(indices) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
-        if state.comparison.phase == -1 && !spend_control(state.control, 1) {
-          return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-        }
         let left = indices[state.unique_pair - 1]
         let right = indices[state.unique_pair]
         match
-          bounded_row_comparison_step(
+          compare_binding_sort(
             state,
             left,
             right,
+            0,
             state.sort_orders.length(),
           ) {
-          Ok(None) => {
-            used += 1
-            continue
-          }
-          Ok(Some(0)) =>
+          Ok(0) =>
             return fail_bounded_binding_rows(
               Rows(AssertionDuplicate(left, right)),
               progress,
               used + 1,
             )
-          Ok(Some(_)) => ()
+          Ok(_) => ()
           Err(issue) =>
-            return fail_bounded_binding_rows(
-              Rows(ordering_row_issue(issue)),
-              progress,
-              used + 1,
-            )
+            return fail_bounded_binding_rows(Rows(issue), progress, used + 1)
         }
         state.unique_pair += 1
         used += 1
@@ -1975,8 +1502,8 @@ fn bounded_binding_rows_step(
       }
       ChargeSortNames => {
         if state.column == state.input_names.length() {
-          state.sort_row = 0
-          state.phase = ChargeSortRows
+          state.column = 0
+          state.phase = PrepareSortTerms
           continue
         }
         if state.name_charge is None && !spend_control(state.control, 1) {
@@ -1996,18 +1523,6 @@ fn bounded_binding_rows_step(
           Ok(true) => ()
         }
         state.column += 1
-        used += 1
-      }
-      ChargeSortRows => {
-        if state.sort_row == count {
-          state.column = 0
-          state.phase = PrepareSortTerms
-          continue
-        }
-        if !spend_control(state.control, 1) {
-          return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-        }
-        state.sort_row += 1
         used += 1
       }
       PrepareSortTerms => {
@@ -2055,12 +1570,25 @@ fn bounded_binding_rows_step(
           }
           Ok(Some(column)) => column
         }
+        let positional = @lower.kernel_sort_term_positional_count(
+          kernel,
+          state.column - state.partition_terms,
+        )
+        let members = if positional > 1 {
+          if !reserve_slots(state.workspace, positional + 2) {
+            return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
+          }
+          Some(prepared_positional_members(positional))
+        } else {
+          None
+        }
+        state.positional_sort_members.push(members)
         state.sort_orders.push({ column, descending, nulls_first, })
         state.column += 1
         used += 1
       }
       StartSort => {
-        if state.sort_orders.is_empty() {
+        if state.sort_orders.is_empty() || count < 2 {
           if !reserve_slots(state.workspace, count) {
             return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
           }
@@ -2069,33 +1597,35 @@ fn bounded_binding_rows_step(
           state.phase = SortIdentityRows
           continue
         }
-        // The merge owns two index arrays. Reserve both before its first step.
-        if count > (state.workspace.limit - state.workspace.live) / 2 ||
-          !reserve_slots(state.workspace, count * 2) {
+        let passes = 1L +
+          sort_merge_levels(count) +
+          (if state.distinct ||
+            state.unique_keys is Some(_) ||
+            state.lag is Some(_) ||
+            state.partition_limit is Some(_) {
+            2L
+          } else {
+            0L
+          })
+        guard prepare_sort_keys(
+            state.workspace,
+            count,
+            state.sort_orders.length(),
+            passes,
+          )
+          is Some(keys) else {
           return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
         }
-        state.sort_execution = start_bounded_index_sort_stepped(
-          state.engine,
-          count,
-          fn(left, right) {
-            bounded_row_comparison_step(
-              state,
-              left,
-              right,
-              state.sort_orders.length(),
-            ).map_err(ordering_row_issue)
-          },
-        )
-        guard state.sort_execution is Some(_) else {
-          return fail_bounded_binding_rows(InvalidExecution, progress, used)
-        }
-        state.phase = SortRows
+        state.prepared_sort = Some(keys)
+        state.phase = PrepareSortKeys
         used += 1
       }
       SortIdentityRows => {
         if state.sort_row == count {
           state.sort_row = 0
-          state.phase = if state.distinct {
+          state.phase = if state.unique_keys is Some(_) {
+            CheckUniquePairs
+          } else if state.distinct {
             if !reserve_slots(state.workspace, count) {
               return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
             }
@@ -2119,20 +1649,59 @@ fn bounded_binding_rows_step(
         state.sort_row += 1
         used += 1
       }
-      SortRows => {
+      PrepareSortKeys => {
+        guard state.prepared_sort is Some(keys) else {
+          return fail_bounded_binding_rows(InvalidExecution, progress, used)
+        }
+        match
+          collect_sort_keys(keys, state.control, quantum - used, (row, term) => {
+            let column = state.sort_orders[term].column
+            if state.distinct && state.preserve_presence {
+              prepared_binding_presence(state.input, row, column)
+            } else {
+              require_prepared_cell(
+                prepared_binding_cell(state.input, row, column),
+              )
+            }
+          }) {
+          Ok(work) => used += work
+          Err(issue) =>
+            return fail_bounded_binding_rows(Rows(issue), progress, used)
+        }
+        if used == quantum {
+          continue
+        }
+        state.sort_execution = start_prepared_index_sort(
+          state.engine,
+          state.workspace,
+          count,
+          (left, right) => {
+            compare_binding_sort(state, left, right, 0, keys.width)
+          },
+        )
+        guard state.sort_execution is Some(_) else {
+          return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
+        }
+        state.phase = MergePreparedSort
+        used += 1
+      }
+      MergePreparedSort => {
         guard state.sort_execution is Some(execution) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
-        if state.comparison.phase == -1 && !spend_control(state.control, 1) {
-          return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-        }
-        match advance_bounded_index_sort(execution, 1) {
+        let before = execution.work
+        let poll = advance_bounded_index_sort(execution, quantum - used)
+        used += (execution.work - before).to_int()
+        match poll {
           Err(issue) | Ok(BoundedIndexSortFailed(issue)) =>
             return fail_bounded_binding_rows(Rows(issue), progress, used)
           Ok(BoundedIndexSortStopped(reason)) =>
-            return @bounded.Stopped(reason, progress, used + 1)
-          Ok(BoundedIndexSortContinue) => used += 1
+            return @bounded.Stopped(reason, progress, used)
+          Ok(BoundedIndexSortContinue) => ()
           Ok(BoundedIndexSortComplete(indices)) => {
+            if !(state.available)() {
+              return fail_bounded_binding_rows(InvalidExecution, progress, used)
+            }
             cleanup_bounded_index_sort(execution) |> ignore
             state.sort_execution = None
             release_slots(state.workspace, count)
@@ -2149,12 +1718,19 @@ fn bounded_binding_rows_step(
               InitializeDistinctKeep
             } else if state.lag is Some(_) {
               InitializeLagValues
-            } else if state.sort_only {
-              BeginRow
             } else {
-              ChargeSortedRows
+              if state.partition_limit is None {
+                release_binding_sort(state)
+              }
+              if state.sort_only {
+                BeginRow
+              } else {
+                ChargeSortedRows
+              }
             }
-            used += 1
+            // Returning here keeps the final sort-input check distinct from
+            // the owning output phase's next poll.
+            return @bounded.Continue(progress, used)
           }
         }
       }
@@ -2199,23 +1775,16 @@ fn bounded_binding_rows_step(
         let position = state.lag_position
         if position > 0 {
           let same = match
-            bounded_row_comparison_step(
+            compare_binding_sort(
               state,
               indices[position - 1],
               indices[position],
+              0,
               state.partition_terms,
             ) {
-            Ok(Some(value)) => value == 0
-            Ok(None) => {
-              used += 1
-              continue
-            }
+            Ok(value) => value == 0
             Err(issue) =>
-              return fail_bounded_binding_rows(
-                Rows(ordering_row_issue(issue)),
-                progress,
-                used + 1,
-              )
+              return fail_bounded_binding_rows(Rows(issue), progress, used + 1)
           }
           if !same {
             state.lag_partition_start = position
@@ -2381,9 +1950,6 @@ fn bounded_binding_rows_step(
           continue
         }
         if state.partition_limit is Some(limit) && !state.partition_checked {
-          if state.comparison.phase == -1 && !spend_control(state.control, 1) {
-            return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-          }
           guard state.sorted_indices is Some(indices) else {
             return fail_bounded_binding_rows(InvalidExecution, progress, used)
           }
@@ -2392,20 +1958,17 @@ fn bounded_binding_rows_step(
             true
           } else {
             match
-              bounded_row_comparison_step(
+              compare_binding_sort(
                 state,
                 state.partition_leader,
                 source,
+                0,
                 state.partition_terms,
               ) {
-              Ok(Some(value)) => value != 0
-              Ok(None) => {
-                used += 1
-                continue
-              }
+              Ok(value) => value != 0
               Err(issue) =>
                 return fail_bounded_binding_rows(
-                  Rows(ordering_row_issue(issue)),
+                  Rows(issue),
                   progress,
                   used + 1,
                 )
@@ -4465,21 +4028,13 @@ fn start_bounded_binding_rows_with_input(
     partition_leader: -1,
     partition_taken: 0L,
     partition_checked: false,
-    comparison: {
-      left: -1,
-      right: -1,
-      terms: 0,
-      term: 0,
-      phase: -1,
-      offset: 0,
-      charge: { offset: 0, next: 0, remaining: 0, },
-      tree: NoRowComparison,
-    },
     sort_kernel,
     sort_only,
     engine,
     sort_orders: [],
     sort_execution: None,
+    prepared_sort: None,
+    positional_sort_members: [],
     sorted_indices: None,
     sort_row: 0,
     sort_column: 0,
