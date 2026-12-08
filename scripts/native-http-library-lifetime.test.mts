@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, realpathSync, rmSync} from 'node:fs';
+import {copyFileSync, mkdtempSync, realpathSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -13,22 +13,34 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'actql-http-lifetime-'));
   t.after(() => rmSync(scratch, {recursive: true}));
   const executable = join(scratch, 'diagnostic');
+  const scopedExecutable = join(scratch, 'scoped-diagnostic');
+  const bootstrap = join(root, 'src/platform_native/host_bootstrap');
+  const provider = join(root, 'packages/python-local-runtime/native/pre-root');
+  copyFileSync(join(bootstrap, 'command_read_abi.h'), join(scratch, 'scoped_read.h'));
   function compile(args: readonly string[]) {
     const result = spawnSync('cc', ['-std=c11', '-O0', '-Wall', '-Wextra', '-Werror', ...args],
       {cwd: root, encoding: 'utf8', timeout: 30_000});
     assert.equal(result.status, 0, `${result.error ?? ''}\n${result.stdout}\n${result.stderr}`);
   }
-  compile(['-Wno-unused-parameter', '-pthread', '-DACTQL_HTTP_LIFETIME_TEST',
+  const loaderInputs = ['-Wno-unused-parameter', '-pthread', '-DACTQL_HTTP_LIFETIME_TEST',
     '-I', join(process.env.MOON_HOME, 'include'),
     join(root, 'scripts/fixtures/native-http-library-lifetime.c'),
     join(root, 'src/platform_native/filesystem/filesystem_stub.c'),
     join(process.env.MOON_HOME, 'lib/runtime/runtime.c'),
-    ...(process.platform === 'linux' ? ['-ldl', '-lm'] : []), '-o', executable]);
+    ...(process.platform === 'linux' ? ['-ldl', '-lm'] : [])];
+  compile([...loaderInputs, '-o', executable]);
+  compile([...loaderInputs, '-DACTQL_HTTP_SCOPED_LIFETIME_TEST', '-I', provider,
+    '-I', scratch, '-o', scopedExecutable]);
+  const titles = new Map([
+    ['scoped-original-read', 'HTTP Library and Client reject a foreign Read and keep the original until TLS ACK'],
+    ['tls-ack-retry', 'checked HTTP Library close holds its original TLS image until its ACK'],
+    ['inflight', 'HTTP client refuses a second request while the original request is active'],
+  ]);
   let cases = 0;
   for (const [variant, definitions, modes] of [
     ['no-ssl', [], ['no-ssl', 'ready-child', 'failed-child', 'foreign-process', 'lost-release']],
     ['ssl', ['-DACTQL_HTTP_SSL_CAPABILITY'], ['ssl-pending', 'inflight']],
-    ['tls-ack', ['-DACTQL_HTTP_SSL_CAPABILITY', '-DACTQL_HTTP_TLS_ACK_FIXTURE'], ['tls-ack-retry']],
+    ['tls-ack', ['-DACTQL_HTTP_SSL_CAPABILITY', '-DACTQL_HTTP_TLS_ACK_FIXTURE'], ['tls-ack-retry', 'scoped-original-read']],
     ['unknown', ['-DACTQL_HTTP_UNKNOWN_VERSION_INFO'], ['unknown-pending']],
     ['missing-info', ['-DACTQL_HTTP_OMIT_VERSION_INFO'], ['unknown-pending']],
     ['failed-load', ['-DACTQL_HTTP_OMIT_PERFORM'], ['foreign-failed-finalizer', 'concurrent-failed-load']],
@@ -37,13 +49,10 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
     compile([...(process.platform === 'darwin' ? ['-dynamiclib'] : ['-shared', '-fPIC']),
       ...definitions, join(root, 'scripts/fixtures/native-http-lifetime-library.c'), '-o', module]);
     for (const mode of modes) {
-      const name = mode === 'tls-ack-retry'
-        ? 'checked HTTP Library close holds its original TLS image until its ACK'
-        : mode === 'inflight'
-          ? 'HTTP client refuses a second request while the original request is active'
-          : `${variant}/${mode}`;
+      const name = titles.get(mode) ?? `${variant}/${mode}`;
       await t.test(name, () => {
-        const result = spawnSync(executable, [module, mode], {cwd: root,
+        const program = mode === 'scoped-original-read' ? scopedExecutable : executable;
+        const result = spawnSync(program, [module, mode], {cwd: root,
           encoding: 'utf8', timeout: 10_000});
         assert.equal(result.status, 0, `${variant}/${mode}: ${result.error ?? ''}\n${result.stderr}`);
         assert.match(result.stdout, /^PASS /u);
@@ -51,6 +60,6 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
       });
     }
   }
-  assert.equal(cases, 12);
+  assert.equal(cases, 13);
   console.log(JSON.stringify({cases, physical_requests: 0, public_acceptance: false}));
 });

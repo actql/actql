@@ -1,6 +1,13 @@
 /* Actual existing Owner + loader reference tests. The dynamic test module
  * performs no HTTP/TLS/resolver work; no case is whole Host stop evidence. */
+#ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
+#define ACTQL_NATIVE_COMMAND_STANDARD_MEMORY
+#define ACTQL_SCOPED_READ_ALLOCATOR
+#endif
 #include "../../src/platform_native/http_client/http_client_stub.c"
+#ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
+#include "../../src/platform_native/host_bootstrap/bootstrap_stub.c"
+#endif
 #include <assert.h>
 #include <stdio.h>
 #include <sys/wait.h>
@@ -32,8 +39,75 @@ static void *concurrent_failed_release(void *value) {
   while (!atomic_load(&release_start)) {}
   return (void *)(intptr_t)actql_native_http_retire_failed_library(value);
 }
+#ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
+static void original_read_identity(const char *image) {
+  const unsigned char recipe[32] = {1};
+  const int64_t domain_bytes = 8 * actql_bootstrap_page_bytes();
+  actql_bootstrap_backing *root = actql_bootstrap_acquire(3 * domain_bytes, 1, recipe);
+  assert(actql_bootstrap_claim(root, 1, recipe) == 0);
+  assert(actql_bootstrap_enter_scope(root) == 0);
+  actql_bootstrap_extent *extent[2];
+  actql_bootstrap_region *loan[2];
+  actql_bootstrap_view *view[2];
+  actql_bootstrap_domain *domain[2];
+  for (size_t i = 0; i < 2; ++i) {
+    extent[i] = actql_bootstrap_allocate_in_process_domain(root, domain_bytes);
+    loan[i] = actql_bootstrap_lend_region_in_process(root, extent[i], 0, domain_bytes, 1);
+    view[i] = actql_bootstrap_view_region_in_process(root, extent[i], loan[i], 0, domain_bytes);
+    domain[i] = actql_bootstrap_acquire_domain(view[i]);
+    assert(actql_bootstrap_transfer_domain(domain[i]) == 0);
+  }
+  assert(actql_bootstrap_leave_scope(root) == 0);
+  for (size_t i = 0; i < 2; ++i) assert(actql_bootstrap_prepare_read_context(domain[i]) == 0);
+  assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  moonbit_bytes_t path = bytes(image);
+  actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(image), 256);
+  moonbit_decref(path);
+  assert(actql_native_http_library_ready(library));
+  actql_native_http_client *client = child(library);
+  assert(actql_native_http_client_ready(client));
+  assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
+  assert(actql_bootstrap_enter_read_context(domain[1]) == 0);
+  assert(!actql_native_http_library_ready(library));
+  const char *target = "https://example.invalid/fixture";
+  moonbit_bytes_t url = bytes(target), body = bytes("{}");
+  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2) == 3);
+  assert(actql_bootstrap_leave_read_context(domain[1]) == 0);
+  assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  assert(actql_native_http_library_ready(library));
+  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2) == 0);
+  moonbit_decref(url); moonbit_decref(body);
+  assert(actql_native_http_client_close_checked(client) == 0);
+  assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
+  assert(actql_native_http_library_close_checked(library) == -3);
+  assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
+  assert(actql_native_http_library_close_checked(library) == 0);
+  moonbit_decref(client); moonbit_decref(library);
+  for (size_t i = 0; i < 2; ++i) assert(actql_bootstrap_close_read_context(domain[i]) == 0);
+  assert(actql_bootstrap_enter_scope(root) == 0);
+  for (size_t i = 0; i < 2; ++i) {
+    assert(actql_bootstrap_close_domain(view[i], domain[i]) == 0);
+    assert(actql_bootstrap_close_region_view(root, extent[i], loan[i], view[i]) == 0);
+    assert(actql_bootstrap_return_region(root, extent[i], loan[i]) == 0);
+    assert(actql_bootstrap_retire(root, extent[i]) == 0);
+    moonbit_decref(domain[i]); moonbit_decref(view[i]);
+    moonbit_decref(loan[i]); moonbit_decref(extent[i]);
+  }
+  assert(actql_bootstrap_leave_scope(root) == 0);
+  assert(actql_bootstrap_close(root) == 0);
+  moonbit_decref(root);
+}
+#endif
+
 int main(int argc, char **argv) {
   assert(argc == 3);
+#ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
+  if (!strcmp(argv[2], "scoped-original-read")) {
+    original_read_identity(argv[1]);
+    puts("PASS scoped-original-read");
+    return 0;
+  }
+#endif
   void *observer = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL); assert(observer);
   int (*initialized)(void) = dlsym(observer, "fixture_initialized");
   int (*cleaned)(void) = dlsym(observer, "fixture_cleaned");

@@ -36,7 +36,7 @@ typedef struct curl_slist curl_slist;
 typedef struct curl_waitfd curl_waitfd;
 typedef struct actql_read_context actql_read_context;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-extern void *actql_bootstrap_current_read_context(void);
+extern actql_read_context *actql_bootstrap_current_read_context(void);
 extern int actql_read_context_retain(actql_read_context *);
 extern int actql_read_context_release_after_owner_ack(actql_read_context *);
 #endif
