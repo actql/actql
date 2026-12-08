@@ -399,14 +399,15 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
     // The standard provider uses the complete declared limit for accounting.
     // No amount sized by that limit is allocated at startup.
     let (arena_bytes, selected_control_bytes) = if remote_budget is Some(_) {
-      command_preparation_option(
+      let (bytes, control) = command_preparation_option(
         local_command_backing_layout(read_domain_bytes),
       )
+      if bytes > profile.arena_bytes {
+        return Err(CommandInvalidProfile)
+      }
+      (bytes, control)
     } else {
       (profile.arena_bytes, profile.control_bytes)
-    }
-    if arena_bytes > profile.arena_bytes {
-      return Err(CommandInvalidProfile)
     }
     let host = command_preparation_value(
       @initial_arena.prepare_installed_arena_host(
