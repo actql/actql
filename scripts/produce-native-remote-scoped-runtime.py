@@ -541,10 +541,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
             parts[0] = str(clang)
             parts[1:1] = (["-isysroot", str(sdk), "-mmacosx-version-min=11.0"]
                           if target == 'darwin-arm64' else [
-                              '-D_GNU_SOURCE', '-DACTQL_NATIVE_OWNED_LINUX_PROCESS_DOMAIN',
-                              # Reuse the pinned scoped provider profile and stock
-                              # File layout; select Resident capture separately.
-                              '-DACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY',
+                              '-D_GNU_SOURCE', '-DACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY',
                               *(['-DACTQL_NATIVE_LINUX_X64_RESIDENT_ENTRY'] if entry == ENTRY else []),
                               '-include', str(control_header),
                               # Original LP64 {pointer,size_t,unsigned} record is24; its

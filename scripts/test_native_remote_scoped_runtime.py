@@ -759,8 +759,10 @@ class LinuxBundleComposition(unittest.TestCase):
                              for step in c for arg in step))
         self.assertEqual(sum(any(arg.startswith('-DACTQL_BUNDLE_INITIAL_CONTROL_HEADER=') for arg in step)
                              for step in c), 1)
-        self.assertFalse(any(arg.startswith('-DACTQL_NATIVE_OWNED_LINUX_X64_PROCESS_DOMAIN')
-                             for step in c for arg in step))
+        for define in ('ACTQL_NATIVE_OWNED_LINUX_X64_PROCESS_DOMAIN',
+                       'ACTQL_NATIVE_OWNED_LINUX_PROCESS_DOMAIN'):
+            self.assertFalse(any(arg.split('=', 1)[0] == '-D' + define
+                                 for step in c for arg in step))
 
     def test_linux_bundle_requires_the_exact_control_page_and_target(self):
         for size in (None, 0, 1, 4095, 4097, 8192):
