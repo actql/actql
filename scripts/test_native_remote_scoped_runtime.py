@@ -512,7 +512,7 @@ class HttpComponentRecipeControls(unittest.TestCase):
         library.write_bytes(header)
         dynamic = '(NEEDED) Shared library: [libc.so.6]\n(SONAME) Library soname: [libcurl.so.4]\n'
         exports = '\n'.join('0000 T ' + name for name in
-                            self.http.CURL_EXPORTS | {'curl_actql_native_tls_api_v3'})
+                            self.http.CURL_EXPORTS | {'curl_actql_native_tls_api_v4'})
         return library, dynamic, exports
 
     def test_macos11_profile_is_explicit_and_cannot_retag_original_26_tls(self):
@@ -543,13 +543,13 @@ class HttpComponentRecipeControls(unittest.TestCase):
             with self.subTest(loads=loads), self.assertRaisesRegex(ValueError, 'deployment requirement'):
                 check(loads, '11.0')
 
-    def test_linux_http_requires_the_existing_same_image_read_allocator_export(self):
+    def test_linux_http_requires_the_same_image_tls_retirement_export(self):
         with tempfile.TemporaryDirectory() as temporary:
             library, dynamic, exports = self.image(Path(temporary))
             self.assertEqual(self.http.inspect_linux_component(library, dynamic, exports), ['libc.so.6'])
             with self.assertRaisesRegex(ValueError, 'cleanup or loader export'):
                 self.http.inspect_linux_component(library, dynamic,
-                    '\n'.join(line for line in exports.splitlines() if 'curl_actql_native_tls_api_v3' not in line))
+                    '\n'.join(line for line in exports.splitlines() if 'curl_actql_native_tls_api_v4' not in line))
 
     def test_linux_http_refuses_foreign_abi_dynamic_tls_and_ambient_loader_paths(self):
         with tempfile.TemporaryDirectory() as temporary:

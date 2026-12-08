@@ -170,7 +170,7 @@ class LinuxInspectionTools(unittest.TestCase):
                 text='(NEEDED) Shared library: [libc.so.6]\n(SONAME) Library soname: [libcurl.so.4]\n'
             elif command[0]==str(paths['nm']):
                 if '--defined-only' in command:
-                    text='\n'.join('0000 T '+name for name in P.HTTP.CURL_EXPORTS|{'curl_actql_native_tls_api_v3'})
+                    text='\n'.join('0000 T '+name for name in P.HTTP.CURL_EXPORTS|{'curl_actql_native_tls_api_v4'})
                 elif change_tool:paths['nm'].write_bytes(b'Changed original inspection tool')
             else:self.assertIn(command[0],('/bin/sh',str(paths['cc'])))
             return subprocess.CompletedProcess(command,0,text,'')

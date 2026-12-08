@@ -19,6 +19,10 @@ static void during_request(void *data) {
   actql_native_http_client *client = data;
   assert(actql_native_http_library_close_checked(client->library) == -2);
   assert(actql_native_http_client_close_checked(client) != 0);
+  const char *target = "https://example.invalid/overlap";
+  moonbit_bytes_t url = bytes(target), body = bytes("{}");
+  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2) == 3);
+  moonbit_decref(url); moonbit_decref(body);
   assert(client->ca_path != NULL && !client->closed && client->holder_counted);
 }
 static atomic_int release_waiters;
@@ -90,6 +94,21 @@ int main(int argc, char **argv) {
     assert(!library->released && library->dynamic_library == original);
     assert(actql_native_http_library_close_checked(library) == -3 && cleaned() == expected_cleanup);
     assert(library->dynamic_library == original);
+  } else if (!strcmp(argv[2], "tls-ack-retry")) {
+    int (*attempts)(void) = dlsym(observer, "fixture_tls_release_attempts");
+    assert(attempts && attempts() == 0);
+    assert(library->tls_owned && library->tls_backend_pending);
+    void *image = library->dynamic_library;
+    const actql_http_component_tls_api *original_tls = library->tls_api;
+    assert(actql_native_http_library_close_checked(library) == -3);
+    assert(cleaned() == 1 && attempts() == 1);
+    assert(library->tls_owned && library->tls_backend_pending && !library->released);
+    assert(library->dynamic_library == image && library->tls_api == original_tls);
+    assert(actql_native_http_library_close_checked(library) == 0);
+    assert(cleaned() == 1 && attempts() == 2);
+    assert(!library->tls_owned && !library->tls_backend_pending && library->released);
+    assert(!library->dynamic_library);
+    assert(actql_native_http_library_close_checked(library) == 0 && attempts() == 2);
   } else if (!strcmp(argv[2], "ready-child")) {
     actql_native_http_client *client = child(library); assert(actql_native_http_client_ready(client));
     assert(actql_native_http_test_live_children(library) == 1);

@@ -32,7 +32,7 @@ tls_spec = importlib.util.spec_from_file_location('native_http_tls_recipe',
 TLS = importlib.util.module_from_spec(tls_spec)
 tls_spec.loader.exec_module(TLS)
 
-CURL_EXPORTS = frozenset(('curl_global_init', 'curl_global_init_mem', 'curl_global_cleanup',
+CURL_EXPORTS = frozenset(('curl_global_init', 'curl_global_cleanup',
     'curl_version', 'curl_version_info', 'curl_easy_init', 'curl_easy_setopt',
     'curl_easy_perform', 'curl_easy_getinfo', 'curl_easy_cleanup',
     'curl_easy_strerror', 'curl_slist_append', 'curl_slist_free_all'))
@@ -54,23 +54,6 @@ def original(path: Path) -> dict:
             (after.st_dev, after.st_ino, after.st_mode, after.st_size,
              after.st_mtime_ns, after.st_ctime_ns), 'Input changed while read')
     return {**value, 'dev': str(after.st_dev), 'ino': str(after.st_ino), 'mode': str(after.st_mode)}
-
-
-def bind_model_resolver_allocator(source: Path, patch: dict) -> None:
-    # curl_global_init_mem selects these exact allocator functions before
-    # Curl_async_global_init. c-ares must never bypass them on scoped Reads.
-    path = source / patch['path']
-    before = path.read_bytes()
-    require(hashlib.sha256(before).hexdigest() == patch['beforeSha256'],
-            'Original curl resolver source differs')
-    old = b'  if(ares_library_init(ARES_LIB_INIT_ALL)) {'
-    new = (b'  if(ares_library_init_mem(ARES_LIB_INIT_ALL, Curl_cmalloc, Curl_cfree,\n'
-           b'                           Curl_crealloc)) {')
-    require(before.count(old) == 1, 'Original c-ares allocator boundary differs')
-    after = before.replace(old, new)
-    require(hashlib.sha256(after).hexdigest() == patch['afterSha256'],
-            'Bound curl resolver source differs')
-    path.write_bytes(after)
 
 
 def require_private_model_resolver(exports: str, imports: str) -> None:
@@ -98,7 +81,7 @@ def inspect_linux_component(library: Path, dynamic: str, exports: str) -> list[s
     require(len(dependencies) == len(set(dependencies)) and 'libc.so.6' in dependencies
             and set(dependencies) <= allowed, 'Unselected HTTP shared dependency')
     names = {line.split()[-1].split('@', 1)[0] for line in exports.splitlines() if line.strip()}
-    require(CURL_EXPORTS | {'curl_actql_native_tls_api_v3'} <= names,
+    require(CURL_EXPORTS | {'curl_actql_native_tls_api_v4'} <= names,
             'HTTP original Read/TLS cleanup or loader export is missing')
     return dependencies
 
@@ -231,7 +214,6 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
         model_resolver = {'source': resolver_original, 'version': resolver['version'],
                           'recipe_sha256': resolver_recipe['sha256'],
                           'backend': 'c-ares', 'addressLookup': 'c-ares',
-                          'allocatorPatch': resolver['allocatorPatch'],
                           'staticLibrary': original(resolver_library)}
         model_configure = ['--enable-ares=' + str(resolver_prefix),
                            '--disable-threaded-resolver', '--disable-httpsrr']
@@ -264,8 +246,6 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
                     'Unexpected selected source archive layout')
             tar.extractall(stage, filter='data')
         source_root = stage / top
-        if model_resolver is not None:
-            bind_model_resolver_allocator(source_root, model_resolver['allocatorPatch'])
         build_root = destination / 'build'
         build_root.mkdir()
         configuration = run('configure', ['/bin/sh', str(source_root / 'configure'),
@@ -386,13 +366,10 @@ def inspect_darwin_component(library, openssl, prefix, recipe, owned_openssl_rec
         observed_dependencies.append(name)
     exports = run('observed-exports', ['/usr/bin/nm', '-gU', str(library)])
     names = {line.split()[-1] for line in exports.splitlines() if line.strip()}
-    require({'_' + name for name in ('curl_global_init', 'curl_global_init_mem', 'curl_global_cleanup',
-             'curl_version', 'curl_version_info', 'curl_easy_init', 'curl_easy_setopt',
-             'curl_easy_perform', 'curl_easy_getinfo', 'curl_easy_cleanup',
-             'curl_easy_strerror', 'curl_slist_append', 'curl_slist_free_all')} <= names,
+    require({'_' + name for name in CURL_EXPORTS} <= names,
             'Existing Native HTTP loader symbols are incomplete')
     if owned_openssl_receipt is not None:
-        require('_curl_actql_native_tls_api_v3' in names, 'Original Read/TLS cleanup export is missing')
+        require('_curl_actql_native_tls_api_v4' in names, 'Original Read/TLS cleanup export is missing')
     run('observed-imports', ['/usr/bin/nm', '-u', str(library)])
     return observed_dependencies, minimum[1]
 

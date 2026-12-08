@@ -29,11 +29,4 @@ int actql_read_context_control_scope_clear(void);
 void *actql_native_file_scoped_allocate(size_t);
 void *actql_native_file_scoped_callocate(size_t, size_t);
 void actql_native_file_scoped_free(void *);
-/* Fallible native C storage in the SAME current Read. Never a managed Moon
- * object, generic protectable File extent, or stock-allocation fallback. Free
- * follows original provenance after leave; physical failure stays pending. */
-void *actql_native_private_scoped_allocate(size_t);
-int actql_native_private_scoped_free(void *);
-int actql_native_private_scoped_contains_allocation(actql_read_context *,
-    actql_owned_capacity *, const void *, size_t);
 #endif

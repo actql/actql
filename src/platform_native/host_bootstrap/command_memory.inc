@@ -10,7 +10,7 @@ typedef struct actql_read_context actql_read_context;
 extern void moonbit_panic(void);
 
 enum command_memory_kind {
-    COMMAND_DOMAIN, COMMAND_BUFFER, COMMAND_FILE, COMMAND_PRIVATE
+    COMMAND_DOMAIN, COMMAND_BUFFER, COMMAND_FILE
 };
 
 typedef struct command_memory_allocation {
@@ -314,7 +314,7 @@ int actql_native_owned_retire(actql_owned_capacity *owner, void *allocation) {
     int status = ACTQL_OWNED_INVALID;
     if (known_command_owner(owner)) {
         command_memory_allocation **link = find_command_allocation(&owner->allocations, allocation);
-        if (*link && (*link)->kind != COMMAND_PRIVATE) status = retire_command_memory(link, owner);
+        if (*link) status = retire_command_memory(link, owner);
     }
     unlock_command_memory();
     return status;
@@ -687,13 +687,13 @@ static int release_command_file_outside_read(void *address) {
 #endif
 }
 
-static void *command_read_allocate(size_t bytes, enum command_memory_kind kind) {
+static void *command_file_allocate(size_t bytes) {
     if (!lock_command_memory()) return NULL;
     void *value = NULL;
     actql_read_context *read = command_memory_read;
     if (read && current_command_read(read) && !read->closing)
-        allocate_command_memory(read->owner, read, bytes, 1, kind, &value);
-    else if (!read && !command_memory_read_depth && kind == COMMAND_FILE)
+        allocate_command_memory(read->owner, read, bytes, 1, COMMAND_FILE, &value);
+    else if (!read && !command_memory_read_depth)
         value = allocate_command_file_outside_read(bytes);
     unlock_command_memory();
     return value;
@@ -714,52 +714,32 @@ int actql_native_owned_checked_read_working_status(actql_owned_capacity *owner, 
     return status;
 }
 
-static int command_read_free(void *address, enum command_memory_kind kind) {
+static int command_file_free(void *address) {
     if (!address) return ACTQL_OWNED_OK;
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
     for (actql_owned_capacity *owner = command_memory_owners; owner; owner = owner->next) {
         command_memory_allocation **link = find_command_allocation(&owner->allocations, address);
         if (!*link) continue;
-        if ((*link)->kind == kind) status = retire_command_memory(link, owner);
+        if ((*link)->kind == COMMAND_FILE) status = retire_command_memory(link, owner);
         goto done;
     }
-    if (kind == COMMAND_FILE) status = release_command_file_outside_read(address);
+    status = release_command_file_outside_read(address);
 done:
     unlock_command_memory();
     return status;
 }
 
 void *actql_native_file_scoped_allocate(size_t bytes) {
-    return command_read_allocate(bytes, COMMAND_FILE);
+    return command_file_allocate(bytes);
 }
 
 void *actql_native_file_scoped_callocate(size_t count, size_t bytes) {
-    return (!bytes || count <= SIZE_MAX / bytes) ? command_read_allocate(count * bytes, COMMAND_FILE) : NULL;
+    return (!bytes || count <= SIZE_MAX / bytes) ? command_file_allocate(count * bytes) : NULL;
 }
 
 void actql_native_file_scoped_free(void *address) {
-    if (command_read_free(address, COMMAND_FILE) != ACTQL_OWNED_OK) moonbit_panic();
-}
-
-void *actql_native_private_scoped_allocate(size_t bytes) {
-    return command_read_allocate(bytes, COMMAND_PRIVATE);
-}
-
-int actql_native_private_scoped_free(void *address) {
-    return command_read_free(address, COMMAND_PRIVATE);
-}
-
-int actql_native_private_scoped_contains_allocation(actql_read_context *read,
-    actql_owned_capacity *owner, const void *address, size_t bytes) {
-    if (!address || !bytes || !lock_command_memory()) return ACTQL_OWNED_INVALID;
-    bool valid = known_command_read(read) && read->owner == owner && current_command_read(read);
-    if (valid) {
-        command_memory_allocation *item = *find_command_allocation(&owner->allocations, address);
-        valid = item && item->read == read && item->kind == COMMAND_PRIVATE && bytes <= item->bytes;
-    }
-    unlock_command_memory();
-    return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
+    if (command_file_free(address) != ACTQL_OWNED_OK) moonbit_panic();
 }
 
 int actql_read_context_cleanup_thread_current(actql_read_context *read) {
@@ -786,13 +766,6 @@ int actql_read_context_cleanup_snapshot(actql_read_context *read, uint64_t *out,
             if (item->kind == COMMAND_FILE) {
                 out[2]++;
                 out[3] += pages;
-            } else if (item->kind == COMMAND_PRIVATE) {
-                out[4] += pages;
-                out[5]++;
-                out[6] += item->bytes;
-                out[7] += item->bytes;
-                if (!out[10] || out[10] > item->bytes) out[10] = item->bytes;
-                if (out[11] < item->bytes) out[11] = item->bytes;
             }
         }
     }

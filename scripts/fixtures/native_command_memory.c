@@ -39,30 +39,25 @@ static void requires_original_read(actql_owned_capacity *domain, actql_read_cont
     assert(actql_read_context_current() == read);
     size_t before = domain->ceiling - domain->used - sizeof(command_memory_allocation);
     assert(actql_native_owned_checked_read_working_status(domain, before) == ACTQL_OWNED_OK);
-    void *memory = actql_native_private_scoped_allocate(37);
+    void *memory = actql_native_file_scoped_allocate(37);
     assert(memory != NULL);
     size_t after = before - 37 - sizeof(command_memory_allocation);
     assert(actql_native_owned_checked_read_working_status(domain, before) == ACTQL_OWNED_EXHAUSTED);
     assert(actql_native_owned_checked_read_working_status(domain, after + 1) == ACTQL_OWNED_EXHAUSTED);
-    assert(actql_native_private_scoped_allocate(after + 1) == NULL);
+    assert(actql_native_file_scoped_allocate(after + 1) == NULL);
     assert(actql_native_owned_checked_read_working_status(domain, after) == ACTQL_OWNED_OK);
-    void *remaining = actql_native_private_scoped_allocate(after);
+    void *remaining = actql_native_file_scoped_allocate(after);
     assert(remaining != NULL);
-    assert(actql_native_private_scoped_free(remaining) == ACTQL_OWNED_OK);
+    actql_native_file_scoped_free(remaining);
     assert(actql_native_owned_checked_read_working_status(domain, after) == ACTQL_OWNED_OK);
-    assert(actql_native_private_scoped_contains_allocation(read, domain, memory, 37) == ACTQL_OWNED_OK);
-    assert(actql_native_private_scoped_contains_allocation(read, domain, memory, 38) == ACTQL_OWNED_INVALID);
-    assert(actql_native_private_scoped_contains_allocation(read, domain, (char *)memory + 1, 36) == ACTQL_OWNED_INVALID);
-    assert(actql_native_private_scoped_contains_allocation(foreign, domain, memory, 37) == ACTQL_OWNED_INVALID);
-    assert(actql_native_owned_retire(domain, memory) == ACTQL_OWNED_INVALID);
     assert(actql_read_context_release_after_owner_ack(read) == ACTQL_OWNED_OK);
     assert(actql_read_context_try_close(&read) == ACTQL_OWNED_BUSY);
     assert(actql_read_context_leave(read) == ACTQL_OWNED_OK);
     assert(actql_read_context_try_close(&read) == ACTQL_OWNED_BUSY);
     assert(actql_read_context_enter(read) == ACTQL_OWNED_INVALID);
     assert(actql_read_context_enter_cleanup(read) == ACTQL_OWNED_OK);
-    assert(actql_native_private_scoped_allocate(37) == NULL);
-    assert(actql_native_private_scoped_free(memory) == ACTQL_OWNED_OK);
+    assert(actql_native_file_scoped_allocate(37) == NULL);
+    actql_native_file_scoped_free(memory);
     assert(actql_read_context_leave(read) == ACTQL_OWNED_OK);
     assert(actql_read_context_try_close(&read) == ACTQL_OWNED_OK);
 }
@@ -83,7 +78,6 @@ static void rejects_fork(actql_owned_capacity *domain, actql_read_context *read)
 }
 
 static void bounds_files_outside_read(void) {
-    assert(actql_native_private_scoped_allocate(64) == NULL);
 #if defined(ACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS)
     const size_t count = ACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS;
 #else
@@ -97,7 +91,6 @@ static void bounds_files_outside_read(void) {
 #if defined(ACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS)
     assert(actql_native_file_scoped_allocate(32) == NULL);
 #endif
-    assert(actql_native_private_scoped_free(files[0]) == ACTQL_OWNED_INVALID);
     for (size_t index = 0; index < count; index++) actql_native_file_scoped_free(files[index]);
 }
 

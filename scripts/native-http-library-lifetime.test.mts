@@ -8,9 +8,10 @@ import test from 'node:test';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-test('actual HTTP loader separates absent TLS from unknown or advertised TLS debt', () => {
+test('actual HTTP loader separates absent TLS from unknown or advertised TLS debt', async t => {
   assert(process.env.MOON_HOME, 'The pinned MoonBit runtime is required');
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'actql-http-lifetime-'));
+  t.after(() => rmSync(scratch, {recursive: true}));
   const executable = join(scratch, 'diagnostic');
   function compile(args: readonly string[]) {
     const result = spawnSync('cc', ['-std=c11', '-O0', '-Wall', '-Wextra', '-Werror', ...args],
@@ -27,6 +28,7 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
   for (const [variant, definitions, modes] of [
     ['no-ssl', [], ['no-ssl', 'ready-child', 'failed-child', 'foreign-process', 'lost-release']],
     ['ssl', ['-DACTQL_HTTP_SSL_CAPABILITY'], ['ssl-pending', 'inflight']],
+    ['tls-ack', ['-DACTQL_HTTP_SSL_CAPABILITY', '-DACTQL_HTTP_TLS_ACK_FIXTURE'], ['tls-ack-retry']],
     ['unknown', ['-DACTQL_HTTP_UNKNOWN_VERSION_INFO'], ['unknown-pending']],
     ['missing-info', ['-DACTQL_HTTP_OMIT_VERSION_INFO'], ['unknown-pending']],
     ['failed-load', ['-DACTQL_HTTP_OMIT_PERFORM'], ['foreign-failed-finalizer', 'concurrent-failed-load']],
@@ -35,14 +37,20 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
     compile([...(process.platform === 'darwin' ? ['-dynamiclib'] : ['-shared', '-fPIC']),
       ...definitions, join(root, 'scripts/fixtures/native-http-lifetime-library.c'), '-o', module]);
     for (const mode of modes) {
-      const result = spawnSync(executable, [module, mode], {cwd: root,
-        encoding: 'utf8', timeout: 10_000});
-      assert.equal(result.status, 0, `${variant}/${mode}: ${result.error ?? ''}\n${result.stderr}`);
-      assert.match(result.stdout, /^PASS /u);
-      cases++;
+      const name = mode === 'tls-ack-retry'
+        ? 'checked HTTP Library close holds its original TLS image until its ACK'
+        : mode === 'inflight'
+          ? 'HTTP client refuses a second request while the original request is active'
+          : `${variant}/${mode}`;
+      await t.test(name, () => {
+        const result = spawnSync(executable, [module, mode], {cwd: root,
+          encoding: 'utf8', timeout: 10_000});
+        assert.equal(result.status, 0, `${variant}/${mode}: ${result.error ?? ''}\n${result.stderr}`);
+        assert.match(result.stdout, /^PASS /u);
+        cases++;
+      });
     }
   }
-  assert.equal(cases, 11);
+  assert.equal(cases, 12);
   console.log(JSON.stringify({cases, physical_requests: 0, public_acceptance: false}));
-  rmSync(scratch, {recursive: true});
 });
