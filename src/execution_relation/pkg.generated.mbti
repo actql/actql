@@ -204,6 +204,8 @@ pub fn append_managed_output_values(ManagedOutputValues, Int32, (Int32) -> @valu
 
 pub fn[T] append_managed_producer_bridge_wire(ManagedProducerBridge[T], String, RetainedRowDecodeLimits) -> Result[Unit, ManagedProducerBridgeIssue]
 
+pub fn[T] append_managed_producer_typed_row(MeasuredManagedProducerRow[T]) -> Result[Unit, ManagedProducerBridgeIssue]
+
 pub fn[T] append_managed_publication_bridge_wire(ManagedPublicationBridge[T], String, RetainedRowDecodeLimits) -> Result[Unit, ManagedProducerBridgeIssue]
 
 pub fn append_retained_content_read(RetainedContentRead, String, RetainedRowDecodeLimits, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[Unit, RetainedContentReadIssue]
@@ -1170,7 +1172,11 @@ pub fn[T] managed_view_selection_row(ManagedViewSelection[T], Int32) -> Int32?
 
 pub fn measure_completed_relation_sample_schema(CompletedOutput, RelationSchemaIdentityLimits, (Int32) -> Bool) -> Result[RelationSchemaIdentityLimits, RelationSamplePrefixIssue]
 
+pub fn[T] measure_managed_producer_typed_row(ManagedProducerBridge[T], CompletedOutput, Int32, RetainedRowDecodeLimits) -> MeasuredManagedProducerRow[T]?
+
 pub fn measure_relation_schema_identity(@relation_schema.Schema, RelationSchemaIdentityLimits) -> Result[(Int32, Int32, Int32), RelationSchemaIdentityIssue]
+
+pub fn[T] measured_managed_producer_row_bytes(MeasuredManagedProducerRow[T]) -> Int32
 
 pub fn nest_attached_bytes_output_unit() -> AggregateOutputUnit
 
@@ -2766,6 +2772,8 @@ pub(all) enum ManagedViewRows {
 type ManagedViewSelection[T]
 
 type ManagedViewSelectionPreparation[T]
+
+type MeasuredManagedProducerRow[T]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum NestEnvelopeScope {

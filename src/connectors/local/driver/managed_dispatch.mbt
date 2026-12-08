@@ -193,7 +193,22 @@ fn bind_physical_operation_input(
 pub struct LocalManagedInputTransfer[T] {
   input : @execution.ManagedProducerRead[T]
   append : (String) -> Result[Unit, LocalDispatchIssue]
+  append_original : (
+    @execution.CompletedOutput,
+    Int32,
+    @execution.RetainedRowDecodeLimits,
+  ) -> Result[Unit, LocalDispatchIssue]
   finish : () -> Result[Unit, LocalDispatchIssue]
+}
+
+///|
+priv enum LocalManagedTransferRow {
+  WireRow(String)
+  OriginalRow(
+    @execution.CompletedOutput,
+    Int32,
+    @execution.RetainedRowDecodeLimits,
+  )
 }
 
 ///|
@@ -284,6 +299,10 @@ pub struct LocalManagedDispatchOperations[T] {
   ]
   output_rows : () -> Int32
   output_row : (Int32) -> Result[String, LocalDispatchIssue]
+  transfer_original_row : (LocalManagedInputTransfer[T], Int32) -> Result[
+    Unit,
+    LocalDispatchIssue,
+  ]
   visit_continuation_relation : ((
     (
       @execution.ManagedCompletedOutput[T],
@@ -566,12 +585,30 @@ fn local_managed_logical_work_diagnostic_capacity() -> (Int64, Int64)? {
 }
 
 ///|
-/// Pure projection of the managed route's complete existing diagnostic frame.
-/// It neither changes the materializer quote nor admits another allocation.
+fn local_managed_retained_control_capacity() -> (Int64, Int64)? {
+  // One outbound row closure borrows scratch, state and the producer's
+  // bounds. Its nine captured references and its operations slot live
+  // alongside the original row writer for the whole task.
+  guard local_managed_logical_work_diagnostic_capacity() is Some((r, e)) &&
+    @execution.preparation_representation_cost({
+      record_headers: 1L,
+      reference_slots: 10L,
+      scalar_words: 0L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(transfer) else {
+    return None
+  }
+  Some((r + transfer, e + transfer))
+}
+
+///|
+/// Project the managed route's fixed diagnostic and outbound transfer controls.
 fn local_managed_task_capacity(
   capacity : @strategy.PhysicalEnvelope,
 ) -> @strategy.PhysicalEnvelope? {
-  guard local_managed_logical_work_diagnostic_capacity()
+  guard local_managed_retained_control_capacity()
     is Some((diagnostic_retained, diagnostic_execution)) &&
     @execution.checked_preparation_add_product(
       capacity.retained_bytes,
@@ -1019,7 +1056,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     return Err(Configuration(InvalidLimits))
   }
   guard local_managed_scalar_overlap_control_capacity() is Some(controls) &&
-    local_managed_logical_work_diagnostic_capacity()
+    local_managed_retained_control_capacity()
     is Some((diagnostic_retained, diagnostic_execution)) &&
     local_managed_finalization_diagnostic_control_capacity()
     is Some(finalization_controls) &&
@@ -1913,18 +1950,48 @@ pub fn[T] start_local_managed_dispatch(
     let copied_nodes = Ref(0L)
     let copied_text = Ref(0L)
     let copied_extent = Ref(0L)
-    transfers.push(LocalManagedInputTransfer::{
-      input: managed,
-      append: row => {
+    let append_row = fn(row : LocalManagedTransferRow) {
+      with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
         with_local_managed_import_mutation(import_mutating, fn() {
           guard handle.val is Some(bridge) &&
             local_managed_input_writes_open(live.val, settled.val, disposed.val) else {
             return Err(Configuration(InputUnavailable))
           }
-          let bytes = match
-            managed_row_transfer_bytes(row, setup.imports.wire.max_bytes) {
-            Ok(value) => value
-            Err(issue) => return Err(issue)
+          let limits = setup.imports.row
+          let (measured, bytes) = match row {
+            WireRow(text) =>
+              match
+                managed_row_transfer_bytes(text, setup.imports.wire.max_bytes) {
+                Ok(value) => (None, value)
+                Err(issue) => return Err(issue)
+              }
+            OriginalRow(original, ordinal, source_limits) => {
+              if limits.max_depth > 64 {
+                return Err(Configuration(InputUnavailable))
+              }
+              let bounds = {
+                ..limits,
+                max_bytes: Int32::min(
+                  limits.max_bytes,
+                  Int32::min(
+                    setup.imports.wire.max_bytes,
+                    source_limits.max_bytes,
+                  ),
+                ),
+                max_nodes: Int32::min(limits.max_nodes, source_limits.max_nodes),
+                max_depth: Int32::min(limits.max_depth, source_limits.max_depth),
+              }
+              guard @execution.measure_managed_producer_typed_row(
+                  bridge, original, ordinal, bounds,
+                )
+                is Some(value) else {
+                return Err(Configuration(InputUnavailable))
+              }
+              (
+                Some(value),
+                @execution.measured_managed_producer_row_bytes(value).to_int64(),
+              )
+            }
           }
           match
             @strategy.charge_task_execution_transfer(
@@ -1975,12 +2042,15 @@ pub fn[T] start_local_managed_dispatch(
           copied_nodes.val = nodes
           copied_text.val = text
           copied_extent.val = extent
-          match
-            @execution.append_managed_producer_bridge_wire(
-              bridge,
-              row,
-              setup.imports.row,
-            ) {
+          let appended = match row {
+            WireRow(text) =>
+              @execution.append_managed_producer_bridge_wire(
+                bridge, text, limits,
+              )
+            OriginalRow(_, _, _) =>
+              @execution.append_managed_producer_typed_row(measured.unwrap())
+          }
+          match appended {
             Err(_) => Err(Configuration(InputUnavailable))
             Ok(_) => {
               // The row's parser and worst-case copied DATA were funded before
@@ -2002,28 +2072,39 @@ pub fn[T] start_local_managed_dispatch(
             }
           }
         })
+      })
+    }
+    // Both input representations share one pinned append. Keep the finished
+    // transfer itself in the operations array instead of a second wrapper.
+    transfers.push(LocalManagedInputTransfer::{
+      input: managed,
+      append: row => append_row(WireRow(row)),
+      append_original: (original, row, limits) => {
+        append_row(OriginalRow(original, row, limits))
       },
       finish: fn() {
-        guard handle.val is Some(bridge) &&
-          local_managed_input_writes_open(live.val, settled.val, disposed.val) else {
-          return Err(Configuration(InputUnavailable))
-        }
-        match
-          @execution.finish_managed_producer_bridge(
-            bridge,
-            setup.metadata.bridge_entries,
-            setup.metadata.name_bytes,
-          ) {
-          Ok(value) => {
-            guard install_local_managed_input_read(
-              reads, pending_reads, read_index, value,
-            ) else {
-              return Err(Configuration(InputUnavailable))
-            }
-            Ok(())
+        with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
+          guard handle.val is Some(bridge) &&
+            local_managed_input_writes_open(live.val, settled.val, disposed.val) else {
+            return Err(Configuration(InputUnavailable))
           }
-          Err(_) => Err(Configuration(InputUnavailable))
-        }
+          match
+            @execution.finish_managed_producer_bridge(
+              bridge,
+              setup.metadata.bridge_entries,
+              setup.metadata.name_bytes,
+            ) {
+            Ok(value) => {
+              guard install_local_managed_input_read(
+                reads, pending_reads, read_index, value,
+              ) else {
+                return Err(Configuration(InputUnavailable))
+              }
+              Ok(())
+            }
+            Err(_) => Err(Configuration(InputUnavailable))
+          }
+        })
       },
     })
   }
@@ -2498,24 +2579,7 @@ pub fn[T] start_local_managed_dispatch(
     result
   }
   let operations : LocalManagedDispatchOperations[T] = {
-    inputs: FixedArray::makei(transfers.length(), index => {
-      let transfer = transfers[index]
-      {
-        ..transfer,
-        append: row => {
-          with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
-            (transfer.append)(row)
-          })
-        },
-        finish: () => {
-          with_managed_scratch_use(
-            scratch_uses,
-            release_owned_scratch,
-            transfer.finish,
-          )
-        },
-      }
-    }),
+    inputs: FixedArray::from_array(transfers),
     retained_inputs: FixedArray::makei(retained_transfers.length(), index => {
       let transfer = retained_transfers[index]
       {
@@ -3423,6 +3487,22 @@ pub fn[T] start_local_managed_dispatch(
         }
       }
       read(row, extent).map_err(_ => Configuration(InputUnavailable))
+    },
+    transfer_original_row: (transfer, row) => {
+      with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
+        guard live.val &&
+          !disposed.val &&
+          finalization_ready.val &&
+          retained.val is Some(_) &&
+          ordinary.val is Some(original) else {
+          return Err(Configuration(InputUnavailable))
+        }
+        let limits = setup.imports.row
+        (transfer.append_original)(original, row, {
+          ..limits,
+          max_bytes: output_row_extent.val.unwrap_or(limits.max_bytes),
+        })
+      })
     },
     visit_continuation_relation: if @strategy.captured_relation_sample_start_selected(
         setup.run,

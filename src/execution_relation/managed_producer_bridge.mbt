@@ -185,6 +185,15 @@ pub fn[T] append_managed_producer_bridge_wire(
       return Err(Wire(issue))
     }
   }
+  append_managed_producer_bridge_cells(bridge, schema, values)
+}
+
+///|
+fn[T] append_managed_producer_bridge_cells(
+  bridge : ManagedProducerBridge[T],
+  schema : @schema.Schema,
+  values : Array[@admitted.CheckedValue?],
+) -> Result[Unit, ManagedProducerBridgeIssue] {
   let appended = if @schema.all_fields_required(schema) {
     append_admitted_output(bridge.admitted, values.map(value => value.unwrap()))
   } else {

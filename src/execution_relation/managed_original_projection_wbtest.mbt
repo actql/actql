@@ -66,6 +66,73 @@ test "managed full completed projection preserves original output through public
     (_ : Unit) => Some(material),
   ).unwrap()
   let completed = complete_managed_output(port, ()).unwrap()
+  // This original's UTF-8, decoded-key, node and depth charges are the
+  // same as the legacy row codec, including exact-cap acceptance.
+  let receiver = typed_receiver(
+    owner,
+    "[{\"select\":[\"a\",\"b\"]}]",
+    target=Step(0),
+  )
+  let input = prepare_managed_producer_read(
+    receiver, 0, owner, completed, 1000, 10000,
+  ).unwrap()
+  let typed = prepare_managed_producer_bridge(
+    input,
+    2,
+    stream_value_limits(),
+    1000,
+    10000,
+  ).unwrap()
+  let limits : RetainedRowDecodeLimits = {
+    max_bytes: 13,
+    max_nodes: 3,
+    max_depth: 1,
+    max_text_bytes: 2,
+  }
+  for
+    short in [
+      { ..limits, max_bytes: 12, },
+      { ..limits, max_nodes: 2, },
+      { ..limits, max_depth: 0, },
+      { ..limits, max_text_bytes: 1, },
+    ] {
+    assert_true(
+      measure_managed_producer_typed_row(typed, original, 0, short) is None,
+    )
+  }
+  let foreign = managed_projection_original(owner)
+  assert_true(
+    measure_managed_producer_typed_row(typed, foreign, 0, limits) is None,
+  )
+  assert_true(
+    measure_managed_producer_typed_row(typed, original, 1, limits) is None,
+  )
+  for row in 0..<2 {
+    let measured = measure_managed_producer_typed_row(
+      typed, original, row, limits,
+    ).unwrap()
+    let wire = completed_output_row_wire(original, row, 13, 3, 1).unwrap()
+    assert_eq(measured_managed_producer_row_bytes(measured), wire.length())
+    append_managed_producer_typed_row(measured).unwrap()
+  }
+  let read = finish_managed_producer_bridge(typed, 1000, 10000).unwrap()
+  assert_eq(producer_read_row_count(read), 2)
+  assert_true(producer_read_cell(read, 0, 0) is Some(Number(1.0)))
+  close_managed_producer_bridge(typed)
+  assert_false(producer_read_available(read))
+  let revoked = prepare_managed_producer_bridge(
+    input,
+    2,
+    stream_value_limits(),
+    1000,
+    10000,
+  ).unwrap()
+  let measured = measure_managed_producer_typed_row(
+    revoked, original, 0, limits,
+  ).unwrap()
+  original_live.val = false
+  assert_true(append_managed_producer_typed_row(measured) is Err(Unavailable))
+  original_live.val = true
   let geometry = managed_publication_bridge_import_geometry(
     completed, material, 1000, 10000,
   ).unwrap()

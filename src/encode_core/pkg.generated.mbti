@@ -108,6 +108,8 @@ pub fn key(Writer, String) -> Unit raise EncodeFailure
 
 pub fn measurement_operation_construction_extent() -> MeasurementOperationConstruction
 
+pub fn measuring_row_writer(Int32, Int32, Int32, Int32) -> Writer raise EncodeFailure
+
 pub fn measuring_writer(Int32, Int32, Int32) -> Writer raise EncodeFailure
 
 pub fn measuring_writer_construction_extent(Int32, Int32, unordered_depth? : Int32) -> @decode_shape.CollectionConstructionExtent?

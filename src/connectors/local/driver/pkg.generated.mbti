@@ -267,6 +267,7 @@ pub struct LocalManagedDispatchOperations[T] {
   complete_carrier : () -> Result[@execution_relation.CarrierManagedCompletedOutput, LocalDispatchIssue]
   output_rows : () -> Int32
   output_row : (Int32) -> Result[String, LocalDispatchIssue]
+  transfer_original_row : (LocalManagedInputTransfer[T], Int32) -> Result[Unit, LocalDispatchIssue]
   visit_continuation_relation : (((@execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, () -> Bool) -> Unit) -> Bool)?
   material : () -> @execution_relation.ManagedRetainedOutput[T]?
   carrier_material : () -> @managed_carrier_runtime.Material?
@@ -282,6 +283,7 @@ pub struct LocalManagedDispatchOperations[T] {
 pub struct LocalManagedInputTransfer[T] {
   input : @execution_relation.ManagedProducerRead[T]
   append : (String) -> Result[Unit, LocalDispatchIssue]
+  append_original : (@execution_relation.CompletedOutput, Int32, @execution_relation.RetainedRowDecodeLimits) -> Result[Unit, LocalDispatchIssue]
   finish : () -> Result[Unit, LocalDispatchIssue]
 }
 

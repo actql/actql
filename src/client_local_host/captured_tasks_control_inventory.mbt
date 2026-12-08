@@ -105,9 +105,9 @@ fn local_tasks_control_capacity(
   }
   // At most one Host drive is active. Its fenced Ref (1H/1W), entry
   // closure (1H/2R), guarded execute and advance (2H/4R/1W) and copy of
-  // LocalManagedDispatchOperations (1H/23R/1W) coexist with the task table.
+  // LocalManagedDispatchOperations (1H/24R/1W) coexist with the task table.
   let (drive_headers, drive_refs, drive_words) = if host_drive {
-    (5L, 29L, 3L)
+    (5L, 30L, 3L)
   } else {
     (0L, 0L, 0L)
   }

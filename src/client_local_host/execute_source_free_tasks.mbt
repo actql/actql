@@ -603,11 +603,7 @@ fn execute_local_tasks_guarded(
       for offset = 0; offset < rows; {
         let end = offset + Int32::min(transfer_quantum, rows - offset)
         for row in offset..<end {
-          let wire = match (producer.operations.output_row)(row) {
-            Ok(value) => value
-            Err(issue) => return reject(Driver(issue))
-          }
-          match (transfer.append)(wire) {
+          match (producer.operations.transfer_original_row)(transfer, row) {
             Ok(_) => ()
             Err(issue) => return reject(Driver(issue))
           }

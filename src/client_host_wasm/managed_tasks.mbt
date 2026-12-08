@@ -560,13 +560,9 @@ pub fn feed_managed_task(
           })
           .map_err(issue => @local_run.Managed(issue))
         } else {
-          match (parent.output_row)(row) {
-            Err(issue) => Err(@local_run.Managed(issue))
-            Ok(wire) =>
-              (transfer.append)(wire)
-              .map(_ => record.input_row += 1)
-              .map_err(issue => @local_run.Managed(issue))
-          }
+          (parent.transfer_original_row)(transfer, row)
+          .map(_ => record.input_row += 1)
+          .map_err(issue => @local_run.Managed(issue))
         }
       }
       _ => Err(@local_run.UnsupportedCapability)
