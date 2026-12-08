@@ -132,6 +132,9 @@ int main(void) {
     assert(command_extent_lend(root, &extent_storage, 8 * page, &loan) == ACTQL_OWNED_OK);
     actql_owned_extent_view view = {0};
     requires_original_domain(root, &extent_storage, &loan, &view);
+    assert(command_owner_close(&root) == ACTQL_OWNED_BUSY);
+    assert(command_owner_enter(root) == ACTQL_OWNED_OK);
+    assert(command_owner_leave(root) == ACTQL_OWNED_OK);
     assert(command_domain_acquire(&domain_storage, &extent_storage, &view, &domain) == ACTQL_OWNED_OK);
     assert(command_domain_matches_view(domain, &view, getpid()) == ACTQL_OWNED_OK);
     assert(command_domain_matches_view(domain, &view, (int64_t)getpid() + 1) == ACTQL_OWNED_INVALID);
@@ -145,6 +148,9 @@ int main(void) {
     native_read_initialize(&second);
     assert(native_read_attach_storage(&first, domain) == ACTQL_OWNED_OK);
     assert(native_read_attach_storage(&second, domain) == ACTQL_OWNED_OK);
+    assert(command_owner_leave(domain) == ACTQL_OWNED_OK);
+    assert(command_domain_close(&extent_storage, &view, &domain) == ACTQL_OWNED_BUSY);
+    assert(command_owner_enter(domain) == ACTQL_OWNED_OK);
     requires_original_read(domain, &first, &second);
     assert(native_read_begin_close(&second));
     assert(native_read_detach_storage(&second) == ACTQL_OWNED_OK);

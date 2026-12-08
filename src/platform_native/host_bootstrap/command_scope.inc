@@ -23,7 +23,7 @@ struct actql_owned_capacity {
     uint64_t generation;
     unsigned char recipe[32];
     uint64_t work[5];
-    bool work_overflow, transferred, closing, bound;
+    bool work_overflow, transferred, bound;
 };
 
 static _Atomic pid_t command_memory_process;
@@ -54,7 +54,7 @@ static bool command_owner_entered(const actql_owned_capacity *owner) {
 }
 
 static bool current_command_owner(const actql_owned_capacity *owner) {
-    return command_owner_entered(owner) && owner->transferred && !owner->closing;
+    return command_owner_entered(owner) && owner->transferred;
 }
 
 static size_t command_round(size_t bytes, size_t unit) {
@@ -91,9 +91,7 @@ static bool initialize_command_owner(actql_owned_capacity *owner, size_t limit, 
 static int close_command_owner(actql_owned_capacity **slot) {
     actql_owned_capacity *owner = *slot;
     if (!known_command_owner(owner)) return ACTQL_OWNED_INVALID;
-    if (owner->active) return ACTQL_OWNED_BUSY;
-    owner->closing = true;
-    if (owner->readers || owner->children) return ACTQL_OWNED_BUSY;
+    if (owner->active || owner->readers || owner->children) return ACTQL_OWNED_BUSY;
     owner->original = NULL;
     *slot = NULL;
     return ACTQL_OWNED_OK;
@@ -113,7 +111,7 @@ static int command_backing_acquire(actql_owned_capacity *storage, size_t limit,
 static int command_owner_claim(actql_owned_capacity *owner, uint64_t generation,
     const unsigned char recipe[32]) {
     if (!recipe || !lock_command_memory()) return ACTQL_OWNED_INVALID;
-    bool valid = known_command_owner(owner) && !owner->view && !owner->closing &&
+    bool valid = known_command_owner(owner) && !owner->view &&
         !owner->transferred && owner->generation == generation &&
         memcmp(owner->recipe, recipe, sizeof(owner->recipe)) == 0;
     if (valid) owner->transferred = true;
@@ -124,7 +122,7 @@ static int command_owner_claim(actql_owned_capacity *owner, uint64_t generation,
 static int command_owner_enter(actql_owned_capacity *owner) {
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     bool valid = known_command_owner(owner) && owner->transferred &&
-        !owner->closing && (!command_memory_owner || command_memory_owner == owner) &&
+        (!command_memory_owner || command_memory_owner == owner) &&
         command_memory_owner_depth < SIZE_MAX && owner->active < SIZE_MAX;
     if (valid) {
         command_memory_owner = owner;
@@ -226,8 +224,8 @@ static int command_owner_bound(actql_owned_capacity *owner, size_t bytes) {
 
 static int command_owner_rounded_bytes(actql_owned_capacity *owner, size_t bytes, uint64_t *out) {
     if (!out || *out || !lock_command_memory()) return ACTQL_OWNED_INVALID;
-    size_t rounded = known_command_owner(owner) && owner->transferred &&
-        !owner->closing ? command_round(bytes, owner->page_size) : 0;
+    size_t rounded = known_command_owner(owner) && owner->transferred
+        ? command_round(bytes, owner->page_size) : 0;
     if (rounded && rounded <= owner->limit) *out = rounded;
     unlock_command_memory();
     return *out ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
@@ -365,7 +363,7 @@ static bool command_domain_current(const actql_owned_capacity *owner,
 static int command_domain_claim(actql_owned_capacity *owner) {
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     bool valid = known_command_owner(owner) && command_domain_current(owner, owner->view) &&
-        !owner->transferred && !owner->closing;
+        !owner->transferred;
     if (valid) owner->transferred = true;
     unlock_command_memory();
     return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
