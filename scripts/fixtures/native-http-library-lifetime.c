@@ -58,7 +58,11 @@ static void original_read_identity(const char *image) {
     assert(actql_bootstrap_transfer_domain(domain[i]) == 0);
   }
   assert(actql_bootstrap_leave_scope(root) == 0);
-  for (size_t i = 0; i < 2; ++i) assert(actql_bootstrap_prepare_read_context(domain[i]) == 0);
+  for (size_t i = 0; i < 2; ++i) {
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 1);
+    assert(actql_bootstrap_prepare_read_context(domain[i]) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
+  }
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
   moonbit_bytes_t path = bytes(image);
   actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(image), 256);
@@ -81,6 +85,7 @@ static void original_read_identity(const char *image) {
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   assert(actql_native_http_library_close_checked(library) == -3);
   assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
+  assert(Moonbit_rc_count(Moonbit_object_header(domain[0])) == 2);
   // Reenter the same original for cleanup. The pending close must retain the
   // old Library while refusing to acquire a replacement loader reference.
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
@@ -92,7 +97,12 @@ static void original_read_identity(const char *image) {
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   assert(actql_native_http_library_close_checked(library) == 0);
   moonbit_decref(client); moonbit_decref(library);
-  for (size_t i = 0; i < 2; ++i) assert(actql_bootstrap_close_read_context(domain[i]) == 0);
+  for (size_t i = 0; i < 2; ++i) {
+    assert(actql_bootstrap_close_read_context(domain[i]) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 1);
+    assert(actql_bootstrap_close_read_context(domain[i]) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 1);
+  }
   assert(actql_bootstrap_enter_scope(root) == 0);
   for (size_t i = 0; i < 2; ++i) {
     assert(actql_bootstrap_close_domain(view[i], domain[i]) == 0);

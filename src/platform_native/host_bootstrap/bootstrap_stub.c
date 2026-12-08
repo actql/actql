@@ -813,6 +813,9 @@ static int32_t prepare_read_context_original(actql_bootstrap_domain *record,
     if (status == ACTQL_OWNED_OK)
         status = actql_read_context_create(record->lease, &record->read_context);
     if (status == ACTQL_OWNED_OK) {
+        /* C component holders borrow the embedded Read identity. Pin the
+         * receiver on this managed call until explicit Read retirement. */
+        moonbit_incref(record);
         status = actql_read_context_retain(record->read_context);
         if (status == ACTQL_OWNED_OK) record->read_user = true;
     }
@@ -934,7 +937,9 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_read_context(
         if (status != ACTQL_OWNED_OK) return status;
         record->read_user = false;
     }
-    return actql_read_context_try_close(&record->read_context);
+    int status = actql_read_context_try_close(&record->read_context);
+    if (status == ACTQL_OWNED_OK) moonbit_decref(record);
+    return status;
 #else
     (void)record;
     return ACTQL_OWNED_INVALID;

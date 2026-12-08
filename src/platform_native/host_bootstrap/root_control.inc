@@ -81,6 +81,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_prepare_root_control(
     native_read_initialize(&record->control_lifetime);
     int status = actql_read_context_create(record->lease, &record->control_context);
     if (status == ACTQL_OWNED_OK) {
+        moonbit_incref(record);
         status = actql_read_context_retain(record->control_context);
         if (status == ACTQL_OWNED_OK) record->control_user = true;
     }
@@ -242,7 +243,9 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_root_control(
         record->control_user = false;
     }
     if (record->control_context == NULL) return ACTQL_OWNED_OK;
-    return actql_read_context_try_close(&record->control_context);
+    int status = actql_read_context_try_close(&record->control_context);
+    if (status == ACTQL_OWNED_OK) moonbit_decref(record);
+    return status;
 #else
     (void)record;
     return ACTQL_OWNED_INVALID;
