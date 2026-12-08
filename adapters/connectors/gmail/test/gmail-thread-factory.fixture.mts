@@ -16,7 +16,8 @@ import {installRowSourceAuthorization,openRowSourceCredentialSite,installedRowCr
   from '../../../host-node/installed-row-source.mjs';
 import {createInstalledHostServices,retainInstalledHostServiceInstallation}
   from '../../../host-node/installed-host-services.mjs';
-import {createInstalledCredentialSourceReader,installedJsonSourceReaderLimitNames} from '../../../host-node/installed-credential-source-reader.mjs';
+import {installedJsonSourceReaderLimitNames} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {prepareGmailThreadReadSequence,GMAIL_THREAD_LIST_OPERATION}
   from '../site/gmail-thread-read.mjs';
 import {threadReadFixture,threadRowOwner,threadReadLimits,threadRowSchema} from './gmail-thread-read.fixture.mjs';

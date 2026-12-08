@@ -174,7 +174,7 @@ test('metadata control without bindControl refuses credential HTTP before claim 
   const f = await fixture(t, () => createInstallationPreparationMetadata(moon));
   await f.run(async x => {
     const authorization = x.authorization(0);
-    await assert.rejects(x.call(0, {}, authorization), {code: 'CredentialHttpAdmissionUnavailable'});
+    await assert.rejects(async () => x.call(0, {}, authorization), {code: 'CredentialHttpAdmissionUnavailable'});
     assert.deepEqual(x.journal.recover(), []);
     assert.equal(f.secrets(), 0);
     assert.deepEqual(f.requests(), []);

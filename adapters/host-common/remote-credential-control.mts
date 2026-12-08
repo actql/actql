@@ -15,28 +15,39 @@ type CredentialHttpBindings = {
   clientCredentialHttpObserveResponseHeaders(names: readonly string[], raw: readonly string[]): unknown;
   clientCredentialHttpOutcome(method: string, reachedTransport: boolean,
     hasResponse: boolean, status: number): unknown;
+  clientCredentialHttpTextOriginalMatches?(projection: readonly string[], useCid: string, grantCid: string,
+    useId: string, observedVerb: string, expectedVerb: string, observedTarget: string,
+    expectedTarget: string, observedBytes: number, expectedBytes: number, observedBody: string,
+    expectedBody: string): boolean;
 };
 
-const admissions = new WeakMap<object, CredentialHttpBindings>();
+const admissions = new WeakMap<object, Readonly<{bindings: CredentialHttpBindings; runtime: unknown}>>();
 
 // Bind the pure policy to the same Common runtime as the grant. Only the
 // physical Host owns JS values, origin and body storage.
 export function registerCredentialHttpAdmission<Control extends object>(control: Control, moon: unknown): Control {
   const {clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
-    clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome} =
-    (moon ?? {}) as Partial<CredentialHttpBindings>;
+    clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome,
+    clientCredentialHttpTextOriginalMatches} = (moon ?? {}) as Partial<CredentialHttpBindings>;
   if (typeof clientCredentialHttpAdmission === 'function' &&
       typeof clientCredentialHttpHeaderCounts === 'function' &&
       typeof clientCredentialHttpObserveResponseHeaders === 'function' &&
       typeof clientCredentialHttpOutcome === 'function') {
-    admissions.set(control, Object.freeze({clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
-      clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome}));
+    const bindings = Object.freeze({clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
+      clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome, clientCredentialHttpTextOriginalMatches});
+    admissions.set(control, Object.freeze({bindings, runtime: moon}));
   }
   return control;
 }
 
+export function credentialHttpRequestRuntime(control: unknown) {
+  return control !== null && (typeof control === 'object' || typeof control === 'function')
+    ? admissions.get(control)?.runtime
+    : undefined;
+}
+
 export function credentialHttpAdmission(control: object) {
-  const admission = admissions.get(control);
+  const admission = admissions.get(control)?.bindings;
   if (admission === undefined) throw Object.assign(new Error('CredentialHttpAdmissionUnavailable'),
     {code: 'CredentialHttpAdmissionUnavailable'});
   return admission;

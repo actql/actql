@@ -1,6 +1,9 @@
 import {types as nodeTypes} from 'node:util';
 import {credentialInvocationBindingKeys as bindingKeys} from './credential-scope-fields.generated.mjs';
-import {exchangeLimits, ownHttpRequest, ownHttpByteRequest, ownResponseHeaderNames} from './http-exchange.mjs';
+import {exchangeLimits, ownHttpRequest, ownHttpByteRequest, ownResponseHeaderNames,
+  type HttpRequestValidation} from './http-exchange.mjs';
+import {ownRuntimeRequestValidation} from './node-http-request-validation.mjs';
+import {credentialHttpRequestRuntime} from './remote-credential-control.mjs';
 
 type UncheckedControl = {kind?: unknown; scopeFields(scope: unknown): unknown; subjectFields(): unknown};
 type UncheckedAuthorization = {useId?: unknown; scope?: unknown; grant?: unknown};
@@ -23,6 +26,7 @@ type TargetOperations = Map<string, Readonly<{method: string; path: string;
   headers: ReturnType<typeof ownHttpRequest>['headers']; body?: string}>>;
 type TargetReadPlan = Readonly<{
   slot: TargetSlot; rowCount: number; operation: string; assertCurrent?: () => unknown; signal?: AbortSignal;
+  validation?: HttpRequestValidation;
   authorizationForRow(index: number): RowAuthorization | PromiseLike<RowAuthorization>;
   readChild(original: RowAuthorization, input: RowAuthorization & Readonly<{
     operations?: TargetOperations; maxRequestBytes: number; maxResponseBytes: number;
@@ -133,6 +137,15 @@ export function invokeScopedCredentialOperation(request: ScopedOperation) {
   return invokeCredentialRequest(request, request);
 }
 
+export function invocationRequestValidation(credential: unknown) {
+  if (credential === null || typeof credential !== 'object' || nodeTypes.isProxy(credential)) return undefined;
+  const control = Object.getOwnPropertyDescriptor(credential, 'control');
+  if (control && Object.hasOwn(control, 'value')) {
+    return ownRuntimeRequestValidation(credentialHttpRequestRuntime(control.value));
+  }
+  return undefined;
+}
+
 function invokeCredentialRequest({
   operation,
   method,
@@ -156,13 +169,14 @@ function invokeCredentialRequest({
       typeof operation !== 'string' || operation.length === 0 ||
       typeof method !== 'string' || typeof path !== 'string' ||
       (body !== undefined && typeof body !== 'string')) fail();
+  const validation = invocationRequestValidation(credential);
   const binary = bodyBytes !== undefined || bodyMediaType !== undefined;
   const request = binary
     ? ownHttpByteRequest({method, path, query, headers, body, bodyBytes,
-      bodyMediaType, maxBodyBytes: maxRequestBytes})
+      bodyMediaType, maxBodyBytes: maxRequestBytes}, validation)
     : ownHttpRequest({method, path, query, headers, body}, installedLimits === undefined ? undefined
-      : {maxTargetBytes: installedLimits.maxTargetBytes});
-  const observed = ownResponseHeaderNames(responseHeaders);
+      : {maxTargetBytes: installedLimits.maxTargetBytes}, validation);
+  const observed = ownResponseHeaderNames(responseHeaders, validation?.responseHeaderNames);
   const context = ownInvocationContext({
     authorization, credential,
     limits: {maxRequestBytes, maxResponseBytes},
@@ -204,7 +218,7 @@ export const declaredRowUpdateKinds = Object.freeze(['update']);
 // Keep the original target-read grants and their physical children within
 // this observation. An omitted, failed or detached read cannot supply Preview.
 export async function withDeclaredUpdateTargetReads<Value>({readChild, authorizationForRow, operation,
-  slot, rowCount, assertCurrent, signal}: TargetReadPlan, observe: (read: TargetRead) => Value | PromiseLike<Value>) {
+  slot, rowCount, assertCurrent, signal, validation}: TargetReadPlan, observe: (read: TargetRead) => Value | PromiseLike<Value>) {
   if (typeof readChild !== 'function' || typeof authorizationForRow !== 'function' ||
       typeof operation !== 'string' || !operation || slot?.slot !== 'target' ||
       !Number.isSafeInteger(rowCount) || rowCount < 0 || typeof observe !== 'function') fail();
@@ -233,12 +247,12 @@ export async function withDeclaredUpdateTargetReads<Value>({readChild, authoriza
         // Capture only a fixed DATA envelope before acquisition. Encoding the
         // author's bounded target belongs inside its original physical child.
         const original = bounded ? captureDeclaredUpdateTransport(request, slot.maxRequestBytes, 'target-read') : undefined;
-        const operations = bounded ? undefined : operationFor(ownHttpRequest(request) as AdmittedHttp);
+        const operations = bounded ? undefined : operationFor(ownHttpRequest(request, undefined, validation) as AdmittedHttp);
         const prepareOperations = bounded ? () => {
           requireOpen();
           assertCurrent?.();
           signal?.throwIfAborted();
-          return operationFor(ownHttpRequest(original!, {maxTargetBytes: slot.maxTargetBytes}) as AdmittedHttp);
+          return operationFor(ownHttpRequest(original!, {maxTargetBytes: slot.maxTargetBytes}, validation) as AdmittedHttp);
         } : undefined;
         const authorization = await authorizationForRow(rowIndex);
         requireOpen();

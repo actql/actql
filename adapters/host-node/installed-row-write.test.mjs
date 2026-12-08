@@ -1,3 +1,4 @@
+import {fixtureHttpCredential, fixtureHttpRuntime, fixtureHttpValidation} from '../host-common/fixtures/credential-http.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -10,7 +11,7 @@ import {types as nodeTypes} from 'node:util';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {localContractLimits} from './local-values-plan.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
-import {deriveInstalledRowWrite as deriveInstalledRowWriteOriginal} from './installed-row-effect-standard-write.mjs';
+import {deriveInstalledRowWrite as deriveWrite} from './installed-row-effect-standard-write.mjs';
 import {createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
 import {createInstalledRowEffectClaims, createInstalledRowEffectRecoveryEntries} from './installed-row-effect-claims.mjs';
 import {createInstalledMappedRequestMatch, createInstalledRowRequestMatch} from './installed-row-effect-commit.mjs';
@@ -25,7 +26,9 @@ import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {githubAddCommentRequestJson, githubCommentExchangeJson, githubCommentRequestCid,
   githubFinalizeCommentRequestJson, githubCommentSubjectExchangeJson, githubLogicalCommentRequest} from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
-import {clientEffectRequestFactsAdmit, clientEffectMappedRowMatches, clientEffectRowRequestMatches, clientEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {clientCredentialHttpObserveResponseHeaders, clientCredentialHttpRequestHeaders,
+  clientEffectRequestFactsAdmit, clientEffectMappedRowMatches,
+  clientEffectRowRequestMatches, clientEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {GITHUB_GRAPHQL_PATH, GITHUB_GRAPHQL_READ_OPERATION} from
@@ -38,6 +41,7 @@ import {prepareSheetsAppend, sendSheetsAppend, SHEETS_APPEND_OPERATION,
 // The constructor test below separately imports and exercises its real caller.
 const captureSource = readFileSync(new URL('./installed-row-effect-capture-stage.mjs', import.meta.url), 'utf8');
 const captureTree = parse(captureSource, {ecmaVersion: 'latest', sourceType: 'module'});
+const deriveInstalledRowWriteOriginal = (write, registration) => deriveWrite(write, registration, fixtureHttpValidation);
 const deriveInstalledRowWrite = (...args) => deriveInstalledRowWriteOriginal(...args).driver;
 
 // Actual private member constructor and existing exact-JSON decoder. The
@@ -95,7 +99,7 @@ test('standard sender retains original CID, scoped transport, response and uncer
   }), 'fixture');
   const {request, requestCid} = driver.prepareRequest({member, value: {name: 'name'}});
   assert.equal(requestCid, providerCid);
-  const context = {request, authorization: authorization('fixture:create'), credential: {},
+  const context = {request, authorization: authorization('fixture:create'), credential: fixtureHttpCredential,
     callResource(args) {
       sends++; assert.equal(args.grant, context.authorization.grant);
       assert.deepEqual([...args.operations], [['fixture:create',
@@ -155,7 +159,7 @@ test('standard declared read check owns fixed HTTP while pure callbacks retain o
   const driver=deriveInstalledRowWrite(declaration({check}),'fixture');
   const prepared=driver.prepareRequest({member,value:{name:'intended'}}),raw=authorization('fixture:form');
   check.body=()=>assert.fail('original body method changed');check.project=()=>assert.fail('original projection changed');check.http.path='/foreign';
-  await driver.checkRequest({member,request:prepared.request,authorization:raw,credential:{},
+  await driver.checkRequest({member,request:prepared.request,authorization:raw,credential:fixtureHttpCredential,
     callResource(options){reads++;assert.equal(options.grant,raw.grant);assert.equal(options.useId,raw.useId);
       assert.deepEqual([...options.operations],[['fixture:form',{method:'POST',path:'/form',body:'{"app":"12"}',headers:[['x-http-method-override','GET']]}]]);
       return nativeObservation;}});
@@ -170,7 +174,7 @@ test('standard declared GET metadata check preserves the original absent body',a
     body(){return undefined;},project(){projects++;}};
   const driver=deriveInstalledRowWrite(declaration({check}),'fixture');
   const {request}=driver.prepareRequest({member,value:{name:'original'}});
-  await driver.checkRequest({request,authorization:authorization('fixture:form'),credential:{},
+  await driver.checkRequest({request,authorization:authorization('fixture:form'),credential:fixtureHttpCredential,
     callResource(options){
       reads++;const operation=options.operations.get('fixture:form');
       assert.deepEqual(operation,{method:'GET',path:'/form'});
@@ -192,7 +196,7 @@ test('standard metadata projection uses its original managed control frame after
   const driver=deriveInstalledRowWrite(declaration({check}),'fixture');
   const {request}=driver.prepareRequest({member,value:{name:'original'}});
   check.project=()=>assert.fail('the captured original projector is required');
-  await driver.checkRequest({request,authorization:authorization('fixture:form'),credential:{},controlConstruction:control,
+  await driver.checkRequest({request,authorization:authorization('fixture:form'),credential:fixtureHttpCredential,controlConstruction:control,
     callResource(){assert(!active);events.push('http');return response;}});
   assert.deepEqual(events,['begin','complete','http','begin','project','complete']);assert.equal(control.retire(),true);
 });
@@ -208,7 +212,7 @@ test('standard metadata invalid async projection keeps the original control borr
     http:{origin,method:'GET',path:'/form',maxRequestBytes:200,maxResponseBytes:400},body(){return undefined;},
     project(){return pending;}}}),'fixture');
   const {request}=driver.prepareRequest({member,value:{name:'original'}});
-  await assert.rejects(driver.checkRequest({request,authorization:authorization('fixture:form'),credential:{},
+  await assert.rejects(driver.checkRequest({request,authorization:authorization('fixture:form'),credential:fixtureHttpCredential,
     controlConstruction:control,callResource:()=>response}),{code:'InvalidInstalledEffectControlConstruction'});
   assert.equal(completed,1,'only the earlier request body completed');assert.equal(run.selecting,true);assert.equal(control.retire(),false);
   resolve();await pending;await Promise.resolve();
@@ -221,7 +225,7 @@ test('absent declared metadata body preserves POST invalid-body and unsupported 
     http:{origin,method,path:'/form',maxRequestBytes:200,maxResponseBytes:400},body,project(){}}}),'fixture');
   const invoke=driver=>{
     const {request}=driver.prepareRequest({member,value:{name:'original'}});
-    return driver.checkRequest({request,authorization:authorization('fixture:form'),credential:{},
+    return driver.checkRequest({request,authorization:authorization('fixture:form'),credential:fixtureHttpCredential,
       callResource(){reads++;assert.fail('no HTTP from refused metadata body');}});
   };
   assert.throws(()=>selected('HEAD',()=>undefined),{code:'InvalidHttpRequestMethod'});
@@ -239,7 +243,7 @@ test('invalid asynchronous metadata body stays joined and preserves an original 
       http:{origin,method:'GET',path:'/form',maxRequestBytes:200,maxResponseBytes:400},
       body(){entered();return original;},project(){assert.fail('no projection after invalid body');}}}),'fixture');
     const {request}=driver.prepareRequest({member,value:{name:'original'}});
-    const work=driver.checkRequest({request,authorization:authorization('fixture:form'),credential:{},
+    const work=driver.checkRequest({request,authorization:authorization('fixture:form'),credential:fixtureHttpCredential,
       callResource(){assert.fail('no HTTP from invalid asynchronous body');}}).then(
       ()=>assert.fail('invalid asynchronous body cannot succeed'),cause=>{
         settled=true;if(rejected)assert.strictEqual(cause,undefined);
@@ -261,7 +265,7 @@ test('declared read refuses foreign input origin or mixed callback mode before H
   for(const [change,code] of [[{request:{...request}},'InvalidInstalledRowWrite'],
     [{authorization:authorization('foreign-operation')},'InvalidOwnedInvocationContext'],
     [{authorization:{...authorization('fixture:form'),scope:{operation:'fixture:form',resourceOrigin:'https://foreign.test'}}},'InvalidInstalledRowWrite']]){
-    await assert.rejects(driver.checkRequest({request,authorization:authorization('fixture:form'),credential:{},
+    await assert.rejects(driver.checkRequest({request,authorization:authorization('fixture:form'),credential:fixtureHttpCredential,
       callResource(){calls++;return response;},...change}),{code});
   }
   assert.equal(calls,0);
@@ -276,7 +280,7 @@ test('invalid asynchronous declared read projection stays joined through origina
       http:{origin,method:'POST',path:'/form',maxRequestBytes:200,maxResponseBytes:400},body:()=> '{}',
       project(){entered();return original;}}}),'fixture');
     const {request}=driver.prepareRequest({member,value:{}});let completed=false;
-    const preparing=assert.rejects(driver.checkRequest({request,authorization:authorization('fixture:form'),credential:{},callResource:()=>response}),
+    const preparing=assert.rejects(driver.checkRequest({request,authorization:authorization('fixture:form'),credential:fixtureHttpCredential,callResource:()=>response}),
       error=>rejected?error===primary:error.code==='InvalidInstalledRowWrite').then(()=>{completed=true;});
     await observed;await new Promise(setImmediate);assert.equal(completed,false);
     if(rejected)reject(primary);else resolve(undefined);
@@ -322,7 +326,7 @@ test('actual Row Effect constructor consumes the declaration and refuses a simul
   t.after(() => rm(root, {recursive: true, force: true}));
   let closed = 0;
   const unused = () => assert.fail('constructor cannot authorize, grant, map or send');
-  const options = {moon: {strategyRemoteManagedOutputEvidenceKind: () => 'unused-kind'},
+  const options = {moon: {...fixtureHttpRuntime, strategyRemoteManagedOutputEvidenceKind: () => 'unused-kind'},
     mappings: [{resource: 'records', mappingRef: 'mapping:fixture/create.v1', mappingCid: providerCid,
       body: JSON.stringify({mapping_contract_cid: providerCid, target_ref: 'connector://fixture/records',
         primary_identity: ['id'], minimum_approval: 'required',
@@ -336,6 +340,55 @@ test('actual Row Effect constructor consumes the declaration and refuses a simul
   const effect = await createInstalledRowEffect(options);
   assert.ok(Object.isFrozen(effect)); assert.equal(closed, 0);
   await effect.close(); assert.equal(closed, 1);
+});
+
+test('actual Row Effect constructor refuses invalid response header names for write, check and confirmation', async () => {
+  const unableToStart = () => assert.fail('an invalid declaration cannot map, authorize or send');
+  const declarations = [];
+  const moon = {...fixtureHttpRuntime, clientCredentialHttpObserveResponseHeaders(names, fields) {
+    assert.deepEqual(fields, []);
+    declarations.push([...names]);
+    return clientCredentialHttpObserveResponseHeaders(names, fields);
+  }};
+  const write = declaration({request: unableToStart, classify: unableToStart});
+  const read = {resource: 'records', operation: 'fixture:observe',
+    http: {origin, method: 'GET', path: '/records', maxRequestBytes: 200, maxResponseBytes: 400},
+    body: unableToStart, project: unableToStart};
+  for (const selected of [
+    {...write, http: {...write.http, responseHeaders: ['authorization']}},
+    {...write, check: {...read, http: {...read.http, responseHeaders: ['Link']}}},
+    {...write, confirmation: {...read, http: {...read.http, responseHeaders: ['etag', 'etag']}}},
+  ]) {
+    await assert.rejects(createInstalledRowEffect({moon, connectorRegistration: 'fixture', write: selected,
+      site: {issueEffectGrant: unableToStart, issueReadGrant: unableToStart}}),
+    {code: 'InvalidHttpResponseHeaderNames'});
+  }
+  assert.deepEqual(declarations, [['authorization'], ['Link'], ['etag', 'etag']]);
+});
+
+test('actual Row Effect constructor delegates request headers for write, check and confirmation to Common', async () => {
+  const unableToStart = () => assert.fail('an invalid declaration cannot map, authorize or send');
+  const refused = [];
+  const moon = {...fixtureHttpRuntime, clientCredentialHttpRequestHeaders(count, nameAt, valueAt) {
+    const issue = clientCredentialHttpRequestHeaders(count, nameAt, valueAt);
+    if (issue !== '') refused.push(issue);
+    return issue;
+  }};
+  const write = declaration({request: unableToStart, classify: unableToStart});
+  const read = {resource: 'records', operation: 'fixture:observe',
+    http: {origin, method: 'GET', path: '/records', maxRequestBytes: 200, maxResponseBytes: 400},
+    body: unableToStart, project: unableToStart};
+  const cases = [
+    [{...write, http: {...write.http, headers: [['authorization', 'hidden']]}}, 'ReservedHttpRequestHeader'],
+    [{...write, check: {...read, http: {...read.http, headers: [['X-Trace', 'one']]}}}, 'InvalidHttpRequestHeaders'],
+    [{...write, confirmation: {...read, http: {...read.http, headers: [['accept', 'one'], ['accept', 'two']]}}},
+      'InvalidHttpRequestHeaders'],
+  ];
+  for (const [selected, code] of cases) {
+    await assert.rejects(createInstalledRowEffect({moon, connectorRegistration: 'fixture', write: selected,
+      site: {issueEffectGrant: unableToStart, issueReadGrant: unableToStart}}), {code});
+  }
+  assert.deepEqual(refused, cases.map(([, code]) => code));
 });
 
 function selectedWrite(path, ports) {
@@ -393,7 +446,7 @@ function normalGitHubReadFixture({reply, transportFailure, foreignRepository = f
   const {request} = driver.prepareRequest({member: {...member, resource: 'issue_comments'},
     value: {subject_id: 'I_original', body: 'same exact comment'}});
   const raw = authorization(GITHUB_GRAPHQL_READ_OPERATION);
-  const check = changes => driver.checkRequest({request, authorization: raw, credential: {},
+  const check = changes => driver.checkRequest({request, authorization: raw, credential: fixtureHttpCredential,
     callResource(options) {
       events.push('HTTP'); assert.equal(options.grant, raw.grant); assert.equal(options.useId, raw.useId);
       assert.deepEqual([...options.operations], [[GITHUB_GRAPHQL_READ_OPERATION, {
@@ -463,7 +516,7 @@ test('GitHub normal declaration keeps original GraphQL request, sender envelope 
   assert.equal(driver.capabilityRequestCid(logical.request), logical.requestCid);
   assert.equal(driver.requestFacts(logical.request).value, value);
   assert.equal(await driver.checkRequest({request: logical.request,authorization:authorization(GITHUB_GRAPHQL_READ_OPERATION),
-    credential:{},callResource:()=>({...response,statusCode:200})}), undefined); assert.equal(checks, 1);
+    credential:fixtureHttpCredential,callResource:()=>({...response,statusCode:200})}), undefined); assert.equal(checks, 1);
   const requestTag = `sha256:${'e'.repeat(64)}`;
   const prepared = driver.finalizeRequest({request: logical.request, requestTag});
   assert.strictEqual(driver.finalizeRequest({request: logical.request, requestTag}), prepared);
@@ -473,7 +526,7 @@ test('GitHub normal declaration keeps original GraphQL request, sender envelope 
   assert.equal(prepared.requestCid, old.requestCid);
   assert.equal(driver.requestFacts(prepared.request).value, value);
   const calls = [], context = {request: prepared.request, authorization: authorization('github:issues:comment:create'),
-    credential: {}, callResource: args => {calls.push(args); return response;}};
+    credential: fixtureHttpCredential, callResource: args => {calls.push(args); return response;}};
   const actual = await driver.send(context);
   assert.deepEqual(actual, {observation: {useCid: response.useCid,
     statusCode: response.statusCode, body: response.body}, headers: response.headers});
@@ -507,12 +560,12 @@ test('Sheets normal declaration keeps full logical value, batch target, original
   const prepared = driver.prepareRequest({member: selectedMember, value});
   assert.equal(prepared.requestCid, providerCid); assert.equal(driver.requestFacts(prepared.request).value, value);
   let reads=0;
-  await driver.checkRequest({request:prepared.request,authorization:authorization(SHEETS_READ_OPERATION),credential:{},
+  await driver.checkRequest({request:prepared.request,authorization:authorization(SHEETS_READ_OPERATION),credential:fixtureHttpCredential,
     callResource(options){reads++;const selected=options.operations.get(SHEETS_READ_OPERATION);
       assert.equal(selected.method,'GET');assert.equal(Object.hasOwn(selected,'body'),false);return response;}});
   assert.equal(reads,1);
   const calls = [], context = {request: prepared.request, authorization: authorization(SHEETS_APPEND_OPERATION),
-    credential: {}, callResource: args => {calls.push(args); return response;}};
+    credential: fixtureHttpCredential, callResource: args => {calls.push(args); return response;}};
   assert.deepEqual(await driver.send(context), await sendSheetsAppend(context));
   assert.deepEqual(calls[0], calls[1]);
   assert.equal(calls[0].operations.get(SHEETS_APPEND_OPERATION).path, '/v4/spreadsheets/sheet_original:batchUpdate');
@@ -718,7 +771,7 @@ test('standard declared check retains the same independent mapped row on fresh a
   const driver=deriveInstalledRowWrite(write,'fixture'),value={name:'same approved value'};
   const prepared=driver.prepareRequest({member,value});
   expected=driver.requestFacts(prepared.request).value;
-  const observe=request=>driver.checkRequest({request,authorization:authorization('fixture:form'),credential:{},callResource:()=>response});
+  const observe=request=>driver.checkRequest({request,authorization:authorization('fixture:form'),credential:fixtureHttpCredential,callResource:()=>response});
   await observe(prepared.request);
   const saved=driver.recoveryEntry({member,entries:[{...prepared,value}]});
   const restored=driver.recoverRequests({durable:{connectorRecovery:[{...saved,memberIndex:0}]},members:[member]}).requests[0][0];
@@ -870,6 +923,7 @@ test('actual automatic CREATE factory forwards the same earlier proposal bounds 
   }};
   const quote = () => ({$tag: 1, _0: {}});
   const moon = {
+    ...fixtureHttpRuntime,
     strategyRemoteManagedOutputEvidenceKind: () => 'unused-kind',
     clientProgramInstalledStandardCreateRequestRecipeCapacities(original, ...geometry) {
       assert.strictEqual(this, moon); assert.strictEqual(original, profile);

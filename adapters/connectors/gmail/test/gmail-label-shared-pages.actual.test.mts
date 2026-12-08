@@ -1,3 +1,4 @@
+import {fixtureHttpCredential} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {prepareGmailLabelListPages, readGmailLabelList} from '../site/gmail-label-list-read.mjs';
@@ -28,7 +29,7 @@ test('actual Gmail Catalog supplies identical complete label cells to shared and
   const grant = {}, scope = Object.freeze({operation: 'gmail:labels:list'});
   const authorization = {grant, scope, useId: 'same-original'};
   const result = await readGmailLabelList({moon, mailbox: 'support+box@example.test', names: ['name'], limits,
-    initialAuthorization: authorization, credential: {binding: {}},
+    initialAuthorization: authorization, credential: {...fixtureHttpCredential, binding: {}},
     current() {}, authorizationFor() {return authorization;},
     chargeResponse(original) {assert.strictEqual(original, body); charges++; return 'original-charge';},
     consumePage(rows, {charge}) {assert.equal(charge, 'original-charge'); delivered = rows;},

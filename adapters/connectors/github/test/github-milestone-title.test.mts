@@ -1,7 +1,7 @@
 // Milestone is the provider's title observation, never its numeric or node ID.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-type Runtime = Parameters<typeof import('../site/github-issue-graphql-read.mjs').readGitHubIssuesByNode>[0]['moon'];
+type Runtime = Parameters<typeof import('../site/github-issue-graphql-read.mjs').prepareGitHubSourceReadSequence>[0]['moon'];
 const moon = await import(new URL('../../../../_build/js/release/build/connectors/github/host_node/host_node.js',
   import.meta.url).href) as Runtime;
 
@@ -68,10 +68,11 @@ test('GraphQL milestone absence is NULL and malformed requested objects refuse',
     assert.equal(output.kind, 'stopped', JSON.stringify(value));
     assert.equal(output.code, 'GitHubGraphQLRefused');
     assert.equal(output.hasCause, false);
-    assert.deepEqual(JSON.parse(output.wire), {
+    assert.deepEqual(JSON.parse(output.detailsWire), {
       refusal: {kind: 'Row', row: {issue: reason, field}},
-      acceptedPages: [], unfetched: {after: null, page: 1},
     });
+    assert.deepEqual(output.acceptedPages, []);
+    assert.deepEqual(output.unfetched, {after: undefined, page: 1});
     assert.deepEqual(rows, []);
   }
 });

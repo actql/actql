@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
 import {types as nodeTypes} from 'node:util';
 import {parse, type FunctionDeclaration} from 'acorn';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {observeSalesforceTargetSet} from '../site/salesforce-target-observation.mjs';
 import {salesforceWriteDriver} from '../host/salesforce-write-driver.mjs';
 import {captureSalesforceEffectPlanRecipeBuilder} from '../host/salesforce-effect-plan.mjs';
@@ -439,7 +440,9 @@ test('Salesforce driver forwards the same managed Describe and write transport c
     limits: {write: {maxRequestBytes: 128, maxResponseBytes: 64, maxNodes: 16, maxDepth: 4}}} as unknown as DriverOptions);
   assert.strictEqual(await driver.describe({member: {resource: 'Account'}, runInvocationCid: cid('1'),
     dispatchRequestCid: cid('2'), label: 'capture', approval, signal, readChild} as unknown as Parameters<Driver['describe']>[0]), observation);
-  const grant = {}, control = {}, journal = {}, binding = {}, secret = () => assert.fail('no secret resolution');
+  const {fixtureCommonRuntime} = await import('../../../host-common/fixtures/credential-http.fixture.mjs');
+  const grant = {}, control = registerCredentialHttpAdmission({}, fixtureCommonRuntime);
+  const journal = {}, binding = {}, secret = () => assert.fail('no secret resolution');
   const authorization = {grant, useId: 'same-use', scope: {operation: 'salesforce:record:update'}};
   const credential = {orgId: 'org', control, journal, binding, resolveSecret: secret};
   const body = Buffer.from('{}');
@@ -467,7 +470,9 @@ test('Salesforce target inventory preserves each original authorization and row 
   const requests = [{path: '/record/first'}, {path: '/record/second'}], current = {};
   const grants = [{}, {}], authorizations = grants.map((grant, index) => Object.freeze({grant,
     useId: `original-use-${index}`, scope: Object.freeze({operation: 'salesforce:record:observe'})}));
-  const binding = {}, control = {}, journal = {}, secret = () => assert.fail('no secret resolution');
+  const {fixtureCommonRuntime} = await import('../../../host-common/fixtures/credential-http.fixture.mjs');
+  const binding = {}, control = registerCredentialHttpAdmission({}, fixtureCommonRuntime);
+  const journal = {}, secret = () => assert.fail('no secret resolution');
   const credential = {orgId: 'org', binding, control, journal, resolveSecret: secret};
   let calls = 0, authorizationsRead = 0;
   const moon = {

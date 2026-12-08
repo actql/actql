@@ -243,3 +243,21 @@ async test "GitHub errors in HTTP 200 refuse the actual reader before custody" {
   )
   assert_eq(sent.val, 1)
 }
+
+///|
+test "the generated GitHub Acquisition registers its original factory and response headers" {
+  let bundle = acquisition_bundle((_, registration) => {
+    (
+      @connector.capability_registration_selection_key(registration),
+      pr_read("R_A"),
+    )
+  })
+  let profiles = @connector.install_acquisition_profiles([bundle], 1, 16).unwrap()
+  assert_eq(ACQUISITION_REVISION, "github/0.1")
+  assert_true(profiles.select("github/0.1") is None)
+  guard profiles.select(ACQUISITION_PROFILE) is Some(("github", read)) else {
+    abort("expected the registered GitHub reader")
+  }
+  let request = (read.declaration().next)(None).unwrap().unwrap()
+  assert_eq(request.response_headers, @catalog.response_headers)
+}

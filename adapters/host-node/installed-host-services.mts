@@ -715,7 +715,7 @@ export function createInstalledHostServices({root, principalId, moon, assertCurr
           ...(maxQueryBytes === undefined ? {} : {maxQueryBytes}),
           ...(sequence?.maxRequestBytes !== undefined ? {maxRequestBytes:sequence.maxRequestBytes}
             : {}),
-          maxTotalResponseBytes: limits.maxTotalResponseBytes} : {})});
+          maxTotalResponseBytes: limits.maxTotalResponseBytes} : {})}, moon);
       if (constructor !== undefined) {
         const all = BigInt(limits.maxPages) * BigInt(limits.maxResponseBytes);
         const prefix = BigInt(limits.maxTotalResponseBytes) + BigInt(limits.maxResponseBytes);

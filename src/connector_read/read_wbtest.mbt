@@ -54,6 +54,12 @@ async test "a quota stop keeps an accepted page and its unfetched position" {
   assert_eq(calls, [(0, b"")])
   assert_eq(consumed, [1])
   assert_eq(accepted[0].use_cid, "original")
+  let report = stopped.unwrap_err().report(issue => issue is RateLimited(0))
+  assert_true(report.diagnostic)
+  assert_eq(report.cause, None)
+  assert_eq(report.accepted[0].use_cid, "original")
+  assert_eq(report.unfetched.after, Some("next"))
+  assert_eq(report.unfetched.page, 2)
 }
 
 ///|
@@ -123,8 +129,16 @@ async test "multiple pages consume observations before advancing the logical cur
   let delivered = []
   let observations = Ref(0)
   let bodies = [b"a", b"observation", b"b"]
+  let cursors = []
+  let declared = {
+    ..progressing_fixture(),
+    next: after => {
+      cursors.push(after)
+      Ok(Some(fixture_request(after)))
+    },
+  }
   let outcome : Result[Array[AcceptedPage], Stopped[String, Unit, String]] = read(
-    progressing_fixture(),
+    declared,
     { max_requests: 3, max_rows: 2L, },
     (request, ordinal) => {
       calls.push((ordinal, request.body))
@@ -152,6 +166,7 @@ async test "multiple pages consume observations before advancing the logical cur
   )
   guard outcome is Ok(pages) else { abort("expected complete pages") }
   assert_eq(calls, [(0, b""), (1, b"next"), (2, b"next")])
+  assert_eq(cursors, [None, Some("next"), Some("next")])
   assert_eq(observations.val, 1)
   assert_eq(delivered, [(1, [1]), (2, [2])])
   assert_eq(pages.map(page => page.use_cid), ["0", "2"])
@@ -239,6 +254,12 @@ async test "cancellation at the exchange keeps the accepted prefix and sends no 
     abort("expected cancellation before the second page")
   }
   assert_true(physical_equal(cause, stop))
+  let report = outcome.unwrap_err().report(issue => issue is Exchange(_))
+  assert_true(report.diagnostic)
+  assert_true(physical_equal(report.cause.unwrap(), stop))
+  assert_true(physical_equal(report.accepted, accepted))
+  assert_eq(report.unfetched.after, Some("next"))
+  assert_eq(report.unfetched.page, 2)
   assert_eq(accepted.map(page => page.use_cid), ["first"])
   assert_eq(calls, [b"", b"next"])
   assert_eq(delivered, [1])
