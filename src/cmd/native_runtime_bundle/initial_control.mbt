@@ -200,11 +200,16 @@ fn BundleInitialControl::acquire(
   host
   .transfer_domain(domain)
   .bundle_initial_require("installed command transfer refused")
-  // The original parent remains borrowed until the child has closed.
+  // Transfer leaves the child with its own custody. End the parent
+  // borrow before the child's storage becomes eligible for retirement.
   host
   .leave_backing_borrow_scope(scope)
   .bundle_initial_require("installed command parent scope leave pending")
   self.scope_entered = false
+  host
+  .return_backing_borrow(scope)
+  .bundle_initial_require("installed command parent borrow return pending")
+  self.scope = None
   host
   .prepare_domain_read(domain, execution_ceiling=read_payload_bytes)
   .bundle_initial_require("installed command read context refused")
@@ -242,17 +247,11 @@ fn BundleInitialControl::close(self : BundleInitialControl) -> Bool {
     return false
   }
   if self.host is Some(host) {
-    if self.domain is Some(domain) {
-      if self.read_entered {
-        if host.leave_domain_read(domain) is Err(_) {
-          return false
-        }
-        self.read_entered = false
-      }
-      if host.close_domain_after_owner_ack(domain) is Err(_) {
+    if self.domain is Some(domain) && self.read_entered {
+      if host.leave_domain_read(domain) is Err(_) {
         return false
       }
-      self.domain = None
+      self.read_entered = false
     }
     if self.scope is Some(scope) {
       if self.scope_entered {
@@ -265,6 +264,12 @@ fn BundleInitialControl::close(self : BundleInitialControl) -> Bool {
         return false
       }
       self.scope = None
+    }
+    if self.domain is Some(domain) {
+      if host.close_domain_after_owner_ack(domain) is Err(_) {
+        return false
+      }
+      self.domain = None
     }
     if host.try_close() is Err(_) {
       return false
