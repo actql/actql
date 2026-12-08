@@ -444,7 +444,7 @@ pub fn decode_committed_publication_head(Bytes, CommittedPublicationLimits) -> R
 
 pub fn decode_committed_result_record(Bytes, CommittedPublicationLimits) -> Result[CommittedResultRecord, CommittedPublicationIssue]
 
-pub fn decode_private_evidence_envelope(Bytes) -> Bytes?
+pub fn decode_private_evidence_envelope(Bytes, extent? : PrivateEvidenceExtent) -> Bytes?
 
 pub fn decode_run_state_wire(@json.Json) -> Result[RunStateWire, RunStateWireIssue]
 
@@ -684,7 +684,7 @@ pub fn empty_normalization_validation_layout() -> EmptyNormalizationValidationLa
 
 pub fn encode_model_original_resource_document(String, String, String, String, Int32, Int32, Int32) -> Result[String, PublicationContractIssue]
 
-pub fn encode_private_evidence_envelope(Bytes) -> Bytes?
+pub fn encode_private_evidence_envelope(Bytes, extent? : PrivateEvidenceExtent) -> Bytes?
 
 pub fn existing_delivery_attempt_action_code(ExistingDeliveryAttemptAction) -> Int32
 
@@ -1206,7 +1206,7 @@ pub fn private_evidence_aad(String, String) -> Bytes?
 
 pub fn private_evidence_plaintext_limit(Int32) -> Int32
 
-pub fn private_evidence_record_bytes(Int32) -> Int32?
+pub fn private_evidence_record_bytes(Int32, extent? : PrivateEvidenceExtent) -> Int32?
 
 pub fn project_committed_result_read(PublicationContract, PublicationContract, String, Array[PublicationContract]) -> Result[CommittedResultRead, DeliveryIssuanceIssue]
 
@@ -2714,6 +2714,12 @@ type PreparedCapturedEffectDependencyInventory
 type PreparedCapturedEffectRun
 
 type PreparedEffectPreviewDispatch
+
+pub(all) enum PrivateEvidenceExtent {
+  EvidenceLeaf
+  ModelInput
+}
+pub fn PrivateEvidenceExtent::limit(Self) -> Int32
 
 pub(all) struct PublicIndexRead {
   namespace_id : String

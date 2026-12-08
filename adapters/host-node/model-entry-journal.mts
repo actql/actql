@@ -1,4 +1,5 @@
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
+import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {createInferEntryPersistenceGate} from './infer-entry-persistence.mjs';
@@ -24,29 +25,65 @@ type EvidenceStorage = Readonly<{
   capacity_objects: bigint;
   fund(bytes: bigint): boolean;
 }>;
+type InputReceipt = Readonly<{ownerId: string; cid: string; runId: string; runDefinitionCid: string}>;
+type InputOriginal = Readonly<{owner_id: string; cid: string; run_id: string; run_definition_cid: string}>;
+export type NodeModelEvidenceLoan = <Value extends SynchronousRuntimeData>(
+  use: (evidence: Omit<EvidenceStorage, 'fund'>) => Value,
+) => Promise<Value>;
 type Runtime = Readonly<{
   clientBindNodeModelEntryWrite(journal: Journal['scopedFacts'], run: OriginalRun,
     entry: object, prepared: object, fund: Run['fundEntry']): object;
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
     active: object, prepared: object, entry: object, publisher: object, fund: Run['fundEntry'], evidence: EvidenceStorage): object;
+  clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: object, run: OriginalRun,
+    evidence: EvidenceStorage, runId: string, definition: string, wire: string): object;
+  clientReadNodeModelCapturedInput(journal: Journal['scopedFacts'],
+    receipt: InputOriginal, evidence: EvidenceStorage): object;
 }>;
+
+function receive<Value>(returned: unknown): Value {
+  if (runtimeIsError(returned)) throw runtimeField(returned, 0);
+  return runtimeField(returned, 0) as Value;
+}
 
 function bindWrite(value: object) {
   const save = runtimeField(value, 0) as () => unknown;
   const recover = runtimeField(value, 1) as () => unknown;
-  const receive = (call: () => unknown) => {
-    const returned = call();
-    if (runtimeIsError(returned)) throw runtimeField(returned, 0);
-    return runtimeField(returned, 0);
-  };
-  return {save: () => receive(save) as object, observeCommitted: () => receive(recover) === true};
+  return {save: () => receive<object>(save()), observeCommitted: () => receive<boolean>(recover())};
+}
+
+function modelRunOriginal(run: Run): OriginalRun {
+  return {compiled: run.compiled, request: run.request, definition: run.definition,
+    current: run.current, fund_body: run.fundBody, fund_run: run.fundRun,
+    max_scope_bytes: run.maxScopeBytes, max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
+}
+
+export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal, first: object, run: Run,
+  withEvidence: NodeModelEvidenceLoan, fundEvidence: EvidenceStorage['fund']) {
+  const runtime = moon as Runtime;
+  const original = modelRunOriginal(run);
+  return Object.freeze({
+    retainModelInput({runId, runDefinitionCid, bodyWire}: Readonly<{
+      runId: string; runDefinitionCid: string; bodyWire: string;
+    }>): Promise<InputReceipt> {
+      return withEvidence(evidence => {
+        const receipt = receive<InputOriginal>(runtime.clientRetainNodeModelCapturedInput(scopedFacts, first,
+          original, {...evidence, fund: fundEvidence}, runId, runDefinitionCid, bodyWire));
+        return Object.freeze({ownerId: receipt.owner_id, cid: receipt.cid,
+          runId: receipt.run_id, runDefinitionCid: receipt.run_definition_cid});
+      });
+    },
+    readModelInput(receipt: InputReceipt): Promise<Uint8Array> {
+      return withEvidence(evidence => receive<Uint8Array>(runtime.clientReadNodeModelCapturedInput(scopedFacts,
+        {owner_id: receipt.ownerId, cid: receipt.cid, run_id: receipt.runId, run_definition_cid: receipt.runDefinitionCid},
+        {...evidence, fund: fundEvidence})));
+    },
+  });
 }
 
 export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal, run: Run) {
   const runtime = moon as Runtime;
-  const original = {compiled: run.compiled, request: run.request, definition: run.definition,
-    current: run.current, fund_body: run.fundBody, fund_run: run.fundRun,
-    max_scope_bytes: run.maxScopeBytes, max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
+  const original = modelRunOriginal(run);
   return (entry: object, prepared: object) => {
     const write = bindWrite(runtime.clientBindNodeModelEntryWrite(scopedFacts, original, entry, prepared, run.fundEntry));
     let confirmedEntry: object | undefined;

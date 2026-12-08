@@ -10,6 +10,7 @@ import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/lo
 import {bindNodeValuesPayloadStorage} from './client-values-payload-storage.mjs';
 import type {openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
+import type {NodeModelEvidenceLoan} from './model-entry-journal.mjs';
 
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
@@ -101,8 +102,19 @@ export async function openOrdinaryValuesPublisher(
       maxObjects: BigInt(configuration.maxObjects), maxReservations: BigInt(localSqliteFormat.ordinaryReservationLimit)});
     const generatedContentStorage = runtime.clientBindNodeGeneratedContentStore(journal, results, authorityCid,
       capacity.maxBytes, capacity.maxObjects, capacity.maxReservations, assertOwnerCurrent);
+    const withModelEvidenceKey: NodeModelEvidenceLoan = async use => {
+      assertOwnerCurrent();
+      const key = await state.prepareContentEvidenceKey(moon, authorityCid, 'retained');
+      try {
+        assertOwnerCurrent();
+        return use({key, max_record_bytes: Math.min(0x7fff_ffff, configuration.maxObjectBytes),
+          capacity_bytes: capacity.maxBytes, capacity_objects: capacity.maxObjects});
+      } finally {
+        key.fill(0);
+      }
+    };
     prepared.phase = 'adopted';
-    return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage,
+    return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage, withModelEvidenceKey,
       authorityInScope() {
         assertOwnerCurrent();
         return authorityCid;

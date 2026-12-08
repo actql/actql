@@ -1606,6 +1606,14 @@ pub fn client_logical_task_boundary_step_id(ClientLogicalTaskBoundary, ClientCom
 
 pub fn client_manifest_attempt_json(String) -> String
 
+pub fn client_model_captured_input_extent(String) -> Int32?
+
+pub fn client_model_captured_input_matches_run(ClientLocalNodeValuesFirstWrite, String, String, ClientJournalPhysicalRow, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue]) -> Bool
+
+pub fn client_model_captured_input_receipt(String, String, Bytes) -> ClientModelCapturedInputReceipt
+
+pub fn client_model_captured_input_run_key(ClientLocalNodeValuesFirstWrite) -> ClientJournalPhysicalKey
+
 pub fn client_model_current_state_match_current(@physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin], @physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin]?
 
 pub fn client_model_current_state_read_bounds(@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[@physical_resources.OriginalCurrentStateReadBounds, ClientModelReadPreparationIssue]
@@ -6753,6 +6761,14 @@ pub(all) enum ClientManifestReadIssue {
 type ClientManifestReadUse
 pub fn ClientManifestReadUse::observed(Self, (FixedArray[ClientJournalPhysicalExactRow]) -> Bool) -> Bool
 pub fn ClientManifestReadUse::stage(Self, (ClientJournalPhysicalReadTarget) -> ClientJournalPhysicalHeader?, (FixedArray[ClientJournalPhysicalExactRow]) -> Bool, (ClientJournalPhysicalMutation) -> Unit) -> Result[Unit, ClientManifestReadIssue]
+
+pub(all) struct ClientModelCapturedInputReceipt {
+  owner_id : String
+  cid : String
+  run_id : String
+  run_definition_cid : String
+}
+pub fn ClientModelCapturedInputReceipt::aad(Self) -> Bytes?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientModelInputCapacityIssue {

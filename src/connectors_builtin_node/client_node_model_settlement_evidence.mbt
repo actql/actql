@@ -44,19 +44,36 @@ fn seal_node_model_evidence(
   guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
     return None
   }
+  seal_node_model_evidence_bytes(
+    key,
+    aad,
+    @utf8.encode(@publication.run_evidence_value_json(evidence)),
+  )
+}
+
+///|
+fn seal_node_model_evidence_bytes(
+  key : Bytes,
+  aad : Bytes,
+  plain : Bytes,
+  extent~ : @publication.PrivateEvidenceExtent = @publication.EvidenceLeaf,
+) -> Bytes? {
   let nonce = node_content_random_bytes(12)
   let cipher = node_model_evidence_cipher("aes-256-gcm", key, nonce)
   cipher.aad(aad)
-  let plain = @utf8.encode(@publication.run_evidence_value_json(evidence))
   let encrypted = cipher.encrypt(plain)
   let tail = cipher.finish()
   @publication.encode_private_evidence_envelope(
     nonce + encrypted + tail + cipher.tag(),
+    extent~,
   )
 }
 
 ///|
 let model_evidence_namespace = "model_evidence_custody"
+
+///|
+let model_evidence_quota = "publication_payload"
 
 ///|
 fn model_evidence_reservation_key(holding : String) -> String {
@@ -91,25 +108,16 @@ fn stage_node_model_settlement_evidence(
     // The synchronous cipher workspace retires before the next leaf.
     working = working.max(4L * bytes.to_int64() + 2L * envelope + 512L)
   }
-  let quota = "publication_payload"
-  guard read_node_journal_capacity(rows, quota) is Some(usage) &&
-    !usage.records_present &&
-    !usage.payload_bytes_present else {
-    return Err(@model.ForeignOriginal)
-  }
-  let used = usage.in_namespace.unwrap_or({ bytes: 0L, objects: 0L, count: 0L, })
-  guard @capacity_arithmetic.journal_reservation_fits(
-      (used.bytes, used.objects),
+  match
+    reserve_node_model_evidence(
+      rows,
+      storage,
       (retained, count),
-      (storage.capacity_bytes, storage.capacity_objects),
-    ) &&
-    @capacity_arithmetic.journal_reservation_fits(
-      (usage.total, 0L),
-      (count, 0L),
-      (max_reservations, 0L),
-    ) &&
-    (storage.fund)(retained + working) else {
-    return Err(@model.Limit)
+      working,
+      max_reservations,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let mutations : Array[@publication_host.ClientJournalPhysicalMutation] = Array(
     capacity=holdings.length(),
@@ -123,7 +131,7 @@ fn stage_node_model_settlement_evidence(
     bytes += extent
     insert_node_delivery_reservation(
       rows,
-      quota,
+      model_evidence_quota,
       model_evidence_reservation_key(holding),
       extent,
       1L,
@@ -135,6 +143,38 @@ fn stage_node_model_settlement_evidence(
     })
   }
   guard bytes == retained else { return Err(@model.Encoding) }
+  Ok(mutations)
+}
+
+///|
+fn reserve_node_model_evidence(
+  rows : @node_journal.WriteRows,
+  storage : ClientNodeModelEvidenceStorage,
+  amount : (Int64, Int64),
+  working : Int64,
+  max_reservations : Int64,
+) -> Result[Unit, @model.ModelCallEntryJournalIssue] {
+  let (bytes, count) = amount
+  let quota = model_evidence_quota
+  guard read_node_journal_capacity(rows, quota) is Some(usage) &&
+    !usage.records_present &&
+    !usage.payload_bytes_present else {
+    return Err(@model.ForeignOriginal)
+  }
+  let used = usage.in_namespace.unwrap_or({ bytes: 0L, objects: 0L, count: 0L, })
+  guard @capacity_arithmetic.journal_reservation_fits(
+      (used.bytes, used.objects),
+      amount,
+      (storage.capacity_bytes, storage.capacity_objects),
+    ) &&
+    @capacity_arithmetic.journal_reservation_fits(
+      (usage.total, 0L),
+      (count, 0L),
+      (max_reservations, 0L),
+    ) &&
+    (storage.fund)(bytes + working) else {
+    return Err(@model.Limit)
+  }
   if usage.in_namespace is Some(_) {
     advance_node_delivery_namespace_usage(
       rows,
@@ -150,7 +190,7 @@ fn stage_node_model_settlement_evidence(
     insert_node_delivery_namespace_usage(rows, quota, bytes, count, count)
   }
   advance_node_delivery_total(rows, usage.total, usage.total + count)
-  Ok(mutations)
+  Ok(())
 }
 
 ///|
@@ -165,7 +205,7 @@ fn node_model_settlement_evidence_matches(
     mutation.body,
   ) &&
   observe_node_model_scope(rows, {
-    namespace_name: "publication_payload",
+    namespace_name: model_evidence_quota,
     key: model_evidence_reservation_key(mutation.target.key),
   })
   is Some(reservation) &&

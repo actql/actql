@@ -117,10 +117,10 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     selectedAccount = original;
   }
   const publisher = Object.freeze({...fields,
-    prepareContentEvidenceKey(runtime: unknown, authorityCid: string): Promise<Uint8Array> {
+    prepareContentEvidenceKey(runtime: unknown, authorityCid: string, mode = kind): Promise<Uint8Array> {
       if (journal === undefined) return fail();
       const {installation} = journal.publisherInstallation(runtime);
-      return openNodeEvidenceKey(join(root, 'checkpoints'), authorityCid, {mode: kind},
+      return openNodeEvidenceKey(join(root, 'checkpoints'), authorityCid, {mode},
         () => publisher.assertOriginalStore(), runtime, installation);
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,
