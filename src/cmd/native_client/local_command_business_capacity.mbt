@@ -32,8 +32,8 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
     return Err(CommandUnavailable)
   }
   // The existing shared Owner quotes its complete fixed Request entrance.
-  // The already selected Native control block covers first Reader/callback
-  // bookkeeping; it is a physical prefix, not another logical reservation.
+  // The original bootstrap allowance must cover the first Reader and its
+  // callbacks within the validated fixed facility.
   guard @local_values.client_request_preparation_control_capacity(
       @local_values.client_local_resource_policy(),
     )
@@ -46,21 +46,15 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
     is Ok(prefix) &&
     prefix >= control &&
     prefix > 0L &&
-    prefix <= business.profile.payload_facility_bytes &&
-    local_command_domain_bytes(prefix) is Some(bytes) &&
-    bytes <= business.profile.domain_bytes else {
+    prefix <= business.profile.payload_facility_bytes else {
     return Err(CommandUnavailable)
   }
-  // Preserve the same immutable MAX selection. Record actual initial backing
-  // separately BEFORE any physical attempt; partial failure retains both.
+  // Select the immutable facility before any physical attempt.
   business.selected_profile = Some(business.profile)
-  business.initial_window_bytes = Some(prefix)
-  business.initial_domain_bytes = Some(bytes)
   native_timing_amount(53, maximum.retained_bytes)
   native_timing_amount(54, maximum.execution_bytes)
   native_timing_amount(55, selected.retained_bytes)
   native_timing_amount(56, selected.execution_bytes)
-  native_timing_amount(57, bytes)
   match capture.suspend_original_read_for_preparation() {
     Err(issue) => return Err(CommandAdoption(issue))
     Ok(_) => ()
@@ -230,7 +224,7 @@ fn LocalCommandPreparationOriginal::prepare_saved_effect_capacity(
 
 ///|
 // The SAME already selected Saved business facility can back restoration
-// before signing. This prefix issues no Resume, claim, Request, dispatch or
+// before signing. This preparation issues no Resume, claim, Request, dispatch or
 // Ledger view. The later activation wrapper still requires the original
 // signed Resume. Retain each physical stage before the next fallible step.
 fn LocalCommandPreparationOriginal::prepare_saved_effect_construction_capacity(
@@ -265,14 +259,10 @@ fn LocalCommandPreparationOriginal::prepare_saved_effect_construction_capacity(
     retained <= limits.retained_bytes &&
     execution <= limits.execution_bytes &&
     native_storage_sum([retained, execution]) is Ok(payload) &&
-    payload <= business.profile.payload_facility_bytes &&
-    local_command_domain_bytes(payload) is Some(bytes) &&
-    bytes <= business.profile.domain_bytes else {
+    payload <= business.profile.payload_facility_bytes else {
     return Err(CommandUnavailable)
   }
   business.selected_profile = Some(business.profile)
-  business.initial_window_bytes = Some(payload)
-  business.initial_domain_bytes = Some(bytes)
   match capture.suspend_original_read_for_preparation() {
     Err(issue) => return Err(CommandAdoption(issue))
     Ok(_) => ()
