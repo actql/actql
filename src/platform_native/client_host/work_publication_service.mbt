@@ -196,6 +196,7 @@ fn[E] install_native_client_work_publication_service(
     max_depth,
     client_request=Some(request),
     save_cancellation~,
+    save_binding=save_cancellation.map(_ => binding),
     store_current=Some(() => {
       if committed_context is Some(_) &&
         journal.transaction_active &&

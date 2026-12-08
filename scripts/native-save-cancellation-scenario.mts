@@ -20,15 +20,17 @@ function json(result: CommandResult) {
   return JSON.parse(result.stdout);
 }
 
-function stoppedNative(command: string, arguments_: readonly string[], project: string, env: NodeJS.ProcessEnv) {
-  const child = spawn(command, arguments_, {cwd: project, env, stdio: ['ignore', 'pipe', 'pipe']});
+function stoppedNative(command: string, arguments_: readonly string[], project: string, env: NodeJS.ProcessEnv,
+  stagedInput = false) {
+  const child = spawn(command, arguments_, {cwd: project, env, stdio: [stagedInput ? 'pipe' : 'ignore', 'pipe', 'pipe']});
   const stdout: Buffer[] = [], stderr: Buffer[] = [];
+  assert(child.stdout && child.stderr);
   child.stdout.on('data', chunk => stdout.push(chunk));
   child.stderr.on('data', chunk => stderr.push(chunk));
   const completed = once(child, 'close').then(([code, signal]): CommandResult => ({
     code, signal, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString(),
   }));
-  return {child, completed};
+  return {child, completed, stderrText: () => Buffer.concat(stderr).toString()};
 }
 
 type Payload = {state: string; request_json: string; ownership_inode?: string};
@@ -248,6 +250,107 @@ async function leaveUnpublishedSibling(project: string, database: string, binary
   }
 }
 
+function cancellationProgram() {
+  const names = Array.from({length: 6}, (_, index) => 'named_' + index);
+  const program = {version: 'actql/0.1', id: 'cancel-mid-save', stages: [
+    {id: 'main', inputs: {}, steps: [{values: {schema: {x: {type: 'string', nullable: false}},
+      rows: Array.from({length: 160}, (_, index) => ({x: index.toString() + 'q'.repeat(280)}))}, as: 'items'}],
+    results: {rows: {from: 'items', fields: ['x']}}},
+  ], results: Object.fromEntries(names.map(name => [name, {from: {stage: 'main', result: 'rows'}}]))};
+  return {names, program};
+}
+
+export async function runNativeSaveBeforeAllocationCancellationScenario({root, binary, environment, run, headerRace = false}: {
+  root: string; binary: string; environment: NodeJS.ProcessEnv;
+  run: (args: readonly string[], cwd: string) => Promise<CommandResult>; headerRace?: boolean;
+}) {
+  const project = join(root, headerRace ? 'native-save-cancel-after-header' : 'native-save-cancel-before-allocation');
+  const installation = await run(['init', '--template', 'deal-review-mock', project], root);
+  assert.equal(installation.signal, null, installation.stderr);
+  assert.equal(installation.code, 0, installation.stderr);
+  const command = (args: readonly string[]) => run(args, project);
+  const {names, program} = cancellationProgram();
+  const input = 'cancel-save.json', submission = 'original-submission.json', reference = 'original-run.json';
+  await writeFile(join(project, input), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
+  const args = ['run', input, '--format', 'json', '--json'];
+  const database = join(project, '.actql', 'state', 'client.sqlite3');
+  const db = new DatabaseSync(database, {readOnly: true});
+  const writes = db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'publication_payload'");
+  const mark = db.prepare("SELECT revision, record_key FROM actql_records WHERE namespace = 'client_cancellable_save'");
+  const saving = stoppedNative(binary, args, project, headerRace ? {...environment,
+    ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: 'save-header-race',
+  } : environment, headerRace);
+  try {
+    const deadline = Date.now() + 120_000;
+    let entry;
+    while (Date.now() < deadline && saving.child.exitCode === null && saving.child.signalCode === null) {
+      if (headerRace) {
+        if (saving.stderrText().includes('ACTQL_NATIVE_SAVE_HEADER_PROBED\n')) {
+          entry = mark.get();
+          break;
+        }
+      } else {
+        entry = mark.get();
+        if (entry?.revision === 0 && saving.child.kill('SIGSTOP')) break;
+      }
+      await pause(1);
+    }
+    assert(entry && typeof entry.record_key === 'string' && entry.revision === 0,
+      'a cancellable save must retain its original entry before the first allocation');
+    assert.equal(writes.get()!.count, 0);
+    const indexes = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
+    assert.equal(indexes.length, 1);
+    await writeFile(join(project, submission), asBody(indexes[0]!.body), {mode: 0o600, flag: 'wx'});
+    const found = json(await command(['--mode', 'local', 'lookup-submission', '--submission-ref-file', submission])) as Lookup;
+    assert.equal(found.ref.runDefinitionCid, entry.record_key);
+    await writeFile(join(project, reference), JSON.stringify(found.ref), {mode: 0o600, flag: 'wx'});
+    const selector = ['--submission-ref-file', submission, '--ref-file', reference];
+    assert.equal(json(await command(['--mode', 'local', 'cancel', ...selector,
+      '--expected-revision', found.controlRevision, '--cancel-id', 'before-first-reservation',
+      '--operation-attempt-id', 'cancel-before-first-reservation'])).action, 'accepted');
+    assert.equal(writes.get()!.count, 0);
+    if (headerRace) {
+      // The original CLI has already returned its probe header. The other
+      // CLI committed the cancellation before it may open the snapshot.
+      assert(saving.child.stdin);
+      saving.child.stdin.end('\n');
+      assert.equal(json(await saving.completed).status, 'cancelled');
+    } else {
+      assert.equal(saving.child.kill('SIGKILL'), true);
+      assert.equal((await saving.completed).signal, 'SIGKILL');
+      const retry = [...args, '--submission-ref-file', submission, '--operation-attempt-id', 'recover-before-first-reservation'];
+      const other = new DatabaseSync(database);
+      try {
+        // Keep the original physical Run, but hide its entry under a different
+        // key. A different Run's entry cannot justify zero allocations.
+        const move = other.prepare("UPDATE actql_records SET record_key = ? WHERE namespace = 'client_cancellable_save' AND record_key = ?");
+        const foreign = 'sha256:' + '0'.repeat(64);
+        assert.equal(move.run(foreign, entry.record_key).changes, 1);
+        const refused = await command(retry);
+        assert.equal(refused.code, 1, refused.stderr);
+        assert.equal(refused.stdout, '');
+        assert.match(refused.stderr, /LocalCancellationNeedsReconciliation/u);
+        assert.equal(move.run(entry.record_key, foreign).changes, 1);
+      } finally {
+        other.close();
+      }
+      assert.equal(json(await command(retry)).status, 'cancelled');
+    }
+    const final = json(await command(['--mode', 'local', 'status', ...selector, '--json']));
+    assert.equal(final.state.status, 'cancelled');
+    assert.equal(final.cancellation_requested, true);
+    assert.deepEqual(Object.keys(final.state.result_availability).sort(), names);
+    assert.equal(writes.get()!.count, 0);
+    assert.equal(mark.get(), undefined, 'the terminal Write must retire the save entry');
+    assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);
+    return {mode: headerRace ? 'header-race' : 'before-allocation', allocations: 0, results: names.length};
+  } finally {
+    db.close();
+    if (saving.child.exitCode === null && saving.child.signalCode === null) saving.child.kill('SIGKILL');
+    await saving.completed;
+  }
+}
+
 export async function runNativeSaveCancellationScenario({root, binary, environment, run, crash} : {
   root: string; binary: string; environment: NodeJS.ProcessEnv;
   run: (args: readonly string[], cwd: string) => Promise<CommandResult>; crash: boolean;
@@ -260,12 +363,7 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
   const waiting = crash ? undefined : json(await command(
     ['run', 'deal-review.aql', '--stop-before', 'commit', '--json']));
   if (waiting) assert.equal(waiting.status, 'waiting_checkpoint');
-  const names = Array.from({length: 6}, (_, index) => 'named_' + index);
-  const program = {version: 'actql/0.1', id: 'cancel-mid-save', stages: [
-    {id: 'main', inputs: {}, steps: [{values: {schema: {x: {type: 'string', nullable: false}},
-      rows: Array.from({length: 160}, (_, index) => ({x: index.toString() + 'q'.repeat(280)}))}, as: 'items'}],
-    results: {rows: {from: 'items', fields: ['x']}}},
-  ], results: Object.fromEntries(names.map(name => [name, {from: {stage: 'main', result: 'rows'}}]))};
+  const {names, program} = cancellationProgram();
   const input = 'cancel-save.json', submission = 'original-submission.json', reference = 'original-run.json';
   await writeFile(join(project, input), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
   const runArgs = ['run', input, '--format', 'json', '--json'];
@@ -457,6 +555,8 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
       const observed = json(await command(['--mode', 'local', 'lookup-submission',
         '--submission-ref-file', 'committed-submission.json'])) as Lookup;
       assert.equal(observed.requestId, committed.run_id);
+      assert.equal(db.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_cancellable_save' AND record_key = ?")
+        .get(observed.ref.runDefinitionCid), undefined, 'publication must retire the original save entry');
       await writeFile(join(project, 'committed-run.json'), JSON.stringify(observed.ref), {mode: 0o600, flag: 'wx'});
       const later = json(await command(['--mode', 'local', 'cancel',
         '--submission-ref-file', 'committed-submission.json', '--ref-file', 'committed-run.json',
