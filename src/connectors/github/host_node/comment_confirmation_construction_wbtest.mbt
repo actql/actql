@@ -64,7 +64,7 @@ test "confirmed native semantic workspace includes failed marked-body and suppli
     let workspace = github_comment_confirmation_semantic_workspace(saved).unwrap()
     assert_eq(
       workspace.owned_utf16_units,
-      expected_text + (if saved { 0L } else { 10L }),
+      expected_text + (if saved { 0L } else { 3L * 19L }),
     )
     assert_true(workspace.record_headers > 10000L)
     assert_true(workspace.reference_slots > workspace.record_headers)
