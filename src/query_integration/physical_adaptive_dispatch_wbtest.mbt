@@ -409,7 +409,7 @@ test "a selected dispatch registration remains fixed without a duration estimate
   let (run, issuer) = captured_graph_fixture()
   let registry = search_registry()
   let host = adaptive_host(run, registry)
-  let local = @dbhost.dispatch_local_registration(host)
+  let local_registration = @dbhost.dispatch_local_registration(host)
   let profiles = adaptive_profiles().map(profile => {
     ..profile,
     local_rates: [],
@@ -419,19 +419,22 @@ test "a selected dispatch registration remains fixed without a duration estimate
     profiles,
     { max_offers: 6, max_strategies: 8, max_work: 1000, max_revisions: 3, },
     selected_registration=Some(
-      @connector.capability_registration_selection_key(local),
+      @connector.capability_registration_selection_key(local_registration),
     ),
   ).unwrap()
   let task = @dbhost.prepare_next_dispatch(host).unwrap().unwrap()
   assert_true(
-    physical_equal(@dbhost.dispatch_registration(task).unwrap(), local),
+    physical_equal(
+      @dbhost.dispatch_registration(task).unwrap(),
+      local_registration,
+    ),
   )
   let selected = @strategy.strategy_history_at(run, 0).unwrap()
   for index in 1..<=profiles.length() {
     assert_true(
       physical_equal(
         @strategy.strategy_registration(selected, index).unwrap(),
-        local,
+        local_registration,
       ),
     )
   }
