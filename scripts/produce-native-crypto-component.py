@@ -26,9 +26,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'packages/python-local-runtime/native/crypto-component'
 EXPORTS = tuple('actql_crypto_component_' + name for name in (
-    'bind', 'enter', 'leave', 'borrow_library', 'release_library', 'symbol',
-    'inventory', 'close', 'version', 'bind_current', 'enter_current',
-    'leave_current', 'is_current', 'bind_current_with_custody'))
+    'borrow_library', 'release_library', 'symbol', 'inventory', 'close', 'version',
+    'enter_current', 'leave_current', 'is_current', 'bind_current_with_custody'))
 PROVIDER_IMPORTS = frozenset(('actql_native_owned_current', 'actql_native_owned_allocate',
     'actql_native_owned_retire', 'actql_read_context_retain',
     'actql_read_context_release_after_owner_ack', 'actql_bootstrap_current_read_context'))
