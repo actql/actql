@@ -489,10 +489,9 @@ test "same original debt and physical close remain separate" {
 test('Native target retains its physical first cause before failed accounting', {timeout: 90_000}, t => {
   const {root, actual} = nativeTargetCleanupProbe(t);
   const source = readFileSync(new URL('../src/cmd/native_client/local_effect_mock_targets.mbt', import.meta.url), 'utf8');
-  const begin = source.indexOf('          let result = held.child.unwrap().advance()');
-  const end = source.indexOf('\n        })\n      }\n      authorize()', begin);
-  assert(begin > 0 && end > begin);
-  const step = source.slice(begin, end);
+  const step = source.match(
+    /^        in_request\(\(\) => \{\n( +let result = held\.child\.unwrap\(\)\.advance\(\)\n[\s\S]*?)^        \}\)$/mu)?.[1];
+  assert(step, 'the physical target advance must run inside its request callback');
   const proposal = readFileSync(new URL('../src/cmd/native_client/local_effect_mock_proposals.mbt', import.meta.url), 'utf8');
   const helper = proposal.split('///|').find(block => block.includes('fn[T] Result::native_effect_proposal_with_cause('));
   const proposalReporter = source.match(/^  let report_proposal = .+$/mu)?.[0];

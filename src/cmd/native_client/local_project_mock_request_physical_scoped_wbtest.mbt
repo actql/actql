@@ -2562,12 +2562,55 @@ fn native_shared_file_effect_observes_and_previews(
     }
     let before = read_file()
     let selected_reads : Array[String] = []
+    let mut target_access_checks = 0
+    let mut target_progress_checks = 0
     let target_issue : Ref[LocalCommandPreparationIssue?] = Ref(None)
     // The CLI restores the captured Read between Request phases. Checking
     // the live Result borrow for a target must reenter that same Request.
     facility.arena.leave_domain_retained_execution(facility.physical).unwrap()
     assert_true(@strategy.captured_effect_input_at(proposals.inputs, 0) is None)
     let mut in_request = false
+    let with_target_request = (task : () -> Unit raise ClientStop) => {
+      if in_request {
+        stop("fixture entered the same Request twice")
+      }
+      facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
+      in_request = true
+      defer {
+        in_request = false
+        facility.arena
+        .leave_domain_retained_execution(facility.physical)
+        .unwrap()
+      }
+      @local_values.check_installed_effect_managed_run(
+        run,
+        prepared,
+        original.request,
+      ).unwrap()
+      task()
+    }
+    let mut refused_checks = 0
+    let refused = Ok(
+      state.observe_mock_effect_targets_in_original_request(
+        run,
+        proposals,
+        installations,
+        (_, _) => {
+          refused_checks += 1
+          stop("fixture target read denied")
+        },
+        () => stop("progress after a denied read"),
+        with_target_request,
+        issue => target_issue.val = Some(issue),
+      ),
+    ) catch {
+      ClientStop(message) => Err(message)
+    }
+    assert_eq(refused, Err("fixture target read denied"))
+    assert_eq(refused_checks, 1)
+    assert_true(target_issue.val is None)
+    assert_true(state.targets.is_empty())
+    assert_eq(read_file(), before)
     state.observe_mock_effect_targets_in_original_request(
       run,
       proposals,
@@ -2578,31 +2621,16 @@ fn native_shared_file_effect_observes_and_previews(
           (resource == "Account" || resource == "Contact") else {
           stop("fixture target read escaped the original Request")
         }
-        if selected_reads.last() != Some(resource) {
-          selected_reads.push(resource)
-        }
+        target_access_checks += 1
+        selected_reads.push(resource)
       },
-      task => {
+      () => {
         if in_request {
-          stop("fixture entered the same Request twice")
+          stop("fixture progress ran inside the physical Request")
         }
-        facility.arena
-        .enter_domain_retained_execution(facility.physical)
-        .unwrap()
-        in_request = true
-        defer {
-          in_request = false
-          facility.arena
-          .leave_domain_retained_execution(facility.physical)
-          .unwrap()
-        }
-        @local_values.check_installed_effect_managed_run(
-          run,
-          prepared,
-          original.request,
-        ).unwrap()
-        task()
+        target_progress_checks += 1
       },
+      with_target_request,
       issue => if target_issue.val is None { target_issue.val = Some(issue) },
     ) catch {
       ClientStop(message) =>
@@ -2615,6 +2643,11 @@ fn native_shared_file_effect_observes_and_previews(
           .unwrap_or("no typed cause"),
         )
     }
+    println(
+      "NATIVE_TARGET_AUTH rows=\{selectors.length()} account=\{target_access_checks} progress=\{target_progress_checks}",
+    )
+    assert_eq(target_access_checks, selectors.length())
+    assert_true(target_progress_checks >= selectors.length())
     assert_false(in_request)
     facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
     assert_eq(
@@ -3679,6 +3712,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     proposals,
     installations,
     (_, _) => stop("CREATE must not request a preapproval target read"),
+    () => stop("CREATE must not perform preapproval target work"),
     task => task(),
     issue => if target_issue.val is None { target_issue.val = Some(issue) },
   ) catch {
