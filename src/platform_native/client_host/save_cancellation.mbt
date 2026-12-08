@@ -41,61 +41,71 @@ fn NativeLocalStoreOperation::observe_save_cancellation(
     }
     let key = @host.client_request_scope_cid(request)
     let target = @host.ReadKey({ namespace_name: "client_runs", key, })
-    let header = match queries.physical_header(target) {
-      Ok(Some(value)) if value.body_bytes > 0L && value.revision >= 0L => value
-      Ok(_) => return Err(CustodyLost)
-      Err(issue) => return Err(Physical(issue))
-    }
-    if observed.val is Some(prior) {
-      if header.revision == prior {
-        return Ok(false)
-      }
-      if header.revision < prior {
-        return Err(CustodyLost)
+    let read_header = fn() -> Result[
+      @host.ClientJournalPhysicalHeader,
+      NativeLocalAdoptionIssue,
+    ] {
+      match queries.physical_header(target) {
+        Ok(Some(value)) if value.body_bytes > 0L && value.revision >= 0L =>
+          Ok(value)
+        Ok(_) => Err(CustodyLost)
+        Err(issue) => Err(Physical(issue))
       }
     }
-    if queries.fund_retained_row(target, header, ()) is Err(_) {
-      return Err(CustodyLost)
-    }
-    let row = match queries.physical_exact_body(target, header) {
-      Ok(value) => value
-      Err(issue) => return Err(Physical(issue))
-    }
-    guard @host.decode_native_client_run_journal_row_with_checkpoint_companion(
-        row.body,
-        Some((request, definition)),
-        before_construction=queries.access().before_run_decode,
-      )
-      is Ok((run, _, _, _, None)) &&
-      @host.client_request_identity_relation(request, run.request) ==
-      @host.SameRequest &&
-      @publication.publication_contract_identity(run.definition) ==
-      @publication.publication_contract_identity(definition) &&
-      run.publication_binding == Some(binding) &&
-      run.physical_start_claimed else {
-      return Err(CustodyLost)
-    }
-    guard run.cancellation_head is Some(head) else {
-      observed.val = Some(row.revision)
-      return Ok(false)
-    }
-    @host.observe_client_accepted_cancellation_head(
-      head,
-      namespace_id,
-      {
-        request,
-        definition,
-        revision: row.revision,
-        cancellation_requested: true,
-        publication_binding: Some(binding),
+    poll_save_cancellation_revision(
+      observed,
+      () => read_header().map(header => header.revision),
+      revision => {
+        queries.with_original_journal_snapshot(queries.access(), () => {
+          let header = match read_header() {
+            Ok(header) if header.revision >= revision => header
+            Ok(_) => return Err(CustodyLost)
+            Err(issue) => return Err(issue)
+          }
+          if queries.fund_retained_row(target, header, ()) is Err(_) {
+            return Err(CustodyLost)
+          }
+          let row = match queries.physical_exact_body(target, header) {
+            Ok(value) => value
+            Err(issue) => return Err(Physical(issue))
+          }
+          guard @host.decode_native_client_run_journal_row_with_checkpoint_companion(
+              row.body,
+              Some((request, definition)),
+              before_construction=queries.access().before_run_decode,
+            )
+            is Ok((run, _, _, _, None)) &&
+            @host.client_request_identity_relation(request, run.request) ==
+            @host.SameRequest &&
+            @publication.publication_contract_identity(run.definition) ==
+            @publication.publication_contract_identity(definition) &&
+            run.publication_binding == Some(binding) &&
+            run.physical_start_claimed else {
+            return Err(CustodyLost)
+          }
+          guard run.cancellation_head is Some(head) else {
+            return Ok((row.revision, false))
+          }
+          @host.observe_client_accepted_cancellation_head(
+            head,
+            namespace_id,
+            {
+              request,
+              definition,
+              revision: row.revision,
+              cancellation_requested: true,
+              publication_binding: Some(binding),
+            },
+            (table, key) => {
+              queries
+              .physical_read_row(@host.ReadKey({ namespace_name: table, key, }))
+              .map_err(issue => NativeLocalAdoptionIssue::Physical(issue))
+            },
+            CustodyLost,
+          ).map(_ => (row.revision, true))
+        })
       },
-      (table, key) => {
-        queries
-        .physical_read_row(@host.ReadKey({ namespace_name: table, key, }))
-        .map_err(issue => NativeLocalAdoptionIssue::Physical(issue))
-      },
-      CustodyLost,
-    ).map(_ => true)
+    )
   })
   match bridge.leave_store() {
     Err(issue) => Err(@publication_store.Database(issue))
@@ -107,6 +117,33 @@ fn NativeLocalStoreOperation::observe_save_cancellation(
         }
       })
   }
+}
+
+///|
+// The header probe is the only physical read on stable revisions. A decoded
+// revision becomes a cache hit only after the snapshot has been returned.
+fn poll_save_cancellation_revision(
+  observed : Ref[Int64?],
+  read_revision : () -> Result[Int64, NativeLocalAdoptionIssue],
+  read_snapshot : (Int64) -> Result[(Int64, Bool), NativeLocalAdoptionIssue],
+) -> Result[Bool, NativeLocalAdoptionIssue] {
+  read_revision().bind(revision => {
+    if observed.val is Some(prior) {
+      if revision == prior {
+        return Ok(false)
+      }
+      if revision < prior {
+        return Err(CustodyLost)
+      }
+    }
+    read_snapshot(revision).map(value => {
+      let (confirmed, cancelled) = value
+      if !cancelled {
+        observed.val = Some(confirmed)
+      }
+      cancelled
+    })
+  })
 }
 
 ///|
@@ -260,9 +297,15 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
       { wire_bytes: 65536, nodes: 8192, depth: 64, },
     ) {
     Ok(0) if require_allocated =>
-      return Err(
-        Journal(PublicationObservation(@publication_store.RecoveryRequired)),
-      )
+      if confirmed_cancelled_save_without_allocation(unresolved_effects, () => {
+          publisher.store.confirm_cancelled_save_before_allocation(
+            definition,
+            publisher.store_binding,
+          )
+        })
+        is Err(issue) {
+        return Err(issue)
+      }
     Ok(_) => ()
     Err(issue) => return Err(Journal(PublicationObservation(issue)))
   }
@@ -323,6 +366,21 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
     )
     .map_err(issue => Journal(issue))
   })
+}
+
+///|
+fn confirmed_cancelled_save_without_allocation(
+  unresolved_effects : Bool,
+  confirm_entry : () -> Result[
+    Bool,
+    @publication_store.NativePublicationStoreIssue,
+  ],
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if !unresolved_effects && confirm_entry() is Ok(true) {
+    Ok(())
+  } else {
+    Err(Journal(PublicationObservation(@publication_store.RecoveryRequired)))
+  }
 }
 
 ///|
@@ -596,21 +654,28 @@ pub fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_orig
         return Err(CustodyLost)
       }
       confirm_effect_ledger_custody(journal.database, run, reads=Some(reads)).map(_ => {
-          !checkpoint.unknown_effects.is_empty() ||
-          checkpoint.effect_ledger
-          .iter()
-          .any(entry => {
-            let state = @effect.effect_ledger_entry_state_code(entry)
-            (state == 1 || state == 5) &&
-            effect_ledger_head(
-              checkpoint.effect_ledger,
-              entry.logical_item_locator_cid,
-            ).map(current => current.cid) ==
-            Some(entry.cid)
-          })
+          save_cancellation_has_unresolved_effects(checkpoint)
         },
       )
     },
     require_allocated=true,
   )
+}
+
+///|
+fn save_cancellation_has_unresolved_effects(
+  checkpoint : NativeClientCheckpointRecord,
+) -> Bool {
+  !checkpoint.unknown_effects.is_empty() ||
+  checkpoint.effect_ledger
+  .iter()
+  .any(entry => {
+    let state = @effect.effect_ledger_entry_state_code(entry)
+    (state == 1 || state == 5) &&
+    effect_ledger_head(checkpoint.effect_ledger, entry.logical_item_locator_cid).map(current => {
+        current.cid
+      },
+    ) ==
+    Some(entry.cid)
+  })
 }

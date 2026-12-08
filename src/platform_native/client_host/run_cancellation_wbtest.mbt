@@ -1312,3 +1312,159 @@ test "Native final publication requires Current before entering and inside its S
   }
   database.close_checked().unwrap()
 }
+
+///|
+test "Native save cancellation polls one header per unchanged revision" {
+  let sample = Ref(Some(10L))
+  let header_reads = Ref(0)
+  let snapshot_reads = Ref(0)
+  for _ in 0..<20 {
+    let result = poll_save_cancellation_revision(
+      sample,
+      () => {
+        header_reads.val += 1
+        Ok(10L)
+      },
+      _ => {
+        snapshot_reads.val += 1
+        Err(CustodyLost)
+      },
+    )
+    assert_true(result is Ok(false))
+  }
+  assert_eq(header_reads.val, 20)
+  assert_eq(snapshot_reads.val, 0)
+}
+
+///|
+test "Native save rereads the current Run after cancellation changes the probed header" {
+  let name = "save-cancellation-revision-probe"
+  let (database, saving, request) = cancellation_test_run(name)
+  assert_true(saving.claim_physical_start(request, true).unwrap())
+  let binding = "save-cancellation-original-binding"
+  saving
+  .bind_publication(
+    request,
+    binding,
+    () => true,
+    standalone_journal_access(database),
+  )
+  .unwrap()
+  guard saving.lookup(request, true) is Ok(Retained(before)) else {
+    fail("save must have admitted its original Run")
+  }
+  let other = epoch_test_database(name)
+  let cancelling = open_native_client_run_journal(other, 8).unwrap()
+  let key = @host.client_request_scope_cid(request)
+  let result = poll_save_cancellation_revision(
+    Ref(None),
+    () => {
+      database
+      .observe_body_extent("client_runs", key)
+      .map(header => header.revision)
+      .map_err(issue => Physical(issue))
+    },
+    probed => {
+      cancelling.accept_fixture_cancellation(before)
+      database.begin_deferred().unwrap()
+      defer database.rollback().unwrap()
+      let header = database.observe_body_extent("client_runs", key).unwrap()
+      guard header.revision == probed + 1L else { return Err(CustodyLost) }
+      let row = database
+        .read_exact_body_extent("client_runs", key, header)
+        .unwrap()
+      guard @host.decode_native_client_run_journal_row_with_checkpoint_companion(
+          row.body,
+          Some((request, before.definition)),
+        )
+        is Ok((decoded, _, _, _, None)) &&
+        decoded.cancellation_head is Some(head) else {
+        return Err(CustodyLost)
+      }
+      @host.observe_client_accepted_cancellation_head(
+        head,
+        "namespace-a",
+        {
+          request,
+          definition: before.definition,
+          revision: row.revision,
+          cancellation_requested: true,
+          publication_binding: Some(binding),
+        },
+        (table, key) => {
+          match database.read(table, key) {
+            Ok(value) =>
+              Ok(Some({ key, revision: value.revision, body: value.body, }))
+            Err(@sqlite.NotFound) => Ok(None)
+            Err(issue) => Err(NativeLocalAdoptionIssue::Physical(issue))
+          }
+        },
+        NativeLocalAdoptionIssue::CustodyLost,
+      ).map(_ => (row.revision, true))
+    },
+  )
+  assert_true(result is Ok(true))
+  other.close_checked().unwrap()
+  database.close_checked().unwrap()
+}
+
+///|
+test "Native recovery refuses zero allocations for a sent Effect with an unknown outcome" {
+  let database = epoch_test_database("save-cancellation-sent-unknown")
+  let (_, request, run) = checkpoint_test_waiting(database, [])
+  let checkpoint = run.checkpoint.unwrap()
+  let (_, _, basis) = effect_row_test_binding(request)
+  let limits = native_client_effect_ledger_limits()
+  let prepared = @effect.issue_prepared_effect_ledger_entry(
+    basis,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let dispatching = @effect.issue_next_effect_ledger_entry(
+    prepared,
+    "dispatching",
+    None,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let unknown = @effect.issue_next_effect_ledger_entry(
+    dispatching,
+    "unknown",
+    None,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let entry_reads = Ref(0)
+  let matching_entry = () => {
+    entry_reads.val += 1
+    Ok(true)
+  }
+  for
+    effect_ledger in [[prepared, dispatching], [prepared, dispatching, unknown]] {
+    assert_true(
+      confirmed_cancelled_save_without_allocation(
+        save_cancellation_has_unresolved_effects({
+          ..checkpoint,
+          effect_ledger,
+        }),
+        matching_entry,
+      )
+      is Err(
+        Journal(PublicationObservation(@publication_store.RecoveryRequired)),
+      ),
+    )
+  }
+  assert_eq(entry_reads.val, 0)
+  assert_true(
+    confirmed_cancelled_save_without_allocation(
+      save_cancellation_has_unresolved_effects(checkpoint),
+      matching_entry,
+    )
+    is Ok(_),
+  )
+  assert_eq(entry_reads.val, 1)
+  database.close_checked().unwrap()
+}
