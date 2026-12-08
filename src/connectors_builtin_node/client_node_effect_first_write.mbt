@@ -1056,8 +1056,8 @@ pub fn client_admit_node_effect_resume(
 ///|
 pub(all) struct ClientNodeEffectSigningOriginal {
   original : @publication_host.ClientEffectCheckpointSigningOriginal
-  continuation : Bytes
-  capture : Bytes
+  summary_wire : String
+  capture : String
 }
 
 ///|
@@ -1066,7 +1066,11 @@ pub(all) struct ClientNodeEffectSigningOriginal {
 #export_name("clientReadNodeEffectSigningOriginal")
 pub fn client_read_node_effect_signing_original(
   journal : @node_journal.Journal,
-  scope : ClientNodeEffectCheckpointScope,
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_authority_cid : String,
+  device : UInt64,
+  inode : UInt64,
   checkpoint_id : String,
   checkpoint_cid : String,
   binding : @checkpoint.ResumeBinding,
@@ -1074,6 +1078,13 @@ pub fn client_read_node_effect_signing_original(
   storage : ClientNodeModelEvidenceStorage,
   clock : () -> String,
 ) -> Result[ClientNodeEffectSigningOriginal, ClientNodeEffectResolutionIssue] {
+  guard @publication_host.client_publication_store_binding_body(
+      namespace_id, store_authority_cid, device, inode,
+    )
+    is Ok(store_binding) else {
+    return Err(Changed)
+  }
+  let scope = { namespace_id, authority_scope_cid, store_binding, }
   journal
   .read_snapshot(rows => {
     access.assert_current()
@@ -1091,15 +1102,53 @@ pub fn client_read_node_effect_signing_original(
         Ok(value) => value
         Err(_) => return Err(Changed)
       }
-      read_node_effect_captured_material(rows, original.checkpoint, storage).map(evidence => {
-          let (continuation, capture) = evidence
-          { original, continuation, capture, }
+      read_node_effect_captured_material(rows, original.checkpoint, storage).bind(evidence => {
+          let (_, bytes) = evidence
+          try {
+            let writer = @encode.writer(16384, 128, 16)
+            guard waiting.write_summary(writer) else { return Err(Changed) }
+            let summary_wire = @encode.finish(writer)
+            let capture = @utf8.decode(bytes)
+            Ok({ original, summary_wire, capture, })
+          } catch {
+            _ => Err(Changed)
+          }
         },
       )
     })
   })
   .map_err(cause => Loan(cause))
   .bind(result => result)
+}
+
+///|
+#export_name("clientAdmitNodeEffectSigningMaterials")
+pub fn client_admit_node_effect_signing_materials(
+  selected : ClientNodeEffectSigningOriginal,
+  text_time : Bool,
+  veca : Bool,
+  rela : Bool,
+  sga : Bool,
+  tea : Bool,
+  calendar : Bool,
+  text_rank : Bool,
+) -> Result[
+  @publication_host.ClientEffectRunMaterials,
+  ClientEffectOriginalBridgeIssue,
+] {
+  let original = selected.original
+  client_program_admit_effect_run_materials(
+    original.materials.materials_wire,
+    @publication.publication_contract_identity(original.definition),
+    text_time,
+    veca,
+    rela,
+    sga,
+    tea,
+    calendar,
+    text_rank,
+    Some(original.request),
+  )
 }
 
 ///|

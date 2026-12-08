@@ -935,6 +935,9 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxDepth,
       )), limits);
     },
+    describeNodeAdmittedRunDefinition(original: unknown) {
+      return inspect(original);
+    },
     // SAME private opaque contract and original READ capacity. These are
     // representation observations, not copied DATA admission or authority.
     retainResultReadMetadata(parent: unknown, input: unknown, slot: number, original: unknown, mode: number) {

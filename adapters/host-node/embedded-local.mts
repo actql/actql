@@ -915,7 +915,8 @@ function retireEffectCaptureResourceFrame(record: EmbeddedPreparationRecord,
   entry.resources = undefined; entry.closed = true;
   liveRuns.delete(entry);
 }
-import {retireCompletedEffectfulCapture, storeCompletedRunResultSet, suspendCompletedEffectfulComputation} from
+import {admitCompletedEffectfulCaptureRecord, retireCompletedEffectfulCapture,
+  storeCompletedRunResultSet, suspendCompletedEffectfulComputation} from
   '../host-common/completed-run-publication.mjs';
 import {installNodeClientProgramPreparation, retainPreparedSubmissionFailure} from
   './client-program-preparation.mjs';
@@ -2394,14 +2395,14 @@ function bindInstalledCheckpointConnection(mode: 'local' | 'remote', admits: (pr
 function bindInstalledLocalPort(sourcePreparation: ReturnType<EmbeddedHostPreparation['requestPreparation']>,
     ingress: Parameters<typeof createNodeInProcessClientHost>, options?: Readonly<{
       answerCheckpoint?: LocalCheckpointAnswer;
-      withOperation(operation: Parameters<BootstrapPort['perform']>[0], perform: () => Promise<unknown>): Promise<unknown>;
+      withOperation?(operation: Parameters<BootstrapPort['perform']>[0], perform: () => Promise<unknown>): Promise<unknown>;
     }>): BootstrapPort {
   const {perform} = createNodeInProcessClientHost(...ingress);
   return Object.freeze({
     ...(sourcePreparation === undefined ? {} : {[sourcePreparationPort]: sourcePreparation}),
     ...(options?.answerCheckpoint === undefined ? {} : {answerCheckpoint: options.answerCheckpoint}),
-    perform: options === undefined ? perform
-      : (operation, request, signal) => options.withOperation(operation, () => perform(operation, request, signal)),
+    perform: options?.withOperation === undefined ? perform
+      : (operation, request, signal) => options.withOperation!(operation, () => perform(operation, request, signal)),
   });
 }
 
@@ -3608,10 +3609,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       throw cause;
     }
   }
+  const installedEffectFeatures = [textTimeEnabled, true, true, true, true, calendarArtifact !== undefined, false] as const;
   updateTargetOriginals = installUpdateTargetOriginals({moon, control, installedEffect,
     // Preserve the exact same feature selection used for this installed
     // Environment; a generic inverse default cannot replace its profiles.
-    features: [textTimeEnabled, true, true, true, true, calendarArtifact !== undefined, false],
+    features: installedEffectFeatures,
     limits: localContractLimits,
     issueMaterials: facts => preparation.issueManagedEffectMaterials(moon, facts.prepared as object,
       facts.allowed, facts.definition, facts.identity, facts.compilation),
@@ -5104,6 +5106,89 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
+    const answerScopedCheckpoint: LocalCheckpointAnswer | undefined = mode !== 'local' || mockAccount?.reviewer === undefined
+      ? undefined : (summary, decision, signal) => {
+        localSigningMetadata ??= runtimeCore(moon).localSigningMetadata();
+        localCheckpointAnswer ??= createLocalCheckpointAnswer({
+          moon, mockAccount: mockAccount!, store: local.publisher.view,
+          authorityScopeCid: scope.authorityScopeCid, principalId: local.principal,
+          metadata: localSigningMetadata, assertCurrent: current,
+          async withSigningOriginal({principalId, summary, signingResource, signal}, consume) {
+            const config = authorization;
+            if (config == null || checkpointKeys === undefined || principalId !== local.principal || signingResource === undefined ||
+                !checkpointActors?.readers.has(principalId) || !checkpointActors.answerers.has(principalId)) {
+              throw clientOperationError('CheckpointAnswerDenied');
+            }
+            const work: HostRequest<'checkpoint-review'> = Object.freeze({
+              connection: {mode: 'local' as const, owner: 'local' as const, consentRefs: [], runners: [], workspaceId},
+              principalId, checkpointCid: summary.checkpointCid,
+              maxBytes: config.maxReviewBytes ?? INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes, signal,
+            });
+            workspace.begin(work);
+            let failure: unknown;
+            try {
+              return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointKeys, principalId, async authority => {
+                const policyCurrent = await authority.authorizeLocalSigning(signingResource, summary.checkpointCid, signal);
+                const assertCurrent = () => {
+                  signal?.throwIfAborted();
+                  current();
+                  local.publisher.authorityInScope();
+                  policyCurrent();
+                };
+                const {body, run, nested, construction} = bindNodeJournalReadFunding(workspace, work);
+                const access = {current() {assertCurrent(); return true;},
+                  fund_body: body, fund_run: run, fund_nested: nested};
+                const physical = observeOriginalLocalPublisherDatabase(local.publisher.view);
+                const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
+                  environment_binding_cid: authority.binding.environmentBindingCid};
+                type SigningOriginal = Readonly<{original: Readonly<{
+                  request: unknown; definition: unknown; checkpoint: Readonly<{wire: string}>;
+                  materials: Readonly<{submission_reference: string}>;
+                }>; summary_wire: string; capture: string}>;
+                const selected = await local.publisher.withModelEvidenceKey(evidence => {
+                  const storage = {...evidence, fund: construction};
+                  const runtime = moon as typeof moon & Readonly<{
+                    clientReadNodeEffectSigningOriginal(journal: typeof local.journal.scopedFacts,
+                      namespaceId: string, authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint,
+                      checkpointId: string, checkpointCid: string, original: typeof binding,
+                      services: typeof access, evidence: typeof storage, clock: typeof now): unknown;
+                  }>;
+                  return checked(runtime.clientReadNodeEffectSigningOriginal(local.journal.scopedFacts, scope.namespaceId,
+                    scope.authorityScopeCid, physical.authorityCid, physical.device, physical.inode,
+                    summary.checkpointId, summary.checkpointCid, binding, access, storage, now)) as SigningOriginal;
+                });
+                if (canonicalValueJson(JSON.parse(selected.summary_wire), {dataKeys: true}) !==
+                    canonicalValueJson(summary, {dataKeys: true})) throw clientOperationError('LocalSigningOriginalConflict');
+                const original = selected.original;
+                const definition = control.describeNodeAdmittedRunDefinition(original.definition);
+                const {invocation, preview} = admitCompletedEffectfulCaptureRecord(selected.capture,
+                  physical.authorityCid, definition, control, localContractLimits);
+                if (control.effectComputationPreviewSemanticCid(preview) !== summary.requiredArtifact.cid) {
+                  throw clientOperationError('LocalSigningOriginalConflict');
+                }
+                const runtime = moon as typeof moon & Readonly<{
+                  clientAdmitNodeEffectSigningMaterials(selected: SigningOriginal, ...features: typeof installedEffectFeatures): unknown;
+                  clientBindNodeEffectSigningRecords(journal: typeof local.journal.scopedFacts,
+                    selected: SigningOriginal, services: typeof access): Readonly<{
+                    read(): string | undefined;
+                    replace(previous: string | undefined, next: string): string;
+                  }>;
+                }>;
+                const materials = checked(runtime.clientAdmitNodeEffectSigningMaterials(selected, ...installedEffectFeatures));
+                const records = runtime.clientBindNodeEffectSigningRecords(local.journal.scopedFacts, selected, access);
+                return consume({view: {runDefinitionCid: definition.identity, requiredArtifact: summary.requiredArtifact},
+                  wire: original.checkpoint.wire, configurationCid: authority.configurationCid, assertCurrent}, {
+                  localSigningRecord: () => records.read(),
+                  transitionLocalSigningRecord: (_, previous, next) => records.replace(previous, next),
+                }, {materials, referenceWire: original.materials.submission_reference,
+                  requestIdentity: original.request, invocation, assertCurrent});
+              });
+            } catch (cause) {failure = cause; throw cause;}
+            finally {workspace.close(work, failure);}
+          },
+        });
+        return localCheckpointAnswer(summary, decision, signal);
+      };
     function withCancellation<Value>(request: CancellationRequest, current: () => boolean,
         use: (original: Readonly<{
       target: Readonly<WireRunRef & {cancelId: string; expectedRevision: number}>;
@@ -5268,7 +5353,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       authenticate: () => { current(); return local.principal; },
       bindOwnedRequest: preparation.bindSourceRequest,
       maxRowBytes: resultReadLimits.maxRowWireBytes,
-    }]);
+    }], {answerCheckpoint: answerScopedCheckpoint});
     return Object.assign(host, lifespan, {
       port,
     });

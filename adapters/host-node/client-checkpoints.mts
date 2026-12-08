@@ -35,7 +35,7 @@ import {EFFECT_TARGET_CONTINUATION, effectTargetReadScope} from
 import {acquisitionsOf, captureEffectTargets, capturedValueCid, capturedValueWire, checkpointRoles, coded,
   computationSourceCheckpointId, fail, hex, IDENTIFIER, occurrenceIdentity, occurrenceKey,
   pluralCapture, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
-import {createCheckpointReview} from './client-checkpoint-review.mjs';
+import {authorizeLocalCheckpointSigning, createCheckpointReview} from './client-checkpoint-review.mjs';
 import {createCheckpointComputationSource, createCheckpointSourceSelection, createCheckpointAcquisitionAccess}
   from './client-checkpoint-computation-source.mjs';
 
@@ -677,12 +677,13 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       binding: EffectCheckpointBinding;
       configurationCid: Gate['configurationCid'];
       assertCurrent(): unknown;
+      authorizeLocalSigning(resource: string, subjectCid: string, signal?: AbortSignal): Promise<() => void>;
       selectReviewer(actor: string, keyId: string): Readonly<{
         registration: Readonly<{key_id: string; reviewer_id: string}>; policy_cid: string;
       }> | undefined;
       verify(keyId: string, preimage: string, signature: string): boolean;
       attest: ReturnType<typeof checkpointSigner>;
-    }>) => Value): Promise<Value> {
+    }>) => Value | PromiseLike<Value>): Promise<Value> {
   const {hostKey, decisionTimeoutMs = 30_000, maxInFlightDecisions, maxRetainedDecisions,
     accountConfig, accountConfiguration, accountConstruction} = options.authorization;
   const attest = checkpointSigner(hostKey);
@@ -698,7 +699,9 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       decisionOptions: {decisionBudget, decisionTimeoutMs}, installedSources, installedEffectTargets});
     const {gate, binding} = authority;
     const policy_cid = gate.configurationCid ?? contentCid({configuration: 'missing'});
-    return use({binding, configurationCid: gate.configurationCid, assertCurrent: gate.assertConfigurationCurrent, attest,
+    return await use({binding, configurationCid: gate.configurationCid, assertCurrent: gate.assertConfigurationCurrent, attest,
+      authorizeLocalSigning: (resource, subjectCid, signal) =>
+        authorizeLocalCheckpointSigning(gate, options.siteKey, resource, subjectCid, signal),
       selectReviewer(actor, keyId) {
         const reviewer = trusted.get(keyId);
         if (reviewer?.reviewerId !== actor || reviewer.principalId !== principal) return undefined;

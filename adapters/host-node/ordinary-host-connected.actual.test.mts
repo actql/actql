@@ -1179,7 +1179,7 @@ test('ordinary actual Mock Host runs original Quickstart INFER after a lost sett
   }
 });
 
-test('ordinary actual Mock Host captures the original Quickstart Effect without writing before approval', async t => {
+test('ordinary actual Mock Host signs the original Quickstart Checkpoint after reopening', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-'));
   const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
   const cwd = process.cwd(); let client, primaryFailure;
@@ -1219,6 +1219,20 @@ test('ordinary actual Mock Host captures the original Quickstart Effect without 
     assert.equal(retained.items.length, 1);
     assert.equal(retained.items[0].checkpointCid, checkpoint.checkpoint_cid);
     assert.deepEqual((await client.reviewCheckpoint(retained.items[0])).bytes, review.bytes);
+    const approved = await client.approve(checkpoint.id);
+    assert.equal(approved.results.length, 1);
+    assert.equal(approved.results[0].checkpointCid, checkpoint.checkpoint_cid);
+    assert.equal(approved.results[0].status, 'committed');
+    assert.equal(approved.results[0].decision, 'approved');
+    const db = new DatabaseSync(join('.actql', 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const readSigningRevision = db.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_local_signing' AND record_key = ?");
+      const signing = readSigningRevision.get(checkpoint.checkpoint_cid);
+      assert.ok(signing);
+      assert.equal((await client.resolveCheckpoints(approved.signed)).results[0].status, 'duplicate');
+      assert.deepEqual(readSigningRevision.get(checkpoint.checkpoint_cid), signing);
+    } finally {db.close();}
+    assert.deepEqual((await client.checkpoints({checkpointId: checkpoint.id})).items, []);
     assert.equal(await readFile('mock/data.json', 'utf8'), before);
   } catch (error) {
     t.diagnostic(JSON.stringify({originalFailure: describeFailure(error)}));
