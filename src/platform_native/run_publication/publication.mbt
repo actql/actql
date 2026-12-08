@@ -375,7 +375,9 @@ fn native_result_next(
     Int32,
     @publication_host.PublicationOutputExportIssue?,
   ),
+  encoded_bytes~ : (() -> Int32)? = None,
 ) -> Result[String?, NativeResultCursorIssue] {
+  let mut prior_bytes = if encoded_bytes is Some(read) { read() } else { 0 }
   while true {
     let quantum = match remaining {
       Some(work) => Int32::min(32, work.val)
@@ -384,8 +386,7 @@ fn native_result_next(
     if quantum <= 0 {
       break
     }
-    let rows_until_observation = if remaining is None &&
-      cancellation.observe is Some(_) {
+    let rows_until_observation = if cancellation.observe is Some(_) {
       cancellation.cadence.remaining_advances()
     } else {
       2147483647
@@ -400,10 +401,17 @@ fn native_result_next(
     if issue is Some(cause) {
       return Err(NativeResultCursorFailure(cause))
     }
-    // Metered saves count bounded polls. Unmetered saves observe after the
-    // original number of completed rows, even while a byte batch is pending.
-    let advances = if remaining is None { rows } else { 1 }
-    if cancellation.check(0, advances) is Err(issue) {
+    // Both phases count completed rows; only the identity pass counts
+    // canonical bytes here. The replay counts successful writes separately.
+    let bytes = if encoded_bytes is Some(read) {
+      let total = read()
+      let progress = total - prior_bytes
+      prior_bytes = total
+      progress
+    } else {
+      0
+    }
+    if cancellation.check(bytes, rows, incomplete_work=used) is Err(issue) {
       return Err(NativeResultCursorCancellation(issue))
     }
     guard progress is Some(progress) else {
@@ -459,11 +467,17 @@ pub fn persist_publication_output_native(
   }
   let cancellation : NativeSaveCancellation = {
     observe: save_cancellation,
-    cadence: @publication_host.client_save_cancellation_cadence(),
+    cadence: @publication_host.client_save_cancellation_cadence(
+      advance_limit=1024,
+    ),
   }
   if cancellation.observe_now() is Err(issue) {
     output.cancel()
     return Err(issue)
+  }
+  if output.start_identity() is Err(issue) {
+    output.cancel()
+    return Err(Output(issue))
   }
   let mut identified = false
   while !identified {
@@ -472,6 +486,7 @@ pub fn persist_publication_output_native(
       () => output.rows_complete(),
       cancellation,
       (quantum, rows) => output.advance_whole_rows(quantum, rows),
+      encoded_bytes=Some(() => output.emitted_bytes()),
     )
     match next {
       Ok(Some(_)) => ()

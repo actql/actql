@@ -24,8 +24,10 @@ fn NativeSaveCancellation::check(
   self : Self,
   bytes : Int32,
   advances : Int32,
+  incomplete_work~ : Int32 = 0,
 ) -> Result[Unit, NativePublicationOutputIssue] {
-  if self.observe is Some(_) && self.cadence.record(bytes, advances) {
+  if self.observe is Some(_) &&
+    self.cadence.record(bytes, advances, incomplete_work~) {
     self.observe_now()
   } else {
     Ok(())

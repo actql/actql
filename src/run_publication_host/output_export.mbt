@@ -773,6 +773,27 @@ pub fn PublicationOutputExport::advance(
 }
 
 ///|
+/// Retain only the receipts from the first pass over the Native save output.
+pub fn PublicationOutputExport::start_identity(
+  self : PublicationOutputExport,
+) -> Result[Unit, PublicationOutputExportIssue] {
+  guard self.advance_workspace_slots() is Some(_) else {
+    return Err(InvalidState)
+  }
+  @execution.start_completed_output_hash_only(self.stream).map_err(issue => {
+    Output(issue)
+  })
+}
+
+///|
+/// Observe the actual UTF-8 work of the identity pass.
+pub fn PublicationOutputExport::emitted_bytes(
+  self : PublicationOutputExport,
+) -> Int32 {
+  @execution.completed_output_export_emitted_bytes(self.stream)
+}
+
+///|
 /// Advance the Native save's identity pass under a work and row allowance.
 pub fn PublicationOutputExport::advance_whole_rows(
   self : PublicationOutputExport,

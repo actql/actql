@@ -510,6 +510,31 @@ pub fn advance_completed_output_export(
 }
 
 ///|
+/// Commit an untouched export to the physical identity pass. Both payload
+/// receipts still use the canonical writer and the same per-row byte ceiling.
+pub fn start_completed_output_hash_only(
+  stream : CompletedOutputExport,
+) -> Result[Unit, CompletedExportIssue] {
+  guard stream.batch_mode == 0 && !stream.reading && stream.source is Some(_) else {
+    return Err(Closed)
+  }
+  try {
+    @encode.keep_buffered_hash_only(stream.writer)
+    Ok(())
+  } catch {
+    issue => Err(Wire(Encoding(issue)))
+  }
+}
+
+///|
+/// Observe bytes already admitted by the original payload writer.
+pub fn completed_output_export_emitted_bytes(
+  stream : CompletedOutputExport,
+) -> Int32 {
+  @encode.observed_writer_usage(stream.writer).0
+}
+
+///|
 /// Batch complete rows under the original per-row and transport wire ceiling.
 /// The save owner may stop at a row observation boundary before draining.
 pub fn advance_completed_output_export_whole_rows(
