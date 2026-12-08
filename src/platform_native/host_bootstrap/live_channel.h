@@ -40,7 +40,7 @@ static int original_live_channel_current(actql_bootstrap_live_channel *record) {
         record->domain->view->view.mapping == NULL ||
         record->lease != (void *)((unsigned char *)record->domain->view->view.mapping +
             record->domain->view->view.payload_offset) ||
-        actql_native_owned_domain_matches_view(record->lease,
+        bootstrap_domain_matches_view(record->lease,
             &record->domain->view->view, (int64_t)record->process) != ACTQL_OWNED_OK) {
         record->status = ACTQL_OWNED_INVALID;
         return ACTQL_OWNED_INVALID;

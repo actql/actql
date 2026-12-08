@@ -137,7 +137,7 @@ static int native_read_detach_storage(actql_native_read_lifetime *read) {
     return ACTQL_OWNED_OK;
 }
 
-int actql_native_owned_checked_read_working_status(actql_owned_capacity *owner, size_t bytes) {
+static int command_read_preflight(actql_owned_capacity *owner, size_t bytes) {
     size_t metadata = sizeof(native_read_buffer);
     if (!bytes || bytes > PTRDIFF_MAX - metadata || !lock_command_memory())
         return ACTQL_OWNED_INVALID;

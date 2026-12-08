@@ -1,5 +1,6 @@
-/* In-process backing metadata for the stock command. Ordinary component
- * buffers and their Read charges have separate custody. */
+/* The stock command keeps these original scope and capacity records inside
+ * existing Native receivers. No managed payload or component allocation is
+ * serviced here. */
 #include "../../../packages/python-local-runtime/native/pre-root/owned_region.h"
 #include <pthread.h>
 #include <stdlib.h>
@@ -109,7 +110,7 @@ static int command_backing_acquire(actql_owned_capacity *storage, size_t limit,
     return *out ? ACTQL_OWNED_OK : ACTQL_OWNED_PHYSICAL_FAILURE;
 }
 
-int actql_native_owned_transfer(actql_owned_capacity *owner, uint64_t generation,
+static int command_owner_claim(actql_owned_capacity *owner, uint64_t generation,
     const unsigned char recipe[32]) {
     if (!recipe || !lock_command_memory()) return ACTQL_OWNED_INVALID;
     bool valid = known_command_owner(owner) && !owner->view && !owner->closing &&
@@ -120,7 +121,7 @@ int actql_native_owned_transfer(actql_owned_capacity *owner, uint64_t generation
     return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-int actql_native_owned_enter(actql_owned_capacity *owner) {
+static int command_owner_enter(actql_owned_capacity *owner) {
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     bool valid = known_command_owner(owner) && owner->transferred &&
         !owner->closing && (!command_memory_owner || command_memory_owner == owner) &&
@@ -134,7 +135,7 @@ int actql_native_owned_enter(actql_owned_capacity *owner) {
     return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-int actql_native_owned_leave(actql_owned_capacity *owner) {
+static int command_owner_leave(actql_owned_capacity *owner) {
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     bool valid = known_command_owner(owner) && command_owner_entered(owner) &&
         owner->active && (!command_read_scope_active() || command_memory_owner_depth > 1);
@@ -146,17 +147,17 @@ int actql_native_owned_leave(actql_owned_capacity *owner) {
     return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-actql_owned_capacity *actql_native_owned_current(void) {
+static actql_owned_capacity *command_owner_current(void) {
     if (atomic_load(&command_memory_process) != getpid()) return NULL;
     return command_memory_owner;
 }
 
-int actql_native_owned_control_scope_clear(void) {
+static int command_owner_scope_clear(void) {
     pid_t process = atomic_load(&command_memory_process);
     return (process == 0 || process == getpid()) && !command_memory_owner && !command_memory_owner_depth;
 }
 
-int actql_native_owned_try_close(actql_owned_capacity **slot) {
+static int command_owner_close(actql_owned_capacity **slot) {
     if (!slot) return ACTQL_OWNED_INVALID;
     if (!*slot) return ACTQL_OWNED_OK;
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
@@ -209,7 +210,7 @@ static int command_extent_retire(actql_owned_capacity *owner, command_memory_all
     return status;
 }
 
-int actql_native_owned_bound_allocations(actql_owned_capacity *owner, size_t bytes) {
+static int command_owner_bound(actql_owned_capacity *owner, size_t bytes) {
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
     if (known_command_owner(owner) && current_command_owner(owner) && !owner->bound) {
@@ -223,7 +224,7 @@ int actql_native_owned_bound_allocations(actql_owned_capacity *owner, size_t byt
     return status;
 }
 
-int actql_native_owned_rounded_bytes(actql_owned_capacity *owner, size_t bytes, uint64_t *out) {
+static int command_owner_rounded_bytes(actql_owned_capacity *owner, size_t bytes, uint64_t *out) {
     if (!out || *out || !lock_command_memory()) return ACTQL_OWNED_INVALID;
     size_t rounded = known_command_owner(owner) && owner->transferred &&
         !owner->closing ? command_round(bytes, owner->page_size) : 0;
@@ -232,21 +233,21 @@ int actql_native_owned_rounded_bytes(actql_owned_capacity *owner, size_t bytes, 
     return *out ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-int actql_native_owned_capacity_bytes(actql_owned_capacity *owner, uint64_t *out) {
+static int command_owner_capacity_bytes(actql_owned_capacity *owner, uint64_t *out) {
     if (!out || *out || !lock_command_memory()) return ACTQL_OWNED_INVALID;
     if (known_command_owner(owner)) *out = owner->limit;
     unlock_command_memory();
     return *out ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-int actql_native_owned_control_bytes(actql_owned_capacity *owner, uint64_t *out) {
+static int command_owner_control_bytes(actql_owned_capacity *owner, uint64_t *out) {
     if (!out || *out || !lock_command_memory()) return ACTQL_OWNED_INVALID;
     if (known_command_owner(owner)) *out = command_round(sizeof(*owner), owner->page_size);
     unlock_command_memory();
     return *out ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-int actql_native_owned_extent_work(actql_owned_capacity *owner, uint64_t *out, size_t count) {
+static int command_owner_work(actql_owned_capacity *owner, uint64_t *out, size_t count) {
     if (!out || count != 5 || !lock_command_memory()) return ACTQL_OWNED_INVALID;
     bool valid = known_command_owner(owner) && command_owner_entered(owner) && !owner->work_overflow;
     for (size_t i = 0; valid && i < count; i++) valid = out[i] == 0;
@@ -255,7 +256,7 @@ int actql_native_owned_extent_work(actql_owned_capacity *owner, uint64_t *out, s
     return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-int actql_native_owned_inventory(actql_owned_capacity *owner, uint64_t *out, size_t count) {
+static int command_owner_inventory(actql_owned_capacity *owner, uint64_t *out, size_t count) {
     if (!out || count != 16 || !lock_command_memory()) return ACTQL_OWNED_INVALID;
     bool valid = known_command_owner(owner) && command_owner_entered(owner);
     for (size_t i = 0; valid && i < count; i++) valid = out[i] == 0;
@@ -361,7 +362,7 @@ static bool command_domain_current(const actql_owned_capacity *owner,
         command_view_current(owner->extent, view) && view->domain_live;
 }
 
-int actql_native_owned_transfer_original_domain(actql_owned_capacity *owner) {
+static int command_domain_claim(actql_owned_capacity *owner) {
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     bool valid = known_command_owner(owner) && command_domain_current(owner, owner->view) &&
         !owner->transferred && !owner->closing;
@@ -370,7 +371,7 @@ int actql_native_owned_transfer_original_domain(actql_owned_capacity *owner) {
     return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-int actql_native_owned_domain_matches_view(actql_owned_capacity *owner,
+static int command_domain_matches_view(actql_owned_capacity *owner,
     const actql_owned_extent_view *view, int64_t process) {
     if (process != getpid() || !lock_command_memory()) return ACTQL_OWNED_INVALID;
     bool valid = command_domain_current(owner, view);
