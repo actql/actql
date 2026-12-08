@@ -47,7 +47,7 @@ fn NativeClientRunJournal::require_read_evidence_schema(
 fn NativeLocalHostConnection::migrate_read_evidence_schema_locked(
   self : NativeLocalHostConnection,
   max_inspect_rows : Int64,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !self.journal.transaction_active ||
@@ -55,7 +55,7 @@ fn NativeLocalHostConnection::migrate_read_evidence_schema_locked(
     max_inspect_rows > 536870912L {
     return Err(CustodyLost)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   match self.journal.observe_read_evidence_schema(reads~) {
     Ok(1) => return Ok(())
     Ok(0) => ()

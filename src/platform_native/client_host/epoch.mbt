@@ -400,9 +400,9 @@ fn NativeClientEpochAuthority::verify_control_payload_in_operation(
 fn NativeClientEpochAuthority::clock(
   self : NativeClientEpochAuthority,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[(Bytes, Double), NativeClientEpochIssue] {
-  let reads = operations.map(original => original.reads)
+  let reads = Some(operations.reads)
   if !self.operation.is_entered() {
     self.observed_custody = None
   }
@@ -474,9 +474,9 @@ fn NativeClientEpochAuthority::clock(
 fn NativeClientEpochAuthority::clock_in_current_transaction(
   self : Self,
   now : Double,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[(Bytes, Double, Int64), NativeClientEpochIssue] {
-  let reads = operations.map(original => original.reads)
+  let reads = Some(operations.reads)
   match self.custody(reads) {
     Err(issue) => Err(issue)
     Ok((key, retained, revision)) => {
@@ -514,7 +514,7 @@ fn NativeClientEpochAuthority::verify_epoch_in_journal_transaction(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
   publication~ : NativeLocalPublisherBinding? = None,
 ) -> Result[@scope.SubmissionEpochValidity, NativeClientEpochIssue] {
   if !current_authorization {
@@ -528,16 +528,13 @@ fn NativeClientEpochAuthority::verify_epoch_in_journal_transaction(
       original.matches_owned_journal(journal, authority_scope_cid))
     ) ||
     journal.fenced ||
-    client_journal_transaction_fenced(
-      self.database,
-      operations.map(value => value.reads),
-    ) {
+    client_journal_transaction_fenced(self.database, Some(operations.reads)) {
     return Err(CustodyLost)
   }
   if !valid_epoch_clock(now) {
     return Err(InvalidInput)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   match self.require_operation_current(reads) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -570,7 +567,10 @@ pub fn NativeClientEpochAuthority::issue_epoch(
   now : Double,
 ) -> Result[NativeClientSubmissionEpoch, NativeClientEpochIssue] {
   self.issue_epoch_with_operations(
-    authority_scope_cid, current_authorization, now,
+    authority_scope_cid,
+    current_authorization,
+    now,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -580,7 +580,7 @@ fn NativeClientEpochAuthority::issue_epoch_with_operations(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSubmissionEpoch, NativeClientEpochIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -679,26 +679,13 @@ pub fn admit_native_client_submission_epoch(
 ///|
 /// Expired authentication can still identify an original lookup. This returns
 /// identity validity only, never a new acceptance or physical-start permit.
-pub fn NativeClientEpochAuthority::verify_epoch(
-  self : NativeClientEpochAuthority,
-  epoch : NativeClientSubmissionEpoch,
-  authority_scope_cid : String,
-  current_authorization : Bool,
-  now : Double,
-) -> Result[@scope.SubmissionEpochValidity, NativeClientEpochIssue] {
-  self.verify_epoch_with_operations(
-    epoch, authority_scope_cid, current_authorization, now,
-  )
-}
-
-///|
 fn NativeClientEpochAuthority::verify_epoch_with_operations(
   self : NativeClientEpochAuthority,
   epoch : NativeClientSubmissionEpoch,
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[@scope.SubmissionEpochValidity, NativeClientEpochIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)

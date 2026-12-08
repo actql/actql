@@ -277,7 +277,12 @@ pub fn NativeLocalInitialHostAttestationSigning::sign_once(
   }
   self.entered = true
   match self.preparation.account.original.reviewer.original_read {
-    None => self.sign_once_with_operations()
+    None =>
+      self.sign_once_with_operations(
+        operations=standalone_journal_access(
+          self.preparation.authenticated.binding.host.database,
+        ),
+      )
     Some((capture, _)) => {
       if self.preparation.authenticated.binding.approval_scope
         is SavedApproval(saved) &&
@@ -290,9 +295,7 @@ pub fn NativeLocalInitialHostAttestationSigning::sign_once(
       }
       capture.with_initial_host_signing_operations(
         self.preparation.authenticated.binding.host,
-        operations => {
-          self.sign_once_with_operations(operations=Some(operations))
-        },
+        operations => self.sign_once_with_operations(operations~),
       )
     }
   }
@@ -301,9 +304,9 @@ pub fn NativeLocalInitialHostAttestationSigning::sign_once(
 ///|
 fn NativeLocalInitialHostAttestationSigning::sign_once_with_operations(
   self : NativeLocalInitialHostAttestationSigning,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[String, NativeLocalInitialHostAttestationIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   match self.require_current(reads~) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -461,7 +464,12 @@ pub fn NativeLocalInitialHostAttestationSigning::original_verified_resolution(
   self : NativeLocalInitialHostAttestationSigning,
 ) -> Result[String, NativeLocalInitialHostAttestationIssue] {
   match self.preparation.account.original.reviewer.original_read {
-    None => self.original_verified_resolution_with_operations()
+    None =>
+      self.original_verified_resolution_with_operations(
+        operations=standalone_journal_access(
+          self.preparation.authenticated.binding.host.database,
+        ),
+      )
     Some((capture, _)) => {
       if self.preparation.authenticated.binding.approval_scope
         is SavedApproval(saved) &&
@@ -475,9 +483,7 @@ pub fn NativeLocalInitialHostAttestationSigning::original_verified_resolution(
       capture.with_initial_host_signing_operations(
         self.preparation.authenticated.binding.host,
         operations => {
-          self.original_verified_resolution_with_operations(
-            operations=Some(operations),
-          )
+          self.original_verified_resolution_with_operations(operations~)
         },
       )
     }
@@ -487,9 +493,9 @@ pub fn NativeLocalInitialHostAttestationSigning::original_verified_resolution(
 ///|
 fn NativeLocalInitialHostAttestationSigning::original_verified_resolution_with_operations(
   self : NativeLocalInitialHostAttestationSigning,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[String, NativeLocalInitialHostAttestationIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   match self.require_current(reads~) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -510,6 +516,7 @@ fn NativeLocalInitialHostAttestationSigning::original_verified_resolution_with_o
         local_initial_signing_original_history_locked(
           host,
           preparation.original,
+          operations~,
         ) {
         Ok(value) if value.observed_outcome() == @credential_resource.Succeeded =>
           value
@@ -615,7 +622,13 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_in_same_c
   wire : String,
 ) -> Result[NativeClientRunRecord, NativeLocalInitialHostAttestationIssue] {
   match self.preparation.account.original.reviewer.original_read {
-    None => self.admit_verified_resolution_with_operations(wire)
+    None =>
+      self.admit_verified_resolution_with_operations(
+        wire,
+        operations=standalone_journal_access(
+          self.preparation.authenticated.binding.host.database,
+        ),
+      )
     Some((capture, _)) => {
       if self.preparation.authenticated.binding.approval_scope
         is SavedApproval(saved) &&
@@ -629,10 +642,7 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_in_same_c
       capture.with_initial_host_signing_operations(
         self.preparation.authenticated.binding.host,
         operations => {
-          self.admit_verified_resolution_with_operations(
-            wire,
-            operations=Some(operations),
-          )
+          self.admit_verified_resolution_with_operations(wire, operations~)
         },
       )
     }
@@ -643,9 +653,9 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_in_same_c
 fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_with_operations(
   self : NativeLocalInitialHostAttestationSigning,
   wire : String,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeLocalInitialHostAttestationIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let preparation = self.preparation
   let authenticated = preparation.authenticated
   let binding = authenticated.binding
@@ -729,7 +739,7 @@ fn NativeLocalInitialHostAttestationSigning::commit_verified_resolution_with_ope
   authentication : @checkpoint.HostAuthentication,
   current : () -> Bool,
   now : () -> String,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let preparation = self.preparation
   let authenticated = preparation.authenticated

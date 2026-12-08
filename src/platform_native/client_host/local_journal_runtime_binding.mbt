@@ -121,7 +121,7 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(
         run_file,
         runtime_file,
         access,
-        operations=Some(operations),
+        operations~,
       ) {
       Err(issue) => Err(issue)
       Ok(_) =>

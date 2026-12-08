@@ -152,7 +152,7 @@ test "Native Local publisher rejects submit-only Account without publication" {
     "publisher-submit-only", false,
   )
   assert_true(
-    host.bind_run_publisher(
+    host.bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -160,6 +160,7 @@ test "Native Local publisher rejects submit-only Account without publication" {
       definition,
       "publisher-submit-only.run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     is Err(Journal(AuthorizationDenied)),
   )
@@ -173,7 +174,7 @@ test "Native Local publisher binds original Account selected Store and Run witho
     "publisher-originals", true,
   )
   let binding = host
-    .bind_run_publisher(
+    .bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -181,6 +182,7 @@ test "Native Local publisher binds original Account selected Store and Run witho
       definition,
       "publisher-originals.run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let before = host.journal.lookup(request, binding.current()).unwrap()
@@ -227,7 +229,7 @@ test "Native Local publisher refuses foreign caller missing selection and foreig
     "publisher-foreign", true,
   )
   assert_true(
-    host.bind_run_publisher(
+    host.bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "other",
       "cli",
@@ -235,11 +237,12 @@ test "Native Local publisher refuses foreign caller missing selection and foreig
       definition,
       "publisher-foreign.run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     is Err(Journal(AuthorizationDenied)),
   )
   assert_true(
-    host.bind_run_publisher(
+    host.bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -247,12 +250,13 @@ test "Native Local publisher refuses foreign caller missing selection and foreig
       definition,
       "unselected.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     is Err(SelectionMismatch),
   )
   let (_, _, _, foreign) = journal_test_run("foreign", "foreign-run")
   assert_true(
-    host.bind_run_publisher(
+    host.bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -260,6 +264,7 @@ test "Native Local publisher refuses foreign caller missing selection and foreig
       foreign,
       "publisher-foreign.run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     is Err(SelectionMismatch),
   )
@@ -273,7 +278,7 @@ test "Native Local publisher keeps lost configuration custody unavailable instea
     "publisher-lost-custody", true,
   )
   let binding = host
-    .bind_run_publisher(
+    .bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -281,6 +286,7 @@ test "Native Local publisher keeps lost configuration custody unavailable instea
       definition,
       "publisher-lost-custody.run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let context = local_publisher_context(binding)
@@ -324,7 +330,7 @@ test "Native Local publisher rejects a foreign Store even with the same authorit
     65536L,
   ).unwrap()
   assert_true(
-    host.bind_run_publisher(
+    host.bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -332,6 +338,7 @@ test "Native Local publisher rejects a foreign Store even with the same authorit
       definition,
       "publisher-store.run.json",
       foreign,
+      operations=standalone_journal_access(host.database),
     )
     is Err(SelectionMismatch),
   )

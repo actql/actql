@@ -114,8 +114,16 @@ pub fn NativeClientRunJournal::accept_submitted_run(
   now : Double,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   self.accept_submitted_run_with_operations(
-    authority, reference, preparation, request, compiled, definition, authority_scope_cid,
-    current_authorization, now,
+    authority,
+    reference,
+    preparation,
+    request,
+    compiled,
+    definition,
+    authority_scope_cid,
+    current_authorization,
+    now,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -131,7 +139,7 @@ fn NativeClientRunJournal::accept_submitted_run_with_operations(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   match
     self.authorize_submitted_run(
@@ -169,7 +177,7 @@ fn NativeClientRunJournal::accept_submitted_run_with_operations(
         definition,
         before_construction=run_metadata_construction(
           self.database,
-          operations.map(value => value.reads),
+          Some(operations.reads),
         ),
       ) {
       Ok(value) => Some(value)
@@ -209,8 +217,13 @@ pub fn NativeClientRunJournal::accept_submitted_effect_run(
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   match
     self.authorize_submitted_run(
-      authority, reference, request, authority_scope_cid, current_authorization,
+      authority,
+      reference,
+      request,
+      authority_scope_cid,
+      current_authorization,
       now,
+      operations=standalone_journal_access(self.database),
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -251,6 +264,7 @@ pub fn NativeClientRunJournal::accept_submitted_effect_run(
     current_authorization,
     run_observation_originals=Some(observation),
     run_plan_original=Some(plan),
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -263,7 +277,7 @@ fn NativeClientRunJournal::authorize_submitted_run(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -306,9 +320,9 @@ fn NativeClientRunJournal::accept_original_submitted_run(
   run_observation_originals~ : @host.ClientRunObservationOriginals? = None,
   run_plan_original~ : NativeClientCapturedRunPlan? = None,
   current_fence~ : (() -> Bool)? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if publication_policy_originals is Some(wire) {
     if current_fence is None {
       return Err(AuthorizationDenied)

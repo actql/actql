@@ -515,7 +515,7 @@ test "saved Run policy joins the command context without a read transaction" {
                 request,
                 1003.0,
                 current,
-                operations=Some(operations),
+                operations~,
               )
               .unwrap()
             // Only the acknowledged epoch clock can write. The restored immutable
@@ -530,7 +530,7 @@ test "saved Run policy joins the command context without a read transaction" {
                 request,
                 1003.0,
                 current,
-                operations=Some(operations),
+                operations~,
               )
               .unwrap()
             assert_eq(
@@ -547,7 +547,7 @@ test "saved Run policy joins the command context without a read transaction" {
               request,
               1003.0,
               current,
-              operations=Some(operations),
+              operations~,
             )
             host.journal.transaction_active = false
             assert_true(busy is Err(Physical(@sqlite.Busy)))
@@ -560,7 +560,7 @@ test "saved Run policy joins the command context without a read transaction" {
                 request,
                 1003.0,
                 () => false,
-                operations=Some(operations),
+                operations~,
               )
               is Err(AuthorizationDenied),
             )

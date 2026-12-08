@@ -1045,7 +1045,13 @@ pub fn NativeClientRunJournal::bind_run(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  self.transaction(() => self.bind_run_locked(request, definition))
+  self.transaction(() => {
+    self.bind_run_locked(
+      request,
+      definition,
+      operations=standalone_journal_access(self.database),
+    )
+  })
 }
 
 ///|
@@ -1118,7 +1124,7 @@ fn NativeClientRunJournal::bind_run_locked(
   definition : @publication.PublicationContract,
   run_observation_originals~ : String? = None,
   observation_original~ : NativeClientStoredRunObservation? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if observation_original is Some(original) &&
     !(run_observation_originals is Some(wire) &&
@@ -1129,7 +1135,7 @@ fn NativeClientRunJournal::bind_run_locked(
     )) {
     return Err(ForeignRun)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let issuance = match self.retained_with_issuance(request, reads~) {
     Err(issue) => return Err(issue)
     Ok((Some(retained), _)) => {
@@ -1257,19 +1263,22 @@ fn NativeClientRunJournal::save(
   self : NativeClientRunJournal,
   record : NativeClientRunRecord,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
-  self.save_with_operations(record)
+  self.save_with_operations(
+    record,
+    operations=standalone_journal_access(self.database),
+  )
 }
 
 ///|
 fn NativeClientRunJournal::save_with_operations(
   self : NativeClientRunJournal,
   record : NativeClientRunRecord,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   accepted_cancellation~ : @host.ClientCancellationJournalAppend[
     NativeClientRunRecord,
   ]? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   match self.read_run_before_save(record, reads) {
     Ok(before) =>
       self.save_observed_run(record, before, operations, accepted_cancellation~)
@@ -1313,7 +1322,7 @@ fn NativeClientRunJournal::save_observed_run(
   self : NativeClientRunJournal,
   record : NativeClientRunRecord,
   before : NativeClientRunRecord,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
   accepted_cancellation~ : @host.ClientCancellationJournalAppend[
     NativeClientRunRecord,
   ]? = None,
@@ -1340,7 +1349,7 @@ fn NativeClientRunJournal::save_observed_run(
       { ..record, cancellation_head: Some(head), }
     }
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if record.task_materials_cid != before.task_materials_cid {
     return Err(CustodyLost)
   }
@@ -1403,7 +1412,7 @@ fn NativeClientRunJournal::save_observed_run(
     )
   })
   let next = { ..record, revision, observation_original, }
-  match self.save_checkpoint_id_index(before, next, operations~) {
+  match self.save_checkpoint_id_index(before, next, operations) {
     Err(issue) => Err(issue)
     Ok(_) => {
       // These opaque identities already belong to the emitted record. Keep
@@ -1458,22 +1467,13 @@ fn run_record_originals_unchanged(
 }
 
 ///|
-pub fn NativeClientRunJournal::reserve_dispatch(
-  self : NativeClientRunJournal,
-  request : @host.ClientRequestIdentity,
-  current_authorization : Bool,
-) -> Result[@host.ClientRunStartAction, NativeClientRunJournalIssue] {
-  self.reserve_dispatch_with_operations(request, current_authorization)
-}
-
-///|
 fn NativeClientRunJournal::reserve_dispatch_with_operations(
   self : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current_authorization : Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[@host.ClientRunStartAction, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if !current_authorization {
     return Err(AuthorizationDenied)
   }
@@ -1520,7 +1520,11 @@ pub fn NativeClientRunJournal::claim_physical_start(
   request : @host.ClientRequestIdentity,
   current_authorization : Bool,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
-  self.claim_physical_start_with_operations(request, current_authorization)
+  self.claim_physical_start_with_operations(
+    request,
+    current_authorization,
+    operations=standalone_journal_access(self.database),
+  )
 }
 
 ///|
@@ -1528,9 +1532,9 @@ fn NativeClientRunJournal::claim_physical_start_with_operations(
   self : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current_authorization : Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if !current_authorization {
     return Err(AuthorizationDenied)
   }

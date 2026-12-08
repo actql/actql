@@ -45,7 +45,12 @@ test "fresh original initialization retains distinct real Reviewer and Host keys
     host.database.scan_after("client_local_grant_originals", "")
     is Err(@sqlite.NotFound),
   )
-  assert_eq(host.installation_custody().unwrap(), (0, 0L))
+  assert_eq(
+    host
+    .installation_custody(operations=standalone_journal_access(host.database))
+    .unwrap(),
+    (0, 0L),
+  )
   host.close().unwrap()
   assert_true(original.require_current() is Err(Closed))
 }

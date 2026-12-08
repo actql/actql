@@ -288,7 +288,7 @@ fn NativeLocalEffectReviewerBinding::original_current(
             self.reference,
             self.request,
             now,
-            operations=Some(operations),
+            operations~,
             capture=Some(saved.capture),
           ),
         )

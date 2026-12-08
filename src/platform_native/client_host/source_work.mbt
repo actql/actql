@@ -156,7 +156,10 @@ fn claim_native_client_retained_work_first_start(
   current_authorization : () -> Bool,
 ) -> Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue] {
   claim_native_client_retained_work_first_start_with_operations(
-    journal, request, current_authorization,
+    journal,
+    request,
+    current_authorization,
+    operations=standalone_journal_access(journal.database),
   )
 }
 
@@ -165,9 +168,9 @@ fn claim_native_client_retained_work_first_start_with_operations(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current_authorization : () -> Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   // Recheck after callbacks and each durable boundary. A reservation alone
   // cannot authorize acquisition, and a false claim never opens another owner.
   if !current_authorization() {

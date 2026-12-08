@@ -84,7 +84,7 @@ pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_rea
             authority.scope,
             true,
             now,
-            operations=Some(operations),
+            operations~,
           ) {
           Ok(_) => Ok(Ok(value))
           Err(issue) => Ok(Err(Epoch(issue)))
@@ -119,7 +119,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_original_by_id_in_origina
         principal,
         connection,
         run_id,
-        operations=Some(operations),
+        operations~,
         capture=Some(self),
       ),
     )
@@ -207,7 +207,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_by_id_in_original_r
         connection,
         run_id,
         now,
-        operations=Some(operations),
+        operations~,
         capture=Some(self),
       ),
     )
@@ -245,7 +245,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_for_original_in_ori
         original.reference,
         original.request,
         now,
-        operations=Some(operations),
+        operations~,
         capture=Some(self),
         model_store~,
       ),
@@ -268,24 +268,24 @@ pub fn NativeLocalJournalCapture::lookup_original_result_names_json_in_original_
   Result[String?, NativeClientRunJournalIssue],
   NativeLocalAdoptionIssue,
 ] {
-  self.with_current_adoption_material_in_original_read((
-    host,
-    _material,
-    operations,
-  ) => {
-    Ok(
-      host.lookup_original_result_names_json_with_operations(
-        self.crypto,
-        principal,
-        connection,
-        original,
-        store,
-        namespace_id,
-        operations=Some(operations),
-        capture=Some(self),
-      ),
-    )
-  })
+  self.with_borrowed_journal_in_original_read(
+    () => Ok(Err(PublicationObservation(InvalidConfiguration))),
+    (host, _, operations, write) => {
+      Ok(
+        host.lookup_original_result_names_json_with_operations(
+          self.crypto,
+          principal,
+          connection,
+          original,
+          store,
+          namespace_id,
+          write.manifest_read(store),
+          operations~,
+          capture=Some(self),
+        ),
+      )
+    },
+  )
 }
 
 ///|
@@ -313,7 +313,7 @@ pub fn NativeLocalJournalCapture::lookup_original_checkpoint_by_id_in_original_r
       connection,
       id,
       now,
-      operations=Some(operations),
+      operations~,
       capture=Some(self),
     )
     match result {

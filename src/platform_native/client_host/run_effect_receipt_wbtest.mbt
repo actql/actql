@@ -204,7 +204,14 @@ fn receipt_test_dispatch(
   )
   journal.bind_run(request, prepared, compiled, definition, true).unwrap()
   |> ignore
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   assert_true(journal.claim_physical_start(request, true).unwrap())
   let artifact = receipt_test_checkpoint(definition, file~)
   database
@@ -260,7 +267,9 @@ fn receipt_test_dispatch(
       } else {
         "RECEIPT_APPROVE"
       },
-      operations~,
+      operations=operations.unwrap_or_else(() => {
+        standalone_journal_access(database)
+      }),
     )
     is Ok(Claimed(claim)) else {
     fail("receipt resume claim missing")
@@ -290,7 +299,7 @@ fn receipt_test_dispatch(
       basis,
       () => true,
       () => 1001L,
-      operations,
+      operations.unwrap_or_else(() => standalone_journal_access(database)),
     )
     is Ok(DispatchRecorded(dispatch)) else {
     fail("dispatch missing")

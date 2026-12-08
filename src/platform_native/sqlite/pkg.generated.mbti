@@ -279,6 +279,7 @@ pub fn NativeStoreOperationOriginal::prepare_publication_scaffold(Self, index? :
 pub fn NativeStoreOperationOriginal::primary_code(Self) -> Int32
 
 type NativeStoreRead
+pub fn NativeStoreRead::belongs_to(Self, Database) -> Bool
 pub fn NativeStoreRead::capacity_usage(Self, String) -> Result[NativeCapacityUsage, NativeSqliteIssue]
 pub fn NativeStoreRead::matches_original_store_operation(Self, NativeStoreOperationOriginal) -> Bool
 pub fn NativeStoreRead::observe_body_extent(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]

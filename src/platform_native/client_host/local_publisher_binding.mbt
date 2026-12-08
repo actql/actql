@@ -82,22 +82,6 @@ fn NativeLocalRunPolicyBinding::sdk_publisher_target(
 /// Bind the real original Account policy and selected private Store. Submit
 /// permission cannot install this publisher; the current Account must allow
 /// the independent run/publish tuple. No Store is opened by installation.
-pub fn NativeLocalHostConnection::bind_run_publisher(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  request : @host.ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-  installation_file : String,
-  store : @publication_store.Store,
-) -> Result[NativeLocalPublisherBinding, NativeLocalPublisherBindingIssue] {
-  self.bind_run_publisher_with_operations(
-    crypto, principal, connection, request, definition, installation_file, store,
-  )
-}
-
-///|
 fn NativeLocalHostConnection::bind_run_publisher_with_operations(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
@@ -107,13 +91,13 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
   definition : @publication.PublicationContract,
   installation_file : String,
   store : @publication_store.Store,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
   operation~ : NativeLocalStoreOperation? = None,
   journal_operation~ : NativeLocalStoreOperation? = None,
   sdk_policy~ : NativeLocalRunPolicyBinding? = None,
 ) -> Result[NativeLocalPublisherBinding, NativeLocalPublisherBindingIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let current = match capture {
     None => self.check_binding()
     Some(original) => original.check_current_in_original_read()

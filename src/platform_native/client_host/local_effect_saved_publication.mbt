@@ -190,36 +190,30 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
           return Err(SelectionMismatch)
         }
         host.journal
-        .bind_publication(
-          self.request,
-          binding,
-          current,
-          operations=Some(operations),
-        )
+        .bind_publication(self.request, binding, current, operations)
         .map_err(issue => Journal(issue))
       })
       .map_err(issue => NativeLocalSavedEffectPublicationIssue::Publisher(issue))
     }),
-    fence_original=Some((binding, commit) => {
+    fence_original=Some((binding, _, borrowed) => {
       guard (!self.settlement_only || recover_prepared) &&
         self.action is Some(Claimed(claim)) else {
         return Err(@native_publication.CommitFenceUnavailable)
       }
       // Retain a real committed/lost reply before the original Read return.
       // An outer return failure is never evidence that commit did not happen.
-      let output : Ref[
-        Result[
-          @native_publication.NativeRunPublicationResult,
-          @native_publication.NativeRunPublicationIssue,
-        ]?,
-      ] = Ref(None)
+      let output : Ref[NativeClientPublicationFenceResult?] = Ref(None)
       guard store.uses_combined_publication() &&
         (publisher.operation, publisher.journal_operation)
         is (Some(operation), Some(journal)) &&
         physical_equal(operation, journal) else {
         return Err(@native_publication.CommitFenceUnavailable)
       }
-      let captured = publisher.with_original_journal_read((host, operations) => {
+      let captured = publisher.with_original_borrowed_journal((
+        host,
+        operations,
+        write,
+      ) => {
         if !physical_equal(host, self.host) {
           return Err(SelectionMismatch)
         }
@@ -240,8 +234,8 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
                 is Ok(_)
               )
             },
-            () => commit(operations.publication_route),
-            operations=Some(operations),
+            () => borrowed(write),
+            operations,
             atomic_publication=true,
           ) {
           Ok(value) => {

@@ -336,7 +336,11 @@ fn NativeLocalSigningAccountBinding::signing_key_original(
             self.require_current_account().map_err(_ => AuthorizationDenied),
           )
           let (count, revision) = local_signing_installation_value(
-            self.host.installation_custody().map_err(_ => CustodyLost),
+            self.host
+            .installation_custody(
+              operations=standalone_journal_access(self.host.database),
+            )
+            .map_err(_ => CustodyLost),
           )
           let original = match
             self.host.database.read(

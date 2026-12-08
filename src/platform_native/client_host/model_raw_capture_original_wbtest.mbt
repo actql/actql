@@ -69,7 +69,14 @@ test "Native HTTP Work attachment observes the accepted original Store before fi
   assert_eq(retained.revision, accepted.revision)
   assert_false(retained.dispatch_reserved)
   assert_false(retained.physical_start_claimed)
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   assert_true(journal.claim_physical_start(request, true).unwrap())
   assert_true(check(definition, binding, () => true) is Err(ForeignRun))
   assert_true(foreign.close() is Ok(true))
@@ -99,8 +106,22 @@ test "Native Raw save requires the claimed uncancelled Run and its original Stor
   let replacement = installed_publication_binding(
     "raw-save-namespace", authority, 11UL, 22UL,
   ).unwrap()
-  journal.bind_publication(request, binding, () => true).unwrap()
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .bind_publication(
+    request,
+    binding,
+    () => true,
+    standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   let reads = journal_test_read_access(host.database, [])
   assert_true(
     native_model_raw_run_current(host, request, definition, binding, reads)
@@ -135,7 +156,14 @@ test "Native Model HTTP rejects a durable cancellation after its Run was cached"
   )
   journal.bind_run(request, prepared, compiled, definition, true).unwrap()
   |> ignore
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   assert_true(journal.claim_physical_start(request, true).unwrap())
   journal.operation_active = true
   let original = journal.retained(request).unwrap().unwrap()

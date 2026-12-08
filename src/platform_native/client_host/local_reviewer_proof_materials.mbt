@@ -317,7 +317,7 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
             reviewer.reference,
             reviewer.request,
             now,
-            operations=Some(operations),
+            operations~,
             capture=Some(capture),
           ),
         )

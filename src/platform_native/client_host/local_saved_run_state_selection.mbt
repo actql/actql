@@ -78,7 +78,12 @@ pub fn NativeLocalHostConnection::lookup_submitted_run_state_by_id(
   now : Double,
 ) -> Result[NativeClientSavedRunStateSelection, NativeClientSavedRunStateIssue] {
   self.lookup_submitted_run_state_by_id_with_operations(
-    crypto, principal, connection, run_id, now,
+    crypto,
+    principal,
+    connection,
+    run_id,
+    now,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -90,7 +95,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_by_id_with_operations(
   connection : String,
   run_id : String,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientSavedRunStateSelection, NativeClientSavedRunStateIssue] {
   let selected = match

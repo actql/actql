@@ -31,7 +31,7 @@ test "Work original routing retains first-start order and does not replace the p
       callbacks.val += 1
       true
     },
-    operations=Some(operations),
+    operations~,
   ).unwrap()
   assert_eq(callbacks.val, 3)
   assert_eq(calls.filter(value => value == "begin"), ["begin", "begin", "begin"])
@@ -50,11 +50,7 @@ test "Work original routing retains first-start order and does not replace the p
   calls.clear()
   assert_false(
     journal
-    .claim_physical_start_with_operations(
-      request,
-      true,
-      operations=Some(operations),
-    )
+    .claim_physical_start_with_operations(request, true, operations~)
     .unwrap(),
   )
   assert_false(calls.contains("compare_exchange:client_runs:" + key))
@@ -83,11 +79,7 @@ test "Work original routing rolls back an observed start CAS when its original o
     },
   }
   assert_true(
-    journal.reserve_dispatch_with_operations(
-      request,
-      true,
-      operations=Some(access),
-    )
+    journal.reserve_dispatch_with_operations(request, true, operations=access)
     is Err(Physical(@sqlite.Busy)),
   )
   assert_true(observed.val)
@@ -107,7 +99,14 @@ test "Work original routing retains a committed lost start reply as Unknown with
   let (database, journal, request) = journal_start_operation_fixture(
     "work-original-unknown",
   )
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   let calls : Array[String] = []
   let ordinary = journal_test_read_access(database, calls)
   let reads : NativeClientJournalReadAccess = {
@@ -127,7 +126,7 @@ test "Work original routing retains a committed lost start reply as Unknown with
     journal.claim_physical_start_with_operations(
       request,
       true,
-      operations=Some(access),
+      operations=access,
     )
     is Err(JournalStepFailed(step, None)) &&
     journal_test_original_commit_failure(step, true),
@@ -143,7 +142,7 @@ test "Work original routing retains a committed lost start reply as Unknown with
     journal.claim_physical_start_with_operations(
       request,
       true,
-      operations=Some(access),
+      operations=access,
     )
     is Err(Fenced),
   )

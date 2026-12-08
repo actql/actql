@@ -637,11 +637,12 @@ pub fn NativeTerminalSerializationWork::publication_service(
       publisher.authorize_request(context, facts)
     }),
     bind_original=Some(binding => access.bind_publication(binding)),
-    fence_original=Some((binding, commit) => {
+    fence_original=Some((binding, independent, borrowed) => {
       access.fence_publication(
         publisher.definition,
         binding,
-        commit,
+        independent,
+        borrowed,
         atomic_publication=publisher.store.uses_combined_publication(),
       )
     }),
