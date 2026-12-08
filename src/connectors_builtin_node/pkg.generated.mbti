@@ -6104,6 +6104,8 @@ pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_h
 
 pub fn client_select_node_evidence_key(ClientNodeLocalJournalInstallation?, String, Bool, (String, Int32) -> @js_async.Promise[Bytes], (String, Bytes) -> @js_async.Promise[Bytes], Bytes?, Bool) -> @js_async.Promise[Result[NodeContentKeySelection, @journal.HostError]]
 
+pub fn client_select_node_local_account_subject(String, String?, AuthorizationAccount?) -> Result[(ClientNodeLocalAccountSubject, (String) -> Int32), @run_publication_host.ClientLocalProductConfigurationIssue]
+
 pub fn client_select_node_local_journal_adoption(ClientNodeLocalJournalInstallation, String, FixedArray[Double], (Bytes, Bytes) -> (String, Bytes, Bytes, Bytes), (String, String, Double, Double, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalJournalFirstAdoption?, @run_publication_host.ClientLocalJournalAdoptionIssue]
 
 pub fn client_select_node_local_journal_installation(AuthorizationAccount, Bytes, @run_publication_host.ClientLocalJournalSettingsOriginal, String, String, String, String, FixedArray[Double], (Bytes) -> Bytes) -> Result[ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalJournalAdoptionIssue]
@@ -6114,7 +6116,7 @@ pub fn client_select_node_local_store_authority(String, String, Bytes) -> Result
 
 pub fn client_select_node_stored_publication_observation(Bool, () -> Bool, () -> @journal.HostError, () -> @journal.HostError) -> (ClientNodeStoredPublicationObservation, @run_publication_host.ClientJournalPointSelection)
 
-pub fn client_select_node_values_installed_policy(ClientNodeLocalJournalInstallation, FixedArray[Bytes], String, String?, Bytes) -> Result[(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, String, String, String, Bool), @run_publication_host.ClientLocalRunPolicyProfileIssue]
+pub fn client_select_node_values_installed_policy(ClientNodeLocalJournalInstallation, FixedArray[Bytes], ClientNodeLocalAccountSubject, Bytes) -> Result[(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, String, String, String, Bool, String?), @run_publication_host.ClientLocalRunPolicyProfileIssue]
 
 pub fn client_select_node_values_publication_binding(@run_publication.PublicationContract, String, String, Double, Double, Double, Double) -> Result[@run_publication_host.ClientLocalNodeValuesPublicationBinding, Unit]
 
@@ -6168,7 +6170,7 @@ pub fn client_submitted_intent_wire(@run_publication_host.ClientSubmittedIntent)
 
 pub fn client_visit_node_local_journal_first_write(@run_publication_host.ClientLocalJournalFirstAdoption, Bytes, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
-pub fn client_visit_node_local_standard_source(String, String, AuthorizationAccount, Bytes, String, String, (String, Bytes) -> Bool) -> Result[Unit, @run_publication_host.ClientLocalProductConfigurationIssue]
+pub fn client_visit_node_local_source(String, String, AuthorizationAccount, Bytes, ClientNodeLocalAccountSubject, String?, (String, Bytes) -> Bool) -> Result[Bytes?, @run_publication_host.ClientLocalProductConfigurationIssue]
 
 pub fn client_visit_node_request_cancellation_storage(@run_publication_host.ClientRequestCancellationJournalWrite, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
@@ -8208,6 +8210,8 @@ type ClientNodeGeneratedContentStore
 
 type ClientNodeGroupModelDemand
 
+type ClientNodeLocalAccountSubject
+
 type ClientNodeLocalJournalInstallation
 
 pub(all) enum ClientNodePublicationIssue {
@@ -8498,6 +8502,8 @@ pub type ClientNodeValuesLookup = (@run_publication_host.ClientLocalNodeValuesSu
 pub type ClientNodeValuesPhysicalHeaderRead = (String, String, (String, Double, Double, Double, Double) -> Result[@run_publication_host.ClientJournalPhysicalHeader?, Int32], Result[@run_publication_host.ClientJournalPhysicalHeader?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalHeader?, Int32]
 
 pub type ClientNodeValuesPhysicalHeaderReply = Result[@run_publication_host.ClientJournalPhysicalHeader?, Int32]
+
+pub type ClientNodeValuesPolicySelection = Result[(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, String, String, String, Bool, String?), @run_publication_host.ClientLocalRunPolicyProfileIssue]
 
 pub type ClientNodeValuesSubmissionAuthority[A] = ((@run_publication_host.ClientSubmissionEpochCustody, Double, Double, Bytes, (String, Bytes) -> Bool) -> Result[A, String]) -> Result[A, String]
 

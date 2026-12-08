@@ -414,6 +414,53 @@ test "standard and protected local-cli SDK bootstrap keep distinct Account admis
 }
 
 ///|
+test "configured SDK bootstrap keeps the selected Account bytes and control subject" {
+  let wire =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"configured-account","entries":[]}
+  let original = wire + " ".repeat(65536)
+  let account = @authorization.admit_account_configuration_json(original).unwrap()
+  let bytes = @utf8.encode(original)
+  let source = client_local_product_sdk_bootstrap_with_installed_account(
+    "/project/.actql/source",
+    "2026-12-07T00:00:00.000Z",
+    account,
+    bytes,
+    "host-owner",
+    "configured-site",
+    ConfiguredHost,
+  ).unwrap()
+  assert_eq(source.original.common.account, bytes)
+  let (principal, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
+    source.read,
+  )
+  assert_eq((principal, connection), ("host-owner", "configured-site"))
+  assert_true(
+    client_local_product_sdk_bootstrap_with_installed_account(
+      "/project/.actql/source",
+      "2026-12-07T00:00:00.000Z",
+      account,
+      Bytes::make(1_000_001, b' '),
+      principal,
+      connection,
+      ConfiguredHost,
+    )
+    is Err(ConfigurationLimit),
+  )
+  assert_true(
+    client_local_product_sdk_bootstrap_with_installed_account(
+      "/project/.actql/source",
+      "2026-12-07T00:00:00.000Z",
+      account,
+      @utf8.encode(wire),
+      principal,
+      connection,
+      ConfiguredHost,
+    )
+    is Err(UnsupportedAsset),
+  )
+}
+
+///|
 test "installed SDK Mock uses the exact adopted original Result role" {
   let (principal, connection) = client_local_product_default_control()
   let subjects : @authorization.LocalMockAccountSubjects = {

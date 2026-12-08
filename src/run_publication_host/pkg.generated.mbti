@@ -1470,6 +1470,8 @@ pub fn client_local_original_record_body(Array[(String, String)]) -> Result[Byte
 
 pub fn client_local_original_record_fields(Bytes, Array[String]) -> Result[Array[String], ClientLocalOriginalCodecIssue]
 
+pub fn client_local_product_account_is_standard(@execution_authorization.AdmittedAccountConfiguration) -> Bool
+
 pub fn client_local_product_assets() -> ClientLocalProductAssets
 
 pub fn client_local_product_bootstrap_originals(String, String) -> Result[ClientLocalProductBootstrapOriginals, ClientLocalProductConfigurationIssue]
@@ -1489,6 +1491,8 @@ pub fn client_local_product_python_worker_bootstrap_originals(String, String) ->
 pub fn client_local_product_sdk_bootstrap_originals(String, String) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
 
 pub fn client_local_product_sdk_bootstrap_with_account(String, String, Bytes, (@execution_authorization.AccountConfigurationConstruction) -> Bool) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
+
+pub fn client_local_product_sdk_bootstrap_with_installed_account(String, String, @execution_authorization.AdmittedAccountConfiguration, Bytes, String, String, ClientLocalProductBootstrapProfile) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
 
 pub fn client_local_product_sdk_bootstrap_with_standard_account(String, String, @execution_authorization.AdmittedAccountConfiguration, Bytes, String, String) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
 
@@ -3770,7 +3774,7 @@ pub fn select_client_local_node_publication_clock(String, String?) -> ClientLoca
 
 pub fn select_client_local_node_read_clock(String) -> ClientLocalNodeReadClock?
 
-pub fn select_client_local_node_values_installed_policy(ClientLocalJournalInstallationOriginal, ClientLocalProductCommonOriginals, Bytes, Bytes, String, String?, Bytes) -> Result[(ClientLocalNodeValuesInstalledPolicy, String), ClientLocalRunPolicyProfileIssue]
+pub fn select_client_local_node_values_installed_policy(ClientLocalJournalInstallationOriginal, ClientLocalProductCommonOriginals, Bytes, Bytes, String, String?, Bytes, bootstrap? : ClientLocalProductBootstrapProfile, current_account? : @execution_authorization.AdmittedAccountConfiguration?) -> Result[(ClientLocalNodeValuesInstalledPolicy, String), ClientLocalRunPolicyProfileIssue]
 
 pub fn select_client_local_node_values_publication_binding(@run_publication.PublicationContract, String, String, UInt64, UInt64) -> ClientLocalNodeValuesPublicationBinding?
 
@@ -6158,6 +6162,8 @@ type ClientLocalNodeValuesExecutionOwnerReceipt
 type ClientLocalNodeValuesFirstWrite
 
 type ClientLocalNodeValuesInstalledPolicy
+pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?
+pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(Self, String) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::saved_policy(Self) -> (ClientLocalRunPolicyProfile, String, String)
 
 type ClientLocalNodeValuesObservedStartStep
@@ -6249,6 +6255,13 @@ pub(all) struct ClientLocalProductBootstrapOriginals {
   environment : String
   compute : String
 }
+
+pub(all) enum ClientLocalProductBootstrapProfile {
+  StandardLocal
+  ConfiguredHost
+}
+pub fn ClientLocalProductBootstrapProfile::account_byte_limit(Self) -> Int32
+pub fn ClientLocalProductBootstrapProfile::source_file_byte_limit(Self) -> (String) -> Int32
 
 pub(all) struct ClientLocalProductCommonOriginals {
   account : Bytes

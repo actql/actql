@@ -4,6 +4,7 @@
 struct ClientLocalNodeValuesFirstWrite {
   original : ClientLocalNodeValuesAdmission
   publication : ClientLocalNodeValuesPublicationBinding
+  account : ClientLocalNodePolicyAccount
   policy_digest : Bytes
   issued : ClientJournalPhysicalRow
   run : ClientRunJournalAppend
@@ -180,6 +181,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
   Ok({
     original,
     publication,
+    account: selected_policy.account,
     policy_digest: policy.body_digest,
     issued,
     run,

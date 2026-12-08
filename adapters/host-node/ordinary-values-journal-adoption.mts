@@ -13,6 +13,7 @@ import {installNodeJournalAdoption, type NodeValuesInstalledPolicy, type Selecte
 import {openLocalSqliteStateDirectory} from '../store-local/local-sqlite-state-directory.mjs';
 import {prepareOrdinaryValuesProjectSource, readOrdinaryValuesProjectSource, selectOrdinaryValuesStoreAuthority}
   from './ordinary-values-project-source.mjs';
+import type {NodeValuesAccountSubject} from './client-values-journal-adoption.mjs';
 import {openNodeValuesJournal, type NodeValuesJournal, type NodeValuesJournalStartupScope, type NodeValuesStateLoan}
   from './client-values-journal-bootstrap.mjs';
 import type {InstalledAccountOriginals, prepareCanonicalStandardAccount}
@@ -93,18 +94,23 @@ export function openOrdinaryValuesState(root: string, native: unknown, publicati
   return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'retained');
 }
 
-export function openFreshOrdinaryValuesState(root: string, native: unknown, publicationOwner: object) {
-  return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'fresh');
+export function openFreshOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
+    emptyState?: LocalSqliteFileIdentity) {
+  return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'fresh', emptyState);
 }
 
 function openSelectedOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
-  kind: 'fresh' | 'retained') {
+  kind: 'fresh' | 'retained', emptyState?: LocalSqliteFileIdentity) {
   assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
   const directory = join(root, localSqliteFormat.storeLocation.stateDirectory);
-  if (kind === 'fresh') mkdirSync(directory, {mode: 0o700});
-  const directoryStat = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
-  if (directoryStat?.isDirectory() !== true) return fail();
-  const lease = openLocalSqliteStateDirectory(native, root, {device: directoryStat.dev, inode: directoryStat.ino});
+  let identity = emptyState;
+  if (identity === undefined) {
+    if (kind === 'fresh') mkdirSync(directory, {mode: 0o700});
+    const directoryStat = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
+    if (directoryStat?.isDirectory() !== true) return fail();
+    identity = {device: directoryStat.dev, inode: directoryStat.ino};
+  }
+  const lease = openLocalSqliteStateDirectory(native, root, identity);
   const fields = {kind, root, identity: lease.identity, assertCurrent: lease.assertCurrent};
   let project: ProjectSource | undefined;
   let selectedAccount: JournalAccount | undefined;
@@ -123,30 +129,23 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
         () => publisher.assertOriginalStore(), runtime, installation);
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,
-        principal: string, connection: string, observedAt: string) {
+        subject: NodeValuesAccountSubject, observedAt: string, standardConnection?: string) {
       if (this !== publisher || kind !== 'fresh' ||
           publicationDatabase !== undefined || project !== undefined) return fail();
       assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
       const accountBody = Buffer.from(original.accountOriginal, 'utf8');
       const staged = prepareOrdinaryValuesProjectSource(moon, root, observedAt, original.account,
-        accountBody, principal, connection);
-      const source = lease.withProjectSourceBootstrap(files => {
-        const selected = staged.write(files);
-        const currentAccount = files.createCurrentAccount(accountBody);
-        if (!currentAccount.body.equals(selected.account.body) ||
-            (currentAccount.identity.device === selected.account.identity.device &&
-             currentAccount.identity.inode === selected.account.identity.inode)) return fail();
-        return selected;
-      });
+        accountBody, subject, standardConnection);
+      const source = lease.withProjectSourceBootstrap(staged.write);
       selectProject({account: original.account, journalStartupKind: 'fresh'}, source);
     },
     readRetainedProjectSource(moon: Readonly<{executionAuthorizationAdmit(text: string): JournalAccount['account']}>,
-        observedPrincipal: string) {
+        subject: NodeValuesAccountSubject) {
       if (this !== publisher || kind !== 'retained' ||
           publicationDatabase !== undefined || project !== undefined) return fail();
       assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
       const source = lease.withProjectSourceFiles(files =>
-        readOrdinaryValuesProjectSource(moon, root, files, observedPrincipal, true));
+        readOrdinaryValuesProjectSource(moon, root, files, subject, true));
       const accountText = new TextDecoder('utf-8', {fatal: true}).decode(source.account.body);
       const original = Object.freeze({account: moon.executionAuthorizationAdmit(accountText),
         journalStartupKind: 'retained' as const});
