@@ -5,6 +5,7 @@ import {
   "actql/actql/decode_core",
   "actql/actql/encode_core",
   "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -612,7 +613,7 @@ pub fn[I, P] reserve_preparation_capacity_inventory(Ledger, I, Int64, Int64, max
 
 pub fn[I, P, D] reserve_preparation_construction_input(PreparationCapacity[I, P], I, D, Int64, Int64) -> Result[PreparationBodyBorrow[D], PreparationCapacityIssue]
 
-pub fn[P] reserve_preparation_publication_phase(PreparationBodyBorrow[P], P, Int64, Int64) -> Result[Unit, PreparationCapacityIssue]
+pub fn[P] reserve_preparation_publication_phase(PreparationBodyBorrow[P], P, Int64, Int64, refusal? : @ref.Ref[PublicationByteRefusal?]) -> Result[Unit, PreparationCapacityIssue]
 
 pub fn[P] reserve_prepared_run_attempt(PreparedRunAdmission[P], P, Ledger, Int64, Int64, Int64, quantities? : QuantityAmounts?) -> Result[Reservation, ImportedChildLedgerIssue]
 
@@ -1314,6 +1315,14 @@ pub(all) enum PreparationWorkPhase {
 }
 
 type PreparedRunAdmission[P]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PublicationByteRefusal {
+  dimension : LedgerIssue
+  requested : Int64
+  available : Int64
+  limit : Int64
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct QuantityAmounts {
