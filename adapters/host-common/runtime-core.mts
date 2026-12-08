@@ -977,6 +977,10 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxDepth,
       )));
     },
+    withEffectCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
+        use: (original: unknown) => Value): Value {
+      return use(evidenceToken(review));
+    },
     effectCheckpointReviewMatches(review: unknown, previewCid: string, authorityScopeCid: string,
         claims: readonly string[], redactionPolicyCid?: string) {
       return moon.clientNodeEffectCheckpointReviewMatches(evidenceToken(review),

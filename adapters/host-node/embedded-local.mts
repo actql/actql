@@ -36,7 +36,7 @@ import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {HostJournalOriginals} from './ordinary-host-journal.mjs';
 import type {createClientDispatchSourceAcquisition} from './client-dispatch-source-acquisition.mjs';
 import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
-import type {WireCheckpointPage, WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
+import type {WireCheckpointPage, WireCheckpointReview, WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
 import {hostResultReadPolicy, hostResultStorePolicy, validOriginalResultPublicationExtent} from './host-result-service-recipe.cjs';
 import {mkdir, readFile} from 'node:fs/promises';
 import {homedir, userInfo} from 'node:os';
@@ -1035,6 +1035,7 @@ import * as publicationStoreModule from '../store-local/publication-store.mjs';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {installLocalRetainedStore, installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
+import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
 import {installHostRunAcceptance, withCombinedCheckpointDecision} from './client-checkpoints.mjs';
 import {checkpointRoles, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
@@ -4829,6 +4830,38 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
+    async function checkpointReview(request: HostRequest<'checkpoint-review'>): Promise<WireCheckpointReview> {
+      function authorized() {
+        request.signal?.throwIfAborted();
+        return checkpointConnection(request) && checkpointActors?.readers.has(request.principalId) === true;
+      }
+      if (!authorized()) throw clientOperationError('CheckpointReviewDenied');
+      workspace.begin(request);
+      let failure: unknown;
+      try {
+        const {body, run, nested, construction} = bindNodeJournalReadFunding(workspace, request);
+        const {authorityCid, device, inode} = observeOriginalLocalPublisherDatabase(local.publisher.view);
+        return await local.publisher.withModelEvidenceKey(evidence => {
+          const storage = {...evidence, fund: construction};
+          const access = {current: authorized, fund_body: body, fund_run: run, fund_nested: nested};
+          const codec = INSTALLED_EFFECT_CHECKPOINT_LIMITS;
+          const limits = {max_wire_bytes: Math.min(request.maxBytes, authorization?.maxReviewBytes ?? codec.maxWireBytes),
+            max_nodes: codec.maxNodes, max_depth: codec.maxDepth};
+          const runtime = moon as typeof moon & Readonly<{
+            clientReadNodeEffectCheckpointReview(journal: typeof local.journal.scopedFacts,
+              namespaceId: string, authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint,
+              checkpointCid: string, readLimits: typeof limits, services: typeof access, evidence: typeof storage): unknown;
+          }>;
+          const read = runtime.clientReadNodeEffectCheckpointReview(local.journal.scopedFacts,
+            scope.namespaceId, scope.authorityScopeCid, authorityCid, device, inode, request.checkpointCid,
+            limits, access, storage);
+          return Object.freeze({kind: 'review' as const, checkpointCid: request.checkpointCid,
+            artifactCid: runtimeField(read, 0) as string, contentBase64: runtimeField(read, 1) as string,
+            byteLength: runtimeField(read, 2) as number});
+        });
+      } catch (cause) {failure = cause; throw cause;}
+      finally {workspace.close(request, failure);}
+    }
     async function resolveCheckpoints(request: HostRequest<'resolve'>) {
       const config = authorization;
       if (config == null || checkpointKeys === undefined ||
@@ -4888,7 +4921,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const hostOperations = {
       workspaceForPrincipal: () => workspaceId,
       authorizeConnection(request) {
-        if (request.operation === 'checkpoints' || request.operation === 'resolve') return checkpointConnection(request);
+        if (request.operation === 'checkpoints' || request.operation === 'checkpoint-review' || request.operation === 'resolve') {
+          return checkpointConnection(request);
+        }
         return hostConnection(request) || request.operation === 'connect' && checkpointConnection(request);
       },
       negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
@@ -4949,6 +4984,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       observeRun: request => observeRun(request),
       checkpoints,
+      checkpointReview,
       resolve: resolveCheckpoints,
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,

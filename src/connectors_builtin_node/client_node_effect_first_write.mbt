@@ -121,6 +121,18 @@ fn effect_checkpoint_continuation_reservation(
 }
 
 ///|
+fn effect_checkpoint_review_key(
+  checkpoint_cid : String,
+) -> @publication_host.ClientJournalPhysicalKey {
+  { namespace_name: "effect_review_custody", key: checkpoint_cid, }
+}
+
+///|
+fn effect_checkpoint_review_reservation(checkpoint_cid : String) -> String {
+  "effect-review:" + checkpoint_cid
+}
+
+///|
 /// Commit the original waiting Run and indexes from the acknowledged physical
 /// claim. The common plan guards the exact Run, and this loan also guards its
 /// execution receipt, without copying the original Run out of SQLite again.
@@ -137,6 +149,7 @@ pub fn client_commit_node_effect_waiting(
   assert_current : () -> Unit,
   effect_authorization : String,
   continuation_wire : String,
+  review : @publication.RunEvidenceValue,
   storage : ClientNodeModelEvidenceStorage,
   max_reservations : Int64,
 ) -> (String, String, String, String, () -> Bool) {
@@ -213,49 +226,85 @@ pub fn client_commit_node_effect_waiting(
         row: { key: key.key, revision: 0L, body, },
       }
       let (checkpoint_cid, checkpoint_id, state) = step.receipt()
-      guard @publication.private_evidence_aad(
-          "continuation_record",
-          checkpoint.checkpoint.continuation_state_cid,
-        )
-        is Some(aad) &&
-        @publication.private_evidence_record_bytes(continuation.length())
-        is Some(extent) &&
+      let maximum = @publication.private_evidence_plaintext_limit(
+        storage.max_record_bytes,
+      )
+      guard @publication.private_evidence_record_bytes(continuation.length())
+        is Some(continuation_extent) &&
+        claim.step.effect_checkpoint_review_body(checkpoint, review, maximum, review_length => {
+          guard @publication.private_evidence_record_bytes(review_length)
+            is Some(review_extent) else {
+            return false
+          }
+          let plaintext = continuation.length().to_int64() +
+            review_length.to_int64()
+          let encrypted = continuation_extent.to_int64() +
+            review_extent.to_int64()
+          (storage.fund)(4L * plaintext + 3L * encrypted + 512L)
+        })
+        is Ok(review_body) &&
+        @publication.private_evidence_record_bytes(review_body.length())
+        is Some(review_extent) &&
         reserve_node_model_evidence(
           rows,
           storage,
-          (extent.to_int64(), 1L),
+          (continuation_extent.to_int64() + review_extent.to_int64(), 2L),
           max_reservations,
         )
-        is Ok(_) &&
-        seal_node_private_evidence_bytes(storage.key, aad, continuation)
-        is Some(envelope) else {
+        is Ok(_) else {
         @node_journal.abort_write(
-          node_effect_journal_error("ClientEffectRunJournalCapacityUnavailable"),
+          node_effect_journal_error("ClientEffectCheckpointEvidenceUnavailable"),
         )
         return None
       }
-      let holding_key = effect_checkpoint_continuation_key(checkpoint_cid)
-      insert_node_delivery_reservation(
-        rows,
-        model_evidence_quota,
-        effect_checkpoint_continuation_reservation(checkpoint_cid),
-        extent.to_int64(),
-        1L,
-      )
-      let holding : @publication_host.ClientJournalPhysicalMutation = {
-        target: holding_key,
-        expected_revision: None,
-        body: envelope,
+      let evidence = [
+        (
+          effect_checkpoint_continuation_key(checkpoint_cid),
+          effect_checkpoint_continuation_reservation(checkpoint_cid),
+          "continuation_record",
+          checkpoint.checkpoint.continuation_state_cid,
+          continuation,
+          continuation_extent,
+        ),
+        (
+          effect_checkpoint_review_key(checkpoint_cid),
+          effect_checkpoint_review_reservation(checkpoint_cid),
+          "review_projection",
+          checkpoint_cid,
+          review_body,
+          review_extent,
+        ),
+      ]
+      let holdings : Array[@publication_host.ClientJournalPhysicalMutation] = []
+      for (key, reservation, role, cid, plaintext, extent) in evidence {
+        guard @publication.private_evidence_aad(role, cid) is Some(aad) &&
+          seal_node_private_evidence_bytes(storage.key, aad, plaintext)
+          is Some(envelope) else {
+          @node_journal.abort_write(
+            node_effect_journal_error(
+              "ClientEffectCheckpointEvidenceUnavailable",
+            ),
+          )
+          return None
+        }
+        insert_node_delivery_reservation(
+          rows,
+          model_evidence_quota,
+          reservation,
+          extent.to_int64(),
+          1L,
+        )
+        holdings.push({ target: key, expected_revision: None, body: envelope, })
       }
       let count = plan.mutations.length()
       let write = {
         ..plan,
         guards: [plan.guards[0], execution],
-        mutations: FixedArray::makei(count + 1, index => {
-          if index == count {
-            holding
-          } else {
+        mutations: FixedArray::makei(count + holdings.length(), index => {
+          if index < count {
             plan.mutations[index]
+          } else {
+            holdings[index - count]
           }
         }),
       }
@@ -574,6 +623,102 @@ pub fn client_read_node_effect_checkpoint_page(
 }
 
 ///|
+/// Read the exact Review named by the standard Checkpoint. The same loan
+/// selects the Checkpoint before returning authenticated bytes to the reader.
+#export_name("clientReadNodeEffectCheckpointReview")
+pub fn client_read_node_effect_checkpoint_review(
+  journal : @node_journal.Journal,
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_authority_cid : String,
+  device : UInt64,
+  inode : UInt64,
+  checkpoint_cid : String,
+  limits : @checkpoint.WireLimits,
+  access : ClientNodeEffectJournalAccess,
+  storage : ClientNodeModelEvidenceStorage,
+) -> (String, String, Int32) {
+  let unavailable = node_effect_journal_error("CheckpointReviewUnavailable")
+  let too_large = node_effect_journal_error("CheckpointReviewTooLarge")
+  let result = journal.read_snapshot(rows => {
+    guard (access.current)() &&
+      @publication_host.client_publication_store_binding_body(
+        namespace_id, store_authority_cid, device, inode,
+      )
+      is Ok(store_binding) &&
+      @publication.private_evidence_aad("review_projection", checkpoint_cid)
+      is Some(aad) else {
+      return Err(node_effect_journal_error("CheckpointReviewDenied"))
+    }
+    let plaintext = match
+      read_node_private_evidence_bytes(
+        rows,
+        effect_checkpoint_review_key(checkpoint_cid),
+        effect_checkpoint_review_reservation(checkpoint_cid),
+        aad,
+        storage,
+        storage.fund,
+      ) {
+      Ok(Some(plaintext)) => plaintext
+      Ok(None) =>
+        return Err(node_effect_journal_error("CheckpointReviewDenied"))
+      Err(_) => return Err(unavailable)
+    }
+    let delimiter = for index in 0..<plaintext.length().min(513) {
+      if plaintext[index] == b'\n' {
+        break Some(index)
+      }
+    } nobreak {
+      None
+    }
+    guard delimiter is Some(split) && split > 0 else { return Err(unavailable) }
+    let bytes = plaintext[split + 1:]
+    if bytes.length() > limits.max_wire_bytes {
+      return Err(too_large)
+    }
+    let checkpoint_id = @utf8.decode(plaintext[0:split]) catch {
+      _ => return Err(unavailable)
+    }
+    let scope = { namespace_id, authority_scope_cid, store_binding, }
+    guard read_node_effect_checkpoint(
+        rows.record_reader(),
+        scope,
+        checkpoint_id,
+        access,
+        None,
+      )
+      is Ok(original) else {
+      return Err(node_effect_journal_error("CheckpointReviewDenied"))
+    }
+    guard access.fund_output(
+        3 * bytes.length(),
+        bytes.length().min(limits.max_nodes),
+        limits.max_depth,
+      )
+      is Ok(_) else {
+      return Err(unavailable)
+    }
+    let wire = @utf8.decode(bytes) catch { _ => return Err(unavailable) }
+    match original.confirm_review_original(checkpoint_cid, wire, limits) {
+      Ok(artifact) =>
+        Ok((artifact, @admitted.encode_canonical_base64(bytes), bytes.length()))
+      Err(_) => Err(unavailable)
+    }
+  })
+  match result {
+    Ok(Ok(wire)) => wire
+    Ok(Err(cause)) => {
+      @node_journal.abort_write(cause)
+      panic()
+    }
+    Err(_) => {
+      @node_journal.abort_write(unavailable)
+      panic()
+    }
+  }
+}
+
+///|
 /// Join the signed target, waiting Run and original reviewer authority on
 /// one Journal Read. The caller binds the physical verifier before signing.
 fn client_prepare_node_effect_resolution(
@@ -820,7 +965,7 @@ pub fn client_admit_node_effect_resume(
             storage,
             storage.fund,
           )
-          is Some(continuation) else {
+          is Ok(Some(continuation)) else {
           return Err(Changed)
         }
         Ok((admission, continuation))

@@ -131,6 +131,8 @@ fn read_node_model_evidence_bytes(
     cover,
     extent~,
   )
+  .to_option()
+  .bind(bytes => bytes)
 }
 
 ///|
@@ -142,7 +144,7 @@ fn read_node_private_evidence_bytes(
   storage : ClientNodeModelEvidenceStorage,
   cover : (Int64) -> Bool,
   extent~ : @publication.PrivateEvidenceExtent = @publication.EvidenceLeaf,
-) -> Bytes? {
+) -> Result[Bytes?, Unit] {
   let maximum = @publication.private_evidence_record_bytes(
       extent.limit(),
       extent~,
@@ -154,9 +156,13 @@ fn read_node_private_evidence_bytes(
     extent => cover(7L * extent + 512L),
     None,
   )
-  guard read.point(original.namespace_name, original.key, maximum.to_int64())
-    is Ok(Some(row)) &&
-    row.revision == 0L &&
+  let row = match
+    read.point(original.namespace_name, original.key, maximum.to_int64()) {
+    Ok(Some(row)) => row
+    Ok(None) => return Ok(None)
+    Err(_) => return Err(())
+  }
+  guard row.revision == 0L &&
     observe_node_model_scope(rows, {
       namespace_name: model_evidence_quota,
       key: reservation_key,
@@ -166,7 +172,7 @@ fn read_node_private_evidence_bytes(
     reservation.objects == 1L &&
     @publication.decode_private_evidence_envelope(row.body, extent~)
     is Some(encoded) else {
-    return None
+    return Err(())
   }
   let end = encoded.length() - 16
   let cipher = node_model_evidence_decipher(
@@ -177,7 +183,7 @@ fn read_node_private_evidence_bytes(
   cipher.aad(aad)
   cipher.tag(encoded[end:].to_owned())
   let bytes = cipher.update(encoded[12:end].to_owned())
-  Some(bytes + cipher.finish())
+  Ok(Some(bytes + cipher.finish()))
 }
 
 ///|

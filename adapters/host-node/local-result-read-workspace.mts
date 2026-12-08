@@ -15,7 +15,7 @@ import type {Handler} from './in-process-client.mjs';
 type ResultWorkspace = NonNullable<Parameters<typeof installResultAccessService>[0]['readWorkspace']>;
 type ResultRequest = Parameters<ResultWorkspace['begin']>[0];
 type JournalRequest = Parameters<Handler<'submit-intent' | 'submit-named-intent' | 'restart-intent' |
-  'lookup-submission' | 'lookup-request' | 'checkpoints' | 'resolve'>>[0];
+  'lookup-submission' | 'lookup-request' | 'checkpoints' | 'checkpoint-review' | 'resolve'>>[0];
 type ResultMetadataRequest = ResultRequest | Parameters<Handler<
   'delivery-attempt' | 'attach' | 'status' | 'wait' | 'owner-observations' | 'cancel' | 'lookup-cancellation' | 'cancel-request'>>[0] | JournalRequest;
 type ExplanationRequest = Parameters<Parameters<typeof installClientRunExplanation>[0]['authorize']>[0];

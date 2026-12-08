@@ -4580,6 +4580,7 @@ pub(all) enum ClientEffectCheckpointOriginal {
   PendingEffect(ClientEffectWaitingOriginal)
   ClosedEffect(ClientEffectClosedOriginal)
 }
+pub fn ClientEffectCheckpointOriginal::confirm_review_original(Self, String, String, @checkpoint_runtime.WireLimits) -> Result[String, ClientCheckpointJournalIssue]
 
 pub(all) enum ClientEffectCheckpointReconciliationIssue {
   Binding(ClientEffectCheckpointBindingIssue)
@@ -6464,6 +6465,7 @@ pub(all) enum ClientLocalNodeValuesStartIssue[E] {
 
 type ClientLocalNodeValuesStartStep
 pub fn ClientLocalNodeValuesStartStep::captured_result_names(Self, @run_publication.PublicationContract) -> Array[String]
+pub fn ClientLocalNodeValuesStartStep::effect_checkpoint_review_body(Self, @checkpoint_runtime.SealedCheckpoint, @run_publication.RunEvidenceValue, Int32, (Int32) -> Bool) -> Result[Bytes, ClientCheckpointJournalIssue]
 pub fn ClientLocalNodeValuesStartStep::effect_model_journal_original(Self, ClientCompiledRun) -> ClientLocalNodeModelJournalOriginal?
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.ResumeBinding, String, effect_authorization? : ClientEffectCheckpointAuthorization?, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 
