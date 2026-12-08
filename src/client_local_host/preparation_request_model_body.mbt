@@ -351,52 +351,6 @@ fn[I] prepare_request_models_compilation_owned(
 }
 
 ///|
-/// Compile the exact Request-owned Model graph for fresh Portable issuance.
-/// The artifact stays on this Request, and legacy timed Plan constructors
-/// cannot use this phase. The next owner must fund metadata from the actual
-/// Run inputs after selection, before issuing a Run or Definition.
-pub fn[I] prepare_request_portable_model_artifact(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  graphs : Array[@publication_host.ClientInferPlanGraph],
-  contracts : ClientInstalledSequenceContracts,
-  manifests~ : @publication_host.ClientCompilationManifests,
-  compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-) -> Unit raise ClientRequestProgramPlanIssue {
-  if graphs.length() == 1 {
-    // The legacy compiler can accept an external graph in its own entrance.
-    // Portable always has the Graph already constructed on this same Request.
-    guard owner.program_domain_compilation_inputs
-      is Some(RequestModelGraph(_, _, _, _)) ||
-      owner.program_domain_compilation_inputs
-      is Some(RequestModelCompilation(_, _, _, _)) else {
-      raise Preparation(ForeignOriginal)
-    }
-    prepare_request_model_compilation_owned(
-      owner,
-      input,
-      graphs[0],
-      contracts,
-      manifests,
-      compilation_limits,
-      reserve_invocation_metadata=false,
-    )
-    |> ignore
-  } else {
-    prepare_request_models_compilation_owned(
-      owner,
-      input,
-      graphs,
-      contracts,
-      manifests,
-      compilation_limits,
-      reserve_invocation_metadata=false,
-    )
-    |> ignore
-  }
-}
-
-///|
 fn request_model_module_invocation_matches(
   phase : ClientRequestPreparationPhase,
   request : @publication_host.ClientRequestIdentity,
