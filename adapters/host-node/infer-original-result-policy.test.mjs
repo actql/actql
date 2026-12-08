@@ -320,7 +320,8 @@ test('Model first Write receives its held compilation and funds its materials be
   const startedAt = '2026-11-30T00:00:00.000Z';
   const plan = Object.freeze({kind: 'infer', compiled: f.compiled, runDefinition: f.definition,
     requestIdentity: f.request, createdAt: startedAt, originalInferRun: original});
-  let writes = 0, mutations = 0, permits = false, preparations = 0, issues = 0, selectedRetention;
+  let writes = 0, mutations = 0, permits = false, preparations = 0, issues = 0, rebinds = 0;
+  const publishedRetention = Object.freeze({identity: 'source-retention', wire: 'source-contract'});
   const body = new Uint8Array([1]);
   const rows = {
     matchExact: () => true,
@@ -390,10 +391,16 @@ test('Model first Write receives its held compilation and funds its materials be
     epoch: {},
     withPublisherInstallation(_, consume) { return consume({}, policy); },
   };
-  const control = {...f.control, issueNodeValuesInstalledRetention(...args) {
-    selectedRetention = f.control.issueNodeValuesInstalledRetention(...args);
-    return selectedRetention;
-  }};
+  const control = {...f.control,
+    rebindAcceptedModelResultRetention(owner, prepared, request, first, effectivePolicy) {
+      assert.strictEqual(owner, managedRun);
+      assert.strictEqual(prepared, f.prepared);
+      assert.strictEqual(request, f.request);
+      assert.strictEqual(first, staged);
+      assert.equal(effectivePolicy, f.policy.cid);
+      rebinds++;
+      return publishedRetention;
+    }};
   const firstWrite = installNodeValuesPlanFirstWrite(f.moon, journal, control);
   const admission = {prepared: f.prepared, request: f.request, managedRun, installedPolicy: policy,
     maxRecords: 4, submissionObservedAt: 1000n, current: () => true,
@@ -427,8 +434,11 @@ test('Model first Write receives its held compilation and funds its materials be
   assert.strictEqual(accepted, staged);
   assert.equal(matchesNodeValuesFirstWritePlan(accepted, plan, f.request), true);
   assert.equal(matchesNodeValuesFirstWritePlan(accepted, {...plan}, f.request), false);
-  assert.strictEqual(borrow().retention, selectedRetention);
-  assert.equal(borrow().dataPolicyCid, policy.dataPolicyCid);
+  assert.equal(rebinds, 0);
+  assert.equal(borrow().dataPolicyCid, f.policy.cid);
+  assert.strictEqual(borrow().forPublication(), publishedRetention);
+  assert.strictEqual(borrow().forPublication(), publishedRetention);
+  assert.equal(rebinds, 1);
   assert.throws(() => borrow({}, f.prepared, f.request), /PlanUnavailable/u);
   assert.throws(() => borrow(managedRun, {}, f.request), /PlanUnavailable/u);
   assert.throws(() => borrow(managedRun, f.prepared, {}), /PlanUnavailable/u);

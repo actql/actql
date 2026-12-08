@@ -1595,6 +1595,8 @@ pub fn readmit_installed_relation_sample_profile_wires(ClientInstalledManagedRun
 
 pub fn readmit_installed_task_continuation_relation(InstalledRestoredTaskRelation, InstalledRestoredTaskCut, String, () -> Bool) -> Result[Unit, InstalledTaskContinuationReadIssue]
 
+pub fn rebind_accepted_model_result_retention(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesFirstWrite, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, ClientClosedValuesPreparationIssue]
+
 pub fn rebind_installed_effect_result_retention(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, ClientEffectUnitPreparationIssue]
 
 pub fn[I, S] reconcile_installed_source_construction(@physical_resources.PreparationCapacity[I, (S, @client_source_publication.PreparedPublishedQueryEnvironment)], I, @execution_relation.ExecutionCapacity) -> Result[Unit, @physical_resources.PreparationCapacityIssue]

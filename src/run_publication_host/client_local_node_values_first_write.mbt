@@ -6,6 +6,7 @@ struct ClientLocalNodeValuesFirstWrite {
   publication : ClientLocalNodeValuesPublicationBinding
   account : ClientLocalNodePolicyAccount
   policy_digest : Bytes
+  model_retention : @publication.PublicationContract?
   issued : ClientJournalPhysicalRow
   run : ClientRunJournalAppend
   locator : ClientJournalPhysicalMutation
@@ -191,6 +192,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
     publication,
     account: selected_policy.account,
     policy_digest: policy.body_digest,
+    model_retention: original.infer_materials.map(_ => retention),
     issued,
     run,
     locator,

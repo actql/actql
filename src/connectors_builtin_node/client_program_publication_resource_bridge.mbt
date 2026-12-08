@@ -331,6 +331,26 @@ pub fn client_program_issue_node_values_installed_retention(
 }
 
 ///|
+#export_name("clientProgramRebindAcceptedModelResultRetention")
+pub fn client_program_rebind_accepted_model_result_retention(
+  owner : @client_local_host.ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  policy : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  @publication.PublicationContract,
+  @client_local_host.ClientClosedValuesPreparationIssue,
+] {
+  @client_local_host.rebind_accepted_model_result_retention(
+    owner, prepared, request, first, policy, max_bytes, max_nodes, max_depth,
+  )
+}
+
+///|
 #export_name("clientProgramPrepareChainValidation")
 pub fn client_program_prepare_chain_validation__js(
   js_arg_0 : @client_local_host.ClientProgramCapture,

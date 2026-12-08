@@ -9,7 +9,25 @@ fn captured_result_retention_key(
 }
 
 ///|
-/// The accepted Task supplies the Run and contributing Source policy. The
+/// Retain the envelope accepted with this exact Model Request and checked Source.
+pub fn ClientLocalNodeValuesFirstWrite::model_source_retention(
+  self : Self,
+  prepared : PreparedClientProgram,
+  request : ClientRequestIdentity,
+  policy : String,
+) -> @publication.PublicationContract? {
+  guard self.original.infer_materials is Some(material) &&
+    physical_equal(self.original.request, request) &&
+    physical_equal(material.compiled.owner, prepared) &&
+    prepared_client_has_checked_sources(prepared) &&
+    prepared_client_publication_data_policy_cid(prepared) == Some(policy) else {
+    return None
+  }
+  self.model_retention
+}
+
+///|
+/// The accepted Run supplies its contributing Source policy. The
 /// validated publication already holds the exact retention body to publish.
 pub fn ClientLocalNodeValuesFirstWrite::captured_result_retention(
   self : Self,
@@ -18,11 +36,15 @@ pub fn ClientLocalNodeValuesFirstWrite::captured_result_retention(
   ClientJournalPhysicalMutation?,
   @publication.CommittedPublicationIssue,
 ] {
-  guard self.original.captured_task_materials is Some(material) else {
-    return Ok(None)
+  let prepared = match
+    (self.original.captured_task_materials, self.original.infer_materials) {
+    (Some(task), _) => task.compiled.owner
+    (_, Some(model)) if prepared_client_has_checked_sources(
+        model.compiled.owner,
+      ) => model.compiled.owner
+    _ => return Ok(None)
   }
-  guard prepared_client_publication_data_policy_cid(material.compiled.owner)
-    is Some(policy) else {
+  guard prepared_client_publication_data_policy_cid(prepared) is Some(policy) else {
     return Err(CommittedPublicationRetention)
   }
   rows

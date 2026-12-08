@@ -6402,6 +6402,7 @@ type ClientLocalNodeValuesExecutionOwnerReceipt
 
 type ClientLocalNodeValuesFirstWrite
 pub fn ClientLocalNodeValuesFirstWrite::captured_result_retention(Self, @run_publication.PublicationCommitStoreRows) -> Result[ClientJournalPhysicalMutation?, @run_publication.CommittedPublicationIssue]
+pub fn ClientLocalNodeValuesFirstWrite::model_source_retention(Self, PreparedClientProgram, ClientRequestIdentity, String) -> @run_publication.PublicationContract?
 
 type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?

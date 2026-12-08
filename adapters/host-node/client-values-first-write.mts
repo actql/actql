@@ -205,12 +205,14 @@ const acceptedPlanOriginals = new WeakMap<AcceptedNodeValuesFirstWrite,
     request: object; contentRetention?: InstalledRetention}>>();
 type ModelRetention = Readonly<{
   dataPolicyCid: string;
-  retention: InstalledRetention;
+  forPublication(): InstalledRetention;
 }>;
 type ModelRetentionOriginal = {
   journal: Pick<NodeValuesJournal, 'store' | 'epoch' | 'withPublisherInstallation'>;
   installedPolicy: NodeValuesInstalledPolicy; managedRun: object; prepared: object; request: object;
-  policy: ModelRetention; accepted: boolean;
+  initialRetention: InstalledRetention;
+  policy: ModelRetention;
+  accepted?: AcceptedNodeValuesFirstWrite;
   materials?: object;
   materialsRefusal?: Readonly<{cause: unknown}>;
 };
@@ -256,7 +258,7 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
   journal: Pick<NodeValuesJournal, 'store' | 'epoch' | 'withPublisherInstallation'>,
   control: Pick<PublicationControl,
     'withNodeValuesFirstWriteOriginals' | 'issueNodeValuesInstalledRetention' | 'compiledInferEvaluationPolicy' |
-    'originalRunPlanAdmissionEvidence'>) {
+    'rebindAcceptedModelResultRetention' | 'originalRunPlanAdmissionEvidence'>) {
   const write = installNodeValuesFirstWrite(moon, journal.store, journal.epoch);
   const admitValues = (plan: ValuesPlan, input: PlanAdmission): AcceptedNodeValuesFirstWrite => {
     const owner = sourceFreePlanExecutionOwner(plan);
@@ -308,7 +310,7 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
       const runtime = moon as Runtime;
       const prepareMaterials = runtime.clientPrepareNodeModelFirstWriteMaterials;
       if (plan.kind !== 'infer' || plan.requestIdentity !== request ||
-          modelRetentions.get(plan)?.accepted === true || typeof prepareMaterials !== 'function' || input.current() !== true) {
+          modelRetentions.get(plan)?.accepted !== undefined || typeof prepareMaterials !== 'function' || input.current() !== true) {
         throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
       }
       const material = plan.originalInferRun;
@@ -323,7 +325,7 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
                 previous.managedRun !== managedRun || previous.prepared !== prepared || previous.request !== request) {
               throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
             }
-            return previous.policy.retention;
+            return previous.initialRetention;
           }
           const checkedPolicy = control.compiledInferEvaluationPolicy(plan.compiled);
           const effectivePolicyCid = runtime.clientProgramAcquisitionCount(prepared) === 0
@@ -333,8 +335,16 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
           }
           const retention = control.issueNodeValuesInstalledRetention(
             managedRun, prepared, request, selectedPolicy.original, plan.createdAt, localContractLimits);
-          modelRetentions.set(plan, {journal, installedPolicy, managedRun, prepared, request, accepted: false,
-            policy: Object.freeze({dataPolicyCid: selectedPolicy.dataPolicyCid, retention})});
+          let publication = effectivePolicyCid === selectedPolicy.dataPolicyCid ? retention : undefined;
+          const entry: ModelRetentionOriginal = {journal, installedPolicy, managedRun, prepared, request,
+            initialRetention: retention, policy: Object.freeze({dataPolicyCid: effectivePolicyCid,
+              forPublication() {
+                const first = entry.accepted;
+                if (first === undefined) throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
+                return publication ??= control.rebindAcceptedModelResultRetention(
+                  managedRun, prepared, request, first, effectivePolicyCid, localContractLimits);
+              }})};
+          modelRetentions.set(plan, entry);
           return retention;
         }, (compiled, definition, originalRetention, compilation) => {
           const original = modelRetentions.get(plan);
@@ -357,7 +367,7 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
       });
       const retention = modelRetentions.get(plan);
       if (retention === undefined) throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
-      retention.accepted = true;
+      retention.accepted = accepted;
       acceptedPlanOriginals.set(accepted, {plan, request});
       return accepted;
     },
