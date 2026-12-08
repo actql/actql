@@ -146,10 +146,44 @@ pub fn client_record_node_effect_dispatch_batch_unknown(
 }
 
 ///|
+#export_name("clientRecordNodeEffectDispatchBatchOutcomes")
+pub fn client_record_node_effect_dispatch_batch_outcomes(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  preview : @publication.EffectPreviewIdentity,
+  outcomes : FixedArray[@publication_host.ClientEffectDispatchOutcome],
+  credential_use_cid : String,
+  status_code : Int32,
+  body : Bytes,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  FixedArray[@effect.EffectLedgerEntry],
+  ClientNodeEffectResolutionIssue,
+] {
+  commit_node_effect_write_original(journal, input, access, SaveOutcome, (
+    original,
+    records,
+  ) => {
+    original
+    .prepare_dispatch_batch_outcomes(
+      preview,
+      outcomes,
+      credential_use_cid,
+      status_code,
+      body,
+      (namespace_name, key, bound) => records.point(namespace_name, key, bound),
+      (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+    )
+    .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
+  })
+}
+
+///|
 priv enum ClientNodeEffectJournalWrite {
   IssueDispatch(() -> Int64)
   SaveResponse
   SaveUnknown
+  SaveOutcome
 }
 
 ///|
@@ -173,6 +207,8 @@ fn[Reply] commit_node_effect_write_original(
       ("EffectResponseOriginalUnavailable", "EffectResponseCommitUnknown")
     SaveUnknown =>
       ("EffectUnknownOriginalUnavailable", "EffectUnknownCommitUnknown")
+    SaveOutcome =>
+      ("EffectOutcomeOriginalUnavailable", "EffectOutcomeCommitUnknown")
   }
   let mut proposal = None
   let outcome = journal.commit_run_write(

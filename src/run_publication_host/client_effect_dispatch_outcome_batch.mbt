@@ -1,0 +1,177 @@
+///|
+pub(all) struct ClientEffectDispatchOutcome {
+  dispatch : @effect.EffectLedgerEntry
+  locator : @effect.LogicalItemLocator
+  key : @effect.EffectDispatchKey
+  member_index : Int32
+  row_index : Int32
+  receipt : @publication.PublicationContract
+}
+
+///|
+/// Retain the admitted receipts and their terminal Ledger entries together
+/// on the Run that owns the saved response. An exact replay changes no rows.
+pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  outcomes : FixedArray[ClientEffectDispatchOutcome],
+  credential_use_cid : String,
+  status_code : Int32,
+  body : Bytes,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  (FixedArray[@effect.EffectLedgerEntry], ClientJournalPhysicalWritePlan?),
+  ClientEffectDispatchWriteIssue[E],
+] {
+  let changed = DispatchOriginalChanged
+  let capacity = DispatchPlanRefused(EffectDispatchCapacity)
+  let checkpoint = self.checkpoint
+  guard self.current is Some(before) && self.companion else {
+    return Err(changed)
+  }
+  let (row, (run, _, _)) = before
+  let dispatches = outcomes.map(value => value.dispatch)
+  let targets = match client_effect_dispatched_members(dispatches) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @publication.effect_preview_semantic_identity(preview) ==
+    checkpoint.artifact.checkpoint.required_artifact_cid &&
+    @effect.prepare_effect_response_record_metadata(
+      credential_use_cid,
+      status_code,
+      body,
+      CLIENT_EFFECT_SAVED_RESPONSE_BYTES.to_int64(),
+    )
+    is Some(metadata) else {
+    return Err(changed)
+  }
+  let metadata_digest = @sha.hex(metadata.wire())
+  let observed : Set[String] = Set([])
+  let (witness, _, suffix) = match
+    read_effect_dispatch_witness(
+      run,
+      checkpoint,
+      row.key,
+      read,
+      visit=Some((entry, fragment) => {
+        if targets.get(entry.logical_item_locator_cid) is Some(expected) &&
+          entry.cid == expected.cid &&
+          entry.wire == expected.wire &&
+          fragment ==
+          Some(
+            client_effect_response_witness_fragment(entry.cid, metadata_digest),
+          ) {
+          observed.insert(entry.cid)
+        }
+      }),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard observed.length() == dispatches.length() &&
+    @publication.admit_effect_saved_response_evidence(
+      dispatches.iter().map(entry => entry.cid).collect(),
+      credential_use_cid,
+      body,
+      status_code,
+      CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
+    )
+    is Ok(response) else {
+    return Err(changed)
+  }
+  let history : Map[String, Array[@effect.EffectLedgerEntry]] = Map([])
+  for locator, _ in targets {
+    history[locator] = []
+  }
+  for entry in checkpoint.effect_ledger {
+    if history.get(entry.logical_item_locator_cid) is Some(entries) {
+      entries.push(entry)
+    }
+  }
+  let scope = client_request_logical_scope(run.request)
+  let limits = client_effect_receipt_wire_limits()
+  let ledger = client_effect_ledger_wire_limits()
+  let terminals : Array[@effect.EffectLedgerEntry] = []
+  let appended : Array[@effect.EffectLedgerEntry] = []
+  let receipts : Array[ClientJournalPhysicalMutation] = []
+  let next_suffix = StringBuilder()
+  next_suffix.write_string(suffix)
+  for outcome in outcomes {
+    let original = outcome.dispatch
+    guard history.get(original.logical_item_locator_cid) is Some(entries) &&
+      entries.last() is Some(head) else {
+      return Err(changed)
+    }
+    let receipt_wire = @publication.publication_contract_json(outcome.receipt)
+    guard @scalar.admit_utf8_length(receipt_wire, limits.max_wire_bytes)
+      is Ok(bytes) &&
+      before_encode(
+        bytes,
+        Int32::min(bytes, limits.max_nodes),
+        limits.max_depth,
+      )
+      is Ok(_) else {
+      return Err(capacity)
+    }
+    guard @effect.issue_effect_row_receipt_terminal_entry_from_response(
+        preview,
+        outcome.member_index,
+        outcome.row_index,
+        scope,
+        outcome.locator,
+        outcome.key,
+        original.canonical_request_cid,
+        head,
+        entries,
+        original.cid,
+        response,
+        receipt_wire,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+        ledger_limits=Some(
+          (ledger.max_wire_bytes, ledger.max_nodes, ledger.max_depth),
+        ),
+      )
+      is Ok(terminal) &&
+      terminal.outcome_receipt_cid is Some(receipt_cid) else {
+      return Err(changed)
+    }
+    terminals.push(terminal)
+    if terminal.cid != head.cid {
+      appended.push(terminal)
+      receipts.push({
+        target: {
+          namespace_name: "client_effect_row_receipt",
+          key: receipt_cid,
+        },
+        expected_revision: None,
+        body: @utf8.encode(receipt_wire),
+      })
+      next_suffix.write_string(
+        client_effect_receipt_witness_fragment(terminal.cid, receipt_cid),
+      )
+    }
+  }
+  let retained = FixedArray::from_array(terminals)
+  if appended.is_empty() {
+    return Ok((retained, None))
+  }
+  stage_effect_dispatch_entries(
+    before,
+    checkpoint,
+    appended,
+    appended.length(),
+    witness,
+    next_suffix.to_string(),
+    before_encode,
+  ).map(plan => {
+    let mutations = plan.mutations.iter().concat(receipts.iter()).collect()
+    (retained, Some({ ..plan, mutations: FixedArray::from_array(mutations), }))
+  })
+}

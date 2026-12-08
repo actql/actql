@@ -12,6 +12,14 @@ fn client_effect_response_witness_fragment(
 }
 
 ///|
+fn client_effect_receipt_witness_fragment(
+  terminal_cid : String,
+  receipt_cid : String,
+) -> String {
+  "\nreceipt\n" + terminal_cid + "\n" + receipt_cid
+}
+
+///|
 /// Original physical framing shared with the journal writer. A dispatched
 /// ledger still needs its independent response and receipt suffixes.
 pub fn client_effect_ledger_base_witness(
@@ -130,10 +138,10 @@ fn[E] client_effect_ledger_original_suffix(
         observe(
           entry,
           Some(
-            "\nreceipt\n" +
-            entry.cid +
-            "\n" +
-            @publication.publication_contract_identity(receipt),
+            client_effect_receipt_witness_fragment(
+              entry.cid,
+              @publication.publication_contract_identity(receipt),
+            ),
           ),
         )
       }
