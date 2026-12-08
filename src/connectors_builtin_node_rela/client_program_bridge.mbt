@@ -2439,22 +2439,40 @@ pub fn client_program_select_duckdb_acquisition(
   @client_local_host.ClientDuckDBAcquisitionSelection,
   @client_local_host.ClientDuckDBAcquisitionIssue,
 ] {
-  let offers = match @client_local_host.prepare_client_duckdb_acquisition_offers(
-    requirement, database_schema, table, query_contract_body, evidence_contract_body,
-    two_receipt_contract_body, native_estimate, broad_estimate,
-  ) {
+  let offers = match
+    @client_local_host.prepare_client_duckdb_acquisition_offers(
+      requirement, database_schema, table, query_contract_body, evidence_contract_body,
+      two_receipt_contract_body, native_estimate, broad_estimate,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let (registry, original, candidates, keys) = @client_local_host.client_duckdb_acquisition_inventory(offers)
-  let outcome = match @planning.plan_named_acquisition(
-    registry, original, candidates, keys, ["nativeQuery", "broadQuery"],
-    if priority.is_empty() { None } else { Some(priority) }, 100,
-  ) {
+  let (registry, original, candidates, keys) = @client_local_host.client_duckdb_acquisition_inventory(
+    offers,
+  )
+  let outcome = match
+    @planning.plan_named_acquisition(
+      registry,
+      original,
+      candidates,
+      keys,
+      ["nativeQuery", "broadQuery"],
+      if priority.is_empty() {
+        None
+      } else {
+        Some(priority)
+      },
+      100,
+    ) {
     Ok(value) => value
-    Err(_) => return Err(@client_local_host.ClientDuckDBAcquisitionIssue::Selection)
+    Err(_) =>
+      return Err(@client_local_host.ClientDuckDBAcquisitionIssue::Selection)
   }
-  @client_local_host.bind_client_duckdb_acquisition_choice(offers, outcome, !priority.is_empty())
+  @client_local_host.bind_client_duckdb_acquisition_choice(
+    offers,
+    outcome,
+    !priority.is_empty(),
+  )
 }
 
 ///|

@@ -240,7 +240,9 @@ pub fn execute_resident_effect_source_attempt(
             configuration,
             @remote.dispatch_request_identity(request),
             acquisition_limits?,
-            selected_registration=@remote.dispatch_request_connector_registration(request),
+            selected_registration=@remote.dispatch_request_connector_registration(
+              request,
+            ),
             observe=event => {
               match source_observe {
                 Some(observer) => observer(event)

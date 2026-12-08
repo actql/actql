@@ -31,13 +31,15 @@ pub fn configure_dispatch_estimates(
   let selected = match selected_registration {
     None => None
     Some(key) =>
-      if key == @connector.capability_registration_selection_key(
-        host.local_registration,
-      ) {
+      if key ==
+        @connector.capability_registration_selection_key(
+          host.local_registration,
+        ) {
         Some(host.local_registration)
-      } else if key == @connector.capability_registration_selection_key(
-        host.native_registration,
-      ) {
+      } else if key ==
+        @connector.capability_registration_selection_key(
+          host.native_registration,
+        ) {
         Some(host.native_registration)
       } else {
         return Err(ForeignSelection)

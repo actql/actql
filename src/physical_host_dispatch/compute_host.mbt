@@ -90,15 +90,25 @@ pub fn[C, E] configure_compute_host_estimates(
   }
   let projected = match selected_registration {
     Some(registration) => {
-      guard @connector.capability_implementation(host.contributions, registration)
-        is Some(contribution) else { return Err(ForeignSelection) }
+      guard @connector.capability_implementation(
+          host.contributions,
+          registration,
+        )
+        is Some(contribution) else {
+        return Err(ForeignSelection)
+      }
       @connector.install_capability_implementations(
-        host.registry, [(registration, contribution.propose)], limits.max_offers,
+        host.registry,
+        [(registration, contribution.propose)],
+        limits.max_offers,
       )
     }
-    None => @connector.project_capability_implementations(
-      host.contributions, entry => entry.propose, limits.max_offers,
-    )
+    None =>
+      @connector.project_capability_implementations(
+        host.contributions,
+        entry => entry.propose,
+        limits.max_offers,
+      )
   }
   guard projected is Ok(proposals) else { return Err(InvalidConfiguration) }
   let policy = match

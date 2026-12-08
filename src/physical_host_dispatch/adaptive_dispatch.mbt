@@ -152,9 +152,14 @@ pub fn[E] refresh_adaptive_dispatch(
   let result = match rebuild_adaptive_dispatch(policy) {
     Err(issue) => Err(issue)
     Ok(choices) => {
-      let position = if policy.fixed_registration && @strategy.strategy_choice_count(choices) == 1 {
-        @strategy.strategy_choice_assessment(choices, 0).map(assessment => assessment.position)
-      } else { None }
+      let position = if policy.fixed_registration &&
+        @strategy.strategy_choice_count(choices) == 1 {
+        @strategy.strategy_choice_assessment(choices, 0).map(assessment => {
+          assessment.position
+        })
+      } else {
+        None
+      }
       match @strategy.commit_strategy_choice(choices, position) {
         Ok(Selected(_)) => Ok(())
         Ok(_) => Err(NoStrategy)

@@ -22,9 +22,11 @@ pub fn plan_placement_index(
     seen[key] = ()
     estimates.push(@cost.Complete(value))
   }
-  match @cost.choose_serial(estimates, None, estimates.length(), before=(left, right) => {
-    keys[left].lexical_compare(keys[right]) < 0
-  }) {
+  match
+    @cost.choose_serial(estimates, None, estimates.length(), before=(
+      left,
+      right,
+    ) => keys[left].lexical_compare(keys[right]) < 0) {
     Ok(EstimatedFastest(index, _)) => index
     Ok(NoCandidates) => -1
     _ => -2

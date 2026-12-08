@@ -33,8 +33,14 @@ struct ClientDuckDBAcquisitionOffers {
   receipts : @planning.QueryTwoReceiptContract
   candidates : Array[@planning.AcquisitionCandidate[@planning.QueryRequirement]]
   names : Array[String]
-  native : @planning.PreparedAcquisition[@planning.QueryRequirement, @duckdb_query.DuckDBNativePreparation]?
-  broad : @planning.PreparedAcquisition[@planning.QueryRequirement, @duckdb_query.DuckDBQueryPreparation]?
+  native : @planning.PreparedAcquisition[
+    @planning.QueryRequirement,
+    @duckdb_query.DuckDBNativePreparation,
+  ]?
+  broad : @planning.PreparedAcquisition[
+    @planning.QueryRequirement,
+    @duckdb_query.DuckDBQueryPreparation,
+  ]?
   estimates : Json
   missing : Array[String]
 }
@@ -143,8 +149,15 @@ pub fn prepare_client_duckdb_acquisition_offers(
     }
   }
   Ok({
-    registry, requirement, contracts, receipts, candidates, names,
-    native: native_candidate, broad: broad_candidate, missing,
+    registry,
+    requirement,
+    contracts,
+    receipts,
+    candidates,
+    names,
+    native: native_candidate,
+    broad: broad_candidate,
+    missing,
     estimates: {
       "nativeQuery": client_duckdb_estimate_json(native_estimate),
       "broadQuery": client_duckdb_estimate_json(broad_estimate),
@@ -161,7 +174,12 @@ pub fn client_duckdb_acquisition_inventory(
   Array[@planning.AcquisitionCandidate[@planning.QueryRequirement]],
   Array[String],
 ) {
-  (offers.registry, offers.requirement, offers.candidates.copy(), offers.names.copy())
+  (
+    offers.registry,
+    offers.requirement,
+    offers.candidates.copy(),
+    offers.names.copy(),
+  )
 }
 
 ///|
@@ -177,12 +195,22 @@ pub fn bind_client_duckdb_acquisition_choice(
     if offers.native is Some(candidate) &&
       @planning.acquisition_choice_payload(choice, candidate) is Some(_) {
       native = Some(
-        configure_client_duckdb_native(requirement, offers.receipts, choice, candidate),
+        configure_client_duckdb_native(
+          requirement,
+          offers.receipts,
+          choice,
+          candidate,
+        ),
       )
     } else if offers.broad is Some(candidate) &&
       @planning.acquisition_choice_payload(choice, candidate) is Some(_) {
       broad = Some(
-        configure_client_duckdb_broad(requirement, offers.contracts, choice, candidate),
+        configure_client_duckdb_broad(
+          requirement,
+          offers.contracts,
+          choice,
+          candidate,
+        ),
       )
     } else {
       return Err(Selection)
