@@ -166,11 +166,12 @@ pub fn ClientEffectWaitingOriginal::confirm_public_review(
     is Ok(review) &&
     @publication.run_evidence_value_identity(review) ==
     checkpoint.review_projection_cid &&
-    @publication.effect_review_projection_binding_facts(review)
-    is Some((preview, _, authority, claims)) &&
-    preview == checkpoint.required_artifact_cid &&
-    authority == client_request_authority_scope_cid(self.run.request) &&
-    claims == ["effect_scope_approved"] else {
+    @publication.effect_review_projection_matches(
+      review,
+      checkpoint.required_artifact_cid,
+      client_request_authority_scope_cid(self.run.request),
+      ["effect_scope_approved"],
+    ) else {
     return Err(InvalidMaterial)
   }
   Ok(wire)
