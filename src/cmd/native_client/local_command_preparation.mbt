@@ -365,9 +365,6 @@ fn LocalCommandPreparationOriginal::acquire(
 }
 
 ///|
-extern "C" fn command_uses_standard_memory() -> Int32 = "actql_bootstrap_command_uses_standard_memory"
-
-///|
 // Called only after the bounded original Command parse returns successfully.
 // Help, version and parse failure must never construct this physical original.
 fn LocalCommandPreparationOriginal::acquire_physical_read(
@@ -384,13 +381,12 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
   }
   try {
     let profile = self.profile
-    // Preserve the immutable maximum profile. The initial Read funds only
-    // the existing first processing block and its actually coheld originals.
+    // Verify the initial Read's processing budget before opening the original.
     let read_budget = match remote_budget {
       Some(budget) => budget
       None => command_preparation_option(self.initial_read_budget())
     }
-    let initial_pool = command_preparation_value(
+    let _ = command_preparation_value(
       native_storage_sum([
         read_budget.bootstrap_retained,
         read_budget.bootstrap_execution,
@@ -399,32 +395,15 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         read_budget.read_execution,
       ]).map_err(issue => CommandNativeStorage(issue)),
     )
-    let standard_memory = command_uses_standard_memory() == 1
-    let read_domain_bytes = if standard_memory {
-      profile.read_domain_bytes
-    } else {
-      command_preparation_option(local_command_domain_bytes(initial_pool))
-    }
-    let initial_domains = if remote_budget is Some(_) {
-      read_domain_bytes
-    } else {
-      command_preparation_value(
-        native_storage_sum([read_domain_bytes, profile.sqlite_domain_bytes]).map_err(issue => {
-            CommandNativeStorage(issue)
-          },
-        ),
-      )
-    }
+    let read_domain_bytes = profile.read_domain_bytes
     // The standard provider uses the complete declared limit for accounting.
     // No amount sized by that limit is allocated at startup.
-    let (arena_bytes, selected_control_bytes) = if standard_memory &&
-      remote_budget is None {
-      (profile.arena_bytes, profile.control_bytes)
+    let (arena_bytes, selected_control_bytes) = if remote_budget is Some(_) {
+      command_preparation_option(local_command_backing_layout(read_domain_bytes))
     } else {
-      command_preparation_option(local_command_backing_layout(initial_domains))
+      (profile.arena_bytes, profile.control_bytes)
     }
-    if read_domain_bytes > profile.read_domain_bytes ||
-      arena_bytes > profile.arena_bytes {
+    if arena_bytes > profile.arena_bytes {
       return Err(CommandInvalidProfile)
     }
     let host = command_preparation_value(
@@ -465,12 +444,7 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
     let domain_work_before = self.observe_extent_work(host, scope)
     let acquired = command_preparation_value(
       host
-      .prepare_domain_in_process(
-        scope,
-        read_domain_bytes,
-        profile.read_domain_limits,
-        initial_window=if standard_memory { None } else { Some(initial_pool) },
-      )
+      .prepare_domain_in_process(scope, read_domain_bytes, profile.read_domain_limits)
       .map_err(issue => CommandDomain(issue)),
     )
     let read_domain = match acquired {

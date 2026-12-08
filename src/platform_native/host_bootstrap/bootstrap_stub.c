@@ -988,13 +988,3 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_control_scope_clear(void) {
 #include "backed_domain_growth.inc"
 
 #include "command_platform_unavailable.h"
-
-/* Compiler-selected implementation; environment and public command data
- * cannot select a different memory owner after a scope refusal. */
-MOONBIT_FFI_EXPORT int32_t actql_bootstrap_command_uses_standard_memory(void) {
-#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
-    return 1;
-#else
-    return 0;
-#endif
-}
