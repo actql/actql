@@ -133,6 +133,22 @@ fn effect_checkpoint_review_reservation(checkpoint_cid : String) -> String {
 }
 
 ///|
+pub(all) struct ClientNodeEffectCheckpointCapture {
+  body : Bytes
+  originals : FixedArray[@publication_host.ClientJournalPhysicalExactRow]
+}
+
+///|
+fn effect_checkpoint_capture_point(
+  checkpoint_cid : String,
+) -> (@publication_host.ClientJournalPhysicalKey, String) {
+  (
+    { namespace_name: "effect_capture_custody", key: checkpoint_cid, },
+    "effect-capture:" + checkpoint_cid,
+  )
+}
+
+///|
 /// Commit the original waiting Run and indexes from the acknowledged physical
 /// claim. The common plan guards the exact Run, and this loan also guards its
 /// execution receipt, without copying the original Run out of SQLite again.
@@ -152,6 +168,7 @@ pub fn client_commit_node_effect_waiting(
   review : @publication.RunEvidenceValue,
   storage : ClientNodeModelEvidenceStorage,
   max_reservations : Int64,
+  capture : ClientNodeEffectCheckpointCapture?,
 ) -> (String, String, String, String, () -> Bool) {
   let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
     claim.receipt,
@@ -229,6 +246,25 @@ pub fn client_commit_node_effect_waiting(
       let maximum = @publication.private_evidence_plaintext_limit(
         storage.max_record_bytes,
       )
+      let capture_length = match capture {
+        Some(original) => original.body.length()
+        None => 0
+      }
+      let capture_extent = match capture {
+        Some(_) =>
+          match @publication.private_evidence_record_bytes(capture_length) {
+            Some(extent) if extent <= storage.max_record_bytes => extent
+            _ => {
+              @node_journal.abort_write(
+                node_effect_journal_error(
+                  "ClientEffectCheckpointEvidenceUnavailable",
+                ),
+              )
+              return None
+            }
+          }
+        None => 0
+      }
       guard @publication.private_evidence_record_bytes(continuation.length())
         is Some(continuation_extent) &&
         claim.step.effect_checkpoint_review_body(checkpoint, review, maximum, review_length => {
@@ -237,9 +273,11 @@ pub fn client_commit_node_effect_waiting(
             return false
           }
           let plaintext = continuation.length().to_int64() +
-            review_length.to_int64()
+            review_length.to_int64() +
+            capture_length.to_int64()
           let encrypted = continuation_extent.to_int64() +
-            review_extent.to_int64()
+            review_extent.to_int64() +
+            capture_extent.to_int64()
           (storage.fund)(4L * plaintext + 3L * encrypted + 512L)
         })
         is Ok(review_body) &&
@@ -248,7 +286,16 @@ pub fn client_commit_node_effect_waiting(
         reserve_node_model_evidence(
           rows,
           storage,
-          (continuation_extent.to_int64() + review_extent.to_int64(), 2L),
+          (
+            continuation_extent.to_int64() +
+            review_extent.to_int64() +
+            capture_extent.to_int64(),
+            if capture is Some(_) {
+              3L
+            } else {
+              2L
+            },
+          ),
           max_reservations,
         )
         is Ok(_) else {
@@ -275,6 +322,25 @@ pub fn client_commit_node_effect_waiting(
           review_extent,
         ),
       ]
+      let capture_originals = match capture {
+        Some(original) => {
+          let (key, reservation) = effect_checkpoint_capture_point(
+            checkpoint_cid,
+          )
+          evidence.push(
+            (
+              key,
+              reservation,
+              "effect_capture",
+              checkpoint_cid,
+              original.body,
+              capture_extent,
+            ),
+          )
+          original.originals
+        }
+        None => []
+      }
       let holdings : Array[@publication_host.ClientJournalPhysicalMutation] = []
       for (key, reservation, role, cid, plaintext, extent) in evidence {
         guard @publication.private_evidence_aad(role, cid) is Some(aad) &&
@@ -299,7 +365,13 @@ pub fn client_commit_node_effect_waiting(
       let count = plan.mutations.length()
       let write = {
         ..plan,
-        guards: [plan.guards[0], execution],
+        guards: FixedArray::makei(2 + capture_originals.length(), index => {
+          match index {
+            0 => plan.guards[0]
+            1 => execution
+            _ => capture_originals[index - 2]
+          }
+        }),
         mutations: FixedArray::makei(count + holdings.length(), index => {
           if index < count {
             plan.mutations[index]
@@ -930,7 +1002,15 @@ fn read_node_effect_resume_original(
 }
 
 ///|
-/// Read the claimed Run and its own authenticated continuation in one loan.
+pub(all) struct ClientNodeEffectResumeMaterials {
+  admission : @publication_host.ClientEffectResumeAdmission
+  continuation : Bytes
+  capture : Bytes
+}
+
+///|
+/// Read the claimed Run and its authenticated continuation and Capture in
+/// one loan.
 #export_name("clientAdmitNodeEffectResume")
 pub fn client_admit_node_effect_resume(
   journal : @node_journal.Journal,
@@ -938,10 +1018,7 @@ pub fn client_admit_node_effect_resume(
   access : ClientNodeEffectJournalAccess,
   storage : ClientNodeModelEvidenceStorage,
   clock : () -> Int64,
-) -> Result[
-  (@publication_host.ClientEffectResumeAdmission, Bytes),
-  ClientNodeEffectResolutionIssue,
-] {
+) -> Result[ClientNodeEffectResumeMaterials, ClientNodeEffectResolutionIssue] {
   journal
   .read_snapshot(rows => {
     access.assert_current()
@@ -952,6 +1029,9 @@ pub fn client_admit_node_effect_resume(
       .bind(admission => {
         let checkpoint = selected.checkpoint.artifact
         let cid = checkpoint.checkpoint_cid
+        let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
+          cid,
+        )
         guard @publication.private_evidence_aad(
             "continuation_record",
             checkpoint.checkpoint.continuation_state_cid,
@@ -965,10 +1045,21 @@ pub fn client_admit_node_effect_resume(
             storage,
             storage.fund,
           )
-          is Ok(Some(continuation)) else {
+          is Ok(Some(continuation)) &&
+          @publication.private_evidence_aad("effect_capture", cid)
+          is Some(capture_aad) &&
+          read_node_private_evidence_bytes(
+            rows,
+            capture_key,
+            capture_reservation,
+            capture_aad,
+            storage,
+            storage.fund,
+          )
+          is Ok(Some(capture)) else {
           return Err(Changed)
         }
-        Ok((admission, continuation))
+        Ok({ admission, continuation, capture, })
       })
     })
   })

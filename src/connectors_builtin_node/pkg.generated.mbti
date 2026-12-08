@@ -71,7 +71,7 @@ pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecisi
 
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
 
-pub fn client_admit_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[(@run_publication_host.ClientEffectResumeAdmission, Bytes), ClientNodeEffectResolutionIssue]
+pub fn client_admit_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectResumeMaterials, ClientNodeEffectResolutionIssue]
 
 pub fn client_admit_node_values_original(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientRunCompilation?, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientSubmittedIntent, String, String, String, Double, Double, ((@run_publication_host.ClientSubmissionEpochCustody, (String, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalNodeValuesAdmission, String]) -> Result[@run_publication_host.ClientLocalNodeValuesAdmission, String], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool, @run_publication_host.ClientCapturedInferRunMaterials?, String?, @client_local_host.ClientInstalledManagedRun?, @run_publication_host.ClientCapturedTaskRunMaterials?) -> Result[@run_publication_host.ClientLocalNodeValuesAdmission, String]
 
@@ -161,7 +161,7 @@ pub fn client_commit_node_effect_dispatch_batch(@journal.Journal, ClientNodeEffe
 
 pub fn client_commit_node_effect_first_write(@journal.Journal, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientEffectJournalMaterials, @run_publication_host.ClientSubmittedIntent, (@journal.WriteRows) -> @run_publication_host.ClientLocalNodeValuesSubmission, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Double, String, Int32, (Int64) -> Bool, (Int64, Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit) -> ((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), String)
 
-pub fn client_commit_node_effect_waiting(@journal.Journal, ClientNodeValuesPhysicalClaim, String, @checkpoint_runtime.ResumeBinding, String, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, (Int32, Int32, Int32, Int32) -> Bool, () -> Unit, String, String, @run_publication.RunEvidenceValue, ClientNodeModelEvidenceStorage, Int64) -> (String, String, String, String, () -> Bool)
+pub fn client_commit_node_effect_waiting(@journal.Journal, ClientNodeValuesPhysicalClaim, String, @checkpoint_runtime.ResumeBinding, String, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, (Int32, Int32, Int32, Int32) -> Bool, () -> Unit, String, String, @run_publication.RunEvidenceValue, ClientNodeModelEvidenceStorage, Int64, ClientNodeEffectCheckpointCapture?) -> (String, String, String, String, () -> Bool)
 
 pub fn client_confirm_node_content_evidence_store(Bool, Bytes, Bytes?, Bool) -> Result[Unit, @journal.HostError]
 
@@ -8262,6 +8262,11 @@ pub(all) struct ClientNodeEffectAnswerInput {
   approvalEvidenceWire : String
 }
 
+pub(all) struct ClientNodeEffectCheckpointCapture {
+  body : Bytes
+  originals : FixedArray[@run_publication_host.ClientJournalPhysicalExactRow]
+}
+
 pub(all) struct ClientNodeEffectCheckpointScope {
   namespace_id : String
   authority_scope_cid : String
@@ -8345,6 +8350,12 @@ pub(all) struct ClientNodeEffectResumeInput {
   claimant : String
   lease_ms : Int64
   resume_binding : @checkpoint_runtime.ResumeBinding
+}
+
+pub(all) struct ClientNodeEffectResumeMaterials {
+  admission : @run_publication_host.ClientEffectResumeAdmission
+  continuation : Bytes
+  capture : Bytes
 }
 
 type ClientNodeGeneratedContentHolding

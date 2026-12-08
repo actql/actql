@@ -56,7 +56,11 @@ type EffectCheckpointGate = Readonly<{
 }>;
 type EffectCheckpointReceipt = Readonly<{checkpointCid: string; checkpointId: string;
   runId: string; runState: WireRunState; runStateWire: string}>;
-type PersistEffectCheckpoint = (input: EffectCheckpointGate, continuation: string, review: unknown) => Promise<EffectCheckpointReceipt>;
+type EffectCheckpointCapture = Readonly<{body: Uint8Array; originals: readonly Readonly<{
+  namespace_name: string; row: Readonly<{key: string; revision: bigint; body: Uint8Array}>;
+}>[]}>;
+type PersistEffectCheckpoint = (input: EffectCheckpointGate, continuation: string, review: unknown,
+  capture?: EffectCheckpointCapture) => Promise<EffectCheckpointReceipt>;
 type PhysicalEffect = Parameters<NodeValuesPhysicalContinuation<unknown>>;
 type EffectWaitingRuntime = Readonly<{
   clientCommitNodeEffectWaiting(journal: Journal['scopedFacts'], claim: PhysicalEffect[1],
@@ -66,7 +70,7 @@ type EffectWaitingRuntime = Readonly<{
     fundEncoding: (bytes: number, nodes: number, depth: number, held: number) => boolean,
     assertCurrent: () => void, approval: string, continuation: string, review: unknown,
     storage: Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund(bytes: bigint): boolean},
-    maxReservations: bigint): SynchronousRuntimeData;
+    maxReservations: bigint, capture: EffectCheckpointCapture | undefined): SynchronousRuntimeData;
 }>;
 type EffectStart = Readonly<{
   requested: object;
@@ -236,7 +240,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const {current, fundRun, fundEncode} = prepared;
     const runtime = moon as EffectWaitingRuntime;
     let confirmed: Readonly<{cid: string; observe(): boolean}> | undefined;
-    const persist: PersistEffectCheckpoint = (gate, continuation, review) => original.withModelEvidenceKey(evidence => {
+    const persist: PersistEffectCheckpoint = (gate, continuation, review, capture) => original.withModelEvidenceKey(evidence => {
       const {body, binding, authorities, decisionSubjectCid, requestedClaims, configurationCid} = gate;
       const receipt = control.withEffectCheckpointReview(review, admitted => runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, claim,
         typeof body === 'string' ? body : JSON.stringify(body), {
@@ -252,7 +256,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
           decision_subject_cid: decisionSubjectCid,
           requested_claims: [...requestedClaims].sort(),
         }), continuation, admitted, {...evidence, fund: bytes => original.fundModelEvidence(prepared, bytes)},
-        BigInt(localSqliteFormat.ordinaryReservationLimit)));
+        BigInt(localSqliteFormat.ordinaryReservationLimit), capture));
       const runStateWire = runtimeField(receipt, 3) as string;
       const checkpointCid = runtimeField(receipt, 0) as string;
       confirmed = {cid: checkpointCid, observe: runtimeField(receipt, 4) as () => boolean};
