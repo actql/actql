@@ -4075,33 +4075,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           return {runDefinition: control.admit('run_definition', evidence.definitionWire, request), runAdmissionEvidence: evidence};
         }})(request, consume)),
       async wait(request) {
-        if (request.until !== null && request.until !== 'terminal') throw clientOperationError('InvalidWaitCondition');
-        if (request.since !== null && (!Number.isSafeInteger(request.since) || request.since < 0)) {
-          throw clientOperationError('InvalidWaitRevision');
-        }
-        const {signal, ref} = request;
-        const interrupted = () => clientOperationError(signal?.reason?.name === 'TimeoutError' ? 'WaitTimeout' : 'WaitAborted');
-        const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
-        if (signal?.aborted) throw interrupted();
-        if (!hostConnection(request) || await readAuthorization.run(facts, facts) !== true) {
-          throw clientOperationError('RunStateAccessDenied');
-        }
-        const active = dispatch.waitForPublication(ref);
-        if (active !== undefined) {
-          let abort!: () => void;
-          const cancellation = new Promise<never>((_, reject) => {
-            abort = () => reject(interrupted());
-            signal?.addEventListener('abort', abort, {once:true});
-            if (signal?.aborted) abort();
-          });
-          try {await Promise.race([active, cancellation]);}
-          finally {signal?.removeEventListener('abort', abort);}
-        }
-        const state = await observeRun(request);
-        if (signal?.aborted) throw interrupted();
-        const decision = installedRunWaitDecision(moon, state, request.since);
-        if (decision !== 'ready') throw clientOperationError(decision === 'pending' ? 'RunStateObservationUnavailable' : decision);
-        return state;
+        const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
+        const outcome = await moon.clientNodeWaitRun(request, async () =>
+          hostConnection(request) && await readAuthorization.run(facts, facts) === true,
+        () => dispatch.waitForPublication(request.ref), () => observeRun(request));
+        if ('state' in outcome) return outcome.state;
+        throw outcome.failure;
       },
       describeResult: installNodeValuesResultDescription({
         read: publication.describeResultWire, authorization: selectedAuthorization, now, limits,
