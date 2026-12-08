@@ -266,7 +266,6 @@ type CommonSiteBindings = {
   strategyRemoteCoordinatorOutputPrepare(
     journal: unknown, output: unknown, payloadRequest: unknown, transferRequest: unknown,
   ): unknown;
-  strategyRemoteCoordinatorOutputIsNew(admission: unknown): boolean;
   strategyRemoteCoordinatorOutputAdmissionKey(admission: unknown): unknown;
   strategyRemoteCoordinatorOutputAdmissionJson(admission: unknown): unknown;
   strategyRemoteCoordinatorOutputCommit(admission: unknown, durable: boolean): unknown;
@@ -278,7 +277,6 @@ type CommonSiteBindings = {
   strategyRemoteCoordinatorOutputRecordKey(record: unknown): unknown;
   strategyRemoteCoordinatorOutputRecordStatus(record: unknown): unknown;
   strategyRemoteCoordinatorOutputRecordRevision(record: unknown): number;
-  strategyRemoteCoordinatorOutputRecordResultJson(record: unknown): unknown;
   strategyRemoteCoordinatorOutputRecordResultProjection(record: unknown): unknown;
   strategyRemoteCoordinatorOutputRecordRestore(
     record: unknown, revision: number, progress: number, resultJson: string,
@@ -843,8 +841,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
       payloadRequest,
       transferRequest,
     )),
-    coordinatorOutputIsNew:
-      moon.strategyRemoteCoordinatorOutputIsNew,
     coordinatorOutputAdmissionKey:
       moon.strategyRemoteCoordinatorOutputAdmissionKey,
     coordinatorOutputAdmissionJson: (admission: unknown) => checked(
@@ -875,9 +871,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
       moon.strategyRemoteCoordinatorOutputRecordStatus,
     coordinatorOutputRecordRevision:
       moon.strategyRemoteCoordinatorOutputRecordRevision,
-    coordinatorOutputRecordResultJson: (record: unknown) => checked(
-      moon.strategyRemoteCoordinatorOutputRecordResultJson(record),
-    ) as string,
     coordinatorOutputRecordResultProjection: (record: unknown) => checked(
       moon.strategyRemoteCoordinatorOutputRecordResultProjection(record),
     ),

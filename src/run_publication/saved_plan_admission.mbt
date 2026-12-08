@@ -50,6 +50,32 @@ pub fn saved_compiled_plan_matches_definition(
 }
 
 ///|
+/// Check the saved Plan's owner before opening its logical map. False denotes
+/// foreign Run, Plan View or Program data. Map admission and binding stay distinct.
+pub fn check_saved_run_plan_binding(
+  plan : PublicationContract,
+  definition : PublicationContract,
+  view_plan_cid : String,
+  program_cid : String,
+  read_map : () -> RunEvidenceValue,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[Bool, RunEvidenceValueIssue] {
+  if plan.identity != view_plan_cid ||
+    !saved_compiled_plan_matches_definition(plan, definition, Some(program_cid)) {
+    return Ok(false)
+  }
+  check_interactive_logical_map_binding(
+    read_map(),
+    plan,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  ).map(_ => true)
+}
+
+///|
 /// Borrow the checked environment from the Template committed by this Run.
 /// The caller must admit the original Template wire before this comparison.
 /// This does not admit a Run or confer authority to read its explanation.
