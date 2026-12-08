@@ -42,6 +42,8 @@ INPUTS = (
     'src/platform_native/host_bootstrap/backed_initialization_native.mbt',
     'src/platform_native/host_bootstrap/backed_request_preparation_native.mbt',
     'src/platform_native/host_bootstrap/request_preparation_physical_scoped_wbtest.mbt',
+    'src/platform_native/host_bootstrap/read_lifetime.h',
+    'src/platform_native/host_bootstrap/read_lifetime.inc',
     'src/platform_native/host_bootstrap/root_control.inc',
     'src/platform_native/host_bootstrap/root_control_native.mbt',
     'src/platform_native/host_bootstrap/root_control_physical_scoped_wbtest.mbt',

@@ -73,7 +73,9 @@ typedef struct {
     void *address;
     int status;
     bool domain_storage;
+#if defined(ACTQL_WORKING_ORIGIN_FIXTURE)
     bool working_selected;
+#endif
 } actql_bootstrap_extent;
 
 static void keep_physical_custody(void *record) {
@@ -297,7 +299,9 @@ static void *allocate_extent(actql_bootstrap_backing *record,
     extent->address = NULL;
     extent->status = ACTQL_OWNED_INVALID;
     extent->domain_storage = domain_storage;
+#if defined(ACTQL_WORKING_ORIGIN_FIXTURE)
     extent->working_selected = false;
+#endif
     if (bytes > 0 && (uint64_t)bytes <= SIZE_MAX) {
         extent->status = domain_storage
             ? actql_native_owned_allocate_in_process_domain(record->lease,
@@ -958,7 +962,6 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_control_scope_clear(void) {
 }
 
 #include "root_control.inc"
-#include "working_origin.inc"
 static bool bootstrap_checked_read_current(actql_bootstrap_backing *root,
     actql_bootstrap_domain *domain) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
