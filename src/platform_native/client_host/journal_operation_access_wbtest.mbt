@@ -37,7 +37,7 @@ fn journal_test_operation_access(
     reads: journal_test_read_access(database, calls),
     publication_read: @publication_store.standalone_publication_read_entry(),
     lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
-    before_construction: None,
+    construction: StandaloneConstruction,
     install_read_evidence_schema: max_rows => {
       calls.push("install read evidence schema")
       database.install_client_read_evidence_schema(max_rows)

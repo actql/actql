@@ -156,23 +156,24 @@ fn[E] install_native_client_work_publication_service(
   let standalone_commit = @native_publication.native_run_publication_store_commit_access(
     store,
   )
-  let independent_commit = committed_context
-    .map(_ => {
-      @native_publication.native_run_publication_refused_commit_access(
-        CommitFenceUnavailable,
-      )
-    })
-    .unwrap_or(standalone_commit)
+  let refused = @native_publication.native_run_publication_refused_commit_access(
+    CommitFenceUnavailable,
+  )
+  let independent_commit = if committed_context is Some(_) {
+    refused
+  } else {
+    standalone_commit
+  }
   let borrowed_commit = (write : NativeClientBorrowedJournalWrite) => {
-    committed_context
-    .map(context => {
-      @native_publication.native_run_publication_journal_commit_access(
-        store,
-        write.rows,
-        context,
-      )
-    })
-    .unwrap_or(standalone_commit)
+    match committed_context {
+      Some(context) =>
+        @native_publication.native_run_publication_journal_commit_access(
+          store,
+          write.rows,
+          context,
+        )
+      None => refused
+    }
   }
   @native_publication.install_native_run_publication_service(
     store,

@@ -211,8 +211,10 @@ fn NativeLocalJournalCapture::read_saved_model_leaves(
       .bind(wire => {
         admit_native_saved_model_leaf(reads, wire, kind, nodes~, depth~)
       }) {
-      Ok(value) if @publication.run_evidence_value_identity(value) == cid =>
+      Ok(value) if @publication.run_evidence_value_identity(value) == cid => {
+        native_timing_count(61)
         leaves.push(value)
+      }
       Ok(_) => return Err(CustodyLost)
       Err(issue) => return Err(issue)
     }
@@ -233,6 +235,7 @@ fn[T] with_saved_model_read(
 ) -> Result[T, NativeClientRunJournalIssue] {
   entry
   .with_read(store, read => {
+    native_timing_count(60)
     match run(read) {
       Err(PublicationObservation(issue)) => Err(issue)
       value => Ok(value)

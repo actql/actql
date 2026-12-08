@@ -1,4 +1,12 @@
 ///|
+priv enum NativeJournalConstruction {
+  StandaloneConstruction
+  OriginalConstruction(
+    (Int32, Int32, Int32) -> Result[Unit, @host.ClientJournalEncodingIssue],
+  )
+}
+
+///|
 // Private routing of an already authorized operation on the same Journal.
 // This retains the existing transaction and physical Database, not another
 // Journal, permission, initialization route or acknowledgement.
@@ -6,10 +14,7 @@ priv struct NativeClientJournalOperationAccess {
   reads : NativeClientJournalReadAccess
   publication_read : @publication_store.NativePublicationReadEntry
   lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
-  before_construction : ((Int32, Int32, Int32) -> Result[
-    Unit,
-    @host.ClientJournalEncodingIssue,
-  ])?
+  construction : NativeJournalConstruction
   read_evidence_usage : (String, Int64, Int64) -> Result[
     (Int64, Int64),
     @sqlite.NativeSqliteIssue,
@@ -84,7 +89,7 @@ fn standalone_journal_access(
     },
     publication_read: @publication_store.standalone_publication_read_entry(),
     lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
-    before_construction: None,
+    construction: StandaloneConstruction,
     read_evidence_usage: (wire, rows, bytes) => {
       database.client_read_evidence_usage(wire, rows, bytes)
     },
@@ -360,7 +365,10 @@ fn submitted_encode_construction(
   access : NativeClientJournalOperationAccess,
 ) -> ((Int32, Int32, Int32) -> Result[Unit, @host.ClientJournalEncodingIssue])? {
   if physical_equal(database, access.reads.database) {
-    access.before_construction
+    match access.construction {
+      StandaloneConstruction => None
+      OriginalConstruction(prepare) => Some(prepare)
+    }
   } else {
     Some((_, _, _) => Err(@host.ClientJournalEncodingIssue::Encoding))
   }

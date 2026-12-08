@@ -80,7 +80,7 @@ fn file_receipt_fixture_work(
   let routed = if binding_case == 3 {
     Some({
       ..journal_test_operation_access(original_database, calls),
-      before_construction: Some((_, _, _) => {
+      construction: OriginalConstruction((_, _, _) => {
         calls.push("construct")
         Ok(())
       }),

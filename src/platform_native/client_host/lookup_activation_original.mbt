@@ -218,10 +218,10 @@ pub fn NativeClientMockModelWork::persist_lookup_activation_in_original_read(
     let key = run +
       ":" +
       @publication.publication_contract_identity(original.slot)
+    let reads = Some(operations.reads)
     let result = host.journal.transaction_with_reads(
       () => {
-        let record = match
-          host.journal.retained(self.request, reads=Some(operations.reads)) {
+        let record = match host.journal.retained(self.request, reads~) {
           Ok(Some(value)) => value
           Ok(None) => return Err(CustodyLost)
           Err(issue) => return Err(issue)
@@ -240,13 +240,7 @@ pub fn NativeClientMockModelWork::persist_lookup_activation_in_original_read(
           ) {
           return Err(ForeignRun)
         }
-        match
-          read_client_journal_value(
-            host.database,
-            table,
-            key,
-            Some(operations.reads),
-          ) {
+        match read_client_journal_value(host.database, table, key, reads) {
           Ok(_) => return Err(ChangedIntent)
           Err(@sqlite.NotFound) => ()
           Err(issue) => return Err(Physical(issue))
@@ -288,7 +282,7 @@ pub fn NativeClientMockModelWork::persist_lookup_activation_in_original_read(
         .map(revision => entry.activation_revision = Some(revision))
         .map_err(issue => Physical(issue))
       },
-      reads=Some(operations.reads),
+      reads~,
     )
     // Keep a known COMMIT even if the following Read/current return fails.
     if result is Ok(_) {

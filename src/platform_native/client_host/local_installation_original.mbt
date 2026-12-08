@@ -510,9 +510,10 @@ fn NativeLocalHostConnection::installation_original_locked(
   guard physical_equal(operations.reads.database, self.database) else {
     return Err(CustodyLost)
   }
-  match capture {
-    None if operations.before_construction is None => ()
-    Some(owner) if owner.opening is JournalAcquired(host) &&
+  match (capture, operations.construction) {
+    (None, StandaloneConstruction) => ()
+    (Some(owner), OriginalConstruction(_)) if owner.opening
+      is JournalAcquired(host) &&
       physical_equal(host, self) => ()
     _ => return Err(CustodyLost)
   }
@@ -561,12 +562,11 @@ fn NativeLocalHostConnection::installation_original_locked(
         if !adopt || count >= 8 {
           return Err(CustodyLost)
         }
-        if capture is Some(_) {
+        if operations.construction is OriginalConstruction(prepare) {
           // The existing packet holds a <=234-byte projection, three CIDs
           // and one role marker, then a base64 envelope and SHA-256 tag.
           // Reserve the simultaneous writer envelope before opening the file.
-          guard operations.before_construction is Some(prepare) &&
-            prepare(4096, 24, 2) is Ok(_) else {
+          guard prepare(4096, 24, 2) is Ok(_) else {
             return Err(CapacityExceeded)
           }
         }

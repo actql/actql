@@ -264,7 +264,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
     Some((original, store, namespace_id, name)) => {
       guard capture is Some(current) &&
         construction is Some(prepare) &&
-        requested_operations.reads.before_metadata_construction is Some(_) &&
+        requested_operations.construction is OriginalConstruction(_) &&
         original.reference.wire == reference.wire &&
         @host.client_request_identity_relation(original.request, request) ==
         @host.SameRequest else {

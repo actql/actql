@@ -408,9 +408,7 @@ pub fn NativePublicationRead::retained_data_current(
   self : Self,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let store = self.store
-  guard self.live && self.rows.belongs_to(store.database) else {
-    return Err(InvalidConfiguration)
-  }
+  guard self.live else { return Err(InvalidConfiguration) }
   if require_store_open(store) is Err(issue) {
     return Err(issue)
   }

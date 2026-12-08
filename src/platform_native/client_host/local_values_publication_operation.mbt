@@ -105,7 +105,14 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
   }
   let captured = capture.with_original_journal_entries(
     (host, queries) => fence(host, queries, independent),
-    (host, queries, write) => fence(host, queries, () => borrowed(write)),
+    (host, queries, write) => {
+      let commit = if atomic_publication {
+        () => borrowed(write)
+      } else {
+        independent
+      }
+      fence(host, queries, commit)
+    },
   )
   match captured {
     Err(issue) => {

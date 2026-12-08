@@ -627,7 +627,7 @@ fn NativeLocalJournalReadQueries::operation_access(
       .query(() => self.database.lookup_claim_ordinal(namespace_name, key))
       .bind(result => result)
     },
-    before_construction: Some((bytes, nodes, depth) => {
+    construction: OriginalConstruction((bytes, nodes, depth) => {
       self.prepare_row_construction(bytes, nodes, depth)
     }),
     install_read_evidence_schema: max_rows => {

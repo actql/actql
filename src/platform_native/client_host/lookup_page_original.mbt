@@ -155,10 +155,10 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
     let key = run + ":" + page.call_slot_cid
     let scope = run + ":" + page.batch_plan_cid
     let table = "client_lookup_page_originals"
+    let reads = Some(operations.reads)
     let result = host.journal.transaction_with_reads(
       () => {
-        let record = match
-          host.journal.retained(self.request, reads=Some(operations.reads)) {
+        let record = match host.journal.retained(self.request, reads~) {
           Ok(Some(value)) => value
           Ok(None) => return Err(CustodyLost)
           Err(issue) => return Err(issue)
@@ -175,7 +175,7 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
             host.database,
             "client_lookup_activation_originals",
             key,
-            Some(operations.reads),
+            reads,
           ) {
           Ok(value) => value
           Err(@sqlite.NotFound) => return Err(CustodyLost)
@@ -185,13 +185,7 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
           stored_activation.body != activation_body {
           return Err(CustodyLost)
         }
-        match
-          read_client_journal_value(
-            host.database,
-            table,
-            key,
-            Some(operations.reads),
-          ) {
+        match read_client_journal_value(host.database, table, key, reads) {
           Ok(_) => return Err(ChangedIntent)
           Err(@sqlite.NotFound) => ()
           Err(issue) => return Err(Physical(issue))
@@ -260,7 +254,7 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
         .map(_ => ())
         .map_err(issue => Physical(issue))
       },
-      reads=Some(operations.reads),
+      reads~,
     )
     // Retain known COMMIT before the outer Read/current return can fail.
     if result is Ok(_) {

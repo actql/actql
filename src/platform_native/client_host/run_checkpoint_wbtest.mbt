@@ -453,7 +453,7 @@ test "Checkpoint original operation access admits construction before the same d
   let calls : Array[String] = []
   let access = {
     ..journal_test_operation_access(database, calls),
-    before_construction: Some((bytes, nodes, depth) => {
+    construction: OriginalConstruction((bytes, nodes, depth) => {
       if bytes <= 0 || nodes != 32 || depth != 4 {
         return Err(@host.ClientJournalEncodingIssue::Encoding)
       }
@@ -500,7 +500,7 @@ test "Checkpoint constructor refusal rolls back original waiting and foreign acc
   let calls : Array[String] = []
   let access = {
     ..journal_test_operation_access(database, calls),
-    before_construction: Some((_, _, _) => {
+    construction: OriginalConstruction((_, _, _) => {
       calls.push("construct-refused")
       Err(@host.ClientJournalEncodingIssue::CapacityExceeded)
     }),
@@ -580,7 +580,7 @@ test "Checkpoint original operation lost COMMIT remains Unknown and fences furth
   let access = {
     ..journal_test_operation_access(database, calls),
     reads,
-    before_construction: Some((_, _, _) => Ok(())),
+    construction: OriginalConstruction((_, _, _) => Ok(())),
     compare_exchange: (table, key, revision, body) => {
       if table == "client_runs" {
         calls.push("resolution-cas")

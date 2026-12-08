@@ -841,7 +841,7 @@ test "Resume original operations preserve claim fence and construction on the sa
   let calls : Array[String] = []
   let access = {
     ..journal_test_operation_access(database, calls),
-    before_construction: Some((_, _, _) => {
+    construction: OriginalConstruction((_, _, _) => {
       calls.push("construct")
       Ok(())
     }),
@@ -911,7 +911,7 @@ test "Resume original construction refusal rollback current and foreign access n
   let calls : Array[String] = []
   let access = {
     ..journal_test_operation_access(database, calls),
-    before_construction: Some((_, _, _) => {
+    construction: OriginalConstruction((_, _, _) => {
       calls.push("construct-refused")
       Err(@host.ClientJournalEncodingIssue::CapacityExceeded)
     }),
