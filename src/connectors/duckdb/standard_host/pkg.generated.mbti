@@ -64,6 +64,8 @@ pub fn dispatch_task(TaskDispatch) -> Int32
 
 pub fn execute_synchronous_dispatch(TaskDispatch) -> Result[Unit, DispatchIssue]
 
+pub fn prepare_declared_strategy_dispatch(@physical_strategy.CheckedDAG, @physical_resources.Ledger, Array[@execution_relation.GeneratedSequence], TaskDispatchLimits) -> Result[StrategyDispatchPreparation, DispatchIssue]
+
 pub fn prepare_dispatch_local_offer(StrategyHostDispatch, Int32, Int64?) -> Result[@physical_strategy_host.TaskOffer, DispatchIssue]
 
 pub fn prepare_dispatch_policy_choice(StrategyHostDispatch) -> Result[Bool, DispatchIssue]
