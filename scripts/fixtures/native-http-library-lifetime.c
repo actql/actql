@@ -76,6 +76,8 @@ static void original_read_identity(const char *image) {
     assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
   }
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  void *retained_buffer = actql_native_read_buffer_allocate(17);
+  assert(retained_buffer != NULL);
   const char *last_slash = strrchr(image, '/');
   assert(last_slash && last_slash > image);
   moonbit_bytes_t path = bytes(image);
@@ -208,6 +210,9 @@ static void original_read_identity(const char *image) {
   memset(snapshot, 0, sizeof(snapshot));
   assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
   assert(snapshot[0] == 1);
+  assert(snapshot[2] == 1 && snapshot[3] == 1);
+  assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
+  actql_native_read_buffer_free(retained_buffer);
   moonbit_decref(client); moonbit_decref(library);
   for (size_t i = 0; i < 2; ++i) {
     assert(actql_bootstrap_close_read_context(domain[i]) == 0);

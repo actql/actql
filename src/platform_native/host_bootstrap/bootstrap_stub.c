@@ -758,6 +758,9 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_cleanup_snapshot(
     if (values[0] > INT64_MAX || holders > (uint64_t)INT64_MAX - values[0])
         return ACTQL_OWNED_INVALID;
     values[0] += holders;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    if (!native_read_observe_buffers(&record->read_lifetime, values)) return ACTQL_OWNED_INVALID;
+#endif
     for (int32_t index = 0; index < count; index++) output[index] = (int64_t)values[index];
     return ACTQL_OWNED_OK;
 #else

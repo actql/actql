@@ -32,10 +32,15 @@
 #include "../host_bootstrap/read_lifetime.h"
 // The original Core backed-read use and current backing scope must already
 // be validated by the installed Native Domain before this physical entrance.
-// Outside a selected read scope these hooks use the original allocator.
+#if defined(ACTQL_FILE_NATIVE_READ_CUSTODY)
+#define malloc actql_native_read_buffer_allocate
+#define calloc actql_native_read_buffer_callocate
+#define free actql_native_read_buffer_free
+#else
 #define malloc actql_native_file_scoped_allocate
 #define calloc actql_native_file_scoped_callocate
 #define free actql_native_file_scoped_free
+#endif
 static char *actql_filesystem_scoped_strdup(const char *text) {
   size_t length = strlen(text);
   if (length == SIZE_MAX) return NULL;

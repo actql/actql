@@ -209,10 +209,10 @@ static actql_heap_wal_fn actql_original_journal_wal_port(
 
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
 #include "../../../packages/python-local-runtime/native/pre-root/owned_capacity.h"
+#if !defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
 extern actql_read_context *actql_bootstrap_current_read_context(void);
 extern void *actql_native_file_scoped_allocate(size_t);
 extern void actql_native_file_scoped_free(void *);
-#if !defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
 extern int actql_read_context_retain(actql_read_context *);
 extern int actql_read_context_release_after_owner_ack(actql_read_context *);
 #endif
@@ -267,9 +267,13 @@ static void *actql_adapter_allocate(actql_native_sqlite_library *library, size_t
   if (library == NULL || !library->selected_component) return malloc(bytes);
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
   if (library->closing || !actql_library_current(library)) return NULL;
-  return library->selected_api != NULL
-    ? library->selected_api->allocate_memory(bytes)
-    : actql_native_file_scoped_allocate(bytes); /* Pre-bind loader text only. */
+  if (library->selected_api) return library->selected_api->allocate_memory(bytes);
+  /* Before bind, the loader allocates only its path and diagnostics. */
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  return actql_native_read_buffer_allocate(bytes);
+#else
+  return actql_native_file_scoped_allocate(bytes);
+#endif
 #else
   return NULL;
 #endif
@@ -278,10 +282,12 @@ static void actql_adapter_free(actql_native_sqlite_library *library, void *point
   if (pointer == NULL) return;
   if (library == NULL || !library->selected_component) { free(pointer); return; }
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
-  /* The provider routes the original allocation, not the current thread's heap.
-   * Unconfirmed retirement stays in that SAME provider's existing extent table. */
   if (library->selected_ready && library->component_owned) library->free_memory(pointer);
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  else actql_native_read_buffer_free(pointer);
+#else
   else actql_native_file_scoped_free(pointer);
+#endif
 #endif
 }
 int32_t actql_native_sqlite_library_close_checked(actql_native_sqlite_library *);

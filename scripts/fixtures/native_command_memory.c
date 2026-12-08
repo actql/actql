@@ -7,7 +7,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#define ACTQL_NATIVE_COMMAND_STANDARD_MEMORY
 #include "command_memory.inc"
+#include "read_lifetime.inc"
 
 void moonbit_panic(void) { abort(); }
 
@@ -34,31 +36,43 @@ static void requires_original_domain(actql_owned_capacity *root,
 
 static void requires_original_read(actql_owned_capacity *domain, actql_read_context *read,
     actql_read_context *foreign) {
+    actql_native_read_lifetime original;
+    native_read_initialize(&original);
     assert(actql_read_context_enter(read) == ACTQL_OWNED_OK);
     assert(actql_read_context_enter(foreign) == ACTQL_OWNED_INVALID);
     assert(actql_read_context_current() == read);
+    assert(native_read_can_enter(&original));
+    native_read_enter(&original);
+    assert(native_read_holders(&original) == 0);
     size_t before = domain->ceiling - domain->used - sizeof(command_memory_allocation);
     assert(actql_native_owned_checked_read_working_status(domain, before) == ACTQL_OWNED_OK);
-    void *memory = actql_native_file_scoped_allocate(37);
+    void *memory = actql_native_read_buffer_allocate(37);
     assert(memory != NULL);
+    uint64_t inventory[16] = {0};
+    assert(native_read_observe_buffers(&original, inventory));
+    assert(inventory[2] == 1 && inventory[3] == 1);
     size_t after = before - 37 - sizeof(command_memory_allocation);
     assert(actql_native_owned_checked_read_working_status(domain, before) == ACTQL_OWNED_EXHAUSTED);
     assert(actql_native_owned_checked_read_working_status(domain, after + 1) == ACTQL_OWNED_EXHAUSTED);
-    assert(actql_native_file_scoped_allocate(after + 1) == NULL);
+    assert(actql_native_read_buffer_allocate(after + 1) == NULL);
     assert(actql_native_owned_checked_read_working_status(domain, after) == ACTQL_OWNED_OK);
-    void *remaining = actql_native_file_scoped_allocate(after);
+    void *remaining = actql_native_read_buffer_allocate(after);
     assert(remaining != NULL);
-    actql_native_file_scoped_free(remaining);
+    actql_native_read_buffer_free(remaining);
     assert(actql_native_owned_checked_read_working_status(domain, after) == ACTQL_OWNED_OK);
+    assert(actql_read_context_try_close(&read) == ACTQL_OWNED_BUSY);
+    native_read_leave();
+    assert(actql_read_context_leave(read) == ACTQL_OWNED_OK);
+    assert(!native_read_begin_close(&original));
+    assert(actql_read_context_enter(read) == ACTQL_OWNED_OK);
+    assert(native_read_can_enter(&original));
+    native_read_enter(&original);
+    assert(actql_native_read_buffer_allocate(37) == NULL);
+    native_read_leave();
+    assert(actql_read_context_leave(read) == ACTQL_OWNED_OK);
+    actql_native_read_buffer_free(memory);
+    assert(native_read_begin_close(&original));
     assert(actql_read_context_release_after_owner_ack(read) == ACTQL_OWNED_OK);
-    assert(actql_read_context_try_close(&read) == ACTQL_OWNED_BUSY);
-    assert(actql_read_context_leave(read) == ACTQL_OWNED_OK);
-    assert(actql_read_context_try_close(&read) == ACTQL_OWNED_BUSY);
-    assert(actql_read_context_enter(read) == ACTQL_OWNED_INVALID);
-    assert(actql_read_context_enter_cleanup(read) == ACTQL_OWNED_OK);
-    assert(actql_native_file_scoped_allocate(37) == NULL);
-    actql_native_file_scoped_free(memory);
-    assert(actql_read_context_leave(read) == ACTQL_OWNED_OK);
     assert(actql_read_context_try_close(&read) == ACTQL_OWNED_OK);
 }
 
@@ -85,13 +99,13 @@ static void bounds_files_outside_read(void) {
 #endif
     void *files[count];
     for (size_t index = 0; index < count; index++) {
-        files[index] = actql_native_file_scoped_allocate(32);
+        files[index] = actql_native_read_buffer_callocate(32, 1);
         assert(files[index]);
     }
 #if defined(ACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS)
-    assert(actql_native_file_scoped_allocate(32) == NULL);
+    assert(actql_native_read_buffer_allocate(32) == NULL);
 #endif
-    for (size_t index = 0; index < count; index++) actql_native_file_scoped_free(files[index]);
+    for (size_t index = 0; index < count; index++) actql_native_read_buffer_free(files[index]);
 }
 
 int main(void) {

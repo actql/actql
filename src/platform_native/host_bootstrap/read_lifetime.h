@@ -17,5 +17,8 @@ bool actql_native_read_release_after_ack(actql_native_read_lifetime *read);
  * Read until its engine has shut down and the adapter has freed that heap. */
 bool actql_native_read_reserve_library_heap(actql_native_read_lifetime *read, size_t bytes);
 bool actql_native_read_return_library_heap(actql_native_read_lifetime *read, size_t bytes);
+void *actql_native_read_buffer_allocate(size_t bytes);
+void *actql_native_read_buffer_callocate(size_t count, size_t bytes);
+void actql_native_read_buffer_free(void *buffer);
 
 #endif
