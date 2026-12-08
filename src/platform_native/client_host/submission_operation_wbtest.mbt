@@ -61,7 +61,14 @@ test "one unchanged command admits its selected Submission once and observes act
   }
   assert_true(calls.all(value => value == "fenced"))
   assert_true(
-    journal.reserve_dispatch(request, true).unwrap() is @host.ReserveDispatch,
+    journal
+    .reserve_dispatch_with_operations(
+      request,
+      true,
+      operations=standalone_journal_access(journal.database),
+    )
+    .unwrap()
+    is @host.ReserveDispatch,
   )
   calls.clear()
   let changed = journal
@@ -129,7 +136,7 @@ test "command Submission lookup keeps one anchor and target without read transac
         scope,
         true,
         1002.0,
-        operations=Some(operations),
+        operations~,
       )
       is Ok(Submitted(_)),
     )
@@ -154,13 +161,20 @@ test "command Submission lookup keeps one anchor and target without read transac
       scope,
       false,
       1002.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(AuthorizationDenied),
   )
   assert_eq(calls, [])
   assert_true(
-    journal.reserve_dispatch(request, true).unwrap() is @host.ReserveDispatch,
+    journal
+    .reserve_dispatch_with_operations(
+      request,
+      true,
+      operations=standalone_journal_access(journal.database),
+    )
+    .unwrap()
+    is @host.ReserveDispatch,
   )
   calls.clear()
   guard journal.lookup_submitted_intent_with_operations(
@@ -169,7 +183,7 @@ test "command Submission lookup keeps one anchor and target without read transac
       scope,
       true,
       1002.0,
-      operations=Some(operations),
+      operations~,
     )
     is Ok(Submitted(updated)) else {
     fail("lost original Submission")
@@ -208,7 +222,7 @@ test "command Submission lookup keeps one anchor and target without read transac
       scope,
       true,
       1002.0,
-      operations=Some(operations),
+      operations~,
     )
     is Ok(Submitted(_)),
   )
@@ -244,7 +258,7 @@ test "command Submission lookup preserves epoch failure and actual anchor invali
       scope,
       true,
       1002.0,
-      operations=Some(operations),
+      operations~,
     )
     is Ok(Submitted(_)),
   )
@@ -256,7 +270,7 @@ test "command Submission lookup preserves epoch failure and actual anchor invali
       scope,
       true,
       1002.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(Epoch(Fenced)),
   )
@@ -269,7 +283,7 @@ test "command Submission lookup preserves epoch failure and actual anchor invali
       scope,
       true,
       1002.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(Epoch(Fenced)),
   )
@@ -300,7 +314,7 @@ test "command Submission lookup preserves epoch failure and actual anchor invali
       scope,
       true,
       1002.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(CustodyLost),
   )

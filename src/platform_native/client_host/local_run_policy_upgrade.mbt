@@ -420,8 +420,15 @@ pub fn NativeLocalHostConnection::upgrade_run_policy(
   store_file : String,
 ) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue] {
   self.upgrade_run_policy_with_operations(
-    crypto, principal, connection, operation_id, read_file, run_file, retention_file,
+    crypto,
+    principal,
+    connection,
+    operation_id,
+    read_file,
+    run_file,
+    retention_file,
     store_file,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -453,7 +460,7 @@ pub fn NativeLocalJournalCapture::upgrade_run_policy_in_original_read(
         retention_file,
         store_file,
         capture=Some(self),
-        operations=Some(operations),
+        operations~,
       )
       .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
     },
@@ -479,7 +486,7 @@ fn NativeLocalHostConnection::upgrade_run_policy_with_operations(
   retention_file : String,
   store_file : String,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue] {
   if operation_id.is_empty() ||
     operation_id.length() > 128 ||
@@ -505,7 +512,7 @@ fn NativeLocalHostConnection::upgrade_run_policy_with_operations(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let append : () -> Result[
     NativeLocalPolicyUpgradeReceipt,
     NativeClientRunJournalIssue,
@@ -703,7 +710,11 @@ pub fn NativeLocalHostConnection::lookup_run_policy_upgrade(
   operation_id : String,
 ) -> Result[NativeLocalPolicyUpgradeReceipt?, NativeClientRunJournalIssue] {
   self.lookup_run_policy_upgrade_with_reads(
-    crypto, principal, connection, operation_id,
+    crypto,
+    principal,
+    connection,
+    operation_id,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -723,7 +734,7 @@ pub fn NativeLocalJournalCapture::lookup_run_policy_upgrade_in_original_read(
         connection,
         operation_id,
         capture=Some(self),
-        operations=Some(operations),
+        operations~,
       )
       .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
     }) {
@@ -742,7 +753,7 @@ fn NativeLocalHostConnection::lookup_run_policy_upgrade_with_reads(
   connection : String,
   operation_id : String,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeLocalPolicyUpgradeReceipt?, NativeClientRunJournalIssue] {
   if operation_id.is_empty() ||
     operation_id.length() > 128 ||
@@ -768,7 +779,7 @@ fn NativeLocalHostConnection::lookup_run_policy_upgrade_with_reads(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  let reads = operations.map(access => access.reads)
+  let reads = Some(operations.reads)
   self.journal.transaction_with_reads(
     () => {
       if !current() {
@@ -858,7 +869,10 @@ fn[T] NativeLocalHostConnection::with_installation_custody(
     return Err(Fenced)
   }
   let checked = () => {
-    match self.installation_custody() {
+    match
+      self.installation_custody(
+        operations=standalone_journal_access(self.database),
+      ) {
       Ok(_) => work()
       Err(issue) => Err(local_policy_upgrade_custody_issue(issue))
     }

@@ -194,6 +194,7 @@ test "saved Run plan capture rejects an equal foreign preparation and changed re
         ).unwrap(),
       ),
       run_plan_original=Some(ticket),
+      operations=standalone_journal_access(journal.database),
     )
     is Err(ForeignRun),
   )

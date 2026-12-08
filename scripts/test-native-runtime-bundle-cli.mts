@@ -227,8 +227,12 @@ try {
     arguments_[arguments_.indexOf('--sqlite-library') + 1] =
       join(root, 'must-not-load.sqlite');
     const refuse = async (selected: string[], expected: string) => {
-      await assert.rejects(invoke(selected), error =>
-        `${(error as CommandFailure).stdout}\n${(error as CommandFailure).stderr}`.includes(expected));
+      await assert.rejects(invoke(selected), error => {
+        const {stdout, stderr} = error as CommandFailure;
+        assert.doesNotMatch(stderr ?? '', /initial control refused at stage [23]/u,
+          'A parser refusal must still retire its original command resources');
+        return `${stdout}\n${stderr}`.includes(expected);
+      });
       assert.deepEqual(await snapshotStore(directory), before);
     };
     for (const retired of ['--issuer-authority', '--key-id', '--public-key-name']) {

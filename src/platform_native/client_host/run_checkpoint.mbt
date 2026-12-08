@@ -97,6 +97,7 @@ pub fn NativeClientRunJournal::wait_checkpoint(
       }
       Ok(@host.client_compiled_run_result_names(compiled))
     },
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -117,8 +118,15 @@ pub fn NativeClientRunJournal::wait_effect_checkpoint(
   current : () -> Bool,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   self.wait_effect_checkpoint_with_operations(
-    request, allowed, persisted, expected_revision, binding, unknown_effects, updated_at,
+    request,
+    allowed,
+    persisted,
+    expected_revision,
+    binding,
+    unknown_effects,
+    updated_at,
     current,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -134,7 +142,7 @@ fn NativeClientRunJournal::wait_effect_checkpoint_with_operations(
   unknown_effects : Array[String],
   updated_at : String,
   current : () -> Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   self.wait_original_checkpoint(
     request,
@@ -201,7 +209,7 @@ fn NativeClientRunJournal::wait_original_checkpoint(
     Array[String],
     NativeClientRunJournalIssue,
   ],
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if unknown_effects.length() > 128 ||
     unknown_effects.any(value => value.length() > 65536) {
@@ -210,7 +218,7 @@ fn NativeClientRunJournal::wait_original_checkpoint(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {
       let record = match self.retained(request, reads~) {
@@ -318,7 +326,7 @@ pub fn NativeClientRunJournal::resolve_effect_checkpoint(
     keys,
     current,
     now,
-    None,
+    standalone_journal_access(self.database),
   )
 }
 
@@ -335,16 +343,15 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
   keys : Array[@effect_resolution.NativeEffectHostAuthority],
   current : () -> Bool,
   now : () -> String,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
   }
-  if operations is Some(original) &&
-    !physical_equal(self.database, original.reads.database) {
+  if !physical_equal(self.database, operations.reads.database) {
     return Err(CustodyLost)
   }
-  let reads = operations.map(original => original.reads)
+  let reads = Some(operations.reads)
   let before = match self.lookup_with_reads(request, true, reads~) {
     Ok(Retained(value)) => value
     Ok(_) => return Err(CustodyLost)

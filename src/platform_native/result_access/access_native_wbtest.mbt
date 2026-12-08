@@ -373,7 +373,7 @@ fn commit_access_fixture(
 ) -> Unit {
   ignore(
     store
-    .with_publication_write(@store.EnterPublicationStore, fn(write) {
+    .with_publication_write(fn(write) {
       write.commit_publication(
         fixture.run_definition,
         fixture.invocation,

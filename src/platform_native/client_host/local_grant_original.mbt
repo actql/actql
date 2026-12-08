@@ -273,12 +273,12 @@ fn NativeLocalHostConnection::local_grant_custody(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   (Int32, Int64, Map[String, (Int32, Int32)]),
   NativeClientRunJournalIssue,
 ] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   guard scan_client_journal_value(
       self.database,
       "client_local_grant_custody",
@@ -688,12 +688,12 @@ fn NativeLocalCredentialIssuerBinding::lookup_grant_original(
   self : NativeLocalCredentialIssuerBinding,
   reference : NativeLocalGrantOriginal,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeLocalGrantOriginal?, NativeClientRunJournalIssue] {
   if reference.grant is SigningGrant(_) {
     return Err(AuthorizationDenied)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   self.host.journal.transaction_with_reads(
     () => {
       if self.require_current(self.host, self.operation_cid, capture~) is Err(_) {
@@ -736,10 +736,10 @@ fn NativeLocalHostConnection::lookup_local_grant_original_locked(
   crypto : @crypto.Library,
   reference : NativeLocalGrantOriginal,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeLocalGrantOriginal?, NativeClientRunJournalIssue] {
   let request = reference.request
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   match self.journal.retained(request, reads~) {
     Ok(Some(_)) => ()
     Ok(None) => return Err(CustodyLost)
@@ -813,5 +813,6 @@ fn NativeLocalCredentialIssuerBinding::append_owned_grant_original_locked(
     original,
     current,
     target~,
+    operations=standalone_journal_access(self.host.database),
   )
 }

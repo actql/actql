@@ -75,7 +75,14 @@ fn submitted_effect_checkpoint_setup(
   )
   .unwrap()
   |> ignore
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   assert_true(journal.claim_physical_start(request, true).unwrap())
   guard journal.lookup(request, true) is Ok(Retained(before)) else {
     fail("original Effect Run missing")
@@ -372,7 +379,7 @@ test "Native Effect waiting uses one original operation for its transaction read
       [],
       "2026-10-10T00:00:30.000Z",
       () => true,
-      operations=Some(access),
+      operations=access,
     )
     .unwrap()
   let key = @host.client_request_scope_cid(request)
@@ -399,7 +406,7 @@ test "Native Effect waiting uses one original operation for its transaction read
     [],
     "2026-10-10T00:00:31.000Z",
     () => false,
-    operations=Some(access),
+    operations=access,
   )
   assert_true(refused is Err(AuthorizationDenied))
   assert_eq(calls.length(), 0)

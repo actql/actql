@@ -158,7 +158,7 @@ fn NativeLocalHostConnection::lookup_preparation_target_original_locked(
   crypto : @crypto.Library,
   original : NativeLocalGrantOriginal,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeLocalPreparationOriginalTarget?, NativeClientRunJournalIssue] {
   match
     self.lookup_local_grant_original_locked(
@@ -176,7 +176,7 @@ fn NativeLocalHostConnection::lookup_preparation_target_original_locked(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   match
     read_client_journal_value(
       self.database,
@@ -206,6 +206,7 @@ fn NativeLocalPreparationGrantOperation::require_original_target_locked(
     self.provider.host.lookup_preparation_target_original_locked(
       self.provider.crypto,
       self.original,
+      operations=standalone_journal_access(self.provider.host.database),
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Err(CustodyLost)

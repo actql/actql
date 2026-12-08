@@ -223,3 +223,8 @@ pub fn NativeStoreRead::matches_original_store_operation(
 ) -> Bool {
   self.0.matches_original_store_operation(original)
 }
+
+///|
+pub fn NativeStoreRead::belongs_to(self : Self, database : Database) -> Bool {
+  physical_equal(self.0, database)
+}

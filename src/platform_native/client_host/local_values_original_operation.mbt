@@ -383,7 +383,7 @@ fn NativeLocalValuesOriginalAccess::claim(
       self.host.journal,
       self.request,
       current,
-      operations=Some(operations),
+      operations~,
     ).map_err(issue => Start(issue))
   })
 }

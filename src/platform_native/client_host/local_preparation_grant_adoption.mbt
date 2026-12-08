@@ -214,7 +214,11 @@ fn NativeLocalPreparationGrantAcknowledgement::require_current(
   }
   // Confirm exact committed custody and reservation before returning any grant
   // material. Missing/unknown originals remain refusal, never reissuance.
-  match self.issuer.lookup_grant_original(self.operation.original) {
+  match
+    self.issuer.lookup_grant_original(
+      self.operation.original,
+      operations=standalone_journal_access(self.issuer.host.database),
+    ) {
     Ok(Some(original)) if original.intent == self.operation.original.intent &&
       original.operation_cid == self.operation.original.operation_cid => ()
     Ok(_) => return Err(Journal(CustodyLost))

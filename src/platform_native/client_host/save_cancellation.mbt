@@ -316,7 +316,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           wire,
           None,
           () => publisher.current_in_mode(true, reads=Some(reads)),
-          operations=Some(operations),
+          operations~,
         )
       },
       reads=Some(reads),

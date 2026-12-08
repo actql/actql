@@ -104,10 +104,10 @@ fn NativeLocalHostConnection::validate_read_evidence(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
   row : @sqlite.NativeJournalEntry,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[String, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   guard row.revision == 0L else { return Err(CustodyLost) }
   // Count actual archived-packet admission attempts, not cache hits/getters.
   native_timing_count(42)
@@ -512,14 +512,14 @@ fn local_read_evidence_issuance_count(
 fn NativeLocalHostConnection::read_evidence_custody(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
   max_inspect_rows~ : Int64? = None,
 ) -> Result[
   (Int32, Int64, Map[String, (Int32, Int32)]),
   NativeClientRunJournalIssue,
 ] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   guard scan_client_journal_value(
       self.database,
       "client_local_read_custody",
@@ -649,7 +649,10 @@ fn NativeLocalReadPolicyBinding::retain_read_admission(
   match self.capture {
     None =>
       self.retain_read_admission_with_operations(
-        original, facts, actual_policy_cid,
+        original,
+        facts,
+        actual_policy_cid,
+        operations=standalone_journal_access(self.host.database),
       )
     Some(capture) =>
       read_binding_in_original_read(capture, (host, operations) => {
@@ -660,7 +663,7 @@ fn NativeLocalReadPolicyBinding::retain_read_admission(
           original,
           facts,
           actual_policy_cid,
-          operations=Some(operations),
+          operations~,
         )
       })
   }
@@ -672,12 +675,12 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
   original : @host.ClientRequestIdentity,
   facts : @result_access.NativeResultReadFacts,
   actual_policy_cid : String,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   @result_access.NativeResultReadAdmission,
   NativeLocalReadBindingIssue,
 ] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let mut authority_refusal : NativeLocalReadBindingIssue? = None
   let committed_bodies : Ref[NativeLocalReadAdmissionOriginals?] = Ref(None)
   let stored = self.host.journal.transaction_with_reads(

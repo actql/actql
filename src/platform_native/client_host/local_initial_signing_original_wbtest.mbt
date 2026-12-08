@@ -35,7 +35,12 @@ test "initial Signing original commits same Store key policy and intent without 
     .read("client_local_installation_custody", "host")
     .unwrap()
   assert_true(control.body != host.adoption_body && control.revision == 0L)
-  assert_eq(host.installation_custody().unwrap(), (0, 0L))
+  assert_eq(
+    host
+    .installation_custody(operations=standalone_journal_access(host.database))
+    .unwrap(),
+    (0, 0L),
+  )
   assert_true(
     host.database.scan_after("client_local_installation_originals", "")
     is Err(@sqlite.NotFound),
@@ -145,7 +150,12 @@ test "initial Signing legacy host custody never backfills a current key or polic
     .unwrap()
   assert_eq(retained.body, prior.body)
   assert_eq(retained.revision, prior.revision)
-  assert_eq(host.installation_custody().unwrap(), (0, 0L))
+  assert_eq(
+    host
+    .installation_custody(operations=standalone_journal_access(host.database))
+    .unwrap(),
+    (0, 0L),
+  )
   host.close().unwrap()
 }
 
@@ -326,7 +336,14 @@ test "initial Signing commit response loss preserves same original or missing re
         original.issuer_identity().unwrap(),
         "local-signing/" + reopened.intent_cid(),
       )
-      assert_eq(host.installation_custody().unwrap(), (0, 0L))
+      assert_eq(
+        host
+        .installation_custody(
+          operations=standalone_journal_access(host.database),
+        )
+        .unwrap(),
+        (0, 0L),
+      )
       host.close().unwrap()
     } else {
       match result {

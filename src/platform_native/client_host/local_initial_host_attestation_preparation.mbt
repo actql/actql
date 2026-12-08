@@ -90,6 +90,7 @@ pub fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation(
         operation_id,
         approval_evidence_wire~,
         earlier_valid_until~,
+        operations=standalone_journal_access(host.database),
       )
     Some((capture, _)) => {
       if materials.reviewer.approval_scope is SavedApproval(saved) &&
@@ -107,7 +108,7 @@ pub fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation(
           operation_id,
           approval_evidence_wire~,
           earlier_valid_until~,
-          operations=Some(operations),
+          operations~,
         )
       })
     }
@@ -122,12 +123,12 @@ fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with
   operation_id : String,
   approval_evidence_wire~ : String? = None,
   earlier_valid_until~ : Int64? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   NativeLocalInitialHostAttestationPreparation,
   NativeLocalInitialHostAttestationIssue,
 ] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let binding = self.binding
   let host = binding.host
   match account.require_current_account() {

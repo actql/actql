@@ -148,7 +148,14 @@ test "Native original Submission and Run acceptance are atomic immutable and rec
     .unwrap()
   assert_eq(repeated.revision, record.revision)
   // A later control revision cannot overwrite the immutable acceptance fact.
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   database.close_checked().unwrap()
   let database = epoch_test_database("client-submitted-run-reopen")
   let journal = open_native_client_run_journal(database, 8).unwrap()

@@ -101,6 +101,7 @@ fn initial_issue_storage_transaction(
         bound,
         sample,
         () => key.require_current().map_err(_ => AuthorizationDenied),
+        operations=standalone_journal_access(key.original.host.database),
       ) {
       Ok(value) => value
       Err(issue) => {
@@ -186,7 +187,12 @@ test "initial issue storage commits original expiry and exact first use then rea
     ) ==
     local_original_grant_cid(original.grant)
   let (count, _, _) = host.journal
-    .transaction(() => host.local_grant_custody(host.epoch.crypto))
+    .transaction(() => {
+      host.local_grant_custody(
+        host.epoch.crypto,
+        operations=standalone_journal_access(host.database),
+      )
+    })
     .unwrap()
   host.close().unwrap()
   assert_true(fresh && exact_packet && history_only && cid_exact)
@@ -413,6 +419,7 @@ test "initial issue closure refuses autocommit and preserves old configured pack
         10000L
       },
       () => Ok(()),
+      operations=standalone_journal_access(key.original.host.database),
     )
     is Err(InitialStorageJournal(Fenced))
   key.original.host.close().unwrap()
@@ -547,11 +554,16 @@ test "Signing grant custody routes older Run construction through the same datab
     .read("client_local_grant_custody", "issued")
     .unwrap()
   let expected = host.journal
-    .transaction(() => host.local_grant_custody(host.epoch.crypto))
+    .transaction(() => {
+      host.local_grant_custody(
+        host.epoch.crypto,
+        operations=standalone_journal_access(host.database),
+      )
+    })
     .unwrap()
   let actual = host.journal
     .transaction_with_reads(
-      () => host.local_grant_custody(host.epoch.crypto, operations=Some(access)),
+      () => host.local_grant_custody(host.epoch.crypto, operations=access),
       reads=Some(access.reads),
     )
     .unwrap()
@@ -596,7 +608,7 @@ test "Signing grant custody retains a routed constructor refusal without rewriti
     .read("client_local_grant_custody", "issued")
     .unwrap()
   let result = host.journal.transaction_with_reads(
-    () => host.local_grant_custody(host.epoch.crypto, operations=Some(access)),
+    () => host.local_grant_custody(host.epoch.crypto, operations=access),
     reads=Some(access.reads),
   )
   assert_true(result is Err(CustodyLost))
@@ -623,7 +635,7 @@ test "Signing grant custody refuses foreign database access before its callbacks
   let calls : Array[String] = []
   let access = journal_test_operation_access(foreign, calls)
   let result = host.journal.transaction(() => {
-    host.local_grant_custody(host.epoch.crypto, operations=Some(access))
+    host.local_grant_custody(host.epoch.crypto, operations=access)
   })
   assert_true(result is Err(CustodyLost))
   assert_eq(calls.length(), 0)

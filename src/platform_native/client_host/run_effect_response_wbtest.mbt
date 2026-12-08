@@ -12,13 +12,14 @@ fn response_test_dispatch(
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
   let (locator, key, basis) = effect_row_test_binding(request)
-  guard journal.record_effect_row_dispatch(
+  guard journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,
       key,
       basis,
       () => true,
       () => 1001L,
+      standalone_journal_access(journal.database),
     )
     is Ok(DispatchRecorded(dispatch)) else {
     fail("original response dispatch missing")
@@ -192,13 +193,14 @@ test "Native response commit loss retains original dispatch and is resolved with
     )
     let (_, key, basis) = effect_row_test_binding(request)
     assert_true(
-      journal.record_effect_row_dispatch(
+      journal.record_effect_row_dispatch_with_operations(
         claimant,
         locator,
         key,
         basis,
         () => true,
         () => 1101L,
+        standalone_journal_access(journal.database),
       )
       is Ok(OriginalRowRetained(_)),
     )

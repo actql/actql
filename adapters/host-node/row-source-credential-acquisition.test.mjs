@@ -328,23 +328,25 @@ test('authorized run acquisition refuses copied equal grant wrappers before curr
   assert.equal(acquired.close(), 'closed');
 });
 
-test('one target read grant binds distinct physical uses and cannot be rebound or extended', async t => {
-  const f = await fixture(t, {custody: {runAcquisitionLimits: {maxBindings: 3, maxSecretBytes: 64}}});
-  const grant = f.custody.sign({...request(), issuerPurpose: {kind: 'target-read', resource: 'records'}});
-  const bind = use => f.custody.bindRunAcquisition(grant, current(), use);
-  for (const use of ['target-row-0', 'target-row-1']) {
-    const child = bind(use);
-    assert.strictEqual(child.authorization, grant);
-    assert.equal((await f.invoke(child, use)).statusCode, 200);
-    assert.equal(child.close(), 'closed');
-    assert.throws(() => bind(use), {code: 'RowSourceCredentialAcquisitionAuthorizationConsumed'});
-  }
-  assert.throws(() => bind('target-row-2'), {code: 'RowSourceCredentialAcquisitionAuthorizationConsumed'});
-  assert.throws(() => f.custody.bindRunAcquisition(grant, current()),
-    {code: 'RowSourceCredentialAcquisitionAuthorizationConsumed'});
-  assert.equal(f.exchange.seen().length, 2);
-  assert.deepEqual(f.counts(), {resolutions: 2, accepts: 1, claims: 2, finishes: 2, closes: 0});
-});
+for (const purpose of ['target-read', 'read']) {
+  test(`one ${purpose} grant binds distinct physical uses and cannot be rebound or extended`, async t => {
+    const f = await fixture(t, {custody: {runAcquisitionLimits: {maxBindings: 3, maxSecretBytes: 64}}});
+    const grant = f.custody.sign({...request(), issuerPurpose: {kind: purpose, resource: 'records'}});
+    const bind = use => f.custody.bindRunAcquisition(grant, current(), use);
+    for (const use of ['target-row-0', 'target-row-1']) {
+      const child = bind(use);
+      assert.strictEqual(child.authorization, grant);
+      assert.equal((await f.invoke(child, use)).statusCode, 200);
+      assert.equal(child.close(), 'closed');
+      assert.throws(() => bind(use), {code: 'RowSourceCredentialAcquisitionAuthorizationConsumed'});
+    }
+    assert.throws(() => bind('target-row-2'), {code: 'RowSourceCredentialAcquisitionAuthorizationConsumed'});
+    assert.throws(() => f.custody.bindRunAcquisition(grant, current()),
+      {code: 'RowSourceCredentialAcquisitionAuthorizationConsumed'});
+    assert.equal(f.exchange.seen().length, 2);
+    assert.deepEqual(f.counts(), {resolutions: 2, accepts: 1, claims: 2, finishes: 2, closes: 0});
+  });
+}
 
 test('Site close drains each target grant acquisition before acknowledging the original Journal', async t => {
   const entered = deferred(), released = deferred();

@@ -27,7 +27,12 @@ pub fn NativeLocalHostConnection::lookup_submission_reference_by_request_id(
   now : Double,
 ) -> Result[NativeClientSubmissionReference?, NativeClientRunJournalIssue] {
   self.lookup_submission_reference_by_request_id_with_operations(
-    crypto, principal, connection, request_id, now,
+    crypto,
+    principal,
+    connection,
+    request_id,
+    now,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -39,7 +44,7 @@ fn NativeLocalHostConnection::lookup_submission_reference_by_request_id_with_ope
   connection : String,
   request_id : String,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientSubmissionReference?, NativeClientRunJournalIssue] {
   self
@@ -64,10 +69,10 @@ fn NativeLocalHostConnection::lookup_submitted_record_by_request_id_with_operati
   connection : String,
   request_id : String,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientSubmittedIntentRecord?, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if !submission_reference_request_id(request_id) {
     return Err(InvalidSubmission)
   }

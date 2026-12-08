@@ -6,7 +6,7 @@ test "Publisher predicate material preserves each scope and Account current fenc
     "publisher-material-fences", true,
   )
   let publisher = host
-    .bind_run_publisher(
+    .bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -14,6 +14,7 @@ test "Publisher predicate material preserves each scope and Account current fenc
       definition,
       "publisher-material-fences.run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let calls = Ref(0)
@@ -55,7 +56,7 @@ test "Publisher shared material refuses original custody lost in final Account c
     "publisher-material-lost", true,
   )
   let publisher = host
-    .bind_run_publisher(
+    .bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -63,6 +64,7 @@ test "Publisher shared material refuses original custody lost in final Account c
       definition,
       "publisher-material-lost.run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let calls = Ref(0)

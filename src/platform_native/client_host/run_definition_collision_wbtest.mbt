@@ -19,7 +19,7 @@ test "definition uniqueness classifies only the authenticated indexed collision"
       journal.bind_run_locked(
         first_request,
         first_definition,
-        operations=Some(access),
+        operations=access,
       )
     },
     reads=Some(access.reads),
@@ -48,7 +48,7 @@ test "definition uniqueness classifies only the authenticated indexed collision"
         journal.bind_run_locked(
           duplicate_request,
           definition,
-          operations=Some(access),
+          operations=access,
         )
       },
       reads=Some(access.reads),
@@ -104,7 +104,7 @@ test "definition uniqueness classifies only the authenticated indexed collision"
         journal.bind_run_locked(
           other_request,
           other_definition,
-          operations=Some(collision),
+          operations=collision,
         )
       },
       reads=Some(collision.reads),
@@ -131,7 +131,7 @@ test "definition uniqueness classifies only the authenticated indexed collision"
         journal.bind_run_locked(
           other_request,
           other_definition,
-          operations=Some(foreign_locator),
+          operations=foreign_locator,
         )
       },
       reads=Some(foreign_locator.reads),
